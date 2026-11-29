@@ -380,8 +380,9 @@ export function foreignTagsFromFfmetadata(text: string): ForeignTag[] {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     // The muxer writes the global tags first; a [CHAPTER] or [STREAM] section after them
-    // holds its own keys (TIMEBASE, START, END), not the file's.
-    if (line.startsWith('[')) break
+    // holds its own keys (TIMEBASE, START, END), not the file's. Only the exact header
+    // counts: the muxer leaves a "[" in a key unescaped, so a TXXX "[DJ] Notes" is a global.
+    if (line === '[CHAPTER]' || line === '[STREAM]') break
     if (line.startsWith(';') || line.startsWith('#') || line.startsWith('FFMETADATA')) continue
     const eq = line.indexOf('=')
     if (eq < 0) continue

@@ -1881,6 +1881,26 @@ describe('foreignTagsFromFfmetadata', () => {
     expect(foreignTagsFromFfmetadata(dump).map((t) => t.name)).toEqual(['MUSICBRAINZ_TRACKID'])
   })
 
+  // El muxer no escapa «[» en las claves: un TXXX «[DJ] Notes» sale tal cual delante de
+  // las demás globales (medido con ffmpeg-static). Cortar ahí perdía VINYLCONDITION y la
+  // siguiente conversión borraba VG+ del fichero.
+  it('sigue leyendo tras una clave global que empieza por corchete', () => {
+    const dump = [
+      ';FFMETADATA1',
+      'title=Mix',
+      '[DJ] Notes=warmup',
+      'VINYLCONDITION=VG+',
+      'encoder=Lavf60.3.100',
+      '[CHAPTER]',
+      'TIMEBASE=1/1000',
+      'START=0',
+    ].join('\n')
+    expect(foreignTagsFromFfmetadata(dump)).toEqual([
+      { name: '[DJ] Notes', value: 'warmup' },
+      { name: 'VINYLCONDITION', value: 'VG+' },
+    ])
+  })
+
   it('une un valor que continúa en la línea siguiente con backslash', () => {
     const foreign = foreignTagsFromFfmetadata('FOREIGN_MULTI=línea uno\\\nlínea dos')
     expect(foreign).toEqual([{ name: 'FOREIGN_MULTI', value: 'línea uno\nlínea dos' }])
