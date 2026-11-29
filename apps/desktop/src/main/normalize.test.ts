@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+import ffmpegStatic from 'ffmpeg-static'
 import { describe, expect, it } from 'vitest'
 import type { NormalizeConfig } from '../shared/types'
 import type { ChannelStats } from './normalize'
@@ -229,6 +231,45 @@ describe('limitedLoudnormFilter', () => {
     const cfg: NormalizeConfig = { mode: 'loudness', targetLufs: -9, truePeakDb: -1, peakDb: -1 }
     const m = { inputI: -14, inputTp: -1.7, inputLra: 6, inputThresh: -24, targetOffset: 0 }
     expect(limitedLoudnormFilter(cfg, m)).not.toContain('aresample')
+  })
+})
+
+// Runs a 2 s mono signal with one click at exactly 1 s through a filter chain and returns
+// the sample the click comes out on.
+function clickSampleAfter(filter: string): number {
+  const raw = execFileSync(
+    ffmpegStatic as unknown as string,
+    [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'aevalsrc=if(eq(n\\,44100)\\,0.5\\,0):s=44100:d=2',
+      '-af',
+      filter,
+      '-f',
+      'f32le',
+      '-',
+    ],
+    { maxBuffer: 1024 * 1024 * 16 },
+  )
+  const samples = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4)
+  let loudest = 0
+  for (let i = 1; i < samples.length; i++)
+    if (Math.abs(samples[i]) > Math.abs(samples[loudest])) loudest = i
+  return loudest
+}
+
+describe('limitedLoudnormFilter timing', () => {
+  // alimiter looks ahead by its attack (5 ms) and, uncompensated, delays the whole track
+  // by that much. Nothing moves the cues and the grid copied onto the normalized file, so
+  // every one of them landed about 5 ms ahead of the beat it marks.
+  it('keeps every sample where it was in the source', () => {
+    const cfg: NormalizeConfig = { mode: 'loudness', targetLufs: -9, truePeakDb: -1, peakDb: -1 }
+    const m = { inputI: -14, inputTp: -1.7, inputLra: 6, inputThresh: -24, targetOffset: 0 }
+    for (const filter of [limitedLoudnormFilter(cfg, m, 44100), limitedLoudnormFilter(cfg, m)])
+      expect(Math.abs(clickSampleAfter(filter) - 44100)).toBeLessThanOrEqual(2)
   })
 })
 

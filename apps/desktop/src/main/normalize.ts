@@ -188,7 +188,9 @@ export function limitedLoudnormFilter(
   const { targetLufs, truePeakDb } = clampTargets(cfg)
   const gain = `volume=${(targetLufs - m.inputI).toFixed(2)}dB`
   const limit = 10 ** (truePeakDb / 20)
-  const limiter = `alimiter=limit=${limit.toFixed(6)}:level=disabled`
+  // latency=1 takes back the lookahead delay (the 5 ms attack), so the cues and grid
+  // copied from the source still sit on their beats.
+  const limiter = `alimiter=limit=${limit.toFixed(6)}:level=disabled:latency=1`
   return sampleRate && sampleRate > 0
     ? `${gain},${resampleTo(sampleRate * 4)},${limiter},${resampleTo(sampleRate)}`
     : `${gain},${limiter}`
