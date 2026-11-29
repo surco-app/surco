@@ -232,6 +232,30 @@ describe.each([
     db.close()
   })
 
+  // A NAS opened by its network path hands Surco a backslashed UNC path, which keeps its
+  // backslashes. Cut only at "/", the whole path was the "file name", no row was named
+  // that, and a conversion left rekordbox on the old file without a word.
+  it('finds a Windows track on a UNC network path by its file name', async () => {
+    const winPath = join(await mkdtemp(join(tmpdir(), 'surco-rb-unc-')), 'master.db')
+    const writer = new Database(winPath)
+    writer.pragma(`cipher='sqlcipher'`)
+    writer.pragma('legacy=4')
+    writer.pragma(`key='${REKORDBOX_KEY}'`)
+    writer.exec(
+      'CREATE TABLE djmdContent (ID VARCHAR(255) PRIMARY KEY, FolderPath VARCHAR(255), FileNameL VARCHAR(255), FileType INTEGER, FileSize INTEGER, rb_local_deleted TINYINT(1) DEFAULT 0)',
+    )
+    writer
+      .prepare(
+        'INSERT INTO djmdContent (ID, FolderPath, FileNameL, FileType, FileSize) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run('600000002', '\\\\NAS\\Musica\\pista.mp3', 'pista.mp3', 1, 8000000)
+    writer.close()
+    const db = openRekordboxDb(winPath)
+    if (!db) throw new Error('fixture did not decrypt')
+    expect(single(find(db, '\\\\NAS\\Musica\\pista.mp3')).id).toBe('600000002')
+    db.close()
+  })
+
   it('finds the track that a conversion is about to replace', () => {
     const db = open()
     const found = find(db, '/Volumes/Public/Music/Acid Tribute/02 Everybody.mp3')

@@ -175,9 +175,14 @@ export const rekordboxPathKey = (options: PathMatchOptions = {}): ((path: string
 // is asked for in both forms; rekordboxPathKey compares what comes back.
 export const SAME_FILE_NAME = 'FileNameL COLLATE NOCASE IN (?, ?)'
 
+// A UNC path (\\NAS\share\...) keeps its backslashes, so its name starts after the last
+// of either separator. Only there: on macOS a backslash can be part of a file name.
 export function fileNameForms(path: string): [string, string] {
   const stored = rekordboxStoredPath(path)
-  const name = stored.slice(stored.lastIndexOf('/') + 1)
+  const cut = /^\\\\[^\\]/.test(stored)
+    ? Math.max(stored.lastIndexOf('/'), stored.lastIndexOf('\\'))
+    : stored.lastIndexOf('/')
+  const name = stored.slice(cut + 1)
   return [name.normalize('NFC'), name.normalize('NFD')]
 }
 
