@@ -3938,7 +3938,8 @@
       "tagsChanged": "{{program}} で変更されています",
       "songTaken": "{{program}} にはすでにこの曲があります",
       "lengthUnfit": "{{program}} はこの長さを扱えません",
-      "songTakenGone": "{{program}} にはすでにこの曲がありました"
+      "songTakenGone": "{{program}} にはすでにこの曲がありました",
+      "fileTaken": "{{program}} の別のトラックがこのファイルを使っています"
     }
   }
 }

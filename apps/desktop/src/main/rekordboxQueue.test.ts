@@ -954,6 +954,21 @@ describe('rekordbox queue', () => {
       { code: 'file-missing', track: 'b.wav' },
     ])
   })
+
+  // The converted file is already another entry of the collection, so the entry with the
+  // cues and playlists stays on the old file. Dropped without a word, the run said all was
+  // well while the DJ kept playing the old file and the new one sat there without cues.
+  it('tells about a repoint whose new file another entry already holds instead of dropping it', async () => {
+    const d = deps({
+      repoint: vi.fn<QueueDeps['repoint']>(async () => [{ written: false, reason: 'occupied' }]),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([], [{ from: '/m/b.mp3', to: '/m/b.aiff' }])
+    const result = await q.apply(closed)
+    expect(result.status === 'applied' && result.notices).toEqual([
+      { code: 'repoint-occupied', track: 'b.aiff' },
+    ])
+  })
 })
 
 describe('repoints the queue holds', () => {

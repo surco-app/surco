@@ -3938,7 +3938,8 @@
       "tagsChanged": "Han canviat a {{program}}",
       "songTaken": "{{program}} ja té una cançó per a aquesta pista",
       "lengthUnfit": "{{program}} no admet la seva durada",
-      "songTakenGone": "{{program}} ja tenia una cançó per a aquesta pista"
+      "songTakenGone": "{{program}} ja tenia una cançó per a aquesta pista",
+      "fileTaken": "Una altra pista de {{program}} ja té aquest fitxer"
     }
   }
 }

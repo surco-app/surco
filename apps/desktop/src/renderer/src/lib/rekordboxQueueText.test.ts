@@ -222,6 +222,9 @@ describe('rekordbox queue text', () => {
     expect(say({ code: 'not-in-library', track: 'Tengo' })).toBe(
       '1 track no longer in rekordbox | Playlists not changed · Tengo',
     )
+    expect(say({ code: 'repoint-occupied', track: 'Pista.aiff' })).toBe(
+      '1 track kept on the original file | Another track in rekordbox has that file · Pista.aiff',
+    )
   })
 
   it('marks the cues rekordbox only nudged onto its grid as news, not as a problem', () => {

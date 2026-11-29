@@ -62,6 +62,7 @@ const NOTICES: Record<RekordboxQueueNotice['code'], NoticeWords> = {
   'repoint-other-volume': { title: 'queueNotice.keptOriginal', why: 'queueNotice.why.otherDrive' },
   'repoint-song-taken': { title: 'queueNotice.keptOriginal', why: 'queueNotice.why.songTaken' },
   'repoint-unwritable': { title: 'queueNotice.keptOriginal', why: 'queueNotice.why.lengthUnfit' },
+  'repoint-occupied': { title: 'queueNotice.keptOriginal', why: 'queueNotice.why.fileTaken' },
   'repoint-song-taken-gone': {
     title: 'queueNotice.oldSongMissing',
     why: 'queueNotice.why.songTakenGone',

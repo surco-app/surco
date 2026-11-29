@@ -1367,6 +1367,7 @@ export type RekordboxQueueNotice =
         | 'repoint-song-taken'
         | 'repoint-song-taken-gone'
         | 'repoint-unwritable'
+        | 'repoint-occupied'
       track: string
     }
   | {

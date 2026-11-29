@@ -3938,7 +3938,8 @@
       "tagsChanged": "Changed in {{program}}",
       "songTaken": "{{program}} already has a song for it",
       "lengthUnfit": "{{program}} cannot take its length",
-      "songTakenGone": "{{program}} already had a song for it"
+      "songTakenGone": "{{program}} already had a song for it",
+      "fileTaken": "Another track in {{program}} has that file"
     }
   }
 }
