@@ -153,7 +153,6 @@ export function foreignExportTrack(
     bpm: 0,
     bitRate: 0,
     sampleRate: 0,
-    bitDepth: 0,
     rating: 0,
     year: 0,
     trackNo: 0,

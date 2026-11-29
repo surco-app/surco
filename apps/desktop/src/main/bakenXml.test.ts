@@ -20,7 +20,6 @@ function track(over: Partial<ExportTrack>): ExportTrack {
     bpm: 150,
     bitRate: 1411,
     sampleRate: 44100,
-    bitDepth: 16,
     rating: 0,
     year: 0,
     trackNo: 0,

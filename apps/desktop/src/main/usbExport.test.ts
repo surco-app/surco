@@ -38,7 +38,6 @@ function track(id: string, over: Partial<ExportTrack> = {}): ExportTrack {
     bpm: 120,
     bitRate: 0,
     sampleRate: 44100,
-    bitDepth: 16,
     rating: 0,
     year: 0,
     trackNo: 0,
@@ -69,7 +68,7 @@ const SEL: ExportSelection = {
   tracks: [
     track('101'),
     track('109', { separator: true, title: '' }),
-    track('102', { bitDepth: 32, title: 'No Fear' }),
+    track('102', { title: 'No Fear' }),
     track('103', { title: 'Gone' }),
     track('105', { streaming: true, title: 'Streamed' }),
   ],

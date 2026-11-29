@@ -39,7 +39,6 @@ export interface ExportTrack {
   bpm: number
   bitRate: number
   sampleRate: number
-  bitDepth: number
   rating: number
   year: number
   trackNo: number
@@ -119,7 +118,6 @@ interface Row {
   BPM: number | null
   BitRate: number | null
   SampleRate: number | null
-  BitDepth: number | null
   Rating: number | null
   ReleaseYear: number | null
   TrackNo: number | null
@@ -135,7 +133,7 @@ interface Row {
 const TRACK_COLUMNS = `
   SELECT c.ID, c.FolderPath, c.Title, a.Name AS artist, al.Name AS album, g.Name AS genre,
          l.Name AS label, r.Name AS remixer, cp.Name AS composer, c.Subtitle, k.ScaleName,
-         c.FileType, c.Length, c.BPM, c.BitRate, c.SampleRate, c.BitDepth, c.Rating,
+         c.FileType, c.Length, c.BPM, c.BitRate, c.SampleRate, c.Rating,
          c.ReleaseYear, c.TrackNo, c.DiscNo, c.DateCreated, c.DJPlayCount, c.Commnt,
          c.AnalysisDataPath, c.ImagePath, ${IS_SEPARATOR} AS sep`
 
@@ -193,7 +191,6 @@ function trackOf(r: Row): ExportTrack {
     bpm: num(r.BPM) / 100,
     bitRate: num(r.BitRate),
     sampleRate: num(r.SampleRate),
-    bitDepth: num(r.BitDepth),
     rating: num(r.Rating),
     year: num(r.ReleaseYear),
     trackNo: num(r.TrackNo),

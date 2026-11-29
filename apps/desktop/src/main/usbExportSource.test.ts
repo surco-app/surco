@@ -71,7 +71,6 @@ const FIXTURE: ExportFixture = {
       Subtitle: 'Original Mix',
       BitRate: 2116,
       SampleRate: 44100,
-      BitDepth: 24,
       ReleaseYear: 1997,
       TrackNo: 3,
       DiscNo: 1,
@@ -81,7 +80,7 @@ const FIXTURE: ExportFixture = {
       AnalysisDataPath: '/PIONEER/USBANLZ/51d/3f604-6497/ANLZ0000.DAT',
       ImagePath: '/PIONEER/Artwork/00a/b1/artwork.jpg',
     },
-    '102': { ArtistID: 'a3', BitDepth: 32, SampleRate: 96000 },
+    '102': { ArtistID: 'a3', SampleRate: 96000 },
   },
   names: {
     artists: [
@@ -199,7 +198,6 @@ describe('readExportSelection', () => {
       bpm: 154,
       bitRate: 2116,
       sampleRate: 44100,
-      bitDepth: 24,
       rating: 5,
       year: 1997,
       trackNo: 3,
