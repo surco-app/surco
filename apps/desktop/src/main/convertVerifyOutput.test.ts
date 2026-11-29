@@ -36,6 +36,7 @@ const strayFrame = join(dir, 'stray-frame.flac')
 const estimatedLyrics3 = join(dir, 'estimated-lyrics3.mp3')
 const estimatedMidCorrupt = join(dir, 'estimated-midcorrupt.mp3')
 const stalledDelivery = join(dir, 'stalled-delivery.mp3')
+const estimatedZeroTail = join(dir, 'estimated-zero-tail.mp3')
 const deliveryStarted = join(dir, 'delivery-started')
 
 const meta: TrackMetadata = {
@@ -282,6 +283,33 @@ beforeAll(() => {
     ]),
   )
   writeFileSync(stalledDelivery, readFileSync(estimatedLyrics3))
+  // A download cut off into a file the client had already sized in full: the frames stop
+  // halfway and zeros fill the rest, with no Xing header to give the real length.
+  const plainVbr = join(dir, 'plain-vbr.mp3')
+  execFileSync(FF, [
+    '-v',
+    'error',
+    '-y',
+    '-f',
+    'lavfi',
+    '-i',
+    'anoisesrc=duration=40:amplitude=0.3',
+    '-ac',
+    '2',
+    '-c:a',
+    'libmp3lame',
+    '-q:a',
+    '2',
+    '-write_xing',
+    '0',
+    plainVbr,
+  ])
+  const plainBytes = readFileSync(plainVbr)
+  const half = Math.floor(plainBytes.length / 2)
+  writeFileSync(
+    estimatedZeroTail,
+    Buffer.concat([plainBytes.subarray(0, half), Buffer.alloc(plainBytes.length - half)]),
+  )
 
   writeFileSync(
     fakeFfmpeg,
@@ -452,6 +480,20 @@ describe('a complete file with junk after its last frame', () => {
 
   it('still fails when the junk sits in the middle of audio whose length is estimated', async () => {
     await expect(assertDecodable(estimatedMidCorrupt)).rejects.toThrow()
+  })
+
+  // The delivered audio only stands in for an estimate when what follows it is the size of
+  // a tag. Half a file of zeros after the last frame is lost audio: bounded by the delivered
+  // half, the check stopped before the zeros and called a broken download healthy.
+  it('still fails when zeros fill the second half of a file whose length is estimated', async () => {
+    expect(xerrorRejects(estimatedZeroTail), 'the fixture no longer trips -xerror').toBe(true)
+    const banner = spawnSync(FF, ['-hide_banner', '-i', estimatedZeroTail, '-f', 'null', '-'], {
+      encoding: 'utf8',
+    }).stderr
+    expect(banner, 'the fixture no longer has an estimated duration').toMatch(
+      /Estimating duration from bitrate/,
+    )
+    await expect(assertDecodable(estimatedZeroTail)).rejects.toThrow()
   })
 
   // Measuring the delivered audio is a second decode, and the DJ moving to another track

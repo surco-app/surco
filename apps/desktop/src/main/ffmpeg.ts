@@ -1741,19 +1741,71 @@ export async function proveDecodable(
   //
   // An estimated header cannot place that bound: a VBR MP3 with no Xing header that opens
   // in silence extrapolates a length far past its audio, so the bound fell in the tail and
-  // a healthy file read as damaged. The audio a tolerant decode delivers stands in for it;
-  // junk in the middle still sits before that bound, and a truncation was never
-  // detectable against an estimate anyway (assertNotTruncated ignores it too).
-  const header = ESTIMATED_DURATION.test(whole.stderr)
-    ? await deliveredDurationSec(file, {
-        timeout: opts?.timeout as number | undefined,
-        signal: opts?.signal as AbortSignal | undefined,
-      })
-    : headerDurationSec(whole.stderr)
+  // a healthy file read as damaged. The audio a tolerant decode delivers stands in for it,
+  // but only when what follows the last frame is the size of a tag (ID3v1, APE, Lyrics3):
+  // a download cut off into a file already sized in full ends in half a file of zeros, and
+  // bounded by the delivered half the check stopped before them and called it healthy.
+  // Junk in the middle still sits before either bound.
+  const bounds = {
+    timeout: opts?.timeout as number | undefined,
+    signal: opts?.signal as AbortSignal | undefined,
+  }
+  const header =
+    ESTIMATED_DURATION.test(whole.stderr) &&
+    ((await bytesAfterLastFrame(file, bounds)) ?? Number.POSITIVE_INFINITY) <= MAX_TAG_TAIL_BYTES
+      ? await deliveredDurationSec(file, bounds)
+      : headerDurationSec(whole.stderr)
   if (header === null || header < MIN_VERIFIABLE_SEC) throw whole.error
   const bounded = await decodeForCheck(file, header * (1 - MAX_DECODE_SHORTFALL / 2), opts)
   if (!bounded.ok) throw bounded.error
   return { durationSec: null }
+}
+
+// The tag bytes the demuxer leaves out of its packets (an APE tag it recognizes, 2 KB of
+// text measured, plus the ID3v1 128): a tag with no picture stays well under this.
+const MAX_TAG_TAIL_BYTES = 64 * 1024
+
+// No MP3 or ADTS frame comes near this. The demuxer hands what it cannot frame on as one
+// packet of its whole size: a Lyrics3 block with what follows it, a few KB, counts as a
+// frame here, and a run of zeros to the end of the file does not.
+const MAX_FRAME_BYTES = 8192
+
+// How many bytes of the file follow the end of its last frame-sized packet, or null when
+// the packets cannot be listed.
+async function bytesAfterLastFrame(
+  file: string,
+  opts: { timeout?: number; signal?: AbortSignal },
+): Promise<number | null> {
+  try {
+    const [{ stdout }, { size }] = await Promise.all([
+      run(
+        ffprobePath,
+        [
+          '-v',
+          'error',
+          '-select_streams',
+          'a:0',
+          '-show_entries',
+          'packet=pos,size',
+          '-of',
+          'csv=p=0',
+          ...forcedInputArgs(file),
+          file,
+        ],
+        { maxBuffer: 1024 * 1024 * 64, ...opts },
+      ),
+      stat(file),
+    ])
+    let end = 0
+    for (const line of String(stdout).split('\n')) {
+      const [bytes, pos] = line.split(',').map(Number)
+      if (bytes > 0 && bytes <= MAX_FRAME_BYTES && pos >= 0) end = Math.max(end, pos + bytes)
+    }
+    return end > 0 ? size - end : null
+  } catch (e) {
+    if (isAbortError(e) || (e as { killed?: unknown }).killed === true) throw e
+    return null
+  }
 }
 
 export async function sourceDamaged(file: string, signal?: AbortSignal): Promise<boolean> {
