@@ -23,6 +23,7 @@ import {
   savePlaylistMembers,
   saveTrackLocations,
 } from './appleMusicPlaylistCache'
+import { readLibraryPlaylist } from './appleMusicPlaylists'
 
 afterAll(() => rmSync(app.getPath('userData'), { recursive: true, force: true }))
 
@@ -145,5 +146,34 @@ describe('forgetTrackLocation', () => {
     })
     forgetTrackLocation('AAAAAAAAAAAAAAA1')
     expect(loadTrackLocations()).toEqual({ BBBBBBBBBBBBBBB2: { path: '/m/b.wav', modified: '2' } })
+  })
+})
+
+describe('a library read while Surco relinks a track', () => {
+  const US = '\u001f'
+  const RS = '\u001e'
+  const GS = '\u001d'
+  const KEPT = 'CCCCCCCCCCCCCCC3'
+  const STALE = 'DDDDDDDDDDDDDDD4'
+  const row = (pid: string, modified: string) =>
+    ['', pid, '', '0', '', '0', '0', '0', '0', 'computed', modified].join(US)
+
+  // The locations script waits seconds on a NAS outside Music's queue. A relink that lands
+  // meanwhile forgets the old file; saving the snapshot taken before the wait brought that
+  // file back and the next read took it as good.
+  it('keeps forgotten the files of tracks Surco relinked while the locations were read', async () => {
+    saveTrackLocations({ [KEPT]: { path: '/m/old-kept.wav', modified: 'M1' } })
+    const run = vi.fn(async (script: string) => {
+      if (!script.includes('location.path'))
+        return `2${GS}${row(KEPT, 'M1')}${RS}${row(STALE, 'M2')}`
+      forgetTrackLocation(KEPT)
+      forgetTrackLocation(STALE)
+      return `${STALE}${US}/m/old-stale.wav`
+    })
+
+    const result = await readLibraryPlaylist('PLAYLIST', run)
+
+    expect(loadTrackLocations()).toEqual({})
+    expect(result.paths).toEqual([])
   })
 })

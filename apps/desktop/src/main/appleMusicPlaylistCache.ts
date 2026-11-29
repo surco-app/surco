@@ -67,7 +67,16 @@ export function loadTrackLocations(): TrackLocations {
   }
 }
 
+// How many times each track's file was forgotten in this run, so a read that resolved
+// locations while a relink landed can tell its answer predates the relink.
+const forgets = new Map<string, number>()
+
+export function trackLocationForgets(persistentId: string): number {
+  return forgets.get(persistentId) ?? 0
+}
+
 export function forgetTrackLocation(persistentId: string): void {
+  forgets.set(persistentId, trackLocationForgets(persistentId) + 1)
   const locations = loadTrackLocations()
   if (!(persistentId in locations)) return
   delete locations[persistentId]

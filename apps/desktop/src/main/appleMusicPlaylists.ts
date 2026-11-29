@@ -9,8 +9,12 @@ import type {
   AppleMusicPlaylistTracks,
   AppleMusicTrackMeta,
 } from '../shared/types'
+import {
+  loadTrackLocations,
+  saveTrackLocations,
+  trackLocationForgets,
+} from './appleMusicPlaylistCache'
 import { appleScriptString, runOsascript } from './applemusic'
-import { loadTrackLocations, saveTrackLocations } from './appleMusicPlaylistCache'
 
 export function buildPlaylistDumpScript(): string {
   return [
@@ -397,18 +401,23 @@ export async function readLibraryPlaylist(
     .split(RS)
     .filter(Boolean)
     .map((row) => row.split(US))
-  const known = loadTrackLocations()
+  let known = loadTrackLocations()
   const modifiedOf = new Map(rows.map((f) => [f[1], f[10] ?? '']))
   const stale = [...modifiedOf].filter(([pid, modified]) => known[pid]?.modified !== modified)
   if (stale.length > 0) {
+    const forgetsBefore = new Map(stale.map(([pid]) => [pid, trackLocationForgets(pid)]))
     const resolved = await run(buildLocationsScript(stale.map(([pid]) => pid)), {
       maxBuffer: 64 * 1024 * 1024,
       language: 'JavaScript',
     })
+    // Read again after the wait: a relink that landed meanwhile forgot its track's file, and
+    // a location resolved before that relink is the file it left.
+    known = loadTrackLocations()
     for (const [pid] of stale) delete known[pid]
     for (const row of resolved.replace(/\n$/, '').split(RS)) {
       const [pid, path] = row.split(US)
-      if (pid && path) known[pid] = { path, modified: modifiedOf.get(pid) ?? '' }
+      if (pid && path && trackLocationForgets(pid) === forgetsBefore.get(pid))
+        known[pid] = { path, modified: modifiedOf.get(pid) ?? '' }
     }
     saveTrackLocations(known)
   }
