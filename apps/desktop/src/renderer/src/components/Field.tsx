@@ -383,7 +383,11 @@ export const Field = memo(function Field({
             type="button"
             data-testid={`field-restore-${name}`}
             aria-label={`${tr('editor.restoreField')} · ${restore.value}`}
-            onClick={restore.onRestore}
+            tabIndex={-1}
+            onClick={() => {
+              restore.onRestore()
+              inputRef.current?.focus()
+            }}
             className={`press absolute ${multiline ? 'top-1.5' : 'top-1/2 -translate-y-1/2'} rounded p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg ${
               BUTTON_SLOT[Number(edgeButton) + Number(!!formatAction)]
             }`}

@@ -382,6 +382,38 @@ describe('Field restore arrow', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  // An arrow that vanishes on blur would swallow the Tab: correcting the text and tabbing on
+  // commits it, the field stops being restorable and the focused arrow unmounts. Keyboard
+  // users restore from the field menu instead.
+  it('stays out of the tab order', () => {
+    render(
+      <Field
+        name="title"
+        label="Title"
+        value="Release Title"
+        onChange={vi.fn()}
+        restore={{ value: 'My Title', onRestore: vi.fn() }}
+      />,
+    )
+    expect(screen.getByTestId('field-restore-title')).toHaveAttribute('tabindex', '-1')
+  })
+
+  // The same action from the menu leaves focus in the field; the arrow unmounts once the
+  // value is back and must not drop focus on the page body.
+  it('leaves focus in the field after restoring', () => {
+    render(
+      <Field
+        name="title"
+        label="Title"
+        value="Release Title"
+        onChange={vi.fn()}
+        restore={{ value: 'My Title', onRestore: vi.fn() }}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('field-restore-title'))
+    expect(screen.getByTestId('field-title')).toHaveFocus()
+  })
+
   it('draws no arrow on a field with nothing to restore', () => {
     render(<Field name="title" label="Title" value="Release Title" onChange={vi.fn()} />)
     expect(screen.queryByTestId('field-restore-title')).toBeNull()
