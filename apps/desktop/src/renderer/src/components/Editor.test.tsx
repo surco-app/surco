@@ -252,6 +252,7 @@ function renderEditor(
   onFoldResults: ReturnType<typeof vi.fn>
   changeSettings: (next: Partial<Settings>) => void
   setFilesOpen: (filesOpen: boolean) => void
+  rerenderItem: (next: typeof over) => void
   unmount: () => void
 } {
   const onProcess = vi.fn()
@@ -278,10 +279,10 @@ function renderEditor(
   const onExportCollection = vi.fn()
   // The panel reads "open Settings" from context now, so the spy rides a provider
   // exactly as App mounts it.
-  const ui = (filesOpen: boolean) => (
+  const ui = (filesOpen: boolean, current: typeof over = over) => (
     <OpenSettingsProvider open={onOpenSettings}>
       <Editor
-        item={item(over)}
+        item={item(current)}
         libraryIndex={props.libraryIndex ?? null}
         libraryLoading={props.libraryLoading}
         rekordboxCue={props.rekordboxCue}
@@ -387,6 +388,7 @@ function renderEditor(
     onFoldResults,
     changeSettings,
     setFilesOpen: (filesOpen: boolean) => rerenderUi(ui(filesOpen)),
+    rerenderItem: (next: typeof over) => rerenderUi(ui(props.filesOpen ?? true, next)),
     unmount,
   }
 }
@@ -869,6 +871,16 @@ describe('Restoring one field a release replaced', () => {
       title: 'My Title',
       album: 'Release Album',
     })
+  })
+
+  // Once the title is back the arrow has nothing left to give: left in place it would write
+  // the same value again and leave a ⌘Z step that changes nothing.
+  it('drops the arrow once the field holds its previous value again', () => {
+    const { onChange, rerenderItem } = renderApplied()
+    fireEvent.click(screen.getByTestId('field-restore-title'))
+    rerenderItem({ id: 'a', meta: onChange.mock.calls[0][0].meta, appliedRelease: applied })
+    expect(screen.getByTestId('field-title')).toHaveValue('My Title')
+    expect(screen.queryByTestId('field-restore-title')).toBeNull()
   })
 
   // A title the user rewrote after the match is theirs; an arrow there would throw it away.
