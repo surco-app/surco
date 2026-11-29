@@ -537,6 +537,29 @@ describe('planConversion', () => {
   // otherwise a test that probes (e.g. the m4a case) leaks into a later "not called" check.
   beforeEach(() => probe.mockClear())
 
+  // A 20-bit FLAC or ALAC master decodes with bits_per_raw_sample=20. Written to s16 it
+  // lost its four low bits with no dither while the plan still promised samplesKept, so
+  // the MD5 self-check failed every conversion, or let a truncated file through when the
+  // source digest could not be taken. s24 holds all 20 bits exactly.
+  it('writes a 20-bit source to WAV and AIFF at 24 bits, keeping every sample', async () => {
+    const probe20 = async () => ({
+      codecName: 'flac',
+      sampleFmt: 's32',
+      bitsPerRawSample: 20,
+      sampleRate: '44100',
+      channels: 2,
+    })
+    const bitsProbe = async () => ({ usage: 'full' }) as never
+    for (const bitDepth of ['source', 'corrected'] as const) {
+      expect(
+        await planConversion('/in.flac', 'wav', probe20, false, { bitDepth }, bitsProbe),
+      ).toMatchObject({ codec: 'pcm_s24le', bitDepth: 24, samplesKept: true })
+      expect(
+        await planConversion('/in.flac', 'aiff', probe20, false, { bitDepth }, bitsProbe),
+      ).toMatchObject({ codec: 'pcm_s24be', bitDepth: 24, samplesKept: true })
+    }
+  })
+
   it('stream-copies a source already in the target format', async () => {
     expect(await planConversion('/in.aiff', 'aiff', probe)).toEqual({
       codec: 'copy',

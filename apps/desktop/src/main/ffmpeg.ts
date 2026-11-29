@@ -1026,7 +1026,7 @@ function targetDepth(src: SampleDepth, pin: ConversionQuality['bitDepth']): Samp
 function pcmCodec(depth: SampleDepth, endian: 'be' | 'le'): string {
   if (depth.float) return `pcm_f32${endian}`
   if (depth.bits >= 32) return `pcm_s32${endian}`
-  if (depth.bits >= 24) return `pcm_s24${endian}`
+  if (depth.bits > 16) return `pcm_s24${endian}`
   return `pcm_s16${endian}`
 }
 
