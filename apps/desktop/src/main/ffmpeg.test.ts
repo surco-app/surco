@@ -1949,6 +1949,20 @@ describe('propertiesFromProbe', () => {
     expect(p.container).toBe('mov')
   })
 
+  // The container rate is size*8/duration, so embedded artwork and tags inflate it: a
+  // 320k CBR MP3 with a 99 KB cover read 347 kbps, and that figure is what the format
+  // label shows and what Surco writes as BitRate into rekordbox and VirtualDJ rows.
+  it('prefers the audio stream bitrate over the container rate inflated by artwork', () => {
+    const p = propertiesFromProbe(
+      {
+        streams: [{ codec_name: 'mp3', bit_rate: '320000' }],
+        format: { format_name: 'mp3', bit_rate: '346631' },
+      },
+      file,
+    )
+    expect(p.bitrateKbps).toBe(320)
+  })
+
   it('falls back to the stream bitrate when the container omits one, else null', () => {
     const fromStream = propertiesFromProbe({ streams: [{ bit_rate: '320000' }], format: {} }, file)
     expect(fromStream.bitrateKbps).toBe(320)

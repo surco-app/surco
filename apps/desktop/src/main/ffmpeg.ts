@@ -933,7 +933,9 @@ export function propertiesFromProbe(
 ): TrackProperties {
   const stream = data.streams?.[0] ?? {}
   const format = data.format ?? {}
-  const bitrate = Number(format.bit_rate ?? stream.bit_rate)
+  // The container rate counts artwork and tags as audio, so it only stands in for a
+  // stream that reports none (FLAC).
+  const bitrate = Number(stream.bit_rate) || Number(format.bit_rate)
   return {
     codec: String(stream.codec_name ?? ''),
     container: String(format.format_name ?? '')
