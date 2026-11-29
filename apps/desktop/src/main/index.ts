@@ -320,6 +320,7 @@ import {
   fileLikeForMusic,
   type MusicExpect,
   musicHoldsFile,
+  musicPathKey,
   musicReaders,
 } from './verifyMusic'
 import type { FlushOutcome, TraktorWrite } from './verifyRegistry'
@@ -2232,7 +2233,9 @@ function registerIpc(): void {
           (launch === 'ifHeld' &&
             (libraryCacheHoldsTitle(loadLibraryCache(), titles) ||
               insideFolder(path, await appleMusicMediaFolder())))
-        return appleMusicLimiter.run(() => musicEntryForFile(path, titles, open))
+        return appleMusicLimiter.run(() =>
+          musicEntryForFile(path, titles, open, undefined, musicPathKey),
+        )
       },
       isEngineDjRunning: DJ_PROCESSES.engine.isRunning,
       // The library folder is read at add time (not captured with the job) so a queue of
@@ -2274,7 +2277,7 @@ function registerIpc(): void {
       rmdir,
       appleMusicMediaFolder,
       appleMusicHoldsFile: (path, titles) =>
-        appleMusicLimiter.run(() => appleMusicHoldsFile(path, titles)),
+        appleMusicLimiter.run(() => appleMusicHoldsFile(path, titles, undefined, musicPathKey)),
       fileBytes: (path) =>
         stat(path).then(
           (s) => s.size,

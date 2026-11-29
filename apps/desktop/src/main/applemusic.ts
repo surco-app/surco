@@ -1200,11 +1200,13 @@ export async function appleMusicHoldsFile(
   path: string,
   titles: string[],
   run: typeof runOsascript = runOsascript,
+  keyOf?: (path: string) => string,
 ): Promise<boolean> {
   const { consulted, entries } = await musicFileEntries(
     titles.map((title) => ({ path, title })),
     true,
     run,
+    keyOf,
   )
   if (!consulted) throw new Error('Music could not say which entries play the file')
   return (entries[path]?.length ?? 0) > 0
@@ -1215,11 +1217,13 @@ export async function musicEntryForFile(
   titles: string[],
   launch = true,
   run: typeof runOsascript = runOsascript,
+  keyOf?: (path: string) => string,
 ): Promise<{ persistentId: string; label: string } | undefined> {
   const { consulted, entries } = await musicFileEntries(
     titles.map((title) => ({ path, title })),
     launch,
     run,
+    keyOf,
   )
   if (!consulted && (launch || (await run(buildMusicRunningScript())).trim() === 'true'))
     throw new Error('Music could not say which entries play the file')

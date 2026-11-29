@@ -107,6 +107,8 @@ export function musicFileHolder(options: {
 
 export const musicHoldsFile = musicFileHolder({ run: runOsascript, realPath })
 
+export const musicPathKey = comparablePath({ realPath })
+
 export const musicReaders: MusicReaders = {
   entry: readMusicEntryFacts,
   entriesForFile: musicEntriesForFile({ run: runOsascript, realPath }),

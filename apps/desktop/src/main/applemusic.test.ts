@@ -59,6 +59,7 @@ import {
   shouldAddToAppleMusic,
   updateInAppleMusic,
 } from './applemusic'
+import { pathKey } from './libraryPathKey'
 
 const base: TrackMetadata = {
   title: 'ATB (Till I Come)',
@@ -1406,6 +1407,23 @@ describe('Music entries for loaded files', () => {
     expect(libraryCacheHoldsTitle(cache, [' dust in the wind (electricstomp mix) '])).toBe(true)
   })
 
+  // Music stores whichever spelling it resolved: the NAS behind the ~/Music/Music link, and
+  // the folder's case as it is on disk. Missing the entry here skips the relink, and the
+  // original is retired from under an entry that keeps its playlists.
+  it('finds the entry Music stored under the link target and the folder case on disk', async () => {
+    const keyOf = pathKey({
+      realPath: (p) => p.replace('/Users/dj/Music/Music', '/Volumes/NAS'),
+      homeMusicDir: '/Users/dj/Music/Music',
+    })
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce(row(PID, 'DJ Koze', 'T', ''))
+      .mockResolvedValueOnce(row(PID, '/Volumes/NAS/Dj Koze/a.aiff'))
+    expect(
+      await musicEntryForFile('/Users/dj/Music/Music/DJ Koze/a.aiff', ['T'], true, run, keyOf),
+    ).toEqual({ persistentId: PID, label: 'DJ Koze - T' })
+  })
+
   it('tells a Music that could not answer apart from one without the file, so a rename never retires a file Music may still play', async () => {
     const run = vi.fn().mockRejectedValue(new Error('Music got an error (-1712)'))
     await expect(musicEntryForFile('/m/a.aiff', ['T'], true, run)).rejects.toThrow()
@@ -1448,6 +1466,22 @@ describe('appleMusicHoldsFile', () => {
     await expect(
       appleMusicHoldsFile('/m/A - Title.wav', ['Title'], async () => ['X', 'A', 'B', ''].join(RS)),
     ).resolves.toBe(false)
+  })
+
+  // A "no" here deletes the file outright, so an entry Music stored under another spelling
+  // of the same path (link target, folder case on disk) must still count as holding it.
+  it('counts an entry stored under another spelling of the file, so its file is not deleted', async () => {
+    const keyOf = pathKey({
+      realPath: (p) => p.replace('/Users/dj/Music/Music', '/Volumes/NAS'),
+      homeMusicDir: '/Users/dj/Music/Music',
+    })
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce([PID, 'DJ Koze', 'Title', ''].join(FS))
+      .mockResolvedValueOnce([PID, '/Volumes/NAS/Media/Dj Koze/x.aiff'].join(FS))
+    await expect(
+      appleMusicHoldsFile('/Users/dj/Music/Music/Media/DJ Koze/x.aiff', ['Title'], run, keyOf),
+    ).resolves.toBe(true)
   })
 
   it('rejects when Music could not be asked, so the caller keeps the file', async () => {

@@ -41,7 +41,7 @@ import {
 import { convertAudio } from './ffmpeg'
 import { type ProcessTrackDeps, runProcessTrack } from './processTrack'
 import { checkFile, fileReaders } from './verifyFile'
-import { checkAppleMusic, musicReaders } from './verifyMusic'
+import { checkAppleMusic, musicPathKey, musicReaders } from './verifyMusic'
 
 // Opt-in: drives the real Music app with throwaway tones, for the measurements the unit
 // tests can only assume (Music handing back an entry it already has, the replace sequence
@@ -298,7 +298,7 @@ function deps(): ProcessTrackDeps {
       ),
     appleMusicMediaFolder,
     appleMusicHoldsFile: (path, titles) =>
-      appleMusicLimiter.run(() => appleMusicHoldsFile(path, titles)),
+      appleMusicLimiter.run(() => appleMusicHoldsFile(path, titles, undefined, musicPathKey)),
     realPath: (p) => realpathSync(p),
     verifyFile: (e, signal) => checkFile(e, fileReaders, { signal }),
     verifyMusic: (e, signal) => checkAppleMusic(e, musicReaders, { signal }),
