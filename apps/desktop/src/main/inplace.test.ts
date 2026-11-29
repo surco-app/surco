@@ -277,6 +277,12 @@ describe('isOutputConflict', () => {
   it('is not a conflict when the target is the source file itself', () => {
     expect(isOutputConflict('/music/song.wav', undefined, true, true)).toBe(false)
   })
+
+  // Rewriting its own name is no pass over a sibling job of the run that claimed that
+  // name: both would rename onto it and the last write would erase the other's.
+  it('flags the source file itself when a sibling job of the run claimed it', () => {
+    expect(isOutputConflict('/music/song.aiff', undefined, true, true, true)).toBe(true)
+  })
 })
 
 describe('isSameFile', () => {

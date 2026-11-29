@@ -127,7 +127,9 @@ export function resolveOutputTarget(
 // path can only belong to a sibling in this same run (the caller reserves after this
 // check), and an earlier overwrite can leave two rows sharing one previousOutputPath
 // — without this both would skip the prompt and rename over each other, the silent
-// loss outputReservations exists to prevent.
+// loss outputReservations exists to prevent. The source-file pass yields the same way:
+// a retag of Song.aiff while a sibling converts Song.wav onto Song.aiff would otherwise
+// rename over that sibling's write.
 export function isOutputConflict(
   outputPath: string,
   previousOutputPath: string | undefined,
@@ -135,7 +137,7 @@ export function isOutputConflict(
   outputIsInput: boolean,
   claimedByAnotherJob = false,
 ): boolean {
-  if (outputIsInput) return false
+  if (outputIsInput) return claimedByAnotherJob
   return outputExists && (claimedByAnotherJob || outputPath !== previousOutputPath)
 }
 

@@ -736,6 +736,45 @@ describe('runProcessTrack — output conflict', () => {
     expect(outputs).toEqual(['/in/Song.aiff', '/in/Song (2).aiff'])
   })
 
+  // Song.wav becomes Song.aiff in place over the Song.aiff already there, and the same run
+  // also retags that Song.aiff. The retag writes over its own name, so it never looked at
+  // the sibling's claim: both renamed onto Song.aiff, the last one won, and the WAV's
+  // recording was gone while its original was retired and the run counted 2 converted.
+  it('never lets an in-place retag land on a name a sibling job of the run claimed', async () => {
+    const reservations = createOutputReservations(false)
+    const release: Array<() => void> = []
+    const deps = makeDeps({
+      settings: settings({ overwriteOriginal: true }),
+      existsSync: vi.fn((p: string) => p === '/in/Song.aiff' || p === '/in/Song.wav'),
+      isSameFile: vi.fn(async (a: string, b: string) => a === b),
+      isPathReserved: reservations.isReserved,
+      reservePath: reservations.reserve,
+      releasePath: reservations.release,
+      confirmConflict: vi.fn(async () => 'overwrite' as const),
+      convertAudio: vi.fn<ProcessTrackDeps['convertAudio']>(
+        () =>
+          new Promise((resolve) =>
+            release.push(() => resolve({ normalizeSkipped: false, written })),
+          ),
+      ),
+    })
+
+    const first = runProcessTrack(
+      job({ id: 'a', inputPath: '/in/Song.wav', outputName: 'Song' }),
+      deps,
+    )
+    await vi.waitFor(() => expect(release).toHaveLength(1))
+    const second = runProcessTrack(
+      job({ id: 'b', inputPath: '/in/Song.aiff', outputName: 'Song' }),
+      deps,
+    )
+    await vi.waitFor(() => expect(release).toHaveLength(2))
+    for (const done of release) done()
+    const outputs = [(await first).outputPath, (await second).outputPath]
+
+    expect(outputs).toEqual(['/in/Song.aiff', '/in/Song (2).aiff'])
+  })
+
   // With "Add to Engine DJ" on, each job waits to learn whether Engine is open. Waited
   // between reading the name as free and claiming it, both jobs of a run read it free, both
   // wrote it, and the batch said 2 converted with one file left in the folder.
