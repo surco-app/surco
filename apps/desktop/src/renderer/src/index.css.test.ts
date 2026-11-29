@@ -1055,6 +1055,40 @@ describe('the beside layout', () => {
   })
 })
 
+// The light spectrum ran white into a full blue, and as the largest surface on screen it
+// outshouted the cover and the primary button. In light it climbs through macOS grey and
+// keeps the accent for the loudest content; dark keeps its blue mids and yellow peaks.
+describe('spectrum ramp', () => {
+  const hook = readFileSync(
+    fileURLToPath(new URL('./hooks/useSpectrumDuotone.ts', import.meta.url)),
+    'utf8',
+  )
+  const raw = (block: string, token: string) =>
+    block.match(new RegExp(`--${token}:\\s*([^;]+);`))?.[1].trim() ?? ''
+  const darkBlock = css.slice(0, split)
+  const lightBlock = css.slice(split)
+
+  it('reads its three stops from the spectrum tokens', () => {
+    expect(hook).toMatch(
+      /STOP_VARS = \[\s*'--color-spectrum-floor',\s*'--color-spectrum-mid',\s*'--color-spectrum-peak',?\s*\]/,
+    )
+  })
+
+  it('keeps the dark ramp from panel through accent to warn', () => {
+    expect(raw(darkBlock, 'color-spectrum-floor')).toBe('var(--color-panel)')
+    expect(raw(darkBlock, 'color-spectrum-mid')).toBe('var(--color-accent)')
+    expect(raw(darkBlock, 'color-spectrum-peak')).toBe('var(--color-warn)')
+  })
+
+  it('climbs the light ramp through grey and saves the accent for the peaks', () => {
+    expect(raw(lightBlock, 'color-spectrum-floor')).toBe('var(--color-panel)')
+    expect(raw(lightBlock, 'color-spectrum-peak')).toBe('var(--color-accent)')
+    const mid = light['color-spectrum-mid']
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(mid.slice(i, i + 2), 16))
+    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(8)
+  })
+})
+
 // The editor's fields wore a grey wash and a border on the white panel, two cues for one
 // thing. In light a field rests white like a macOS text field; dark keeps the faint lift.
 describe('resting field fill', () => {
