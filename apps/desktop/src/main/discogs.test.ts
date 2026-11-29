@@ -225,7 +225,11 @@ describe('search', () => {
       res(200, { results: [] }),
       res(200, { results: [] }),
       res(200, { results: [] }),
-      res(200, { results: [{ id: 5494719, title: 'La Banda Elastica* - La Musica De La Banda Elastica  Vol. 1' }] }),
+      res(200, {
+        results: [
+          { id: 5494719, title: 'La Banda Elastica* - La Musica De La Banda Elastica  Vol. 1' },
+        ],
+      }),
       res(200, { results: [{ id: 533542, title: 'Elastica - Vol. 1' }] }),
     ])
     const out = await search('elastica tashure', 'tok', undefined, {
@@ -597,6 +601,31 @@ describe('search rate-limit retry', () => {
     const panel = search('sweep first query', 'tok', 'high', undefined, [], 0, false)
     await expect(panel).rejects.toThrow(/SURCO_ERR:discogsRateLimit/)
     await expect(sweep).resolves.toEqual([{ id: 13, provider: 'discogs' }])
+  })
+
+  // Each patient caller falling back on its own after the panel's 429 made one request per
+  // caller for the same search, right when Discogs is asking for fewer.
+  it('makes one fallback request for every patient caller the panel let down', async () => {
+    const fetchMock = mockSequence([res(429, {}, '0'), res(200, { results: [{ id: 14 }] })])
+    const panel = search('panel first query', 'tok', 'high', undefined, [], 0, false)
+    const sweeps = [1, 2, 3].map(() => search('panel first query', 'tok', 'high'))
+    await expect(panel).rejects.toThrow(/SURCO_ERR:discogsRateLimit/)
+    for (const sweep of sweeps)
+      await expect(sweep).resolves.toEqual([{ id: 14, provider: 'discogs' }])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  // The panel's own request must not hide the patient one already running: a later patient
+  // caller would join the panel's and fall back to a request of its own on the panel's 429.
+  it('keeps a later patient caller on the patient request when the panel asks meanwhile', async () => {
+    const fetchMock = mockSequence([res(200, { results: [{ id: 15 }] }), res(429, {}, '0')])
+    const sweep = search('patient first query', 'tok', 'high')
+    const panel = search('patient first query', 'tok', 'high', undefined, [], 0, false)
+    const later = search('patient first query', 'tok', 'high')
+    await expect(sweep).resolves.toEqual([{ id: 15, provider: 'discogs' }])
+    await expect(panel).rejects.toThrow(/SURCO_ERR:discogsRateLimit/)
+    await expect(later).resolves.toEqual([{ id: 15, provider: 'discogs' }])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })
 

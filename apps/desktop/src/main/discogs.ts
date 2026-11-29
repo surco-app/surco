@@ -134,15 +134,18 @@ function shareInFlight<T>(
   const joinable = current && (current.priority === 'high' || priority !== 'high')
   if (joinable && current.retryOnLimit === retryOnLimit) return current.promise as Promise<T>
   if (joinable && retryOnLimit) {
+    // The patient callers the panel let down share one fallback request between them.
     return (current.promise as Promise<T>).catch((e: unknown) => {
-      if (e instanceof Error && errorKeyOf(e.message) === 'discogsRateLimit') return run()
+      if (e instanceof Error && errorKeyOf(e.message) === 'discogsRateLimit')
+        return shareInFlight(key, priority, run)
       throw e
     })
   }
   const promise = run().finally(() => {
     if (inFlight.get(key)?.promise === promise) inFlight.delete(key)
   })
-  inFlight.set(key, { promise, priority, retryOnLimit })
+  // A later patient caller must still find the patient request, not the panel's.
+  if (retryOnLimit || !current?.retryOnLimit) inFlight.set(key, { promise, priority, retryOnLimit })
   return promise
 }
 
