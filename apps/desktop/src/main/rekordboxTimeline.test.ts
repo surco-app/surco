@@ -240,6 +240,16 @@ describe('rekordboxShiftMs', () => {
     )
   })
 
+  // An iTunes AAC saved as .mp4 is the same container and codec: Surco reads it as an
+  // AAC everywhere else (FileType 4 on a USB, Serato's clock), so at 0 ms the grid and
+  // cues sat 48 ms off the audio rekordbox plays.
+  it('reads the priming of an AAC saved with the .mp4 extension like an .m4a', () => {
+    expect(rekordboxShiftMs('.mp4', appleM4a('mp4a', 2112), 44100)).toBeCloseTo(
+      (2112 / 44100) * 1000,
+      3,
+    )
+  })
+
   it('keeps ALAC in step with PCM, measured at the same millisecond as the AIFF in rekordbox 7 on 31/10', () => {
     expect(rekordboxShiftMs('.m4a', appleM4a('alac', 0), 44100)).toBe(0)
     expect(rekordboxShiftMs('.m4a', appleM4a('alac', 2112), 44100)).toBe(0)
@@ -338,6 +348,23 @@ describe('rekordboxShiftOfFile', () => {
     ])
     const bytes = readFileSync(file)
     expect(bytes.indexOf('moov', 0, 'latin1')).toBeLessThan(bytes.indexOf('mdat', 0, 'latin1'))
+    expect(await rekordboxShiftOfFile(file, 44100)).toBeCloseTo((1024 / 44100) * 1000, 3)
+  })
+
+  it('reads the priming of an .mp4 AAC from its moov on disk', async () => {
+    const file = join(dir, 'shift-aac.mp4')
+    execFileSync(FF, [
+      '-y',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=duration=1',
+      '-c:a',
+      'aac',
+      file,
+    ])
     expect(await rekordboxShiftOfFile(file, 44100)).toBeCloseTo((1024 / 44100) * 1000, 3)
   })
 

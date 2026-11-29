@@ -165,9 +165,11 @@ export function m4aPrimingMs(moov: Buffer, sampleRate: number): number {
   return ((itunSmpbPriming(moov) ?? 0) / sampleRate) * 1000
 }
 
+const isMp4 = (kind: string): boolean => kind === '.m4a' || kind === '.mp4'
+
 export function rekordboxShiftMs(ext: string, head: Buffer, sampleRate: number): number {
   const kind = ext.toLowerCase()
-  if (kind === '.m4a') return m4aPrimingMs(head, sampleRate)
+  if (isMp4(kind)) return m4aPrimingMs(head, sampleRate)
   if (kind !== '.mp3') return 0
   const info = mpeg1Info(head)
   if (!info) return 0
@@ -236,7 +238,7 @@ export async function m4aMoov(file: string): Promise<Buffer> {
 
 export async function rekordboxShiftOfFile(file: string, sampleRate: number): Promise<number> {
   const ext = extname(file)
-  if (ext.toLowerCase() === '.m4a') return rekordboxShiftMs(ext, await m4aMoov(file), sampleRate)
+  if (isMp4(ext.toLowerCase())) return rekordboxShiftMs(ext, await m4aMoov(file), sampleRate)
   if (ext.toLowerCase() !== '.mp3') return rekordboxShiftMs(ext, Buffer.alloc(0), sampleRate)
   const head = await mp3Head(file)
   return head ? rekordboxShiftMs(ext, head, sampleRate) : 0
