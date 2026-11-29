@@ -2398,6 +2398,38 @@ describe('buildSpectrum', () => {
     expect(res.cutoffError).toBe(boom)
   })
 
+  // Browsing to the next track aborts the passes still running, and a slow share can time
+  // one out. The build still succeeds on the image and cutoff, so it was cached with no
+  // FFT knee, no padded16 and no damaged flag until the file changed: a transcode only
+  // the knee caught read clean for good. A pass cut short measured nothing, unlike one
+  // that failed on the file itself, which stays cacheable.
+  it('keeps out of the cache a build whose secondary pass was aborted or timed out', async () => {
+    const aborted = () =>
+      Object.assign(new Error('The operation was aborted'), { name: 'AbortError' })
+    const timedOut = () => Object.assign(new Error('Command failed'), { killed: true })
+    for (const pass of ['shelf', 'bits', 'damaged'])
+      for (const reason of [aborted, timedOut]) {
+        const built = await buildSpectrum(
+          '/in.flac',
+          deps({
+            [pass]: vi.fn(async () => {
+              throw reason()
+            }),
+          }),
+        )
+        expect(cacheableSpectrum(built).cutoffFailed, `${pass} ${reason.name}`).toBe(true)
+      }
+    const overrun = await buildSpectrum(
+      '/in.flac',
+      deps({
+        shelf: vi.fn(async () => {
+          throw new Error('overrun')
+        }),
+      }),
+    )
+    expect(cacheableSpectrum(overrun).cutoffFailed).toBe(false)
+  })
+
   it('rejects when the image itself cannot be generated, since there is nothing to show', async () => {
     const boom = new Error('showspectrumpic failed')
     await expect(

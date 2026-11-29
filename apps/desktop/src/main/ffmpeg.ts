@@ -4863,6 +4863,7 @@ interface SpectrumBuild {
   damaged?: boolean
   cutoffError?: unknown
   shelfError?: unknown
+  interrupted?: boolean
 }
 
 // Builds the spectrogram image and measures the lossy cutoff in one go. The image
@@ -4937,6 +4938,13 @@ export async function buildSpectrum(input: string, deps: SpectrumDeps): Promise<
     damaged: damagedR.status === 'fulfilled' ? damagedR.value : undefined,
     cutoffError: cutoffR.status === 'rejected' ? cutoffR.reason : undefined,
     shelfError: shelfR.status === 'rejected' ? shelfR.reason : undefined,
+    // A secondary pass aborted (the user browsed on) or timed out measured nothing, so
+    // its missing verdict is not the file's: the build must not be cached as complete.
+    interrupted: [shelfR, bitsR, damagedR].some(
+      (r) =>
+        r.status === 'rejected' &&
+        (isAbortError(r.reason) || (r.reason as { killed?: unknown })?.killed === true),
+    ),
   }
 }
 
@@ -4944,13 +4952,14 @@ export async function buildSpectrum(input: string, deps: SpectrumDeps): Promise<
 // diagnostics for the caller to log once — never part of the cached result: 0.70.0
 // cached a shelfError whose payload was the decode child's entire stdout (a 237 MB
 // JSON entry), and every later open re-parsed and re-logged it, freezing the main
-// process for seconds. The cutoff failure survives only as a flag, so the caller's
-// shouldCache can still refuse to pin the partial verdict for the file's life.
+// process for seconds. The cutoff failure, or a secondary pass cut short, survives only
+// as a flag, so the caller's shouldCache can still refuse to pin the partial verdict for
+// the file's life.
 export function cacheableSpectrum(
   built: SpectrumBuild,
-): Omit<SpectrumBuild, 'cutoffError' | 'shelfError'> & { cutoffFailed: boolean } {
-  const { cutoffError: _cutoff, shelfError: _shelf, ...rest } = built
-  return { ...rest, cutoffFailed: built.cutoffError !== undefined }
+): Omit<SpectrumBuild, 'cutoffError' | 'shelfError' | 'interrupted'> & { cutoffFailed: boolean } {
+  const { cutoffError: _cutoff, shelfError: _shelf, interrupted, ...rest } = built
+  return { ...rest, cutoffFailed: built.cutoffError !== undefined || interrupted === true }
 }
 
 // A slice of the track re-decoded at full waveform fidelity for the strips' deep
