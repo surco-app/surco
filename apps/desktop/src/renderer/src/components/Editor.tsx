@@ -1516,6 +1516,32 @@ export const Editor = memo(function Editor({
     onChange({ meta: { ...item.meta, ...restorableRelease } })
   })
 
+  // Stricter than restorableRelease: a field the release filled from empty gets no arrow, or
+  // every field a match filled would carry one. The id and address it stamped never do.
+  const restoreNotes = useMemo(() => {
+    if (isMulti || !item.appliedRelease) return undefined
+    const { before, wrote } = item.appliedRelease
+    return Object.fromEntries(
+      (Object.entries(wrote) as [MetaTextKey, string][]).flatMap(([key, value]) => {
+        const old = before[key] ?? ''
+        if (!old || old === value || RELEASE_STAMPS.has(key) || (item.meta[key] ?? '') !== value)
+          return []
+        return [
+          [
+            key,
+            {
+              value: old,
+              onRestore: () => {
+                onRecordUndo?.([item.id])
+                setField(key, old)
+              },
+            },
+          ],
+        ]
+      }),
+    )
+  }, [isMulti, item.id, item.appliedRelease, item.meta, onRecordUndo, setField])
+
   const playlistTracks = useMemo(
     () => (isMulti && selectedTracks ? selectedTracks : [item]),
     [isMulti, selectedTracks, item],
@@ -1579,6 +1605,7 @@ export const Editor = memo(function Editor({
         onChangeTracksMeta,
         numberTracks: onNumberTracks,
         cleanedNotes,
+        restoreNotes,
         playlists: playlistsSpec,
         analyzedQuality: qualityAuto ? (resolvedMeta.quality ?? '') : undefined,
       }),
@@ -1611,6 +1638,7 @@ export const Editor = memo(function Editor({
       onNumberTracks,
       fullReleaseDate,
       cleanedNotes,
+      restoreNotes,
       playlistsSpec,
       qualityAuto,
       resolvedMeta.quality,

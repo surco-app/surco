@@ -98,6 +98,7 @@ function renderField(
       formatResult={f.formatResult}
       formatAction={f.formatAction}
       cleaned={f.cleaned}
+      restore={f.restore}
       readOnly={f.readOnly}
       readOnlyNote={f.readOnlyNote}
       required={f.required}

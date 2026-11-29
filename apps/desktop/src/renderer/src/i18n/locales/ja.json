@@ -1001,6 +1001,7 @@
     "stripNumbering": "番号付けを削除",
     "applyTitleFormat": "フォーマット",
     "restoreRelease": "以前のタグに戻す",
+    "restoreField": "元に戻す",
     "applyTitleFormatHint": "タイトル形式を選択範囲に適用",
     "deriveFromName": "ファイル名から入力",
     "deriveFromNameHint": "ファイル名からメタデータ項目を入力",

@@ -1,11 +1,11 @@
-import { Braces, ChevronDown } from 'lucide-react'
+import { Braces, ChevronDown, Undo2 } from 'lucide-react'
 import type React from 'react'
 import { memo, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLatest } from '../hooks/useLatest'
 import type { TagList } from '../lib/bulkEdit'
 import { csvHas, toggleCsv } from '../lib/csv'
-import type { FieldCleanedNote, FieldFormatAction } from '../lib/fieldSpecs'
+import type { FieldCleanedNote, FieldFormatAction, FieldRestore } from '../lib/fieldSpecs'
 import type { FieldWidth } from '../lib/fields'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { holdPendingEdit } from '../lib/pendingEdits'
@@ -29,6 +29,10 @@ const WIDTH_CLASS: Record<FieldWidth, string> = {
   word: 'w-28',
   medium: 'w-40',
 }
+
+// The box grows its right padding with the buttons inside it, never its width.
+const BUTTON_SLOT = ['right-1.5', 'right-7', 'right-12.5']
+const BUTTON_PADDING = ['', 'pr-8', 'pr-14', 'pr-20']
 
 interface FieldProps {
   name: string
@@ -63,6 +67,7 @@ interface FieldProps {
   formatResult?: string
   formatAction?: FieldFormatAction
   cleaned?: FieldCleanedNote
+  restore?: FieldRestore
   // Filled by Surco from the analysis (Quality with its Auto on): shown, not typed into.
   readOnly?: boolean
   // What a screen reader hears for a read-only field; Quality's own note when absent.
@@ -97,6 +102,7 @@ export const Field = memo(function Field({
   formatResult,
   formatAction,
   cleaned,
+  restore,
   readOnly,
   readOnlyNote,
 }: FieldProps): React.JSX.Element {
@@ -225,10 +231,16 @@ export const Field = memo(function Field({
   const insertable = (insertSources ?? []).filter((s) => s.key !== name && s.value.trim() !== '')
   // The menu also formats the field's own text and can offer a "without version"
   // result, so on fields that host it (insertSources provided) it appears whenever
-  // there is something to insert, text to format, OR a clean-up to apply.
+  // there is something to insert, text to format, a clean-up to apply, OR a value to
+  // restore (a release may have emptied the field, leaving nothing else in it).
   const hasMenu =
     insertSources !== undefined &&
-    (insertable.length > 0 || draft.trim() !== '' || !!cleanResult || !!formatResult)
+    (insertable.length > 0 || draft.trim() !== '' || !!cleanResult || !!formatResult || !!restore)
+  // The buttons inside the box fill slots from the right: the menu or the mixed-values
+  // chevron (one needs a single track, the other several), then the format braces, then
+  // the restore arrow, so the ones already there keep their place when another appears.
+  const edgeButton = hasMenu || listsValues
+  const buttonCount = [edgeButton, !!formatAction, !!restore].filter(Boolean).length
   const labelEl = (
     <label
       htmlFor={inputId}
@@ -279,7 +291,7 @@ export const Field = memo(function Field({
   // that dominated the form; now they wait quietly until you engage one.
   const boxClass = `w-full rounded-lg border px-2.5 py-1.5 text-sm outline-none compact:py-1 placeholder:text-fg-faint ${
     readOnly ? 'border-dashed' : ''
-  } border-[var(--color-line-strong)] bg-[var(--color-panel-2)]/30 transition-colors hover:border-[var(--color-line-strong)] hover:bg-[var(--color-hover)]/50 focus:border-[var(--color-accent)] focus:bg-[var(--color-field)] ${formatAction && hasMenu ? 'pr-14' : hasMenu || listsValues || formatAction ? 'pr-8' : ''}`
+  } border-[var(--color-line-strong)] bg-[var(--color-panel-2)]/30 transition-colors hover:border-[var(--color-line-strong)] hover:bg-[var(--color-hover)]/50 focus:border-[var(--color-accent)] focus:bg-[var(--color-field)] ${BUTTON_PADDING[buttonCount]}`
   const control = (
     <>
       <span
@@ -366,6 +378,20 @@ export const Field = memo(function Field({
             )}
           </>
         )}
+        {restore && (
+          <button
+            type="button"
+            data-testid={`field-restore-${name}`}
+            aria-label={`${tr('editor.restoreField')} · ${restore.value}`}
+            onClick={restore.onRestore}
+            className={`press absolute ${multiline ? 'top-1.5' : 'top-1/2 -translate-y-1/2'} rounded p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg ${
+              BUTTON_SLOT[Number(edgeButton) + Number(!!formatAction)]
+            }`}
+          >
+            <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <Tooltip label={`${tr('editor.restoreField')} · ${restore.value}`} />
+          </button>
+        )}
         {formatAction && (
           <button
             type="button"
@@ -374,7 +400,7 @@ export const Field = memo(function Field({
             disabled={formatAction.disabled}
             onClick={formatAction.onApply}
             className={`press absolute top-1/2 -translate-y-1/2 rounded p-1 text-fg-faint opacity-0 transition-opacity hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 enabled:group-focus-within:opacity-100 enabled:group-hover:opacity-100 disabled:group-focus-within:opacity-40 disabled:group-hover:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-faint ${
-              hasMenu ? 'right-7' : 'right-1.5'
+              BUTTON_SLOT[Number(edgeButton)]
             }`}
           >
             <Braces className="h-3.5 w-3.5" aria-hidden="true" />
@@ -388,6 +414,7 @@ export const Field = memo(function Field({
             value={draft}
             cleanResult={cleanResult}
             formatResult={formatResult}
+            restore={restore}
             inputRef={inputRef}
             onChange={commit}
             firstLine={multiline}

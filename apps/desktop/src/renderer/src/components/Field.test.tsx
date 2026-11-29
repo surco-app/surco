@@ -347,6 +347,63 @@ describe('Field cleaned note', () => {
   })
 })
 
+describe('Field restore arrow', () => {
+  // The arrow puts back a value the DJ cannot see in the box any more; naming it on the
+  // button lets them know what they get before pressing.
+  it('names the value it puts back', () => {
+    render(
+      <Field
+        name="title"
+        label="Title"
+        value="Release Title"
+        onChange={vi.fn()}
+        restore={{ value: 'Supercool (Original Mix)', onRestore: vi.fn() }}
+      />,
+    )
+    expect(screen.getByTestId('field-restore-title')).toHaveAccessibleName(
+      'Restore · Supercool (Original Mix)',
+    )
+  })
+
+  it('hands the click to the editor, which owns the Undo step', () => {
+    const onRestore = vi.fn()
+    const onChange = vi.fn()
+    render(
+      <Field
+        name="title"
+        label="Title"
+        value="Release Title"
+        onChange={onChange}
+        restore={{ value: 'My Title', onRestore }}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('field-restore-title'))
+    expect(onRestore).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('draws no arrow on a field with nothing to restore', () => {
+    render(<Field name="title" label="Title" value="Release Title" onChange={vi.fn()} />)
+    expect(screen.queryByTestId('field-restore-title')).toBeNull()
+  })
+
+  // A release that emptied a field leaves nothing to insert or format, but the menu must
+  // still open, since it lists the restore with the rest of the field's actions.
+  it('keeps the field menu on an empty field that can be restored', () => {
+    render(
+      <Field
+        name="title"
+        label="Title"
+        value=""
+        onChange={vi.fn()}
+        insertSources={[]}
+        restore={{ value: 'My Title', onRestore: vi.fn() }}
+      />,
+    )
+    expect(screen.getByTestId('field-insert-title')).toBeInTheDocument()
+  })
+})
+
 describe('Field mixed values', () => {
   it('describes a field whose tracks disagree as holding multiple values', () => {
     render(<Field name="genre" label="Genre" value="" onChange={() => {}} mixed />)

@@ -1001,6 +1001,7 @@
     "stripNumbering": "Togli la numerazione",
     "applyTitleFormat": "Formato",
     "restoreRelease": "Ripristina i tag di prima",
+    "restoreField": "Ripristina",
     "applyTitleFormatHint": "Applica il formato del titolo alla selezione",
     "deriveFromName": "Compila dal nome",
     "deriveFromNameHint": "Compila i metadati a partire dal nome del file",

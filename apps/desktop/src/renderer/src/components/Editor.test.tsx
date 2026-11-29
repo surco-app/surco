@@ -838,6 +838,92 @@ describe('Restoring the tags a release replaced', () => {
   })
 })
 
+describe('Restoring one field a release replaced', () => {
+  const applied = {
+    before: { title: 'My Title', album: '' },
+    wrote: { title: 'Release Title', album: 'Release Album' },
+  }
+  const renderApplied = (meta: Partial<TrackMetadata> = applied.wrote) =>
+    renderEditor({ id: 'a', meta, appliedRelease: applied }, 'wav', {
+      visibleFields: ['title', 'album'],
+    })
+
+  // A DJ who likes the release's album but not its title wants the title back alone; the
+  // all-or-nothing restore in More would also drop the album. A field the release filled
+  // from empty gets no arrow: every filled field would carry one and the form would fill
+  // with arrows after each match.
+  it('offers an arrow on a field the release replaced, not on one it filled from empty', () => {
+    renderApplied()
+    expect(screen.getByTestId('field-restore-title')).toBeInTheDocument()
+    expect(screen.queryByTestId('field-restore-album')).toBeNull()
+  })
+
+  // One click is one Undo step, and only that field goes back: the rest of the release stays.
+  it('puts only that field back with a single Undo step', () => {
+    const { onChange, onRecordUndo } = renderApplied()
+    fireEvent.click(screen.getByTestId('field-restore-title'))
+    expect(onRecordUndo).toHaveBeenCalledTimes(1)
+    expect(onRecordUndo.mock.calls[0][0]).toEqual(['a'])
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange.mock.calls[0][0].meta).toMatchObject({
+      title: 'My Title',
+      album: 'Release Album',
+    })
+  })
+
+  // A title the user rewrote after the match is theirs; an arrow there would throw it away.
+  it('offers no arrow on a field the user changed after the release', () => {
+    renderApplied({ ...applied.wrote, title: 'My Own Edit' })
+    expect(screen.queryByTestId('field-restore-title')).toBeNull()
+  })
+
+  it('offers no arrow when no release was applied', () => {
+    renderEditor({ id: 'a', meta: { title: 'Release Title' } }, 'wav', {
+      visibleFields: ['title'],
+    })
+    expect(screen.queryByTestId('field-restore-title')).toBeNull()
+  })
+
+  // The id and address only say where the tags came from; putting back an older id alone
+  // would point the track at a release whose tags it no longer holds.
+  it('never offers an arrow on the release id it stamped', () => {
+    renderEditor(
+      {
+        id: 'a',
+        meta: { title: 'Release Title', discogsReleaseId: '2' },
+        appliedRelease: {
+          before: { title: 'My Title', discogsReleaseId: '1' },
+          wrote: { title: 'Release Title', discogsReleaseId: '2' },
+        },
+      },
+      'wav',
+      { visibleFields: ['title', 'discogsReleaseId'] },
+    )
+    expect(screen.getByTestId('field-discogsReleaseId')).toBeInTheDocument()
+    expect(screen.queryByTestId('field-restore-discogsReleaseId')).toBeNull()
+  })
+
+  // The field's menu is where its other rewrites live, so a DJ who opens it finds the way
+  // back there too, first, and with the same single Undo as the arrow.
+  it('leads the field menu with the restore, which does what the arrow does', () => {
+    const { onChange, onRecordUndo } = renderApplied()
+    const trigger = screen.getByTestId('field-insert-title')
+    fireEvent.mouseDown(trigger)
+    fireEvent.click(trigger)
+    const items = within(screen.getByTestId('field-insert-menu')).getAllByRole('menuitem')
+    expect(items[0]).toHaveAttribute('data-testid', 'field-insert-option-restore')
+    expect(items[0]).toHaveTextContent('My Title')
+    fireEvent.click(items[0])
+    expect(onRecordUndo).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange.mock.calls[0][0].meta).toMatchObject({
+      title: 'My Title',
+      album: 'Release Album',
+    })
+    expect(screen.queryByTestId('field-insert-menu')).toBeNull()
+  })
+})
+
 describe('Editor metadata header', () => {
   // With a library tree and the results column open in the smallest window the editor is
   // 262 px wide: the two named actions ran over the section title and off the panel's edge.
@@ -2051,6 +2137,7 @@ describe('Editor multi-select', () => {
       onChangeSelection?: (patch: Partial<TrackItem>) => void
       onFormatChange?: (format: FormatSetting | null) => void
       onApplyTitleFormat?: () => void
+      appliedReleaseA?: TrackItem['appliedRelease']
     } = {},
   ) {
     if (opts.platform)
@@ -2079,6 +2166,7 @@ describe('Editor multi-select', () => {
         ...(o.fromSeratoA && { programs: ['serato'] }),
         ...(o.replacesA && { replacesPath: o.replacesA }),
         ...(o.durationA && { duration: o.durationA }),
+        ...(o.appliedReleaseA && { appliedRelease: o.appliedReleaseA }),
       })
       const b = item({
         id: 'b',
@@ -2160,6 +2248,18 @@ describe('Editor multi-select', () => {
       rerenderTracks: (over: Partial<typeof opts>) => rendered.rerenderUi(build(over)),
     }
   }
+
+  // With several tracks the field shows one value for all of them; an arrow would put back
+  // what the release replaced on one track only, behind a box that speaks for the selection.
+  it('offers no per-field restore arrow with several tracks selected', () => {
+    renderMulti({
+      metaA: { title: 'A' },
+      metaB: { title: 'A' },
+      appliedReleaseA: { before: { title: 'Old' }, wrote: { title: 'A' } },
+    })
+    expect(screen.getByTestId('field-title')).toBeInTheDocument()
+    expect(screen.queryByTestId('field-restore-title')).toBeNull()
+  })
 
   // A selection converted again replaces the files its tracks replaced before: when Serato
   // holds one, the DJ must read that its stars go before pressing, as with a single track.

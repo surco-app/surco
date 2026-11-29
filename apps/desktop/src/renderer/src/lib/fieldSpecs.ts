@@ -111,6 +111,7 @@ export interface FieldSpec {
   formatResult?: string
   formatAction?: FieldFormatAction
   cleaned?: FieldCleanedNote
+  restore?: FieldRestore
   readOnly?: boolean
   readOnlyNote?: string
   // A button beside a read-only per-track field that fills it for the whole selection.
@@ -127,6 +128,11 @@ export interface FieldSpec {
 export interface FieldCleanedNote {
   reasons: string
   onUndo?: () => void
+}
+
+export interface FieldRestore {
+  value: string
+  onRestore: () => void
 }
 
 export interface FieldFormatAction {
@@ -198,6 +204,7 @@ export interface BuildFieldSpecsParams {
   // Year holds a whole release date, which needs a wider box than a year.
   fullReleaseDate: boolean
   cleanedNotes?: Partial<Record<string, FieldCleanedNote>>
+  restoreNotes?: Partial<Record<string, FieldRestore>>
   playlists?: Partial<Record<PlaylistLibrary, PlaylistsSpec>>
   // Quality as the next save writes it, set only while its Auto is on.
   analyzedQuality?: string
@@ -271,6 +278,7 @@ export function buildFieldSpecs({
   numberTracks,
   fullReleaseDate,
   cleanedNotes,
+  restoreNotes,
   playlists,
   analyzedQuality,
 }: BuildFieldSpecsParams): FieldSpec[] {
@@ -430,6 +438,7 @@ export function buildFieldSpecs({
             formatResult: !isMulti && def.key === 'title' ? titleFormatResult : undefined,
             formatAction: def.key === 'title' ? titleFormatAction : undefined,
             cleaned: cleanedNotes?.[def.key],
+            restore: restoreNotes?.[def.key],
             width: widthOf(def.key),
             multiline: def.multiline,
             required: requiredFields.includes(def.key),

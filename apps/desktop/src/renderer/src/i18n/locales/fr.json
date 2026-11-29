@@ -1001,6 +1001,7 @@
     "stripNumbering": "Retirer la numérotation",
     "applyTitleFormat": "Format",
     "restoreRelease": "Restaurer les anciens tags",
+    "restoreField": "Restaurer",
     "applyTitleFormatHint": "Appliquer le format du titre à la sélection",
     "deriveFromName": "Remplir depuis le nom",
     "deriveFromNameHint": "Remplit les métadonnées à partir du nom du fichier",

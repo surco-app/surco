@@ -20,11 +20,13 @@ function Harness({
   initial = 'Pepito de los palotes',
   cleanResult,
   fieldName = 'title',
+  restore,
 }: {
   sources?: InsertSource[]
   initial?: string
   cleanResult?: string
   fieldName?: string
+  restore?: { value: string; onRestore: () => void }
 }): React.JSX.Element {
   const ref = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState(initial)
@@ -41,6 +43,7 @@ function Harness({
         sources={sources}
         value={value}
         cleanResult={cleanResult}
+        restore={restore}
         inputRef={ref}
         onChange={setValue}
       />
@@ -57,6 +60,39 @@ function openMenu(fieldName = 'title'): void {
   fireEvent.mouseDown(trigger)
   fireEvent.click(trigger)
 }
+
+describe('FieldInsertMenu restore row', () => {
+  // The way back to what the release replaced leads the menu, above the inserts: it is the
+  // one row that undoes rather than adds.
+  it('lists the restore first, with the value it puts back', () => {
+    render(<Harness restore={{ value: 'My Title', onRestore: vi.fn() }} />)
+    openMenu()
+    const items = screen.getAllByRole('menuitem')
+    expect(items[0]).toHaveAttribute('data-testid', 'field-insert-option-restore')
+    expect(items[0]).toHaveTextContent('Restore')
+    expect(items[0]).toHaveTextContent('My Title')
+  })
+
+  // The editor's restore records the Undo step and writes the value; writing it here as
+  // well would land the value twice, once without that step.
+  it('hands the pick to the editor without writing the field itself, and closes', async () => {
+    const onRestore = vi.fn()
+    render(<Harness restore={{ value: 'My Title', onRestore }} />)
+    openMenu()
+    fireEvent.click(screen.getByTestId('field-insert-option-restore'))
+    expect(onRestore).toHaveBeenCalledTimes(1)
+    expect(host()).toHaveValue('Pepito de los palotes')
+    expect(screen.queryByTestId('field-insert-menu')).toBeNull()
+    await waitFor(() => expect(host()).toHaveFocus())
+  })
+
+  // An emptied field has no inserts or transforms left, and the restore alone keeps the menu.
+  it('opens with only the restore when nothing else applies', () => {
+    render(<Harness sources={[]} initial="" restore={{ value: 'My Title', onRestore: vi.fn() }} />)
+    openMenu()
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1)
+  })
+})
 
 describe('FieldInsertMenu', () => {
   // The whole point of the menu is letting the user compose a field from the

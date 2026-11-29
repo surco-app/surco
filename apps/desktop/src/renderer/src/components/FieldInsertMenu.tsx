@@ -3,7 +3,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import type { InsertSource } from '../lib/fieldSpecs'
+import type { FieldRestore, InsertSource } from '../lib/fieldSpecs'
 import { stripTitleNumberingLoose } from '../lib/hygiene'
 import { LAYER } from '../lib/layers'
 import { menuItems, menuStep } from '../lib/menuStep'
@@ -28,6 +28,9 @@ interface Props {
   // resolved and only passed when it changes something — a title already wearing
   // the pattern gets no row, so a second apply can never stack the prefix.
   formatResult?: string
+  // What the applied release replaced in this field. The editor's restore records its own
+  // Undo step and writes the value, so the row hands the pick to it instead of onChange.
+  restore?: FieldRestore
   inputRef: React.RefObject<HTMLInputElement | HTMLTextAreaElement | null>
   onChange: (value: string) => void
   firstLine?: boolean
@@ -48,6 +51,7 @@ export function FieldInsertMenu({
   value,
   cleanResult,
   formatResult,
+  restore,
   inputRef,
   onChange,
   firstLine,
@@ -106,7 +110,7 @@ export function FieldInsertMenu({
       result: formatResult,
     })
 
-  if (sources.length === 0 && transforms.length === 0) return null
+  if (!restore && sources.length === 0 && transforms.length === 0) return null
 
   function captureCaret(): void {
     const el = inputRef.current
@@ -238,6 +242,24 @@ export function FieldInsertMenu({
               }}
               className={`animate-pop-flat fixed z-50 min-w-[220px] overflow-y-auto ${pos.bottom !== undefined ? 'origin-bottom-right' : 'origin-top-right'} rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]`}
             >
+              {restore && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="field-insert-option-restore"
+                  onClick={() => {
+                    restore.onRestore()
+                    close()
+                  }}
+                  className="flex w-full items-baseline justify-between gap-3 rounded px-2.5 py-1.5 text-left text-xs hover:bg-[var(--color-hover)]"
+                >
+                  <span className="shrink-0 text-fg">{tr('editor.restoreField')}</span>
+                  <span className="max-w-[11rem] truncate text-fg-faint">{restore.value}</span>
+                </button>
+              )}
+              {restore && (sources.length > 0 || transforms.length > 0) && (
+                <div className="my-1 border-t border-[var(--color-line)]" />
+              )}
               {sources.map((s) => (
                 <button
                   key={s.key}

@@ -1001,6 +1001,7 @@
     "stripNumbering": "Treure la numeració",
     "applyTitleFormat": "Format",
     "restoreRelease": "Restaura les etiquetes d'abans",
+    "restoreField": "Restaurar",
     "applyTitleFormatHint": "Aplicar el format del títol a la selecció",
     "deriveFromName": "Omplir des del nom",
     "deriveFromNameHint": "Omple les metadades a partir del nom del fitxer",

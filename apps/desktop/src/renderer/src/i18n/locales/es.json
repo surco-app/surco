@@ -1001,6 +1001,7 @@
     "stripNumbering": "Quitar numeración",
     "applyTitleFormat": "Formato",
     "restoreRelease": "Restaurar las etiquetas de antes",
+    "restoreField": "Restaurar",
     "applyTitleFormatHint": "Aplicar el formato del título a la selección",
     "deriveFromName": "Rellenar del nombre",
     "deriveFromNameHint": "Rellena los metadatos a partir del nombre del archivo",
