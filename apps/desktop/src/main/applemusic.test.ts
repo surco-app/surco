@@ -597,6 +597,24 @@ describe('parseLibraryDump', () => {
     ])
   })
 
+  // AppleScript writes a real of 10000 or more in scientific notation: a 3 h set would keep
+  // "\t1.0812E+4" on its artist, never match the converted copy, and get added twice.
+  it('reads a long set duration AppleScript writes in scientific notation', () => {
+    expect(
+      parseLibraryDump(
+        'Live Set\tArtista\t1.0812E+4\t9F1B7C2D8E3A4F50\nOtro Set\tArtista\t1,0812E+4',
+      ),
+    ).toEqual([
+      {
+        title: 'Live Set',
+        artist: 'Artista',
+        durationSec: 10812,
+        persistentId: '9F1B7C2D8E3A4F50',
+      },
+      { title: 'Otro Set', artist: 'Artista', durationSec: 10812 },
+    ])
+  })
+
   it('peels the duration off the last tab only when it is a number, so an artist that itself contains a tab is not truncated and gains no bogus duration', () => {
     // The trailing field "C" is not numeric, so the whole remainder stays the artist.
     expect(parseLibraryDump('Title\tA, B\tC')).toEqual([{ title: 'Title', artist: 'A, B\tC' }])

@@ -804,7 +804,9 @@ export function buildLibraryDumpScript(): string {
 // A trailing numeric field — the duration AppleScript appends as seconds, which an
 // es-locale serialises with a comma decimal ("486,55"). Anchored to the end so it only
 // ever peels a real number off the last tab, never a tab the artist itself contains.
-const TRAILING_DURATION = /\t(\d+(?:[.,]\d+)?)$/
+// From 10000 s on AppleScript switches to scientific notation ("1.0812E+4"), so a long
+// set's duration carries an exponent.
+const TRAILING_DURATION = /\t(\d+(?:[.,]\d+)?(?:E[+-]?\d+)?)$/
 
 // A trailing Music persistent ID — always 16 uppercase hex chars, so the pattern can't
 // mistake an artist's own trailing text for one. Peeled before the duration, mirroring
