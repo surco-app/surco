@@ -1863,6 +1863,24 @@ describe('foreignTagsFromFfmetadata', () => {
     expect(foreign).toEqual([{ name: 'FOREIGN_NOTE', value: 'a=b;c' }])
   })
 
+  // Un mix con capítulos ID3 CHAP vuelca cada capítulo en su sección tras las globales.
+  // Sus TIMEBASE, START y END salían en «Otras etiquetas» como si fueran del fichero, y
+  // «Vaciar todo» los mandaba borrar como etiquetas globales.
+  it('deja de leer en la primera sección, como los capítulos de un mix', () => {
+    const dump = [
+      ';FFMETADATA1',
+      'title=Mix',
+      'MUSICBRAINZ_TRACKID=7c2136cc',
+      '[CHAPTER]',
+      'TIMEBASE=1/1000',
+      'START=0',
+      'END=4975',
+      'title=Intro',
+      'CHAPTER_NOTE=solo del capítulo',
+    ].join('\n')
+    expect(foreignTagsFromFfmetadata(dump).map((t) => t.name)).toEqual(['MUSICBRAINZ_TRACKID'])
+  })
+
   it('une un valor que continúa en la línea siguiente con backslash', () => {
     const foreign = foreignTagsFromFfmetadata('FOREIGN_MULTI=línea uno\\\nlínea dos')
     expect(foreign).toEqual([{ name: 'FOREIGN_MULTI', value: 'línea uno\nlínea dos' }])

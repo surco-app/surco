@@ -379,6 +379,9 @@ export function foreignTagsFromFfmetadata(text: string): ForeignTag[] {
   const lines = text.split('\n')
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
+    // The muxer writes the global tags first; a [CHAPTER] or [STREAM] section after them
+    // holds its own keys (TIMEBASE, START, END), not the file's.
+    if (line.startsWith('[')) break
     if (line.startsWith(';') || line.startsWith('#') || line.startsWith('FFMETADATA')) continue
     const eq = line.indexOf('=')
     if (eq < 0) continue
