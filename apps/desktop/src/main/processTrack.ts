@@ -35,8 +35,8 @@ import type {
 } from '../shared/types'
 import {
   type PlaceCheck,
-  type VerifyDetailKey,
   type Verification,
+  type VerifyDetailKey,
   type VerifyPlace,
   withChecks,
 } from '../shared/verification'
@@ -588,6 +588,7 @@ export function planDestination(job: ProcessJob, settings: Settings) {
   const outputName = sanitizeOutputName(
     settings.asciiFileNames && !keepsName ? foldAccents(requestedName) : requestedName,
     currentName,
+    basename(job.inputPath, extname(job.inputPath)),
   )
   return {
     format,
@@ -988,10 +989,8 @@ function planVerification(ctx: VerificationContext): VerificationPlan {
   // anything short of all clear leaves the original in Copias like any other copy.
   const copyChecked =
     job.tagsInPlace &&
-    withChecks({ status: 'checking', checks: [] }, [
-      fileCheck,
-      ...(musicCheck ? [musicCheck] : []),
-    ]).status === 'ok'
+    withChecks({ status: 'checking', checks: [] }, [fileCheck, ...(musicCheck ? [musicCheck] : [])])
+      .status === 'ok'
   const originalHeld = settleHeldOriginal(
     heldOriginal,
     job.tagsInPlace ? (copyChecked ? 'ok' : 'mismatch') : checked.status,

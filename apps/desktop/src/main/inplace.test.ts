@@ -61,6 +61,15 @@ describe('sanitizeOutputName', () => {
     expect(sanitizeOutputName('...And You Will Know Us/. Title')).toBe('And You Will Know Us/Title')
   })
 
+  // A title that is only dots ("...") has no name left once its leading dots go. Dropped,
+  // {artist}/{title} wrote /out/Artist.aiff and {title} in place wrote a hidden ".aiff",
+  // and every such track of the run landed on that one name. The source's own name is
+  // the one name known to be safe for that file.
+  it('names a file after its source when the name is only dots', () => {
+    expect(sanitizeOutputName('Artist/...', undefined, 'Song')).toBe('Artist/Song')
+    expect(sanitizeOutputName('. . .', undefined, 'Song')).toBe('Song')
+  })
+
   // The last segment is the name before the extension, so its trailing dot is never the
   // end of the file name and Windows keeps it. Dropping it renamed "Still D.R.E..aiff"
   // to "Still D.R.E.aiff" on the next in-place update of a file that was fine.

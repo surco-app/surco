@@ -49,16 +49,25 @@ const baseRules = (segment: string): string =>
 // it is a name already on this disk, so it is kept as it is: the rules renamed "Aux.wav"
 // to "Aux_.wav", "Where's Your Head At?" to "Where's Your Head At-" or cut a long name
 // short, and the original went to the backups with every library path still pointing at it.
-export function sanitizeOutputName(name: string, current?: string): string {
+//
+// `source` is the name of the file being converted. A file name made only of dots ("...")
+// has nothing left once its leading dots go, and dropped, the folder above it became the
+// file name or the file was written as a hidden ".aiff"; the source's own name stands in.
+export function sanitizeOutputName(name: string, current?: string, source?: string): string {
   if (current !== undefined && name.normalize('NFC') === current.normalize('NFC')) return name
   const segments = name.split('/')
   return segments
-    .map((segment, i) =>
-      capBytes([...baseRules(segment)].map((ch) => (ch.charCodeAt(0) < 0x20 ? '-' : ch)).join(''))
-        .replace(/^[. ]+/, '')
-        .replace(i === segments.length - 1 ? / +$/ : /[. ]+$/, '')
-        .replace(WINDOWS_DEVICE, '$1_'),
-    )
+    .map((segment, i) => {
+      const last = i === segments.length - 1
+      const cleaned = capBytes(
+        [...baseRules(segment)].map((ch) => (ch.charCodeAt(0) < 0x20 ? '-' : ch)).join(''),
+      ).replace(last ? / +$/ : /[. ]+$/, '')
+      const visible = cleaned.replace(/^[. ]+/, '')
+      return (last && cleaned && !visible && source ? source : visible).replace(
+        WINDOWS_DEVICE,
+        '$1_',
+      )
+    })
     .filter((segment) => segment && segment !== '.' && segment !== '..')
     .join('/')
 }

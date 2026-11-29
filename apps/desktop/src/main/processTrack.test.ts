@@ -5197,6 +5197,13 @@ describe('planDestination', () => {
     ).toBe('Royksopp - Fiesta')
   })
 
+  it('names the file after its source when the title is only dots', () => {
+    expect(
+      planDestination(job({ inputPath: '/in/Track 07.wav', outputName: 'Artist/...' }), settings())
+        .outputName,
+    ).toBe('Artist/Track 07')
+  })
+
   it('folds accents out of the name unless the file keeps its own name in place', () => {
     const ascii = settings({ asciiFileNames: true })
     expect(planDestination(job({ outputName: 'Röyksopp - Fiësta' }), ascii).outputName).toBe(
