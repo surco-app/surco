@@ -40,7 +40,7 @@ export interface ProgramQueue<
   queue: RekordboxQueue<R>
   watch: { poke: () => void; stop: () => void }
   applyQuietly: (serial?: Serial) => void
-  applyNow: (serial?: Serial) => Promise<void>
+  applyNow: (serial?: Serial) => Promise<QueueApply | 'threw'>
   announceApplied: (result: QueueApply) => void
 }
 
@@ -74,17 +74,23 @@ export function createProgramQueue<
     alwaysWatch: spec.alwaysWatch,
     onClosed: spec.onClosed,
   })
-  const applyNow = (serial = deps.serial): Promise<void> => {
+  const applyNow = (serial = deps.serial): Promise<QueueApply | 'threw'> => {
     if (!collection()) {
       watch.poke()
-      return Promise.resolve()
+      return Promise.resolve(
+        queue.isEmpty() ? { status: 'empty' } : { status: 'refused', reason: 'unreadable' },
+      )
     }
     return serial(() => queue.apply(async () => !(await deps.processes[program].isRunning()))).then(
       (result) => {
         announceApplied(result)
         if (stillWaiting(result)) watch.poke()
+        return result
       },
-      () => settled('threw'),
+      () => {
+        settled('threw')
+        return 'threw' as const
+      },
     )
   }
   const applyQuietly = (serial = deps.serial): void => {

@@ -26,6 +26,7 @@ import {
 import { openRekordboxDb } from './rekordboxDb'
 import { playlistXmlPath } from './rekordboxMasterXml'
 import { isRekordboxRunning } from './rekordboxProcess'
+import type { QueueApply } from './rekordboxQueue'
 import { readMasterIdentity } from './rekordboxStickSync'
 import { readSeratoLibrary, type SeratoLibraryRoot } from './seratoLibrary'
 import { createUsbExporter, USB_QUIT_DETAIL, type UsbExporterDeps } from './usbExport'
@@ -60,7 +61,10 @@ export function registerUsbExportIpc(opts: {
     detail: DetailKeyOf<P>,
   ) => Promise<boolean>
   // Surco's queue of edits waiting for rekordbox to close.
-  rekordboxQueue: { applyNow: () => Promise<void>; pendingPaths: () => ReadonlyMap<string, string> }
+  rekordboxQueue: {
+    applyNow: () => Promise<QueueApply | 'threw'>
+    pendingPaths: () => ReadonlyMap<string, string>
+  }
   engineLibrary: () => string
   serato?: { roots: () => SeratoLibraryRoot[] }
   traktor?: { nml: () => string; bootVolume: () => string }
@@ -238,7 +242,7 @@ export function registerUsbExportIpc(opts: {
       memory: sourceMemory,
       rekordboxRunning: async () => false,
       ensureRekordboxClosed: async () => true,
-      applyPendingRekordbox: async () => {},
+      applyPendingRekordbox: async () => ({ status: 'empty' }),
       pendingRekordboxPaths: () => new Map(),
       identity: () => null,
       masterPlaylistsXml: async () => null,

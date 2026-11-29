@@ -20,6 +20,7 @@ import {
   bakenArgs,
   runBaken,
 } from './bakenRun'
+import type { QueueApply } from './rekordboxQueue'
 import {
   type MasterIdentity,
   nodeTimestamps,
@@ -76,7 +77,7 @@ export interface UsbExporterDeps {
   // Surco's own edits held while rekordbox ran, a conversion's repoint and moved cues among
   // them. Its queue only writes them on its next poll, and the export reads master.db the
   // moment rekordbox is gone.
-  applyPendingRekordbox: () => Promise<void>
+  applyPendingRekordbox: () => Promise<QueueApply | 'threw'>
   // Where those held repoints take each file, so a summary read with rekordbox open does not
   // call a converted track missing. Only the summary: a stick pairing the new file with the
   // cues of the old one would be wrong in the club.
@@ -543,7 +544,11 @@ export function createUsbExporter(deps: UsbExporterDeps) {
       // rekordbox holds master.db and rewrites the stick's .sync files while it runs.
       if ((await deps.rekordboxRunning()) && !(await deps.ensureRekordboxClosed()))
         return refuse('rekordbox-open')
-      await deps.applyPendingRekordbox()
+      // A held write that did not land leaves master.db from before the conversion: the stick
+      // would get the old file with its cues, or lose the track the new file replaced.
+      const held = await deps.applyPendingRekordbox()
+      if (held === 'threw' || held.status === 'refused' || deps.pendingRekordboxPaths().size > 0)
+        return refuse('rekordbox-pending')
       const p = await prepare(deps, req, true)
       if (typeof p === 'string') return refuse(p)
       staged = p

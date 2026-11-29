@@ -3354,6 +3354,7 @@
       "not-removable": "Wähle einen Ordner auf einem USB-Stick oder einer Karte.",
       "not-volume-root": "Player lesen nur das Hauptverzeichnis eines USB-Sticks.",
       "rekordbox-open": "rekordbox ist noch geöffnet. Es wurde nichts exportiert.",
+      "rekordbox-pending": "Die wartenden Änderungen konnten nicht in rekordbox gespeichert werden. Es wurde nichts exportiert.",
       "sources-unreachable": "Die Musik ist nicht auffindbar. Binde ihr Laufwerk ein und exportiere erneut.",
       "playlist-empty": "Eine Playlist wäre leer. Es wurde nichts exportiert.",
       "source-lost": "Das Musiklaufwerk wurde mittendrin ausgeworfen. Der USB-Stick behält seine vorherige Bibliothek.",

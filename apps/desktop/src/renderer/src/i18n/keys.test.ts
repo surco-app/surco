@@ -98,6 +98,7 @@ const USB_FAILURES: Record<UsbFailure, true> = {
   'no-space': true,
   busy: true,
   'rekordbox-open': true,
+  'rekordbox-pending': true,
   'sources-unreachable': true,
   'playlist-empty': true,
   'source-lost': true,

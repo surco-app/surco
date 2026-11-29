@@ -3354,6 +3354,7 @@
       "not-removable": "Scegli una cartella su una chiavetta USB o una scheda.",
       "not-volume-root": "I lettori leggono solo la radice di una chiavetta USB.",
       "rekordbox-open": "rekordbox è ancora aperto. Non è stato esportato niente.",
+      "rekordbox-pending": "Non è stato possibile salvare in rekordbox le modifiche in attesa. Non è stato esportato niente.",
       "sources-unreachable": "La musica non si trova. Monta il suo disco ed esporta di nuovo.",
       "playlist-empty": "Una playlist resterebbe vuota. Non è stato esportato niente.",
       "source-lost": "Il disco della musica è stato smontato a metà. La chiavetta USB conserva la libreria precedente.",

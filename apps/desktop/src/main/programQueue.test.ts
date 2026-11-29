@@ -132,6 +132,37 @@ describe('createProgramQueue', () => {
     pq.watch.stop()
   })
 
+  // The USB export reads master.db right after: a write that did not happen must stop it,
+  // not pass as done.
+  it('tells the caller what the apply did, including a refusal and a throw', async () => {
+    const { pq, running, repoint } = setup()
+    pq.queue.enqueue([], [REPOINT])
+    const refused = pq.applyNow()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await refused).toEqual({ status: 'refused', reason: 'cancelled' })
+    pq.watch.stop()
+    running.now = false
+    repoint.mockRejectedValueOnce(new Error('disk gone'))
+    const threw = pq.applyNow()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await threw).toBe('threw')
+    const applied = pq.applyNow()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await applied).toMatchObject({ status: 'applied' })
+    const empty = pq.applyNow()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await empty).toEqual({ status: 'empty' })
+  })
+
+  it('says nothing was written when the collection is not there, unless nothing waits', async () => {
+    const { pq, collection } = setup()
+    collection.path = ''
+    expect(await pq.applyNow()).toEqual({ status: 'empty' })
+    pq.queue.enqueue([], [REPOINT])
+    expect(await pq.applyNow()).toEqual({ status: 'refused', reason: 'unreadable' })
+    pq.watch.stop()
+  })
+
   it('marks the apply as thrown when writing throws, so the held tracks read as failed and not pending', async () => {
     const { pq, deps, running, repoint } = setup()
     running.now = false

@@ -199,7 +199,7 @@ function deps(
     },
     rekordboxRunning: async () => false,
     ensureRekordboxClosed: async () => true,
-    applyPendingRekordbox: async () => {},
+    applyPendingRekordbox: async () => ({ status: 'empty' }),
     pendingRekordboxPaths: () => new Map(),
     exists: async () => true,
     readText: async () => null,
@@ -850,6 +850,7 @@ describe('sharing the stick with rekordbox', () => {
         },
         applyPendingRekordbox: async () => {
           order.push('applied')
+          return { status: 'empty' }
         },
         readSelection: () => {
           order.push('read')
@@ -862,22 +863,42 @@ describe('sharing the stick with rekordbox', () => {
     expect(order).toEqual(['closed', 'applied', 'read'])
   })
 
-  // What failed to be written still waits with the old cues; the stick must not pair the
-  // new file with them.
-  it('exports what the collection says once the held edits are written', async () => {
-    const staged: ExportSelection[] = []
+  // What failed to be written still waits with the old cues in master.db: the stick would
+  // get the file from before the conversion, or lose the track the new file replaced.
+  it.each([
+    ['the queue refused', async () => ({ status: 'refused', reason: 'write-unknown' }) as const],
+    ['writing threw', async () => 'threw' as const],
+  ])('refuses to export when %s, before reading the collection', async (_, apply) => {
+    let read = false
     const ex = createUsbExporter(
       deps(happy, {
-        pendingRekordboxPaths: () => new Map([['/m/103.wav', '/m/103.mp3']]),
-        stage: async (sel, dir) => {
-          staged.push(sel)
-          return stageOf(dir)
+        applyPendingRekordbox: apply,
+        readSelection: () => {
+          read = true
+          return SEL
         },
       }),
     )
-    expect(await ex.start(REQ)).toEqual({ ok: true })
-    await finished()
-    expect(staged[0]?.tracks.find((t) => t.id === '103')?.path).toBe('/m/103.wav')
+    expect(await ex.start(REQ)).toEqual({ ok: false, reason: 'rekordbox-pending' })
+    expect(read).toBe(false)
+    expect(ex.busy()).toBe(false)
+  })
+
+  it('refuses to export while a repoint is still held after the apply', async () => {
+    const ex = createUsbExporter(
+      deps(happy, {
+        applyPendingRekordbox: async () => ({
+          status: 'applied',
+          tracks: 0,
+          changes: 0,
+          notices: [],
+          written: [],
+          outcomes: [],
+        }),
+        pendingRekordboxPaths: () => new Map([['/m/103.wav', '/m/103.mp3']]),
+      }),
+    )
+    expect(await ex.start(REQ)).toEqual({ ok: false, reason: 'rekordbox-pending' })
   })
 
   // The summary is read with rekordbox open: a track whose FLAC an MP3 replaced is not

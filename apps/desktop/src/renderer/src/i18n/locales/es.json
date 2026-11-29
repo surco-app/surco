@@ -3354,6 +3354,7 @@
       "not-removable": "Elige una carpeta de un USB o una tarjeta.",
       "not-volume-root": "Los reproductores solo leen la raíz de un USB.",
       "rekordbox-open": "rekordbox sigue abierto. No se ha exportado nada.",
+      "rekordbox-pending": "No se pudieron guardar en rekordbox los cambios que esperaban. No se ha exportado nada.",
       "sources-unreachable": "No se encuentra la música. Monta su disco y vuelve a exportar.",
       "playlist-empty": "Una playlist se quedaría vacía. No se ha exportado nada.",
       "source-lost": "Se desmontó el disco de la música a mitad. El USB conserva su biblioteca anterior.",

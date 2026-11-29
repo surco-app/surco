@@ -3354,6 +3354,7 @@
       "not-removable": "Choisis un dossier sur une clé USB ou une carte.",
       "not-volume-root": "Les lecteurs ne lisent que la racine d’une clé USB.",
       "rekordbox-open": "rekordbox est toujours ouvert. Rien n’a été exporté.",
+      "rekordbox-pending": "Les changements en attente n’ont pas pu être enregistrés dans rekordbox. Rien n’a été exporté.",
       "sources-unreachable": "La musique est introuvable. Monte son disque et exporte à nouveau.",
       "playlist-empty": "Une playlist se retrouverait vide. Rien n’a été exporté.",
       "source-lost": "Le disque de la musique a été démonté en cours de route. La clé garde sa bibliothèque précédente.",

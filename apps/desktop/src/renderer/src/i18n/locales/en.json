@@ -3354,6 +3354,7 @@
       "not-removable": "Choose a folder on a USB or a card.",
       "not-volume-root": "Players only read the root of a USB.",
       "rekordbox-open": "rekordbox is still open. Nothing was exported.",
+      "rekordbox-pending": "Surco's changes waiting for rekordbox could not be saved. Nothing was exported.",
       "sources-unreachable": "The music cannot be found. Mount its drive and export again.",
       "playlist-empty": "A playlist would end up empty. Nothing was exported.",
       "source-lost": "The music drive was unmounted halfway. The USB keeps its previous library.",

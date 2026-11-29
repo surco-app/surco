@@ -3354,6 +3354,7 @@
       "not-removable": "Tria una carpeta d'un USB o d'una targeta.",
       "not-volume-root": "Els reproductors només llegeixen l'arrel d'un USB.",
       "rekordbox-open": "rekordbox continua obert. No s'ha exportat res.",
+      "rekordbox-pending": "No s'han pogut desar a rekordbox els canvis que esperaven. No s'ha exportat res.",
       "sources-unreachable": "No es troba la música. Munta'n el disc i torna a exportar.",
       "playlist-empty": "Una playlist quedaria buida. No s'ha exportat res.",
       "source-lost": "El disc de la música s'ha desmuntat a mitges. L'USB conserva la biblioteca anterior.",

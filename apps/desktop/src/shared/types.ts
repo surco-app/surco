@@ -1903,6 +1903,8 @@ export type UsbFailure =
   | 'no-space'
   | 'busy'
   | 'rekordbox-open'
+  // Surco's held edits for rekordbox did not land: master.db is from before them.
+  | 'rekordbox-pending'
   | 'sources-unreachable'
   | 'playlist-empty'
   | 'source-lost'

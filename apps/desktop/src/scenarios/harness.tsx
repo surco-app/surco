@@ -466,7 +466,7 @@ let asked: DjProgram[][] = []
 // whichever scenario is running, as index.ts's reaches the app's.
 let engineQueueNow: RekordboxQueue | undefined
 let virtualdjQueueNow: RekordboxQueue | undefined
-let rekordboxApplyNow: () => Promise<void> = async () => {}
+let rekordboxApplyNow: () => Promise<QueueApply | 'threw'> = async () => ({ status: 'empty' })
 let rekordboxRepointsNow: () => { from: string; to: string }[] = () => []
 // The USB export's handlers are registered once too: they write and read the rekordbox queue
 // of the scenario running.
@@ -698,16 +698,22 @@ const applyQuietly = (verify: VerifyWiring, queues: Queues, place: Library) => {
 
 // What the app's queue watch does once the program is seen closed (rekordboxQueueWatch.ts):
 // an apply that finds it open again, or a queue with nothing in it, reports nothing.
-async function applyOnClose(queues: Queues, place: Library, checks?: QueueChecks) {
-  if (!libraryAt[place]() || queues[place].isEmpty()) return
+async function applyOnClose(
+  queues: Queues,
+  place: Library,
+  checks?: QueueChecks,
+): Promise<QueueApply | 'threw'> {
+  if (queues[place].isEmpty()) return { status: 'empty' }
+  if (!libraryAt[place]()) return { status: 'refused', reason: 'unreadable' }
   let result: QueueApply
   try {
     result = await applyQueue(queues, place)
   } catch {
     checks?.settled(place, { status: 'refused', reason: 'write-failed' })
-    return
+    return 'threw'
   }
   if (!stillWaiting(result) && result.status !== 'empty') checks?.settled(place, result)
+  return result
 }
 
 function verifyWiring(queues: Queues, checks: { current?: QueueChecks }): VerifyWiring {
@@ -1189,12 +1195,12 @@ export interface Scenario {
   errors: string[]
   sentToAppleMusic: string[]
   rekordboxWaiting: () => number
-  rekordboxClosed: () => Promise<void>
+  rekordboxClosed: () => Promise<QueueApply | 'threw'>
   engineQueue: () => RekordboxQueueState
-  engineClosed: () => Promise<void>
+  engineClosed: () => Promise<QueueApply | 'threw'>
   traktorQueue: () => RekordboxQueueState
-  traktorClosed: () => Promise<void>
-  virtualdjClosed: () => Promise<void>
+  traktorClosed: () => Promise<QueueApply | 'threw'>
+  virtualdjClosed: () => Promise<QueueApply | 'threw'>
   retry: (fileName: string) => Promise<'rerun-job' | 'rechecked'>
   verification: (fileName: string) => Verification | undefined
   statuses: (fileName: string) => Verification['status'][]
