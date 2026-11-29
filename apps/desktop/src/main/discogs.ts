@@ -117,12 +117,11 @@ export function hasCachedSearch(query: string, opts: SearchOpts = {}): boolean {
 // one already running, unless it is high priority and that one is not: the editor's own
 // search must never wait in the background queue.
 // The panel, which fails on a rate limit at once, never joins a request that waits it out:
-// it would sit on a silent skeleton again. A patient caller joining the panel's request runs
-// its own if that one hits the limit, so the sweep never inherits the panel's quick failure.
-const inFlight = new Map<
-  string,
-  { promise: Promise<unknown>; priority?: SearchPriority; retryOnLimit: boolean }
->()
+// it would sit on a silent skeleton again. Its requests have their own entry, so a second
+// panel joins the first and a later patient caller still finds the patient request. A
+// patient caller joining the panel's request falls back on its 429 to one patient request
+// shared among them, so the sweep never inherits the panel's quick failure.
+const inFlight = new Map<string, { promise: Promise<unknown>; priority?: SearchPriority }>()
 
 function shareInFlight<T>(
   key: string,
@@ -130,22 +129,23 @@ function shareInFlight<T>(
   run: () => Promise<T>,
   retryOnLimit = true,
 ): Promise<T> {
-  const current = inFlight.get(key)
-  const joinable = current && (current.priority === 'high' || priority !== 'high')
-  if (joinable && current.retryOnLimit === retryOnLimit) return current.promise as Promise<T>
-  if (joinable && retryOnLimit) {
-    // The patient callers the panel let down share one fallback request between them.
-    return (current.promise as Promise<T>).catch((e: unknown) => {
+  const joinable = (entry: { priority?: SearchPriority } | undefined) =>
+    entry !== undefined && (entry.priority === 'high' || priority !== 'high')
+  const slot = retryOnLimit ? key : `${key} panel`
+  const own = inFlight.get(slot)
+  if (own && joinable(own)) return own.promise as Promise<T>
+  const panel = retryOnLimit ? inFlight.get(`${key} panel`) : undefined
+  if (panel && joinable(panel)) {
+    return (panel.promise as Promise<T>).catch((e: unknown) => {
       if (e instanceof Error && errorKeyOf(e.message) === 'discogsRateLimit')
         return shareInFlight(key, priority, run)
       throw e
     })
   }
   const promise = run().finally(() => {
-    if (inFlight.get(key)?.promise === promise) inFlight.delete(key)
+    if (inFlight.get(slot)?.promise === promise) inFlight.delete(slot)
   })
-  // A later patient caller must still find the patient request, not the panel's.
-  if (retryOnLimit || !current?.retryOnLimit) inFlight.set(key, { promise, priority, retryOnLimit })
+  inFlight.set(slot, { promise, priority })
   return promise
 }
 

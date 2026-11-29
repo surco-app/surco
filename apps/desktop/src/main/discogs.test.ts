@@ -627,6 +627,21 @@ describe('search rate-limit retry', () => {
     await expect(later).resolves.toEqual([{ id: 15, provider: 'discogs' }])
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
+
+  // Kept off the patient entry, the panel's request was registered nowhere: a second panel
+  // asking for the same track while the prefetch ran made a third request of its own.
+  it('lets a second panel join the first while a patient request runs', async () => {
+    const fetchMock = mockSequence([
+      res(200, { results: [{ id: 16 }] }),
+      res(200, { results: [{ id: 16 }] }),
+      res(200, { results: [{ id: 16 }] }),
+    ])
+    const prefetch = search('two panels query', 'tok', 'high')
+    const first = search('two panels query', 'tok', 'high', undefined, [], 0, false)
+    const second = search('two panels query', 'tok', 'high', undefined, [], 0, false)
+    await Promise.all([prefetch, first, second])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('request timeout', () => {
