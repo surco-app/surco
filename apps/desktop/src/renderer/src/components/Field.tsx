@@ -1,6 +1,6 @@
 import { Braces, ChevronDown, Undo2 } from 'lucide-react'
 import type React from 'react'
-import { memo, useEffect, useId, useRef, useState } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLatest } from '../hooks/useLatest'
 import type { TagList } from '../lib/bulkEdit'
@@ -33,6 +33,16 @@ const WIDTH_CLASS: Record<FieldWidth, string> = {
 // The box grows its right padding with the buttons inside it, never its width.
 const BUTTON_SLOT = ['right-1.5', 'right-7', 'right-12.5']
 const BUTTON_PADDING = ['', 'pr-8', 'pr-14', 'pr-20']
+
+// The field-* inputs in DOM order are the set Tab and Enter step through.
+function focusFieldBeside(from: HTMLElement, step: 1 | -1): void {
+  const fields = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      'input[data-testid^="field-"], textarea[data-testid^="field-"]',
+    ),
+  )
+  fields[fields.indexOf(from) + step]?.focus()
+}
 
 interface FieldProps {
   name: string
@@ -205,14 +215,19 @@ export const Field = memo(function Field({
       return
     e.preventDefault()
     if (dirty.current) commit(draft)
-    const fields = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        'input[data-testid^="field-"], textarea[data-testid^="field-"]',
-      ),
-    )
-    const next = fields[fields.indexOf(e.currentTarget) + 1]
-    next?.focus()
+    focusFieldBeside(e.currentTarget, 1)
   }
+  // A Tab from the field to its own arrow commits what was typed on the blur, the field
+  // stops being restorable and the arrow unmounts before it takes the focus, which would
+  // fall on the page. It carries on to the field the Tab was heading for: past an arrow
+  // after the box the next one, past one before the label of a short box the previous one.
+  const restoreRef = useRef<HTMLButtonElement>(null)
+  const towardRestore = useRef(false)
+  useLayoutEffect(() => {
+    if (restore || !towardRestore.current) return
+    towardRestore.current = false
+    if (inputRef.current) focusFieldBeside(inputRef.current, width === 'short' && !inline ? -1 : 1)
+  }, [restore, width, inline])
   // Text still in its pause is committed when a command or a selection change asks for it,
   // and when the field goes away. The selection flushes before it moves, so by the time a
   // track switch unmounts the field it is clean and nothing lands on the next track.
@@ -278,7 +293,9 @@ export const Field = memo(function Field({
       type="button"
       data-testid={`field-restore-${name}`}
       aria-label={`${tr('editor.restoreField')} · ${restore.value}`}
-      tabIndex={-1}
+      // The field menu lists the restore too; without one the arrow is the keyboard's way in.
+      tabIndex={hasMenu ? -1 : undefined}
+      ref={restoreRef}
       // A blur would commit what is typed, the field would stop holding what the release
       // wrote and the arrow would unmount before its click.
       onMouseDown={(e) => e.preventDefault()}
@@ -326,8 +343,14 @@ export const Field = memo(function Field({
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       onType(e.target.value),
     onKeyDown,
-    onBlur: () => {
-      if (dirty.current) commit(draft)
+    onBlur: (e: React.FocusEvent) => {
+      if (!dirty.current) return
+      towardRestore.current = !!restoreRef.current && e.relatedTarget === restoreRef.current
+      commit(draft)
+      // Only the render this commit brings: an arrow that stays keeps the focus it is given.
+      queueMicrotask(() => {
+        towardRestore.current = false
+      })
     },
   }
   // An empty field should recede, not punch a dark hole in the panel: the fill

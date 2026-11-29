@@ -383,21 +383,74 @@ describe('Field restore arrow', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  // An arrow that vanishes on blur would swallow the Tab: correcting the text and tabbing on
-  // commits it, the field stops being restorable and the focused arrow unmounts. Keyboard
-  // users restore from the field menu instead.
-  it('stays out of the tab order', () => {
+  // The field menu lists the restore with the rest of the field's actions, so on a field
+  // that has one the arrow would only be one more Tab stop.
+  it('stays out of the tab order on a field whose menu restores it', () => {
     render(
       <Field
         name="title"
         label="Title"
         value="Release Title"
         onChange={vi.fn()}
+        insertSources={[]}
         restore={{ value: 'My Title', onRestore: vi.fn() }}
       />,
     )
     expect(screen.getByTestId('field-restore-title')).toHaveAttribute('tabindex', '-1')
   })
+
+  // Year, Genre, Key, BPM and the rest have no menu: the arrow is the only way to put one
+  // field back, and a keyboard user has to be able to reach it.
+  it('takes a Tab stop on a field without a menu', () => {
+    render(
+      <Field
+        name="genre"
+        label="Genre"
+        value="Electronic"
+        onChange={vi.fn()}
+        restore={{ value: 'House', onRestore: vi.fn() }}
+      />,
+    )
+    expect(screen.getByTestId('field-restore-genre')).not.toHaveAttribute('tabindex', '-1')
+  })
+
+  // Correcting the text and tabbing on lands on the arrow, the blur commits what was typed,
+  // the field stops being restorable and the arrow unmounts. The Tab must still carry on to
+  // the field the DJ was heading for, not drop the focus on the page.
+  it.each([
+    ['after the box', 'genre', undefined, 'field-next', 'Electronic'],
+    ['beside the label of a short box', 'year', 'short' as const, 'field-previous', '2018'],
+  ])(
+    'carries the focus on past an arrow %s that the typed text took away',
+    (_, name, width, heading, release) => {
+      function Form() {
+        const [value, setValue] = useState(release)
+        return (
+          <>
+            <Field name="previous" label="Previous" value="" onChange={vi.fn()} />
+            <Field
+              name={name}
+              label="Field"
+              value={value}
+              width={width}
+              onChange={setValue}
+              restore={
+                value === release ? { value: 'Old', onRestore: () => setValue('Old') } : undefined
+              }
+            />
+            <Field name="next" label="Next" value="" onChange={vi.fn()} />
+          </>
+        )
+      }
+      render(<Form />)
+      const input = screen.getByTestId(`field-${name}`)
+      input.focus()
+      fireEvent.change(input, { target: { value: `${release}x` } })
+      act(() => screen.getByTestId(`field-restore-${name}`).focus())
+      expect(screen.queryByTestId(`field-restore-${name}`)).toBeNull()
+      expect(screen.getByTestId(heading)).toHaveFocus()
+    },
+  )
 
   // The same action from the menu leaves focus in the field; the arrow unmounts once the
   // value is back and must not drop focus on the page body.
