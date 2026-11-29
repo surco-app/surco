@@ -82,6 +82,8 @@ export interface UsbExporterDeps {
   // call a converted track missing. Only the summary: a stick pairing the new file with the
   // cues of the old one would be wrong in the club.
   pendingRekordboxPaths: () => ReadonlyMap<string, string>
+  // How rekordbox's queue tells two spellings of one file apart (see rekordboxPathKey).
+  rekordboxPathKey: (path: string) => string
   exists: (path: string) => Promise<boolean>
   readText: (path: string) => Promise<string | null>
   // Written beside and renamed over, so rekordbox never reads half a file.
@@ -232,10 +234,13 @@ async function prepare(
     })
   if (read === 'unreadable') return 'unreadable'
   if (read.tracks.length === 0) return 'nothing-selected'
-  const pending = strict ? new Map<string, string>() : deps.pendingRekordboxPaths()
+  const key = deps.rekordboxPathKey
+  const pending = new Map(
+    strict ? [] : [...deps.pendingRekordboxPaths()].map(([from, to]) => [key(from), to]),
+  )
   const sel = {
     ...read,
-    tracks: read.tracks.map((t) => ({ ...t, path: pending.get(t.path) ?? t.path })),
+    tracks: read.tracks.map((t) => ({ ...t, path: pending.get(key(t.path)) ?? t.path })),
   }
   const identity = deps.identity(
     db,

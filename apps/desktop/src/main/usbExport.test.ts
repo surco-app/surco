@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UsbExportEvent, UsbExportRequest, UsbVolume } from '../shared/types'
 import type { BakenEvent, BakenHandle } from './bakenRun'
 import { createMenuT } from './i18n'
+import { rekordboxPathKey } from './rekordboxDb'
 import { type MasterIdentity, STALE_STICK_FILES, syncFileText } from './rekordboxStickSync'
 import {
   createUsbExporter,
@@ -201,6 +202,7 @@ function deps(
     ensureRekordboxClosed: async () => true,
     applyPendingRekordbox: async () => ({ status: 'empty' }),
     pendingRekordboxPaths: () => new Map(),
+    rekordboxPathKey: rekordboxPathKey(),
     exists: async () => true,
     readText: async () => null,
     writeAtomic: async (path, text) => {
@@ -909,6 +911,38 @@ describe('sharing the stick with rekordbox', () => {
       deps(happy, {
         rekordboxRunning: async () => true,
         pendingRekordboxPaths: () => new Map([['/m/103.wav', '/m/103.mp3']]),
+        stage: async (sel, dir) => {
+          staged.push(sel)
+          return stageOf(dir)
+        },
+      }),
+    )
+    const r = await ex.plan(REQ)
+    if (!r.ok) throw new Error(r.reason)
+    expect(staged[0]?.tracks.find((t) => t.id === '103')?.path).toBe('/m/103.mp3')
+  })
+
+  // master.db keeps the spelling rekordbox was given: through the ~/Music/Music link,
+  // decomposed, another case or Windows slashes. Surco's repoint names the file as it scanned
+  // it, and the two must still meet or the summary calls the converted track missing.
+  it.each([
+    ['through the music link', '/Users/dj/Music/Music/103.wav', '/Volumes/Disco/103.wav'],
+    ['decomposed and in another case', '/m/Cafe\u0301.WAV', '/m/Caf\u00e9.wav'],
+    ['with Windows slashes', 'C:/Music/103.wav', 'C:\\Music\\103.wav'],
+  ])('summarises a held repoint on a path rekordbox spells %s', async (_, stored, held) => {
+    const staged: ExportSelection[] = []
+    const links: Record<string, string> = {
+      '/Users/dj/Music/Music/103.wav': '/Volumes/Disco/103.wav',
+    }
+    const ex = createUsbExporter(
+      deps(happy, {
+        rekordboxRunning: async () => true,
+        readSelection: () => ({
+          ...SEL,
+          tracks: SEL.tracks.map((t) => (t.id === '103' ? { ...t, path: stored } : t)),
+        }),
+        pendingRekordboxPaths: () => new Map([[held, '/m/103.mp3']]),
+        rekordboxPathKey: rekordboxPathKey({ realPath: (p) => links[p] ?? p }),
         stage: async (sel, dir) => {
           staged.push(sel)
           return stageOf(dir)

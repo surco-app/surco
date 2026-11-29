@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import {
   access,
   mkdtemp,
@@ -23,7 +24,7 @@ import {
   ENGINE_USB_QUIT_DETAIL,
   engineLibraryHolder,
 } from './engineUsbExport'
-import { openRekordboxDb } from './rekordboxDb'
+import { openRekordboxDb, rekordboxPathKey } from './rekordboxDb'
 import { playlistXmlPath } from './rekordboxMasterXml'
 import { isRekordboxRunning } from './rekordboxProcess'
 import type { QueueApply } from './rekordboxQueue'
@@ -176,6 +177,7 @@ export function registerUsbExportIpc(opts: {
     ensureRekordboxClosed: () => opts.ensureClosed('rekordbox', asking, USB_QUIT_DETAIL),
     applyPendingRekordbox: opts.rekordboxQueue.applyNow,
     pendingRekordboxPaths: opts.rekordboxQueue.pendingPaths,
+    rekordboxPathKey: rekordboxPathKey({ realPath: (p) => realpathSync(p) }),
     exists: (path) =>
       access(path).then(
         () => true,
