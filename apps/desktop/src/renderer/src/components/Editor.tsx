@@ -1516,12 +1516,12 @@ export const Editor = memo(function Editor({
     onChange({ meta: { ...item.meta, ...restorableRelease } })
   })
 
-  // Stricter than restorableRelease: a field the release filled from empty gets no arrow, or
-  // every field a match filled would carry one. The id and address it stamped never do.
   const restoreField = useStableCallback((key: MetaTextKey, old: string) => {
     onRecordUndo?.([item.id])
     setField(key, old)
   })
+  // Stricter than restorableRelease: a field the release filled from empty gets no arrow, or
+  // every field a match filled would carry one. The id and address it stamped never do.
   // item.meta moves on every keystroke in any field; each field's arrow is kept as long as
   // its value is, so the memoized fields without the keystroke are not repainted.
   const restoresKept = useRef(new Map<string, FieldRestore>())

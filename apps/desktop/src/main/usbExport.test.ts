@@ -279,8 +279,8 @@ describe('plan', () => {
 
   // Each track that cannot go is named with its reason; baken's own skip reason is English,
   // so it goes to the log and the UI gets a code.
-  // The DJ picked these tracks for their players; a FLAC or a hi-res file goes as it is,
-  // and whether a player reads it is not Surco's call to second-guess.
+  // The summary warns only about the stick and the tracks that cannot go: the DJ picked these
+  // tracks for their players, and their format is not Surco's call to second-guess.
   it('warns about what the players will not read and lists what cannot be exported', async () => {
     const dry: Script = async (emit) =>
       emit({ ...PLAN, skipped: [{ name: 'Odd One', reason: 'unknown Kind' }] } as BakenEvent)
