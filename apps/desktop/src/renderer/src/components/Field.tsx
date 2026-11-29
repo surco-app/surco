@@ -240,16 +240,24 @@ export const Field = memo(function Field({
   // chevron (one needs a single track, the other several), then the format braces, then
   // the restore arrow, so the ones already there keep their place when another appears.
   const edgeButton = hasMenu || listsValues
-  const buttonCount = [edgeButton, !!formatAction, !!restore].filter(Boolean).length
-  const labelEl = (
+  // A short box is sized for its value alone (a year, a BPM): its arrow sits outside it, left
+  // of the label or, for a field joined onto a row, after the box. Laid over the free space
+  // rather than taking any, so neither the box nor the label column moves when it comes.
+  const restoreBeside = width === 'short' && !!restore
+  const restoreAtLabel = restoreBeside && !inline
+  const buttonCount = [edgeButton, !!formatAction, !!restore && !restoreBeside].filter(
+    Boolean,
+  ).length
+  const labelPlace = inline
+    ? 'min-h-[34px] compact:min-h-[30px] flex-row-reverse whitespace-nowrap'
+    : width
+      ? 'min-h-[34px] compact:min-h-[30px] beside:col-start-1 beside:self-start beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right'
+      : 'mb-1.5 compact:mb-0.5 beside:col-start-1 beside:mb-0 beside:min-h-[34px] compact:beside:min-h-[30px] beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right'
+  const labelTag = (
     <label
       htmlFor={inputId}
       className={`flex items-center gap-1.5 text-xs font-medium text-fg-dim ${
-        inline
-          ? 'min-h-[34px] compact:min-h-[30px] flex-row-reverse whitespace-nowrap'
-          : width
-            ? 'min-h-[34px] compact:min-h-[30px] beside:col-start-1 beside:self-start beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right'
-            : 'mb-1.5 compact:mb-0.5 beside:col-start-1 beside:mb-0 beside:min-h-[34px] compact:beside:min-h-[30px] beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right'
+        restoreAtLabel ? 'beside:flex-row-reverse' : labelPlace
       }`}
     >
       {label}
@@ -264,6 +272,44 @@ export const Field = memo(function Field({
         />
       )}
     </label>
+  )
+  const restoreButton = restore && (
+    <button
+      type="button"
+      data-testid={`field-restore-${name}`}
+      aria-label={`${tr('editor.restoreField')} · ${restore.value}`}
+      tabIndex={-1}
+      // A blur would commit what is typed, the field would stop holding what the release
+      // wrote and the arrow would unmount before its click.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        clearTimeout(timer.current)
+        dirty.current = false
+        setDraft(restore.value)
+        restore.onRestore()
+        inputRef.current?.focus()
+      }}
+      className={`press rounded p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg ${
+        restoreBeside
+          ? `absolute top-1/2 -translate-y-1/2 ${inline ? 'left-full ml-1' : 'right-full mr-1'}`
+          : `absolute ${multiline ? 'top-1.5' : 'top-1/2 -translate-y-1/2'} ${
+              BUTTON_SLOT[Number(edgeButton) + Number(!!formatAction)]
+            }`
+      }`}
+    >
+      <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+      <Tooltip label={`${tr('editor.restoreField')} · ${restore.value}`} />
+    </button>
+  )
+  const labelEl = restoreAtLabel ? (
+    <div className={`flex items-center ${labelPlace}`}>
+      <span className="relative flex">
+        {labelTag}
+        {restoreButton}
+      </span>
+    </div>
+  ) : (
+    labelTag
   )
   const boxProps = {
     ref: inputRef,
@@ -378,30 +424,7 @@ export const Field = memo(function Field({
             )}
           </>
         )}
-        {restore && (
-          <button
-            type="button"
-            data-testid={`field-restore-${name}`}
-            aria-label={`${tr('editor.restoreField')} · ${restore.value}`}
-            tabIndex={-1}
-            // A blur would commit what is typed, the field would stop holding what the release
-            // wrote and the arrow would unmount before its click.
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              clearTimeout(timer.current)
-              dirty.current = false
-              setDraft(restore.value)
-              restore.onRestore()
-              inputRef.current?.focus()
-            }}
-            className={`press absolute ${multiline ? 'top-1.5' : 'top-1/2 -translate-y-1/2'} rounded p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg ${
-              BUTTON_SLOT[Number(edgeButton) + Number(!!formatAction)]
-            }`}
-          >
-            <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <Tooltip label={`${tr('editor.restoreField')} · ${restore.value}`} />
-          </button>
-        )}
+        {!restoreAtLabel && restoreButton}
         {formatAction && (
           <button
             type="button"

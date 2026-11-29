@@ -451,6 +451,26 @@ describe('Field restore arrow', () => {
     vi.useRealTimers()
   })
 
+  // A short box is sized for a year or a BPM: the arrow inside it would leave room for two
+  // digits, and growing the box when the arrow comes would move the controls around it.
+  it('puts the arrow of a short box beside its label, leaving the box to the value', () => {
+    render(
+      <Field
+        name="year"
+        label="Year"
+        value="2018"
+        width="short"
+        onChange={vi.fn()}
+        restore={{ value: '2017', onRestore: vi.fn() }}
+      />,
+    )
+    const arrow = screen.getByTestId('field-restore-year')
+    expect(screen.getByTestId('field-column-year')).not.toContainElement(arrow)
+    expect(screen.getByTestId('field-year')).toHaveAccessibleName('Year')
+    fireEvent.click(arrow)
+    expect(screen.getByTestId('field-year')).toHaveValue('2017')
+  })
+
   it('draws no arrow on a field with nothing to restore', () => {
     render(<Field name="title" label="Title" value="Release Title" onChange={vi.fn()} />)
     expect(screen.queryByTestId('field-restore-title')).toBeNull()
