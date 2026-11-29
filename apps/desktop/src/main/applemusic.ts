@@ -1230,6 +1230,9 @@ export async function musicEntryForFile(
   if (!consulted && (launch || (await run(buildMusicRunningScript())).trim() === 'true'))
     throw new Error('Music could not say which entries play the file')
   const found = entries[path]
+  // Several entries on the file (or on spellings of it the key folds together) leave none
+  // to pick. Read as "no entry", a rename retired the original from under all of them.
+  if (found && found.length > 1) throw new Error('Music holds several entries for the file')
   return found?.length === 1
     ? { persistentId: found[0].persistentId, label: found[0].label }
     : undefined

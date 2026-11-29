@@ -1095,12 +1095,18 @@ export async function runProcessTrack(
       inPlace,
     )
     let target = outputPath
+    // A Music that could not name the entry playing the original may still play it from
+    // one or more entries, so the original is kept, as on the rename-follow path below.
+    let musicEntryUnknown = false
     const existingMusicEntry =
       inPlace &&
       !job.musicPersistentId &&
       !job.replacesPath &&
       shouldAddToAppleMusic(addToAppleMusic, deps.platform, format)
-        ? await deps.findAppleMusicEntry?.(job.inputPath, job.meta).catch(() => undefined)
+        ? await deps.findAppleMusicEntry?.(job.inputPath, job.meta).catch(() => {
+            musicEntryUnknown = true
+            return undefined
+          })
         : undefined
     // Awaited before the conflict check reads the disk and the sibling claims, as the
     // beside branch does: with the wait between that read and reservePath, two in-place
@@ -1330,7 +1336,7 @@ export async function runProcessTrack(
           log.warn('process:track Music could not reread the rewritten file', target, e)
         })
     }
-    if (renameFollowFailed) originalKept = true
+    if (renameFollowFailed || (musicEntryUnknown && !outputIsInput)) originalKept = true
     // The copy retagged where it is is the output itself: there is no original to retire.
     else if (inPlace && !retireAfterMusic && !job.tagsInPlace) await retireOriginal()
     // The file has landed and the original may be gone: a stats write that fails (a locked

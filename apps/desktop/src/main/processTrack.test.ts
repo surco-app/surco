@@ -2058,6 +2058,19 @@ describe('runProcessTrack — Apple Music', () => {
     expect(deps.carryAppleMusicHistory).toHaveBeenCalledWith('lib-9', 'added-id', 'A - Old')
   })
 
+  // Two entries on the file leave Music unable to name the one to replace. Retired anyway,
+  // the original went from under both and each showed "!".
+  it('keeps the renamed original when Music could not say which entry plays it', async () => {
+    const deps = mac({ overwriteOriginal: true })
+    deps.findAppleMusicEntry = vi.fn(async () => {
+      throw new Error('Music holds several entries for the file')
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+  })
+
   it('adds as before when Music holds no entry for the file', async () => {
     const deps = mac({ overwriteOriginal: true })
     deps.findAppleMusicEntry = vi.fn(async () => undefined)

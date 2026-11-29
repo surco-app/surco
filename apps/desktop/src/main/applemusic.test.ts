@@ -1412,12 +1412,15 @@ describe('Music entries for loaded files', () => {
     })
   })
 
-  it('refuses to pick when Music holds the file twice', async () => {
+  // Read as "no entry", two entries on one file (or two spellings of it that musicPathKey
+  // folds together) let a rename retire the original from under both, each left with "!".
+  // Rejected, the caller keeps the original the way it does when Music could not answer.
+  it('refuses to pick when Music holds the file twice, so a rename keeps the original', async () => {
     const run = vi
       .fn()
       .mockResolvedValueOnce([row(PID, 'A', 'T', ''), row(OTHER, 'A', 'T', '')].join(RS))
       .mockResolvedValueOnce([row(PID, '/m/a.aiff'), row(OTHER, '/m/a.aiff')].join(RS))
-    expect(await musicEntryForFile('/m/a.aiff', ['T'], true, run)).toBeUndefined()
+    await expect(musicEntryForFile('/m/a.aiff', ['T'], true, run)).rejects.toThrow()
   })
 
   it('opens a closed Music for a title its saved library holds, so a renamed file is followed even with Music shut', () => {
