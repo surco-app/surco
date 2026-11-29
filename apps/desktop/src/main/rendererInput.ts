@@ -17,7 +17,8 @@ const STAT_KEYS: readonly string[] = [
 
 export function statBumpOf(key: unknown, by: unknown): { key: StatKey; by: number } | null {
   if (typeof key !== 'string' || !STAT_KEYS.includes(key)) return null
-  return { key: key as StatKey, by: typeof by === 'number' ? by : 1 }
+  const step = typeof by === 'number' && Number.isInteger(by) && by > 0 ? by : 1
+  return { key: key as StatKey, by: step }
 }
 
 export function windowSnapshotOf(input: unknown): WindowSnapshot | null {

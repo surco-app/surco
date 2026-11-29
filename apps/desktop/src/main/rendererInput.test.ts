@@ -8,6 +8,13 @@ describe('statBumpOf', () => {
     expect(statBumpOf('analyzed', '4')).toEqual({ key: 'analyzed', by: 1 })
   })
 
+  // A tally is a count: NaN or Infinity would stick in the settings file for good, and a
+  // negative or fractional step would count down or off the whole numbers shown.
+  it('bumps by one when the step is not a positive whole number', () => {
+    for (const by of [Number.NaN, Number.POSITIVE_INFINITY, -3, 0, 1.5])
+      expect(statBumpOf('imported', by)).toEqual({ key: 'imported', by: 1 })
+  })
+
   // This channel takes renderer input: an arbitrary string must never land in the
   // settings file as a new property.
   it('refuses a key that is not a tally', () => {
