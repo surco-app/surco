@@ -115,7 +115,7 @@ describe('el pico que queda tras centrar en modo peak', () => {
   // audio" — esta rama es la que no lo cumple.
   //
   // La caché lo fija además para siempre: astats se guarda bajo ns('astats-channels-v1')
-  // sin el sufijo -dc que sí lleva volumedetect-v1 justo debajo, así que la medida sin
+  // sin el sufijo -dc que sí lleva la medida de pico (astats-peak-v1) justo debajo, así que la medida sin
   // centrar y la centrada comparten clave.
   it('clava el techo pedido cuando además se centra la señal', async () => {
     const out = join(dir, 'peak-perchannel-dc.wav')

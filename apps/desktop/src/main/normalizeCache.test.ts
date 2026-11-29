@@ -38,8 +38,8 @@ vi.mock('node:child_process', () => ({
   ) => {
     calls.push({ file, args })
     const filter = args.join(' ')
-    const stderr = filter.includes('volumedetect')
-      ? '[Parsed_volumedetect_0 @ 0x0] max_volume: -3.4 dB'
+    const stderr = filter.includes('measure_overall=Peak_level')
+      ? '[Parsed_astats_1 @ 0x0] Overall\n[Parsed_astats_1 @ 0x0] Peak level dB: -3.4'
       : filter.includes('ebur128')
         ? EBUR128_SUMMARY
         : ''

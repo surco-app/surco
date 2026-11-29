@@ -200,8 +200,12 @@ export function limitsPeaks(filter: string): boolean {
   return filter.includes('alimiter=')
 }
 
-// Peak mode: a single decode to find the loudest sample.
-export function volumedetectArgs(input: string, prefilter?: string): string[] {
+// Peak mode: a single decode to find the loudest sample. Measured in float with astats,
+// not volumedetect: volumedetect only takes s16, so ffmpeg converts to 16-bit integers
+// ahead of it and clips everything above 0 dBFS. A loud MP3 (whose decode routinely
+// runs past 0) or a float WAV/AIFF with overs then read 0.0 dB, and the gain sized
+// against that left the track above its ceiling, clipped on an integer output.
+export function peakLevelArgs(input: string, prefilter?: string): string[] {
   return [
     '-hide_banner',
     '-nostats',
@@ -209,15 +213,18 @@ export function volumedetectArgs(input: string, prefilter?: string): string[] {
     '-i',
     input,
     '-af',
-    measured('volumedetect', prefilter),
+    measured(
+      'aformat=sample_fmts=flt,astats=measure_perchannel=none:measure_overall=Peak_level',
+      prefilter,
+    ),
     '-f',
     'null',
     '-',
   ]
 }
 
-export function parseMaxVolume(stderr: string): number | null {
-  const m = stderr.match(/max_volume:\s*(-?[\d.]+)\s*dB/)
+export function parsePeakLevel(stderr: string): number | null {
+  const m = stderr.match(/Peak level dB:\s*(-?[\d.]+)/)
   return m ? Number(m[1]) : null
 }
 

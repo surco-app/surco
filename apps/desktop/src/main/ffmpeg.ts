@@ -93,12 +93,12 @@ import {
   loudnormMeasuredFrom,
   parseAstatsChannels,
   parseEbur128Measured,
-  parseMaxVolume,
+  parsePeakLevel,
   peakChannelFilter,
   peakGainDb,
+  peakLevelArgs,
   reachesTargetLinearly,
   resampleTo,
-  volumedetectArgs,
   volumeFilter,
 } from './normalize'
 import { discardBackup, keepOriginal } from './originalKeeper'
@@ -1501,7 +1501,7 @@ export async function planConversion(
 
 // Resolves the audio filter for the chosen normalization, running the required
 // measurement pass first: a two-pass linear loudnorm for the loudness target, or
-// volumedetect + a constant gain for peak. Returns null (no filter) for mode
+// a float peak reading + a constant gain for peak. Returns null (no filter) for mode
 // 'none' and whenever the measurement can't be parsed, so a measurement failure
 // degrades to a plain conversion instead of aborting it.
 // The measurement decodes the whole file — as long again as the conversion — so
@@ -1568,7 +1568,7 @@ export async function normalizeFilter(
   }
   if (cfg.mode === 'peak') {
     // The Audacity-style options (per-channel DC removal, independent channel
-    // gains) need per-channel figures volumedetect can't give, so they measure
+    // gains) need per-channel figures the overall peak reading can't give, so they measure
     // with astats instead. Same fact-about-the-file-alone caching as below.
     if (cfg.peakRemoveDc || cfg.peakPerChannel) {
       // Through measurePrefilter, not prefilter, for the reason stated at its
@@ -1579,7 +1579,7 @@ export async function normalizeFilter(
       // differ, and reading the biased signal there sized each channel's gain against
       // an extent the centred audio no longer has: measured on a 0.2-biased tone,
       // 0.25 against 0.05, a factor of 5 that landed the track 14 dB under its ceiling.
-      // The key has to carry the distinction for the same reason volumedetect's does
+      // The key has to carry the distinction for the same reason the peak reading's does
       // below — one namespace for both would serve the biased figures to the centred
       // conversion and pin the shortfall for as long as the file is unchanged.
       const channels = await cachedAnalysis(
@@ -1603,12 +1603,13 @@ export async function normalizeFilter(
     // centring — it is measured through measurePrefilter, which carries dcAf — so the
     // key marks it like the loudnorm key below. One namespace for both served a peak
     // measured on the biased signal to a conversion that centres it, sizing the gain
-    // against a maximum the audio no longer has.
-    const max = await cachedAnalysis(ns(`volumedetect-v1${dcAf ? '-dc' : ''}`), input, async () => {
-      const { stderr } = await run(ffmpegPath, volumedetectArgs(input, measurePrefilter), {
+    // against a maximum the audio no longer has. Not 'volumedetect-v1': the entries
+    // stored there read the peak through s16, clipped to 0.0 dB on any source with overs.
+    const max = await cachedAnalysis(ns(`astats-peak-v1${dcAf ? '-dc' : ''}`), input, async () => {
+      const { stderr } = await run(ffmpegPath, peakLevelArgs(input, measurePrefilter), {
         maxBuffer: 1024 * 1024 * 16,
       })
-      return parseMaxVolume(stderr)
+      return parsePeakLevel(stderr)
     })
     return max === null ? null : withDc(volumeFilter(peakGainDb(cfg.peakDb, max)))
   }

@@ -181,7 +181,8 @@ describe('encode filter chain order', () => {
       { bitDepth: '16' },
     )
     // Peak mode targets -1 dBFS. Dither-first clips at 0.0; the correct order lands
-    // the faint tone well under the ceiling.
-    expect(peakDbOf(out)).toBeLessThan(-1)
+    // the faint tone on the ceiling, now that its peak is read in float (-98.05) rather
+    // than through s16 (-90.3), which left it ~7.7 dB short.
+    expect(peakDbOf(out)).toBeCloseTo(-1, 1)
   })
 })

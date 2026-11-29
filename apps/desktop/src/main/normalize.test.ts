@@ -13,11 +13,11 @@ import {
   loudnormMeasuredFrom,
   parseAstatsChannels,
   parseEbur128Measured,
-  parseMaxVolume,
+  parsePeakLevel,
   peakChannelFilter,
   peakGainDb,
+  peakLevelArgs,
   reachesTargetLinearly,
-  volumedetectArgs,
   volumeFilter,
 } from './normalize'
 
@@ -296,21 +296,23 @@ describe('ebur128MeasureArgs', () => {
   })
 })
 
-describe('volumedetectArgs', () => {
+describe('peakLevelArgs', () => {
   it('measures through the prefilter, so the peak is the repaired audio, not a click', () => {
-    const args = volumedetectArgs('/in.aiff', 'adeclick')
-    expect(args.join(' ')).toContain('-af adeclick,volumedetect')
+    const args = peakLevelArgs('/in.aiff', 'adeclick')
+    expect(args.join(' ')).toContain('-af adeclick,aformat=sample_fmts=flt,astats')
     expect(args.slice(-3)).toEqual(['-f', 'null', '-'])
   })
 })
 
-describe('parseMaxVolume', () => {
-  it('reads the peak sample level volumedetect reports', () => {
-    expect(parseMaxVolume('[Parsed_volumedetect_0 @ 0x1] max_volume: -0.2 dB')).toBe(-0.2)
+describe('parsePeakLevel', () => {
+  it('reads the overall peak level astats reports, overs above 0 dBFS included', () => {
+    const stderr = `[Parsed_astats_1 @ 0x1] Overall
+[Parsed_astats_1 @ 0x1] Peak level dB: 2.936080`
+    expect(parsePeakLevel(stderr)).toBe(2.93608)
   })
 
-  it('returns null when volumedetect printed nothing usable', () => {
-    expect(parseMaxVolume('no volume here')).toBeNull()
+  it('returns null when astats printed nothing usable', () => {
+    expect(parsePeakLevel('no peak here')).toBeNull()
   })
 })
 
