@@ -18,6 +18,7 @@ import {
   measureLoudness,
   probeAudio,
 } from './ffmpeg'
+import { measureBands } from './fftBands'
 
 const FF = ffmpegStatic as unknown as string
 const dir = mkdtempSync(join(tmpdir(), 'surco-probe-hazard-'))
@@ -162,6 +163,14 @@ describe('reading an mp3 whose bytes fool ffmpeg format detection', () => {
     const png = await generateSpectrogram(adversarial, 44100)
     expect(png.startsWith('data:image/png;base64,')).toBe(true)
     expect(png.length).toBeGreaterThan(100)
+  })
+
+  // The cutoff and the resolution read their bands here. Failed, the file had no cutoff,
+  // nothing could be cached so every opening redid the whole analysis, and a conversion
+  // to the corrected rate failed outright instead of keeping the source rate.
+  it('measures the bands the cutoff and resolution read', async () => {
+    const bands = await measureBands(adversarial, [{ freqHz: 440, widthHz: 100 }], 44100, 5)
+    expect(bands.get('440x100')).toBeGreaterThan(-90)
   })
 
   it('passes the converted-output decode check', async () => {

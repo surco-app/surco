@@ -16,6 +16,7 @@
 // every frame; see PROBE_SECONDS.
 
 import { spawn } from 'node:child_process'
+import { forcedInputArgs } from '../shared/inputFormat'
 import { ffmpegPath } from './binaries'
 import type { BandSpec } from './fftLevels'
 import { runInWorker } from './worker'
@@ -71,6 +72,7 @@ function decodeSlice(input: string, at: number, signal?: AbortSignal): Promise<B
         at.toFixed(3),
         '-t',
         String(PROBE_SECONDS),
+        ...forcedInputArgs(input),
         '-i',
         input,
         '-map',
