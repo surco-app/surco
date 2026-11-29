@@ -53,6 +53,14 @@ describe('sanitizeOutputName', () => {
     expect(sanitizeOutputName('Mr. Oizo./Vol. 2 ./Flat Beat')).toBe('Mr. Oizo/Vol. 2/Flat Beat')
   })
 
+  // A name starting with a dot is a hidden file on macOS: ".38 Special - Title.aiff" or a
+  // "...And You Will Know Us" folder vanished from Finder and the DJ program's browser,
+  // and dragging the folder back in skipped it, since expand.ts ignores dot entries.
+  it('drops leading dots and spaces from every segment so nothing is written hidden', () => {
+    expect(sanitizeOutputName('.38 Special - Title')).toBe('38 Special - Title')
+    expect(sanitizeOutputName('...And You Will Know Us/. Title')).toBe('And You Will Know Us/Title')
+  })
+
   // The last segment is the name before the extension, so its trailing dot is never the
   // end of the file name and Windows keeps it. Dropping it renamed "Still D.R.E..aiff"
   // to "Still D.R.E.aiff" on the next in-place update of a file that was fine.

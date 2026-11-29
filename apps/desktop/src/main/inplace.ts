@@ -55,6 +55,7 @@ export function sanitizeOutputName(name: string, current?: string): string {
   return segments
     .map((segment, i) =>
       capBytes([...baseRules(segment)].map((ch) => (ch.charCodeAt(0) < 0x20 ? '-' : ch)).join(''))
+        .replace(/^[. ]+/, '')
         .replace(i === segments.length - 1 ? / +$/ : /[. ]+$/, '')
         .replace(WINDOWS_DEVICE, '$1_'),
     )
