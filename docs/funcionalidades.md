@@ -1434,6 +1434,15 @@ paso de Deshacer (`restorableRelease`, `Editor.tsx:1410-1424`; entrada `restore-
 mientras quede alguna etiqueta que escribió el lanzamiento. El ID y la dirección de Discogs vuelven
 con las demás, pero solos no la mantienen. Con varias pistas no sale.
 
+**Restaurar un campo** (v1.17.0 como línea «Antes:» bajo cada campo; ahora una flecha dentro del
+campo). Cada campo en el que el lanzamiento sustituyó un valor que había, y que sigue con lo que
+escribió, lleva una flecha siempre visible que devuelve solo ese campo, en un paso de Deshacer
+propio; su tooltip dice qué valor devuelve. Si el campo tiene menú «…», «Restaurar» es además su
+primera fila y hace lo mismo. Los campos que el lanzamiento rellenó desde vacío y el ID y la
+dirección de Discogs no la llevan. La flecha va a la izquierda de las llaves del formato y del
+«…», que no se mueven de sitio, y el campo no cambia de ancho. Con varias pistas no sale
+(`editor.restoreField`, `restoreNotes` en `Editor.tsx`, `Field.tsx`, `FieldInsertMenu.tsx`).
+
 **Las demás fuentes, con listón propio.** Discogs va siempre primero por ser la fuente
 curada; Bandcamp, Deezer, Beatport, MusicBrainz y Apple Music solo se prueban si Discogs no
 encuentra nada y el fichero tiene duración. Para aplicarse sola, una coincidencia de
