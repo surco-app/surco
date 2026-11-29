@@ -65,6 +65,11 @@ function cueLines(t: ExportTrack): string[] {
   })
 }
 
+function locationOf(path: string, platform: NodeJS.Platform): string {
+  const url = pathToFileURL(path, { windows: platform === 'win32' })
+  return `file://localhost${url.host ? `//${url.host}` : ''}${url.pathname}`
+}
+
 function trackXml(t: ExportTrack, f: XmlTrackFacts, platform: NodeJS.Platform): string {
   const head = attrs([
     ['TrackID', t.id],
@@ -89,10 +94,9 @@ function trackXml(t: ExportTrack, f: XmlTrackFacts, platform: NodeJS.Platform): 
     ['Rating', Math.min(Math.max(t.rating, 0), 5) * 51],
     // rekordbox's form, file://localhost plus the encoded path (file://localhost/E:/... on
     // Windows). pathToFileURL encodes spaces, # and ?, which would otherwise end the URL early.
-    [
-      'Location',
-      `file://localhost${pathToFileURL(t.path, { windows: platform === 'win32' }).pathname}`,
-    ],
+    // A network path keeps its server in the URL's host, so it goes back in front:
+    // file://localhost//nas/Music/... decodes in baken to //nas/Music/..., which Windows opens.
+    ['Location', locationOf(t.path, platform)],
     ['Remixer', t.remixer],
     ['Tonality', t.key],
     ['Label', t.label],

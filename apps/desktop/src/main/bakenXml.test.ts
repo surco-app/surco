@@ -147,6 +147,22 @@ describe('buildBakenXml', () => {
     expect(win).toContain('Location="file://localhost/E:/Musica/No%20Fear.aiff"')
   })
 
+  // A collection on a NAS with no drive letter: without the server and share, baken looks
+  // for \Music\... on the current drive and none of the NAS tracks reaches the stick.
+  it('keeps the server and share of a Windows network path', () => {
+    const win = buildBakenXml(
+      {
+        playlists: [
+          { id: 'p', name: 'P', folders: [], folderIds: [], updatedAt: 0, trackIds: ['9'] },
+        ],
+        tracks: [track({ id: '9', path: '\\\\nas\\Music\\Techno\\a b.mp3' })],
+      },
+      new Map([['9', { size: 1, grid: [] }]]),
+      'win32',
+    )
+    expect(win).toContain('Location="file://localhost//nas/Music/Techno/a%20b.mp3"')
+  })
+
   // One TEMPO per change of tempo, starting at the first beat, or the grid drifts after a
   // tempo change (Hands Of Fate changes at 50 s).
   it('writes one tempo line per tempo change', () => {
