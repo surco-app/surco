@@ -59,14 +59,16 @@ export function createProgramQueue<
     if (notice) deps.broadcast(DJ_CUE_QUEUE_APPLIED, { program, value: notice })
     settled(result)
   }
+  // Its own moment, opened inside the serial turn, so the write gets a dated copy of the
+  // collection from just before it rather than reusing one taken long ago.
+  const applyInMoment = (ensureClosed: () => Promise<boolean>): Promise<QueueApply> => {
+    if (isWritable(program) && !queue.isEmpty()) deps.moments.begin('queue', [program])
+    return queue.apply(ensureClosed)
+  }
   const watch = watchRekordboxQueue({
     queue: {
       isEmpty: () => queue.isEmpty(),
-      apply: (ensureClosed) =>
-        deps.serial(() => {
-          if (isWritable(program)) deps.moments.begin('queue', [program])
-          return queue.apply(ensureClosed)
-        }),
+      apply: (ensureClosed) => deps.serial(() => applyInMoment(ensureClosed)),
     },
     collection,
     isRunning: deps.processes[program].isRunning,
@@ -81,7 +83,9 @@ export function createProgramQueue<
         queue.isEmpty() ? { status: 'empty' } : { status: 'refused', reason: 'unreadable' },
       )
     }
-    return serial(() => queue.apply(async () => !(await deps.processes[program].isRunning()))).then(
+    return serial(() =>
+      applyInMoment(async () => !(await deps.processes[program].isRunning())),
+    ).then(
       (result) => {
         announceApplied(result)
         if (stillWaiting(result)) watch.poke()

@@ -106,6 +106,23 @@ describe('createProgramQueue', () => {
     expect(appliedBroadcasts(deps.broadcast)).toHaveLength(1)
   })
 
+  // The USB export applies this way. Without its own moment the write reuses one whose copy
+  // was taken long before, and the collection has no dated copy from just before it.
+  it("opens the program's copy moment inside the serial before an apply it waits for writes", async () => {
+    const { pq, deps, running, order } = setup()
+    running.now = false
+    const later: ProgramQueueDeps['serial'] = (task) => {
+      order.push('serial')
+      return task()
+    }
+    await pq.applyNow(later)
+    expect(deps.moments.begin).not.toHaveBeenCalled()
+    pq.queue.enqueue([], [REPOINT])
+    await pq.applyNow(later)
+    expect(deps.moments.begin).toHaveBeenCalledWith('queue', ['engine'])
+    expect(order).toEqual(['serial', 'serial', 'begin', 'repoint'])
+  })
+
   it('runs a quiet apply through the serial it is given, so a run flush can hold it behind its own writes', async () => {
     const { pq, serialCalls, running } = setup()
     running.now = false
