@@ -233,6 +233,37 @@ describe('a FLAC', () => {
     expect(txxx.SOFTWARE).toBeUndefined()
   })
 
+  // A FLAC's PERFORMER is a credit of its own, but ffprobe names ID3's conductor frame
+  // "performer", so carried as a TXXX PERFORMER it read back as the conductor and the next
+  // save wrote it into TPE3. ffmpeg leaves it out of an ID3 target on purpose; an M4A
+  // reads it as nothing else, so it keeps it there.
+  it.each(['mp3', 'aiff', 'wav'] as const)(
+    'does not turn its PERFORMER credit into the conductor converted to %s',
+    async (target) => {
+      const src = flacSource()
+      const f = TagFile.createFromPath(src)
+      ;(f.getTag(TagTypes.Xiph, true) as XiphComment).setFieldAsStrings(
+        'PERFORMER',
+        'Jane (vocals)',
+      )
+      f.save()
+      f.dispose()
+      const out = await convert(src, target, await edited(src))
+      expect(userText(out).PERFORMER).toBeUndefined()
+      expect((await readMeta(out)).tags.conductor).toBe('')
+    },
+  )
+
+  it('keeps its PERFORMER credit converted to ALAC', async () => {
+    const src = flacSource()
+    const f = TagFile.createFromPath(src)
+    ;(f.getTag(TagTypes.Xiph, true) as XiphComment).setFieldAsStrings('PERFORMER', 'Jane (vocals)')
+    f.save()
+    f.dispose()
+    const out = await convert(src, 'alac', await edited(src))
+    expect(freeform(out, 'PERFORMER')).toEqual(['Jane (vocals)'])
+  })
+
   // Serato's comments are carrySeratoCues' to translate or drop, and a FLAC keeps its own
   // comments without an ID3 tag in front of them.
   it.each(['wav', 'alac'] as const)(
