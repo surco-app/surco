@@ -384,7 +384,13 @@ export const Field = memo(function Field({
             data-testid={`field-restore-${name}`}
             aria-label={`${tr('editor.restoreField')} · ${restore.value}`}
             tabIndex={-1}
+            // A blur would commit what is typed, the field would stop holding what the release
+            // wrote and the arrow would unmount before its click.
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
+              clearTimeout(timer.current)
+              dirty.current = false
+              setDraft(restore.value)
               restore.onRestore()
               inputRef.current?.focus()
             }}

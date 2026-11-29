@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import { GENRE_TAGS } from '../lib/bulkEdit'
@@ -412,6 +413,42 @@ describe('Field restore arrow', () => {
     )
     fireEvent.click(screen.getByTestId('field-restore-title'))
     expect(screen.getByTestId('field-title')).toHaveFocus()
+  })
+
+  // The editor offers the arrow only while the field still holds what the release wrote.
+  // Text typed and not yet committed must neither take the arrow away on the press nor be
+  // written over the restored value once its pause runs out.
+  it('restores over text still in its pause', () => {
+    vi.useFakeTimers()
+    const RELEASE = 'Release Title'
+    function Editor() {
+      const [value, setValue] = useState(RELEASE)
+      return (
+        <Field
+          name="title"
+          label="Title"
+          value={value}
+          onChange={setValue}
+          restore={
+            value === RELEASE
+              ? { value: 'My Title', onRestore: () => setValue('My Title') }
+              : undefined
+          }
+        />
+      )
+    }
+    render(<Editor />)
+    const input = screen.getByTestId('field-title') as HTMLInputElement
+    input.focus()
+    fireEvent.change(input, { target: { value: 'Release Titlex' } })
+    const arrow = screen.getByTestId('field-restore-title')
+    if (fireEvent.mouseDown(arrow)) act(() => input.blur())
+    if (screen.queryByTestId('field-restore-title')) fireEvent.click(arrow)
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(input.value).toBe('My Title')
+    vi.useRealTimers()
   })
 
   it('draws no arrow on a field with nothing to restore', () => {
