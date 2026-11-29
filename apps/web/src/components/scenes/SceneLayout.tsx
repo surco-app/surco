@@ -27,7 +27,7 @@ export default function SceneLayout({
       data-testid="scene-layout"
       className={
         field
-          ? 'relative isolate my-16 scroll-mt-12 py-20 text-bg before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:bg-blue sm:my-24 sm:py-28'
+          ? 'relative isolate my-16 scroll-mt-12 py-20 text-bg before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-screen before:-translate-x-1/2 before:bg-blue light:before:bg-[color-mix(in_srgb,var(--color-blue)_75%,var(--color-fg))] sm:my-24 sm:py-28'
           : 'scroll-mt-12 py-16 sm:py-20'
       }
     >

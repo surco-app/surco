@@ -137,3 +137,28 @@ describe('light theme follows the app it depicts', () => {
     expect(luminance(token('shade', lightCss))).toBeGreaterThan(luminance(token('shade')))
   })
 })
+
+// The full-width scene band on the light page is a field of the accent, and Apple's #0066cc at
+// that size shouted next to the white page (Vicent 29/11). In light it leans a quarter toward
+// the ink, back to the depth Tokyo Night Light's #2959aa gave it, while dark keeps its own blue.
+describe('scene band', () => {
+  const layout = readFileSync(
+    fileURLToPath(new URL('../components/scenes/SceneLayout.tsx', import.meta.url)),
+    'utf8',
+  )
+  const pct = Number(
+    layout.match(
+      /light:before:bg-\[color-mix\(in_srgb,var\(--color-blue\)_(\d+)%,var\(--color-fg\)\)\]/,
+    )?.[1],
+  )
+
+  it('keeps the dark band in the accent', () => {
+    expect(layout).toContain('before:bg-blue')
+  })
+
+  it('deepens the light band so its white text reads calmly, past 7:1', () => {
+    const band = fade(token('blue', lightCss), token('fg', lightCss), pct / 100)
+    expect(contrast(token('bg', lightCss), band)).toBeGreaterThanOrEqual(7)
+    expect(contrast(token('bg', lightCss), band)).toBeLessThan(9)
+  })
+})
