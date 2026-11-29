@@ -5,6 +5,11 @@ vi.mock('./artworkCopies', () => ({
   forgetArtworkCopy: (persistentId: string) => forgetArtworkCopy(persistentId),
 }))
 
+const forgetTrackLocation = vi.fn((_persistentId: string) => {})
+vi.mock('./appleMusicPlaylistCache', () => ({
+  forgetTrackLocation: (persistentId: string) => forgetTrackLocation(persistentId),
+}))
+
 import { errorKeyOf } from '../shared/errorKeys'
 import type { TrackMetadata } from '../shared/types'
 import {
@@ -49,6 +54,7 @@ import {
   parseVerifyEntry,
   REPLACING_MARK,
   readMusicEntryFacts,
+  relinkAppleMusicEntry,
   type runOsascript,
   shouldAddToAppleMusic,
   updateInAppleMusic,
@@ -1665,5 +1671,20 @@ describe('readMusicEntryFacts', () => {
 
     expect(run.mock.calls[0][0]).not.toContain('user playlist')
     expect(run.mock.calls[1][0]).toContain('user playlist')
+  })
+})
+
+// Music may keep the modified date when an entry moves to another file, and the playlist read
+// keeps a track's file until that date changes: the old file would stay in the playlist.
+describe('relinkAppleMusicEntry', () => {
+  it('forgets the file the playlist read kept for the entry, even when the relink fails', async () => {
+    forgetTrackLocation.mockClear()
+    await relinkAppleMusicEntry('ABCDEF0123456789', '/m/new.wav', async () => '')
+    await expect(
+      relinkAppleMusicEntry('0123456789ABCDEF', '/m/new.wav', async () => {
+        throw new Error('Music quit')
+      }),
+    ).rejects.toThrow('Music quit')
+    expect(forgetTrackLocation.mock.calls).toEqual([['ABCDEF0123456789'], ['0123456789ABCDEF']])
   })
 })

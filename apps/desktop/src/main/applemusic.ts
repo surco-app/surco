@@ -14,6 +14,7 @@ import type {
   TrackMetadata,
 } from '../shared/types'
 import { createConcurrencyLimiter } from './analysisLimiter'
+import { forgetTrackLocation } from './appleMusicPlaylistCache'
 import { forgetArtworkCopy } from './artworkCopies'
 
 const run = promisify(execFile)
@@ -1355,8 +1356,18 @@ export async function updateInAppleMusic(
   return result
 }
 
-export async function relinkAppleMusicEntry(persistentId: string, path: string): Promise<void> {
-  await runOsascript(buildRelinkScript(persistentId, path))
+// Music may keep the entry's modified date, which is what the playlist read trusts to keep
+// its file; a relink that failed halfway may still have moved it.
+export async function relinkAppleMusicEntry(
+  persistentId: string,
+  path: string,
+  run: typeof runOsascript = runOsascript,
+): Promise<void> {
+  try {
+    await run(buildRelinkScript(persistentId, path))
+  } finally {
+    forgetTrackLocation(persistentId)
+  }
 }
 
 export async function refreshAppleMusicEntry(persistentId: string): Promise<void> {

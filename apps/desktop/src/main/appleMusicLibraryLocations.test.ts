@@ -41,6 +41,9 @@ function serveLibrary(tracks: Track[], paths: Record<string, string>): void {
   })
 }
 
+// Every file these tracks were resolved to is still on disk.
+const readPlaylist = () => readLibraryPlaylist('A1B2C3D4E5F60718', undefined, async () => true)
+
 const locationReads = (): string[] =>
   runOsascript.mock.calls.map((c) => c[0] as string).filter((s) => s.includes('location.path'))
 
@@ -56,10 +59,10 @@ beforeEach(() => {
 describe('reading a playlist from the library database', () => {
   it('resolves no file on the NAS when every track was resolved before', async () => {
     serveLibrary([{ pid: 'AAAAAAAAAAAAAAA1', modified: 1 }], { AAAAAAAAAAAAAAA1: '/m/a.aiff' })
-    await readLibraryPlaylist('A1B2C3D4E5F60718')
+    await readPlaylist()
     runOsascript.mockClear()
 
-    const again = await readLibraryPlaylist('A1B2C3D4E5F60718')
+    const again = await readPlaylist()
 
     expect(locationReads()).toEqual([])
     expect(again.paths).toEqual(['/m/a.aiff'])
@@ -68,7 +71,7 @@ describe('reading a playlist from the library database', () => {
 
   it('resolves only the tracks it has never seen', async () => {
     serveLibrary([{ pid: 'AAAAAAAAAAAAAAA1', modified: 1 }], { AAAAAAAAAAAAAAA1: '/m/a.aiff' })
-    await readLibraryPlaylist('A1B2C3D4E5F60718')
+    await readPlaylist()
     runOsascript.mockClear()
     serveLibrary(
       [
@@ -78,7 +81,7 @@ describe('reading a playlist from the library database', () => {
       { AAAAAAAAAAAAAAA1: '/m/a.aiff', BBBBBBBBBBBBBBB2: '/m/b.aiff' },
     )
 
-    const read = await readLibraryPlaylist('A1B2C3D4E5F60718')
+    const read = await readPlaylist()
 
     expect(locationReads()).toHaveLength(1)
     expect(locationReads()[0]).toContain('"BBBBBBBBBBBBBBB2"')
@@ -90,20 +93,20 @@ describe('reading a playlist from the library database', () => {
   // folder organized, and stamps the track as modified when it does.
   it('resolves again a track Music modified since, which may have moved its file', async () => {
     serveLibrary([{ pid: 'AAAAAAAAAAAAAAA1', modified: 1 }], { AAAAAAAAAAAAAAA1: '/m/old.aiff' })
-    await readLibraryPlaylist('A1B2C3D4E5F60718')
+    await readPlaylist()
     serveLibrary([{ pid: 'AAAAAAAAAAAAAAA1', modified: 2 }], { AAAAAAAAAAAAAAA1: '/m/new.aiff' })
 
-    const read = await readLibraryPlaylist('A1B2C3D4E5F60718')
+    const read = await readPlaylist()
 
     expect(read.paths).toEqual(['/m/new.aiff'])
   })
 
   it('stops showing a track at its old file once Music no longer has one for it', async () => {
     serveLibrary([{ pid: 'AAAAAAAAAAAAAAA1', modified: 1 }], { AAAAAAAAAAAAAAA1: '/m/a.aiff' })
-    await readLibraryPlaylist('A1B2C3D4E5F60718')
+    await readPlaylist()
     serveLibrary([{ pid: 'AAAAAAAAAAAAAAA1', modified: 2 }], {})
 
-    const read = await readLibraryPlaylist('A1B2C3D4E5F60718')
+    const read = await readPlaylist()
 
     expect(read.paths).toEqual([])
     expect(read.missing).toBe(1)
@@ -112,7 +115,7 @@ describe('reading a playlist from the library database', () => {
   it('counts a track with no file as missing, as a read from Music does', async () => {
     serveLibrary([{ pid: 'AAAAAAAAAAAAAAA1', modified: 1 }], {})
 
-    const read = await readLibraryPlaylist('A1B2C3D4E5F60718')
+    const read = await readPlaylist()
 
     expect(read.paths).toEqual([])
     expect(read.missing).toBe(1)

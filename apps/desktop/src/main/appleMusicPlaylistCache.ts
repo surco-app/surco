@@ -67,6 +67,13 @@ export function loadTrackLocations(): TrackLocations {
   }
 }
 
+export function forgetTrackLocation(persistentId: string): void {
+  const locations = loadTrackLocations()
+  if (!(persistentId in locations)) return
+  delete locations[persistentId]
+  saveTrackLocations(locations)
+}
+
 export function saveTrackLocations(locations: TrackLocations): void {
   try {
     const file = locationsFile()

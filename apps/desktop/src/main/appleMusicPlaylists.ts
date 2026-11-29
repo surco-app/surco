@@ -3,6 +3,7 @@
 // crate anyone picks to work on, and the smart playlists Music ships with ("Recently
 // Added", "Top 25 Most Played") are queries, not selections.
 
+import { access } from 'node:fs/promises'
 import { RECENTLY_ADDED_ID } from '../shared/recentlyAdded'
 import type {
   AppleMusicPlaylist,
@@ -378,11 +379,22 @@ export function buildLocationsScript(persistentIds: string[]): string {
   ].join('\n')
 }
 
+const fileExists = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false,
+  )
+
 // The playlist's rows come from the database without a file location; each track's file is
-// the one resolved before unless Music modified the track since, and only the rest are
-// resolved now.
-export async function readLibraryPlaylist(persistentId: string): Promise<AppleMusicPlaylistTracks> {
-  const stdout = await runOsascript(buildLibraryPlaylistScript(persistentId), {
+// the one resolved before unless Music modified the track since or that file is gone, and
+// only the rest are resolved now. Music may move an entry to another file without changing
+// its modified date.
+export async function readLibraryPlaylist(
+  persistentId: string,
+  run: typeof runOsascript = runOsascript,
+  exists: (path: string) => Promise<boolean> = fileExists,
+): Promise<AppleMusicPlaylistTracks> {
+  const stdout = await run(buildLibraryPlaylistScript(persistentId), {
     maxBuffer: 64 * 1024 * 1024,
     language: 'JavaScript',
   })
@@ -395,9 +407,14 @@ export async function readLibraryPlaylist(persistentId: string): Promise<AppleMu
     .map((row) => row.split(US))
   const known = loadTrackLocations()
   const modifiedOf = new Map(rows.map((f) => [f[1], f[10] ?? '']))
-  const stale = [...modifiedOf].filter(([pid, modified]) => known[pid]?.modified !== modified)
+  const kept = await Promise.all(
+    [...modifiedOf].map(([pid]) => (known[pid] ? exists(known[pid].path) : false)),
+  )
+  const stale = [...modifiedOf].filter(
+    ([pid, modified], i) => !kept[i] || known[pid]?.modified !== modified,
+  )
   if (stale.length > 0) {
-    const resolved = await runOsascript(buildLocationsScript(stale.map(([pid]) => pid)), {
+    const resolved = await run(buildLocationsScript(stale.map(([pid]) => pid)), {
       maxBuffer: 64 * 1024 * 1024,
       language: 'JavaScript',
     })

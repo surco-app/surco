@@ -1,4 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+let locations: Record<string, { path: string; modified: string }> = {}
+vi.mock('./appleMusicPlaylistCache', () => ({
+  loadTrackLocations: () => ({ ...locations }),
+  saveTrackLocations: (next: typeof locations) => {
+    locations = next
+  },
+}))
+
 import { RECENTLY_ADDED_ID } from '../shared/recentlyAdded'
 import {
   buildEntriesScript,
@@ -12,6 +21,7 @@ import {
   parsePlaylistDump,
   parsePlaylistMembers,
   parsePlaylistTracks,
+  readLibraryPlaylist,
 } from './appleMusicPlaylists'
 
 // Fields are unit-separated and rows record-separated, matching what the script emits:
@@ -22,6 +32,34 @@ const GS = '\u001d'
 function trackRow(path: string, persistentId = ''): string {
   return [path, persistentId, '', '0', '', '0', '0', '0', '0', 'computed'].join(US)
 }
+
+describe('readLibraryPlaylist', () => {
+  const PID = 'ABCDEF0123456789'
+  const playlist = `1${GS}${['', PID, '', '0', '', '0', '0', '0', '0', 'computed', 'M1'].join(US)}`
+  const read = (exists: (path: string) => Promise<boolean>) => {
+    const run = vi.fn(async (script: string) =>
+      script.includes('location.path') ? `${PID}${US}/m/new.wav` : playlist,
+    )
+    return { run, result: readLibraryPlaylist('PLAYLIST', run, exists) }
+  }
+
+  it('keeps the file it resolved before while Music has not modified the track', async () => {
+    locations = { [PID]: { path: '/m/old.wav', modified: 'M1' } }
+    const { run, result } = read(async () => true)
+    expect((await result).paths).toEqual(['/m/old.wav'])
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  // Music may move an entry to another file and keep its modified date: a kept file that is no
+  // longer on disk is resolved again, or the playlist would point at the one retired.
+  it('resolves again a kept file that is gone from disk', async () => {
+    locations = { [PID]: { path: '/m/old.wav', modified: 'M1' } }
+    const { run, result } = read(async (path) => path !== '/m/old.wav')
+    expect((await result).paths).toEqual(['/m/new.wav'])
+    expect(run).toHaveBeenCalledTimes(2)
+    expect(locations[PID]).toEqual({ path: '/m/new.wav', modified: 'M1' })
+  })
+})
 
 describe('buildPlaylistDumpScript', () => {
   it('reads the user playlists only, so the whole library and the smart folders Music ships with are not offered as crates', () => {

@@ -14,11 +14,14 @@ import { app } from 'electron'
 import type { AppleMusicPlaylistTracks } from '../shared/types'
 import {
   derivedPlaylistCache,
+  forgetTrackLocation,
   loadPlaylistCache,
   loadPlaylistListCache,
+  loadTrackLocations,
   savePlaylistCache,
   savePlaylistListCache,
   savePlaylistMembers,
+  saveTrackLocations,
 } from './appleMusicPlaylistCache'
 
 afterAll(() => rmSync(app.getPath('userData'), { recursive: true, force: true }))
@@ -129,5 +132,18 @@ describe('a playlist never read whole', () => {
   it('is nothing when the membership or the library read is not known', () => {
     savePlaylistMembers({})
     expect(derivedPlaylistCache('CCCCCCCCCCCCCCC3')).toBeNull()
+  })
+})
+
+describe('forgetTrackLocation', () => {
+  // An entry Surco points at another file is resolved again on the next read, whatever
+  // Music did with its modified date.
+  it('drops the one track and keeps the rest', () => {
+    saveTrackLocations({
+      AAAAAAAAAAAAAAA1: { path: '/m/a.wav', modified: '1' },
+      BBBBBBBBBBBBBBB2: { path: '/m/b.wav', modified: '2' },
+    })
+    forgetTrackLocation('AAAAAAAAAAAAAAA1')
+    expect(loadTrackLocations()).toEqual({ BBBBBBBBBBBBBBB2: { path: '/m/b.wav', modified: '2' } })
   })
 })
