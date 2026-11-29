@@ -147,6 +147,24 @@ beforeEach(async () => {
 
 const dryPlan: Script = async (emit) => emit(PLAN)
 
+const stageOf = (dir: string): Stage => ({
+  dir,
+  xml: `${dir}/c.xml`,
+  anlzDir: `${dir}/USBANLZ`,
+  artworkDir: `${dir}/art`,
+  settingsDir: `${dir}/settings`,
+  included: ['101', '109', '102'],
+  missing: ['103'],
+  sizes: new Map([
+    ['101', 70],
+    ['109', 5],
+    ['102', 30],
+  ]),
+  waves: new Map([['101', [0.5]]]),
+  covers: new Map(),
+  masterIds: null,
+})
+
 function deps(
   real: Script,
   over: Partial<UsbExporterDeps> & { dry?: Script; started?: boolean } = {},
@@ -163,23 +181,7 @@ function deps(
     devOf: async () => 42,
     realPath: async (p) => p,
     baken: () => ({ file: 'baken', prefixArgs: [] }),
-    stage: async (_sel, dir): Promise<Stage> => ({
-      dir,
-      xml: `${dir}/c.xml`,
-      anlzDir: `${dir}/USBANLZ`,
-      artworkDir: `${dir}/art`,
-      settingsDir: `${dir}/settings`,
-      included: ['101', '109', '102'],
-      missing: ['103'],
-      sizes: new Map([
-        ['101', 70],
-        ['109', 5],
-        ['102', 30],
-      ]),
-      waves: new Map([['101', [0.5]]]),
-      covers: new Map(),
-      masterIds: null,
-    }),
+    stage: async (_sel, dir) => stageOf(dir),
     makeStageDir: async () => '/tmp/stage',
     removeDir: async () => {},
     memory,
@@ -197,6 +199,8 @@ function deps(
     },
     rekordboxRunning: async () => false,
     ensureRekordboxClosed: async () => true,
+    applyPendingRekordbox: async () => {},
+    pendingRekordboxPaths: () => new Map(),
     exists: async () => true,
     readText: async () => null,
     writeAtomic: async (path, text) => {
@@ -830,6 +834,69 @@ describe('sharing the stick with rekordbox', () => {
     const ex = createUsbExporter(deps(happy, { rekordboxRunning: async () => true }))
     expect(await ex.start(REQ)).toEqual({ ok: true })
     expect((await finished()) as UsbExportEvent).toMatchObject({ outcome: 'done' })
+  })
+
+  // Reported 29/11: a FLAC converted to MP3 with rekordbox open waits in Surco's queue
+  // until rekordbox closes. The export closes it and read master.db at once, so the stick
+  // got the FLAC with its old cues, or nothing when the MP3 had replaced it.
+  it('writes what Surco held for rekordbox before reading the collection', async () => {
+    const order: string[] = []
+    const ex = createUsbExporter(
+      deps(happy, {
+        rekordboxRunning: async () => true,
+        ensureRekordboxClosed: async () => {
+          order.push('closed')
+          return true
+        },
+        applyPendingRekordbox: async () => {
+          order.push('applied')
+        },
+        readSelection: () => {
+          order.push('read')
+          return SEL
+        },
+      }),
+    )
+    expect(await ex.start(REQ)).toEqual({ ok: true })
+    await finished()
+    expect(order).toEqual(['closed', 'applied', 'read'])
+  })
+
+  // What failed to be written still waits with the old cues; the stick must not pair the
+  // new file with them.
+  it('exports what the collection says once the held edits are written', async () => {
+    const staged: ExportSelection[] = []
+    const ex = createUsbExporter(
+      deps(happy, {
+        pendingRekordboxPaths: () => new Map([['/m/103.wav', '/m/103.mp3']]),
+        stage: async (sel, dir) => {
+          staged.push(sel)
+          return stageOf(dir)
+        },
+      }),
+    )
+    expect(await ex.start(REQ)).toEqual({ ok: true })
+    await finished()
+    expect(staged[0]?.tracks.find((t) => t.id === '103')?.path).toBe('/m/103.wav')
+  })
+
+  // The summary is read with rekordbox open: a track whose FLAC an MP3 replaced is not
+  // lost, it is where Surco's held repoint will take it once rekordbox closes.
+  it('summarises a held repoint as the file it will point at', async () => {
+    const staged: ExportSelection[] = []
+    const ex = createUsbExporter(
+      deps(happy, {
+        rekordboxRunning: async () => true,
+        pendingRekordboxPaths: () => new Map([['/m/103.wav', '/m/103.mp3']]),
+        stage: async (sel, dir) => {
+          staged.push(sel)
+          return stageOf(dir)
+        },
+      }),
+    )
+    const r = await ex.plan(REQ)
+    if (!r.ok) throw new Error(r.reason)
+    expect(staged[0]?.tracks.find((t) => t.id === '103')?.path).toBe('/m/103.mp3')
   })
 
   // The summary only reads, so it works with rekordbox open and never closes it; it says

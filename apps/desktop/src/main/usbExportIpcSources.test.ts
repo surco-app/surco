@@ -110,6 +110,7 @@ function register(
     appData: '/appdata',
     baken: () => null,
     ensureClosed,
+    rekordboxQueue: { applyNow: async () => {}, pendingPaths: () => new Map() },
     engineLibrary: () => '/engine',
     ...sources,
   })

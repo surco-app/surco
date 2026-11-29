@@ -59,6 +59,8 @@ export function registerUsbExportIpc(opts: {
     win: BrowserWindow | null,
     detail: DetailKeyOf<P>,
   ) => Promise<boolean>
+  // Surco's queue of edits waiting for rekordbox to close.
+  rekordboxQueue: { applyNow: () => Promise<void>; pendingPaths: () => ReadonlyMap<string, string> }
   engineLibrary: () => string
   serato?: { roots: () => SeratoLibraryRoot[] }
   traktor?: { nml: () => string; bootVolume: () => string }
@@ -168,6 +170,8 @@ export function registerUsbExportIpc(opts: {
     log: (m) => log.info(m),
     rekordboxRunning: isRekordboxRunning,
     ensureRekordboxClosed: () => opts.ensureClosed('rekordbox', asking, USB_QUIT_DETAIL),
+    applyPendingRekordbox: opts.rekordboxQueue.applyNow,
+    pendingRekordboxPaths: opts.rekordboxQueue.pendingPaths,
     exists: (path) =>
       access(path).then(
         () => true,
@@ -234,6 +238,8 @@ export function registerUsbExportIpc(opts: {
       memory: sourceMemory,
       rekordboxRunning: async () => false,
       ensureRekordboxClosed: async () => true,
+      applyPendingRekordbox: async () => {},
+      pendingRekordboxPaths: () => new Map(),
       identity: () => null,
       masterPlaylistsXml: async () => null,
     })

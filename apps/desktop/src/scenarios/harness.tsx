@@ -466,6 +466,14 @@ let asked: DjProgram[][] = []
 // whichever scenario is running, as index.ts's reaches the app's.
 let engineQueueNow: RekordboxQueue | undefined
 let virtualdjQueueNow: RekordboxQueue | undefined
+let rekordboxApplyNow: () => Promise<void> = async () => {}
+let rekordboxRepointsNow: () => { from: string; to: string }[] = () => []
+// The USB export's handlers are registered once too: they write and read the rekordbox queue
+// of the scenario running.
+export const rekordboxQueueNow = {
+  applyNow: () => rekordboxApplyNow(),
+  pendingPaths: () => new Map(rekordboxRepointsNow().map((r) => [r.from, r.to])),
+}
 const followEngineSize = librarySizeFollower({
   enabled: () => getSettings().syncEngineDj,
   enqueue: (ops, repoints) => engineQueueNow?.enqueue(ops, repoints),
@@ -1275,6 +1283,8 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   engineQueueNow = queues.engine
   virtualdjQueueNow = queues.virtualdj
   const verify = options.verify ? verifyWiring(queues, checks) : undefined
+  rekordboxApplyNow = () => applyOnClose(queues, 'rekordbox', verify?.checks)
+  rekordboxRepointsNow = () => queues.rekordbox.queuedRepoints()
   const api = scenarioApi(options, errors, sentToAppleMusic, flushes, queues, verify)
   return {
     settings,

@@ -20,7 +20,7 @@ import type {
   UsbStartResult,
   UsbVolume,
 } from '../../shared/types'
-import { invokeMain, seratoRoots, virtualdjRoots } from '../harness'
+import { invokeMain, rekordboxQueueNow, seratoRoots, virtualdjRoots } from '../harness'
 
 export interface StickTrack {
   file: string
@@ -77,7 +77,10 @@ export function stickVolume(mountPoint: string): UsbVolume {
   }
 }
 
-export function registerUsb(root: string): void {
+export function registerUsb(
+  root: string,
+  ensureClosed: () => Promise<boolean> = async () => true,
+): void {
   const script = join(root, 'fake-baken.cjs')
   writeFileSync(script, FAKE_BAKEN)
   registerUsbExportIpc({
@@ -86,7 +89,8 @@ export function registerUsb(root: string): void {
     home: app.getPath('home'),
     appData: app.getPath('appData'),
     baken: () => ({ file: process.execPath, prefixArgs: [script] }),
-    ensureClosed: async () => true,
+    ensureClosed,
+    rekordboxQueue: rekordboxQueueNow,
     engineLibrary: () => getSettings().engineLibraryDir,
     serato: { roots: seratoRoots },
     traktor: { nml: () => getSettings().traktorNmlPath, bootVolume: bootVolumeName },

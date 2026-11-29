@@ -94,6 +94,18 @@ describe('createProgramQueue', () => {
     expect(deps.processes.engine.isRunning.mock.calls.length).toBe(checks)
   })
 
+  // The USB export reads the collection right after it: it has to know the write is done.
+  it('lets a caller wait for a quiet apply to write what was held', async () => {
+    const { pq, deps, running } = setup()
+    running.now = false
+    pq.queue.enqueue([], [REPOINT])
+    const done = pq.applyNow()
+    await vi.advanceTimersByTimeAsync(0)
+    await done
+    expect(pq.queue.isEmpty()).toBe(true)
+    expect(appliedBroadcasts(deps.broadcast)).toHaveLength(1)
+  })
+
   it('runs a quiet apply through the serial it is given, so a run flush can hold it behind its own writes', async () => {
     const { pq, serialCalls, running } = setup()
     running.now = false

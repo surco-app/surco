@@ -1801,6 +1801,10 @@ function registerIpc(): void {
       }),
     ensureClosed: (program, win, detail) =>
       ensureClosed(program, win, reasonOfDetail(program, detail)),
+    rekordboxQueue: {
+      applyNow: () => programQueues.rekordbox.applyNow(),
+      pendingPaths: () => new Map(rekordboxQueue.queuedRepoints().map((r) => [r.from, r.to])),
+    },
     engineLibrary: engineLibraryPath,
     serato: exportsUsbOn('serato', process.platform) ? { roots: seratoRoots } : undefined,
     traktor: exportsUsbOn('traktor', process.platform)

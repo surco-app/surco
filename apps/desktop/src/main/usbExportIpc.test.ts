@@ -73,6 +73,7 @@ function register(rekordbox: UsbExporter, engine: UsbExporter) {
     appData: '/appdata',
     baken: () => null,
     ensureClosed: vi.fn(async () => true),
+    rekordboxQueue: { applyNow: async () => {}, pendingPaths: () => new Map() },
     engineLibrary: () => '/engine',
   }
   const quit = registerUsbExportIpc(opts)

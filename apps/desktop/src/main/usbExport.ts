@@ -73,6 +73,14 @@ export interface UsbExporterDeps {
   rekordboxRunning: () => Promise<boolean>
   // The close dialog: true once rekordbox is gone, false when the user kept it open.
   ensureRekordboxClosed: () => Promise<boolean>
+  // Surco's own edits held while rekordbox ran, a conversion's repoint and moved cues among
+  // them. Its queue only writes them on its next poll, and the export reads master.db the
+  // moment rekordbox is gone.
+  applyPendingRekordbox: () => Promise<void>
+  // Where those held repoints take each file, so a summary read with rekordbox open does not
+  // call a converted track missing. Only the summary: a stick pairing the new file with the
+  // cues of the old one would be wrong in the club.
+  pendingRekordboxPaths: () => ReadonlyMap<string, string>
   exists: (path: string) => Promise<boolean>
   readText: (path: string) => Promise<string | null>
   // Written beside and renamed over, so rekordbox never reads half a file.
@@ -215,14 +223,19 @@ async function prepare(
   if (!deps.baken()) return 'no-baken'
   const target = await resolveTarget(deps, req.target)
   if (typeof target === 'string') return target
-  const sel = await Promise.resolve()
+  const read = await Promise.resolve()
     .then(() => deps.readSelection(db, req.playlistIds))
     .catch((err) => {
       deps.log(`usb export could not read the selection: ${String(err)}`)
       return 'unreadable' as const
     })
-  if (sel === 'unreadable') return 'unreadable'
-  if (sel.tracks.length === 0) return 'nothing-selected'
+  if (read === 'unreadable') return 'unreadable'
+  if (read.tracks.length === 0) return 'nothing-selected'
+  const pending = strict ? new Map<string, string>() : deps.pendingRekordboxPaths()
+  const sel = {
+    ...read,
+    tracks: read.tracks.map((t) => ({ ...t, path: pending.get(t.path) ?? t.path })),
+  }
   const identity = deps.identity(
     db,
     sel.tracks.map((t) => t.id),
@@ -530,6 +543,7 @@ export function createUsbExporter(deps: UsbExporterDeps) {
       // rekordbox holds master.db and rewrites the stick's .sync files while it runs.
       if ((await deps.rekordboxRunning()) && !(await deps.ensureRekordboxClosed()))
         return refuse('rekordbox-open')
+      await deps.applyPendingRekordbox()
       const p = await prepare(deps, req, true)
       if (typeof p === 'string') return refuse(p)
       staged = p
