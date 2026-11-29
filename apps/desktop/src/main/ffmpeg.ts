@@ -2715,7 +2715,7 @@ async function tagEncodedOutput(ctx: TagEncodedOutputContext): Promise<void> {
   // The flac muxer just wrote the comment as DESCRIPTION whatever metadataArgs called
   // it; put it under the name the DJ software reads (see setFlacComment). The source's
   // multi-valued tags, which ffmpeg joined or cut to one, come back in the same save
-  // unless cleared.
+  // unless cleared or deleted by the DJ.
   if (ext === '.flac')
     await runInWorker({
       type: 'setFlacComment',
@@ -2725,6 +2725,7 @@ async function tagEncodedOutput(ctx: TagEncodedOutputContext): Promise<void> {
         !clearExtras && (FLAC_INPUT.test(input) || keepsCuesInId3(extname(input)))
           ? input
           : undefined,
+      removed: foreignRemoved,
     })
   if (ext === '.wav' || ext === '.m4a') {
     // RIFF rejects an attached-picture stream, so convertArgs can't embed the

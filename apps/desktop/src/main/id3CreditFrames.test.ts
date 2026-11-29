@@ -122,3 +122,35 @@ describe('a credited MP3', () => {
     },
   )
 })
+
+// ffmpeg cannot read a v2.3 IPLS, so the inspector lists it as a row of its own and the
+// FLAC pass brings it back from the source. Deleted there, it still came back: that pass
+// never learned which tags the DJ deleted, and the empty value ffmpeg left looked the same
+// whether the DJ had deleted it or not.
+describe('a credited MP3 whose involved people the DJ deleted', () => {
+  it.each(['mp3', 'aiff', 'flac'] as OutputFormat[])(
+    'leaves them out converted to %s',
+    async (target) => {
+      const src = tagged(3)
+      const out = join(dir, `out${n++}.${target}`)
+      await convertAudio(
+        src,
+        out,
+        target,
+        { ...(await readMeta(src)).tags, title: 'New title' },
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        ['TIPL'],
+      )
+      expect(credits(out).TIPL).toEqual([])
+    },
+  )
+})

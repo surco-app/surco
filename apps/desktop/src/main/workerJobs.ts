@@ -108,7 +108,13 @@ export type WorkerJob =
   | { type: 'shiftFlacCues'; file: string; shift?: CueShift }
   // ffmpeg's flac muxer writes the comment as DESCRIPTION; moving it to COMMENT is another
   // TagLib save on the whole file (see setFlacComment).
-  | { type: 'setFlacComment'; file: string; comment: string; multiFrom?: string }
+  | {
+      type: 'setFlacComment'
+      file: string
+      comment: string
+      multiFrom?: string
+      removed?: string[]
+    }
   // The source's tags Surco does not manage, back in an MP3, AIFF, WAV or M4A ffmpeg wrote:
   // another TagLib save on the whole file (see carryUnmanagedTags).
   | { type: 'carryUnmanagedTags'; source: string; dest: string; owned: string[] }
@@ -291,7 +297,7 @@ export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJo
       shiftFlacCues(job.file, job.shift)
       return null
     case 'setFlacComment':
-      setFlacComment(job.file, job.comment, job.multiFrom)
+      setFlacComment(job.file, job.comment, job.multiFrom, job.removed)
       return null
     case 'carryUnmanagedTags':
       carryUnmanagedTags(job.dest, job.source, job.owned)

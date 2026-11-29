@@ -891,11 +891,15 @@ function carryToMp4(apple: Mpeg4AppleTag, { name, values, frame }: CarriedTag): 
 // does not manage gets its values back from the source, only while the file still holds
 // exactly the value ffmpeg carried: one the user deleted in the inspector, or emptied with
 // the rest, was cleared and stays cleared.
-function carryRepeatedComments(xiph: XiphComment, source: string): void {
+function carryRepeatedComments(xiph: XiphComment, source: string, removed: string[]): void {
+  const skipped = new Set(removed.map((name) => name.toLowerCase()))
   const f = TagFile.createFromPath(source)
   try {
     for (const { name, values, carried } of multiValuedTags(f)) {
       if (values.length < 2 || VORBIS_MANAGED.has(name.toLowerCase())) continue
+      // A tag ffmpeg cannot read (a v2.3 IPLS) left nothing behind to tell a deletion from
+      // a drop, so the DJ's deletions have to be named.
+      if (skipped.has(name.toLowerCase())) continue
       const written = xiph.getField(name)
       if (written.join(';') === carried && written.length < 2)
         xiph.setFieldAsStrings(name, ...values)
@@ -913,15 +917,21 @@ function carryRepeatedComments(xiph: XiphComment, source: string): void {
 // writes the field under its own name: the value goes to COMMENT and DESCRIPTION is
 // cleared, so a file an earlier Surco wrote does not keep the old text under the alias
 // the reader falls back to. `multiFrom` is the file it was written from, whose
-// multi-valued tags come back in this same save (see carryRepeatedComments).
-export function setFlacComment(file: string, comment: string, multiFrom?: string): void {
+// multi-valued tags come back in this same save (see carryRepeatedComments), except the
+// ones the DJ deleted (`removed`).
+export function setFlacComment(
+  file: string,
+  comment: string,
+  multiFrom?: string,
+  removed: string[] = [],
+): void {
   const f = TagFile.createFromPath(file)
   try {
     const xiph = f.getTag(TagTypes.Xiph, true) as XiphComment
     xiph.removeField('DESCRIPTION')
     if (comment.trim()) xiph.setFieldAsStrings('COMMENT', comment)
     else xiph.removeField('COMMENT')
-    if (multiFrom) carryRepeatedComments(xiph, multiFrom)
+    if (multiFrom) carryRepeatedComments(xiph, multiFrom, removed)
     f.save()
   } finally {
     f.dispose()
