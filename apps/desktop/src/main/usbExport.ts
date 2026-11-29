@@ -20,6 +20,7 @@ import {
   bakenArgs,
   runBaken,
 } from './bakenRun'
+import { fileNameForms } from './rekordboxDb'
 import type { QueueApply } from './rekordboxQueue'
 import {
   type MasterIdentity,
@@ -238,9 +239,16 @@ async function prepare(
   const pending = new Map(
     strict ? [] : [...deps.pendingRekordboxPaths()].map(([from, to]) => [key(from), to]),
   )
+  // The key resolves each path on disk in the main process, ~10 ms a file on a NAS over
+  // wifi: only a track named like a held file can be one, and a link or another spelling
+  // never changes the name beyond case and Unicode form.
+  const nameOf = (p: string): string => fileNameForms(p)[0].toLowerCase()
+  const heldNames = new Set([...pending.keys()].map(nameOf))
   const sel = {
     ...read,
-    tracks: read.tracks.map((t) => ({ ...t, path: pending.get(key(t.path)) ?? t.path })),
+    tracks: read.tracks.map((t) =>
+      heldNames.has(nameOf(t.path)) ? { ...t, path: pending.get(key(t.path)) ?? t.path } : t,
+    ),
   }
   const identity = deps.identity(
     db,

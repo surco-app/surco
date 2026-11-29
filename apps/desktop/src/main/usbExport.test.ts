@@ -953,6 +953,29 @@ describe('sharing the stick with rekordbox', () => {
     expect(staged[0]?.tracks.find((t) => t.id === '103')?.path).toBe('/m/103.mp3')
   })
 
+  // The key resolves each path on disk in the main process: on a NAS over wifi that is ~10 ms
+  // a file, seconds for a crate, on every summary. Only a track named like a held file can
+  // be one.
+  it('resolves on disk only the tracks named like a held repoint', async () => {
+    const keyed: string[] = []
+    const key = rekordboxPathKey()
+    const counting = (p: string): string => {
+      keyed.push(p)
+      return key(p)
+    }
+    await createUsbExporter(deps(happy, { rekordboxPathKey: counting })).plan(REQ)
+    expect(keyed).toEqual([])
+    const r = await createUsbExporter(
+      deps(happy, {
+        rekordboxRunning: async () => true,
+        rekordboxPathKey: counting,
+        pendingRekordboxPaths: () => new Map([['/m/103.WAV', '/m/103.mp3']]),
+      }),
+    ).plan(REQ)
+    expect(r.ok).toBe(true)
+    expect(keyed).toEqual(['/m/103.WAV', '/m/103.wav'])
+  })
+
   // The summary only reads, so it works with rekordbox open and never closes it; it says
   // the export will ask.
   it('plans with rekordbox open and says so', async () => {
