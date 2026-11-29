@@ -113,7 +113,7 @@ import {
 import { isDeclickStale, isNormalizeStale, isStale } from '../lib/dirty'
 import { editorPlace } from '../lib/editorPlace'
 import { exportButtonLabel } from '../lib/exportLabel'
-import { buildFieldSpecs, type PlaylistsSpec } from '../lib/fieldSpecs'
+import { buildFieldSpecs, type FieldRestore, type PlaylistsSpec } from '../lib/fieldSpecs'
 import { FIELD_DEFS, labeledFields, PLAYLIST_FIELDS } from '../lib/fields'
 import { genreChips as buildGenreChips } from '../lib/genre'
 import { ownsKeystroke } from '../lib/keymap'
@@ -1518,29 +1518,30 @@ export const Editor = memo(function Editor({
 
   // Stricter than restorableRelease: a field the release filled from empty gets no arrow, or
   // every field a match filled would carry one. The id and address it stamped never do.
+  const restoreField = useStableCallback((key: MetaTextKey, old: string) => {
+    onRecordUndo?.([item.id])
+    setField(key, old)
+  })
+  // item.meta moves on every keystroke in any field; each field's arrow is kept as long as
+  // its value is, so the memoized fields without the keystroke are not repainted.
+  const restoresKept = useRef(new Map<string, FieldRestore>())
   const restoreNotes = useMemo(() => {
     if (isMulti || !item.appliedRelease) return undefined
     const { before, wrote } = item.appliedRelease
-    return Object.fromEntries(
-      (Object.entries(wrote) as [MetaTextKey, string][]).flatMap(([key, value]) => {
-        const old = before[key] ?? ''
-        if (!old || old === value || RELEASE_STAMPS.has(key) || (item.meta[key] ?? '') !== value)
-          return []
-        return [
-          [
-            key,
-            {
-              value: old,
-              onRestore: () => {
-                onRecordUndo?.([item.id])
-                setField(key, old)
-              },
-            },
-          ],
-        ]
-      }),
-    )
-  }, [isMulti, item.id, item.appliedRelease, item.meta, onRecordUndo, setField])
+    const notes = new Map<string, FieldRestore>()
+    for (const [key, value] of Object.entries(wrote) as [MetaTextKey, string][]) {
+      const old = before[key] ?? ''
+      if (!old || old === value || RELEASE_STAMPS.has(key) || (item.meta[key] ?? '') !== value)
+        continue
+      const kept = restoresKept.current.get(key)
+      notes.set(
+        key,
+        kept?.value === old ? kept : { value: old, onRestore: () => restoreField(key, old) },
+      )
+    }
+    restoresKept.current = notes
+    return Object.fromEntries(notes)
+  }, [isMulti, item.appliedRelease, item.meta, restoreField])
 
   const playlistTracks = useMemo(
     () => (isMulti && selectedTracks ? selectedTracks : [item]),

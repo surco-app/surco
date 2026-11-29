@@ -43,6 +43,19 @@ import { djReads, type ProgramReads } from '../test/api'
 import { hoverTooltip } from '../test/tooltip'
 import { Editor } from './Editor'
 
+const { titleRestores } = vi.hoisted(() => ({ titleRestores: [] as unknown[] }))
+vi.mock('./Field', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./Field')>()
+  const { createElement } = await import('react')
+  return {
+    ...real,
+    Field: (props: React.ComponentProps<typeof real.Field>) => {
+      if (props.name === 'title') titleRestores.push(props.restore)
+      return createElement(real.Field, props)
+    },
+  }
+})
+
 vi.mock('../lib/batch', async (importOriginal) => {
   const real = await importOriginal<typeof import('../lib/batch')>()
   return { ...real, convertGate: vi.fn(real.convertGate) }
@@ -899,6 +912,32 @@ describe('Restoring one field a release replaced', () => {
     rerenderItem({ id: 'a', meta: onChange.mock.calls[0][0].meta, appliedRelease: applied })
     expect(screen.getByTestId('field-title')).toHaveValue('My Title')
     expect(screen.queryByTestId('field-restore-title')).toBeNull()
+  })
+
+  // Field is memoized on its props so a keystroke repaints only the field it lands in; a
+  // fresh restore prop on every edit would repaint every field with an arrow on each one.
+  it('hands the arrow the same prop while another field is edited', () => {
+    const { rerenderItem } = renderApplied({ ...applied.wrote, album: 'Release Album' })
+    const before = titleRestores.at(-1)
+    rerenderItem({
+      id: 'a',
+      meta: { ...applied.wrote, album: 'Release Album, typed' },
+      appliedRelease: applied,
+    })
+    expect(before).toBeDefined()
+    expect(titleRestores.at(-1)).toBe(before)
+  })
+
+  // A second release over the first keeps the arrow on the field, now with another value to
+  // give back: the kept arrow must not keep putting back the first one.
+  it('names the new value when another release replaces the field again', () => {
+    const { rerenderItem } = renderApplied()
+    rerenderItem({
+      id: 'a',
+      meta: applied.wrote,
+      appliedRelease: { before: { title: 'Other Title' }, wrote: applied.wrote },
+    })
+    expect(screen.getByTestId('field-restore-title')).toHaveAccessibleName(/Other Title/)
   })
 
   // A title the user rewrote after the match is theirs; an arrow there would throw it away.
