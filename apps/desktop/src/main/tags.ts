@@ -738,7 +738,13 @@ export function carryUnmanagedTags(dest: string, source: string, owned: string[]
               : tag.language !== undefined
                 ? carryCommentToId3(out, tag)
                 : carryToId3(out, tag)
-        if (tags.filter(carry).length > 0) out.save()
+        if (tags.filter(carry).length === 0) return
+        // TagLib's save rewrites a v2.3 TCON, doubling each '(' of the genre ffmpeg wrote.
+        if (!/\.(m4a|flac)$/i.test(dest)) {
+          const id3 = out.getTag(TagTypes.Id3v2, false) as Id3v2Tag | undefined
+          if (id3) keepGenreParentheses(id3)
+        }
+        out.save()
       } finally {
         out.dispose()
       }

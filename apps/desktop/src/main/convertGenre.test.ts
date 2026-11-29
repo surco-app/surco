@@ -3,6 +3,7 @@ import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
+import { File as TagFile, TagTypes, type XiphComment } from 'node-taglib-sharp'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
@@ -129,4 +130,41 @@ describe('a v2.3 genre through a TagLib save', () => {
     writeTags(tagged, { ...emptyMetadata(), title: 'T', genre: (await readTags(ffmpegMp3)).genre })
     expect([tconText(fromFlac), tconText(fromMp3), tconText(tagged)]).toEqual([genre, genre, genre])
   })
+})
+
+// Any tag Surco does not manage that ffmpeg drops or cuts to one value (a MusicBrainz
+// list, a Picard credit, an iTunes comment) is carried over in its own TagLib save after
+// ffmpeg wrote the file. That save skipped the guard the other passes run, so Beatport's
+// "Techno (Peak Time / Driving)" reached rekordbox and Traktor as
+// "Techno ((Peak Time / Driving)".
+describe('convertAudio — a genre with parentheses beside a carried unmanaged tag', () => {
+  it.each(['mp3', 'aiff'] as OutputFormat[])(
+    'keeps the genre as written on %s',
+    async (format) => {
+      const genre = 'Techno (Peak Time / Driving)'
+      const src = join(dir, `unmanaged-${n++}.flac`)
+      execFileSync(FF, [
+        '-y',
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        tone,
+        '-metadata',
+        `genre=${genre}`,
+        src,
+      ])
+      const tagged = TagFile.createFromPath(src)
+      const xiph = tagged.getTag(TagTypes.Xiph, true) as XiphComment
+      xiph.setFieldAsStrings('MUSICBRAINZ_ARTISTID', 'id-1', 'id-2')
+      tagged.save()
+      tagged.dispose()
+      const out = join(dir, `unmanaged-out-${n++}.${format}`)
+      await convertAudio(src, out, format, { ...emptyMetadata(), title: 'T', genre })
+      expect(tconText(out)).toBe(genre)
+      expect((await readTags(out)).genre).toBe(genre)
+    },
+    30_000,
+  )
 })
