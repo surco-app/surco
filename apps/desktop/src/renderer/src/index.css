@@ -74,6 +74,8 @@
      saturated fill. Near-white text on top clears AA; the focus ring still clears 3:1. */
   --color-row-selected: #394b70;
   --color-on-row-selected: #c0caf5;
+  --color-source-selected: var(--color-row-selected);
+  --color-on-source-selected: var(--color-on-row-selected);
   --color-spectrum-floor: var(--color-panel);
   --color-spectrum-mid: var(--color-accent);
   --color-spectrum-peak: var(--color-warn);
@@ -133,6 +135,9 @@
   --color-on-accent: #ffffff;
   --color-row-selected: #0066cc;
   --color-on-row-selected: #ffffff;
+  /* Finder marks the sidebar's choice in grey and keeps the blue fill for the list in focus. */
+  --color-source-selected: rgba(29, 29, 31, 0.1);
+  --color-on-source-selected: var(--color-fg);
   /* As the largest surface on screen a white-to-blue spectrum outshouted the cover and the
      primary button: it climbs through grey and keeps the accent for the loudest content. */
   --color-spectrum-floor: var(--color-panel);
@@ -146,6 +151,10 @@
   --color-scrollbar: rgba(29, 29, 31, 0.2);
   --color-scrollbar-hover: rgba(29, 29, 31, 0.32);
   --sheen: var(--color-field);
+}
+
+:root[data-theme="light"] .is-source-selected svg {
+  color: var(--color-accent);
 }
 
 :root[data-theme="light"] :is(.is-primary, .is-applied, .is-selected) {

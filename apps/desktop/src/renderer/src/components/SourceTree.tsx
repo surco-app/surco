@@ -536,7 +536,7 @@ export const SourceTree = memo(function SourceTree({
             style={{ paddingLeft: 10 + indent(depth) }}
             className={`flex h-[28px] w-full items-center gap-1.5 rounded-md compact:h-6 pr-2.5 text-left text-section ${
               selected
-                ? 'is-selected bg-[var(--color-row-selected)] text-[var(--color-on-row-selected)]'
+                ? 'is-source-selected bg-[var(--color-source-selected)] text-[var(--color-on-source-selected)]'
                 : `${isFolder ? 'text-fg' : 'text-fg-muted'} hover:bg-[var(--color-hover)]`
             } ${isFolder ? 'font-medium' : ''} ${dragging === node.id ? 'opacity-50' : ''} ${
               dropOn?.id === node.id || insideHere

@@ -40,6 +40,10 @@ function blend(fg: string, bg: string, a: number): string {
   return `#${ch.map((v) => v.toString(16).padStart(2, '0')).join('')}`
 }
 
+function hex(r: string, g: string, b: string): string {
+  return `#${[r, g, b].map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`
+}
+
 describe('theme text contrast (WCAG 1.4.3 AA)', () => {
   for (const [theme, t] of [
     ['dark', dark],
@@ -118,10 +122,7 @@ describe('light selected fill reads at a glance, like Finder', () => {
   })
 
   it('marks every selected fill outside the track list so its text flips too', () => {
-    for (const file of [
-      'components/SourceTree.tsx',
-      'components/settings/SettingsSearchResults.tsx',
-    ]) {
+    for (const file of ['components/settings/SettingsSearchResults.tsx']) {
       const code = readFileSync(fileURLToPath(new URL(`./${file}`, import.meta.url)), 'utf8')
       expect(code).toContain("'is-selected bg-[var(--color-row-selected)]")
     }
@@ -1052,6 +1053,51 @@ describe('the big figure size', () => {
 describe('the beside layout', () => {
   it('puts labels beside their inputs once a column reaches 24rem', () => {
     expect(css).toMatch(/@custom-variant beside \{\s*@container \(min-width: 24rem\)/)
+  })
+})
+
+// The light theme filled the sidebar's playlist, the track's row and Update in the same blue,
+// so three things asked to be looked at and none said where the work was (Vicent 29/11). In
+// light the sidebar marks its choice the way Finder's does, a grey fill with the icon in the
+// accent, and the blue fill is left to the track list. Dark keeps its selection fill there.
+describe('sidebar selection', () => {
+  const tree = readFileSync(
+    fileURLToPath(new URL('./components/SourceTree.tsx', import.meta.url)),
+    'utf8',
+  )
+  const raw = (block: string, token: string) =>
+    block.match(new RegExp(`--${token}:\\s*([^;]+);`))?.[1].trim() ?? ''
+  const darkBlock = css.slice(0, split)
+  const lightBlock = css.slice(split)
+
+  it('paints the selected playlist from its own tokens', () => {
+    expect(tree).toContain(
+      "'is-source-selected bg-[var(--color-source-selected)] text-[var(--color-on-source-selected)]'",
+    )
+  })
+
+  it('keeps the dark sidebar on the selection fill', () => {
+    expect(raw(darkBlock, 'color-source-selected')).toBe('var(--color-row-selected)')
+    expect(raw(darkBlock, 'color-on-source-selected')).toBe('var(--color-on-row-selected)')
+  })
+
+  const fill = (() => {
+    const m = raw(lightBlock, 'color-source-selected').match(
+      /rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/,
+    )
+    return m ? blend(hex(m[1], m[2], m[3]), light['color-ink'], Number(m[4])) : ''
+  })()
+
+  it('fills the light selection in grey, leaving the blue to the track list', () => {
+    expect(fill).not.toBe('')
+    expect(raw(lightBlock, 'color-on-source-selected')).toBe('var(--color-fg)')
+    expect(contrast(light['color-fg'], fill)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(fill, light['color-ink'])).toBeGreaterThan(1.1)
+  })
+
+  it('colours the light selection icon in the accent, still 3:1 on the grey', () => {
+    expect(css).toContain(':root[data-theme="light"] .is-source-selected svg {')
+    expect(contrast(light['color-accent'], fill)).toBeGreaterThanOrEqual(3)
   })
 })
 
