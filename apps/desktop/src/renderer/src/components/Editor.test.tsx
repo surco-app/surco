@@ -873,6 +873,24 @@ describe('Restoring one field a release replaced', () => {
     })
   })
 
+  // A release that wrote the value the field already had changed nothing there: an arrow
+  // would rewrite the same value and leave a ⌘Z step that changes nothing.
+  it('offers no arrow on a field the release wrote with the value it already had', () => {
+    renderEditor(
+      {
+        id: 'a',
+        meta: { title: 'My Title', album: 'Release Album' },
+        appliedRelease: {
+          before: { title: 'My Title', album: '' },
+          wrote: { title: 'My Title', album: 'Release Album' },
+        },
+      },
+      'wav',
+      { visibleFields: ['title', 'album'] },
+    )
+    expect(screen.queryByTestId('field-restore-title')).toBeNull()
+  })
+
   // Once the title is back the arrow has nothing left to give: left in place it would write
   // the same value again and leave a ⌘Z step that changes nothing.
   it('drops the arrow once the field holds its previous value again', () => {
