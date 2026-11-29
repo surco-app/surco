@@ -630,11 +630,14 @@ export function buildCarryOverScript(
     '  set playedDate to played date of src',
     '  set ratingKind to rating kind of src',
     '  set stars to rating of src',
-    '  set favorite to favorited of src',
+    // Music's dictionary says `loved` before macOS 14 and `favorited` after; osascript
+    // compiles against the Mac it runs on, so either word fails on the other side. Both
+    // name the raw code pLov, which compiles everywhere.
+    '  set favorite to «class pLov» of src',
     '  set played count of dst to playedCount',
     '  if playedDate is not missing value then set played date of dst to playedDate',
     '  if ratingKind is user then set rating of dst to stars',
-    '  set favorited of dst to favorite',
+    '  set «class pLov» of dst to favorite',
     '  set moved to 0',
     '  repeat with p in (every user playlist whose smart is false and special kind is none)',
     `    if (exists (some track of p whose persistent ID is ${appleScriptString(fromPid)})) and not (exists (some track of p whose persistent ID is ${appleScriptString(toPid)})) then`,

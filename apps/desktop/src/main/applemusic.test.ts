@@ -949,11 +949,19 @@ describe('buildCarryOverScript', () => {
       'if playedDate is not missing value then set played date of dst to playedDate',
     )
     expect(s).toContain('if ratingKind is user then set rating of dst to stars')
-    expect(s).toContain('set favorited of dst to favorite')
+    expect(s).toContain('set «class pLov» of dst to favorite')
     expect(s).toContain(
       'if (exists (some track of p whose persistent ID is "OLD0000000000000")) and not (exists (some track of p whose persistent ID is "NEW0000000000000")) then',
     )
     expect(s).toContain('duplicate dst to (contents of p)')
+  })
+
+  // Music renamed «loved» to «favorited» in macOS 14; each Mac compiles the script against
+  // its own dictionary, so either word fails the whole carry-over on the other side of the
+  // rename and the replacement lands in none of the old entry's playlists.
+  it('copies the favorite under its raw code so it compiles before and after the rename', () => {
+    expect(s).toContain('set favorite to «class pLov» of src')
+    expect(s).not.toMatch(/\b(favorited|loved)\b/)
   })
 
   // A computed rating is Music's average of the album, not stars the DJ gave: copying it
