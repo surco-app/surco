@@ -9,6 +9,7 @@ import type { NmlPatch } from './traktorNml'
 import type { SyncResult } from './traktorNmlLibrary'
 import {
   discardedRelocations,
+  heldTraktorPaths,
   holdInQueue,
   nmlPatchOf,
   type QueuedNmlPatch,
@@ -71,6 +72,32 @@ describe('discardedRelocations', () => {
     expect(discardedRelocations([replaced, converted], 'Macintosh HD')).toEqual([
       '/Volumes/Gig/Sets/uno.flac',
     ])
+  })
+})
+
+describe('heldTraktorPaths', () => {
+  // The USB export summary reads the collection with Traktor open: a held conversion must
+  // read as the file it will point at, by the full path the export reads, not as missing.
+  it('names where each held conversion and replacement takes a file, and skips patches that move nothing', () => {
+    const converted = queuedNmlPatch(patch())
+    const replaced = queuedNmlPatch(
+      patch({
+        file: 'dos.aiff',
+        relocates: true,
+        newFile: undefined,
+        outputVolume: 'Gig',
+        outputDir: '/:Sets/:',
+        outputFile: 'dos.flac',
+      }),
+    )
+    const cues = queuedNmlPatch(patch({ file: 'tres.aiff', newFile: undefined }))
+
+    expect(heldTraktorPaths([converted, replaced, cues], 'Macintosh HD')).toEqual(
+      new Map([
+        ['/Musica/uno.aiff', '/Musica/uno.flac'],
+        ['/Musica/dos.aiff', '/Volumes/Gig/Sets/dos.flac'],
+      ]),
+    )
   })
 })
 

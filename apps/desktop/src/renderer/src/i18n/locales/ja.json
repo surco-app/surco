@@ -3363,21 +3363,25 @@
       "engine-missing": "Engine DJ のライブラリが見つかりませんでした。",
       "engine-unreadable": "Engine DJ のライブラリを読み取れませんでした。",
       "engine-open": "Engine DJ がまだ開いています。何もエクスポートされませんでした。",
+      "engine-pending": "待機中の変更を Engine DJ に保存できませんでした。何もエクスポートされませんでした。",
       "engine-foreign": "この USB には Surco 以外で作成された Engine DJ ライブラリがすでにあります。何も変更していません。",
       "engine-schema": "この USB の Engine DJ ライブラリは別のバージョンの Engine DJ のものです。何も変更していません。"
     },
     "errorsFrom": {
       "serato": {
         "no-collection": "Serato のライブラリが見つかりませんでした。",
-        "unreadable": "Serato のライブラリを読み取れませんでした。"
+        "unreadable": "Serato のライブラリを読み取れませんでした。",
+        "rekordbox-pending": "Serato への変更はまだ待機中です。Serato を閉じて再度エクスポートしてください。"
       },
       "traktor": {
         "no-collection": "Traktor のコレクションが見つかりませんでした。",
-        "unreadable": "Traktor のコレクションを読み取れませんでした。"
+        "unreadable": "Traktor のコレクションを読み取れませんでした。",
+        "rekordbox-pending": "Traktor への変更はまだ待機中です。Traktor を閉じて再度エクスポートしてください。"
       },
       "virtualdj": {
         "no-collection": "VirtualDJ のライブラリが見つかりませんでした。",
-        "unreadable": "VirtualDJ のライブラリを読み取れませんでした。"
+        "unreadable": "VirtualDJ のライブラリを読み取れませんでした。",
+        "rekordbox-pending": "VirtualDJ への変更はまだ待機中です。VirtualDJ を閉じて再度エクスポートしてください。"
       }
     },
     "trackFailure": {

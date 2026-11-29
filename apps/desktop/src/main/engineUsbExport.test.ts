@@ -137,6 +137,8 @@ async function world(over: Partial<EngineUsbExporterDeps> = {}) {
     freeBytes: async () => 4e9,
     engineRunning: async () => false,
     ensureEngineClosed: async () => true,
+    applyPending: async () => ({ status: 'empty' }),
+    pendingPaths: () => new Map(),
     memory,
     send: (e) => events.push(e),
     now: () => 1_000,
@@ -328,6 +330,42 @@ describe('engine USB export', () => {
     const w = await world({ engineRunning: async () => true, ensureEngineClosed: ensure })
     expect(await w.exporter.start(request(['1']))).toEqual({ ok: false, reason: 'engine-open' })
     expect(ensure).toHaveBeenCalledOnce()
+    expect(await readdir(w.usb)).toEqual([])
+  })
+
+  // A conversion done with Engine open leaves its repoint waiting in Surco's queue: the
+  // library on disk still names the old file, and the drive would get it or lose the track.
+  it('saves the changes waiting for Engine DJ once it is closed, before reading the library', async () => {
+    const order: string[] = []
+    const w = await world({
+      engineRunning: async () => true,
+      ensureEngineClosed: async () => {
+        order.push('closed')
+        return true
+      },
+      applyPending: async () => {
+        order.push('applied')
+        return { status: 'empty' }
+      },
+    })
+    expect(await w.exporter.start(request(['1']))).toEqual({ ok: true })
+    expect(order).toEqual(['closed', 'applied'])
+    expect((await finished(w.events))?.type).toBe('finished')
+  })
+
+  it.each([
+    ['the write refused', async () => ({ status: 'refused', reason: 'unreadable' }) as const, 0],
+    ['the write threw', async () => 'threw' as const, 0],
+    ['a repoint still waiting', async () => ({ status: 'empty' }) as const, 1],
+  ])('writes nothing to the drive with %s', async (_, applyPending, left) => {
+    const w = await world({
+      applyPending,
+      pendingPaths: () => new Map(left ? [['/m/a.aiff', '/m/a.flac']] : []),
+    })
+    expect(await w.exporter.start(request(['1']))).toEqual({
+      ok: false,
+      reason: 'engine-pending',
+    })
     expect(await readdir(w.usb)).toEqual([])
   })
 

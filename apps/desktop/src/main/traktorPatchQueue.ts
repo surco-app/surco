@@ -43,6 +43,25 @@ export function discardedRelocations(queued: QueuedNmlPatch[], bootVolume: strin
     )
 }
 
+// Where each held conversion or replacement takes its file, both by full path, for a reader
+// of the collection on disk that has to see past what still waits.
+export function heldTraktorPaths(
+  queued: QueuedNmlPatch[],
+  bootVolume: string,
+): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const { patch: p } of queued) {
+    const from = traktorPathOf(p.volume, p.dir, p.file, bootVolume)
+    if (p.relocates)
+      out.set(
+        from,
+        traktorPathOf(p.outputVolume ?? '', p.outputDir ?? '', p.outputFile ?? '', bootVolume),
+      )
+    else if (p.newFile) out.set(from, traktorPathOf(p.volume, p.dir, p.newFile, bootVolume))
+  }
+  return out
+}
+
 const readCollection = (path: string): Promise<string | null> =>
   readFile(path, 'utf8').catch(() => null)
 

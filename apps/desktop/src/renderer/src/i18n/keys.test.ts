@@ -107,6 +107,7 @@ const USB_FAILURES: Record<UsbFailure, true> = {
   'engine-missing': true,
   'engine-unreadable': true,
   'engine-open': true,
+  'engine-pending': true,
   'engine-foreign': true,
   'engine-schema': true,
 }

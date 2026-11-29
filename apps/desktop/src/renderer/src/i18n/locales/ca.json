@@ -3363,21 +3363,25 @@
       "engine-missing": "No es troba la biblioteca d'Engine DJ.",
       "engine-unreadable": "No s'ha pogut llegir la biblioteca d'Engine DJ.",
       "engine-open": "Engine DJ continua obert. No s'ha exportat res.",
+      "engine-pending": "No s'han pogut desar a Engine DJ els canvis que esperaven. No s'ha exportat res.",
       "engine-foreign": "Aquest USB ja té una biblioteca d'Engine DJ que no ha fet Surco. No s'ha tocat res.",
       "engine-schema": "La biblioteca d'Engine DJ d'aquest USB és d'una altra versió d'Engine DJ. No s'ha tocat res."
     },
     "errorsFrom": {
       "serato": {
         "no-collection": "No es troba la biblioteca de Serato.",
-        "unreadable": "No s'ha pogut llegir la biblioteca de Serato."
+        "unreadable": "No s'ha pogut llegir la biblioteca de Serato.",
+        "rekordbox-pending": "Els canvis per a Serato encara esperen. Tanca Serato i torna a exportar."
       },
       "traktor": {
         "no-collection": "No es troba la col·lecció de Traktor.",
-        "unreadable": "No s'ha pogut llegir la col·lecció de Traktor."
+        "unreadable": "No s'ha pogut llegir la col·lecció de Traktor.",
+        "rekordbox-pending": "Els canvis per a Traktor encara esperen. Tanca Traktor i torna a exportar."
       },
       "virtualdj": {
         "no-collection": "No es troba la biblioteca de VirtualDJ.",
-        "unreadable": "No s'ha pogut llegir la biblioteca de VirtualDJ."
+        "unreadable": "No s'ha pogut llegir la biblioteca de VirtualDJ.",
+        "rekordbox-pending": "Els canvis per a VirtualDJ encara esperen. Tanca VirtualDJ i torna a exportar."
       }
     },
     "trackFailure": {

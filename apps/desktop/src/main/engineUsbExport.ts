@@ -36,6 +36,7 @@ import {
   type EngineUsbTrack,
   readEngineUsbSelection,
 } from './engineUsbSource'
+import type { QueueApply } from './rekordboxQueue'
 import { resolveTarget, sourceRoot, type Target } from './usbExport'
 import { targetKey, type UsbMemory } from './usbExportMemory'
 
@@ -53,6 +54,10 @@ export interface EngineUsbExporterDeps {
   freeBytes: (root: string) => Promise<number | null>
   engineRunning: () => Promise<boolean>
   ensureEngineClosed: () => Promise<boolean>
+  // Surco's edits held while Engine DJ ran, a conversion's repoint among them. The export
+  // reads the library the moment Engine is gone, before the queue's next poll writes them.
+  applyPending: () => Promise<QueueApply | 'threw'>
+  pendingPaths: () => ReadonlyMap<string, string>
   memory: UsbMemory
   send: (e: UsbExportEvent) => void
   now: () => number
@@ -631,6 +636,9 @@ export function createEngineUsbExporter(deps: EngineUsbExporterDeps) {
     try {
       if ((await deps.engineRunning()) && !(await deps.ensureEngineClosed()))
         return refuse('engine-open')
+      const held = await deps.applyPending()
+      if (held === 'threw' || held.status === 'refused' || deps.pendingPaths().size > 0)
+        return refuse('engine-pending')
       const p = await prepare(deps, req, true)
       if (typeof p === 'string') return refuse(p)
       const short = shortOf(p)

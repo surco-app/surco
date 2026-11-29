@@ -98,6 +98,18 @@ const ENTRY = {
 
 let userData = ''
 
+const heldQueue = (program: string) => ({
+  applyNow: vi.fn(async () => ({ status: 'refused' as const, reason: 'cancelled' as const })),
+  pendingPaths: () => new Map([[`/m/${program}.aiff`, `/m/${program}.flac`]]),
+})
+const queues = {
+  rekordbox: heldQueue('rekordbox'),
+  engine: heldQueue('engine'),
+  serato: heldQueue('serato'),
+  traktor: heldQueue('traktor'),
+  virtualdj: heldQueue('virtualdj'),
+}
+
 const ensureClosed = vi.fn(async () => true)
 
 function register(
@@ -110,10 +122,7 @@ function register(
     appData: '/appdata',
     baken: () => null,
     ensureClosed,
-    rekordboxQueue: {
-      applyNow: async () => ({ status: 'empty' as const }),
-      pendingPaths: () => new Map(),
-    },
+    queues,
     engineLibrary: () => '/engine',
     ...sources,
   })
@@ -144,6 +153,29 @@ describe('registerUsbExportIpc with Serato and Traktor', () => {
     serato.memory.remember('volume:U', ENTRY)
     expect(existsSync(join(userData, 'usb-serato-exports.json'))).toBe(true)
     expect(existsSync(join(userData, 'usb-exports.json'))).toBe(false)
+  })
+
+  // A conversion done with Traktor open leaves its repoint waiting in Surco's queue: the
+  // collection on disk still names the old file, so the stick would get it or lose the track.
+  it("applies each program's own held changes before its export reads, and summarises past them", async () => {
+    const home = { dir: join(userData, 'VirtualDJ'), root: '/' }
+    const { pioneer } = register({
+      serato: { roots: () => [ROOT] },
+      traktor: { nml: () => '/t/collection.nml', bootVolume: () => 'HD' },
+      virtualdj: { roots: () => [home] },
+    })
+    const programs = ['serato', 'traktor', 'virtualdj', 'rekordbox'] as const
+    for (const [i, program] of programs.entries()) {
+      expect(await pioneer[i].applyPendingRekordbox()).toEqual({
+        status: 'refused',
+        reason: 'cancelled',
+      })
+      expect(queues[program].applyNow).toHaveBeenCalledOnce()
+      expect(pioneer[i].pendingRekordboxPaths()).toEqual(
+        new Map([[`/m/${program}.aiff`, `/m/${program}.flac`]]),
+      )
+    }
+    expect(queues.engine.applyNow).not.toHaveBeenCalled()
   })
 
   it('has no Serato library to export without a Serato folder', () => {

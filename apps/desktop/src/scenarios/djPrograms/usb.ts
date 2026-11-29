@@ -77,6 +77,11 @@ export function stickVolume(mountPoint: string): UsbVolume {
   }
 }
 
+const NOTHING_HELD = {
+  applyNow: async () => ({ status: 'empty' }) as const,
+  pendingPaths: () => new Map<string, string>(),
+}
+
 export function registerUsb(
   root: string,
   ensureClosed: () => Promise<boolean> = async () => true,
@@ -90,7 +95,13 @@ export function registerUsb(
     appData: app.getPath('appData'),
     baken: () => ({ file: process.execPath, prefixArgs: [script] }),
     ensureClosed,
-    rekordboxQueue: rekordboxQueueNow,
+    queues: {
+      rekordbox: rekordboxQueueNow,
+      engine: NOTHING_HELD,
+      serato: NOTHING_HELD,
+      traktor: NOTHING_HELD,
+      virtualdj: NOTHING_HELD,
+    },
     engineLibrary: () => getSettings().engineLibraryDir,
     serato: { roots: seratoRoots },
     traktor: { nml: () => getSettings().traktorNmlPath, bootVolume: bootVolumeName },

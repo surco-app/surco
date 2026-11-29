@@ -61,11 +61,15 @@ export function registerUsbExportIpc(opts: {
     win: BrowserWindow | null,
     detail: DetailKeyOf<P>,
   ) => Promise<boolean>
-  // Surco's queue of edits waiting for rekordbox to close.
-  rekordboxQueue: {
-    applyNow: () => Promise<QueueApply | 'threw'>
-    pendingPaths: () => ReadonlyMap<string, string>
-  }
+  // Surco's queue of edits waiting for each program to close, by the full paths its export
+  // reads.
+  queues: Record<
+    UsbProgram,
+    {
+      applyNow: () => Promise<QueueApply | 'threw'>
+      pendingPaths: () => ReadonlyMap<string, string>
+    }
+  >
   engineLibrary: () => string
   serato?: { roots: () => SeratoLibraryRoot[] }
   traktor?: { nml: () => string; bootVolume: () => string }
@@ -175,8 +179,8 @@ export function registerUsbExportIpc(opts: {
     log: (m) => log.info(m),
     rekordboxRunning: isRekordboxRunning,
     ensureRekordboxClosed: () => opts.ensureClosed('rekordbox', asking, USB_QUIT_DETAIL),
-    applyPendingRekordbox: opts.rekordboxQueue.applyNow,
-    pendingRekordboxPaths: opts.rekordboxQueue.pendingPaths,
+    applyPendingRekordbox: opts.queues.rekordbox.applyNow,
+    pendingRekordboxPaths: opts.queues.rekordbox.pendingPaths,
     rekordboxPathKey: rekordboxPathKey({ realPath: (p) => realpathSync(p) }),
     exists: (path) =>
       access(path).then(
@@ -213,6 +217,7 @@ export function registerUsbExportIpc(opts: {
       readFile(playlistXmlPath(opts.collection()), 'utf8').catch(() => null),
   }
   const pioneerFrom = (
+    program: 'serato' | 'traktor' | 'virtualdj',
     sourceMemory: UsbMemory,
     collection: () => string,
     readSelection: UsbExporterDeps['readSelection'],
@@ -244,8 +249,8 @@ export function registerUsbExportIpc(opts: {
       memory: sourceMemory,
       rekordboxRunning: async () => false,
       ensureRekordboxClosed: async () => true,
-      applyPendingRekordbox: async () => ({ status: 'empty' }),
-      pendingRekordboxPaths: () => new Map(),
+      applyPendingRekordbox: opts.queues[program].applyNow,
+      pendingRekordboxPaths: opts.queues[program].pendingPaths,
       identity: () => null,
       masterPlaylistsXml: async () => null,
     })
@@ -272,6 +277,7 @@ export function registerUsbExportIpc(opts: {
     serato &&
     sourceMemories.serato &&
     pioneerFrom(
+      'serato',
       sourceMemories.serato,
       () => serato.roots()[0]?.dir ?? '',
       (_path, ids) =>
@@ -283,7 +289,7 @@ export function registerUsbExportIpc(opts: {
   const traktorExporter =
     traktor &&
     sourceMemories.traktor &&
-    pioneerFrom(sourceMemories.traktor, traktor.nml, async (path, ids) =>
+    pioneerFrom('traktor', sourceMemories.traktor, traktor.nml, async (path, ids) =>
       readTraktorExportSelection(await readFile(path, 'utf8'), ids, {
         bootVolume: traktor.bootVolume(),
         deltaOf: traktorDeltas(),
@@ -294,6 +300,7 @@ export function registerUsbExportIpc(opts: {
     virtualdj &&
     sourceMemories.virtualdj &&
     pioneerFrom(
+      'virtualdj',
       sourceMemories.virtualdj,
       () => virtualdj.roots().find(isVirtualdjHome)?.dir ?? '',
       (_path, ids) =>
@@ -318,6 +325,8 @@ export function registerUsbExportIpc(opts: {
         .catch(() => null),
     engineRunning: isEngineDjRunning,
     ensureEngineClosed: () => opts.ensureClosed('engine', asking, ENGINE_USB_QUIT_DETAIL),
+    applyPending: opts.queues.engine.applyNow,
+    pendingPaths: opts.queues.engine.pendingPaths,
     memory: engineMemory,
     send: (e) => broadcast('usb:event', e),
     now: () => Date.now(),

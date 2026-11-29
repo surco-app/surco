@@ -3363,21 +3363,25 @@
       "engine-missing": "La libreria di Engine DJ non si trova.",
       "engine-unreadable": "Non è stato possibile leggere la libreria di Engine DJ.",
       "engine-open": "Engine DJ è ancora aperto. Non è stato esportato niente.",
+      "engine-pending": "Non è stato possibile salvare in Engine DJ le modifiche in attesa. Non è stato esportato niente.",
       "engine-foreign": "Questa chiavetta USB ha già una libreria di Engine DJ non creata da Surco. Non è stato toccato niente.",
       "engine-schema": "La libreria di Engine DJ di questa chiavetta USB è di un'altra versione di Engine DJ. Non è stato toccato niente."
     },
     "errorsFrom": {
       "serato": {
         "no-collection": "La libreria di Serato non si trova.",
-        "unreadable": "Non è stato possibile leggere la libreria di Serato."
+        "unreadable": "Non è stato possibile leggere la libreria di Serato.",
+        "rekordbox-pending": "Le modifiche per Serato sono ancora in attesa. Chiudi Serato ed esporta di nuovo."
       },
       "traktor": {
         "no-collection": "La collezione di Traktor non si trova.",
-        "unreadable": "Non è stato possibile leggere la collezione di Traktor."
+        "unreadable": "Non è stato possibile leggere la collezione di Traktor.",
+        "rekordbox-pending": "Le modifiche per Traktor sono ancora in attesa. Chiudi Traktor ed esporta di nuovo."
       },
       "virtualdj": {
         "no-collection": "La libreria di VirtualDJ non si trova.",
-        "unreadable": "Non è stato possibile leggere la libreria di VirtualDJ."
+        "unreadable": "Non è stato possibile leggere la libreria di VirtualDJ.",
+        "rekordbox-pending": "Le modifiche per VirtualDJ sono ancora in attesa. Chiudi VirtualDJ ed esporta di nuovo."
       }
     },
     "trackFailure": {

@@ -586,6 +586,24 @@ describe('UsbExportModal for Serato and Traktor', () => {
     )
   })
 
+  // The changes waiting are Traktor's, written only once Traktor closes: naming rekordbox
+  // would send the DJ to the wrong program.
+  it("says Traktor's changes still wait and Traktor must close, not rekordbox", async () => {
+    const onStart = vi.fn(
+      async (): Promise<UsbStartResult> => ({ ok: false, reason: 'rekordbox-pending' }),
+    )
+    await show(
+      { volumes: [vol({ bySource: { traktor: SERATO_MEMORY } })], lastKey: null },
+      { program: 'traktor', onStart },
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('usb-export'))
+    })
+    expect(screen.getByTestId('usb-start-error')).toHaveTextContent(
+      'Los cambios para Traktor siguen esperando. Cierra Traktor y vuelve a exportar.',
+    )
+  })
+
   it('lists the tracks that go without cues or grid, and never ticks what Surco sent there from rekordbox', async () => {
     usbPlan.mockResolvedValue({
       ok: true,

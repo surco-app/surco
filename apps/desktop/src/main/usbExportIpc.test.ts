@@ -19,7 +19,13 @@ vi.mock('./usbVolumes', () => ({
 
 const made = vi.hoisted(() => ({
   rekordbox: null as null | { deps: { ensureRekordboxClosed: () => Promise<boolean> } },
-  engine: null as null | { deps: { ensureEngineClosed: () => Promise<boolean> } },
+  engine: null as null | {
+    deps: {
+      ensureEngineClosed: () => Promise<boolean>
+      applyPending: () => Promise<unknown>
+      pendingPaths: () => ReadonlyMap<string, string>
+    }
+  },
   exporters: { rekordbox: null as unknown, engine: null as unknown },
 }))
 
@@ -63,6 +69,11 @@ const req = (source?: 'engine'): UsbExportRequest => ({
   ...(source && { source }),
 })
 
+const held = () => ({
+  applyNow: vi.fn(async () => ({ status: 'empty' as const })),
+  pendingPaths: vi.fn(() => new Map<string, string>()),
+})
+
 function register(rekordbox: UsbExporter, engine: UsbExporter) {
   made.exporters.rekordbox = rekordbox
   made.exporters.engine = engine
@@ -73,9 +84,12 @@ function register(rekordbox: UsbExporter, engine: UsbExporter) {
     appData: '/appdata',
     baken: () => null,
     ensureClosed: vi.fn(async () => true),
-    rekordboxQueue: {
-      applyNow: async () => ({ status: 'empty' as const }),
-      pendingPaths: () => new Map(),
+    queues: {
+      rekordbox: held(),
+      engine: held(),
+      serato: held(),
+      traktor: held(),
+      virtualdj: held(),
     },
     engineLibrary: () => '/engine',
   }
@@ -138,5 +152,17 @@ describe('registerUsbExportIpc', () => {
     await made.engine?.deps.ensureEngineClosed()
     expect(opts.ensureClosed).toHaveBeenCalledWith('rekordbox', pressed, 'rekordboxQuitDetailUsb')
     expect(opts.ensureClosed).toHaveBeenCalledWith('engine', pressed, 'engineQuitDetailUsb')
+  })
+
+  // Engine DJ's own drive reads its library right after it closes: what Surco held for it
+  // has to be written first, from Engine's queue and no other.
+  it("hands the Engine exporter Engine DJ's held changes", async () => {
+    const { opts } = register(fake(), fake())
+    const paths = new Map([['/m/a.aiff', '/m/a.flac']])
+    opts.queues.engine.pendingPaths.mockReturnValue(paths)
+    await made.engine?.deps.applyPending()
+    expect(opts.queues.engine.applyNow).toHaveBeenCalledOnce()
+    expect(opts.queues.rekordbox.applyNow).not.toHaveBeenCalled()
+    expect(made.engine?.deps.pendingPaths()).toBe(paths)
   })
 })

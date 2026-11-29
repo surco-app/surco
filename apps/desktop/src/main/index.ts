@@ -206,7 +206,7 @@ import {
   resolveRecovered,
 } from './playback'
 import { runProcessTrack } from './processTrack'
-import { createProgramQueue, type ProgramQueueDeps } from './programQueue'
+import { createProgramQueue, type ProgramQueue, type ProgramQueueDeps } from './programQueue'
 import { getProvider } from './providers'
 import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
@@ -292,6 +292,7 @@ import {
 } from './traktorNmlPath'
 import {
   discardedRelocations,
+  heldTraktorPaths,
   type QueuedNmlPatch,
   stackNmlPatch,
   syncQueuedPatches,
@@ -1793,6 +1794,10 @@ function registerIpc(): void {
   })
   ipcMain.handle('traktor:canSave', () => traktorWritePath() !== '')
   registerRowWavesIpc(rekordboxCollectionPath)
+  const heldPathsOf = (pq: ProgramQueue) => ({
+    applyNow: () => pq.applyNow(),
+    pendingPaths: () => new Map(pq.queue.queuedRepoints().map((r) => [r.from, r.to])),
+  })
   usbExport = registerUsbExportIpc({
     collection: () => findRekordboxCollection({ configured: getSettings().rekordboxDbPath }),
     userData: app.getPath('userData'),
@@ -1808,9 +1813,16 @@ function registerIpc(): void {
       }),
     ensureClosed: (program, win, detail) =>
       ensureClosed(program, win, reasonOfDetail(program, detail)),
-    rekordboxQueue: {
-      applyNow: () => programQueues.rekordbox.applyNow(),
-      pendingPaths: () => new Map(rekordboxQueue.queuedRepoints().map((r) => [r.from, r.to])),
+    queues: {
+      rekordbox: heldPathsOf(programQueues.rekordbox),
+      engine: heldPathsOf(programQueues.engine),
+      serato: heldPathsOf(programQueues.serato),
+      virtualdj: heldPathsOf(programQueues.virtualdj),
+      traktor: {
+        applyNow: () => programQueues.traktor.applyNow(),
+        pendingPaths: () =>
+          heldTraktorPaths(programQueues.traktor.queue.queuedRepoints(), bootVolumeName()),
+      },
     },
     engineLibrary: engineLibraryPath,
     serato: exportsUsbOn('serato', process.platform) ? { roots: seratoRoots } : undefined,

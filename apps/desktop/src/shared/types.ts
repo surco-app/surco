@@ -1916,6 +1916,8 @@ export type UsbFailure =
   | 'engine-missing'
   | 'engine-unreadable'
   | 'engine-open'
+  // Surco's held edits for Engine DJ did not land: its library is from before them.
+  | 'engine-pending'
   | 'engine-foreign'
   | 'engine-schema'
 

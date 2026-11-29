@@ -3363,21 +3363,25 @@
       "engine-missing": "Die Engine-DJ-Bibliothek wurde nicht gefunden.",
       "engine-unreadable": "Die Engine-DJ-Bibliothek konnte nicht gelesen werden.",
       "engine-open": "Engine DJ ist noch geöffnet. Es wurde nichts exportiert.",
+      "engine-pending": "Die wartenden Änderungen konnten nicht in Engine DJ gespeichert werden. Es wurde nichts exportiert.",
       "engine-foreign": "Dieser USB-Stick hat schon eine Engine-DJ-Bibliothek, die nicht von Surco stammt. Es wurde nichts verändert.",
       "engine-schema": "Die Engine-DJ-Bibliothek auf diesem USB-Stick stammt von einer anderen Engine-DJ-Version. Es wurde nichts verändert."
     },
     "errorsFrom": {
       "serato": {
         "no-collection": "Die Serato-Bibliothek wurde nicht gefunden.",
-        "unreadable": "Die Serato-Bibliothek konnte nicht gelesen werden."
+        "unreadable": "Die Serato-Bibliothek konnte nicht gelesen werden.",
+        "rekordbox-pending": "Die Änderungen für Serato warten noch. Schließe Serato und exportiere erneut."
       },
       "traktor": {
         "no-collection": "Die Traktor-Sammlung wurde nicht gefunden.",
-        "unreadable": "Die Traktor-Sammlung konnte nicht gelesen werden."
+        "unreadable": "Die Traktor-Sammlung konnte nicht gelesen werden.",
+        "rekordbox-pending": "Die Änderungen für Traktor warten noch. Schließe Traktor und exportiere erneut."
       },
       "virtualdj": {
         "no-collection": "Die VirtualDJ-Bibliothek wurde nicht gefunden.",
-        "unreadable": "Die VirtualDJ-Bibliothek konnte nicht gelesen werden."
+        "unreadable": "Die VirtualDJ-Bibliothek konnte nicht gelesen werden.",
+        "rekordbox-pending": "Die Änderungen für VirtualDJ warten noch. Schließe VirtualDJ und exportiere erneut."
       }
     },
     "trackFailure": {

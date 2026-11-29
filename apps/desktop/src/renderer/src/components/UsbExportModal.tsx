@@ -86,7 +86,7 @@ function pioneerViewFrom(source: 'serato' | 'traktor' | 'virtualdj'): UsbProgram
     settingsBox: false,
     pruneBox: false,
     failureKey: (reason) =>
-      reason === 'no-collection' || reason === 'unreadable'
+      reason === 'no-collection' || reason === 'unreadable' || reason === 'rekordbox-pending'
         ? `usbExport.errorsFrom.${source}.${reason}`
         : failureKey(reason),
   }
