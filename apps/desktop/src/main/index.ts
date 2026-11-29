@@ -290,7 +290,12 @@ import {
   detectTraktorNmlPaths,
   sameCollection,
 } from './traktorNmlPath'
-import { discardedRelocations, type QueuedNmlPatch, syncQueuedPatches } from './traktorPatchQueue'
+import {
+  discardedRelocations,
+  type QueuedNmlPatch,
+  stackNmlPatch,
+  syncQueuedPatches,
+} from './traktorPatchQueue'
 import { traktorEdit } from './traktorPlaylistEditIpc'
 import { nmlPath } from './traktorPlaylists'
 import { traktorRead } from './traktorPlaylistsIpc'
@@ -644,6 +649,7 @@ const programQueues = {
         nodeStamps: async () => ({}),
         onChange: (state) => broadcast(DJ_CUE_QUEUE_CHANGED, { program: 'traktor', value: state }),
         addsTracks: false,
+        stack: stackNmlPatch,
         onDiscard: (patches) =>
           leaveOutAndTell('traktor', discardedRelocations(patches, bootVolumeName())),
       },

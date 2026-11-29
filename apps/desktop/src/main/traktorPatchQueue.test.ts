@@ -13,6 +13,7 @@ import {
   nmlPatchOf,
   type QueuedNmlPatch,
   queuedNmlPatch,
+  stackNmlPatch,
   syncQueuedPatches,
 } from './traktorPatchQueue'
 
@@ -192,6 +193,64 @@ describe('the Traktor queue holding a run', () => {
       patch({ file: 'dos.aiff', outputFile: 'dos.flac' }),
     ])
     expect(make().isEmpty()).toBe(true)
+  })
+})
+
+// A conversion and a name fix of the same file wait under the same source while Traktor
+// stays open. The later one replaced the earlier whole: a name fixed after a trim threw away
+// the cue shift, so the cues only the collection holds stayed off the audio by what was cut,
+// and a conversion after a name fix wrote the old name back.
+describe('stackNmlPatch', () => {
+  const tree = buildTraktorTree([traktorCue('Drop', 0, 1000, 1)])
+  const converted = queuedNmlPatch(
+    patch({ newFile: undefined, outputFile: undefined, cueTree: tree, cueShift: { shiftMs: -48 } }),
+    'held at conversion',
+  )
+  const renamed = (from: string, to: string) =>
+    queuedNmlPatch(
+      {
+        volume: 'Macintosh HD',
+        dir: '/:Musica/:',
+        file: 'uno.aiff',
+        tags: { title: { from, to } },
+      },
+      'held at rename',
+    )
+
+  it('keeps the waiting conversion and its cues when a name fix of the same file follows', () => {
+    const stacked = stackNmlPatch(converted, renamed('Uno', 'Uno (Edit)'))
+
+    expect(nmlPatchOf(stacked)).toEqual({
+      ...nmlPatchOf(converted),
+      tags: { title: { from: 'Uno', to: 'Uno (Edit)' } },
+    })
+    expect(stacked.entryState).toBe('held at conversion')
+  })
+
+  it('keeps a waiting name fix when a conversion of the same file follows', () => {
+    const stacked = stackNmlPatch(renamed('Uno', 'Uno (Edit)'), converted)
+
+    expect(nmlPatchOf(stacked)).toEqual({
+      ...nmlPatchOf(converted),
+      tags: { title: { from: 'Uno', to: 'Uno (Edit)' } },
+    })
+    expect(stacked.entryState).toBe('held at conversion')
+  })
+
+  // The entry still says what the first fix was read from, so a second fix of the same
+  // name has to be checked against that and land on the latest.
+  it('chains two fixes of one name from what the entry still says', () => {
+    const stacked = stackNmlPatch(renamed('Uno', 'Uno (Edit)'), renamed('Uno (Edit)', 'Uno (Dub)'))
+
+    expect(stacked.patch.tags).toEqual({ title: { from: 'Uno', to: 'Uno (Dub)' } })
+  })
+
+  // A conversion done again moves the cues from the file as it is now, so the earlier
+  // tree and shift are replaced, never added up.
+  it('replaces a waiting conversion with a later one of the same file', () => {
+    const again = queuedNmlPatch(patch({ cueShift: { shiftMs: -10 } }), 'held again')
+
+    expect(stackNmlPatch(converted, again)).toEqual(again)
   })
 })
 

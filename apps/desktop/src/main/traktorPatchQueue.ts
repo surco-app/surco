@@ -118,3 +118,27 @@ export async function syncQueuedPatches(
       : { written: false, reason: QUEUE_REASON[result.reason ?? 'write-failed'] },
   )
 }
+
+const LOCATION_KEYS = new Set(['volume', 'dir', 'file', 'tags'])
+
+// Two patches waiting for one source. A conversion and a name fix touch different parts of
+// the entry, so neither may wipe the other: a later name fix rides on the waiting patch,
+// which keeps its cues and the state it was held with, and a later conversion replaces the
+// earlier one whole (its cues are read from the file as it is now) but keeps the name fixes.
+// A name fixed twice is checked against what the entry still says, the first fix's `from`.
+export function stackNmlPatch(earlier: QueuedNmlPatch, later: QueuedNmlPatch): QueuedNmlPatch {
+  const before = earlier.patch.tags
+  const after = later.patch.tags
+  const tags = before && {
+    ...before,
+    ...Object.fromEntries(
+      Object.entries(after ?? {}).map(([field, change]) => {
+        const first = before[field as keyof typeof before]
+        return [field, first ? { from: first.from, to: change.to } : change]
+      }),
+    ),
+  }
+  const onlyTags = Object.keys(later.patch).every((key) => LOCATION_KEYS.has(key))
+  if (onlyTags) return { ...earlier, patch: { ...earlier.patch, tags: tags ?? after } }
+  return tags ? { ...later, patch: { ...later.patch, tags } } : later
+}
