@@ -42,12 +42,12 @@
   --color-highlight: #f3f4f6;
   --color-field: #ffffff;
   --color-edge: #99a1af;
-  --color-blue: #2959aa;
-  --color-cyan: #166775;
-  --color-purple: #5a4a78;
-  --color-green: #33635c;
-  --color-red: #8c4351;
-  --color-amber: #785526;
+  --color-blue: #0066cc;
+  --color-cyan: #0071a4;
+  --color-purple: #8944ab;
+  --color-green: #237a39;
+  --color-red: #c40316;
+  --color-amber: #a34b03;
   --color-fg: #101828;
   --color-subtle: #364153;
   --color-muted: #4a5565;
@@ -82,27 +82,27 @@
 }
 
 :root[data-theme="light"] .app-palette {
-  --color-bg: #e6e7ed;
-  --color-bg2: #dee0e6;
-  --color-surface: #f4f5f8;
-  --color-surface2: #f0f1f5;
-  --color-line: #c2c5cf;
-  --color-highlight: #f0f1f5;
-  --color-field: #f4f5f8;
-  --color-edge: #707280;
-  --color-blue: #2959aa;
-  --color-cyan: #166775;
-  --color-purple: #5a4a78;
-  --color-green: #33635c;
-  --color-red: #8c4351;
-  --color-amber: #785526;
-  --color-fg: #343b58;
-  --color-subtle: #40434f;
-  --color-muted: #565a69;
-  --color-faint: #61646f;
-  --color-scrim: #d6d8df;
-  --color-shade: #707280;
-  --color-spectrum: #e6e7ed;
+  --color-bg: #ececec;
+  --color-bg2: #e5e5ea;
+  --color-surface: #f5f5f7;
+  --color-surface2: #f2f2f7;
+  --color-line: #d1d1d6;
+  --color-highlight: #f2f2f7;
+  --color-field: #ffffff;
+  --color-edge: #86868b;
+  --color-blue: #0066cc;
+  --color-cyan: #0071a4;
+  --color-purple: #8944ab;
+  --color-green: #237a39;
+  --color-red: #c40316;
+  --color-amber: #a34b03;
+  --color-fg: #1d1d1f;
+  --color-subtle: #424245;
+  --color-muted: #4a4a4d;
+  --color-faint: #5a5a5e;
+  --color-scrim: #d1d1d6;
+  --color-shade: #86868b;
+  --color-spectrum: #ececec;
 }
 
 /* A window's traffic lights keep the dark palette on the light page: macOS paints them the

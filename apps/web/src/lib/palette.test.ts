@@ -50,27 +50,28 @@ const BLENDS: Record<string, [Colour, number, Colour]> = {
 
 const palette = new Set<string>(Object.values(TOKYO_NIGHT))
 
-// The light theme is the desktop app's: its [data-theme='light'] palette, plus Tokyo Night
-// Light's teal and magenta, which the app never needed and the site's accents do. The deep
-// bands take a ground halfway between the app's ink and panel, as quiet as the dark ones.
+// The light theme is the desktop app's: its [data-theme='light'] palette, the macOS colours
+// (Vicent 29/11), plus Apple's high-contrast cyan and purple, which the app never needed and
+// the site's accents do. The scene window sits on the macOS window grey so it stands off the
+// white page, with its fields in white like the app's.
 const SURCO_LIGHT = {
-  ink: '#d6d8df',
-  panel: '#e6e7ed',
-  panel_2: '#f0f1f5',
-  field: '#f4f5f8',
-  line: '#c2c5cf',
-  input_border: '#707280',
-  accent: '#2959aa',
-  fg: '#343b58',
-  fg_muted: '#40434f',
-  fg_dim: '#565a69',
-  fg_faint: '#61646f',
-  good: '#33635c',
-  warn: '#785526',
-  danger: '#8c4351',
-  teal: '#166775',
-  ink_panel_mix: '#dee0e6',
-  magenta: '#5a4a78',
+  window: '#ececec',
+  gray5: '#e5e5ea',
+  gray4: '#d1d1d6',
+  background: '#f5f5f7',
+  gray6: '#f2f2f7',
+  white: '#ffffff',
+  tertiary_label: '#86868b',
+  faint: '#5a5a5e',
+  dim: '#4a4a4d',
+  quaternary_text: '#424245',
+  label: '#1d1d1f',
+  accent: '#0066cc',
+  cyan: '#0071a4',
+  purple: '#8944ab',
+  good: '#237a39',
+  warn: '#a34b03',
+  danger: '#c40316',
 } as const
 
 const lightPalette = new Set<string>(Object.values(SURCO_LIGHT))
