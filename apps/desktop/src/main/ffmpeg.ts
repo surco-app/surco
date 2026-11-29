@@ -1825,7 +1825,10 @@ async function deliveredLength(
       durationSec: decodedDurationSec(String(stdout)),
       ...(samples ? { samples: Number(samples) } : {}),
     }
-  } catch {
+  } catch (e) {
+    // An abort or a timeout says nothing about the file: read as "no length", proveDecodable
+    // fell back on its -xerror failure and the spectrum cached a healthy file as damaged.
+    if (isAbortError(e) || (e as { killed?: unknown }).killed === true) throw e
     return { durationSec: null }
   }
 }

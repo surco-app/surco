@@ -19,7 +19,7 @@ vi.mock('./binaries', async () => {
 
 import { errorKeyOf } from '../shared/errorKeys'
 import type { TrackMetadata } from '../shared/types'
-import { assertDecodable, convertAudio } from './ffmpeg'
+import { assertDecodable, convertAudio, sourceDamaged } from './ffmpeg'
 
 const FF = ffmpegStatic as unknown as string
 const fakeFfmpeg = join(tmpdir(), `surco-fake-ffmpeg-${process.pid}.sh`)
@@ -35,6 +35,8 @@ const estimatedDuration = join(dir, 'estimated-duration.mp3')
 const strayFrame = join(dir, 'stray-frame.flac')
 const estimatedLyrics3 = join(dir, 'estimated-lyrics3.mp3')
 const estimatedMidCorrupt = join(dir, 'estimated-midcorrupt.mp3')
+const stalledDelivery = join(dir, 'stalled-delivery.mp3')
+const deliveryStarted = join(dir, 'delivery-started')
 
 const meta: TrackMetadata = {
   title: 'T',
@@ -279,12 +281,14 @@ beforeAll(() => {
       id3v1,
     ]),
   )
+  writeFileSync(stalledDelivery, readFileSync(estimatedLyrics3))
 
   writeFileSync(
     fakeFfmpeg,
     [
       '#!/bin/sh',
       'for a in "$@"; do last="$a"; done',
+      `case " $* " in *" -xerror "*) ;; *"${stalledDelivery}"*) : > "${deliveryStarted}"; exec sleep 60;; esac`,
       'case "$last" in',
       `  *.mp3) cat "${garbage}" > "$last"; exit 0;;`,
       'esac',
@@ -449,6 +453,20 @@ describe('a complete file with junk after its last frame', () => {
   it('still fails when the junk sits in the middle of audio whose length is estimated', async () => {
     await expect(assertDecodable(estimatedMidCorrupt)).rejects.toThrow()
   })
+
+  // Measuring the delivered audio is a second decode, and the DJ moving to another track
+  // aborts it. Read as "no length", that abort turned into the -xerror failure, and the
+  // spectrum cached a healthy file as damaged for good.
+  it('passes an abort during the delivered-audio pass on instead of calling the file damaged', async () => {
+    const controller = new AbortController()
+    const verdict = sourceDamaged(stalledDelivery, controller.signal).then(
+      (damaged) => ({ damaged }),
+      (err: unknown) => ({ err }),
+    )
+    await vi.waitFor(() => expect(existsSync(deliveryStarted)).toBe(true), { timeout: 20000 })
+    controller.abort()
+    expect(await verdict).not.toHaveProperty('damaged')
+  }, 30000)
 })
 
 // Two of a user's FLACs (29/09/2026) ended in a stray frame whose header numbers it back
