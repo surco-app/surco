@@ -12,7 +12,7 @@
   }
 }
 
-/* Tokyo Night. Dark values are the defaults; the light palette overrides the
+/* Tokyo Night in dark, macOS in light. Dark values are the defaults; the light palette overrides the
    same custom properties under [data-theme='light'] below, so every utility
    that resolves to var(--color-*) flips automatically. The active theme is set
    on <html> from the user's setting (system resolves to the OS preference). */
@@ -105,37 +105,36 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --color-ink: #edeef3;
+  --color-ink: #ececec;
   --color-panel: #ffffff;
-  --color-panel-2: #f4f5f8;
-  --color-hover: rgba(52, 59, 88, 0.07);
+  --color-panel-2: #f5f5f7;
+  --color-hover: rgba(29, 29, 31, 0.05);
   --color-field: #ffffff;
-  --color-line: rgba(52, 59, 88, 0.12);
-  --color-line-strong: rgba(52, 59, 88, 0.22);
-  --color-input-border: #7c7e8d;
-  --color-accent: #2959aa;
-  --color-accent-hover: #2c5296;
-  --color-accent-soft: #d6deec;
-  --color-fg: #343b58;
-  --color-fg-muted: #40434f;
-  --color-fg-dim: #4a4f64;
-  --color-fg-faint: #535768;
-  --color-good: #33635c;
-  --color-warn: #785526;
-  --color-danger: #8c4351;
+  --color-line: rgba(29, 29, 31, 0.1);
+  --color-line-strong: rgba(29, 29, 31, 0.18);
+  --color-input-border: #86868b;
+  --color-accent: #0066cc;
+  --color-accent-hover: #045bb2;
+  --color-accent-soft: #d9e8f7;
+  --color-fg: #1d1d1f;
+  --color-fg-muted: #424245;
+  --color-fg-dim: #4a4a4d;
+  --color-fg-faint: #5a5a5e;
+  --color-good: #237a39;
+  --color-warn: #a34b03;
+  --color-danger: #c40316;
   --color-good-label: color-mix(in srgb, var(--color-good) 78%, var(--color-fg));
   --color-warn-label: color-mix(in srgb, var(--color-warn) 64%, var(--color-fg));
   --color-danger-label: color-mix(in srgb, var(--color-danger) 68%, var(--color-fg));
   --color-on-accent: #ffffff;
-  --color-row-selected: #2959aa;
+  --color-row-selected: #0066cc;
   --color-on-row-selected: #ffffff;
-  /* El gris de las barras de Tokyo Night Light: el gemelo claro del terminal_black. */
-  --color-swipe-action: #acb0bf;
-  --color-on-swipe-action: #343b58;
-  --color-scrim: #343b58;
-  --color-on-scrim: #f4f5f8;
-  --color-scrollbar: rgba(52, 59, 88, 0.18);
-  --color-scrollbar-hover: rgba(52, 59, 88, 0.3);
+  --color-swipe-action: #aeaeb2;
+  --color-on-swipe-action: #1d1d1f;
+  --color-scrim: #1d1d1f;
+  --color-on-scrim: #f5f5f7;
+  --color-scrollbar: rgba(29, 29, 31, 0.2);
+  --color-scrollbar-hover: rgba(29, 29, 31, 0.32);
   --sheen: var(--color-field);
 }
 
@@ -469,7 +468,7 @@ textarea {
    Player.tsx freezes it in place with animation-play-state so pausing never resets the
    rotation. The conic wedges are flat tonal segments that sweep around as it turns:
    without them a coverless disc is radially symmetric and rotation is invisible.
-   The disc colour is a token so the light theme can swap the near-black for its slate
+   The disc colour is a token so the light theme can swap the near-black for its label
    ink — a pure black circle on the light panels read as a foreign blob. */
 .player-vinyl {
   --vinyl-disc: var(--color-ink);

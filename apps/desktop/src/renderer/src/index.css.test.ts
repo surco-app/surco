@@ -88,8 +88,8 @@ describe('light selected fill reads at a glance, like Finder', () => {
   }
 
   it('fills the selected row with the theme blue and white text instead of a lavender tint', () => {
-    expect(fill).toBe(TOKYO_NIGHT.light.blue)
-    expect(on).toBe(TOKYO_NIGHT.light.button_foreground)
+    expect(fill).toBe(PALETTES.light.link)
+    expect(on).toBe(PALETTES.light.white)
     expect(contrast(fill, light['color-ink'])).toBeGreaterThanOrEqual(4.5)
   })
 
@@ -191,7 +191,7 @@ describe('translucent label contrast (WCAG 1.4.3 AA)', () => {
 
 // The fill a swipe uncovers behind a row. It began as --color-fg-dim, a text colour, and as a
 // large fill it read heavy and lilac and was not Tokyo Night at all (Vicent 24/09). It is the
-// palette's terminal_black in dark and Tokyo Night Light's toolbar grey in light. The label must read on it in
+// palette's terminal_black in dark and macOS's gray2 in light. The label must read on it in
 // both themes, and the fill must stand apart from the list it slides out of.
 describe('swipe action colours', () => {
   for (const [theme, t] of [
@@ -306,9 +306,9 @@ describe('control border contrast (WCAG 1.4.11)', () => {
 })
 
 describe('light theme layers', () => {
-  it('keeps the list ground off the darkest grey so the light theme stops reading as all grey', () => {
-    expect(light['color-ink']).not.toBe(TOKYO_NIGHT.light.activity_bar)
-    expect(contrast(light['color-ink'], TOKYO_NIGHT.light.button_foreground)).toBeLessThan(1.2)
+  it('grounds the list in the macOS window grey, one quiet step under white, so the light theme does not read as all grey', () => {
+    expect(light['color-ink']).toBe(PALETTES.light.window)
+    expect(contrast(light['color-ink'], PALETTES.light.white)).toBeLessThan(1.2)
   })
 
   it('keeps empty cover tiles and cards visible on the list ground instead of melting into it', () => {
@@ -316,7 +316,7 @@ describe('light theme layers', () => {
   })
 
   it('puts the editor on white, a step above the list ground, where the work happens like Finder', () => {
-    expect(light['color-panel']).toBe(TOKYO_NIGHT.light.button_foreground)
+    expect(light['color-panel']).toBe(PALETTES.light.white)
     expect(luminance(light['color-panel'])).toBeGreaterThan(luminance(light['color-ink']))
     expect(contrast(light['color-panel'], light['color-ink'])).toBeGreaterThanOrEqual(1.08)
   })
@@ -539,11 +539,14 @@ describe('scrollbars', () => {
   })
 })
 
-// Every theme colour is Tokyo Night: a colour of the palette as it ships, or a blend of two
-// of them (Vicent 25/09). The dark theme follows Tokyo Night Night, the light one Tokyo Night
-// Light, the VS Code theme. Light and Day are different palettes, and Day had slipped in once.
-// A blend stays a hex, not a color-mix(), because the canvases read these tokens as rgb.
-const TOKYO_NIGHT = {
+// Every theme colour comes from its palette: a colour of the palette as it ships, or a blend
+// of two of them (Vicent 25/09). The dark theme follows Tokyo Night Night, the VS Code theme.
+// The light one is macOS (Vicent 29/11): Tokyo Night Light's slate text and muted tones never
+// felt right in light, so it takes Apple's system greys, its label and its link blue, which
+// also fills the selection. The high-contrast green, orange and red lean a little toward the
+// label so a white label and a tinted pill still read on them. A blend stays a hex, not a
+// color-mix(), because the canvases read these tokens as rgb.
+const PALETTES = {
   dark: {
     bg_dark1: '#0c0e14',
     bg_dark: '#16161e',
@@ -568,23 +571,22 @@ const TOKYO_NIGHT = {
     red: '#f7768e',
   },
   light: {
-    activity_bar: '#d6d8df',
-    bg: '#e6e7ed',
-    field: '#f4f5f8',
-    toolbar: '#acb0bf',
-    description: '#707280',
-    comment: '#6c6e75',
-    markdown_text: '#40434f',
-    fg: '#343b58',
-    blue: '#2959aa',
-    green1: '#33635c',
-    yellow: '#8f5e15',
-    red: '#8c4351',
-    button_foreground: '#ffffff',
+    window: '#ececec',
+    background: '#f5f5f7',
+    white: '#ffffff',
+    gray2: '#aeaeb2',
+    tertiary_label: '#86868b',
+    secondary_label: '#6e6e73',
+    quaternary_text: '#424245',
+    label: '#1d1d1f',
+    link: '#0066cc',
+    green: '#248a3d',
+    orange: '#b25000',
+    red: '#d70015',
   },
 } as const
 
-type Theme = keyof typeof TOKYO_NIGHT
+type Theme = keyof typeof PALETTES
 type Blend = [string, number, string]
 
 const BLENDS: Record<Theme, Record<string, Blend>> = {
@@ -593,13 +595,13 @@ const BLENDS: Record<Theme, Record<string, Blend>> = {
     'color-fg-faint': ['dark5', 50, 'fg_dark'],
   },
   light: {
-    'color-ink': ['bg', 50, 'field'],
-    'color-input-border': ['description', 80, 'toolbar'],
-    'color-accent-hover': ['blue', 75, 'fg'],
-    'color-accent-soft': ['blue', 15, 'field'],
-    'color-fg-dim': ['comment', 40, 'fg'],
-    'color-fg-faint': ['comment', 55, 'fg'],
-    'color-warn': ['yellow', 75, 'fg'],
+    'color-accent-hover': ['link', 85, 'label'],
+    'color-accent-soft': ['link', 15, 'white'],
+    'color-fg-dim': ['secondary_label', 55, 'label'],
+    'color-fg-faint': ['secondary_label', 75, 'label'],
+    'color-good': ['green', 85, 'label'],
+    'color-warn': ['orange', 90, 'label'],
+    'color-danger': ['red', 90, 'label'],
   },
 }
 
@@ -612,15 +614,15 @@ function rgbTokens(block: string): Record<string, string> {
   return out
 }
 
-describe('Tokyo Night palette', () => {
+describe('theme palettes', () => {
   const themes = { dark: css.slice(0, split), light: css.slice(split) }
   for (const theme of ['dark', 'light'] as const) {
-    const palette: Record<string, string> = TOKYO_NIGHT[theme]
+    const palette: Record<string, string> = PALETTES[theme]
     const colours = Object.values(palette)
     const hexTokens = tokens(themes[theme])
 
     for (const [token, hex] of Object.entries(hexTokens)) {
-      it(`${theme} ${token} is a Tokyo Night colour or a blend of two`, () => {
+      it(`${theme} ${token} is a colour of its palette or a blend of two`, () => {
         const mix = BLENDS[theme][token]
         const expected = mix ? blend(palette[mix[0]], palette[mix[2]], mix[1] / 100) : hex
         expect(hex.toLowerCase()).toBe(expected)
@@ -629,7 +631,7 @@ describe('Tokyo Night palette', () => {
     }
 
     for (const [token, rgb] of Object.entries(rgbTokens(themes[theme]))) {
-      it(`${theme} ${token} tints a Tokyo Night colour`, () => {
+      it(`${theme} ${token} tints a colour of its palette`, () => {
         expect(colours).toContain(rgb)
       })
     }
@@ -649,18 +651,18 @@ describe('Tokyo Night palette', () => {
   })
 })
 
-// The same rule for the components: a canvas, an SVG or a Tailwind class paints a Tokyo
-// Night colour too. Tailwind's white and black are not in either palette, and Tailwind's
-// blue-400 and slate-400 once drew every compare strip. The Dock icon is the app's mark and
-// keeps its own colours.
-describe('components paint only Tokyo Night colours', () => {
+// The same rule for the components: a canvas, an SVG or a Tailwind class paints a palette
+// colour too. Tailwind's white and black are not in either palette, and Tailwind's
+// blue-400 and slate-400 once drew every compare strip. The Dock icon and the empty disc
+// draw the app's mark and keep its own colours.
+describe('components paint only palette colours', () => {
   const root = fileURLToPath(new URL('.', import.meta.url))
   const palette = new Set<string>([
-    ...Object.values(TOKYO_NIGHT.dark),
-    ...Object.values(TOKYO_NIGHT.light),
+    ...Object.values(PALETTES.dark),
+    ...Object.values(PALETTES.light),
   ])
   const sources = (readdirSync(root, { recursive: true }) as string[]).filter(
-    (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.endsWith('dockIcon.ts'),
+    (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.endsWith('dockIcon.ts') && !f.endsWith('EmptyDisc.tsx'),
   )
 
   for (const file of sources) {
