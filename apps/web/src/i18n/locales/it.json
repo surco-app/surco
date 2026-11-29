@@ -2784,7 +2784,7 @@
         "points": [
           "Da rekordbox, la USB porta cue, griglia e forme d'onda di ogni brano, e rekordbox può continuare a sincronizzarla. Da Engine DJ, porta la sua libreria di Engine pronta per il lettore.",
           "L'esportazione copia i file così come sono. Se il tuo CDJ è vecchio e hai FLAC o brani oltre i 24 bit o i 48 kHz, convertili prima in AIFF.",
-          "Prima di esportare ti avvisa se la USB è in exFAT, NTFS o GPT, che alcuni CDJ non leggono, e dei brani che potrebbero non suonare su un CDJ-2000.",
+          "Prima di esportare ti avvisa se la USB è in exFAT, NTFS o GPT, che alcuni CDJ non leggono.",
           "«Elimina dalla chiavetta USB la musica che non viene più esportata» pulisce quello che hai tolto dalle tue playlist dall'ultima volta.",
           "Se annulli o la USB si scollega, resta con la libreria di prima."
         ],

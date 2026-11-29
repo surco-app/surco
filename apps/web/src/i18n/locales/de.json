@@ -2784,7 +2784,7 @@
         "points": [
           "Beim Export aus rekordbox bekommt der USB-Stick Cues, Raster und Wellenformen jedes Tracks, und rekordbox kann ihn weiter synchronisieren. Beim Export aus Engine DJ bekommt er die Engine-Bibliothek, bereit für den Player.",
           "Der Export kopiert die Dateien so, wie sie sind. Ist dein CDJ älter und hast du FLACs oder Tracks über 24 Bit oder 48 kHz, konvertiere sie vorher in AIFF.",
-          "Vor dem Export warnt Surco dich, wenn der USB-Stick in exFAT, NTFS oder GPT formatiert ist, was manche CDJs nicht lesen, und bei Tracks, die auf einem CDJ-2000 vielleicht nicht laufen.",
+          "Vor dem Export warnt Surco dich, wenn der USB-Stick in exFAT, NTFS oder GPT formatiert ist, was manche CDJs nicht lesen.",
           "„Musik vom USB-Stick löschen, die nicht mehr exportiert wird“ räumt auf, was du seit dem letzten Mal aus deinen Playlists genommen hast.",
           "Brichst du ab oder wird der USB-Stick getrennt, behält er seine vorherige Bibliothek."
         ],

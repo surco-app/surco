@@ -2784,7 +2784,7 @@
         "points": [
           "Desde rekordbox, el USB lleva los cues, la rejilla y las ondas de cada pista, y rekordbox lo puede seguir sincronizando. Desde Engine DJ, lleva su biblioteca de Engine lista para el reproductor.",
           "La exportación copia los archivos tal como están. Si tu CDJ es antiguo y tienes FLAC o pistas de más de 24 bits o 48 kHz, conviértelas antes a AIFF.",
-          "Antes de exportar te avisa si el USB está en exFAT, NTFS o GPT, que algunos CDJ no leen, y de las pistas que puede que no suenen en un CDJ-2000.",
+          "Antes de exportar te avisa si el USB está en exFAT, NTFS o GPT, que algunos CDJ no leen.",
           "«Borrar del USB la música que ya no se exporta» limpia lo que quitaste de tus playlists desde la última vez.",
           "Si cancelas o el USB se desconecta, se queda con su biblioteca anterior."
         ],

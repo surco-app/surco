@@ -111,8 +111,6 @@ interface Prepared {
 // not right away while baken writes it.
 export const USB_QUIT_DETAIL = 'rekordboxQuitDetailUsb' as const
 
-const CDJ2000_FLAC = 5
-
 // baken's per-track failure texts are English and for a terminal; the UI gets a code.
 export function failureReason(message: string): UsbTrackFailure {
   const m = message.toLowerCase()
@@ -310,12 +308,6 @@ function warningsOf(
   if (v?.partitionScheme === 'gpt') out.push({ kind: 'gpt' })
   if (p.target.kind === 'folder' && plan && !plan.volumeRoot) out.push({ kind: 'notVolumeRoot' })
   const included = new Set(p.stage.included)
-  const old = p.sel.tracks.filter(
-    (t) =>
-      included.has(t.id) &&
-      (t.fileType === CDJ2000_FLAC || t.bitDepth > 24 || t.sampleRate > 48000),
-  )
-  if (old.length) out.push({ kind: 'cdj2000', titles: old.map((t) => t.title) })
   const bare = p.sel.tracks.filter((t) => included.has(t.id) && t.cuesLeftOut)
   if (bare.length) out.push({ kind: 'cuesLeftOut', titles: bare.map((t) => t.title) })
   const missing = new Set(p.stage.missing)

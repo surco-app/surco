@@ -53,7 +53,6 @@ const PLAN: UsbPlan = {
   removedSinceLast: 1,
   warnings: [
     { kind: 'exfat' },
-    { kind: 'cdj2000', titles: ['No Fear'] },
     {
       kind: 'unexportable',
       tracks: [
@@ -202,7 +201,6 @@ describe('UsbExportModal choosing', () => {
     expect(s).toHaveTextContent('2 ya están')
     expect(s).toHaveTextContent('1 quitada desde la última vez')
     expect(screen.getByTestId('usb-warning-exfat')).toBeInTheDocument()
-    expect(screen.getByTestId('usb-warning-cdj2000')).toHaveTextContent('No Fear')
     expect(screen.getByTestId('usb-warning-unexportable')).toHaveTextContent(
       '2 pistas no se pueden exportar',
     )

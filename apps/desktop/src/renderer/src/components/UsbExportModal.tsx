@@ -236,7 +236,6 @@ export function UsbExportModal({
 
   const warning = (w: UsbWarning): React.ReactNode => {
     switch (w.kind) {
-      case 'cdj2000':
       case 'cuesLeftOut':
         return (
           <details>

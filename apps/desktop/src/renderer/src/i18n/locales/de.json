@@ -3425,8 +3425,6 @@
       "exfat": "exFAT. Der CDJ-2000 liest das nicht.",
       "gpt": "GPT. Der CDJ-2000 und der NXS2 lesen das nicht.",
       "notVolumeRoot": "Player lesen nur das Hauptverzeichnis eines USB-Sticks.",
-      "cdj2000_one": "{{count}} Track läuft eventuell nicht auf einem CDJ-2000",
-      "cdj2000_other": "{{count}} Tracks laufen eventuell nicht auf einem CDJ-2000",
       "cuesLeftOut_one": "{{count}} Track kommt ohne Cues und Beatgrid, da bei seinem Format nicht bekannt ist, wo sie auf dem CDJ landen würden",
       "cuesLeftOut_other": "{{count}} Tracks kommen ohne Cues und Beatgrid, da bei ihrem Format nicht bekannt ist, wo sie auf dem CDJ landen würden",
       "noSpace": "Passt nicht. Nötig sind {{needed}}, frei sind {{free}}.",

@@ -1856,7 +1856,6 @@ export type UsbWarning =
   | { kind: 'gpt' }
   | { kind: 'ntfs' }
   | { kind: 'notVolumeRoot' }
-  | { kind: 'cdj2000'; titles: string[] }
   | { kind: 'cuesLeftOut'; titles: string[] }
   | { kind: 'unexportable'; tracks: { title: string; reason: UsbUnexportableReason }[] }
   | { kind: 'noSpace'; neededBytes: number; freeBytes: number }

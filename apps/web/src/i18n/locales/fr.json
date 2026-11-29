@@ -2784,7 +2784,7 @@
         "points": [
           "Depuis rekordbox, la clé emporte les cues, la grille et les formes d’onde de chaque morceau, et rekordbox peut continuer à la synchroniser. Depuis Engine DJ, elle emporte sa bibliothèque Engine, prête pour le lecteur.",
           "L’export copie les fichiers tels quels. Si ton CDJ est ancien et que tu as des FLAC ou des morceaux au-delà de 24 bits ou 48 kHz, convertis-les d’abord en AIFF.",
-          "Avant d’exporter, il te prévient si la clé est en exFAT, NTFS ou GPT, que certains CDJ ne lisent pas, et signale les morceaux qui risquent de ne pas passer sur un CDJ-2000.",
+          "Avant d’exporter, il te prévient si la clé est en exFAT, NTFS ou GPT, que certains CDJ ne lisent pas.",
           "« Supprimer de la clé la musique qui n’est plus exportée » nettoie ce que tu as retiré de tes playlists depuis la dernière fois.",
           "Si tu annules ou si la clé se déconnecte, elle garde sa bibliothèque précédente."
         ],

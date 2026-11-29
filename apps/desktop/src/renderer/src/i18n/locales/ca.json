@@ -3425,8 +3425,6 @@
       "exfat": "exFAT. El CDJ-2000 no el llegeix.",
       "gpt": "GPT. El CDJ-2000 i els NXS2 no el llegeixen.",
       "notVolumeRoot": "Els reproductors només llegeixen l'arrel d'un USB.",
-      "cdj2000_one": "Pot ser que {{count}} pista no soni en un CDJ-2000",
-      "cdj2000_other": "Pot ser que {{count}} pistes no sonin en un CDJ-2000",
       "cuesLeftOut_one": "{{count}} pista va sense cues ni graella, perquè en el seu format no se sap on caurien al CDJ",
       "cuesLeftOut_other": "{{count}} pistes van sense cues ni graella, perquè en el seu format no se sap on caurien al CDJ",
       "noSpace": "No hi cap. Calen {{needed}} i n'hi ha {{free}} de lliures.",

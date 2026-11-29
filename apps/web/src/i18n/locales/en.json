@@ -2784,7 +2784,7 @@
         "points": [
           "From rekordbox, the USB stick carries each track's cues, beatgrid and waveforms, and rekordbox can keep syncing it. From Engine DJ, it carries its Engine library ready for the player.",
           "Exporting copies the files as they are. If your CDJ is an older one and you have FLACs or tracks above 24 bits or 48 kHz, convert them to AIFF first.",
-          "Before exporting it warns you if the USB stick is in exFAT, NTFS or GPT, which some CDJs can't read, and about tracks that might not play on a CDJ-2000.",
+          "Before exporting it warns you if the USB stick is in exFAT, NTFS or GPT, which some CDJs can't read.",
           "“Delete music from the USB that is no longer exported” clears out what you took out of your playlists since last time.",
           "If you cancel or the USB stick is unplugged, it keeps its previous library."
         ],

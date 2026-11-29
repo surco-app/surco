@@ -2784,7 +2784,7 @@
         "points": [
           "Do rekordbox, o pendrive leva os cues, a grade e as formas de onda de cada faixa, e o rekordbox pode continuar sincronizando. Do Engine DJ, leva a biblioteca do Engine pronta para o player.",
           "A exportação copia os arquivos como estão. Se o seu CDJ é antigo e você tem FLAC ou faixas acima de 24 bits ou 48 kHz, converta-as antes para AIFF.",
-          "Antes de exportar, ele avisa se o pendrive está em exFAT, NTFS ou GPT, que alguns CDJs não leem, e das faixas que podem não tocar num CDJ-2000.",
+          "Antes de exportar, ele avisa se o pendrive está em exFAT, NTFS ou GPT, que alguns CDJs não leem.",
           "“Apagar do USB a música que não é mais exportada” limpa o que você tirou das suas playlists desde a última vez.",
           "Se você cancelar ou o pendrive se desconectar, ele fica com a biblioteca anterior."
         ],

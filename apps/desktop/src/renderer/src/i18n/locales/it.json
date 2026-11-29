@@ -3425,8 +3425,6 @@
       "exfat": "exFAT. Il CDJ-2000 non lo legge.",
       "gpt": "GPT. Il CDJ-2000 e i NXS2 non lo leggono.",
       "notVolumeRoot": "I lettori leggono solo la radice di una chiavetta USB.",
-      "cdj2000_one": "{{count}} brano potrebbe non suonare su un CDJ-2000",
-      "cdj2000_other": "{{count}} brani potrebbero non suonare su un CDJ-2000",
       "cuesLeftOut_one": "{{count}} brano va senza cue né griglia, perché nel suo formato non si sa dove cadrebbero sul CDJ",
       "cuesLeftOut_other": "{{count}} brani vanno senza cue né griglia, perché nel loro formato non si sa dove cadrebbero sul CDJ",
       "noSpace": "Non c'è spazio. Servono {{needed}} e ce ne sono {{free}} liberi.",
