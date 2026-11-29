@@ -239,6 +239,32 @@ describe('a replacement measured in the conversion', () => {
     near(10000 + (repoint()?.audio?.cueShiftMs ?? Number.NaN), 9949)
   }, 120_000)
 
+  // An Apple AAC declares its priming as 2112 samples in iTunSMPB, which the replaced file's
+  // own rate turns into milliseconds: 44 ms at 48 kHz, 47.9 read at 44.1 kHz. An .mp4 AAC is
+  // read as an .m4a for the priming, and its rate has to be read too.
+  it("takes the lead of an old 48 kHz .mp4 AAC at that file's own rate", async () => {
+    const oldMp4 = fresh('old.mp4')
+    derive(oldWav, oldMp4, [
+      '-ar',
+      '48000',
+      '-c:a',
+      'aac',
+      '-use_editlist',
+      '0',
+      '-movflags',
+      'use_metadata_tags',
+      '-metadata',
+      `iTunSMPB= 00000000 00000840 000001C0 ${'0'.repeat(16)}`,
+    ])
+    const same = fresh('same.flac')
+    derive(oldWav, same, [])
+
+    const { written } = await replace(same, fresh('Song.aiff'), oldMp4)
+
+    const moved = (written.replaceShift as { moved: number }).moved
+    near(repoint()?.audio?.cueShiftMs, moved - (2112 / 48000) * 1000)
+  }, 120_000)
+
   it("moves a replaced entry's cues by the measured shift alone, since the DJ set them by ear in Traktor where the rig offset already counts", async () => {
     watch.traktorCueOffsetMs = -51
 

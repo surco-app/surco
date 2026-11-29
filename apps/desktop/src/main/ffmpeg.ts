@@ -114,7 +114,7 @@ import {
 import { recordRekordboxRepoint } from './rekordboxBatch'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 import { rekordboxRepointFor } from './rekordboxRepointFor'
-import { rekordboxShiftOfFile } from './rekordboxTimeline'
+import { isMp4, rekordboxShiftOfFile } from './rekordboxTimeline'
 import { removeTemp, renameWithRetry, rescuePath } from './renameRetry'
 import { traktorReplaceShift } from './replaceCueShift'
 import {
@@ -2429,7 +2429,7 @@ async function readReplaced(
   tmp: string,
   output: string,
 ): Promise<{ oldShiftMs: number; newRate?: number; codecMs: number; oldBytes?: number }> {
-  const oldRate = [old, output].some((f) => extname(f).toLowerCase() === '.m4a')
+  const oldRate = [old, output].some((f) => isMp4(extname(f).toLowerCase()))
     ? await probeAudio(old)
         .then((p) => Number(p.sampleRate) || 44100)
         .catch(() => 44100)
@@ -3475,7 +3475,7 @@ export async function convertAudio(
     // rekordbox keeps cues in milliseconds of its own timeline, which starts at a different
     // point on each kind of file (see rekordboxTimeline.ts). Read on both files here, the
     // last moment the source is still on disk when the rename below lands on its path.
-    const sourceRate = [input, output].some((f) => extname(f).toLowerCase() === '.m4a')
+    const sourceRate = [input, output].some((f) => isMp4(extname(f).toLowerCase()))
       ? Number((await probeOnce(input)).sampleRate) || 44100
       : 44100
     const sourceShiftMs = await rekordboxShiftOfFile(input, sourceRate)

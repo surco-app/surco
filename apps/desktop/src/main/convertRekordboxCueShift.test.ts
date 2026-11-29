@@ -189,6 +189,33 @@ describe('what a conversion tells rekordbox about its cues', () => {
     expect(recorded()?.audio).toEqual({ cueShiftMs: -23 })
   })
 
+  // An Apple AAC declares 2112 samples of priming in iTunSMPB, 44 ms at 48 kHz. Saved as
+  // .mp4 its priming is read as on an .m4a, and so must its rate be: at 44.1 kHz the cues
+  // moved 48 ms and sat 4 ms early.
+  it('moves the cues by the priming of a 48 kHz .mp4 AAC at its own rate', async () => {
+    const src = join(dir, 'aac48-to-wav.mp4')
+    execFileSync(FF, [
+      '-y',
+      '-loglevel',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:duration=2:sample_rate=48000',
+      '-c:a',
+      'aac',
+      '-use_editlist',
+      '0',
+      '-movflags',
+      'use_metadata_tags',
+      '-metadata',
+      `iTunSMPB= 00000000 00000840 000001C0 ${'0'.repeat(16)}`,
+      src,
+    ])
+    await convertAudio(src, join(dir, 'aac48-to-wav.wav'), 'wav', meta)
+    expect(recorded()?.audio).toEqual({ cueShiftMs: -44 })
+  })
+
   // Trimming or normalizing changes the samples between two lossless formats, so rekordbox
   // has to reanalyse and the cues have to follow the trim.
   it('still reports the audio when a lossless conversion is trimmed', async () => {

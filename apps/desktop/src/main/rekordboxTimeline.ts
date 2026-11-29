@@ -165,7 +165,7 @@ export function m4aPrimingMs(moov: Buffer, sampleRate: number): number {
   return ((itunSmpbPriming(moov) ?? 0) / sampleRate) * 1000
 }
 
-const isMp4 = (kind: string): boolean => kind === '.m4a' || kind === '.mp4'
+export const isMp4 = (kind: string): boolean => kind === '.m4a' || kind === '.mp4'
 
 export function rekordboxShiftMs(ext: string, head: Buffer, sampleRate: number): number {
   const kind = ext.toLowerCase()
