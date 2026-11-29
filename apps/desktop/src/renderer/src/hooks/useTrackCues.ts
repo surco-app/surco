@@ -66,8 +66,10 @@ const TRACK_FILE_QUERY_KEYS = [
   'cue-preview-drop-input',
 ]
 
-export function rereadTrackFileQueries(client: QueryClient): Promise<void>[] {
-  return TRACK_FILE_QUERY_KEYS.map((key) => client.invalidateQueries({ queryKey: [key] }))
+export function rereadTrackFileQueries(client: QueryClient, contentId?: string): Promise<void>[] {
+  return TRACK_FILE_QUERY_KEYS.map((key) =>
+    client.invalidateQueries({ queryKey: contentId === undefined ? [key] : [key, contentId] }),
+  )
 }
 
 export const cueProfileQuery = {

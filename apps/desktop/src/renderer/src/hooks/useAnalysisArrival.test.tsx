@@ -83,4 +83,38 @@ describe('useAnalysisArrival', () => {
     })
     expect(trackCues).not.toHaveBeenCalled()
   })
+
+  // A look already on its way when the DJ starts moving cues answers after the draft is keyed
+  // on the old read: taking it then would drop the draft all the same.
+  it('drops a look that answers once the cues are being edited', async () => {
+    const { trackCues, client, wrapper } = setUp([])
+    let answer: (c: TrackCues) => void = () => {}
+    trackCues.mockImplementationOnce(() => new Promise<TrackCues>((resolve) => (answer = resolve)))
+    const { rerender } = renderHook(({ waiting }) => useAnalysisArrival('7', waiting), {
+      wrapper,
+      initialProps: { waiting: true },
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    rerender({ waiting: false })
+    await act(async () => {
+      answer(cues(true))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(client.getQueryData<TrackCues>(trackCuesQuery('7').queryKey)?.analysed).toBe(false)
+    expect(client.getQueryState(surcoGridQuery('7').queryKey)?.isInvalidated).toBe(false)
+  })
+
+  // Another track's cues may be mid-edit in another view; only this track's analysis arrived.
+  it('reads again only what comes from this track', async () => {
+    const { client, wrapper } = setUp([true])
+    client.setQueryData(surcoGridQuery('8').queryKey, { grid: [] })
+    renderHook(() => useAnalysisArrival('7', true), { wrapper })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(client.getQueryState(surcoGridQuery('7').queryKey)?.isInvalidated).toBe(true)
+    expect(client.getQueryState(surcoGridQuery('8').queryKey)?.isInvalidated).toBe(false)
+  })
 })
