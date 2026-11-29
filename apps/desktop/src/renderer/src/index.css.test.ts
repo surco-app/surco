@@ -662,7 +662,11 @@ describe('components paint only palette colours', () => {
     ...Object.values(PALETTES.light),
   ])
   const sources = (readdirSync(root, { recursive: true }) as string[]).filter(
-    (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.endsWith('dockIcon.ts') && !f.endsWith('EmptyDisc.tsx'),
+    (f) =>
+      /\.tsx?$/.test(f) &&
+      !/\.test\.tsx?$/.test(f) &&
+      !f.endsWith('dockIcon.ts') &&
+      !f.endsWith('EmptyDisc.tsx'),
   )
 
   for (const file of sources) {
@@ -1049,4 +1053,29 @@ describe('the beside layout', () => {
   it('puts labels beside their inputs once a column reaches 24rem', () => {
     expect(css).toMatch(/@custom-variant beside \{\s*@container \(min-width: 24rem\)/)
   })
+})
+
+// The editor's fields wore a grey wash and a border on the white panel, two cues for one
+// thing. In light a field rests white like a macOS text field; dark keeps the faint lift.
+describe('resting field fill', () => {
+  const raw = (block: string, token: string) =>
+    block.match(new RegExp(`--${token}:\\s*([^;]+);`))?.[1].trim() ?? ''
+
+  it('rests the light field in the field colour and keeps the dark wash', () => {
+    expect(raw(css.slice(split), 'color-field-rest')).toBe('var(--color-field)')
+    expect(raw(css.slice(0, split), 'color-field-rest')).toBe(
+      'color-mix(in srgb, var(--color-panel-2) 30%, transparent)',
+    )
+  })
+
+  for (const file of ['Field.tsx', 'IncompleteDetail.tsx', 'PlaylistsField.tsx']) {
+    it(`fills ${file} from the resting field token`, () => {
+      const code = readFileSync(
+        fileURLToPath(new URL(`./components/${file}`, import.meta.url)),
+        'utf8',
+      )
+      expect(code).toContain('bg-[var(--color-field-rest)]')
+      expect(code).not.toContain('bg-[var(--color-panel-2)]/30')
+    })
+  }
 })
