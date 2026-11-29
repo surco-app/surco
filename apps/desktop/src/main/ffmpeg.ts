@@ -4896,10 +4896,10 @@ export async function buildSpectrum(input: string, deps: SpectrumDeps): Promise<
   // real codec wall the biquad pass smeared below its knee threshold. A seen shelf rules
   // it out, since both read the same bands and a flat top is not a wall. And only when
   // the codec pass's fine bands back it: the FFT knee reads the same audio on a coarser
-  // grid and takes a mastering rolloff for a wall just as readily. A codec pass that
-  // measured no fine bands (or failed) leaves the knee unchecked.
+  // grid and takes a mastering rolloff for a wall just as readily. A failed codec pass
+  // checked nothing, so its knee is dropped with the rest of the verdict.
   const kneeCutoffHz =
-    !processed && shelfCutoffHz === null && cutoff?.fineWall !== false
+    !processed && shelfCutoffHz === null && cutoff?.fineWall === true
       ? (shelf?.kneeCutoffHz ?? null)
       : null
   return {

@@ -2227,6 +2227,7 @@ describe('buildSpectrum', () => {
           processed: false,
           hasKnee: false,
           upsampled: false,
+          fineWall: true,
         })),
         shelf: vi.fn(async () => ({ shelfCutoffHz: null, kneeCutoffHz: 15000 })),
       }),
@@ -2428,6 +2429,23 @@ describe('buildSpectrum', () => {
       }),
     )
     expect(cacheableSpectrum(overrun).cutoffFailed).toBe(false)
+  })
+
+  // The fine bands are what keep the FFT knee from reading a loud master's rolloff as a
+  // codec wall (v17). With the codec pass failed nothing checked the knee, and a clean
+  // FLAC showed "Lossy source" on that open and in the quality sweep.
+  it('does not take the FFT knee when the codec pass failed and could not check it', async () => {
+    const res = await buildSpectrum(
+      '/in.flac',
+      deps({
+        cutoff: vi.fn(async () => {
+          throw new Error('ffmpeg filtergraph: Invalid argument')
+        }),
+        shelf: vi.fn(async () => ({ shelfCutoffHz: null, kneeCutoffHz: 16000 })),
+      }),
+    )
+    expect(res.cutoffHz).toBeNull()
+    expect(res.hasKnee).toBe(false)
   })
 
   it('rejects when the image itself cannot be generated, since there is nothing to show', async () => {
