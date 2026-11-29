@@ -2224,6 +2224,47 @@ describe('buildSpectrum', () => {
     expect(res.cutoffHz).toBe(19000)
   })
 
+  // With no knee of its own the codec pass reports how far the highs reach, not a wall. A
+  // dark master falls 25 dB below its plateau by 17 kHz and still has its real wall at
+  // 20 kHz, which the FFT knee and the fine bands both see. Taking the lower of the two
+  // graded the reach on the codec scale and called the file "Transcode at 17.0 kHz", a
+  // cut it does not have, where the wall alone grades it good.
+  it('takes the FFT knee over the reach of the highs when the codec pass found no knee', async () => {
+    const res = await buildSpectrum(
+      '/in.flac',
+      deps({
+        cutoff: vi.fn(async () => ({
+          cutoffHz: 17000,
+          processed: false,
+          hasKnee: false,
+          upsampled: false,
+          fineWall: true,
+        })),
+        shelf: vi.fn(async () => ({ shelfCutoffHz: null, kneeCutoffHz: 20000 })),
+      }),
+    )
+    expect(res.hasKnee).toBe(true)
+    expect(res.cutoffHz).toBe(20000)
+  })
+
+  // A knee the codec pass found itself is a wall too, so the lower of the two walls stands.
+  it('keeps the lower wall when the codec pass and the FFT knee both found one', async () => {
+    const res = await buildSpectrum(
+      '/in.flac',
+      deps({
+        cutoff: vi.fn(async () => ({
+          cutoffHz: 16000,
+          processed: false,
+          hasKnee: true,
+          upsampled: false,
+          fineWall: true,
+        })),
+        shelf: vi.fn(async () => ({ shelfCutoffHz: null, kneeCutoffHz: 19000 })),
+      }),
+    )
+    expect(res.cutoffHz).toBe(16000)
+  })
+
   // The shelf and the FFT knee read the same bands: a flat top is not a codec wall, and
   // letting the knee through here would turn an inconclusive shelf into a red lossy verdict.
   it('ignores the FFT knee when a shelf is seen, and still passes no processed verdict', async () => {

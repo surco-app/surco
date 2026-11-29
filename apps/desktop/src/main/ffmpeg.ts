@@ -4889,12 +4889,16 @@ export async function buildSpectrum(input: string, deps: SpectrumDeps): Promise<
     image: imageR.value,
     // Prefer the codec pass's own cutoff when it found manipulation; otherwise the FFT
     // knee (the real wall the biquad smeared past). Null only when the codec pass failed
-    // and the knee did not fire.
+    // and the knee did not fire. The lower of the two only when the codec pass found a
+    // knee too: without one its cutoff is how far the highs reach, not a wall, and a dark
+    // master's reach graded on the codec scale read as a transcode.
     cutoffHz:
       cutoff?.processed === true
         ? cutoff.cutoffHz
         : kneeCutoffHz !== null
-          ? Math.min(kneeCutoffHz, cutoff?.cutoffHz ?? kneeCutoffHz)
+          ? cutoff?.hasKnee
+            ? Math.min(kneeCutoffHz, cutoff.cutoffHz)
+            : kneeCutoffHz
           : (cutoff?.cutoffHz ?? null),
     sampleRateHz,
     codec: probed.codecName || undefined,
