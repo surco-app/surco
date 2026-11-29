@@ -3607,7 +3607,10 @@ export async function renderDeclickRepaired(
   if (!args) return null
   const duration = await probeDuration(input)
   return await new Promise((resolve, reject) => {
-    const child = spawn(ffmpegPath, args)
+    // stderr is left unread: the clicks are counted by another pass, and an unread pipe
+    // fills with ffmpeg's info-level chatter (decode errors on a damaged rip, a long tag
+    // dump) until ffmpeg blocks on the write and the render never ends.
+    const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'pipe', 'ignore'] })
     // A cancel kills the child mid-write: that's the expected end of a cancelled render,
     // not a failure (hence the `killed` flag the close handler reads), and the
     // half-written temp is swept at quit like every other preview render.

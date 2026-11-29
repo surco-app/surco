@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
@@ -245,6 +245,40 @@ describe('renderDeclickRepaired', () => {
     )
     expect(await pending).toBeNull()
   }, 60000)
+
+  // ffmpeg logs at info level on stderr, and this render never read it: once the pipe
+  // filled, ffmpeg blocked on the write and the bar stopped with no error and no end. A
+  // badly damaged rip fills it with decode errors; long liner notes fill it with the
+  // tag dump ffmpeg prints for the input and again for the output.
+  it('finishes even when ffmpeg writes far more to stderr than a pipe holds', async () => {
+    const notes = Array.from({ length: 6000 }, (_, i) => `line ${i} of the liner notes`)
+    const metaFile = join(dir, 'notes.txt')
+    writeFileSync(metaFile, `;FFMETADATA1\ncomment=${notes.join('\\\n')}\n`)
+    const noisy = join(dir, 'noisy.flac')
+    execFileSync(FF, ['-v', 'error', '-y', '-i', src, '-i', metaFile, '-map_metadata', '1', noisy])
+    let child: { kill: (signal: string) => void } | undefined
+    let stalled: ReturnType<typeof setTimeout> | undefined
+    try {
+      const result = await Promise.race([
+        renderDeclickRepaired(
+          noisy,
+          join(dir, 'noisy.wav'),
+          { mode: 'standard', noise: 'off' },
+          undefined,
+          (c) => {
+            child = c
+          },
+        ),
+        new Promise((resolve) => {
+          stalled = setTimeout(() => resolve('stalled'), 20000)
+        }),
+      ])
+      expect(result).toEqual({ path: join(dir, 'noisy.wav') })
+    } finally {
+      clearTimeout(stalled)
+      child?.kill('SIGKILL')
+    }
+  }, 30000)
 
   it('renders nothing when the mode is off', async () => {
     expect(
