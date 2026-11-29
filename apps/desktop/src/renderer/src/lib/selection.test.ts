@@ -75,6 +75,14 @@ describe('clickSelect', () => {
   it('falls back to a single selection when Shift-clicking with no anchor', () => {
     expect(clickSelect(empty, ORDER, 'c', { shift: true })).toEqual({ ids: ['c'], anchor: 'c' })
   })
+
+  // A search can hide the selected track and keep it as the anchor. Shift-clicking a visible
+  // row must move the anchor there too: the editor and ⌘⌫ act on the anchor, and would
+  // otherwise edit or trash a track the DJ cannot see while the list highlights another.
+  it('selects only the clicked row on Shift-click when the anchor is hidden', () => {
+    const state: Selection = { ids: ['x'], anchor: 'x' }
+    expect(clickSelect(state, ORDER, 'c', { shift: true })).toEqual({ ids: ['c'], anchor: 'c' })
+  })
 })
 
 describe('deselect', () => {

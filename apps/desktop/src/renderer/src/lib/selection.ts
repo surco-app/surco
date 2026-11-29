@@ -32,6 +32,8 @@ export function clickSelect(
   mods: ClickMods = {},
 ): Selection {
   if (mods.shift && state.anchor) {
+    // An anchor a search hid ranges from nowhere: the click starts over from the clicked row.
+    if (!order.includes(state.anchor)) return { ids: [id], anchor: id }
     return { ids: range(order, state.anchor, id), anchor: state.anchor }
   }
   if (mods.meta) {
