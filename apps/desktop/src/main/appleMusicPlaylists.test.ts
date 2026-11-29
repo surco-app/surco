@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
 let locations: Record<string, { path: string; modified: string }> = {}
+const access = vi.hoisted(() => vi.fn(async () => undefined))
+vi.mock('node:fs/promises', async (real) => ({ ...(await real<object>()), access }))
 vi.mock('./appleMusicPlaylistCache', () => ({
   loadTrackLocations: () => ({ ...locations }),
   saveTrackLocations: (next: typeof locations) => {
@@ -36,28 +38,28 @@ function trackRow(path: string, persistentId = ''): string {
 describe('readLibraryPlaylist', () => {
   const PID = 'ABCDEF0123456789'
   const playlist = `1${GS}${['', PID, '', '0', '', '0', '0', '0', '0', 'computed', 'M1'].join(US)}`
-  const read = (exists: (path: string) => Promise<boolean>) => {
+  const read = () => {
     const run = vi.fn(async (script: string) =>
       script.includes('location.path') ? `${PID}${US}/m/new.wav` : playlist,
     )
-    return { run, result: readLibraryPlaylist('PLAYLIST', run, exists) }
+    return { run, result: readLibraryPlaylist('PLAYLIST', run) }
   }
 
   it('keeps the file it resolved before while Music has not modified the track', async () => {
     locations = { [PID]: { path: '/m/old.wav', modified: 'M1' } }
-    const { run, result } = read(async () => true)
+    const { run, result } = read()
     expect((await result).paths).toEqual(['/m/old.wav'])
     expect(run).toHaveBeenCalledTimes(1)
   })
 
-  // Music may move an entry to another file and keep its modified date: a kept file that is no
-  // longer on disk is resolved again, or the playlist would point at the one retired.
-  it('resolves again a kept file that is gone from disk', async () => {
+  // Over wifi a cold stat of each track on a NAS took 18 s for 2267 tracks and 9 s again two
+  // minutes later (29/11), held the main process's file threads all along, and only caught a
+  // file moved outside Surco. Surco's own relinks forget the kept file instead.
+  it('opens a playlist without looking at its kept files on disk', async () => {
     locations = { [PID]: { path: '/m/old.wav', modified: 'M1' } }
-    const { run, result } = read(async (path) => path !== '/m/old.wav')
-    expect((await result).paths).toEqual(['/m/new.wav'])
-    expect(run).toHaveBeenCalledTimes(2)
-    expect(locations[PID]).toEqual({ path: '/m/new.wav', modified: 'M1' })
+    access.mockClear()
+    await read().result
+    expect(access).not.toHaveBeenCalled()
   })
 })
 

@@ -41,8 +41,7 @@ function serveLibrary(tracks: Track[], paths: Record<string, string>): void {
   })
 }
 
-// Every file these tracks were resolved to is still on disk.
-const readPlaylist = () => readLibraryPlaylist('A1B2C3D4E5F60718', undefined, async () => true)
+const readPlaylist = () => readLibraryPlaylist('A1B2C3D4E5F60718')
 
 const locationReads = (): string[] =>
   runOsascript.mock.calls.map((c) => c[0] as string).filter((s) => s.includes('location.path'))
