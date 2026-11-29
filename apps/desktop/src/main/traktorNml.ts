@@ -803,7 +803,8 @@ export function entryStates(
 // have set new cues, changed the stars or the cover. Written whole, the patch put the
 // conversion's back over that work, and a patch replayed after a crash shifted the cues a
 // second time. An entry that no longer reads as it did when held gets only the move to the
-// converted file, which is what keeps it from showing as missing.
+// converted file, which is what keeps it from showing as missing. Name fixes go in too:
+// each one already yields to a name the DJ edited (see editableState).
 export function spareEditedEntries(
   nml: string,
   patches: NmlPatch[],
@@ -814,7 +815,7 @@ export function spareEditedEntries(
   return patches.map((patch, i) => {
     const held = states[i]
     if (held === undefined || now[i] === undefined || now[i] === held) return patch
-    const { volume, dir, file, newFile, relocates } = patch
+    const { volume, dir, file, newFile, relocates, tags } = patch
     const { outputPath, outputVolume, outputDir, outputFile } = patch
     return {
       volume,
@@ -822,6 +823,7 @@ export function spareEditedEntries(
       file,
       newFile,
       relocates,
+      tags,
       outputPath,
       outputVolume,
       outputDir,

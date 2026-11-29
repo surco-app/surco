@@ -1535,6 +1535,26 @@ describe('patches written after the DJ edited the entry', () => {
     expect(out).not.toContain('NAME="Converted"')
   })
 
+  // A name fixed in the review waits while Traktor stays open and the DJ sets a hot cue.
+  // The cue is what changed, not the name, and each name change already holds back where
+  // the entry no longer says what it was read from. Dropped with the cues, the fix never
+  // reached the collection and the queue let it go without a word.
+  it('still writes a name fixed in the review once the DJ changed the cues', () => {
+    const renamed: NmlPatch = {
+      volume: 'Macintosh HD',
+      dir: '/:Musica/:',
+      file: 'uno.aiff',
+      tags: { title: { from: 'Uno', to: 'Uno (Original Mix)' } },
+    }
+    const states = entryStates(entryWith('Mine', '153'), [renamed], 'Macintosh HD')
+    const edited = entryWith('Set at the gig', '153')
+
+    const out = applyPatches(edited, spareEditedEntries(edited, [renamed], states, 'Macintosh HD'))
+
+    expect(out).toContain('TITLE="Uno (Original Mix)"')
+    expect(out).toContain('NAME="Set at the gig"')
+  })
+
   // A crash between the write and the queue clearing replays the patch: the entry already
   // carries its cues, so they are not shifted or replaced a second time.
   it('does not shift the cues twice when a patch is replayed', () => {
