@@ -1736,7 +1736,18 @@ export async function proveDecodable(
   // cleanly is therefore the whole verdict — the audio delivered is at least the bound,
   // which sits above the shortfall the truncation check would tolerate, so that check has
   // nothing left to add here.
-  const header = headerDurationSec(whole.stderr)
+  //
+  // An estimated header cannot place that bound: a VBR MP3 with no Xing header that opens
+  // in silence extrapolates a length far past its audio, so the bound fell in the tail and
+  // a healthy file read as damaged. The audio a tolerant decode delivers stands in for it;
+  // junk in the middle still sits before that bound, and a truncation was never
+  // detectable against an estimate anyway (assertNotTruncated ignores it too).
+  const header = ESTIMATED_DURATION.test(whole.stderr)
+    ? await deliveredDurationSec(file, {
+        timeout: opts?.timeout as number | undefined,
+        signal: opts?.signal as AbortSignal | undefined,
+      })
+    : headerDurationSec(whole.stderr)
   if (header === null || header < MIN_VERIFIABLE_SEC) throw whole.error
   const bounded = await decodeForCheck(file, header * (1 - MAX_DECODE_SHORTFALL / 2), opts)
   if (!bounded.ok) throw bounded.error

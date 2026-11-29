@@ -33,6 +33,8 @@ const cutLyrics3 = join(dir, 'cut-lyrics3.mp3')
 const longCut = join(dir, 'long-cut.mp3')
 const estimatedDuration = join(dir, 'estimated-duration.mp3')
 const strayFrame = join(dir, 'stray-frame.flac')
+const estimatedLyrics3 = join(dir, 'estimated-lyrics3.mp3')
+const estimatedMidCorrupt = join(dir, 'estimated-midcorrupt.mp3')
 
 const meta: TrackMetadata = {
   title: 'T',
@@ -231,6 +233,52 @@ beforeAll(() => {
     vbr,
   ])
   writeFileSync(estimatedDuration, withoutXingHeader(readFileSync(vbr)))
+  // A VBR MP3 written with no Xing header that opens in digital silence, then a Lyrics3v2
+  // tail. The silent opening frames are the cheapest LAME writes, so the length ffmpeg
+  // extrapolates from them overshoots the real audio by about half, and a pass bounded
+  // by that estimate runs on into the tail. The same file with junk spliced into the
+  // middle of its audio is the case that must still be refused.
+  const silentIntro = join(dir, 'silent-intro.mp3')
+  execFileSync(FF, [
+    '-v',
+    'error',
+    '-y',
+    '-f',
+    'lavfi',
+    '-i',
+    'anullsrc=r=44100:cl=stereo:d=20',
+    '-f',
+    'lavfi',
+    '-i',
+    'anoisesrc=duration=24:amplitude=0.3,aformat=channel_layouts=stereo',
+    '-filter_complex',
+    '[0:a][1:a]concat=n=2:v=0:a=1[a]',
+    '-map',
+    '[a]',
+    '-c:a',
+    'libmp3lame',
+    '-q:a',
+    '2',
+    '-write_xing',
+    '0',
+    silentIntro,
+  ])
+  const silentBytes = readFileSync(silentIntro)
+  writeFileSync(
+    estimatedLyrics3,
+    Buffer.concat([silentBytes, Buffer.from(lyrics3, 'latin1'), id3v1]),
+  )
+  const middle = Math.floor(silentBytes.length * 0.6)
+  writeFileSync(
+    estimatedMidCorrupt,
+    Buffer.concat([
+      silentBytes.subarray(0, middle),
+      Buffer.alloc(4000, 0x5a),
+      silentBytes.subarray(middle),
+      Buffer.from(lyrics3, 'latin1'),
+      id3v1,
+    ]),
+  )
 
   writeFileSync(
     fakeFfmpeg,
@@ -377,6 +425,29 @@ describe('a complete file with junk after its last frame', () => {
 
   it('still fails when the junk sits in the middle of the audio', async () => {
     await expect(assertDecodable(midCorrupt)).rejects.toThrow()
+  })
+
+  // A VBR MP3 with no Xing header carries no real length, only ffmpeg's estimate from its
+  // opening frames, and after a silent intro that estimate overshoots. The second pass
+  // bounded by it ran past the audio into the tail and failed again, so a healthy file
+  // read as damaged in quality and triage, and an update in its own format was refused.
+  it('is accepted when its declared length is an estimate that overshoots the audio', async () => {
+    expect(xerrorRejects(estimatedLyrics3), 'the fixture no longer trips -xerror').toBe(true)
+    const banner = spawnSync(FF, ['-hide_banner', '-i', estimatedLyrics3, '-f', 'null', '-'], {
+      encoding: 'utf8',
+    }).stderr
+    expect(banner, 'the fixture no longer has an estimated duration').toMatch(
+      /Estimating duration from bitrate/,
+    )
+    const declared = /Duration:\s*(\d+):(\d\d):(\d\d(?:\.\d+)?)/.exec(banner)
+    const header = Number(declared?.[1]) * 3600 + Number(declared?.[2]) * 60 + Number(declared?.[3])
+    expect(header * 0.95, 'the estimate no longer reaches past the audio').toBeGreaterThan(44)
+
+    await expect(assertDecodable(estimatedLyrics3)).resolves.not.toThrow()
+  })
+
+  it('still fails when the junk sits in the middle of audio whose length is estimated', async () => {
+    await expect(assertDecodable(estimatedMidCorrupt)).rejects.toThrow()
   })
 })
 
