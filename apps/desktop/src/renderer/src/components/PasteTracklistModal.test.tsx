@@ -344,6 +344,20 @@ describe('PasteTracklistModal missing lines', () => {
     expect(screen.getByTestId('paste-tracklist-query-0')).toHaveValue('Cascada How Do You Do')
   })
 
+  it('clears the prefilled search in one click and keeps typing in it, so a new query needs no select-all', async () => {
+    setup({ collection: withOdymel })
+    paste('Nadie - Nada')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    const clear = screen.getByTestId('paste-tracklist-query-clear-0')
+    expect(clear).toHaveAttribute('aria-label', 'Borrar búsqueda')
+    expect(fireEvent.mouseDown(clear)).toBe(false)
+    fireEvent.click(clear)
+    expect(screen.getByTestId('paste-tracklist-query-0')).toHaveValue('')
+    expect(screen.getByTestId('paste-tracklist-query-0')).toHaveFocus()
+    expect(screen.queryByTestId('paste-tracklist-query-clear-0')).toBeNull()
+  })
+
   it('picks with the arrows and Enter without submitting the dialog', async () => {
     const { onAdd } = setup({ collection: withOdymel })
     paste('Nadie - Nada')
