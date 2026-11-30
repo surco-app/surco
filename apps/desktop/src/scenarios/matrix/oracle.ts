@@ -176,13 +176,16 @@ function formatBroken(cell: Cell, src: Probe, path: string, out: Probe): string[
   const keptAac = cell.target === 'alac' && src.codec === 'aac'
   const codec = keptAac ? /^aac$/ : want.codec
   const lossyOut = cell.target === 'mp3' || keptAac
+  // Every cell's track is a library one, and a library track updated in its own format keeps
+  // its rate and depth: the pins are for files on their way into the collection.
+  const pinned = src.container !== want.container
   const rate =
-    cell.quality === 'rate48'
+    cell.quality === 'rate48' && pinned
       ? 48000
       : cell.target === 'mp3'
         ? Math.min(src.rate, MP3_MAX_RATE)
         : src.rate
-  const bits = cell.quality === 'bits16' || LOSSY.test(src.codec) ? 16 : src.bits
+  const bits = (cell.quality === 'bits16' && pinned) || LOSSY.test(src.codec) ? 16 : src.bits
   const broken: string[] = []
   if (out.container !== want.container)
     broken.push(`formato: contenedor '${out.container}', se esperaba '${want.container}'`)
