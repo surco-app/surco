@@ -515,15 +515,12 @@ export function Strip({
       >
         <canvas
           ref={canvasRef}
-          data-testid="waveform-strip-canvas"
           width={Math.min(
             hiResActive ? BASE_RASTER_HIRES_CAP : BASE_RASTER_MAX,
             Math.round(raster * zoom),
           )}
           height={splitActive ? CANVAS_H * 1.5 : tall ? CANVAS_H * 2 : CANVAS_H}
-          className={`block w-full rounded-lg bg-[var(--color-field)] ${
-            splitActive ? 'h-36' : tall ? 'h-48' : 'h-24'
-          }`}
+          className={`block w-full rounded-lg ${splitActive ? 'h-36' : tall ? 'h-48' : 'h-24'}`}
         />
         {/* The deep zoom's detail canvas: absolutely positioned IN CONTENT
             coordinates at the exact window it depicts (left/width are set in the
@@ -715,7 +712,7 @@ function OverlayStrip({
           {...handoff}
           width={OVERLAY_W}
           height={CANVAS_H}
-          className="block h-24 w-full rounded-lg bg-[var(--color-field)]"
+          className="block h-24 w-full rounded-lg"
         />
         {(before.loading || after.loading) && (
           <WaveformSkeleton testid="waveform-compare-loading" />

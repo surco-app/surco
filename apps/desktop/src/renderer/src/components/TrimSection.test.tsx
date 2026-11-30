@@ -181,6 +181,7 @@ describe('TrimSection', () => {
     expect(screen.getByTestId('trim-lane-start')).toHaveAttribute('data-arriving')
     expect(screen.getByTestId('trim-lane-end')).toHaveAttribute('data-arriving')
     expect(screen.getByTestId('trim-overlay-start')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('trim-controls-start')).toHaveAttribute('data-arriving')
     expect(screen.getByTestId('trim-lanes')).not.toHaveAttribute('data-arriving')
   })
 

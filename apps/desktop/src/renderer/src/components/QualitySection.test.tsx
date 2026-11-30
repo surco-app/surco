@@ -163,6 +163,7 @@ describe('QualitySection skeleton handoff', () => {
     })
     expect(await screen.findByTestId('spectrogram-layers')).toHaveAttribute('data-arriving')
     expect(screen.getByTestId('quality-spectrum-notes')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('quality-spectrum')).not.toHaveAttribute('data-arriving')
     expect(await screen.findByTestId('loudness-readout')).toHaveAttribute('data-arriving')
   })
 

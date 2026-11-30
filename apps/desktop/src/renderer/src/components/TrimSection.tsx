@@ -341,7 +341,11 @@ function Lane({
           it read as a lone "S" or "E", so the controls wrap before the label gives way. The
           nudge trio (arrows + time field) is boxed as one unit so it never splits mid-cluster;
           audition/clear and the zoom stepper are already single units. */}
-      <div className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-1.5" {...handoff}>
+      <div
+        data-testid={`trim-controls-${side}`}
+        className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-1.5"
+        {...handoff}
+      >
         <SectionSubhead className="shrink-0 grow">
           {tr(side === 'start' ? 'trim.laneStart' : 'trim.laneEnd')}
         </SectionSubhead>
@@ -465,8 +469,8 @@ function Lane({
           }}
         />
       </div>
-      {/* The field sits on the box as well as the canvas, and the skeleton draws it too: on
-          arrival the wave and its handles fade in while the box itself stays put. */}
+      {/* The field sits on the box, not the canvas, and the skeleton draws it too: on arrival
+          the wave and its handles fade in while the box itself stays put. */}
       <div className="relative rounded-lg bg-[var(--color-field)]">
         <canvas
           ref={canvasRef}
@@ -474,7 +478,7 @@ function Lane({
           data-window={`${fromSec.toFixed(2)}-${toSec.toFixed(2)}`}
           width={LANE_RASTER}
           height={LANE_H}
-          className={`block ${laneHeightClass(tall)} w-full rounded-lg bg-[var(--color-field)]`}
+          className={`block ${laneHeightClass(tall)} w-full rounded-lg`}
           {...handoff}
         />
         <div
