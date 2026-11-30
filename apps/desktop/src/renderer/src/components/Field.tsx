@@ -3,6 +3,7 @@ import type React from 'react'
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLatest } from '../hooks/useLatest'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import type { TagList } from '../lib/bulkEdit'
 import { csvHas, toggleCsv } from '../lib/csv'
 import type { FieldCleanedNote, FieldFormatAction, FieldRestore } from '../lib/fieldSpecs'
@@ -131,6 +132,10 @@ export const Field = memo(function Field({
   const [draft, setDraft] = useState(value)
   const [valuesOpen, setValuesOpen] = useState(false)
   const [valueCut, setValueCut] = useState(false)
+  const suggestionsHandoff = useSkeletonHandoff(
+    !!suggesting && !(suggestions && suggestions.length > 0),
+    !!suggestions && suggestions.length > 0,
+  )
   const valuesRef = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     if (!valuesOpen) return
@@ -530,7 +535,11 @@ export const Field = memo(function Field({
         </span>
       )}
       {suggestions && suggestions.length > 0 && (
-        <div className={width ? '' : 'beside:col-start-2 beside:-mt-1.5'}>
+        <div
+          data-testid={`suggestions-${name}`}
+          className={width ? '' : 'beside:col-start-2 beside:-mt-1.5'}
+          {...suggestionsHandoff}
+        >
           <SuggestionChips
             suggestions={suggestions}
             foldKey={name}

@@ -1008,10 +1008,10 @@ describe('search results arrival', () => {
   })
 })
 
-describe('track list arrival', () => {
-  it('fades the list in faster than any state change, so rows that replace their skeleton never feel slower to land', () => {
+describe('skeleton handoff', () => {
+  it('fades content in faster than any state change, so what replaces a skeleton never feels slower to land', () => {
     expect(css).toMatch(
-      /\.animate-list-in\s*\{[^}]*animation: overlay-in var\(--duration-fast\) var\(--ease-standard\)/,
+      /\[data-arriving\]\s*\{[^}]*animation: overlay-in var\(--duration-fast\) var\(--ease-standard\)/,
     )
   })
 

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WaveformResult } from '../../../shared/types'
+import { waveformOptions } from '../hooks/useWaveform'
 import { createQueryClient } from '../lib/queryClient'
 import { drawWaveform } from '../lib/waveform'
 import '../i18n'
@@ -156,6 +157,58 @@ describe('Waveform', () => {
       <Waveform inputPath="/m/a.wav" active={false} audioDurationSec={60} onScrub={vi.fn()} />,
     )
     expect((await screen.findByTestId('waveform-loading')).tagName).toBe('CANVAS')
+  })
+
+  it('fades the wave in when it replaces the skeleton, so the decoded peaks arrive instead of cutting over it', async () => {
+    let decoded: (result: WaveformResult) => void = () => {}
+    ;(window as unknown as { api: unknown }).api = {
+      waveform: vi.fn(
+        () =>
+          new Promise<WaveformResult>((resolve) => {
+            decoded = resolve
+          }),
+      ),
+      cancelAnalysis: vi.fn().mockResolvedValue(undefined),
+    }
+    renderWithQuery(
+      <Waveform inputPath="/m/a.wav" active={false} audioDurationSec={60} onScrub={vi.fn()} />,
+    )
+    await screen.findByTestId('waveform-loading')
+    await act(async () => decoded(wave))
+    await waitFor(() => expect(screen.queryByTestId('waveform-loading')).not.toBeInTheDocument())
+    expect(screen.getByTestId('waveform')).toHaveAttribute('data-arriving')
+  })
+
+  it('does not fade in an empty strip when the decode fails, since nothing arrived', async () => {
+    let failed: (reason: Error) => void = () => {}
+    ;(window as unknown as { api: unknown }).api = {
+      waveform: vi.fn(
+        () =>
+          new Promise<WaveformResult>((_, reject) => {
+            failed = reject
+          }),
+      ),
+      cancelAnalysis: vi.fn().mockResolvedValue(undefined),
+    }
+    renderWithQuery(
+      <Waveform inputPath="/m/a.wav" active={false} audioDurationSec={60} onScrub={vi.fn()} />,
+    )
+    await screen.findByTestId('waveform-loading')
+    await act(async () => failed(new Error('gone')))
+    await waitFor(() => expect(screen.queryByTestId('waveform-loading')).not.toBeInTheDocument())
+    expect(screen.getByTestId('waveform')).not.toHaveAttribute('data-arriving')
+  })
+
+  it('shows a wave already decoded at once, since no skeleton stood in for it', () => {
+    setWaveform(wave)
+    const client = createQueryClient()
+    client.setQueryData(waveformOptions('/m/a.wav', 'urgent').queryKey, wave)
+    render(
+      <QueryClientProvider client={client}>
+        <Waveform inputPath="/m/a.wav" active={false} onScrub={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByTestId('waveform')).not.toHaveAttribute('data-arriving')
   })
 
   it('shows the playhead at the playback position only while this track is active', async () => {

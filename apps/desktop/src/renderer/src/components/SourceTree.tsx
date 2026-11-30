@@ -18,6 +18,7 @@ import { MATCHING_ID } from '../../../shared/matching'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
 import type { PlaylistSource, SourceNode } from '../../../shared/types'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import type { NewPlaylist } from '../lib/commands'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { isPendingNode, subtreeCounts, subtreeIds } from '../lib/playlistEdits'
@@ -643,6 +644,10 @@ export const SourceTree = memo(function SourceTree({
     )
   }
 
+  const handoff = useSkeletonHandoff(
+    !missing && !failed && !nodes,
+    !missing && !!nodes && !(nodes.length === 0 && !creating) && !(hits && hits.length === 0),
+  )
   let body: React.ReactNode
   if (missing)
     body = (
@@ -684,10 +689,14 @@ export const SourceTree = memo(function SourceTree({
   else if (hits && hits.length === 0)
     body = <p className="px-3 text-xs text-fg-faint">{tr('sources.noMatch')}</p>
   else if (hits)
-    body = <ul>{hits.map((h) => row(h.node, 0, h.folders, 'root', [], h.folders.join(' › ')))}</ul>
+    body = (
+      <ul data-testid="source-tree-content" {...handoff}>
+        {hits.map((h) => row(h.node, 0, h.folders, 'root', [], h.folders.join(' › ')))}
+      </ul>
+    )
   else
     body = (
-      <ul>
+      <ul data-testid="source-tree-content" {...handoff}>
         {childRows(nodes, 'root', 0, [])}
         {nameField('root', 0)}
       </ul>

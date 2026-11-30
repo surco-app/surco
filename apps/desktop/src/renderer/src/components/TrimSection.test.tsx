@@ -6,6 +6,7 @@ import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WaveformResult } from '../../../shared/types'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
+import { waveformOptions } from '../hooks/useWaveform'
 import i18n from '../i18n'
 import { stopAuditionsOf } from '../lib/auditionHolds'
 import { resetEditorPlace } from '../lib/editorPlace'
@@ -163,6 +164,26 @@ describe('TrimSection', () => {
     const end = screen.getByTestId('trim-loading-end')
     expect(start).toBeInTheDocument()
     expect(end).toBeInTheDocument()
+  })
+
+  it('fades the lanes in when they replace the skeleton, so the decoded wave arrives instead of cutting over it', async () => {
+    let decoded: (wave: WaveformResult) => void = () => {}
+    ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          decoded = resolve
+        }),
+    )
+    render(section())
+    screen.getByTestId('trim-skeleton')
+    await act(async () => decoded(noisyEndsWave()))
+    expect(await screen.findByTestId('trim-lanes')).toHaveAttribute('data-arriving')
+  })
+
+  it('shows a wave already decoded at once, since no skeleton stood in for it', () => {
+    client.setQueryData(waveformOptions('/in/track.wav', 'urgent').queryKey, noisyEndsWave())
+    render(section())
+    expect(screen.getByTestId('trim-lanes')).not.toHaveAttribute('data-arriving')
   })
 
   // The detection only suggests — nothing is staged until a scissors marker is

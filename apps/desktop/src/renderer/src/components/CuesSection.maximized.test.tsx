@@ -115,7 +115,7 @@ function setup(
   const onJumpBars = vi.fn<(bars: CueJumpBars) => void>()
   const onQuantize = vi.fn<(unit: CueQuantize) => void>()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  const tree = (shown: Partial<React.ComponentProps<typeof CuesSection>>) => (
     <QueryClientProvider client={client}>
       <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', ...settings }}>
         <CuesSection
@@ -126,12 +126,15 @@ function setup(
           onJumpBars={onJumpBars}
           onQuantize={onQuantize}
           actionsRef={actionsRef}
-          {...props}
+          {...shown}
         />
       </SettingsProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
-  return { rekordboxCueWaveDetail, onJumpBars, onQuantize }
+  const view = render(tree(props))
+  const rerender = (more: Partial<React.ComponentProps<typeof CuesSection>>) =>
+    view.rerender(tree({ ...props, ...more }))
+  return { rekordboxCueWaveDetail, onJumpBars, onQuantize, client, rerender }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
@@ -2829,6 +2832,37 @@ describe('CuesSection while the track loads', () => {
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
     )
     expect(screen.queryByTestId('cues-skeleton')).toBeNull()
+  })
+})
+
+describe('CuesSection skeleton handoff', () => {
+  it('fades the editor in when it replaces the skeleton, so the read track arrives instead of cutting over it', async () => {
+    let arrive: (read: TrackCues) => void = () => {}
+    setup(null, READ, {
+      cues: {
+        trackCues: vi.fn(
+          () =>
+            new Promise<TrackCues>((r) => {
+              arrive = r
+            }),
+        ),
+      },
+    })
+    await screen.findByTestId('cues-skeleton')
+    act(() => arrive(READ))
+    expect(await screen.findByTestId('cues-editor')).toHaveAttribute('data-arriving')
+  })
+
+  // The cues are read while the section is folded, so opening it afterwards shows no
+  // skeleton and the editor must not fade in as if it had just arrived.
+  it('shows cues read while folded at once on opening, since no skeleton stood in for them', async () => {
+    const { client, rerender } = setup(null, READ, {}, undefined, { open: false })
+    await waitFor(() => expect(client.getQueryData(['rekordbox-track-cues', '103'])).toBeDefined())
+    await waitFor(() =>
+      expect(client.getQueryData(['rekordbox-queued-cues', '103'])).not.toBeUndefined(),
+    )
+    rerender({ open: true })
+    expect(await screen.findByTestId('cues-editor')).not.toHaveAttribute('data-arriving')
   })
 })
 

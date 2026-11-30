@@ -8,6 +8,7 @@ import type {
   WaveformResult,
   WaveformScan,
 } from '../../../shared/types'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useThemeRgb } from '../hooks/useThemeRgb'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
 import { useWaveform, useWaveformScan } from '../hooks/useWaveform'
@@ -194,6 +195,7 @@ export function Strip({
   const { i18n } = useTranslation()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const hiResRef = useRef<HTMLCanvasElement>(null)
+  const handoff = useSkeletonHandoff(loading, !loading && !!wave)
   const backgroundColor = useWaveColors().before
   const clipColor = `rgba(${useThemeRgb('--color-danger')}, 0.95)`
   // The deep zoom's real detail: past ×8, re-decode the visible window of this
@@ -502,6 +504,7 @@ export function Strip({
         data-testid="waveform-strip"
         className="relative"
         style={{ width: `${zoom * 100}%` }}
+        {...handoff}
         onPointerMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect()
           if (rect.width === 0 || !wave) return
@@ -690,6 +693,7 @@ function OverlayStrip({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [fade, setFade] = useState(0.5)
   const colors = useWaveColors()
+  const handoff = useSkeletonHandoff(before.loading || after.loading, !!before.wave && !!after.wave)
   const accent = useThemeRgb('--color-accent')
   useEffect(() => {
     const canvas = canvasRef.current
@@ -703,7 +707,7 @@ function OverlayStrip({
   }, [before.wave, after.wave, fade, colors.before, accent])
   return (
     <div data-testid="waveform-overlay">
-      <div className="relative">
+      <div data-testid="waveform-overlay-canvas" className="relative" {...handoff}>
         <canvas
           ref={canvasRef}
           width={OVERLAY_W}
