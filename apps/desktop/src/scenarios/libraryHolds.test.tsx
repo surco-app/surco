@@ -43,6 +43,8 @@ describe.skipIf(process.platform !== 'darwin')(
     let musicFile: string
     let looseFile: string
     let goneFile: string
+    let untitledPlayed: string
+    let untitledLoose: string
 
     beforeAll(() => {
       const folder = scenarioDir('library-holds')
@@ -50,10 +52,13 @@ describe.skipIf(process.platform !== 'darwin')(
       musicFile = makeTrack(join(folder, 'Played.aiff'), { title: 'Played', artist: 'B' })
       looseFile = makeTrack(join(folder, 'Loose.aiff'), { title: 'Loose', artist: 'C' })
       goneFile = makeTrack(join(folder, 'Gone.aiff'), { title: 'Gone', artist: 'D' })
+      untitledPlayed = makeTrack(join(folder, 'untitled-played.wav'), { title: '', artist: '' })
+      untitledLoose = makeTrack(join(folder, 'untitled-loose.wav'), { title: '', artist: '' })
       const nml = join(scenarioDir('library-holds-traktor'), 'collection.nml')
       writeFileSync(nml, collection(traktorFile))
       music.reset()
       music.addEntry({ location: musicFile, title: 'Played', artist: 'B' })
+      music.addEntry({ location: untitledPlayed, title: 'untitled-played', artist: '' })
       api = bootMain({ settings: { syncTraktor: false, traktorNmlPath: nml } }).api
     })
 
@@ -90,6 +95,17 @@ describe.skipIf(process.platform !== 'darwin')(
       expect(existsSync(musicFile)).toBe(true)
       expect((await api.trashFile(goneFile, false)).where).not.toBe('kept')
       expect(existsSync(goneFile)).toBe(false)
+    })
+
+    // A downloaded WAV has no title to find its Music entry by. Taken as listed, the trash kept
+    // it for good and the editor gave it the library button: Music's locations decide.
+    it('finds a file with no title by where Music entries point', async () => {
+      expect(await api.libraryHolds([untitledPlayed, untitledLoose], true)).toEqual([
+        'listed',
+        false,
+      ])
+      await api.expandPaths([untitledPlayed, untitledLoose])
+      expect(await api.trashHolds([untitledPlayed, untitledLoose])).toEqual(['music', false])
     })
 
     // A Music that cannot answer may still play the file, so it stays where it is.

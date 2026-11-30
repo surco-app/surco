@@ -1241,7 +1241,8 @@ export async function appleMusicHoldsFile(
 // library track whenever Music is closed, while a copy leaves the original untouched, so an
 // entry Music has on it is not broken. An open Music is asked, and any number of entries on
 // the file counts, two as much as one. A file with no title gives no name to find its entry
-// by while Music is open, so it counts as listed. A lookup that could not answer rejects, and
+// by, so every location in Music is read for one pointing at it: taken as listed blindly, a
+// downloaded WAV stayed out of the trash for good and got the library button. A lookup that could not answer rejects, and
 // so does a Music that quit between the questions, which the lookup leaves shut. A title in
 // the saved library only says Music may play it ('unverified'). The titles may come as a read
 // of the file's tags, made only when there is something to match them against: a re-ask round
@@ -1261,7 +1262,13 @@ export async function musicMayHoldFile(
     return libraryCacheHoldsTitle(cache, await titles()) && 'unverified'
   }
   const wanted = await titles()
-  if (wanted.length === 0) return 'listed'
+  if (wanted.length === 0) {
+    const key = keyOf ?? ((p: string) => p.normalize('NFC'))
+    const rows = await musicFileLocations((script, options) =>
+      run(script, { ...options, timeout: ALL_LOCATIONS_TIMEOUT_MS }),
+    )
+    return rows.some((row) => key(row.path) === key(path)) && 'listed'
+  }
   const { consulted, entries } = await musicFileEntries(
     wanted.map((title) => ({ path, title })),
     false,
@@ -1317,7 +1324,8 @@ export function batchMusicRunner(
   reset: () => void
 } {
   let open: { answer: Promise<string>; at: number } | null = null
-  let names: Promise<string> | null = null
+  // The names dump and every location, each one long script, read once for the batch.
+  const dumps = new Map<string, Promise<string>>()
   const askOpen = () => {
     const asked = { answer: run(buildMusicRunningScript()), at: now() }
     open = asked
@@ -1333,23 +1341,27 @@ export function batchMusicRunner(
   return {
     run: async (script, options) => {
       if (script === buildMusicRunningScript()) return open ? open.answer : askOpen()
-      if (script === buildFileNamesScript() || script === whileMusicOpen(buildFileNamesScript())) {
-        if (!names) {
-          const dump = stillOpen().then(() => run(script, options))
-          names = dump
-          const drop = () => {
-            if (names === dump) names = null
-          }
-          dump.then((out) => out.trim() === MUSIC_CLOSED && drop(), drop)
+      if (
+        script === buildFileNamesScript() ||
+        script === whileMusicOpen(buildFileNamesScript()) ||
+        script === buildFileLocationsAllScript()
+      ) {
+        const kept = dumps.get(script)
+        if (kept) return kept
+        const dump = stillOpen().then(() => run(script, options))
+        dumps.set(script, dump)
+        const drop = () => {
+          if (dumps.get(script) === dump) dumps.delete(script)
         }
-        return names
+        dump.then((out) => out.trim() === MUSIC_CLOSED && drop(), drop)
+        return dump
       }
       await stillOpen()
       return run(script, options)
     },
     reset: () => {
       open = null
-      names = null
+      dumps.clear()
     },
   }
 }
@@ -1422,6 +1434,9 @@ export function buildFileLocationsAllScript(): string {
     'return out as text',
   ].join('\n')
 }
+
+// Every location in Music in one script: measured 09/10 at 47 s for 2045 tracks on SMB.
+export const ALL_LOCATIONS_TIMEOUT_MS = 120_000
 
 export async function musicFileLocations(
   run: typeof runOsascript = runOsascript,

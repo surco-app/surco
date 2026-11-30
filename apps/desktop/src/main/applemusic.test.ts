@@ -26,6 +26,7 @@ import {
   buildEntryScript,
   buildFileFactsScript,
   buildFileLocationsScript,
+  buildFileLocationsAllScript,
   buildFileNamesScript,
   buildLibraryDumpScript,
   buildLocationScript,
@@ -1642,14 +1643,45 @@ describe('musicMayHoldFile', () => {
     ).resolves.toBe(false)
   })
 
-  // A file with no title gives no name to find its entry by, so an open Music may play it
-  // unseen: it stays where it is.
-  it('takes a file with no title as listed while Music is open', async () => {
-    const run = vi.fn().mockResolvedValueOnce('true')
-    await expect(
-      musicMayHoldFile('/m/a.aiff', [], async () => ({ cache: null, inMediaFolder: false }), run),
-    ).resolves.toBe('listed')
-    expect(run).toHaveBeenCalledTimes(1)
+  // A file with no title (a downloaded WAV) gives no name to find its entry by. Taken as
+  // listed, the trash kept it for good and the editor gave a loose download the library
+  // button. Music's locations say whether an entry really points at it.
+  describe('a file with no title while Music is open', () => {
+    const locations = (paths: string[]) =>
+      vi.fn(async (script: string): Promise<string> => {
+        if (script === buildMusicRunningScript()) return 'true'
+        if (script === buildFileLocationsAllScript())
+          return paths.map((p, i) => [`${PID.slice(0, 15)}${i}`, p].join(FS)).join(RS)
+        throw new Error(`unexpected script ${script.slice(0, 30)}`)
+      })
+    const none = async () => ({ cache: null, inMediaFolder: false })
+
+    it('is listed only when an entry points at its path', async () => {
+      await expect(
+        musicMayHoldFile('/m/a.wav', [], none, locations(['/m/a.wav'])),
+      ).resolves.toBe('listed')
+      await expect(
+        musicMayHoldFile('/m/a.wav', [], none, locations(['/m/other.wav'])),
+      ).resolves.toBe(false)
+    })
+
+    it('rejects when the locations cannot be read, never answering listed blindly', async () => {
+      const run = vi.fn(async (script: string): Promise<string> => {
+        if (script === buildMusicRunningScript()) return 'true'
+        throw new Error('AppleEvent timed out')
+      })
+      await expect(musicMayHoldFile('/m/a.wav', [], none, run)).rejects.toThrow()
+    })
+
+    // Every location in Music is one long script (47 s for 2045 tracks on SMB): a batch of
+    // untitled downloads reads it once.
+    it('reads the locations once for a whole batch', async () => {
+      const run = locations(['/m/b.wav'])
+      const batch = batchMusicRunner(run)
+      for (const file of ['/m/a.wav', '/m/b.wav', '/m/c.wav'])
+        await musicMayHoldFile(file, [], none, batch.run)
+      expect(run.mock.calls.filter(([s]) => s === buildFileLocationsAllScript())).toHaveLength(1)
+    })
   })
 
   // Every name in Music is dumped to find one file's entry: a batch of loose files asked for

@@ -5,6 +5,7 @@ import { errorWithKey } from '../shared/errorKeys'
 import type { TrackMetadata } from '../shared/types'
 import type { PlaceCheck, VerifyDetailKey } from '../shared/verification'
 import {
+  ALL_LOCATIONS_TIMEOUT_MS,
   appleMusicLimiter,
   type FileLike,
   musicFileEntries,
@@ -86,7 +87,6 @@ export async function fileLikeForMusic(path: string): Promise<Omit<FileLike, 'pa
 // title gives no name to narrow by, and its stored length and size are no guide (a tag
 // rewrite leaves the size stale, a VBR MP3 without a header is seconds off). Measured
 // 09/10 at 47 s for 2045 tracks on SMB; past the bound it rejects, which keeps the file.
-const ALL_LOCATIONS_TIMEOUT_MS = 120_000
 
 export function musicFileHolder(options: {
   run: typeof runOsascript
