@@ -692,7 +692,9 @@ describe('ExportButton', () => {
 describe('ExportButton menu', () => {
   // The label may be cut with an ellipsis at the narrowest editor, so the full text must
   // stay reachable: by name for a screen reader and on hover for everyone else.
-  it('keeps the full update-anyway label on hover and in its name when it is cut short', () => {
+  // One word on every button (30/11): the row says Update, and "No changes" stays its
+  // description.
+  it('names the up-to-date body just Update, on hover and in its name', () => {
     render(
       <ExportButton
         {...baseProps}
@@ -706,8 +708,9 @@ describe('ExportButton menu', () => {
       />,
     )
     const button = screen.getByTestId('convert-update-anyway')
-    expect(button).toHaveAccessibleName('Update anyway')
-    expect(hoverTooltip(button)).toBe('Update anyway')
+    expect(button).toHaveAccessibleName('Update')
+    expect(button).toHaveTextContent(/^✓Update$/)
+    expect(hoverTooltip(button)).toBe('Update')
   })
 
   it('shows the convert shortcut on the up-to-date body, where it still works', () => {
@@ -781,9 +784,10 @@ describe('ExportButton library copy', () => {
     expect(onProcess).not.toHaveBeenCalled()
   })
 
-  // A better copy does not stop the user, it only makes the press say it goes against the
-  // measure, so swapping the copy is never a surprise.
-  it('says Replace anyway over a better copy, and still replaces', () => {
+  // A better copy does not stop the user. The button keeps its one word and turns to the
+  // warning tone, and its name says the library's copy is better, so swapping the copy is
+  // never a surprise.
+  it('warns on Replace over a better copy, names why, and still replaces', () => {
     const onLibraryAction = vi.fn()
     render(
       <ExportButton
@@ -794,9 +798,24 @@ describe('ExportButton library copy', () => {
       />,
     )
     const body = screen.getByTestId('process-btn')
-    expect(body).toHaveTextContent('Replace anyway')
+    expect(body).toHaveTextContent(/^Replace$/)
+    expect(body).toHaveAttribute('data-tone', 'warn')
+    expect(body).toHaveAccessibleName('Replace · Better copy in rekordbox')
     fireEvent.click(body)
     expect(onLibraryAction).toHaveBeenCalledWith('replace')
+  })
+
+  it('keeps the plain tone on Replace when the copy is not better', () => {
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, action: 'replace' }}
+      />,
+    )
+    const body = screen.getByTestId('process-btn')
+    expect(body).not.toHaveAttribute('data-tone')
+    expect(body).toHaveAccessibleName('Replace')
   })
 
   // Update and Replace sound alike, so each says in grey what it does to the copy: Update

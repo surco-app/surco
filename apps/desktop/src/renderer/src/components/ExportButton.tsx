@@ -88,7 +88,7 @@ interface ExportButtonProps {
   // Absent until the first progress event lands (and always in multi/quiet uses).
   stage?: ProcessStage
   // The demoted variant shown after a successful export: a bordered, muted control
-  // that sits among the done footer's actions labelled "Convert again", rather than the prominent
+  // that sits among the done footer's actions labelled "Convert", rather than the prominent
   // accent button used to convert.
   quiet?: boolean
   // The destination this conversion goes to and the picks on offer — the editor
@@ -188,10 +188,13 @@ export function ExportButton({
     libraryAction: libraryCopy?.action,
     libraryBetter: libraryCopy?.better,
     done,
-    format: formatLabel,
-    exportedFormat: exportedFormat?.toUpperCase() ?? null,
   })
   const libraryAction = labelSpec.library
+  // The words stay one; the library's better copy is said in the button's name instead.
+  const warnLabel =
+    labelSpec.warn && libraryCopy
+      ? `${tr(labelSpec.key)} · ${tr('editor.libraryStateLibraryIn', { program: libraryCopy.name })}`
+      : undefined
   // Update rewrites only the copy's tags, so what gets written keeps the copy's own format
   // whatever the pick says.
   const shownFormat =
@@ -237,11 +240,11 @@ export function ExportButton({
   // to a library runs to the end, so offering Cancel there promised a stop that never came.
   const cancellable =
     !quiet && processing && !!onCancel && (stage === 'converting' || stage === 'tags')
-  const idleLabel = batchLabel ?? tr(labelSpec.key, labelSpec.options)
+  const idleLabel = batchLabel ?? tr(labelSpec.key)
   const label = liveStage ? tr(`trackList.stage.${liveStage}`, { format: formatLabel }) : idleLabel
   // The palette names the action after the face the footer shows, and the up-to-date row
-  // replaces the normal button with "Update anyway".
-  const reportedLabel = upToDate && !quiet ? tr('editor.updateAnyway') : idleLabel
+  // replaces the normal button with its own Update.
+  const reportedLabel = upToDate && !quiet ? tr('editor.update') : idleLabel
   useEffect(() => {
     onLabelChange?.(reportedLabel)
     return () => onLabelChange?.('')
@@ -339,8 +342,8 @@ export function ExportButton({
             <span aria-hidden="true" className="text-good">
               ✓
             </span>
-            <span className="truncate">{tr('editor.updateAnyway')}</span>
-            <Tooltip label={tr('editor.updateAnyway')} hint={hint} hoverOnly />
+            <span className="truncate">{tr('editor.update')}</span>
+            <Tooltip label={tr('editor.update')} hint={hint} hoverOnly />
           </button>
           <span id={upToDateId} data-testid="convert-up-to-date" className="sr-only">
             {tr('editor.upToDate')}
@@ -430,6 +433,7 @@ export function ExportButton({
           // state still disables it outright, and missing tags only mark it aria-disabled.
           disabled={processing && !cancellable}
           aria-disabled={softBlocked || libraryHeld || undefined}
+          data-tone={warnLabel && !liveStage && !faceBlocked ? 'warn' : undefined}
           aria-describedby={
             softBlocked && incompleteReason ? reasonId : libraryHeld ? heldId : undefined
           }
@@ -442,7 +446,9 @@ export function ExportButton({
                 ? `${shownBlocked} · ${label}`
                 : quiet
                   ? label
-                  : undefined
+                  : liveStage
+                    ? undefined
+                    : warnLabel
           }
           className={
             quiet
@@ -485,6 +491,9 @@ export function ExportButton({
                 aria-hidden={faceBlocked || undefined}
                 className="process-face-action min-w-0 max-w-full"
               >
+                {warnLabel && (
+                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
+                )}
                 <span className="truncate">{label}</span>
               </span>
             </span>

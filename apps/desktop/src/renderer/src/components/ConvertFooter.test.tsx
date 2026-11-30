@@ -86,7 +86,7 @@ describe('ConvertFooter state swap', () => {
 
   // The swap replaces the button the keyboard user pressed, so focus fell to <body> the
   // moment the conversion finished and the next Tab started over from the window's top.
-  // It has to land on the new state's "•••" instead, the menu that holds Convert again.
+  // It has to land on the new state's "•••" instead, the menu that holds Convert.
   it('keeps keyboard focus in the footer when convert flips to done', () => {
     const { rerender } = render(footer(false))
     screen.getByTestId('process-btn').focus()
@@ -212,13 +212,13 @@ describe('ConvertFooter done footer stays on one line', () => {
     expect(more).toHaveAccessibleName('More actions')
     expect(screen.queryByTestId('process-btn')).toBeNull()
     fireEvent.click(more)
-    expect(screen.getByTestId('process-btn')).toHaveTextContent('Convert again')
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert$/)
     expect(screen.getByTestId('export-collection')).toHaveTextContent('Export to DJ app…')
   })
 
-  // A blocked "Convert again" is still a stop, so the keyboard user lands on it and hears
+  // A blocked Convert in the done menu is still a stop, so the keyboard user lands on it and hears
   // the missing tags that block it; picking it converts nothing and the menu stays open.
-  it('lets the keyboard reach a blocked Convert again and read why, and does nothing when picked', () => {
+  it('lets the keyboard reach a blocked Convert and read why, and does nothing when picked', () => {
     const onProcess = vi.fn()
     render(<ConvertFooter {...footer(true, 'Missing artist').props} onProcess={onProcess} />)
     fireEvent.click(screen.getByTestId('done-more'))
@@ -246,7 +246,7 @@ describe('ConvertFooter done footer stays on one line', () => {
     expect(screen.getByTestId('show-file')).toHaveTextContent('Show file')
   })
 
-  // Picking a format only relabels "Convert again", so the menu has to stay open for the
+  // Picking a format only moves the mark in this menu, so it has to stay open for the
   // user to see that and press it; closing on the pick hid the one place it shows.
   it('keeps the menu open while a format is picked', () => {
     const onSelectFormat = vi.fn()
@@ -450,7 +450,7 @@ describe('ConvertFooter done layout', () => {
     const el = sentToMusic('folder')
     render(cloneElement(el, { tagsOnly: true, willEditInPlace: true }))
     fireEvent.click(screen.getByTestId('done-more'))
-    expect(screen.getByTestId('process-btn')).toHaveTextContent('Update again')
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
   })
 
   it('still shows the file when the destination is a folder', () => {

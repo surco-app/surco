@@ -3557,7 +3557,7 @@ describe('Editor export control', () => {
         normalize: { mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
       })
       expect(screen.queryByTestId('convert-up-to-date')).toBeNull()
-      expect(screen.getByTestId('process-btn')).toHaveAccessibleName('Update tags and audio')
+      expect(screen.getByTestId('process-btn')).toHaveAccessibleName('Update')
     })
 
     function EditableHarness({ start }: { start: TrackItem }) {
@@ -4252,9 +4252,9 @@ describe('Editor export control', () => {
         { outputDir: '/music' },
       ],
     ],
-  ])('labels a same-format export with a staged %s as a tags and audio update', (_, args) => {
+  ])('labels a same-format export with a staged %s as an update', (_, args) => {
     renderEditor(...args)
-    expect(screen.getByTestId('process-btn')).toHaveTextContent('Update tags and audio')
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
   })
 
   // "Same as source" keeps the file's own format, so for a file in the output folder with
@@ -6757,8 +6757,9 @@ describe('Editor Apple Music library section', () => {
       libraryCopyAction: 'replace',
     })
     await waitFor(() =>
-      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace anyway$/),
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/),
     )
+    expect(screen.getByTestId('process-btn')).toHaveAttribute('data-tone', 'warn')
     fireEvent.click(screen.getByTestId('process-btn'))
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ replacesPath: '/Music/Strobe.wav' }),
@@ -6787,7 +6788,7 @@ describe('Editor Apple Music library section', () => {
       libraryCopyAction: 'replace',
     })
     await waitFor(() =>
-      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace anyway$/),
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/),
     )
     expect(screen.queryByTestId('library-section')).toBeNull()
   })
@@ -6816,7 +6817,7 @@ describe('Editor Apple Music library section', () => {
       ),
     })
     await waitFor(() =>
-      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace anyway$/),
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/),
     )
     expect(screen.queryByTestId('library-section')).toBeNull()
   })

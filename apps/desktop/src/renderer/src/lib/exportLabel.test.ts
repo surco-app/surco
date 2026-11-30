@@ -6,7 +6,6 @@ const base: ExportLabelState = {
   inPlace: false,
   stale: false,
   done: false,
-  format: 'AIFF',
   tagsOnly: true,
 }
 
@@ -14,14 +13,14 @@ const rows: [ExportLabelState, string][] = [
   [{ ...base, processing: true, quiet: true, done: true }, 'editor.processing'],
   [{ ...base, inPlace: true }, 'editor.update'],
   [{ ...base, stale: true, done: true }, 'editor.update'],
-  [{ ...base, inPlace: true, tagsOnly: false, sameFormat: true }, 'editor.updateAudio'],
-  [{ ...base, stale: true, tagsOnly: false, sameFormat: true }, 'editor.updateAudio'],
+  [{ ...base, inPlace: true, tagsOnly: false, sameFormat: true }, 'editor.update'],
+  [{ ...base, stale: true, tagsOnly: false, sameFormat: true }, 'editor.update'],
   [{ ...base, inPlace: true, tagsOnly: false, sameFormat: false }, 'editor.convertAction'],
-  [{ ...base, done: true }, 'editor.exportAgain'],
+  [{ ...base, done: true }, 'editor.convertAction'],
   [{ ...base, tagsOnly: false, libraryAction: 'replace' }, 'editor.replaceAction'],
   [
     { ...base, tagsOnly: false, libraryAction: 'replace', libraryBetter: true },
-    'editor.libraryHasBetter',
+    'editor.replaceAction',
   ],
   [{ ...base, tagsOnly: false, libraryAction: 'update' }, 'editor.update'],
   [{ ...base, tagsOnly: false, libraryAction: 'update', libraryBetter: true }, 'editor.update'],
@@ -43,23 +42,6 @@ describe('exportButtonLabel', () => {
     }
   })
 
-  // The chosen format sits on the button's dropdown half, so the main half says only the
-  // verb: "Convert | AIFF" instead of "Convert to AIFF | ⌄".
-  it('leaves the format out of the convert, replace and replace anyway labels', () => {
-    expect(exportButtonLabel({ ...base, tagsOnly: false }).options).toBeUndefined()
-    expect(
-      exportButtonLabel({ ...base, tagsOnly: false, libraryAction: 'replace' }).options,
-    ).toBeUndefined()
-    expect(
-      exportButtonLabel({
-        ...base,
-        tagsOnly: false,
-        libraryAction: 'replace',
-        libraryBetter: true,
-      }).options,
-    ).toBeUndefined()
-  })
-
   // A press must know whether it runs the library copy action or the usual conversion.
   it('names the library copy action only when the label comes from it, so a press knows what to run', () => {
     const library = (over: Partial<ExportLabelState>) =>
@@ -70,35 +52,26 @@ describe('exportButtonLabel', () => {
     expect(library({ done: true, libraryAction: 'replace' })).toBeUndefined()
   })
 
-  it('says anyway only when replacing a better copy, since Update leaves its audio alone', () => {
-    const key = (libraryAction: 'update' | 'replace') =>
-      exportButtonLabel({ ...base, tagsOnly: false, libraryAction, libraryBetter: true }).key
-    expect(key('update')).toBe('editor.update')
-    expect(key('replace')).toBe('editor.libraryHasBetter')
-  })
-
-  // After an export, picking a different format from the menu only relabels the button —
-  // so the label is the ONLY place the pending format is visible. A bare "Convert again"
-  // would export to FLAC while reading like a repeat of the WAV that just finished.
-  it('names the pending format on the re-export button when it differs from the exported one', () => {
-    const spec = exportButtonLabel({ ...base, quiet: true, format: 'FLAC', exportedFormat: 'WAV' })
-    expect(spec.key).toBe('editor.reexportAs')
-    expect(spec.options).toEqual({ format: 'FLAC' })
-  })
-
-  // A tags update repeats as an update: "Convert again" promised a conversion the next
-  // click never runs, while the button that started it said "Update".
-  it('repeats a tags update as an update, and a conversion as a conversion', () => {
-    const again = (over: Partial<ExportLabelState>): string =>
-      exportButtonLabel({ ...base, quiet: true, ...over }).key
-    expect(again({ inPlace: true, tagsOnly: true })).toBe('editor.updateAgain')
-    expect(again({ inPlace: true, tagsOnly: false })).toBe('editor.reexport')
-    expect(again({ inPlace: false, tagsOnly: true })).toBe('editor.reexport')
-  })
-
-  it('keeps the plain re-export label while the format matches what was exported', () => {
+  // The owner wants one word on every button (30/11): a better copy in the library turns
+  // Replace to the warning tone instead of adding "anyway" to it.
+  it('warns only when replacing a better copy, since Update leaves its audio alone', () => {
+    const spec = (libraryAction: 'update' | 'replace') =>
+      exportButtonLabel({ ...base, tagsOnly: false, libraryAction, libraryBetter: true })
+    expect(spec('update')).toEqual({ key: 'editor.update', library: 'update' })
+    expect(spec('replace')).toEqual({ key: 'editor.replaceAction', library: 'replace', warn: true })
     expect(
-      exportButtonLabel({ ...base, quiet: true, format: 'WAV', exportedFormat: 'WAV' }).key,
-    ).toBe('editor.reexport')
+      exportButtonLabel({ ...base, tagsOnly: false, libraryAction: 'replace' }).warn,
+    ).toBeUndefined()
+  })
+
+  // The verbs stay one word after an export as well: the done menu marks the pending format
+  // in its own list, so the label no longer has to name it.
+  it('repeats an export with the same one-word verbs', () => {
+    const again = (over: Partial<ExportLabelState>) =>
+      exportButtonLabel({ ...base, quiet: true, ...over })
+    expect(again({})).toEqual({ key: 'editor.convertAction' })
+    expect(again({ inPlace: true, tagsOnly: true }).key).toBe('editor.update')
+    expect(again({ inPlace: true, tagsOnly: false }).key).toBe('editor.convertAction')
+    expect(again({ inPlace: false, tagsOnly: true }).key).toBe('editor.convertAction')
   })
 })

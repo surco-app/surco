@@ -196,7 +196,7 @@ describe('convertGate', () => {
     expect(gate.mixed).toBe(true)
   })
 
-  // The done menu's "Convert again" is a deliberate re-run over converted tracks, so the
+  // The done menu's Convert is a deliberate re-run over converted tracks, so the
   // gate takes done rows too; the plain gate skipped them and the menu converted nothing.
   it('takes done tracks too when the run is a deliberate convert again', () => {
     const tracks = [

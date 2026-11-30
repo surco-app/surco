@@ -9871,7 +9871,7 @@ describe('App multi-select convert', () => {
     expect(processTrack.mock.calls.map((c) => c[0].format)).toEqual(['wav', 'wav'])
   })
 
-  // "Convert again" over a done selection runs the batch, whose gate skipped done tracks,
+  // Convert from the done menu over a done selection runs the batch, whose gate skipped done tracks,
   // so the menu promised a re-export and converted nothing (06/11).
   it('converts a done selection again from the done menu', async () => {
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/music/a.aiff', inPlace: false })
@@ -11475,7 +11475,7 @@ describe('App command palette list-wide actions', () => {
   })
 
   // An untouched track already in its target format swaps the footer to the up-to-date row,
-  // whose button says "Update anyway". The palette kept the normal button's name, so the
+  // whose button says "Update". The palette kept the normal button's name, so the
   // same job was named twice and the palette hid that nothing would change.
   it('names the current-track action like the up-to-date button on an untouched track', async () => {
     setApi({

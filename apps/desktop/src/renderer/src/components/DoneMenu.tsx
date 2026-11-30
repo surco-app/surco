@@ -33,8 +33,8 @@ const ITEM_ICON = 'h-3.5 w-3.5 shrink-0 text-fg-dim'
 
 // The converted footer's "•••": every follow-up named in full, the way macOS menus do,
 // so the row itself spends one icon on all of them whatever the language. Picking a
-// format or destination keeps it open, since the only thing a pick changes is the
-// "Convert again" label at the top of this same menu.
+// format or destination keeps it open, since the pick shows only as the mark in this
+// same menu, beside the Convert at its top.
 export function DoneMenu({
   multi,
   outputFormat,
@@ -57,8 +57,6 @@ export function DoneMenu({
   const formatHeadingId = useId()
   const destinationHeadingId = useId()
   const reasonId = useId()
-  const formatLabel =
-    outputFormat === 'source' ? tr('settings.formats.source') : outputFormat.toUpperCase()
   const again = exportButtonLabel({
     processing: false,
     quiet: true,
@@ -66,8 +64,6 @@ export function DoneMenu({
     tagsOnly,
     stale: false,
     done: false,
-    format: formatLabel,
-    exportedFormat: multi ? null : (exportedFormat?.toUpperCase() ?? null),
   })
 
   function run(action: () => void): void {
@@ -109,7 +105,7 @@ export function DoneMenu({
             className={`${SPLIT_ITEM} justify-start gap-2 font-medium aria-disabled:cursor-not-allowed aria-disabled:opacity-40`}
           >
             <RotateCw className={ITEM_ICON} aria-hidden="true" />
-            {tr(again.key, again.options)}
+            {tr(again.key)}
           </button>
           {incomplete && incompleteReason && (
             <span id={reasonId} className="sr-only">

@@ -157,7 +157,7 @@ interface TrackProcessing {
     normalizeOverride?: NormalizeConfig,
     destinationOverride?: Destination,
     declickOverride?: DeclickConfig,
-    // A deliberate re-run over done tracks (the done menu's "Convert again"), which the
+    // A deliberate re-run over done tracks (the done menu's Convert), which the
     // plain gate would skip as already converted.
     again?: boolean,
     lossyReplaceConfirmed?: boolean,

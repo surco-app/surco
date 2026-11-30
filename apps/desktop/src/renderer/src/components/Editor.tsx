@@ -2023,7 +2023,6 @@ export const Editor = memo(function Editor({
       inPlace: willEditInPlace,
       stale,
       done,
-      format: '',
       tagsOnly: tagsOnlyExport,
       sameFormat: formatMatchesInput(format, item.inputPath),
       addsToMusic,
