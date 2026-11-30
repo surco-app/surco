@@ -195,9 +195,34 @@ export interface ReviewRow {
 }
 
 export function reviewRows(matches: TracklistMatch[]): ReviewRow[] {
-  return matches
-    .filter((match) => match.level !== 'absent')
-    .map((match) => ({ match, picked: 0, included: match.level !== 'similar' }))
+  return matches.map((match) => ({
+    match,
+    picked: 0,
+    included: match.level === 'found' || match.level === 'doubtful',
+  }))
+}
+
+export function pickTrack(row: ReviewRow, track: CollectionTrack): ReviewRow {
+  return { match: { ...row.match, level: 'found', candidates: [track] }, picked: 0, included: true }
+}
+
+const SEARCH_LIMIT = 8
+
+export function searchQuery(line: TracklistLine): string {
+  const title = line.title.replace(/\s*[([][^)\]]*[)\]]/g, '').trim()
+  return [line.artist, title].filter(Boolean).join(' ')
+}
+
+export function searchCollection(query: string, collection: CollectionTrack[]): CollectionTrack[] {
+  const words = fold(query).split(' ').filter(Boolean)
+  if (!words.length) return []
+  const found: CollectionTrack[] = []
+  for (const track of collection) {
+    const own = fold(`${track.artist} ${track.title}`).split(' ')
+    if (words.every((w) => own.some((o) => o.startsWith(w)))) found.push(track)
+    if (found.length === SEARCH_LIMIT) break
+  }
+  return found
 }
 
 export function chosenTracks(rows: ReviewRow[]): CollectionTrack[] {
