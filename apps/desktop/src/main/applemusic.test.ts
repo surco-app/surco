@@ -10,9 +10,15 @@ vi.mock('./appleMusicPlaylistCache', () => ({
   forgetTrackLocation: (persistentId: string) => forgetTrackLocation(persistentId),
 }))
 
+vi.mock('./appleMusicLibraryCache', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./appleMusicLibraryCache')>()
+  return { ...actual, loadLibraryCache: vi.fn(actual.loadLibraryCache) }
+})
+
 import { errorKeyOf } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import type { TrackMetadata } from '../shared/types'
+import { loadLibraryCache } from './appleMusicLibraryCache'
 import {
   ADD_RETURNED_EXISTING,
   addToAppleMusic,
@@ -25,8 +31,8 @@ import {
   buildDeleteScript,
   buildEntryScript,
   buildFileFactsScript,
-  buildFileLocationsScript,
   buildFileLocationsAllScript,
+  buildFileLocationsScript,
   buildFileNamesScript,
   buildLibraryDumpScript,
   buildLocationScript,
@@ -49,6 +55,7 @@ import {
   musicEntryForFile,
   musicFileEntries,
   musicFileLocations,
+  musicListsFiles,
   musicMayHoldFile,
   oneMusicLookup,
   parseFileLocations,
@@ -1870,6 +1877,48 @@ describe('musicMayHoldFile', () => {
         run,
       ),
     ).rejects.toThrow()
+  })
+})
+
+// What a trash or a clean-up asks of Music: only a file Music is seen playing keeps it back.
+describe('musicListsFiles', () => {
+  const FS = '\u001f'
+  const PID = '6E592CFE07A6246A'
+
+  // A closed Music's saved library has titles and no locations, so its answer could only be
+  // 'unverified', which the trash throws away: read anyway, it parsed the whole library on
+  // the main thread and read every file's tags for each trash.
+  it('reads neither the saved library nor the tags while Music is closed', async () => {
+    vi.mocked(loadLibraryCache).mockClear()
+    const run = vi.fn(async (script: string) => {
+      if (script === buildMusicRunningScript()) return 'false'
+      throw new Error(`Music was asked: ${script.slice(0, 40)}`)
+    })
+    const titlesOf = vi.fn(async () => ['T'])
+    expect(
+      await musicListsFiles(
+        ['/Music/Media/a.m4a', '/m/b.wav'],
+        titlesOf,
+        run,
+        undefined,
+        async () => '/Music/Media',
+      ),
+    ).toEqual([true, false])
+    expect(loadLibraryCache).not.toHaveBeenCalled()
+    expect(titlesOf).not.toHaveBeenCalled()
+  })
+
+  it('asks an open Music once whether it is open and dumps its names once for all the files', async () => {
+    const run = vi.fn(async (script: string): Promise<string> => {
+      if (script === buildMusicRunningScript()) return 'true'
+      if (script === whileMusicOpen(buildFileNamesScript())) return [PID, 'A', 'T', ''].join(FS)
+      return [PID, '/m/b.wav'].join(FS)
+    })
+    const files = ['/m/a.wav', '/m/b.wav', '/m/c.wav']
+    expect(await musicListsFiles(files, async () => ['T'], run)).toEqual([false, true, false])
+    const asked = (script: string) => run.mock.calls.filter(([s]) => s === script).length
+    expect(asked(buildMusicRunningScript())).toBe(1)
+    expect(asked(whileMusicOpen(buildFileNamesScript()))).toBe(1)
   })
 })
 

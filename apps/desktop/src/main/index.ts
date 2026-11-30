@@ -89,12 +89,13 @@ import {
   libraryCacheHoldsTitle,
   markAppleMusicReplacing,
   musicEntryForFile,
+  musicListsFiles,
   musicMayHoldFile,
   oneMusicLookup,
   readMusicEntryFacts,
   refreshAppleMusicEntry,
   relinkAppleMusicEntry,
-  type runOsascript,
+  runOsascript,
   updateInAppleMusic,
 } from './applemusic'
 import { appMenuTemplate } from './appMenu'
@@ -174,8 +175,8 @@ import {
   librariesHolding,
   librariesKeepingOriginal,
   librariesStamp,
-  musicLibraryStamp,
   libraryUntouched,
+  musicLibraryStamp,
   queueLeftBehind,
   rekordboxCollectionPath,
   rekordboxFlushDeps,
@@ -286,7 +287,7 @@ import {
   settingsForRenderer,
   settingsPatchEffects,
 } from './settings'
-import { registerShellIpc } from './shellIpc'
+import { MUSIC_ANSWER_MS, registerShellIpc } from './shellIpc'
 import { sourceStat } from './sourceStat'
 import { createStickyConflict } from './stickyConflict'
 import { createSurcoTrash } from './surcoTrash'
@@ -2607,8 +2608,9 @@ function registerIpc(): void {
   ipcMain.handle('clipboard:hasImage', () => clipboardHasImage())
 
   ipcMain.handle('djApps:running', () => anyDjProgramRunning())
-  // Music is asked once for a whole trash or clean-up selection (shell:trashHolds): asked for
-  // each file it read its whole library each time.
+  // Music is asked once for a whole trash or clean-up selection: asked for each file it read
+  // its whole library each time. A script past the trash's wait is ended rather than left to
+  // hold the Music limiter for every question behind it.
   registerShellIpc(
     mediaAccess,
     holdsInAnyLibrary,
@@ -2619,15 +2621,15 @@ function registerIpc(): void {
         pending: pendingLibraryTargets,
       }),
     async (paths) => {
-      if (process.platform !== 'darwin' || paths.length === 0) return paths.map(() => false)
-      const facts = closedMusicFacts()
-      return oneMusicLookup((run) =>
-        Promise.all(
-          paths.map(
-            async (path) =>
-              (await musicHoldOf(path, undefined, { run, closed: facts.of })) === 'listed',
+      if (process.platform !== 'darwin') return paths.map(() => false)
+      return musicListsFiles(
+        paths,
+        async (path) => [(await readMeta(path)).tags.title].filter(Boolean),
+        (script, options) =>
+          appleMusicLimiter.run(() =>
+            runOsascript(script, { ...options, timeout: MUSIC_ANSWER_MS }),
           ),
-        ),
+        musicPathKey,
       )
     },
   )

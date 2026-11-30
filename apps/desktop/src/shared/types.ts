@@ -1481,6 +1481,14 @@ export type LibraryHold = false | 'listed' | 'unverified'
 // Why the trash keeps a file: a DJ library holds it as above, or Apple Music plays it ('music').
 export type TrashHold = LibraryHold | 'music'
 
+// What became of one file sent to the trash: where it went (an id when Surco's backups keep
+// it, for Undo), kept because a library holds it, or failed, which the rest of the selection
+// does not wait on.
+export type TrashOutcome =
+  | { where: 'trash' | 'surco' | 'deleted'; id?: string }
+  | { where: 'kept'; held: Exclude<TrashHold, false> }
+  | { where: 'failed' }
+
 export interface ProcessResult {
   outputPath: string
   // True when the export matched the source format and rewrote the original file

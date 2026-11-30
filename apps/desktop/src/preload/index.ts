@@ -37,6 +37,7 @@ import type {
   TrackProperties,
   TrashEntry,
   TrashHold,
+  TrashOutcome,
   UsbExportEvent,
   UsbExportRequest,
   UsbFolderPick,
@@ -304,8 +305,8 @@ const api: Api = {
     ipcRenderer.invoke('library:pathAliases', paths),
   reveal: (path: string) => ipcRenderer.invoke('shell:reveal', path),
   openFile: (path: string): Promise<string> => ipcRenderer.invoke('shell:open', path),
-  trashFile: (path: string, permanentConfirmed: boolean): ReturnType<Api['trashFile']> =>
-    ipcRenderer.invoke('shell:trash', path, permanentConfirmed),
+  trashFiles: (files: { path: string; permanentConfirmed: boolean }[]): Promise<TrashOutcome[]> =>
+    ipcRenderer.invoke('shell:trash', files),
   trashHolds: (paths: string[]): Promise<TrashHold[]> =>
     ipcRenderer.invoke('shell:trashHolds', paths),
   keepsTrash: (path: string): Promise<boolean> => ipcRenderer.invoke('shell:keepsTrash', path),

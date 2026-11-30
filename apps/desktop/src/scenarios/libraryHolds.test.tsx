@@ -91,9 +91,14 @@ describe.skipIf(process.platform !== 'darwin')(
         'music',
         false,
       ])
-      expect(await api.trashFile(musicFile, false)).toEqual({ where: 'kept', held: 'music' })
+      const [music, gone] = await api.trashFiles([
+        { path: musicFile, permanentConfirmed: false },
+        { path: goneFile, permanentConfirmed: false },
+      ])
+      expect(music).toEqual({ where: 'kept', held: 'music' })
       expect(existsSync(musicFile)).toBe(true)
-      expect((await api.trashFile(goneFile, false)).where).not.toBe('kept')
+      expect(gone.where).not.toBe('kept')
+      expect(gone.where).not.toBe('failed')
       expect(existsSync(goneFile)).toBe(false)
     })
 

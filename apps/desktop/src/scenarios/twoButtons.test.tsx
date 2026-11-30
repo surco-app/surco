@@ -375,7 +375,7 @@ describe.skipIf(process.platform !== 'darwin')(
 // rekordbox closes and follows: "Clean up the previous file" offers it, and checks the
 // libraries before deleting it.
 describe.skipIf(process.platform !== 'darwin')(
-  'An original kept while rekordbox was open goes once rekordbox follows',
+  'An original kept while rekordbox was open stays once rekordbox follows, for the clean-up',
   () => {
     let surco: Scenario
     let root: string

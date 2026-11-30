@@ -61,7 +61,14 @@ import { clearDraggedRows, draggedRows, TREE_NODE_TYPE } from './lib/reorderDrag
 import { offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { formatCount } from './lib/stats'
 import { usbExportStore } from './lib/usbExportStore'
-import { type ApiOverrides, djReads, type ProgramReads, stubApi } from './test/api'
+import {
+  type ApiOverrides,
+  djReads,
+  oneByOne,
+  type ProgramReads,
+  stubApi,
+  type TrashOne,
+} from './test/api'
 import { fakeDataTransfer, installDragEvent } from './test/drag'
 import { hoverTooltip } from './test/tooltip'
 
@@ -4731,8 +4738,8 @@ describe('App source playlists', () => {
   // Trash from the playlist, Undo would bring back a row whose file is gone.
   it('does not bring back a row whose file was trashed while its removal could be undone', async () => {
     const pickFiles = vi.fn<Api['pickFiles']>().mockResolvedValue(['/m/a.wav'])
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
-    factoryWithAlpha({ pickFiles, trashFile })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
+    factoryWithAlpha({ pickFiles, trashFiles: oneByOne(trashFile) })
     await renderApp()
     fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
     fireEvent.click(await screen.findByTestId('source-node-f'))
@@ -5956,7 +5963,7 @@ describe('App source playlists', () => {
   // Tracks keeps its selection while another source is on screen; a row trashed meanwhile
   // takes the editor's row with it, and the rows still selected need one to show.
   it('moves the editor of Tracks onto a selected row left when the one shown was trashed away', async () => {
-    await openFactory({ trashFile: vi.fn().mockResolvedValue({ where: 'trash' }) })
+    await openFactory({ trashFiles: oneByOne(vi.fn().mockResolvedValue({ where: 'trash' })) })
     fireEvent.click(screen.getByTestId('source-rail-tracks'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
     const rows = screen.getAllByTestId('track-row')
@@ -8568,7 +8575,7 @@ describe('App error surfacing', () => {
   it('surfaces a failed trash instead of pretending the file was deleted', async () => {
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
-      trashFile: vi.fn().mockRejectedValue(new Error('locked')),
+      trashFiles: oneByOne(vi.fn().mockRejectedValue(new Error('locked'))),
     })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
@@ -9120,7 +9127,7 @@ describe('App multi-select removal', () => {
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
       readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
-      trashFile,
+      trashFiles: oneByOne(trashFile),
     })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
@@ -9143,7 +9150,7 @@ describe('App multi-select removal', () => {
       pickFiles: vi
         .fn()
         .mockResolvedValue(['/music/kick.wav', '/music/snare.wav', '/music/kick2.wav']),
-      trashFile,
+      trashFiles: oneByOne(trashFile),
     })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
@@ -9208,7 +9215,7 @@ describe('App multi-select removal', () => {
       pickFiles: vi
         .fn()
         .mockResolvedValue(['/music/kick.wav', '/music/snare.wav', '/music/kick2.wav']),
-      trashFile,
+      trashFiles: oneByOne(trashFile),
       dj: djReads({
         engine: {
           available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
@@ -9254,7 +9261,7 @@ describe('App multi-select removal', () => {
     const trashFile = vi.fn().mockResolvedValue({ where: 'trash' })
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/music/a.mp3', '/music/b.wav', '/music/c.mp3']),
-      trashFile,
+      trashFiles: oneByOne(trashFile),
     })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
@@ -16231,7 +16238,7 @@ describe('App list header', () => {
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
       readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
-      trashFile,
+      trashFiles: oneByOne(trashFile),
     })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
@@ -16261,7 +16268,7 @@ describe('App list header', () => {
   // dialog; with nothing selected there is nothing to move and trashFile is never called.
   it('moves the selection to the Trash from the menu, and nothing without one', async () => {
     const trashFile = vi.fn().mockResolvedValue({ where: 'trash' })
-    setApi({ trashFile })
+    setApi({ trashFiles: oneByOne(trashFile) })
     await renderApp()
     await addTwoTracks()
     runMenu('trash-selected')
@@ -16284,7 +16291,11 @@ describe('App list header', () => {
   it('moves a file on a disk with no Trash to Backups without asking, and its Undo puts back that backup and the row', async () => {
     const trashFile = vi.fn().mockResolvedValue({ where: 'surco', id: 'backup-a' })
     const trashRestore = vi.fn().mockResolvedValue({ restoredTo: '/music/a.wav' })
-    setApi({ keepsTrash: vi.fn().mockResolvedValue(false), trashFile, trashRestore })
+    setApi({
+      keepsTrash: vi.fn().mockResolvedValue(false),
+      trashFiles: oneByOne(trashFile),
+      trashRestore,
+    })
     await renderApp()
     const rows = await addTwoTracks()
     fireEvent.contextMenu(rows[0])
@@ -16306,9 +16317,13 @@ describe('App list header', () => {
   })
 
   it('keeps the Undo of an earlier move to Backups when a second one follows, and brings both back', async () => {
-    const trashFile = vi.fn(async (path: string) => ({ where: 'surco', id: `backup-${path}` }))
+    const trashFile = vi.fn<TrashOne>(async (path) => ({ where: 'surco', id: `backup-${path}` }))
     const trashRestore = vi.fn(async (id: string) => ({ restoredTo: id.slice('backup-'.length) }))
-    setApi({ keepsTrash: vi.fn().mockResolvedValue(false), trashFile, trashRestore })
+    setApi({
+      keepsTrash: vi.fn().mockResolvedValue(false),
+      trashFiles: oneByOne(trashFile),
+      trashRestore,
+    })
     await renderApp()
     await addTwoTracks()
     fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
@@ -16343,7 +16358,9 @@ describe('App list header', () => {
         prepareCoverDrag: vi.fn().mockResolvedValue(null),
         getPathForFile: vi.fn((f: File) => `/img/${f.name}`),
         keepsTrash: vi.fn().mockResolvedValue(false),
-        trashFile: vi.fn(async (path: string) => ({ where: 'surco', id: `backup-${path}` })),
+        trashFiles: oneByOne(
+          vi.fn<TrashOne>(async (path) => ({ where: 'surco', id: `backup-${path}` })),
+        ),
       })
       await renderApp()
       await addTwoTracks()
@@ -16376,7 +16393,9 @@ describe('App list header', () => {
   it('says once which files could not be put back from Backups, naming the first and counting the rest', async () => {
     setApi({
       keepsTrash: vi.fn().mockResolvedValue(false),
-      trashFile: vi.fn(async (path: string) => ({ where: 'surco', id: `backup-${path}` })),
+      trashFiles: oneByOne(
+        vi.fn<TrashOne>(async (path) => ({ where: 'surco', id: `backup-${path}` })),
+      ),
       trashRestore: vi.fn().mockRejectedValue(new Error('gone')),
     })
     await renderApp()
@@ -16409,7 +16428,7 @@ describe('App list header', () => {
     const trashRestore = vi.fn().mockRejectedValue(new Error('gone'))
     setApi({
       keepsTrash: vi.fn().mockResolvedValue(false),
-      trashFile: vi.fn().mockResolvedValue({ where: 'surco', id: 'backup-a' }),
+      trashFiles: oneByOne(vi.fn().mockResolvedValue({ where: 'surco', id: 'backup-a' })),
       trashRestore,
     })
     await renderApp()
@@ -16439,7 +16458,7 @@ describe('App list header', () => {
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings({ autoAnalyze: true })),
       readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }),
-      trashFile,
+      trashFiles: oneByOne(trashFile),
     })
     await renderApp()
     await addTwoTracks()

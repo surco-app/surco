@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { Settings } from '../../../shared/types'
-import { installApi } from '../test/api'
+import { installApi, oneByOne, type TrashOne } from '../test/api'
 import type { TrackItem } from '../types'
 import '../i18n'
 import { useConfirmFlows } from './useConfirmFlows'
@@ -134,8 +134,8 @@ describe('useConfirmFlows move to Trash', () => {
   // Moving to the OS Trash is recoverable, like Cmd+Delete in Finder, so asking would only
   // slow the user down. Dialogs are for what cannot be undone.
   it('moves files to the Trash without a dialog when every file has a Trash', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
-    installApi({ trashFile, keepsTrash: vi.fn().mockResolvedValue(true) })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
+    installApi({ trashFiles: oneByOne(trashFile), keepsTrash: vi.fn().mockResolvedValue(true) })
     const a = track('a')
     const b = track('b')
     const { flows, opened, removeTracks } = setup([a, b])
@@ -146,11 +146,39 @@ describe('useConfirmFlows move to Trash', () => {
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['a', 'b'], true))
   })
 
+  // Main asks the DJ libraries and Apple Music once for what one call carries: sent file by
+  // file, each reached Music on its own and read its whole library once per file.
+  it('sends a whole trash or clean-up to main in one call', async () => {
+    const trashFiles = vi.fn<Api['trashFiles']>(async (files) =>
+      files.map(() => ({ where: 'trash' as const })),
+    )
+    installApi({ trashFiles, keepsTrash: vi.fn().mockResolvedValue(true) })
+    const a = track('a', { status: 'done', replacesPath: '/old/a.mp3' })
+    const b = track('b')
+    const c = track('c')
+    const { flows, opened, removeTracks } = setup([a, b, c])
+    await flows.askTrash([b, c])
+    await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['b', 'c'], true))
+    expect(trashFiles).toHaveBeenCalledTimes(1)
+    expect(trashFiles).toHaveBeenCalledWith([
+      { path: '/b.wav', permanentConfirmed: false },
+      { path: '/c.wav', permanentConfirmed: false },
+    ])
+    await flows.askCleanUp(a, {
+      originalPath: '/a.wav',
+      superseded: [{ trackId: 'a', path: '/old/a.mp3' }],
+      staleMusicCopy: null,
+    })
+    opened[0].onConfirm()
+    await waitFor(() => expect(trashFiles).toHaveBeenCalledTimes(2))
+    expect(trashFiles.mock.calls[1][0].map(({ path }) => path)).toEqual(['/a.wav', '/old/a.mp3'])
+  })
+
   // With no dialog to show, an empty selection would otherwise run the move over nothing
   // and still ask the app to remove an empty batch of rows.
   it('does nothing at all for an empty selection', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
-    installApi({ trashFile, keepsTrash: vi.fn().mockResolvedValue(true) })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
+    installApi({ trashFiles: oneByOne(trashFile), keepsTrash: vi.fn().mockResolvedValue(true) })
     const { flows, opened, removeTracks } = setup([])
     await flows.askTrash([])
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -163,7 +191,7 @@ describe('useConfirmFlows move to Trash', () => {
     installApi({
       platform: 'win32',
       keepsTrash: vi.fn().mockResolvedValue(true),
-      trashFile: vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' }),
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
     })
     const a = track('a')
     const { flows, opened, removeTracks } = setup([a])
@@ -175,8 +203,8 @@ describe('useConfirmFlows move to Trash', () => {
   // Trashing the flagged rips reaches every flagged visible row, well beyond what the user
   // selected, so it keeps its dialog even where every file would land in the Trash.
   it('still asks before a sweep that must always ask, even when every file has a Trash', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
-    installApi({ trashFile, keepsTrash: vi.fn().mockResolvedValue(true) })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
+    installApi({ trashFiles: oneByOne(trashFile), keepsTrash: vi.fn().mockResolvedValue(true) })
     const a = track('a')
     const b = track('b')
     const { flows, opened, removeTracks } = setup([a, b])
@@ -191,7 +219,7 @@ describe('useConfirmFlows move to Trash', () => {
   it('reports a failed move and keeps that row when no dialog was shown', async () => {
     installApi({
       keepsTrash: vi.fn().mockResolvedValue(true),
-      trashFile: vi.fn<Api['trashFile']>().mockRejectedValue(new Error('busy')),
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockRejectedValue(new Error('busy'))),
     })
     const a = track('a')
     const reportTrashFailure = vi.fn()
@@ -202,9 +230,9 @@ describe('useConfirmFlows move to Trash', () => {
   })
 
   it('moves a selection split between the Trash and a disk with none without a dialog, since Backups keeps the rest', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
     installApi({
-      trashFile,
+      trashFiles: oneByOne(trashFile),
       keepsTrash: vi.fn(async (path: string) => path !== '/Volumes/NAS/b.wav'),
     })
     const a = track('a')
@@ -222,10 +250,12 @@ const keepsCopies = { backupPolicy: 'audioChanges' } as Settings
 
 describe('useConfirmFlows move to Backups without asking', () => {
   it('moves a file to Backups on Windows without a dialog while copies are kept, since Undo brings it back', async () => {
-    const trashFile = vi
-      .fn<Api['trashFile']>()
-      .mockResolvedValue({ where: 'surco', id: 'backup-a' })
-    installApi({ platform: 'win32', trashFile, keepsTrash: vi.fn().mockResolvedValue(false) })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'surco', id: 'backup-a' })
+    installApi({
+      platform: 'win32',
+      trashFiles: oneByOne(trashFile),
+      keepsTrash: vi.fn().mockResolvedValue(false),
+    })
     const a = track('a', { inputPath: 'C:\\Music\\a.wav' })
     const { flows, opened, removeTracks } = setup([a], { settings: keepsCopies })
     await flows.askTrash([a])
@@ -235,8 +265,8 @@ describe('useConfirmFlows move to Backups without asking', () => {
   })
 
   it('asks before moving a file on a disk with no Trash while the settings are not loaded, since the policy could be never', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'surco', id: 'k' })
-    installApi({ trashFile, keepsTrash: vi.fn().mockResolvedValue(false) })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'surco', id: 'k' })
+    installApi({ trashFiles: oneByOne(trashFile), keepsTrash: vi.fn().mockResolvedValue(false) })
     const a = track('a', { inputPath: '/Volumes/NAS/a.wav' })
     const { flows, opened } = setup([a], { settings: null })
     await flows.askTrash([a])
@@ -247,8 +277,8 @@ describe('useConfirmFlows move to Backups without asking', () => {
   })
 
   it('moves files that all keep a system Trash without asking even before the settings load', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
-    installApi({ trashFile, keepsTrash: vi.fn().mockResolvedValue(true) })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
+    installApi({ trashFiles: oneByOne(trashFile), keepsTrash: vi.fn().mockResolvedValue(true) })
     const a = track('a')
     const { flows, opened } = setup([a], { settings: null })
     await flows.askTrash([a])
@@ -257,8 +287,12 @@ describe('useConfirmFlows move to Backups without asking', () => {
   })
 
   it('still asks on Windows under never, where the file would be deleted for good', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'deleted' })
-    installApi({ platform: 'win32', trashFile, keepsTrash: vi.fn().mockResolvedValue(false) })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'deleted' })
+    installApi({
+      platform: 'win32',
+      trashFiles: oneByOne(trashFile),
+      keepsTrash: vi.fn().mockResolvedValue(false),
+    })
     const a = track('a')
     const { flows, opened } = setup([a], { settings: { backupPolicy: 'never' } as Settings })
     await flows.askTrash([a])
@@ -267,9 +301,9 @@ describe('useConfirmFlows move to Backups without asking', () => {
   })
 
   it('still asks when one file of the selection would be deleted for good under never', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
     installApi({
-      trashFile,
+      trashFiles: oneByOne(trashFile),
       keepsTrash: vi.fn(async (path: string) => path !== '/Volumes/NAS/b.wav'),
     })
     const a = track('a')
@@ -283,7 +317,7 @@ describe('useConfirmFlows move to Backups without asking', () => {
   it('keeps the row and says so when the copy to Backups fails, and offers no Undo for it', async () => {
     installApi({
       keepsTrash: vi.fn().mockResolvedValue(false),
-      trashFile: vi.fn<Api['trashFile']>().mockRejectedValue(new Error('no room')),
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockRejectedValue(new Error('no room'))),
     })
     const a = track('a', { inputPath: '/Volumes/NAS/a.wav' })
     const reportTrashFailure = vi.fn()
@@ -302,8 +336,10 @@ describe('useConfirmFlows move to Backups without asking', () => {
   it('offers Undo with the backup id of each file kept in Backups, and not for those in the system Trash', async () => {
     installApi({
       keepsTrash: vi.fn(async (path: string) => path === '/a.wav'),
-      trashFile: vi.fn<Api['trashFile']>(async (path) =>
-        path === '/a.wav' ? { where: 'trash' } : { where: 'surco', id: `backup-${path}` },
+      trashFiles: oneByOne(
+        vi.fn<TrashOne>(async (path) =>
+          path === '/a.wav' ? { where: 'trash' } : { where: 'surco', id: `backup-${path}` },
+        ),
       ),
     })
     const a = track('a')
@@ -336,7 +372,7 @@ describe('useConfirmFlows move to Backups without asking', () => {
 // confirmation main needs to delete it.
 describe('useConfirmFlows trashed row', () => {
   it('drops a trashed file’s row from every list, a playlist that listed it included', async () => {
-    installApi({ trashFile: vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' }) })
+    installApi({ trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })) })
     const a = track('a')
     const { flows, removeTracks } = setup([a])
     await flows.askTrash([a])
@@ -348,10 +384,12 @@ describe('useConfirmFlows trashed row', () => {
   // freed, and every row cost a pass over the whole crate.
   it('drops every trashed row in one batch, leaving out the files that failed', async () => {
     installApi({
-      trashFile: vi.fn<Api['trashFile']>((path) =>
-        path === '/b.wav'
-          ? Promise.reject(new Error('busy'))
-          : Promise.resolve({ where: 'trash' as const }),
+      trashFiles: oneByOne(
+        vi.fn<TrashOne>((path) =>
+          path === '/b.wav'
+            ? Promise.reject(new Error('busy'))
+            : Promise.resolve({ where: 'trash' as const }),
+        ),
       ),
     })
     const tracks = [track('a'), track('b'), track('c')]
@@ -367,8 +405,8 @@ describe('useConfirmFlows delete for good', () => {
   const never = { backupPolicy: 'never' } as Settings
 
   it('says a file on a disk with no Trash is deleted for good under never', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
-    installApi({ trashFile, keepsTrash: vi.fn().mockResolvedValue(false) })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
+    installApi({ trashFiles: oneByOne(trashFile), keepsTrash: vi.fn().mockResolvedValue(false) })
     const a = track('a', { inputPath: '/Volumes/NAS/a.wav' })
     const { flows, opened } = setup([a], { settings: never })
     await flows.askTrash([a])
@@ -383,9 +421,9 @@ describe('useConfirmFlows delete for good', () => {
   })
 
   it('names both outcomes and confirms the permanent delete only for the file without a Trash', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
     installApi({
-      trashFile,
+      trashFiles: oneByOne(trashFile),
       keepsTrash: vi.fn(async (path: string) => path !== '/Volumes/NAS/b.wav'),
     })
     const a = track('a')
@@ -403,8 +441,8 @@ describe('useConfirmFlows delete for good', () => {
   })
 
   it('moves to the Trash without a dialog under never when every file has a Trash', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
-    installApi({ trashFile, keepsTrash: vi.fn().mockResolvedValue(true) })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
+    installApi({ trashFiles: oneByOne(trashFile), keepsTrash: vi.fn().mockResolvedValue(true) })
     const a = track('a')
     const { flows, opened } = setup([a], { settings: never })
     await flows.askTrash([a])
@@ -413,8 +451,8 @@ describe('useConfirmFlows delete for good', () => {
   })
 
   it('still keeps it in Backups when the setting keeps copies, with no dialog', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'surco', id: 'k' })
-    installApi({ trashFile, keepsTrash: vi.fn().mockResolvedValue(false) })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'surco', id: 'k' })
+    installApi({ trashFiles: oneByOne(trashFile), keepsTrash: vi.fn().mockResolvedValue(false) })
     const a = track('a', { inputPath: '/Volumes/NAS/a.wav' })
     const { flows, opened } = setup([a], { settings: { backupPolicy: 'audioChanges' } as Settings })
     await flows.askTrash([a])
@@ -423,8 +461,8 @@ describe('useConfirmFlows delete for good', () => {
   })
 
   it('says the clean-up deletes for good when no file has a Trash under never', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
-    installApi({ trashFile, keepsTrash: vi.fn().mockResolvedValue(false) })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
+    installApi({ trashFiles: oneByOne(trashFile), keepsTrash: vi.fn().mockResolvedValue(false) })
     const a = track('a', { status: 'done', replacesPath: '/Volumes/NAS/old/a.mp3' })
     const { flows, opened } = setup([a], { settings: never })
     await flows.askCleanUp(a, {
@@ -465,11 +503,15 @@ describe('useConfirmFlows clean up previous files', () => {
   // a single "clean up" that silently took the old Apple Music entry along with the
   // original would delete more than the user agreed to. Nothing moves before the answer.
   it('lists the original, the replaced file and the old library copy before touching any', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
     const deleteAppleMusic = vi
       .fn<Api['deleteAppleMusic']>()
       .mockResolvedValue({ outcome: 'deleted' })
-    installApi({ trashFile, deleteAppleMusic, keepsTrash: vi.fn().mockResolvedValue(true) })
+    installApi({
+      trashFiles: oneByOne(trashFile),
+      deleteAppleMusic,
+      keepsTrash: vi.fn().mockResolvedValue(true),
+    })
     const a = track('a', { status: 'done', replacesPath: '/old/a.mp3' })
     const { flows, opened } = setup([a])
     await flows.askCleanUp(a, {
@@ -489,11 +531,15 @@ describe('useConfirmFlows clean up previous files', () => {
   // Confirming runs the same three actions the separate links ran, and each row learns
   // its file is gone so the link retires instead of offering a file already in the Trash.
   it('runs every listed removal and marks the rows once confirmed', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
     const deleteAppleMusic = vi
       .fn<Api['deleteAppleMusic']>()
       .mockResolvedValue({ outcome: 'deleted' })
-    installApi({ trashFile, deleteAppleMusic, keepsTrash: vi.fn().mockResolvedValue(true) })
+    installApi({
+      trashFiles: oneByOne(trashFile),
+      deleteAppleMusic,
+      keepsTrash: vi.fn().mockResolvedValue(true),
+    })
     const a = track('a', { status: 'done', replacesPath: '/old/a.mp3' })
     const updateTrack = vi.fn()
     const onOldMusicCopyRemoved = vi.fn()
@@ -516,7 +562,7 @@ describe('useConfirmFlows clean up previous files', () => {
   // file so a partial failure leaves the rest of the offer standing.
   it('marks each replaced file on the row that replaced it', async () => {
     installApi({
-      trashFile: vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' }),
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
       keepsTrash: vi.fn().mockResolvedValue(true),
     })
     const a = track('a', { status: 'done', replacesPath: '/old/a.mp3' })
@@ -578,7 +624,7 @@ describe('useConfirmFlows clean up previous files', () => {
   // route as the file's name in the dialog and in the failure toast.
   it('names Windows files by their base name', async () => {
     installApi({
-      trashFile: vi.fn<Api['trashFile']>().mockRejectedValue(new Error('EPERM')),
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockRejectedValue(new Error('EPERM'))),
       keepsTrash: vi.fn().mockResolvedValue(true),
     })
     const reportTrashFailure = vi.fn()
@@ -598,7 +644,7 @@ describe('useConfirmFlows clean up previous files', () => {
   // The user confirmed a destructive dialog; a silent failure would read as done.
   it('reports a file that could not be moved out loud', async () => {
     installApi({
-      trashFile: vi.fn<Api['trashFile']>().mockRejectedValue(new Error('EPERM')),
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockRejectedValue(new Error('EPERM'))),
       keepsTrash: vi.fn().mockResolvedValue(true),
     })
     const reportTrashFailure = vi.fn()
@@ -645,7 +691,7 @@ describe('useConfirmFlows clean up previous files', () => {
   // every probe kept asking for a file that is gone. It follows the converted copy.
   it('moves the row to its converted copy once its original is trashed', async () => {
     installApi({
-      trashFile: vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' }),
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
       keepsTrash: vi.fn().mockResolvedValue(true),
     })
     const updateTrack = vi.fn()
@@ -665,7 +711,7 @@ describe('useConfirmFlows clean up previous files', () => {
 
   it('moves a row whose file the old library copy took with it to its converted copy', async () => {
     installApi({
-      trashFile: vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' }),
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
       keepsTrash: vi.fn().mockResolvedValue(true),
       deleteAppleMusic: vi
         .fn<Api['deleteAppleMusic']>()
@@ -688,9 +734,9 @@ describe('useConfirmFlows clean up previous files', () => {
   // original listed beside it. Removing the entry already sent that file to the Trash,
   // so trashing it again would fail on a missing file and report a false error.
   it('does not trash the original again when the old library copy was that same file', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
     installApi({
-      trashFile,
+      trashFiles: oneByOne(trashFile),
       keepsTrash: vi.fn().mockResolvedValue(true),
       deleteAppleMusic: vi
         .fn<Api['deleteAppleMusic']>()
@@ -1309,7 +1355,7 @@ describe('useConfirmFlows a file a program still uses', () => {
   it('keeps the row of a file a program uses and says why', async () => {
     installApi({
       keepsTrash: vi.fn().mockResolvedValue(true),
-      trashFile: vi.fn<Api['trashFile']>().mockResolvedValue(kept('listed')),
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue(kept('listed'))),
     })
     const a = track('a')
     const notify = vi.fn()
@@ -1320,14 +1366,14 @@ describe('useConfirmFlows a file a program still uses', () => {
   })
 
   it('trashes the files nobody uses and counts the ones kept, by reason', async () => {
-    const trashFile = vi.fn<Api['trashFile']>(async (path) =>
+    const trashFile = vi.fn<TrashOne>(async (path) =>
       path === '/a.wav'
         ? { where: 'trash' }
         : path === '/d.wav'
           ? kept('unverified')
           : kept('listed'),
     )
-    installApi({ keepsTrash: vi.fn().mockResolvedValue(true), trashFile })
+    installApi({ keepsTrash: vi.fn().mockResolvedValue(true), trashFiles: oneByOne(trashFile) })
     const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((id) => track(id))
     const notify = vi.fn()
     const { flows, removeTracks } = setup([a, b, c, d], { notify })
@@ -1341,7 +1387,7 @@ describe('useConfirmFlows a file a program still uses', () => {
   it('says nothing when every file went', async () => {
     installApi({
       keepsTrash: vi.fn().mockResolvedValue(true),
-      trashFile: vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' }),
+      trashFiles: oneByOne(vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })),
     })
     const a = track('a')
     const notify = vi.fn()
@@ -1354,10 +1400,10 @@ describe('useConfirmFlows a file a program still uses', () => {
   // The dialog weighs what goes: counting a file main will keep promised a trash that does not
   // happen. It says how many stay instead, and only the rest is sent.
   it('counts only the files that go and says which stay', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
     installApi({
       keepsTrash: vi.fn().mockResolvedValue(true),
-      trashFile,
+      trashFiles: oneByOne(trashFile),
       trashHolds: vi.fn(async (paths: string[]) =>
         paths.map((p) => (p === '/a.wav' ? ('listed' as const) : false)),
       ),
@@ -1375,9 +1421,13 @@ describe('useConfirmFlows a file a program still uses', () => {
   // Trashed, Music's entry would point at nothing: a file only Music plays stays like one a DJ
   // program lists, asked once for the whole selection.
   it('keeps a file Apple Music plays and says so', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
     const trashHolds = vi.fn(async (paths: string[]) => paths.map(() => 'music' as const))
-    installApi({ keepsTrash: vi.fn().mockResolvedValue(true), trashFile, trashHolds })
+    installApi({
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      trashFiles: oneByOne(trashFile),
+      trashHolds,
+    })
     const a = track('a')
     const notify = vi.fn()
     const { flows, opened } = setup([a], { notify })
@@ -1389,11 +1439,15 @@ describe('useConfirmFlows a file a program still uses', () => {
   })
 
   it('leaves a previous file Apple Music plays out of the clean-up', async () => {
-    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
     const trashHolds = vi.fn(async (paths: string[]) =>
       paths.map((p) => (p === '/a.wav' ? ('music' as const) : false)),
     )
-    installApi({ trashFile, trashHolds, keepsTrash: vi.fn().mockResolvedValue(true) })
+    installApi({
+      trashFiles: oneByOne(trashFile),
+      trashHolds,
+      keepsTrash: vi.fn().mockResolvedValue(true),
+    })
     const a = track('a', { status: 'done', replacesPath: '/old/a.mp3' })
     const updateTrack = vi.fn()
     const notify = vi.fn()
@@ -1411,10 +1465,10 @@ describe('useConfirmFlows a file a program still uses', () => {
   })
 
   it('leaves the clean-up offer standing for a previous file a program uses', async () => {
-    const trashFile = vi.fn<Api['trashFile']>(async (path) =>
+    const trashFile = vi.fn<TrashOne>(async (path) =>
       path === '/a.wav' ? kept('unverified') : { where: 'trash' },
     )
-    installApi({ trashFile, keepsTrash: vi.fn().mockResolvedValue(true) })
+    installApi({ trashFiles: oneByOne(trashFile), keepsTrash: vi.fn().mockResolvedValue(true) })
     const a = track('a', { status: 'done', replacesPath: '/old/a.mp3' })
     const updateTrack = vi.fn()
     const notify = vi.fn()

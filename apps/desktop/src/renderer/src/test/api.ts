@@ -17,6 +17,7 @@ import type {
   Settings,
   SourceNode,
   SourcePlaylistEntry,
+  TrashOutcome,
 } from '../../../shared/types'
 
 // A complete, valid Settings for tests that need one. Declared `: Settings` so a field
@@ -277,6 +278,19 @@ export function djReads(...layers: (DjReads | DjApi | undefined)[]): DjApi {
 // "nothing happened" value (Release and ProcessResult are both required shapes), and
 // inventing one would let a test that forgot to stub them quietly assert against fiction.
 // Throwing names the missing stub instead.
+// One file of a trash, as a test describes it: main answers each file of the selection apart,
+// and a file whose trash fails comes back 'failed' while the rest go.
+export type TrashOne = (path: string, permanentConfirmed: boolean) => Promise<TrashOutcome>
+
+export function oneByOne(one: TrashOne): Api['trashFiles'] {
+  return (files) =>
+    Promise.all(
+      files.map(({ path, permanentConfirmed }) =>
+        one(path, permanentConfirmed).catch((): TrashOutcome => ({ where: 'failed' })),
+      ),
+    )
+}
+
 export type ApiOverrides = Omit<Partial<Api>, 'cues'> & { cues?: Partial<CuesApi> }
 
 const NO_CUES: CuesApi = {
@@ -458,7 +472,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     pathAliases: async (paths) => paths,
     reveal: async () => {},
     openFile: async () => '',
-    trashFile: async () => ({ where: 'trash' as const }),
+    trashFiles: async (files) => files.map(() => ({ where: 'trash' as const })),
     trashHolds: async (paths: string[]) => paths.map(() => false as const),
     // Local by default in tests: the cautious "may be permanent" wording is the exception,
     // and a test that wants it says so.

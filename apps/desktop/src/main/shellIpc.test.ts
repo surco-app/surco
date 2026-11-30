@@ -15,7 +15,10 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('electron-log/main', () => ({
-  default: { transports: { file: { getFile: () => ({ path: '/logs/main.log' }) } } },
+  default: {
+    warn: vi.fn(),
+    transports: { file: { getFile: () => ({ path: '/logs/main.log' }) } },
+  },
 }))
 
 let keepsTrash = true
@@ -28,7 +31,7 @@ import { ipcMain } from 'electron'
 import { setLibraryBackupRoot } from './libraryBackups'
 import type { MediaAccess } from './mediaAccess'
 import { configureBackupStore, configureOriginalKeeper } from './originalKeeper'
-import { registerShellIpc } from './shellIpc'
+import { MUSIC_ANSWER_MS, registerShellIpc } from './shellIpc'
 
 function handlerFor(channel: string): (e: unknown, ...args: unknown[]) => unknown {
   const call = (ipcMain.handle as ReturnType<typeof vi.fn>).mock.calls.find(
@@ -48,6 +51,13 @@ function fakeMediaAccess(allowed: string[]): MediaAccess {
 
 const unused = async () => false
 const free = async () => false as const
+
+function trash(paths: string[], permanentConfirmed: unknown = false): Promise<unknown> {
+  return handlerFor('shell:trash')(
+    {},
+    paths.map((path) => ({ path, permanentConfirmed })),
+  ) as Promise<unknown>
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -70,9 +80,7 @@ describe('registerShellIpc — path allowlist', () => {
 
   it('refuses to trash a path the app never handed to the renderer', async () => {
     registerShellIpc(fakeMediaAccess(['/music/allowed.wav']), unused, free)
-    await expect(handlerFor('shell:trash')({}, '/Users/me/Desktop/important.docx')).rejects.toThrow(
-      /^SURCO_ERR:pathNotAllowed/,
-    )
+    expect(await trash(['/Users/me/Desktop/important.docx'])).toEqual([{ where: 'failed' }])
     expect(trashItem).not.toHaveBeenCalled()
   })
 
@@ -85,7 +93,7 @@ describe('registerShellIpc — path allowlist', () => {
   it('opens, trashes and reveals a path the app did hand to the renderer', async () => {
     registerShellIpc(fakeMediaAccess(['/music/allowed.wav']), unused, free)
     await handlerFor('shell:open')({}, '/music/allowed.wav')
-    await handlerFor('shell:trash')({}, '/music/allowed.wav')
+    await trash(['/music/allowed.wav'])
     await handlerFor('shell:reveal')({}, '/music/allowed.wav')
     expect(openPath).toHaveBeenCalledWith('/music/allowed.wav')
     expect(trashItem).toHaveBeenCalledWith('/music/allowed.wav')
@@ -111,10 +119,7 @@ describe('registerShellIpc — a file a program uses', () => {
     'keeps a file a library answers %s for, and says why',
     async (hold) => {
       const file = held(hold)
-      expect(await handlerFor('shell:trash')({}, file, false)).toEqual({
-        where: 'kept',
-        held: hold,
-      })
+      expect(await trash([file])).toEqual([{ where: 'kept', held: hold }])
       expect(existsSync(file)).toBe(true)
       expect(trashItem).not.toHaveBeenCalled()
     },
@@ -122,7 +127,7 @@ describe('registerShellIpc — a file a program uses', () => {
 
   it('moves a file no library uses to the Trash as before', async () => {
     const file = held(false)
-    expect(await handlerFor('shell:trash')({}, file, false)).toEqual({ where: 'trash' })
+    expect(await trash([file])).toEqual([{ where: 'trash' }])
     expect(trashItem).toHaveBeenCalledWith(file)
   })
 })
@@ -164,11 +169,10 @@ describe('registerShellIpc — a file Apple Music uses', () => {
       paths.map((p) => p === music),
     )
     await handlerFor('shell:trashHolds')({}, [music, loose])
-    expect(await handlerFor('shell:trash')({}, music, false)).toEqual({
-      where: 'kept',
-      held: 'music',
-    })
-    expect(await handlerFor('shell:trash')({}, loose, false)).toEqual({ where: 'trash' })
+    expect(await trash([music, loose])).toEqual([
+      { where: 'kept', held: 'music' },
+      { where: 'trash' },
+    ])
     expect(existsSync(music)).toBe(true)
   })
 
@@ -182,29 +186,54 @@ describe('registerShellIpc — a file Apple Music uses', () => {
     registerShellIpc(fakeMediaAccess([music, loose]), unused, free, musicHolds)
     await handlerFor('shell:trashHolds')({}, [music])
     await handlerFor('shell:trashHolds')({}, [loose])
-    expect(await handlerFor('shell:trash')({}, music, false)).toEqual({
-      where: 'kept',
-      held: 'music',
-    })
+    expect(await trash([music])).toEqual([{ where: 'kept', held: 'music' }])
     plays = new Set([loose])
-    expect(await handlerFor('shell:trash')({}, loose, false)).toEqual({
-      where: 'kept',
-      held: 'music',
-    })
+    expect(await trash([loose])).toEqual([{ where: 'kept', held: 'music' }])
     expect(existsSync(loose)).toBe(true)
   })
 
-  // A trash of many rows sends one call per file at once: Music is asked once for them.
-  it('asks Music once for files trashed together', async () => {
-    const [a, , b] = files()
+  // The libraries answer each file in a turn of its own (a realpath, then a queue that lets
+  // the loop turn every 10 ms): files asked one by one reached Music apart, and each became a
+  // lookup of its own, one names dump each behind the Music limiter.
+  it('asks Music once for a whole selection however the libraries answer it', async () => {
+    const [a, b, c] = files()
     const musicHolds = vi.fn(async (paths: string[]) => paths.map(() => false))
-    registerShellIpc(fakeMediaAccess([a, b]), unused, free, musicHolds)
-    await Promise.all([
-      handlerFor('shell:trash')({}, a, false),
-      handlerFor('shell:trash')({}, b, false),
+    const turns = new Map([
+      [a, 5],
+      [b, 10],
+      [c, 15],
+    ])
+    registerShellIpc(
+      fakeMediaAccess([a, b, c]),
+      unused,
+      (path) => new Promise((resolve) => setTimeout(() => resolve(false), turns.get(path))),
+      musicHolds,
+    )
+    expect(await trash([a, b, c])).toEqual([
+      { where: 'trash' },
+      { where: 'trash' },
+      { where: 'trash' },
     ])
     expect(musicHolds).toHaveBeenCalledTimes(1)
-    expect(musicHolds.mock.calls[0][0].sort()).toEqual([a, b].sort())
+    expect(musicHolds).toHaveBeenCalledWith([a, b, c])
+  })
+
+  // A hung Music answers only when its Apple Event times out, minutes later: the trash and its
+  // dialog do not wait for it, and a file Music did not answer for goes, as the Trash gives it
+  // back.
+  it('does not wait on a Music that does not answer', async () => {
+    const [music] = files()
+    registerShellIpc(fakeMediaAccess([music]), unused, free, () => new Promise(() => {}))
+    vi.useFakeTimers()
+    try {
+      const holds = handlerFor('shell:trashHolds')({}, [music])
+      const trashed = trash([music])
+      await vi.advanceTimersByTimeAsync(MUSIC_ANSWER_MS)
+      expect(await holds).toEqual([false])
+      expect(await trashed).toEqual([{ where: 'trash' }])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // Music that cannot answer is no reason to keep a file: the trash can give it back, and a
@@ -235,8 +264,8 @@ describe('registerShellIpc — a delete for good', () => {
 
   it('refuses it when the user did not confirm a permanent delete', async () => {
     const file = nasFile()
-    await expect(handlerFor('shell:trash')({}, file)).rejects.toThrow()
-    await expect(handlerFor('shell:trash')({}, file, 'yes')).rejects.toThrow()
+    expect(await trash([file], undefined)).toEqual([{ where: 'failed' }])
+    expect(await trash([file], 'yes')).toEqual([{ where: 'failed' }])
     expect(existsSync(file)).toBe(true)
     expect(trashItem).not.toHaveBeenCalled()
   })
@@ -259,15 +288,12 @@ describe('registerShellIpc — a delete for good', () => {
       () => 'audioChanges',
     )
     registerShellIpc(fakeMediaAccess([file]), unused, free)
-    expect(await handlerFor('shell:trash')({}, file, false)).toEqual({
-      where: 'surco',
-      id: 'backup-1',
-    })
+    expect(await trash([file])).toEqual([{ where: 'surco', id: 'backup-1' }])
   })
 
   it('deletes the file when the user confirmed it under never on a disk with no Trash', async () => {
     const file = nasFile()
-    await handlerFor('shell:trash')({}, file, true)
+    await trash([file], true)
     expect(existsSync(file)).toBe(false)
     expect(trashItem).not.toHaveBeenCalled()
   })

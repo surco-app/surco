@@ -18,6 +18,7 @@ import type {
   Settings,
   TrackMetadata,
   TrashHold,
+  TrashOutcome,
 } from '../../../shared/types'
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import { baseName } from '../lib/baseName'
@@ -381,6 +382,17 @@ export function useConfirmFlows({
     return window.api.trashHolds(paths).catch(() => paths.map(() => false as const))
   }
 
+  // The whole selection in one call, so main asks the libraries and Music once for all of it.
+  // A call that fails as a whole fails every file: a silent failure here reads as "the file
+  // is in the trash" when it isn't.
+  async function trashAll(
+    files: { path: string; permanentConfirmed: boolean }[],
+  ): Promise<TrashOutcome[]> {
+    return window.api
+      .trashFiles(files)
+      .catch(() => files.map((): TrashOutcome => ({ where: 'failed' })))
+  }
+
   async function askTrash(selected: TrackItem[], alwaysAsk = false): Promise<void> {
     if (selected.length === 0) return
     const holds = await trashHolds(selected.map((t) => t.inputPath))
@@ -399,27 +411,28 @@ export function useConfirmFlows({
     let asked = false
     const moveToTrash = (): void => {
       const held: Kept[] = asked ? [] : [...keptAhead]
-      const trashed = targets.map((track, i) =>
-        window.api
-          .trashFile(track.inputPath, confirmsPermanent(keeps[i], settings))
-          .then((result) => {
-            if (result.where === 'kept') {
-              held.push({ name: track.fileName, held: result.held })
-              return null
-            }
-            return { track, backupId: result.where === 'surco' ? result.id : undefined }
-          })
-          // A silent failure here reads as "the file is in the trash" when it isn't.
-          .catch(() => {
-            reportTrashFailure(track.fileName)
-            return null
-          }),
+      const trashed = trashAll(
+        targets.map((track, i) => ({
+          path: track.inputPath,
+          permanentConfirmed: confirmsPermanent(keeps[i], settings),
+        })),
       )
       // The rows leave together once every file has settled, so a cover the selection
       // shared is freed against the rows that remain (see App's onRemove).
-      void Promise.all(trashed).then((settled) => {
+      void trashed.then((results) => {
+        const gone = targets.flatMap((track, i) => {
+          const result = results[i]
+          if (result.where === 'kept') {
+            held.push({ name: track.fileName, held: result.held })
+            return []
+          }
+          if (result.where === 'failed') {
+            reportTrashFailure(track.fileName)
+            return []
+          }
+          return [{ track, backupId: result.where === 'surco' ? result.id : undefined }]
+        })
         reportKept(held)
-        const gone = settled.filter((g) => g !== null)
         const kept = gone.flatMap(({ track, backupId }) =>
           backupId
             ? [{ track: tracksRef.current.find((t) => t.id === track.id) ?? track, backupId }]
@@ -477,14 +490,6 @@ export function useConfirmFlows({
       ...(staleMusicCopy ? [tr('confirm.cleanUpMusicCopy', { copy: staleMusicCopy.label })] : []),
     ]
     const held: Kept[] = []
-    const trash = (path: string, patch: Partial<TrackItem>, id: string): Promise<void> =>
-      window.api
-        .trashFile(path, confirmsPermanent(keeps[files.indexOf(path)], settings))
-        .then((result) => {
-          if (result.where === 'kept') held.push({ name: baseName(path), held: result.held })
-          else updateTrack(id, patch)
-        })
-        .catch(() => reportTrashFailure(baseName(path)))
     // Asked once the stale Music copy is gone: its entry may be the very one playing the
     // original, and asked before, Music still played it.
     const trashFiles = async (alreadyGone: string | undefined): Promise<void> => {
@@ -495,14 +500,28 @@ export function useConfirmFlows({
         const hold = holds[i]
         if (hold) held.push({ name: baseName(path), held: hold })
       })
-      const pending: Promise<void>[] = []
+      const going: { path: string; patch: Partial<TrackItem>; id: string }[] = []
       if (originalPath && left.includes(originalPath) && !kept.has(originalPath))
-        pending.push(trash(originalPath, sourceTrashedPatch(track), track.id))
+        going.push({ path: originalPath, patch: sourceTrashedPatch(track), id: track.id })
       for (const { path, trackId } of superseded) {
         if (!left.includes(path) || kept.has(path)) continue
-        pending.push(trash(path, { supersededTrashed: true }, trackId))
+        going.push({ path, patch: { supersededTrashed: true }, id: trackId })
       }
-      await Promise.all(pending)
+      const results =
+        going.length === 0
+          ? []
+          : await trashAll(
+              going.map(({ path }) => ({
+                path,
+                permanentConfirmed: confirmsPermanent(keeps[files.indexOf(path)], settings),
+              })),
+            )
+      going.forEach(({ path, patch, id }, i) => {
+        const result = results[i]
+        if (result.where === 'kept') held.push({ name: baseName(path), held: result.held })
+        else if (result.where === 'failed') reportTrashFailure(baseName(path))
+        else updateTrack(id, patch)
+      })
       reportKept(held)
     }
     openConfirm({

@@ -1381,6 +1381,37 @@ export async function oneMusicLookup<T>(
   }
 }
 
+// Which of these files Music plays, for a trash or a clean-up, in one lookup. Only a file Music
+// is seen playing counts there, so a closed Music answers by its media folder alone: its saved
+// library has titles and no locations, an 'unverified' at best that the trash throws away, and
+// read anyway it parsed the whole library on the main thread and every file's tags each time.
+// A file Music could not answer for reads as not played.
+export function musicListsFiles(
+  paths: string[],
+  titlesOf: (path: string) => Promise<string[]>,
+  run: typeof runOsascript = runOsascript,
+  keyOf?: (path: string) => string,
+  mediaFolder: () => Promise<string | undefined> = appleMusicMediaFolder,
+): Promise<boolean[]> {
+  const facts = closedMusicFacts(() => null, mediaFolder)
+  return oneMusicLookup(
+    (lookup) =>
+      Promise.all(
+        paths.map(
+          async (path) =>
+            (await musicMayHoldFile(
+              path,
+              () => titlesOf(path),
+              facts.of(path),
+              lookup,
+              keyOf,
+            ).catch((): LibraryHold => false)) === 'listed',
+        ),
+      ),
+    run,
+  )
+}
+
 export async function musicEntryForFile(
   path: string,
   titles: string[],

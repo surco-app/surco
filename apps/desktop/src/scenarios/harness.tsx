@@ -1146,7 +1146,7 @@ function scenarioApi(
     scanDamage: (paths) => invokeMain('damage:scan', paths),
     repairDamage: (items) => invokeMain('damage:repair', items),
     trashRestore: (id, from) => invokeMain('trash:restore', id, from),
-    trashFile: (path, permanent) => invokeMain('shell:trash', path, permanent),
+    trashFiles: (files) => invokeMain('shell:trash', files),
     trashHolds: (paths) => invokeMain('shell:trashHolds', paths),
     keepsTrash: (path) => invokeMain('shell:keepsTrash', path),
     sameFile: (a, b) => invokeMain('files:sameFile', a, b),
