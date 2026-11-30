@@ -305,6 +305,7 @@ describe('syncCollection on the boot disk', () => {
       reason: 'no-matches',
       before: [null],
       cues: [null],
+      lists: [null],
     })
   })
 

@@ -301,5 +301,5 @@ export const SABOTAGES: Record<SabotageId, (set: LibrarySet, track: SeededTrack)
         )
         .run(t.rekordboxId),
     ),
-  blindTraktorPlaylistKey: (set, t) => traktor(set, t, (nml) => breakPlaylistKey(nml, t)),
+  traktorPlaylistMissing: (set, t) => traktor(set, t, (nml) => breakPlaylistKey(nml, t)),
 }

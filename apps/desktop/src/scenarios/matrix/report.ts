@@ -116,7 +116,7 @@ function gateFailure(o: CellOutcome): string | null {
 const namesExpectedKey = (o: CellOutcome): boolean =>
   !o.cell.expectedKey || !!o.verdict?.checks.some((c) => c.detail.key === o.cell.expectedKey)
 
-export function brokenAsDeclared(o: CellOutcome): boolean {
+function brokenAsDeclared(o: CellOutcome): boolean {
   const declared = declaredOf(o.cell)
   if (declared.size === 0) return !!o.cell.sabotage
   const seen = new Set(o.broken.map((b) => b.invariant))

@@ -1167,12 +1167,13 @@ function repointOutcome(
 export function traktorWrite(patches: NmlPatch[], result: SyncResult): TraktorWrite {
   const before = result.before
   if (!before) return 'failed'
-  const cues = result.cues
+  const { cues, lists } = result
   const keyed = <T>(values: T[]) =>
     new Map(patches.map((p, i) => [traktorPatchKey(p), values[i] ?? null]))
   return {
     before: keyed(before),
     ...(cues ? { cues: keyed(cues) } : {}),
+    ...(lists ? { lists: keyed(lists) } : {}),
     ...(result.stayed ? { stayed: result.stayed } : {}),
   }
 }

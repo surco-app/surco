@@ -5,6 +5,7 @@ vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import { beginNmlBatch, endNmlBatch, recordNmlPatch, redirectNmlPatch } from './nmlBatch'
 import { applyPatches, matchedEntryFacts, type NmlPatch } from './traktorNml'
+import { playlistsNaming } from './traktorPlaylistModel'
 import { readTraktorTree } from './traktorPlaylists'
 import { checkTraktor, type TraktorExpect } from './verifyTraktor'
 
@@ -337,6 +338,48 @@ describe('checkTraktor', () => {
     it('a playlist asked for by name is found by its name at the top', () => {
       const doc = withLists([entry('Title.wav')], [], [KEY])
       expect(checkTraktor(doc, [added([{ name: 'Peak time' }])], BOOT)[0]?.state).toBe('ok')
+    })
+
+    // The matrix's blind spot: a playlist whose key no longer named the entry read as ok, and
+    // Traktor showed the track gone from the DJ's playlist.
+    describe('the playlists the entry was in', () => {
+      const OLD = 'Public/:Musica/:Artist/:Title.aiff'
+      const converted = () => {
+        const original = withLists([entry('Title.aiff')], [OLD], [OLD])
+        const { before, cues, keys } = matchedEntryFacts(original, [patch()])
+        const listed = playlistsNaming(original, keys)
+        const list: TraktorExpect[] = [
+          { patch: patch(), before: before[0], cues: cues[0], listed: listed[0] ?? undefined },
+        ]
+        return { list, written: applyPatches(original, [patch()]) }
+      }
+
+      it('every playlist still naming the entry it became is ok', () => {
+        const { list, written } = converted()
+        expect(checkTraktor(written, list, BOOT)[0]?.state).toBe('ok')
+      })
+
+      it('a playlist whose key no longer names the entry is traktorPlaylistMissing', () => {
+        const { list, written } = converted()
+        const at = written.lastIndexOf(`KEY="${KEY}"`)
+        const broken = `${written.slice(0, at)}KEY="${KEY}x"${written.slice(at + KEY.length + 6)}`
+        expect(checkTraktor(broken, list, BOOT)[0]?.detail).toEqual({
+          key: 'traktorPlaylistMissing',
+          params: { playlist: 'Peak time' },
+        })
+      })
+
+      // The DJ's edit in the playlists field goes with the job and may take the track out on
+      // purpose: the job's list rules then.
+      it('a playlist the job took the track out of is not missed', () => {
+        const { list, written } = converted()
+        const at = written.lastIndexOf(`KEY="${KEY}"`)
+        const broken = `${written.slice(0, at)}KEY="${KEY}x"${written.slice(at + KEY.length + 6)}`
+        const house = [{ id: idOf(broken, 'House'), name: 'House' }]
+        expect(
+          checkTraktor(broken, [{ ...list[0], to: TO, playlists: house }], BOOT)[0]?.state,
+        ).toBe('ok')
+      })
     })
 
     it('a renamed entry is checked for the playlists too', () => {

@@ -30,6 +30,9 @@ export interface TraktorExpect {
   names?: NmlPatch['tags']
   to?: string
   playlists?: RekordboxPlaylistTarget[]
+  // The playlists naming the entry in the collection read before the write
+  // (playlistsNaming), each of which must name the entry it became.
+  listed?: { id: string; name: string }[]
 }
 
 const check = (
@@ -68,6 +71,29 @@ export function checkTraktor(
     const e = last.get(k)
     return e && nml.slice(e.start, e.end)
   }
+  let naming: Map<string, Set<string>> | undefined
+  const keysIn = (id: string) => {
+    if (!naming) {
+      const lists = new Map<string, Set<string>>()
+      const walk = (node: ModelNode): void => {
+        if (node.kind === 'playlist')
+          lists.set(node.id, new Set(node.rows.map((r) => r.key.normalize('NFC'))))
+        node.children.forEach(walk)
+      }
+      const model = parsePlaylists(nml)
+      if (model) walk(model.root)
+      naming = lists
+    }
+    return naming.get(id)
+  }
+  // The DJ's own edit in the playlists field goes with the job and may take the track out of
+  // one on purpose: then the job's list rules, not the one read before the write.
+  const lostList = (e: TraktorExpect) => {
+    if (!e.listed?.length || e.playlists) return undefined
+    const now = last.get(entryKey(e, bootVolume))
+    const key = now && `${now.volume}${now.dir}${now.file}`.normalize('NFC')
+    return e.listed.find((l) => !key || !keysIn(l.id)?.has(key))
+  }
   return list.map((e) => {
     if ('add' in e) return inPlaylists(nml, e.to, e.playlists, bootVolume)
     const result = judge(at, atAnyCase, cuesAt, e, bootVolume)
@@ -75,6 +101,8 @@ export function checkTraktor(
     const names = e.names ?? e.patch.tags
     const stale = staleName(blockAt(entryKey(e, bootVolume)), names)
     if (stale !== null) return check('mismatch', 'traktorNameStale', { value: stale })
+    const lost = result?.state === 'ok' ? lostList(e) : undefined
+    if (lost) return check('mismatch', 'traktorPlaylistMissing', { playlist: lost.name })
     if (e.to && e.playlists?.length) return inPlaylists(nml, e.to, e.playlists, bootVolume)
     return result ?? (names && e.before !== null ? sameNameOk(e) : null)
   })

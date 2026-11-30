@@ -193,7 +193,7 @@ export function matchedEntryFacts(
   nml: string,
   patches: NmlPatch[],
   onDisk?: OnDisk,
-): { before: (string | null)[]; cues: (string | null)[] } {
+): { before: (string | null)[]; cues: (string | null)[]; keys: (string | null)[] } {
   const entries = findEntries(nml)
   const index = indexPatches(patches, entries, onDisk)
   const found = new Map<NmlPatch, NmlEntry>()
@@ -205,6 +205,8 @@ export function matchedEntryFacts(
   return {
     before: matched.map((entry) => entry?.file ?? null),
     cues: matched.map((entry) => (entry ? entryCues(nml.slice(entry.start, entry.end)) : null)),
+    // The key the playlists name each entry by (playlistsNaming).
+    keys: matched.map((entry) => (entry ? `${entry.volume}${entry.dir}${entry.file}` : null)),
   }
 }
 

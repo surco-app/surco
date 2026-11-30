@@ -213,3 +213,25 @@ export function traktorStamps(nml: string): Record<string, number> {
   if (model) walk(model.root)
   return out
 }
+
+// The playlists naming each key, by id and name, read before a write so the check after it
+// can tell a playlist that lost the track. Null where there is no key.
+export function playlistsNaming(
+  nml: string,
+  keys: (string | null)[],
+): ({ id: string; name: string }[] | null)[] {
+  if (keys.every((key) => key === null)) return keys.map(() => null)
+  const naming = new Map<string, { id: string; name: string }[]>()
+  const walk = (node: ModelNode): void => {
+    if (node.kind === 'playlist')
+      for (const key of new Set(node.rows.map((r) => r.key.normalize('NFC')))) {
+        const lists = naming.get(key) ?? []
+        lists.push({ id: node.id, name: node.name })
+        naming.set(key, lists)
+      }
+    node.children.forEach(walk)
+  }
+  const model = parsePlaylists(nml)
+  if (model) walk(model.root)
+  return keys.map((key) => (key === null ? null : (naming.get(key.normalize('NFC')) ?? [])))
+}

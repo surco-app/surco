@@ -47,8 +47,8 @@ export interface Cell {
   settings?: Partial<Settings>
   sabotage?: SabotageId
   expectedKey?: VerifyDetailKey
-  // On a sabotage cell, a blind spot of the self-check: what the sabotage breaks while the
-  // self-check still says ok, expected exactly so a cell the self-check learns to see is noticed.
+  // What the cell is known to break, with expectedKey naming how the self-check says so: the
+  // result is judged against exactly this set.
   expectBroken?: { invariant: InvariantName; why: string }[]
   edit?: { rename?: string; title?: string }
   core: boolean
@@ -465,28 +465,7 @@ const KEYED: [keyof typeof SABOTAGE_BASE, VerifyDetailKey, string][] = [
   ['traktor', 'traktorStillOld', 'la entrada de Traktor devuelta a la ruta vieja'],
   ['traktor', 'traktorMissing', 'la entrada de Traktor borrada'],
   ['traktor', 'traktorAmbiguous', 'la entrada de Traktor duplicada'],
-]
-
-const BLIND: [
-  keyof typeof SABOTAGE_BASE,
-  SabotageId,
-  string,
-  { invariant: InvariantName; why: string }[],
-][] = [
-  [
-    'traktor',
-    'blindTraktorPlaylistKey',
-    'la clave de una playlist de Traktor rota',
-    [
-      { invariant: 'playlists', why: 'el verificador no mira las playlists de Traktor' },
-      // The broken key is a dangling location in a playlist the other track shares, and the
-      // oracle judges that playlist for it too. The sabotage does it, not the app.
-      {
-        invariant: 'collateral',
-        why: 'la playlist rota es también la de la otra pista',
-      },
-    ],
-  ],
+  ['traktor', 'traktorPlaylistMissing', 'la clave de una playlist de Traktor rota'],
 ]
 
 const LAYER_S: Cell[] = [
@@ -498,15 +477,6 @@ const LAYER_S: Cell[] = [
       sabotage: key,
       expectedKey: key,
       core: CORE_SABOTAGES.has(key),
-    }),
-  ),
-  ...BLIND.map(([place, id, what, expectBroken]) =>
-    cell('S', {
-      ...SABOTAGE_BASE[place],
-      id: `S-${id}`,
-      name: `Punto ciego, ${what}`,
-      sabotage: id,
-      expectBroken,
     }),
   ),
 ]
