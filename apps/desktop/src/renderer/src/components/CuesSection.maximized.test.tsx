@@ -2546,7 +2546,7 @@ describe('CuesSection maximized grid', () => {
   describe('⌘S saves the open track', () => {
     const saveApi = () => vi.fn<Api['cues']['save']>(async () => {})
 
-    it('saves with ⌘S exactly as the button does, full screen and folded', async () => {
+    it('saves with ⌘S exactly as the button does in full screen', async () => {
       const save = saveApi()
       setup(null, READ, { cues: { save } })
       await maximize()
@@ -2554,16 +2554,37 @@ describe('CuesSection maximized grid', () => {
       await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
       expect(key('s', { metaKey: true })).toBe(false)
       await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
-      cleanup()
-      resetEditorSections()
-      resetCueSession()
-      const folded = saveApi()
-      setup(null, READ, { cues: { save: folded } })
+    })
+
+    it('saves with Ctrl+S exactly as the button does while folded', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
       await ready()
       fireEvent.keyDown(editor(), { key: 'Enter' })
       await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
       fireEvent.keyDown(editor(), { key: 's', ctrlKey: true })
-      await waitFor(() => expect(folded).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    })
+
+    it('shows the shortcut on the full-screen Save tooltip', async () => {
+      setup(null, READ)
+      await maximize()
+      expect(hoverTooltip(screen.getByTestId('cues-save'))).toMatch(/⌘S$/)
+    })
+
+    it('leaves ⌘S to a field being typed in while folded', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await ready()
+      fireEvent.keyDown(editor(), { key: 'Enter' })
+      await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+      const field = document.createElement('input')
+      editor().append(field)
+      field.focus()
+      fireEvent.keyDown(field, { key: 's', metaKey: true })
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+      expect(save).not.toHaveBeenCalled()
+      field.remove()
     })
 
     it('does nothing with ⌘S when there is nothing to save, as the disabled button', async () => {
