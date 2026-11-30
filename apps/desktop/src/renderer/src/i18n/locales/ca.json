@@ -1162,6 +1162,7 @@
         "remove": "esborrar el seleccionat",
         "undo": "desfer",
         "redo": "refer",
+        "save": "desar",
         "zoom": "zoom",
         "esc": "tancar el menú obert",
         "grid": "Moure la graella",

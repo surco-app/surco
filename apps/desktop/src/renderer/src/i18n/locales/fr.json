@@ -1162,6 +1162,7 @@
         "remove": "supprimer la sélection",
         "undo": "annuler",
         "redo": "rétablir",
+        "save": "enregistrer",
         "zoom": "zoom",
         "esc": "fermer le menu ouvert",
         "grid": "Déplacer la grille",

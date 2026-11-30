@@ -2543,6 +2543,66 @@ describe('CuesSection maximized grid', () => {
     expect(result.current.maximized).toBe('cues')
   })
 
+  describe('⌘S saves the open track', () => {
+    const saveApi = () => vi.fn<Api['cues']['save']>(async () => {})
+
+    it('saves with ⌘S exactly as the button does, full screen and folded', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await maximize()
+      key('m')
+      await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+      expect(key('s', { metaKey: true })).toBe(false)
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      cleanup()
+      resetEditorSections()
+      resetCueSession()
+      const folded = saveApi()
+      setup(null, READ, { cues: { save: folded } })
+      await ready()
+      fireEvent.keyDown(editor(), { key: 'Enter' })
+      await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+      fireEvent.keyDown(editor(), { key: 's', ctrlKey: true })
+      await waitFor(() => expect(folded).toHaveBeenCalledTimes(1))
+    })
+
+    it('does nothing with ⌘S when there is nothing to save, as the disabled button', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await maximize()
+      expect(screen.getByTestId('cues-save')).toBeDisabled()
+      key('s', { metaKey: true })
+      await Promise.resolve()
+      expect(save).not.toHaveBeenCalled()
+    })
+
+    it('goes on to the next track with ⌘S when the button does', async () => {
+      const save = saveApi()
+      const onStepTrack = vi.fn()
+      setup(null, READ, { cues: { save } }, undefined, { saveThen: 'next', onStepTrack })
+      await maximize()
+      key('m')
+      key('s', { metaKey: true })
+      await waitFor(() => expect(onStepTrack).toHaveBeenCalledTimes(1))
+      expect(save).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves ⌘S to a field being typed in, as the other chords there', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await maximize()
+      key('m')
+      await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+      const field = document.createElement('input')
+      screen.getByTestId('cues-editor').append(field)
+      field.focus()
+      key('s', { metaKey: true })
+      await Promise.resolve()
+      expect(save).not.toHaveBeenCalled()
+      field.remove()
+    })
+  })
+
   // On the last row the list has nowhere to go, yet stepping still focuses its row behind the
   // full editor, which would leave m, ⌘Z and Enter acting on a list the DJ cannot see.
   it('gives the keys back to the full editor after saving and moving on', async () => {

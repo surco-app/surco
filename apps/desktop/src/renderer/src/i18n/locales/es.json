@@ -1162,6 +1162,7 @@
         "remove": "borrar el seleccionado",
         "undo": "deshacer",
         "redo": "rehacer",
+        "save": "guardar",
         "zoom": "zoom",
         "esc": "cerrar el menú abierto",
         "grid": "Mover la rejilla",

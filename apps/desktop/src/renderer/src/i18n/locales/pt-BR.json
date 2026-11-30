@@ -1162,6 +1162,7 @@
         "remove": "apagar o selecionado",
         "undo": "desfazer",
         "redo": "refazer",
+        "save": "salvar",
         "zoom": "zoom",
         "esc": "fechar o menu aberto",
         "grid": "Mover a grade",

@@ -322,14 +322,14 @@ describe('CuesSection', () => {
     expect(screen.getByTestId('cues-save-label').textContent).toBe('Save')
     expect(screen.queryByTestId('cues-save-next-mark')).toBeNull()
     expect(body).toHaveAccessibleName('Save to rekordbox and go to next track')
-    expect(hoverTooltip(body)).toEqual('Save to rekordbox and go to next track')
+    expect(hoverTooltip(body)).toEqual('Save to rekordbox and go to next track⌘S')
     cleanup()
     setup()
     await ready()
     expect(screen.getByTestId('cues-save-label').textContent).toBe('Save')
     expect(screen.queryByTestId('cues-save-next-mark')).toBeNull()
     expect(screen.getByTestId('cues-save')).toHaveAccessibleName('Save to rekordbox')
-    expect(hoverTooltip(screen.getByTestId('cues-save'))).toEqual('Save to rekordbox')
+    expect(hoverTooltip(screen.getByTestId('cues-save'))).toEqual('Save to rekordbox⌘S')
   })
 
   it('folds Discard into an icon between undo and Save, so the whole row fits on one line', async () => {

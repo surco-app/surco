@@ -389,6 +389,7 @@ function CueKeys({
     [formatShortcut(['backspace'], mac), tr('editor.cues.keys.remove')],
     [formatShortcut(['mod', 'z'], mac), tr('editor.cues.keys.undo')],
     [formatShortcut(['mod', 'shift', 'z'], mac), tr('editor.cues.keys.redo')],
+    [formatShortcut(['mod', 's'], mac), tr('editor.cues.keys.save')],
     [`${alt}← ${alt}→`, tr('editor.cues.keys.grid')],
     [`G ${shift}G`, tr('editor.cues.keys.pin')],
     ['+ −', tr('editor.cues.keys.zoom')],
@@ -1143,7 +1144,9 @@ function Editing({
       if (shortcut) shortcut()
       else dispatch({ type: 'undo' })
     } else if (key.type === 'redo') dispatch({ type: 'redo' })
-    else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
+    else if (key.type === 'save') {
+      if (!unchanged && !blocked && !saving) void saveWith(saveThen)
+    } else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
     else if (key.type === 'pin') pin(key.exact)
     else if (key.type === 'grid-shift' && state.grid && gridOff === null)
       setGrid(editAt(state.grid, playheadMs, (zone) => shiftGrid(zone, key.ms)) ?? state.grid)
@@ -1174,6 +1177,12 @@ function Editing({
     } else if (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
       run({ type: e.shiftKey ? 'redo' : 'undo' })
+    } else if (!ownsKeystroke(pressed, e)) {
+      const chord = cueKeyAction(e)
+      if (chord?.type === 'save') {
+        e.preventDefault()
+        run(chord)
+      }
     }
   }
   const [colourFor, setColourFor] = useState<string | null>(null)
@@ -1405,7 +1414,7 @@ function Editing({
             : 'border-transparent bg-[var(--color-accent-soft)] text-[var(--color-accent)] hover:bg-[var(--color-accent)]/25 disabled:opacity-40 disabled:hover:bg-[var(--color-accent-soft)]'
         }`}
       >
-        {!maximized && <Tooltip label={saveLabel} />}
+        <Tooltip label={saveLabel} hint={formatShortcut(['mod', 's'], isMacOS())} />
         {/* The same words in both ways, so switching the way never resizes the body; the menu's
             check and the body's name say which. The folded row has no room for the program. */}
         <span data-testid="cues-save-label" className="self-center">

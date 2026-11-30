@@ -31,6 +31,14 @@ describe('cueKeyAction', () => {
     expect(press('-')).toEqual({ type: 'zoom', dir: 'out' })
   })
 
+  it('saves with ⌘S or Ctrl+S, leaving the shifted, alt and ⌃⌘ chords to others', () => {
+    expect(press('s', { metaKey: true })).toEqual({ type: 'save' })
+    expect(press('S', { ctrlKey: true })).toEqual({ type: 'save' })
+    expect(press('s', { metaKey: true, shiftKey: true })).toBeNull()
+    expect(press('s', { metaKey: true, altKey: true })).toBeNull()
+    expect(press('s', { metaKey: true, ctrlKey: true })).toBeNull()
+  })
+
   it('sends 1 to 8 to rekordbox letters A to H', () => {
     expect(['1', '2', '3', '4', '5', '6', '7', '8'].map((k) => press(k))).toEqual(
       [1, 2, 3, 5, 6, 7, 8, 9].map((kind) => ({ type: 'hot', kind })),

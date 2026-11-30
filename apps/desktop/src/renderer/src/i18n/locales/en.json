@@ -1162,6 +1162,7 @@
         "remove": "delete the selected one",
         "undo": "undo",
         "redo": "redo",
+        "save": "save",
         "zoom": "zoom",
         "esc": "close the open menu",
         "grid": "Move the grid",
