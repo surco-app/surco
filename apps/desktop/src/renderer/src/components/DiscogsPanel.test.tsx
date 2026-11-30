@@ -462,6 +462,30 @@ describe('DiscogsPanel track length check', () => {
   })
 })
 
+describe('DiscogsPanel release tracks handoff', () => {
+  const results = [
+    { provider: 'bandcamp', id: 1, title: 'LCE' },
+  ] as unknown as DiscogsBrowser['results']
+  const release = {
+    provider: 'bandcamp' as const,
+    id: 1,
+    title: 'LCE',
+    artists: [],
+    tracklist: [{ position: '1', title: '01 Intro', duration: '0:36' }],
+  }
+
+  it('fades the tracks in when they replace the placeholder rows, so the opened release arrives instead of cutting over them', () => {
+    const { rerender } = renderPanel(browser({ results, openKey: 'bandcamp:1', loading: true }))
+    rerender(panel(browser({ results, openKey: 'bandcamp:1', release })))
+    expect(screen.getByTestId('discogs-release-tracks')).toHaveAttribute('data-arriving')
+  })
+
+  it('shows a release already read at once, since no placeholder stood in for it', () => {
+    renderPanel(browser({ results, openKey: 'bandcamp:1', release }))
+    expect(screen.getByTestId('discogs-release-tracks')).not.toHaveAttribute('data-arriving')
+  })
+})
+
 describe('cursor de teclado', () => {
   const results = [
     { provider: 'discogs', id: 1, title: 'Uno', thumb: '' },
