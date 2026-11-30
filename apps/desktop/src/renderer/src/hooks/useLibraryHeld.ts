@@ -53,6 +53,10 @@ export function useLibraryHeld({
   const asked = useRef(new Set<string>())
   const running = useRef(false)
   const lastStamp = useRef<string | null | undefined>(undefined)
+  // The stamp taken before a sweep's first batch, and whether any batch of it failed. It
+  // becomes lastStamp only once the sweep ends: a stamp taken later would cover rows answered
+  // before a program changed, and a failed batch must leave the next focus asking again.
+  const sweep = useRef<{ stamp: string | null; failed: boolean } | null>(null)
   const askMusicRef = useRef(askMusic)
   askMusicRef.current = askMusic
   const firstRef = useRef(first)
@@ -67,18 +71,26 @@ export function useLibraryHeld({
     const ordered =
       head && pending.includes(head) ? [head, ...pending.filter((p) => p !== head)] : pending
     const paths = ordered.slice(0, BATCH)
-    if (paths.length === 0) return
+    if (paths.length === 0) {
+      if (sweep.current) lastStamp.current = sweep.current.failed ? undefined : sweep.current.stamp
+      sweep.current = null
+      return
+    }
     running.current = true
     for (const path of paths) asked.current.add(path)
     whenIdle(() => {
       const music = askMusicRef.current
       void (async () => {
         try {
-          const stamp = await window.api.libraryStamp(music).catch(() => null)
+          if (!sweep.current)
+            sweep.current = {
+              stamp: await window.api.libraryStamp(music).catch(() => null),
+              failed: false,
+            }
           const holds = await window.api.libraryHolds(paths, music)
-          lastStamp.current = stamp
           onHolds(new Map(paths.map((path, i) => [path, holds[i]])))
         } catch {
+          if (sweep.current) sweep.current.failed = true
           // Left asked, so no loop retries a read that fails: the rows stay loose, main still
           // checks at conversion, and the next focus asks again.
         } finally {

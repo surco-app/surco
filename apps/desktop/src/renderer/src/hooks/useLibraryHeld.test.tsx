@@ -91,6 +91,25 @@ describe('useLibraryHeld', () => {
     expect(new Set(asked).size).toBe(450)
   })
 
+  // The libraries are stamped once, before the first batch: a program that changed while
+  // later batches were answered would otherwise move the stamp under rows answered earlier,
+  // and the next focus would find it unchanged and never ask those rows again.
+  it('stamps the libraries once for a sweep and asks again when they moved since', async () => {
+    const libraryHolds = answering(false)
+    const libraryStamp = vi
+      .fn<Api['libraryStamp']>()
+      .mockResolvedValueOnce('stamp-1')
+      .mockResolvedValue('stamp-2')
+    setApi(libraryHolds, libraryStamp)
+    const tracks = Array.from({ length: 450 }, (_, i) => track(`t${i}`))
+    const onHolds = vi.fn()
+    renderHook(() => useLibraryHeld({ tracks, askMusic: false, onHolds }))
+    await waitFor(() => expect(onHolds).toHaveBeenCalledTimes(3))
+    expect(libraryStamp).toHaveBeenCalledTimes(1)
+    act(() => focus?.(true))
+    await waitFor(() => expect(libraryHolds).toHaveBeenCalledTimes(6))
+  })
+
   // The open row is the one the DJ may press next: its answer comes first, wherever it sits.
   it('asks the open row in the first batch, wherever it sits in the list', async () => {
     const libraryHolds = answering(false)
