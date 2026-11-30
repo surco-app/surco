@@ -42,6 +42,7 @@ function setup(
 ) {
   const opened: ConfirmModal[] = []
   const removeTracks = extra.removeTracks ?? vi.fn()
+  const processAll = vi.fn()
   const { result } = renderHook(() =>
     useConfirmFlows({
       settings: extra.settings ?? null,
@@ -50,7 +51,7 @@ function setup(
       deriveTracks: extra.deriveTracks ?? vi.fn(),
       notify: extra.notify ?? vi.fn(),
       saveSettings: extra.saveSettings ?? vi.fn(),
-      processAll: vi.fn(),
+      processAll,
       openConfirm: (c) => opened.push(c),
       reportTrashFailure: extra.reportTrashFailure ?? vi.fn(),
       offerTrashUndo: extra.offerTrashUndo ?? vi.fn(),
@@ -59,8 +60,13 @@ function setup(
       tracksRef: { current: allTracks },
     }),
   )
-  return { flows: result.current, opened, removeTracks }
+  return { flows: result.current, opened, removeTracks, processAll }
 }
+
+// A loose file is rewritten in place only by Edit the original or when it already lives in
+// the output folder; elsewhere the output folder gets a copy and the original is left alone.
+// The lossy warnings below are about a rewrite, so their files sit in the output folder.
+const inOutputFolder = { outputDir: '/' } as Settings
 
 describe('useConfirmFlows scope wording', () => {
   it('fills from the file names right away and opens no dialog', () => {
@@ -801,7 +807,7 @@ describe('useConfirmFlows do not ask again', () => {
   it('still asks about a lossy re-encode when only the overwrite warning is silenced', () => {
     const mp3 = track('m', { inputPath: '/m.mp3', fileName: 'm.mp3', trim: { startSec: 1 } })
     const { flows, opened } = setup([mp3], {
-      settings: { silenceInPlaceWarning: true } as Settings,
+      settings: { silenceInPlaceWarning: true, outputDir: '/' } as Settings,
     })
     const run = vi.fn()
     flows.askConvertOne(run, { track: mp3, format: 'source' })
@@ -812,7 +818,7 @@ describe('useConfirmFlows do not ask again', () => {
   it('saves the lossy warning as silenced on its own key', () => {
     const saveSettings = vi.fn()
     const mp3 = track('m', { inputPath: '/m.mp3', fileName: 'm.mp3', trim: { startSec: 1 } })
-    const { flows, opened } = setup([mp3], { saveSettings })
+    const { flows, opened } = setup([mp3], { saveSettings, settings: inOutputFolder })
     flows.askConvertOne(vi.fn(), { track: mp3, format: 'source' })
     opened[0].onConfirm(true)
     expect(saveSettings).toHaveBeenCalledWith({ silenceLossyWarning: true })
@@ -840,7 +846,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
   // silently quality-downgraded, so this must ask before firing, exactly like overwrite.
   it('confirms a batch convert that would re-encode an mp3 in place under source with normalize on', () => {
     const mp3 = track('a', { inputPath: '/a.mp3', fileName: 'a.mp3' })
-    const { flows, opened } = setup([mp3])
+    const { flows, opened } = setup([mp3], { settings: inOutputFolder })
     flows.askConvertAll([mp3], 'source', {
       mode: 'peak',
       targetLufs: -14,
@@ -855,7 +861,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
   // about and the batch must fire straight through like any non-destructive convert.
   it('does not confirm a batch convert of an in-place mp3 under source with no filters active', () => {
     const mp3 = track('a', { inputPath: '/a.mp3', fileName: 'a.mp3' })
-    const { flows, opened } = setup([mp3])
+    const { flows, opened } = setup([mp3], { settings: inOutputFolder })
     flows.askConvertAll([mp3], 'source')
     expect(opened).toHaveLength(0)
   })
@@ -864,7 +870,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
   // must not trip the mp3-only warning.
   it('does not confirm a batch convert of an in-place wav under source with normalize on', () => {
     const wav = track('a', { inputPath: '/a.wav', fileName: 'a.wav' })
-    const { flows, opened } = setup([wav])
+    const { flows, opened } = setup([wav], { settings: inOutputFolder })
     flows.askConvertAll([wav], 'source', {
       mode: 'peak',
       targetLufs: -14,
@@ -879,7 +885,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
   // comment on what "alters samples" means for copyOk).
   it('confirms a single convert that would re-encode an mp3 in place under source with a trim staged', () => {
     const mp3 = track('a', { inputPath: '/a.mp3', fileName: 'a.mp3', trim: { startSec: 1 } })
-    const { flows, opened } = setup([mp3])
+    const { flows, opened } = setup([mp3], { settings: inOutputFolder })
     const run = vi.fn()
     flows.askConvertOne(run, { track: mp3, format: 'source' })
     expect(opened[0].destructive).toBe(true)
@@ -912,7 +918,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
   it('confirms a single convert with no format pick when the Settings format re-encodes an mp3 in place', () => {
     const mp3 = track('a', { inputPath: '/a.mp3', fileName: 'a.mp3', trim: { startSec: 1 } })
     const { flows, opened } = setup([mp3], {
-      settings: { overwriteOriginal: false, outputFormat: 'source' } as Settings,
+      settings: { overwriteOriginal: false, outputFormat: 'source', outputDir: '/' } as Settings,
     })
     const run = vi.fn()
     flows.askConvertOne(run, { track: mp3 })
@@ -924,7 +930,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
   // is kept and can be restored. Saying it "cannot be undone" scared users off a safe step.
   it('says the original is backed up when the backup policy keeps it', () => {
     const mp3 = track('a', { inputPath: '/a.mp3', fileName: 'a.mp3', trim: { startSec: 1 } })
-    const { flows, opened } = setup([mp3])
+    const { flows, opened } = setup([mp3], { settings: inOutputFolder })
     flows.askConvertOne(vi.fn(), { track: mp3, format: 'source' })
     expect(opened[0].message).toMatch(/backup/i)
     expect(opened[0].message).not.toMatch(/cannot be undone/i)
@@ -933,7 +939,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
   it('says the re-encode cannot be undone when no backup is kept', () => {
     const mp3 = track('a', { inputPath: '/a.mp3', fileName: 'a.mp3', trim: { startSec: 1 } })
     const { flows, opened } = setup([mp3], {
-      settings: { overwriteOriginal: false, backupPolicy: 'never' } as Settings,
+      settings: { overwriteOriginal: false, backupPolicy: 'never', outputDir: '/' } as Settings,
     })
     flows.askConvertOne(vi.fn(), { track: mp3, format: 'source' })
     expect(opened[0].message).toMatch(/cannot be undone/i)
@@ -943,7 +949,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
   // path must stay one-click just as it does for any other non-destructive convert.
   it('does not confirm a single convert of an in-place mp3 under source with no filters active', () => {
     const mp3 = track('a', { inputPath: '/a.mp3', fileName: 'a.mp3' })
-    const { flows, opened } = setup([mp3])
+    const { flows, opened } = setup([mp3], { settings: inOutputFolder })
     const run = vi.fn()
     flows.askConvertOne(run, { track: mp3, format: 'source' })
     expect(opened).toHaveLength(0)
@@ -959,6 +965,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
     const { flows, opened } = setup([mp3], {
       settings: {
         overwriteOriginal: false,
+        outputDir: '/',
         normalize: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
       } as Settings,
     })
@@ -973,6 +980,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
     const { flows, opened } = setup([mp3], {
       settings: {
         overwriteOriginal: false,
+        outputDir: '/',
         declick: { mode: 'standard', noise: 'off' },
       } as Settings,
     })
@@ -997,6 +1005,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
     const { flows, opened } = setup([mp3], {
       settings: {
         overwriteOriginal: false,
+        outputDir: '/',
         normalize: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
       } as Settings,
     })
@@ -1014,6 +1023,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
         outputFormat: 'aiff',
         keepMp3Sources: true,
         overwriteOriginal: false,
+        outputDir: '/',
         normalize: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
       } as Settings,
     })
@@ -1031,6 +1041,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
         outputFormat: 'aiff',
         keepMp3Sources: false,
         overwriteOriginal: false,
+        outputDir: '/',
         normalize: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
       } as Settings,
     })
@@ -1050,7 +1061,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
       fileName: 'a.mp3',
       normalize: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
     })
-    const { flows, opened } = setup([mp3])
+    const { flows, opened } = setup([mp3], { settings: inOutputFolder })
 
     flows.askConvertAll([mp3], 'source')
 
@@ -1065,7 +1076,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
       fileName: 'a.mp3',
       declick: { mode: 'strong', noise: 'off' },
     })
-    const { flows, opened } = setup([mp3])
+    const { flows, opened } = setup([mp3], { settings: inOutputFolder })
 
     flows.askConvertAll([mp3], 'source')
 
@@ -1081,7 +1092,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
     it('asks before a batch re-encodes an AAC .m4a in place', async () => {
       installApi({ properties: vi.fn().mockResolvedValue({ codec: 'aac' }) })
       const m4a = track('a', { inputPath: '/a.m4a', fileName: 'a.m4a' })
-      const { flows, opened } = setup([m4a])
+      const { flows, opened } = setup([m4a], { settings: inOutputFolder })
       flows.askConvertAll([m4a], 'source', normalize)
       await waitFor(() => expect(opened).toHaveLength(1))
       expect(opened[0].destructive).toBe(true)
@@ -1091,7 +1102,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
     it('asks before a single convert re-encodes an AAC .m4a in place', async () => {
       installApi({ properties: vi.fn().mockResolvedValue({ codec: 'aac' }) })
       const m4a = track('a', { inputPath: '/a.m4a', fileName: 'a.m4a', trim: { startSec: 1 } })
-      const { flows, opened } = setup([m4a])
+      const { flows, opened } = setup([m4a], { settings: inOutputFolder })
       const run = vi.fn()
       flows.askConvertOne(run, { track: m4a, format: 'source' })
       await waitFor(() => expect(opened).toHaveLength(1))
@@ -1102,7 +1113,7 @@ describe('useConfirmFlows lossy in-place re-encode', () => {
     it('converts an ALAC .m4a straight through', async () => {
       installApi({ properties: vi.fn().mockResolvedValue({ codec: 'alac' }) })
       const m4a = track('a', { inputPath: '/a.m4a', fileName: 'a.m4a', trim: { startSec: 1 } })
-      const { flows, opened } = setup([m4a])
+      const { flows, opened } = setup([m4a], { settings: inOutputFolder })
       const run = vi.fn()
       flows.askConvertOne(run, { track: m4a, format: 'source' })
       await waitFor(() => expect(run).toHaveBeenCalledTimes(1))
@@ -1150,5 +1161,116 @@ describe('useConfirmFlows overwrite wording follows the backup policy', () => {
 
   it('keeps the warning that nothing comes back when no backup is kept', () => {
     expect(messageFor('never')).toMatch(/cannot be recovered/i)
+  })
+})
+
+describe('useConfirmFlows two buttons', () => {
+  const normalize = { mode: 'peak' as const, targetLufs: -14, truePeakDb: -1, peakDb: -1 }
+  const rekordboxFlac = track('a', {
+    inputPath: '/m/a.flac',
+    fileName: 'a.flac',
+    programs: ['rekordbox'],
+  })
+
+  // The output folder gets a copy of a loose MP3; the original is not touched, so no
+  // re-encode of it to warn about.
+  it('does not warn of a lossy re-encode for a loose MP3 copied to the output folder', () => {
+    const mp3 = track('m', { inputPath: '/m/m.mp3', fileName: 'm.mp3', trim: { startSec: 1 } })
+    const { flows, opened } = setup([mp3], { settings: { outputDir: '/out' } as Settings })
+    const run = vi.fn()
+    flows.askConvertOne(run, { track: mp3, format: 'source', destination: 'folder' })
+    expect(opened).toHaveLength(0)
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  // A library MP3 is updated where it is whatever destination is picked, so a filter
+  // re-encodes the only copy.
+  it('warns of a lossy re-encode for a library MP3 with a filter on', () => {
+    const mp3 = track('m', {
+      inputPath: '/m/m.mp3',
+      fileName: 'm.mp3',
+      programs: ['traktor'],
+      trim: { startSec: 1 },
+    })
+    const { flows, opened } = setup([mp3], { settings: { outputDir: '/out' } as Settings })
+    flows.askConvertOne(vi.fn(), { track: mp3, destination: 'folder' })
+    expect(opened[0]?.title).toBe('Re-encode the lossy original?')
+  })
+
+  // Edit the original is a destination; the library button has none, so it never asks that.
+  it('does not ask the Edit the original question for a library track', () => {
+    const { flows, opened } = setup([rekordboxFlac], {
+      settings: { overwriteOriginal: true } as Settings,
+    })
+    const run = vi.fn()
+    flows.askConvertOne(run, { track: rekordboxFlac, format: 'aiff', destination: 'overwrite' })
+    expect(opened).toHaveLength(0)
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  // With backups on the old file goes to Copias: nothing is lost, nothing to confirm.
+  it('converts a library track to MP3 without asking while backups keep the original', () => {
+    const { flows, opened } = setup([rekordboxFlac], {
+      settings: { backupPolicy: 'audioChanges' } as Settings,
+    })
+    const run = vi.fn()
+    flows.askConvertOne(run, { track: rekordboxFlac, format: 'mp3' })
+    expect(opened).toHaveLength(0)
+    expect(run).toHaveBeenCalledWith(undefined)
+  })
+
+  // Under "Never" nothing keeps the lossless master once the MP3 replaces it, and main
+  // refuses the job unless it carries the DJ's yes.
+  it('asks before an MP3 replaces a lossless library track under Never, and carries the yes', () => {
+    const { flows, opened } = setup([rekordboxFlac], {
+      settings: { backupPolicy: 'never' } as Settings,
+    })
+    const run = vi.fn()
+    flows.askConvertOne(run, { track: rekordboxFlac, format: 'mp3' })
+    expect(opened).toHaveLength(1)
+    expect(opened[0].destructive).toBe(true)
+    expect(String(opened[0].message)).toMatch(/MP3/)
+    expect(run).not.toHaveBeenCalled()
+    opened[0].onConfirm()
+    expect(run).toHaveBeenCalledWith(true)
+  })
+
+  it('does not ask under Never when the library track keeps its format', () => {
+    const { flows, opened } = setup([rekordboxFlac], {
+      settings: { backupPolicy: 'never' } as Settings,
+    })
+    const run = vi.fn()
+    flows.askConvertOne(run, { track: rekordboxFlac, format: 'flac' })
+    expect(opened).toHaveLength(0)
+  })
+
+  it('asks once for a batch that replaces lossless library tracks with MP3 under Never', () => {
+    const { flows, opened, processAll } = setup([rekordboxFlac], {
+      settings: { backupPolicy: 'never' } as Settings,
+    })
+    flows.askConvertAll([rekordboxFlac], 'mp3')
+    expect(opened).toHaveLength(1)
+    expect(processAll).not.toHaveBeenCalled()
+    opened[0].onConfirm()
+    expect(processAll).toHaveBeenCalledWith(
+      [rekordboxFlac],
+      'mp3',
+      undefined,
+      undefined,
+      undefined,
+      false,
+      true,
+    )
+  })
+
+  // Beside a loose track the format picked is the loose one's: the library track stays FLAC.
+  it('does not ask for a library track a mixed batch keeps in its own format', () => {
+    const loose = track('b', { inputPath: '/m/b.wav', fileName: 'b.wav' })
+    const { flows, opened, processAll } = setup([rekordboxFlac, loose], {
+      settings: { backupPolicy: 'never' } as Settings,
+    })
+    flows.askConvertAll([rekordboxFlac, loose], 'mp3', normalize)
+    expect(opened).toHaveLength(0)
+    expect(processAll).toHaveBeenCalledTimes(1)
   })
 })

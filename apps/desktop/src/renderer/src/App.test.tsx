@@ -410,6 +410,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     pathAliases: vi.fn((paths: string[]) => Promise.resolve(paths)),
     onVerifyUpdate: vi.fn<Api['onVerifyUpdate']>(() => () => {}),
     onOriginalRetired: vi.fn<Api['onOriginalRetired']>(() => () => {}),
+    libraryHolds: vi.fn<Api['libraryHolds']>(async (paths) => paths.map(() => false)),
     retryVerification: vi.fn<Api['retryVerification']>().mockResolvedValue('rechecked'),
     copiesStatus: vi.fn<Api['copiesStatus']>().mockResolvedValue([]),
     onCopiesChanged: vi.fn<Api['onCopiesChanged']>(() => () => {}),
@@ -9807,7 +9808,9 @@ describe('App multi-select convert', () => {
   it('keeps each track in its own format when Default format is "Same as source" over a mixed multi-selection', async () => {
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/x', inPlace: false })
     setApi({
-      getSettings: vi.fn().mockResolvedValue(settings({ outputFormat: 'source' })),
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ outputDir: '/music', outputFormat: 'source' })),
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.mp3', '/music/c.flac']),
       readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
       processTrack,
@@ -9926,7 +9929,9 @@ describe('App multi-select convert', () => {
     setApi({
       getSettings: vi
         .fn()
-        .mockResolvedValue(settings({ outputFormat: 'source', addToAppleMusic: true })),
+        .mockResolvedValue(
+          settings({ outputDir: '/music', outputFormat: 'source', addToAppleMusic: true }),
+        ),
       pickFiles: vi.fn().mockResolvedValue(['/music/a.flac', '/music/b.mp3']),
       readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
       processTrack,
@@ -10561,7 +10566,9 @@ describe('App multi-select convert', () => {
     setApi({
       getSettings: vi
         .fn()
-        .mockResolvedValue(settings({ outputFormat: 'source', addToAppleMusic: true })),
+        .mockResolvedValue(
+          settings({ outputDir: '/music', outputFormat: 'source', addToAppleMusic: true }),
+        ),
       pickFiles: vi.fn().mockResolvedValue(['/music/a.flac', '/music/b.mp3']),
       readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
       processTrack,
@@ -10887,7 +10894,9 @@ describe('App Default format x input extension matrix', () => {
     async (settingFormat, inputExt, expectedFormat) => {
       const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/x', inPlace: false })
       setApi({
-        getSettings: vi.fn().mockResolvedValue(settings({ outputFormat: settingFormat })),
+        getSettings: vi
+          .fn()
+          .mockResolvedValue(settings({ outputDir: '/music', outputFormat: settingFormat })),
         pickFiles: vi.fn().mockResolvedValue([`/music/a.${inputExt}`]),
         readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
         processTrack,
@@ -10910,7 +10919,9 @@ describe('App Default format x input extension matrix', () => {
   it('keeps a .aiff track in the multi-selection on its own format under "Same as source"', async () => {
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/x', inPlace: false })
     setApi({
-      getSettings: vi.fn().mockResolvedValue(settings({ outputFormat: 'source' })),
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ outputDir: '/music', outputFormat: 'source' })),
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.aiff']),
       readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
       processTrack,
@@ -10937,7 +10948,9 @@ describe('App Default format x input extension matrix', () => {
   it('skips a .opus track inside a multi-select convert under "Same as source"', async () => {
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/x', inPlace: false })
     setApi({
-      getSettings: vi.fn().mockResolvedValue(settings({ outputFormat: 'source' })),
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ outputDir: '/music', outputFormat: 'source' })),
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.opus']),
       readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
       processTrack,
@@ -10955,6 +10968,26 @@ describe('App Default format x input extension matrix', () => {
   })
 })
 
+// Review Focus 2: a loose file a program lists, with that program's tab never opened. Main
+// reads the libraries for the loaded rows and the row wears the library button.
+describe('App library holds', () => {
+  it('gives a loose row the library button once main finds a library using its file', async () => {
+    const libraryHolds = vi.fn<Api['libraryHolds']>(async (paths) => paths.map(() => 'listed'))
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ outputFormat: 'aiff' })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      libraryHolds,
+    })
+    await renderApp()
+    const rows = await addOneTrack()
+    fireEvent.click(rows[0])
+    expect(await screen.findByTestId('process-library')).toBeInTheDocument()
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('WAV')
+    expect(libraryHolds).toHaveBeenCalledWith(['/music/a.wav'], false)
+  })
+})
+
 describe('App editor format/destination reseed', () => {
   // The editor seeds `format` from the Default format setting only once, on mount —
   // changing the setting in Settings while the editor is still open on the same track
@@ -10963,7 +10996,7 @@ describe('App editor format/destination reseed', () => {
   // .flac in place instead of producing the AIFF the user just asked for in Settings.
   it("reseeds the open editor's format when Default format changes in Settings", async () => {
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false })
-    const base = settings({ outputFormat: 'flac', addToAppleMusic: true })
+    const base = settings({ outputDir: '/music', outputFormat: 'flac', addToAppleMusic: true })
     setApi({
       platform: 'darwin',
       getSettings: vi.fn().mockResolvedValue(base),
@@ -11445,7 +11478,9 @@ describe('App command palette list-wide actions', () => {
   // same job was named twice and the palette hid that nothing would change.
   it('names the current-track action like the up-to-date button on an untouched track', async () => {
     setApi({
-      getSettings: vi.fn().mockResolvedValue(settings({ outputFormat: 'source' })),
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ outputDir: '/music', outputFormat: 'source' })),
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
       readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
     })
@@ -11458,7 +11493,9 @@ describe('App command palette list-wide actions', () => {
 
   it('names the current-track action like the up-to-date button on an untouched selection', async () => {
     setApi({
-      getSettings: vi.fn().mockResolvedValue(settings({ outputFormat: 'source' })),
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ outputDir: '/music', outputFormat: 'source' })),
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.aiff']),
       readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
     })

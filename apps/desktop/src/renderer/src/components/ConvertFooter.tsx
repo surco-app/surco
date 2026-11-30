@@ -23,8 +23,8 @@ import { PLACE_ORDER, type PlaceCheck } from '../../../shared/verification'
 import { type CleanupOffer, cleanupCount } from '../hooks/useConfirmFlows'
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import type { Destination } from '../lib/destination'
-import type { LibraryCopyOffer } from '../lib/libraryCopy'
 import { openFeedback } from '../lib/feedback'
+import type { LibraryCopyOffer } from '../lib/libraryCopy'
 import { formatUpTo } from '../lib/numberFormat'
 import { isMacOS } from '../lib/platform'
 import { gradedExt, isLosslessContainer, isLossyContainer } from '../lib/quality'
@@ -106,6 +106,10 @@ interface ConvertFooterProps {
   // offers, pre-filtered by the editor (platform, configured overwrite).
   destination: Destination
   destinations: readonly Destination[]
+  // The track, or every track selected, is one a library uses: the button has no destination.
+  library?: boolean
+  // Every track is a library one Music does not list, which nothing here adds to Music.
+  neverToMusic?: boolean
   format: FormatSetting
   exportedFormat: OutputFormat | null
   // The format whose Apple Music eligibility gates the add button: the pick in multi
@@ -185,6 +189,8 @@ export function ConvertFooter({
   narrow,
   destination,
   destinations,
+  library = false,
+  neverToMusic = false,
   format,
   exportedFormat,
   musicExt,
@@ -326,6 +332,7 @@ export function ConvertFooter({
   }
   const musicPrimary = destination === 'appleMusic' || hasMusicCopy
   const musicOffered =
+    !neverToMusic &&
     isMacOS() &&
     !showInMusic &&
     !musicAdded &&
@@ -733,7 +740,7 @@ export function ConvertFooter({
                   incomplete={incomplete}
                   incompleteReason={incompleteReason}
                   destination={destination}
-                  destinations={destinations}
+                  destinations={library ? [] : destinations}
                   revealPath={addedToMusic ? null : revealPath}
                   music={
                     musicOffered && !musicPrimary && onAddToAppleMusic
@@ -810,6 +817,9 @@ export function ConvertFooter({
               narrow={narrow}
               destination={destination}
               destinations={destinations}
+              library={library}
+              revealPath={isMulti ? undefined : item.inputPath}
+              onExportCollection={onExportCollection}
               label={batchLabel}
               hint={isMulti ? convertHint : processHint}
               onLabelChange={onLabelChange}

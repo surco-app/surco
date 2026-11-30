@@ -613,6 +613,18 @@ describe('buildCommands convert editing the original', () => {
   })
 })
 
+// A library track has no destination: Edit the original is not among its commands, as it is
+// not in its button's menu.
+describe('buildCommands for a library track', () => {
+  it('does not offer Edit the original for a track a library uses', () => {
+    const ids = (selected: ReturnType<typeof track>) =>
+      buildCommands(makeDeps({ selected, canProcessSelected: true })).map((c) => c.id)
+    expect(ids({ ...track(), programs: ['rekordbox'] })).not.toContain('convert-edit-original')
+    expect(ids({ ...track(), held: 'listed' })).not.toContain('convert-edit-original')
+    expect(ids(track())).toContain('convert-edit-original')
+  })
+})
+
 describe('buildCommands convert-and-advance', () => {
   // ⌘⏎ kicks off the current track's conversion (which runs in the background) and moves
   // to the next track, so the shortcut works through the crate without a manual step. The

@@ -4,7 +4,7 @@ import { Suspense, useMemo } from 'react'
 import { effectiveMeta } from '../../../shared/customFields'
 import type { DjProgram } from '../../../shared/djProgram'
 import { formatExtension, resolveJobFormat } from '../../../shared/format'
-import { keepsOwnFormat } from '../../../shared/trackOrigin'
+import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
   FormatSetting,
   PlaylistLibrary,
@@ -227,7 +227,7 @@ export function Overlays({
                 selected.inputPath,
                 'aiff',
                 editorFormatRef.current === null && (settings?.keepMp3Sources ?? false),
-                keepsOwnFormat(selected),
+                isLibraryTrack(selected),
                 editorFormatRef.current !== null,
               ),
             )}

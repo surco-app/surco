@@ -650,6 +650,11 @@
     "matchingPartner": "Fa Matching amb la pista triada",
     "cuesMoved": "Cues moguts",
     "cuesNotMoved": "Cues sense moure",
+    "keptInPlace": {
+      "listed": "Actualitzada al seu lloc perquè una biblioteca fa servir el fitxer",
+      "unverified": "Actualitzada al seu lloc perquè no s'ha pogut comprovar una biblioteca",
+      "converted": "Convertida a la seva carpeta perquè una biblioteca fa servir el fitxer"
+    },
     "cuesUnsaved": "Cues sense desar",
     "autoMark": {
       "proposed_one": "{{count}} proposta",
@@ -935,6 +940,7 @@
     "formatSourceShort": "Original",
     "menuFormat": "Format",
     "formatDestinationToggle": "Format i destinació, {{format}}",
+    "formatToggle": "Format, {{format}}",
     "menuDestination": "Destinació",
     "menuOverwriteNote": "Sobreescriu el fitxer",
     "update": "Actualitzar",
@@ -2575,6 +2581,8 @@
     "convertLossyReencodeMessageBackup_one": "Aquest filtre recodifica al seu lloc un fitxer amb pèrdua (MP3 o AAC), i recodificar-lo sobre si mateix en degrada la qualitat. Abans, Surco desa una còpia de seguretat de l'original, que pots restaurar des de la pista.",
     "convertLossyReencodeMessageBackup_other": "Aquest filtre recodifica al seu lloc {{count}} fitxers amb pèrdua (MP3 o AAC), i recodificar-los sobre si mateixos en degrada la qualitat. Abans, Surco desa una còpia de seguretat de cada original, que pots restaurar des de la seva pista.",
     "convertLossyReencodeConfirm": "Recodificar i convertir",
+    "replaceWithMp3Message_one": "Això substitueix l'original per un MP3 de 320 kbps. Les còpies de seguretat estan desactivades, així que no es podrà recuperar.",
+    "replaceWithMp3Message_other": "Això substitueix {{count}} originals per MP3 de 320 kbps. Les còpies de seguretat estan desactivades, així que no es podran recuperar.",
     "trashTitleBackups_one": "Vols moure el fitxer a Còpies › Fitxers de música?",
     "trashTitleBackups_other": "Vols moure {{count}} fitxers a Còpies › Fitxers de música?",
     "trashMessageBackups_one": "Aquest disc no té paperera, així que «{{name}}» es desa a Còpies › Fitxers de música i surt de la llista. El pots restaurar des d'allà.",

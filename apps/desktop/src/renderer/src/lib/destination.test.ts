@@ -8,6 +8,8 @@ import {
   exportDestination,
   exportReadiness,
   fromDestination,
+  isLibraryRow,
+  plannedWrite,
   toDestination,
 } from './destination'
 import { trackSignature } from './dirty'
@@ -142,6 +144,7 @@ describe('exportDestination', () => {
     overwriteOriginal: false,
     convertBesideOriginal: false,
     macOS: true,
+    outputDir: '/out',
     ...over,
   })
 
@@ -211,6 +214,130 @@ function onDisk(over: Partial<TrackItem> = {}): TrackItem {
   return { ...read, diskSignature: trackSignature(read), fillSignature: 'filled', ...over }
 }
 
+describe('isLibraryRow', () => {
+  it('gives the library button to a row a library uses, in a format it can keep', () => {
+    expect(isLibraryRow(track('/m/a.flac', { programs: ['rekordbox'] }))).toBe(true)
+    expect(isLibraryRow(track('/m/a.aiff', { held: 'unverified' }))).toBe(true)
+    expect(isLibraryRow(track('/m/a.aiff'))).toBe(false)
+  })
+
+  // Main converts a file with no format of its own (.opus) as a loose one, so its button is too.
+  it('leaves a library file with no format of its own on the loose button', () => {
+    expect(isLibraryRow(track('/m/a.opus', { programs: ['traktor'] }))).toBe(false)
+  })
+})
+
+describe('plannedWrite', () => {
+  const folder = { ...fromDestination('folder'), outputDir: '/out' }
+  const write = (over: Partial<Parameters<typeof plannedWrite>[0]>) =>
+    plannedWrite({
+      track: track('/m/a.aiff'),
+      format: 'aiff',
+      picked: fromDestination('folder'),
+      settings: folder,
+      macOS: true,
+      ...over,
+    })
+
+  // The destination is always honoured for a loose file: in its own format to the output
+  // folder it is a copy there, the original left alone. Only a file already inside that
+  // folder is updated where it is, or the copy would land on itself.
+  it('copies a loose file in its own format to the output folder, unless it already lives there', () => {
+    expect(write({})).toMatchObject({ library: false, inPlace: false, inSourceFolder: false })
+    expect(write({ track: track('/out/sub/a.aiff') })).toMatchObject({
+      library: false,
+      inPlace: true,
+    })
+  })
+
+  it('edits a loose file in place only by Edit the original, or in its own format beside nothing', () => {
+    expect(write({ picked: fromDestination('overwrite'), format: 'wav' })).toMatchObject({
+      inPlace: true,
+      overwrites: true,
+    })
+    expect(write({ picked: fromDestination('beside') })).toMatchObject({
+      inPlace: false,
+      inSourceFolder: true,
+    })
+    expect(write({ picked: fromDestination('appleMusic') })).toMatchObject({ inPlace: true })
+  })
+
+  // A library track has no destination: kept in its format it is updated where it is, and
+  // converted it is written in its own folder with the old file retired, whatever is picked.
+  it('writes a library track in its own folder whatever destination is picked', () => {
+    const rb = track('/m/a.flac', { programs: ['rekordbox'] })
+    expect(write({ track: rb, format: 'flac' })).toMatchObject({ library: true, inPlace: true })
+    expect(write({ track: rb, format: 'aiff', picked: fromDestination('beside') })).toMatchObject({
+      library: true,
+      inPlace: true,
+      inSourceFolder: true,
+    })
+    expect(write({ track: track('/m/a.wav', { held: 'listed' }), format: 'wav' })).toMatchObject({
+      library: true,
+      inPlace: true,
+    })
+  })
+
+  // ALAC keeps its exception: it never replaces another format's file.
+  it('writes ALAC for a library track as a new file, as Edit the original does', () => {
+    expect(
+      write({ track: track('/m/a.flac', { programs: ['rekordbox'] }), format: 'alac' }),
+    ).toMatchObject({ library: true, inPlace: false })
+  })
+
+  // A Music entry the track already has is replaced through Music on a format change, as
+  // main plans it: the new file lands where Music files it, not in the track's folder.
+  it('sends a format change of a track Music holds by id to Music when Settings add there', () => {
+    const music = track('/m/a.mp3', { fromAppleMusic: true, musicPersistentId: 'P1' })
+    expect(
+      write({
+        track: music,
+        format: 'aiff',
+        settings: { ...fromDestination('appleMusic'), outputDir: '/out' },
+      }),
+    ).toMatchObject({ library: false, inPlace: false })
+    expect(write({ track: music, format: 'aiff' })).toMatchObject({ library: true, inPlace: true })
+  })
+})
+
+describe('exportDestination for a library track', () => {
+  const ctx = (over: Partial<ExportDestinationContext> = {}): ExportDestinationContext => ({
+    item: track('/music/a.flac', { programs: ['rekordbox'] }),
+    isMulti: false,
+    picked: fromDestination('overwrite'),
+    format: 'mp3',
+    normalizeCfg: NO_NORMALIZE,
+    declickCfg: DEFAULT_DECLICK,
+    normalize: NO_NORMALIZE,
+    declick: DEFAULT_DECLICK,
+    destinationPicked: false,
+    destination: 'overwrite',
+    addToAppleMusic: false,
+    formatPick: 'mp3',
+    overwriteOriginal: true,
+    convertBesideOriginal: false,
+    macOS: true,
+    outputDir: '/out',
+    ...over,
+  })
+
+  // The Edit the original notice describes a destination a library track does not have.
+  it('raises no Edit the original warning, whatever destination is picked', () => {
+    const plan = exportDestination(ctx())
+    expect(plan.library).toBe(true)
+    expect(plan.lossyOverwrite).toBe(false)
+    expect(plan.willEditInPlace).toBe(true)
+  })
+
+  it('tells a loose same-format copy to the output folder from an edit in place', () => {
+    const loose = exportDestination(
+      ctx({ item: track('/music/a.wav'), format: 'wav', picked: fromDestination('folder') }),
+    )
+    expect(loose.library).toBe(false)
+    expect(loose.willEditInPlace).toBe(false)
+  })
+})
+
 describe('exportReadiness', () => {
   const ctx = (over: Partial<Parameters<typeof exportReadiness>[0]> = {}) => ({
     item: onDisk(),
@@ -225,6 +352,7 @@ describe('exportReadiness', () => {
     batchAddsToMusic: false,
     batchTagsOnly: true,
     selectionHeld: true,
+    library: false,
     ...over,
   })
 
@@ -241,6 +369,16 @@ describe('exportReadiness', () => {
       exportReadiness({ ...base, item: { ...base.item, fromAppleMusic: true } }).addsToMusic,
     ).toBe(false)
     expect(exportReadiness({ ...base, isMulti: true }).addsToMusic).toBe(false)
+  })
+
+  // A library track is never newly added to Music from the convert button.
+  it('never adds a library track to Music', () => {
+    const base = ctx({
+      picked: { ...fromDestination('folder'), addToAppleMusic: true },
+      inLibrary: 'no',
+      library: true,
+    })
+    expect(exportReadiness(base).addsToMusic).toBe(false)
   })
 
   // The footer goes quiet only when running would write nothing: the file already holds

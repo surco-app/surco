@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   fromReadOnlyProgram,
   isFrom,
+  isLibraryTrack,
   keepsOwnFormat,
   type TrackOrigin,
   withPrograms,
@@ -64,5 +65,20 @@ describe('keepsOwnFormat', () => {
   it('does not hold for a loose file, which converts to the Settings format', () => {
     expect(keepsOwnFormat({})).toBe(false)
     expect(keepsOwnFormat({ programs: [] })).toBe(false)
+  })
+})
+
+describe('isLibraryTrack', () => {
+  it('holds for a row a program or Music lists, and for a loose row main found a library using', () => {
+    expect(isLibraryTrack({ programs: ['rekordbox'] })).toBe(true)
+    expect(isLibraryTrack({ fromAppleMusic: true })).toBe(true)
+    expect(isLibraryTrack({ held: 'listed' })).toBe(true)
+    expect(isLibraryTrack({ held: 'unverified' })).toBe(true)
+  })
+
+  // Until main answers the row is loose: main still finds the library itself at conversion.
+  it('does not hold for a loose row main cleared or has not answered for yet', () => {
+    expect(isLibraryTrack({})).toBe(false)
+    expect(isLibraryTrack({ held: false })).toBe(false)
   })
 })

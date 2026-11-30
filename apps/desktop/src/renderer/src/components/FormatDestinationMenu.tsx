@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, Disc3, FolderOpen } from 'lucide-react'
 import type React from 'react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -23,6 +23,7 @@ export function FormatDestinationMenu({
   onToggleClearAfter,
   className = SPLIT_MENU,
   libraryCopy,
+  libraryActions,
 }: {
   menuRef: React.RefObject<HTMLDivElement | null>
   onMenuKeyDown: (e: React.KeyboardEvent) => void
@@ -44,11 +45,14 @@ export function FormatDestinationMenu({
     replaceable: boolean
     onPick: (action: LibraryCopyAction) => void
   }
+  // A library track's menu: it has no destination, and these take the destination's place.
+  libraryActions?: { revealPath?: string; onExportCollection: () => void; onDone: () => void }
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const libraryHeadingId = useId()
   const formatHeadingId = useId()
   const destinationHeadingId = useId()
+  const revealPath = libraryActions?.revealPath
   return (
     <div
       ref={menuRef}
@@ -131,42 +135,76 @@ export function FormatDestinationMenu({
           ))}
         </fieldset>
       )}
-      <fieldset aria-labelledby={destinationHeadingId} className="min-w-0">
-        <p
-          id={destinationHeadingId}
-          className={`px-3 pb-0.5 text-label font-medium text-fg-dim ${
-            formats ? 'mt-1 border-t border-[var(--color-line)] pt-2' : 'pt-1'
-          }`}
-        >
-          {tr('editor.menuDestination')}
-        </p>
-        {destinations.map((d) => (
+      {libraryActions && (
+        <div className="mt-1 border-t border-[var(--color-line)] pt-1">
           <button
-            key={d}
             type="button"
-            data-testid={`process-destination-${d}`}
-            role="menuitemradio"
-            aria-checked={d === destination}
-            // Music can't ingest FLAC — the same pin the Settings radio applies.
-            aria-disabled={(d === 'appleMusic' && outputFormat === 'flac') || undefined}
-            onClick={() => onPickDestination(d)}
-            className={`${SPLIT_ITEM} aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${
-              d === destination ? 'font-medium text-[var(--color-accent)]' : ''
+            data-testid="export-collection"
+            role="menuitem"
+            onClick={() => {
+              libraryActions.onDone()
+              libraryActions.onExportCollection()
+            }}
+            className={`${SPLIT_ITEM} justify-start gap-2`}
+          >
+            <Disc3 className="h-3.5 w-3.5 shrink-0 text-fg-dim" aria-hidden="true" />
+            {tr('editor.exportCollection')}
+          </button>
+          {revealPath && (
+            <button
+              type="button"
+              data-testid="show-file"
+              role="menuitem"
+              onClick={() => {
+                libraryActions.onDone()
+                window.api.reveal(revealPath)
+              }}
+              className={`${SPLIT_ITEM} justify-start gap-2`}
+            >
+              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-fg-dim" aria-hidden="true" />
+              {tr('editor.showFile')}
+            </button>
+          )}
+        </div>
+      )}
+      {destinations.length > 0 && (
+        <fieldset aria-labelledby={destinationHeadingId} className="min-w-0">
+          <p
+            id={destinationHeadingId}
+            className={`px-3 pb-0.5 text-label font-medium text-fg-dim ${
+              formats ? 'mt-1 border-t border-[var(--color-line)] pt-2' : 'pt-1'
             }`}
           >
-            {d === 'overwrite' ? (
-              <span className="flex flex-col">
-                {tr(`settings.destinations.${d}`)}
-                <span className="text-label font-normal text-warn">
-                  {tr('editor.menuOverwriteNote')}
+            {tr('editor.menuDestination')}
+          </p>
+          {destinations.map((d) => (
+            <button
+              key={d}
+              type="button"
+              data-testid={`process-destination-${d}`}
+              role="menuitemradio"
+              aria-checked={d === destination}
+              // Music can't ingest FLAC — the same pin the Settings radio applies.
+              aria-disabled={(d === 'appleMusic' && outputFormat === 'flac') || undefined}
+              onClick={() => onPickDestination(d)}
+              className={`${SPLIT_ITEM} aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${
+                d === destination ? 'font-medium text-[var(--color-accent)]' : ''
+              }`}
+            >
+              {d === 'overwrite' ? (
+                <span className="flex flex-col">
+                  {tr(`settings.destinations.${d}`)}
+                  <span className="text-label font-normal text-warn">
+                    {tr('editor.menuOverwriteNote')}
+                  </span>
                 </span>
-              </span>
-            ) : (
-              tr(`settings.destinations.${d}`)
-            )}
-          </button>
-        ))}
-      </fieldset>
+              ) : (
+                tr(`settings.destinations.${d}`)
+              )}
+            </button>
+          ))}
+        </fieldset>
+      )}
       {/* Last and set apart: it is no choice of format or place but what happens to the
           list once the batch ends, and it stays open so the mark shows what was switched. */}
       {onToggleClearAfter && (

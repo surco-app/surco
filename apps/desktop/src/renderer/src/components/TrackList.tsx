@@ -7,6 +7,7 @@ import {
   CopyCheck,
   CopyMinus,
   Headphones,
+  Library,
   Play,
   TriangleAlert,
   Undo2,
@@ -588,6 +589,7 @@ const TrackRow = memo(function TrackRow({
       matched,
       replaced !== undefined,
       t.verification?.status,
+      t.keptInPlace,
     ].join('|'),
   )
   const stage = t.status === 'processing' ? t.stage : undefined
@@ -1043,6 +1045,23 @@ const TrackRow = memo(function TrackRow({
                     >
                       <MatchingIcon size={12} className="text-[var(--color-accent)]" />
                       <span className="sr-only">{tr('trackList.matchingPartner')}</span>
+                    </span>
+                  )}
+                  {t.keptInPlace && (
+                    <span
+                      data-testid="track-kept-in-place"
+                      data-mark-label={tr(`trackList.keptInPlace.${t.keptInPlace}`)}
+                      data-state={t.keptInPlace}
+                      role="img"
+                      aria-label={tr(`trackList.keptInPlace.${t.keptInPlace}`)}
+                      className="group/dot relative flex shrink-0 items-center text-fg-dim"
+                    >
+                      <Library className="h-3 w-3" aria-hidden="true" />
+                      <Tooltip
+                        label={tr(`trackList.keptInPlace.${t.keptInPlace}`)}
+                        align="end"
+                        scope="dot"
+                      />
                     </span>
                   )}
                   {replaced && (

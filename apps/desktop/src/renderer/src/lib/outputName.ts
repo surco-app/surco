@@ -1,7 +1,6 @@
 import { fieldValue } from '../../../shared/customFields'
-import { DJ_PROGRAMS } from '../../../shared/djProgram'
 import { yearFromDate } from '../../../shared/tagFields'
-import { isFrom } from '../../../shared/trackOrigin'
+import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type { TrackMetadata } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import { cleanName } from './release'
@@ -19,11 +18,13 @@ function tokenValue(meta: TrackMetadata, key: string): string {
   return key === 'publisher' ? cleanName(value) : value
 }
 
+// The programs and Music hold a library track by its name, so the pattern never renames one:
+// only a name the DJ writes does.
 export function autoNamesFile(
   autoApplyFilename: boolean,
-  track: Pick<TrackItem, 'programs'>,
+  track: Pick<TrackItem, 'programs' | 'fromAppleMusic' | 'held'>,
 ): boolean {
-  return autoApplyFilename && !DJ_PROGRAMS.some((program) => isFrom(track, program))
+  return autoApplyFilename && !isLibraryTrack(track)
 }
 
 const BARE_SEPARATOR = /^[\s.,:;\-–—·_|]+$/

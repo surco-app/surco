@@ -650,6 +650,11 @@
     "matchingPartner": "Faz Matching com a faixa escolhida",
     "cuesMoved": "Cues movidos",
     "cuesNotMoved": "Cues não movidos",
+    "keptInPlace": {
+      "listed": "Atualizada no lugar porque uma biblioteca usa o arquivo",
+      "unverified": "Atualizada no lugar porque não deu para verificar uma biblioteca",
+      "converted": "Convertida na própria pasta porque uma biblioteca usa o arquivo"
+    },
     "cuesUnsaved": "Cues não salvos",
     "autoMark": {
       "proposed_one": "{{count}} sugestão",
@@ -935,6 +940,7 @@
     "formatSourceShort": "Original",
     "menuFormat": "Formato",
     "formatDestinationToggle": "Formato e destino, {{format}}",
+    "formatToggle": "Formato, {{format}}",
     "menuDestination": "Destino",
     "menuOverwriteNote": "Sobrescreve o arquivo",
     "update": "Atualizar",
@@ -2575,6 +2581,8 @@
     "convertLossyReencodeMessageBackup_one": "Este filtro recodifica no lugar um arquivo com perdas (MP3 ou AAC), e recodificá-lo sobre ele mesmo degrada a qualidade. Antes, o Surco guarda um backup do original, que você pode restaurar a partir da faixa.",
     "convertLossyReencodeMessageBackup_other": "Este filtro recodifica no lugar {{count}} arquivos com perdas (MP3 ou AAC), e recodificá-los sobre eles mesmos degrada a qualidade. Antes, o Surco guarda um backup de cada original, que você pode restaurar a partir da faixa.",
     "convertLossyReencodeConfirm": "Recodificar e converter",
+    "replaceWithMp3Message_one": "Isso substitui o original por um MP3 de 320 kbps. Os backups estão desativados, então ele não pode ser recuperado.",
+    "replaceWithMp3Message_other": "Isso substitui {{count}} originais por MP3 de 320 kbps. Os backups estão desativados, então eles não podem ser recuperados.",
     "trashTitleBackups_one": "Mover o arquivo para Cópias › Arquivos de música?",
     "trashTitleBackups_other": "Mover {{count}} arquivos para Cópias › Arquivos de música?",
     "trashMessageBackups_one": "Este disco não tem Lixeira, então “{{name}}” é guardado em Cópias › Arquivos de música e sai da lista. Você pode restaurá-lo de lá.",

@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -16,51 +15,55 @@ vi.mock('../main/appleMusicArtwork', async (original) =>
 
 import { readTags } from '../main/ffmpeg'
 import { music } from './fakeMusic'
-import { coverJpg, embeddedCover, listFiles, makeTrack, scenarioDir } from './fixtures'
+import { audioMd5, coverJpg, embeddedCover, listFiles, makeTrack, scenarioDir } from './fixtures'
 import { openSurco, type Scenario } from './harness'
 
-function sha1(path: string): string {
-  return createHash('sha1').update(readFileSync(path)).digest('hex')
+// A Music playlist is tracks the DJ already has: converting from it never builds a set of
+// copies somewhere else (that is Export to DJ app). Each row is a library track, updated where
+// it is in its own format, or converted in its own folder with Music's entry following it.
+function seedMusic(library: string) {
+  const wav = makeTrack(join(library, 'Show Me Love.wav'), {
+    title: 'Show Me Love',
+    artist: 'Robin S',
+  })
+  const flac = makeTrack(join(library, 'Tagged.flac'), { title: 'Tagged', artist: 'Someone' })
+  music.reset()
+  const fromMusic = music.addEntry({
+    location: wav,
+    title: 'Show Me Love',
+    artist: 'Robin S',
+    album: 'Show Me Love',
+    year: 1993,
+    artwork: coverJpg(join(scenarioDir('art'), 'robin.jpg')),
+  })
+  const streaming = music.addEntry({ location: null, title: 'Streamed', artist: 'Cloud' })
+  const tagged = music.addEntry({ location: flac, title: 'Tagged', artist: 'Someone' })
+  const friday = music.addPlaylist({
+    name: 'Friday',
+    entries: [fromMusic.persistentId, streaming.persistentId, tagged.persistentId],
+  })
+  const empty = music.addPlaylist({ name: 'Empty', entries: [] })
+  return { wav, flac, fromMusic, tagged, friday, empty }
 }
 
-describe.skipIf(process.platform !== 'darwin')('Build a set from an Apple Music playlist', () => {
+describe.skipIf(process.platform !== 'darwin')('Update an Apple Music playlist where it is', () => {
   let library: string
   let output: string
   let surco: Scenario
+  let seeded: ReturnType<typeof seedMusic>
   let imported: Awaited<ReturnType<Scenario['importPlaylist']>>
   let importedEmpty: Awaited<ReturnType<Scenario['importPlaylist']>>
-  const bytes = new Map<string, string>()
+  const audio = new Map<string, string>()
 
   beforeAll(async () => {
     library = scenarioDir('music-library')
     output = scenarioDir('set')
-    const wav = makeTrack(join(library, 'Show Me Love.wav'), {
-      title: 'Show Me Love',
-      artist: 'Robin S',
-    })
-    const flac = makeTrack(join(library, 'Tagged.flac'), { title: 'Tagged', artist: 'Someone' })
-    for (const file of listFiles(library)) bytes.set(file, sha1(join(library, file)))
-    music.reset()
-    const fromMusic = music.addEntry({
-      location: wav,
-      title: 'Show Me Love',
-      artist: 'Robin S',
-      album: 'Show Me Love',
-      year: 1993,
-      artwork: coverJpg(join(scenarioDir('art'), 'robin.jpg')),
-    })
-    const streaming = music.addEntry({ location: null, title: 'Streamed', artist: 'Cloud' })
-    const tagged = music.addEntry({ location: flac, title: 'Tagged', artist: 'Someone' })
-    const friday = music.addPlaylist({
-      name: 'Friday',
-      entries: [fromMusic.persistentId, streaming.persistentId, tagged.persistentId],
-    })
-    const empty = music.addPlaylist({ name: 'Empty', entries: [] })
-
+    seeded = seedMusic(library)
+    for (const file of listFiles(library)) audio.set(file, audioMd5(join(library, file)))
     surco = await openSurco({ settings: { outputDir: output }, destination: 'folder' })
-    importedEmpty = await surco.importPlaylist(empty.persistentId, 'Empty')
-    imported = await surco.importPlaylist(friday.persistentId, 'Friday')
-    await surco.convertAll('confirm', 'aiff')
+    importedEmpty = await surco.importPlaylist(seeded.empty.persistentId, 'Empty')
+    imported = await surco.importPlaylist(seeded.friday.persistentId, 'Friday')
+    await surco.convertAll('confirm')
   }, 120_000)
 
   it('loads the files on disk and counts the streaming ones apart', () => {
@@ -71,26 +74,69 @@ describe.skipIf(process.platform !== 'darwin')('Build a set from an Apple Music 
     expect(importedEmpty).toEqual({ name: 'Empty', imported: 0, missing: 0 })
   })
 
-  it('puts a copy of every file in the chosen format in the folder', () => {
-    expect(listFiles(output)).toHaveLength(2)
-    expect(listFiles(output).every((f) => f.endsWith('.aiff'))).toBe(true)
+  it('keeps every file where it is, in its own format, and writes nothing to the output folder', () => {
+    expect(listFiles(library)).toEqual(['Show Me Love.wav', 'Tagged.flac'])
+    expect(listFiles(output)).toEqual([])
   })
 
-  it('takes from Music what the file lacks, like the year and the cover', async () => {
-    const copy = listFiles(output).find((f) => f.includes('Show Me'))
-    expect(copy).toBeDefined()
-    const path = join(output, copy as string)
+  it('writes the tags without touching the audio', async () => {
+    for (const [file, md5] of audio) expect(audioMd5(join(library, file)), file).toBe(md5)
+    expect(await readTags(join(library, 'Show Me Love.wav'))).toMatchObject({
+      title: 'Show Me Love',
+      artist: 'Robin S',
+      year: '1993',
+    })
+  })
+
+  it('keeps Music on the same files, reads them again and adds nothing', () => {
+    expect(music.state.added).toEqual([])
+    expect(realpathSync(seeded.fromMusic.location as string)).toBe(realpathSync(seeded.wav))
+    expect(music.state.refreshed).toContain(seeded.fromMusic.persistentId)
+  })
+
+  it('runs without a single error the user would see, and skips nothing', () => {
+    expect(surco.errors).toEqual([])
+    expect(surco.summary()).toMatchObject({ converted: 2, skipped: 0, failed: 0 })
+  })
+})
+
+describe.skipIf(process.platform !== 'darwin')('Convert an Apple Music playlist to AIFF', () => {
+  let library: string
+  let output: string
+  let surco: Scenario
+  let seeded: ReturnType<typeof seedMusic>
+
+  beforeAll(async () => {
+    library = scenarioDir('music-library')
+    output = scenarioDir('set')
+    seeded = seedMusic(library)
+    surco = await openSurco({ settings: { outputDir: output }, destination: 'folder' })
+    await surco.importPlaylist(seeded.friday.persistentId, 'Friday')
+    await surco.convertAll('confirm', 'aiff')
+  }, 120_000)
+
+  it('converts each file in its own folder, one AIFF in place of the original', () => {
+    expect(listFiles(library)).toEqual(['Show Me Love.aiff', 'Tagged.aiff'])
+  })
+
+  it('leaves the output folder empty', () => {
+    expect(listFiles(output)).toEqual([])
+  })
+
+  it("moves Music's entry onto the new AIFF and adds nothing", () => {
+    expect(seeded.fromMusic.location).toBe(realpathSync(join(library, 'Show Me Love.aiff')))
+    expect(seeded.tagged.location).toBe(realpathSync(join(library, 'Tagged.aiff')))
+    expect(music.state.added).toEqual([])
+  })
+
+  it('takes from Music what the file lacked, like the year and the cover', async () => {
+    const path = join(library, 'Show Me Love.aiff')
     expect(await readTags(path)).toMatchObject({
       title: 'Show Me Love',
       artist: 'Robin S',
       year: '1993',
     })
     expect(embeddedCover(path)).not.toBeNull()
-  })
-
-  it('leaves the Apple Music files exactly as they were and adds nothing to Music', () => {
-    for (const [file, sha] of bytes) expect(sha1(join(library, file)), file).toBe(sha)
-    expect(music.state.added).toEqual([])
   })
 
   it('runs without a single error the user would see, and skips nothing', () => {

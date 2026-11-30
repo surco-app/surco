@@ -1013,4 +1013,67 @@ describe('ExportButton library copy', () => {
     fireEvent.click(screen.getByTestId('process-format-toggle'))
     expect(screen.queryByTestId('library-copy-heading')).toBeNull()
   })
+
+  describe('for a library track', () => {
+    const library = {
+      ...baseProps,
+      incomplete: false,
+      library: true,
+      revealPath: '/m/a.flac',
+      onExportCollection: () => {},
+    }
+
+    // A library track has no destination: the menu keeps the formats, a format change being
+    // a conversion in its own folder, and offers what a library track can still do.
+    it('offers formats and the library actions, and no destination', () => {
+      render(<ExportButton {...library} />)
+      expect(screen.getByTestId('process-library')).toContainElement(
+        screen.getByTestId('process-btn'),
+      )
+      const toggle = screen.getByTestId('process-format-toggle')
+      expect(toggle).toHaveAccessibleName('Format, AIFF')
+      fireEvent.click(toggle)
+      expect(screen.getByTestId('process-format-flac')).toBeInTheDocument()
+      expect(screen.queryByTestId('process-destination-folder')).toBeNull()
+      expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+      expect(screen.getByTestId('export-collection')).toBeInTheDocument()
+      expect(screen.getByTestId('show-file')).toBeInTheDocument()
+    })
+
+    it('reveals the file and opens the collection export from its menu', () => {
+      const onExportCollection = vi.fn()
+      ;(window as unknown as { api: { reveal: (p: string) => void } }).api = { reveal: vi.fn() }
+      render(<ExportButton {...library} onExportCollection={onExportCollection} />)
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('show-file'))
+      expect(window.api.reveal).toHaveBeenCalledWith('/m/a.flac')
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('export-collection'))
+      expect(onExportCollection).toHaveBeenCalledOnce()
+    })
+
+    it('keeps the up-to-date row free of destinations as well', () => {
+      render(<ExportButton {...library} inPlace tagsOnly sameFormat upToDate />)
+      expect(screen.getByTestId('process-library')).toContainElement(
+        screen.getByTestId('convert-update-anyway'),
+      )
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.queryByTestId('process-destination-folder')).toBeNull()
+      expect(screen.getByTestId('show-file')).toBeInTheDocument()
+    })
+
+    // The two buttons are one control in two states: the format half stacks the same names,
+    // and the verb half fills what is left, so switching between them never moves an edge.
+    it('stacks the same format names as the loose button, so the halves keep their width', () => {
+      const { rerender } = render(<ExportButton {...baseProps} incomplete={false} />)
+      const loose = screen.getByTestId('process-format-toggle').textContent
+      rerender(<ExportButton {...library} />)
+      expect(screen.getByTestId('process-format-toggle').textContent).toBe(loose)
+    })
+
+    it('is the loose button without the library mark', () => {
+      render(<ExportButton {...baseProps} incomplete={false} />)
+      expect(screen.queryByTestId('process-library')).toBeNull()
+    })
+  })
 })

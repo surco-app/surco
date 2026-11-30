@@ -650,6 +650,11 @@
     "matchingPartner": "選択したトラックとMatching",
     "cuesMoved": "キューを移動しました",
     "cuesNotMoved": "キューは移動していません",
+    "keptInPlace": {
+      "listed": "ライブラリが使用中のため、その場で更新しました",
+      "unverified": "ライブラリを確認できなかったため、その場で更新しました",
+      "converted": "ライブラリが使用中のため、元のフォルダで変換しました"
+    },
     "cuesUnsaved": "キューが未保存",
     "autoMark": {
       "proposed_one": "{{count}} 件の提案",
@@ -935,6 +940,7 @@
     "formatSourceShort": "元の形式",
     "menuFormat": "フォーマット",
     "formatDestinationToggle": "フォーマットと保存先、{{format}}",
+    "formatToggle": "フォーマット、{{format}}",
     "menuDestination": "保存先",
     "menuOverwriteNote": "ファイルを上書きします",
     "update": "更新",
@@ -2575,6 +2581,8 @@
     "convertLossyReencodeMessageBackup_one": "このフィルターは非可逆ファイル（MP3 または AAC）をその場で再エンコードし、同じファイルに再エンコードすると音質が劣化します。Surco は先に元ファイルのバックアップを保存し、トラックから復元できます。",
     "convertLossyReencodeMessageBackup_other": "このフィルターは {{count}} 件の非可逆ファイル（MP3 または AAC）をその場で再エンコードし、同じファイルに再エンコードすると音質が劣化します。Surco は先に各元ファイルのバックアップを保存し、そのトラックから復元できます。",
     "convertLossyReencodeConfirm": "再エンコードして変換",
+    "replaceWithMp3Message_one": "元ファイルを 320 kbps MP3 に置き換えます。バックアップがオフのため、復元できません。",
+    "replaceWithMp3Message_other": "{{count}} 個の元ファイルを 320 kbps MP3 に置き換えます。バックアップがオフのため、復元できません。",
     "trashTitleBackups_one": "ファイルを「バックアップ › 音楽ファイル」へ移動しますか？",
     "trashTitleBackups_other": "{{count}} 件のファイルを「バックアップ › 音楽ファイル」へ移動しますか？",
     "trashMessageBackups_one": "このディスクにはゴミ箱がないため、「{{name}}」は「バックアップ › 音楽ファイル」に保持されリストから削除されます。そこから復元できます。",

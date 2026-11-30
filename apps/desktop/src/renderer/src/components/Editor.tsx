@@ -27,7 +27,7 @@ import { EDITOR_SECTION_GROUP } from '../../../shared/editorSections'
 import { formatMatchesInput, resolveJobFormat } from '../../../shared/format'
 import type { GridCheck } from '../../../shared/gridAudit'
 import type { CommentMode } from '../../../shared/phraseCount'
-import { keepsOwnFormat } from '../../../shared/trackOrigin'
+import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
   CueSaveThen,
   DeclickConfig,
@@ -87,6 +87,7 @@ import {
   batchWritesTagsOnly,
   convertGate,
   convertReadiness,
+  holdsLooseTrack,
   leftOutNote,
   offersSourceFormat,
 } from '../lib/batch'
@@ -108,6 +109,7 @@ import {
   exportDestination,
   exportReadiness,
   fromDestination,
+  isLibraryRow,
   toDestination,
 } from '../lib/destination'
 import { isDeclickStale, isNormalizeStale, isStale } from '../lib/dirty'
@@ -517,6 +519,7 @@ export const Editor = memo(function Editor({
     declick,
     outputSampleRate,
     editorSections,
+    outputDir,
   } = appSettings
   const discogsTokenMissing = discogsToken === ''
   const isMulti = (selectedTracks?.length ?? 0) > 1
@@ -604,7 +607,7 @@ export const Editor = memo(function Editor({
   const [format, setFormat] = useState(
     () =>
       rememberedPick?.format ??
-      resolveJobFormat(outputFormat, item.inputPath, 'aiff', keepMp3Sources, keepsOwnFormat(item)),
+      resolveJobFormat(outputFormat, item.inputPath, 'aiff', keepMp3Sources, isLibraryTrack(item)),
   )
   // The menu's raw pick, offered unresolved only in multi-select: 'source' means
   // nothing against the anchor track alone, so it must reach processAll as the
@@ -635,6 +638,26 @@ export const Editor = memo(function Editor({
     setBatchFormatPicked(false)
     onFormatChange?.(!isMulti && formatByHand.current ? format : null)
   }, [isMulti])
+  // Main's answer on whether a library uses the file can land after the editor opened. A
+  // library track defaults to its own format, so the seed follows the answer unless the DJ
+  // already picked a format by hand.
+  const libraryTrack = isLibraryTrack(item)
+  const seededLibrary = useRef(libraryTrack)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reacts only to the answer changing — the Settings format is read at that moment.
+  useEffect(() => {
+    if (seededLibrary.current === libraryTrack) return
+    seededLibrary.current = libraryTrack
+    if (formatByHand.current || isMulti) return
+    const seeded = resolveJobFormat(
+      outputFormat,
+      item.inputPath,
+      'aiff',
+      keepMp3Sources,
+      libraryTrack,
+    )
+    setFormat(seeded)
+    setFormatPick(seeded)
+  }, [libraryTrack])
   // The chosen destination, same per-track contract as the format: seeded from this
   // track's earlier pick or the Settings booleans, updated only by the split-button menu,
   // never written back to Settings.
@@ -692,7 +715,7 @@ export const Editor = memo(function Editor({
       keepMp3Sources,
     }
     const seededFormat = formatSettingChanged
-      ? resolveJobFormat(outputFormat, item.inputPath, 'aiff', keepMp3Sources, keepsOwnFormat(item))
+      ? resolveJobFormat(outputFormat, item.inputPath, 'aiff', keepMp3Sources, isLibraryTrack(item))
       : format
     if (formatSettingChanged) {
       formatByHand.current = false
@@ -1266,14 +1289,12 @@ export const Editor = memo(function Editor({
   // opt-in via the "Regenerate from metadata" button below — unless auto-apply is on, where
   // it derives live from the pattern (falling back to the file name for sparse metadata).
   const defaultOutputName = patternName(item, resolvedMeta, autoApplyFilename, filenameFormat)
-  // Exporting to the source's own format edits the original file in place (and
-  // renames it on disk) rather than writing a copy to the output folder — warn the
-  // user before they hit the button so the rename isn't a surprise. Overwrite mode
-  // forces this for every format except ALAC, which renders a fresh file unless the
-  // source is already an .m4a (see editsInPlace) — the shared helper keeps this warning honest against what
-  // resolveOutputTarget actually does. Beside-original never edits in place (a
-  // same-format export lands as a fresh "(n)" copy next to the source), so its rows
-  // must not carry the in-place rename warning.
+  // Where the export writes, worked out as main plans it (plannedWrite), so the in-place
+  // rename warning shows before the click and only when the original is rewritten: a library
+  // track always is, and a loose file only by Edit the original or when it already lives in
+  // the output folder; elsewhere the folder gets a copy, even in the file's own format.
+  // Overwrite never forces ALAC over another format's file (see editsInPlace), and
+  // beside-original always writes a fresh "(n)" copy next to the source.
   const { willEditInPlace, inSourceFolder, lossyOverwrite, tagsOnlyExport, batchDestination } =
     exportDestination({
       item,
@@ -1291,7 +1312,18 @@ export const Editor = memo(function Editor({
       overwriteOriginal,
       convertBesideOriginal,
       macOS: isMacOS(),
+      outputDir,
     })
+  // One button for one track or for a whole selection: the library one only when every
+  // track is a library one; with any loose track it is the loose one, and the library tracks
+  // travel along in their own place and format.
+  const looseInSelection = isMulti && holdsLooseTrack(multiTracks)
+  const libraryButton = isMulti ? multiTracks.length > 0 && !looseInSelection : isLibraryRow(item)
+  // A library track is never newly added to Music from here; a Music row keeps its offer,
+  // which updates the entry it already has.
+  const neverToMusic = (isMulti ? multiTracks : [item]).every(
+    (t) => isLibraryTrack(t) && !t.fromAppleMusic,
+  )
   // What a batch over the selection will really do, resolved per track the way the run
   // resolves it, so the destination shown, the count and the verb all describe the run.
   const batchPick = useMemo<BatchPick>(
@@ -1299,24 +1331,29 @@ export const Editor = memo(function Editor({
       format: formatPick,
       formatByHand: batchFormatPicked,
       ...(destinationPicked && { destination }),
+      looseInSelection,
       settings: {
         outputFormat,
         keepMp3Sources,
         overwriteOriginal,
         convertBesideOriginal,
         addToAppleMusic,
+        outputDir,
       },
+      macOS: isMacOS(),
     }),
     [
       formatPick,
       batchFormatPicked,
       destinationPicked,
       destination,
+      looseInSelection,
       outputFormat,
       keepMp3Sources,
       overwriteOriginal,
       convertBesideOriginal,
       addToAppleMusic,
+      outputDir,
     ],
   )
   const batchReady = useMemo(
@@ -1404,6 +1441,7 @@ export const Editor = memo(function Editor({
     batchAddsToMusic,
     batchTagsOnly,
     selectionHeld,
+    library: libraryButton,
   })
 
   // Everything typed into one field while it holds the focus is one ⌘Z step, the same step
@@ -2331,6 +2369,7 @@ export const Editor = memo(function Editor({
                     case 'output': {
                       const notice =
                         !isMulti &&
+                        !libraryButton &&
                         picked.overwriteOriginal &&
                         (lossyOverwrite || !willEditInPlace) ? (
                           <OverwriteNotice
@@ -2372,7 +2411,12 @@ export const Editor = memo(function Editor({
                             format={format}
                             defaultOutputName={defaultOutputName}
                             autoApply={autoNamesFile(autoApplyFilename, item)}
-                            willEditInPlace={willEditInPlace && !picked.overwriteOriginal}
+                            willEditInPlace={
+                              willEditInPlace &&
+                              (libraryButton
+                                ? formatMatchesInput(format, item.inputPath)
+                                : !picked.overwriteOriginal)
+                            }
                             inSourceFolder={inSourceFolder}
                             open={outputOpen}
                             onToggle={() => setSectionOpen('output', !outputOpen)}
@@ -2598,6 +2642,8 @@ export const Editor = memo(function Editor({
           upToDate={upToDate}
           destination={isMulti ? batchDestination : destination}
           destinations={destinationChoices}
+          library={libraryButton}
+          neverToMusic={neverToMusic}
           format={isMulti ? formatPick : format}
           exportedFormat={exportedFormat}
           musicExt={musicExt}

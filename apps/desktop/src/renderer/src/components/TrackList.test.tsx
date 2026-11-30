@@ -2044,6 +2044,27 @@ describe('TrackList replaced mark', () => {
   })
 })
 
+// Main kept a loose-looking track in its folder because a library uses the file. The row says
+// so in a state of its own, an icon VoiceOver reads, and never as a skip.
+describe('TrackList kept-in-place mark', () => {
+  it.each([
+    ['listed', 'Updated in place because a library uses the file'],
+    ['unverified', 'Updated in place because a library could not be checked'],
+    ['converted', 'Converted in its folder because a library uses the file'],
+  ] as const)('says the track was kept in place (%s)', (kept, label) => {
+    renderList([track({ id: 'a', status: 'done', keptInPlace: kept })])
+    const mark = screen.getByTestId('track-kept-in-place')
+    expect(mark).toHaveAttribute('aria-label', label)
+    expect(mark).toHaveAttribute('data-state', kept)
+    expect(screen.getByTestId('track-row')).not.toHaveTextContent(/skipped/i)
+  })
+
+  it('shows nothing for a track converted where it was sent', () => {
+    renderList([track({ id: 'a', status: 'done' })])
+    expect(screen.queryByTestId('track-kept-in-place')).toBeNull()
+  })
+})
+
 describe('TrackList duplicate mark', () => {
   it('marks the best copy and the worse one with the same duplicate icon in two shapes', () => {
     renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {

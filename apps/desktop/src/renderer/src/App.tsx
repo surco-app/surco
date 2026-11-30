@@ -131,6 +131,7 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { useLaunchModals } from './hooks/useLaunchModals'
 import { useLibraryCheckToast } from './hooks/useLibraryCheckToast'
 import { useLibraryCopyVerdicts } from './hooks/useLibraryCopyVerdicts'
+import { useLibraryHeld } from './hooks/useLibraryHeld'
 import { useListNavigation } from './hooks/useListNavigation'
 import { useListReviewNotice } from './hooks/useListReviewNotice'
 import {
@@ -212,7 +213,7 @@ import {
   useUnsavedCueTracks,
 } from './lib/cueSession'
 import { deriveTagPatches } from './lib/deriveTags'
-import type { Destination } from './lib/destination'
+import { type Destination, fromDestination } from './lib/destination'
 import { createDragDepth } from './lib/dragDepth'
 import { onFeedbackRequested } from './lib/feedback'
 import { missingRequiredOf, requiredFieldsOf } from './lib/fields'
@@ -1020,6 +1021,25 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (libraryHasRows) preloadLazyWhenIdle()
   }, [libraryHasRows])
+  // Whether a library uses each loose row's file, so the row wears the library button.
+  // Music is asked under the word the next job carries: the picked destination, or Settings.
+  useLibraryHeld({
+    tracks,
+    askMusic: () => {
+      const picked = editorDestinationPickRef.current
+      return picked ? fromDestination(picked).addToAppleMusic : !!settings?.addToAppleMusic
+    },
+    onHolds: (holds) => {
+      if (
+        !tracksRef.current.some((t) => holds.has(t.inputPath) && holds.get(t.inputPath) !== t.held)
+      )
+        return
+      mapTracks((t) => {
+        const held = holds.get(t.inputPath)
+        return held === undefined || held === t.held ? t : { ...t, held }
+      })
+    },
+  })
   // The rows read before the full release date setting changed follow it (followReleaseDate).
   const settingsLoaded = !!settings
   const appliedReleaseDate = useRef<boolean | null>(null)
@@ -3141,13 +3161,20 @@ export default function App(): React.JSX.Element {
       onStarted?: () => void,
     ) => {
       askConvertOne(
-        () => {
+        (lossyReplaceConfirmed) => {
           onStarted?.()
-          void processOne(id, format, normalize, undefined, destination, declick).then(
-            (outcome) => {
-              if (outcome === 'converted') void maybeShowDonateNudge()
-            },
-          )
+          void processOne(
+            id,
+            format,
+            normalize,
+            undefined,
+            destination,
+            declick,
+            undefined,
+            lossyReplaceConfirmed,
+          ).then((outcome) => {
+            if (outcome === 'converted') void maybeShowDonateNudge()
+          })
         },
         {
           destination,

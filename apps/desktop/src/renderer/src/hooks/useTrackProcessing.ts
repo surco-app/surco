@@ -7,8 +7,13 @@ import { DEFAULT_FIELDS } from '../../../shared/defaults'
 import { DJ_PROGRAMS, type DjProgram, WRITABLE_PROGRAMS } from '../../../shared/djProgram'
 import { DJ_REACH_SETTINGS } from '../../../shared/djSettings'
 import { splitNameLeftMarked } from '../../../shared/errorKeys'
-import { batchKeepMp3, hasFormatEquivalent, resolveJobFormat } from '../../../shared/format'
-import { fromReadOnlyProgram, keepsOwnFormat } from '../../../shared/trackOrigin'
+import {
+  batchKeepMp3,
+  formatMatchesInput,
+  hasFormatEquivalent,
+  resolveJobFormat,
+} from '../../../shared/format'
+import { fromReadOnlyProgram, isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
   DeclickConfig,
   FormatSetting,
@@ -23,11 +28,12 @@ import {
   type BatchOutcome,
   type BatchSummary,
   eligibleForBatch,
+  holdsLooseTrack,
   summarizeBatch,
 } from '../lib/batch'
 import { mapWithConcurrency } from '../lib/concurrency'
 import { coverSourceOf } from '../lib/coverSource'
-import { type Destination, fromDestination } from '../lib/destination'
+import { type Destination, fromDestination, isLibraryRow } from '../lib/destination'
 import { exportedPatch } from '../lib/export'
 import { missingRequiredOf, requiredFieldsOf } from '../lib/fields'
 import { clearHiddenProvenance, sanitizeMeta } from '../lib/hygiene'
@@ -140,6 +146,8 @@ interface TrackProcessing {
     destinationOverride?: Destination,
     declickOverride?: DeclickConfig,
     keepMp3?: boolean,
+    // The DJ said yes to replacing a lossless library track with an MP3 under "Never".
+    lossyReplaceConfirmed?: boolean,
   ) => Promise<BatchOutcome>
   updateLibraryCopy: (id: string, copy: LibraryCopyRef) => Promise<BatchOutcome>
   processAll: (
@@ -151,6 +159,7 @@ interface TrackProcessing {
     // A deliberate re-run over done tracks (the done menu's "Convert again"), which the
     // plain gate would skip as already converted.
     again?: boolean,
+    lossyReplaceConfirmed?: boolean,
   ) => Promise<void>
   retryVerification: (id: string) => Promise<void>
   addTrackToAppleMusic: (id: string) => Promise<void>
@@ -390,6 +399,10 @@ export function useTrackProcessing({
       declickOverride?: DeclickConfig,
       keepMp3?: boolean,
       formatChosen?: boolean,
+      lossyReplaceConfirmed?: boolean,
+      // A library track beside a loose one in the run keeps its own format: the format picked
+      // is the loose tracks' (see keepsLibraryFormat).
+      keepLibraryFormat?: boolean,
     ): Promise<BatchOutcome> => {
       const ready = await readyTrack(id)
       if (typeof ready === 'string') return ready
@@ -422,13 +435,16 @@ export function useTrackProcessing({
       // An imported track keeps its own format unless the user picked one by hand, which
       // is what formatOverride carries (see the comment above) except in a batch: that
       // pins the setting as an override too, so it says whether the pick was by hand.
+      // A library track has no destination: main updates it where it is, or converts it in
+      // its own folder, so none of the destination facets travel with it.
+      const library = isLibraryRow(track)
       const jobFormat = resolveJobFormat(
         pickedFormat,
         track.inputPath,
         'aiff',
         keep,
-        keepsOwnFormat(track),
-        formatChosen ?? formatOverride !== undefined,
+        isLibraryTrack(track),
+        !(library && keepLibraryFormat) && (formatChosen ?? formatOverride !== undefined),
       )
       // A destination override expands to the full facet set: main falls back to
       // Settings per facet, so sending only the changed flag would mix the pick with
@@ -438,6 +454,7 @@ export function useTrackProcessing({
       const overwriteOriginal =
         overwriteOverride ?? destination?.overwriteOriginal ?? settings?.overwriteOriginal
       const keptBesideOriginal =
+        !library &&
         keep &&
         jobFormat !== pickedFormat &&
         !overwriteOriginal &&
@@ -465,6 +482,7 @@ export function useTrackProcessing({
         format: jobFormat,
         musicStatus: undefined,
         musicError: undefined,
+        keptInPlace: undefined,
       })
       const stray = strayTags(track, settings?.customFields ?? [])
       const meta = jobMetaOf(track)
@@ -476,7 +494,8 @@ export function useTrackProcessing({
         settings && autoNamesFile(settings.autoApplyFilename, track)
           ? renderOutputName(settings.filenameFormat, meta)
           : ''
-      const outputName = track.outputName?.trim() || autoName || track.fileName
+      const typedName = track.outputName?.trim()
+      const outputName = typedName || autoName || track.fileName
       // Before the job, not after: an in-place export renames over this very file, and
       // Windows refuses that while the player's surco:// stream still holds it open —
       // the conversion failed with "another program is using this file", the other
@@ -510,15 +529,26 @@ export function useTrackProcessing({
           normalize: normalizeForJob(track, normalizeFor(track, normalizeOverride)),
           declick: declickForJob(track, declickFor(track, declickOverride)),
           trim: track.trim,
-          overwriteOriginal: overwriteOverride ?? destination?.overwriteOriginal,
-          addToAppleMusic: destination?.addToAppleMusic,
-          keepOutputCopy:
-            destination &&
-            (destination.keepOutputCopy ||
-              (destination.addToAppleMusic &&
-                !!settings?.addToAppleMusic &&
-                !!settings.keepOutputCopy)),
-          convertBesideOriginal: destination?.convertBesideOriginal,
+          ...(library
+            ? {
+                library: true as const,
+                ...(typedName && { outputNameByHand: true as const }),
+                // Never a new Music entry from the library button. One the track already
+                // has keeps being updated through its id, under the Settings word.
+                ...(!track.musicPersistentId && { addToAppleMusic: false }),
+                ...(lossyReplaceConfirmed && { lossyReplaceConfirmed: true as const }),
+              }
+            : {
+                overwriteOriginal: overwriteOverride ?? destination?.overwriteOriginal,
+                addToAppleMusic: destination?.addToAppleMusic,
+                keepOutputCopy:
+                  destination &&
+                  (destination.keepOutputCopy ||
+                    (destination.addToAppleMusic &&
+                      !!settings?.addToAppleMusic &&
+                      !!settings.keepOutputCopy)),
+                convertBesideOriginal: destination?.convertBesideOriginal,
+              }),
           previousOutputPath: track.outputPath,
           previousOutputIdentity: track.outputIdentity,
           musicPersistentId: track.musicPersistentId,
@@ -560,8 +590,15 @@ export function useTrackProcessing({
           normalizeFor(track, normalizeOverride, settings?.normalize),
           declickFor(track, declickOverride, settings?.declick),
         )
+        // Main found a library using a file the job did not mark and kept it in its folder.
+        // The row says so in a state of its own, and from now on wears the library button.
+        const kept = result.keptInPlace
         updateTrack(id, {
           ...patch,
+          ...(kept && {
+            keptInPlace: formatMatchesInput(jobFormat, track.inputPath) ? kept : 'converted',
+            held: kept,
+          }),
           verification: settleVerification(
             id,
             result.verification,
@@ -672,6 +709,7 @@ export function useTrackProcessing({
       destinationOverride?: Destination,
       declickOverride?: DeclickConfig,
       keepMp3?: boolean,
+      lossyReplaceConfirmed?: boolean,
     ): Promise<BatchOutcome> => {
       await askToCloseReached([id])
       window.api.beginConversionBatch()
@@ -684,6 +722,8 @@ export function useTrackProcessing({
           destinationOverride,
           declickOverride,
           keepMp3,
+          undefined,
+          lossyReplaceConfirmed,
         )
       } finally {
         const flushed = window.api.endConversionBatch()
@@ -881,6 +921,7 @@ export function useTrackProcessing({
       destinationOverride?: Destination,
       declickOverride?: DeclickConfig,
       again?: boolean,
+      lossyReplaceConfirmed?: boolean,
     ): Promise<void> => {
       if (batchingRef.current) return
       // Same completeness gate as the count/button: incomplete tracks aren't attempted (and
@@ -905,6 +946,7 @@ export function useTrackProcessing({
       // set includes overwriteOriginal), so the setting-derived pin only applies when
       // no destination was picked.
       const pinnedOverwrite = destinationOverride ? undefined : settings?.overwriteOriginal
+      const loose = holdsLooseTrack(targets)
       cancelBatchRef.current = false
       runningIdsRef.current = ids
       for (const t of tracksRef.current) {
@@ -947,6 +989,8 @@ export function useTrackProcessing({
             declickOverride,
             pinnedKeep,
             formatOverride !== undefined,
+            lossyReplaceConfirmed,
+            loose,
           )
           done += 1
           setBatchProgress({ done, total: ids.length })

@@ -650,6 +650,11 @@
     "matchingPartner": "Matches the chosen track",
     "cuesMoved": "Cues moved",
     "cuesNotMoved": "Cues not moved",
+    "keptInPlace": {
+      "listed": "Updated in place because a library uses the file",
+      "unverified": "Updated in place because a library could not be checked",
+      "converted": "Converted in its folder because a library uses the file"
+    },
     "cuesUnsaved": "Cues not saved",
     "autoMark": {
       "proposed_one": "{{count}} proposal",
@@ -935,6 +940,7 @@
     "formatSourceShort": "Original",
     "menuFormat": "Format",
     "formatDestinationToggle": "Format and destination, {{format}}",
+    "formatToggle": "Format, {{format}}",
     "menuDestination": "Destination",
     "menuOverwriteNote": "Overwrites the file",
     "update": "Update",
@@ -2575,6 +2581,8 @@
     "convertLossyReencodeMessageBackup_one": "This filter re-encodes a lossy file (MP3 or AAC) in place, and re-encoding it over itself degrades its quality. Surco keeps a backup of the original first, which you can restore from the track.",
     "convertLossyReencodeMessageBackup_other": "This filter re-encodes {{count}} lossy files (MP3 or AAC) in place, and re-encoding them over themselves degrades their quality. Surco keeps a backup of each original first, which you can restore from its track.",
     "convertLossyReencodeConfirm": "Re-encode and convert",
+    "replaceWithMp3Message_one": "This replaces the original with a 320 kbps MP3. Backups are off, so it can't be recovered.",
+    "replaceWithMp3Message_other": "This replaces {{count}} originals with 320 kbps MP3s. Backups are off, so they can't be recovered.",
     "trashTitleBackups_one": "Move file to Backups › Music files?",
     "trashTitleBackups_other": "Move {{count}} files to Backups › Music files?",
     "trashMessageBackups_one": "This disk has no Trash, so “{{name}}” is kept in Backups › Music files and removed from the list. You can restore it from there.",

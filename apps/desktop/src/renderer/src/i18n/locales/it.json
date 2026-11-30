@@ -650,6 +650,11 @@
     "matchingPartner": "Fa Matching con il brano scelto",
     "cuesMoved": "Cue spostati",
     "cuesNotMoved": "Cue non spostati",
+    "keptInPlace": {
+      "listed": "Aggiornato al suo posto perché una libreria usa il file",
+      "unverified": "Aggiornato al suo posto perché non è stato possibile controllare una libreria",
+      "converted": "Convertito nella sua cartella perché una libreria usa il file"
+    },
     "cuesUnsaved": "Cue non salvati",
     "autoMark": {
       "proposed_one": "{{count}} proposto",
@@ -935,6 +940,7 @@
     "formatSourceShort": "Originale",
     "menuFormat": "Formato",
     "formatDestinationToggle": "Formato e destinazione, {{format}}",
+    "formatToggle": "Formato, {{format}}",
     "menuDestination": "Destinazione",
     "menuOverwriteNote": "Sovrascrive il file",
     "update": "Aggiorna",
@@ -2575,6 +2581,8 @@
     "convertLossyReencodeMessageBackup_one": "Questo filtro ricodifica al suo posto un file lossy (MP3 o AAC), e ricodificarlo su sé stesso ne peggiora la qualità. Prima Surco salva una copia di sicurezza dell'originale, che puoi ripristinare dal brano.",
     "convertLossyReencodeMessageBackup_other": "Questo filtro ricodifica al loro posto {{count}} file lossy (MP3 o AAC), e ricodificarli su sé stessi ne peggiora la qualità. Prima Surco salva una copia di sicurezza di ogni originale, che puoi ripristinare dal suo brano.",
     "convertLossyReencodeConfirm": "Ricodifica e converti",
+    "replaceWithMp3Message_one": "L'originale viene sostituito con un MP3 a 320 kbps. Le copie di sicurezza sono disattivate, quindi non si potrà recuperare.",
+    "replaceWithMp3Message_other": "{{count}} originali vengono sostituiti con MP3 a 320 kbps. Le copie di sicurezza sono disattivate, quindi non si potranno recuperare.",
     "trashTitleBackups_one": "Spostare il file in Copie › File musicali?",
     "trashTitleBackups_other": "Spostare {{count}} file in Copie › File musicali?",
     "trashMessageBackups_one": "Questo disco non ha un Cestino, quindi «{{name}}» viene salvato in Copie › File musicali ed esce dall'elenco. Puoi ripristinarlo da lì.",

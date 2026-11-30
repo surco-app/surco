@@ -1,6 +1,6 @@
 import { type DjProgram, isWritable, type LibraryProgram, type ReadOnlyProgram } from './djProgram'
 import type { ErrorKey } from './errorKeys'
-import type { RekordboxPlaylistTarget } from './types'
+import type { LibraryHold, RekordboxPlaylistTarget } from './types'
 
 export interface TrackOrigin {
   programs?: DjProgram[]
@@ -14,6 +14,15 @@ export interface TrackOrigin {
 // the Settings one.
 export function keepsOwnFormat(t: TrackOrigin & { fromAppleMusic?: boolean }): boolean {
   return !!t.fromAppleMusic || (t.programs?.length ?? 0) > 0
+}
+
+// A library track is updated where it is rather than sent anywhere: the row says so by where it
+// came from, or main read on disk that a program or Music uses the file (`held`, from
+// library:holds). A row main has not answered for yet is loose; main still checks at conversion.
+export function isLibraryTrack(
+  t: TrackOrigin & { fromAppleMusic?: boolean; held?: LibraryHold },
+): boolean {
+  return keepsOwnFormat(t) || (t.held !== undefined && t.held !== false)
 }
 
 export function isFrom(t: TrackOrigin, p: DjProgram): boolean {

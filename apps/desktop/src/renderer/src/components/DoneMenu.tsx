@@ -140,30 +140,32 @@ export function DoneMenu({
               </button>
             ))}
           </fieldset>
-          <fieldset aria-labelledby={destinationHeadingId} className="min-w-0">
-            <p
-              id={destinationHeadingId}
-              className="mt-1 border-t border-[var(--color-line)] px-3 pt-2 pb-0.5 text-label font-medium text-fg-dim"
-            >
-              {tr('editor.menuDestination')}
-            </p>
-            {destinations.map((d) => (
-              <button
-                key={d}
-                type="button"
-                data-testid={`process-destination-${d}`}
-                role="menuitemradio"
-                aria-checked={d === destination}
-                aria-disabled={(d === 'appleMusic' && outputFormat === 'flac') || undefined}
-                onClick={() => onSelectDestination(d)}
-                className={`${SPLIT_ITEM} aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${
-                  d === destination ? 'font-medium text-[var(--color-accent)]' : ''
-                }`}
+          {destinations.length > 0 && (
+            <fieldset aria-labelledby={destinationHeadingId} className="min-w-0">
+              <p
+                id={destinationHeadingId}
+                className="mt-1 border-t border-[var(--color-line)] px-3 pt-2 pb-0.5 text-label font-medium text-fg-dim"
               >
-                {tr(`settings.destinations.${d}`)}
-              </button>
-            ))}
-          </fieldset>
+                {tr('editor.menuDestination')}
+              </p>
+              {destinations.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  data-testid={`process-destination-${d}`}
+                  role="menuitemradio"
+                  aria-checked={d === destination}
+                  aria-disabled={(d === 'appleMusic' && outputFormat === 'flac') || undefined}
+                  onClick={() => onSelectDestination(d)}
+                  className={`${SPLIT_ITEM} aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${
+                    d === destination ? 'font-medium text-[var(--color-accent)]' : ''
+                  }`}
+                >
+                  {tr(`settings.destinations.${d}`)}
+                </button>
+              ))}
+            </fieldset>
+          )}
           <div className="mt-1 border-t border-[var(--color-line)] pt-1">
             <button
               type="button"

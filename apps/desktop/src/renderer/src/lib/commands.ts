@@ -1,6 +1,6 @@
 import { autoMatchAvailable } from '../../../shared/autoMatch'
 import { resolveJobFormat } from '../../../shared/format'
-import { keepsOwnFormat } from '../../../shared/trackOrigin'
+import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
   DeclickConfig,
   FormatSetting,
@@ -12,7 +12,7 @@ import type {
 import i18n from '../i18n'
 import type { TrackItem } from '../types'
 import { canAddToAppleMusic } from './appleMusic'
-import type { Destination } from './destination'
+import { type Destination, isLibraryRow } from './destination'
 import { DONATE_URL } from './donate'
 import { openFeedback } from './feedback'
 import { flushPendingEdits } from './pendingEdits'
@@ -939,23 +939,28 @@ export function buildCommands(deps: CommandDeps): Command[] {
         )
       },
     },
-    {
-      id: 'convert-edit-original',
-      group: 'convert',
-      title: tr('commands.convertEditOriginal'),
-      hint: hintFor('convert-edit-original'),
-      enabled: canProcessSelected && selectedTracksCount <= 1,
-      run: () => {
-        if (!selected) return
-        processOne(
-          selected.id,
-          editorFormatRef.current ?? undefined,
-          editorNormalizeRef.current ?? undefined,
-          'overwrite',
-          editorDeclickRef.current ?? undefined,
-        )
-      },
-    },
+    // A library track has no destination, so Edit the original is not among its commands.
+    ...(selected && isLibraryRow(selected)
+      ? []
+      : [
+          {
+            id: 'convert-edit-original',
+            group: 'convert' as const,
+            title: tr('commands.convertEditOriginal'),
+            hint: hintFor('convert-edit-original'),
+            enabled: canProcessSelected && selectedTracksCount <= 1,
+            run: () => {
+              if (!selected) return
+              processOne(
+                selected.id,
+                editorFormatRef.current ?? undefined,
+                editorNormalizeRef.current ?? undefined,
+                'overwrite',
+                editorDeclickRef.current ?? undefined,
+              )
+            },
+          },
+        ]),
     {
       // Toggles the batch: starts a convert-all, or cancels the one running — same
       // flip as the sweep commands, so a misfired run can be stopped from the palette
@@ -1126,7 +1131,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
                   selected.inputPath,
                   'aiff',
                   settings?.keepMp3Sources ?? false,
-                  keepsOwnFormat(selected),
+                  isLibraryTrack(selected),
                 ),
               ),
             run: () => selected && addTrackToAppleMusic(selected.id),

@@ -121,7 +121,14 @@ export function reencodesLossyInPlace(
   filtersActive: boolean,
   fallback: OutputFormat,
   keepMp3 = false,
-  source: { fromLibrary?: boolean; formatChosen?: boolean; lossyM4a?: boolean } = {},
+  // copiesToFolder: the run writes the file anew elsewhere (a loose file to the output folder,
+  // or beside the original), so even in its own format the original is left alone.
+  source: {
+    fromLibrary?: boolean
+    formatChosen?: boolean
+    lossyM4a?: boolean
+    copiesToFolder?: boolean
+  } = {},
 ): boolean {
   if (!filtersActive) return false
   const resolved = resolveJobFormat(
@@ -135,7 +142,7 @@ export function reencodesLossyInPlace(
   const lossy =
     resolved === 'mp3' ||
     (resolved === 'alac' && formatMatchesInput('alac', inputPath) && !!source.lossyM4a)
-  return lossy && editsInPlace(resolved, inputPath, overwriteOriginal)
+  return lossy && editsInPlace(resolved, inputPath, overwriteOriginal, source.copiesToFolder)
 }
 
 // Whether the Keep MP3 rule applies to a whole batch. A batch pins one format for the

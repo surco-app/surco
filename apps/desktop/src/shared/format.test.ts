@@ -226,6 +226,18 @@ describe('reencodesLossyInPlace', () => {
   })
 })
 
+describe('reencodesLossyInPlace with a new file written', () => {
+  // A loose MP3 sent to the output folder in its own format is copied there, and one written
+  // beside the original is a new file too: the only copy is not re-encoded.
+  it('does not flag an MP3 the run writes as a new file, even in its own format', () => {
+    expect(
+      reencodesLossyInPlace('source', '/music/song.mp3', false, true, 'aiff', false, {
+        copiesToFolder: true,
+      }),
+    ).toBe(false)
+  })
+})
+
 describe('batchKeepMp3', () => {
   // En un lote la procedencia del formato se pierde al fijarlo, así que se decide por
   // valor: sin formato, o con el mismo valor que el setting, el formato es

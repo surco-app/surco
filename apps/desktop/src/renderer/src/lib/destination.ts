@@ -1,5 +1,11 @@
 import { tagsOnly } from '../../../shared/audioProcessing'
-import { editsInPlace, formatMatchesInput } from '../../../shared/format'
+import {
+  editsInPlace,
+  formatMatchesInput,
+  hasFormatEquivalent,
+  insideFolder,
+} from '../../../shared/format'
+import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
   DeclickConfig,
   FormatSetting,
@@ -73,6 +79,69 @@ export function fromDestination(d: Destination): {
   }
 }
 
+// The row gets the library button: a library uses the file and it has a format of its own to
+// stay in. Main converts a file with none (.opus, .ogg…) as a loose one.
+export function isLibraryRow(
+  t: Pick<TrackItem, 'inputPath' | 'programs' | 'fromAppleMusic' | 'held'>,
+): boolean {
+  return isLibraryTrack(t) && hasFormatEquivalent(t.inputPath)
+}
+
+type WriteFacets = Pick<
+  ReturnType<typeof fromDestination>,
+  'addToAppleMusic' | 'overwriteOriginal' | 'convertBesideOriginal'
+>
+
+const musicTakes = (addToAppleMusic: boolean, macOS: boolean, format: OutputFormat): boolean =>
+  addToAppleMusic && macOS && format !== 'flac'
+
+// Where main's planDestination (processTrack.ts) writes one job, so the button, the batch
+// label and the confirmations promise what main does. A library job carries no destination:
+// kept in its format it is updated where it is, converted it is written in its own folder and
+// the old file retired, as Edit the original does. Only a format change of a track Music holds
+// by id still goes through Music, with the Settings facets, since the job sends none of its
+// own. A loose job goes where it is sent; in its own format to the output folder it is a copy
+// there, unless the file already lives in that folder.
+export function plannedWrite({
+  track,
+  format,
+  picked,
+  settings,
+  macOS,
+}: {
+  track: Pick<TrackItem, 'inputPath' | 'programs' | 'fromAppleMusic' | 'held' | 'musicPersistentId'>
+  format: OutputFormat
+  picked: WriteFacets
+  settings: WriteFacets & { outputDir: string }
+  macOS: boolean
+}): { library: boolean; inPlace: boolean; inSourceFolder: boolean; overwrites: boolean } {
+  const sameFormat = formatMatchesInput(format, track.inputPath)
+  const libraryRow = isLibraryRow(track)
+  const library =
+    libraryRow &&
+    (sameFormat || !track.musicPersistentId || !musicTakes(settings.addToAppleMusic, macOS, format))
+  if (library) {
+    const inPlace = editsInPlace(format, track.inputPath, true)
+    return { library, inPlace, inSourceFolder: inPlace, overwrites: true }
+  }
+  const facets = libraryRow ? settings : picked
+  const overwrites = facets.overwriteOriginal
+  const beside = facets.convertBesideOriginal && !overwrites
+  const copiesToFolder =
+    sameFormat &&
+    !overwrites &&
+    !beside &&
+    !musicTakes(facets.addToAppleMusic, macOS, format) &&
+    !insideFolder(track.inputPath, settings.outputDir)
+  const rewrites = editsInPlace(format, track.inputPath, overwrites, copiesToFolder)
+  return {
+    library,
+    inPlace: !beside && rewrites,
+    inSourceFolder: beside || rewrites,
+    overwrites,
+  }
+}
+
 export type ExportDestinationContext = {
   item: TrackItem
   isMulti: boolean
@@ -89,9 +158,11 @@ export type ExportDestinationContext = {
   overwriteOriginal: boolean
   convertBesideOriginal: boolean
   macOS: boolean
+  outputDir: string
 }
 
 export type ExportDestination = {
+  library: boolean
   willEditInPlace: boolean
   inSourceFolder: boolean
   lossyOverwrite: boolean
@@ -115,16 +186,27 @@ export function exportDestination({
   overwriteOriginal,
   convertBesideOriginal,
   macOS,
+  outputDir,
 }: ExportDestinationContext): ExportDestination {
-  const willEditInPlace =
-    !picked.convertBesideOriginal && editsInPlace(format, item.inputPath, picked.overwriteOriginal)
-  const inSourceFolder =
-    (picked.convertBesideOriginal && !picked.overwriteOriginal) ||
-    editsInPlace(format, item.inputPath, picked.overwriteOriginal)
+  const {
+    library,
+    inPlace: willEditInPlace,
+    inSourceFolder,
+  } = plannedWrite({
+    track: item,
+    format,
+    picked,
+    settings: { addToAppleMusic, overwriteOriginal, convertBesideOriginal, outputDir },
+    macOS,
+  })
   // Overwriting a lossless master (WAV/AIFF/FLAC) with MP3 is the one irreversible,
-  // quality-losing case worth a sharper warning before the user commits to it.
+  // quality-losing case worth a sharper warning before the user commits to it. It warns of
+  // the Edit the original pick, which a library track does not have.
   const lossyOverwrite =
-    picked.overwriteOriginal && format === 'mp3' && !formatMatchesInput('mp3', item.inputPath)
+    !library &&
+    picked.overwriteOriginal &&
+    format === 'mp3' &&
+    !formatMatchesInput('mp3', item.inputPath)
   const tagsOnlyExport =
     !isMulti &&
     tagsOnly(
@@ -139,7 +221,14 @@ export function exportDestination({
         overwriteOriginal,
         convertBesideOriginal,
       )
-  return { willEditInPlace, inSourceFolder, lossyOverwrite, tagsOnlyExport, batchDestination }
+  return {
+    library,
+    willEditInPlace,
+    inSourceFolder,
+    lossyOverwrite,
+    tagsOnlyExport,
+    batchDestination,
+  }
 }
 
 export type ExportReadinessContext = {
@@ -155,6 +244,7 @@ export type ExportReadinessContext = {
   batchAddsToMusic: boolean
   batchTagsOnly: boolean
   selectionHeld: boolean
+  library: boolean
 }
 
 export type ExportReadiness = {
@@ -175,9 +265,12 @@ export function exportReadiness({
   batchAddsToMusic,
   batchTagsOnly,
   selectionHeld,
+  library,
 }: ExportReadinessContext): ExportReadiness {
+  // A library track is never newly added to Music from here (main's addsToMusic).
   const addsToMusic =
     !isMulti &&
+    !library &&
     picked.addToAppleMusic &&
     willEditInPlace &&
     formatMatchesInput(format, item.inputPath) &&

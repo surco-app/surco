@@ -464,6 +464,14 @@ describe('autoNamesFile', () => {
     expect(autoNamesFile(false, {})).toBe(false)
   })
 
+  // Music and a library main found on disk hold the file by its name just as a program does.
+  it('never renames a Music row or a row main found a library using', () => {
+    expect(autoNamesFile(true, { fromAppleMusic: true })).toBe(false)
+    expect(autoNamesFile(true, { held: 'listed' })).toBe(false)
+    expect(autoNamesFile(true, { held: 'unverified' })).toBe(false)
+    expect(autoNamesFile(true, { held: false })).toBe(true)
+  })
+
   it('never renames a rekordbox track, whose collection points at the file by its name', () => {
     expect(autoNamesFile(true, { programs: ['rekordbox'] })).toBe(false)
   })

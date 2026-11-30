@@ -3,7 +3,6 @@ import { type AudioProcessing, processesAudio } from '../../../shared/audioProce
 import { READ_ONLY_PROGRAMS, type ReadOnlyProgram } from '../../../shared/djProgram'
 import {
   batchKeepMp3,
-  editsInPlace,
   formatMatchesInput,
   hasFormatEquivalent,
   resolveJobFormat,
@@ -12,14 +11,14 @@ import { OUTPUT_FORMATS } from '../../../shared/outputFormats'
 import {
   fromReadOnlyProgram,
   isFrom,
-  keepsOwnFormat,
+  isLibraryTrack,
   READ_ONLY_BLOCKED,
   readOnlyProgramsOf,
 } from '../../../shared/trackOrigin'
 import type { CustomField, FormatSetting, OutputFormat, TrackMetadata } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import type { AppleMusicIndex } from './appleMusicLibrary'
-import { type Destination, fromDestination } from './destination'
+import { type Destination, fromDestination, isLibraryRow, plannedWrite } from './destination'
 import { isDialStale, isStale } from './dirty'
 import { missingRequired, missingRequiredOf } from './fields'
 import { missingSummary } from './missingSummary'
@@ -203,20 +202,33 @@ export interface BatchPick {
   format: FormatSetting
   formatByHand: boolean
   destination?: Destination
+  // The selection holds a loose track, so the menu is the loose one and its format is theirs:
+  // a library track travels along in its own (see keepsLibraryFormat).
+  looseInSelection?: boolean
   settings: {
     outputFormat: FormatSetting
     keepMp3Sources: boolean
     overwriteOriginal: boolean
     convertBesideOriginal: boolean
     addToAppleMusic: boolean
+    outputDir: string
   }
+  macOS: boolean
 }
+
+// Whether a library track of the run ignores the format picked: beside a loose track the
+// button is the loose one, and its format menu speaks for the loose tracks alone.
+export function keepsLibraryFormat(track: TrackItem, looseInSelection: boolean): boolean {
+  return looseInSelection && isLibraryRow(track)
+}
+
+export const holdsLooseTrack = (tracks: readonly TrackItem[]): boolean =>
+  tracks.some((t) => !isLibraryRow(t))
 
 interface TrackPlan {
   format: OutputFormat
   sameFormat: boolean
-  overwrite: boolean
-  beside: boolean
+  inPlace: boolean
 }
 
 // One track of the batch resolved the way useTrackProcessing.processOne and main's
@@ -235,18 +247,17 @@ function planOf(track: TrackItem, pick: BatchPick, audio: AudioProcessing): Trac
     track.inputPath,
     'aiff',
     keep,
-    keepsOwnFormat(track),
-    pick.formatByHand,
+    isLibraryTrack(track),
+    pick.formatByHand && !keepsLibraryFormat(track, !!pick.looseInSelection),
   )
   const facets = pick.destination ? fromDestination(pick.destination) : settings
-  const overwrite = facets.overwriteOriginal
-  const beside = facets.convertBesideOriginal && !overwrite
+  const write = plannedWrite({ track, format, picked: facets, settings, macOS: pick.macOS })
+  const beside = !write.library && facets.convertBesideOriginal && !facets.overwriteOriginal
   if (keep && format !== pick.format && beside && !processesAudio(audio)) return null
   return {
     format,
     sameFormat: formatMatchesInput(format, track.inputPath),
-    overwrite,
-    beside,
+    inPlace: write.inPlace,
   }
 }
 
@@ -265,8 +276,7 @@ export function batchWritesTagsOnly(
     const plan = planOf(track, pick, audio)
     if (plan === null) continue
     written += 1
-    const inPlace = !plan.beside && editsInPlace(plan.format, track.inputPath, plan.overwrite)
-    if (!inPlace || !plan.sameFormat || processesAudio(audio)) return false
+    if (!plan.inPlace || !plan.sameFormat || processesAudio(audio)) return false
   }
   return written > 0
 }

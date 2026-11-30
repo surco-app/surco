@@ -650,6 +650,11 @@
     "matchingPartner": "Hace Matching con la pista elegida",
     "cuesMoved": "Cues movidos",
     "cuesNotMoved": "Cues sin mover",
+    "keptInPlace": {
+      "listed": "Actualizada en su sitio porque una biblioteca usa el archivo",
+      "unverified": "Actualizada en su sitio porque no se pudo comprobar una biblioteca",
+      "converted": "Convertida en su carpeta porque una biblioteca usa el archivo"
+    },
     "cuesUnsaved": "Cues sin guardar",
     "autoMark": {
       "proposed_one": "{{count}} propuesta",
@@ -935,6 +940,7 @@
     "formatSourceShort": "Original",
     "menuFormat": "Formato",
     "formatDestinationToggle": "Formato y destino, {{format}}",
+    "formatToggle": "Formato, {{format}}",
     "menuDestination": "Destino",
     "menuOverwriteNote": "Sobrescribe el archivo",
     "update": "Actualizar",
@@ -2575,6 +2581,8 @@
     "convertLossyReencodeMessageBackup_one": "Este filtro recodifica en su sitio un archivo con pérdida (MP3 o AAC), y recodificarlo sobre sí mismo degrada su calidad. Antes, Surco guarda una copia de seguridad del original, que puedes restaurar desde la pista.",
     "convertLossyReencodeMessageBackup_other": "Este filtro recodifica en su sitio {{count}} archivos con pérdida (MP3 o AAC), y recodificarlos sobre sí mismos degrada su calidad. Antes, Surco guarda una copia de seguridad de cada original, que puedes restaurar desde su pista.",
     "convertLossyReencodeConfirm": "Recodificar y convertir",
+    "replaceWithMp3Message_one": "Esto sustituye el original por un MP3 de 320 kbps. Las copias de seguridad están desactivadas, así que no se podrá recuperar.",
+    "replaceWithMp3Message_other": "Esto sustituye {{count}} originales por MP3 de 320 kbps. Las copias de seguridad están desactivadas, así que no se podrán recuperar.",
     "trashTitleBackups_one": "¿Mover el archivo a Copias › Archivos de música?",
     "trashTitleBackups_other": "¿Mover {{count}} archivos a Copias › Archivos de música?",
     "trashMessageBackups_one": "Este disco no tiene papelera, así que «{{name}}» se guarda en Copias › Archivos de música y sale de la lista. Puedes restaurarlo desde ahí.",

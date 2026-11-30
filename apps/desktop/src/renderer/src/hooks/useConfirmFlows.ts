@@ -1,20 +1,27 @@
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { processesAudio } from '../../../shared/audioProcessing'
-import { batchKeepMp3, reencodesLossyInPlace } from '../../../shared/format'
-import { keepsOwnFormat } from '../../../shared/trackOrigin'
+import {
+  batchKeepMp3,
+  formatMatchesInput,
+  insideFolder,
+  reencodesLossyInPlace,
+  resolveJobFormat,
+} from '../../../shared/format'
+import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
   DeclickConfig,
   FormatSetting,
   NormalizeConfig,
+  OutputFormat,
   Settings,
   TrackMetadata,
 } from '../../../shared/types'
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import { baseName } from '../lib/baseName'
-import { eligibleForBatch } from '../lib/batch'
+import { eligibleForBatch, holdsLooseTrack, keepsLibraryFormat } from '../lib/batch'
 import { deriveTagPatches } from '../lib/deriveTags'
-import type { Destination } from '../lib/destination'
+import { type Destination, fromDestination, isLibraryRow, plannedWrite } from '../lib/destination'
 import { sourceTrashedPatch } from '../lib/export'
 import { requiredFieldsOf } from '../lib/fields'
 import { jobAudio } from '../lib/reapply'
@@ -51,35 +58,95 @@ function hasActiveFilters(
   return processesAudio(jobAudio(track, normalize, declick, settings))
 }
 
-// Whether converting this track under the given format/overwrite would re-encode an
-// MP3 over itself while an active filter forces planConversion off its stream-copy
-// shortcut — the lossy generation loss BUG 2 exists to catch, whether the in-place
-// write comes from 'source' resolving to the file's own format or from overwrite mode.
+// What the run picks for every track, as App hands it to processAll or processOne.
+interface RunPick {
+  format: FormatSetting | undefined
+  destination: Destination | undefined
+  normalize: NormalizeConfig | undefined
+  declick: DeclickConfig | undefined
+  keepMp3: boolean
+  // The run holds a loose track, so a library track keeps its own format (keepsLibraryFormat).
+  loose: boolean
+}
+
+// How one track of the run is written, resolved the way useTrackProcessing.runOne builds its
+// job and main plans it, so a dialog asks about exactly the write that will happen.
+function trackRun(track: TrackItem, pick: RunPick, settings: Settings | null) {
+  const setting = pick.format ?? settings?.outputFormat ?? 'aiff'
+  const formatChosen =
+    !keepsLibraryFormat(track, pick.loose) &&
+    pick.format !== undefined &&
+    pick.format !== settings?.outputFormat
+  const format = resolveJobFormat(
+    setting,
+    track.inputPath,
+    'aiff',
+    pick.keepMp3,
+    isLibraryTrack(track),
+    formatChosen,
+  )
+  const stored = {
+    addToAppleMusic: settings?.addToAppleMusic ?? false,
+    overwriteOriginal: settings?.overwriteOriginal ?? false,
+    convertBesideOriginal: settings?.convertBesideOriginal ?? false,
+  }
+  const facets = pick.destination ? fromDestination(pick.destination) : stored
+  const macOS = window.api.platform === 'darwin'
+  const write = plannedWrite({
+    track,
+    format,
+    picked: facets,
+    settings: { ...stored, outputDir: settings?.outputDir ?? '' },
+    macOS,
+  })
+  // A loose file in its own format sent anywhere but its own place gets a new file: the
+  // output folder's copy, or the one beside it.
+  const copiesToFolder =
+    !facets.overwriteOriginal &&
+    (facets.convertBesideOriginal ||
+      (!(facets.addToAppleMusic && macOS) && !insideFolder(track.inputPath, settings?.outputDir)))
+  return { setting, formatChosen, format, write, copiesToFolder }
+}
+
+// Whether converting this track would re-encode a lossy file over itself while an active
+// filter forces planConversion off its stream-copy shortcut, the lossy generation loss BUG 2
+// exists to catch. Only a rewrite of the original counts: a library track kept in its format,
+// or a loose one by Edit the original or already in the output folder. A library track
+// converted to another format writes a new file and retires the old one whole.
 function risksLossyReencode(
   track: TrackItem,
-  format: FormatSetting | undefined,
-  overwriteOriginal: boolean | undefined,
-  normalize: NormalizeConfig | undefined,
-  declick: DeclickConfig | undefined,
+  pick: RunPick,
   settings: Settings | null,
-  keepMp3: boolean,
-  picked: FormatSetting | undefined,
   lossyM4a = false,
 ): boolean {
-  if (!format) return false
+  const run = trackRun(track, pick, settings)
+  if (run.write.library && !formatMatchesInput(run.format, track.inputPath)) return false
   return reencodesLossyInPlace(
-    format,
+    run.setting,
     track.inputPath,
-    overwriteOriginal ?? false,
-    hasActiveFilters(track, normalize, declick, settings),
+    !run.write.library && run.write.overwrites,
+    hasActiveFilters(track, pick.normalize, pick.declick, settings),
     'aiff',
-    keepMp3,
+    pick.keepMp3,
     {
-      fromLibrary: keepsOwnFormat(track),
-      formatChosen: picked !== undefined && picked !== settings?.outputFormat,
+      fromLibrary: isLibraryTrack(track),
+      formatChosen: run.formatChosen,
       lossyM4a,
+      copiesToFolder: !run.write.library && run.copiesToFolder,
     },
   )
+}
+
+// An MP3 cannot give back what the lossless file (or an .m4a, ALAC or AAC) had, and under
+// "Never" nothing keeps the master once a library track's conversion replaces it. Main refuses
+// that job unless it carries the DJ's yes (lossyReplaceUnconfirmed).
+const IRREVERSIBLE_TO_MP3 = /\.(wav|aiff?|flac|m4a)$/i
+
+function replacesWithMp3(track: TrackItem, pick: RunPick, settings: Settings | null): boolean {
+  if (settings?.backupPolicy !== 'never' || !isLibraryRow(track)) return false
+  const run = trackRun(track, pick, settings)
+  const format: OutputFormat = run.format
+  return run.write.library && format === 'mp3' && IRREVERSIBLE_TO_MP3.test(track.inputPath)
 }
 
 async function holdsLossyAudio(tracks: TrackItem[]): Promise<boolean> {
@@ -121,6 +188,7 @@ interface Params {
     destination?: Destination,
     declick?: DeclickConfig,
     again?: boolean,
+    lossyReplaceConfirmed?: boolean,
   ) => Promise<void>
   openConfirm: (confirm: ConfirmModal) => void
   // A trash/delete IPC failure surfaced to the user, since a silent failure would read
@@ -161,7 +229,7 @@ interface ConfirmFlows {
   // track/format/normalize/declick are the same lossy-in-place check askConvertAll runs
   // per target — passed here because a single convert has only one track to check.
   askConvertOne: (
-    run: () => void,
+    run: (lossyReplaceConfirmed?: boolean) => void,
     opts?: {
       destination?: Destination
       track?: TrackItem
@@ -418,10 +486,23 @@ export function useConfirmFlows({
     deriveFrom(targets)
   }
 
+  // Never remembered for the session nor silenced: with no backups it is the one write that
+  // cannot be taken back, and main asks for the yes on every job.
+  function replaceWithMp3Confirm(count: number, onConfirm: () => void): ConfirmModal {
+    return {
+      title: tr('confirm.convertInPlaceTitle'),
+      message: tr('confirm.replaceWithMp3Message', { count }),
+      confirmLabel: tr('confirm.convertInPlaceConfirm'),
+      destructive: true,
+      onConfirm: () => onConfirm(),
+    }
+  }
+
   // Overwrite mode rewrites each source in place (the original is unlinked, not
   // trashed), so a batch run asks once before touching N files. The editor carries
-  // the same warning per track; outside overwrite mode the batch stays one-click
-  // because conversion only writes new files.
+  // the same warning per track. A library track converted in its own folder retires its
+  // original to the backups, so it asks nothing unless "Never" keeps none and the new file
+  // is an MP3 (replacesWithMp3).
   function askConvertAll(
     targets: TrackItem[],
     format?: FormatSetting,
@@ -430,51 +511,62 @@ export function useConfirmFlows({
     declick?: DeclickConfig,
     again = false,
   ): void {
+    const pick: RunPick = {
+      format,
+      destination,
+      normalize,
+      declick,
+      keepMp3: batchKeepMp3(
+        format,
+        settings?.outputFormat ?? 'aiff',
+        settings?.keepMp3Sources ?? false,
+      ),
+      loose: holdsLooseTrack(targets),
+    }
     // The editor's one-shot destination pick decides whether this run rewrites
     // sources; only without one does the live setting. An override away from
     // overwrite needs no confirmation (the run only writes new files), and one
-    // back onto it must still ask.
-    const overwriting = destination ? destination === 'overwrite' : settings?.overwriteOriginal
-    const keep = batchKeepMp3(
-      format,
-      settings?.outputFormat ?? 'aiff',
-      settings?.keepMp3Sources ?? false,
-    )
-    // 'source' resolving to a track's own mp3 is in-place regardless of overwrite, so
-    // the lossy re-encode risk is checked even when overwriting is off — it is the
-    // one case where a non-overwrite run still rewrites the original. No explicit pick
-    // falls back to the live setting, same as processAll resolves its pinned format.
-    decideLossyReencode(
-      (t, lossyM4a) =>
-        risksLossyReencode(
-          t,
-          format ?? settings?.outputFormat,
-          overwriting,
-          normalize,
-          declick,
-          settings,
-          keep,
-          format,
-          lossyM4a,
-        ),
+    // back onto it must still ask. Library tracks have no destination, so only a loose
+    // track of the run can be the one Edit the original rewrites.
+    const overwriting =
+      pick.loose && (destination ? destination === 'overwrite' : settings?.overwriteOriginal)
+    const count = eligibleForBatch(
       targets,
-      confirmConvertAll,
-    )
+      requiredFieldsOf(settings),
+      settings?.customFields,
+      again,
+    ).length
+    const replacing = targets.filter((t) => replacesWithMp3(t, pick, settings))
+    if (replacing.length > 0) {
+      openConfirm(replaceWithMp3Confirm(replacing.length, () => decideLossy(true)))
+      return
+    }
+    decideLossy(false)
 
-    function confirmConvertAll(lossyReencode: boolean): void {
+    // A lossy re-encode in place is checked even when overwriting is off: a track kept in
+    // its own MP3 format and rewritten where it is is the one case where a non-overwrite
+    // run still rewrites the original.
+    function decideLossy(lossyReplaceConfirmed: boolean): void {
+      decideLossyReencode(
+        (t, lossyM4a) => risksLossyReencode(t, pick, settings, lossyM4a),
+        targets,
+        (lossyReencode) => confirmConvertAll(lossyReencode, lossyReplaceConfirmed),
+      )
+    }
+
+    function confirmConvertAll(lossyReencode: boolean, lossyReplaceConfirmed: boolean): void {
+      const run = (): void => {
+        if (lossyReplaceConfirmed)
+          void processAll(targets, format, normalize, destination, declick, again, true)
+        else void processAll(targets, format, normalize, destination, declick, again)
+      }
       if (
         (!overwriting && !lossyReencode) ||
         settings?.[SILENCE_KEY[lossyReencode ? 'lossy' : 'overwrite']]
       ) {
-        void processAll(targets, format, normalize, destination, declick, again)
+        run()
         return
       }
-      const count = eligibleForBatch(
-        targets,
-        requiredFieldsOf(settings),
-        settings?.customFields,
-        again,
-      ).length
       // The lossy-reencode wording explains the quality-loss reason and wins whenever it
       // applies, overwrite or not — a plain "originals are replaced" dialog would leave
       // out exactly the risk (a generational MP3 re-encode) the user needs to weigh.
@@ -488,7 +580,7 @@ export function useConfirmFlows({
               dontAskAgainLabel: tr('confirm.dontAskAgain'),
               onConfirm: (dontAskAgain) => {
                 consentTo('lossy', dontAskAgain)
-                void processAll(targets, format, normalize, destination, declick, again)
+                run()
               },
             }
           : {
@@ -499,7 +591,7 @@ export function useConfirmFlows({
               dontAskAgainLabel: tr('confirm.dontAskAgain'),
               onConfirm: (dontAskAgain) => {
                 consentTo('overwrite', dontAskAgain)
-                void processAll(targets, format, normalize, destination, declick, again)
+                run()
               },
             },
       )
@@ -509,10 +601,10 @@ export function useConfirmFlows({
   // A single in-place convert unlinks its source just as a batch does, so it asks the
   // same question before firing. Reused by every entry point to single conversion (the
   // editor button and the process-current command) via the run callback, which carries
-  // the donate nudge and re-encode the batch path doesn't. Away from overwrite it fires
-  // straight through — only new files are written.
+  // the donate nudge and re-encode the batch path doesn't. The yes to an MP3 replacing a
+  // library track reaches the run as its argument, for the job to carry.
   function askConvertOne(
-    run: () => void,
+    run: (lossyReplaceConfirmed?: boolean) => void,
     opts: {
       destination?: Destination
       track?: TrackItem
@@ -521,46 +613,51 @@ export function useConfirmFlows({
       declick?: DeclickConfig
     } = {},
   ): void {
-    const overwriting = opts.destination
-      ? opts.destination === 'overwrite'
-      : settings?.overwriteOriginal
-    // Same 'source'-resolves-to-mp3 case as askConvertAll: in place regardless of
-    // overwrite, so it's checked even when overwriting is off.
     const track = opts.track
+    const pick: RunPick = {
+      format: opts.format,
+      destination: opts.destination,
+      normalize: opts.normalize,
+      declick: opts.declick,
+      keepMp3: false,
+      loose: false,
+    }
+    // A library track has no destination, so the Edit the original question is never its.
+    const overwriting =
+      !(track && isLibraryRow(track)) &&
+      (opts.destination ? opts.destination === 'overwrite' : settings?.overwriteOriginal)
     if (!track) {
-      confirmConvertOne(false)
+      confirmConvertOne(false, false)
       return
     }
-    decideLossyReencode(
-      (t, lossyM4a) =>
-        risksLossyReencode(
-          t,
-          opts.format ?? settings?.outputFormat,
-          overwriting,
-          opts.normalize,
-          opts.declick,
-          settings,
-          false,
-          opts.format,
-          lossyM4a,
-        ),
-      [track],
-      confirmConvertOne,
-    )
+    if (replacesWithMp3(track, pick, settings)) {
+      openConfirm(replaceWithMp3Confirm(1, () => decideLossy(true)))
+      return
+    }
+    decideLossy(false)
 
-    function confirmConvertOne(lossyReencode: boolean): void {
+    function decideLossy(lossyReplaceConfirmed: boolean): void {
+      decideLossyReencode(
+        (t, lossyM4a) => risksLossyReencode(t, pick, settings, lossyM4a),
+        [track as TrackItem],
+        (lossyReencode) => confirmConvertOne(lossyReencode, lossyReplaceConfirmed),
+      )
+    }
+
+    function confirmConvertOne(lossyReencode: boolean, lossyReplaceConfirmed: boolean): void {
+      const go = (): void => run(lossyReplaceConfirmed || undefined)
       const kind = lossyReencode ? 'lossy' : 'overwrite'
       if (
         (!overwriting && !lossyReencode) ||
         consented.current.has(kind) ||
         settings?.[SILENCE_KEY[kind]]
       ) {
-        run()
+        go()
         return
       }
       const consent = (dontAskAgain?: boolean): void => {
         consentTo(kind, dontAskAgain)
-        run()
+        go()
       }
       openConfirm(
         lossyReencode

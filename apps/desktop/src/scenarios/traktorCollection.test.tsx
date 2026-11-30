@@ -74,8 +74,13 @@ describe('Replace a record kept in Traktor and find it still there, cues and all
     await openSection('editor-trim')
     fireEvent.click(await screen.findByTestId('trim-apply-start', undefined, { timeout: 30_000 }))
     await screen.findByTestId('trim-cuts')
+    // Traktor lists the file, so it wears the library button, in its own format until AIFF
+    // is picked: converted in its own folder, the FLAC kept in the backups, with no Edit the
+    // original question to answer.
+    await screen.findByTestId('process-library', undefined, { timeout: 30_000 })
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    fireEvent.click(screen.getByTestId('process-format-aiff'))
     fireEvent.click(screen.getByTestId('process-btn'))
-    fireEvent.click(await screen.findByTestId('confirm-ok'))
     await vi.waitFor(
       () => expect(findEntries(readFileSync(nml, 'utf8'))[0]?.file).toBe('Record.aiff'),
       { timeout: 60_000, interval: 200 },

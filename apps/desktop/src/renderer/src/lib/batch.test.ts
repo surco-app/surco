@@ -331,11 +331,13 @@ describe('batchWritesTagsOnly', () => {
     overwriteOriginal: false,
     convertBesideOriginal: false,
     addToAppleMusic: false,
+    outputDir: '/out',
   }
   const pick = (over: Partial<BatchPick> = {}): BatchPick => ({
     format: 'source',
     formatByHand: true,
     settings: base,
+    macOS: true,
     ...over,
   })
   const wav = track('a', 'idle')
@@ -365,15 +367,47 @@ describe('batchWritesTagsOnly', () => {
   })
 
   // The file is tagged where it is and then added: Music does not get a copy made for it.
-  // That holds for a FLAC too, which is tagged and simply not added.
-  it('holds for Apple Music, FLAC included', () => {
+  // A FLAC, which Music refuses, goes to the output folder as a copy like any loose file.
+  it('holds for Apple Music, and fails once a FLAC is copied to the output folder instead', () => {
+    expect(batchWritesTagsOnly([wav, mp3], pick({ destination: 'appleMusic' }), quiet)).toBe(true)
     expect(batchWritesTagsOnly([wav, mp3, flac], pick({ destination: 'appleMusic' }), quiet)).toBe(
-      true,
+      false,
     )
   })
 
-  it('holds for the output folder, where a file staying in its format is tagged where it sits', () => {
-    expect(batchWritesTagsOnly([wav, mp3], pick({ destination: 'folder' }), quiet)).toBe(true)
+  // The destination is honoured for a loose file: kept in its format it is copied into the
+  // output folder, a new file there, so the run converts. One already in that folder is
+  // tagged where it sits, or the copy would land on itself.
+  it('fails for the output folder, where a loose file in its own format is copied, unless it already lives there', () => {
+    expect(batchWritesTagsOnly([wav, mp3], pick({ destination: 'folder' }), quiet)).toBe(false)
+    const inside = { ...wav, inputPath: '/out/a.wav' }
+    expect(batchWritesTagsOnly([inside], pick({ destination: 'folder' }), quiet)).toBe(true)
+  })
+
+  // One verb for a mixed selection: Update only when every track is updated in place, Convert
+  // as soon as one is converted, a loose copy or a library track changing format.
+  it('says Update for a mixed selection only when every track is updated in place', () => {
+    const fromRekordbox = { ...flac, programs: ['rekordbox' as const] }
+    const insideOut = { ...wav, inputPath: '/out/a.wav' }
+    const mixed = { destination: 'folder' as const, looseInSelection: true }
+    expect(batchWritesTagsOnly([fromRekordbox, insideOut], pick(mixed), quiet)).toBe(true)
+    expect(batchWritesTagsOnly([fromRekordbox, wav], pick(mixed), quiet)).toBe(false)
+    expect(
+      batchWritesTagsOnly(
+        [fromRekordbox, insideOut],
+        pick({ ...mixed, format: 'wav', looseInSelection: false }),
+        quiet,
+      ),
+    ).toBe(false)
+  })
+
+  // A library track has no destination: kept in its format it is tagged where it is.
+  it('holds for library tracks kept in their format, whatever destination is picked', () => {
+    const fromRekordbox = { ...flac, programs: ['rekordbox' as const] }
+    const held = { ...wav, held: 'listed' as const }
+    expect(batchWritesTagsOnly([fromRekordbox, held], pick({ destination: 'folder' }), quiet)).toBe(
+      true,
+    )
   })
 
   // A destination nobody picked is not the one the selector shows for the open track: the
@@ -381,7 +415,7 @@ describe('batchWritesTagsOnly', () => {
   it('reads the destination from Settings when none was picked by hand', () => {
     const toMusic = { ...base, addToAppleMusic: true }
     expect(batchWritesTagsOnly([wav], pick({ settings: toMusic }), quiet)).toBe(true)
-    expect(batchWritesTagsOnly([wav], pick({ settings: base }), quiet)).toBe(true)
+    expect(batchWritesTagsOnly([wav], pick({ settings: base }), quiet)).toBe(false)
     const beside = { ...base, convertBesideOriginal: true }
     expect(batchWritesTagsOnly([wav], pick({ settings: beside }), quiet)).toBe(false)
   })
@@ -445,11 +479,13 @@ describe('batchFormats', () => {
     overwriteOriginal: false,
     convertBesideOriginal: false,
     addToAppleMusic: false,
+    outputDir: '/out',
   }
   const pick = (over: Partial<BatchPick> = {}): BatchPick => ({
     format: 'aiff',
     formatByHand: false,
     settings: base,
+    macOS: true,
     ...over,
   })
   const flacA = { ...track('a', 'idle'), inputPath: '/a.flac' }
@@ -483,6 +519,17 @@ describe('batchFormats', () => {
     const fromTraktor = { ...flacA, programs: ['traktor' as const] }
     expect(batchFormats([fromTraktor], pick(), quiet)).toEqual(['flac'])
     expect(batchFormats([fromTraktor], pick({ formatByHand: true }), quiet)).toEqual(['aiff'])
+  })
+
+  // With a loose track selected the menu is the loose one, so the format picked is theirs; a
+  // library track travels along in its own. Alone, library tracks take the pick.
+  it('keeps a library track in its own format beside a loose one, and converts it when only library tracks are picked', () => {
+    const fromRekordbox = { ...flacA, programs: ['rekordbox' as const] }
+    const byHand = { format: 'aiff' as const, formatByHand: true }
+    expect(
+      batchFormats([fromRekordbox, mp3], pick({ ...byHand, looseInSelection: true }), quiet).sort(),
+    ).toEqual(['aiff', 'flac'])
+    expect(batchFormats([fromRekordbox], pick(byHand), quiet)).toEqual(['aiff'])
   })
 
   it('leaves out a track the run skips, so it does not decide the label', () => {

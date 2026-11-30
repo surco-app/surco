@@ -58,8 +58,9 @@ interface ExportButtonProps {
   // A press on the blocked button: the editor answers it by taking the user to the field
   // the face names.
   onBlockedPress?: () => void
-  // True when the export writes over the original (the source's own format, or overwrite
-  // mode) and renames it rather than writing a separate copy.
+  // True when the export writes over the original and renames it rather than writing a
+  // separate copy: a library track, Edit the original, or a file already in the output folder
+  // kept in its own format (see plannedWrite).
   inPlace: boolean
   // True when the export keeps the source's format with no filter re-rendering the audio.
   // Only then is an in-place or stale export a tag update, so the button offers "Update
@@ -95,6 +96,11 @@ interface ExportButtonProps {
   // Like the format, picking one only relabels the button for this track.
   destination: Destination
   destinations: readonly Destination[]
+  // The button of a track a library uses: no destination to pick, so its menu holds the
+  // formats and, in the destinations' place, the collection export and the file itself.
+  library?: boolean
+  revealPath?: string
+  onExportCollection?: () => void
   onProcess: (format: FormatSetting) => void
   // When given, the button stays live while converting: clicking it cancels the in-flight
   // job instead of firing another convert. Single-only, so it's absent (an inert progress
@@ -140,7 +146,10 @@ export function ExportButton({
   onToggleClearAfter,
   quiet,
   destination,
-  destinations,
+  destinations: offeredDestinations,
+  library = false,
+  revealPath,
+  onExportCollection,
   onProcess,
   onCancel,
   onSelectFormat,
@@ -154,6 +163,11 @@ export function ExportButton({
   // format menu stays open for a track and a selection alike: picking a format converts
   // nothing, and in a selection the format can be what leaves tracks out.
   const softBlocked = incomplete && !processing
+  const destinations = library ? [] : offeredDestinations
+  const libraryActions =
+    library && onExportCollection
+      ? { revealPath, onExportCollection, onDone: () => setOpen(false) }
+      : undefined
   const reasonId = useId()
   const upToDateId = useId()
   const heldId = useId()
@@ -193,6 +207,10 @@ export function ExportButton({
   // app's language and switching formats never moves either half.
   const shortName = (f: FormatSetting): string =>
     f === 'source' ? tr('editor.formatSourceShort') : f.toUpperCase()
+  const toggleName = (format: FormatSetting): string =>
+    tr(library ? 'editor.formatToggle' : 'editor.formatDestinationToggle', {
+      format: shortName(format),
+    })
   const formatPicker = (
     <span className="relative grid text-xs opacity-80">
       {FORMAT_SETTINGS.map((f) => (
@@ -306,7 +324,11 @@ export function ExportButton({
       >
         {/* The normal split button's geometry with the accent fill swapped for an outline, so
           the footer keeps one shape and an edit only brings the fill back. */}
-        <div ref={ref} className="relative flex flex-1 self-stretch">
+        <div
+          ref={ref}
+          data-testid={library ? 'process-library' : undefined}
+          className="relative flex flex-1 self-stretch"
+        >
           <button
             type="button"
             data-testid="convert-update-anyway"
@@ -326,7 +348,7 @@ export function ExportButton({
           <button
             type="button"
             data-testid="process-format-toggle"
-            aria-label={tr('editor.formatDestinationToggle', { format: shortName(shownFormat) })}
+            aria-label={toggleName(shownFormat)}
             aria-expanded={open}
             ref={toggleRef}
             aria-haspopup="menu"
@@ -357,6 +379,7 @@ export function ExportButton({
               destinations={destinations}
               onPickFormat={pick}
               onPickDestination={pickDestination}
+              libraryActions={libraryActions}
             />
           )}
         </div>
@@ -368,7 +391,7 @@ export function ExportButton({
     // A disabled control fires no pointer events of its own, so the buttons go
     // pointer-events-none while blocked and this wrapper carries the hover — letting the
     // "why is this disabled" tooltip below appear over the greyed-out button.
-    <div className="flex items-center gap-3">
+    <div data-testid={library ? 'process-library' : undefined} className="flex items-center gap-3">
       <div
         data-testid="process-btn-wrap"
         ref={ref}
@@ -490,11 +513,7 @@ export function ExportButton({
         <button
           type="button"
           data-testid="process-format-toggle"
-          aria-label={
-            quiet
-              ? tr('editor.chooseFormat')
-              : tr('editor.formatDestinationToggle', { format: shortName(shownFormat) })
-          }
+          aria-label={quiet ? tr('editor.chooseFormat') : toggleName(shownFormat)}
           aria-expanded={open}
           ref={toggleRef}
           aria-haspopup="menu"
@@ -553,6 +572,7 @@ export function ExportButton({
             clearAfter={clearAfter}
             onToggleClearAfter={onToggleClearAfter}
             libraryCopy={libraryMenu || undefined}
+            libraryActions={libraryActions}
           />
         )}
       </div>

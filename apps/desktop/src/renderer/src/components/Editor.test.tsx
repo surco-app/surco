@@ -3488,21 +3488,28 @@ describe('Editor export control', () => {
   describe('when the file already carries the editor', () => {
     const read = { genre: 'Techno' }
     const diskSignature = trackSignature(item({ id: 'a', meta: read }))
+    // A loose file is updated where it is only once it lives in the output folder; anywhere
+    // else the folder gets a copy, a conversion. These files sit in it.
+    const inOutputFolder = (
+      over: Parameters<typeof renderEditor>[0],
+      format: FormatSetting = 'wav',
+      props: Parameters<typeof renderEditor>[2] = {},
+    ) => renderEditor(over, format, { outputDir: '/music', ...props })
 
     it('goes quiet instead of offering an update', () => {
-      renderEditor({ id: 'a', meta: read, diskSignature })
+      inOutputFolder({ id: 'a', meta: read, diskSignature })
       expect(screen.getByTestId('convert-up-to-date')).toHaveTextContent('No changes')
       expect(screen.queryByTestId('process-btn')).toBeNull()
     })
 
     it('offers the update when it shows values a library filled in that the file lacks', () => {
-      renderEditor({ id: 'a', meta: read, diskSignature, fillSignature: diskSignature })
+      inOutputFolder({ id: 'a', meta: read, diskSignature, fillSignature: diskSignature })
       expect(screen.getByTestId('process-btn')).toHaveAccessibleName('Update')
       expect(screen.queryByTestId('convert-up-to-date')).toBeNull()
     })
 
     it('offers the update when it shows a title the file does not hold', () => {
-      renderEditor({
+      inOutputFolder({
         id: 'a',
         meta: read,
         diskSignature,
@@ -3513,7 +3520,7 @@ describe('Editor export control', () => {
     })
 
     it('goes quiet again once a conversion wrote those values', () => {
-      renderEditor({
+      inOutputFolder({
         id: 'a',
         meta: read,
         diskSignature,
@@ -3526,7 +3533,7 @@ describe('Editor export control', () => {
     it('goes quiet when the pattern only adds folders an in-place edit ignores', () => {
       const titled = { ...read, title: 'a.wav' }
       const signature = trackSignature(item({ id: 'a', meta: titled }))
-      renderEditor({ id: 'a', meta: titled, diskSignature: signature }, 'wav', {
+      inOutputFolder({ id: 'a', meta: titled, diskSignature: signature }, 'wav', {
         autoApplyFilename: true,
         filenameFormat: '2026/11/{title}',
       })
@@ -3534,19 +3541,19 @@ describe('Editor export control', () => {
     })
 
     it('offers the update while an edit is staged', () => {
-      renderEditor({ id: 'a', meta: { genre: 'House' }, diskSignature })
+      inOutputFolder({ id: 'a', meta: { genre: 'House' }, diskSignature })
       expect(screen.getByTestId('process-btn')).toHaveAccessibleName('Update')
       expect(screen.queryByTestId('convert-up-to-date')).toBeNull()
     })
 
     it('shows the blocked face instead when a required tag is missing', () => {
-      renderEditor({ id: 'a', meta: read, diskSignature }, 'wav', { requiredFields: ['artist'] })
+      inOutputFolder({ id: 'a', meta: read, diskSignature }, 'wav', { requiredFields: ['artist'] })
       expect(screen.queryByTestId('convert-up-to-date')).toBeNull()
       expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('never reads a new normalization as no changes', () => {
-      renderEditor({ id: 'a', meta: read, diskSignature }, 'wav', {
+      inOutputFolder({ id: 'a', meta: read, diskSignature }, 'wav', {
         normalize: { mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
       })
       expect(screen.queryByTestId('convert-up-to-date')).toBeNull()
@@ -3596,6 +3603,7 @@ describe('Editor export control', () => {
       renderWithQuery(<EditableHarness start={item({ id: 'a', meta: read, diskSignature })} />, {
         outputFormat: 'wav',
         addToAppleMusic: false,
+        outputDir: '/music',
         visibleFields: ['genre'],
         requiredFields: [],
         normalize: { mode: 'none', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
@@ -3610,7 +3618,7 @@ describe('Editor export control', () => {
 
     it('never goes quiet while the pattern would rename the file', () => {
       const named = { artist: 'Halo', title: 'Sunrise' }
-      renderEditor(
+      inOutputFolder(
         { id: 'a', meta: named, diskSignature: trackSignature(item({ id: 'a', meta: named })) },
         'wav',
         { autoApplyFilename: true, filenameFormat: '{artist} - {title}' },
@@ -3621,7 +3629,7 @@ describe('Editor export control', () => {
 
     it('goes quiet with the pattern on when it names the file as it already is', () => {
       const named = { artist: 'Halo', title: 'Sunrise' }
-      renderEditor(
+      inOutputFolder(
         {
           id: 'a',
           fileName: 'Halo - Sunrise',
@@ -3686,6 +3694,7 @@ describe('Editor export control', () => {
         const { rerenderUi } = renderWithQuery(ui(tracks), {
           outputFormat: 'wav',
           addToAppleMusic: true,
+          outputDir: '/music',
           visibleFields: ['genre'],
           requiredFields: [],
           normalize: { mode: 'none', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
@@ -4198,19 +4207,19 @@ describe('Editor export control', () => {
     expect(onProcess).toHaveBeenCalledWith('wav')
   })
 
-  // Exporting to the source's own format edits the original in place rather than
-  // writing a converted copy, so the button must not promise a conversion that
-  // never happens — it offers to update the file instead.
+  // A file already in the output folder, exported in its own format, is edited where it is
+  // rather than copied, so the button must not promise a conversion that never happens.
   it('labels the button "Update" when the export format matches the source', () => {
-    renderEditor({ id: 'a', inputPath: '/music/a.wav' }, 'wav')
+    renderEditor({ id: 'a', inputPath: '/music/a.wav' }, 'wav', { outputDir: '/music' })
     expect(screen.getByTestId('process-btn')).toHaveAccessibleName('Update')
   })
 
-  // With Keep MP3 on, "converting to AIFF" an mp3 is actually an in-place tag
-  // edit: the button must say "Update", not promise an AIFF that never gets written.
+  // With Keep MP3 on, "converting to AIFF" an mp3 in the output folder is a tag edit where
+  // it is: the button must say "Update", not promise an AIFF that never gets written.
   it('labels the button "Update" for an mp3 source when keep mp3 is on', () => {
     renderEditor({ id: 'a', inputPath: '/music/a.mp3', fileName: 'a.mp3' }, 'aiff', {
       keepMp3Sources: true,
+      outputDir: '/music',
     })
     expect(screen.getByTestId('process-btn')).toHaveAccessibleName('Update')
   })
@@ -4221,7 +4230,10 @@ describe('Editor export control', () => {
       [
         { id: 'a', inputPath: '/music/a.wav' },
         'wav',
-        { normalize: { mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 } },
+        {
+          normalize: { mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
+          outputDir: '/music',
+        },
       ],
     ],
     [
@@ -4229,19 +4241,26 @@ describe('Editor export control', () => {
       [
         { id: 'a', inputPath: '/music/a.wav' },
         'wav',
-        { declick: { mode: 'standard', noise: 'off' } },
+        { declick: { mode: 'standard', noise: 'off' }, outputDir: '/music' },
       ],
     ],
-    ['trim', [{ id: 'a', inputPath: '/music/a.wav', trim: { startSec: 2 } }, 'wav']],
+    [
+      'trim',
+      [
+        { id: 'a', inputPath: '/music/a.wav', trim: { startSec: 2 } },
+        'wav',
+        { outputDir: '/music' },
+      ],
+    ],
   ])('labels a same-format export with a staged %s as a tags and audio update', (_, args) => {
     renderEditor(...args)
     expect(screen.getByTestId('process-btn')).toHaveTextContent('Update tags and audio')
   })
 
-  // "Same as source" keeps the file's own format, so with nothing staged it is a tag
-  // update like picking that format by hand.
+  // "Same as source" keeps the file's own format, so for a file in the output folder with
+  // nothing staged it is a tag update like picking that format by hand.
   it('labels a "Same as source" export with nothing staged "Update"', () => {
-    renderEditor({ id: 'a', inputPath: '/music/a.flac' }, 'source')
+    renderEditor({ id: 'a', inputPath: '/music/a.flac' }, 'source', { outputDir: '/music' })
     expect(screen.getByTestId('process-btn')).toHaveAccessibleName('Update')
   })
 
@@ -5631,10 +5650,10 @@ describe('Editor track preselection', () => {
 })
 
 describe('Editor in-place hint', () => {
-  // A WAV source exported as WAV is edited (and renamed) in place; the user should
-  // know the original file changes rather than a copy appearing in the output folder.
+  // A WAV already in the output folder, exported as WAV, is edited (and renamed) in place;
+  // the user should know the original file changes rather than a copy appearing.
   it('warns about the in-place edit when the format matches the source', () => {
-    renderEditor({ id: 'a', inputPath: '/music/a.wav' }, 'wav')
+    renderEditor({ id: 'a', inputPath: '/music/a.wav' }, 'wav', { outputDir: '/music' })
     expect(screen.getByTestId('output-name-hint')).toHaveTextContent(
       i18n.t('editor.outputNameHintInPlace'),
     )
@@ -7206,6 +7225,7 @@ describe('Editor Apple Music library section', () => {
       formFolded = false,
       pair,
       waves = {},
+      outputDir,
     }: {
       rekordbox?: Copy | 'other'
       traktor?: Copy
@@ -7248,6 +7268,7 @@ describe('Editor Apple Music library section', () => {
         | readonly [startSec: number, endSec: number, durationSec: number]
         | { peaks: number[]; durationSec: number }
       >
+      outputDir?: string
     }): Record<string, unknown> {
       setApi(music ? 'darwin' : 'win32')
       const api = window.api as unknown as Record<string, unknown>
@@ -7366,6 +7387,7 @@ describe('Editor Apple Music library section', () => {
           syncSerato: !!serato,
           filesOpen,
           libraryCopyAction,
+          outputDir,
           ...(rekordboxPlaylists && { visibleFields: ['rekordboxPlaylists'] }),
           ...(formFolded && { editorSections: [{ id: 'form' as const, open: false }] }),
         },
@@ -8017,12 +8039,13 @@ describe('Editor Apple Music library section', () => {
       expect(onStarted).toHaveBeenCalled()
     })
 
-    // A WAV exported as WAV is edited where it sits, and that update outranks the copy's on the
-    // body, so ⌘⏎ keeps converting like the body does.
+    // A WAV in the output folder exported as WAV is edited where it sits, and that update
+    // outranks the copy's on the body, so ⌘⏎ keeps converting like the body does.
     it('leaves ⌘⏎ converting when an in-place update outranks the copy on the body', async () => {
       renderWithPrograms({
         rekordbox: sameRekordboxCopy,
         herePath: '/music/Strobe.wav',
+        outputDir: '/music',
         hereDuration: 95,
         identicalPair: true,
       })
@@ -9286,5 +9309,206 @@ describe('the under-edit guard across a track switch', () => {
     act(() => screen.getByTestId('field-title').focus())
     rerenderUi(<Host id="b" focusTitle editing={editing} />)
     expect(editing.current).toEqual(['b'])
+  })
+})
+
+describe('Editor two buttons', () => {
+  const edited = (over: Partial<Omit<TrackItem, 'meta'>> & { id: string }) => ({
+    ...over,
+    meta: { title: 'T', artist: 'A' },
+  })
+
+  // A track a program lists has no destination: its button keeps the format menu, and in
+  // the destinations' place offers the collection export and the file.
+  it('gives a track a program lists the library button, with formats and no destination', () => {
+    renderEditor(
+      edited({ id: 'a', inputPath: '/m/a.flac', fileName: 'a.flac', programs: ['rekordbox'] }),
+      'aiff',
+    )
+    expect(screen.getByTestId('process-library')).toBeInTheDocument()
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('FLAC')
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    expect(screen.getByTestId('process-format-aiff')).toBeInTheDocument()
+    expect(screen.queryByTestId('process-destination-folder')).toBeNull()
+    expect(screen.getByTestId('export-collection')).toBeInTheDocument()
+    expect(screen.getByTestId('show-file')).toBeInTheDocument()
+  })
+
+  // Main read on disk that a library uses the loose file: it is a library track like one a
+  // program listed.
+  it('gives a loose row main found a library using the same button', () => {
+    renderEditor(edited({ id: 'a', held: 'listed' }), 'aiff')
+    expect(screen.getByTestId('process-library')).toBeInTheDocument()
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('WAV')
+  })
+
+  // Same format updates it where it is; another format converts it in its own folder.
+  it('says Update in its own format and Convert in another', () => {
+    renderEditor(
+      edited({ id: 'a', inputPath: '/m/a.flac', fileName: 'a.flac', programs: ['traktor'] }),
+      'aiff',
+    )
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    fireEvent.click(screen.getByTestId('process-format-aiff'))
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert$/)
+  })
+
+  // The answer may land after the editor opened: the button follows it, and the track's own
+  // format becomes the default unless one was picked by hand.
+  it('switches to the library button when main answers, in the track format', () => {
+    const { rerenderItem } = renderEditor(edited({ id: 'a' }), 'aiff')
+    expect(screen.queryByTestId('process-library')).toBeNull()
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('AIFF')
+    rerenderItem(edited({ id: 'a', held: 'unverified' }))
+    expect(screen.getByTestId('process-library')).toBeInTheDocument()
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('WAV')
+  })
+
+  // The destination is honoured for a loose file: kept in its format, the output folder gets
+  // a copy, which is a conversion. One already in that folder is updated where it is.
+  it('says Convert for a loose file copied to the output folder in its own format', () => {
+    renderEditor(edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff' }), 'aiff', {
+      addToAppleMusic: false,
+      outputDir: '/out',
+    })
+    expect(screen.queryByTestId('process-library')).toBeNull()
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert$/)
+    cleanup()
+    renderEditor(edited({ id: 'b', inputPath: '/out/b.aiff', fileName: 'b.aiff' }), 'aiff', {
+      addToAppleMusic: false,
+      outputDir: '/out',
+    })
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+  })
+
+  // The Edit the original notice warns of a destination a library track does not have.
+  it('shows no Edit the original notice for a library track', () => {
+    renderEditor(
+      edited({ id: 'a', inputPath: '/m/a.flac', fileName: 'a.flac', programs: ['rekordbox'] }),
+      'mp3',
+      { overwriteOriginal: true, backupPolicy: 'never' },
+    )
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    fireEvent.click(screen.getByTestId('process-format-mp3'))
+    expect(screen.queryByText('Overwrites the original')).toBeNull()
+  })
+
+  // After the update the done menu keeps the formats and the library actions, and still no
+  // destination.
+  it('keeps the destinations out of the done menu of a library track', () => {
+    const done = {
+      id: 'a',
+      inputPath: '/m/a.flac',
+      fileName: 'a.flac',
+      programs: ['rekordbox' as const],
+      status: 'done' as const,
+      outputPath: '/m/a.flac',
+      meta: { title: 'T', artist: 'A' },
+    }
+    renderEditor({ ...done, processedSignature: trackSignature(item(done)) }, 'aiff')
+    fireEvent.click(screen.getByTestId('done-more'))
+    expect(screen.getByTestId('process-format-aiff')).toBeInTheDocument()
+    expect(screen.queryByTestId('process-destination-folder')).toBeNull()
+    expect(screen.getByTestId('export-collection')).toBeInTheDocument()
+  })
+
+  // A library track is never newly added to Music from the convert button, nor from what
+  // its done footer offers. A Music row keeps its offer: that one updates its own entry.
+  it('offers no Apple Music add after updating a library track that is not from Music', () => {
+    ;(window as unknown as { api: { platform: string } }).api.platform = 'darwin'
+    const done = (over: Partial<TrackItem>) => {
+      const t = {
+        id: 'a',
+        inputPath: '/m/a.aiff',
+        fileName: 'a.aiff',
+        status: 'done' as const,
+        outputPath: '/m/a.aiff',
+        meta: { title: 'T', artist: 'A' },
+        ...over,
+      }
+      return { ...t, processedSignature: trackSignature(item(t)) }
+    }
+    renderEditor(done({ programs: ['rekordbox'] }), 'aiff', { addToAppleMusic: true })
+    fireEvent.click(screen.getByTestId('done-more'))
+    expect(screen.queryByTestId('add-apple-music')).toBeNull()
+    expect(screen.queryByTestId('menu-add-apple-music')).toBeNull()
+    cleanup()
+    renderEditor(done({}), 'aiff', { addToAppleMusic: true })
+    fireEvent.click(screen.getByTestId('done-more'))
+    expect(
+      screen.queryByTestId('add-apple-music') ?? screen.queryByTestId('menu-add-apple-music'),
+    ).not.toBeNull()
+  })
+
+  describe('over a selection', () => {
+    function renderSelection(tracks: TrackItem[]) {
+      return renderWithQuery(
+        <Editor
+          item={tracks[0]}
+          selectedTracks={tracks}
+          libraryIndex={null}
+          searchInputRef={createRef<HTMLInputElement>()}
+          onExportCollection={vi.fn()}
+          readFullTrack={async () => undefined}
+          filesOpen
+          resultsFolded={false}
+          onFoldResults={vi.fn()}
+          onResultsResizeStart={vi.fn()}
+          onResultsFit={vi.fn()}
+          onApplyMatches={vi.fn()}
+          onProcessAll={vi.fn()}
+          onConvertSelection={vi.fn()}
+          onAddAllToAppleMusic={vi.fn()}
+          onChangeAllMeta={vi.fn()}
+          onApplyCoverAll={vi.fn()}
+          onDeriveTags={vi.fn()}
+          onChange={vi.fn()}
+          onProcess={vi.fn()}
+          onAddToAppleMusic={vi.fn()}
+          onShowLoudnessHelp={vi.fn()}
+          onHideEditorHints={vi.fn()}
+          onOpenRename={vi.fn()}
+          onRegenerateName={vi.fn()}
+          onTrimDetectedAll={vi.fn()}
+          onCopyFilename={vi.fn()}
+          onCopyPath={vi.fn()}
+          onSearchWeb={vi.fn()}
+          onCopyMeta={vi.fn()}
+          onPasteMeta={vi.fn()}
+          copiedMetaTitle={null}
+        />,
+        { outputFormat: 'aiff', addToAppleMusic: false, outputDir: '/out', requiredFields: [] },
+      )
+    }
+    const library = item({
+      id: 'r',
+      inputPath: '/m/r.flac',
+      fileName: 'r.flac',
+      programs: ['rekordbox'],
+      meta: { title: 'R', artist: 'A' },
+    })
+    const loose = item({
+      id: 'l',
+      inputPath: '/m/l.aiff',
+      fileName: 'l.aiff',
+      meta: { title: 'L', artist: 'A' },
+    })
+
+    // One button: with a loose track in it, it is the loose one and says Convert.
+    it('is the loose button and says Convert with a loose track in the selection', () => {
+      renderSelection([library, loose])
+      expect(screen.queryByTestId('process-library')).toBeNull()
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert/)
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.getByTestId('process-destination-folder')).toBeInTheDocument()
+    })
+
+    it('is the library button when every selected track is a library one', () => {
+      renderSelection([library, { ...loose, held: 'listed' }])
+      expect(screen.getByTestId('process-library')).toBeInTheDocument()
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.queryByTestId('process-destination-folder')).toBeNull()
+    })
   })
 })

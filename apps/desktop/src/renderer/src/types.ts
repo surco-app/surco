@@ -3,6 +3,7 @@ import type {
   AppliedRelease,
   DeclickConfig,
   ForeignTag,
+  LibraryHold,
   MusicOp,
   MusicReviewField,
   NormalizeConfig,
@@ -274,6 +275,13 @@ export interface TrackItem extends TrackOrigin {
   // Music entry. Kept apart from replacesPath, which the next job sends: a later re-sync
   // must not replace the entry again from a file no library indexes any more.
   supersededPath?: string
+  // Whether main read on disk that a program or Music uses this file (library:holds), asked for
+  // rows with no provenance of their own. Undefined until main answers.
+  held?: LibraryHold
+  // The last conversion was not marked as a library one, yet main found a library using the
+  // file, so it stayed in its folder: updated where it is ('listed', or 'unverified' when a
+  // library could not be read) or converted beside it ('converted'). Cleared by the next one.
+  keptInPlace?: 'listed' | 'unverified' | 'converted'
   // Set when a replacement had to keep the old Apple Music entry, which still plays the
   // superseded file. Cleared by the next export.
   oldMusicCopyKept?: 'mismatch' | 'error' | 'carry'
