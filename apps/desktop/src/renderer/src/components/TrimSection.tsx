@@ -465,8 +465,8 @@ function Lane({
           }}
         />
       </div>
-      {/* The field sits on the box as well as the canvas: the skeleton already drew it,
-          so only the wave fades in on arrival and the box itself never blinks. */}
+      {/* The field sits on the box as well as the canvas, and the skeleton draws it too: on
+          arrival the wave and its handles fade in while the box itself stays put. */}
       <div className="relative rounded-lg bg-[var(--color-field)]">
         <canvas
           ref={canvasRef}
@@ -480,6 +480,7 @@ function Lane({
         <div
           ref={overlayRef}
           data-testid={`trim-overlay-${side}`}
+          {...handoff}
           className="absolute inset-0 touch-none"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

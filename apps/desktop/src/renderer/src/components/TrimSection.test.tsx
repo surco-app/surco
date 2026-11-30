@@ -166,7 +166,7 @@ describe('TrimSection', () => {
     expect(end).toBeInTheDocument()
   })
 
-  it('fades the drawn waves in while their boxes stay put, so the field the skeleton already showed does not blink', async () => {
+  it('fades the waves, their handles and their controls in while the wave boxes stay put, so the field the skeleton already showed does not blink', async () => {
     let decoded: (wave: WaveformResult) => void = () => {}
     ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi.fn(
       () =>
@@ -180,6 +180,7 @@ describe('TrimSection', () => {
     await screen.findByTestId('trim-lanes')
     expect(screen.getByTestId('trim-lane-start')).toHaveAttribute('data-arriving')
     expect(screen.getByTestId('trim-lane-end')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('trim-overlay-start')).toHaveAttribute('data-arriving')
     expect(screen.getByTestId('trim-lanes')).not.toHaveAttribute('data-arriving')
   })
 

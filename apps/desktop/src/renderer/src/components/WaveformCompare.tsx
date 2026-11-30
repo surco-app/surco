@@ -496,14 +496,15 @@ export function Strip({
       // layout, so the zoom×100% strip inside can only ever scroll — it can never push the
       // scroller wide and spill the wave across the app, not even for the one frame an
       // auto-match re-render resettles the layout in.
-      className={`scrollbar-none w-full min-w-0 [contain:layout_paint] overflow-y-hidden rounded-lg ${
+      className={`scrollbar-none w-full min-w-0 [contain:layout_paint] overflow-y-hidden rounded-lg bg-[var(--color-field)] ${
         zoom > 1 ? 'overflow-x-auto' : 'overflow-x-hidden'
       }`}
     >
       <div
         data-testid="waveform-strip"
-        className="relative rounded-lg bg-[var(--color-field)]"
+        className="relative"
         style={{ width: `${zoom * 100}%` }}
+        {...handoff}
         onPointerMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect()
           if (rect.width === 0 || !wave) return
@@ -512,12 +513,9 @@ export function Strip({
         }}
         onPointerLeave={() => setHover(null)}
       >
-        {/* The strip carries the field too, so on arrival only the wave fades in over the
-            box the skeleton already showed. */}
         <canvas
           ref={canvasRef}
           data-testid="waveform-strip-canvas"
-          {...handoff}
           width={Math.min(
             hiResActive ? BASE_RASTER_HIRES_CAP : BASE_RASTER_MAX,
             Math.round(raster * zoom),

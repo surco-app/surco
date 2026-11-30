@@ -74,19 +74,19 @@ describe('Strip skeleton handoff', () => {
     />
   )
 
-  it('fades the drawn wave in while its box stays put, so the field the skeleton already showed does not blink', () => {
+  it('fades the wave and everything drawn over it in while its box stays put, so the field the skeleton already showed does not blink', () => {
     const client = createQueryClient()
     const { rerender } = render(
       <QueryClientProvider client={client}>{strip(true)}</QueryClientProvider>,
     )
     rerender(<QueryClientProvider client={client}>{strip(false)}</QueryClientProvider>)
-    expect(screen.getByTestId('waveform-strip-canvas')).toHaveAttribute('data-arriving')
-    expect(screen.getByTestId('waveform-strip')).not.toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('waveform-strip')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('waveform-scroller')).not.toHaveAttribute('data-arriving')
   })
 
   it('shows a wave already decoded at once, since no skeleton stood in for it', () => {
     renderWithQuery(strip(false))
-    expect(screen.getByTestId('waveform-strip-canvas')).not.toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('waveform-strip')).not.toHaveAttribute('data-arriving')
   })
 })
 
