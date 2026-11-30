@@ -14,6 +14,7 @@ import { mediaUrl } from '../../../shared/media'
 import { losesTraktorCues } from '../../../shared/outputFormats'
 import type { OutputFormat, TrimRange, WaveformResult } from '../../../shared/types'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useWaveform } from '../hooks/useWaveform'
 import { useWaveformWindow } from '../hooks/useWaveformWindow'
 import { holdForAudition } from '../lib/auditionHolds'
@@ -618,6 +619,7 @@ export function TrimSection({
   const { data: wave } = useWaveform(inputPath, open)
   const loading = open && !wave
   const durationSec = wave?.durationSec ?? 0
+  const lanesHandoff = useSkeletonHandoff(open && wave !== null && (!wave || durationSec <= 0))
   // One gate for everything in this section: the suggestion, the drag magnet
   // and the refine pass must all agree on where silence ends, or the handle
   // would snap to hiss the suggestion already cut.
@@ -1255,7 +1257,7 @@ export function TrimSection({
                 // The lanes are two DIFFERENT places in the track (second 0 and
                 // second 400), not one continuous wave: pressed together the eye read
                 // them as a single strip, so they get a proper gap between them.
-                <div className="flex gap-8">
+                <div data-testid="trim-lanes" className="flex gap-8" {...lanesHandoff}>
                   <Lane {...laneProps('start')} />
                   <Lane {...laneProps('end')} />
                 </div>
