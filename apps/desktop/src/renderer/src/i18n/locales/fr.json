@@ -3744,7 +3744,8 @@
       "rekordbox": "rekordbox",
       "engine": "Engine DJ",
       "traktor": "Traktor",
-      "virtualdj": "VirtualDJ"
+      "virtualdj": "VirtualDJ",
+      "serato": "Serato"
     },
     "detail": {
       "pending": "En attente, s’applique à la fermeture de {{program}}",
