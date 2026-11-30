@@ -1008,6 +1008,19 @@ describe('search results arrival', () => {
   })
 })
 
+describe('track list arrival', () => {
+  it('fades the rows in faster than any state change, so a read playlist never feels slower to land than the skeleton it replaces', () => {
+    expect(css).toMatch(
+      /\.animate-list-in\s*\{[^}]*animation: overlay-in var\(--duration-fast\) var\(--ease-standard\)/,
+    )
+  })
+
+  it('keeps the fade under reduced motion, since only opacity changes and nothing travels', () => {
+    const reduced = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/g)]
+    for (const [block] of reduced) expect(block).not.toContain('animate-list-in')
+  })
+})
+
 describe('conversion progress', () => {
   it('closes the row ring on the same beat as the convert button fills, since both draw the same job', () => {
     const ring = css.match(/\.progress-ring\s*\{[^}]*\}/)?.[0] ?? ''

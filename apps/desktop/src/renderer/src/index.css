@@ -696,6 +696,14 @@ textarea {
   }
 }
 
+/* The track list taking over from its skeleton. The placeholder rows already sit where the
+   real ones land, so a hard cut reads as a flicker; a short fade turns it into an arrival.
+   Plain CSS on purpose: a View Transition would freeze the whole window into a snapshot that
+   swallows clicks while it runs. Opacity only, so reduced motion keeps it. */
+.animate-list-in {
+  animation: overlay-in var(--duration-fast) var(--ease-standard);
+}
+
 @keyframes step-in {
   from {
     opacity: 0;
