@@ -2467,7 +2467,7 @@
       },
       "appleMusic": {
         "q": "Was macht „Zu Apple Music hinzufügen“?",
-        "a": "Wenn aktiviert (nur macOS), importiert Surco jeden konvertierten Track direkt nach der Konvertierung automatisch in deine Apple-Music-Mediathek, und deine frisch getaggten Dateien landen dort ohne manuelles Hineinziehen.\n\nBeim Bearbeiten prüft Surco außerdem, ob ein Track schon in deiner Mediathek ist, und zeigt ein kleines Badge, damit keine Duplikate entstehen. Das automatische Hinzufügen lässt sich jederzeit unter Einstellungen → Dateien → Ausgabe abschalten."
+        "a": "Wenn aktiviert (nur macOS), importiert Surco jeden konvertierten Track direkt nach der Konvertierung automatisch in deine Apple-Music-Mediathek, und deine frisch getaggten Dateien landen dort ohne manuelles Hineinziehen. Ein Track, den deine DJ-Software schon nutzt, wird nie hinzugefügt.\n\nBeim Bearbeiten prüft Surco außerdem, ob ein Track schon in deiner Mediathek ist, und zeigt ein kleines Badge, damit keine Duplikate entstehen. Das automatische Hinzufügen lässt sich jederzeit unter Einstellungen → Dateien → Ausgabe abschalten."
       },
       "windows": {
         "q": "Gibt es Unterschiede unter Windows?",

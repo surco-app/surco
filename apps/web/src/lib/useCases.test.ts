@@ -125,6 +125,24 @@ describe('use case settings name what the app shows', () => {
   })
 })
 
+// Since 30/11 converting an Apple Music playlist changes Music's own files where they are, so
+// a set built from one leaves through the DJ software export and the USB export. The recipe
+// names both commands the way the reader finds them in ⌘K, and no longer asks for an output
+// folder that would leave the files where they were.
+describe('the Apple Music playlist set recipe', () => {
+  for (const [name, web, app] of SITE_LANGUAGES) {
+    it(`${name} leaves through the app's own export commands, not a folder`, () => {
+      const recipe = cases(web).find((c) => c.id === 'music-playlist-set') as Case & {
+        steps: { text: string }[]
+      }
+      const steps = recipe.steps.map((s) => s.text).join(' ')
+      expect(steps).toContain(app.commands.export)
+      expect(steps).toContain(app.commands.exportUsb)
+      expect(recipe.settings).toEqual([])
+    })
+  }
+})
+
 type Findable = { id: string; title: string; body: string[]; keywords: string }
 
 function findable(locale: unknown): Findable[] {

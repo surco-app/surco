@@ -2467,7 +2467,7 @@
       },
       "appleMusic": {
         "q": "Cosa fa «Aggiungi ad Apple Music»?",
-        "a": "Quando è attivo (solo su macOS), Surco importa automaticamente ogni brano convertito nella tua libreria di Apple Music subito dopo la conversione, così i file appena taggati arrivano lì senza trascinarli a mano.\n\nMentre modifichi, Surco controlla anche se un brano è già nella tua libreria e mostra un piccolo badge, così non ti ritrovi con dei duplicati. Puoi disattivarlo quando vuoi in Impostazioni → File → Destinazione."
+        "a": "Quando è attivo (solo su macOS), Surco importa automaticamente ogni brano convertito nella tua libreria di Apple Music subito dopo la conversione, così i file appena taggati arrivano lì senza trascinarli a mano. Un brano che il tuo programma DJ usa già non viene mai aggiunto.\n\nMentre modifichi, Surco controlla anche se un brano è già nella tua libreria e mostra un piccolo badge, così non ti ritrovi con dei duplicati. Puoi disattivarlo quando vuoi in Impostazioni → File → Destinazione."
       },
       "windows": {
         "q": "C'è qualcosa di diverso su Windows?",

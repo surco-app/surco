@@ -98,7 +98,7 @@
           {
             "t": "Tu tries on va a parar",
             "s": "Una carpeta, al costat de l'original, Apple Music, rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
-            "d": "Una carpeta, al costat de l'original o Apple Music. I a rekordbox, Engine DJ, Traktor, Serato i VirtualDJ tries si la pista s'actualitza o també s'hi afegeix."
+            "d": "Una carpeta, al costat de l'original o Apple Music. I a rekordbox, Engine DJ, Traktor, Serato i VirtualDJ tries si la pista s'actualitza o també s'hi afegeix. Una pista que ja fa servir el teu programa de DJ no té destinació. Surco l'actualitza allà on és."
           },
           {
             "t": "Freqüència corregida",
@@ -573,7 +573,7 @@
       },
       {
         "q": "Toca els meus fitxers originals?",
-        "a": "Depèn de si canvies de format. Si converteixes a un format diferent del que ja té, l'original queda intacte i la còpia va a una carpeta a part (Música/Surco). Hi ha dues excepcions. Si la còpia nova substitueix la vella a la teva biblioteca, Surco retira el fitxer vell tan bon punt comprova que el nou està bé, i l'envia a la paperera o a Còpies. I amb «Editar l'original» el fitxer es reescriu al seu lloc, així que canviar de format n'elimina l'original. Si tornes a exportar al mateix format, Surco reescriu aquell fitxer allà on és, que és com actualitza les etiquetes sense recodificar l'àudio. Quan l'àudio canvia (convertir, normalitzar, retallar), Surco desa abans una còpia de seguretat de l'original que restaures des de la mateixa pista; a Configuració → Destinació tries si la vols sempre, només quan canvia l'àudio o mai, i quants dies i quant espai ocupen."
+        "a": "Depèn de si el teu programa de DJ o Apple Music fan servir el fitxer. Un fitxer que no fa servir cap queda intacte i el resultat va a la destinació que triïs, per defecte una carpeta a part (Música/Surco), en un altre format o en el mateix. Un fitxer que sí que fan servir es queda on el tenen. Surco n'actualitza les etiquetes allà mateix i, si en canvies el format, el converteix a la mateixa carpeta, els programes que sincronitzes passen al fitxer nou i el vell va a la paperera o a Còpies quan ja no el fa servir ningú. Amb «Editar l'original» el fitxer es reescriu al seu lloc, així que canviar de format n'elimina l'original. Quan l'àudio canvia (convertir, normalitzar, retallar), Surco desa abans una còpia de seguretat de l'original que restaures des de la mateixa pista; a Configuració → Destinació tries si la vols sempre, només quan canvia l'àudio o mai, i quants dies i quant espai ocupen."
       },
       {
         "q": "Conserva els cue points?",
@@ -949,11 +949,11 @@
         "steps": [
           {
             "lead": "Tria el format.",
-            "text": "Al desplegable del botó. AIFF, WAV, FLAC, ALAC o MP3. Amb «Igual que l'origen» cada fitxer es queda en el seu format i només se'n reescriuen les etiquetes, a l'instant."
+            "text": "Al desplegable del botó. AIFF, WAV, FLAC, ALAC o MP3. Amb «Igual que l'origen» cada fitxer es queda en el seu format i l'àudio no es recodifica."
           },
           {
             "lead": "Tria on van.",
-            "text": "A Configuració → Destinació. Una carpeta, el teu Apple Music, al costat de l'original o «Editar l'original»."
+            "text": "A Configuració → Destinació. Una carpeta, el teu Apple Music, al costat de l'original o «Editar l'original». Una pista que fan servir el teu programa de DJ o Apple Music no té destinació. Surco l'actualitza allà on és."
           },
           {
             "lead": "Converteix.",
@@ -1281,10 +1281,9 @@
     "heroStatsWeek": "<n>{{count}}</n> en 7 dies",
     "closeTitle": "Tot això, en una finestra.",
     "closeNote": "Sense núvol, sense límits i sense registrar-te. S'actualitza sol.",
-    "closeSafety": "Els teus originals no es toquen. Quan canvies de format, la còpia va a una carpeta a part. Només reescriu el fitxer si el tornes a exportar al mateix format, que és com actualitza les etiquetes sense tornar a codificar. Notaritzat per Apple.",
     "closeDirect": "Baixada directa",
     "closeSafeLead": "Els teus originals, a recer.",
-    "closeSafeRest": "Quan canvies de format, la còpia va a una carpeta a part. Si la còpia substitueix la vella a la teva biblioteca, la vella va a la paperera o a Còpies després de comprovar la nova. Notaritzat per Apple.",
+    "closeSafeRest": "Un fitxer que no fa servir cap programa no es toca i el resultat va a una carpeta a part. Una pista que fan servir el teu programa de DJ o Apple Music canvia al seu lloc, ells la segueixen i el fitxer vell va a la paperera o a Còpies després de comprovar el nou. Notaritzat per Apple.",
     "closeStatsLead": "Sense telemetria.",
     "closeStatsRest": "Surco no sap qui el fa servir ni què fas amb la teva música. L'únic que és públic són les baixades, i les tens a <stats>Estadístiques</stats>.",
     "allFeatures": "Veure tot el que fa →",
@@ -1320,7 +1319,7 @@
       "fieldTitle": "Títol",
       "fieldArtist": "Artista",
       "fieldAlbum": "Àlbum",
-      "button": "Substituir per AIFF + Apple Music",
+      "button": "Substituir",
       "converting": "Convertint a AIFF…",
       "appleMusic": "Afegint a Apple Music…",
       "added": "✓ Afegida a Apple Music",
@@ -2457,7 +2456,7 @@
             "tab": "Destinació",
             "setting": "Destinació dels fitxers convertits",
             "value": "Al costat de l'original",
-            "note": "L'AIFF es desa a la mateixa carpeta i l'original no es toca."
+            "note": "L'AIFF es desa a la mateixa carpeta. Si rekordbox o Traktor fan servir la pista, passen a l'AIFF i l'original va a la paperera o a Còpies."
           },
           {
             "tab": "Programes de DJ",
@@ -2493,13 +2492,13 @@
           },
           {
             "title": "Decideix què fas amb els originals",
-            "text": "Quan acaba, Surco els pot enviar a la paperera tots alhora. Si prefereixes conservar-los, no premis res."
+            "text": "Els que feien servir rekordbox o Traktor ja són a la paperera o a Còpies. La resta, quan acaba, Surco els pot enviar a la paperera tots alhora. Si prefereixes conservar-los, no premis res."
           }
         ],
         "points": [
           "Els cue points de Traktor passen a l'AIFF des de MP3, FLAC i WAV.",
           "L'ALAC no té lloc per als cue points. Per això aquesta recepta fa servir AIFF.",
-          "Abans, treu de la llista les pistes que ja siguin AIFF. Si no, Surco en fa una altra còpia amb «(2)» al nom."
+          "Una pista que ja és AIFF i que fan servir rekordbox o Traktor només n'actualitza les etiquetes. Abans, treu de la llista les altres pistes AIFF. Si no, Surco en fa una altra còpia amb «(2)» al nom."
         ],
         "related": [
           {
@@ -2533,7 +2532,7 @@
             "tab": "Destinació",
             "setting": "Destinació dels fitxers convertits",
             "value": "Al costat de l'original",
-            "note": "La còpia es desa al costat i l'original no es toca."
+            "note": "La còpia es desa al costat i l'original no es toca. Si el teu programa de DJ fa servir la pista, Surco la converteix a la seva carpeta i el programa passa al fitxer nou."
           }
         ],
         "steps": [
@@ -2827,7 +2826,7 @@
             "tab": "Destinació",
             "setting": "Destinació dels fitxers convertits",
             "value": "Carpeta de sortida",
-            "note": "A sota tries la carpeta. Els originals no es toquen."
+            "note": "A sota tries la carpeta."
           }
         ],
         "steps": [
@@ -2843,6 +2842,7 @@
         "points": [
           "Els cue points de Traktor passen a l'MP3, amb el desfasament del còdec compensat.",
           "Les etiquetes i la caràtula van en ID3v2.3, les que llegeixen els CDJ.",
+          "Una pista que fan servir el teu programa de DJ o Apple Music no es copia. Surco la converteix a la seva carpeta i ells passen a l'MP3, així que deixa-la fora de la llista si la vols conservar sense pèrdua.",
           "Passar a MP3 no es pot desfer. Conserva els originals sense pèrdua per a casa."
         ],
         "related": [
@@ -3234,7 +3234,7 @@
             "setting": "Destinació dels fitxers convertits",
             "value": "Al costat de l'original",
             "optional": true,
-            "note": "Les pistes igualades es desen al costat i les originals no es toquen."
+            "note": "Les pistes igualades es desen al costat i les originals no es toquen. Una pista que fa servir el teu programa de DJ s'iguala al seu lloc."
           }
         ],
         "steps": [
@@ -3540,19 +3540,12 @@
         "group": "go",
         "macOnly": true,
         "title": "Prepara un set des d'una playlist d'Apple Music",
-        "s": "Treu una playlist d'Apple Music en AIFF o a l'USB sense cercar fitxers.",
+        "s": "Porta una playlist d'Apple Music al teu programa de DJ o a l'USB sense cercar fitxers.",
         "body": [
-          "La teva selecció ja és en una playlist d'Apple Music. La vols treure en AIFF, o a l'USB, sense cercar els fitxers un per un."
+          "La teva selecció ja és en una playlist d'Apple Music. La vols al teu programa de DJ, o a l'USB, sense cercar els fitxers un per un."
         ],
         "keywords": "playlist set exportar sessió",
-        "settings": [
-          {
-            "tab": "Destinació",
-            "setting": "Destinació dels fitxers convertits",
-            "value": "Carpeta de sortida",
-            "note": "Just a sota tries la carpeta del set, o el teu USB."
-          }
-        ],
+        "settings": [],
         "steps": [
           {
             "title": "Importa la playlist",
@@ -3563,19 +3556,23 @@
             "text": "Surco carrega els fitxers que tens al disc. Les pistes de streaming o sense baixar es compten a part, com a pistes sense fitxer al disc."
           },
           {
-            "title": "Tria el format",
-            "text": "Al peu de l'editor, per exemple AIFF, o MP3 si va a un USB amb poc espai. Si no, cada pista es queda en el seu format."
+            "title": "Exporta-la al teu programa de DJ",
+            "text": "Amb ⌘K, tria «Exportar a un programa de DJ» i després rekordbox, Traktor, Serato o una playlist M3U normal. Els fitxers es queden on els té Apple Music."
           },
           {
-            "title": "Prem «Convertir»",
-            "text": "Les còpies van a la carpeta i els teus fitxers d'Apple Music no es toquen."
+            "title": "Porta-la a l'USB",
+            "text": "Quan la playlist sigui a rekordbox, tria «Exportar a USB…» amb ⌘K."
           }
         ],
         "points": [
-          "Si a un fitxer li falten dades que Music sí que té, com l'any o la caràtula, Surco les agafa de Music.",
+          "Surco no copia els fitxers. Si converteixes la playlist, cada fitxer canvia de format a la carpeta d'Apple Music i Apple Music reprodueix el nou.",
           "Surco carrega la playlist tal com és. Si després hi afegeixes pistes, torna-la a importar."
         ],
         "related": [
+          {
+            "label": "Porta les teves playlists a un USB",
+            "anchor": "usb"
+          },
           {
             "label": "Converteix les teves pistes",
             "anchor": "convertir"

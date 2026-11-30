@@ -2467,7 +2467,7 @@
       },
       "appleMusic": {
         "q": "¿Qué hace «Añadir a Apple Music»?",
-        "a": "Cuando está activado (solo en macOS), Surco importa automáticamente cada pista convertida a tu biblioteca de Apple Music justo después de convertirla, así tus archivos recién etiquetados llegan ahí sin arrastrarlos a mano.\n\nMientras editas, Surco también comprueba si una pista ya está en tu biblioteca y muestra una pequeña insignia, para que no acabes con duplicados. Puedes desactivarlo cuando quieras en Ajustes → Archivos → Destino."
+        "a": "Cuando está activado (solo en macOS), Surco importa automáticamente cada pista convertida a tu biblioteca de Apple Music justo después de convertirla, así tus archivos recién etiquetados llegan ahí sin arrastrarlos a mano. Una pista que ya usa tu programa de DJ no se añade nunca.\n\nMientras editas, Surco también comprueba si una pista ya está en tu biblioteca y muestra una pequeña insignia, para que no acabes con duplicados. Puedes desactivarlo cuando quieras en Ajustes → Archivos → Destino."
       },
       "windows": {
         "q": "¿Hay algo distinto en Windows?",

@@ -98,7 +98,7 @@
           {
             "t": "Você escolhe onde vai parar",
             "s": "Uma pasta, ao lado do original, Apple Music, rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
-            "d": "Uma pasta, ao lado do original ou Apple Music. E no rekordbox, no Engine DJ, no Traktor, no Serato e no VirtualDJ você escolhe se a faixa é atualizada ou também adicionada."
+            "d": "Uma pasta, ao lado do original ou Apple Music. E no rekordbox, no Engine DJ, no Traktor, no Serato e no VirtualDJ você escolhe se a faixa é atualizada ou também adicionada. Uma faixa que o seu software de DJ já usa não tem destino. O Surco a atualiza onde ela está."
           },
           {
             "t": "Taxa de amostragem corrigida",
@@ -573,7 +573,7 @@
       },
       {
         "q": "Ele mexe nos meus arquivos originais?",
-        "a": "Depende de o formato mudar ou não. Converta para outro formato e o original fica intocado, com a cópia indo para uma pasta separada (Music/Surco). Há duas exceções. Se a cópia nova substitui a antiga na sua biblioteca, o Surco retira o arquivo antigo assim que confirma que o novo está bom e o manda para a Lixeira ou para Cópias. E com “Editar o original” o arquivo é regravado no lugar, então mudar de formato elimina o original. Reexporte para o mesmo formato e o Surco regrava aquele arquivo onde ele está, que é como ele atualiza as tags sem recodificar o áudio. Quando o áudio muda (converter, normalizar, cortar), o Surco guarda antes um backup do original, que você restaura pela própria faixa; em Ajustes → Saída você escolhe se quer guardar uma sempre, só quando o áudio muda ou nunca, e por quantos dias e quanto espaço."
+        "a": "Depende de o seu software de DJ ou o Apple Music usarem o arquivo. Um arquivo que nenhum deles usa fica intocado, e o resultado vai para o destino que você escolher, por padrão uma pasta separada (Music/Surco), em outro formato ou no mesmo. Um arquivo que eles usam fica onde eles o têm. O Surco atualiza as tags ali mesmo e, se você mudar o formato, converte o arquivo na mesma pasta, os programas que você sincroniza passam para o arquivo novo e o antigo vai para a Lixeira ou para Cópias quando nada mais o usa. Com “Editar o original” o arquivo é regravado no lugar, então mudar de formato elimina o original. Quando o áudio muda (converter, normalizar, cortar), o Surco guarda antes um backup do original, que você restaura pela própria faixa; em Ajustes → Saída você escolhe se quer guardar uma sempre, só quando o áudio muda ou nunca, e por quantos dias e quanto espaço."
       },
       {
         "q": "Ele mantém os cue points?",
@@ -949,11 +949,11 @@
         "steps": [
           {
             "lead": "Escolha o formato.",
-            "text": "No menu do botão. AIFF, WAV, FLAC, ALAC ou MP3. Com “Igual à origem” cada arquivo fica no seu formato e só as tags são reescritas, na hora."
+            "text": "No menu do botão. AIFF, WAV, FLAC, ALAC ou MP3. Com “Igual à origem” cada arquivo fica no seu formato e o áudio não é recodificado."
           },
           {
             "lead": "Escolha para onde vai.",
-            "text": "Em Ajustes → Saída. Uma pasta, seu Apple Music, ao lado do original ou “Editar o original”."
+            "text": "Em Ajustes → Saída. Uma pasta, seu Apple Music, ao lado do original ou “Editar o original”. Uma faixa que o seu software de DJ ou o Apple Music usa não tem destino. O Surco a atualiza onde ela está."
           },
           {
             "lead": "Converta.",
@@ -1281,10 +1281,9 @@
     "heroStatsWeek": "<n>{{count}}</n> em 7 dias",
     "closeTitle": "Tudo isso, em uma janela.",
     "closeNote": "Sem nuvem, sem limites, sem cadastro. Ele se atualiza sozinho.",
-    "closeSafety": "Seus originais ficam intactos: ao mudar de formato, a cópia vai para uma pasta própria. Ele só reescreve o próprio arquivo se você reexportar no mesmo formato, que é como atualiza as tags sem recodificar. Notarizado pela Apple.",
     "closeDirect": "Download direto",
     "closeSafeLead": "Seus originais, em segurança.",
-    "closeSafeRest": "Ao mudar de formato, a cópia vai para uma pasta separada. Se a cópia substitui a antiga na sua biblioteca, a antiga vai para a Lixeira ou para Cópias depois de o Surco conferir a nova. Notarizado pela Apple.",
+    "closeSafeRest": "Um arquivo que nenhum programa usa fica como está, e o resultado vai para uma pasta própria. Uma faixa que o seu software de DJ ou o Apple Music usa muda no lugar, eles a acompanham e o arquivo antigo vai para a Lixeira ou para Cópias depois de o Surco conferir a nova. Notarizado pela Apple.",
     "closeStatsLead": "Sem telemetria.",
     "closeStatsRest": "O Surco não sabe quem o usa nem o que você faz com a sua música. Os únicos números públicos são os downloads, e eles estão em <stats>Estatísticas</stats>.",
     "allFeatures": "Ver tudo o que ele faz →",
@@ -1320,7 +1319,7 @@
       "fieldTitle": "Título",
       "fieldArtist": "Artista",
       "fieldAlbum": "Álbum",
-      "button": "Substituir por AIFF + Apple Music",
+      "button": "Substituir",
       "converting": "Convertendo para AIFF…",
       "appleMusic": "Adicionando ao Apple Music…",
       "added": "✓ Adicionada ao Apple Music",
@@ -2457,7 +2456,7 @@
             "tab": "Saída",
             "setting": "Para onde vão as faixas convertidas",
             "value": "Ao lado do original",
-            "note": "O AIFF é salvo na mesma pasta e o original fica intacto."
+            "note": "O AIFF é salvo na mesma pasta. Se o rekordbox ou o Traktor usam a faixa, eles passam para o AIFF e o original vai para a Lixeira ou para Cópias."
           },
           {
             "tab": "Programas de DJ",
@@ -2493,13 +2492,13 @@
           },
           {
             "title": "Decida o que fazer com os originais",
-            "text": "No fim, o Surco pode mover todos para a Lixeira de uma vez. Se preferir guardá-los, não faça nada."
+            "text": "Os que o rekordbox ou o Traktor usavam já estão na Lixeira ou em Cópias. Os outros, no fim, o Surco pode mover todos para a Lixeira de uma vez. Se preferir guardá-los, não faça nada."
           }
         ],
         "points": [
           "Os cue points do Traktor passam para o AIFF a partir de MP3, FLAC e WAV.",
           "O ALAC não tem onde guardar cue points. Por isso esta receita usa AIFF.",
-          "Tire antes da lista as faixas que já estão em AIFF. Senão o Surco cria uma segunda cópia com “(2)” no nome."
+          "Uma faixa que já está em AIFF e que o rekordbox ou o Traktor usa só tem as tags atualizadas. Tire antes da lista as outras faixas em AIFF. Senão o Surco cria uma segunda cópia com “(2)” no nome."
         ],
         "related": [
           {
@@ -2533,7 +2532,7 @@
             "tab": "Saída",
             "setting": "Para onde vão as faixas convertidas",
             "value": "Ao lado do original",
-            "note": "A cópia é salva ao lado e o original fica intacto."
+            "note": "A cópia é salva ao lado e o original fica intacto. Se o seu software de DJ usa a faixa, o Surco a converte na pasta dela e o programa passa para o arquivo novo."
           }
         ],
         "steps": [
@@ -2827,7 +2826,7 @@
             "tab": "Saída",
             "setting": "Para onde vão as faixas convertidas",
             "value": "Pasta de saída",
-            "note": "Logo abaixo você escolhe a pasta. Os originais ficam intactos."
+            "note": "Logo abaixo você escolhe a pasta."
           }
         ],
         "steps": [
@@ -2843,6 +2842,7 @@
         "points": [
           "Os cue points do Traktor passam para o MP3, com o offset do codec compensado.",
           "As tags e a capa vão em ID3v2.3, as que os CDJs leem.",
+          "Uma faixa que o seu software de DJ ou o Apple Music usa não é copiada. O Surco a converte na pasta dela e eles passam para o MP3, então deixe essa faixa fora da lista se quiser mantê-la sem perdas.",
           "Passar para MP3 não tem volta. Guarde os originais sem perdas em casa."
         ],
         "related": [
@@ -3234,7 +3234,7 @@
             "setting": "Para onde vão as faixas convertidas",
             "value": "Ao lado do original",
             "optional": true,
-            "note": "As faixas igualadas são salvas ao lado e os originais ficam intactos."
+            "note": "As faixas igualadas são salvas ao lado e os originais ficam intactos. Uma faixa que o seu software de DJ usa é igualada no lugar."
           }
         ],
         "steps": [
@@ -3540,19 +3540,12 @@
         "group": "go",
         "macOnly": true,
         "title": "Prepare um set a partir de uma playlist do Apple Music",
-        "s": "Tire uma playlist do Apple Music em AIFF ou para o pendrive sem caçar arquivos.",
+        "s": "Leve uma playlist do Apple Music para o seu software de DJ ou para o pendrive sem caçar arquivos.",
         "body": [
-          "Sua seleção já está feita numa playlist do Apple Music. Você quer tirá-la em AIFF, ou num pendrive, sem caçar os arquivos um por um."
+          "Sua seleção já está feita numa playlist do Apple Music. Você quer levá-la para o seu software de DJ, ou para um pendrive, sem caçar os arquivos um por um."
         ],
         "keywords": "playlist set exportar export gig show",
-        "settings": [
-          {
-            "tab": "Saída",
-            "setting": "Para onde vão as faixas convertidas",
-            "value": "Pasta de saída",
-            "note": "Logo abaixo você escolhe a pasta do set, ou o seu pendrive."
-          }
-        ],
+        "settings": [],
         "steps": [
           {
             "title": "Importe a playlist",
@@ -3563,19 +3556,23 @@
             "text": "O Surco carrega os arquivos que você tem no disco. As faixas de streaming ou não baixadas são contadas à parte, como faixas sem arquivo no disco."
           },
           {
-            "title": "Escolha o formato",
-            "text": "No rodapé do editor, AIFF por exemplo, ou MP3 se for para um pendrive com pouco espaço. Senão cada faixa mantém o seu formato."
+            "title": "Exporte para o seu software de DJ",
+            "text": "Com ⌘K, escolha “Exportar para software de DJ” e depois rekordbox, Traktor, Serato ou uma playlist M3U simples. Os arquivos ficam onde o Apple Music os tem."
           },
           {
-            "title": "Clique em “Converter”",
-            "text": "As cópias vão para a pasta e seus arquivos do Apple Music ficam intactos."
+            "title": "Leve para o pendrive",
+            "text": "Quando a playlist estiver no rekordbox, escolha “Exportar para USB…” com ⌘K."
           }
         ],
         "points": [
-          "Se faltar a um arquivo algum dado que o Music tem, como o ano ou a capa, o Surco o pega do Music.",
+          "O Surco não copia os arquivos. Se você converter a playlist, cada arquivo muda de formato na pasta do Apple Music e o Apple Music toca o novo.",
           "O Surco carrega a playlist como ela está. Se você adicionar faixas depois, importe de novo."
         ],
         "related": [
+          {
+            "label": "Leve suas playlists para um USB",
+            "anchor": "usb"
+          },
           {
             "label": "Converta suas faixas",
             "anchor": "convertir"

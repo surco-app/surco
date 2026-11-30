@@ -2467,7 +2467,7 @@
       },
       "appleMusic": {
         "q": "Què fa «Afegir a Apple Music»?",
-        "a": "Quan està activat (només a macOS), Surco importa automàticament cada pista convertida a la teva biblioteca d'Apple Music just després de convertir-la. Així els fitxers que acabes d'etiquetar hi arriben sense haver-los d'arrossegar a mà.\n\nMentre edites, Surco també comprova si una pista ja és a la teva biblioteca i mostra una petita insígnia, perquè no acabis amb duplicats. Ho pots desactivar quan vulguis a Configuració → Fitxers → Destinació."
+        "a": "Quan està activat (només a macOS), Surco importa automàticament cada pista convertida a la teva biblioteca d'Apple Music just després de convertir-la. Així els fitxers que acabes d'etiquetar hi arriben sense haver-los d'arrossegar a mà. Una pista que ja fa servir el teu programa de DJ no s'hi afegeix mai.\n\nMentre edites, Surco també comprova si una pista ja és a la teva biblioteca i mostra una petita insígnia, perquè no acabis amb duplicats. Ho pots desactivar quan vulguis a Configuració → Fitxers → Destinació."
       },
       "windows": {
         "q": "Hi ha alguna cosa diferent a Windows?",

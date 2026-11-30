@@ -2467,7 +2467,7 @@
       },
       "appleMusic": {
         "q": "What does “Add to Apple Music” do?",
-        "a": "When enabled (macOS only), Surco automatically imports each converted track into your Apple Music library right after converting it, so your freshly tagged files land there without a manual drag-and-drop.\n\nWhile editing, Surco also checks whether a track is already in your library and shows a small badge, so you don't create duplicates. You can turn auto-add off anytime in Settings → Files → Output."
+        "a": "When enabled (macOS only), Surco automatically imports each converted track into your Apple Music library right after converting it, so your freshly tagged files land there without a manual drag-and-drop. A track your DJ software already uses is never added.\n\nWhile editing, Surco also checks whether a track is already in your library and shows a small badge, so you don't create duplicates. You can turn auto-add off anytime in Settings → Files → Output."
       },
       "windows": {
         "q": "Is anything different on Windows?",
