@@ -133,16 +133,21 @@ const READS = {
     },
   },
   // Every file Engine lists, as it stores them, for main to tell whether one is Engine's
-  // (librariesHolding). Read with SQLite itself, so the rows still in m.db-wal count too.
+  // (librariesHolding). Read with SQLite itself, so the rows still in m.db-wal count too. A
+  // library that cannot be opened throws rather than list nothing: read as empty, a file
+  // Engine plays looked loose.
   trackPaths: {
     empty: [] as { path: string }[],
-    run: (dir: string, _arg: undefined) =>
-      withLibrary(
+    run: (dir: string, _arg: undefined) => {
+      const rows = withLibrary(
         dir,
         (db) =>
           db.prepare('SELECT path FROM Track WHERE path IS NOT NULL').all() as { path: string }[],
-        [] as { path: string }[],
-      ),
+        null,
+      )
+      if (rows === null) throw new Error(`Engine DJ library cannot be opened: ${dir}`)
+      return rows
+    },
   },
   membership: {
     empty: {},

@@ -137,6 +137,49 @@ describe('useLibraryHeld', () => {
     expect(libraryHolds.mock.calls[1][0]).toEqual(['/m/b.wav'])
   })
 
+  // A row removed and dropped in again may have joined a program meanwhile: remembered as
+  // asked, it kept the loose button for good.
+  it('asks again for a row removed and added back', async () => {
+    const libraryHolds = answering(false)
+    setApi(libraryHolds)
+    const onHolds = vi.fn()
+    const { rerender } = renderHook(
+      ({ tracks }) => useLibraryHeld({ tracks, askMusic: false, onHolds }),
+      { initialProps: { tracks: [track('a'), track('b')] } },
+    )
+    await waitFor(() => expect(libraryHolds).toHaveBeenCalledTimes(1))
+    rerender({ tracks: [track('b', { held: false })] })
+    await settle()
+    rerender({ tracks: [track('b', { held: false }), track('a')] })
+    await waitFor(() => expect(libraryHolds).toHaveBeenCalledTimes(2))
+    expect(libraryHolds.mock.calls[1][0]).toEqual(['/m/a.wav'])
+  })
+
+  // A sweep started by new rows takes a fresh stamp. Kept as the answered stamp while it asked
+  // only the new rows, a library changed meanwhile was never asked about for the older ones.
+  it('asks every row when a sweep finds the libraries changed since the last one', async () => {
+    const libraryHolds = answering(false)
+    const libraryStamp = vi
+      .fn<Api['libraryStamp']>()
+      .mockResolvedValueOnce('stamp-1')
+      .mockResolvedValue('stamp-2')
+    setApi(libraryHolds, libraryStamp)
+    const { rerender } = renderHook(
+      ({ tracks }) => useLibraryHeld({ tracks, askMusic: false, onHolds: vi.fn() }),
+      { initialProps: { tracks: [track('a')] } },
+    )
+    await waitFor(() => expect(libraryHolds).toHaveBeenCalledTimes(1))
+    rerender({ tracks: [track('a', { held: false }), track('b')] })
+    await waitFor(() =>
+      expect(libraryHolds.mock.calls.flatMap(([paths]) => paths)).toEqual(
+        expect.arrayContaining(['/m/a.wav', '/m/b.wav']),
+      ),
+    )
+    await settle()
+    const asked = libraryHolds.mock.calls.slice(1).flatMap(([paths]) => paths)
+    expect(asked.sort()).toEqual(['/m/a.wav', '/m/b.wav'])
+  })
+
   // A conversion ticks its row's stage many times a second; none of that is a new row.
   it('asks nothing while only the state of the rows changes', async () => {
     const libraryHolds = answering(false)

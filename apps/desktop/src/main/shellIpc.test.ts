@@ -172,6 +172,41 @@ describe('registerShellIpc — a file Apple Music uses', () => {
     expect(existsSync(music)).toBe(true)
   })
 
+  // Main refuses on its own word, never on what an earlier look found: a second look for
+  // other files, or no look at all, must not let a file Music plays go, nor keep one it
+  // stopped playing.
+  it('asks Music itself when trashing, whatever looks came before', async () => {
+    const [music, , loose] = files()
+    let plays = new Set([music])
+    const musicHolds = vi.fn(async (paths: string[]) => paths.map((p) => plays.has(p)))
+    registerShellIpc(fakeMediaAccess([music, loose]), unused, free, musicHolds)
+    await handlerFor('shell:trashHolds')({}, [music])
+    await handlerFor('shell:trashHolds')({}, [loose])
+    expect(await handlerFor('shell:trash')({}, music, false)).toEqual({
+      where: 'kept',
+      held: 'music',
+    })
+    plays = new Set([loose])
+    expect(await handlerFor('shell:trash')({}, loose, false)).toEqual({
+      where: 'kept',
+      held: 'music',
+    })
+    expect(existsSync(loose)).toBe(true)
+  })
+
+  // A trash of many rows sends one call per file at once: Music is asked once for them.
+  it('asks Music once for files trashed together', async () => {
+    const [a, , b] = files()
+    const musicHolds = vi.fn(async (paths: string[]) => paths.map(() => false))
+    registerShellIpc(fakeMediaAccess([a, b]), unused, free, musicHolds)
+    await Promise.all([
+      handlerFor('shell:trash')({}, a, false),
+      handlerFor('shell:trash')({}, b, false),
+    ])
+    expect(musicHolds).toHaveBeenCalledTimes(1)
+    expect(musicHolds.mock.calls[0][0].sort()).toEqual([a, b].sort())
+  })
+
   // Music that cannot answer is no reason to keep a file: the trash can give it back, and a
   // Music closed for the day would otherwise keep every file it ever played.
   it('lets the trash go on when Music cannot answer', async () => {

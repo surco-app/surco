@@ -19,6 +19,27 @@ import { volumeKeepsTrash } from './trashSupport'
 // app actually knows about. mediaAccess already tracks every path the app has
 // handed the renderer as a real track or conversion output (see mediaAccess.ts),
 // so it doubles as the allowlist here.
+// Calls made in the same turn of the event loop asked as one batch.
+function togetherInOneLookup(
+  lookup: (paths: string[]) => Promise<boolean[]>,
+): (path: string) => Promise<boolean> {
+  let batch: { paths: string[]; answers: Promise<boolean[]> } | null = null
+  return (path) => {
+    if (!batch) {
+      const next: { paths: string[]; answers: Promise<boolean[]> } = {
+        paths: [],
+        answers: new Promise((resolve) => setImmediate(resolve)).then(() => {
+          batch = null
+          return lookup(next.paths)
+        }),
+      }
+      batch = next
+    }
+    const at = batch.paths.push(path) - 1
+    return batch.answers.then((answers) => answers[at] ?? false)
+  }
+}
+
 export function registerShellIpc(
   mediaAccess: MediaAccess,
   usedByLibrary: (path: string, titles: string[]) => Promise<boolean>,
@@ -26,9 +47,9 @@ export function registerShellIpc(
   // Which of these files Apple Music plays, in one lookup for all of them.
   musicHolds: (paths: string[]) => Promise<boolean[]> = async (paths) => paths.map(() => false),
 ): void {
-  // The files the last look before a trash found Music playing: the trash refuses them as it
-  // refuses a file a DJ library holds, without asking Music again for each file.
-  let musicKept = new Set<string>()
+  // The trash of a selection sends one call per file at once: the calls that arrive together
+  // share one Music lookup, a names dump read once rather than once per file.
+  const musicPlays = togetherInOneLookup(musicHolds)
   ipcMain.handle('shell:reveal', (_e, path: string) => {
     if (!mediaAccess.isAllowed(path)) return
     return shell.showItemInFolder(path)
@@ -39,13 +60,14 @@ export function registerShellIpc(
   })
   // To the OS Trash, or to Surco's backups on a disk with none. A hard delete only when
   // the dialog told the user so and they confirmed it (see trashAsConfirmed). A file a DJ
-  // program lists stays, and so does one whose libraries cannot be read: trashed, the
-  // program would point at nothing. Asked here, whatever the renderer believed about it.
+  // program lists stays, and so does one whose libraries cannot be read or that Apple Music
+  // plays: trashed, the program would point at nothing. Asked here, whatever the renderer or
+  // an earlier look believed about it.
   ipcMain.handle('shell:trash', async (_e, path: string, permanentConfirmed?: unknown) => {
     if (!mediaAccess.isAllowed(path)) throw errorWithKey('pathNotAllowed')
-    if (musicKept.has(path)) return { where: 'kept', held: 'music' }
     const held = await libraryHolds(path).catch((): LibraryHold => 'unverified')
     if (held) return { where: 'kept', held }
+    if (await musicPlays(path).catch(() => false)) return { where: 'kept', held: 'music' }
     return trashAsConfirmed(path, { permanentConfirmed: permanentConfirmed === true })
   })
   // What a trash or a clean-up would keep, asked once for the whole selection before it, so
@@ -65,8 +87,8 @@ export function registerShellIpc(
     )
     const loose = asked.filter((p, i): p is string => p !== undefined && !dj[i])
     const music = await musicHolds(loose).catch(() => loose.map(() => false))
-    musicKept = new Set(loose.filter((_, i) => music[i]))
-    return asked.map((path, i) => dj[i] || (path !== undefined && musicKept.has(path) && 'music'))
+    const plays = new Set(loose.filter((_, i) => music[i]))
+    return asked.map((path, i) => dj[i] || (path !== undefined && plays.has(path) && 'music'))
   })
   // The file a format change superseded, once its check came back ok: no dialog asks first,
   // so it goes only when no DJ library uses it, recoverably unless «Nunca» on a disk with no

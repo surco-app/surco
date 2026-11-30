@@ -66,6 +66,9 @@ export function useLibraryHeld({
 
   const pump = useStableCallback((): void => {
     if (running.current) return
+    // A row removed is forgotten: dropped in again, it may have joined a program meanwhile.
+    const present = new Set(pathsRef.current)
+    for (const path of asked.current) if (!present.has(path)) asked.current.delete(path)
     const pending = pathsRef.current.filter((p) => !asked.current.has(p))
     const head = firstRef.current
     const ordered =
@@ -82,11 +85,16 @@ export function useLibraryHeld({
       const music = askMusicRef.current
       void (async () => {
         try {
-          if (!sweep.current)
-            sweep.current = {
-              stamp: await window.api.libraryStamp(music).catch(() => null),
-              failed: false,
+          if (!sweep.current) {
+            const stamp = await window.api.libraryStamp(music).catch(() => null)
+            sweep.current = { stamp, failed: false }
+            // The libraries moved since the rows were answered: this sweep becomes the
+            // answer for every row, so it asks them all, not only the ones that started it.
+            if (stamp !== lastStamp.current) {
+              asked.current.clear()
+              for (const path of paths) asked.current.add(path)
             }
+          }
           const holds = await window.api.libraryHolds(paths, music)
           onHolds(new Map(paths.map((path, i) => [path, holds[i]])))
         } catch {

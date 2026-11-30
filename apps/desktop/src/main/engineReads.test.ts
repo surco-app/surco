@@ -159,4 +159,11 @@ describe('trackPaths', () => {
       engine.close()
     }
   })
+
+  // Read as listing nothing, an Engine library that cannot be opened made a file Engine plays
+  // look loose: it is a library that cannot be checked.
+  it('refuses to answer for a library it cannot open', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-engine-gone-'))
+    expect(() => runEngineRead(dir, 'trackPaths', undefined)).toThrow()
+  })
 })

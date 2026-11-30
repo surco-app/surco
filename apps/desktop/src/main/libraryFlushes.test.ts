@@ -2230,6 +2230,13 @@ describe('librariesHolding', () => {
     })
   })
 
+  it('keeps the file where it is when Engine is found but its database is gone', async () => {
+    await withEngine(async (db, at) => {
+      unlinkSync(db)
+      expect(await librariesHolding(at('loose-1.aiff'), engineOnly)).toBe('unverified')
+    })
+  })
+
   it('keeps the file where it is when Engine cannot be read', async () => {
     await withEngine(async (_db, at) => {
       ENGINE_READ.read.mockRejectedValueOnce(new Error('database disk image is malformed'))
