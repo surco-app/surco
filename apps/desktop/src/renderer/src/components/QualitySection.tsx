@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { CODEC_WALL_FINE_STEP_DB } from '../../../shared/spectrum'
 import type { NormalizeConfig, OutputSampleRate } from '../../../shared/types'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useSpectrogram } from '../hooks/useSpectrogram'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
 import { cleanIpcError, errorKeyOf } from '../lib/ipcError'
@@ -125,6 +126,8 @@ export function QualitySection({
       : null
   useDiskCacheSeed('loudness', item.inputPath, showLoudness && open)
   const { data: loudness } = useTrackLoudness(item.inputPath, showLoudness && open)
+  const spectrumHandoff = useSkeletonHandoff(analyzing)
+  const loudnessHandoff = useSkeletonHandoff(showLoudness && open && loudness === undefined)
   // The container decides which scale the cutoff is read on, so it is resolved before the
   // verdict: lossy files are exempt (their lowpass is the format), lossless ones are graded.
   const ext = gradedExt(item.inputPath, spectrum?.codec)
@@ -383,7 +386,7 @@ export function QualitySection({
                 {analyzeErrorDetail && <Tooltip label={analyzeErrorDetail} />}
               </div>
             ) : spectrum ? (
-              <>
+              <div data-testid="quality-spectrum" {...spectrumHandoff}>
                 <Spectrogram spectrum={spectrum} transcoded={transcoded} />
                 {spectrum.cutoffHz === null && (
                   <p data-testid="quality-no-cutoff" className="mt-2 text-xs text-fg-dim">
@@ -476,7 +479,7 @@ export function QualitySection({
                       </p>
                     </div>
                   )}
-              </>
+              </div>
             ) : null)}
           {showLoudness &&
             (loudness ? (
@@ -484,6 +487,7 @@ export function QualitySection({
                 loudness={loudness}
                 normalize={normalize}
                 onShowHelp={onShowLoudnessHelp}
+                handoff={loudnessHandoff}
               />
             ) : (
               // Measuring (undefined): show the pill placeholders so the figures don't pop

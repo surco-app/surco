@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizeConfig, SpectrumResult } from '../../../shared/types'
+import { spectrogramOptions } from '../hooks/useSpectrogram'
 import i18n from '../i18n'
+import { analysisKey } from '../lib/analysisQueries'
 import { createQueryClient } from '../lib/queryClient'
 import { ToastProvider } from '../lib/toastContext'
 import type { TrackItem } from '../types'
@@ -99,6 +101,80 @@ async function enabledReport(): Promise<HTMLElement> {
   await waitFor(() => expect(button).toBeEnabled())
   return button
 }
+
+describe('QualitySection skeleton handoff', () => {
+  const SPECTRUM = { image: '', cutoffHz: 21000, sampleRateHz: 44100, processed: false }
+  const LOUDNESS = {
+    integratedLufs: -9.2,
+    truePeakDb: -0.4,
+    lra: 5,
+    channelBalanceDb: null,
+    dcOffset: null,
+    crestDb: null,
+    noiseFloorDb: null,
+  }
+
+  function mount(
+    api: { spectrogram: () => Promise<unknown>; loudness: () => Promise<unknown> },
+    seed?: (client: ReturnType<typeof createQueryClient>) => void,
+  ): void {
+    ;(window as unknown as { api: unknown }).api = {
+      ...api,
+      cancelAnalysis: vi.fn(),
+      peekAnalysis: async () => null,
+    }
+    const client = createQueryClient()
+    seed?.(client)
+    render(
+      <QueryClientProvider client={client}>
+        <QualitySection
+          item={track()}
+          showSpectrum
+          showLoudness
+          normalize={OFF}
+          open
+          onToggle={vi.fn()}
+          onShowLoudnessHelp={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+  }
+
+  it('fades the spectrum and the loudness in when they replace their placeholders, so the analysis arrives instead of cutting over them', async () => {
+    let analysed: (value: unknown) => void = () => {}
+    let measured: (value: unknown) => void = () => {}
+    mount({
+      spectrogram: () =>
+        new Promise((resolve) => {
+          analysed = resolve
+        }),
+      loudness: () =>
+        new Promise((resolve) => {
+          measured = resolve
+        }),
+    })
+    await screen.findByTestId('spectrum-loading')
+    await screen.findByTestId('loudness-skeleton')
+    await act(async () => {
+      analysed(SPECTRUM)
+      measured(LOUDNESS)
+    })
+    expect(await screen.findByTestId('quality-spectrum')).toHaveAttribute('data-arriving')
+    expect(await screen.findByTestId('loudness-readout')).toHaveAttribute('data-arriving')
+  })
+
+  it('shows an analysis already read at once, since no placeholder stood in for it', () => {
+    mount(
+      { spectrogram: () => new Promise(() => {}), loudness: () => new Promise(() => {}) },
+      (client) => {
+        client.setQueryData(spectrogramOptions(track().inputPath, 'high').queryKey, SPECTRUM)
+        client.setQueryData(analysisKey('loudness', track().inputPath), LOUDNESS)
+      },
+    )
+    expect(screen.getByTestId('quality-spectrum')).not.toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('loudness-readout')).not.toHaveAttribute('data-arriving')
+  })
+})
 
 describe('QualitySection analysis gating', () => {
   it('does not analyze while the section is collapsed', async () => {
