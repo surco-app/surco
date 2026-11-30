@@ -646,6 +646,41 @@ export function CuesTab({
           </div>
         </div>
       </div>
+      <div className="flex flex-col gap-2">
+        <h3 className={HEADING}>{tr('settings.cueFlows.phrases.title')}</h3>
+        <div data-testid="cue-phrases" className={`${GROUP} text-sm`}>
+          <div data-search-id="cueFlows.phrases.show" className="flex items-center px-3.5 py-2.5">
+            <CheckboxRow
+              testid="settings-cue-phrases-shown"
+              checked={synced.cuePhrasesShown}
+              onChange={(v) => patch('cuePhrasesShown', v)}
+              label={tr('settings.cueFlows.phrases.show')}
+            />
+          </div>
+          <div
+            data-testid="cue-phrases-auto"
+            data-search-id="cueFlows.phrases.auto"
+            className="flex items-center gap-1.5 px-3.5 py-2.5"
+          >
+            <CheckboxRow
+              testid="settings-cue-phrases-auto"
+              checked={synced.cuePhrasesShown && synced.cuePhrasesAuto}
+              onChange={(v) => patch('cuePhrasesAuto', v)}
+              label={tr('settings.cueFlows.phrases.auto')}
+              disabled={!synced.cuePhrasesShown}
+            />
+            <button
+              type="button"
+              data-testid="settings-cue-phrases-auto-hint"
+              className="press relative inline-flex rounded text-fg-faint hover:text-fg focus-visible:text-fg"
+            >
+              <Info className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="sr-only">{tr('settings.cueFlows.phrases.autoHint')}</span>
+              <Tooltip label={tr('settings.cueFlows.phrases.autoHint')} />
+            </button>
+          </div>
+        </div>
+      </div>
       {read && <CueProfileCard read={read} onLearned={onLearned} synced={synced} patch={patch} />}
     </div>
   )

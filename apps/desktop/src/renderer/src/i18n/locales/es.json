@@ -2263,6 +2263,12 @@
       },
       "lettersByTime": "Letras en orden de la pista",
       "lettersByTimeHint": "La A siempre es el primer cue de la pista. Apágalo si cada letra es un pad fijo para ti.",
+      "phrases": {
+        "title": "Frases",
+        "show": "Mostrar bajo los cues",
+        "auto": "Poner en el comentario al guardar los cues",
+        "autoHint": "Cada vez que guardas los cues, el conteo va delante de lo que tengas escrito en el comentario."
+      },
       "markPoint": "Poner un CALL donde marcas",
       "targets": {
         "title": "Aplicar los flujos también en",

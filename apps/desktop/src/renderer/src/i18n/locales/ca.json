@@ -2263,6 +2263,12 @@
       },
       "lettersByTime": "Lletres en l'ordre de la pista",
       "lettersByTimeHint": "L'A sempre és el primer cue de la pista. Apaga-ho si per a tu cada lletra és un pad fix.",
+      "phrases": {
+        "title": "Frases",
+        "show": "Mostrar sota els cues",
+        "auto": "Posar al comentari en desar els cues",
+        "autoHint": "Cada vegada que deses els cues, el recompte va davant del que tinguis escrit al comentari."
+      },
       "markPoint": "Posar un CALL on marques",
       "targets": {
         "title": "Aplicar els fluxos també a",

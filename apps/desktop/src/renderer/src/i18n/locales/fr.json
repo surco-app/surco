@@ -2263,6 +2263,12 @@
       },
       "lettersByTime": "Lettres dans l’ordre du morceau",
       "lettersByTimeHint": "A est toujours le premier cue du morceau. Désactive-le si chaque lettre est un pad fixe pour toi.",
+      "phrases": {
+        "title": "Phrases",
+        "show": "Afficher sous les cues",
+        "auto": "Mettre dans le commentaire à l’enregistrement des cues",
+        "autoHint": "Chaque fois que tu enregistres les cues, le décompte se place devant ce que tu as écrit dans le commentaire."
+      },
       "markPoint": "Mettre un CALL là où tu marques",
       "targets": {
         "title": "Appliquer aussi les flux dans",

@@ -472,6 +472,51 @@ describe('CuesTab', () => {
     expect(last?.cueLettersByTime).toBe(false)
   })
 
+  it('lets a DJ who does not count phrases turn them off, and shows them to everyone else as before', async () => {
+    await i18n.changeLanguage('es')
+    afterTest = () => i18n.changeLanguage('en')
+    render(<Harness />)
+    const show = screen.getByTestId('settings-cue-phrases-shown')
+    expect(show).toBeChecked()
+    expect(screen.getByText('Mostrar bajo los cues')).toBeInTheDocument()
+    fireEvent.click(show)
+    expect(last?.cuePhrasesShown).toBe(false)
+  })
+
+  it('writes the phrases to the comment only for a DJ who asks for it, because the comment is theirs', async () => {
+    await i18n.changeLanguage('es')
+    afterTest = () => i18n.changeLanguage('en')
+    render(<Harness />)
+    const auto = screen.getByTestId('settings-cue-phrases-auto')
+    expect(auto).not.toBeChecked()
+    const why =
+      'Cada vez que guardas los cues, el conteo va delante de lo que tengas escrito en el comentario.'
+    const info = within(screen.getByTestId('cue-phrases-auto')).getByTestId(
+      'settings-cue-phrases-auto-hint',
+    )
+    expect(info).toHaveAccessibleName(why)
+    expect(hoverTooltip(info)).toBe(why)
+    fireEvent.click(auto)
+    expect(last?.cuePhrasesAuto).toBe(true)
+  })
+
+  it('keeps the comment choice in sight but off while the phrases are hidden, so it never vanishes from Settings', () => {
+    render(<Harness />)
+    fireEvent.click(screen.getByTestId('settings-cue-phrases-shown'))
+    const auto = screen.getByTestId('settings-cue-phrases-auto')
+    expect(auto).toBeVisible()
+    expect(auto).toBeDisabled()
+  })
+
+  it('shows the comment choice as off while the phrases are hidden even if it was on, because nothing gets written then', () => {
+    render(<Harness />)
+    fireEvent.click(screen.getByTestId('settings-cue-phrases-auto'))
+    fireEvent.click(screen.getByTestId('settings-cue-phrases-shown'))
+    expect(screen.getByTestId('settings-cue-phrases-auto')).not.toBeChecked()
+    fireEvent.click(screen.getByTestId('settings-cue-phrases-shown'))
+    expect(screen.getByTestId('settings-cue-phrases-auto')).toBeChecked()
+  })
+
   it('keeps why the letters follow the track behind an (i) beside the box, so the last row of the manual editor is one line like the rest', async () => {
     await i18n.changeLanguage('es')
     afterTest = () => i18n.changeLanguage('en')

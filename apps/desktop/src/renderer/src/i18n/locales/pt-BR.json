@@ -2263,6 +2263,12 @@
       },
       "lettersByTime": "Letras na ordem da faixa",
       "lettersByTimeHint": "A é sempre o primeiro cue da faixa. Desligue se cada letra for um pad fixo para você.",
+      "phrases": {
+        "title": "Frases",
+        "show": "Mostrar abaixo dos cues",
+        "auto": "Colocar no comentário ao salvar os cues",
+        "autoHint": "Sempre que você salva os cues, a contagem vai na frente do que você escreveu no comentário."
+      },
       "markPoint": "Colocar um CALL onde você marca",
       "targets": {
         "title": "Aplicar os fluxos também em",

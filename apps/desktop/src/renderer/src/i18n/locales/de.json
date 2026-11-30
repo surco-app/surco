@@ -2263,6 +2263,12 @@
       },
       "lettersByTime": "Buchstaben nach Position im Track",
       "lettersByTimeHint": "A ist immer der erste Cue im Track. Schalte es aus, wenn jeder Buchstabe für dich ein festes Pad ist.",
+      "phrases": {
+        "title": "Phrasen",
+        "show": "Unter den Cues anzeigen",
+        "auto": "Beim Speichern der Cues in den Kommentar setzen",
+        "autoHint": "Jedes Mal, wenn du die Cues speicherst, kommt die Zählung vor das, was du im Kommentar geschrieben hast."
+      },
       "markPoint": "Einen CALL an deine Markierung setzen",
       "targets": {
         "title": "Abläufe auch setzen in",

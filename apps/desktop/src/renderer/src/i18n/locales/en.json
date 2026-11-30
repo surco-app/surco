@@ -2263,6 +2263,12 @@
       },
       "lettersByTime": "Letters in track order",
       "lettersByTimeHint": "A is always the first cue of the track. Turn it off if each letter is a fixed pad for you.",
+      "phrases": {
+        "title": "Phrases",
+        "show": "Show under the cues",
+        "auto": "Put in the comment when saving cues",
+        "autoHint": "Each time you save the cues, the count goes in front of what you wrote in the comment."
+      },
       "markPoint": "Put a CALL where you mark",
       "targets": {
         "title": "Also place the flows in",

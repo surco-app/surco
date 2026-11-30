@@ -2263,6 +2263,12 @@
       },
       "lettersByTime": "Lettere in ordine di brano",
       "lettersByTimeHint": "La A è sempre il primo cue del brano. Disattivalo se per te ogni lettera è un pad fisso.",
+      "phrases": {
+        "title": "Frasi",
+        "show": "Mostra sotto i cue",
+        "auto": "Metti nel commento quando salvi i cue",
+        "autoHint": "Ogni volta che salvi i cue, il conteggio va davanti a quello che hai scritto nel commento."
+      },
       "markPoint": "Metti un CALL dove marchi",
       "targets": {
         "title": "Applica i flussi anche in",
