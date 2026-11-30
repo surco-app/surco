@@ -936,6 +936,11 @@ function Editing({
     setProposed((all) => (all ?? []).filter((p) => p.ms !== ms))
     focusEditor()
   }
+  // Taking the last one away with its ✕ answers them all, as Remove does.
+  const removeProposal = (ms: number) => {
+    if (proposals.every((p) => p.ms === ms)) keepAutoMarkRemoved(cue.contentId)
+    dropProposal(ms)
+  }
   const acceptProposal = (ms: number) => {
     dispatch(manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms })
     dropProposal(ms)
@@ -1830,7 +1835,7 @@ function Editing({
             selected={state.selected}
             trimmed={state.trimmed}
             proposals={proposals}
-            onDropProposal={dropProposal}
+            onDropProposal={removeProposal}
             ghost={stripGhostIn(stripView)}
             cursorMs={hoverGhost && ghost ? (hoverMs ?? undefined) : manualMenuMs}
             onSelect={(key) => dispatch({ type: 'select', key })}
@@ -1879,7 +1884,7 @@ function Editing({
           onHover={placing && menu === null ? setHoverMs : undefined}
           proposals={proposals}
           onAcceptProposal={acceptProposal}
-          onDropProposal={dropProposal}
+          onDropProposal={removeProposal}
         />
       )}
     </AtHead>

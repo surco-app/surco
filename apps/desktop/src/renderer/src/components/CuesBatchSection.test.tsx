@@ -13,6 +13,7 @@ import i18n from '../i18n'
 import { startDraft } from '../lib/cueDraft'
 import {
   autoMarkOf,
+  autoMarkRemoved,
   cueDraftKey,
   keepAutoMark,
   keepDraft,
@@ -711,6 +712,21 @@ describe('Cues over several selected tracks', () => {
     fireEvent.click(screen.getByTestId('cues-batch-discard'))
     expect(autoMarkOf('103')).toBeUndefined()
     expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // Descartar is the DJ's no to these suggestions: without remembering it, opening one of
+  // these tracks in the full-screen editor would bring them back on its own.
+  it('keeps the tracks whose suggestions Descartar threw away from proposing on their own again', () => {
+    setup()
+    act(() =>
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [bar(64)].map((ms) => ({ ms, sure: true, quietBars: 8 })),
+      }),
+    )
+    fireEvent.click(screen.getByTestId('cues-batch-discard'))
+    expect(autoMarkRemoved('103')).toBe(true)
+    expect(autoMarkRemoved('104')).toBe(false)
   })
 
   // Saving from here writes the selection's cues and nothing else: an unsaved draft on a

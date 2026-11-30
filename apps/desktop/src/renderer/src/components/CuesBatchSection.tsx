@@ -21,6 +21,7 @@ import {
   draftsToSave,
   forgetAutoMark,
   forgetDrafts,
+  keepAutoMarkRemoved,
   keptDrafts,
   useAutoMarks,
   useUnsavedCueTracks,
@@ -277,7 +278,10 @@ export function CuesBatchSection({
     }
   }
   const discard = () => {
-    for (const id of ids) forgetAutoMark(id)
+    for (const id of ids) {
+      if (marks.get(id)?.kind === 'proposed') keepAutoMarkRemoved(id)
+      forgetAutoMark(id)
+    }
   }
   const clear = async () => {
     setBusy(true)

@@ -563,6 +563,28 @@ describe('Auto marcar on its own in full screen', () => {
     expect(dropProposals).toHaveBeenCalledTimes(1)
   })
 
+  it('does not bring them back when the track is opened again after the DJ took each away with its ✕', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    for (const ms of [bar(64), bar(128)]) {
+      fireEvent.mouseEnter(screen.getByTestId(`cue-wave-suggestion-hit-${ms}`))
+      fireEvent.click(screen.getByTestId(`cue-wave-suggestion-drop-${ms}`))
+    }
+    expect(reviewBar()).toBeNull()
+    cleanup()
+    resetEditorSections()
+    dropProposals.mockClear()
+    setup()
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
   // Suggestions a batch or the folded editor left are the decision for this opening: once the
   // DJ accepts and undoes them, the draft is empty again, yet that is not an untouched track.
   it('does not run when the track opened with suggestions the DJ then accepted and undid', async () => {
