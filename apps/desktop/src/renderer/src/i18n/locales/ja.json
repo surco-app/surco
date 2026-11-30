@@ -2611,6 +2611,8 @@
     "removeFromPlaylistConfirm": "外す",
     "trashKeptListed_one": "「{{name}}」は残しました。DJソフトが使っています。",
     "trashKeptListed_other": "{{count}} 個のファイルは残しました。DJソフトが使っています。",
+    "trashKeptMusic_one": "「{{name}}」は残しました。Apple Music が使っています。",
+    "trashKeptMusic_other": "{{count}} 個のファイルは残しました。Apple Music が使っています。",
     "trashKeptUnverified_one": "「{{name}}」は残しました。Surco は DJソフトを確認できませんでした。",
     "trashKeptUnverified_other": "{{count}} 個のファイルは残しました。Surco は DJソフトを確認できませんでした。"
   },

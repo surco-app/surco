@@ -2611,6 +2611,8 @@
     "removeFromPlaylistConfirm": "Togli",
     "trashKeptListed_one": "«{{name}}» resta. Lo usa un programma DJ.",
     "trashKeptListed_other": "{{count}} file restano. Li usa un programma DJ.",
+    "trashKeptMusic_one": "«{{name}}» resta. Lo usa Apple Music.",
+    "trashKeptMusic_other": "{{count}} file restano. Li usa Apple Music.",
     "trashKeptUnverified_one": "«{{name}}» resta. Surco non ha potuto controllare i tuoi programmi DJ.",
     "trashKeptUnverified_other": "{{count}} file restano. Surco non ha potuto controllare i tuoi programmi DJ."
   },

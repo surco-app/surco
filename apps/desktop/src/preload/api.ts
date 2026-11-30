@@ -79,6 +79,7 @@ import type {
   TrackMetadata,
   TrackProperties,
   TrashEntry,
+  TrashHold,
   UsbExportEvent,
   UsbExportRequest,
   UsbFolderPick,
@@ -384,14 +385,17 @@ export interface Api {
   reveal: (path: string) => Promise<void>
   openFile: (path: string) => Promise<string>
   // `permanentConfirmed`: the dialog said this file is deleted for good and the user agreed.
-  // 'kept': a DJ program uses the file, or its library could not be read, so it stayed.
+  // 'kept': a DJ program or Apple Music uses the file, or a library could not be read, so it
+  // stayed.
   trashFile: (
     path: string,
     permanentConfirmed: boolean,
   ) => Promise<
     | { where: 'trash' | 'surco' | 'deleted'; id?: string }
-    | { where: 'kept'; held: 'listed' | 'unverified' }
+    | { where: 'kept'; held: Exclude<TrashHold, false> }
   >
+  // What the trash would keep of these files and why, Apple Music asked once for all of them.
+  trashHolds: (paths: string[]) => Promise<TrashHold[]>
   // Whether deleting this file can be described to the user as recoverable. Asked of the
   // volume rather than guessed from the path: a NAS often has no Trash, and macOS then
   // deletes outright — which a dialog promising recovery once turned into a lost file.

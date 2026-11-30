@@ -564,6 +564,13 @@ const libraryHoldsFile = async (
   const libraries = await librariesHolding(path, { traktorRead: traktorReadPath, rootLibraries })
   if (libraries) return libraries
   if (!askMusic || process.platform !== 'darwin') return false
+  return musicHoldOf(path, meta, music)
+}
+const musicHoldOf = async (
+  path: string,
+  meta: TrackMetadata | undefined,
+  music: MusicLookup,
+): Promise<LibraryHold> => {
   // The tags are read only once Music can match them, and outside the limiter: held through a
   // read on a slow disk, it kept every other file's question to Music waiting.
   const titles = async () => {
@@ -2609,10 +2616,24 @@ function registerIpc(): void {
   ipcMain.handle('clipboard:hasImage', () => clipboardHasImage())
 
   ipcMain.handle('djApps:running', () => anyDjProgramRunning())
-  // Music is left out: asking it reads its whole library for every file, and a trash of
-  // many rows would ask once per file.
-  registerShellIpc(mediaAccess, holdsInAnyLibrary, (path) =>
-    librariesHolding(path, { traktorRead: traktorReadPath, rootLibraries }),
+  // Music is asked once for a whole trash or clean-up selection (shell:trashHolds): asked for
+  // each file it read its whole library each time.
+  registerShellIpc(
+    mediaAccess,
+    holdsInAnyLibrary,
+    (path) => librariesHolding(path, { traktorRead: traktorReadPath, rootLibraries }),
+    async (paths) => {
+      if (process.platform !== 'darwin' || paths.length === 0) return paths.map(() => false)
+      const facts = closedMusicFacts()
+      return oneMusicLookup((run) =>
+        Promise.all(
+          paths.map(
+            async (path) =>
+              (await musicHoldOf(path, undefined, { run, closed: facts.of })) === 'listed',
+          ),
+        ),
+      )
+    },
   )
   registerCopiesIpc(
     {

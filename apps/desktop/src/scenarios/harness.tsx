@@ -215,6 +215,14 @@ async function libraryHoldsFile(
   const libraries = await librariesHolding(path, { traktorRead: traktorWritePath, rootLibraries })
   if (libraries) return libraries
   if (!askMusic || process.platform !== 'darwin') return false
+  return musicHoldOf(path, meta, music)
+}
+
+async function musicHoldOf(
+  path: string,
+  meta: TrackMetadata | undefined,
+  music: { run: typeof appleMusic.runOsascript; closed: appleMusic.ClosedMusicFacts['of'] },
+): Promise<LibraryHold> {
   try {
     const own = (await readTags(path)).title
     const titles = [...new Set([meta?.title ?? '', own].filter(Boolean))]
@@ -1139,6 +1147,7 @@ function scenarioApi(
     repairDamage: (items) => invokeMain('damage:repair', items),
     trashRestore: (id, from) => invokeMain('trash:restore', id, from),
     trashFile: (path, permanent) => invokeMain('shell:trash', path, permanent),
+    trashHolds: (paths) => invokeMain('shell:trashHolds', paths),
     keepsTrash: (path) => invokeMain('shell:keepsTrash', path),
     sameFile: (a, b) => invokeMain('files:sameFile', a, b),
     retireSuperseded: (path, titles) => invokeMain('shell:retireSuperseded', path, titles),
@@ -1367,6 +1376,18 @@ export function bootMain(options: ScenarioOptions): MainBoot {
           ...(drivesMusic(options) && { musicHolds: musicHoldsFile }),
         }),
       (path) => librariesHolding(path, { traktorRead: traktorWritePath, rootLibraries }),
+      async (paths) => {
+        if (!drivesMusic(options) || process.platform !== 'darwin') return paths.map(() => false)
+        const facts = closedMusicFacts()
+        return appleMusic.oneMusicLookup((run) =>
+          Promise.all(
+            paths.map(
+              async (path) =>
+                (await musicHoldOf(path, undefined, { run, closed: facts.of })) === 'listed',
+            ),
+          ),
+        )
+      },
     )
     if (drivesMusic(options)) registerAppleMusicIpc({ followLibrarySize: followEngineSize })
     registerListReviewIpc(

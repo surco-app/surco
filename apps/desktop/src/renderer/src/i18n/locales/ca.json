@@ -2611,6 +2611,8 @@
     "removeFromPlaylistConfirm": "Treure",
     "trashKeptListed_one": "«{{name}}» es queda. L’usa un programa de DJ.",
     "trashKeptListed_other": "{{count}} fitxers es queden. Els usa un programa de DJ.",
+    "trashKeptMusic_one": "«{{name}}» es queda. L’usa Apple Music.",
+    "trashKeptMusic_other": "{{count}} fitxers es queden. Els usa Apple Music.",
     "trashKeptUnverified_one": "«{{name}}» es queda. Surco no ha pogut comprovar els teus programes de DJ.",
     "trashKeptUnverified_other": "{{count}} fitxers es queden. Surco no ha pogut comprovar els teus programes de DJ."
   },

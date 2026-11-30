@@ -17,6 +17,7 @@ import type {
   OutputFormat,
   Settings,
   TrackMetadata,
+  TrashHold,
 } from '../../../shared/types'
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import { baseName } from '../lib/baseName'
@@ -301,6 +302,16 @@ const TRASH_COPY = {
   },
 }
 
+type Kept = { name: string; held: Exclude<TrashHold, false> }
+
+const KEPT_REASONS = ['listed', 'music', 'unverified'] as const
+
+const KEPT_KEY: Record<Kept['held'], string> = {
+  listed: 'confirm.trashKeptListed',
+  music: 'confirm.trashKeptMusic',
+  unverified: 'confirm.trashKeptUnverified',
+}
+
 // Where the files really go, asked per file: the OS Trash, Surco's backups on a disk with
 // none (a NAS, every Windows drive), or both. Under "Never" the backups keep nothing, so a
 // file on a disk with no Trash is deleted for good instead.
@@ -349,29 +360,45 @@ export function useConfirmFlows({
   // count so a multi-selection reads "N files" instead of naming just one. A disk with no
   // Trash (a NAS, every Windows drive) keeps the file in Surco's backups instead, and any
   // dialog shown says so: promising the Trash there is how a file was lost on 15/09.
-  // One line for the files main kept because a DJ program uses them or its library could not
-  // be read, one sentence per reason: the rest of the batch went, and nothing needs undoing.
-  function reportKept(kept: { name: string; held: 'listed' | 'unverified' }[]): void {
-    const line = (['listed', 'unverified'] as const)
-      .map((held) => kept.filter((k) => k.held === held))
+  // One line for the files main kept because a DJ program or Apple Music uses them or a
+  // library could not be read, one sentence per reason: the rest of the batch went, and
+  // nothing needs undoing.
+  function keptLine(kept: Kept[]): string {
+    return KEPT_REASONS.map((held) => kept.filter((k) => k.held === held))
       .filter((group) => group.length > 0)
-      .map((group) =>
-        tr(group[0].held === 'listed' ? 'confirm.trashKeptListed' : 'confirm.trashKeptUnverified', {
-          count: group.length,
-          name: group[0].name,
-        }),
-      )
+      .map((group) => tr(KEPT_KEY[group[0].held], { count: group.length, name: group[0].name }))
       .join(' ')
+  }
+  function reportKept(kept: Kept[]): void {
+    const line = keptLine(kept)
     if (line) notify(line)
   }
 
-  async function askTrash(targets: TrackItem[], alwaysAsk = false): Promise<void> {
-    if (targets.length === 0) return
+  // What main would keep, asked once for the whole selection (Apple Music included) so the
+  // dialog counts only what goes. A look that fails keeps nothing back here: main still asks
+  // each file's DJ libraries when it trashes it.
+  async function trashHolds(paths: string[]): Promise<TrashHold[]> {
+    return window.api.trashHolds(paths).catch(() => paths.map(() => false as const))
+  }
+
+  async function askTrash(selected: TrackItem[], alwaysAsk = false): Promise<void> {
+    if (selected.length === 0) return
+    const holds = await trashHolds(selected.map((t) => t.inputPath))
+    const keptAhead: Kept[] = selected.flatMap((t, i) => {
+      const held = holds[i]
+      return held ? [{ name: t.fileName, held }] : []
+    })
+    const targets = selected.filter((_, i) => !holds[i])
+    if (targets.length === 0) {
+      reportKept(keptAhead)
+      return
+    }
     const isWin = window.api.platform === 'win32'
     const count = targets.length
     const keeps = await Promise.all(targets.map((t) => window.api.keepsTrash(t.inputPath)))
+    let asked = false
     const moveToTrash = (): void => {
-      const held: { name: string; held: 'listed' | 'unverified' }[] = []
+      const held: Kept[] = asked ? [] : [...keptAhead]
       const trashed = targets.map((track, i) =>
         window.api
           .trashFile(track.inputPath, confirmsPermanent(keeps[i], settings))
@@ -413,9 +440,12 @@ export function useConfirmFlows({
       return
     }
     const copy = trashCopy(keeps, isWin, settings)
+    asked = true
     openConfirm({
       title: tr(copy.title, { count }),
-      message: tr(copy.message, { count, name: targets[0].fileName }),
+      message: [tr(copy.message, { count, name: targets[0].fileName }), keptLine(keptAhead)]
+        .filter(Boolean)
+        .join(' '),
       confirmLabel: tr(copy.confirm),
       destructive: true,
       onConfirm: moveToTrash,
@@ -446,7 +476,7 @@ export function useConfirmFlows({
       ...superseded.map(({ path }) => tr('confirm.cleanUpSuperseded', { name: baseName(path) })),
       ...(staleMusicCopy ? [tr('confirm.cleanUpMusicCopy', { copy: staleMusicCopy.label })] : []),
     ]
-    const held: { name: string; held: 'listed' | 'unverified' }[] = []
+    const held: Kept[] = []
     const trash = (path: string, patch: Partial<TrackItem>, id: string): Promise<void> =>
       window.api
         .trashFile(path, confirmsPermanent(keeps[files.indexOf(path)], settings))
@@ -455,15 +485,25 @@ export function useConfirmFlows({
           else updateTrack(id, patch)
         })
         .catch(() => reportTrashFailure(baseName(path)))
-    const trashFiles = (alreadyGone: string | undefined): void => {
+    // Asked once the stale Music copy is gone: its entry may be the very one playing the
+    // original, and asked before, Music still played it.
+    const trashFiles = async (alreadyGone: string | undefined): Promise<void> => {
+      const left = files.filter((path) => path !== alreadyGone)
+      const holds = await trashHolds(left)
+      const kept = new Set(left.filter((_, i) => holds[i]))
+      left.forEach((path, i) => {
+        const hold = holds[i]
+        if (hold) held.push({ name: baseName(path), held: hold })
+      })
       const pending: Promise<void>[] = []
-      if (originalPath && originalPath !== alreadyGone)
+      if (originalPath && left.includes(originalPath) && !kept.has(originalPath))
         pending.push(trash(originalPath, sourceTrashedPatch(track), track.id))
       for (const { path, trackId } of superseded) {
-        if (path === alreadyGone) continue
+        if (!left.includes(path) || kept.has(path)) continue
         pending.push(trash(path, { supersededTrashed: true }, trackId))
       }
-      void Promise.all(pending).then(() => reportKept(held))
+      await Promise.all(pending)
+      reportKept(held)
     }
     openConfirm({
       title: tr(copy.title, { count }),
@@ -473,7 +513,7 @@ export function useConfirmFlows({
       destructive: true,
       onConfirm: () => {
         if (!staleMusicCopy) {
-          trashFiles(undefined)
+          void trashFiles(undefined)
           return
         }
         window.api.deleteAppleMusic(staleMusicCopy.persistentId, staleMusicCopy.label).then(
@@ -484,13 +524,13 @@ export function useConfirmFlows({
               }
             }
             onOldMusicCopyRemoved()
-            trashFiles(res?.location)
+            void trashFiles(res?.location)
           },
           // The sentinel travels as an error-message substring because Electron IPC
           // rejections carry only that.
           (e: unknown) => {
             reportOldCopyRemoveFailure(String(e).includes('applemusic-delete-mismatch'))
-            trashFiles(undefined)
+            void trashFiles(undefined)
           },
         )
       },

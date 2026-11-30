@@ -127,6 +127,62 @@ describe('registerShellIpc — a file a program uses', () => {
   })
 })
 
+// A file only Apple Music plays is a library file too: trashed, Music's entry points at
+// nothing. Music is asked once for the whole selection, never for each file, and a file it
+// plays is refused by the trash itself, not only left out by the dialog.
+describe('registerShellIpc — a file Apple Music uses', () => {
+  function files(): [string, string, string] {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-shell-music-'))
+    return ['music.wav', 'listed.wav', 'loose.wav'].map((name) => {
+      const file = join(dir, name)
+      writeFileSync(file, 'audio')
+      return file
+    }) as [string, string, string]
+  }
+
+  it('asks Music once for the files no DJ program holds, and says which it keeps', async () => {
+    const [music, listed, loose] = files()
+    const musicHolds = vi.fn(async (paths: string[]) => paths.map((p) => p === music))
+    registerShellIpc(
+      fakeMediaAccess([music, listed, loose]),
+      unused,
+      async (path) => (path === listed ? 'listed' : false),
+      musicHolds,
+    )
+    expect(await handlerFor('shell:trashHolds')({}, [music, listed, loose])).toEqual([
+      'music',
+      'listed',
+      false,
+    ])
+    expect(musicHolds).toHaveBeenCalledTimes(1)
+    expect(musicHolds).toHaveBeenCalledWith([music, loose])
+  })
+
+  it('refuses to trash a file Music plays, and says why', async () => {
+    const [music, , loose] = files()
+    registerShellIpc(fakeMediaAccess([music, loose]), unused, free, async (paths) =>
+      paths.map((p) => p === music),
+    )
+    await handlerFor('shell:trashHolds')({}, [music, loose])
+    expect(await handlerFor('shell:trash')({}, music, false)).toEqual({
+      where: 'kept',
+      held: 'music',
+    })
+    expect(await handlerFor('shell:trash')({}, loose, false)).toEqual({ where: 'trash' })
+    expect(existsSync(music)).toBe(true)
+  })
+
+  // Music that cannot answer is no reason to keep a file: the trash can give it back, and a
+  // Music closed for the day would otherwise keep every file it ever played.
+  it('lets the trash go on when Music cannot answer', async () => {
+    const [music] = files()
+    registerShellIpc(fakeMediaAccess([music]), unused, free, async () => {
+      throw new Error('Music timed out')
+    })
+    expect(await handlerFor('shell:trashHolds')({}, [music])).toEqual([false])
+  })
+})
+
 // The trash and clean-up dialogs say "deleted for good" before the user confirms, under
 // "Never" on a disk with no Trash. The confirmation travels with the call, and without
 // it main refuses rather than delete a file the dialog promised to keep.

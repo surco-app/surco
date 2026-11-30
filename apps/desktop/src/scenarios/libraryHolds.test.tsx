@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -42,12 +42,14 @@ describe.skipIf(process.platform !== 'darwin')(
     let traktorFile: string
     let musicFile: string
     let looseFile: string
+    let goneFile: string
 
     beforeAll(() => {
       const folder = scenarioDir('library-holds')
       traktorFile = makeTrack(join(folder, 'Kept.aiff'), { title: 'Kept', artist: 'A' })
       musicFile = makeTrack(join(folder, 'Played.aiff'), { title: 'Played', artist: 'B' })
       looseFile = makeTrack(join(folder, 'Loose.aiff'), { title: 'Loose', artist: 'C' })
+      goneFile = makeTrack(join(folder, 'Gone.aiff'), { title: 'Gone', artist: 'D' })
       const nml = join(scenarioDir('library-holds-traktor'), 'collection.nml')
       writeFileSync(nml, collection(traktorFile))
       music.reset()
@@ -73,6 +75,21 @@ describe.skipIf(process.platform !== 'darwin')(
         'listed',
         false,
       ])
+    })
+
+    // The trash keeps a file only Music plays, as it keeps one a DJ program lists, and asks
+    // Music once for the whole selection.
+    it('keeps out of the trash a file Music plays, and trashes the loose one', async () => {
+      await api.expandPaths([traktorFile, musicFile, goneFile])
+      expect(await api.trashHolds([traktorFile, musicFile, goneFile])).toEqual([
+        'listed',
+        'music',
+        false,
+      ])
+      expect(await api.trashFile(musicFile, false)).toEqual({ where: 'kept', held: 'music' })
+      expect(existsSync(musicFile)).toBe(true)
+      expect((await api.trashFile(goneFile, false)).where).not.toBe('kept')
+      expect(existsSync(goneFile)).toBe(false)
     })
 
     // A Music that cannot answer may still play the file, so it stays where it is.

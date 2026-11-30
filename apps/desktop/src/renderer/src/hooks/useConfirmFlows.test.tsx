@@ -438,7 +438,7 @@ describe('useConfirmFlows delete for good', () => {
     )
     expect(opened[0].confirmLabel).toBe('Delete permanently')
     opened[0].onConfirm()
-    expect(trashFile).toHaveBeenCalledWith('/Volumes/NAS/a.wav', true)
+    await waitFor(() => expect(trashFile).toHaveBeenCalledWith('/Volumes/NAS/a.wav', true))
     expect(trashFile).toHaveBeenCalledWith('/Volumes/NAS/old/a.mp3', true)
   })
 
@@ -1349,6 +1349,65 @@ describe('useConfirmFlows a file a program still uses', () => {
     await flows.askTrash([a])
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['a'], true))
     expect(notify).not.toHaveBeenCalled()
+  })
+
+  // The dialog weighs what goes: counting a file main will keep promised a trash that does not
+  // happen. It says how many stay instead, and only the rest is sent.
+  it('counts only the files that go and says which stay', async () => {
+    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
+    installApi({
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      trashFile,
+      trashHolds: vi.fn(async (paths: string[]) =>
+        paths.map((p) => (p === '/a.wav' ? ('listed' as const) : false)),
+      ),
+    })
+    const [a, b, c] = ['a', 'b', 'c'].map((id) => track(id))
+    const { flows, opened, removeTracks } = setup([a, b, c])
+    await flows.askTrash([a, b, c], true)
+    expect(opened[0].title).toBe('Move 2 files to Trash?')
+    expect(opened[0].message).toContain('“Artist - a.wav” stays. A DJ program uses it.')
+    opened[0].onConfirm()
+    await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['b', 'c'], true))
+    expect(trashFile.mock.calls.map(([path]) => path)).toEqual(['/b.wav', '/c.wav'])
+  })
+
+  // Trashed, Music's entry would point at nothing: a file only Music plays stays like one a DJ
+  // program lists, asked once for the whole selection.
+  it('keeps a file Apple Music plays and says so', async () => {
+    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
+    const trashHolds = vi.fn(async (paths: string[]) => paths.map(() => 'music' as const))
+    installApi({ keepsTrash: vi.fn().mockResolvedValue(true), trashFile, trashHolds })
+    const a = track('a')
+    const notify = vi.fn()
+    const { flows, opened } = setup([a], { notify })
+    await flows.askTrash([a])
+    expect(opened).toHaveLength(0)
+    expect(trashFile).not.toHaveBeenCalled()
+    expect(trashHolds).toHaveBeenCalledTimes(1)
+    expect(notify).toHaveBeenCalledWith('“Artist - a.wav” stays. Apple Music uses it.')
+  })
+
+  it('leaves a previous file Apple Music plays out of the clean-up', async () => {
+    const trashFile = vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' })
+    const trashHolds = vi.fn(async (paths: string[]) =>
+      paths.map((p) => (p === '/a.wav' ? ('music' as const) : false)),
+    )
+    installApi({ trashFile, trashHolds, keepsTrash: vi.fn().mockResolvedValue(true) })
+    const a = track('a', { status: 'done', replacesPath: '/old/a.mp3' })
+    const updateTrack = vi.fn()
+    const notify = vi.fn()
+    const { flows, opened } = setup([a], { updateTrack, notify })
+    await flows.askCleanUp(a, {
+      originalPath: '/a.wav',
+      superseded: [{ trackId: 'a', path: '/old/a.mp3' }],
+      staleMusicCopy: null,
+    })
+    opened[0].onConfirm()
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('“a.wav” stays. Apple Music uses it.'))
+    expect(trashFile.mock.calls.map(([path]) => path)).toEqual(['/old/a.mp3'])
+    expect(trashHolds).toHaveBeenCalledTimes(1)
+    expect(updateTrack).toHaveBeenCalledWith('a', { supersededTrashed: true })
   })
 
   it('leaves the clean-up offer standing for a previous file a program uses', async () => {

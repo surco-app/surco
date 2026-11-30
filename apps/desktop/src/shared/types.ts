@@ -1478,6 +1478,9 @@ export interface ActivityEvent {
 // checked (unreadable, a Music lookup that failed) and so may list it ('unverified').
 export type LibraryHold = false | 'listed' | 'unverified'
 
+// Why the trash keeps a file: a DJ library holds it as above, or Apple Music plays it ('music').
+export type TrashHold = LibraryHold | 'music'
+
 export interface ProcessResult {
   outputPath: string
   // True when the export matched the source format and rewrote the original file

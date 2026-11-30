@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { clipboard, ipcMain, shell } from 'electron'
 import log from 'electron-log/main'
 import { errorWithKey } from '../shared/errorKeys'
-import type { LibraryHold } from '../shared/types'
+import type { LibraryHold, TrashHold } from '../shared/types'
 import { isSameFile } from './inplace'
 import { libraryBackupRoot } from './libraryBackups'
 import type { MediaAccess } from './mediaAccess'
@@ -23,7 +23,12 @@ export function registerShellIpc(
   mediaAccess: MediaAccess,
   usedByLibrary: (path: string, titles: string[]) => Promise<boolean>,
   libraryHolds: (path: string) => Promise<LibraryHold>,
+  // Which of these files Apple Music plays, in one lookup for all of them.
+  musicHolds: (paths: string[]) => Promise<boolean[]> = async (paths) => paths.map(() => false),
 ): void {
+  // The files the last look before a trash found Music playing: the trash refuses them as it
+  // refuses a file a DJ library holds, without asking Music again for each file.
+  let musicKept = new Set<string>()
   ipcMain.handle('shell:reveal', (_e, path: string) => {
     if (!mediaAccess.isAllowed(path)) return
     return shell.showItemInFolder(path)
@@ -38,9 +43,30 @@ export function registerShellIpc(
   // program would point at nothing. Asked here, whatever the renderer believed about it.
   ipcMain.handle('shell:trash', async (_e, path: string, permanentConfirmed?: unknown) => {
     if (!mediaAccess.isAllowed(path)) throw errorWithKey('pathNotAllowed')
+    if (musicKept.has(path)) return { where: 'kept', held: 'music' }
     const held = await libraryHolds(path).catch((): LibraryHold => 'unverified')
     if (held) return { where: 'kept', held }
     return trashAsConfirmed(path, { permanentConfirmed: permanentConfirmed === true })
+  })
+  // What a trash or a clean-up would keep, asked once for the whole selection before it, so
+  // the dialog counts only what goes. Music is asked once for the files no DJ program holds,
+  // and never opened (musicMayHoldFile). Only a file Music is seen playing is kept: a closed
+  // Music's saved library has titles and no locations, and by title alone a download sharing
+  // the name of a track owned in another format could never be thrown away; a Music that
+  // cannot answer is no reason either, the trash gives the file back.
+  ipcMain.handle('shell:trashHolds', async (_e, paths: unknown): Promise<TrashHold[]> => {
+    const asked = (Array.isArray(paths) ? paths : []).map((p) =>
+      typeof p === 'string' && mediaAccess.isAllowed(p) ? p : undefined,
+    )
+    const dj = await Promise.all(
+      asked.map((path) =>
+        path === undefined ? false : libraryHolds(path).catch((): LibraryHold => 'unverified'),
+      ),
+    )
+    const loose = asked.filter((p, i): p is string => p !== undefined && !dj[i])
+    const music = await musicHolds(loose).catch(() => loose.map(() => false))
+    musicKept = new Set(loose.filter((_, i) => music[i]))
+    return asked.map((path, i) => dj[i] || (path !== undefined && musicKept.has(path) && 'music'))
   })
   // The file a format change superseded, once its check came back ok: no dialog asks first,
   // so it goes only when no DJ library uses it, recoverably unless «Nunca» on a disk with no
