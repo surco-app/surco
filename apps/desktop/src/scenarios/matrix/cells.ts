@@ -47,10 +47,9 @@ export interface Cell {
   settings?: Partial<Settings>
   sabotage?: SabotageId
   expectedKey?: VerifyDetailKey
+  // On a sabotage cell, a blind spot of the self-check: what the sabotage breaks while the
+  // self-check still says ok, expected exactly so a cell the self-check learns to see is noticed.
   expectBroken?: { invariant: InvariantName; why: string }[]
-  // A blind spot of the self-check this cell documents: it runs red until the self-check
-  // learns to see it, and the run expects that red so a cell turning green is noticed.
-  knownBlindSpot?: string
   edit?: { rename?: string; title?: string }
   core: boolean
 }
@@ -462,27 +461,42 @@ const KEYED: [keyof typeof SABOTAGE_BASE, VerifyDetailKey, string][] = [
   ['traktor', 'traktorAmbiguous', 'la entrada de Traktor duplicada'],
 ]
 
-const BLIND: [keyof typeof SABOTAGE_BASE, SabotageId, InvariantName, string, string][] = [
+const BLIND: [
+  keyof typeof SABOTAGE_BASE,
+  SabotageId,
+  string,
+  { invariant: InvariantName; why: string }[],
+][] = [
   [
     'rekordbox',
     'blindRekordboxCueMoved',
-    'cues',
     'un cue de rekordbox movido 500 ms sin cambiar cuántos hay',
-    'el verificador cuenta los cues de rekordbox y no mira dónde están',
+    [
+      {
+        invariant: 'cues',
+        why: 'el verificador cuenta los cues de rekordbox y no mira dónde están',
+      },
+    ],
   ],
   [
     'rekordbox',
     'blindRekordboxPlaylistLink',
-    'playlists',
     'un enlace de playlist de rekordbox borrado',
-    'el verificador no mira las playlists de rekordbox',
+    [{ invariant: 'playlists', why: 'el verificador no mira las playlists de rekordbox' }],
   ],
   [
     'traktor',
     'blindTraktorPlaylistKey',
-    'playlists',
     'la clave de una playlist de Traktor rota',
-    'el verificador no mira las playlists de Traktor',
+    [
+      { invariant: 'playlists', why: 'el verificador no mira las playlists de Traktor' },
+      // The broken key is a dangling location in a playlist the other track shares, and the
+      // oracle judges that playlist for it too. The sabotage does it, not the app.
+      {
+        invariant: 'collateral',
+        why: 'la playlist rota es también la de la otra pista',
+      },
+    ],
   ],
 ]
 
@@ -497,14 +511,13 @@ const LAYER_S: Cell[] = [
       core: CORE_SABOTAGES.has(key),
     }),
   ),
-  ...BLIND.map(([place, id, invariant, what, why]) =>
+  ...BLIND.map(([place, id, what, expectBroken]) =>
     cell('S', {
       ...SABOTAGE_BASE[place],
       id: `S-${id}`,
       name: `Punto ciego, ${what}`,
       sabotage: id,
-      expectBroken: [{ invariant, why }],
-      knownBlindSpot: why,
+      expectBroken,
     }),
   ),
 ]

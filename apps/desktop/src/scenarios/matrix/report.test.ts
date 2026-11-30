@@ -180,11 +180,22 @@ describe('a matrix cell is judged by whether the oracle and the self-check agree
   // second time, and that is how cues get shifted twice.
   it('needs a retry that only rechecks', () => {
     const statuses: Verification['status'][] = ['mismatch', 'checking', 'ok']
-    expect(agreement(outcome('K10', [], ok, statuses, { retry: 'rechecked' }))).toBe('green')
-    const rerun = outcome('K10', [], ok, statuses, { retry: 'rerun-job' })
+    expect(
+      agreement(outcome('K10', [], ok, statuses, { retry: 'rechecked', unreadableFirst: true })),
+    ).toBe('green')
+    const rerun = outcome('K10', [], ok, statuses, { retry: 'rerun-job', unreadableFirst: true })
     expect(agreement(rerun)).toBe('falseOk')
     expect(cellFailure(rerun)).toContain('rerun-job')
     expect(agreement(outcome('K10', [], ok, statuses))).toBe('falseOk')
+  })
+
+  // A retry cell proves Reintentar only when the first read really failed: one that read fine
+  // the first time passes without Reintentar doing anything.
+  it('needs the first read of a retry cell to have failed', () => {
+    const statuses: Verification['status'][] = ['checking', 'ok']
+    const neverFailed = outcome('K10', [], ok, statuses, { retry: 'rechecked' })
+    expect(agreement(neverFailed)).toBe('falseOk')
+    expect(cellFailure(neverFailed)).toContain('ilegible')
   })
 })
 

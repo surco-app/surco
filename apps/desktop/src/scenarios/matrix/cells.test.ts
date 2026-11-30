@@ -112,8 +112,6 @@ describe('the results matrix cells', () => {
       expect(cell.expectedKey, cell.id).toBeUndefined()
       expect(cell.expectBroken?.length, cell.id).toBeGreaterThan(0)
     }
-    expect(sabotaged.filter((cell) => cell.knownBlindSpot)).toEqual(blind)
-    expect(CELLS.filter((cell) => cell.knownBlindSpot && cell.layer !== 'S')).toEqual([])
     expect(keyed).toHaveLength(24)
     for (const cell of keyed) {
       expect(VERIFY_DETAIL_KEYS, cell.id).toContain(cell.expectedKey)

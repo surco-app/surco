@@ -40,6 +40,8 @@ export interface SeededTrack extends SourceTrack {
   rekordboxId: string
   engineId: number
   traktorAudioId: string
+  // Seeded only when its folder is reached through the Music link as well (K08).
+  rekordboxTwinId?: string
   musicPid?: string
   playlists: {
     rekordbox: string[]
@@ -417,6 +419,8 @@ export function buildLibraries(
   const tracks = seeded.slice(0, -1)
   const bystander = seeded[seeded.length - 1]
   const links = extra.twinRows ? twinLinks(root, tracks) : new Map<string, string>()
+  for (const t of tracks)
+    if (links.has(dirname(t.path))) t.rekordboxTwinId = twinIdOf(t.rekordboxId)
   const rekordboxDb = seedRekordbox(join(root, 'rekordbox'), tracks, bystander, links, extra)
   const engineDir = join(root, 'Engine Library')
   seedEngine(engineDir, seeded)
