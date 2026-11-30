@@ -494,10 +494,12 @@ export function ExportButton({
                 className="process-face-action min-w-0 max-w-full"
               >
                 {warnTone && (
+                  // In the label's own ink: the amber on the accent fill measured 1.26:1 in
+                  // dark and 1.06:1 in light. The word and the name already say the warning.
                   <span
                     data-testid="process-warn"
                     aria-hidden="true"
-                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-on-accent)]"
                   />
                 )}
                 <span className="truncate">{label}</span>

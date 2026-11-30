@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { hoverTooltip } from '../test/tooltip'
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -9,6 +11,32 @@ import { ExportButton } from './ExportButton'
 import { FORMAT_TOGGLE_BOX_NAME } from './SplitButton'
 
 afterEach(cleanup)
+
+const css = readFileSync(join(__dirname, '..', 'index.css'), 'utf8')
+const themeSplit = css.indexOf('[data-theme="light"]')
+
+function themeTokens(block: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const m of block.matchAll(/--(color-[\w-]+):\s*(#[0-9a-fA-F]{6})/g)) out[m[1]] = m[2]
+  return out
+}
+
+const darkTokens = themeTokens(css.slice(0, themeSplit))
+const lightTokens = themeTokens(css.slice(themeSplit))
+
+function luminance(hex: string): number {
+  const n = Number.parseInt(hex.slice(1), 16)
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
 
 const baseProps = {
   status: 'idle' as const,
@@ -816,6 +844,23 @@ describe('ExportButton library copy', () => {
     expect(screen.getByTestId('process-warn')).toBeInTheDocument()
     rerender(<ExportButton {...props} incomplete blockedLabel="Missing artist" />)
     expect(screen.queryByTestId('process-warn')).toBeNull()
+  })
+
+  // The dot sits on the accent fill. Painted in the warning amber it measured 1.26:1 there in
+  // dark and 1.06:1 in light, a mark the DJ could barely find; WCAG 1.4.11 asks 3:1 of it.
+  it('paints the better-copy dot in a colour that stands out on the button in both themes', () => {
+    render(
+      <ExportButton
+        {...baseProps}
+        incomplete={false}
+        libraryCopy={{ ...offer, action: 'replace', better: true }}
+      />,
+    )
+    const ink = screen.getByTestId('process-warn').className.match(/bg-\[var\(--([\w-]+)\)\]/)?.[1]
+    expect(ink).toBeDefined()
+    for (const theme of [darkTokens, lightTokens]) {
+      expect(contrast(theme[ink as string], theme['color-accent'])).toBeGreaterThanOrEqual(3)
+    }
   })
 
   it('keeps the plain tone on Replace when the copy is not better', () => {
