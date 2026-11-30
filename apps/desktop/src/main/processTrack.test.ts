@@ -736,6 +736,107 @@ describe('runProcessTrack — output conflict', () => {
     expect(outputs).toEqual(['/in/Song.aiff', '/in/Song (2).aiff'])
   })
 
+  // A folder holding Song.wav and Song.aiff, overwrite on and the DJ choosing Overwrite:
+  // Song.wav becomes Song.aiff in place, and the same run rewrites Song.aiff where it is.
+  // Each convertAudio stands for a temp file renamed onto its target, so the last rename
+  // wins on disk.
+  const sharedNameRun = () => {
+    const disk = new Map([
+      ['/in/Song.wav', 'wav'],
+      ['/in/Song.aiff', 'old aiff'],
+    ])
+    const reservations = createOutputReservations(false)
+    const release: Array<() => void> = []
+    const deps = makeDeps({
+      settings: settings({ overwriteOriginal: true }),
+      existsSync: vi.fn((p: string) => disk.has(p)),
+      isSameFile: vi.fn(async (a: string, b: string) => a === b),
+      isPathReserved: reservations.isReserved,
+      reservePath: reservations.reserve,
+      releasePath: reservations.release,
+      confirmConflict: vi.fn(async () => 'overwrite' as const),
+      removeRenamedOriginal: vi.fn(async (input: string, target: string) => {
+        if (input !== target) disk.delete(input)
+      }),
+      convertAudio: vi.fn<ProcessTrackDeps['convertAudio']>(
+        (input, target) =>
+          new Promise((resolve) =>
+            release.push(() => {
+              disk.set(target, `from ${input}`)
+              resolve({ normalizeSkipped: false, written })
+            }),
+          ),
+      ),
+    })
+    return { disk, release, deps }
+  }
+  const convertWav = () => job({ id: 'a', inputPath: '/in/Song.wav', outputName: 'Song' })
+  const rewrites: Array<[string, ProcessJob]> = [
+    ['a retag in place', job({ id: 'b', inputPath: '/in/Song.aiff', outputName: 'Song' })],
+    [
+      'an Update of the library copy',
+      job({
+        id: 'b',
+        inputPath: '/in/Song.aiff',
+        outputName: 'Song',
+        format: 'aiff',
+        tagsInPlace: true,
+      }),
+    ],
+  ]
+
+  // The rewrite writes over its own name, so it never looked at the sibling's claim: both
+  // renamed onto Song.aiff and, with the rewrite last, the WAV's recording was gone while its
+  // original was retired and the run counted 2 converted. Stepping the rewrite aside to
+  // "Song (2).aiff" is no way out either: an Update would split the DJ programs between two
+  // files. So it fails where the DJ sees it, having written nothing.
+  it.each(rewrites)(
+    'fails %s without writing when a sibling job of the run is converting onto that name',
+    async (_, rewrite) => {
+      const { disk, release, deps } = sharedNameRun()
+
+      const first = runProcessTrack(convertWav(), deps)
+      await vi.waitFor(() => expect(release).toHaveLength(1))
+      const second = runProcessTrack(rewrite, deps)
+      let settled = false
+      const secondFailure = second.then(
+        () => undefined,
+        (e: Error) => errorKeyOf(e.message),
+      )
+      void secondFailure.finally(() => {
+        settled = true
+      })
+      await vi.waitFor(() => expect(settled || release.length === 2).toBe(true))
+      for (const done of release) done()
+
+      expect(await secondFailure).toBe('writtenByAnotherJob')
+      expect((await first).outputPath).toBe('/in/Song.aiff')
+      expect(deps.convertAudio).toHaveBeenCalledTimes(1)
+      expect(deps.confirmConflict).toHaveBeenCalledTimes(1)
+      expect([...disk]).toEqual([['/in/Song.aiff', 'from /in/Song.wav']])
+    },
+  )
+
+  // The other order was already safe: the rewrite claims Song.aiff first and the conversion,
+  // told to overwrite a name a sibling holds, steps aside to "Song (2).aiff" and keeps its WAV.
+  it.each(rewrites)('lets %s go first and steps the conversion aside', async (_, rewrite) => {
+    const { disk, release, deps } = sharedNameRun()
+
+    const second = runProcessTrack(rewrite, deps)
+    await vi.waitFor(() => expect(release).toHaveLength(1))
+    const first = runProcessTrack(convertWav(), deps)
+    await vi.waitFor(() => expect(release).toHaveLength(2))
+    for (const done of release) done()
+
+    expect((await second).outputPath).toBe('/in/Song.aiff')
+    expect((await first).outputPath).toBe('/in/Song (2).aiff')
+    expect(Object.fromEntries(disk)).toEqual({
+      '/in/Song.wav': 'wav',
+      '/in/Song.aiff': 'from /in/Song.aiff',
+      '/in/Song (2).aiff': 'from /in/Song.wav',
+    })
+  })
+
   // With "Add to Engine DJ" on, each job waits to learn whether Engine is open. Waited
   // between reading the name as free and claiming it, both jobs of a run read it free, both
   // wrote it, and the batch said 2 converted with one file left in the folder.
@@ -1225,8 +1326,8 @@ describe('runProcessTrack — retagging a library copy where it is', () => {
 
   // A sibling job of the run claiming the copy's name must not push the retag aside to
   // "Song (2).aif": the DJ programs would be split between two files and Update must leave
-  // exactly one.
-  it('retags the copy itself even when a sibling job of the run claimed its name', async () => {
+  // exactly one. Nor may it write over the sibling's write, so it leaves the copy untouched.
+  it('leaves the copy untouched, without a prompt, when a sibling job of the run claimed its name', async () => {
     const reservations = createOutputReservations(false)
     reservations.reserve('/r/Song.aif')
     const deps = makeDeps({
@@ -1236,11 +1337,13 @@ describe('runProcessTrack — retagging a library copy where it is', () => {
       releasePath: reservations.release,
       confirmConflict: vi.fn(async () => 'overwrite' as const),
     })
-    const result = await runProcessTrack(copy(), deps)
 
+    await expect(runProcessTrack(copy(), deps)).rejects.toThrow(
+      errorWithKey('writtenByAnotherJob').message,
+    )
     expect(deps.confirmConflict).not.toHaveBeenCalled()
-    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/r/Song.aif')
-    expect(result).toMatchObject({ outputPath: '/r/Song.aif', inPlace: true })
+    expect(deps.convertAudio).not.toHaveBeenCalled()
+    expect(reservations.isReserved('/r/Song.aif')).toBe(true)
   })
 
   it('writes the tags onto an .aif copy without renaming it to .aiff', async () => {

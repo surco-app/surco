@@ -1131,6 +1131,13 @@ export async function runProcessTrack(
       !besideOriginal &&
       inPlace &&
       (job.tagsInPlace || (await deps.isSameFile(job.inputPath, outputPath)))
+    // This job has claimed nothing yet, so a claim on its own file is a sibling of the run
+    // converting onto it (Song.wav becoming Song.aiff while this rewrites Song.aiff). Both
+    // would rename onto the file and the last one would erase the other's write. Stepping
+    // aside to "Song (2)" would leave an Update's DJ programs split between two files, so it
+    // fails before writing anything.
+    if (outputIsInput && deps.isPathReserved(outputPath))
+      throw errorWithKey('writtenByAnotherJob', outputPath)
     // Music reads no tags from a WAV at import, so its own copy of a temp file landed in
     // "Unknown Artist/Unknown Album" and tagging the entry never moved it (measured 30/10).
     // A file already inside the Media folder is added where it is, so the conversion goes

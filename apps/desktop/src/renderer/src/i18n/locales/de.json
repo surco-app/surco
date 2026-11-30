@@ -383,6 +383,7 @@
     "verifyUnknownTrack": "Diese Prüfung gibt es nicht mehr. Konvertiere den Track erneut, um sie zu wiederholen.",
     "seratoBlocked": "Serato würde den Track und seine Cues verlieren",
     "libraryCopyAudioWouldChange": "Diese Kopie wurde nicht verändert. Das Aktualisieren ihrer Tags hätte ihr Audio verändert.",
+    "writtenByAnotherJob": "Ein anderer Track dieses Stapels schreibt gerade diese Datei. Versuche es erneut, wenn er fertig ist.",
     "audioDamaged": "Das Audio der Datei ist beschädigt",
     "diskFull": "Das Laufwerk ist voll",
     "noPermission": "Du hast keine Berechtigung, in diesen Ordner zu schreiben",

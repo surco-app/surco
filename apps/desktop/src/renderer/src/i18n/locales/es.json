@@ -383,6 +383,7 @@
     "verifyUnknownTrack": "Esta comprobación ya no está disponible. Vuelve a convertir la pista para repetirla.",
     "seratoBlocked": "Serato perdería la pista y sus cues",
     "libraryCopyAudioWouldChange": "Esta copia se ha quedado como estaba. Actualizar sus etiquetas habría cambiado su audio.",
+    "writtenByAnotherJob": "Otra pista de este lote está escribiendo este archivo. Vuelve a intentarlo cuando acabe.",
     "audioDamaged": "El audio del archivo está dañado",
     "diskFull": "El disco está lleno",
     "noPermission": "No tienes permiso para escribir en esa carpeta",
