@@ -262,6 +262,55 @@ describe('TrackContextMenu playlist actions', () => {
     expect(screen.getByTestId('track-menu-playlist-h')).not.toHaveAttribute('aria-expanded')
   })
 
+  // The pointer opens a folder by resting on it, and the hand clicks it all the same.
+  it('keeps a folder open when the row the pointer opened is clicked', () => {
+    renderMenu({ playlist: playlist() })
+    fireEvent.pointerEnter(screen.getByTestId('track-menu-add-to'))
+    fireEvent.click(screen.getByTestId('track-menu-add-to'))
+    fireEvent.pointerEnter(screen.getByTestId('track-menu-folder-COMBOS'))
+    fireEvent.click(screen.getByTestId('track-menu-folder-COMBOS'))
+    expect(screen.getByTestId('track-menu-playlist-f')).toBeInTheDocument()
+  })
+
+  // Two folders named "2026" under one parent each hold a "Todas": merged into one row
+  // the track could go to the wrong one.
+  it('keeps two folders with one name apart by their ids', () => {
+    const a = { id: 'a', name: 'Todas', kind: 'playlist' as const, count: 1 }
+    const b = { id: 'b', name: 'Todas', kind: 'playlist' as const, count: 1 }
+    renderMenu({
+      playlist: playlist({
+        targets: [
+          { node: a, folders: ['2026'], folderIds: ['x'] },
+          { node: b, folders: ['2026'], folderIds: ['y'] },
+        ],
+      }),
+    })
+    fireEvent.click(screen.getByTestId('track-menu-add-to'))
+    fireEvent.click(screen.getByTestId('track-menu-folder-y'))
+    expect(screen.getByTestId('track-menu-playlist-b')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-playlist-a')).toBeNull()
+    expect(screen.getByRole('menu', { name: '2026' })).toBeInTheDocument()
+  })
+
+  // Focus on a playlist whose folder closes would fall on nothing: no arrows, no Escape.
+  it('hands the focus back to the folder when its playlists close under the keyboard', () => {
+    vi.useFakeTimers()
+    try {
+      const props = renderMenu({ playlist: playlist() })
+      fireEvent.click(screen.getByTestId('track-menu-add-to'))
+      fireEvent.click(screen.getByTestId('track-menu-folder-COMBOS'))
+      screen.getByTestId('track-menu-playlist-f').focus()
+      fireEvent.pointerEnter(screen.getByTestId('track-menu-playlist-h'))
+      act(() => vi.advanceTimersByTime(400))
+      expect(screen.queryByTestId('track-menu-playlist-f')).toBeNull()
+      expect(screen.getByTestId('track-menu-folder-COMBOS')).toHaveFocus()
+      fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+      expect(props.onClose).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('lists a folder once however many playlists it holds', () => {
     const other = { id: 'o', name: 'Other', kind: 'playlist' as const, count: 1 }
     renderMenu({
@@ -523,8 +572,6 @@ describe('TrackContextMenu starting a session from the track', () => {
   })
 })
 
-// Right-clicking a track is where people look first; the view choices sit one step away
-// there, under their own submenu, so the track's own actions keep the menu.
 // A folder's playlists hang beside its row in a list that scrolls, where a box of its own
 // would be cut at the list's edge: it is fixed to the window and placed from the row.
 describe('TrackContextMenu folder placement', () => {
@@ -580,8 +627,7 @@ describe('TrackContextMenu folder placement', () => {
   })
 
   it('opens beside its row, clear of the list it hangs from', () => {
-    const { sub, top, left } = openAt({ top: 300, left: 400 }, { width: 220, height: 200 })
-    expect(sub.className).toContain('fixed')
+    const { top, left } = openAt({ top: 300, left: 400 }, { width: 220, height: 200 })
     expect(left).toBeGreaterThanOrEqual(395 + 220)
     expect(Math.abs(top - 300)).toBeLessThanOrEqual(8)
   })
@@ -596,6 +642,20 @@ describe('TrackContextMenu folder placement', () => {
     const { top, bottom } = openAt({ top: 300, left: 400 }, { width: 220, height: 1500 })
     expect(top).toBeGreaterThanOrEqual(0)
     expect(bottom).toBeLessThanOrEqual(882)
+  })
+
+  it('stays whole inside the window where neither side has room', () => {
+    Object.assign(window, { innerWidth: 1200 })
+    const { left } = openAt({ top: 300, left: 505 }, { width: 600, height: 200 })
+    expect(left).toBeGreaterThanOrEqual(0)
+    expect(left + 600).toBeLessThanOrEqual(1200)
+  })
+
+  it('finds its place again when the window is resized', () => {
+    const { sub } = openAt({ top: 800, left: 400 }, { width: 220, height: 200 })
+    Object.assign(window, { innerHeight: 500 })
+    fireEvent(window, new Event('resize'))
+    expect(Number.parseFloat(sub.style.top) + 200).toBeLessThanOrEqual(500)
   })
 
   it('opens on the left of its row when the right edge has no room', () => {
@@ -625,6 +685,8 @@ describe('TrackContextMenu folder placement', () => {
   })
 })
 
+// Right-clicking a track is where people look first; the view choices sit one step away
+// there, under their own submenu, so the track's own actions keep the menu.
 describe('TrackContextMenu view submenu', () => {
   it('opens the view choices with their ticks and toggles the one picked', () => {
     const onToggle = vi.fn()

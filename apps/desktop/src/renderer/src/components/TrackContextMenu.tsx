@@ -11,7 +11,8 @@ import type { ViewMenuItem } from './ViewMenu'
 // What the menu offers for the open rekordbox crate. Present only while rekordbox is the
 // source; openName is the playlist on screen, null when the list is not one.
 export interface TrackPlaylistMenu {
-  targets: { node: SourceNode; folders: string[] }[]
+  // folderIds tells two folders with one name apart; without it the names do.
+  targets: { node: SourceNode; folders: string[]; folderIds?: string[] }[]
   openName: string | null
   canInsertSeparator: boolean
   onAddTo: (node: SourceNode) => void
@@ -127,11 +128,13 @@ function MenuItem({
 // back only where that side has no room.
 function FolderPanel({
   testid,
+  label,
   prefer,
   onPointerEnter,
   children,
 }: {
   testid: string
+  label: string
   prefer: Side
   onPointerEnter: () => void
   children: (side: Side) => React.ReactNode
@@ -162,17 +165,28 @@ function FolderPanel({
             : 'right'
       setPlace({
         top: Math.max(EDGE, Math.min(anchor.top - FOLDER_RISE, window.innerHeight - EDGE - height)),
-        left: side === 'right' ? right : left,
+        // Deep in a narrow window neither side has room: it stays whole inside the window
+        // over the boxes before it, since a box past the edge cannot be scrolled back.
+        left: Math.max(
+          EDGE,
+          Math.min(side === 'right' ? right : left, window.innerWidth - EDGE - rect.width),
+        ),
         side,
       })
     }
     measure()
     window.addEventListener('scroll', measure, true)
-    return () => window.removeEventListener('scroll', measure, true)
+    window.addEventListener('resize', measure)
+    return () => {
+      window.removeEventListener('scroll', measure, true)
+      window.removeEventListener('resize', measure)
+    }
   }, [prefer])
   return (
     <div
       ref={ref}
+      role="menu"
+      aria-label={label}
       data-testid={testid}
       data-playlist-list
       onPointerEnter={onPointerEnter}
@@ -182,6 +196,14 @@ function FolderPanel({
       {children(place.side)}
     </div>
   )
+}
+
+// A submenu that closes with the keyboard focus inside it would leave the focus on nothing,
+// and the menu deaf to the arrows and to Escape: the focus steps back to the row that
+// opened it, the first item of the wrapper both share.
+function keepFocusIn(wrapper: Element | null | undefined): void {
+  if (wrapper?.contains(document.activeElement))
+    wrapper.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
 }
 
 // One level of the playlist tree: the playlists that sit right here, and one row per folder
@@ -203,23 +225,32 @@ function PlaylistItems({
   // name the tree gives it instead of an empty row.
   const named = (name: string): string => (name.trim() === '' ? tr('sources.tree.unnamed') : name)
   const [open, setOpen] = useState<string | null>(null)
+  const openRef = useRef<HTMLDivElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   const keep = (): void => clearTimeout(timer.current)
   // With a folder open, the pointer crosses the rows under it on its way to that folder's
   // playlists, so what it rests on takes over only after a beat. With none open there is
   // nothing to protect and the folder opens at once.
-  const aim = (folder: string | null): void => {
+  const aim = (key: string | null): void => {
     keep()
-    if (open === null) setOpen(folder)
-    else if (folder !== open)
-      timer.current = setTimeout(() => setOpen(folder), SUBMENU_CLOSE_DELAY_MS)
+    if (open === null) setOpen(key)
+    else if (key !== open)
+      timer.current = setTimeout(() => {
+        keepFocusIn(openRef.current)
+        setOpen(key)
+      }, SUBMENU_CLOSE_DELAY_MS)
   }
-  const folders = new Set<string>()
+  // Two folders can share a name under one parent, so a folder is told by its id where the
+  // targets carry one.
+  const keyAt = (t: TrackPlaylistMenu['targets'][number]): string =>
+    (t.folderIds ?? t.folders)[depth]
+  const seen = new Set<string>()
   return (
     <>
-      {targets.map(({ node, folders: path }) => {
-        const folder = path[depth]
+      {targets.map((target) => {
+        const { node } = target
+        const folder = target.folders[depth]
         if (folder === undefined)
           return (
             <MenuItem
@@ -231,31 +262,37 @@ function PlaylistItems({
               onClick={() => onPick(node)}
             />
           )
-        if (folders.has(folder)) return null
-        folders.add(folder)
-        const id = path.slice(0, depth + 1).join('/')
+        const key = keyAt(target)
+        if (seen.has(key)) return null
+        seen.add(key)
+        const id = (target.folderIds ?? target.folders).slice(0, depth + 1).join('/')
         return (
-          <div key={`folder-${id}`}>
+          <div key={`folder-${id}`} ref={open === key ? openRef : undefined}>
             <MenuItem
               testid={`track-menu-folder-${id}`}
               label={`${named(folder)} ›`}
               wrap
-              expanded={open === folder}
-              onHover={() => aim(folder)}
+              expanded={open === key}
+              onHover={() => aim(key)}
+              // Only ever opens: the pointer resting on the row has opened it already, and
+              // a click that toggled would shut what the DJ was reaching for.
               onClick={() => {
                 keep()
-                setOpen((o) => (o === folder ? null : folder))
+                setOpen(key)
               }}
             />
-            {open === folder && (
+            {open === key && (
               <FolderPanel
                 testid={`track-menu-folder-items-${id}`}
+                label={named(folder)}
                 prefer={side}
                 onPointerEnter={keep}
               >
                 {(childSide) => (
                   <PlaylistItems
-                    targets={targets.filter((t) => t.folders[depth] === folder)}
+                    targets={targets.filter(
+                      (t) => t.folders[depth] !== undefined && keyAt(t) === key,
+                    )}
                     depth={depth + 1}
                     side={childSide}
                     onPick={onPick}
@@ -313,6 +350,9 @@ export function TrackContextMenu({
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(closeTimer.current), [])
   const keepSub = (): void => clearTimeout(closeTimer.current)
+  // Resting on the item and clicking it both come here, so neither undoes the other: the
+  // pointer has opened the submenu by the time the click lands, and a click that toggled
+  // shut it again.
   const hoverSub = (kind: 'playlists' | 'view'): void => {
     keepSub()
     if (openSub !== kind) setSub(SUBMENU_REST)
@@ -320,7 +360,10 @@ export function TrackContextMenu({
   }
   const leaveSub = (): void => {
     keepSub()
-    closeTimer.current = setTimeout(() => setOpenSub(null), SUBMENU_CLOSE_DELAY_MS)
+    closeTimer.current = setTimeout(() => {
+      keepFocusIn(subRef.current?.parentElement)
+      setOpenSub(null)
+    }, SUBMENU_CLOSE_DELAY_MS)
   }
   const subRef = useRef<HTMLDivElement>(null)
   const [sub, setSub] = useState(SUBMENU_REST)
@@ -534,14 +577,13 @@ export function TrackContextMenu({
                 label={`${tr('sources.menu.addTo')} ›`}
                 expanded={openSub === 'playlists'}
                 onHover={() => hoverSub('playlists')}
-                onClick={() => {
-                  setSub(SUBMENU_REST)
-                  setOpenSub((o) => (o === 'playlists' ? null : 'playlists'))
-                }}
+                onClick={() => hoverSub('playlists')}
               />
               {openSub === 'playlists' && (
                 <div
                   ref={subRef}
+                  role="menu"
+                  aria-label={tr('sources.menu.addTo')}
                   data-testid="track-menu-playlists"
                   data-playlist-list
                   onPointerEnter={keepSub}
@@ -620,14 +662,13 @@ export function TrackContextMenu({
                 label={`${tr('view.submenu')} ›`}
                 expanded={openSub === 'view'}
                 onHover={() => hoverSub('view')}
-                onClick={() => {
-                  setSub(SUBMENU_REST)
-                  setOpenSub((o) => (o === 'view' ? null : 'view'))
-                }}
+                onClick={() => hoverSub('view')}
               />
               {openSub === 'view' && (
                 <div
                   ref={subRef}
+                  role="menu"
+                  aria-label={tr('view.submenu')}
                   data-testid="track-menu-view-items"
                   onPointerEnter={keepSub}
                   data-side={sub.side}
