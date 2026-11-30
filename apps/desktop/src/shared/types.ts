@@ -209,8 +209,9 @@ export interface Settings {
   outputFormat: FormatSetting
   // When the export format is lossless, keep .mp3 sources as MP3 instead of
   // transcoding them: upconverting lossy audio can't restore quality and only grows
-  // the file. Like any same-format export this edits the original in place (tags
-  // rewritten where the file lives, no output-folder copy). Off by default.
+  // the file. Like any same-format export it then follows the destination: a loose MP3
+  // goes to the output folder as an MP3, a library one is updated where it is. Off by
+  // default.
   keepMp3Sources: boolean
   clearListAfterConvert: boolean
   addToAppleMusic: boolean
@@ -907,6 +908,11 @@ export interface ProcessJob extends TrackOrigin {
   // never renamed (not even .aif to .aiff), since the DJ programs and Apple Music hold it
   // by that path.
   tagsInPlace?: true
+  // Set by the renderer for a track it knows a DJ program or Music uses: it is updated where
+  // it is, in its own format, and never sent anywhere else.
+  library?: true
+  // The DJ typed outputName. A library track keeps the name it has unless this is set.
+  outputNameByHand?: true
 }
 
 export interface CoverExportJob {
@@ -1530,6 +1536,10 @@ export interface ProcessResult {
   // Set when the converted file landed but the original it replaced in a format change
   // could not be retired, so both are in the folder.
   originalKept?: true
+  // The job did not say the track was a library one, but main found a DJ program or Music
+  // using the file ('listed') or could not read one ('unverified'), so it was updated where
+  // it is under its own name instead of going to the destination.
+  keptInPlace?: 'listed' | 'unverified'
   originalHeldBy?: DjProgram[]
   // The replaced Apple Music entry kept the " [surco-replacing]" mark in its name: Music
   // could not be asked to take it off, so the DJ has to.

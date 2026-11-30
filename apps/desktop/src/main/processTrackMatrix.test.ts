@@ -164,7 +164,7 @@ describe('runProcessTrack — in-place x Engine DJ', () => {
   // never settings.outputDir, since no folder copy is written at all in this mode.
   it('registers the in-place target, in the original folder, not outputDir', async () => {
     const deps = makeDeps({
-      settings: settings({ outputFormat: 'aiff', addToEngineDj: true }),
+      settings: settings({ outputFormat: 'aiff', addToEngineDj: true, overwriteOriginal: true }),
       prepareProcessedCover: vi.fn(async () => undefined),
     })
     await runProcessTrack(job({ inputPath: '/in/song.aiff', format: 'aiff' }), deps)

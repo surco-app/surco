@@ -47,6 +47,7 @@ import { activeCueFlow } from '../shared/cueFlows'
 import { DJ_CUE_QUEUE_CHANGED, DJ_SYNC_ISSUE } from '../shared/djApi'
 import { type CueProgram, exportsUsbOn, type WritableProgram } from '../shared/djProgram'
 import { errorWithKey } from '../shared/errorKeys'
+import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
@@ -85,7 +86,6 @@ import {
   carryOverToAppleMusicCopy,
   closedMusicFacts,
   deleteFromAppleMusic,
-  insideFolder,
   libraryCacheHoldsTitle,
   markAppleMusicReplacing,
   musicEntryForFile,
@@ -2174,6 +2174,7 @@ function registerIpc(): void {
         keepOverwritten,
         rewritesSource,
         keepAudio,
+        sourceQuality,
       ) => {
         const track = meta.artist && meta.title ? `${meta.artist} - ${meta.title}` : job.outputName
         // The quality knobs are global preferences, so they're read here (at job time)
@@ -2197,8 +2198,8 @@ function registerIpc(): void {
               removeCover,
               {
                 mp3Quality: s.mp3Quality,
-                bitDepth: s.outputBitDepth,
-                sampleRate: s.outputSampleRate,
+                bitDepth: sourceQuality ? 'source' : s.outputBitDepth,
+                sampleRate: sourceQuality ? 'source' : s.outputSampleRate,
                 flacCompression: s.flacCompression,
               },
               onChild,

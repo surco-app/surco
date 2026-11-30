@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import log from 'electron-log/main'
 import { errorWithKey } from '../shared/errorKeys'
+import { insideFolder } from '../shared/format'
 import type {
   AppleMusicLookupCandidate,
   LibraryHold,
@@ -1139,12 +1140,6 @@ export function entriesForPaths(
 }
 
 const nameKey = (text: string) => text.normalize('NFC').trim().toLowerCase()
-
-export function insideFolder(path: string, folder: string | undefined): boolean {
-  if (!folder) return false
-  const key = (p: string) => p.normalize('NFC').toLowerCase().replace(/\/+$/, '')
-  return key(path).startsWith(`${key(folder)}/`)
-}
 
 export function libraryCacheHoldsTitle(
   cache: { title: string }[] | null,

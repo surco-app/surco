@@ -18,8 +18,14 @@ import {
   withNameLeftMarked,
 } from '../shared/errorKeys'
 import { foldAccents } from '../shared/foldAccents'
-import { editsInPlace, fileNamePart, formatMatchesInput, resolveJobFormat } from '../shared/format'
-import { READ_ONLY_BLOCKED, readOnlyProgramsOf } from '../shared/trackOrigin'
+import {
+  editsInPlace,
+  fileNamePart,
+  formatMatchesInput,
+  insideFolder,
+  resolveJobFormat,
+} from '../shared/format'
+import { keepsOwnFormat, READ_ONLY_BLOCKED, readOnlyProgramsOf } from '../shared/trackOrigin'
 import type {
   DeclickConfig,
   LibraryHold,
@@ -100,6 +106,9 @@ export interface ProcessTrackDeps {
     keepOverwritten?: boolean,
     rewritesSource?: boolean,
     keepAudio?: boolean,
+    // A library track keeps its depth and rate: the global pins are for files on their way
+    // into the collection, not for one its cues and analysis were made on.
+    sourceQuality?: boolean,
   ) => Promise<{ normalizeSkipped: boolean; declickedSamples?: number; written: ConversionWritten }>
   // Lets a cancel reach the encode already in flight for this job, not just ones
   // not yet started. Registered around the convertAudio call and unregistered in
@@ -539,7 +548,20 @@ export const JOB_PLAYLISTS: Record<ReachProgram, (job: ProcessJob) => PlaylistCh
     virtualdj: jobChoice('virtualdj', true),
   }
 
-export function planDestination(job: ProcessJob, settings: Settings) {
+// A track the renderer knows a DJ program or Music uses. An Update on a library copy is one
+// by definition.
+const markedLibrary = (job: ProcessJob): boolean =>
+  !!job.tagsInPlace || !!job.library || keepsOwnFormat(job)
+
+// `diskHold` is main's own reading of the libraries for a job the renderer did not mark (see
+// libraryHoldOf). A library track kept in its format is updated where it is; one converted
+// to another format is a new file the libraries are repointed at, as any conversion is.
+export function planDestination(
+  job: ProcessJob,
+  settings: Settings,
+  diskHold: LibraryHold = false,
+  platform: NodeJS.Platform = process.platform,
+) {
   // job.format is always set by the renderer's job builder; this fallback only
   // guards the type, since settings.outputFormat may be 'source' and 'source' must
   // never reach the conversion pipeline.
@@ -549,6 +571,8 @@ export function planDestination(job: ProcessJob, settings: Settings) {
   // Another format means another file: the copy the programs hold would be re-encoded.
   if (job.tagsInPlace && !formatMatchesInput(format, job.inputPath))
     throw errorWithKey('libraryCopyAudioWouldChange', job.inputPath)
+  const held =
+    formatMatchesInput(format, job.inputPath) && (markedLibrary(job) || diskHold !== false)
   // Update promises the copy keeps its audio, so no processing reaches it whatever the
   // job or the settings ask for.
   const processing: AudioProcessing = job.tagsInPlace
@@ -561,16 +585,31 @@ export function planDestination(job: ProcessJob, settings: Settings) {
   // Every destination facet prefers the job's pin over the live setting (see the
   // ProcessJob comments): the editor's one-shot destination pick and the batch pin
   // both ride the job, so a Settings change can't redirect a conversion in flight.
-  const addToAppleMusic = job.addToAppleMusic ?? settings.addToAppleMusic
+  // A library track has no destination: it is updated where it is, and an entry Music already
+  // has for it follows the rewrite (the rename-follow step below reads it again). Update on
+  // a library copy names its own Music entry by id, so its pin stands.
+  const addToAppleMusic =
+    (!held || !!job.tagsInPlace) && (job.addToAppleMusic ?? settings.addToAppleMusic)
   const keepOutputCopy = job.keepOutputCopy ?? settings.keepOutputCopy
-  // Update retags a copy another program holds: adding it would import it into Engine as a
-  // new entry. An Engine row already on the copy follows it through the library sync.
-  const addToEngineDj = !job.tagsInPlace && settings.addToEngineDj
-  // A library copy retagged where it is never gets a sibling: Update leaves one file.
+  // A library track is already where the DJ keeps it: adding it would import it into Engine
+  // as a new entry. An Engine row already on the file follows it through the library sync.
+  const addToEngineDj = !held && settings.addToEngineDj
+  const overwriteOriginal = !held && (job.overwriteOriginal ?? settings.overwriteOriginal)
+  // A library track updated where it is never gets a sibling: it stays one file.
   const besideOriginal =
-    !job.tagsInPlace &&
+    !held &&
     (job.convertBesideOriginal ?? settings.convertBesideOriginal ?? false) &&
-    !(job.overwriteOriginal ?? settings.overwriteOriginal)
+    !overwriteOriginal
+  // A loose track sent to the output folder goes there in its own format too. A file
+  // already inside it is edited where it is: the folder is often the DJ's collection, and
+  // a copy would land on the file itself or beside it as a duplicate.
+  const copiesToFolder =
+    !held &&
+    formatMatchesInput(format, job.inputPath) &&
+    !overwriteOriginal &&
+    !besideOriginal &&
+    !shouldAddToAppleMusic(addToAppleMusic, platform, format) &&
+    !insideFolder(job.inputPath, settings.outputDir)
   // macOS writes file names decomposed (NFD): Finder does, and an SMB NAS hands them
   // back that way. The name built from the tags is composed (NFC), and on such a NAS
   // the two spellings are different files: the rename over the source failed with
@@ -581,13 +620,20 @@ export function planDestination(job: ProcessJob, settings: Settings) {
   // source's own folder, the disk known to hold it: the output folder can be the very
   // disk the plain spelling is for. Its accents are kept only when the file itself keeps
   // the name (in place); a new file beside it is spelled the way the setting asks.
-  const overwriteOriginal = job.overwriteOriginal ?? settings.overwriteOriginal
-  const inPlaceWrite = !besideOriginal && editsInPlace(format, job.inputPath, overwriteOriginal)
+  const inPlaceWrite =
+    !besideOriginal && editsInPlace(format, job.inputPath, overwriteOriginal, copiesToFolder)
   const tagsOnly =
     inPlaceWrite && tagsOnlyExport(formatMatchesInput(format, job.inputPath), processing)
   const currentName =
     besideOriginal || inPlaceWrite ? basename(job.inputPath, extname(job.inputPath)) : undefined
-  const requestedName = currentName === undefined ? job.outputName : fileNamePart(job.outputName)
+  // A library track keeps the name the libraries know it by; only a name the DJ typed
+  // renames it, in its own folder.
+  const requestedName =
+    currentName === undefined
+      ? job.outputName
+      : held && !job.outputNameByHand
+        ? currentName
+        : fileNamePart(job.outputName)
   const keepsName = inPlaceWrite && currentName?.normalize('NFC') === requestedName.normalize('NFC')
   const outputName = sanitizeOutputName(
     settings.asciiFileNames && !keepsName ? foldAccents(requestedName) : requestedName,
@@ -595,6 +641,7 @@ export function planDestination(job: ProcessJob, settings: Settings) {
     basename(job.inputPath, extname(job.inputPath)),
   )
   return {
+    held,
     format,
     processing,
     addToAppleMusic,
@@ -602,10 +649,28 @@ export function planDestination(job: ProcessJob, settings: Settings) {
     addToEngineDj,
     besideOriginal,
     overwriteOriginal,
+    copiesToFolder,
     inPlaceWrite,
     tagsOnly,
     outputName,
   }
+}
+
+// The renderer marks a track it knows a library uses, but a library tab never loaded leaves a
+// loose-looking row. Before a loose file is copied to the output folder in its own format,
+// main reads the libraries itself; one that can't be read may still play the file, so it
+// counts as using it. Only then: anywhere else the answer changes nothing, and reading
+// every collection on each conversion would cost seconds on a big one. Music is asked only
+// for a run that sends tracks to Music, the same word the editor asks it by.
+async function libraryHoldOf(
+  job: ProcessJob,
+  settings: Settings,
+  deps: ProcessTrackDeps,
+): Promise<LibraryHold> {
+  if (!deps.libraryHolds || !planDestination(job, settings, false, deps.platform).copiesToFolder)
+    return false
+  const askMusic = job.addToAppleMusic ?? settings.addToAppleMusic
+  return deps.libraryHolds(job.inputPath, job.meta, askMusic).catch(() => 'unverified' as const)
 }
 
 interface MusicStepContext {
@@ -1061,7 +1126,9 @@ export async function runProcessTrack(
     }
     const coverPath = prepared?.path
 
+    const diskHold = await libraryHoldOf(job, settings, deps)
     const {
+      held,
       format,
       processing,
       addToAppleMusic,
@@ -1069,9 +1136,10 @@ export async function runProcessTrack(
       addToEngineDj,
       besideOriginal,
       overwriteOriginal,
+      copiesToFolder,
       tagsOnly,
       outputName,
-    } = planDestination(job, settings)
+    } = planDestination(job, settings, diskHold, deps.platform)
     stage(tagsOnly ? 'tags' : 'converting')
     const resolved = job.tagsInPlace
       ? { outputPath: job.inputPath, inPlace: true }
@@ -1082,6 +1150,7 @@ export async function runProcessTrack(
           settings.outputDir,
           overwriteOriginal,
           besideOriginal,
+          copiesToFolder,
         )
     const outputPath = resolved.outputPath
     let inPlace = resolved.inPlace
@@ -1261,7 +1330,12 @@ export async function runProcessTrack(
         keepOverwritten,
         rewritesSource,
         // Left out unless set: the call every other conversion makes stays exactly as it was.
-        ...(job.tagsInPlace ? ([true] as const) : ([] as const)),
+        // keepAudio already keeps an Update's depth and rate.
+        ...(job.tagsInPlace
+          ? ([true] as const)
+          : held
+            ? ([undefined, true] as const)
+            : ([] as const)),
       ))
     } catch (e) {
       // convertAudio deletes the temp on failure and says so when it couldn't: that is
@@ -1629,6 +1703,7 @@ export async function runProcessTrack(
       originalHeldBy,
       musicNameLeftMarked,
       verification,
+      ...(diskHold ? { keptInPlace: diskHold } : {}),
       ...(written.replaceShift ? { replaceShift: written.replaceShift } : {}),
       ...(written.seratoCarryFailed ? { seratoCarryFailed: true as const } : {}),
     }

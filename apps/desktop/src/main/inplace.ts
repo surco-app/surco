@@ -74,15 +74,16 @@ export function sanitizeOutputName(name: string, current?: string, source?: stri
 
 export interface OutputTarget {
   outputPath: string
-  // True when the export matched the source format, so the file is rewritten where
-  // it lives (in place) rather than copied into the output folder.
+  // True when the file is rewritten where it lives (in place) rather than written as a
+  // new file in the output folder or beside the source.
   inPlace: boolean
 }
 
 // Decides where an export lands. Same format as the source → edit the original
-// file right where it lives (rewrite tags, rename if the name changed); a real
-// conversion (e.g. WAV→MP3) → a fresh file in the output folder, original kept.
-// `overwriteOriginal` forces the in-place path regardless of format — except ALAC,
+// file right where it lives (rewrite tags, rename if the name changed), unless
+// `copiesToFolder` says a loose track goes to the output folder: then it is a copy there
+// under the whole name pattern, original kept, as a real conversion (e.g. WAV→MP3)
+// always is. `overwriteOriginal` forces the in-place path regardless of format — except ALAC,
 // which renders fresh unless the source is already an .m4a (see editsInPlace): the converted file replaces the
 // source in its own folder, and removeRenamedOriginal drops the old-extension
 // original afterwards. `besideOriginal` is the non-destructive sibling: a fresh
@@ -97,6 +98,7 @@ export function resolveOutputTarget(
   outputDir: string,
   overwriteOriginal = false,
   besideOriginal = false,
+  copiesToFolder = false,
 ): OutputTarget {
   // The dir comes from the real inputPath (trusted), like the in-place branch below,
   // so the outputDir escape guard doesn't apply here either.
@@ -106,7 +108,7 @@ export function resolveOutputTarget(
       inPlace: false,
     }
   }
-  const inPlace = editsInPlace(format, inputPath, overwriteOriginal)
+  const inPlace = editsInPlace(format, inputPath, overwriteOriginal, copiesToFolder)
   const outputPath = inPlace
     ? join(dirname(inputPath), `${fileNamePart(name)}.${formatExtension(format)}`)
     : join(outputDir, `${name}.${formatExtension(format)}`)

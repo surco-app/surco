@@ -11,6 +11,7 @@ vi.mock('./appleMusicPlaylistCache', () => ({
 }))
 
 import { errorKeyOf } from '../shared/errorKeys'
+import { insideFolder } from '../shared/format'
 import type { TrackMetadata } from '../shared/types'
 import {
   ADD_RETURNED_EXISTING,
@@ -40,7 +41,6 @@ import {
   buildVerifyEntryScript,
   carryOverToAppleMusicCopy,
   entriesForPaths,
-  insideFolder,
   isAppleMusicOnly,
   libraryCacheHoldsTitle,
   MUSIC_CLOSED,

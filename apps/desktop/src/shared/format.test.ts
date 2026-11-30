@@ -4,6 +4,7 @@ import {
   editsInPlace,
   formatExtension,
   formatMatchesInput,
+  insideFolder,
   reencodesLossyInPlace,
   resolveJobFormat,
 } from './format'
@@ -51,6 +52,30 @@ describe('editsInPlace', () => {
   it('edits an .m4a in place and never lets overwrite force ALAC over another format', () => {
     expect(editsInPlace('alac', '/music/song.m4a')).toBe(true)
     expect(editsInPlace('alac', '/music/song.wav', true)).toBe(false)
+  })
+
+  // A loose track sent to the output folder goes there in its own format too: the copy
+  // lands in the folder under the whole name pattern and the original is left as it was.
+  it('copies a same-format file to the output folder when the destination asks for it', () => {
+    expect(editsInPlace('aiff', '/music/song.aiff', false, true)).toBe(false)
+    expect(editsInPlace('aiff', '/music/song.wav', true, true)).toBe(true)
+  })
+})
+
+describe('insideFolder', () => {
+  // macOS and Windows volumes ignore case and macOS hands names back decomposed, so the
+  // same folder can be spelled two ways; a Windows path arrives with backslashes.
+  it('finds a path inside a folder however the folder is spelled', () => {
+    expect(insideFolder('/Out/2026/a.aiff', '/out')).toBe(true)
+    expect(insideFolder('/Música/a.aiff'.normalize('NFD'), '/Música/'.normalize('NFC'))).toBe(true)
+    expect(insideFolder('C:\\Users\\dj\\Out\\a.aiff', 'C:\\Users\\dj\\Out')).toBe(true)
+  })
+
+  it('does not take a sibling folder sharing the prefix, or no folder at all, as inside', () => {
+    expect(insideFolder('/Output2/a.aiff', '/Output')).toBe(false)
+    expect(insideFolder('/Output', '/Output')).toBe(false)
+    expect(insideFolder('/Output/a.aiff', '')).toBe(false)
+    expect(insideFolder('/Output/a.aiff', undefined)).toBe(false)
   })
 })
 

@@ -12,10 +12,9 @@ const INPUT_EXT: Record<OutputFormat, RegExp> = {
   alac: /\.m4a$/i,
 }
 
-// True when the chosen export format is the one the file is already in. The main
-// process uses it to edit the original in place (stream copy + tag rewrite, no
-// copy in the output folder); the renderer uses it to tell the user which of the
-// two will happen before they export.
+// True when the chosen export format is the one the file is already in, so the audio is
+// stream-copied and only the tags change. Whether that lands on the original or on a copy
+// in the output folder is editsInPlace's call.
 export function formatMatchesInput(format: OutputFormat, input: string): boolean {
   return INPUT_EXT[format].test(input)
 }
@@ -32,18 +31,34 @@ export function formatExtension(format: OutputFormat): string {
 
 export const fileNamePart = (name: string): string => name.slice(name.lastIndexOf('/') + 1)
 
+// Whether a path lies somewhere under a folder. The volumes Surco runs on ignore case, macOS
+// hands names back decomposed (NFD) and Windows writes backslashes, so one folder reaches
+// here spelled several ways; compared raw, a file inside it read as outside.
+export function insideFolder(path: string, folder: string | undefined): boolean {
+  if (!folder) return false
+  const key = (p: string) =>
+    p.normalize('NFC').replaceAll('\\', '/').toLowerCase().replace(/\/+$/, '')
+  return key(path).startsWith(`${key(folder)}/`)
+}
+
 // Whether an export edits the source file in place (rewrite/rename where it lives)
-// instead of writing a fresh copy to the output folder: the target format is the one
-// the file is already in, or overwrite mode forces it. Overwrite never forces ALAC over
-// another format's file: an .m4a is only rewritten in place as its own container, where
-// planConversion keeps an AAC stream as AAC. The main process and the editor's warnings both decide
-// through here so what the UI promises is what resolveOutputTarget does.
+// instead of writing a fresh file elsewhere: the target format is the one the file is
+// already in, or overwrite mode forces it. `copiesToFolder` is the exception to the first
+// rule: a loose track sent to the output folder is copied there in its own format too,
+// its original left alone. Overwrite never forces ALAC over another format's file: an
+// .m4a is only rewritten in place as its own container, where planConversion keeps an AAC
+// stream as AAC. The main process and the editor's warnings both decide through here so
+// what the UI promises is what resolveOutputTarget does.
 export function editsInPlace(
   format: OutputFormat,
   inputPath: string,
   overwriteOriginal = false,
+  copiesToFolder = false,
 ): boolean {
-  return (overwriteOriginal && format !== 'alac') || formatMatchesInput(format, inputPath)
+  return (
+    (overwriteOriginal && format !== 'alac') ||
+    (formatMatchesInput(format, inputPath) && !copiesToFolder)
+  )
 }
 
 // Whether 'source' has a real OutputFormat to keep a file in. Surco imports .opus,

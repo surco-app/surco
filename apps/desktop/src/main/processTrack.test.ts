@@ -376,7 +376,7 @@ describe('runProcessTrack — a file Serato cues are being written to', () => {
 describe('runProcessTrack — a row opened from VirtualDJ', () => {
   it('converts it, since VirtualDJ follows the track to the new file', async () => {
     const deps = makeDeps()
-    const result = await runProcessTrack(job({ programs: ['virtualdj'] }), deps)
+    const result = await runProcessTrack(job({ programs: ['virtualdj'], format: 'wav' }), deps)
     expect(deps.convertAudio).toHaveBeenCalled()
     expect(result.outputPath).not.toBe('')
   })
@@ -1304,10 +1304,241 @@ describe('runProcessTrack — Engine DJ open before the write', () => {
 })
 
 describe('runProcessTrack — a track already in the output format', () => {
-  it('retags and renames it where it sits even when no library holds it, so a fresh download is not left as a second copy in the output folder', async () => {
-    const result = await runProcessTrack(job({ inputPath: '/in/song.aiff' }), makeDeps())
+  // A loose file sent to the output folder goes there whatever its format: the DJ builds
+  // the collection in that folder under the name pattern, and the download stays as it was.
+  it('copies a loose file to the output folder under the whole name pattern and leaves the original alone', async () => {
+    const deps = makeDeps({ libraryHolds: vi.fn(async () => false as const) })
+    const result = await runProcessTrack(
+      job({ inputPath: '/in/song.aiff', format: 'aiff', outputName: '2026/11/Artist/Title' }),
+      deps,
+    )
 
-    expect(result).toMatchObject({ outputPath: '/in/Artist - Title.aiff', inPlace: true })
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/out/2026/11/Artist/Title.aiff')
+    expect(result).toMatchObject({ outputPath: '/out/2026/11/Artist/Title.aiff', inPlace: false })
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.keptInPlace).toBeUndefined()
+  })
+
+  // Exporting the same track again lands on its own previous copy: the file there is the one
+  // it wrote, so there is nothing to ask.
+  it('writes over its own previous copy in the output folder without asking', async () => {
+    const deps = makeDeps({
+      libraryHolds: vi.fn(async () => false as const),
+      existsSync: vi.fn((p: string) => p === '/out/Artist - Title.aiff'),
+    })
+    const result = await runProcessTrack(
+      job({
+        inputPath: '/in/song.aiff',
+        format: 'aiff',
+        previousOutputPath: '/out/Artist - Title.aiff',
+        previousOutputIdentity: 'dev:1',
+      }),
+      deps,
+    )
+
+    expect(deps.confirmConflict).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ outputPath: '/out/Artist - Title.aiff', inPlace: false })
+  })
+
+  // The output folder is often the DJ's collection: a copy of a file already in it would
+  // land on the file itself or beside it as a duplicate.
+  it('edits a file already inside the output folder where it is, without a prompt', async () => {
+    const deps = makeDeps({ libraryHolds: vi.fn(async () => false as const) })
+    const result = await runProcessTrack(
+      job({ inputPath: '/out/House/song.aiff', format: 'aiff' }),
+      deps,
+    )
+
+    expect(deps.confirmConflict).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ outputPath: '/out/House/Artist - Title.aiff', inPlace: true })
+  })
+})
+
+// removeRenamedOriginal is a no-op for a file written onto itself; only a call naming
+// another output retires anything.
+const retiredOther = (deps: ProcessTrackDeps): boolean =>
+  vi.mocked(deps.removeRenamedOriginal).mock.calls.some(([from, to]) => from !== to)
+
+// A track a DJ program or Music uses is only ever updated where it is: the libraries hold it
+// by its path, its format and its samples (cues, grids and analysis were made on them).
+describe('runProcessTrack — a library track', () => {
+  const libraryJob = (overrides: Partial<ProcessJob> = {}) =>
+    job({
+      inputPath: '/lib/Song.aiff',
+      format: 'aiff',
+      outputName: '2026/Artist - Title',
+      library: true,
+      ...overrides,
+    })
+
+  it('keeps its path when the name pattern would give it another name', async () => {
+    const deps = makeDeps()
+    const result = await runProcessTrack(libraryJob(), deps)
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Song.aiff')
+    expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
+    expect(retiredOther(deps)).toBe(false)
+  })
+
+  it('renames it in its own folder only to the name the DJ typed', async () => {
+    const deps = makeDeps()
+    const result = await runProcessTrack(
+      libraryJob({ outputName: 'House/New Name', outputNameByHand: true }),
+      deps,
+    )
+
+    expect(result).toMatchObject({ outputPath: '/lib/New Name.aiff', inPlace: true })
+  })
+
+  it('counts a row a DJ program lists as a library track', async () => {
+    const deps = makeDeps()
+    const result = await runProcessTrack(
+      libraryJob({ library: undefined, programs: ['rekordbox'] }),
+      deps,
+    )
+
+    expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
+  })
+
+  // Another format is a new file: it goes to the output folder under the name pattern and
+  // the libraries are repointed at it (replacesPath and the flush), as any conversion is.
+  it('converts it to another format into the output folder like any conversion', async () => {
+    const deps = makeDeps()
+    const result = await runProcessTrack(libraryJob({ format: 'wav' }), deps)
+
+    expect(deps.convertAudio).toHaveBeenCalledWith(
+      '/lib/Song.aiff',
+      '/out/2026/Artist - Title.wav',
+      'wav',
+      {},
+      undefined,
+      { mode: 'none' },
+      undefined,
+      expect.any(Function),
+      expect.any(Function),
+      { mode: 'off', noise: 'off' },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      false,
+    )
+    expect(result).toMatchObject({ outputPath: '/out/2026/Artist - Title.wav', inPlace: false })
+  })
+
+  // The depth and rate pins are for files on their way into the collection. Applied to one
+  // already in it, "Corrected" re-encoded a 32-bit master to 24 bits under the DJ's cues.
+  it('keeps the source depth and rate whatever the settings pin', async () => {
+    const deps = makeDeps({
+      settings: settings({ outputBitDepth: 'corrected', outputSampleRate: '48000' }),
+    })
+    await runProcessTrack(libraryJob(), deps)
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][17]).toBe(true)
+  })
+
+  it('normalizes, repairs clicks and trims it where it is when the job asks', async () => {
+    const deps = makeDeps()
+    await runProcessTrack(
+      libraryJob({
+        normalize: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
+        declick: { mode: 'strong', noise: 'off' },
+        trim: { startSec: 1, endSec: 2 },
+      }),
+      deps,
+    )
+
+    const call = vi.mocked(deps.convertAudio).mock.calls[0]
+    expect(call[1]).toBe('/lib/Song.aiff')
+    expect(call[5]).toMatchObject({ mode: 'peak' })
+    expect(call[9]).toEqual({ mode: 'strong', noise: 'off' })
+    expect(call[10]).toEqual({ startSec: 1, endSec: 2 })
+  })
+
+  it('never writes a copy beside it nor adds it to Apple Music or Engine DJ', async () => {
+    const deps = makeDeps({
+      platform: 'darwin',
+      settings: settings({
+        addToAppleMusic: true,
+        addToEngineDj: true,
+        convertBesideOriginal: true,
+      } as Partial<Settings>),
+    })
+    const result = await runProcessTrack(libraryJob(), deps)
+
+    expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
+    expect(deps.addToAppleMusic).not.toHaveBeenCalled()
+    expect(deps.addToEngineDj).not.toHaveBeenCalled()
+  })
+
+  it('asks the disk nothing about a track the renderer already marked', async () => {
+    const libraryHolds = vi.fn(async () => 'listed' as const)
+    const result = await runProcessTrack(libraryJob(), makeDeps({ libraryHolds }))
+
+    expect(libraryHolds).not.toHaveBeenCalled()
+    expect(result.keptInPlace).toBeUndefined()
+  })
+})
+
+// The renderer may not know yet that a program uses a loose file (its tab never loaded).
+// Main reads the libraries itself before moving it and, if one uses it, updates it where
+// it is in its own format and says why.
+describe('runProcessTrack — a loose file a library turns out to use', () => {
+  it('updates it at its path in its own format and says a library lists it', async () => {
+    const libraryHolds = vi.fn(async () => 'listed' as const)
+    const deps = makeDeps({ libraryHolds })
+    const result = await runProcessTrack(
+      job({ inputPath: '/in/song.aiff', format: 'aiff', meta: { title: 'T' } as TrackMetadata }),
+      deps,
+    )
+
+    expect(libraryHolds).toHaveBeenCalledWith('/in/song.aiff', { title: 'T' }, false)
+    const call = vi.mocked(deps.convertAudio).mock.calls[0]
+    expect(call[1]).toBe('/in/song.aiff')
+    expect(call[2]).toBe('aiff')
+    expect(retiredOther(deps)).toBe(false)
+    expect(result).toMatchObject({
+      outputPath: '/in/song.aiff',
+      inPlace: true,
+      keptInPlace: 'listed',
+    })
+  })
+
+  // A library that could not be read may still play the file.
+  it('keeps it where it is when the check fails', async () => {
+    const deps = makeDeps({
+      libraryHolds: vi.fn(async () => {
+        throw new Error('database is locked')
+      }),
+    })
+    const result = await runProcessTrack(job({ inputPath: '/in/song.aiff', format: 'aiff' }), deps)
+
+    expect(result).toMatchObject({ outputPath: '/in/song.aiff', keptInPlace: 'unverified' })
+  })
+
+  // Only a copy to the output folder is changed by the answer: a format change converts and
+  // repoints either way, so the libraries are not read for it.
+  it('reads no library for a format change', async () => {
+    const libraryHolds = vi.fn(async () => 'listed' as const)
+    const result = await runProcessTrack(
+      job({ inputPath: '/in/song.aiff', format: 'wav' }),
+      makeDeps({ libraryHolds }),
+    )
+
+    expect(libraryHolds).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ outputPath: '/out/Artist - Title.wav', inPlace: false })
+    expect(result.keptInPlace).toBeUndefined()
+  })
+
+  it('asks Music only when the run sends tracks to Music', async () => {
+    const libraryHolds = vi.fn(async () => false as const)
+    await runProcessTrack(
+      job({ inputPath: '/in/song.aiff', format: 'aiff', addToAppleMusic: true }),
+      makeDeps({ libraryHolds }),
+    )
+
+    expect(libraryHolds).toHaveBeenCalledWith('/in/song.aiff', {}, true)
   })
 })
 
@@ -1539,11 +1770,11 @@ describe('runProcessTrack — in-place rewrite', () => {
   it('tells the conversion a same-format edit that renames the file rewrites the source', async () => {
     const deps = makeDeps()
     await runProcessTrack(
-      job({ inputPath: '/in/song.mp3', format: 'mp3', outputName: 'Artist - New' }),
+      job({ inputPath: '/out/song.mp3', format: 'mp3', outputName: 'Artist - New' }),
       deps,
     )
 
-    expect(vi.mocked(deps.convertAudio).mock.calls[0]?.[1]).toBe('/in/Artist - New.mp3')
+    expect(vi.mocked(deps.convertAudio).mock.calls[0]?.[1]).toBe('/out/Artist - New.mp3')
     expect(vi.mocked(deps.convertAudio).mock.calls[0]?.[15]).toBe(true)
   })
 
@@ -1559,15 +1790,15 @@ describe('runProcessTrack — in-place rewrite', () => {
   // Keep-both steps aside to a "(n)" copy and keeps the source, so the copy is a new file.
   it('does not call a same-format copy the conflict stepped aside to a rewrite', async () => {
     const deps = makeDeps({
-      existsSync: vi.fn((p: string) => p === '/in/Artist - New.mp3'),
+      existsSync: vi.fn((p: string) => p === '/out/Artist - New.mp3'),
       confirmConflict: vi.fn(async () => 'keepBoth' as const),
     })
     await runProcessTrack(
-      job({ inputPath: '/in/song.mp3', format: 'mp3', outputName: 'Artist - New' }),
+      job({ inputPath: '/out/song.mp3', format: 'mp3', outputName: 'Artist - New' }),
       deps,
     )
 
-    expect(vi.mocked(deps.convertAudio).mock.calls[0]?.[1]).toBe('/in/Artist - New (2).mp3')
+    expect(vi.mocked(deps.convertAudio).mock.calls[0]?.[1]).toBe('/out/Artist - New (2).mp3')
     expect(vi.mocked(deps.convertAudio).mock.calls[0]?.[15]).toBe(false)
   })
 
@@ -2318,7 +2549,7 @@ describe('runProcessTrack — naming what it did', () => {
   // flight and the done line must not claim a conversion that never re-encoded anything.
   it('says it writes tags, not that it converts, when the format stays and no filter runs', async () => {
     const deps = makeDeps()
-    const result = await runProcessTrack(job({ format: 'wav' }), deps)
+    const result = await runProcessTrack(job({ inputPath: '/out/song.wav', format: 'wav' }), deps)
 
     expect(stagesOf(deps)).toEqual(['tags', 'verify'])
     expect(result.tagsOnly).toBe(true)
@@ -2328,6 +2559,7 @@ describe('runProcessTrack — naming what it did', () => {
     const deps = makeDeps()
     const result = await runProcessTrack(
       job({
+        inputPath: '/out/song.wav',
         format: 'wav',
         normalize: { mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
       }),
@@ -5307,7 +5539,7 @@ describe('planDestination', () => {
   it('folds accents out of a new name given to a file edited in place', () => {
     expect(
       planDestination(
-        job({ inputPath: '/in/Song.mp3', format: 'mp3', outputName: 'Röyksopp - Fiësta' }),
+        job({ inputPath: '/out/Song.mp3', format: 'mp3', outputName: 'Röyksopp - Fiësta' }),
         settings({ asciiFileNames: true }),
       ).outputName,
     ).toBe('Royksopp - Fiesta')
@@ -5328,7 +5560,7 @@ describe('planDestination', () => {
     expect(
       planDestination(
         job({
-          inputPath: '/in/Röyksopp - Fiësta.mp3',
+          inputPath: '/out/Röyksopp - Fiësta.mp3',
           format: 'mp3',
           outputName: 'Röyksopp - Fiësta',
         }),

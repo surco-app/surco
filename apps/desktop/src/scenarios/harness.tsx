@@ -319,6 +319,10 @@ function processTrackInMain(
       clearExtras,
       foreignRemoved,
       replacesPath,
+      _keepOverwritten,
+      _rewritesSource,
+      _keepAudio,
+      sourceQuality,
     ) => {
       const s = getSettings()
       const converting = convertAudio(
@@ -331,8 +335,8 @@ function processTrackInMain(
         removeCover,
         {
           mp3Quality: s.mp3Quality,
-          bitDepth: s.outputBitDepth,
-          sampleRate: s.outputSampleRate,
+          bitDepth: sourceQuality ? 'source' : s.outputBitDepth,
+          sampleRate: sourceQuality ? 'source' : s.outputSampleRate,
           flacCompression: s.flacCompression,
         },
         onChild,
