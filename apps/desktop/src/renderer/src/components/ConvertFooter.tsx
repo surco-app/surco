@@ -339,19 +339,21 @@ export function ConvertFooter({
     !musicAdded &&
     (musicExt !== 'flac' || hasMusicCopy) &&
     (!inMusicLibraryOnly || hasMusicCopy)
-  // A selection's button counts what a click converts out of what is selected.
+  // A selection's button says the one word a single track's does (30/11). That only some of
+  // the selection will run is said to a screen reader through the button's name; on screen
+  // the left-out line under the button says it.
   const batchCount = readyCount ?? selectedCount
   const batchSome = batchCount < selectedCount
-  const batchLabel = !isMulti
-    ? undefined
-    : batchSome
+  const batchLabel = isMulti
+    ? tr(batchUpdates ? 'editor.update' : 'editor.convertAction')
+    : undefined
+  const batchName =
+    isMulti && batchSome
       ? tr(batchUpdates ? 'header.updateSomeSelected' : 'header.convertSomeSelected', {
           ready: batchCount,
           total: selectedCount,
         })
-      : tr(batchUpdates ? 'header.updateSelected' : 'header.convertSelected', {
-          count: batchCount,
-        })
+      : undefined
   // The label stays first, so it can still be read in full when the button truncates it.
   const batchTip =
     isMulti && batchFormats.length > 1
@@ -823,6 +825,7 @@ export function ConvertFooter({
               revealPath={isMulti ? undefined : item.inputPath}
               onExportCollection={onExportCollection}
               label={batchLabel}
+              name={batchName}
               hint={isMulti ? convertHint : processHint}
               onLabelChange={onLabelChange}
               tip={batchTip}

@@ -72,6 +72,9 @@ interface ExportButtonProps {
   narrow?: boolean
   // A selection's own words, worked out from the batch plan; a track's come from its state.
   label?: string
+  // What a screen reader hears when the label alone leaves something out, such as a selection
+  // that runs only some of its tracks.
+  name?: string
   // The keyboard chord shown on hover beside the label.
   hint?: string
   // Reports the label the button wears, so the palette's convert entry can name the same action.
@@ -138,6 +141,7 @@ export function ExportButton({
   upToDate = false,
   narrow = false,
   label: batchLabel,
+  name,
   hint,
   onLabelChange,
   tip,
@@ -450,7 +454,7 @@ export function ExportButton({
                   ? label
                   : liveStage
                     ? undefined
-                    : warnLabel
+                    : (warnLabel ?? name)
           }
           className={
             quiet

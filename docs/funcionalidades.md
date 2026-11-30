@@ -77,11 +77,12 @@ de un formato, o si ya es el formato en uso (`offersSourceFormat`, `lib/batch.ts
 pista y con una selección, la parte de la flecha muestra el formato elegido («AIFF ⌄»,
 «Original ⌄» para «Igual que el original», `process-format-current`) con un ancho fijo, el del
 nombre más largo en el idioma activo, y la parte principal dice solo el verbo: «Convertir»,
-«Sustituir», «Actualizar»… con una pista, «Convertir N seleccionadas» o «Convertir N de M
-seleccionadas» con una selección (`header.convertSelected`, `header.convertSomeSelected`). Si
+«Sustituir», «Actualizar»…, igual con una pista que con una selección (desde el 30/11 sin la
+cuenta). Si una selección deja pistas fuera, el lector de pantalla oye «Convertir N de M
+seleccionadas» en el nombre del botón (`header.convertSomeSelected`, `header.updateSomeSelected`). Si
 las pistas listas acaban en más de un formato (MP3 conservados, «Igual que el original» sobre
-una mezcla), el botón dice al pasar el ratón cuáles escribe tras su etiqueta, «Convertir 2
-seleccionadas · AIFF · MP3» (`batchFormats`). El botón dice «Actualizar N seleccionadas» solo
+una mezcla), el botón dice al pasar el ratón cuáles escribe tras su etiqueta, «Convertir · AIFF ·
+MP3» (`batchFormats`). Con una selección el botón dice «Actualizar» solo
 cuando el lote reescribe etiquetas sin tocar el audio, y lo calcula pista a pista con las
 mismas reglas que la conversión (`batchWritesTagsOnly`, `lib/batch.ts`): el formato en que
 acaba de verdad cada fichero, adónde va de verdad y si se escribe donde está. Eso incluye que

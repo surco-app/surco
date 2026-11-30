@@ -1358,7 +1358,7 @@ describe('ConvertFooter selection split button', () => {
   it('converts a selection from the same split button as one track, the format on its dropdown', () => {
     render(plan({ batchFormats: ['aiff'] }))
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
-      i18n.t('header.convertSelected', { count: 2 }),
+      new RegExp(`^${i18n.t('editor.convertAction')}$`),
     )
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('AIFF')
     openMenu()
@@ -1397,9 +1397,13 @@ describe('ConvertFooter selection split button', () => {
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('AIFF')
   })
 
-  it('says out of how many it converts when the plan leaves some out', () => {
+  // The face keeps its one word (30/11); a screen reader still hears that one track stays out.
+  it('says only to a screen reader out of how many it converts when the plan leaves some out', () => {
     render(plan({ batchFormats: ['aiff'], selectedCount: 3 }))
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
+      new RegExp(`^${i18n.t('editor.convertAction')}$`),
+    )
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(
       i18n.t('header.convertSomeSelected', { ready: 2, total: 3 }),
     )
   })
@@ -1410,14 +1414,14 @@ describe('ConvertFooter selection split button', () => {
     render(plan({ batchFormats: ['aiff', 'mp3'] }))
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('AIFF')
     expect(hoverTooltip(screen.getByTestId('process-btn'))).toBe(
-      `${i18n.t('header.convertSelected', { count: 2 })} · AIFF · MP3`,
+      `${i18n.t('editor.convertAction')} · AIFF · MP3`,
     )
   })
 
   it('says it updates, not converts, when the batch only rewrites tags', () => {
     render(plan({ batchFormats: ['flac'], batchUpdates: true, selectedCount: 3, readyCount: 3 }))
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
-      i18n.t('header.updateSelected', { count: 3 }),
+      new RegExp(`^${i18n.t('editor.update')}$`),
     )
   })
 
@@ -1426,13 +1430,16 @@ describe('ConvertFooter selection split button', () => {
   it('says it updates a selection rewritten where it is, with a filter too', () => {
     render(plan({ batchFormats: ['flac'], batchUpdates: true, selectedCount: 3, readyCount: 3 }))
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
-      i18n.t('header.updateSelected', { count: 3 }),
+      new RegExp(`^${i18n.t('editor.update')}$`),
     )
   })
 
-  it('says out of how many it updates when a tags-only batch leaves some out', () => {
+  it('says only to a screen reader out of how many it updates when a tags-only batch leaves some out', () => {
     render(plan({ batchUpdates: true, selectedCount: 3 }))
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
+      new RegExp(`^${i18n.t('editor.update')}$`),
+    )
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(
       i18n.t('header.updateSomeSelected', { ready: 2, total: 3 }),
     )
   })
@@ -1503,7 +1510,7 @@ describe('ConvertFooter selection split button', () => {
   it('shows the convert-all shortcut on hover, as the toolbar button did', () => {
     render(plan({ convertHint: '⌘⇧⏎' }))
     expect(hoverTooltip(screen.getByTestId('process-btn'))).toBe(
-      `${i18n.t('header.convertSelected', { count: 2 })}⌘⇧⏎`,
+      `${i18n.t('editor.convertAction')}⌘⇧⏎`,
     )
   })
 

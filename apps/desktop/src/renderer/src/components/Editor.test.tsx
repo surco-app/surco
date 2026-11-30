@@ -2650,7 +2650,7 @@ describe('Editor multi-select', () => {
     expect(screen.getByTestId('field-album')).toHaveValue('Shared')
     expect(screen.getByTestId('field-title')).toHaveAttribute('readonly')
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
-      i18n.t('header.convertSelected', { count: 2 }),
+      new RegExp(`^${i18n.t('editor.convertAction')}$`),
     )
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('AIFF')
     fireEvent.click(screen.getByTestId('process-format-toggle'))
@@ -2678,7 +2678,7 @@ describe('Editor multi-select', () => {
       settings: { outputFormat: 'aiff', keepMp3Sources: true },
     })
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
-      i18n.t('header.convertSelected', { count: 2 }),
+      new RegExp(`^${i18n.t('editor.convertAction')}$`),
     )
     expect(hoverTooltip(screen.getByTestId('process-btn'))).toContain('MP3')
   })
@@ -2702,7 +2702,7 @@ describe('Editor multi-select', () => {
       settings: { outputFormat: 'aiff', keepMp3Sources: true, overwriteOriginal: true },
     })
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
-      i18n.t('header.updateSelected', { count: 2 }),
+      new RegExp(`^${i18n.t('editor.update')}$`),
     )
   })
 
@@ -2723,7 +2723,7 @@ describe('Editor multi-select', () => {
     fireEvent.click(screen.getByTestId('process-format-toggle'))
     fireEvent.click(screen.getByTestId('process-format-wav'))
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
-      i18n.t('header.convertSelected', { count: 2 }),
+      new RegExp(`^${i18n.t('editor.convertAction')}$`),
     )
   })
 
@@ -2878,6 +2878,9 @@ describe('Editor multi-select', () => {
       settings: { outputFormat: 'source', overwriteOriginal: true },
     })
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
+      new RegExp(`^${i18n.t('editor.update')}$`),
+    )
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(
       i18n.t('header.updateSomeSelected', { ready: 1, total: 2 }),
     )
   })
@@ -2952,6 +2955,9 @@ describe('Editor multi-select', () => {
   it('counts in the plan only the tracks the batch will convert, like the header', () => {
     renderMulti({ requiredFields: ['artist'], metaA: { artist: 'Kumara' } })
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
+      new RegExp(`^${i18n.t('editor.convertAction')}$`),
+    )
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(
       i18n.t('header.convertSomeSelected', { ready: 1, total: 2 }),
     )
   })
