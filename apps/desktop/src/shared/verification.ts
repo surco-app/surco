@@ -40,6 +40,7 @@ export const VERIFY_DETAIL_KEYS = [
   'rekordboxSizeDiffers',
   'rekordboxCuesLost',
   'rekordboxCuesChanged',
+  'rekordboxCuesMisplaced',
   'rekordboxAnalysisEmptied',
   'rekordboxAnalysisStale',
   'rekordboxPlaylistMissing',

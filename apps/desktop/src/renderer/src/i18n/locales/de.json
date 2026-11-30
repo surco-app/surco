@@ -3790,6 +3790,7 @@
       "rekordboxCuesLost_other": "rekordbox hatte {{count}} Cues und jetzt {{after}}",
       "rekordboxCuesChanged_one": "rekordbox hatte {{count}} Cue und jetzt {{after}}",
       "rekordboxCuesChanged_other": "rekordbox hatte {{count}} Cues und jetzt {{after}}",
+      "rekordboxCuesMisplaced": "Die Cues in rekordbox sind dem Audio nicht gefolgt",
       "rekordboxAnalysisEmptied": "Die Analyse in rekordbox hat sich geändert",
       "rekordboxAnalysisStale": "rekordbox hat noch die Analyse der alten Datei",
       "rekordboxPlaylistMissing": "Der Track fehlt in rekordbox in der Playlist {{playlist}}",

@@ -161,7 +161,7 @@ const REREAD: Record<string, Reread> = {
     fileAttr(s.traktorEntries[t.traktorAudioId]),
   traktorMissing: (s, t) => traktorEntries(s, t) === 0,
   traktorAmbiguous: (s, t) => traktorEntries(s, t) === 2,
-  blindRekordboxCueMoved: (s, t) =>
+  rekordboxCuesMisplaced: (s, t) =>
     [...rekordboxCues(s, t)].sort((a, b) => a - b)[0] === SEEDED_CUES_MS[0] + MOVED_CUE_MS,
   blindRekordboxPlaylistLink: (s, t) =>
     rekordboxRead(

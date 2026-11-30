@@ -122,6 +122,7 @@ describe('snapshotRekordboxRow', () => {
     expect(snapshot(db)).toEqual({
       id: '100',
       cues: 13,
+      cueMs: thirteen,
       analysisDataPath: '/PIONEER/USBANLZ/0a1/100/ANLZ0000.DAT',
       analysed: 105,
     })
@@ -141,8 +142,8 @@ describe('snapshotRekordboxRow', () => {
 
   it('two rows on the file are each read, so the check can follow both twins the repoint moves', () => {
     expect(snapshot(collection([{}, {}]))).toEqual([
-      { id: '100', cues: 13, analysisDataPath: '', analysed: 0 },
-      { id: '101', cues: 13, analysisDataPath: '', analysed: 0 },
+      { id: '100', cues: 13, cueMs: thirteen, analysisDataPath: '', analysed: 0 },
+      { id: '101', cues: 13, cueMs: thirteen, analysisDataPath: '', analysed: 0 },
     ])
   })
 
@@ -320,6 +321,62 @@ describe('checkRekordbox', () => {
       params: { before: 13, after: 14 },
     })
   })
+
+  // The matrix's blind spot: a cue moved 500 ms with as many cues as before read as ok, and
+  // the DJ found the drop cue half a second late at the gig.
+  it('a cue moved without changing how many there are is rekordboxCuesMisplaced', () => {
+    const db = collection([{}])
+    analyse(db, '100')
+    const before = snapshot(db)
+    repoint(db, '100')
+    write(db, `UPDATE djmdCue SET InMsec = InMsec + 500 WHERE ID = '100-cue3'`)
+    expect(checkOne(db, expectFor(before))[0]).toEqual({
+      place: 'rekordbox',
+      state: 'mismatch',
+      detail: { key: 'rekordboxCuesMisplaced' },
+    })
+  })
+
+  // A conversion that moved the audio shifts every cue by the same amount on purpose (the
+  // codec's offset): the cues are where the shift put them, not where they were.
+  it('cues moved by exactly the conversion’s shift are ok, and left where they were are misplaced', () => {
+    const db = collection([{}])
+    const before = snapshot(db)
+    repoint(db, '100')
+    expect(
+      checkOne(db, expectFor(before, { samplesKept: false, cueShiftMs: 25 }))[0].detail.key,
+    ).toBe('rekordboxCuesMisplaced')
+    write(db, `UPDATE djmdCue SET InMsec = InMsec + 25 WHERE ContentID = '100'`)
+    expect(checkOne(db, expectFor(before, { samplesKept: false, cueShiftMs: 25 }))[0].state).toBe(
+      'ok',
+    )
+  })
+
+  it('cues the repoint itself shifted by a fraction of a millisecond check ok', async () => {
+    const db = collection([{}])
+    const before = snapshot(db)
+    const to = onDisk(join(MUSIC, 'Artist', 'Shifted.wav'), 4321)
+    await repointTracks(db, [{ from: FROM, to, audio: { cueShiftMs: 25.06 }, ...find }], {
+      backup: async () => {},
+    })
+    const [checked] = checkRekordbox(
+      readOnly(db),
+      [
+        {
+          from: FROM,
+          to,
+          samplesKept: false,
+          reanalysed: true,
+          cueShiftMs: 25.06,
+          before,
+          added: false,
+          size: 4321,
+        },
+      ],
+      find,
+    )
+    expect(checked.state).toBe('ok')
+  }, 30000)
 
   it("a FileSize that is not the file's is rekordboxSizeDiffers", () => {
     const db = collection([{}])
@@ -676,7 +733,17 @@ describe('the repoint and its check together', () => {
     )
     const [checked] = checkRekordbox(
       readOnly(db),
-      [{ from: first, to, samplesKept: false, before, added: false, size: 4321 }],
+      [
+        {
+          from: first,
+          to,
+          samplesKept: false,
+          cueShiftMs: -51,
+          before,
+          added: false,
+          size: 4321,
+        },
+      ],
       options,
     )
     return { db, result, checked, to }

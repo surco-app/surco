@@ -451,6 +451,11 @@ const KEYED: [keyof typeof SABOTAGE_BASE, VerifyDetailKey, string][] = [
   ['rekordbox', 'rekordboxAmbiguous', 'la fila de rekordbox duplicada'],
   ['rekordbox', 'rekordboxSizeDiffers', 'un tamaño erróneo en la fila de rekordbox'],
   ['rekordbox', 'rekordboxCuesLost', 'un cue de rekordbox borrado'],
+  [
+    'rekordbox',
+    'rekordboxCuesMisplaced',
+    'un cue de rekordbox movido 500 ms sin cambiar cuántos hay',
+  ],
   ['rekordbox', 'rekordboxAnalysisEmptied', 'el análisis de rekordbox vaciado'],
   ['engine', 'engineStillOld', 'la pista de Engine devuelta a la ruta vieja'],
   ['engine', 'engineMissing', 'la pista de Engine borrada'],
@@ -467,17 +472,6 @@ const BLIND: [
   string,
   { invariant: InvariantName; why: string }[],
 ][] = [
-  [
-    'rekordbox',
-    'blindRekordboxCueMoved',
-    'un cue de rekordbox movido 500 ms sin cambiar cuántos hay',
-    [
-      {
-        invariant: 'cues',
-        why: 'el verificador cuenta los cues de rekordbox y no mira dónde están',
-      },
-    ],
-  ],
   [
     'rekordbox',
     'blindRekordboxPlaylistLink',

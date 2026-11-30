@@ -18,6 +18,9 @@ type RekordboxDb = InstanceType<typeof Database>
 export interface RekordboxSnapshot {
   id: string
   cues: number
+  // Where each live cue was, so a cue moved without changing how many there are is seen.
+  // Absent from a snapshot taken before it was kept.
+  cueMs?: number[]
   analysisDataPath: string
   analysed: number
 }
@@ -39,6 +42,8 @@ export interface RekordboxExpect {
   to: string
   samplesKept: boolean
   reanalysed?: boolean
+  // How the repoint moved the cues in rekordbox's timeline (the repoint's audio).
+  cueShiftMs?: number
   before: RekordboxBefore
   added: boolean
   size: number
@@ -81,6 +86,24 @@ const liveCues = (db: RekordboxDb, id: string) =>
     }
   ).n
 
+const cueStarts = (db: RekordboxDb, id: string) =>
+  (
+    db.prepare(`SELECT InMsec FROM djmdCue WHERE ContentID = ? AND ${LIVE}`).all(id) as {
+      InMsec: number
+    }[]
+  )
+    .map((c) => c.InMsec)
+    .sort((a, b) => a - b)
+
+// rekordbox stores a cue to the millisecond, and the shift is taken to a fraction of one.
+const CUE_SAME_MS = 1
+
+// Every cue where the repoint's shift put it, clamped at the start as shiftCues does.
+function cuesWhereShifted(before: number[], shiftMs: number, now: number[]): boolean {
+  const want = before.map((ms) => Math.max(0, ms + shiftMs)).sort((a, b) => a - b)
+  return want.length === now.length && want.every((ms, i) => Math.abs(ms - now[i]) <= CUE_SAME_MS)
+}
+
 // The source's row as it is before anything writes, so the check can say the cues and the
 // grid survived.
 export function snapshotRekordboxRow(
@@ -96,6 +119,7 @@ export function snapshotRekordboxRow(
     const snaps = rows.map((row) => ({
       id: String(row.ID),
       cues: liveCues(db, String(row.ID)),
+      cueMs: cueStarts(db, String(row.ID)),
       analysisDataPath: row.AnalysisDataPath ?? '',
       analysed: row.Analysed ?? 0,
     }))
@@ -195,6 +219,8 @@ function judgeRow(
       return check('mismatch', 'rekordboxCuesLost', { before: before.cues, after: cues })
     if (cues > before.cues)
       return check('mismatch', 'rekordboxCuesChanged', { before: before.cues, after: cues })
+    if (before.cueMs && !cuesWhereShifted(before.cueMs, e.cueShiftMs ?? 0, cueStarts(db, id)))
+      return check('mismatch', 'rekordboxCuesMisplaced')
     // The 30/10 report: a conversion that kept the samples emptied rekordbox's analysis,
     // and rekordbox drew a new grid over audio that had not moved.
     if (

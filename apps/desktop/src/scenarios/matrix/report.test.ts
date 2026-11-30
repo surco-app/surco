@@ -13,6 +13,13 @@ function cellOf(id: string): Cell {
   return cell
 }
 
+// A sabotage the self-check does not see: what it breaks is declared, with no key to name.
+const blind = (invariant: Broken['invariant']): Cell => ({
+  ...cellOf('S-rekordboxStillOld'),
+  expectedKey: undefined,
+  expectBroken: [{ invariant, why: 'el verificador no lo mira' }],
+})
+
 const ok: Verification = {
   status: 'ok',
   checks: [
@@ -110,7 +117,9 @@ describe('a matrix cell is judged by whether the oracle and the self-check agree
   // says ok over it, and the matrix must keep it red until the self-check learns to look.
   it('keeps a known blind spot red while the self-check says ok over it', () => {
     const moved: Broken[] = [{ invariant: 'cues', detail: 'rekordbox: un cue movido 500 ms' }]
-    expect(agreement(outcome('S-blindRekordboxCueMoved', moved, ok))).toBe('falseOk')
+    expect(
+      agreement(outcome('S-rekordboxStillOld', moved, ok, undefined, { cell: blind('cues') })),
+    ).toBe('falseOk')
   })
 
   it('does not accept a declared failure that came with another one', () => {
@@ -171,7 +180,9 @@ describe('a matrix cell is judged by whether the oracle and the self-check agree
 
   it('does not call a missing verdict green, even over a declared blind spot', () => {
     const moved: Broken[] = [{ invariant: 'cues', detail: 'rekordbox: un cue movido 500 ms' }]
-    const silent = outcome('S-blindRekordboxCueMoved', moved, undefined)
+    const silent = outcome('S-rekordboxStillOld', moved, undefined, undefined, {
+      cell: blind('cues'),
+    })
     expect(agreement(silent)).not.toBe('green')
     expect(cellFailure(silent)).toContain('veredicto ninguno')
   })

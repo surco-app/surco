@@ -145,6 +145,7 @@ export function libraryReaders(
             to: e.to,
             samplesKept: e.samplesKept,
             reanalysed: e.cueShiftMs !== undefined,
+            ...(e.cueShiftMs === undefined ? {} : { cueShiftMs: e.cueShiftMs }),
             before: e.rekordbox ?? 'unreadable',
             added: e.rekordbox === 'absent',
             size: size[i],

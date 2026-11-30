@@ -3790,6 +3790,7 @@
       "rekordboxCuesLost_other": "rekordbox tenia {{count}} cues i ara {{after}}",
       "rekordboxCuesChanged_one": "rekordbox tenia {{count}} cue i ara {{after}}",
       "rekordboxCuesChanged_other": "rekordbox tenia {{count}} cues i ara {{after}}",
+      "rekordboxCuesMisplaced": "Els cues de rekordbox no han seguit l'àudio",
       "rekordboxAnalysisEmptied": "L'anàlisi de rekordbox ha canviat",
       "rekordboxAnalysisStale": "rekordbox encara té l'anàlisi del fitxer anterior",
       "rekordboxPlaylistMissing": "La pista no és a la playlist {{playlist}} de rekordbox",

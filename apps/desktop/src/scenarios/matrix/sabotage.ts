@@ -286,7 +286,7 @@ export const SABOTAGES: Record<SabotageId, (set: LibrarySet, track: SeededTrack)
       return nml.replace(entry, () => `${entry}\n${entry}`)
     }),
 
-  blindRekordboxCueMoved: (set, t) =>
+  rekordboxCuesMisplaced: (set, t) =>
     rekordbox(set, t, (db) =>
       db
         .prepare('UPDATE djmdCue SET InMsec = InMsec + ? WHERE ID = ?')

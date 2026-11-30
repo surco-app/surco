@@ -88,6 +88,7 @@ const SENT: Record<VerifyDetailKey, CheckDetail['params'][]> = {
     { before: 1, after: 4 },
     { before: 3, after: 8 },
   ],
+  rekordboxCuesMisplaced: [undefined],
   rekordboxAnalysisEmptied: [undefined],
   rekordboxAnalysisStale: [undefined],
   rekordboxPlaylistMissing: [{ playlist: 'Peak time' }],
