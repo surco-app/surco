@@ -18,6 +18,13 @@ const READS = {
   collection: (library: Library, _arg: undefined) => seratoCollection(library),
   playlist: (library: Library, id: string) => seratoPlaylist(library, id),
   membership: (library: Library, paths: string[]) => seratoMembership(library, paths),
+  // Every file the database lists, for main to tell whether one is Serato's. A database that
+  // can't be read may list any file, so it fails the read instead of answering with none.
+  files: (library: Library, _arg: undefined) => {
+    if (library.unreadable.length > 0)
+      throw new Error(`Serato library unreadable: ${library.unreadable.join(', ')}`)
+    return library.tracks.map((t) => t.file)
+  },
 }
 
 export type SeratoReadName = keyof typeof READS

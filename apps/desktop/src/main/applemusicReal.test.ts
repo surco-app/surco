@@ -364,6 +364,7 @@ const optionalDeps: Record<OptionalDepKey, 'wired' | 'notNeeded'> = {
   noteWritten: 'notNeeded',
   followLibrarySize: 'notNeeded',
   librariesKeepingOriginal: 'notNeeded',
+  libraryHolds: 'notNeeded',
   refreshAppleMusicEntry: 'notNeeded',
 }
 

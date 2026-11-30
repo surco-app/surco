@@ -6,6 +6,7 @@ import log from 'electron-log/main'
 import { errorWithKey } from '../shared/errorKeys'
 import type {
   AppleMusicLookupCandidate,
+  LibraryHold,
   MusicFileEntry,
   MusicFileLookup,
   MusicReviewEntry,
@@ -1212,6 +1213,75 @@ export async function appleMusicHoldsFile(
   )
   if (!consulted) throw new Error('Music could not say which entries play the file')
   return (entries[path]?.length ?? 0) > 0
+}
+
+// Whether Music may play this file, asked on conversions and checks that never point at
+// Music, so a closed Music is never opened (it would take the DJ to its window): its saved
+// library answers, by title as the dump keeps no locations, and a file inside Music's media
+// folder is Music's. Without a saved library a closed Music holds nothing. An open Music is
+// asked, and any number of entries on the file counts, two as much as one. A file with no
+// title gives no name to find its entry by while Music is open, so it counts as listed. A
+// lookup that could not answer rejects, and so does a Music that quit between the two
+// questions, which the lookup leaves shut. A title in the saved library only says Music may
+// play it ('unverified').
+export async function musicMayHoldFile(
+  path: string,
+  titles: string[],
+  closed: { cache: { title: string }[] | null; inMediaFolder: boolean },
+  run: typeof runOsascript = runOsascript,
+  keyOf?: (path: string) => string,
+): Promise<LibraryHold> {
+  if ((await run(buildMusicRunningScript())).trim() !== 'true') {
+    if (closed.inMediaFolder) return 'listed'
+    return libraryCacheHoldsTitle(closed.cache, titles) && 'unverified'
+  }
+  if (titles.length === 0) return 'listed'
+  const { consulted, entries } = await musicFileEntries(
+    titles.map((title) => ({ path, title })),
+    false,
+    run,
+    keyOf,
+  )
+  if (!consulted) throw new Error('Music could not say which entries play the file')
+  return (entries[path]?.length ?? 0) > 0 && 'listed'
+}
+
+// One dump of every name in Music for a whole conversion batch: musicMayHoldFile asks it for
+// each loose file, and the batch changes nothing in Music before its end. A failed dump is not
+// kept, and reset drops the one kept at the batch's start and end.
+export function batchMusicRunner(run: typeof runOsascript = runOsascript): {
+  run: typeof runOsascript
+  reset: () => void
+} {
+  let names: Promise<string> | null = null
+  return {
+    run: (script, options) => {
+      if (script !== buildFileNamesScript()) return run(script, options)
+      const dump = names ?? run(script, options)
+      names = dump
+      dump.catch(() => {
+        if (names === dump) names = null
+      })
+      return dump
+    },
+    reset: () => {
+      names = null
+    },
+  }
+}
+
+// A question about a few files asked outside a conversion batch: one names dump serves all of
+// them and is dropped once they are answered, so it is never read again after Music changed.
+export async function oneMusicLookup<T>(
+  ask: (run: typeof runOsascript) => Promise<T>,
+  run: typeof runOsascript = runOsascript,
+): Promise<T> {
+  const lookup = batchMusicRunner(run)
+  try {
+    return await ask(lookup.run)
+  } finally {
+    lookup.reset()
+  }
 }
 
 export async function musicEntryForFile(

@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import { mkdtemp, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -124,5 +125,38 @@ describe('the engineRead worker job', () => {
     expect(
       await runWorkerJob({ type: 'engineRead', dir, name: 'trackCount', arg: undefined }),
     ).toBe(2)
+  })
+})
+
+// Before a same-format file is copied to the output folder, main asks whether Engine lists it.
+// A track Engine added since its last checkpoint is only in m.db-wal: the read opens the
+// database with SQLite itself, which reads the journal as Engine does, so that track is found.
+// SQLite keeps the journal's size after a checkpoint, so a non-empty journal says nothing.
+describe('trackPaths', () => {
+  const insert = (db: Database.Database, id: number, path: string) =>
+    db
+      .prepare(
+        `INSERT INTO Track (id, path, filename, title, artist, length, bpm, bpmAnalyzed, rating,
+          key, albumArtId, dateAdded) VALUES (?, ?, ?, ?, '', 0, 0, 0, 0, 0, NULL, 0)`,
+      )
+      .run(id, path, path.split('/').pop(), path)
+
+  it('lists a track only in the journal, and nothing more once it is checkpointed', async () => {
+    const dir = await library()
+    const engine = new Database(engineDbPath(dir))
+    try {
+      engine.pragma('journal_mode = WAL')
+      engine.pragma('wal_autocheckpoint = 0')
+      insert(engine, 3, '../Music/only-in-wal.mp3')
+      expect(runEngineRead(dir, 'trackPaths', undefined)).toContainEqual({
+        path: '../Music/only-in-wal.mp3',
+      })
+      engine.pragma('wal_checkpoint(PASSIVE)')
+      const paths = runEngineRead(dir, 'trackPaths', undefined).map((row) => row.path)
+      expect(paths.sort()).toEqual(['../Music/a.mp3', '../Music/b.mp3', '../Music/only-in-wal.mp3'])
+      expect(statSync(`${engineDbPath(dir)}-wal`).size).toBeGreaterThan(0)
+    } finally {
+      engine.close()
+    }
   })
 })

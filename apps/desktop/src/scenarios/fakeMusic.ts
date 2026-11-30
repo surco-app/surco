@@ -537,6 +537,8 @@ export function appleMusicModule(real: AppleMusic): AppleMusic {
     musicFileEntries: (candidates, launch, _run, keyOf, like) =>
       real.musicFileEntries(candidates, launch, run, keyOf, like),
     musicFileLocations: () => real.musicFileLocations(run),
+    musicMayHoldFile: (path, titles, closed, _run, keyOf) =>
+      real.musicMayHoldFile(path, titles, closed, run, keyOf),
     setAppleMusicField: async (
       persistentId,
       field,

@@ -18,6 +18,7 @@ import {
   appleMusicEntry,
   appleMusicHoldsFile,
   appleScriptString,
+  batchMusicRunner,
   buildAddScript,
   buildCarryOverScript,
   buildDeleteScript,
@@ -46,6 +47,8 @@ import {
   musicEntryForFile,
   musicFileEntries,
   musicFileLocations,
+  musicMayHoldFile,
+  oneMusicLookup,
   parseFileLocations,
   parseFileNames,
   parseLibraryDump,
@@ -1510,6 +1513,142 @@ describe('appleMusicHoldsFile', () => {
       appleMusicHoldsFile('/m/a.wav', ['T'], async () => {
         throw new Error('AppleEvent timed out (-1712)')
       }),
+    ).rejects.toThrow()
+  })
+})
+
+// Asked whether Music uses a file on conversions and checks the DJ never pointed at Music.
+// A closed Music stays closed: opening it would jump them to its window.
+describe('musicMayHoldFile', () => {
+  const RS = '\u001e'
+  const FS = '\u001f'
+  const PID = '6E592CFE07A6246A'
+  const OTHER = '0123456789ABCDEF'
+  const closed = () =>
+    vi.fn(async (script: string): Promise<string> => {
+      if (script === buildMusicRunningScript()) return 'false'
+      throw new Error(`Music was asked: ${script.slice(0, 40)}`)
+    })
+
+  // The saved library has no locations, so a title it holds only says Music may play the file.
+  it('never opens a closed Music, answering from the library Surco saved instead', async () => {
+    const run = closed()
+    const saved = [{ title: 'Title', artist: 'A' }]
+    await expect(
+      musicMayHoldFile('/m/a.aiff', ['Title'], { cache: saved, inMediaFolder: false }, run),
+    ).resolves.toBe('unverified')
+    await expect(
+      musicMayHoldFile('/m/a.aiff', ['Other'], { cache: saved, inMediaFolder: false }, run),
+    ).resolves.toBe(false)
+    expect(run.mock.calls.every(([script]) => script === buildMusicRunningScript())).toBe(true)
+  })
+
+  it('reads a closed Music with no saved library as not holding the file', async () => {
+    await expect(
+      musicMayHoldFile('/m/a.aiff', ['Title'], { cache: null, inMediaFolder: false }, closed()),
+    ).resolves.toBe(false)
+  })
+
+  it('takes a file inside the Music media folder as held while Music is closed', async () => {
+    await expect(
+      musicMayHoldFile('/m/a.aiff', ['Title'], { cache: null, inMediaFolder: true }, closed()),
+    ).resolves.toBe('listed')
+  })
+
+  // Two entries on one file are still Music playing it: a copy elsewhere would leave both
+  // on a file that no longer gets the new tags.
+  it('counts a file Music lists twice as held', async () => {
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce('true')
+      .mockResolvedValueOnce('true')
+      .mockResolvedValueOnce(
+        [[PID, 'A', 'T', ''].join(FS), [OTHER, 'A', 'T', ''].join(FS)].join(RS),
+      )
+      .mockResolvedValueOnce([[PID, '/m/a.aiff'].join(FS), [OTHER, '/m/a.aiff'].join(FS)].join(RS))
+    await expect(
+      musicMayHoldFile('/m/a.aiff', ['T'], { cache: null, inMediaFolder: false }, run),
+    ).resolves.toBe('listed')
+  })
+
+  it('says not held when the open Music has no entry on the file', async () => {
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce('true')
+      .mockResolvedValueOnce('true')
+      .mockResolvedValueOnce('')
+    await expect(
+      musicMayHoldFile('/m/a.aiff', ['T'], { cache: null, inMediaFolder: false }, run),
+    ).resolves.toBe(false)
+  })
+
+  // A file with no title gives no name to find its entry by, so an open Music may play it
+  // unseen: it stays where it is.
+  it('takes a file with no title as listed while Music is open', async () => {
+    const run = vi.fn().mockResolvedValueOnce('true')
+    await expect(
+      musicMayHoldFile('/m/a.aiff', [], { cache: null, inMediaFolder: false }, run),
+    ).resolves.toBe('listed')
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  // Every name in Music is dumped to find one file's entry: a batch of loose files asked for
+  // that dump once per file, one after another.
+  it('dumps the names once for a whole batch and again after it', async () => {
+    const run = vi.fn(async (script: string): Promise<string> => {
+      if (script === buildMusicRunningScript()) return 'true'
+      if (script === buildFileNamesScript()) return [PID, 'A', 'Other', ''].join(FS)
+      throw new Error('unexpected script')
+    })
+    const batch = batchMusicRunner(run)
+    for (const file of ['/m/a.aiff', '/m/b.aiff', '/m/c.aiff'])
+      await musicMayHoldFile(file, ['T'], { cache: null, inMediaFolder: false }, batch.run)
+    const dumps = () => run.mock.calls.filter(([script]) => script === buildFileNamesScript())
+    expect(dumps()).toHaveLength(1)
+    batch.reset()
+    await musicMayHoldFile('/m/d.aiff', ['T'], { cache: null, inMediaFolder: false }, batch.run)
+    expect(dumps()).toHaveLength(2)
+  })
+
+  // Music quit between the two questions: asking it for names would open it again.
+  it('never reopens a Music that quit while it was being asked', async () => {
+    const run = vi.fn().mockResolvedValueOnce('true').mockResolvedValue('false')
+    await expect(
+      musicMayHoldFile('/m/a.aiff', ['T'], { cache: null, inMediaFolder: false }, run),
+    ).rejects.toThrow()
+    expect(run.mock.calls.every(([script]) => script === buildMusicRunningScript())).toBe(true)
+  })
+
+  // The editor's question about a few files shares one names dump and keeps none of it, so
+  // no dump older than Music's library is left for the next question or batch.
+  it('shares one names dump within a lookup outside a batch and keeps none after it', async () => {
+    const run = vi.fn(async (script: string): Promise<string> => {
+      if (script === buildMusicRunningScript()) return 'true'
+      if (script === buildFileNamesScript()) return [PID, 'A', 'Other', ''].join(FS)
+      throw new Error('unexpected script')
+    })
+    const ask = (files: string[]) =>
+      oneMusicLookup(
+        (lookupRun) =>
+          Promise.all(
+            files.map((file) =>
+              musicMayHoldFile(file, ['T'], { cache: null, inMediaFolder: false }, lookupRun),
+            ),
+          ),
+        run,
+      )
+    await ask(['/m/a.aiff', '/m/b.aiff'])
+    await ask(['/m/c.aiff'])
+    expect(run.mock.calls.filter(([script]) => script === buildFileNamesScript())).toHaveLength(2)
+  })
+
+  it('rejects when the open Music could not answer, so main keeps the file where it is', async () => {
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce('true')
+      .mockRejectedValue(new Error('AppleEvent timed out (-1712)'))
+    await expect(
+      musicMayHoldFile('/m/a.aiff', ['T'], { cache: null, inMediaFolder: false }, run),
     ).rejects.toThrow()
   })
 })

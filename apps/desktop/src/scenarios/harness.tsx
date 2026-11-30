@@ -27,6 +27,7 @@ import {
   duplicateLibraryDeps,
   flushConversionBatch,
   type LibraryHost,
+  librariesHolding,
   librariesKeepingOriginal,
   rekordboxCollectionPath,
   repointEngineQueued,
@@ -137,6 +138,7 @@ import { resolveJobFormat } from '../shared/format'
 import { keepsOwnFormat } from '../shared/trackOrigin'
 import type {
   FormatSetting,
+  LibraryHold,
   ProcessJob,
   ProcessResult,
   RekordboxQueueState,
@@ -191,6 +193,25 @@ interface VerifyWiring {
 
 const musicIsFake = (appleMusic as Record<string, unknown>).scenarioFake === true
 const drivesMusic = (options: ScenarioOptions): boolean => musicIsFake || options.realMusic === true
+
+// Main's libraryHoldsFile (index.ts), with Music asked only when the scenario drives it.
+async function libraryHoldsFile(
+  path: string,
+  meta: TrackMetadata | undefined,
+  askMusic: boolean,
+): Promise<LibraryHold> {
+  const libraries = await librariesHolding(path, { traktorRead: traktorWritePath, rootLibraries })
+  if (libraries) return libraries
+  if (!askMusic || process.platform !== 'darwin') return false
+  try {
+    const own = (await readTags(path)).title
+    const titles = [...new Set([meta?.title ?? '', own].filter(Boolean))]
+    const inMediaFolder = appleMusic.insideFolder(path, await appleMusic.appleMusicMediaFolder())
+    return await appleMusic.musicMayHoldFile(path, titles, { cache: null, inMediaFolder })
+  } catch {
+    return 'unverified'
+  }
+}
 
 function noMusic(): Promise<never> {
   return Promise.reject(new Error('scenario: this test did not load the Apple Music fake'))
@@ -342,6 +363,7 @@ function processTrackInMain(
         rootLibraries,
         lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
       }),
+    libraryHolds: (path, meta, askMusic) => libraryHoldsFile(path, meta, withMusic && askMusic),
     isEngineDjRunning,
     addToEngineDj: (target, meta, coverPath, replaces) => {
       const s = getSettings()
@@ -1086,6 +1108,10 @@ function scenarioApi(
       deleteAppleMusic: (pid, track) => invokeMain('applemusic:delete', pid, track),
     }),
     conversionPrograms: async () => djAsk?.open ?? [],
+    libraryHolds: (paths, askMusic) =>
+      Promise.all(
+        paths.map((path) => libraryHoldsFile(path, undefined, drivesMusic(options) && askMusic)),
+      ),
     beginConversionBatch: () => {
       beginNmlBatch()
       beginRekordboxBatch()

@@ -132,6 +132,18 @@ const READS = {
       return path ? resolve(dir, path) : null
     },
   },
+  // Every file Engine lists, as it stores them, for main to tell whether one is Engine's
+  // (librariesHolding). Read with SQLite itself, so the rows still in m.db-wal count too.
+  trackPaths: {
+    empty: [] as { path: string }[],
+    run: (dir: string, _arg: undefined) =>
+      withLibrary(
+        dir,
+        (db) =>
+          db.prepare('SELECT path FROM Track WHERE path IS NOT NULL').all() as { path: string }[],
+        [] as { path: string }[],
+      ),
+  },
   membership: {
     empty: {},
     run: (dir: string, paths: string[]) => {

@@ -34,6 +34,7 @@ import type {
   FineWave,
   KeyResult,
   LibraryCopyInfo,
+  LibraryHold,
   LibraryStatus,
   LibraryTagSyncReport,
   LibraryTagUpdate,
@@ -334,6 +335,10 @@ export interface Api {
   // so their conflicts always prompt.
   beginConversionBatch: () => void
   conversionPrograms: (paths: string[]) => Promise<CueProgram[]>
+  // Whether a DJ program or Music uses each file, read on disk whatever the sync settings say.
+  // Music is asked only when askMusic, under the same rule a conversion asks it by. A file
+  // main cannot answer for reads 'unverified'.
+  libraryHolds: (paths: string[], askMusic: boolean) => Promise<LibraryHold[]>
   // Marks the end of a convert-all run so main flushes any Traktor collection.nml
   // patches the batch recorded. Must fire even when the run was cancelled or failed, or its
   // patches would leak into the next batch's flush. Settles once the libraries are written.

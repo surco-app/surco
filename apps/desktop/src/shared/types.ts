@@ -1465,6 +1465,10 @@ export interface ActivityEvent {
   url?: string
 }
 
+// Whether a library keeps a file where it is: one lists it ('listed'), or one could not be
+// checked (unreadable, a Music lookup that failed) and so may list it ('unverified').
+export type LibraryHold = false | 'listed' | 'unverified'
+
 export interface ProcessResult {
   outputPath: string
   // True when the export matched the source format and rewrote the original file

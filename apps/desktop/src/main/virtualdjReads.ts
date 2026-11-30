@@ -8,6 +8,7 @@ import {
   virtualdjTrackCount,
   virtualdjTree,
 } from './virtualdjLibrary'
+import type { VirtualdjNode } from './virtualdjLists'
 
 type Library = ReturnType<typeof readVirtualdjLibrary>
 
@@ -18,6 +19,15 @@ const READS = {
   collection: (library: Library, _arg: undefined) => virtualdjCollection(library),
   playlist: (library: Library, id: string) => virtualdjPlaylist(library, id),
   membership: (library: Library, paths: string[]) => virtualdjMembership(library, paths),
+  // Every file the database or a list names, for main to tell whether one is VirtualDJ's.
+  files: (library: Library, _arg: undefined) => [
+    ...library.songs.map((s) => s.path),
+    ...listPaths(library.lists),
+  ],
+}
+
+function listPaths(nodes: VirtualdjNode[]): string[] {
+  return nodes.flatMap((n) => [...n.paths, ...listPaths(n.children ?? [])])
 }
 
 export type VirtualdjReadName = keyof typeof READS

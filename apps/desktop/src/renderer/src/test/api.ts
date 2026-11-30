@@ -8,6 +8,7 @@ import { emptyMetadata } from '../../../shared/metadata'
 import { DEFAULT_SESSION_WIZARD } from '../../../shared/sessionSettings'
 import type {
   CollectionTrack,
+  LibraryHold,
   RekordboxEditResult,
   RekordboxPlaylistEdit,
   RekordboxQueueApplied,
@@ -433,6 +434,9 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     prewarmPlayback: noop,
     checkZoom: noop,
     conversionPrograms: vi.fn(async (_paths: string[]): Promise<CueProgram[]> => []),
+    libraryHolds: vi.fn(
+      async (paths: string[], _askMusic: boolean): Promise<LibraryHold[]> => paths.map(() => false),
+    ),
     beginConversionBatch: noop,
     endConversionBatch: async () => {},
     cancelJob: noop,

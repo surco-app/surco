@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { app } from 'electron'
 import log from 'electron-log/main'
@@ -12,7 +12,12 @@ import {
   type WritableProgram,
   writableInOrder,
 } from '../shared/djProgram'
-import type { LibraryStatus, LibraryTagUpdate, RekordboxSyncIssue } from '../shared/types'
+import type {
+  LibraryHold,
+  LibraryStatus,
+  LibraryTagUpdate,
+  RekordboxSyncIssue,
+} from '../shared/types'
 import { activity } from './activity'
 import type { ReasonOf } from './djProcesses'
 import {
@@ -83,6 +88,7 @@ import {
   virtualdjHeldOrListed,
   virtualdjLibraryHas,
 } from './virtualdjTrackWrite'
+import { readEngine } from './worker'
 
 export type SyncBlockedKey = 'traktorSyncBlocked' | 'rekordboxSyncBlocked' | 'engineSyncBlocked'
 
@@ -180,7 +186,9 @@ async function openPrograms(deps: ProgramsDeps): Promise<DjProgram[]> {
   return DJ_PROGRAMS.filter((_, i) => running[i])
 }
 
-function libraryLocations(deps: ProgramsDeps): LibraryLocations {
+function libraryLocations(
+  deps: Pick<ProgramsDeps, 'traktorRead' | 'rootLibraries'>,
+): LibraryLocations {
   const settings = getSettings()
   const status = currentLibraryStatus()
   const roots = deps.rootLibraries()
@@ -245,6 +253,129 @@ async function holdsAny(
     return false
   } catch {
     return true
+  }
+}
+
+// The files each library is read from, with their size and modification time: what tells
+// a library read for an earlier track from one the DJ has changed since. rekordbox and Engine
+// are SQLite databases that may run in WAL mode, where a new row lands in the "-wal" journal
+// and the database file keeps its size and time until a checkpoint, so the journal counts
+// too, its appearing and going included. VirtualDJ's lists are files of their own in MyLists.
+// A file that is not there reads as 'none', a state a later change is told from like any
+// other (a Serato folder may have no database yet). Undefined when a file is there but can't
+// be looked at: there is nothing to tell a later change by.
+async function libraryStamp(locations: LibraryLocations): Promise<string | undefined> {
+  const engineDb = locations.engine && join(locations.engine, 'Database2', 'm.db')
+  const read = [
+    locations.rekordbox,
+    engineDb,
+    locations.traktor,
+    ...locations.serato.map((root) => join(root.dir, 'database V2')),
+    ...locations.virtualdj.map((root) => join(root.dir, 'database.xml')),
+  ].filter(Boolean)
+  const journals = [locations.rekordbox, engineDb].filter(Boolean).map((db) => `${db}-wal`)
+  const listDirs = locations.virtualdj.map((root) => join(root.dir, 'MyLists'))
+  const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT'
+  try {
+    const stampOf = async (file: string) => {
+      const { mtimeMs, size } = await stat(file)
+      return `${mtimeMs}:${size}`
+    }
+    const ifThere = (file: string) =>
+      stampOf(file).catch((e) => {
+        if (missing(e)) return 'none'
+        throw e
+      })
+    const listFiles = async (dir: string): Promise<string[]> => {
+      const entries = await readdir(dir, { withFileTypes: true }).catch((e) => {
+        if (missing(e)) return []
+        throw e
+      })
+      const nested = await Promise.all(
+        entries.map((entry) =>
+          entry.isDirectory() ? listFiles(join(dir, entry.name)) : [join(dir, entry.name)],
+        ),
+      )
+      return nested.flat()
+    }
+    const lists = (await Promise.all(listDirs.map(listFiles))).flat()
+    return JSON.stringify([
+      locations,
+      await Promise.all(read.map(ifThere)),
+      await Promise.all(journals.map(ifThere)),
+      lists,
+      await Promise.all(lists.map(stampOf)),
+    ])
+  } catch {
+    return undefined
+  }
+}
+
+type Holding = { stamp: string | undefined; holds: (path: string) => Promise<boolean> }
+
+let holding: Holding | undefined
+
+// The look at the library files in flight, kept before its first await: a convert-all asks
+// for every track at once, and each call stamping the libraries on its own was a thousand
+// stats of every database and VirtualDJ list for one answer. Calls that arrive while it runs
+// share it, and so the read it settles on; the next call after it looks again.
+let looking: { at: string; holding: Promise<Holding> } | undefined
+
+function holdingFor(locations: LibraryLocations): Promise<Holding> {
+  const at = JSON.stringify(locations)
+  if (looking?.at === at) return looking.holding
+  const look = {
+    at,
+    holding: libraryStamp(locations).then((stamp) => {
+      if (looking === look) looking = undefined
+      if (!holding || stamp === undefined || holding.stamp !== stamp)
+        holding = { stamp, holds: libraryFileUse(locations) }
+      return holding
+    }),
+  }
+  looking = look
+  return look.holding
+}
+
+function libraryFileUse(locations: LibraryLocations): (path: string) => Promise<boolean> {
+  const options = { realPath: (p: string) => realpathSync(p) }
+  const others = djLibraryFileUse({ ...locations, engine: '' }, options)
+  const key = pathKey(options)
+  let engineFind: Promise<ReturnType<typeof engineRowFinder>> | undefined
+  return async (path) => {
+    if (locations.engine) {
+      engineFind ??= readEngine(locations.engine, 'trackPaths', undefined).then((rows) =>
+        engineRowFinder(locations.engine, rows),
+      )
+      if ((await engineFind)(path, key).length > 0) return true
+    }
+    return others(path)
+  }
+}
+
+// Whether any library found lists the file. The sync settings are not looked at: a program
+// the DJ only reads from keeps its entry on this path all the same, and a copy elsewhere
+// would leave that entry on a file that no longer gets the new tags. A library that cannot
+// be read may list it too, so it counts as holding the file, said apart as 'unverified'.
+//
+// A batch of loose downloads asks once per track and the answer is no for all of them, so a
+// fresh read per track went through every collection each time. The read is kept until a
+// library's file changes or another is found. A failed read is not kept: the next track
+// tries again.
+//
+// Engine is read on the collection thread with SQLite itself, which takes in a track still in
+// m.db-wal as Engine does; a read of m.db alone missed it, and a non-empty journal is no sign
+// of one (SQLite keeps its size after a checkpoint, and a crash leaves one behind).
+export async function librariesHolding(
+  path: string,
+  deps: { traktorRead: () => string; rootLibraries: () => RootLibraries },
+): Promise<LibraryHold> {
+  const current = await holdingFor(libraryLocations(deps))
+  try {
+    return (await current.holds(path)) && 'listed'
+  } catch {
+    if (holding === current) holding = undefined
+    return 'unverified'
   }
 }
 

@@ -53,11 +53,13 @@ import { chordToAccelerator } from '../shared/shortcuts'
 import type {
   CoverExportJob,
   DuplicateReplaceOutcome,
+  LibraryHold,
   LibraryStatus,
   LibraryTagUpdate,
   ProcessJob,
   SessionEdit,
   Settings,
+  TrackMetadata,
 } from '../shared/types'
 import { WINDOW_MIN_SIZE } from '../shared/windowSize'
 import { createActiveConversions } from './activeConversions'
@@ -78,15 +80,19 @@ import {
   appleMusicHoldsFile,
   appleMusicLimiter,
   appleMusicMediaFolder,
+  batchMusicRunner,
   carryOverToAppleMusicCopy,
   deleteFromAppleMusic,
   insideFolder,
   libraryCacheHoldsTitle,
   markAppleMusicReplacing,
   musicEntryForFile,
+  musicMayHoldFile,
+  oneMusicLookup,
   readMusicEntryFacts,
   refreshAppleMusicEntry,
   relinkAppleMusicEntry,
+  type runOsascript,
   updateInAppleMusic,
 } from './applemusic'
 import { appMenuTemplate } from './appMenu'
@@ -163,6 +169,7 @@ import {
   engineFlushDeps,
   flushConversionBatch,
   type LibraryHost,
+  librariesHolding,
   librariesKeepingOriginal,
   libraryUntouched,
   queueLeftBehind,
@@ -528,6 +535,38 @@ const traktorReadPath = (): string =>
     }),
     existsSync,
   )
+// Whether a DJ program or Music uses the file. Music counts too: an entry on this path would
+// stay on a file that no longer gets the new tags. Whether Music is asked is the caller's word
+// (askMusic), so the run and the editor's question follow one rule. A Music that can't answer
+// counts as holding it, like an unreadable library, and a closed one is never opened (see
+// musicMayHoldFile).
+const musicBatch = batchMusicRunner()
+const libraryHoldsFile = async (
+  path: string,
+  meta: TrackMetadata | undefined,
+  askMusic: boolean,
+  run: typeof runOsascript,
+): Promise<LibraryHold> => {
+  const libraries = await librariesHolding(path, { traktorRead: traktorReadPath, rootLibraries })
+  if (libraries) return libraries
+  if (!askMusic || process.platform !== 'darwin') return false
+  try {
+    const own = await readMeta(path)
+    const titles = [...new Set([meta?.title ?? '', own.tags.title].filter(Boolean))]
+    const inMediaFolder = insideFolder(path, await appleMusicMediaFolder())
+    return await appleMusicLimiter.run(() =>
+      musicMayHoldFile(
+        path,
+        titles,
+        { cache: loadLibraryCache(), inMediaFolder },
+        run,
+        musicPathKey,
+      ),
+    )
+  } catch {
+    return 'unverified'
+  }
+}
 const holdsInAnyLibrary = async (path: string, titles: string[]): Promise<boolean> => {
   await settleSeratoRepoint(path, {
     queue: programQueues.serato.queue,
@@ -1850,6 +1889,7 @@ function registerIpc(): void {
   // while THIS batch is still open (⌘⏎ during a running convert-all, see nmlBatch.ts) —
   // nesting is tracked there so a lone convert mid-batch can never wipe it.
   ipcMain.on('process:batch-begin', () => {
+    musicBatch.reset()
     beginNmlBatch()
     // A new run gets its own dated pre-run copy; without this the newest one would describe
     // the collection before the FIRST run since launch, not before the run in progress.
@@ -1907,10 +1947,16 @@ function registerIpc(): void {
   ipcMain.handle('process:programs-for', (_e, paths: string[]) =>
     conversionPrograms(paths, programsDeps),
   )
+  ipcMain.handle('library:holds', (_e, paths: string[], askMusic: boolean) =>
+    oneMusicLookup((run) =>
+      Promise.all(paths.map((path) => libraryHoldsFile(path, undefined, askMusic, run))),
+    ),
+  )
   ipcMain.handle('library:tag-sync-programs', (_e, paths: string[]) =>
     tagSyncPrograms(paths, programsDeps),
   )
   endConversionBatch = (sender) => {
+    musicBatch.reset()
     const upTo = verifyRegistry.cut()
     return moments.runFlush(serialLibraryFlush, rekordboxBatchOpen, async (later) => {
       let outcome: FlushOutcome = {
@@ -2249,6 +2295,8 @@ function registerIpc(): void {
           musicEntryForFile(path, titles, open, undefined, musicPathKey),
         )
       },
+      libraryHolds: (path, meta, askMusic) =>
+        libraryHoldsFile(path, meta, askMusic, musicBatch.run),
       isEngineDjRunning: DJ_PROCESSES.engine.isRunning,
       // The library folder is read at add time (not captured with the job) so a queue of
       // conversions follows a mid-run settings change; addToEngineLibrary serializes the

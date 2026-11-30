@@ -51,4 +51,18 @@ describe('runVirtualdjRead', () => {
       await runWorkerJob({ type: 'virtualdjRead', roots: at, name: 'trackCount', arg: undefined }),
     ).toBe(6)
   })
+
+  // The check before a same-format copy asks whether VirtualDJ lists the file, in its database
+  // or in a list. Both are parsed on the collection thread and only the paths come back, so a
+  // big library never stalls the main process.
+  it('lists every file the database and the lists name', () => {
+    const at = roots()
+    const direct = readVirtualdjLibrary(at)
+    const listed = (nodes: typeof direct.lists): string[] =>
+      nodes.flatMap((n) => [...n.paths, ...listed(n.children ?? [])])
+    expect(runVirtualdjRead(at, 'files', undefined)).toEqual([
+      ...direct.songs.map((s) => s.path),
+      ...listed(direct.lists),
+    ])
+  })
 })

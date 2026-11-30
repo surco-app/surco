@@ -22,6 +22,7 @@ import { editsInPlace, fileNamePart, formatMatchesInput, resolveJobFormat } from
 import { READ_ONLY_BLOCKED, readOnlyProgramsOf } from '../shared/trackOrigin'
 import type {
   DeclickConfig,
+  LibraryHold,
   MusicOp,
   NormalizeConfig,
   OutputFormat,
@@ -129,6 +130,9 @@ export interface ProcessTrackDeps {
   relinkAppleMusicEntry: (persistentId: string, path: string) => Promise<void>
   refreshAppleMusicEntry?: (persistentId: string) => Promise<void>
   librariesKeepingOriginal?: (path: string, target: string) => Promise<DjProgram[]>
+  // Whether a DJ program or Music uses the file, read on disk whatever the sync settings
+  // say; Music is asked only when askMusic. A check that fails resolves 'unverified'.
+  libraryHolds?: (path: string, meta: TrackMetadata, askMusic: boolean) => Promise<LibraryHold>
   findAppleMusicEntry?: (
     path: string,
     meta: TrackMetadata,

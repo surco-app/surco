@@ -13,7 +13,13 @@ import { readSeratoLibrary, type SeratoLibraryRoot } from './seratoLibrary'
 import { attr, findEntries, nmlCopyInfo } from './traktorNml'
 import { readVirtualdjLibrary, type VirtualdjRoot } from './virtualdjLibrary'
 import type { VirtualdjNode } from './virtualdjLists'
-import { findRekordboxTrack, readTraktor, traktorHoldsFile } from './worker'
+import {
+  findRekordboxTrack,
+  readSerato,
+  readTraktor,
+  readVirtualdj,
+  traktorHoldsFile,
+} from './worker'
 
 interface LocationOf {
   rekordbox: string
@@ -77,38 +83,27 @@ const FILE_USE: FileUseOf = {
     }
   },
   traktor: (nmlPath, options) => (path) => traktorHoldsFile(nmlPath, path, options),
+  // Both libraries are whole files parsed in one go, over 100 ms on the main process for a
+  // big one (measured with 20000 tracks), so the parse runs on the collection thread and only
+  // the file names come back. A thread that fails rejects, which callers read as unreadable.
   serato: (roots, options) => {
-    let seratoFile: ((path: string) => string | undefined) | undefined
+    let seratoFile: Promise<(path: string) => string | undefined> | undefined
     return async (path) => {
-      if (!seratoFile) {
-        const library = readSeratoLibrary(roots)
-        if (library.unreadable.length > 0)
-          throw new Error(`Serato library unreadable: ${library.unreadable.join(', ')}`)
-        seratoFile = fileFinder(
-          library.tracks.map((t) => t.file),
-          options,
-        )
-      }
-      return seratoFile(path) !== undefined
+      seratoFile ??= readSerato(roots, 'files', undefined).then((files) =>
+        fileFinder(files, options),
+      )
+      return (await seratoFile)(path) !== undefined
     }
   },
   virtualdj: (roots, options) => {
-    let virtualdjFile: ((path: string) => string | undefined) | undefined
+    let virtualdjFile: Promise<(path: string) => string | undefined> | undefined
     return async (path) => {
-      if (!virtualdjFile) {
-        const library = readVirtualdjLibrary(roots)
-        virtualdjFile = fileFinder(
-          [...library.songs.map((s) => s.path), ...listPaths(library.lists)],
-          options,
-        )
-      }
-      return virtualdjFile(path) !== undefined
+      virtualdjFile ??= readVirtualdj(roots, 'files', undefined).then((files) =>
+        fileFinder(files, options),
+      )
+      return (await virtualdjFile)(path) !== undefined
     }
   },
-}
-
-function listPaths(nodes: VirtualdjNode[]): string[] {
-  return nodes.flatMap((n) => [...n.paths, ...listPaths(n.children ?? [])])
 }
 
 function fileUseOf<P extends LibraryProgram>(
@@ -423,12 +418,19 @@ function fileFinder(
   options: PathMatchOptions,
 ): (path: string) => string | undefined {
   const key = pathKey(options)
+  const nameOf = (file: string) => basename(file.normalize('NFC')).toLowerCase()
+  // Indexed by name once: a batch looks up every loose track in one go, and a scan of the
+  // whole library per lookup blocked the main process for seconds on a big one.
+  const byName = new Map<string, string[]>()
+  for (const file of files) {
+    const name = nameOf(file)
+    const same = byName.get(name)
+    if (same) same.push(file)
+    else byName.set(name, [file])
+  }
   return (path) => {
     const wanted = key(path)
-    const name = basename(path.normalize('NFC')).toLowerCase()
-    return files.find(
-      (file) => basename(file.normalize('NFC')).toLowerCase() === name && key(file) === wanted,
-    )
+    return byName.get(nameOf(path))?.find((file) => key(file) === wanted)
   }
 }
 

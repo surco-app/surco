@@ -1,17 +1,19 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import Database from 'better-sqlite3-multiple-ciphers'
 import { describe, expect, it, vi } from 'vitest'
-import type { ActivityEvent } from '../shared/types'
+import type { ActivityEvent, LibraryHold } from '../shared/types'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }))
 
-const READS = vi.hoisted(() => ({ readFile: vi.fn() }))
+const READS = vi.hoisted(() => ({ readFile: vi.fn(), stat: vi.fn() }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
   READS.readFile.mockImplementation(actual.readFile)
-  return { ...actual, readFile: READS.readFile }
+  READS.stat.mockImplementation(actual.stat)
+  return { ...actual, readFile: READS.readFile, stat: READS.stat }
 })
 
 const SETTINGS = vi.hoisted(() => ({
@@ -95,6 +97,13 @@ const FILE_USE = vi.hoisted(() => {
 })
 vi.mock('./libraryFileUse', () => ({ djLibraryFileUse: FILE_USE.open }))
 
+const ENGINE_READ = vi.hoisted(() => ({ read: vi.fn() }))
+vi.mock('./worker', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./worker')>()
+  ENGINE_READ.read.mockImplementation(actual.readEngine)
+  return { ...actual, readEngine: ENGINE_READ.read }
+})
+
 const ENGINE_PROCESS = vi.hoisted(() => ({ isEngineDjRunning: vi.fn(async () => false) }))
 vi.mock('./engineProcess', () => ENGINE_PROCESS)
 const TRAKTOR_PROCESS = vi.hoisted(() => ({ isTraktorRunning: vi.fn(async () => false) }))
@@ -115,6 +124,7 @@ import {
   flushConversionBatch,
   type LibraryHost,
   discardLeftBehind,
+  librariesHolding,
   librariesKeepingOriginal,
   libraryUntouched,
   queueLeftBehind,
@@ -2048,6 +2058,244 @@ describe('tagSyncPrograms', () => {
       expect(await tagSyncPrograms(['/m/a.mp3'], deps)).toEqual(['serato'])
     } finally {
       Object.assign(SETTINGS, before)
+      FILE_USE.check.mockImplementation(async () => false)
+    }
+  })
+})
+
+describe('librariesHolding', () => {
+  const roots = {
+    serato: [{ dir: '/Users/dj/Music/_Serato_', root: '/' }] as SeratoLibraryRoot[],
+    virtualdj: [{ dir: '/Users/dj/Library/VirtualDJ', root: '/' }] as VirtualdjRoot[],
+  }
+  const deps = { traktorRead: () => '/t/collection.nml', rootLibraries: () => roots }
+  // Each case names its own collection, so none of them reuses the libraries another read.
+  let collections = 0
+  const fresh = () => ({ ...deps, traktorRead: () => `/t/collection-${++collections}.nml` })
+  const syncOff = {
+    syncRekordbox: false,
+    syncEngineDj: false,
+    syncTraktor: false,
+    syncSerato: false,
+    syncVirtualdj: false,
+    engineLibraryDir: '/e/Engine Library',
+  }
+
+  async function heldBy(program: string, path = '/m/a.aiff'): Promise<LibraryHold> {
+    const before = { ...SETTINGS }
+    const engineBefore = { ...STATUS.engine }
+    Object.assign(SETTINGS, syncOff)
+    Object.assign(STATUS.engine, { enabled: false, found: true })
+    FILE_USE.open.mockImplementation((libraries: object) => {
+      const location = (libraries as Record<string, string | unknown[]>)[program]
+      FILE_USE.check.mockImplementation(
+        async (p: string) => p === '/m/a.aiff' && location.length > 0,
+      )
+      return FILE_USE.check
+    })
+    ENGINE_READ.read.mockImplementationOnce(async () =>
+      program === 'engine' ? [{ path: '/m/a.aiff' }] : [],
+    )
+    try {
+      return await librariesHolding(path, fresh())
+    } finally {
+      Object.assign(SETTINGS, before)
+      Object.assign(STATUS.engine, engineBefore)
+      FILE_USE.open.mockImplementation((_libraries: object, _options?: object) => FILE_USE.check)
+      FILE_USE.check.mockImplementation(async () => false)
+    }
+  }
+
+  // A program with its sync off still has an entry on this path: a copy elsewhere would
+  // leave that entry on a file that no longer gets the new tags, so each one counts.
+  it.each(['rekordbox', 'engine', 'traktor', 'serato', 'virtualdj'])(
+    'says %s holds a file it lists, with its sync off',
+    async (program) => {
+      expect(await heldBy(program)).toBe('listed')
+    },
+  )
+
+  it('says no library holds a file none of them lists', async () => {
+    expect(await heldBy('rekordbox', '/m/elsewhere.aiff')).toBe(false)
+  })
+
+  // A batch of loose downloads asks once per track, and the answer is no for every one of
+  // them, so each track read every collection again: 200 tracks were 200 full reads of
+  // Engine's database on the main process. One read serves the batch until a library changes.
+  async function withEngine(
+    run: (db: string, at: (file: string) => string, engineReads: () => number) => Promise<void>,
+  ) {
+    const actual = await vi.importActual<typeof import('./libraryFileUse')>('./libraryFileUse')
+    const dir = await mkdtemp(join(tmpdir(), 'surco-holding-engine-'))
+    writeEngineLibraryFixture(dir, {
+      tracks: [{ id: 1, path: '../Music/held.aiff', title: 'Held' }],
+      playlists: [],
+      entities: [],
+    }).close()
+    const db = join(dir, 'Database2', 'm.db')
+    const engineReads = () =>
+      ENGINE_READ.read.mock.calls.filter(([at, name]) => at === dir && name === 'trackPaths').length
+    const before = { ...SETTINGS }
+    const engineBefore = { ...STATUS.engine }
+    const rekordboxBefore = { ...STATUS.rekordbox }
+    Object.assign(SETTINGS, syncOff, { engineLibraryDir: dir })
+    Object.assign(STATUS.engine, { found: true })
+    Object.assign(STATUS.rekordbox, { found: false })
+    FILE_USE.open.mockImplementation(actual.djLibraryFileUse as never)
+    try {
+      const reads = engineReads()
+      await run(
+        db,
+        (file) => join(dir, '..', 'Music', file),
+        () => engineReads() - reads,
+      )
+    } finally {
+      Object.assign(SETTINGS, before)
+      Object.assign(STATUS.engine, engineBefore)
+      Object.assign(STATUS.rekordbox, rekordboxBefore)
+      FILE_USE.open.mockImplementation((_libraries: object, _options?: object) => FILE_USE.check)
+    }
+  }
+  const engineOnly = { traktorRead: () => '', rootLibraries: () => ({ serato: [], virtualdj: [] }) }
+
+  it('reads a library once while it is unchanged, and again once it changes', async () => {
+    await withEngine(async (db, at, engineReads) => {
+      expect(await librariesHolding(at('loose-1.aiff'), engineOnly)).toBe(false)
+      expect(await librariesHolding(at('loose-2.aiff'), engineOnly)).toBe(false)
+      expect(engineReads()).toBe(1)
+
+      const later = new Date(Date.now() + 10_000)
+      utimesSync(db, later, later)
+      expect(await librariesHolding(at('held.aiff'), engineOnly)).toBe('listed')
+      expect(engineReads()).toBe(2)
+    })
+  })
+
+  // In WAL mode a track the DJ adds lands in the journal beside the database, and the
+  // database file itself keeps its size and time until a checkpoint: judged by it alone,
+  // the library read before the add answered "not held" for the new track.
+  it('reads the library again when its journal appears or goes', async () => {
+    await withEngine(async (db, at, engineReads) => {
+      await librariesHolding(at('loose-1.aiff'), engineOnly)
+      writeFileSync(`${db}-wal`, '')
+      await librariesHolding(at('loose-2.aiff'), engineOnly)
+      expect(engineReads()).toBe(2)
+
+      unlinkSync(`${db}-wal`)
+      await librariesHolding(at('loose-3.aiff'), engineOnly)
+      expect(engineReads()).toBe(3)
+    })
+  })
+
+  // A track Engine added since its last checkpoint is only in m.db-wal. SQLite reads the
+  // journal as Engine does, so that track is found; and since SQLite keeps the journal's size
+  // after a checkpoint, a non-empty journal alone keeps nothing in place.
+  it('finds a track only in the journal and lets a file Engine does not list go', async () => {
+    await withEngine(async (db, at) => {
+      const engine = new Database(db)
+      try {
+        engine.pragma('journal_mode = WAL')
+        engine.pragma('wal_autocheckpoint = 0')
+        engine
+          .prepare(
+            `INSERT INTO Track (id, path, filename, title, artist, length, bpm, bpmAnalyzed,
+              rating, key, albumArtId, dateAdded)
+             VALUES (2, '../Music/new.aiff', 'new.aiff', 'New', '', 0, 0, 0, 0, 0, NULL, 0)`,
+          )
+          .run()
+        expect(await librariesHolding(at('new.aiff'), engineOnly)).toBe('listed')
+        engine.pragma('wal_checkpoint(PASSIVE)')
+        expect(statSync(`${db}-wal`).size).toBeGreaterThan(0)
+        expect(await librariesHolding(at('loose-1.aiff'), engineOnly)).toBe(false)
+        expect(await librariesHolding(at('held.aiff'), engineOnly)).toBe('listed')
+      } finally {
+        engine.close()
+      }
+    })
+  })
+
+  it('keeps the file where it is when Engine cannot be read', async () => {
+    await withEngine(async (_db, at) => {
+      ENGINE_READ.read.mockRejectedValueOnce(new Error('database disk image is malformed'))
+      expect(await librariesHolding(at('loose-1.aiff'), engineOnly)).toBe('unverified')
+    })
+  })
+
+  // A convert-all asks for every loose track of the batch at once. Each call looking at the
+  // library files on its own before taking the cached read meant a thousand looks at every
+  // database and every VirtualDJ list file for one batch, all of them for the same answer.
+  it('reads each library once for a thousand tracks asked at the same time', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-holding-burst-'))
+    writeEngineLibraryFixture(dir, {
+      tracks: [{ id: 1, path: '../Music/held.aiff', title: 'Held' }],
+      playlists: [],
+      entities: [],
+    }).close()
+    const engineReads = () =>
+      ENGINE_READ.read.mock.calls.filter(([at, name]) => at === dir && name === 'trackPaths').length
+    const db = join(dir, 'Database2', 'm.db')
+    const dbLooks = () => READS.stat.mock.calls.filter(([file]) => file === db).length
+    const before = { ...SETTINGS }
+    const engineBefore = { ...STATUS.engine }
+    Object.assign(SETTINGS, syncOff, { engineLibraryDir: dir })
+    Object.assign(STATUS.engine, { found: true })
+    FILE_USE.open.mockClear()
+    try {
+      const burst = { ...deps, traktorRead: () => join(dir, 'collection.nml') }
+      const answers = await Promise.all(
+        Array.from({ length: 1000 }, (_, i) =>
+          librariesHolding(
+            join(dir, '..', 'Music', i === 0 ? 'held.aiff' : `loose-${i}.aiff`),
+            burst,
+          ),
+        ),
+      )
+      expect(answers[0]).toBe('listed')
+      expect(answers.slice(1).every((answer) => answer === false)).toBe(true)
+      expect(engineReads()).toBe(1)
+      expect(FILE_USE.open).toHaveBeenCalledTimes(1)
+      expect(dbLooks()).toBe(1)
+    } finally {
+      Object.assign(SETTINGS, before)
+      Object.assign(STATUS.engine, engineBefore)
+    }
+  })
+
+  // A library file that is not there (a Serato folder with no database yet) is a state like
+  // any other: it reads as such until it appears. Taken as unknown, every track of a batch
+  // read every library again, and the first tracks of a run each started a read of their own.
+  it('reads once while a library file is missing, the first tracks of a run included', async () => {
+    FILE_USE.open.mockClear()
+    const missing = { ...deps, traktorRead: () => join(tmpdir(), 'surco-no-such.nml') }
+    await Promise.all([
+      librariesHolding('/m/a.aiff', missing),
+      librariesHolding('/m/b.aiff', missing),
+    ])
+    await librariesHolding('/m/c.aiff', missing)
+    expect(FILE_USE.open).toHaveBeenCalledTimes(1)
+  })
+
+  // A library file that can't even be looked at gives nothing to tell a later change by:
+  // keeping its read would answer from it for the rest of the session.
+  it('reads again every time while a library file cannot be looked at', async () => {
+    FILE_USE.open.mockClear()
+    const dir = await mkdtemp(join(tmpdir(), 'surco-unreadable-'))
+    const blocked = { ...deps, traktorRead: () => join(dir, 'not-a-dir.nml', 'collection.nml') }
+    writeFileSync(join(dir, 'not-a-dir.nml'), '')
+    await librariesHolding('/m/a.aiff', blocked)
+    await librariesHolding('/m/b.aiff', blocked)
+    expect(FILE_USE.open).toHaveBeenCalledTimes(2)
+  })
+
+  // Review Focus 2: a library that cannot be read (rekordbox without its key, an NML that
+  // does not parse) may still list the file, so the file stays where it is.
+  it('says the file is held when a library cannot be read', async () => {
+    FILE_USE.check.mockImplementation(async () => {
+      throw new Error('file is not a database')
+    })
+    try {
+      expect(await librariesHolding('/m/a.aiff', fresh())).toBe('unverified')
+    } finally {
       FILE_USE.check.mockImplementation(async () => false)
     }
   })

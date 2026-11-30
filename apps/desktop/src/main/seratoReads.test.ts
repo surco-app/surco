@@ -62,4 +62,17 @@ describe('runSeratoRead', () => {
       await runWorkerJob({ type: 'seratoRead', roots, name: 'trackCount', arg: undefined }),
     ).toBe(2)
   })
+
+  // The check before a same-format copy asks whether Serato lists the file. Its database is
+  // read on the collection thread and only the file names come back, so a big library never
+  // stalls the main process; a database it cannot read must not pass for one without the file.
+  it('lists the files Serato holds, and refuses a database it cannot read', () => {
+    const roots = [library()]
+    expect(runSeratoRead(roots, 'files', undefined)).toEqual(
+      readSeratoLibrary(roots).tracks.map((t) => t.file),
+    )
+    const broken = join(mkdtempSync(join(tmpdir(), 'surco-seratoreads-')), '_Serato_')
+    mkdirSync(join(broken, 'database V2'), { recursive: true })
+    expect(() => runSeratoRead([{ dir: broken, root: '/' }], 'files', undefined)).toThrow()
+  })
 })
