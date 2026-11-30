@@ -1243,22 +1243,27 @@ export async function appleMusicHoldsFile(
 // the file counts, two as much as one. A file with no title gives no name to find its entry
 // by while Music is open, so it counts as listed. A lookup that could not answer rejects, and
 // so does a Music that quit between the questions, which the lookup leaves shut. A title in
-// the saved library only says Music may play it ('unverified').
+// the saved library only says Music may play it ('unverified'). The titles may come as a read
+// of the file's tags, made only when there is something to match them against: a re-ask round
+// covers every loose row, and a closed Music with no saved library needs none of them.
 export async function musicMayHoldFile(
   path: string,
-  titles: string[],
+  titlesOf: string[] | (() => Promise<string[]>),
   closed: () => Promise<{ cache: { title: string }[] | null; inMediaFolder: boolean }>,
   run: typeof runOsascript = runOsascript,
   keyOf?: (path: string) => string,
 ): Promise<LibraryHold> {
+  const titles = async () => (Array.isArray(titlesOf) ? titlesOf : await titlesOf())
   if ((await run(buildMusicRunningScript())).trim() !== 'true') {
     const { cache, inMediaFolder } = await closed()
     if (inMediaFolder) return 'listed'
-    return libraryCacheHoldsTitle(cache, titles) && 'unverified'
+    if (cache === null) return false
+    return libraryCacheHoldsTitle(cache, await titles()) && 'unverified'
   }
-  if (titles.length === 0) return 'listed'
+  const wanted = await titles()
+  if (wanted.length === 0) return 'listed'
   const { consulted, entries } = await musicFileEntries(
-    titles.map((title) => ({ path, title })),
+    wanted.map((title) => ({ path, title })),
     false,
     run,
     keyOf,

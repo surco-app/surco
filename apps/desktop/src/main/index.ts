@@ -564,11 +564,19 @@ const libraryHoldsFile = async (
   const libraries = await librariesHolding(path, { traktorRead: traktorReadPath, rootLibraries })
   if (libraries) return libraries
   if (!askMusic || process.platform !== 'darwin') return false
-  try {
+  // The tags are read only once Music can match them, and outside the limiter: held through a
+  // read on a slow disk, it kept every other file's question to Music waiting.
+  const titles = async () => {
     const own = await readMeta(path)
-    const titles = [...new Set([meta?.title ?? '', own.tags.title].filter(Boolean))]
-    return await appleMusicLimiter.run(() =>
-      musicMayHoldFile(path, titles, music.closed(path), music.run, musicPathKey),
+    return [...new Set([meta?.title ?? '', own.tags.title].filter(Boolean))]
+  }
+  try {
+    return await musicMayHoldFile(
+      path,
+      titles,
+      music.closed(path),
+      (script, options) => appleMusicLimiter.run(() => music.run(script, options)),
+      musicPathKey,
     )
   } catch {
     return 'unverified'
@@ -1983,7 +1991,10 @@ function registerIpc(): void {
   })
   // What tells the editor, back in the window, whether a library changed since it asked about
   // its rows: the libraries' own stamp, and Music's saved library when Music is asked too.
-  // Null when a file can't be looked at, which the editor takes as a change.
+  // Null when a file can't be looked at, which the editor takes as a change. Music rewrites its
+  // library on play counts too, and no file of it changes only with its tracks, so listening in
+  // Music asks the rows again on the next focus: a round that resolves paths without blocking
+  // and reads tags only when Music, open or saved, has names to match them against.
   ipcMain.handle('library:stamp', async (_e, askMusic: boolean) => {
     const libraries = await librariesStamp({ traktorRead: traktorReadPath, rootLibraries })
     if (libraries === undefined) return null

@@ -2276,6 +2276,35 @@ describe('librariesHolding', () => {
     expect(rootLibraries).toHaveBeenCalledTimes(1)
   })
 
+  // The editor asks for every loose row on load and on each focus after a library changed, and
+  // a realpath of a file on a sleeping NAS can take seconds. Resolved synchronously on the main
+  // process for each row, the whole window froze meanwhile: the asked file is resolved without
+  // blocking it, and every library matches it by that answer.
+  it('resolves each asked file without blocking the main process', async () => {
+    const realPath = vi.fn(async (p: string) => {
+      await new Promise((resume) => setTimeout(resume, 1))
+      return `/real${p}`
+    })
+    const seen: string[] = []
+    FILE_USE.open.mockImplementation(
+      (_libraries: object, options?: { realPath?: (p: string) => string }) =>
+        vi.fn(async (p: string) => {
+          seen.push(options?.realPath?.(p) ?? p)
+          return false
+        }),
+    )
+    try {
+      const paths = Array.from({ length: 50 }, (_, i) => `/m/nas-${i}.aiff`)
+      const answers = await Promise.all(
+        paths.map((path) => librariesHolding(path, { ...fresh(), realPath })),
+      )
+      expect(answers.every((answer) => answer === false)).toBe(true)
+      expect([...seen].sort()).toEqual(paths.map((p) => `/real${p}`).sort())
+    } finally {
+      FILE_USE.open.mockImplementation((_libraries: object, _options?: object) => FILE_USE.check)
+    }
+  })
+
   // Each file a library is read from tells a read kept for earlier tracks from one the DJ has
   // changed since: one left out of the stamp keeps answering from the library before the
   // change, and a file just added there reads as loose.

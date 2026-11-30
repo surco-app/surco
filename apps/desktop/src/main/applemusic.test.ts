@@ -1566,6 +1566,34 @@ describe('musicMayHoldFile', () => {
     ).resolves.toBe(false)
   })
 
+  // A re-ask round covers every loose row, and reading each file's tags only to find nothing
+  // to match them against was a NAS read per row for nothing.
+  it('reads the titles only when there is something to match them against', async () => {
+    const titles = vi.fn(async () => ['Title'])
+    await musicMayHoldFile(
+      '/m/a.aiff',
+      titles,
+      async () => ({ cache: null, inMediaFolder: false }),
+      closed(),
+    )
+    await musicMayHoldFile(
+      '/m/a.aiff',
+      titles,
+      async () => ({ cache: null, inMediaFolder: true }),
+      closed(),
+    )
+    expect(titles).not.toHaveBeenCalled()
+    await expect(
+      musicMayHoldFile(
+        '/m/a.aiff',
+        titles,
+        async () => ({ cache: [{ title: 'Title', artist: 'A' }], inMediaFolder: false }),
+        closed(),
+      ),
+    ).resolves.toBe('unverified')
+    expect(titles).toHaveBeenCalledTimes(1)
+  })
+
   it('takes a file inside the Music media folder as held while Music is closed', async () => {
     await expect(
       musicMayHoldFile(

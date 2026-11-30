@@ -1,5 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import { app } from 'electron'
 import log from 'electron-log/main'
@@ -317,11 +318,20 @@ export async function librariesStamp(deps: LibraryDeps): Promise<string | undefi
   return libraryStamp(libraryLocations(deps))
 }
 
-type Holding = { stamp: string | undefined; holds: (path: string) => Promise<boolean> }
+type Holding = {
+  stamp: string | undefined
+  resolve: (path: string) => Promise<void>
+  holds: (path: string) => Promise<boolean>
+}
 
 let holding: Holding | undefined
 
-type LibraryDeps = { traktorRead: () => string; rootLibraries: () => RootLibraries }
+type LibraryDeps = {
+  traktorRead: () => string
+  rootLibraries: () => RootLibraries
+  // Where a file really lands, without blocking: injected so a test can stand in for a NAS.
+  realPath?: (path: string) => Promise<string>
+}
 
 // The look at the libraries in flight, kept before its first await: a convert-all or the
 // editor asks for every track at once, and each call working out the locations (settings,
@@ -349,23 +359,56 @@ async function lookAt(deps: LibraryDeps): Promise<Holding> {
   const locations = libraryLocations(deps)
   const stamp = await libraryStamp(locations)
   if (!holding || stamp === undefined || holding.stamp !== stamp)
-    holding = { stamp, holds: libraryFileUse(locations) }
+    holding = { stamp, ...libraryFileUse(locations, deps.realPath ?? realpath) }
   return holding
 }
 
-function libraryFileUse(locations: LibraryLocations): (path: string) => Promise<boolean> {
-  const options = { realPath: (p: string) => realpathSync(p) }
-  const others = djLibraryFileUse({ ...locations, engine: '' }, options)
-  const key = pathKey(options)
-  let engineFind: Promise<ReturnType<typeof engineRowFinder>> | undefined
-  return async (path) => {
-    if (locations.engine) {
-      engineFind ??= readEngine(locations.engine, 'trackPaths', undefined).then((rows) =>
-        engineRowFinder(locations.engine, rows),
-      )
-      if ((await engineFind)(path, key).length > 0) return true
+// The editor asks for every loose row on load and on each focus after a library changed, and a
+// realpath of a file on a sleeping NAS blocks seconds: done synchronously for each row, the
+// whole app froze. Each asked file (and the home music folder pathKey rewrites by) is
+// resolved ahead without blocking, and the libraries match by those answers. Only a library
+// entry spelled otherwise than the asked file is still resolved in place, as it was.
+function libraryFileUse(
+  locations: LibraryLocations,
+  realPathOf: (path: string) => Promise<string>,
+): Pick<Holding, 'resolve' | 'holds'> {
+  const resolved = new Map<string, string | null>()
+  const resolve = async (path: string): Promise<void> => {
+    for (const spelling of new Set([path, path.normalize('NFC')]))
+      if (!resolved.has(spelling))
+        resolved.set(spelling, await realPathOf(spelling).catch(() => null))
+  }
+  const options = {
+    realPath: (p: string) => {
+      const known = resolved.get(p)
+      if (known === null) throw new Error(`not resolvable: ${p}`)
+      return known ?? realpathSync(p)
+    },
+  }
+  let lookup: Promise<(path: string) => Promise<boolean>> | undefined
+  const build = (): ((path: string) => Promise<boolean>) => {
+    const others = djLibraryFileUse({ ...locations, engine: '' }, options)
+    const key = pathKey(options)
+    let engineFind: Promise<ReturnType<typeof engineRowFinder>> | undefined
+    return async (path) => {
+      if (locations.engine) {
+        engineFind ??= readEngine(locations.engine, 'trackPaths', undefined).then((rows) =>
+          engineRowFinder(locations.engine, rows),
+        )
+        if ((await engineFind)(path, key).length > 0) return true
+      }
+      return others(path)
     }
-    return others(path)
+  }
+  return {
+    resolve: async (path) => {
+      lookup ??= resolve(`${homedir()}/Music/Music`).then(build)
+      await Promise.all([resolve(path), lookup])
+    },
+    holds: async (path) => {
+      lookup ??= resolve(`${homedir()}/Music/Music`).then(build)
+      return (await lookup)(path)
+    },
   }
 }
 
@@ -407,7 +450,8 @@ export async function librariesHolding(path: string, deps: LibraryDeps): Promise
   let current: Holding | undefined
   try {
     current = await holdingFor(deps)
-    const holds = current.holds
+    const { holds } = current
+    await current.resolve(path)
     return (await inTurn(() => holds(path))) && 'listed'
   } catch {
     if (current && holding === current) holding = undefined
