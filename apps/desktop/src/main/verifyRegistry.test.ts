@@ -590,6 +590,35 @@ describe('verify registry', () => {
     expect(deps.readTraktor.mock.calls.map((c) => c[0])).toEqual([[expected], [expected]])
   })
 
+  // The playlists the write read stand for the collection just before that write. By a Retry
+  // the DJ may have deleted one in Traktor, and a deleted playlist no longer names the entry:
+  // only a new write reads them again.
+  it('Traktor holds a retry to the playlists the write read only when it writes again', async () => {
+    const { deps, registry } = setup()
+    deps.readTraktor.mockImplementation(async (list) =>
+      list.map((e) =>
+        'listed' in e && e.listed?.length
+          ? mismatch('traktor', 'traktorPlaylistMissing')
+          : libraryOk('traktor'),
+      ),
+    )
+    deps.readTraktor.mockResolvedValueOnce([unreadable('traktor', 'traktorUnreadable')])
+    const p: NmlPatch = { volume: 'HD', dir: '/:M/:', file: 'a.mp3' }
+    registry.register(entry('a', { places: new Set(['file', 'traktor']), traktorPatch: p }))
+    await registry.afterFlush({
+      ...written,
+      traktor: {
+        before: new Map([[traktorPatchKey(p), 'a.mp3']]),
+        lists: new Map([[traktorPatchKey(p), [{ id: 'L1', name: 'Peak time' }]]]),
+      },
+    })
+    expect(stateOf(registry.get('a'), 'traktor')).toBe('unreadable')
+
+    await registry.retry('a')
+
+    expect(stateOf(registry.get('a'), 'traktor')).toBe('ok')
+  })
+
   it('a Traktor write that never happened is not read as if it had', async () => {
     const { deps, registry } = setup()
     const p: NmlPatch = { volume: 'Public', dir: '/:Musica/:', file: 'a.aiff', newFile: 'a.wav' }

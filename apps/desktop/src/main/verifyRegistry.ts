@@ -16,7 +16,7 @@ import type { NmlPatch } from './traktorNml'
 import type { EngineBefore, EngineExpect } from './verifyEngine'
 import type { FileExpect } from './verifyFile'
 import type { MusicExpect } from './verifyMusic'
-import type { RekordboxBefore } from './verifyRekordbox'
+import type { RekordboxBefore, RekordboxSnapshot } from './verifyRekordbox'
 import type { TraktorAddExpect, TraktorExpect } from './verifyTraktor'
 import type { VirtualdjBefore } from './verifyVirtualdj'
 
@@ -181,6 +181,19 @@ function touches(e: VerifyEntry, place: Library): boolean {
 const stateOf = (e: VerifyEntry, place: VerifyPlace) =>
   e.verification.checks.find((c) => c.place === place)?.state
 
+const withoutDjWork = ({ cueMs: _cues, playlists: _lists, ...kept }: RekordboxSnapshot) => kept
+
+// The rekordbox snapshot is taken as the job starts and stands for the row just before the
+// flush writes it. A check after a queue that waited for rekordbox to close, or on a Retry,
+// reads a row the DJ may have worked on since: a cue moved by hand, a track taken out of a
+// playlist, cues saved from the cue editor after the repoint in the same apply, provisional
+// cues rekordbox settled on its grid. Where the cues sit and which playlists hold the row no
+// longer tell the write from the DJ there, so only the flush's own check judges them.
+function forgetDjWork(e: VerifyEntry): void {
+  if (Array.isArray(e.rekordbox)) e.rekordbox = e.rekordbox.map(withoutDjWork)
+  else if (typeof e.rekordbox === 'object') e.rekordbox = withoutDjWork(e.rekordbox)
+}
+
 export function createVerifyRegistry(deps: VerifyRegistryDeps) {
   const samePath =
     deps.samePath ?? ((a: string, b: string) => a.normalize('NFC') === b.normalize('NFC'))
@@ -267,6 +280,14 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
   const hold = (place: Place, e: VerifyEntry) => {
     awaiting[place].add(e)
     replace(e, pending(place), place)
+  }
+
+  // A Traktor write reads the playlists naming the entry just before it writes, and its own
+  // check holds the entry to them. A later read without a new write finds the DJ's edits in
+  // Traktor since (a playlist deleted names nothing), so it does not judge them.
+  const forgetLater = (place: Place, e: VerifyEntry) => {
+    if (place === 'rekordbox') forgetDjWork(e)
+    if (place === 'traktor') traktorLists.delete(e.trackId)
   }
 
   // result null re-reads what is there with the facts already known.
@@ -466,6 +487,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
       stillQueued = false,
     ): Promise<void> {
       const held = [...awaiting[place]]
+      for (const e of held) forgetLater(place, e)
       await during(held, async () => {
         await check(place, held, result)
         if (result === 'failed' && stillQueued) for (const e of held) awaiting[place].add(e)
@@ -477,6 +499,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
     async afterTrackOps(place: Place): Promise<void> {
       const held = [...awaiting[place]].filter((e) => inPlaylists(e, place))
       if (held.length === 0) return
+      for (const e of held) forgetLater(place, e)
       await during(held, async () => {
         await check(place, held, null)
         for (const e of held) emit(e)
@@ -543,6 +566,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
         },
         'file',
       )
+    for (const place of PLACE_PROGRAMS) forgetLater(place, e)
     const handAgain = (place: Place) => {
       hold(place, e)
       if (!deps.requeue(place, e) && stateOf(e, place) === 'pending')
