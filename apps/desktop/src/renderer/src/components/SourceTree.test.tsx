@@ -102,6 +102,28 @@ describe('SourceTree', () => {
     expect(within(loading).getAllByTestId('source-tree-skeleton-row')).toHaveLength(8)
   })
 
+  it('fades the playlists in when they replace the placeholder rows, so the read tree arrives instead of cutting over them', () => {
+    const tree = (nodes: SourceNode[] | undefined) => (
+      <SourceTree
+        width={236}
+        title="Music"
+        source="appleMusic"
+        nodes={nodes}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+      />
+    )
+    const { rerender } = render(tree(undefined))
+    rerender(tree(NODES))
+    expect(screen.getByTestId('source-tree-content')).toHaveAttribute('data-arriving')
+  })
+
+  it('shows a tree already read at once, since no placeholder stood in for it', () => {
+    setup()
+    expect(screen.getByTestId('source-tree-content')).not.toHaveAttribute('data-arriving')
+  })
+
   it('keeps Traktor’s own playlists from being renamed or deleted, and HISTORY from taking tracks', () => {
     const PREP: SourceNode = { id: 'prep', name: 'Preparation', kind: 'playlist', count: 0 }
     const HIST: SourceNode = { id: 'hist', name: 'HISTORY', kind: 'playlist', count: 0 }
