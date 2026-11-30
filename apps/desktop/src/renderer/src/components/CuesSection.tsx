@@ -2000,7 +2000,6 @@ function Editing({
       aria-describedby={keysId}
       className={`relative m-0 min-w-0 border-0 p-0 outline-none focus-visible:shadow-none ${maximized ? 'flex min-h-0 flex-1 flex-col gap-3' : ''}`}
       onKeyDown={onKey}
-      {...handoff}
     >
       <p id={keysId} className="sr-only">
         {tr('editor.cues.keys.description')}
@@ -2053,17 +2052,29 @@ function Editing({
         </>
       ) : (
         <>
-          {reviewBar}
-          {offGridBar}
+          <div data-testid="cues-bars-layer" {...handoff}>
+            {reviewBar}
+            {offGridBar}
+          </div>
+          {/* The skeleton already draws this surface and its divider, so on arrival they stay
+              and only what is drawn inside them fades in. */}
           <div
             data-testid="cues-surface"
             className="overflow-hidden rounded-md bg-[var(--color-panel-2)]"
           >
-            <div className="border-b border-[var(--color-line)]">{strip}</div>
-            {detail}
+            <div className="border-b border-[var(--color-line)]">
+              <div data-testid="cues-strip-layer" {...handoff}>
+                {strip}
+              </div>
+            </div>
+            <div data-testid="cues-detail-layer" {...handoff}>
+              {detail}
+            </div>
           </div>
-          {foldedRow}
-          <TwinRows plans={twins} onOverwrite={overwriteTwin} />
+          <div data-testid="cues-controls-layer" {...handoff}>
+            {foldedRow}
+            <TwinRows plans={twins} onOverwrite={overwriteTwin} />
+          </div>
         </>
       )}
       {!maximized && headerSlot && createPortal(flowControl, headerSlot)}
@@ -2549,8 +2560,9 @@ export function CuesSection({
     !isError && shown !== null && (shown === undefined || queued === undefined || measuring)
   const full = maximized && (editable || loading)
   // Gated on being on screen: the cues are read while the section is folded, and opening it
-  // after that shows no skeleton for the editor to fade in from. Maximized shows it either way.
-  const handoff = useSkeletonHandoff((open || full) && loading, (open || full) && editable)
+  // after that shows no skeleton for the editor to fade in from. Not when maximized: there the
+  // skeleton already draws the header and the strip's box, so the editor cuts in instead.
+  const handoff = useSkeletonHandoff(open && !full && loading, open && !full && editable)
   const body =
     isError || shown === null ? (
       <p data-testid="cues-unreadable" className="text-xs text-fg-dim">

@@ -2836,7 +2836,7 @@ describe('CuesSection while the track loads', () => {
 })
 
 describe('CuesSection skeleton handoff', () => {
-  it('fades the editor in when it replaces the skeleton, so the read track arrives instead of cutting over it', async () => {
+  it('fades the waves and controls in while the surface stays put, so the box the skeleton already showed does not blink', async () => {
     let arrive: (read: TrackCues) => void = () => {}
     setup(null, READ, {
       cues: {
@@ -2850,7 +2850,44 @@ describe('CuesSection skeleton handoff', () => {
     })
     await screen.findByTestId('cues-skeleton')
     act(() => arrive(READ))
-    expect(await screen.findByTestId('cues-editor')).toHaveAttribute('data-arriving')
+    await screen.findByTestId('cues-editor')
+    for (const layer of [
+      'cues-bars-layer',
+      'cues-strip-layer',
+      'cues-detail-layer',
+      'cues-controls-layer',
+    ])
+      expect(screen.getByTestId(layer)).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('cues-surface')).not.toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('cues-editor')).not.toHaveAttribute('data-arriving')
+  })
+
+  // Maximized, the skeleton already draws the cover, the title and the strip's box the
+  // editor keeps, so a fade there would blink them: the editor cuts in as it always did.
+  it('cuts the maximized editor in without a fade, and keeps it still once restored, so nothing blinks that the skeleton showed', async () => {
+    let arrive: (read: TrackCues) => void = () => {}
+    setup(null, READ, {
+      cues: {
+        trackCues: vi.fn(
+          () =>
+            new Promise<TrackCues>((r) => {
+              arrive = r
+            }),
+        ),
+      },
+    })
+    await screen.findByTestId('cues-skeleton')
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    act(() => arrive(READ))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
+    )
+    expect(document.querySelector('[data-arriving]')).toBeNull()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false'),
+    )
+    expect(screen.getByTestId('cues-detail-layer')).not.toHaveAttribute('data-arriving')
   })
 
   // The cues are read while the section is folded, so opening it afterwards shows no
@@ -2862,7 +2899,8 @@ describe('CuesSection skeleton handoff', () => {
       expect(client.getQueryData(['rekordbox-queued-cues', '103'])).not.toBeUndefined(),
     )
     rerender({ open: true })
-    expect(await screen.findByTestId('cues-editor')).not.toHaveAttribute('data-arriving')
+    await screen.findByTestId('cues-editor')
+    expect(screen.getByTestId('cues-detail-layer')).not.toHaveAttribute('data-arriving')
   })
 })
 
