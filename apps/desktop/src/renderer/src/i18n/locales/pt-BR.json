@@ -142,6 +142,7 @@
     "absent_other": "{{count}} faltando",
     "rules": "Encontrada é o mesmo artista e título. Duvidosa é outro mix ou uma de várias candidatas e entra a menos que você a desmarque. Parecida tem o título mas outro artista e fica de fora a menos que você a marque.",
     "include": "Adicionar {{line}}",
+    "findLine": "Buscar {{line}} no {{program}}",
     "otherArtist": "mesmo título, outro artista",
     "suggestedMark": "(?) no tracklist",
     "back": "Voltar",

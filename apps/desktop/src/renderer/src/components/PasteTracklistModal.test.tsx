@@ -312,7 +312,8 @@ describe('PasteTracklistModal missing lines', () => {
     paste('Nadie - Nada\nDJ Odymel - Mi juego favorito')
     await review()
     const find = screen.getByTestId('paste-tracklist-find-1')
-    expect(find).toHaveAttribute('aria-label', 'Buscar en rekordbox')
+    expect(find).toHaveAttribute('aria-label', 'Buscar DJ Odymel - Mi juego favorito en rekordbox')
+    expect(hoverTooltip(find)).toBe('Buscar en rekordbox')
     fireEvent.click(screen.getByTestId('paste-tracklist-find-1'))
     const input = screen.getByTestId('paste-tracklist-query-1')
     expect(input).toHaveFocus()
@@ -369,6 +370,54 @@ describe('PasteTracklistModal missing lines', () => {
     await waitFor(() => expect(screen.queryByTestId('paste-tracklist-query-0')).toBeNull())
     expect(screen.getByTestId('paste-tracklist-find-0')).toHaveFocus()
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('keeps two identical missing lines apart, so each opens its own search', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    setup({ collection: withOdymel })
+    paste('ID - ID\nID - ID')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-1'))
+    expect(screen.getByTestId('paste-tracklist-query-1')).toBeInTheDocument()
+    expect(screen.queryByTestId('paste-tracklist-query-0')).toBeNull()
+    expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key/)
+    error.mockRestore()
+  })
+
+  it('does not pick while an input method is still composing, the Enter only confirms the text', async () => {
+    setup({ collection: withOdymel })
+    paste('Nadie - Nada')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    const input = screen.getByTestId('paste-tracklist-query-0')
+    fireEvent.change(input, { target: { value: 'real love' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(screen.getByTestId('paste-tracklist-query-0')).toBeInTheDocument()
+    expect(screen.queryByTestId('paste-tracklist-include-0')).toBeNull()
+  })
+
+  it('moves focus to the next missing line when the picked row leaves the missing filter', async () => {
+    setup({ collection: withOdymel })
+    paste('Nadie - Nada\nOtro - Cosa')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-filter-absent'))
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    fireEvent.change(screen.getByTestId('paste-tracklist-query-0'), {
+      target: { value: 'real love' },
+    })
+    fireEvent.click(screen.getByTestId('paste-tracklist-result-0-0'))
+    await waitFor(() => expect(screen.getByTestId('paste-tracklist-find-1')).toHaveFocus())
+  })
+
+  it('leaves out of the results a track another row already adds', async () => {
+    setup({ collection: withOdymel })
+    paste('Sergi M, Solar System - Because Of You\nNadie - Nada')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-1'))
+    fireEvent.change(screen.getByTestId('paste-tracklist-query-1'), {
+      target: { value: 'because' },
+    })
+    expect(screen.queryByTestId('paste-tracklist-result-1-0')).toBeNull()
   })
 
   it('leaves a line found by hand out of the copied missing ones', async () => {

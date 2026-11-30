@@ -142,6 +142,7 @@
     "absent_other": "{{count}} missing",
     "rules": "Found is the same artist and title. Doubtful is another mix or one of several candidates and goes in unless you untick it. Similar shares the title but not the artist and stays out unless you tick it.",
     "include": "Add {{line}}",
+    "findLine": "Search {{line}} in {{program}}",
     "otherArtist": "same title, other artist",
     "suggestedMark": "(?) in the tracklist",
     "back": "Back",

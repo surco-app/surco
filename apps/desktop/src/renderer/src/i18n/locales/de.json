@@ -142,6 +142,7 @@
     "absent_other": "{{count}} fehlen",
     "rules": "Gefunden ist derselbe Künstler und Titel. Zweifelhaft ist ein anderer Mix oder einer von mehreren Kandidaten und kommt rein, außer du hakst ihn ab. Ähnlich hat denselben Titel, aber einen anderen Künstler, und bleibt draußen, außer du hakst ihn an.",
     "include": "{{line}} hinzufügen",
+    "findLine": "{{line}} in {{program}} suchen",
     "otherArtist": "gleicher Titel, anderer Künstler",
     "suggestedMark": "(?) in der Tracklist",
     "back": "Zurück",

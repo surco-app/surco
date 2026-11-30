@@ -142,6 +142,7 @@
     "absent_other": "{{count}} manquants",
     "rules": "Trouvé est le même artiste et le même titre. Douteux est un autre mix ou l’un de plusieurs candidats et entre sauf si tu le décoches. Proche a le titre mais pas l’artiste et reste dehors sauf si tu le coches.",
     "include": "Ajouter {{line}}",
+    "findLine": "Chercher {{line}} dans {{program}}",
     "otherArtist": "même titre, autre artiste",
     "suggestedMark": "(?) dans la tracklist",
     "back": "Retour",

@@ -142,6 +142,7 @@
     "absent_other": "{{count}} mancanti",
     "rules": "Trovato vuol dire stesso artista e titolo. Dubbio è un altro mix o uno tra più candidati, ed entra a meno che tu non lo deselezioni. Simile ha il titolo ma un altro artista, e resta fuori a meno che tu non lo selezioni.",
     "include": "Aggiungi {{line}}",
+    "findLine": "Cerca {{line}} in {{program}}",
     "otherArtist": "stesso titolo, altro artista",
     "suggestedMark": "(?) nella tracklist",
     "back": "Indietro",

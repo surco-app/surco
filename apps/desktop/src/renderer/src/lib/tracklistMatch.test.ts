@@ -11,6 +11,7 @@ import {
   pickTrack,
   reviewRows,
   searchCollection,
+  searchIndex,
   searchQuery,
   splitArtists,
 } from './tracklistMatch'
@@ -86,6 +87,16 @@ describe('splitArtists', () => {
       'Desconocido',
       'Artista desconocido',
       'Unknown Artist',
+      'Artistes diversos',
+      'Desconegut',
+      'Artiste inconnu',
+      'Inconnu',
+      'Artista sconosciuto',
+      'Sconosciuto',
+      'Unbekannt',
+      'Unbekannter Künstler',
+      'Artistas variados',
+      'Desconhecido',
     ])
       expect(splitArtists(nobody)).toEqual([])
   })
@@ -286,6 +297,16 @@ describe('searchQuery', () => {
   it('is just the title when the line has no artist', () => {
     expect(searchQuery(line('', 'Desconocido'))).toBe('Desconocido')
   })
+
+  it('drops the words that join artists, which a track rarely spells the same way', () => {
+    expect(searchQuery(line('Sergi M & Solar System feat. Noe', 'Because Of You'))).toBe(
+      'Sergi M Solar System Noe Because Of You',
+    )
+  })
+
+  it('drops a placeholder artist, which no track in the collection carries', () => {
+    expect(searchQuery(line('Unknown', 'Some Title'))).toBe('Some Title')
+  })
 })
 
 describe('searchCollection', () => {
@@ -296,22 +317,35 @@ describe('searchCollection', () => {
   ]
 
   it('finds a track from the start of its words in artist and title, folding accents and case', () => {
-    expect(searchCollection('alexia numero', collection)).toEqual([collection[2]])
-    expect(searchCollection('odym fav', collection)).toEqual([collection[0]])
+    expect(searchCollection('alexia numero', searchIndex(collection))).toEqual([collection[2]])
+    expect(searchCollection('odym fav', searchIndex(collection))).toEqual([collection[0]])
   })
 
   it('needs every typed word, so adding a word narrows the list', () => {
-    expect(searchCollection('my game', collection)).toHaveLength(2)
-    expect(searchCollection('my game cardigans', collection)).toEqual([collection[1]])
+    expect(searchCollection('my game', searchIndex(collection))).toHaveLength(2)
+    expect(searchCollection('my game cardigans', searchIndex(collection))).toEqual([collection[1]])
   })
 
   it('shows nothing for an empty query rather than the whole collection', () => {
-    expect(searchCollection('  ', collection)).toEqual([])
+    expect(searchCollection('  ', searchIndex(collection))).toEqual([])
   })
 
   it('stops at the limit, so a short word does not list thousands of rows', () => {
     const many = Array.from({ length: 30 }, (_, i) => track('DJ', `Track ${i}`))
-    expect(searchCollection('dj', many)).toHaveLength(8)
+    expect(searchCollection('dj', searchIndex(many))).toHaveLength(8)
+  })
+
+  it('finds a title in Japanese or Cyrillic, scripts the folded match keys throw away', () => {
+    const own = [track('坂本龍一', '戦場のメリークリスマス'), track('Кино', 'Группа крови')]
+    expect(searchCollection('坂本', searchIndex(own))).toEqual([own[0]])
+    expect(searchCollection('группа', searchIndex(own))).toEqual([own[1]])
+  })
+
+  it('leaves out the tracks other rows already add, since picking one again would add nothing', () => {
+    const index = searchIndex(collection)
+    expect(searchCollection('my game', index, new Set([collection[0].contentId]))).toEqual([
+      collection[1],
+    ])
   })
 })
 

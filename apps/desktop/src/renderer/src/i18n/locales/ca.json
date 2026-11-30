@@ -142,6 +142,7 @@
     "absent_other": "{{count}} falten",
     "rules": "Trobada vol dir el mateix artista i títol. Dubtosa és un altre mix o una de diverses candidates i hi entra tret que la desmarquis. Semblant té el títol però un altre artista i queda fora tret que la marquis.",
     "include": "Afegir {{line}}",
+    "findLine": "Cercar {{line}} a {{program}}",
     "otherArtist": "mateix títol, un altre artista",
     "suggestedMark": "(?) a la tracklist",
     "back": "Enrere",

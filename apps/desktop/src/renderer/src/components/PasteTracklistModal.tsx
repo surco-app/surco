@@ -14,7 +14,9 @@ import {
   pickTrack,
   type ReviewRow,
   reviewRows,
+  type SearchEntry,
   searchCollection,
+  searchIndex,
   searchQuery,
   splitArtists,
 } from '../lib/tracklistMatch'
@@ -70,14 +72,16 @@ function Candidate({ line, track }: { line: string; track: CollectionTrack }): R
 function FindTrack({
   row,
   line,
-  collection,
+  index,
+  taken,
   label,
   onPick,
   onClose,
 }: {
   row: number
   line: TracklistLine
-  collection: CollectionTrack[]
+  index: SearchEntry[]
+  taken: ReadonlySet<string>
   label: string
   onPick: (track: CollectionTrack) => void
   onClose: () => void
@@ -89,9 +93,10 @@ function FindTrack({
     input.current?.focus()
     input.current?.select()
   }, [])
-  const results = useMemo(() => searchCollection(query, collection), [query, collection])
+  const results = useMemo(() => searchCollection(query, index, taken), [query, index, taken])
   const listId = `paste-tracklist-results-${row}`
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (e.nativeEvent.isComposing) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       const step = e.key === 'ArrowDown' ? 1 : -1
@@ -173,7 +178,10 @@ export function PasteTracklistModal({
   const controls = useRef(new Map<number, HTMLElement>())
   useEffect(() => {
     if (refocus === null) return
-    controls.current.get(refocus)?.focus()
+    const next = [...controls.current]
+      .filter(([j]) => j > refocus)
+      .sort(([a], [b]) => a - b)[0]?.[1]
+    ;(controls.current.get(refocus) ?? next)?.focus()
     setRefocus(null)
   }, [refocus])
   const parsed = useMemo(() => parseTracklist(text), [text])
@@ -186,8 +194,13 @@ export function PasteTracklistModal({
     [collection.data, parsed.lines],
   )
   const review = rows ?? (matches ? reviewRows(matches) : null)
+  const index = useMemo(
+    () => (collection.data ? searchIndex(collection.data) : []),
+    [collection.data],
+  )
   const settled = collection.data !== undefined || collection.isError
-  const chosen = review ? chosenTracks(review) : []
+  const chosen = useMemo(() => (review ? chosenTracks(review) : []), [review])
+  const taken = useMemo(() => new Set(chosen.map((t) => t.contentId)), [chosen])
   const hasTimes = review?.some((row) => row.match.line.at) ?? false
   const playlistName = create ? name.trim() : node.name
   const canSearch = parsed.lines.length > 0 && playlistName !== ''
@@ -359,7 +372,8 @@ export function PasteTracklistModal({
                   if (filter !== 'all' && level !== filter) return null
                   return (
                     <li
-                      key={`${match.line.at ?? ''} ${match.line.raw}`}
+                      // biome-ignore lint/suspicious/noArrayIndexKey: a row is its place in the pasted set, which never reorders, and a set can repeat the same line
+                      key={`${i} ${match.line.raw}`}
                       data-testid={`paste-tracklist-row-${i}`}
                       className={`grid ${hasTimes ? 'grid-cols-[56px_8px_1fr_16px]' : 'grid-cols-[8px_1fr_16px]'} items-start gap-x-2.5 border-t border-[var(--color-line)] px-3 py-2 first:border-t-0${row.included ? '' : ' [&>*:not([data-control])]:opacity-45'}`}
                     >
@@ -421,7 +435,8 @@ export function PasteTracklistModal({
                           data-control
                           data-testid={`paste-tracklist-find-${i}`}
                           aria-expanded={finding === i}
-                          aria-label={tr('pasteTracklist.search', {
+                          aria-label={tr('pasteTracklist.findLine', {
+                            line: match.line.raw,
                             program: tr(`sources.${program}`),
                           })}
                           onClick={() => (finding === i ? closeFind(i) : setFinding(i))}
@@ -446,11 +461,12 @@ export function PasteTracklistModal({
                           className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
                         />
                       )}
-                      {finding === i && collection.data && (
+                      {finding === i && (
                         <FindTrack
                           row={i}
                           line={match.line}
-                          collection={collection.data}
+                          index={index}
+                          taken={taken}
                           label={tr('pasteTracklist.search', { program: tr(`sources.${program}`) })}
                           onPick={(track) => {
                             update(i, pickTrack(row, track))
