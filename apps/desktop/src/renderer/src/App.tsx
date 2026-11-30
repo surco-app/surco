@@ -1960,13 +1960,22 @@ export default function App(): React.JSX.Element {
     onFormatSkipped: (name) => setNotice(tr('notices.formatSkipped', { name })),
     onKeptAsIs: (name) => setNotice(tr('notices.keptAsIs', { name })),
     onOriginalKept: (name) => setNotice(tr('notices.originalKept', { name })),
+    // Keyed by the track so the notice can go once its programs follow (onOriginalFollowed).
     onOriginalHeld: (name, programs) =>
-      setNotice(
-        tr('notices.originalHeld', {
+      pushToast(store, {
+        key: `original-held:${name}`,
+        tone: 'neutral',
+        message: tr('notices.originalHeld', {
           name,
           programs: programs.map((p) => LIBRARY_NAME[p]).join(', '),
         }),
-      ),
+        duration: 4000,
+        testid: 'app-notice',
+      }),
+    onOriginalFollowed: (name) => {
+      const held = store.getState().toasts.find((t) => t.key === `original-held:${name}`)
+      if (held) dismissToast(store, held.id)
+    },
     onMusicNameLeftMarked: (name) => setNotice(tr('notices.musicNameLeftMarked', { name })),
     onLibraryCopyUpdated: () =>
       pushToast(store, {

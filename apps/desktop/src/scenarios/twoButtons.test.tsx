@@ -18,6 +18,7 @@ vi.mock('../main/virtualdjProcess', () => ({
 import { analysedTrack } from '../main/enginePerformanceFixture'
 import { engineDbPath, writeEngineLibraryFixture } from '../main/enginePlaylistsFixture'
 import { readTags, toNmlLocation } from '../main/ffmpeg'
+import { isRekordboxRunning } from '../main/rekordboxProcess'
 import { findEntries } from '../main/traktorNml'
 import { bootVolumeName } from '../main/traktorNmlLibrary'
 import { parseVirtualdjDatabase } from '../main/virtualdjDatabase'
@@ -365,6 +366,75 @@ describe.skipIf(process.platform !== 'darwin')(
       expect((await surco.trash.list()).map((e) => e.originalPath)).toContain(source)
       expect(existsSync(join(root, 'Surco'))).toBe(false)
       expect(surco.errors).toEqual([])
+    })
+  },
+)
+
+// The owner's rule (31/10): a converted original goes once no program remains on it. One kept
+// because rekordbox was open, its repoint waiting in the queue, goes once rekordbox closes and
+// the repoint is written. One a program with its sync off still plays stays.
+describe.skipIf(process.platform !== 'darwin')(
+  'An original kept while rekordbox was open goes once rekordbox follows',
+  () => {
+    let surco: Scenario
+    let root: string
+    let db: string
+    let followed: string
+    let kept: string
+    let heldWhileOpen: string[]
+
+    beforeAll(async () => {
+      root = scenarioDir('two-buttons-open')
+      followed = makeTrack(join(root, 'Crate', 'Show Me Love.flac'), {
+        title: 'Show Me Love',
+        artist: 'Robin S',
+      })
+      kept = makeTrack(join(root, 'Crate', 'Kept.flac'), { title: 'Kept', artist: 'A' })
+      db = makeRekordbox(join(root, 'rekordbox'), [
+        { id: '900001', path: followed, title: 'Show Me Love', artist: 'Robin S', fileType: 5 },
+        { id: '900002', path: kept, title: 'Kept', artist: 'A', fileType: 5 },
+      ])
+      const nml = join(root, 'Traktor', 'collection.nml')
+      mkdirSync(join(root, 'Traktor'))
+      writeFileSync(nml, traktorCollection(kept))
+      vi.mocked(isRekordboxRunning).mockResolvedValue(true)
+      surco = await openSurco({
+        settings: {
+          outputDir: join(root, 'Surco'),
+          outputFormat: 'aiff',
+          syncRekordbox: true,
+          rekordboxDbPath: db,
+          syncTraktor: false,
+          traktorNmlPath: nml,
+          backupPolicy: 'always',
+        },
+        destination: 'folder',
+      })
+      await surco.drop(followed, kept)
+      await surco.convertAll()
+      heldWhileOpen = [...surco.originalsHeld].sort()
+      vi.mocked(isRekordboxRunning).mockResolvedValue(false)
+      await surco.rekordboxClosed()
+    }, 120_000)
+
+    afterAll(() => {
+      surco?.close()
+      vi.mocked(isRekordboxRunning).mockResolvedValue(false)
+    })
+
+    it('keeps both originals while rekordbox is open and its repoints wait', () => {
+      expect(heldWhileOpen).toEqual(['Kept: rekordbox, traktor', 'Show Me Love: rekordbox'])
+    })
+
+    it('retires the original rekordbox followed to Copias and clears its notice', async () => {
+      expect(rekordboxRow(db, '900001').path).toBe(join(root, 'Crate', 'Show Me Love.aiff'))
+      expect(existsSync(followed)).toBe(false)
+      expect((await surco.trash.list()).map((e) => e.originalPath)).toContain(followed)
+      expect(surco.originalsFollowed).toEqual(['Show Me Love'])
+    })
+
+    it('keeps the original Traktor, with its sync off, still plays', () => {
+      expect(existsSync(kept)).toBe(true)
     })
   },
 )

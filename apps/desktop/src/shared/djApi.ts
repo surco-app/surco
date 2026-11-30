@@ -71,6 +71,8 @@ export type DjMainTable = Record<DjProgram, DjMainProgram>
 export const DJ_CUE_QUEUE_CHANGED = 'dj:cueQueueChanged'
 export const DJ_CUE_QUEUE_APPLIED = 'dj:cueQueueApplied'
 export const DJ_SYNC_ISSUE = 'dj:syncIssue'
+// An original a conversion kept while a program had not followed, retired once it has.
+export const DJ_ORIGINAL_RETIRED = 'dj:originalRetired'
 
 export interface DjEvent<T> {
   program: DjProgram

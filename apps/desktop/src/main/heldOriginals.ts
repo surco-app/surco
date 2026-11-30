@@ -1,0 +1,46 @@
+import log from 'electron-log/main'
+import { type DjProgram, isWritable, type WritableProgram } from '../shared/djProgram'
+import type { QueueApply } from './rekordboxQueue'
+
+// The originals a conversion kept only because an open program had not followed it yet: its
+// repoint waits in the program's queue until the program closes. The owner's rule (31/10) is
+// that a converted original goes once no program remains on it, so each one is retired when
+// the last program it waited on has applied its queue and nothing is still on the file. Kept
+// for the session only: after a restart the original stays for the DJ to clean up.
+export function createHeldOriginals(deps: {
+  // The programs that would keep the original with every program closed: one that never
+  // follows (sync off, Serato) keeps it for good, and then nothing here waits for it.
+  keepingWhenClosed: (from: string, to: string) => Promise<DjProgram[]>
+  // The programs still on the original, every synced one counted as if it were open.
+  keeping: (from: string, to: string) => Promise<DjProgram[]>
+  retire: (from: string, to: string) => Promise<void>
+  retired: (from: string, to: string) => void
+}) {
+  const held = new Map<string, { to: string; waiting: Set<WritableProgram> }>()
+  return {
+    async consider(from: string, to: string, programs: DjProgram[]): Promise<void> {
+      const forGood = await deps.keepingWhenClosed(from, to).catch(() => ['unreadable'])
+      if (forGood.length > 0) return
+      const waiting = programs.filter((p): p is WritableProgram => isWritable(p))
+      if (waiting.length > 0) held.set(from, { to, waiting: new Set(waiting) })
+    },
+    async applied(program: WritableProgram, result: QueueApply | 'threw'): Promise<void> {
+      if (result === 'threw' || result.status !== 'applied') return
+      for (const [from, entry] of [...held]) {
+        if (!entry.waiting.delete(program) || entry.waiting.size > 0) continue
+        held.delete(from)
+        const still = await deps.keeping(from, entry.to).catch(() => ['unreadable'])
+        if (still.length > 0) {
+          log.info(`retire: kept ${from}: ${still.join(', ')} still play it`)
+          continue
+        }
+        try {
+          await deps.retire(from, entry.to)
+          deps.retired(from, entry.to)
+        } catch (e) {
+          log.warn('could not retire the original once its programs followed', from, e)
+        }
+      }
+    },
+  }
+}

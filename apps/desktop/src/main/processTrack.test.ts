@@ -1424,6 +1424,20 @@ describe('runProcessTrack — a library track', () => {
     expect(result.originalHeldBy).toEqual(['traktor'])
   })
 
+  // An open program follows once it closes: main is told which original waits for it.
+  it('hands the kept original on to be retired once its programs follow', async () => {
+    const holdUntilFollowed = vi.fn(async () => {})
+    const deps = makeDeps({
+      librariesKeepingOriginal: vi.fn(async () => ['rekordbox' as const]),
+      holdUntilFollowed,
+    })
+    await runProcessTrack(libraryJob({ inputPath: '/lib/Song.flac' }), deps)
+
+    expect(holdUntilFollowed).toHaveBeenCalledWith('/lib/Song.flac', '/lib/Song.aiff', [
+      'rekordbox',
+    ])
+  })
+
   it('converts it in its own folder with Next to the original or Engine DJ in Settings', async () => {
     const deps = makeDeps({
       settings: settings({ convertBesideOriginal: true, addToEngineDj: true } as Partial<Settings>),
@@ -1499,10 +1513,17 @@ describe('runProcessTrack — a library track', () => {
       settings: settings({ addToAppleMusic: true }),
       appleMusicEntry: vi.fn(async () => ({ path: '/Media/Song.aiff', label: 'A - T' })),
     })
-    await runProcessTrack(libraryJob({ musicPersistentId: 'PID' }), deps)
+    const updating = vi.fn()
+    deps.updateInAppleMusic = vi.fn(async () => {
+      updating(vi.mocked(deps.sendProgress).mock.calls.map((c) => c[0]))
+      return 'PID'
+    })
+    const result = await runProcessTrack(libraryJob({ musicPersistentId: 'PID' }), deps)
 
     expect(deps.updateInAppleMusic).toHaveBeenCalledWith('PID', {}, undefined)
     expect(deps.addToAppleMusic).not.toHaveBeenCalled()
+    expect(updating).toHaveBeenCalledWith(expect.arrayContaining(['appleMusicUpdate']))
+    expect(result.musicOp).toBe('updated')
   })
 
   it('adds nothing when the Music entry it had is gone', async () => {
@@ -1516,9 +1537,7 @@ describe('runProcessTrack — a library track', () => {
 
     expect(deps.addToAppleMusic).not.toHaveBeenCalled()
     expect(result.musicPersistentId).toBeUndefined()
-    expect(vi.mocked(deps.sendProgress).mock.calls.map((c) => c[0])).not.toContain(
-      'appleMusicUpdate',
-    )
+    expect(result.musicOp).toBeUndefined()
   })
 
   // Under "Never" nothing keeps the master once it is replaced, and MP3 cannot give back what
@@ -1527,6 +1546,15 @@ describe('runProcessTrack — a library track', () => {
     const deps = makeDeps({ settings: settings({ backupPolicy: 'never' }) })
     await expect(
       runProcessTrack(libraryJob({ inputPath: '/lib/Song.flac', format: 'mp3' }), deps),
+    ).rejects.toThrow(errorWithKey('lossyReplaceUnconfirmed').message)
+    expect(deps.convertAudio).not.toHaveBeenCalled()
+  })
+
+  // An .m4a holds ALAC or AAC: either way an MP3 made from it cannot be undone.
+  it('asks the same yes before replacing an .m4a with an MP3 under Never', async () => {
+    const deps = makeDeps({ settings: settings({ backupPolicy: 'never' }) })
+    await expect(
+      runProcessTrack(libraryJob({ inputPath: '/lib/Song.m4a', format: 'mp3' }), deps),
     ).rejects.toThrow(errorWithKey('lossyReplaceUnconfirmed').message)
     expect(deps.convertAudio).not.toHaveBeenCalled()
   })

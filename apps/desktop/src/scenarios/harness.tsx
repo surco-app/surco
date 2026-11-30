@@ -22,6 +22,7 @@ import { addToEngineLibrary } from '../main/engineLibrary'
 import { isEngineDjRunning } from '../main/engineProcess'
 import { expandPaths } from '../main/expand'
 import { convertAudio, probeAudio, probeDuration, readTags, toNmlLocation } from '../main/ffmpeg'
+import { createHeldOriginals } from '../main/heldOriginals'
 import { fileIdentity, isSameFile, removeRenamedOriginal } from '../main/inplace'
 import {
   currentLibraryStatus,
@@ -134,7 +135,7 @@ import { detectTrim } from '../renderer/src/lib/trim'
 import type { TrackItem } from '../renderer/src/types'
 import { trashLimits } from '../shared/backupPolicy'
 import { normalizeImportFields } from '../shared/defaults'
-import type { ApplyAnswer, DjApi } from '../shared/djApi'
+import { type ApplyAnswer, DJ_ORIGINAL_RETIRED, type DjApi } from '../shared/djApi'
 import type { DjProgram, WritableProgram } from '../shared/djProgram'
 import { resolveJobFormat } from '../shared/format'
 import { keepsOwnFormat } from '../shared/trackOrigin'
@@ -234,6 +235,33 @@ async function libraryHoldsFile(
 const closedMusicFacts = () =>
   appleMusic.closedMusicFacts(loadLibraryCache, appleMusic.appleMusicMediaFolder)
 const musicBatchRunner = appleMusic.batchMusicRunner()
+
+// Main's heldOriginals (index.ts), new for each boot like the rest of main's session state.
+const keepingOriginal = (open: boolean) => (from: string, to: string) =>
+  librariesKeepingOriginal(from, to, {
+    traktorRead: traktorWritePath,
+    rootLibraries,
+    lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
+    isRunning: async () => open,
+  })
+const newHeldOriginals = () =>
+  createHeldOriginals({
+    keepingWhenClosed: keepingOriginal(false),
+    keeping: keepingOriginal(true),
+    retire: (from, to) => removeRenamedOriginal(from, to),
+    retired: (from, to) => sender.send(DJ_ORIGINAL_RETIRED, { from, to }),
+  })
+let heldOriginals = newHeldOriginals()
+
+// Main's queueSettled: the tracks waiting on the apply, then the originals it kept.
+function queueSettled(
+  checks: QueueChecks | undefined,
+  place: Library,
+  result: QueueApply | 'threw',
+): Promise<void> {
+  checks?.settled(place, result)
+  return heldOriginals.applied(place, result)
+}
 const musicBatchFacts = closedMusicFacts()
 const resetMusicBatch = () => {
   musicBatchRunner.reset()
@@ -395,6 +423,7 @@ function processTrackInMain(
         lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
         isRunning: (program) => RUNNING[program](),
       }),
+    holdUntilFollowed: (path, target, programs) => heldOriginals.consider(path, target, programs),
     libraryHolds: (path, meta, askMusic) =>
       libraryHoldsFile(path, meta, withMusic && askMusic, {
         run: musicBatchRunner.run,
@@ -748,9 +777,12 @@ function tracked<T>(inFlight: Set<Promise<unknown>>, work: Promise<T>): Promise<
 // The app's quiet apply: nothing is tried while the library is not there.
 const applyQuietly = (verify: VerifyWiring, queues: Queues, place: Library) => {
   if (!libraryAt[place]()) return
-  void tracked(verify.inFlight, applyQueue(queues, place)).then(
-    (result) => verify.checks.settled(place, result),
-    () => verify.checks.settled(place, 'threw'),
+  void tracked(
+    verify.inFlight,
+    applyQueue(queues, place).then(
+      (result) => queueSettled(verify.checks, place, result),
+      () => queueSettled(verify.checks, place, 'threw'),
+    ),
   )
 }
 
@@ -767,10 +799,10 @@ async function applyOnClose(
   try {
     result = await applyQueue(queues, place)
   } catch {
-    checks?.settled(place, { status: 'refused', reason: 'write-failed' })
+    await queueSettled(checks, place, { status: 'refused', reason: 'write-failed' })
     return 'threw'
   }
-  if (!stillWaiting(result) && result.status !== 'empty') checks?.settled(place, result)
+  if (!stillWaiting(result) && result.status !== 'empty') await queueSettled(checks, place, result)
   return result
 }
 
@@ -858,7 +890,7 @@ async function judgedFlush(
     await verify.registry.afterFlush(outcome, upTo)
   }
   for (const { place, start } of later)
-    verify.checks.settled(place, await start().catch(() => 'threw' as const))
+    await queueSettled(verify.checks, place, await start().catch(() => 'threw' as const))
 }
 
 const WIRED_READS: Partial<Record<DjProgram, Record<string, unknown>>> = {
@@ -1004,6 +1036,7 @@ function scenarioApi(
     recordCueEdit: async () => {},
     onCueProfileChanged: () => () => {},
     onVerifyUpdate: (listener) => listen('verify:update', listener),
+    onOriginalRetired: (listener) => listen(DJ_ORIGINAL_RETIRED, listener),
     ...(verify && {
       retryVerification: async (trackId) => {
         const answer = await verify.registry.retry(trackId)
@@ -1268,6 +1301,8 @@ export interface Scenario {
   errors: string[]
   // The notice that an original stayed because a program still plays it: "name: programs".
   originalsHeld: string[]
+  // The tracks whose kept original main retired once their programs followed.
+  originalsFollowed: string[]
   sentToAppleMusic: string[]
   rekordboxWaiting: () => number
   rekordboxClosed: () => Promise<QueueApply | 'threw'>
@@ -1301,6 +1336,7 @@ export interface MainBoot {
 const consoleLevel = log.transports.console.level
 
 export function bootMain(options: ScenarioOptions): MainBoot {
+  heldOriginals = newHeldOriginals()
   log.transports.console.level = consoleLevel
   djAsk = options.djAsk
   asked = []
@@ -1389,6 +1425,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
     bootMain(options)
   const prompts: ConfirmModal[] = []
   const originalsHeld: string[] = []
+  const originalsFollowed: string[] = []
   let running: Promise<void> | undefined
   ;(window as unknown as { api: Api }).api = api
 
@@ -1428,6 +1465,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         rereadTrackMeta: library.rereadTrackMeta,
         onProcessError: (message, name) => errors.push(`${name}: ${message}`),
         onOriginalHeld: (name, programs) => originalsHeld.push(`${name}: ${programs.join(', ')}`),
+        onOriginalFollowed: (name) => originalsFollowed.push(name),
       })
       useVerificationUpdates({ tracksRef: library.tracksRef, updateTrack: library.updateTrack })
       useRetireSuperseded({
@@ -1660,6 +1698,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
     trash,
     errors,
     originalsHeld,
+    originalsFollowed,
     sentToAppleMusic,
     queues,
     asked: () => asked,

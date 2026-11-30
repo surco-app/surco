@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { AudioAnalysisIpc, CachedBatchHit, PeekableAnalyses } from '../shared/audioIpcContract'
 import type { CueProfile, CueProfileRead, TasteTrack } from '../shared/cueProfile'
 import type { WindowSnapshot } from '../shared/diagnostics'
+import { DJ_ORIGINAL_RETIRED } from '../shared/djApi'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { ReplacedEntry } from '../shared/toReview'
 import type {
@@ -276,6 +277,11 @@ const api: Api = {
     const listener = (_e: unknown, trackId: string, v: Verification): void => cb(trackId, v)
     ipcRenderer.on('verify:update', listener)
     return () => ipcRenderer.removeListener('verify:update', listener)
+  },
+  onOriginalRetired: (cb) => {
+    const listener = (_e: unknown, retired: { from: string; to: string }): void => cb(retired)
+    ipcRenderer.on(DJ_ORIGINAL_RETIRED, listener)
+    return () => ipcRenderer.removeListener(DJ_ORIGINAL_RETIRED, listener)
   },
   retryVerification: (trackId) => ipcRenderer.invoke('verify:retry', trackId),
   verifyMusicAdded: (trackId, persistentId) =>

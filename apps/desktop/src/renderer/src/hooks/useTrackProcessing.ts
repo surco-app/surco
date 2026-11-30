@@ -83,6 +83,8 @@ interface Params {
   // change could not be removed, so both are in the folder.
   onOriginalKept?: (name: string) => void
   onOriginalHeld?: (name: string, programs: DjProgram[]) => void
+  // The programs onOriginalHeld named have followed the new file and main retired the original.
+  onOriginalFollowed?: (name: string) => void
   // The replaced Music entry kept the replacing mark in its name (ProcessResult.musicNameLeftMarked).
   onMusicNameLeftMarked?: (name: string) => void
   // Surfaced when 'source' skipped a track for having no output format equivalent
@@ -176,6 +178,7 @@ export function useTrackProcessing({
   onAppleMusicFailed,
   onOriginalKept,
   onOriginalHeld,
+  onOriginalFollowed,
   onMusicNameLeftMarked,
   onFormatSkipped,
   onKeptAsIs,
@@ -261,6 +264,12 @@ export function useTrackProcessing({
   const ownTracksRef = useRef(tracks)
   ownTracksRef.current = tracks
   const tracksRef = liveTracksRef ?? ownTracksRef
+
+  const originalFollowed = useStableCallback(({ to }: { from: string; to: string }) => {
+    const track = tracksRef.current.find((t) => t.inputPath === to || t.outputPath === to)
+    if (track) onOriginalFollowed?.(track.listLabel)
+  })
+  useEffect(() => window.api.onOriginalRetired(originalFollowed), [originalFollowed])
 
   // The batch summary is a transient confirmation, not a persistent banner — it clears
   // itself a few seconds after a run so it never lingers over later work. A run that had

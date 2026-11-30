@@ -44,7 +44,7 @@ import { cacheBytesOf, smallCacheBytesFor } from '../shared/analysisCacheSize'
 import type { TunedTaste } from '../shared/autoCue'
 import { trashLimits } from '../shared/backupPolicy'
 import { activeCueFlow } from '../shared/cueFlows'
-import { DJ_CUE_QUEUE_CHANGED, DJ_SYNC_ISSUE } from '../shared/djApi'
+import { DJ_CUE_QUEUE_CHANGED, DJ_ORIGINAL_RETIRED, DJ_SYNC_ISSUE } from '../shared/djApi'
 import { type CueProgram, exportsUsbOn, type WritableProgram } from '../shared/djProgram'
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
@@ -159,6 +159,7 @@ import {
   toNmlLocation,
 } from './ffmpeg'
 import { createFileSignatures } from './fileSignatures'
+import { createHeldOriginals } from './heldOriginals'
 import { createMenuT, resolveMenuLocale } from './i18n'
 import { fileIdentity, isSameFile, removeRenamedOriginal } from './inplace'
 import { setLibraryBackupRoot } from './libraryBackups'
@@ -240,7 +241,7 @@ import {
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
 import { adjustProvisional, createProvisionalList } from './rekordboxProvisional'
-import { fileStore } from './rekordboxQueue'
+import { fileStore, type QueueApply } from './rekordboxQueue'
 import { rekordboxQueueSection } from './rekordboxQueueIpc'
 import { createSessionBackup } from './rekordboxSessionBackup'
 import { statBumpOf, windowSnapshotOf } from './rendererInput'
@@ -594,7 +595,7 @@ const traktorWritePath = (): string => {
 }
 const programQueueDeps: ProgramQueueDeps = {
   broadcast,
-  settled: (program, result) => queueChecks.settled(program, result),
+  settled: (program, result) => queueSettled(program, result),
   moments,
   serial: serialLibraryFlush,
   processes: DJ_PROCESSES,
@@ -899,6 +900,25 @@ const verifyRegistry = appVerifyRegistry({
   },
 })
 const queueChecks = queueVerification(verifyRegistry)
+const keepingOriginal = (open: boolean) => (from: string, to: string) =>
+  librariesKeepingOriginal(from, to, {
+    traktorRead: traktorReadPath,
+    rootLibraries,
+    lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
+    isRunning: async () => open,
+  })
+const heldOriginals = createHeldOriginals({
+  keepingWhenClosed: keepingOriginal(false),
+  keeping: keepingOriginal(true),
+  retire: (from, to) => removeRenamedOriginal(from, to),
+  retired: (from, to) => broadcast(DJ_ORIGINAL_RETIRED, { from, to }),
+})
+// A queue apply settles the tracks waiting on it and, once that program has followed, the
+// originals it kept.
+const queueSettled = (place: WritableProgram, result: QueueApply | 'threw'): void => {
+  queueChecks.settled(place, result)
+  void heldOriginals.applied(place, result)
+}
 // A batch adding N tracks that share one album cover used to re-run the ffmpeg encode N
 // times. Shares one prepareProcessedCover per distinct (source, opts) across the
 // concurrent process:track calls a batch fans out into — same module-scoped-per-run
@@ -1656,7 +1676,7 @@ function registerIpc(): void {
         onWaiting: rekordboxQueueWatch.poke,
         onReady: () => void adjustProvisionalCuesOnLaunch(),
         beginMoment: (reason) => moments.begin(reason, ['rekordbox']),
-        onSettled: (result) => queueChecks.settled('rekordbox', result),
+        onSettled: (result) => queueSettled('rekordbox', result),
         onDiscarded: () => queueChecks.discarded('rekordbox'),
       }),
     },
@@ -1681,7 +1701,7 @@ function registerIpc(): void {
         onWaiting: engineCueQueueWatch.poke,
         onReady: engineCueQueueWatch.poke,
         beginMoment: (reason) => moments.begin(reason, ['engine']),
-        onSettled: (result) => queueChecks.settled('engine', result),
+        onSettled: (result) => queueSettled('engine', result),
         onDiscarded: () => queueChecks.discarded('engine'),
       }),
     },
@@ -1705,7 +1725,7 @@ function registerIpc(): void {
         onWaiting: traktorCueQueueWatch.poke,
         onReady: traktorCueQueueWatch.poke,
         beginMoment: (reason) => moments.begin(reason, ['traktor']),
-        onSettled: (result) => queueChecks.settled('traktor', result),
+        onSettled: (result) => queueSettled('traktor', result),
         onDiscarded: () => queueChecks.discarded('traktor'),
       }),
     },
@@ -2282,6 +2302,7 @@ function registerIpc(): void {
           lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
           isRunning: (program) => DJ_PROCESSES[program].isRunning(),
         }),
+      holdUntilFollowed: (path, target, programs) => heldOriginals.consider(path, target, programs),
       refreshAppleMusicEntry: (persistentId) =>
         appleMusicLimiter.run(() => refreshAppleMusicEntry(persistentId)),
       relinkAppleMusicEntry: (persistentId, path) =>

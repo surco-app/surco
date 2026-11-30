@@ -409,6 +409,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     expandPaths: vi.fn((paths: string[]) => Promise.resolve(paths)),
     pathAliases: vi.fn((paths: string[]) => Promise.resolve(paths)),
     onVerifyUpdate: vi.fn<Api['onVerifyUpdate']>(() => () => {}),
+    onOriginalRetired: vi.fn<Api['onOriginalRetired']>(() => () => {}),
     retryVerification: vi.fn<Api['retryVerification']>().mockResolvedValue('rechecked'),
     copiesStatus: vi.fn<Api['copiesStatus']>().mockResolvedValue([]),
     onCopiesChanged: vi.fn<Api['onCopiesChanged']>(() => () => {}),

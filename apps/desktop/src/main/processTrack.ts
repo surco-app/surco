@@ -140,6 +140,9 @@ export interface ProcessTrackDeps {
   relinkAppleMusicEntry: (persistentId: string, path: string) => Promise<void>
   refreshAppleMusicEntry?: (persistentId: string) => Promise<void>
   librariesKeepingOriginal?: (path: string, target: string) => Promise<DjProgram[]>
+  // Remembers an original kept only while an open program has not followed the new file, so
+  // it is retired once that program's queue is applied (see heldOriginals.ts).
+  holdUntilFollowed?: (path: string, target: string, programs: DjProgram[]) => Promise<void>
   // Whether a DJ program or Music uses the file, read on disk whatever the sync settings
   // say; Music is asked only when askMusic. A check that fails resolves 'unverified'.
   libraryHolds?: (path: string, meta: TrackMetadata, askMusic: boolean) => Promise<LibraryHold>
@@ -549,7 +552,8 @@ export const JOB_PLAYLISTS: Record<ReachProgram, (job: ProcessJob) => PlaylistCh
     virtualdj: jobChoice('virtualdj', true),
   }
 
-const LOSSLESS_SOURCE = /\.(wav|aiff?|flac)$/i
+// An .m4a counts whether it holds ALAC or AAC: an MP3 made from either cannot be undone.
+const IRREVERSIBLE_TO_MP3 = /\.(wav|aiff?|flac|m4a)$/i
 
 const sentToMusic = (
   job: ProcessJob,
@@ -598,7 +602,7 @@ export function planDestination(
     library &&
     !held &&
     format === 'mp3' &&
-    LOSSLESS_SOURCE.test(job.inputPath) &&
+    IRREVERSIBLE_TO_MP3.test(job.inputPath) &&
     settings.backupPolicy === 'never' &&
     !job.lossyReplaceConfirmed
   )
@@ -894,8 +898,8 @@ async function runMusicStep(ctx: MusicStepContext): Promise<MusicStepResult> {
         // Music rewrites the entry's file as it retags it, so a file this job did not
         // just write is copied first. The original a rename retires below is copied now,
         // as it was, and the retirement only removes it.
-        // A track that is never added shows the step only once Music took the update.
-        if (ctx.addsToMusic) musicStage(job.musicPersistentId ? 'updated' : 'added')
+        if (ctx.addsToMusic || job.musicPersistentId)
+          musicStage(job.musicPersistentId ? 'updated' : 'added')
         let preMusic: TrashEntry | null = null
         const retagged =
           job.musicPersistentId &&
@@ -926,8 +930,10 @@ async function runMusicStep(ctx: MusicStepContext): Promise<MusicStepResult> {
           preMusic = null
         }
         keptBeforeMusic = entryMayPlaySource && preMusic !== null
-        if (updated && !ctx.addsToMusic) musicStage('updated')
-        else if (!updated && ctx.addsToMusic && job.musicPersistentId) musicStage('added')
+        // A track that is never added did nothing in Music when the update found no entry, so
+        // the done line names no Music step.
+        if (!updated && !ctx.addsToMusic) musicOp = undefined
+        else if (!updated && job.musicPersistentId) musicStage('added')
         musicPersistentId =
           updated ??
           (ctx.addsToMusic
@@ -1438,6 +1444,9 @@ export async function runProcessTrack(
         if (keeping.length > 0) {
           log.info(`retire: kept ${job.inputPath}: ${keeping.join(', ')} still play it`)
           originalHeldBy = keeping
+          await deps.holdUntilFollowed?.(job.inputPath, target, keeping).catch((e) => {
+            log.warn('process:track could not remember the original it kept', job.inputPath, e)
+          })
           return
         }
       }
