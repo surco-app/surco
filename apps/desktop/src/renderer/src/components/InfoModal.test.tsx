@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata, TrackProperties } from '../../../shared/types'
+import { trackPropertiesOptions } from '../hooks/useTrackProperties'
 import i18n from '../i18n'
 import { createQueryClient } from '../lib/queryClient'
 import type { TrackItem } from '../types'
@@ -59,6 +60,31 @@ describe('InfoModal', () => {
   it('holds the table shape while the probe runs', () => {
     renderModal(() => new Promise(() => {}))
     expect(screen.getByTestId('properties-skeleton')).toBeInTheDocument()
+  })
+
+  it('fades the facts in when they replace the placeholder table, so the probe result arrives instead of cutting over it', async () => {
+    let probed: (value: TrackProperties) => void = () => {}
+    renderModal(
+      () =>
+        new Promise((resolve) => {
+          probed = resolve
+        }),
+    )
+    screen.getByTestId('properties-skeleton')
+    await act(async () => probed(facts))
+    expect(await screen.findByTestId('properties-readout')).toHaveAttribute('data-arriving')
+  })
+
+  it('shows facts already probed at once, since no placeholder stood in for them', () => {
+    ;(window as unknown as { api: unknown }).api = { properties: vi.fn() }
+    const client = createQueryClient()
+    client.setQueryData(trackPropertiesOptions(track.inputPath).queryKey, facts)
+    render(
+      <QueryClientProvider client={client}>
+        <InfoModal track={track} onClose={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByTestId('properties-readout')).not.toHaveAttribute('data-arriving')
   })
 
   it('says the facts are unavailable when the probe cannot read the file', async () => {
