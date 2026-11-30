@@ -502,9 +502,8 @@ export function Strip({
     >
       <div
         data-testid="waveform-strip"
-        className="relative"
+        className="relative rounded-lg bg-[var(--color-field)]"
         style={{ width: `${zoom * 100}%` }}
-        {...handoff}
         onPointerMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect()
           if (rect.width === 0 || !wave) return
@@ -513,8 +512,12 @@ export function Strip({
         }}
         onPointerLeave={() => setHover(null)}
       >
+        {/* The strip carries the field too, so on arrival only the wave fades in over the
+            box the skeleton already showed. */}
         <canvas
           ref={canvasRef}
+          data-testid="waveform-strip-canvas"
+          {...handoff}
           width={Math.min(
             hiResActive ? BASE_RASTER_HIRES_CAP : BASE_RASTER_MAX,
             Math.round(raster * zoom),
@@ -707,9 +710,11 @@ function OverlayStrip({
   }, [before.wave, after.wave, fade, colors.before, accent])
   return (
     <div data-testid="waveform-overlay">
-      <div data-testid="waveform-overlay-canvas" className="relative" {...handoff}>
+      <div className="relative rounded-lg bg-[var(--color-field)]">
         <canvas
           ref={canvasRef}
+          data-testid="waveform-overlay-canvas"
+          {...handoff}
           width={OVERLAY_W}
           height={CANVAS_H}
           className="block h-24 w-full rounded-lg bg-[var(--color-field)]"

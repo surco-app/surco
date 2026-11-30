@@ -392,8 +392,12 @@ export function QualitySection({
                 {analyzeErrorDetail && <Tooltip label={analyzeErrorDetail} />}
               </div>
             ) : spectrum ? (
-              <div data-testid="quality-spectrum" {...spectrumHandoff}>
-                <Spectrogram spectrum={spectrum} transcoded={transcoded} />
+              <div data-testid="quality-spectrum">
+                <Spectrogram
+                  spectrum={spectrum}
+                  transcoded={transcoded}
+                  handoff={spectrumHandoff}
+                />
                 {spectrum.cutoffHz === null && (
                   <p data-testid="quality-no-cutoff" className="mt-2 text-xs text-fg-dim">
                     {tr('editor.qualityNoCutoff')}

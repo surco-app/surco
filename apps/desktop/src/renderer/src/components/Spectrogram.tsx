@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpectrumResult } from '../../../shared/types'
 import { useMaximizedSection } from '../hooks/useEditorSections'
+import type { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useSpectrumDuotone } from '../hooks/useSpectrumDuotone'
 import { cutoffLabel, formatKHz } from '../lib/quality'
 import { freqAtFraction, spectrumTopHz } from '../lib/spectrumAxis'
@@ -14,8 +15,10 @@ const MARK_CLEARANCE_HZ = 1000
 export function Spectrogram({
   spectrum,
   transcoded = false,
+  handoff,
 }: {
   spectrum: SpectrumResult
+  handoff?: ReturnType<typeof useSkeletonHandoff>
   // A fake lossless: the band above the cutoff is dead, so it gets shaded red and the
   // cutoff line reads as a wall. The caller (QualitySection) already resolves this from
   // the container + knee, so the picture reuses that verdict rather than recomputing it.
@@ -69,7 +72,7 @@ export function Spectrogram({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only crosshair that reads the frequency under the cursor on a decorative spectrogram — there is no keyboard analogue and it carries no semantics, the value is informational for the eye following the mouse
     <div
-      className={`relative w-full overflow-hidden rounded-lg border border-[var(--color-line)] ${heightClass}`}
+      className={`relative w-full overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-field)] ${heightClass}`}
       onMouseMove={onMove}
       onMouseLeave={() => setHover(null)}
     >
@@ -97,6 +100,7 @@ export function Spectrogram({
         // the eye reads the wall and the cutoff by, and lets the main action lead the screen.
         style={{ filter: `url(#${filterId}) saturate(0.7)` }}
         className={`block w-full object-fill ${tall ? 'h-full' : 'h-80'}`}
+        {...handoff}
       />
       {topHz > 0 &&
         FREQ_MARKS.filter(

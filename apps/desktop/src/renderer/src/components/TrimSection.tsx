@@ -181,6 +181,7 @@ function Lane({
   fineStepSec,
   overlayRef,
   tr,
+  handoff,
 }: {
   side: Side
   wave: WaveformResult | null | undefined
@@ -212,6 +213,7 @@ function Lane({
   fineStepSec: number
   overlayRef: React.RefObject<HTMLDivElement | null>
   tr: (key: string, opts?: Record<string, unknown>) => string
+  handoff: ReturnType<typeof useSkeletonHandoff>
 }): React.JSX.Element {
   const { i18n } = useTranslation()
   const waveColor = useWaveColors().after
@@ -339,7 +341,7 @@ function Lane({
           it read as a lone "S" or "E", so the controls wrap before the label gives way. The
           nudge trio (arrows + time field) is boxed as one unit so it never splits mid-cluster;
           audition/clear and the zoom stepper are already single units. */}
-      <div className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
+      <div className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-1.5" {...handoff}>
         <SectionSubhead className="shrink-0 grow">
           {tr(side === 'start' ? 'trim.laneStart' : 'trim.laneEnd')}
         </SectionSubhead>
@@ -463,7 +465,9 @@ function Lane({
           }}
         />
       </div>
-      <div className="relative">
+      {/* The field sits on the box as well as the canvas: the skeleton already drew it,
+          so only the wave fades in on arrival and the box itself never blinks. */}
+      <div className="relative rounded-lg bg-[var(--color-field)]">
         <canvas
           ref={canvasRef}
           data-testid={`trim-lane-${side}`}
@@ -471,6 +475,7 @@ function Lane({
           width={LANE_RASTER}
           height={LANE_H}
           className={`block ${laneHeightClass(tall)} w-full rounded-lg bg-[var(--color-field)]`}
+          {...handoff}
         />
         <div
           ref={overlayRef}
@@ -1147,6 +1152,7 @@ export function TrimSection({
   const laneProps = (which: Side): React.ComponentProps<typeof Lane> => {
     const lane = which === 'start' ? startLane : endLane
     return {
+      handoff: lanesHandoff,
       side: which,
       wave,
       fromSec: lane.from,
@@ -1260,7 +1266,7 @@ export function TrimSection({
                 // The lanes are two DIFFERENT places in the track (second 0 and
                 // second 400), not one continuous wave: pressed together the eye read
                 // them as a single strip, so they get a proper gap between them.
-                <div data-testid="trim-lanes" className="flex gap-8" {...lanesHandoff}>
+                <div data-testid="trim-lanes" className="flex gap-8">
                   <Lane {...laneProps('start')} />
                   <Lane {...laneProps('end')} />
                 </div>
