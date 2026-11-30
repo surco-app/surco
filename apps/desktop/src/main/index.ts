@@ -206,7 +206,7 @@ import { isIssuedPair } from './musicDuplicates'
 import { rewriteTagFields } from './musicFieldWrite'
 import { musicReviewLog } from './musicReviewLog'
 import { isInternalNavigation, isWebUrl } from './navigation'
-import { beginNmlBatch, foldNmlBatch, redirectNmlPatch } from './nmlBatch'
+import { beginNmlBatch, foldNmlBatch, nmlBatchOutputs, redirectNmlPatch } from './nmlBatch'
 import { filesFromArgv, routeOpenedFile } from './openedFiles'
 import { configureBackupStore } from './originalKeeper'
 import { createOutputReservations } from './outputReservations'
@@ -227,6 +227,7 @@ import {
   foldRekordboxBatch,
   redirectRekordboxRepoint,
   rekordboxBatchOpen,
+  rekordboxBatchTargets,
   stackRepoint,
 } from './rekordboxBatch'
 import { completeOnClose } from './rekordboxCompleteOnClose'
@@ -561,7 +562,11 @@ const libraryHoldsFile = async (
   askMusic: boolean,
   music: MusicLookup,
 ): Promise<LibraryHold> => {
-  const libraries = await librariesHolding(path, { traktorRead: traktorReadPath, rootLibraries })
+  const libraries = await librariesHolding(path, {
+    traktorRead: traktorReadPath,
+    rootLibraries,
+    pending: pendingLibraryTargets,
+  })
   if (libraries) return libraries
   if (!askMusic || process.platform !== 'darwin') return false
   return musicHoldOf(path, meta, music)
@@ -616,6 +621,16 @@ const programQueueDeps: ProgramQueueDeps = {
   serial: serialLibraryFlush,
   processes: DJ_PROCESSES,
 }
+// Where repoints not written yet take their tracks: each program's waiting queue, and the
+// rekordbox and Traktor batches whose one write comes at the batch's end.
+const pendingLibraryTargets = (): string[] => [
+  ...(['rekordbox', 'engine', 'serato', 'virtualdj'] as const).flatMap((program) =>
+    programQueues[program].queue.queuedRepoints().map((r) => r.to),
+  ),
+  ...heldTraktorPaths(programQueues.traktor.queue.queuedRepoints(), bootVolumeName()).values(),
+  ...rekordboxBatchTargets(),
+  ...nmlBatchOutputs(),
+]
 const programQueues = {
   rekordbox: createProgramQueue(
     {
@@ -2621,7 +2636,12 @@ function registerIpc(): void {
   registerShellIpc(
     mediaAccess,
     holdsInAnyLibrary,
-    (path) => librariesHolding(path, { traktorRead: traktorReadPath, rootLibraries }),
+    (path) =>
+      librariesHolding(path, {
+        traktorRead: traktorReadPath,
+        rootLibraries,
+        pending: pendingLibraryTargets,
+      }),
     async (paths) => {
       if (process.platform !== 'darwin' || paths.length === 0) return paths.map(() => false)
       const facts = closedMusicFacts()

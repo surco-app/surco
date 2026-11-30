@@ -318,6 +318,8 @@ export async function librariesStamp(deps: LibraryDeps): Promise<string | undefi
   return libraryStamp(libraryLocations(deps))
 }
 
+const pendingKey = (path: string): string => path.normalize('NFC').toLowerCase()
+
 type Holding = {
   stamp: string | undefined
   resolve: (path: string) => Promise<void>
@@ -331,6 +333,9 @@ type LibraryDeps = {
   rootLibraries: () => RootLibraries
   // Where a file really lands, without blocking: injected so a test can stand in for a NAS.
   realPath?: (path: string) => Promise<string>
+  // Where repoints not yet written take their tracks: a program open with its queue waiting,
+  // or a batch whose one flush is still to come.
+  pending?: () => Iterable<string>
 }
 
 // The look at the libraries in flight, kept before its first await: a convert-all or the
@@ -447,6 +452,13 @@ function inTurn<T>(lookup: () => Promise<T>): Promise<T> {
 // m.db-wal as Engine does; a read of m.db alone missed it, and a non-empty journal is no sign
 // of one (SQLite keeps its size after a checkpoint, and a crash leaves one behind).
 export async function librariesHolding(path: string, deps: LibraryDeps): Promise<LibraryHold> {
+  // A file a waiting repoint goes to is the program's file already: read off disk, the
+  // collection still named the old one, so the row of a track just converted turned loose and
+  // its next press copied it to the output folder or added it to Music.
+  if (deps.pending) {
+    const wanted = pendingKey(path)
+    for (const to of deps.pending()) if (pendingKey(to) === wanted) return 'listed'
+  }
   let current: Holding | undefined
   try {
     current = await holdingFor(deps)

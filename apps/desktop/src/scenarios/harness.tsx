@@ -53,7 +53,7 @@ import { registerListReviewIpc } from '../main/listReviewIpc'
 import { listReviewDeps } from '../main/listReviewWiring'
 import { createMediaAccess } from '../main/mediaAccess'
 import { musicReviewLog } from '../main/musicReviewLog'
-import { beginNmlBatch, redirectNmlPatch } from '../main/nmlBatch'
+import { beginNmlBatch, nmlBatchOutputs, redirectNmlPatch } from '../main/nmlBatch'
 import { configureBackupStore } from '../main/originalKeeper'
 import { createOutputReservations } from '../main/outputReservations'
 import { runProcessTrack } from '../main/processTrack'
@@ -62,6 +62,7 @@ import {
   attachPlaylists,
   beginRekordboxBatch,
   redirectRekordboxRepoint,
+  rekordboxBatchTargets,
   stackRepoint,
 } from '../main/rekordboxBatch'
 import { readNodeStamps } from '../main/rekordboxMasterXml'
@@ -79,7 +80,7 @@ import { createSurcoTrash, type SurcoTrash } from '../main/surcoTrash'
 import { createTmpManifest } from '../main/tmpManifest'
 import { applyTraktorBatch } from '../main/traktorCuesWrite'
 import { bootVolumeName, syncCollection } from '../main/traktorNmlLibrary'
-import { type QueuedNmlPatch, syncQueuedPatches } from '../main/traktorPatchQueue'
+import { heldTraktorPaths, type QueuedNmlPatch, syncQueuedPatches } from '../main/traktorPatchQueue'
 import { isTraktorRunning } from '../main/traktorProcess'
 import { registerTrashIpc } from '../main/trashIpc'
 import { checkFile, fileReaders } from '../main/verifyFile'
@@ -212,6 +213,20 @@ const RUNNING: Record<WritableProgram, () => Promise<boolean>> = {
   virtualdj: () => isVirtualdjRunning(),
 }
 
+// Main's pendingLibraryTargets (index.ts), over the queues of the boot running now.
+let bootQueues: Queues | undefined
+const pendingLibraryTargets = (): string[] =>
+  bootQueues
+    ? [
+        ...(['rekordbox', 'engine', 'serato', 'virtualdj'] as const).flatMap((program) =>
+          (bootQueues?.[program].queuedRepoints() ?? []).map((r) => r.to),
+        ),
+        ...heldTraktorPaths(bootQueues.traktor.queuedRepoints(), bootVolumeName()).values(),
+        ...rekordboxBatchTargets(),
+        ...nmlBatchOutputs(),
+      ]
+    : []
+
 // Main's libraryHoldsFile and musicHoldOf (index.ts), with Music asked only when the scenario
 // drives it: the same tag read, made only once Music can match it, and the same limiter.
 async function libraryHoldsFile(
@@ -220,7 +235,11 @@ async function libraryHoldsFile(
   askMusic: boolean,
   music: { run: typeof appleMusic.runOsascript; closed: appleMusic.ClosedMusicFacts['of'] },
 ): Promise<LibraryHold> {
-  const libraries = await librariesHolding(path, { traktorRead: traktorWritePath, rootLibraries })
+  const libraries = await librariesHolding(path, {
+    traktorRead: traktorWritePath,
+    rootLibraries,
+    pending: pendingLibraryTargets,
+  })
   if (libraries) return libraries
   if (!askMusic || process.platform !== 'darwin') return false
   return musicHoldOf(path, meta, music)
@@ -1385,7 +1404,12 @@ export function bootMain(options: ScenarioOptions): MainBoot {
           fileLike: fileLikeForMusic,
           ...(drivesMusic(options) && { musicHolds: musicHoldsFile }),
         }),
-      (path) => librariesHolding(path, { traktorRead: traktorWritePath, rootLibraries }),
+      (path) =>
+        librariesHolding(path, {
+          traktorRead: traktorWritePath,
+          rootLibraries,
+          pending: pendingLibraryTargets,
+        }),
       async (paths) => {
         if (!drivesMusic(options) || process.platform !== 'darwin') return paths.map(() => false)
         const facts = closedMusicFacts()
@@ -1435,6 +1459,7 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   }
   engineQueueNow = queues.engine
   virtualdjQueueNow = queues.virtualdj
+  bootQueues = queues
   const verify = options.verify ? verifyWiring(queues, checks) : undefined
   rekordboxApplyNow = () => applyOnClose(queues, 'rekordbox', verify?.checks)
   rekordboxRepointsNow = () => queues.rekordbox.queuedRepoints()

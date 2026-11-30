@@ -29,6 +29,11 @@ export function recordNmlPatch(patch: NmlPatch, paths?: { input: string; output:
   origins.push(paths)
 }
 
+// Where the batch's conversions wrote, each one Traktor follows once the batch's one write lands.
+export function nmlBatchOutputs(): string[] {
+  return origins.flatMap((o) => (o ? [o.output] : []))
+}
+
 // The patch a conversion of this source recorded, the last one when it was converted twice:
 // what the flush will write for it.
 export function recordedNmlPatch(input: string): NmlPatch | undefined {

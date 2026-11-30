@@ -174,6 +174,11 @@ export function endRekordboxBatch(): RekordboxRepoint[] {
   return result
 }
 
+// Where the batch's repoints take their tracks, written to rekordbox only at the batch's end.
+export function rekordboxBatchTargets(): string[] {
+  return repoints.map((r) => r.to)
+}
+
 // The repoint the batch holds for a converted file, by where it landed: the last one, like
 // recordedNmlPatch.
 export function recordedRekordboxRepoint(to: string): RekordboxRepoint | undefined {

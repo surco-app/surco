@@ -382,6 +382,8 @@ describe.skipIf(process.platform !== 'darwin')(
     let followed: string
     let kept: string
     let heldWhileOpen: string[]
+    let aiffHeldWhileOpen: unknown
+    let outputAfterSecondRun: string[]
 
     beforeAll(async () => {
       root = scenarioDir('two-buttons-open')
@@ -413,6 +415,14 @@ describe.skipIf(process.platform !== 'darwin')(
       await surco.drop(followed, kept)
       await surco.convertAll()
       heldWhileOpen = [...surco.originalsHeld].sort()
+      const aiff = join(root, 'Crate', 'Show Me Love.aiff')
+      ;[aiffHeldWhileOpen] = await window.api.libraryHolds([aiff], false)
+      // The editor asks again for the row's new path and, with the repoint still queued, the
+      // collection on disk does not list it: the row turned loose and the next press copied it.
+      surco.patchTrack('Show Me Love.aiff', { programs: undefined, held: false })
+      surco.editMeta('Show Me Love.aiff', { album: 'Again' })
+      await surco.convertAll()
+      outputAfterSecondRun = existsSync(join(root, 'Surco')) ? listFiles(join(root, 'Surco')) : []
       vi.mocked(isRekordboxRunning).mockResolvedValue(false)
       await surco.rekordboxClosed()
     }, 120_000)
@@ -424,6 +434,12 @@ describe.skipIf(process.platform !== 'darwin')(
 
     it('keeps both originals while rekordbox is open and its repoints wait', () => {
       expect(heldWhileOpen).toEqual(['Kept: rekordbox, traktor', 'Show Me Love: rekordbox'])
+    })
+
+    // The AIFF is where rekordbox goes once it closes: it is a library file from the start.
+    it('counts the file a queued repoint goes to as listed, and keeps a second run on it', () => {
+      expect(aiffHeldWhileOpen).toBe('listed')
+      expect(outputAfterSecondRun).toEqual([])
     })
 
     it('retires the original rekordbox followed to Copias and clears its notice', async () => {

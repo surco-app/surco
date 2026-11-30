@@ -2276,6 +2276,14 @@ describe('librariesHolding', () => {
     expect(rootLibraries).toHaveBeenCalledTimes(1)
   })
 
+  // A repoint waiting for its program to close goes to a file the collection on disk does not
+  // name yet: it is the program's file all the same, whatever the spelling it is asked by.
+  it('says a file a waiting repoint goes to is listed', async () => {
+    const pending = () => ['/m/Café.aiff']
+    expect(await librariesHolding('/m/Cafe\u0301.AIFF', { ...fresh(), pending })).toBe('listed')
+    expect(await librariesHolding('/m/other.aiff', { ...fresh(), pending })).toBe(false)
+  })
+
   // The editor asks for every loose row on load and on each focus after a library changed, and
   // a realpath of a file on a sleeping NAS can take seconds. Resolved synchronously on the main
   // process for each row, the whole window froze meanwhile: the asked file is resolved without
