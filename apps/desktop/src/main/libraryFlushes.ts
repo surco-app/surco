@@ -315,26 +315,36 @@ type Holding = { stamp: string | undefined; holds: (path: string) => Promise<boo
 
 let holding: Holding | undefined
 
-// The look at the library files in flight, kept before its first await: a convert-all asks
-// for every track at once, and each call stamping the libraries on its own was a thousand
-// stats of every database and VirtualDJ list for one answer. Calls that arrive while it runs
-// share it, and so the read it settles on; the next call after it looks again.
-let looking: { at: string; holding: Promise<Holding> } | undefined
+type LibraryDeps = { traktorRead: () => string; rootLibraries: () => RootLibraries }
 
-function holdingFor(locations: LibraryLocations): Promise<Holding> {
-  const at = JSON.stringify(locations)
-  if (looking?.at === at) return looking.holding
-  const look = {
-    at,
-    holding: libraryStamp(locations).then((stamp) => {
-      if (looking === look) looking = undefined
-      if (!holding || stamp === undefined || holding.stamp !== stamp)
-        holding = { stamp, holds: libraryFileUse(locations) }
-      return holding
-    }),
-  }
+// The look at the libraries in flight, kept before its first await: a convert-all or the
+// editor asks for every track at once, and each call working out the locations (settings,
+// /Volumes and every root on it) and stamping the files on its own blocked the main process
+// over 100 ms for a thousand tracks. Calls that arrive while it runs share it, and so the read
+// it settles on; the next call after it looks again, so a change to a library is still seen.
+let looking: { deps: LibraryDeps; holding: Promise<Holding> } | undefined
+
+function holdingFor(deps: LibraryDeps): Promise<Holding> {
+  if (
+    looking?.deps.traktorRead === deps.traktorRead &&
+    looking.deps.rootLibraries === deps.rootLibraries
+  )
+    return looking.holding
+  const look = { deps, holding: lookAt(deps) }
   looking = look
+  const done = () => {
+    if (looking === look) looking = undefined
+  }
+  look.holding.then(done, done)
   return look.holding
+}
+
+async function lookAt(deps: LibraryDeps): Promise<Holding> {
+  const locations = libraryLocations(deps)
+  const stamp = await libraryStamp(locations)
+  if (!holding || stamp === undefined || holding.stamp !== stamp)
+    holding = { stamp, holds: libraryFileUse(locations) }
+  return holding
 }
 
 function libraryFileUse(locations: LibraryLocations): (path: string) => Promise<boolean> {
@@ -353,6 +363,27 @@ function libraryFileUse(locations: LibraryLocations): (path: string) => Promise<
   }
 }
 
+// How long a run of lookups keeps the main process before letting it handle anything else.
+const LOOKUP_SLICE_MS = 10
+
+const lookups: { queue: Promise<unknown>; since: number } = { queue: Promise.resolve(), since: 0 }
+
+// Every track of a burst waits on the same read, so once it landed they all ran their lookup
+// in one go (realpath and each library's name index per track): over 100 ms of main blocked
+// for a thousand tracks. They run one after another instead, and past a slice the next one
+// waits for the event loop to turn.
+function inTurn<T>(lookup: () => Promise<T>): Promise<T> {
+  const turn = lookups.queue.then(async () => {
+    if (performance.now() - lookups.since > LOOKUP_SLICE_MS) {
+      await new Promise((resume) => setImmediate(resume))
+      lookups.since = performance.now()
+    }
+    return lookup()
+  })
+  lookups.queue = turn.catch(() => undefined)
+  return turn
+}
+
 // Whether any library found lists the file. The sync settings are not looked at: a program
 // the DJ only reads from keeps its entry on this path all the same, and a copy elsewhere
 // would leave that entry on a file that no longer gets the new tags. A library that cannot
@@ -366,15 +397,14 @@ function libraryFileUse(locations: LibraryLocations): (path: string) => Promise<
 // Engine is read on the collection thread with SQLite itself, which takes in a track still in
 // m.db-wal as Engine does; a read of m.db alone missed it, and a non-empty journal is no sign
 // of one (SQLite keeps its size after a checkpoint, and a crash leaves one behind).
-export async function librariesHolding(
-  path: string,
-  deps: { traktorRead: () => string; rootLibraries: () => RootLibraries },
-): Promise<LibraryHold> {
-  const current = await holdingFor(libraryLocations(deps))
+export async function librariesHolding(path: string, deps: LibraryDeps): Promise<LibraryHold> {
+  let current: Holding | undefined
   try {
-    return (await current.holds(path)) && 'listed'
+    current = await holdingFor(deps)
+    const holds = current.holds
+    return (await inTurn(() => holds(path))) && 'listed'
   } catch {
-    if (holding === current) holding = undefined
+    if (current && holding === current) holding = undefined
     return 'unverified'
   }
 }

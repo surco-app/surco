@@ -15,6 +15,7 @@ import type {
   TrackMetadata,
 } from '../shared/types'
 import { createConcurrencyLimiter } from './analysisLimiter'
+import { loadLibraryCache } from './appleMusicLibraryCache'
 import { forgetTrackLocation } from './appleMusicPlaylistCache'
 import { forgetArtworkCopy } from './artworkCopies'
 
@@ -1218,22 +1219,25 @@ export async function appleMusicHoldsFile(
 // Whether Music may play this file, asked on conversions and checks that never point at
 // Music, so a closed Music is never opened (it would take the DJ to its window): its saved
 // library answers, by title as the dump keeps no locations, and a file inside Music's media
-// folder is Music's. Without a saved library a closed Music holds nothing. An open Music is
-// asked, and any number of entries on the file counts, two as much as one. A file with no
-// title gives no name to find its entry by while Music is open, so it counts as listed. A
-// lookup that could not answer rejects, and so does a Music that quit between the two
-// questions, which the lookup leaves shut. A title in the saved library only says Music may
-// play it ('unverified').
+// folder is Music's. Both are read only once Music is seen closed. Without a saved library a
+// closed Music holds nothing, and not 'unverified': that would make every loose file a
+// library track whenever Music is closed, while a copy leaves the original untouched, so an
+// entry Music has on it is not broken. An open Music is asked, and any number of entries on
+// the file counts, two as much as one. A file with no title gives no name to find its entry
+// by while Music is open, so it counts as listed. A lookup that could not answer rejects, and
+// so does a Music that quit between the questions, which the lookup leaves shut. A title in
+// the saved library only says Music may play it ('unverified').
 export async function musicMayHoldFile(
   path: string,
   titles: string[],
-  closed: { cache: { title: string }[] | null; inMediaFolder: boolean },
+  closed: () => Promise<{ cache: { title: string }[] | null; inMediaFolder: boolean }>,
   run: typeof runOsascript = runOsascript,
   keyOf?: (path: string) => string,
 ): Promise<LibraryHold> {
   if ((await run(buildMusicRunningScript())).trim() !== 'true') {
-    if (closed.inMediaFolder) return 'listed'
-    return libraryCacheHoldsTitle(closed.cache, titles) && 'unverified'
+    const { cache, inMediaFolder } = await closed()
+    if (inMediaFolder) return 'listed'
+    return libraryCacheHoldsTitle(cache, titles) && 'unverified'
   }
   if (titles.length === 0) return 'listed'
   const { consulted, entries } = await musicFileEntries(
@@ -1246,32 +1250,90 @@ export async function musicMayHoldFile(
   return (entries[path]?.length ?? 0) > 0 && 'listed'
 }
 
-// One dump of every name in Music for a whole conversion batch: musicMayHoldFile asks it for
-// each loose file, and the batch changes nothing in Music before its end. A failed dump is not
-// kept, and reset drops the one kept at the batch's start and end.
-export function batchMusicRunner(run: typeof runOsascript = runOsascript): {
+// What a closed Music answers by: the saved library, a whole-library JSON read off disk, and
+// the media folder, a `defaults` run. Read once per lookup or batch, and only once Music is
+// seen closed: read for each file, a burst of loose files read the whole library each time.
+export type ClosedMusicFacts = {
+  of: (path: string) => () => Promise<{ cache: { title: string }[] | null; inMediaFolder: boolean }>
+  reset: () => void
+}
+
+export function closedMusicFacts(
+  saved: () => { title: string }[] | null = loadLibraryCache,
+  mediaFolder: () => Promise<string | undefined> = appleMusicMediaFolder,
+): ClosedMusicFacts {
+  let cache: { saved: { title: string }[] | null } | undefined
+  let folder: Promise<string | undefined> | undefined
+  return {
+    of: (path) => async () => {
+      cache ??= { saved: saved() }
+      folder ??= mediaFolder()
+      return { cache: cache.saved, inMediaFolder: insideFolder(path, await folder) }
+    },
+    reset: () => {
+      cache = undefined
+      folder = undefined
+    },
+  }
+}
+
+// How long an answer to whether Music is open is trusted before a script that tells Music
+// something: telling a Music that quit since would open it again.
+const OPEN_ANSWER_TRUSTED_MS = 1000
+
+// One dump of every name in Music, and one answer to whether Music is open, for a whole
+// conversion batch: musicMayHoldFile asks both for each loose file, one osascript each, one
+// file after another behind the Music limiter, and the batch changes nothing in Music before
+// its end. A script that tells Music something (the dump, a file's location) first asks again
+// once the kept open answer is older than a second, and fails if Music has quit. A failed
+// answer is not kept, and reset drops what was kept at the batch's start and end.
+export function batchMusicRunner(
+  run: typeof runOsascript = runOsascript,
+  now: () => number = Date.now,
+): {
   run: typeof runOsascript
   reset: () => void
 } {
+  let open: { answer: Promise<string>; at: number } | null = null
   let names: Promise<string> | null = null
+  const askOpen = () => {
+    const asked = { answer: run(buildMusicRunningScript()), at: now() }
+    open = asked
+    asked.answer.catch(() => {
+      if (open === asked) open = null
+    })
+    return asked.answer
+  }
+  const stillOpen = async () => {
+    const answer = open && now() - open.at <= OPEN_ANSWER_TRUSTED_MS ? open.answer : askOpen()
+    if ((await answer).trim() !== 'true') throw new Error('Music quit during the lookup')
+  }
   return {
-    run: (script, options) => {
-      if (script !== buildFileNamesScript()) return run(script, options)
-      const dump = names ?? run(script, options)
-      names = dump
-      dump.catch(() => {
-        if (names === dump) names = null
-      })
-      return dump
+    run: async (script, options) => {
+      if (script === buildMusicRunningScript()) return open ? open.answer : askOpen()
+      if (script === buildFileNamesScript()) {
+        if (!names) {
+          const dump = stillOpen().then(() => run(script, options))
+          names = dump
+          dump.catch(() => {
+            if (names === dump) names = null
+          })
+        }
+        return names
+      }
+      await stillOpen()
+      return run(script, options)
     },
     reset: () => {
+      open = null
       names = null
     },
   }
 }
 
-// A question about a few files asked outside a conversion batch: one names dump serves all of
-// them and is dropped once they are answered, so it is never read again after Music changed.
+// A question about a few files asked outside a conversion batch: one names dump and one open
+// answer serve all of them and are dropped once they are answered, so they are never read
+// again after Music changed.
 export async function oneMusicLookup<T>(
   ask: (run: typeof runOsascript) => Promise<T>,
   run: typeof runOsascript = runOsascript,

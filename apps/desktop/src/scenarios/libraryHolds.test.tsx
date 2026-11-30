@@ -74,5 +74,18 @@ describe.skipIf(process.platform !== 'darwin')(
         false,
       ])
     })
+
+    // A Music that cannot answer may still play the file, so it stays where it is.
+    it('says a file it could not check with Music is unverified', async () => {
+      music.state.unresponsive = true
+      try {
+        expect(await api.libraryHolds([musicFile, looseFile], true)).toEqual([
+          'unverified',
+          'unverified',
+        ])
+      } finally {
+        music.state.unresponsive = false
+      }
+    })
   },
 )

@@ -36,7 +36,8 @@ const REPOINTS = vi.hoisted(() => [
 ])
 
 vi.mock('./settings', () => ({ getSettings: () => SETTINGS }))
-vi.mock('./rekordboxPath', () => ({ findRekordboxCollection: () => '/c/master.db' }))
+const RB = vi.hoisted(() => ({ path: '/c/master.db' }))
+vi.mock('./rekordboxPath', () => ({ findRekordboxCollection: () => RB.path }))
 const STATUS = vi.hoisted(() => ({
   rekordbox: { enabled: true, found: true },
   engine: { enabled: false, found: false },
@@ -2261,6 +2262,72 @@ describe('librariesHolding', () => {
     }
   })
 
+  // Working out where the libraries are reads the settings, lists /Volumes and looks for
+  // every program's root on each volume, all of it synchronous. Done once per track of a
+  // thousand asked at once, it blocked the main process over 100 ms before any of them
+  // reached the disk.
+  it('works out where the libraries are once for a thousand tracks asked at the same time', async () => {
+    const rootLibraries = vi.fn(() => roots)
+    const burst = { traktorRead: () => '/t/burst.nml', rootLibraries }
+    await Promise.all(
+      Array.from({ length: 1000 }, (_, i) => librariesHolding(`/m/burst-${i}.aiff`, burst)),
+    )
+    expect(rootLibraries).toHaveBeenCalledTimes(1)
+  })
+
+  // Each file a library is read from tells a read kept for earlier tracks from one the DJ has
+  // changed since: one left out of the stamp keeps answering from the library before the
+  // change, and a file just added there reads as loose.
+  async function readsAfter(
+    change: () => void,
+    deps: Parameters<typeof librariesHolding>[1],
+  ): Promise<number> {
+    FILE_USE.open.mockClear()
+    await librariesHolding('/m/a.aiff', deps)
+    change()
+    await librariesHolding('/m/b.aiff', deps)
+    return FILE_USE.open.mock.calls.length
+  }
+  const grow = (file: string) => writeFileSync(file, `${'x'.repeat(statSync(file).size + 1)}`)
+
+  it('reads VirtualDJ again when one of its lists changes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-holding-vdj-'))
+    mkdirSync(join(dir, 'MyLists', 'Sets'), { recursive: true })
+    const list = join(dir, 'MyLists', 'Sets', 'Friday.vdjfolder')
+    writeFileSync(list, '<VirtualFolder />')
+    const deps = {
+      traktorRead: () => '',
+      rootLibraries: () => ({ serato: [], virtualdj: [{ dir, root: '/' }] }),
+    }
+    expect(await readsAfter(() => grow(list), deps)).toBe(2)
+  })
+
+  it('reads Serato again when its database changes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-holding-serato-'))
+    const database = join(dir, 'database V2')
+    writeFileSync(database, 'v')
+    const deps = {
+      traktorRead: () => '',
+      rootLibraries: () => ({ serato: [{ dir, root: '/' }], virtualdj: [] }),
+    }
+    expect(await readsAfter(() => grow(database), deps)).toBe(2)
+  })
+
+  // rekordbox writes a new track to master.db-wal and leaves master.db as it was until a
+  // checkpoint.
+  it('reads rekordbox again when its journal appears', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-holding-rekordbox-'))
+    const before = RB.path
+    RB.path = join(dir, 'master.db')
+    writeFileSync(RB.path, 'db')
+    const deps = { traktorRead: () => '', rootLibraries: () => ({ serato: [], virtualdj: [] }) }
+    try {
+      expect(await readsAfter(() => writeFileSync(`${RB.path}-wal`, 'row'), deps)).toBe(2)
+    } finally {
+      RB.path = before
+    }
+  })
+
   // A library file that is not there (a Serato folder with no database yet) is a state like
   // any other: it reads as such until it appears. Taken as unknown, every track of a batch
   // read every library again, and the first tracks of a run each started a read of their own.
@@ -2285,6 +2352,46 @@ describe('librariesHolding', () => {
     await librariesHolding('/m/a.aiff', blocked)
     await librariesHolding('/m/b.aiff', blocked)
     expect(FILE_USE.open).toHaveBeenCalledTimes(2)
+  })
+
+  // Every track of a burst waits on the same read, so once it lands they all ran their lookup
+  // in one go (realpath and the name index of each library per track): over 100 ms of main
+  // blocked for a thousand tracks. They take turns with the rest of the main process instead.
+  it('lets the main process run between the lookups of a burst', async () => {
+    let done = 0
+    let doneWhenMainRan: number | undefined
+    FILE_USE.check.mockImplementation(async () => {
+      if (doneWhenMainRan === undefined && done === 0)
+        setImmediate(() => {
+          doneWhenMainRan = done
+        })
+      const until = performance.now() + 1
+      while (performance.now() < until) {}
+      done += 1
+      return false
+    })
+    try {
+      const burst = { ...deps, traktorRead: () => '/t/turns.nml' }
+      await Promise.all(
+        Array.from({ length: 300 }, (_, i) => librariesHolding(`/m/turn-${i}.aiff`, burst)),
+      )
+      expect(done).toBe(300)
+      expect(doneWhenMainRan).toBeLessThan(100)
+    } finally {
+      FILE_USE.check.mockImplementation(async () => false)
+    }
+  })
+
+  // Working out where the libraries are can fail too (a volume that vanishes mid-listing):
+  // that is a library that could not be checked, never a check that throws at its caller.
+  it('says a file is unverified when the libraries cannot be located', async () => {
+    const lost = {
+      traktorRead: () => '',
+      rootLibraries: () => {
+        throw new Error('EIO: /Volumes')
+      },
+    }
+    expect(await librariesHolding('/m/a.aiff', lost)).toBe('unverified')
   })
 
   // Review Focus 2: a library that cannot be read (rekordbox without its key, an NML that

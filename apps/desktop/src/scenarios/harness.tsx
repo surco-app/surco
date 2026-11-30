@@ -10,6 +10,7 @@ import { useRef } from 'react'
 import { expect } from 'vitest'
 import { activity } from '../main/activity'
 import { registerAppleMusicIpc } from '../main/appleMusicIpc'
+import { loadLibraryCache } from '../main/appleMusicLibraryCache'
 import * as appleMusic from '../main/applemusic'
 import { registerAudioIpc } from '../main/audioIpc'
 import { hasCoverSource, prepareProcessedCover } from '../main/cover'
@@ -79,6 +80,7 @@ import {
   checkAppleMusic,
   fileLikeForMusic,
   musicHoldsFile,
+  musicPathKey,
   musicReaders,
 } from '../main/verifyMusic'
 import type { FlushOutcome, TraktorWrite } from '../main/verifyRegistry'
@@ -199,6 +201,7 @@ async function libraryHoldsFile(
   path: string,
   meta: TrackMetadata | undefined,
   askMusic: boolean,
+  music: { run: typeof appleMusic.runOsascript; closed: appleMusic.ClosedMusicFacts['of'] },
 ): Promise<LibraryHold> {
   const libraries = await librariesHolding(path, { traktorRead: traktorWritePath, rootLibraries })
   if (libraries) return libraries
@@ -206,11 +209,27 @@ async function libraryHoldsFile(
   try {
     const own = (await readTags(path)).title
     const titles = [...new Set([meta?.title ?? '', own].filter(Boolean))]
-    const inMediaFolder = appleMusic.insideFolder(path, await appleMusic.appleMusicMediaFolder())
-    return await appleMusic.musicMayHoldFile(path, titles, { cache: null, inMediaFolder })
+    return await appleMusic.musicMayHoldFile(
+      path,
+      titles,
+      music.closed(path),
+      music.run,
+      musicPathKey,
+    )
   } catch {
     return 'unverified'
   }
+}
+
+// The saved library and the media folder as main reads them, the media folder from the Music
+// the scenario drives.
+const closedMusicFacts = () =>
+  appleMusic.closedMusicFacts(loadLibraryCache, appleMusic.appleMusicMediaFolder)
+const musicBatchRunner = appleMusic.batchMusicRunner()
+const musicBatchFacts = closedMusicFacts()
+const resetMusicBatch = () => {
+  musicBatchRunner.reset()
+  musicBatchFacts.reset()
 }
 
 function noMusic(): Promise<never> {
@@ -363,7 +382,11 @@ function processTrackInMain(
         rootLibraries,
         lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
       }),
-    libraryHolds: (path, meta, askMusic) => libraryHoldsFile(path, meta, withMusic && askMusic),
+    libraryHolds: (path, meta, askMusic) =>
+      libraryHoldsFile(path, meta, withMusic && askMusic, {
+        run: musicBatchRunner.run,
+        closed: musicBatchFacts.of,
+      }),
     isEngineDjRunning,
     addToEngineDj: (target, meta, coverPath, replaces) => {
       const s = getSettings()
@@ -1108,17 +1131,28 @@ function scenarioApi(
       deleteAppleMusic: (pid, track) => invokeMain('applemusic:delete', pid, track),
     }),
     conversionPrograms: async () => djAsk?.open ?? [],
-    libraryHolds: (paths, askMusic) =>
-      Promise.all(
-        paths.map((path) => libraryHoldsFile(path, undefined, drivesMusic(options) && askMusic)),
-      ),
+    libraryHolds: (paths, askMusic) => {
+      const facts = closedMusicFacts()
+      return appleMusic.oneMusicLookup((run) =>
+        Promise.all(
+          paths.map((path) =>
+            libraryHoldsFile(path, undefined, drivesMusic(options) && askMusic, {
+              run,
+              closed: facts.of,
+            }),
+          ),
+        ),
+      )
+    },
     beginConversionBatch: () => {
+      resetMusicBatch()
       beginNmlBatch()
       beginRekordboxBatch()
       sessions.rekordbox.begin('run')
       sessions.engine.begin('run')
     },
     endConversionBatch: () => {
+      resetMusicBatch()
       const applies: Partial<Record<Library, Promise<QueueApply>>> = {}
       const seratoApplies: Promise<QueueApply>[] = []
       const later: LaterApply[] = []

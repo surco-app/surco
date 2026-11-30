@@ -81,7 +81,9 @@ import {
   appleMusicLimiter,
   appleMusicMediaFolder,
   batchMusicRunner,
+  type ClosedMusicFacts,
   carryOverToAppleMusicCopy,
+  closedMusicFacts,
   deleteFromAppleMusic,
   insideFolder,
   libraryCacheHoldsTitle,
@@ -540,12 +542,22 @@ const traktorReadPath = (): string =>
 // (askMusic), so the run and the editor's question follow one rule. A Music that can't answer
 // counts as holding it, like an unreadable library, and a closed one is never opened (see
 // musicMayHoldFile).
-const musicBatch = batchMusicRunner()
+type MusicLookup = {
+  run: typeof runOsascript
+  closed: ClosedMusicFacts['of']
+}
+const musicBatchRunner = batchMusicRunner()
+const musicBatchFacts = closedMusicFacts()
+const musicBatch: MusicLookup = { run: musicBatchRunner.run, closed: musicBatchFacts.of }
+const resetMusicBatch = () => {
+  musicBatchRunner.reset()
+  musicBatchFacts.reset()
+}
 const libraryHoldsFile = async (
   path: string,
   meta: TrackMetadata | undefined,
   askMusic: boolean,
-  run: typeof runOsascript,
+  music: MusicLookup,
 ): Promise<LibraryHold> => {
   const libraries = await librariesHolding(path, { traktorRead: traktorReadPath, rootLibraries })
   if (libraries) return libraries
@@ -553,15 +565,8 @@ const libraryHoldsFile = async (
   try {
     const own = await readMeta(path)
     const titles = [...new Set([meta?.title ?? '', own.tags.title].filter(Boolean))]
-    const inMediaFolder = insideFolder(path, await appleMusicMediaFolder())
     return await appleMusicLimiter.run(() =>
-      musicMayHoldFile(
-        path,
-        titles,
-        { cache: loadLibraryCache(), inMediaFolder },
-        run,
-        musicPathKey,
-      ),
+      musicMayHoldFile(path, titles, music.closed(path), music.run, musicPathKey),
     )
   } catch {
     return 'unverified'
@@ -1889,7 +1894,7 @@ function registerIpc(): void {
   // while THIS batch is still open (⌘⏎ during a running convert-all, see nmlBatch.ts) —
   // nesting is tracked there so a lone convert mid-batch can never wipe it.
   ipcMain.on('process:batch-begin', () => {
-    musicBatch.reset()
+    resetMusicBatch()
     beginNmlBatch()
     // A new run gets its own dated pre-run copy; without this the newest one would describe
     // the collection before the FIRST run since launch, not before the run in progress.
@@ -1947,16 +1952,19 @@ function registerIpc(): void {
   ipcMain.handle('process:programs-for', (_e, paths: string[]) =>
     conversionPrograms(paths, programsDeps),
   )
-  ipcMain.handle('library:holds', (_e, paths: string[], askMusic: boolean) =>
-    oneMusicLookup((run) =>
-      Promise.all(paths.map((path) => libraryHoldsFile(path, undefined, askMusic, run))),
-    ),
-  )
+  ipcMain.handle('library:holds', (_e, paths: string[], askMusic: boolean) => {
+    const facts = closedMusicFacts()
+    return oneMusicLookup((run) =>
+      Promise.all(
+        paths.map((path) => libraryHoldsFile(path, undefined, askMusic, { run, closed: facts.of })),
+      ),
+    )
+  })
   ipcMain.handle('library:tag-sync-programs', (_e, paths: string[]) =>
     tagSyncPrograms(paths, programsDeps),
   )
   endConversionBatch = (sender) => {
-    musicBatch.reset()
+    resetMusicBatch()
     const upTo = verifyRegistry.cut()
     return moments.runFlush(serialLibraryFlush, rekordboxBatchOpen, async (later) => {
       let outcome: FlushOutcome = {
@@ -2295,8 +2303,7 @@ function registerIpc(): void {
           musicEntryForFile(path, titles, open, undefined, musicPathKey),
         )
       },
-      libraryHolds: (path, meta, askMusic) =>
-        libraryHoldsFile(path, meta, askMusic, musicBatch.run),
+      libraryHolds: (path, meta, askMusic) => libraryHoldsFile(path, meta, askMusic, musicBatch),
       isEngineDjRunning: DJ_PROCESSES.engine.isRunning,
       // The library folder is read at add time (not captured with the job) so a queue of
       // conversions follows a mid-run settings change; addToEngineLibrary serializes the

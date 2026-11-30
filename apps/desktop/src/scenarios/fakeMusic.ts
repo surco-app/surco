@@ -67,6 +67,8 @@ function freshState() {
     running: true,
     mediaFolder: null as string | null,
     changeNextLocationsRead: false,
+    // Music open but timing out on anything asked of it, the way a busy Music answers -1712.
+    unresponsive: false,
     nextId: 0,
     added: [] as { path: string; meta: TrackMetadata; coverPath?: string; persistentId: string }[],
     updated: [] as { persistentId: string; meta: TrackMetadata; coverPath?: string }[],
@@ -377,6 +379,7 @@ function osascript(real: AppleMusic): Run {
   return async (script) => {
     if (script === real.buildMusicRunningScript()) return `${state.running}\n`
     state.running = true
+    if (state.unresponsive) throw new Error('execution error: AppleEvent timed out. (-1712)')
     if (script === real.buildFileNamesScript()) return fileNames()
     if (script === real.buildFileFactsScript()) return fileFacts()
     if (script === real.buildFileLocationsAllScript()) {
@@ -537,8 +540,10 @@ export function appleMusicModule(real: AppleMusic): AppleMusic {
     musicFileEntries: (candidates, launch, _run, keyOf, like) =>
       real.musicFileEntries(candidates, launch, run, keyOf, like),
     musicFileLocations: () => real.musicFileLocations(run),
-    musicMayHoldFile: (path, titles, closed, _run, keyOf) =>
-      real.musicMayHoldFile(path, titles, closed, run, keyOf),
+    musicMayHoldFile: (path, titles, closed, lookupRun, keyOf) =>
+      real.musicMayHoldFile(path, titles, closed, lookupRun ?? run, keyOf),
+    batchMusicRunner: (lookupRun, now) => real.batchMusicRunner(lookupRun ?? run, now),
+    oneMusicLookup: (ask, lookupRun) => real.oneMusicLookup(ask, lookupRun ?? run),
     setAppleMusicField: async (
       persistentId,
       field,
