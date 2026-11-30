@@ -1086,7 +1086,7 @@
           }
         ],
         "points": [
-          "As faixas que você não tem não aparecem na revisão: só são contadas.",
+          "As linhas não encontradas aparecem esmaecidas. A lupa delas busca na sua coleção.",
           "Se duas linhas caem na mesma faixa, ela entra uma vez.",
           "Se o rekordbox estiver aberto, o Surco pede para fechá-lo, como em qualquer mudança de playlist.",
           "Medido num set real de 31 faixas: 28 entraram sozinhas e 3 com um clique."

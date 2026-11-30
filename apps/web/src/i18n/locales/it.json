@@ -1086,7 +1086,7 @@
           }
         ],
         "points": [
-          "I brani che non hai non compaiono nella revisione. Vengono solo contati.",
+          "Le righe non trovate restano, attenuate. La loro lente le cerca nella tua collezione.",
           "Se due righe finiscono sullo stesso brano, entra una volta sola.",
           "Se rekordbox è aperto, Surco ti chiede di chiuderlo.",
           "Misurato con un set reale di 31 brani. 28 sono entrati da soli e 3 con un clic."

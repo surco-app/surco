@@ -1086,7 +1086,7 @@
           }
         ],
         "points": [
-          "Las pistas que no tienes no aparecen en la revisión: solo se cuentan.",
+          "Las líneas sin encontrar salen atenuadas. Su lupa las busca en tu colección.",
           "Si dos líneas caen en la misma pista, entra una vez.",
           "Si rekordbox está abierto, Surco te pide cerrarlo.",
           "Medido con un set real de 31 pistas: 28 entraron solas y 3 con un clic."

@@ -1086,7 +1086,7 @@
           }
         ],
         "points": [
-          "Les morceaux que tu n'as pas n'apparaissent pas dans la vérification : ils sont seulement comptés.",
+          "Les lignes introuvables restent, grisées. Leur loupe les cherche dans ta collection.",
           "Si deux lignes tombent sur le même morceau, il n'entre qu'une fois.",
           "Si rekordbox est ouvert, Surco te demande de le fermer, comme pour tout changement de playlist.",
           "Mesuré sur un vrai set de 31 morceaux : 28 sont entrés tout seuls et 3 avec un clic."

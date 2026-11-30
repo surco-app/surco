@@ -1086,7 +1086,7 @@
           }
         ],
         "points": [
-          "Tracks, die du nicht hast, stehen nicht in der Prüfung: sie werden nur gezählt.",
+          "Nicht gefundene Zeilen erscheinen ausgegraut. Ihre Lupe sucht sie in deiner Sammlung.",
           "Treffen zwei Zeilen denselben Track, kommt er einmal rein.",
           "Ist rekordbox offen, bittet Surco dich, es zu schließen, wie bei jeder Playlist-Änderung.",
           "Gemessen an einem echten Set mit 31 Tracks: 28 kamen von selbst rein und 3 mit einem Klick."

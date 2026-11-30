@@ -1086,7 +1086,7 @@
           }
         ],
         "points": [
-          "Les pistes que no tens no surten a la revisió. Només es compten.",
+          "Les línies no trobades surten atenuades. La seva lupa les busca a la teva col·lecció.",
           "Si dues línies cauen a la mateixa pista, entra un sol cop.",
           "Si rekordbox és obert, Surco et demana que el tanquis.",
           "Mesurat amb un set real de 31 pistes. 28 van entrar soles i 3 amb un clic."
