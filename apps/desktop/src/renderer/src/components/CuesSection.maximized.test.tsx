@@ -2087,7 +2087,12 @@ describe("CuesSection maximized on Surco's grid", () => {
     dropProposals.mockReturnValueOnce([{ ms: beatAt(130) + 120, sure: true, quietBars: 8 }])
     setup(
       null,
-      { ...READ, analysed: false, grid: [] },
+      {
+        ...READ,
+        analysed: false,
+        grid: [],
+        cues: [{ id: 'c1', ms: 1000, kind: 0, color: null }],
+      },
       { cues: { surcoGrid: vi.fn<Api['cues']['surcoGrid']>(async () => ({ ...SURCO, words })) } },
     )
     await maximize()

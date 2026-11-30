@@ -135,6 +135,30 @@ describe('CuesSection on an Engine DJ track', () => {
     expect(dropProposals).toHaveBeenCalledWith(input, null)
   })
 
+  it('proposes by itself in full screen once main gives it the audio, and says nothing when it cannot read it', async () => {
+    const input: DropInput = {
+      grid: GRID,
+      phrases: [],
+      words: new Uint16Array(3000),
+    }
+    dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
+    setup(READ, 'engine:4', async () => input)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    expect(await screen.findByTestId('cues-auto-review')).toBeInTheDocument()
+  })
+
+  it('says nothing in full screen when the audio cannot be read, leaving the button to answer', async () => {
+    const dropInput = vi.fn<Api['cues']['dropInput']>(async () => null)
+    setup(READ, 'engine:4', dropInput)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(dropInput).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
+    expect(screen.queryByTestId('cues-auto-unreadable')).toBeNull()
+    expect(autoMarkOf('engine:4')).toBeUndefined()
+  })
+
   it('spins over its hidden label and says it is reading the track while the audio is decoded, without the button changing width', async () => {
     let answer: (input: DropInput | null) => void = () => {}
     setup(READ, 'engine:4', () => new Promise((done) => (answer = done)))

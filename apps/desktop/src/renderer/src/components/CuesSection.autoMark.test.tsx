@@ -464,6 +464,101 @@ describe('Auto marcar', () => {
   })
 })
 
+describe('Auto marcar on its own in full screen', () => {
+  const reviewBar = () => screen.queryByTestId('cues-auto-review')
+
+  it('brings the suggestions when a track without cues opens, so marking starts at Return', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`, `cue-wave-proposal-${bar(128)}`])
+  })
+
+  it('does not make the track unsaved, since suggestions are not the DJ’s work until Accept', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    expect(unsavedCueTracks().size).toBe(0)
+  })
+
+  it('leaves a track that already has cues alone', async () => {
+    setup({ read: { ...READ, cues: [{ id: 'c1', ms: bar(10), kind: 0, color: null }] } })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('leaves a track the DJ cleared alone, since their draft is not an untouched track', async () => {
+    keepDraft('103', '103|f0|null', startDraft([], 'mine'), {
+      path: '/m/g.wav',
+      label: 'Gowan',
+      fingerprint: 'f0',
+    })
+    setup({ read: { ...READ, cues: [{ id: 'c1', ms: bar(10), kind: 0, color: null }] } })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('leaves the Manual flow alone, where the DJ places the points', async () => {
+    setup({ settings: { activeCueFlow: 'manual' } })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('proposes nothing while folded', async () => {
+    setup()
+    await ready()
+    await wordsLoaded()
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('does not bring them back once the DJ removed them', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-discard'))
+    expect(reviewBar()).toBeNull()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not run again when the DJ clears what they placed', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(dropProposals).toHaveBeenCalledTimes(1)
+  })
+
+  it('says nothing and keeps nothing when it finds nothing, so the button still answers', async () => {
+    dropProposals.mockReturnValue(found())
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(dropProposals).toHaveBeenCalled())
+    expect(screen.queryByTestId('cues-auto-none')).toBeNull()
+    expect(autoMarkOf('103')).toBeUndefined()
+    fireEvent.click(autoButton())
+    expect(await screen.findByTestId('cues-auto-none')).toBeInTheDocument()
+  })
+})
+
 describe('accepting Auto marcar', () => {
   const calls = () =>
     screen

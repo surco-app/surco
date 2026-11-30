@@ -815,8 +815,9 @@ function Editing({
     () => (proposals.length > 0 ? ghostOf(state, acceptAll, ctx) : null),
     [proposals, acceptAll, state, ctx],
   )
-  const proposeFrom = (input: DropInput) => {
+  const proposeFrom = (input: DropInput, silent: boolean) => {
     const found = dropsOnGrid(input, barGrid, taste)
+    if (silent && found.length === 0) return
     const note =
       found.length === 0
         ? 'none'
@@ -827,9 +828,9 @@ function Editing({
     setAutoNote(note)
     setProposed(found)
   }
-  const autoMark = () => {
+  const autoMark = (silent = false) => {
     if (!readsAudio || provisional) {
-      if (words) proposeFrom({ grid: barGrid, phrases: read.phrases, words })
+      if (words) proposeFrom({ grid: barGrid, phrases: read.phrases, words }, silent)
       return
     }
     setReadingAudio(true)
@@ -839,13 +840,30 @@ function Editing({
       .then((input) => {
         setReadingAudio(false)
         if (input) {
-          proposeFrom(input)
+          proposeFrom(input, silent)
           return
         }
+        if (silent) return
         keepAutoMark(cue.contentId, { kind: 'unanalysed' })
         setAutoNote('unanalysed')
       })
   }
+  const autoMarkEnabled = !blocked && (readsAudio ? !readingAudio : !!words)
+  const autoRan = useRef(new Set<string>())
+  useEffect(() => {
+    if (
+      !maximized ||
+      manual ||
+      state.cues.length > 0 ||
+      read.cues.length > 0 ||
+      autoMarkOf(cue.contentId) !== undefined ||
+      !autoMarkEnabled ||
+      autoRan.current.has(cue.contentId)
+    )
+      return
+    autoRan.current.add(cue.contentId)
+    autoMark(true)
+  })
   const acceptProposals = () => {
     dispatch(acceptAll)
     setProposed(null)
@@ -1614,8 +1632,8 @@ function Editing({
       type="button"
       data-testid="cues-auto-mark"
       aria-busy={readingAudio || undefined}
-      disabled={blocked ? true : readsAudio ? readingAudio : !words}
-      onClick={autoMark}
+      disabled={!autoMarkEnabled}
+      onClick={() => autoMark()}
       className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap bg-[var(--color-accent-soft)] text-xs font-semibold text-fg hover:bg-[var(--color-row-selected)] hover:text-[var(--color-on-row-selected)] disabled:opacity-40 ${autoHeight}`}
     >
       {readingAudio ? (
