@@ -115,7 +115,7 @@ describe('PasteTracklistModal paste step', () => {
 })
 
 describe('PasteTracklistModal review step', () => {
-  it('sums up the levels and leaves out the lines the collection lacks', async () => {
+  it('sums up the levels, missing lines included', async () => {
     setup()
     paste(SET1)
     await review()
@@ -123,11 +123,9 @@ describe('PasteTracklistModal review step', () => {
     expect(summary).toHaveTextContent('2 encontradas')
     expect(summary).toHaveTextContent('2 dudosas')
     expect(summary).toHaveTextContent('1 parecida')
-    expect(screen.getByTestId('paste-tracklist-hint')).toHaveTextContent(
-      /^14 líneas no están en la colección y se ignoran\.$/,
-    )
+    expect(summary).toHaveTextContent('14 faltan')
     expect(screen.getByTestId('paste-tracklist-rules')).toHaveTextContent('Dudosa')
-    expect(screen.getAllByTestId(/^paste-tracklist-row-\d+$/)).toHaveLength(5)
+    expect(screen.getAllByTestId(/^paste-tracklist-row-\d+$/)).toHaveLength(19)
     expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 4 pistas')
   })
 
@@ -143,11 +141,11 @@ describe('PasteTracklistModal review step', () => {
     setup()
     paste(SET1)
     await review()
-    const similar = screen.getByTestId('paste-tracklist-row-4')
+    const similar = screen.getByTestId('paste-tracklist-row-17')
     expect(similar).toHaveTextContent('Action (Poky Mix)')
-    expect(screen.getByTestId('paste-tracklist-include-4')).not.toBeChecked()
-    fireEvent.click(screen.getByTestId('paste-tracklist-include-4'))
-    expect(screen.getByTestId('paste-tracklist-include-4')).toBeChecked()
+    expect(screen.getByTestId('paste-tracklist-include-17')).not.toBeChecked()
+    fireEvent.click(screen.getByTestId('paste-tracklist-include-17'))
+    expect(screen.getByTestId('paste-tracklist-include-17')).toBeChecked()
     expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 5 pistas')
   })
 
@@ -166,8 +164,8 @@ describe('PasteTracklistModal review step', () => {
     setup()
     paste(SET1)
     await review()
-    expect(screen.getByTestId('paste-tracklist-include-0')).toBeChecked()
-    fireEvent.click(screen.getByTestId('paste-tracklist-include-0'))
+    expect(screen.getByTestId('paste-tracklist-include-2')).toBeChecked()
+    fireEvent.click(screen.getByTestId('paste-tracklist-include-2'))
     expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 3 pistas')
   })
 
@@ -181,11 +179,11 @@ describe('PasteTracklistModal review step', () => {
       'true',
     )
     expect(screen.getAllByTestId(/^paste-tracklist-row-\d+$/)).toHaveLength(2)
-    fireEvent.click(screen.getByTestId('paste-tracklist-include-2'))
+    fireEvent.click(screen.getByTestId('paste-tracklist-include-13'))
     expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 3 pistas')
     fireEvent.click(screen.getByTestId('paste-tracklist-filter-all'))
-    expect(screen.getAllByTestId(/^paste-tracklist-row-\d+$/)).toHaveLength(5)
-    expect(screen.getByTestId('paste-tracklist-filter-all')).toHaveTextContent('5 en total')
+    expect(screen.getAllByTestId(/^paste-tracklist-row-\d+$/)).toHaveLength(19)
+    expect(screen.getByTestId('paste-tracklist-filter-all')).toHaveTextContent('19 en total')
   })
 
   it('shows the time column when the pasted set has times, so each row says where it sits in the set', async () => {
@@ -207,7 +205,7 @@ describe('PasteTracklistModal review step', () => {
     const { onAdd } = setup()
     paste(SET1)
     await review()
-    fireEvent.click(screen.getByTestId('paste-tracklist-pick-2-1'))
+    fireEvent.click(screen.getByTestId('paste-tracklist-pick-13-1'))
     fireEvent.click(screen.getByTestId('paste-tracklist-add'))
     expect(onAdd).toHaveBeenCalledWith(
       [
@@ -282,6 +280,169 @@ describe('PasteTracklistModal review step', () => {
     await review()
     fireEvent.click(screen.getByTestId('paste-tracklist-back'))
     expect(screen.getByTestId('paste-tracklist-text')).toHaveValue(SET1)
+  })
+})
+
+describe('PasteTracklistModal missing lines', () => {
+  const PASTED = 'Sergi M, Solar System - Because Of You\nOdymel - My Favourite Game'
+  const ODYMEL = track('Odymel', 'My Favorite Game (Club Mix)')
+  const withOdymel = async () => [...SMALL, ODYMEL]
+
+  it('lists a missing line in its place, dimmed and left out, so the set reads whole', async () => {
+    setup()
+    paste(PASTED)
+    await review()
+    expect(screen.getByTestId('paste-tracklist-row-1')).toHaveTextContent(
+      'Odymel - My Favourite Game',
+    )
+    expect(screen.queryByTestId('paste-tracklist-include-1')).toBeNull()
+    expect(screen.getByTestId('paste-tracklist-filter-absent')).toHaveTextContent('1 falta')
+    expect(screen.getByTestId('paste-tracklist-add')).toHaveTextContent('Añadir 1 pista')
+  })
+
+  it('no longer spells out the skipped lines above the list, the missing count says it', async () => {
+    setup()
+    paste(PASTED)
+    await review()
+    expect(screen.queryByTestId('paste-tracklist-hint')).toBeNull()
+  })
+
+  it('lets the user find the missing track in the collection and add it', async () => {
+    const { onAdd } = setup({ collection: withOdymel })
+    paste('Nadie - Nada\nDJ Odymel - Mi juego favorito')
+    await review()
+    const find = screen.getByTestId('paste-tracklist-find-1')
+    expect(find).toHaveAttribute('aria-label', 'Buscar DJ Odymel - Mi juego favorito en rekordbox')
+    expect(hoverTooltip(find)).toBe('Buscar en rekordbox')
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-1'))
+    const input = screen.getByTestId('paste-tracklist-query-1')
+    expect(input).toHaveFocus()
+    fireEvent.change(input, { target: { value: 'odymel fav' } })
+    fireEvent.click(screen.getByTestId('paste-tracklist-result-1-0'))
+    expect(screen.queryByTestId('paste-tracklist-query-1')).toBeNull()
+    expect(screen.getByTestId('paste-tracklist-row-1')).toHaveTextContent(
+      'Odymel - My Favorite Game',
+    )
+    expect(screen.getByTestId('paste-tracklist-row-1')).toHaveTextContent(
+      'DJ Odymel - Mi juego favorito',
+    )
+    expect(screen.getByTestId('paste-tracklist-include-1')).toBeChecked()
+    expect(screen.getByTestId('paste-tracklist-filter-absent')).toHaveTextContent('1 falta')
+    expect(screen.getByTestId('paste-tracklist-filter-found')).toHaveTextContent('1 encontrada')
+    fireEvent.click(screen.getByTestId('paste-tracklist-add'))
+    expect(onAdd).toHaveBeenCalledWith(
+      [{ contentId: ODYMEL.contentId, paths: [ODYMEL.path] }],
+      null,
+    )
+  })
+
+  it('opens the search already holding the line without its mix, so one keystroke is rarely needed', async () => {
+    setup({ collection: withOdymel })
+    paste('Cascada - How Do You Do (Radio Edit)')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    expect(screen.getByTestId('paste-tracklist-query-0')).toHaveValue('Cascada How Do You Do')
+  })
+
+  it('picks with the arrows and Enter without submitting the dialog', async () => {
+    const { onAdd } = setup({ collection: withOdymel })
+    paste('Nadie - Nada')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    const input = screen.getByTestId('paste-tracklist-query-0')
+    fireEvent.change(input, { target: { value: 'real love' } })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(false)
+    expect(onAdd).not.toHaveBeenCalled()
+    expect(screen.getByTestId('paste-tracklist-row-0')).toHaveTextContent('3 Ways - Real Love')
+    expect(screen.getByTestId('paste-tracklist-row-0')).not.toHaveTextContent('Extended')
+  })
+
+  it('closes the search with Escape and leaves the dialog open, so Escape steps back one level', async () => {
+    const { onClose } = setup({ collection: withOdymel })
+    paste('Nadie - Nada')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    const input = screen.getByTestId('paste-tracklist-query-0')
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    input.dispatchEvent(esc)
+    expect(esc.defaultPrevented).toBe(true)
+    await waitFor(() => expect(screen.queryByTestId('paste-tracklist-query-0')).toBeNull())
+    expect(screen.getByTestId('paste-tracklist-find-0')).toHaveFocus()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('keeps two identical missing lines apart, so each opens its own search', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    setup({ collection: withOdymel })
+    paste('ID - ID\nID - ID')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-1'))
+    expect(screen.getByTestId('paste-tracklist-query-1')).toBeInTheDocument()
+    expect(screen.queryByTestId('paste-tracklist-query-0')).toBeNull()
+    expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key/)
+    error.mockRestore()
+  })
+
+  it('does not pick while an input method is still composing, the Enter only confirms the text', async () => {
+    setup({ collection: withOdymel })
+    paste('Nadie - Nada')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    const input = screen.getByTestId('paste-tracklist-query-0')
+    fireEvent.change(input, { target: { value: 'real love' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(screen.getByTestId('paste-tracklist-query-0')).toBeInTheDocument()
+    expect(screen.queryByTestId('paste-tracklist-include-0')).toBeNull()
+  })
+
+  it('moves focus to the next missing line when the picked row leaves the missing filter', async () => {
+    setup({ collection: withOdymel })
+    paste('Nadie - Nada\nOtro - Cosa')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-filter-absent'))
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    fireEvent.change(screen.getByTestId('paste-tracklist-query-0'), {
+      target: { value: 'real love' },
+    })
+    fireEvent.click(screen.getByTestId('paste-tracklist-result-0-0'))
+    await waitFor(() => expect(screen.getByTestId('paste-tracklist-find-1')).toHaveFocus())
+  })
+
+  it('leaves out of the results a track another row already adds', async () => {
+    setup({ collection: withOdymel })
+    paste('Sergi M, Solar System - Because Of You\nNadie - Nada')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-1'))
+    fireEvent.change(screen.getByTestId('paste-tracklist-query-1'), {
+      target: { value: 'because' },
+    })
+    expect(screen.queryByTestId('paste-tracklist-result-1-0')).toBeNull()
+  })
+
+  it('leaves a line found by hand out of the copied missing ones', async () => {
+    setup({ collection: withOdymel })
+    const copyText = vi.fn().mockResolvedValue(undefined)
+    window.api.copyText = copyText
+    paste('DJ Odymel - Mi juego favorito\nNadie - Nada')
+    await review()
+    fireEvent.click(screen.getByTestId('paste-tracklist-find-0'))
+    fireEvent.change(screen.getByTestId('paste-tracklist-query-0'), { target: { value: 'odymel' } })
+    fireEvent.click(screen.getByTestId('paste-tracklist-result-0-0'))
+    fireEvent.click(screen.getByTestId('paste-tracklist-copy-absent'))
+    expect(copyText).toHaveBeenCalledWith('Nadie - Nada')
+  })
+})
+
+describe('PasteTracklistModal nobody as artist', () => {
+  it('does not call Various Artists another artist, since the line names no artist at all', async () => {
+    setup()
+    paste('Varios Artistas - Because Of You')
+    await review()
+    expect(screen.getByTestId('paste-tracklist-row-0')).toHaveTextContent(
+      'Sergi M, Solar System - Because Of You',
+    )
+    expect(screen.getByTestId('paste-tracklist-row-0')).not.toHaveTextContent('otro artista')
   })
 })
 

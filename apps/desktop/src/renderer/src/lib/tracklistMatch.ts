@@ -10,7 +10,28 @@ export interface TracklistMatch {
   candidates: CollectionTrack[]
 }
 
-const NOBODY = new Set(['various artists', 'va', 'unknown'])
+const NOBODY = new Set([
+  'various artists',
+  'va',
+  'unknown',
+  'unknown artist',
+  'varios artistas',
+  'artistes divers',
+  'artisti vari',
+  'verschiedene interpreten',
+  'desconocido',
+  'artista desconocido',
+  'artistes diversos',
+  'desconegut',
+  'artiste inconnu',
+  'inconnu',
+  'artista sconosciuto',
+  'sconosciuto',
+  'unbekannt',
+  'unbekannter kunstler',
+  'artistas variados',
+  'desconhecido',
+])
 const ARTIST_WORDS = /\b(feat\.?|ft\.?|presents|pres\.?|vs\.?|meets)\b/gi
 const ARTIST_CUTS = /,|&| and | x |\//
 const ARTICLES = new Set(['a', 'the', 'el', 'la', 'los', 'las'])
@@ -195,9 +216,67 @@ export interface ReviewRow {
 }
 
 export function reviewRows(matches: TracklistMatch[]): ReviewRow[] {
-  return matches
-    .filter((match) => match.level !== 'absent')
-    .map((match) => ({ match, picked: 0, included: match.level !== 'similar' }))
+  return matches.map((match) => ({
+    match,
+    picked: 0,
+    included: match.level === 'found' || match.level === 'doubtful',
+  }))
+}
+
+export function pickTrack(row: ReviewRow, track: CollectionTrack): ReviewRow {
+  return { match: { ...row.match, level: 'found', candidates: [track] }, picked: 0, included: true }
+}
+
+const SEARCH_LIMIT = 8
+
+export function searchQuery(line: TracklistLine): string {
+  const artists = line.artist
+    .replace(ARTIST_WORDS, ',')
+    .split(new RegExp(ARTIST_CUTS.source, 'i'))
+    .map((part) => part.replace(/^[\s.]+|[\s.]+$/g, ''))
+    .filter((part) => part && !NOBODY.has(fold(part)))
+  const title = line.title.replace(/\s*[([][^)\]]*[)\]]/g, '').trim()
+  return [...artists, title].filter(Boolean).join(' ')
+}
+
+// fold() keeps only a-z and 0-9, which suits the match keys but would make a Japanese or
+// Cyrillic name unsearchable, so the search keeps every letter of every script.
+function searchWords(text: string): string[] {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[’‘`´']/g, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+}
+
+export interface SearchEntry {
+  track: CollectionTrack
+  words: string[]
+}
+
+export function searchIndex(collection: CollectionTrack[]): SearchEntry[] {
+  return collection.map((track) => ({
+    track,
+    words: searchWords(`${track.artist} ${track.title}`),
+  }))
+}
+
+export function searchCollection(
+  query: string,
+  index: SearchEntry[],
+  taken: ReadonlySet<string> = new Set(),
+): CollectionTrack[] {
+  const words = searchWords(query)
+  if (!words.length) return []
+  const found: CollectionTrack[] = []
+  for (const entry of index) {
+    if (taken.has(entry.track.contentId)) continue
+    if (words.every((w) => entry.words.some((o) => o.startsWith(w)))) found.push(entry.track)
+    if (found.length === SEARCH_LIMIT) break
+  }
+  return found
 }
 
 export function chosenTracks(rows: ReviewRow[]): CollectionTrack[] {

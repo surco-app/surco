@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { Copy, Info, X } from 'lucide-react'
+import { Copy, Info, Search, X } from 'lucide-react'
 import type React from 'react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { CollectionTrack, PlaylistTrackRef, SourceNode } from '../../../shared/types'
@@ -11,10 +11,16 @@ import {
   chosenTracks,
   type MatchLevel,
   matchTracklist,
+  pickTrack,
   type ReviewRow,
   reviewRows,
+  type SearchEntry,
+  searchCollection,
+  searchIndex,
+  searchQuery,
+  splitArtists,
 } from '../lib/tracklistMatch'
-import { parseTracklist } from '../lib/tracklistParse'
+import { parseTracklist, type TracklistLine } from '../lib/tracklistParse'
 import { ModalShell } from './ModalShell'
 import { Tooltip } from './Tooltip'
 
@@ -26,13 +32,14 @@ interface Props {
   onClose: () => void
 }
 
-const DOT: Record<Exclude<MatchLevel, 'absent'>, string> = {
+const DOT: Record<MatchLevel, string> = {
   found: 'bg-good',
   doubtful: 'bg-warn',
   similar: 'border border-fg-faint',
+  absent: 'border border-dashed border-fg-faint',
 }
 
-const LEVELS = ['found', 'doubtful', 'similar'] as const
+const LEVELS = ['found', 'doubtful', 'similar', 'absent'] as const
 
 const FILTER = 'press rounded-full px-2.5 py-0.5'
 const FILTER_OFF = `${FILTER} text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg`
@@ -62,6 +69,97 @@ function Candidate({ line, track }: { line: string; track: CollectionTrack }): R
   )
 }
 
+function FindTrack({
+  row,
+  line,
+  index,
+  taken,
+  label,
+  onPick,
+  onClose,
+}: {
+  row: number
+  line: TracklistLine
+  index: SearchEntry[]
+  taken: ReadonlySet<string>
+  label: string
+  onPick: (track: CollectionTrack) => void
+  onClose: () => void
+}): React.JSX.Element {
+  const [query, setQuery] = useState(() => searchQuery(line))
+  const [active, setActive] = useState(0)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    input.current?.focus()
+    input.current?.select()
+  }, [])
+  const results = useMemo(() => searchCollection(query, index, taken), [query, index, taken])
+  const listId = `paste-tracklist-results-${row}`
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (e.nativeEvent.isComposing) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      setActive((a) => Math.min(Math.max(a + step, 0), Math.max(results.length - 1, 0)))
+    } else if (e.key === 'Enter') {
+      // Enter inside the dialog's form would submit it and add the playlist mid-search.
+      e.preventDefault()
+      if (results[active]) onPick(results[active])
+    } else if (e.key === 'Escape') {
+      // The app-wide Escape skips handled events, so this closes the search and not the dialog.
+      e.preventDefault()
+      onClose()
+    }
+  }
+  return (
+    <div data-control className="col-[-3/-1] mt-1.5">
+      <div className="flex items-center gap-1.5 rounded-[7px] border border-[var(--color-accent)] bg-[var(--color-field)] px-2 py-1">
+        <Search className="h-3 w-3 shrink-0 text-fg-faint" aria-hidden="true" />
+        <input
+          ref={input}
+          data-testid={`paste-tracklist-query-${row}`}
+          role="combobox"
+          aria-label={label}
+          aria-expanded={results.length > 0}
+          aria-controls={listId}
+          aria-activedescendant={results[active] ? `${listId}-${active}` : undefined}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setActive(0)
+          }}
+          onKeyDown={onKeyDown}
+          spellCheck={false}
+          className="min-w-0 flex-1 bg-transparent text-xs outline-none focus-visible:shadow-none"
+        />
+      </div>
+      {results.length > 0 && (
+        <div id={listId} role="listbox" aria-label={label} className="mt-1 grid gap-px">
+          {results.map((track, j) => (
+            <div key={track.contentId}>
+              {/* biome-ignore lint/a11y/useKeyWithClickEvents: options are operated from the combobox input's keydown (arrows + Enter) via aria-activedescendant, not per-row */}
+              {/* biome-ignore lint/a11y/useFocusableInteractive: options use virtual focus via aria-activedescendant, so they are intentionally not tab stops */}
+              <div
+                id={`${listId}-${j}`}
+                role="option"
+                aria-selected={j === active}
+                data-testid={`paste-tracklist-result-${row}-${j}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseMove={() => setActive(j)}
+                onClick={() => onPick(track)}
+                className={`cursor-pointer truncate rounded-md px-2 py-0.5 text-xs ${j === active ? 'bg-[var(--color-accent-soft)] text-fg' : 'text-fg-dim'}`}
+              >
+                {track.artist && `${track.artist} - `}
+                {track.title}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function PasteTracklistModal({
   program,
   node,
@@ -74,7 +172,18 @@ export function PasteTracklistModal({
   const [name, setName] = useState('')
   const [step, setStep] = useState<'paste' | 'review'>('paste')
   const [rows, setRows] = useState<ReviewRow[] | null>(null)
-  const [filter, setFilter] = useState<'all' | Exclude<MatchLevel, 'absent'>>('all')
+  const [filter, setFilter] = useState<'all' | MatchLevel>('all')
+  const [finding, setFinding] = useState<number | null>(null)
+  const [refocus, setRefocus] = useState<number | null>(null)
+  const controls = useRef(new Map<number, HTMLElement>())
+  useEffect(() => {
+    if (refocus === null) return
+    const next = [...controls.current]
+      .filter(([j]) => j > refocus)
+      .sort(([a], [b]) => a - b)[0]?.[1]
+    ;(controls.current.get(refocus) ?? next)?.focus()
+    setRefocus(null)
+  }, [refocus])
   const parsed = useMemo(() => parseTracklist(text), [text])
   const collection = useQuery({
     ...sourceCollectionOptions(program),
@@ -85,13 +194,27 @@ export function PasteTracklistModal({
     [collection.data, parsed.lines],
   )
   const review = rows ?? (matches ? reviewRows(matches) : null)
+  const index = useMemo(
+    () => (collection.data ? searchIndex(collection.data) : []),
+    [collection.data],
+  )
   const settled = collection.data !== undefined || collection.isError
-  const chosen = review ? chosenTracks(review) : []
+  const chosen = useMemo(() => (review ? chosenTracks(review) : []), [review])
+  const taken = useMemo(() => new Set(chosen.map((t) => t.contentId)), [chosen])
   const hasTimes = review?.some((row) => row.match.line.at) ?? false
   const playlistName = create ? name.trim() : node.name
   const canSearch = parsed.lines.length > 0 && playlistName !== ''
 
-  const count = (level: MatchLevel): number => matches?.filter((m) => m.level === level).length ?? 0
+  const count = (level: MatchLevel): number =>
+    review?.filter((row) => row.match.level === level).length ?? 0
+  const control = (i: number) => (el: HTMLElement | null) => {
+    if (el) controls.current.set(i, el)
+    else controls.current.delete(i)
+  }
+  const closeFind = (i: number): void => {
+    setFinding(null)
+    setRefocus(i)
+  }
   const update = (i: number, patch: Partial<ReviewRow>): void => {
     if (!review) return
     setRows(review.map((row, j) => (j === i ? { ...row, ...patch } : row)))
@@ -135,28 +258,11 @@ export function PasteTracklistModal({
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <p
-          data-testid="paste-tracklist-hint"
-          className="mt-0.5 flex items-center gap-1.5 text-xs text-fg-dim"
-        >
-          {step === 'paste'
-            ? tr('pasteTracklist.hint')
-            : collection.isError
-              ? tr('pasteTracklist.failed')
-              : count('absent') > 0 && tr('pasteTracklist.absent', { count: count('absent') })}
-          {step === 'review' && !collection.isError && matches && count('absent') > 0 && (
-            <button
-              type="button"
-              data-testid="paste-tracklist-copy-absent"
-              onClick={() => void window.api.copyText(absentLines(matches))}
-              aria-label={tr('pasteTracklist.copyAbsent')}
-              className="press flex size-4 shrink-0 items-center justify-center rounded text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-            >
-              <Copy className="h-3 w-3" aria-hidden="true" />
-              <Tooltip label={tr('pasteTracklist.copyAbsent')} />
-            </button>
-          )}
-        </p>
+        {(step === 'paste' || collection.isError) && (
+          <p data-testid="paste-tracklist-hint" className="mt-0.5 text-xs text-fg-dim">
+            {step === 'paste' ? tr('pasteTracklist.hint') : tr('pasteTracklist.failed')}
+          </p>
+        )}
       </div>
 
       {step === 'paste' ? (
@@ -235,6 +341,20 @@ export function PasteTracklistModal({
                     {tr(`pasteTracklist.${level}`, { count: count(level) })}
                   </button>
                 ))}
+                {review && count('absent') > 0 && (
+                  <button
+                    type="button"
+                    data-testid="paste-tracklist-copy-absent"
+                    onClick={() =>
+                      void window.api.copyText(absentLines(review.map((row) => row.match)))
+                    }
+                    aria-label={tr('pasteTracklist.copyAbsent')}
+                    className="press flex size-4 shrink-0 items-center justify-center rounded text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+                  >
+                    <Copy className="h-3 w-3" aria-hidden="true" />
+                    <Tooltip label={tr('pasteTracklist.copyAbsent')} />
+                  </button>
+                )}
                 <span
                   data-testid="paste-tracklist-rules"
                   role="note"
@@ -248,13 +368,14 @@ export function PasteTracklistModal({
               <ul className="max-h-[440px] overflow-y-auto rounded-[10px] border border-[var(--color-line)] bg-[var(--color-field)]">
                 {review?.map((row, i) => {
                   const { match } = row
-                  const level = match.level as Exclude<MatchLevel, 'absent'>
+                  const level = match.level
                   if (filter !== 'all' && level !== filter) return null
                   return (
                     <li
-                      key={`${match.line.at ?? ''} ${match.line.raw}`}
+                      // biome-ignore lint/suspicious/noArrayIndexKey: a row is its place in the pasted set, which never reorders, and a set can repeat the same line
+                      key={`${i} ${match.line.raw}`}
                       data-testid={`paste-tracklist-row-${i}`}
-                      className={`grid ${hasTimes ? 'grid-cols-[56px_8px_1fr_16px]' : 'grid-cols-[8px_1fr_16px]'} items-start gap-x-2.5 border-t border-[var(--color-line)] px-3 py-2 first:border-t-0${row.included ? '' : ' [&>*:not(input)]:opacity-45'}`}
+                      className={`grid ${hasTimes ? 'grid-cols-[56px_8px_1fr_16px]' : 'grid-cols-[8px_1fr_16px]'} items-start gap-x-2.5 border-t border-[var(--color-line)] px-3 py-2 first:border-t-0${row.included ? '' : ' [&>*:not([data-control])]:opacity-45'}`}
                     >
                       {hasTimes && (
                         <span
@@ -274,10 +395,10 @@ export function PasteTracklistModal({
                             </small>
                           )}
                         </div>
-                        {match.candidates.length === 1 ? (
+                        {match.candidates.length === 0 ? null : match.candidates.length === 1 ? (
                           <div className="truncate text-xs text-fg-dim">
                             <Candidate line={match.line.title} track={match.candidates[0]} />
-                            {level === 'similar' && match.line.artist && (
+                            {level === 'similar' && splitArtists(match.line.artist).length > 0 && (
                               <span className="text-fg-faint">
                                 {' '}
                                 · {tr('pasteTracklist.otherArtist')}
@@ -307,14 +428,53 @@ export function PasteTracklistModal({
                           </div>
                         )}
                       </div>
-                      <input
-                        type="checkbox"
-                        data-testid={`paste-tracklist-include-${i}`}
-                        checked={row.included}
-                        onChange={(e) => update(i, { included: e.target.checked })}
-                        aria-label={tr('pasteTracklist.include', { line: match.line.raw })}
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
-                      />
+                      {level === 'absent' ? (
+                        <button
+                          type="button"
+                          ref={control(i)}
+                          data-control
+                          data-testid={`paste-tracklist-find-${i}`}
+                          aria-expanded={finding === i}
+                          aria-label={tr('pasteTracklist.findLine', {
+                            line: match.line.raw,
+                            program: tr(`sources.${program}`),
+                          })}
+                          onClick={() => (finding === i ? closeFind(i) : setFinding(i))}
+                          className="press mt-0.5 flex size-4 items-center justify-center rounded text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+                        >
+                          <Search className="h-3 w-3" aria-hidden="true" />
+                          <Tooltip
+                            label={tr('pasteTracklist.search', {
+                              program: tr(`sources.${program}`),
+                            })}
+                          />
+                        </button>
+                      ) : (
+                        <input
+                          type="checkbox"
+                          ref={control(i)}
+                          data-control
+                          data-testid={`paste-tracklist-include-${i}`}
+                          checked={row.included}
+                          onChange={(e) => update(i, { included: e.target.checked })}
+                          aria-label={tr('pasteTracklist.include', { line: match.line.raw })}
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                        />
+                      )}
+                      {finding === i && (
+                        <FindTrack
+                          row={i}
+                          line={match.line}
+                          index={index}
+                          taken={taken}
+                          label={tr('pasteTracklist.search', { program: tr(`sources.${program}`) })}
+                          onPick={(track) => {
+                            update(i, pickTrack(row, track))
+                            closeFind(i)
+                          }}
+                          onClose={() => closeFind(i)}
+                        />
+                      )}
                     </li>
                   )
                 })}
@@ -328,6 +488,7 @@ export function PasteTracklistModal({
               onClick={() => {
                 setRows(null)
                 setFilter('all')
+                setFinding(null)
                 setStep('paste')
               }}
               className="press rounded-lg border border-[var(--color-line-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)]"
