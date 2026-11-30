@@ -457,6 +457,7 @@ const KEYED: [keyof typeof SABOTAGE_BASE, VerifyDetailKey, string][] = [
     'un cue de rekordbox movido 500 ms sin cambiar cuántos hay',
   ],
   ['rekordbox', 'rekordboxAnalysisEmptied', 'el análisis de rekordbox vaciado'],
+  ['rekordbox', 'rekordboxPlaylistMissing', 'un enlace de playlist de rekordbox borrado'],
   ['engine', 'engineStillOld', 'la pista de Engine devuelta a la ruta vieja'],
   ['engine', 'engineMissing', 'la pista de Engine borrada'],
   ['engine', 'engineSizeDiffers', 'un tamaño erróneo en la pista de Engine'],
@@ -472,12 +473,6 @@ const BLIND: [
   string,
   { invariant: InvariantName; why: string }[],
 ][] = [
-  [
-    'rekordbox',
-    'blindRekordboxPlaylistLink',
-    'un enlace de playlist de rekordbox borrado',
-    [{ invariant: 'playlists', why: 'el verificador no mira las playlists de rekordbox' }],
-  ],
   [
     'traktor',
     'blindTraktorPlaylistKey',

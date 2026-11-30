@@ -440,7 +440,14 @@ describe('snapshotLibraries', () => {
     const before = await snapshotLibraries(FROM, { rekordbox: path, engine: '' }, realPath)
 
     expect(before).toEqual({
-      rekordbox: { id: '100', cues: 2, cueMs: [1000, 2000], analysisDataPath: '', analysed: 0 },
+      rekordbox: {
+        id: '100',
+        cues: 2,
+        cueMs: [1000, 2000],
+        playlists: [],
+        analysisDataPath: '',
+        analysed: 0,
+      },
     })
     expect(OPENED).toEqual([{ path, readonly: true, rawKey: true, closed: true }])
   })
@@ -872,7 +879,14 @@ describe('appVerifyRegistry', () => {
       entry({
         to,
         places: new Set(['rekordbox']),
-        rekordbox: { id: '100', cues: 2, cueMs: [1000, 2000], analysisDataPath: '', analysed: 0 },
+        rekordbox: {
+          id: '100',
+          cues: 2,
+          cueMs: [1000, 2000],
+          playlists: [],
+          analysisDataPath: '',
+          analysed: 0,
+        },
         size: statSync(to).size,
       } as Partial<VerifyEntry>),
     )

@@ -123,6 +123,7 @@ describe('snapshotRekordboxRow', () => {
       id: '100',
       cues: 13,
       cueMs: thirteen,
+      playlists: [],
       analysisDataPath: '/PIONEER/USBANLZ/0a1/100/ANLZ0000.DAT',
       analysed: 105,
     })
@@ -142,8 +143,8 @@ describe('snapshotRekordboxRow', () => {
 
   it('two rows on the file are each read, so the check can follow both twins the repoint moves', () => {
     expect(snapshot(collection([{}, {}]))).toEqual([
-      { id: '100', cues: 13, cueMs: thirteen, analysisDataPath: '', analysed: 0 },
-      { id: '101', cues: 13, cueMs: thirteen, analysisDataPath: '', analysed: 0 },
+      { id: '100', cues: 13, cueMs: thirteen, playlists: [], analysisDataPath: '', analysed: 0 },
+      { id: '101', cues: 13, cueMs: thirteen, playlists: [], analysisDataPath: '', analysed: 0 },
     ])
   })
 
@@ -377,6 +378,51 @@ describe('checkRekordbox', () => {
     )
     expect(checked.state).toBe('ok')
   }, 30000)
+
+  // The matrix's blind spot: a playlist link deleted read as ok, and the track was gone from
+  // the DJ's set list though Surco said every library followed it.
+  describe('the playlists the row was in', () => {
+    const listed = () => {
+      const db = collection([{ playlists: ['77', '78'] }])
+      write(
+        db,
+        `INSERT INTO djmdPlaylist (ID, Seq, Name, Attribute, ParentID, rb_local_deleted)
+         VALUES ('77', 1, 'Warmup', 0, 'root', 0), ('78', 2, 'Peak', 0, 'root', 0)`,
+      )
+      return db
+    }
+
+    it('a link deleted is rekordboxPlaylistMissing naming that playlist', () => {
+      const db = listed()
+      const before = snapshot(db)
+      repoint(db, '100')
+      write(db, `DELETE FROM djmdSongPlaylist WHERE ID = '100-pl1'`)
+      expect(checkOne(db, expectFor(before))[0]).toEqual({
+        place: 'rekordbox',
+        state: 'mismatch',
+        detail: { key: 'rekordboxPlaylistMissing', params: { playlist: 'Peak' } },
+      })
+    })
+
+    it('every link kept is ok', () => {
+      const db = listed()
+      const before = snapshot(db)
+      repoint(db, '100')
+      expect(checkOne(db, expectFor(before))[0].state).toBe('ok')
+    })
+
+    // The DJ's own edit in the playlists field goes with the job and may take the track out
+    // of a playlist on purpose: the job's list rules then.
+    it('a playlist the job took the track out of is not missed', () => {
+      const db = listed()
+      const before = snapshot(db)
+      repoint(db, '100')
+      write(db, `DELETE FROM djmdSongPlaylist WHERE ID = '100-pl1'`)
+      expect(
+        checkOne(db, expectFor(before, { playlists: [{ id: '77', name: 'Warmup' }] }))[0].state,
+      ).toBe('ok')
+    })
+  })
 
   it("a FileSize that is not the file's is rekordboxSizeDiffers", () => {
     const db = collection([{}])

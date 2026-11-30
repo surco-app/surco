@@ -107,17 +107,17 @@ describe('the results matrix cells', () => {
     expect(CELLS.filter((cell) => cell.sabotage && cell.layer !== 'S')).toEqual([])
     const blind = sabotaged.filter((cell) => cell.expectBroken)
     const keyed = sabotaged.filter((cell) => !cell.expectBroken)
-    expect(blind).toHaveLength(2)
+    expect(blind).toHaveLength(1)
     for (const cell of blind) {
       expect(cell.expectedKey, cell.id).toBeUndefined()
       expect(cell.expectBroken?.length, cell.id).toBeGreaterThan(0)
     }
-    expect(keyed).toHaveLength(25)
+    expect(keyed).toHaveLength(26)
     for (const cell of keyed) {
       expect(VERIFY_DETAIL_KEYS, cell.id).toContain(cell.expectedKey)
       expect(cell.sabotage, cell.id).toBe(cell.expectedKey)
     }
-    expect(new Set(keyed.map((cell) => cell.expectedKey)).size).toBe(25)
+    expect(new Set(keyed.map((cell) => cell.expectedKey)).size).toBe(26)
     for (const cell of sabotaged.filter((c) => c.expectedKey?.startsWith('music')))
       expect(toMusic(cell.dest), cell.id).toBe(true)
   })

@@ -163,7 +163,7 @@ const REREAD: Record<string, Reread> = {
   traktorAmbiguous: (s, t) => traktorEntries(s, t) === 2,
   rekordboxCuesMisplaced: (s, t) =>
     [...rekordboxCues(s, t)].sort((a, b) => a - b)[0] === SEEDED_CUES_MS[0] + MOVED_CUE_MS,
-  blindRekordboxPlaylistLink: (s, t) =>
+  rekordboxPlaylistMissing: (s, t) =>
     rekordboxRead(
       s,
       (db) =>

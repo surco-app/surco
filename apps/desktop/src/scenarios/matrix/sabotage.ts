@@ -292,7 +292,7 @@ export const SABOTAGES: Record<SabotageId, (set: LibrarySet, track: SeededTrack)
         .prepare('UPDATE djmdCue SET InMsec = InMsec + ? WHERE ID = ?')
         .run(MOVED_CUE_MS, firstCueId(db, t)),
     ),
-  blindRekordboxPlaylistLink: (set, t) =>
+  rekordboxPlaylistMissing: (set, t) =>
     rekordbox(set, t, (db) =>
       db
         .prepare(

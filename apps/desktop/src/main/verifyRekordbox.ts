@@ -21,6 +21,9 @@ export interface RekordboxSnapshot {
   // Where each live cue was, so a cue moved without changing how many there are is seen.
   // Absent from a snapshot taken before it was kept.
   cueMs?: number[]
+  // The playlists the row was in, so one that lost the track is seen. Absent from a snapshot
+  // taken before it was kept.
+  playlists?: { id: string; name: string }[]
   analysisDataPath: string
   analysed: number
 }
@@ -95,6 +98,18 @@ const cueStarts = (db: RekordboxDb, id: string) =>
     .map((c) => c.InMsec)
     .sort((a, b) => a - b)
 
+const playlistsOf = (db: RekordboxDb, id: string) =>
+  (
+    db
+      .prepare(
+        `SELECT DISTINCT p.ID AS id, p.Name AS name
+           FROM djmdSongPlaylist s JOIN djmdPlaylist p ON p.ID = s.PlaylistID
+          WHERE s.ContentID = ? AND p.Attribute = 0
+            AND coalesce(s.rb_local_deleted, 0) = 0 AND coalesce(p.rb_local_deleted, 0) = 0`,
+      )
+      .all(id) as { id: string; name: string }[]
+  ).map((p) => ({ id: String(p.id), name: p.name }))
+
 // rekordbox stores a cue to the millisecond, and the shift is taken to a fraction of one.
 const CUE_SAME_MS = 1
 
@@ -120,6 +135,7 @@ export function snapshotRekordboxRow(
       id: String(row.ID),
       cues: liveCues(db, String(row.ID)),
       cueMs: cueStarts(db, String(row.ID)),
+      playlists: playlistsOf(db, String(row.ID)),
       analysisDataPath: row.AnalysisDataPath ?? '',
       analysed: row.Analysed ?? 0,
     }))
@@ -241,6 +257,10 @@ function judgeRow(
     )
       return check('mismatch', 'rekordboxAnalysisStale')
   }
+  // The job's own playlists, when it carries them, are the DJ's edit and may leave one out on
+  // purpose; otherwise the repoint keeps the row in every playlist it was in.
+  const lost = !e.added && !e.playlists && before?.playlists?.find((t) => !holds(db, t, id))
+  if (lost) return check('mismatch', 'rekordboxPlaylistMissing', { playlist: lost.name })
   const ok = { format: formatOf(extname(e.to)), cues }
   if (!e.playlists?.length) return check('ok', 'rekordboxOk', ok)
   const missing = e.playlists.find((t) => !holds(db, t, id))
