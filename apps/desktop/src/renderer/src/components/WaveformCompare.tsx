@@ -496,7 +496,7 @@ export function Strip({
       // layout, so the zoom×100% strip inside can only ever scroll — it can never push the
       // scroller wide and spill the wave across the app, not even for the one frame an
       // auto-match re-render resettles the layout in.
-      className={`scrollbar-none w-full min-w-0 [contain:layout_paint] overflow-y-hidden rounded-lg ${
+      className={`scrollbar-none w-full min-w-0 [contain:layout_paint] overflow-y-hidden rounded-lg bg-[var(--color-field)] ${
         zoom > 1 ? 'overflow-x-auto' : 'overflow-x-hidden'
       }`}
     >
@@ -520,9 +520,7 @@ export function Strip({
             Math.round(raster * zoom),
           )}
           height={splitActive ? CANVAS_H * 1.5 : tall ? CANVAS_H * 2 : CANVAS_H}
-          className={`block w-full rounded-lg bg-[var(--color-field)] ${
-            splitActive ? 'h-36' : tall ? 'h-48' : 'h-24'
-          }`}
+          className={`block w-full rounded-lg ${splitActive ? 'h-36' : tall ? 'h-48' : 'h-24'}`}
         />
         {/* The deep zoom's detail canvas: absolutely positioned IN CONTENT
             coordinates at the exact window it depicts (left/width are set in the
@@ -707,12 +705,14 @@ function OverlayStrip({
   }, [before.wave, after.wave, fade, colors.before, accent])
   return (
     <div data-testid="waveform-overlay">
-      <div data-testid="waveform-overlay-canvas" className="relative" {...handoff}>
+      <div className="relative rounded-lg bg-[var(--color-field)]">
         <canvas
           ref={canvasRef}
+          data-testid="waveform-overlay-canvas"
+          {...handoff}
           width={OVERLAY_W}
           height={CANVAS_H}
-          className="block h-24 w-full rounded-lg bg-[var(--color-field)]"
+          className="block h-24 w-full rounded-lg"
         />
         {(before.loading || after.loading) && (
           <WaveformSkeleton testid="waveform-compare-loading" />

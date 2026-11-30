@@ -166,7 +166,7 @@ describe('TrimSection', () => {
     expect(end).toBeInTheDocument()
   })
 
-  it('fades the lanes in when they replace the skeleton, so the decoded wave arrives instead of cutting over it', async () => {
+  it('fades the waves, their handles and their controls in while the wave boxes stay put, so the field the skeleton already showed does not blink', async () => {
     let decoded: (wave: WaveformResult) => void = () => {}
     ;(window as unknown as { api: { waveform: unknown } }).api.waveform = vi.fn(
       () =>
@@ -177,13 +177,18 @@ describe('TrimSection', () => {
     render(section())
     screen.getByTestId('trim-skeleton')
     await act(async () => decoded(noisyEndsWave()))
-    expect(await screen.findByTestId('trim-lanes')).toHaveAttribute('data-arriving')
+    await screen.findByTestId('trim-lanes')
+    expect(screen.getByTestId('trim-lane-start')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('trim-lane-end')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('trim-overlay-start')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('trim-controls-start')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('trim-lanes')).not.toHaveAttribute('data-arriving')
   })
 
   it('shows a wave already decoded at once, since no skeleton stood in for it', () => {
     client.setQueryData(waveformOptions('/in/track.wav', 'urgent').queryKey, noisyEndsWave())
     render(section())
-    expect(screen.getByTestId('trim-lanes')).not.toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('trim-lane-start')).not.toHaveAttribute('data-arriving')
   })
 
   // The detection only suggests — nothing is staged until a scissors marker is

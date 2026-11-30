@@ -74,13 +74,14 @@ describe('Strip skeleton handoff', () => {
     />
   )
 
-  it('fades the wave in when it replaces the skeleton, so the decoded peaks arrive instead of cutting over it', () => {
+  it('fades the wave and everything drawn over it in while its box stays put, so the field the skeleton already showed does not blink', () => {
     const client = createQueryClient()
     const { rerender } = render(
       <QueryClientProvider client={client}>{strip(true)}</QueryClientProvider>,
     )
     rerender(<QueryClientProvider client={client}>{strip(false)}</QueryClientProvider>)
     expect(screen.getByTestId('waveform-strip')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('waveform-scroller')).not.toHaveAttribute('data-arriving')
   })
 
   it('shows a wave already decoded at once, since no skeleton stood in for it', () => {
@@ -182,7 +183,7 @@ describe('WaveformCompare', () => {
     expect(screen.getByTestId('waveform-side')).toBeInTheDocument()
   })
 
-  it('fades the overlaid waves in when they replace the skeleton, so the decoded pair arrives instead of cutting over it', async () => {
+  it('fades the overlaid waves in while their box stays put, so the field the skeleton already showed does not blink', async () => {
     const decodes: ((result: WaveformResult) => void)[] = []
     ;(window as unknown as { api: unknown }).api = {
       cancelAnalysis: vi.fn(),
@@ -205,6 +206,7 @@ describe('WaveformCompare', () => {
       expect(screen.queryByTestId('waveform-compare-loading')).not.toBeInTheDocument(),
     )
     expect(screen.getByTestId('waveform-overlay-canvas')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('waveform-overlay')).not.toHaveAttribute('data-arriving')
   })
 
   it('shows the overlay at once when switched to after both waves decoded, since no skeleton stood in for it', async () => {

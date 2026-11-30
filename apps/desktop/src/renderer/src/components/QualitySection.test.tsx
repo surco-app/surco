@@ -142,7 +142,7 @@ describe('QualitySection skeleton handoff', () => {
     return (open) => rerender(section(open))
   }
 
-  it('fades the spectrum and the loudness in when they replace their placeholders, so the analysis arrives instead of cutting over them', async () => {
+  it('fades the spectrum, its readings, its notes and the loudness in while the frame stays put, so the analysis arrives without the frame blinking', async () => {
     let analysed: (value: unknown) => void = () => {}
     let measured: (value: unknown) => void = () => {}
     mount({
@@ -161,7 +161,9 @@ describe('QualitySection skeleton handoff', () => {
       analysed(SPECTRUM)
       measured(LOUDNESS)
     })
-    expect(await screen.findByTestId('quality-spectrum')).toHaveAttribute('data-arriving')
+    expect(await screen.findByTestId('spectrogram-layers')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('quality-spectrum-notes')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('quality-spectrum')).not.toHaveAttribute('data-arriving')
     expect(await screen.findByTestId('loudness-readout')).toHaveAttribute('data-arriving')
   })
 
@@ -185,7 +187,7 @@ describe('QualitySection skeleton handoff', () => {
       measured(LOUDNESS)
     })
     setOpen(true)
-    expect(await screen.findByTestId('quality-spectrum')).not.toHaveAttribute('data-arriving')
+    expect(await screen.findByTestId('spectrogram-layers')).not.toHaveAttribute('data-arriving')
     expect(await screen.findByTestId('loudness-readout')).not.toHaveAttribute('data-arriving')
   })
 
@@ -197,7 +199,7 @@ describe('QualitySection skeleton handoff', () => {
         client.setQueryData(analysisKey('loudness', track().inputPath), LOUDNESS)
       },
     )
-    expect(screen.getByTestId('quality-spectrum')).not.toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('spectrogram-layers')).not.toHaveAttribute('data-arriving')
     expect(screen.getByTestId('loudness-readout')).not.toHaveAttribute('data-arriving')
   })
 })
