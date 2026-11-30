@@ -59,6 +59,7 @@ import { useAnalysisArrival } from '../hooks/useAnalysisArrival'
 import { type CueAudition, useCueAudition } from '../hooks/useCueAudition'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useReplacedTracks, useReviewReplaced } from '../hooks/useReplacedTracks'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import {
   cueDropInputQuery,
   gridAuditQuery,
@@ -557,6 +558,7 @@ function Editing({
   saveThen,
   onSaveThen,
   onStepTrack,
+  handoff,
 }: {
   read: TrackCues
   queued: QueuedCues | null
@@ -580,6 +582,7 @@ function Editing({
   saveThen: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
   onStepTrack?: () => void
+  handoff: ReturnType<typeof useSkeletonHandoff>
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()
@@ -1997,6 +2000,7 @@ function Editing({
       aria-describedby={keysId}
       className={`relative m-0 min-w-0 border-0 p-0 outline-none focus-visible:shadow-none ${maximized ? 'flex min-h-0 flex-1 flex-col gap-3' : ''}`}
       onKeyDown={onKey}
+      {...handoff}
     >
       <p id={keysId} className="sr-only">
         {tr('editor.cues.keys.description')}
@@ -2544,6 +2548,9 @@ export function CuesSection({
   const loading =
     !isError && shown !== null && (shown === undefined || queued === undefined || measuring)
   const full = maximized && (editable || loading)
+  // Gated on open: the cues are read while the section is folded, and opening it after that
+  // shows no skeleton for the editor to fade in from.
+  const handoff = useSkeletonHandoff(open && loading)
   const body =
     isError || shown === null ? (
       <p data-testid="cues-unreadable" className="text-xs text-fg-dim">
@@ -2586,6 +2593,7 @@ export function CuesSection({
         onRestore={() => setMaximized(null)}
         headerSlot={headerSlot}
         saveEcho={saveEcho}
+        handoff={handoff}
         onDiscard={() => {
           forgetDraft(cue.contentId)
           setRound((n) => n + 1)
