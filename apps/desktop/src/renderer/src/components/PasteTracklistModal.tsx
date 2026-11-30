@@ -75,6 +75,7 @@ function FindTrack({
   index,
   taken,
   label,
+  clearLabel,
   onPick,
   onClose,
 }: {
@@ -83,6 +84,7 @@ function FindTrack({
   index: SearchEntry[]
   taken: ReadonlySet<string>
   label: string
+  clearLabel: string
   onPick: (track: CollectionTrack) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -132,6 +134,21 @@ function FindTrack({
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent text-xs outline-none focus-visible:shadow-none"
         />
+        {query && (
+          <button
+            type="button"
+            data-testid={`paste-tracklist-query-clear-${row}`}
+            aria-label={clearLabel}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setQuery('')
+              setActive(0)
+            }}
+            className="press relative flex size-4 shrink-0 items-center justify-center rounded text-fg-faint after:absolute after:-inset-[3px] after:content-[''] hover:text-fg"
+          >
+            <X className="h-3 w-3" aria-hidden="true" />
+          </button>
+        )}
       </div>
       {results.length > 0 && (
         <div id={listId} role="listbox" aria-label={label} className="mt-1 grid gap-px">
@@ -468,6 +485,7 @@ export function PasteTracklistModal({
                           index={index}
                           taken={taken}
                           label={tr('pasteTracklist.search', { program: tr(`sources.${program}`) })}
+                          clearLabel={tr('sidebar.search.clear')}
                           onPick={(track) => {
                             update(i, pickTrack(row, track))
                             closeFind(i)
