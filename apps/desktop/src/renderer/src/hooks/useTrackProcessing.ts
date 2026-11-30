@@ -257,8 +257,12 @@ export function useTrackProcessing({
     void flushed
       .catch(() => {})
       .then(() => {
-        for (const program of reached)
+        // The editor asked the new file's playlists before this flush wrote the library, and
+        // that empty answer would stay cached for good and offer to add a listed track.
+        for (const program of reached) {
           queryClient.invalidateQueries({ queryKey: ['source-collection', program] })
+          queryClient.invalidateQueries({ queryKey: [SOURCE_PROGRAMS[program].membershipKey] })
+        }
         if (reached.length > 0 || rewroteAudio) rereadTrackFileQueries(queryClient)
       })
   }
