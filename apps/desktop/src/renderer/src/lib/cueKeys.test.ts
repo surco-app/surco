@@ -3,7 +3,7 @@ import { cueKeyAction } from './cueKeys'
 
 const press = (
   key: string,
-  mods: Partial<Record<'shiftKey' | 'metaKey' | 'ctrlKey' | 'altKey', boolean>> = {},
+  mods: Partial<Record<'shiftKey' | 'metaKey' | 'ctrlKey' | 'altKey' | 'repeat', boolean>> = {},
 ) => cueKeyAction({ key, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...mods })
 
 describe('cueKeyAction', () => {
@@ -37,6 +37,11 @@ describe('cueKeyAction', () => {
     expect(press('s', { metaKey: true, shiftKey: true })).toBeNull()
     expect(press('s', { metaKey: true, altKey: true })).toBeNull()
     expect(press('s', { metaKey: true, ctrlKey: true })).toBeNull()
+  })
+
+  it('keeps the repeats of a held ⌘S from saving, so save and next never runs through tracks', () => {
+    expect(press('s', { metaKey: true, repeat: true })).toEqual({ type: 'swallow' })
+    expect(press('s', { ctrlKey: true, repeat: true })).toEqual({ type: 'swallow' })
   })
 
   it('sends 1 to 8 to rekordbox letters A to H', () => {

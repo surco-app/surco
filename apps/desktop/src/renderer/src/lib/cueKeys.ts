@@ -26,6 +26,7 @@ function commandChord(e: {
   altKey: boolean
   metaKey: boolean
   ctrlKey: boolean
+  repeat?: boolean
 }): CueKey | null {
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return { type: 'swallow' }
   if (LIST_KEYS.includes(e.key)) return null
@@ -36,8 +37,12 @@ function commandChord(e: {
     return lower === 'enter' ? { type: 'swallow' } : null
   }
   if (lower === 'z') return { type: 'undo' }
-  // ⌃⌘S is the sidebar's chord on a Mac, so only one of the two modifiers saves.
-  if (lower === 's') return e.metaKey && e.ctrlKey ? null : { type: 'save' }
+  // ⌃⌘S is the sidebar's chord on a Mac, so only one of the two modifiers saves. A held ⌘S
+  // repeats its keydown, and with save and next each repeat would save the next track unseen.
+  if (lower === 's') {
+    if (e.metaKey && e.ctrlKey) return null
+    return e.repeat ? { type: 'swallow' } : { type: 'save' }
+  }
   return TRACK_CHORDS.includes(lower) ? { type: 'swallow' } : null
 }
 
@@ -47,6 +52,7 @@ export function cueKeyAction(e: {
   metaKey: boolean
   ctrlKey: boolean
   altKey: boolean
+  repeat?: boolean
 }): CueKey | null {
   if (e.metaKey || e.ctrlKey) return commandChord(e)
   if (e.altKey) {

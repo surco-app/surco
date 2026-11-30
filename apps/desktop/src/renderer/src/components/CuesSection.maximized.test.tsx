@@ -2613,6 +2613,30 @@ describe('CuesSection maximized grid', () => {
       expect(save).toHaveBeenCalledTimes(1)
     })
 
+    // A held ⌘S repeats its keydown: with save and next every repeat reached the next track
+    // and saved it before the DJ had looked at it.
+    it('saves nothing on the repeats of a held ⌘S in full screen', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await maximize()
+      key('m')
+      await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+      key('s', { metaKey: true, repeat: true })
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+      expect(save).not.toHaveBeenCalled()
+    })
+
+    it('saves nothing on the repeats of a held Ctrl+S while folded', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await ready()
+      fireEvent.keyDown(editor(), { key: 'Enter' })
+      await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+      fireEvent.keyDown(editor(), { key: 's', ctrlKey: true, repeat: true })
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+      expect(save).not.toHaveBeenCalled()
+    })
+
     it('leaves ⌘S to a field being typed in, as the other chords there', async () => {
       const save = saveApi()
       setup(null, READ, { cues: { save } })
