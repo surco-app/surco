@@ -2598,7 +2598,11 @@ function registerIpc(): void {
   ipcMain.handle('clipboard:hasImage', () => clipboardHasImage())
 
   ipcMain.handle('djApps:running', () => anyDjProgramRunning())
-  registerShellIpc(mediaAccess, holdsInAnyLibrary)
+  // Music is left out: asking it reads its whole library for every file, and a trash of
+  // many rows would ask once per file.
+  registerShellIpc(mediaAccess, holdsInAnyLibrary, (path) =>
+    librariesHolding(path, { traktorRead: traktorReadPath, rootLibraries }),
+  )
   registerCopiesIpc(
     {
       rekordbox: {

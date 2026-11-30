@@ -47,6 +47,7 @@ function fakeMediaAccess(allowed: string[]): MediaAccess {
 }
 
 const unused = async () => false
+const free = async () => false as const
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -61,14 +62,14 @@ beforeEach(() => {
 // output (see mediaAccess.ts), so it's the allowlist to reuse here too.
 describe('registerShellIpc — path allowlist', () => {
   it('refuses to open a path the app never handed to the renderer', async () => {
-    registerShellIpc(fakeMediaAccess(['/music/allowed.wav']), unused)
+    registerShellIpc(fakeMediaAccess(['/music/allowed.wav']), unused, free)
     const result = await handlerFor('shell:open')({}, '/etc/passwd')
     expect(openPath).not.toHaveBeenCalled()
     expect(result).toMatch(/^SURCO_ERR:pathNotAllowed/)
   })
 
   it('refuses to trash a path the app never handed to the renderer', async () => {
-    registerShellIpc(fakeMediaAccess(['/music/allowed.wav']), unused)
+    registerShellIpc(fakeMediaAccess(['/music/allowed.wav']), unused, free)
     await expect(handlerFor('shell:trash')({}, '/Users/me/Desktop/important.docx')).rejects.toThrow(
       /^SURCO_ERR:pathNotAllowed/,
     )
@@ -76,19 +77,53 @@ describe('registerShellIpc — path allowlist', () => {
   })
 
   it('refuses to reveal a path the app never handed to the renderer', async () => {
-    registerShellIpc(fakeMediaAccess(['/music/allowed.wav']), unused)
+    registerShellIpc(fakeMediaAccess(['/music/allowed.wav']), unused, free)
     await handlerFor('shell:reveal')({}, '/Users/me/.ssh/id_rsa')
     expect(showItemInFolder).not.toHaveBeenCalled()
   })
 
   it('opens, trashes and reveals a path the app did hand to the renderer', async () => {
-    registerShellIpc(fakeMediaAccess(['/music/allowed.wav']), unused)
+    registerShellIpc(fakeMediaAccess(['/music/allowed.wav']), unused, free)
     await handlerFor('shell:open')({}, '/music/allowed.wav')
     await handlerFor('shell:trash')({}, '/music/allowed.wav')
     await handlerFor('shell:reveal')({}, '/music/allowed.wav')
     expect(openPath).toHaveBeenCalledWith('/music/allowed.wav')
     expect(trashItem).toHaveBeenCalledWith('/music/allowed.wav')
     expect(showItemInFolder).toHaveBeenCalledWith('/music/allowed.wav')
+  })
+})
+
+// Move to Trash and Clean up the previous file act on a path the renderer names, and a DJ
+// program that still lists the file would be left pointing at nothing. Main asks the
+// libraries itself, so no renderer, stale or wrong, can trash a file a program uses; a library
+// that cannot be read counts as using it.
+describe('registerShellIpc — a file a program uses', () => {
+  function held(hold: 'listed' | 'unverified' | false): string {
+    const file = join(mkdtempSync(join(tmpdir(), 'surco-shell-held-')), 'a.wav')
+    writeFileSync(file, 'audio')
+    registerShellIpc(fakeMediaAccess([file]), unused, async (path) =>
+      path === file ? hold : false,
+    )
+    return file
+  }
+
+  it.each(['listed', 'unverified'] as const)(
+    'keeps a file a library answers %s for, and says why',
+    async (hold) => {
+      const file = held(hold)
+      expect(await handlerFor('shell:trash')({}, file, false)).toEqual({
+        where: 'kept',
+        held: hold,
+      })
+      expect(existsSync(file)).toBe(true)
+      expect(trashItem).not.toHaveBeenCalled()
+    },
+  )
+
+  it('moves a file no library uses to the Trash as before', async () => {
+    const file = held(false)
+    expect(await handlerFor('shell:trash')({}, file, false)).toEqual({ where: 'trash' })
+    expect(trashItem).toHaveBeenCalledWith(file)
   })
 })
 
@@ -103,7 +138,7 @@ describe('registerShellIpc — a delete for good', () => {
     writeFileSync(file, 'audio')
     keepsTrash = false
     configureBackupStore({ stash, remove: async () => {} }, () => 'never')
-    registerShellIpc(fakeMediaAccess([file]), unused)
+    registerShellIpc(fakeMediaAccess([file]), unused, free)
     return file
   }
 
@@ -132,7 +167,7 @@ describe('registerShellIpc — a delete for good', () => {
       { stash: vi.fn(async () => entry), remove: async () => {} },
       () => 'audioChanges',
     )
-    registerShellIpc(fakeMediaAccess([file]), unused)
+    registerShellIpc(fakeMediaAccess([file]), unused, free)
     expect(await handlerFor('shell:trash')({}, file, false)).toEqual({
       where: 'surco',
       id: 'backup-1',
@@ -158,7 +193,7 @@ describe('shell:retireSuperseded', () => {
 
   it('refuses a path the app never handed to the renderer', async () => {
     const path = file()
-    registerShellIpc(fakeMediaAccess([]), unused)
+    registerShellIpc(fakeMediaAccess([]), unused, free)
     await expect(handlerFor('shell:retireSuperseded')({}, path)).rejects.toThrow(
       /^SURCO_ERR:pathNotAllowed/,
     )
@@ -168,7 +203,7 @@ describe('shell:retireSuperseded', () => {
   it('leaves a file a DJ library still uses where it is', async () => {
     const path = file()
     const usedByLibrary = vi.fn(async () => true)
-    registerShellIpc(fakeMediaAccess([path]), usedByLibrary)
+    registerShellIpc(fakeMediaAccess([path]), usedByLibrary, free)
     expect(await handlerFor('shell:retireSuperseded')({}, path, ['A', 'a.mp3'])).toBe('used')
     expect(usedByLibrary).toHaveBeenCalledWith(path, ['A', 'a.mp3'])
     expect(trashItem).not.toHaveBeenCalled()
@@ -177,14 +212,14 @@ describe('shell:retireSuperseded', () => {
   it('asks with no titles when the renderer sent something else', async () => {
     const path = file()
     const usedByLibrary = vi.fn(async () => true)
-    registerShellIpc(fakeMediaAccess([path]), usedByLibrary)
+    registerShellIpc(fakeMediaAccess([path]), usedByLibrary, free)
     await handlerFor('shell:retireSuperseded')({}, path, 'A')
     expect(usedByLibrary).toHaveBeenCalledWith(path, [])
   })
 
   it('sends a file no library uses to the Trash', async () => {
     const path = file()
-    registerShellIpc(fakeMediaAccess([path]), unused)
+    registerShellIpc(fakeMediaAccess([path]), unused, free)
     expect(await handlerFor('shell:retireSuperseded')({}, path)).toBe('retired')
     expect(trashItem).toHaveBeenCalledWith(path)
   })
@@ -193,7 +228,7 @@ describe('shell:retireSuperseded', () => {
     const path = file()
     keepsTrash = false
     configureBackupStore({ stash: vi.fn(async () => null), remove: async () => {} }, () => 'never')
-    registerShellIpc(fakeMediaAccess([path]), unused)
+    registerShellIpc(fakeMediaAccess([path]), unused, free)
     expect(await handlerFor('shell:retireSuperseded')({}, path)).toBe('retired')
     expect(existsSync(path)).toBe(false)
   })
@@ -205,7 +240,7 @@ describe('backups:reveal', () => {
   it('opens the library backups folder, creating it when there is none yet', async () => {
     const root = join(mkdtempSync(join(tmpdir(), 'surco-reveal-')), 'backups')
     setLibraryBackupRoot(root)
-    registerShellIpc(fakeMediaAccess([]), unused)
+    registerShellIpc(fakeMediaAccess([]), unused, free)
     await handlerFor('backups:reveal')({})
     expect(existsSync(root)).toBe(true)
     expect(openPath).toHaveBeenCalledWith(root)
@@ -223,7 +258,7 @@ describe('files:sameFile', () => {
     writeFileSync(real, 'x')
     symlinkSync(join(dir, 'Music'), join(dir, 'Linked'))
     const opened = join(dir, 'Linked', 'Strobe.wav')
-    registerShellIpc(fakeMediaAccess([opened]), unused)
+    registerShellIpc(fakeMediaAccess([opened]), unused, free)
     expect(await handlerFor('files:sameFile')({}, opened, real)).toBe(true)
   })
 
@@ -233,7 +268,7 @@ describe('files:sameFile', () => {
     const b = join(dir, 'b.wav')
     writeFileSync(a, 'x')
     writeFileSync(b, 'x')
-    registerShellIpc(fakeMediaAccess([a]), unused)
+    registerShellIpc(fakeMediaAccess([a]), unused, free)
     expect(await handlerFor('files:sameFile')({}, a, b)).toBe(false)
   })
 
@@ -242,7 +277,7 @@ describe('files:sameFile', () => {
     const dir = mkdtempSync(join(tmpdir(), 'surco-same-'))
     const a = join(dir, 'a.wav')
     writeFileSync(a, 'x')
-    registerShellIpc(fakeMediaAccess([]), unused)
+    registerShellIpc(fakeMediaAccess([]), unused, free)
     expect(await handlerFor('files:sameFile')({}, a, a)).toBe(false)
   })
 })

@@ -1299,3 +1299,77 @@ describe('useConfirmFlows two buttons', () => {
     expect(processAll).toHaveBeenCalledTimes(1)
   })
 })
+
+// Main keeps a file a DJ program uses, or one whose library it could not read, out of the
+// Trash. The flow then keeps that row, says why in one line, and goes on with the rest:
+// no new dialog, since nothing irreversible happened.
+describe('useConfirmFlows a file a program still uses', () => {
+  const kept = (held: 'listed' | 'unverified') => ({ where: 'kept' as const, held })
+
+  it('keeps the row of a file a program uses and says why', async () => {
+    installApi({
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      trashFile: vi.fn<Api['trashFile']>().mockResolvedValue(kept('listed')),
+    })
+    const a = track('a')
+    const notify = vi.fn()
+    const { flows, removeTracks } = setup([a], { notify })
+    await flows.askTrash([a])
+    await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([], true))
+    expect(notify).toHaveBeenCalledWith('“Artist - a.wav” stays. A DJ program uses it.')
+  })
+
+  it('trashes the files nobody uses and counts the ones kept, by reason', async () => {
+    const trashFile = vi.fn<Api['trashFile']>(async (path) =>
+      path === '/a.wav'
+        ? { where: 'trash' }
+        : path === '/d.wav'
+          ? kept('unverified')
+          : kept('listed'),
+    )
+    installApi({ keepsTrash: vi.fn().mockResolvedValue(true), trashFile })
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((id) => track(id))
+    const notify = vi.fn()
+    const { flows, removeTracks } = setup([a, b, c, d], { notify })
+    await flows.askTrash([a, b, c, d])
+    await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['a'], true))
+    expect(notify).toHaveBeenCalledWith(
+      '2 files stay. A DJ program uses them. “Artist - d.wav” stays. Surco couldn’t check your DJ programs.',
+    )
+  })
+
+  it('says nothing when every file went', async () => {
+    installApi({
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      trashFile: vi.fn<Api['trashFile']>().mockResolvedValue({ where: 'trash' }),
+    })
+    const a = track('a')
+    const notify = vi.fn()
+    const { flows, removeTracks } = setup([a], { notify })
+    await flows.askTrash([a])
+    await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['a'], true))
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('leaves the clean-up offer standing for a previous file a program uses', async () => {
+    const trashFile = vi.fn<Api['trashFile']>(async (path) =>
+      path === '/a.wav' ? kept('unverified') : { where: 'trash' },
+    )
+    installApi({ trashFile, keepsTrash: vi.fn().mockResolvedValue(true) })
+    const a = track('a', { status: 'done', replacesPath: '/old/a.mp3' })
+    const updateTrack = vi.fn()
+    const notify = vi.fn()
+    const { flows, opened } = setup([a], { updateTrack, notify })
+    await flows.askCleanUp(a, {
+      originalPath: '/a.wav',
+      superseded: [{ trackId: 'a', path: '/old/a.mp3' }],
+      staleMusicCopy: null,
+    })
+    opened[0].onConfirm()
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith('“a.wav” stays. Surco couldn’t check your DJ programs.'),
+    )
+    expect(updateTrack).toHaveBeenCalledWith('a', { supersededTrashed: true })
+    expect(updateTrack).not.toHaveBeenCalledWith('a', { originalTrashed: true })
+  })
+})

@@ -2608,7 +2608,11 @@
     "removeFromPlaylistTitle_other": "{{count}} トラックを「{{name}}」から外しますか？",
     "removeFromPlaylistMessage": "rekordbox のプレイリストから外されます。ファイルとコレクションの他の部分はそのままです。",
     "removeFromMatchingMessage": "Matching のペアが解除されます。ファイルはそのままです。",
-    "removeFromPlaylistConfirm": "外す"
+    "removeFromPlaylistConfirm": "外す",
+    "trashKeptListed_one": "「{{name}}」は残しました。DJソフトが使っています。",
+    "trashKeptListed_other": "{{count}} 個のファイルは残しました。DJソフトが使っています。",
+    "trashKeptUnverified_one": "「{{name}}」は残しました。Surco は DJソフトを確認できませんでした。",
+    "trashKeptUnverified_other": "{{count}} 個のファイルは残しました。Surco は DJソフトを確認できませんでした。"
   },
   "activity": {
     "title": "アクティビティ",

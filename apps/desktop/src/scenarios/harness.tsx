@@ -1355,15 +1355,18 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   if (!ipcHandlers.has('audio:meta')) {
     registerAudioIpc((path) => mediaAccess.allow(path))
     registerTrashIpc(trash, mediaAccess, { followEngineSize })
-    registerShellIpc(mediaAccess, (path, titles) =>
-      usedByAnyLibrary(path, titles, {
-        traktorRead: traktorWritePath,
-        rootLibraries,
-        ...(drivesMusic(options) && { musicEntries: musicReaders.entriesForFile }),
-        fileTitle: async (file) => (await readTags(file)).title,
-        fileLike: fileLikeForMusic,
-        ...(drivesMusic(options) && { musicHolds: musicHoldsFile }),
-      }),
+    registerShellIpc(
+      mediaAccess,
+      (path, titles) =>
+        usedByAnyLibrary(path, titles, {
+          traktorRead: traktorWritePath,
+          rootLibraries,
+          ...(drivesMusic(options) && { musicEntries: musicReaders.entriesForFile }),
+          fileTitle: async (file) => (await readTags(file)).title,
+          fileLike: fileLikeForMusic,
+          ...(drivesMusic(options) && { musicHolds: musicHoldsFile }),
+        }),
+      (path) => librariesHolding(path, { traktorRead: traktorWritePath, rootLibraries }),
     )
     if (drivesMusic(options)) registerAppleMusicIpc({ followLibrarySize: followEngineSize })
     registerListReviewIpc(

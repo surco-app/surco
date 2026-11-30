@@ -2608,7 +2608,11 @@
     "removeFromPlaylistTitle_other": "Vols treure {{count}} pistes de «{{name}}»?",
     "removeFromPlaylistMessage": "Es treuen de la playlist a rekordbox. Els fitxers i la resta de la col·lecció no canvien.",
     "removeFromMatchingMessage": "Es desfan les seves parelles de matching. Els fitxers no canvien.",
-    "removeFromPlaylistConfirm": "Treure"
+    "removeFromPlaylistConfirm": "Treure",
+    "trashKeptListed_one": "«{{name}}» es queda. L’usa un programa de DJ.",
+    "trashKeptListed_other": "{{count}} fitxers es queden. Els usa un programa de DJ.",
+    "trashKeptUnverified_one": "«{{name}}» es queda. Surco no ha pogut comprovar els teus programes de DJ.",
+    "trashKeptUnverified_other": "{{count}} fitxers es queden. Surco no ha pogut comprovar els teus programes de DJ."
   },
   "activity": {
     "title": "Activitat",

@@ -2608,7 +2608,11 @@
     "removeFromPlaylistTitle_other": "Retirer {{count}} morceaux de « {{name}} » ?",
     "removeFromPlaylistMessage": "Ils sont retirés de la playlist dans rekordbox. Les fichiers et le reste de la collection ne changent pas.",
     "removeFromMatchingMessage": "Leurs paires de Matching sont défaites. Les fichiers ne changent pas.",
-    "removeFromPlaylistConfirm": "Retirer"
+    "removeFromPlaylistConfirm": "Retirer",
+    "trashKeptListed_one": "« {{name}} » reste. Un logiciel DJ l’utilise.",
+    "trashKeptListed_other": "{{count}} fichiers restent. Un logiciel DJ les utilise.",
+    "trashKeptUnverified_one": "« {{name}} » reste. Surco n’a pas pu vérifier tes logiciels DJ.",
+    "trashKeptUnverified_other": "{{count}} fichiers restent. Surco n’a pas pu vérifier tes logiciels DJ."
   },
   "activity": {
     "title": "Activité",

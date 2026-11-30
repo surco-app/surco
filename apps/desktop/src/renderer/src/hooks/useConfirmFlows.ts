@@ -349,16 +349,39 @@ export function useConfirmFlows({
   // count so a multi-selection reads "N files" instead of naming just one. A disk with no
   // Trash (a NAS, every Windows drive) keeps the file in Surco's backups instead, and any
   // dialog shown says so: promising the Trash there is how a file was lost on 15/09.
+  // One line for the files main kept because a DJ program uses them or its library could not
+  // be read, one sentence per reason: the rest of the batch went, and nothing needs undoing.
+  function reportKept(kept: { name: string; held: 'listed' | 'unverified' }[]): void {
+    const line = (['listed', 'unverified'] as const)
+      .map((held) => kept.filter((k) => k.held === held))
+      .filter((group) => group.length > 0)
+      .map((group) =>
+        tr(group[0].held === 'listed' ? 'confirm.trashKeptListed' : 'confirm.trashKeptUnverified', {
+          count: group.length,
+          name: group[0].name,
+        }),
+      )
+      .join(' ')
+    if (line) notify(line)
+  }
+
   async function askTrash(targets: TrackItem[], alwaysAsk = false): Promise<void> {
     if (targets.length === 0) return
     const isWin = window.api.platform === 'win32'
     const count = targets.length
     const keeps = await Promise.all(targets.map((t) => window.api.keepsTrash(t.inputPath)))
     const moveToTrash = (): void => {
+      const held: { name: string; held: 'listed' | 'unverified' }[] = []
       const trashed = targets.map((track, i) =>
         window.api
           .trashFile(track.inputPath, confirmsPermanent(keeps[i], settings))
-          .then(({ where, id }) => ({ track, backupId: where === 'surco' ? id : undefined }))
+          .then((result) => {
+            if (result.where === 'kept') {
+              held.push({ name: track.fileName, held: result.held })
+              return null
+            }
+            return { track, backupId: result.where === 'surco' ? result.id : undefined }
+          })
           // A silent failure here reads as "the file is in the trash" when it isn't.
           .catch(() => {
             reportTrashFailure(track.fileName)
@@ -368,6 +391,7 @@ export function useConfirmFlows({
       // The rows leave together once every file has settled, so a cover the selection
       // shared is freed against the rows that remain (see App's onRemove).
       void Promise.all(trashed).then((settled) => {
+        reportKept(held)
         const gone = settled.filter((g) => g !== null)
         const kept = gone.flatMap(({ track, backupId }) =>
           backupId
@@ -422,19 +446,24 @@ export function useConfirmFlows({
       ...superseded.map(({ path }) => tr('confirm.cleanUpSuperseded', { name: baseName(path) })),
       ...(staleMusicCopy ? [tr('confirm.cleanUpMusicCopy', { copy: staleMusicCopy.label })] : []),
     ]
-    const trash = (path: string, patch: Partial<TrackItem>, id: string): void => {
+    const held: { name: string; held: 'listed' | 'unverified' }[] = []
+    const trash = (path: string, patch: Partial<TrackItem>, id: string): Promise<void> =>
       window.api
         .trashFile(path, confirmsPermanent(keeps[files.indexOf(path)], settings))
-        .then(() => updateTrack(id, patch))
+        .then((result) => {
+          if (result.where === 'kept') held.push({ name: baseName(path), held: result.held })
+          else updateTrack(id, patch)
+        })
         .catch(() => reportTrashFailure(baseName(path)))
-    }
     const trashFiles = (alreadyGone: string | undefined): void => {
+      const pending: Promise<void>[] = []
       if (originalPath && originalPath !== alreadyGone)
-        trash(originalPath, sourceTrashedPatch(track), track.id)
+        pending.push(trash(originalPath, sourceTrashedPatch(track), track.id))
       for (const { path, trackId } of superseded) {
         if (path === alreadyGone) continue
-        trash(path, { supersededTrashed: true }, trackId)
+        pending.push(trash(path, { supersededTrashed: true }, trackId))
       }
+      void Promise.all(pending).then(() => reportKept(held))
     }
     openConfirm({
       title: tr(copy.title, { count }),

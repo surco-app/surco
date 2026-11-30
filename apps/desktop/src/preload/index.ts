@@ -309,10 +309,7 @@ const api: Api = {
     ipcRenderer.invoke('library:pathAliases', paths),
   reveal: (path: string) => ipcRenderer.invoke('shell:reveal', path),
   openFile: (path: string): Promise<string> => ipcRenderer.invoke('shell:open', path),
-  trashFile: (
-    path: string,
-    permanentConfirmed: boolean,
-  ): Promise<{ where: 'trash' | 'surco' | 'deleted'; id?: string }> =>
+  trashFile: (path: string, permanentConfirmed: boolean): ReturnType<Api['trashFile']> =>
     ipcRenderer.invoke('shell:trash', path, permanentConfirmed),
   keepsTrash: (path: string): Promise<boolean> => ipcRenderer.invoke('shell:keepsTrash', path),
   sameFile: (a: string, b: string): Promise<boolean> => ipcRenderer.invoke('files:sameFile', a, b),

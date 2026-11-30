@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { clipboard, ipcMain, shell } from 'electron'
 import log from 'electron-log/main'
 import { errorWithKey } from '../shared/errorKeys'
+import type { LibraryHold } from '../shared/types'
 import { isSameFile } from './inplace'
 import { libraryBackupRoot } from './libraryBackups'
 import type { MediaAccess } from './mediaAccess'
@@ -21,6 +22,7 @@ import { volumeKeepsTrash } from './trashSupport'
 export function registerShellIpc(
   mediaAccess: MediaAccess,
   usedByLibrary: (path: string, titles: string[]) => Promise<boolean>,
+  libraryHolds: (path: string) => Promise<LibraryHold>,
 ): void {
   ipcMain.handle('shell:reveal', (_e, path: string) => {
     if (!mediaAccess.isAllowed(path)) return
@@ -31,9 +33,13 @@ export function registerShellIpc(
     return shell.openPath(path)
   })
   // To the OS Trash, or to Surco's backups on a disk with none. A hard delete only when
-  // the dialog told the user so and they confirmed it (see trashAsConfirmed).
+  // the dialog told the user so and they confirmed it (see trashAsConfirmed). A file a DJ
+  // program lists stays, and so does one whose libraries cannot be read: trashed, the
+  // program would point at nothing. Asked here, whatever the renderer believed about it.
   ipcMain.handle('shell:trash', async (_e, path: string, permanentConfirmed?: unknown) => {
     if (!mediaAccess.isAllowed(path)) throw errorWithKey('pathNotAllowed')
+    const held = await libraryHolds(path).catch((): LibraryHold => 'unverified')
+    if (held) return { where: 'kept', held }
     return trashAsConfirmed(path, { permanentConfirmed: permanentConfirmed === true })
   })
   // The file a format change superseded, once its check came back ok: no dialog asks first,
