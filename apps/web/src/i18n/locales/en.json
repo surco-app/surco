@@ -849,9 +849,7 @@
         "group": "tag",
         "title": "Match a whole release",
         "s": "Apply a whole release to all its tracks at once.",
-        "body": [
-          "It's for an album or an EP you imported whole."
-        ],
+        "body": ["It's for an album or an EP you imported whole."],
         "steps": [
           {
             "lead": "Select the tracks.",
@@ -973,9 +971,7 @@
         "group": "out",
         "title": "Name and organize the files",
         "s": "Files and folders named the way you want.",
-        "body": [
-          "By default Surco keeps the original filename and you decide when to rename."
-        ],
+        "body": ["By default Surco keeps the original filename and you decide when to rename."],
         "steps": [
           {
             "lead": "Build the template.",
@@ -1195,9 +1191,7 @@
         "group": "keep",
         "title": "Shortcuts and settings",
         "s": "Nearly everything has a shortcut, ⌘K finds it and Settings holds the rest.",
-        "body": [
-          "Surco is built to work without a mouse."
-        ],
+        "body": ["Surco is built to work without a mouse."],
         "steps": [
           {
             "lead": "Open the palette.",
@@ -3754,7 +3748,9 @@
     "usageLede": "The computers that updated to the same version, the most downloaded one of each week. It is a minimum, because anyone who does not open Surco on those days is not counted.",
     "versionsHeading": "Latest versions",
     "versionsLede": "How many Macs and PCs updated to each version and how many new installs it brought.",
-    "versionsInstalls": "New",
+    "versionsVersion": "Version",
+    "versionsInstalls": "New installs",
+    "versionsUpdates": "Updates",
     "howHeading": "How it is counted",
     "howItems": [
       "On Mac only the .dmg installer counts. Updates download a different file, so the two never mix.",

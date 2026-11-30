@@ -849,9 +849,7 @@
         "group": "tag",
         "title": "Aparella un disc sencer",
         "s": "Aplica un disc sencer a totes les seves pistes de cop.",
-        "body": [
-          "Serveix per a un àlbum o un EP que has importat sencer."
-        ],
+        "body": ["Serveix per a un àlbum o un EP que has importat sencer."],
         "steps": [
           {
             "lead": "Selecciona les pistes.",
@@ -973,9 +971,7 @@
         "group": "out",
         "title": "Posa nom als fitxers i endreça'ls",
         "s": "Fitxers i carpetes amb el nom que tu vulguis.",
-        "body": [
-          "Per defecte Surco conserva el nom original i tu decideixes quan canviar-lo."
-        ],
+        "body": ["Per defecte Surco conserva el nom original i tu decideixes quan canviar-lo."],
         "steps": [
           {
             "lead": "Munta la plantilla.",
@@ -1195,9 +1191,7 @@
         "group": "keep",
         "title": "Dreceres i configuració",
         "s": "Gairebé tot té drecera, ⌘K te la troba i Configuració guarda la resta.",
-        "body": [
-          "Surco està pensat per anar sense ratolí."
-        ],
+        "body": ["Surco està pensat per anar sense ratolí."],
         "steps": [
           {
             "lead": "Obre la paleta.",
@@ -3754,7 +3748,9 @@
     "usageLede": "Els equips que s'han actualitzat a una mateixa versió, la més baixada de cada setmana. És un mínim, perquè qui no obre Surco aquells dies no compta.",
     "versionsHeading": "Últimes versions",
     "versionsLede": "Quants Mac i PC es van actualitzar a cada versió i quantes instal·lacions noves va portar.",
-    "versionsInstalls": "Noves",
+    "versionsVersion": "Versió",
+    "versionsInstalls": "Instal·lacions noves",
+    "versionsUpdates": "Actualitzacions",
     "howHeading": "Com es compta",
     "howItems": [
       "A Mac només compta l'instal·lador .dmg. Les actualitzacions baixen un altre fitxer, així que no es barregen.",

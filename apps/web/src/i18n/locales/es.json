@@ -849,9 +849,7 @@
         "group": "tag",
         "title": "Empareja un disco entero",
         "s": "Aplica un disco entero a todas sus pistas de una vez.",
-        "body": [
-          "Sirve para un álbum o un EP que has importado entero."
-        ],
+        "body": ["Sirve para un álbum o un EP que has importado entero."],
         "steps": [
           {
             "lead": "Selecciona las pistas.",
@@ -973,9 +971,7 @@
         "group": "out",
         "title": "Nombra y ordena los archivos",
         "s": "Archivos y carpetas con el nombre que tú quieras.",
-        "body": [
-          "Por defecto Surco conserva el nombre original y tú decides cuándo renombrar."
-        ],
+        "body": ["Por defecto Surco conserva el nombre original y tú decides cuándo renombrar."],
         "steps": [
           {
             "lead": "Monta la plantilla.",
@@ -1195,9 +1191,7 @@
         "group": "keep",
         "title": "Atajos y ajustes",
         "s": "Casi todo tiene atajo, ⌘K te lo encuentra y Ajustes guarda el resto.",
-        "body": [
-          "Surco está pensado para ir sin ratón."
-        ],
+        "body": ["Surco está pensado para ir sin ratón."],
         "steps": [
           {
             "lead": "Abre la paleta.",
@@ -3754,7 +3748,9 @@
     "usageLede": "Los equipos que se actualizaron a una misma versión, la más descargada de cada semana. Es un mínimo, porque quien no abre Surco esos días no cuenta.",
     "versionsHeading": "Últimas versiones",
     "versionsLede": "Cuántos Mac y PC se actualizaron a cada versión y cuántas instalaciones nuevas trajo.",
-    "versionsInstalls": "Nuevas",
+    "versionsVersion": "Versión",
+    "versionsInstalls": "Instalaciones nuevas",
+    "versionsUpdates": "Actualizaciones",
     "howHeading": "Cómo se cuenta",
     "howItems": [
       "En Mac solo cuenta el instalador .dmg. Las actualizaciones bajan otro archivo, así que no se mezclan.",

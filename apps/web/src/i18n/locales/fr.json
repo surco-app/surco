@@ -849,9 +849,7 @@
         "group": "tag",
         "title": "Associer une release entière",
         "s": "Applique une release entière à tous ses morceaux d’un coup.",
-        "body": [
-          "C’est pour un album ou un EP importé en entier."
-        ],
+        "body": ["C’est pour un album ou un EP importé en entier."],
         "steps": [
           {
             "lead": "Sélectionne les morceaux.",
@@ -1195,9 +1193,7 @@
         "group": "keep",
         "title": "Raccourcis et réglages",
         "s": "Presque tout a un raccourci, ⌘K le trouve et les Réglages gardent le reste.",
-        "body": [
-          "Surco est conçu pour travailler sans souris."
-        ],
+        "body": ["Surco est conçu pour travailler sans souris."],
         "steps": [
           {
             "lead": "Ouvre la palette.",
@@ -3754,7 +3750,9 @@
     "usageLede": "Les ordinateurs passés à une même version, la plus téléchargée de chaque semaine. C’est un minimum, car ceux qui n’ouvrent pas Surco ces jours-là ne sont pas comptés.",
     "versionsHeading": "Dernières versions",
     "versionsLede": "Combien de Mac et de PC sont passés à chaque version et combien de nouvelles installations elle a apportées.",
-    "versionsInstalls": "Nouvelles",
+    "versionsVersion": "Version",
+    "versionsInstalls": "Nouvelles installations",
+    "versionsUpdates": "Mises à jour",
     "howHeading": "Comment on compte",
     "howItems": [
       "Sur Mac, seul l’installateur .dmg compte. Les mises à jour téléchargent un autre fichier, les deux ne se mélangent donc pas.",

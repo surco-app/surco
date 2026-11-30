@@ -849,9 +849,7 @@
         "group": "tag",
         "title": "Abbina un disco intero",
         "s": "Applica un disco intero a tutti i suoi brani in una volta.",
-        "body": [
-          "Serve per un album o un EP che hai importato per intero."
-        ],
+        "body": ["Serve per un album o un EP che hai importato per intero."],
         "steps": [
           {
             "lead": "Seleziona i brani.",
@@ -973,9 +971,7 @@
         "group": "out",
         "title": "Dai un nome ai file e mettili in ordine",
         "s": "File e cartelle con il nome che vuoi tu.",
-        "body": [
-          "Di serie Surco mantiene il nome originale e decidi tu quando rinominare."
-        ],
+        "body": ["Di serie Surco mantiene il nome originale e decidi tu quando rinominare."],
         "steps": [
           {
             "lead": "Crea il modello.",
@@ -1195,9 +1191,7 @@
         "group": "keep",
         "title": "Scorciatoie e impostazioni",
         "s": "Quasi tutto ha una scorciatoia, ⌘K la trova per te e Impostazioni custodisce il resto.",
-        "body": [
-          "Surco è pensato per lavorare senza mouse."
-        ],
+        "body": ["Surco è pensato per lavorare senza mouse."],
         "steps": [
           {
             "lead": "Apri la palette.",
@@ -3625,9 +3619,7 @@
         "group": "go",
         "title": "La tua musica su un NAS",
         "s": "Lavora con la musica del tuo disco di rete da Mac o Windows.",
-        "body": [
-          "Tieni la musica su un disco di rete e ci lavori da Surco, su Mac o su Windows."
-        ],
+        "body": ["Tieni la musica su un disco di rete e ci lavori da Surco, su Mac o su Windows."],
         "keywords": "rete smb server disco windows",
         "settings": [
           {
@@ -3754,7 +3746,9 @@
     "usageLede": "I computer che si sono aggiornati a una stessa versione, la più scaricata di ogni settimana. È un minimo, perché chi non apre Surco in quei giorni non viene contato.",
     "versionsHeading": "Ultime versioni",
     "versionsLede": "Quanti Mac e PC si sono aggiornati a ogni versione e quante nuove installazioni ha portato.",
-    "versionsInstalls": "Nuove",
+    "versionsVersion": "Versione",
+    "versionsInstalls": "Nuove installazioni",
+    "versionsUpdates": "Aggiornamenti",
     "howHeading": "Come si conta",
     "howItems": [
       "Su Mac conta solo l'installer .dmg. Gli aggiornamenti scaricano un altro file, quindi non si mescolano.",

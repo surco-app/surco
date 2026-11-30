@@ -225,35 +225,38 @@ export function StatsView({ stats }: { stats: Stats }) {
       <section className="py-12" data-testid="stats-versions">
         <Kicker>{t('stats.versionsHeading')}</Kicker>
         <p className="mt-4 leading-relaxed text-muted">{t('stats.versionsLede')}</p>
-        <table className="mt-6 w-full text-sm tabular-nums">
+        <table className="mt-6 w-full max-w-lg text-sm tabular-nums">
           <thead>
             <tr className="text-xs text-faint">
-              <td />
-              <th className="pb-2 pl-3 text-right font-medium">{t('stats.mac')}</th>
-              <th className="pb-2 pl-3 text-right font-medium">{t('stats.windows')}</th>
-              <th className="pb-2 pl-3 text-right font-medium">{t('stats.versionsInstalls')}</th>
+              <th className="pb-2 text-left font-medium">{t('stats.versionsVersion')}</th>
+              <th className="pb-2 pl-6 text-right font-medium">{t('stats.versionsInstalls')}</th>
+              <th className="pb-2 pl-6 text-right font-medium">{t('stats.versionsUpdates')}</th>
             </tr>
           </thead>
           <tbody>
             {stats.versions.map((v) => (
               <tr key={v.version} className="border-t border-line text-muted">
-                <th className="py-2 text-left font-mono text-[0.8125rem] font-normal text-fg">
+                <th className="py-2.5 text-left font-mono text-[0.8125rem] font-normal text-fg">
                   {v.version}
                 </th>
-                <td className="py-2 pl-3 text-right" data-testid={`stats-version-mac-${v.version}`}>
-                  {format.number(v.mac)}
-                </td>
                 <td
-                  className="py-2 pl-3 text-right"
-                  data-testid={`stats-version-windows-${v.version}`}
-                >
-                  {format.number(v.windows)}
-                </td>
-                <td
-                  className="py-2 pl-3 text-right"
+                  className={`py-2.5 pl-6 text-right ${v.installs > 0 ? 'font-semibold text-fg' : 'text-faint'}`}
                   data-testid={`stats-version-installs-${v.version}`}
                 >
                   +{format.number(v.installs)}
+                </td>
+                <td className="py-2.5 pl-6 text-right text-xs">
+                  <span className="text-fg" data-testid={`stats-version-mac-${v.version}`}>
+                    {format.number(v.mac)}
+                  </span>{' '}
+                  {t('stats.mac')}
+                  <span aria-hidden className="mx-1.5 text-faint">
+                    ·
+                  </span>
+                  <span className="text-fg" data-testid={`stats-version-windows-${v.version}`}>
+                    {format.number(v.windows)}
+                  </span>{' '}
+                  {t('stats.windows')}
                 </td>
               </tr>
             ))}

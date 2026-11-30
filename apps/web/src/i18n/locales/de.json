@@ -849,9 +849,7 @@
         "group": "tag",
         "title": "Ein ganzes Release abgleichen",
         "s": "Übernimm ein ganzes Release auf einmal für alle seine Tracks.",
-        "body": [
-          "Das ist für ein Album oder eine EP, die du komplett importiert hast."
-        ],
+        "body": ["Das ist für ein Album oder eine EP, die du komplett importiert hast."],
         "steps": [
           {
             "lead": "Wähle die Tracks aus.",
@@ -1195,9 +1193,7 @@
         "group": "keep",
         "title": "Kürzel und Einstellungen",
         "s": "Fast alles hat ein Kürzel, ⌘K findet es, und die Einstellungen halten den Rest.",
-        "body": [
-          "Surco ist dafür gebaut, ohne Maus zu arbeiten."
-        ],
+        "body": ["Surco ist dafür gebaut, ohne Maus zu arbeiten."],
         "steps": [
           {
             "lead": "Öffne die Palette.",
@@ -3754,7 +3750,9 @@
     "usageLede": "Die Rechner, die auf dieselbe Version aktualisiert haben, jeweils die meistgeladene der Woche. Das ist ein Mindestwert, denn wer Surco an diesen Tagen nicht öffnet, zählt nicht mit.",
     "versionsHeading": "Neueste Versionen",
     "versionsLede": "Wie viele Macs und PCs auf jede Version aktualisiert haben und wie viele neue Installationen sie brachte.",
-    "versionsInstalls": "Neu",
+    "versionsVersion": "Version",
+    "versionsInstalls": "Neue Installationen",
+    "versionsUpdates": "Updates",
     "howHeading": "Wie gezählt wird",
     "howItems": [
       "Auf dem Mac zählt nur der .dmg-Installer. Updates laden eine andere Datei, deshalb vermischt sich nichts.",

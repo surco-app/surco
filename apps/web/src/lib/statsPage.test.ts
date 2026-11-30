@@ -84,6 +84,32 @@ describe('stats page', () => {
     expect(text(render(StatsView, { stats }), 'stats-measured-since')).toContain('30 de octubre')
   })
 
+  it('puts each version’s new installs right after it and its updates after that, under one row of headings, so nobody reads the updates as installs', async () => {
+    const labels = {
+      es: ['Versión', 'Instalaciones nuevas', 'Actualizaciones'],
+      en: ['Version', 'New installs', 'Updates'],
+    } as const
+    for (const lang of ['es', 'en'] as const) {
+      const i18n = await loadI18n(lang)
+      const html = renderToStaticMarkup(
+        createElement(I18nextProvider, { i18n }, createElement(StatsView, { stats })),
+      )
+      const head = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'))
+      expect(head.match(/<tr/g), lang).toHaveLength(1)
+      expect(
+        [...head.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]),
+        lang,
+      ).toEqual(labels[lang])
+      const row = html.slice(
+        html.indexOf('>v1.16.0<'),
+        html.indexOf('</tr>', html.indexOf('>v1.16.0<')),
+      )
+      expect(row.indexOf('stats-version-installs-v1.16.0'), lang).toBeLessThan(
+        row.indexOf('stats-version-mac-v1.16.0'),
+      )
+    }
+  })
+
   it('lists the latest versions newest first', () => {
     const html = render(StatsView, { stats })
     expect(html.indexOf('v1.17.0')).toBeLessThan(html.indexOf('v1.16.0'))
