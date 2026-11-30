@@ -125,7 +125,7 @@ function FindTrack({
           }}
           onKeyDown={onKeyDown}
           spellCheck={false}
-          className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+          className="min-w-0 flex-1 bg-transparent text-xs outline-none focus-visible:shadow-none"
         />
       </div>
       {results.length > 0 && (
