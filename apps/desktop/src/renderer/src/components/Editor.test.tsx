@@ -6756,10 +6756,8 @@ describe('Editor Apple Music library section', () => {
       libraryDuration: 300,
       libraryCopyAction: 'replace',
     })
-    await waitFor(() =>
-      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/),
-    )
-    expect(screen.getByTestId('process-btn')).toHaveAttribute('data-tone', 'warn')
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/))
+    expect(screen.getByTestId('process-warn')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('process-btn'))
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ replacesPath: '/Music/Strobe.wav' }),
@@ -6787,9 +6785,7 @@ describe('Editor Apple Music library section', () => {
       filesOpen: false,
       libraryCopyAction: 'replace',
     })
-    await waitFor(() =>
-      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/),
-    )
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/))
     expect(screen.queryByTestId('library-section')).toBeNull()
   })
 
@@ -6816,9 +6812,7 @@ describe('Editor Apple Music library section', () => {
         s.id === 'library' ? { ...s, hidden: true } : s,
       ),
     })
-    await waitFor(() =>
-      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/),
-    )
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/))
     expect(screen.queryByTestId('library-section')).toBeNull()
   })
 

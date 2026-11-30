@@ -5744,6 +5744,32 @@ describe('planDestination', () => {
     expect(plan.inPlaceWrite).toBe(true)
   })
 
+  // A Music row that changes format with Apple Music on replaces its Music entry: one file,
+  // where Music files it. Next to the original, Edit the original or Engine DJ in Settings
+  // made it a loose track again, and the DJ ended with a second AIFF beside the first.
+  it('writes one file for a Music row whose format change Music takes', () => {
+    const plan = planDestination(
+      job({
+        inputPath: '/m/a.wav',
+        format: 'aiff',
+        library: true,
+        musicPersistentId: 'P1',
+      }),
+      settings({
+        addToAppleMusic: true,
+        convertBesideOriginal: true,
+        overwriteOriginal: true,
+        addToEngineDj: true,
+      } as Partial<Settings>),
+      false,
+      'darwin',
+    )
+    expect(plan.besideOriginal).toBe(false)
+    expect(plan.overwriteOriginal).toBe(false)
+    expect(plan.addToEngineDj).toBe(false)
+    expect(plan.addToAppleMusic).toBe(true)
+  })
+
   it('lets the job pin win over the live setting for the Apple Music destination', () => {
     const plan = planDestination(
       job({ addToAppleMusic: true, keepOutputCopy: false }),

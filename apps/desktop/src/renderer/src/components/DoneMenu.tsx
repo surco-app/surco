@@ -16,6 +16,7 @@ interface DoneMenuProps {
   outputFormat: FormatSetting
   exportedFormat: OutputFormat | null
   inPlace: boolean
+  sameFormat: boolean
   tagsOnly: boolean
   incomplete: boolean
   incompleteReason?: string
@@ -40,6 +41,7 @@ export function DoneMenu({
   outputFormat,
   exportedFormat,
   inPlace,
+  sameFormat,
   tagsOnly,
   incomplete,
   incompleteReason,
@@ -61,6 +63,7 @@ export function DoneMenu({
     processing: false,
     quiet: true,
     inPlace,
+    sameFormat,
     tagsOnly,
     stale: false,
     done: false,

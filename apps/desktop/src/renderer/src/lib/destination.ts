@@ -129,7 +129,11 @@ export function plannedWrite({
     libraryRow &&
     (sameFormat || !track.musicPersistentId || !musicTakes(settings.addToAppleMusic, macOS, format))
   if (library) return { library, inPlace: true, inSourceFolder: true, overwrites: true }
-  const facets = libraryRow ? settings : picked
+  // A library row reaching here is a Music replacement: one file, where Music files it, so the
+  // Settings word on the original adds no second file beside it (main's musicReplaces).
+  const facets = libraryRow
+    ? { ...settings, overwriteOriginal: false, convertBesideOriginal: false }
+    : picked
   const overwrites = facets.overwriteOriginal
   const beside = facets.convertBesideOriginal && !overwrites
   const copiesToFolder =

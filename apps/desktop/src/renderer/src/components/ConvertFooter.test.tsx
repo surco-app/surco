@@ -218,6 +218,22 @@ describe('ConvertFooter done footer stays on one line', () => {
 
   // A blocked Convert in the done menu is still a stop, so the keyboard user lands on it and hears
   // the missing tags that block it; picking it converts nothing and the menu stays open.
+  // A selection updated where it is repeats as an Update, as one track does: the done menu
+  // said Convert for every selection whatever it had written.
+  it('repeats an update of a selection as Update', () => {
+    render(
+      cloneElement(footer(true), {
+        isMulti: true,
+        selectedCount: 2,
+        readyCount: 2,
+        status: { ...status(true), superseded: [] },
+        batchUpdates: true,
+      }),
+    )
+    fireEvent.click(screen.getByTestId('done-more'))
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+  })
+
   it('lets the keyboard reach a blocked Convert and read why, and does nothing when picked', () => {
     const onProcess = vi.fn()
     render(<ConvertFooter {...footer(true, 'Missing artist').props} onProcess={onProcess} />)
@@ -1399,14 +1415,23 @@ describe('ConvertFooter selection split button', () => {
   })
 
   it('says it updates, not converts, when the batch only rewrites tags', () => {
-    render(plan({ batchFormats: ['flac'], batchTagsOnly: true, selectedCount: 3, readyCount: 3 }))
+    render(plan({ batchFormats: ['flac'], batchUpdates: true, selectedCount: 3, readyCount: 3 }))
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(
+      i18n.t('header.updateSelected', { count: 3 }),
+    )
+  })
+
+  // One track rewritten where it is in its own format says Update, a filter or not; a selection
+  // doing the same said Convert.
+  it('says it updates a selection rewritten where it is, with a filter too', () => {
+    render(plan({ batchFormats: ['flac'], batchUpdates: true, selectedCount: 3, readyCount: 3 }))
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
       i18n.t('header.updateSelected', { count: 3 }),
     )
   })
 
   it('says out of how many it updates when a tags-only batch leaves some out', () => {
-    render(plan({ batchTagsOnly: true, selectedCount: 3 }))
+    render(plan({ batchUpdates: true, selectedCount: 3 }))
     expect(screen.getByTestId('process-btn')).toHaveTextContent(
       i18n.t('header.updateSomeSelected', { ready: 2, total: 3 }),
     )

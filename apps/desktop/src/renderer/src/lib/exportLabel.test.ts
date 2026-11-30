@@ -74,4 +74,13 @@ describe('exportButtonLabel', () => {
     expect(again({ inPlace: true, tagsOnly: false }).key).toBe('editor.convertAction')
     expect(again({ inPlace: false, tagsOnly: true }).key).toBe('editor.convertAction')
   })
+
+  // The done menu repeats what the button said: a filter on a same-format file rewritten where
+  // it is reads Update on the button, and Convert in the menu promised another file.
+  it('repeats a same-format update where it is as Update, filter or not', () => {
+    expect(
+      exportButtonLabel({ ...base, quiet: true, inPlace: true, sameFormat: true, tagsOnly: false })
+        .key,
+    ).toBe('editor.update')
+  })
 })

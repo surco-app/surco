@@ -84,6 +84,7 @@ import {
   type BatchPick,
   batchFormats,
   batchSkips,
+  batchUpdatesInPlace,
   batchWritesTagsOnly,
   convertGate,
   convertReadiness,
@@ -1369,6 +1370,13 @@ export const Editor = memo(function Editor({
       ),
     [batchReady, batchPick, normalizeCfg, declickCfg, normalize, declick],
   )
+  const batchUpdates = useMemo(
+    () =>
+      batchUpdatesInPlace(batchReady, batchPick, (t) =>
+        jobAudio(t, normalizeCfg, declickCfg, { normalize, declick }),
+      ),
+    [batchReady, batchPick, normalizeCfg, declickCfg, normalize, declick],
+  )
   const batchWrites = useMemo(
     () =>
       batchFormats(batchReady, batchPick, (t) =>
@@ -2630,7 +2638,7 @@ export const Editor = memo(function Editor({
           }}
           willEditInPlace={willEditInPlace}
           tagsOnly={tagsOnlyExport}
-          batchTagsOnly={batchTagsOnly}
+          batchUpdates={batchUpdates}
           batchFormats={batchWrites}
           offerSource={offerSource}
           clearAfterBatch={clearListAfterConvert}

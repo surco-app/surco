@@ -62,6 +62,21 @@ describe('heldOriginals', () => {
     expect(deps.retire).toHaveBeenCalledOnce()
   })
 
+  // The program may apply its queue while the libraries are still being read for the original:
+  // registered only after that read, the apply found nothing waiting and the original stayed
+  // for the whole session.
+  it('retires the original when its program follows while the libraries are being read', async () => {
+    const { deps, originals } = held(async () => [])
+    let answer: (programs: DjProgram[]) => void = () => {}
+    deps.keepingWhenClosed.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const considered = originals.consider('/c/a.flac', '/c/a.aiff', ['rekordbox'])
+    await originals.applied('rekordbox', applied)
+    answer([])
+    await considered
+
+    expect(deps.retire).toHaveBeenCalledWith('/c/a.flac', '/c/a.aiff')
+  })
+
   // Held for a program that never follows (sync off, Serato), it is the DJ's call: nothing
   // here waits on it.
   it('remembers nothing for an original a program keeps for good', async () => {

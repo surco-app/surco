@@ -589,10 +589,13 @@ export function planDestination(
   if (job.tagsInPlace && !formatMatchesInput(format, job.inputPath))
     throw errorWithKey('libraryCopyAudioWouldChange', job.inputPath)
   const sameFormat = formatMatchesInput(format, job.inputPath)
-  const library =
-    (markedLibrary(job) || diskHold !== false) &&
-    hasFormatEquivalent(job.inputPath) &&
-    (sameFormat || !sentToMusic(job, settings, platform, format))
+  const libraryTrack =
+    (markedLibrary(job) || diskHold !== false) && hasFormatEquivalent(job.inputPath)
+  const library = libraryTrack && (sameFormat || !sentToMusic(job, settings, platform, format))
+  // A library track whose format change Music takes replaces its Music entry: one file, where
+  // Music files it. Next to the original, Edit the original or Engine DJ in Settings would make
+  // it a loose track again, and the DJ ended with a second file beside the first.
+  const musicReplaces = libraryTrack && !library
   const held = library && sameFormat
   // Under "Never" nothing keeps the master once the conversion replaces it, and an MP3 cannot
   // give back what the lossless file had: the DJ has to have said yes to losing it.
@@ -627,11 +630,14 @@ export function planDestination(
   const keepOutputCopy = job.keepOutputCopy ?? settings.keepOutputCopy
   // A library track is already where the DJ keeps it: adding it would import it into Engine
   // as a new entry. An Engine row already on the file follows it through the library sync.
-  const addToEngineDj = !library && settings.addToEngineDj
-  const overwriteOriginal = library ? !held : (job.overwriteOriginal ?? settings.overwriteOriginal)
+  const addToEngineDj = !library && !musicReplaces && settings.addToEngineDj
+  const overwriteOriginal = library
+    ? !held
+    : !musicReplaces && (job.overwriteOriginal ?? settings.overwriteOriginal)
   // A library track never gets a sibling: the programs are on one file and follow it.
   const besideOriginal =
     !library &&
+    !musicReplaces &&
     (job.convertBesideOriginal ?? settings.convertBesideOriginal ?? false) &&
     !overwriteOriginal
   // A loose track sent to the output folder goes there in its own format too. A file

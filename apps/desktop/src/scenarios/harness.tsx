@@ -21,7 +21,14 @@ import { applyEngineCuesBatch } from '../main/engineCuesWrite'
 import { addToEngineLibrary } from '../main/engineLibrary'
 import { isEngineDjRunning } from '../main/engineProcess'
 import { expandPaths } from '../main/expand'
-import { convertAudio, probeAudio, probeDuration, readTags, toNmlLocation } from '../main/ffmpeg'
+import {
+  convertAudio,
+  probeAudio,
+  probeDuration,
+  readMeta,
+  readTags,
+  toNmlLocation,
+} from '../main/ffmpeg'
 import { createHeldOriginals } from '../main/heldOriginals'
 import { fileIdentity, isSameFile, removeRenamedOriginal } from '../main/inplace'
 import {
@@ -205,7 +212,8 @@ const RUNNING: Record<WritableProgram, () => Promise<boolean>> = {
   virtualdj: () => isVirtualdjRunning(),
 }
 
-// Main's libraryHoldsFile (index.ts), with Music asked only when the scenario drives it.
+// Main's libraryHoldsFile and musicHoldOf (index.ts), with Music asked only when the scenario
+// drives it: the same tag read, made only once Music can match it, and the same limiter.
 async function libraryHoldsFile(
   path: string,
   meta: TrackMetadata | undefined,
@@ -223,14 +231,16 @@ async function musicHoldOf(
   meta: TrackMetadata | undefined,
   music: { run: typeof appleMusic.runOsascript; closed: appleMusic.ClosedMusicFacts['of'] },
 ): Promise<LibraryHold> {
+  const titles = async () => {
+    const own = await readMeta(path)
+    return [...new Set([meta?.title ?? '', own.tags.title].filter(Boolean))]
+  }
   try {
-    const own = (await readTags(path)).title
-    const titles = [...new Set([meta?.title ?? '', own].filter(Boolean))]
     return await appleMusic.musicMayHoldFile(
       path,
       titles,
       music.closed(path),
-      music.run,
+      (script, options) => appleMusic.appleMusicLimiter.run(() => music.run(script, options)),
       musicPathKey,
     )
   } catch {

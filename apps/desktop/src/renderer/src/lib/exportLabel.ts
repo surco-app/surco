@@ -37,10 +37,11 @@ export function exportButtonLabel(state: ExportLabelState): {
   warn?: boolean
 } {
   if (state.processing) return { key: 'editor.processing' }
-  // A tags update repeats as an update: "Convert" promised a conversion the next click never
-  // runs, while the button that started it said "Update".
+  // An update repeats as an update, by the button's own rule: "Convert" promised another file
+  // the next click never writes, while the button that started it said "Update".
   if (state.quiet) {
-    if (state.inPlace && state.tagsOnly) return { key: 'editor.update' }
+    if ((state.inPlace || state.stale) && (state.sameFormat || state.tagsOnly))
+      return { key: 'editor.update' }
     return { key: 'editor.convertAction' }
   }
   if (state.addsToMusic) return { key: 'editor.add' }

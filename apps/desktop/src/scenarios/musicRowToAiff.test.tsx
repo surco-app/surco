@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -14,9 +14,12 @@ vi.mock('../main/appleMusicArtwork', async (original) =>
 )
 vi.mock('../main/rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 vi.mock('../main/traktorProcess', () => ({ isTraktorRunning: vi.fn().mockResolvedValue(false) }))
+vi.mock('../main/engineProcess', () => ({ isEngineDjRunning: vi.fn(async () => false) }))
 
+import { buildEngineDatabase } from '../main/engine'
 import { toNmlLocation } from '../main/ffmpeg'
 import { bootVolumeName } from '../main/traktorNmlLibrary'
+import { fromDestination } from '../renderer/src/lib/destination'
 import { supersededFile } from '../renderer/src/lib/supersededFile'
 import type { TrackItem } from '../renderer/src/types'
 import { osTrash } from './electronFake'
@@ -41,7 +44,19 @@ function traktorCollection(path: string): string {
 // the entry Music already has (Task 2b): the new file lands where Music files it, Music plays
 // it and rekordbox follows it there. The WAV it replaced is then used by nothing, so once the
 // check comes back ok it is retired like any original a format change superseded.
-async function convertMusicRow(name: string, { traktorStaysOnWav = false } = {}) {
+async function emptyEngineLibrary(library: string): Promise<string> {
+  mkdirSync(join(library, 'Database2'), { recursive: true })
+  writeFileSync(
+    join(library, 'Database2', 'm.db'),
+    Buffer.from(await buildEngineDatabase([], 'Surco')),
+  )
+  return library
+}
+
+async function convertMusicRow(
+  name: string,
+  { traktorStaysOnWav = false, besideOriginal = false } = {},
+) {
   const root = scenarioDir(name)
   const output = scenarioDir(`${name}-out`)
   const wav = makeTrack(join(root, 'Music', 'Show Me Love.wav'), {
@@ -75,8 +90,17 @@ async function convertMusicRow(name: string, { traktorStaysOnWav = false } = {})
       syncRekordbox: true,
       rekordboxDbPath: db,
       ...(traktorStaysOnWav && { traktorNmlPath: nml, syncTraktor: false }),
+      // Music on in Settings, with Next to the original and Engine DJ too: the radio cannot
+      // store both, an older setting or an edited file can, and Engine keeps the copy Music
+      // would otherwise take alone.
+      ...(besideOriginal && {
+        ...fromDestination('appleMusic'),
+        convertBesideOriginal: true,
+        addToEngineDj: true,
+        engineLibraryDir: await emptyEngineLibrary(join(root, 'Engine Library')),
+      }),
     },
-    destination: 'appleMusic',
+    ...(!besideOriginal && { destination: 'appleMusic' as const }),
     verify: true,
   })
   await surco.importPlaylist(friday.persistentId, 'Friday')
@@ -161,6 +185,25 @@ describe.skipIf(process.platform !== 'darwin')(
       expect(existsSync(run.wav)).toBe(true)
       expect(run.row().supersededTrashed).not.toBe(true)
       expect(supersededFile(run.row())).toBe(run.wav)
+    })
+  },
+)
+
+// "Next to the original" and Engine DJ in Settings are for loose files. Read for a Music row
+// Music replaces, they wrote a second AIFF beside the WAV while Music filed its own.
+describe.skipIf(process.platform !== 'darwin')(
+  'Convert a Music track to AIFF with Next to the original and Engine DJ on in Settings',
+  () => {
+    let run: Awaited<ReturnType<typeof convertMusicRow>>
+
+    beforeAll(async () => {
+      run = await convertMusicRow('music-row-beside', { besideOriginal: true })
+    }, 120_000)
+
+    it('leaves exactly one AIFF of the track, and nothing in the output folder', () => {
+      const aiffs = listFiles(run.root).filter((f) => f.endsWith('Show Me Love.aiff'))
+      expect(aiffs).toHaveLength(1)
+      expect(listFiles(run.output)).toEqual([])
     })
   },
 )

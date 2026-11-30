@@ -276,6 +276,23 @@ export function batchSkips(track: TrackItem, pick: BatchPick, audio: AudioProces
   return planOf(track, pick, audio) === null
 }
 
+// Whether every file the run writes stays in its own format where it is, a filter or not: the
+// one track's rule for saying Update (exportButtonLabel), so a selection says the same verb.
+export function batchUpdatesInPlace(
+  ready: TrackItem[],
+  pick: BatchPick,
+  audioOf: (track: TrackItem) => AudioProcessing,
+): boolean {
+  let written = 0
+  for (const track of ready) {
+    const plan = planOf(track, pick, audioOf(track))
+    if (plan === null) continue
+    written += 1
+    if (!plan.inPlace || !plan.sameFormat) return false
+  }
+  return written > 0
+}
+
 export function batchWritesTagsOnly(
   ready: TrackItem[],
   pick: BatchPick,

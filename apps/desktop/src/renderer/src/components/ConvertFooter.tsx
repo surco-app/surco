@@ -91,7 +91,8 @@ interface ConvertFooterProps {
   onBlockedPress?: () => void
   willEditInPlace: boolean
   tagsOnly: boolean
-  batchTagsOnly?: boolean
+  // Every file of the selection stays in its format where it is: it says Update, as one does.
+  batchUpdates?: boolean
   // The formats the ready tracks of a selection resolve to, read off the batch plan: more
   // than one and the button says on hover which, since the dropdown only shows the pick.
   batchFormats?: OutputFormat[]
@@ -178,7 +179,7 @@ export function ConvertFooter({
   onBlockedPress,
   willEditInPlace,
   tagsOnly,
-  batchTagsOnly,
+  batchUpdates = false,
   batchFormats = [],
   offerSource,
   clearAfterBatch,
@@ -344,11 +345,11 @@ export function ConvertFooter({
   const batchLabel = !isMulti
     ? undefined
     : batchSome
-      ? tr(batchTagsOnly ? 'header.updateSomeSelected' : 'header.convertSomeSelected', {
+      ? tr(batchUpdates ? 'header.updateSomeSelected' : 'header.convertSomeSelected', {
           ready: batchCount,
           total: selectedCount,
         })
-      : tr(batchTagsOnly ? 'header.updateSelected' : 'header.convertSelected', {
+      : tr(batchUpdates ? 'header.updateSelected' : 'header.convertSelected', {
           count: batchCount,
         })
   // The label stays first, so it can still be read in full when the button truncates it.
@@ -735,7 +736,8 @@ export function ConvertFooter({
                   multi={isMulti}
                   outputFormat={writtenFormat}
                   exportedFormat={isMulti ? null : exportedFormat}
-                  inPlace={!isMulti && willEditInPlace}
+                  inPlace={isMulti ? batchUpdates : willEditInPlace}
+                  sameFormat={isMulti ? batchUpdates : sameFormat}
                   tagsOnly={!isMulti && tagsOnly}
                   incomplete={incomplete}
                   incompleteReason={incompleteReason}

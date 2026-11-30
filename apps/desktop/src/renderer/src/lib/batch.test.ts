@@ -6,6 +6,7 @@ import { buildLibraryIndex } from './appleMusicLibrary'
 import {
   type BatchPick,
   batchFormats,
+  batchUpdatesInPlace,
   batchWritesTagsOnly,
   canProcessTrack,
   convertGate,
@@ -354,6 +355,18 @@ describe('batchWritesTagsOnly', () => {
   it('fails as soon as one file changes format', () => {
     expect(
       batchWritesTagsOnly([wav, mp3], pick({ format: 'wav', destination: 'overwrite' }), quiet),
+    ).toBe(false)
+  })
+
+  // The selection's button and its done menu say Update by the one track's rule: every file
+  // rewritten where it is in its own format, a filter or not.
+  it('updates in place with a filter, where it is no tags-only write', () => {
+    const normalized = (): object => ({ normalize: { mode: 'peak' } })
+    expect(batchUpdatesInPlace([wav, mp3], pick({ destination: 'overwrite' }), normalized)).toBe(
+      true,
+    )
+    expect(
+      batchUpdatesInPlace([wav, mp3], pick({ format: 'wav', destination: 'overwrite' }), quiet),
     ).toBe(false)
   })
 

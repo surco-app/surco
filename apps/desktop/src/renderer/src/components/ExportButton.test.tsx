@@ -799,10 +799,23 @@ describe('ExportButton library copy', () => {
     )
     const body = screen.getByTestId('process-btn')
     expect(body).toHaveTextContent(/^Replace$/)
-    expect(body).toHaveAttribute('data-tone', 'warn')
+    expect(screen.getByTestId('process-warn')).toBeInTheDocument()
     expect(body).toHaveAccessibleName('Replace · Better copy in rekordbox')
     fireEvent.click(body)
     expect(onLibraryAction).toHaveBeenCalledWith('replace')
+  })
+
+  // Blocked on missing fields the face says what is missing; a warning dot beside it read as
+  // a second, unexplained problem.
+  it('shows the better-copy dot only while Replace can be pressed', () => {
+    const props = {
+      ...baseProps,
+      libraryCopy: { ...offer, action: 'replace' as const, better: true },
+    }
+    const { rerender } = render(<ExportButton {...props} incomplete={false} />)
+    expect(screen.getByTestId('process-warn')).toBeInTheDocument()
+    rerender(<ExportButton {...props} incomplete blockedLabel="Missing artist" />)
+    expect(screen.queryByTestId('process-warn')).toBeNull()
   })
 
   it('keeps the plain tone on Replace when the copy is not better', () => {
@@ -814,7 +827,7 @@ describe('ExportButton library copy', () => {
       />,
     )
     const body = screen.getByTestId('process-btn')
-    expect(body).not.toHaveAttribute('data-tone')
+    expect(screen.queryByTestId('process-warn')).toBeNull()
     expect(body).toHaveAccessibleName('Replace')
   })
 

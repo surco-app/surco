@@ -19,10 +19,16 @@ export function createHeldOriginals(deps: {
   const held = new Map<string, { to: string; waiting: Set<WritableProgram> }>()
   return {
     async consider(from: string, to: string, programs: DjProgram[]): Promise<void> {
-      const forGood = await deps.keepingWhenClosed(from, to).catch(() => ['unreadable'])
-      if (forGood.length > 0) return
       const waiting = programs.filter((p): p is WritableProgram => isWritable(p))
-      if (waiting.length > 0) held.set(from, { to, waiting: new Set(waiting) })
+      if (waiting.length === 0) return
+      // Registered before the libraries are read: a program that applies its queue meanwhile
+      // finds the original waiting on it, where once it found nothing and the original stayed
+      // all session. An apply that lands first retires nothing a program keeps for good, since
+      // the check it runs then counts those programs too.
+      const entry = { to, waiting: new Set(waiting) }
+      held.set(from, entry)
+      const forGood = await deps.keepingWhenClosed(from, to).catch(() => ['unreadable'])
+      if (forGood.length > 0 && held.get(from) === entry) held.delete(from)
     },
     async applied(program: WritableProgram, result: QueueApply | 'threw'): Promise<void> {
       if (result === 'threw' || result.status !== 'applied') return

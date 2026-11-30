@@ -259,6 +259,8 @@ export function ExportButton({
   // keep their own looks.
   const swapsFace = !quiet && !liveStage
   const faceBlocked = swapsFace && !!shownBlocked
+  // The better-copy warning, on the tone and the dot alike, only while Replace can be pressed.
+  const warnTone = !!warnLabel && !liveStage && !faceBlocked
   const toggleDimmed = swapsFace && softBlocked && !faceBlocked
   // The fill is decorative, and a button flattens any role nested in it, so how far the
   // export has come is spoken as part of the button's name instead of a progressbar.
@@ -433,7 +435,7 @@ export function ExportButton({
           // state still disables it outright, and missing tags only mark it aria-disabled.
           disabled={processing && !cancellable}
           aria-disabled={softBlocked || libraryHeld || undefined}
-          data-tone={warnLabel && !liveStage && !faceBlocked ? 'warn' : undefined}
+          data-tone={warnTone ? 'warn' : undefined}
           aria-describedby={
             softBlocked && incompleteReason ? reasonId : libraryHeld ? heldId : undefined
           }
@@ -491,8 +493,12 @@ export function ExportButton({
                 aria-hidden={faceBlocked || undefined}
                 className="process-face-action min-w-0 max-w-full"
               >
-                {warnLabel && (
-                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
+                {warnTone && (
+                  <span
+                    data-testid="process-warn"
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn"
+                  />
                 )}
                 <span className="truncate">{label}</span>
               </span>

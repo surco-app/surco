@@ -321,6 +321,20 @@ describe('plannedWrite', () => {
     ).toMatchObject({ library: false, inPlace: false })
     expect(write({ track: music, format: 'aiff' })).toMatchObject({ library: true, inPlace: true })
   })
+
+  // Music's replacement is the one file: Next to the original or Edit the original in Settings
+  // do not add a second beside the first, as main plans it.
+  it('writes one file for a Music replacement whatever Settings say about the original', () => {
+    const music = track('/m/a.mp3', { fromAppleMusic: true, musicPersistentId: 'P1' })
+    for (const facet of [{ convertBesideOriginal: true }, { overwriteOriginal: true }])
+      expect(
+        write({
+          track: music,
+          format: 'aiff',
+          settings: { ...fromDestination('appleMusic'), ...facet, outputDir: '/out' },
+        }),
+      ).toMatchObject({ library: false, inPlace: false, inSourceFolder: false, overwrites: false })
+  })
 })
 
 describe('exportDestination for a library track', () => {
