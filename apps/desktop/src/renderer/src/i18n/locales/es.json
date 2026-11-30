@@ -1205,6 +1205,7 @@
         "discard_other": "Quitar propuestas",
         "ask": "¿Rompe aquí? {{time}}",
         "acceptOne": "Aceptar",
+        "grid": "Ajustar también la rejilla",
         "drop": "Quitar",
         "unanalysed": "Sin análisis de rekordbox",
         "none": "Surco no encuentra dónde rompe esta pista",

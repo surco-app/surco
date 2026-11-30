@@ -1205,6 +1205,7 @@
         "discard_other": "Togli le proposte",
         "ask": "Parte qui? {{time}}",
         "acceptOne": "Accetta",
+        "grid": "Adatta anche la griglia",
         "drop": "Togli",
         "unanalysed": "Nessuna analisi di rekordbox",
         "none": "Surco non trova dove parte questo brano",

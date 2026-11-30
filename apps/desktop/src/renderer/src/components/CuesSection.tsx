@@ -804,21 +804,27 @@ function Editing({
     if (proposals.length > 0) keepAutoMark(cue.contentId, { kind: 'proposed', proposals })
     else if (autoMarkOf(cue.contentId)?.kind === 'proposed') forgetAutoMark(cue.contentId)
   }, [cue.contentId, proposals])
-  const acceptAll = useMemo<DraftAction>(
-    () => ({
+  const batchOf = useCallback(
+    (list: DropProposal[]): DraftAction => ({
       type: 'batch',
-      actions: proposals.map(({ ms }) =>
+      actions: list.map(({ ms }) =>
         manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms },
       ),
     }),
-    [proposals, manual],
+    [manual],
   )
+  const acceptAll = useMemo(() => batchOf(proposals), [proposals, batchOf])
   const proposalGhost = useMemo<DraftGhost | null>(
     () => (proposals.length > 0 ? ghostOf(state, acceptAll, ctx) : null),
     [proposals, acceptAll, state, ctx],
   )
-  const proposeFrom = (input: DropInput, silent: boolean) => {
+  const proposeFrom = (input: DropInput, silent: boolean, thenAccept: boolean) => {
     const found = dropsOnGrid(input, barGrid, taste)
+    if (thenAccept) {
+      dispatch(batchOf(withoutCallInBar(found, state.cues, barGrid)))
+      setProposed(null)
+      return
+    }
     if (silent && found.length === 0) return
     const note =
       found.length === 0
@@ -830,9 +836,9 @@ function Editing({
     setAutoNote(note)
     setProposed(found)
   }
-  const autoMark = (silent = false) => {
+  const autoMark = (silent = false, thenAccept = false) => {
     if (!readsAudio || provisional) {
-      if (words) proposeFrom({ grid: barGrid, phrases: read.phrases, words }, silent)
+      if (words) proposeFrom({ grid: barGrid, phrases: read.phrases, words }, silent, thenAccept)
       return
     }
     setReadingAudio(true)
@@ -842,7 +848,7 @@ function Editing({
       .then((input) => {
         setReadingAudio(false)
         if (input) {
-          proposeFrom(input, silent)
+          proposeFrom(input, silent, thenAccept)
           return
         }
         if (silent) return
@@ -867,7 +873,38 @@ function Editing({
     autoRan.current.add(cue.contentId)
     autoMark(true)
   })
+  const [gridSkipped, setGridSkipped] = useState<string[]>([])
+  const gridOffered =
+    proposals.length > 0 && needsFix && state.grid !== null && gridFit !== null && gridOff === null
+  const gridPressed = !gridSkipped.includes(cue.contentId)
+  const [fitThenAccept, setFitThenAccept] = useState<{ id: string; grid: EditableGrid } | null>(
+    null,
+  )
+  const fitWaiting = fitThenAccept?.id === cue.contentId
+  // mark-drop reads the beats of the grid the draft had when the render began, so the cues can
+  // only be placed once the fitted grid is what the draft holds.
+  useEffect(() => {
+    if (!fitThenAccept || !fitWaiting || !sameGrid(state.grid, fitThenAccept.grid)) return
+    setFitThenAccept(null)
+    autoMark(true, true)
+  })
   const acceptProposals = () => {
+    if (fitWaiting) return
+    if (gridOffered && gridPressed && state.grid && gridFit) {
+      const fitted = autoFitGrid(
+        state.grid,
+        gridFit,
+        head.get(),
+        programBeats,
+        rekordboxGrid,
+        programGrid,
+      )
+      if (!sameGrid(fitted, state.grid)) {
+        fitGridTo(fitted)
+        setFitThenAccept({ id: cue.contentId, grid: fitted })
+        return
+      }
+    }
     dispatch(acceptAll)
     setProposed(null)
   }
@@ -1546,6 +1583,7 @@ function Editing({
   )
   const autoHeight = maximized ? 'h-8 rounded-lg px-3' : 'h-6 rounded-md px-2'
   const acceptLabel = tr('editor.cues.auto.accept', { count: proposals.length })
+  const gridLabel = tr('editor.cues.auto.grid')
   const discardLabel = tr('editor.cues.auto.discard', { count: proposals.length })
   const sureCount = proposals.filter((p) => p.sure).length
   const offGrid = provisional
@@ -1598,6 +1636,36 @@ function Editing({
               doubtful: tr('editor.cues.batch.doubtful', { count: proposals.length - sureCount }),
             })}
           </span>
+        )}
+        {gridOffered && (
+          <button
+            type="button"
+            data-testid="cues-auto-grid"
+            aria-pressed={gridPressed}
+            aria-label={gridLabel}
+            onClick={() => {
+              setGridSkipped((ids) =>
+                gridPressed ? [...ids, cue.contentId] : ids.filter((id) => id !== cue.contentId),
+              )
+              focusEditor()
+            }}
+            className={`press flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
+              gridPressed
+                ? 'border-[var(--color-warn)] text-[var(--color-warn)]'
+                : 'border-[var(--color-line-strong)] text-fg-dim'
+            }`}
+          >
+            <Tooltip label={gridLabel} />
+            <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true">
+              <path
+                d="M3 2v12M6.3 5v6M9.7 5v6M13 2v12"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                fill="none"
+              />
+            </svg>
+          </button>
         )}
       </span>
       <span className="flex shrink-0 items-center gap-3">

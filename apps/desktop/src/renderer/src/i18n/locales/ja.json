@@ -1205,6 +1205,7 @@
         "discard_other": "提案を取り消す",
         "ask": "ここでブレイクしますか？ {{time}}",
         "acceptOne": "採用",
+        "grid": "グリッドも調整",
         "drop": "削除",
         "unanalysed": "rekordbox の解析なし",
         "none": "Surco はこのトラックのブレイク位置を見つけられません",

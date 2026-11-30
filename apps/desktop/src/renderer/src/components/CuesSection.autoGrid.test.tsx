@@ -1,0 +1,196 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Api } from '../../../preload/api'
+import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
+import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
+import type { GridFit } from '../../../shared/gridEdit'
+import type { TrackCues } from '../../../shared/types'
+import '../i18n'
+import { resetEditorSections } from '../hooks/useEditorSections'
+import { resetCueSession } from '../lib/cueSession'
+import { SettingsProvider } from '../lib/settingsContext'
+import { installApi } from '../test/api'
+import { auditHeard } from '../test/heardGrid'
+import { CuesSection } from './CuesSection'
+
+const dropProposals = vi.hoisted(() =>
+  vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),
+)
+vi.mock('../../../shared/autoCue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../shared/autoCue')>()
+  return { ...actual, autoCue: { ...actual.autoCue, dropProposals } }
+})
+
+const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32]
+const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+const WORDS = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
+const READ: TrackCues = {
+  contentId: '103',
+  analysed: true,
+  grid: GRID,
+  strong: [],
+  phrases: [],
+  cues: [],
+  wave: null,
+  durationMs: 400000,
+  fingerprint: 'f0',
+  gridFingerprint: '',
+}
+const LATE: GridFit = { bpm: 120, firstMs: 46 }
+const ON_BEAT: GridFit = { bpm: 120, firstMs: 0 }
+const DROPS = [128000, 256000]
+
+afterEach(() => {
+  cleanup()
+  resetEditorSections()
+  resetCueSession()
+  vi.unstubAllGlobals()
+})
+
+beforeEach(() => {
+  dropProposals.mockReset().mockReturnValue(DROPS.map((ms) => ({ ms, sure: true, quietBars: 8 })))
+  vi.stubGlobal(
+    'Audio',
+    class {
+      onloadedmetadata: (() => void) | null = null
+      onended: (() => void) | null = null
+      currentTime = 0
+      play = vi.fn<() => Promise<void>>(async () => {})
+      pause = vi.fn<() => void>()
+      load = vi.fn<() => void>()
+      removeAttribute = vi.fn<(name: string) => void>()
+    },
+  )
+  vi.stubGlobal('requestAnimationFrame', () => 1)
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    top: 0,
+    width: 400,
+    height: 100,
+    right: 400,
+    bottom: 100,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  })
+})
+
+function setup(fit: GridFit) {
+  const save = vi.fn<Api['cues']['save']>(async () => {})
+  installApi({
+    cues: {
+      trackCues: vi.fn<Api['cues']['trackCues']>(async () => READ),
+      queued: vi.fn<Api['cues']['queued']>(async () => null),
+      waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => WORDS),
+      gridFit: vi.fn<Api['cues']['gridFit']>(async () => fit),
+      gridAudit: vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => auditHeard(fit, beats)),
+      save,
+    },
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
+        <CuesSection
+          cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
+          open
+          onToggle={vi.fn()}
+        />
+      </SettingsProvider>
+    </QueryClientProvider>,
+  )
+  return { save }
+}
+
+const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
+const toggle = () => screen.getByTestId('cues-auto-grid')
+const suggest = async () => {
+  await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
+  fireEvent.click(screen.getByTestId('cues-auto-mark'))
+  await screen.findByTestId('cues-auto-review')
+}
+const placed = () =>
+  screen
+    .queryAllByTestId(/^cue-wave-call-/)
+    .map((el) => Number(el.dataset.testid?.replace('cue-wave-call-', '')))
+    .sort((a, b) => a - b)
+const undo = () => fireEvent.click(screen.getByTestId('cues-step-back'))
+
+describe('the grid fix inside the Auto mark suggestions', () => {
+  it('is offered, pressed, when the grid is off the kicks while suggestions wait', async () => {
+    setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    expect(toggle()).toHaveAccessibleName('Fit the grid too')
+    expect(screen.getByTestId('cues-auto-review')).toContainElement(toggle())
+  })
+
+  it('stays out of the bar when the grid is already on the kicks', async () => {
+    setup(ON_BEAT)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(screen.getByTestId('cues-fit-grid')).toBeEnabled())
+    expect(screen.queryByTestId('cues-auto-grid')).toBeNull()
+  })
+
+  it('fits the grid and then places the cues on the beats of the fitted grid with Accept', async () => {
+    const { save } = setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()).not.toContain(128000)
+    const offset = placed()[0] % 500
+    expect(offset).not.toBe(0)
+    expect(placed().every((ms) => ms % 500 === offset)).toBe(true)
+    const lastInput = dropProposals.mock.calls.at(-1)?.[0]
+    expect(lastInput?.grid.every((b) => b.ms % 500 === offset)).toBe(true)
+    expect(screen.getByTestId('cues-fit-grid')).not.toHaveAttribute('data-needs-fix')
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('takes two undos to go back, the cues first and then the grid', async () => {
+    setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    undo()
+    expect(placed()).toEqual([])
+    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+    undo()
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+  })
+
+  it('does the same with Return', async () => {
+    setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()).not.toContain(128000)
+  })
+
+  it('leaves the grid alone when the DJ unpressed it', async () => {
+    setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    fireEvent.click(toggle())
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    expect(placed().every((ms) => ms % 500 === 0)).toBe(true)
+    expect(screen.getByTestId('cues-fit-grid')).toHaveAttribute('data-needs-fix', 'true')
+  })
+})

@@ -1205,6 +1205,7 @@
         "discard_other": "Remove suggestions",
         "ask": "Does it break here? {{time}}",
         "acceptOne": "Accept",
+        "grid": "Fit the grid too",
         "drop": "Remove",
         "unanalysed": "No rekordbox analysis",
         "none": "Surco can’t find where this track breaks",

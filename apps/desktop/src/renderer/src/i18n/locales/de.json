@@ -1205,6 +1205,7 @@
         "discard_other": "Vorschläge entfernen",
         "ask": "Drop hier? {{time}}",
         "acceptOne": "Übernehmen",
+        "grid": "Raster auch anpassen",
         "drop": "Entfernen",
         "unanalysed": "Keine rekordbox-Analyse",
         "none": "Surco findet den Drop in diesem Track nicht",
