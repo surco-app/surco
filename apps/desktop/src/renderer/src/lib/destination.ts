@@ -128,10 +128,7 @@ export function plannedWrite({
   const library =
     libraryRow &&
     (sameFormat || !track.musicPersistentId || !musicTakes(settings.addToAppleMusic, macOS, format))
-  if (library) {
-    const inPlace = editsInPlace(format, track.inputPath, true)
-    return { library, inPlace, inSourceFolder: inPlace, overwrites: true }
-  }
+  if (library) return { library, inPlace: true, inSourceFolder: true, overwrites: true }
   const facets = libraryRow ? settings : picked
   const overwrites = facets.overwriteOriginal
   const beside = facets.convertBesideOriginal && !overwrites

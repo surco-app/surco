@@ -1448,16 +1448,33 @@ describe('runProcessTrack — a library track', () => {
     expect(deps.addToEngineDj).not.toHaveBeenCalled()
   })
 
-  // Overwrite never forces ALAC over another format's file (see editsInPlace), and a library
-  // track keeps that exception: the ALAC goes to the output folder.
-  it('converts it to ALAC in the output folder, as Edit the original does', async () => {
+  // ALAC is a format like the others for a library track: the .m4a goes beside the file it
+  // replaces, under its name, so the programs follow it, and the old file is retired. Sent to
+  // the output folder, the DJ found the track in two places and the programs on the old one.
+  it('converts it to ALAC in its own folder and retires the old file', async () => {
     const deps = makeDeps()
     const result = await runProcessTrack(
       libraryJob({ inputPath: '/lib/Song.wav', format: 'alac' }),
       deps,
     )
 
-    expect(result).toMatchObject({ outputPath: '/out/2026/Artist - Title.m4a', inPlace: false })
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Song.m4a')
+    expect(deps.removeRenamedOriginal).toHaveBeenCalledWith('/lib/Song.wav', '/lib/Song.m4a')
+    expect(result).toMatchObject({ outputPath: '/lib/Song.m4a', inPlace: true })
+  })
+
+  // An .m4a may hold AAC: asked for ALAC it is its own container, updated where it is and
+  // never re-encoded over itself into a lossy file presented as lossless.
+  it('updates an .m4a asked for ALAC where it is, as its own format', async () => {
+    const deps = makeDeps()
+    const result = await runProcessTrack(
+      libraryJob({ inputPath: '/lib/Song.m4a', format: 'alac' }),
+      deps,
+    )
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Song.m4a')
+    expect(result).toMatchObject({ outputPath: '/lib/Song.m4a', inPlace: true })
+    expect(retiredOther(deps)).toBe(false)
   })
 
   // The depth and rate pins are for files on their way into the collection. Applied to one

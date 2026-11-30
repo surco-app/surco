@@ -80,11 +80,9 @@ const sameFormat = (cell: Cell, source: string): boolean =>
 
 // Every cell's track is listed in the seeded libraries, so it is a library track and has no
 // destination: in its own format it is updated where it is, in another it is written in its
-// own folder and the old file retired, as Edit the original does (ALAC aside, which that
-// never forces over another format's file). A conversion sent to Music lands where Music
+// own folder and the old file retired, ALAC too. A conversion sent to Music lands where Music
 // files it, as before.
-const inPlace = (cell: Cell, source: string): boolean =>
-  sameFormat(cell, source) || (!toMusic(cell) && cell.target !== 'alac')
+const inPlace = (cell: Cell, source: string): boolean => sameFormat(cell, source) || !toMusic(cell)
 
 function writtenPath(cell: Cell, source: string, outputDir: string): string {
   const ext = EXTENSION[cell.target]

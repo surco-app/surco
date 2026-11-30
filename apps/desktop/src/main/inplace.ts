@@ -99,6 +99,9 @@ export function resolveOutputTarget(
   overwriteOriginal = false,
   besideOriginal = false,
   copiesToFolder = false,
+  // A library track: written in its own folder whatever the format, ALAC included. Its
+  // exception guards an .m4a that may hold AAC, which as its own container never gets here.
+  library = false,
 ): OutputTarget {
   // The dir comes from the real inputPath (trusted), like the in-place branch below,
   // so the outputDir escape guard doesn't apply here either.
@@ -108,7 +111,7 @@ export function resolveOutputTarget(
       inPlace: false,
     }
   }
-  const inPlace = editsInPlace(format, inputPath, overwriteOriginal, copiesToFolder)
+  const inPlace = library || editsInPlace(format, inputPath, overwriteOriginal, copiesToFolder)
   const outputPath = inPlace
     ? join(dirname(inputPath), `${fileNamePart(name)}.${formatExtension(format)}`)
     : join(outputDir, `${name}.${formatExtension(format)}`)

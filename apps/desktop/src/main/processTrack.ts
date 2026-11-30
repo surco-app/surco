@@ -654,8 +654,12 @@ export function planDestination(
   // source's own folder, the disk known to hold it: the output folder can be the very
   // disk the plain spelling is for. Its accents are kept only when the file itself keeps
   // the name (in place); a new file beside it is spelled the way the setting asks.
+  // ALAC's exception to Edit the original (see editsInPlace) guards an .m4a that may hold AAC;
+  // a library .m4a asked for ALAC is in its own format (held), so a library track converted
+  // to ALAC goes in its own folder like any other format.
   const inPlaceWrite =
-    !besideOriginal && editsInPlace(format, job.inputPath, overwriteOriginal, copiesToFolder)
+    !besideOriginal &&
+    (library || editsInPlace(format, job.inputPath, overwriteOriginal, copiesToFolder))
   const tagsOnly =
     inPlaceWrite && tagsOnlyExport(formatMatchesInput(format, job.inputPath), processing)
   const currentName =
@@ -688,6 +692,7 @@ export function planDestination(
     inPlaceWrite,
     tagsOnly,
     outputName,
+    library,
   }
 }
 
@@ -1202,6 +1207,7 @@ export async function runProcessTrack(
       tagsOnly,
       outputName,
       addsToMusic,
+      library,
     } = planDestination(job, settings, diskHold, deps.platform)
     stage(tagsOnly ? 'tags' : 'converting')
     const resolved = job.tagsInPlace
@@ -1214,6 +1220,7 @@ export async function runProcessTrack(
           overwriteOriginal,
           besideOriginal,
           copiesToFolder,
+          library,
         )
     const outputPath = resolved.outputPath
     // A folder reached through a symlink or another mount spelling escapes insideFolder: a copy
