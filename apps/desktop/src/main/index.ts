@@ -941,7 +941,7 @@ const keepingOriginal = (open: boolean) => (from: string, to: string) =>
 const heldOriginals = createHeldOriginals({
   keepingWhenClosed: keepingOriginal(false),
   keeping: keepingOriginal(true),
-  retire: (from, to) => removeRenamedOriginal(from, to),
+  retire: (from, to) => removeRenamedOriginal(from, to, false, { untilChecked: false }),
   retired: (from, to) => broadcast(DJ_ORIGINAL_RETIRED, { from, to }),
 })
 // A queue apply settles the tracks waiting on it and, once that program has followed, the

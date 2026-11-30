@@ -1,7 +1,7 @@
 import { access, link, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   fileIdentity,
   isOutputConflict,
@@ -11,7 +11,7 @@ import {
   sanitizeOutputName,
   uniqueOutputPath,
 } from './inplace'
-import { configureOriginalKeeper } from './originalKeeper'
+import { claimHeldOriginal, configureOriginalKeeper, policyKeeper } from './originalKeeper'
 
 describe('sanitizeOutputName', () => {
   it('keeps "/" as a folder boundary while cleaning each segment on its own', () => {
@@ -425,6 +425,28 @@ describe('removeRenamedOriginal', () => {
     expect(kept).toEqual([])
     expect(await exists(oldPath)).toBe(false)
     expect(await exists(newPath)).toBe(true)
+  })
+
+  // An original kept while an open program caught up is retired long after its checks
+  // answered. Under 'never', held for checks that already happened, it stayed pinned in
+  // Copias for good, and a later job on the same file could claim it.
+  it('retires a followed original under never without holding it for checks', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'surco-rm-'))
+    const oldPath = join(dir, 'old.flac')
+    const newPath = join(dir, 'old.aiff')
+    await writeFile(oldPath, 'a')
+    await writeFile(newPath, 'b')
+    const stash = vi.fn(async () => null)
+    configureOriginalKeeper(policyKeeper(() => 'never', stash))
+    try {
+      await removeRenamedOriginal(oldPath, newPath, false, { untilChecked: false })
+      expect(claimHeldOriginal(newPath)).toBeUndefined()
+    } finally {
+      configureOriginalKeeper(null)
+    }
+
+    expect(stash).not.toHaveBeenCalled()
+    expect(await exists(oldPath)).toBe(false)
   })
 
   it('does nothing when input and output are the same path', async () => {

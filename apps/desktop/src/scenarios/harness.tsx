@@ -285,7 +285,7 @@ const newHeldOriginals = () =>
   createHeldOriginals({
     keepingWhenClosed: keepingOriginal(false),
     keeping: keepingOriginal(true),
-    retire: (from, to) => removeRenamedOriginal(from, to),
+    retire: (from, to) => removeRenamedOriginal(from, to, false, { untilChecked: false }),
     retired: (from, to) => sender.send(DJ_ORIGINAL_RETIRED, { from, to }),
   })
 let heldOriginals = newHeldOriginals()

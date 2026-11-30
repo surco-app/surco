@@ -492,3 +492,50 @@ describe.skipIf(process.platform !== 'darwin')(
     })
   },
 )
+
+// Under "Never" an original retired once rekordbox followed was held for checks that had
+// already answered, and stayed in Copias for good. It goes as an immediate retire would after
+// an ok check: deleted, with nothing kept.
+describe.skipIf(process.platform !== 'darwin')(
+  'An original kept while rekordbox was open is deleted once it follows, under Never',
+  () => {
+    let surco: Scenario
+    let followed: string
+
+    beforeAll(async () => {
+      const root = scenarioDir('two-buttons-open-never')
+      followed = makeTrack(join(root, 'Crate', 'Show Me Love.flac'), {
+        title: 'Show Me Love',
+        artist: 'Robin S',
+      })
+      const db = makeRekordbox(join(root, 'rekordbox'), [
+        { id: '900001', path: followed, title: 'Show Me Love', artist: 'Robin S', fileType: 5 },
+      ])
+      vi.mocked(isRekordboxRunning).mockResolvedValue(true)
+      surco = await openSurco({
+        settings: {
+          outputDir: join(root, 'Surco'),
+          outputFormat: 'aiff',
+          syncRekordbox: true,
+          rekordboxDbPath: db,
+          backupPolicy: 'never',
+        },
+        destination: 'folder',
+      })
+      await surco.drop(followed)
+      await surco.convertAll()
+      vi.mocked(isRekordboxRunning).mockResolvedValue(false)
+      await surco.rekordboxClosed()
+    }, 120_000)
+
+    afterAll(() => {
+      surco?.close()
+      vi.mocked(isRekordboxRunning).mockResolvedValue(false)
+    })
+
+    it('deletes the original and keeps nothing of it in Copias', async () => {
+      expect(existsSync(followed)).toBe(false)
+      expect((await surco.trash.list()).map((e) => e.originalPath)).not.toContain(followed)
+    })
+  },
+)
