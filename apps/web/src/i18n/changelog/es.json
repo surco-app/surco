@@ -1,5 +1,60 @@
 [
   {
+    "version": "1.46",
+    "date": "30 de noviembre de 2026",
+    "title": "Las pistas de tu biblioteca se quedan donde están",
+    "items": [
+      {
+        "text": "Una pista que usa uno de tus programas DJ o Apple Music ahora se queda donde está, aunque la sueltes desde el Finder. «Actualizar» la cambia ahí mismo y conserva su nombre. Los ajustes de profundidad de bits y frecuencia de muestreo nunca recodifican su audio.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Convierte una de esas pistas a otro formato y sigue siendo la misma pista en tus programas, con sus playlists y sus cues. El archivo nuevo queda en la misma carpeta y el anterior va a «Copias» o a la Papelera.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Pasar a MP3 una pista sin pérdida de tu biblioteca te pregunta antes si «Qué se guarda» está en «Nunca». Sin copia, el original no podría volver.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Un archivo que no usa ningún programa va al destino que elegiste, también cuando no cambia de formato. Con «Carpeta de salida», Surco lo copia allí con tu patrón de nombre y deja como estaba el archivo que soltaste. Un archivo que ya está en esa carpeta se sigue actualizando donde está.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "El botón del editor dice ahora una sola palabra, «Convertir», «Actualizar», «Añadir» o «Sustituir». Si tu biblioteca ya tiene una copia mejor, «Sustituir» lleva una marca de aviso.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "«Mover a la papelera» y «Limpiar el archivo anterior» no tocan un archivo que aún usa un programa DJ o Apple Music, y te dicen por qué.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Después de convertir una pista de rekordbox o Traktor, el editor muestra sus playlists al momento. Ya no te ofrece meterla en una playlist en la que ya está.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Después de aplicar un resultado de los catálogos, cada campo que cambió muestra una flecha. Haz clic y solo ese campo recupera lo que tenía.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Al pegar un tracklist, las líneas que no están en tu colección se quedan en la lista, atenuadas. Busca una desde su fila para encontrar la pista en tu colección y añadirla.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Una exportación a USB ahora lleva los cambios que Surco guardaba hasta que cerraras tu programa DJ, como una pista que acabas de convertir. Si Surco no puede guardarlos antes, te lo dice y no exporta nada.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Las pistas que normalizas conservan sus cues justo en el golpe. Antes quedaban unos milisegundos por delante.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "El tema claro usa ahora los colores de macOS.",
+        "in": "1.46.0"
+      }
+    ]
+  },
+  {
     "version": "1.45",
     "date": "26 de noviembre de 2026",
     "title": "Tu copia de la biblioteca, desde el editor",

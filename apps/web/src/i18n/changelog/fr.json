@@ -1,5 +1,60 @@
 [
   {
+    "version": "1.46",
+    "date": "November 30, 2026",
+    "title": "Les morceaux de ta bibliothèque restent à leur place",
+    "items": [
+      {
+        "text": "Un morceau qu’utilise un de tes logiciels DJ ou Apple Music reste maintenant à sa place, même si tu le glisses depuis le Finder. « Mettre à jour » le modifie sur place et garde son nom. Les réglages de profondeur de bits et de fréquence d’échantillonnage ne réencodent jamais son audio.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Convertis un de ces morceaux dans un autre format et il reste le même morceau dans tes logiciels, avec ses playlists et ses cue points. Le nouveau fichier reste dans le même dossier, et l’ancien va dans « Copies » ou à la corbeille.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Passer en MP3 un morceau sans perte de ta bibliothèque te demande d’abord confirmation si « Ce qui est conservé » est sur « Jamais ». Sans copie, l’original ne pourrait pas revenir.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Un fichier qu’aucun logiciel n’utilise va à la destination que tu as choisie, même quand son format ne change pas. Avec « Dossier de sortie », Surco l’y copie avec ton modèle de nom et laisse tel quel le fichier que tu as déposé. Un fichier déjà dans ce dossier est toujours mis à jour sur place.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Le bouton de l’éditeur ne dit plus que le verbe, « Convertir », « Mettre à jour », « Ajouter » ou « Remplacer ». Quand ta bibliothèque a déjà une meilleure copie, « Remplacer » porte une marque d’alerte.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "« Mettre à la corbeille » et « Nettoyer le fichier précédent » laissent tranquille un fichier qu’un logiciel DJ ou Apple Music utilise encore, et te disent pourquoi.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Après avoir converti un morceau de rekordbox ou de Traktor, l’éditeur montre tout de suite ses playlists. Il ne te propose plus de l’ajouter à une playlist où il est déjà.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Après avoir appliqué un résultat des catalogues, chaque champ qu’il a remplacé affiche une flèche. Clique dessus et seul ce champ retrouve sa valeur d’avant.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Quand tu colles une tracklist, les lignes absentes de ta collection restent dans la liste, grisées. Cherches-en une depuis sa ligne pour trouver le morceau dans ta collection et l’ajouter.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Un export USB emporte maintenant les changements que Surco gardait jusqu’à la fermeture de ton logiciel DJ, comme un morceau que tu viens de convertir. Si Surco ne peut pas les enregistrer avant, il te le dit et n’exporte rien.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Les morceaux que tu normalises gardent leurs cue points pile sur le temps. Avant, ils tombaient quelques millisecondes trop tôt.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Le thème clair prend maintenant les couleurs de macOS.",
+        "in": "1.46.0"
+      }
+    ]
+  },
+  {
     "version": "1.45",
     "date": "November 26, 2026",
     "title": "Ta copie de la bibliothèque, depuis l'éditeur",

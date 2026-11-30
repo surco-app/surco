@@ -1,5 +1,60 @@
 [
   {
+    "version": "1.46",
+    "date": "November 30, 2026",
+    "title": "Les pistes de la teva biblioteca es queden on són",
+    "items": [
+      {
+        "text": "Una pista que fa servir un dels teus programes DJ o Apple Music ara es queda on és, encara que la deixis anar des del Finder. «Actualitzar» la canvia allà mateix i conserva el seu nom. Els ajustos de profunditat de bits i freqüència de mostreig mai no en recodifiquen l’àudio.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Converteix una d’aquestes pistes a un altre format i continua sent la mateixa pista als teus programes, amb les seves playlists i els seus cues. El fitxer nou queda a la mateixa carpeta, i l’anterior va a «Còpies» o a la paperera.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Passar a MP3 una pista sense pèrdua de la teva biblioteca et pregunta abans si «Què es desa» està en «Mai». Sense còpia, l’original no podria tornar.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Un fitxer que no fa servir cap programa va al destí que has triat, també quan no canvia de format. Amb «Carpeta de sortida», Surco l’hi copia amb el teu patró de nom i deixa com estava el fitxer que has deixat anar. Un fitxer que ja és en aquesta carpeta es continua actualitzant on és.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "El botó de l’editor ara diu només el verb, «Convertir», «Actualitzar», «Afegir» o «Substituir». Si la teva biblioteca ja té una còpia millor, «Substituir» porta una marca d’avís.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "«Moure a la paperera» i «Netejar el fitxer anterior» no toquen un fitxer que encara fa servir un programa DJ o Apple Music, i et diuen per què.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Després de convertir una pista de rekordbox o Traktor, l’editor mostra les seves playlists al moment. Ja no t’ofereix posar-la en una playlist on ja és.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Després d’aplicar un resultat dels catàlegs, cada camp que ha canviat mostra una fletxa. Fes-hi clic i només aquest camp recupera el que tenia.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "En enganxar un tracklist, les línies que no són a la teva col·lecció es queden a la llista, atenuades. Busca’n una des de la seva fila per trobar la pista a la teva col·lecció i afegir-la.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Una exportació a USB ara s’emporta els canvis que Surco guardava fins que tanquessis el teu programa DJ, com una pista que acabes de convertir. Si Surco no els pot desar abans, t’ho diu i no exporta res.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Les pistes que normalitzes conserven els cues just al cop. Abans quedaven uns mil·lisegons avançats.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "El tema clar ara fa servir els colors de macOS.",
+        "in": "1.46.0"
+      }
+    ]
+  },
+  {
     "version": "1.45",
     "date": "November 26, 2026",
     "title": "La teva còpia de la biblioteca, des de l'editor",

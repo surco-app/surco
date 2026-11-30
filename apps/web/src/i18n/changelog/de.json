@@ -1,5 +1,60 @@
 [
   {
+    "version": "1.46",
+    "date": "November 30, 2026",
+    "title": "Deine Bibliothekstracks bleiben, wo sie sind",
+    "items": [
+      {
+        "text": "Ein Track, den eines deiner DJ-Programme oder Apple Music nutzt, bleibt jetzt, wo er ist, auch wenn du ihn aus dem Finder ziehst. „Aktualisieren“ ändert ihn genau dort und behält seinen Namen. Die Einstellungen für Bittiefe und Samplerate kodieren sein Audio nie neu.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Konvertiere einen solchen Track in ein anderes Format, und er bleibt in deinen Programmen derselbe Track, mit seinen Playlists und Cue-Punkten. Die neue Datei liegt im selben Ordner, die vorherige kommt in „Backups“ oder in den Papierkorb.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Wandelst du einen verlustfreien Track deiner Bibliothek in MP3 um, fragt Surco vorher nach, wenn „Was aufbewahrt wird“ auf „Nie“ steht. Ohne Backup käme das Original nicht zurück.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Eine Datei, die kein Programm nutzt, landet am gewählten Ziel, auch wenn ihr Format gleich bleibt. Mit „Ausgabeordner“ kopiert Surco sie nach deinem Namensmuster dorthin und lässt die abgelegte Datei, wie sie war. Eine Datei, die schon in diesem Ordner liegt, wird weiter dort aktualisiert.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Der Button im Editor nennt jetzt nur noch das Verb, „Konvertieren“, „Aktualisieren“, „Hinzufügen“ oder „Ersetzen“. Hat deine Bibliothek schon eine bessere Kopie, trägt „Ersetzen“ ein Warnzeichen.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "„In den Papierkorb legen“ und „Vorherige Datei aufräumen“ lassen eine Datei in Ruhe, die ein DJ-Programm oder Apple Music noch nutzt, und sagen dir, warum.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Nachdem du einen Track aus rekordbox oder Traktor konvertiert hast, zeigt der Editor sofort seine Playlists. Er bietet nicht mehr an, ihn zu einer Playlist hinzuzufügen, in der er schon ist.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Nachdem du ein Ergebnis aus den Katalogen übernommen hast, zeigt jedes Feld, das es ersetzt hat, einen Pfeil. Klick darauf, und nur dieses Feld bekommt seinen vorherigen Wert zurück.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Fügst du eine Tracklist ein, bleiben die Zeilen, die in deiner Sammlung fehlen, ausgegraut in der Liste. Such eine direkt in ihrer Zeile, um den Track in deiner Sammlung zu finden und hinzuzufügen.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Ein USB-Export nimmt jetzt die Änderungen mit, die Surco bis zum Schließen deines DJ-Programms zurückhielt, etwa einen gerade konvertierten Track. Kann Surco sie vorher nicht speichern, sagt es dir das und exportiert nichts.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Normalisierte Tracks behalten ihre Cue-Punkte genau auf dem Beat. Vorher lagen sie ein paar Millisekunden zu früh.",
+        "in": "1.46.0"
+      },
+      {
+        "text": "Das helle Design nutzt jetzt die Farben von macOS.",
+        "in": "1.46.0"
+      }
+    ]
+  },
+  {
     "version": "1.45",
     "date": "November 26, 2026",
     "title": "Deine Bibliothekskopie, direkt im Editor",
