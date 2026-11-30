@@ -110,6 +110,7 @@ import {
   exportReadiness,
   fromDestination,
   isLibraryRow,
+  neverToMusic,
   toDestination,
 } from '../lib/destination'
 import { isDeclickStale, isNormalizeStale, isStale } from '../lib/dirty'
@@ -146,7 +147,7 @@ import type { PhrasedComment } from '../lib/phraseCountBatch'
 import { isMacOS, revealCommandKey } from '../lib/platform'
 import { splitPosition } from '../lib/position'
 import { libraryCopyFormat } from '../lib/properties'
-import { isLowResCover } from '../lib/quality'
+import { isLowResCover, mp3QualityLabel } from '../lib/quality'
 import { withQualityTag } from '../lib/qualityTag'
 import { declickFor, jobAudio, normalizeFor } from '../lib/reapply'
 import type { PlaylistsEdit } from '../lib/rekordboxPlaylists'
@@ -520,6 +521,7 @@ export const Editor = memo(function Editor({
     outputSampleRate,
     editorSections,
     outputDir,
+    mp3Quality,
   } = appSettings
   const discogsTokenMissing = discogsToken === ''
   const isMulti = (selectedTracks?.length ?? 0) > 1
@@ -1319,11 +1321,7 @@ export const Editor = memo(function Editor({
   // travel along in their own place and format.
   const looseInSelection = isMulti && holdsLooseTrack(multiTracks)
   const libraryButton = isMulti ? multiTracks.length > 0 && !looseInSelection : isLibraryRow(item)
-  // A library track is never newly added to Music from here; a Music row keeps its offer,
-  // which updates the entry it already has.
-  const neverToMusic = (isMulti ? multiTracks : [item]).every(
-    (t) => isLibraryTrack(t) && !t.fromAppleMusic,
-  )
+  const noMusicOffer = neverToMusic(isMulti ? multiTracks : [item])
   // What a batch over the selection will really do, resolved per track the way the run
   // resolves it, so the destination shown, the count and the verb all describe the run.
   const batchPick = useMemo<BatchPick>(
@@ -2381,6 +2379,7 @@ export const Editor = memo(function Editor({
                                     backupPolicy === 'never'
                                       ? 'editor.overwriteLossyHint'
                                       : 'editor.overwriteLossyHintBackup',
+                                    { quality: mp3QualityLabel(mp3Quality) },
                                   )
                                 : tr('editor.overwriteAlacHint')
                             }
@@ -2643,7 +2642,7 @@ export const Editor = memo(function Editor({
           destination={isMulti ? batchDestination : destination}
           destinations={destinationChoices}
           library={libraryButton}
-          neverToMusic={neverToMusic}
+          neverToMusic={noMusicOffer}
           format={isMulti ? formatPick : format}
           exportedFormat={exportedFormat}
           musicExt={musicExt}

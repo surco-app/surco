@@ -341,6 +341,9 @@ export interface Api {
   // Music is asked only when askMusic, under the same rule a conversion asks it by. A file
   // main cannot answer for reads 'unverified'.
   libraryHolds: (paths: string[], askMusic: boolean) => Promise<LibraryHold[]>
+  // A stamp of the libraries (and of Music's saved library when askMusic), to tell whether any
+  // changed since libraryHolds answered. Null when it can't be told, read as a change.
+  libraryStamp: (askMusic: boolean) => Promise<string | null>
   // Marks the end of a convert-all run so main flushes any Traktor collection.nml
   // patches the batch recorded. Must fire even when the run was cancelled or failed, or its
   // patches would leak into the next batch's flush. Settles once the libraries are written.

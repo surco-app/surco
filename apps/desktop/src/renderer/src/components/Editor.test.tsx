@@ -9382,6 +9382,17 @@ describe('Editor two buttons', () => {
     expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
   })
 
+  // The Edit the original notice names the MP3 at the quality Settings pin.
+  it('names the MP3 quality Settings pin in the Edit the original notice', () => {
+    const { changeSettings } = renderEditor({ id: 'a', inputPath: '/music/a.wav' }, 'mp3', {
+      overwriteOriginal: true,
+      editorSections: [{ id: 'output', open: true }],
+    })
+    changeSettings({ mp3Quality: '192' })
+    expect(screen.getByText(/192 kbps MP3/)).toBeInTheDocument()
+    expect(screen.queryByText(/320 kbps/)).toBeNull()
+  })
+
   // The Edit the original notice warns of a destination a library track does not have.
   it('shows no Edit the original notice for a library track', () => {
     renderEditor(

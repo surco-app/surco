@@ -69,6 +69,8 @@ interface Props {
   // The scope a bulk overlay acts on: the selection, or the visible list when nothing is
   // selected.
   bulkTracks: TrackItem[]
+  // The files a collection export wrote, asked about again (see useLibraryHeld).
+  onExported?: (paths: string[]) => void
   visibleTracks: TrackItem[]
   // Called lazily, only when the palette actually opens — building the registry is not
   // free and every other overlay ignores it.
@@ -104,6 +106,7 @@ export function Overlays({
   settings,
   selected,
   bulkTracks,
+  onExported,
   visibleTracks,
   getCommands,
   editorFormatRef,
@@ -241,7 +244,12 @@ export function Overlays({
       </ModalExit>
       <ModalExit>
         {activeModal?.type === 'export' && (
-          <ExportModal tracks={bulkTracks} scope={bulkScope} onClose={close} />
+          <ExportModal
+            tracks={bulkTracks}
+            scope={bulkScope}
+            onClose={close}
+            onExported={onExported}
+          />
         )}
       </ModalExit>
       <ModalExit>

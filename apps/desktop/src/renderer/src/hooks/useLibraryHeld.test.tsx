@@ -22,9 +22,13 @@ function track(id: string, over: Partial<TrackItem> = {}): TrackItem {
 
 let focus: ((focused: boolean) => void) | undefined
 
-function setApi(libraryHolds: Api['libraryHolds']): void {
+function setApi(
+  libraryHolds: Api['libraryHolds'],
+  libraryStamp: Api['libraryStamp'] = vi.fn(async () => 'stamp-1'),
+): void {
   ;(window as unknown as { api: unknown }).api = {
     libraryHolds,
+    libraryStamp,
     onWindowFocus: vi.fn((cb: (focused: boolean) => void) => {
       focus = cb
       return () => {}
@@ -39,6 +43,8 @@ afterEach(() => {
 
 const answering = (hold: LibraryHold) =>
   vi.fn<Api['libraryHolds']>(async (paths) => paths.map(() => hold))
+
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
 
 describe('useLibraryHeld', () => {
   // Rows that came from a program or Music already say where they belong; only the others
@@ -57,7 +63,7 @@ describe('useLibraryHeld', () => {
           track('m', { fromAppleMusic: true }),
           track('o', { inputPath: '/m/o.opus' }),
         ],
-        askMusic: () => false,
+        askMusic: false,
         onHolds,
       }),
     )
@@ -78,11 +84,23 @@ describe('useLibraryHeld', () => {
     setApi(libraryHolds)
     const tracks = Array.from({ length: 450 }, (_, i) => track(`t${i}`))
     const onHolds = vi.fn()
-    renderHook(() => useLibraryHeld({ tracks, askMusic: () => false, onHolds }))
+    renderHook(() => useLibraryHeld({ tracks, askMusic: false, onHolds }))
     await waitFor(() => expect(onHolds).toHaveBeenCalledTimes(3))
     const asked = libraryHolds.mock.calls.flatMap(([paths]) => paths)
     expect(asked).toHaveLength(450)
     expect(new Set(asked).size).toBe(450)
+  })
+
+  // The open row is the one the DJ may press next: its answer comes first, wherever it sits.
+  it('asks the open row in the first batch, wherever it sits in the list', async () => {
+    const libraryHolds = answering(false)
+    setApi(libraryHolds)
+    const tracks = Array.from({ length: 450 }, (_, i) => track(`t${i}`))
+    renderHook(() =>
+      useLibraryHeld({ tracks, askMusic: false, first: '/m/t420.wav', onHolds: vi.fn() }),
+    )
+    await waitFor(() => expect(libraryHolds).toHaveBeenCalled())
+    expect(libraryHolds.mock.calls[0][0][0]).toBe('/m/t420.wav')
   })
 
   // Rows already answered are not asked again as the list changes around them.
@@ -91,7 +109,7 @@ describe('useLibraryHeld', () => {
     setApi(libraryHolds)
     const onHolds = vi.fn()
     const { rerender } = renderHook(
-      ({ tracks }) => useLibraryHeld({ tracks, askMusic: () => false, onHolds }),
+      ({ tracks }) => useLibraryHeld({ tracks, askMusic: false, onHolds }),
       { initialProps: { tracks: [track('a')] } },
     )
     await waitFor(() => expect(onHolds).toHaveBeenCalledTimes(1))
@@ -100,14 +118,47 @@ describe('useLibraryHeld', () => {
     expect(libraryHolds.mock.calls[1][0]).toEqual(['/m/b.wav'])
   })
 
-  // The DJ may have added the file to a program while away: back in Surco, every row is
-  // asked again.
-  it('asks every row again when the window regains focus', async () => {
+  // A conversion ticks its row's stage many times a second; none of that is a new row.
+  it('asks nothing while only the state of the rows changes', async () => {
+    const libraryHolds = answering(false)
+    const libraryStamp = vi.fn<Api['libraryStamp']>(async () => 'stamp-1')
+    setApi(libraryHolds, libraryStamp)
+    const { rerender } = renderHook(
+      ({ tracks }) => useLibraryHeld({ tracks, askMusic: false, onHolds: vi.fn() }),
+      { initialProps: { tracks: [track('a')] } },
+    )
+    await waitFor(() => expect(libraryHolds).toHaveBeenCalledTimes(1))
+    const stamps = libraryStamp.mock.calls.length
+    for (const stage of ['converting', 'tags', 'cover'] as const)
+      rerender({ tracks: [track('a', { status: 'processing', stage })] })
+    await settle()
+    expect(libraryHolds).toHaveBeenCalledTimes(1)
+    expect(libraryStamp).toHaveBeenCalledTimes(stamps)
+  })
+
+  // Back in the window, the rows are asked again only when a library changed meanwhile:
+  // asking a whole crate on every focus read every library for nothing.
+  it('asks nothing again on a focus while the libraries are unchanged', async () => {
     const libraryHolds = answering(false)
     setApi(libraryHolds)
+    renderHook(() => useLibraryHeld({ tracks: [track('a')], askMusic: false, onHolds: vi.fn() }))
+    await waitFor(() => expect(libraryHolds).toHaveBeenCalledTimes(1))
+    act(() => focus?.(true))
+    await settle()
+    expect(libraryHolds).toHaveBeenCalledTimes(1)
+  })
+
+  // The DJ may have added the file to a program while away.
+  it('asks every row again on a focus once a library changed', async () => {
+    const libraryHolds = answering(false)
+    const libraryStamp = vi
+      .fn<Api['libraryStamp']>()
+      .mockResolvedValueOnce('stamp-1')
+      .mockResolvedValue('stamp-2')
+    setApi(libraryHolds, libraryStamp)
     const onHolds = vi.fn()
     renderHook(() =>
-      useLibraryHeld({ tracks: [track('a', { held: false })], askMusic: () => true, onHolds }),
+      useLibraryHeld({ tracks: [track('a', { held: false })], askMusic: true, onHolds }),
     )
     await waitFor(() => expect(onHolds).toHaveBeenCalledTimes(1))
     act(() => focus?.(false))
@@ -117,6 +168,33 @@ describe('useLibraryHeld', () => {
     expect(libraryHolds).toHaveBeenLastCalledWith(['/m/a.wav'], true)
   })
 
+  // Music joins the question once it is turned on in Settings, so every row is asked again.
+  it('asks every row again when Music joins or leaves the question', async () => {
+    const libraryHolds = answering(false)
+    setApi(libraryHolds)
+    const { rerender } = renderHook(
+      ({ askMusic }) => useLibraryHeld({ tracks: [track('a')], askMusic, onHolds: vi.fn() }),
+      { initialProps: { askMusic: false } },
+    )
+    await waitFor(() => expect(libraryHolds).toHaveBeenCalledTimes(1))
+    rerender({ askMusic: true })
+    await waitFor(() => expect(libraryHolds).toHaveBeenCalledTimes(2))
+    expect(libraryHolds).toHaveBeenLastCalledWith(['/m/a.wav'], true)
+  })
+
+  // Surco's own export may have put the files in a program the DJ then imports from.
+  it('asks again for the paths it is told to', async () => {
+    const libraryHolds = answering(false)
+    setApi(libraryHolds)
+    const { result } = renderHook(() =>
+      useLibraryHeld({ tracks: [track('a'), track('b')], askMusic: false, onHolds: vi.fn() }),
+    )
+    await waitFor(() => expect(libraryHolds).toHaveBeenCalledTimes(1))
+    act(() => result.current.reask(['/m/b.wav']))
+    await waitFor(() => expect(libraryHolds).toHaveBeenCalledTimes(2))
+    expect(libraryHolds).toHaveBeenLastCalledWith(['/m/b.wav'], false)
+  })
+
   // A failed read leaves the rows loose (main still checks at conversion) and is not retried
   // in a loop: the next focus asks again.
   it('leaves the rows unanswered when main fails, until the next focus', async () => {
@@ -124,9 +202,9 @@ describe('useLibraryHeld', () => {
     libraryHolds.mockImplementation(async (paths) => paths.map(() => 'listed' as const))
     setApi(libraryHolds)
     const onHolds = vi.fn()
-    renderHook(() => useLibraryHeld({ tracks: [track('a')], askMusic: () => false, onHolds }))
+    renderHook(() => useLibraryHeld({ tracks: [track('a')], askMusic: false, onHolds }))
     await waitFor(() => expect(libraryHolds).toHaveBeenCalledTimes(1))
-    await new Promise((r) => setTimeout(r, 20))
+    await settle()
     expect(libraryHolds).toHaveBeenCalledTimes(1)
     expect(onHolds).not.toHaveBeenCalled()
     act(() => focus?.(true))

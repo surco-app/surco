@@ -222,6 +222,17 @@ export function keepsLibraryFormat(track: TrackItem, looseInSelection: boolean):
   return looseInSelection && isLibraryRow(track)
 }
 
+// Whether the job counts the format as picked by hand, the one rule the job builder, the
+// batch label and the confirmations share: any pick does, except over a library track the
+// loose tracks of the run speak for.
+export function formatChosenFor(
+  track: TrackItem,
+  pickedByHand: boolean,
+  looseInSelection: boolean,
+): boolean {
+  return pickedByHand && !keepsLibraryFormat(track, looseInSelection)
+}
+
 export const holdsLooseTrack = (tracks: readonly TrackItem[]): boolean =>
   tracks.some((t) => !isLibraryRow(t))
 
@@ -248,7 +259,7 @@ function planOf(track: TrackItem, pick: BatchPick, audio: AudioProcessing): Trac
     'aiff',
     keep,
     isLibraryTrack(track),
-    pick.formatByHand && !keepsLibraryFormat(track, !!pick.looseInSelection),
+    formatChosenFor(track, pick.formatByHand, !!pick.looseInSelection),
   )
   const facets = pick.destination ? fromDestination(pick.destination) : settings
   const write = plannedWrite({ track, format, picked: facets, settings, macOS: pick.macOS })

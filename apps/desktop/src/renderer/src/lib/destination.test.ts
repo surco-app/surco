@@ -9,6 +9,7 @@ import {
   exportReadiness,
   fromDestination,
   isLibraryRow,
+  neverToMusic,
   plannedWrite,
   toDestination,
 } from './destination'
@@ -224,6 +225,22 @@ describe('isLibraryRow', () => {
   // Main converts a file with no format of its own (.opus) as a loose one, so its button is too.
   it('leaves a library file with no format of its own on the loose button', () => {
     expect(isLibraryRow(track('/m/a.opus', { programs: ['traktor'] }))).toBe(false)
+  })
+})
+
+describe('neverToMusic', () => {
+  // Nothing adds a library track to Music, unless Music already lists it.
+  it('holds when every track is a library one Music does not list', () => {
+    expect(neverToMusic([track('/m/a.flac', { programs: ['rekordbox'] })])).toBe(true)
+    expect(neverToMusic([track('/m/a.flac', { fromAppleMusic: true })])).toBe(false)
+    expect(neverToMusic([track('/m/a.flac', { programs: ['rekordbox'] }), track('/m/b.wav')])).toBe(
+      false,
+    )
+  })
+
+  // A file with no format of its own converts as a loose one, Music offer included.
+  it('keeps the offer for a library file with no format of its own', () => {
+    expect(neverToMusic([track('/m/a.opus', { programs: ['rekordbox'] })])).toBe(false)
   })
 })
 

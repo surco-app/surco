@@ -70,6 +70,15 @@ describe('ExportModal', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  // Once the collection file is written the DJ may import it into the program, which then
+  // uses those files: the editor asks main about them again.
+  it('reports the exported files once the write lands', async () => {
+    const onExported = vi.fn()
+    render(<ExportModal tracks={[track()]} onClose={vi.fn()} onExported={onExported} />)
+    fireEvent.click(screen.getByTestId('export-traktor'))
+    await waitFor(() => expect(onExported).toHaveBeenCalledWith([track().inputPath]))
+  })
+
   // One Export entry point routes to the right collection writer by what the user picks.
   it('writes a Traktor NML when Traktor is chosen', () => {
     render(<ExportModal tracks={[track()]} onClose={vi.fn()} />)

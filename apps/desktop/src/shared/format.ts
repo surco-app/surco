@@ -61,6 +61,10 @@ export function editsInPlace(
   )
 }
 
+// A source an MP3 cannot give back: lossless, or an .m4a whether it holds ALAC or AAC. Main
+// and the editor's confirmation both ask before an MP3 replaces one with no backup kept.
+export const IRREVERSIBLE_TO_MP3 = /\.(wav|aiff?|flac|m4a)$/i
+
 // Whether 'source' has a real OutputFormat to keep a file in. Surco imports .opus,
 // .ogg, .oga, .aac and .mp4, none of which INPUT_EXT maps to — resolveJobFormat
 // would fall back and transcode those, which the renderer's 'source' skip (see

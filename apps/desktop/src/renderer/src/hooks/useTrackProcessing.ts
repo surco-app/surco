@@ -28,6 +28,7 @@ import {
   type BatchOutcome,
   type BatchSummary,
   eligibleForBatch,
+  formatChosenFor,
   holdsLooseTrack,
   summarizeBatch,
 } from '../lib/batch'
@@ -444,7 +445,7 @@ export function useTrackProcessing({
         'aiff',
         keep,
         isLibraryTrack(track),
-        !(library && keepLibraryFormat) && (formatChosen ?? formatOverride !== undefined),
+        formatChosenFor(track, formatChosen ?? formatOverride !== undefined, !!keepLibraryFormat),
       )
       // A destination override expands to the full facet set: main falls back to
       // Settings per facet, so sending only the changed flag would mix the pick with
@@ -672,6 +673,9 @@ export function useTrackProcessing({
           error: message,
           errorDetail: raw,
           stage: undefined,
+          // Main refuses this only for a file a library uses: pressed before the row's own
+          // answer arrived, it now wears the library button and the next press asks first.
+          ...(errorKeyOf(raw) === 'lossyReplaceUnconfirmed' && { held: 'listed' as const }),
         })
         onProcessError?.(message, track.listLabel, raw)
         return 'failed'

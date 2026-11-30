@@ -411,6 +411,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     onVerifyUpdate: vi.fn<Api['onVerifyUpdate']>(() => () => {}),
     onOriginalRetired: vi.fn<Api['onOriginalRetired']>(() => () => {}),
     libraryHolds: vi.fn<Api['libraryHolds']>(async (paths) => paths.map(() => false)),
+    libraryStamp: vi.fn<Api['libraryStamp']>(async () => 'unchanged'),
     retryVerification: vi.fn<Api['retryVerification']>().mockResolvedValue('rechecked'),
     copiesStatus: vi.fn<Api['copiesStatus']>().mockResolvedValue([]),
     onCopiesChanged: vi.fn<Api['onCopiesChanged']>(() => () => {}),

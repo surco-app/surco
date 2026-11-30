@@ -12,7 +12,7 @@ import type {
 import i18n from '../i18n'
 import type { TrackItem } from '../types'
 import { canAddToAppleMusic } from './appleMusic'
-import { type Destination, isLibraryRow } from './destination'
+import { type Destination, isLibraryRow, neverToMusic } from './destination'
 import { DONATE_URL } from './donate'
 import { openFeedback } from './feedback'
 import { flushPendingEdits } from './pendingEdits'
@@ -497,6 +497,9 @@ export function buildCommands(deps: CommandDeps): Command[] {
   const cueSaveAll = cueActionsRef.current?.saveAll
   const cueClearAll = cueActionsRef.current?.clearAll
   const newPlaylist = newPlaylistRef.current
+  // What a convert acts on: the picked rows over a selection (bulkTracks is the selection
+  // then), else the one open track.
+  const editedTracks = selectedTracksCount > 1 ? bulkTracks : selected ? [selected] : []
   return [
     {
       id: 'add',
@@ -940,7 +943,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       },
     },
     // A library track has no destination, so Edit the original is not among its commands.
-    ...(selected && isLibraryRow(selected)
+    ...(editedTracks.length > 0 && editedTracks.every(isLibraryRow)
       ? []
       : [
           {
@@ -1114,7 +1117,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       enabled: !!selected,
       run: trimDetected,
     },
-    ...(platform === 'darwin'
+    ...(platform === 'darwin' && !(selected && neverToMusic([selected]))
       ? [
           {
             id: 'add-apple-music',

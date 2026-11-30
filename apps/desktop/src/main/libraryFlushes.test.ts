@@ -120,13 +120,14 @@ import { writeEngineLibraryFixture } from './enginePlaylistsFixture'
 import { probeProperties } from './ffmpeg'
 import {
   conversionPrograms,
+  discardLeftBehind,
   duplicateLibraryDeps,
   engineFlushDeps,
   flushConversionBatch,
   type LibraryHost,
-  discardLeftBehind,
   librariesHolding,
   librariesKeepingOriginal,
+  librariesStamp,
   libraryUntouched,
   queueLeftBehind,
   rekordboxFlushDeps,
@@ -3108,5 +3109,25 @@ describe('discardLeftBehind', () => {
         { from: '/m/b.wav', to: '/m/b.flac' },
       ]),
     ).toEqual(['/m/a.flac'])
+  })
+})
+
+// The editor asks again whether a library uses each loose row only when a library changed
+// since its last answers: on every focus it compares this, a stat of each library's files.
+describe('librariesStamp', () => {
+  it('stays the same while the libraries are unchanged and moves once one changes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-stamp-'))
+    const nml = join(dir, 'collection.nml')
+    writeFileSync(nml, '<NML/>')
+    const deps = {
+      traktorRead: () => nml,
+      rootLibraries: () => ({ serato: [], virtualdj: [] }),
+    }
+    const first = await librariesStamp(deps)
+    expect(first).toBeDefined()
+    expect(await librariesStamp(deps)).toBe(first)
+    const later = new Date(Date.now() + 10_000)
+    utimesSync(nml, later, later)
+    expect(await librariesStamp(deps)).not.toBe(first)
   })
 })

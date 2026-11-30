@@ -311,6 +311,12 @@ async function libraryStamp(locations: LibraryLocations): Promise<string | undef
   }
 }
 
+// The same stamp librariesHolding keeps its read by, for the editor to tell on a window focus
+// whether any library changed since it last asked about its rows.
+export async function librariesStamp(deps: LibraryDeps): Promise<string | undefined> {
+  return libraryStamp(libraryLocations(deps))
+}
+
 type Holding = { stamp: string | undefined; holds: (path: string) => Promise<boolean> }
 
 let holding: Holding | undefined

@@ -438,6 +438,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     libraryHolds: vi.fn(
       async (paths: string[], _askMusic: boolean): Promise<LibraryHold[]> => paths.map(() => false),
     ),
+    libraryStamp: vi.fn(async (_askMusic: boolean): Promise<string | null> => 'unchanged'),
     beginConversionBatch: noop,
     endConversionBatch: async () => {},
     cancelJob: noop,

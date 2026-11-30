@@ -1023,12 +1023,12 @@ export default function App(): React.JSX.Element {
   }, [libraryHasRows])
   // Whether a library uses each loose row's file, so the row wears the library button.
   // Music is asked under the word the next job carries: the picked destination, or Settings.
-  useLibraryHeld({
+  const { reask: reaskLibraryHolds } = useLibraryHeld({
     tracks,
-    askMusic: () => {
-      const picked = editorDestinationPickRef.current
-      return picked ? fromDestination(picked).addToAppleMusic : !!settings?.addToAppleMusic
-    },
+    askMusic: editorDestinationPickRef.current
+      ? fromDestination(editorDestinationPickRef.current).addToAppleMusic
+      : !!settings?.addToAppleMusic,
+    first: tracks.find((t) => t.id === selection.anchor)?.inputPath,
     onHolds: (holds) => {
       if (
         !tracksRef.current.some((t) => holds.has(t.inputPath) && holds.get(t.inputPath) !== t.held)
@@ -5521,6 +5521,7 @@ export default function App(): React.JSX.Element {
               settings={settings}
               selected={selected}
               bulkTracks={bulkTracks}
+              onExported={reaskLibraryHolds}
               visibleTracks={visibleTracks}
               getCommands={getCommands}
               editorFormatRef={editorFormatRef}

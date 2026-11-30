@@ -1,5 +1,5 @@
 import { PROBED_CEILING_HZ } from '../../../shared/spectrum'
-import type { NormalizeConfig } from '../../../shared/types'
+import type { Mp3Quality, NormalizeConfig } from '../../../shared/types'
 import { formatFixed, formatUpTo } from './numberFormat'
 
 // Three-step lossless verdict (green/amber/red), banded on the absolute cutoff
@@ -47,6 +47,11 @@ export function qualityVerdict(
 // source. .m4a is excluded: it can hold either ALAC (lossless) or AAC (lossy), so the
 // extension alone can't promise lossless and would risk false positives on AAC files.
 const LOSSLESS_CONTAINERS = ['flac', 'wav', 'aif', 'aiff', 'alac']
+
+// The MP3 quality as a warning names it: a CBR rate in kbps, a VBR preset by its name.
+export function mp3QualityLabel(quality: Mp3Quality): string {
+  return quality.startsWith('v') ? quality.toUpperCase() : `${quality} kbps`
+}
 
 export function isLosslessContainer(ext: string): boolean {
   return LOSSLESS_CONTAINERS.includes(ext.toLowerCase())

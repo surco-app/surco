@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import { NAME_LEFT_MARKED } from '../../../shared/errorKeys'
+import { errorWithKey, NAME_LEFT_MARKED } from '../../../shared/errorKeys'
 import type { ProcessResult, Settings, TrackMetadata } from '../../../shared/types'
 import type { PlaceCheck, Verification } from '../../../shared/verification'
 import i18n from '../i18n'
@@ -3379,6 +3379,28 @@ describe('useTrackProcessing', () => {
     expect(updateTrack).toHaveBeenCalledWith(
       'a',
       expect.objectContaining({ keptInPlace: 'converted', held: 'listed' }),
+    )
+  })
+
+  // Main refused an MP3 over a lossless file a library uses, pressed before the row's own
+  // answer arrived: that refusal proves the library, so the next press asks the DJ first.
+  it('marks the row a library one when main refuses an MP3 over it unconfirmed', async () => {
+    setApi({
+      processTrack: vi
+        .fn<Api['processTrack']>()
+        .mockRejectedValue(errorWithKey('lossyReplaceUnconfirmed', '/m/a.wav')),
+    })
+    const updateTrack = vi.fn()
+    const { result } = renderHook(
+      () => useTrackProcessing({ tracks: [track({ id: 'a' })], settings: null, updateTrack }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await result.current.processOne('a', 'mp3')
+    })
+    expect(updateTrack).toHaveBeenCalledWith(
+      'a',
+      expect.objectContaining({ status: 'error', held: 'listed' }),
     )
   })
 

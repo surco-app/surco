@@ -4,6 +4,7 @@ import { processesAudio } from '../../../shared/audioProcessing'
 import {
   batchKeepMp3,
   formatMatchesInput,
+  IRREVERSIBLE_TO_MP3,
   insideFolder,
   reencodesLossyInPlace,
   resolveJobFormat,
@@ -19,11 +20,12 @@ import type {
 } from '../../../shared/types'
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import { baseName } from '../lib/baseName'
-import { eligibleForBatch, holdsLooseTrack, keepsLibraryFormat } from '../lib/batch'
+import { eligibleForBatch, formatChosenFor, holdsLooseTrack } from '../lib/batch'
 import { deriveTagPatches } from '../lib/deriveTags'
 import { type Destination, fromDestination, isLibraryRow, plannedWrite } from '../lib/destination'
 import { sourceTrashedPatch } from '../lib/export'
 import { requiredFieldsOf } from '../lib/fields'
+import { mp3QualityLabel } from '../lib/quality'
 import { jobAudio } from '../lib/reapply'
 import type { SupersededFile } from '../lib/selectionStatus'
 import type { TrackItem } from '../types'
@@ -73,10 +75,7 @@ interface RunPick {
 // job and main plans it, so a dialog asks about exactly the write that will happen.
 function trackRun(track: TrackItem, pick: RunPick, settings: Settings | null) {
   const setting = pick.format ?? settings?.outputFormat ?? 'aiff'
-  const formatChosen =
-    !keepsLibraryFormat(track, pick.loose) &&
-    pick.format !== undefined &&
-    pick.format !== settings?.outputFormat
+  const formatChosen = formatChosenFor(track, pick.format !== undefined, pick.loose)
   const format = resolveJobFormat(
     setting,
     track.inputPath,
@@ -137,10 +136,8 @@ function risksLossyReencode(
   )
 }
 
-// An MP3 cannot give back what the lossless file (or an .m4a, ALAC or AAC) had, and under
-// "Never" nothing keeps the master once a library track's conversion replaces it. Main refuses
-// that job unless it carries the DJ's yes (lossyReplaceUnconfirmed).
-const IRREVERSIBLE_TO_MP3 = /\.(wav|aiff?|flac|m4a)$/i
+// Under "Never" nothing keeps the master once a library track's conversion replaces it with
+// an MP3. Main refuses that job unless it carries the DJ's yes (lossyReplaceUnconfirmed).
 
 function replacesWithMp3(track: TrackItem, pick: RunPick, settings: Settings | null): boolean {
   if (settings?.backupPolicy !== 'never' || !isLibraryRow(track)) return false
@@ -491,7 +488,10 @@ export function useConfirmFlows({
   function replaceWithMp3Confirm(count: number, onConfirm: () => void): ConfirmModal {
     return {
       title: tr('confirm.convertInPlaceTitle'),
-      message: tr('confirm.replaceWithMp3Message', { count }),
+      message: tr('confirm.replaceWithMp3Message', {
+        count,
+        quality: mp3QualityLabel(settings?.mp3Quality ?? '320'),
+      }),
       confirmLabel: tr('confirm.convertInPlaceConfirm'),
       destructive: true,
       onConfirm: () => onConfirm(),

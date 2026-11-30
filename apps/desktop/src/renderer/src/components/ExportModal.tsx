@@ -13,13 +13,20 @@ interface Props {
   // Which rows `tracks` is, so the modal can say what it will export.
   scope?: 'selected' | 'visible'
   onClose: () => void
+  // The written collection may be imported into a program, which then uses these files.
+  onExported?: (paths: string[]) => void
 }
 
 // One "Export" entry point instead of a button per DJ app: picks the target collection
 // file (rekordbox .xml / Traktor .nml) and writes it via the matching IPC. Both are
 // import bridges — the user points their software at the saved file. Serato etc. slot
 // in here later as new rows.
-export function ExportModal({ tracks, scope = 'visible', onClose }: Props): React.JSX.Element {
+export function ExportModal({
+  tracks,
+  scope = 'visible',
+  onClose,
+  onExported,
+}: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [error, setError] = useState('')
   // A track with no converted copy exports its original source path, so the saved collection
@@ -97,7 +104,10 @@ export function ExportModal({ tracks, scope = 'visible', onClose }: Props): Reac
               // keeps the modal open and says so, instead of closing as if the file
               // had been written. A cancelled save dialog resolves and closes quietly.
               t.run()
-                .then(onClose)
+                .then(() => {
+                  onExported?.(tracks.map((track) => track.inputPath))
+                  onClose()
+                })
                 .catch((e: unknown) => setError(mainErrorMessage(e, tr, String(e))))
             }}
             className="press block rounded-lg border border-[var(--color-line)] px-4 py-3 text-left enabled:hover:bg-[var(--color-hover)] disabled:opacity-40"

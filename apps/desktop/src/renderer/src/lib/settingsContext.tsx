@@ -47,6 +47,7 @@ import type {
   FormatSetting,
   KeyNotation,
   MetaTextKey,
+  Mp3Quality,
   NormalizeConfig,
   OutputBitDepth,
   OutputSampleRate,
@@ -77,6 +78,8 @@ interface ResolvedSettings extends Record<DjAddKey | DjSyncKey, boolean> {
   // source that doesn't meet them gets the explicit action instead of a silent re-encode.
   outputBitDepth: OutputBitDepth
   outputSampleRate: OutputSampleRate
+  // Named where the editor warns that an MP3 replaces a lossless original.
+  mp3Quality: Mp3Quality
   addToAppleMusic: boolean
   overwriteOriginal: boolean
   backupPolicy: NonNullable<Settings['backupPolicy']>
@@ -143,6 +146,7 @@ const DEFAULTS: ResolvedSettings = {
   outputDir: '',
   outputBitDepth: 'source',
   outputSampleRate: 'source',
+  mp3Quality: '320',
   addToAppleMusic: false,
   addToEngineDj: false,
   addToRekordbox: false,
@@ -218,6 +222,7 @@ function resolveSettings(settings: Partial<Settings> | null): ResolvedSettings {
     outputDir: settings.outputDir ?? DEFAULTS.outputDir,
     outputBitDepth: settings.outputBitDepth ?? DEFAULTS.outputBitDepth,
     outputSampleRate: settings.outputSampleRate ?? DEFAULTS.outputSampleRate,
+    mp3Quality: settings.mp3Quality ?? DEFAULTS.mp3Quality,
     addToAppleMusic: settings.addToAppleMusic ?? DEFAULTS.addToAppleMusic,
     addToEngineDj: settings.addToEngineDj ?? DEFAULTS.addToEngineDj,
     addToRekordbox: settings.addToRekordbox ?? DEFAULTS.addToRekordbox,

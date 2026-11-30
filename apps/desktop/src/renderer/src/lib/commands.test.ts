@@ -623,6 +623,37 @@ describe('buildCommands for a library track', () => {
     expect(ids({ ...track(), held: 'listed' })).not.toContain('convert-edit-original')
     expect(ids(track())).toContain('convert-edit-original')
   })
+
+  // Over several picked tracks it is hidden only when every one of them is a library track;
+  // a loose one in the selection is what the command would act on.
+  it('hides Edit the original only when every selected track is a library one', () => {
+    const library = { ...track(), programs: ['rekordbox' as const] }
+    const loose = { ...track(), id: 't2' }
+    const ids = (bulkTracks: TrackItem[]) =>
+      buildCommands(
+        makeDeps({
+          selected: library,
+          selectedTracksCount: 2,
+          bulkTracks,
+          canProcessSelected: true,
+        }),
+      ).map((c) => c.id)
+    expect(ids([library, { ...library, id: 't3' }])).not.toContain('convert-edit-original')
+    expect(ids([library, loose])).toContain('convert-edit-original')
+  })
+
+  // The palette adds to Music no more than the done footer does: never a library track Music
+  // does not list. A Music row keeps it, since that updates its own entry.
+  it('does not offer the Apple Music add for a library track that is not from Music', () => {
+    const offered = (selected: TrackItem) =>
+      buildCommands(makeDeps({ platform: 'darwin', selected })).some(
+        (c) => c.id === 'add-apple-music',
+      )
+    expect(offered({ ...track(), programs: ['traktor'] })).toBe(false)
+    expect(offered({ ...track(), held: 'listed' })).toBe(false)
+    expect(offered({ ...track(), fromAppleMusic: true })).toBe(true)
+    expect(offered(track())).toBe(true)
+  })
 })
 
 describe('buildCommands convert-and-advance', () => {

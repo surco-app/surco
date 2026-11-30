@@ -174,6 +174,7 @@ import {
   type LibraryHost,
   librariesHolding,
   librariesKeepingOriginal,
+  librariesStamp,
   libraryUntouched,
   queueLeftBehind,
   rekordboxCollectionPath,
@@ -1979,6 +1980,27 @@ function registerIpc(): void {
         paths.map((path) => libraryHoldsFile(path, undefined, askMusic, { run, closed: facts.of })),
       ),
     )
+  })
+  // What tells the editor, back in the window, whether a library changed since it asked about
+  // its rows: the libraries' own stamp, and Music's saved library when Music is asked too.
+  // Null when a file can't be looked at, which the editor takes as a change.
+  ipcMain.handle('library:stamp', async (_e, askMusic: boolean) => {
+    const libraries = await librariesStamp({ traktorRead: traktorReadPath, rootLibraries })
+    if (libraries === undefined) return null
+    if (!askMusic || process.platform !== 'darwin') return libraries
+    const musicdb = join(
+      homedir(),
+      'Music',
+      'Music',
+      'Music Library.musiclibrary',
+      'Library.musicdb',
+    )
+    try {
+      const { mtimeMs, size } = await stat(musicdb)
+      return `${libraries}|${mtimeMs}:${size}`
+    } catch {
+      return null
+    }
   })
   ipcMain.handle('library:tag-sync-programs', (_e, paths: string[]) =>
     tagSyncPrograms(paths, programsDeps),

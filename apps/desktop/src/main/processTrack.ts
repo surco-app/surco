@@ -23,6 +23,7 @@ import {
   fileNamePart,
   formatMatchesInput,
   hasFormatEquivalent,
+  IRREVERSIBLE_TO_MP3,
   insideFolder,
   resolveJobFormat,
 } from '../shared/format'
@@ -551,9 +552,6 @@ export const JOB_PLAYLISTS: Record<ReachProgram, (job: ProcessJob) => PlaylistCh
     serato: jobChoice('serato', true),
     virtualdj: jobChoice('virtualdj', true),
   }
-
-// An .m4a counts whether it holds ALAC or AAC: an MP3 made from either cannot be undone.
-const IRREVERSIBLE_TO_MP3 = /\.(wav|aiff?|flac|m4a)$/i
 
 const sentToMusic = (
   job: ProcessJob,

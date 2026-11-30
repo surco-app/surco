@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { hasFormatEquivalent } from '../../../shared/format'
 import { keepsOwnFormat } from '../../../shared/trackOrigin'
 import type { LibraryHold } from '../../../shared/types'
@@ -18,63 +18,108 @@ const whenIdle = (run: () => void): void => {
 // Asks main whether a DJ program or Music uses each loose row's file, so the row can wear
 // the library button before the DJ presses it. Rows a program or Music listed already say
 // so, and a file with no format of its own converts as a loose one whatever the answer.
-// Each path is asked once, in batches when the renderer is idle; until its answer lands the
-// row is loose, and main still checks at conversion. Back in the window every row is asked
-// again, since the DJ may have added a file to a program meanwhile. A read that fails leaves
-// its rows unanswered until then.
+// Each path is asked once, in batches when the renderer is idle, the open row first; until
+// its answer lands the row is loose, and main still checks at conversion. Back in the window
+// the rows are asked again only when main's stamp of the libraries moved since the last
+// answers (the DJ added a file to a program meanwhile): asking a whole crate on every focus
+// read every library for nothing. Music joining or leaving the question asks again too. A
+// read that fails leaves its rows unanswered until the next focus.
 export function useLibraryHeld({
   tracks,
   askMusic,
+  first,
   onHolds,
 }: {
   tracks: readonly TrackItem[]
-  // Read when each batch is sent: Music is asked under the same word the job would carry.
-  askMusic: () => boolean
+  // The word the next job carries on Music: the destination picked by hand, or Settings.
+  askMusic: boolean
+  // The open row's path, asked ahead of the list's order.
+  first?: string
   onHolds: (holds: Map<string, LibraryHold>) => void
-}): void {
+}): { reask: (paths: readonly string[]) => void } {
+  // Keyed on the loose paths alone: a conversion ticks its row's stage many times a second,
+  // and none of those ticks is a row to ask about.
+  const signature = useMemo(
+    () =>
+      [
+        ...new Set(
+          tracks
+            .filter((t) => !keepsOwnFormat(t) && hasFormatEquivalent(t.inputPath))
+            .map((t) => t.inputPath),
+        ),
+      ].join('\n'),
+    [tracks],
+  )
   const asked = useRef(new Set<string>())
   const running = useRef(false)
-  const tracksRef = useRef(tracks)
-  tracksRef.current = tracks
+  const lastStamp = useRef<string | null | undefined>(undefined)
+  const askMusicRef = useRef(askMusic)
+  askMusicRef.current = askMusic
+  const firstRef = useRef(first)
+  firstRef.current = first
+  const pathsRef = useRef<string[]>([])
+  pathsRef.current = signature ? signature.split('\n') : []
 
   const pump = useStableCallback((): void => {
     if (running.current) return
-    const paths = [
-      ...new Set(
-        tracksRef.current
-          .filter(
-            (t) =>
-              !keepsOwnFormat(t) &&
-              hasFormatEquivalent(t.inputPath) &&
-              !asked.current.has(t.inputPath),
-          )
-          .map((t) => t.inputPath),
-      ),
-    ].slice(0, BATCH)
+    const pending = pathsRef.current.filter((p) => !asked.current.has(p))
+    const head = firstRef.current
+    const ordered =
+      head && pending.includes(head) ? [head, ...pending.filter((p) => p !== head)] : pending
+    const paths = ordered.slice(0, BATCH)
     if (paths.length === 0) return
     running.current = true
     for (const path of paths) asked.current.add(path)
     whenIdle(() => {
-      window.api
-        .libraryHolds(paths, askMusic())
-        .then(
-          (holds) => onHolds(new Map(paths.map((path, i) => [path, holds[i]]))),
-          () => {},
-        )
-        .finally(() => {
+      const music = askMusicRef.current
+      void (async () => {
+        try {
+          const stamp = await window.api.libraryStamp(music).catch(() => null)
+          const holds = await window.api.libraryHolds(paths, music)
+          lastStamp.current = stamp
+          onHolds(new Map(paths.map((path, i) => [path, holds[i]])))
+        } catch {
+          // Left asked, so no loop retries a read that fails: the rows stay loose, main still
+          // checks at conversion, and the next focus asks again.
+        } finally {
           running.current = false
           pump()
-        })
+        }
+      })()
     })
   })
 
-  useEffect(() => {
-    if (tracks.length > 0) pump()
-  }, [tracks, pump])
-
-  useWindowFocus((focused) => {
-    if (!focused) return
+  const askAll = useStableCallback((): void => {
     asked.current.clear()
     pump()
   })
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the signature and the open row are the triggers; pump reads both through refs.
+  useEffect(() => {
+    pump()
+  }, [signature, first, pump])
+
+  const askedMusic = useRef(askMusic)
+  useEffect(() => {
+    if (askedMusic.current === askMusic) return
+    askedMusic.current = askMusic
+    askAll()
+  }, [askMusic, askAll])
+
+  useWindowFocus((focused) => {
+    if (!focused) return
+    window.api
+      .libraryStamp(askMusicRef.current)
+      .catch(() => null)
+      .then((stamp) => {
+        if (stamp !== null && stamp === lastStamp.current) return
+        askAll()
+      })
+  })
+
+  const reask = useStableCallback((paths: readonly string[]): void => {
+    for (const path of paths) asked.current.delete(path)
+    pump()
+  })
+  return { reask }
 }

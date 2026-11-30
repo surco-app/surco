@@ -1190,6 +1190,8 @@ function scenarioApi(
         ),
       )
     },
+    // A scenario's libraries change under it between steps: never taken as unchanged.
+    libraryStamp: async () => null,
     beginConversionBatch: () => {
       resetMusicBatch()
       beginNmlBatch()

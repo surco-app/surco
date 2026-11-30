@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { renderHook, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { Settings } from '../../../shared/types'
@@ -1165,6 +1165,7 @@ describe('useConfirmFlows overwrite wording follows the backup policy', () => {
 })
 
 describe('useConfirmFlows two buttons', () => {
+  beforeEach(() => installApi())
   const normalize = { mode: 'peak' as const, targetLufs: -14, truePeakDb: -1, peakDb: -1 }
   const rekordboxFlac = track('a', {
     inputPath: '/m/a.flac',
@@ -1233,6 +1234,30 @@ describe('useConfirmFlows two buttons', () => {
     expect(run).not.toHaveBeenCalled()
     opened[0].onConfirm()
     expect(run).toHaveBeenCalledWith(true)
+  })
+
+  // A format picked by hand is one the job carries as picked, even when it is the Settings
+  // format too: the dialog has to see the MP3 the job will write.
+  it('asks under Never when MP3 is picked by hand and is also the Settings format', () => {
+    const wav = track('w', { inputPath: '/m/w.wav', fileName: 'w.wav', programs: ['rekordbox'] })
+    const { flows, opened } = setup([wav], {
+      settings: { backupPolicy: 'never', outputFormat: 'mp3' } as Settings,
+    })
+    const run = vi.fn()
+    flows.askConvertOne(run, { track: wav, format: 'mp3' })
+    expect(opened).toHaveLength(1)
+    opened[0].onConfirm()
+    expect(run).toHaveBeenCalledWith(true)
+  })
+
+  // The dialog names the MP3 the run will really write, at the quality Settings pin.
+  it('names the MP3 quality Settings pin, not a fixed 320 kbps', () => {
+    const { flows, opened } = setup([rekordboxFlac], {
+      settings: { backupPolicy: 'never', mp3Quality: 'v0' } as Settings,
+    })
+    flows.askConvertOne(vi.fn(), { track: rekordboxFlac, format: 'mp3' })
+    expect(String(opened[0].message)).toContain('V0 MP3')
+    expect(String(opened[0].message)).not.toContain('320')
   })
 
   it('does not ask under Never when the library track keeps its format', () => {

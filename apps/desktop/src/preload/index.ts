@@ -291,6 +291,7 @@ const api: Api = {
   checkZoom: () => ipcRenderer.send('window:zoom-check'),
   conversionPrograms: (paths) => ipcRenderer.invoke('process:programs-for', paths),
   libraryHolds: (paths, askMusic) => ipcRenderer.invoke('library:holds', paths, askMusic),
+  libraryStamp: (askMusic) => ipcRenderer.invoke('library:stamp', askMusic),
   beginConversionBatch: (): void => ipcRenderer.send('process:batch-begin'),
   endConversionBatch: (): Promise<void> => ipcRenderer.invoke('process:batch-end'),
   cancelJob: (jobId: string): void => ipcRenderer.send('process:cancel', jobId),

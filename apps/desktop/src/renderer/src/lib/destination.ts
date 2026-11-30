@@ -87,6 +87,14 @@ export function isLibraryRow(
   return isLibraryTrack(t) && hasFormatEquivalent(t.inputPath)
 }
 
+// A library track is never newly added to Music, from the convert button, its done footer or
+// the palette. A Music row keeps the offer, which updates the entry it already has.
+export function neverToMusic(
+  tracks: readonly Pick<TrackItem, 'inputPath' | 'programs' | 'fromAppleMusic' | 'held'>[],
+): boolean {
+  return tracks.length > 0 && tracks.every((t) => isLibraryRow(t) && !t.fromAppleMusic)
+}
+
 type WriteFacets = Pick<
   ReturnType<typeof fromDestination>,
   'addToAppleMusic' | 'overwriteOriginal' | 'convertBesideOriginal'
