@@ -376,7 +376,13 @@ function trackRows(entries: MusicEntry[]): string {
 }
 
 function osascript(real: AppleMusic): Run {
-  return async (script) => {
+  const [guardOpen, guardClose] = real.whileMusicOpen('\u0000').split('\u0000')
+  return async (asked) => {
+    let script = asked
+    if (script.startsWith(guardOpen) && script.endsWith(guardClose)) {
+      if (!state.running) return real.MUSIC_CLOSED
+      script = script.slice(guardOpen.length, -guardClose.length)
+    }
     if (script === real.buildMusicRunningScript()) return `${state.running}\n`
     state.running = true
     if (state.unresponsive) throw new Error('execution error: AppleEvent timed out. (-1712)')

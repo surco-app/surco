@@ -2290,6 +2290,16 @@ describe('librariesHolding', () => {
   }
   const grow = (file: string) => writeFileSync(file, `${'x'.repeat(statSync(file).size + 1)}`)
 
+  // Two collections that are both missing stamp alike ('none'): the read kept for one must
+  // not answer for the other the DJ points Surco at.
+  it('reads again when the libraries are somewhere else, even with files that stamp alike', async () => {
+    FILE_USE.open.mockClear()
+    const at = (nml: string) => ({ ...deps, traktorRead: () => join(tmpdir(), nml) })
+    await librariesHolding('/m/a.aiff', at('surco-missing-one.nml'))
+    await librariesHolding('/m/a.aiff', at('surco-missing-two.nml'))
+    expect(FILE_USE.open).toHaveBeenCalledTimes(2)
+  })
+
   it('reads VirtualDJ again when one of its lists changes', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'surco-holding-vdj-'))
     mkdirSync(join(dir, 'MyLists', 'Sets'), { recursive: true })

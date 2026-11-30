@@ -956,6 +956,22 @@ export function buildMusicRunningScript(): string {
   return 'return application "Music" is running'
 }
 
+export const MUSIC_CLOSED = 'surco:music-closed'
+
+class MusicClosedError extends Error {}
+
+// Any `tell` opens a Music that is not running, so a lookup that must leave Music shut asks
+// inside the script itself: one that quit after the running check answers MUSIC_CLOSED.
+export function whileMusicOpen(script: string): string {
+  return [
+    'if application "Music" is running then',
+    script,
+    'else',
+    `return "${MUSIC_CLOSED}"`,
+    'end if',
+  ].join('\n')
+}
+
 // Reading `location` costs about 15 ms per track on an SMB-backed library (30 s for 2042
 // tracks) while a bulk read of persistent ID, name or artist takes about 0.1 s each. So the
 // names come first for every file track and the locations only for the few that matter.
@@ -1152,9 +1168,14 @@ export async function musicFileEntries(
   try {
     if (!launch && (await run(buildMusicRunningScript())).trim() !== 'true')
       return { consulted: false, entries: {} }
+    const ask = async (script: string, options: Parameters<typeof runOsascript>[1]) => {
+      const out = await run(launch ? script : whileMusicOpen(script), options)
+      if (!launch && out.trim() === MUSIC_CLOSED) throw new MusicClosedError()
+      return out
+    }
     const bounded = like ? { timeout: LIKE_LOOKUP_TIMEOUT_MS } : {}
     const titles = new Set(candidates.map((c) => nameKey(c.title)))
-    const namesOut = await run(buildFileNamesScript(), {
+    const namesOut = await ask(buildFileNamesScript(), {
       maxBuffer: 64 * 1024 * 1024,
       ...bounded,
     }).catch((err: unknown) => {
@@ -1166,7 +1187,7 @@ export async function musicFileEntries(
     const liked = like
       ? new Set(
           parseLikeFile(
-            await run(buildFileFactsScript(), { maxBuffer: 64 * 1024 * 1024, ...bounded }),
+            await ask(buildFileFactsScript(), { maxBuffer: 64 * 1024 * 1024, ...bounded }),
             like,
           ),
         )
@@ -1175,7 +1196,7 @@ export async function musicFileEntries(
     if (names.length === 0) return { consulted: true, entries: {} }
     const byPid = new Map(names.map(({ name, ...entry }) => [entry.persistentId, entry]))
     const located = parseFileLocations(
-      await run(buildFileLocationsScript(names.map((r) => r.persistentId)), {
+      await ask(buildFileLocationsScript(names.map((r) => r.persistentId)), {
         maxBuffer: 64 * 1024 * 1024,
         ...bounded,
       }),
@@ -1192,6 +1213,7 @@ export async function musicFileEntries(
       ),
     }
   } catch (err) {
+    if (err instanceof MusicClosedError) return { consulted: false, entries: {} }
     const message = err instanceof Error ? err.message : String(err)
     log.warn('Music file lookup failed', message)
     return { consulted: false, entries: {} }
@@ -1311,13 +1333,14 @@ export function batchMusicRunner(
   return {
     run: async (script, options) => {
       if (script === buildMusicRunningScript()) return open ? open.answer : askOpen()
-      if (script === buildFileNamesScript()) {
+      if (script === buildFileNamesScript() || script === whileMusicOpen(buildFileNamesScript())) {
         if (!names) {
           const dump = stillOpen().then(() => run(script, options))
           names = dump
-          dump.catch(() => {
+          const drop = () => {
             if (names === dump) names = null
-          })
+          }
+          dump.then((out) => out.trim() === MUSIC_CLOSED && drop(), drop)
         }
         return names
       }

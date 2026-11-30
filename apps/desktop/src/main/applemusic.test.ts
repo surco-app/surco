@@ -43,6 +43,7 @@ import {
   insideFolder,
   isAppleMusicOnly,
   libraryCacheHoldsTitle,
+  MUSIC_CLOSED,
   markAppleMusicReplacing,
   musicEntryForFile,
   musicFileEntries,
@@ -61,6 +62,7 @@ import {
   type runOsascript,
   shouldAddToAppleMusic,
   updateInAppleMusic,
+  whileMusicOpen,
 } from './applemusic'
 import { pathKey } from './libraryPathKey'
 
@@ -1627,7 +1629,7 @@ describe('musicMayHoldFile', () => {
   it('dumps the names once for a whole batch and again after it', async () => {
     const run = vi.fn(async (script: string): Promise<string> => {
       if (script === buildMusicRunningScript()) return 'true'
-      if (script === buildFileNamesScript()) return [PID, 'A', 'Other', ''].join(FS)
+      if (script === whileMusicOpen(buildFileNamesScript())) return [PID, 'A', 'Other', ''].join(FS)
       throw new Error('unexpected script')
     })
     const batch = batchMusicRunner(run)
@@ -1638,7 +1640,8 @@ describe('musicMayHoldFile', () => {
         async () => ({ cache: null, inMediaFolder: false }),
         batch.run,
       )
-    const dumps = () => run.mock.calls.filter(([script]) => script === buildFileNamesScript())
+    const dumps = () =>
+      run.mock.calls.filter(([script]) => script === whileMusicOpen(buildFileNamesScript()))
     expect(dumps()).toHaveLength(1)
     batch.reset()
     await musicMayHoldFile(
@@ -1669,7 +1672,7 @@ describe('musicMayHoldFile', () => {
   it('shares one names dump within a lookup outside a batch and keeps none after it', async () => {
     const run = vi.fn(async (script: string): Promise<string> => {
       if (script === buildMusicRunningScript()) return 'true'
-      if (script === buildFileNamesScript()) return [PID, 'A', 'Other', ''].join(FS)
+      if (script === whileMusicOpen(buildFileNamesScript())) return [PID, 'A', 'Other', ''].join(FS)
       throw new Error('unexpected script')
     })
     const ask = (files: string[]) =>
@@ -1689,7 +1692,9 @@ describe('musicMayHoldFile', () => {
       )
     await ask(['/m/a.aiff', '/m/b.aiff'])
     await ask(['/m/c.aiff'])
-    expect(run.mock.calls.filter(([script]) => script === buildFileNamesScript())).toHaveLength(2)
+    expect(
+      run.mock.calls.filter(([script]) => script === whileMusicOpen(buildFileNamesScript())),
+    ).toHaveLength(2)
   })
 
   // Each loose file asked Music twice whether it was open (once here, once in the lookup),
@@ -1699,7 +1704,8 @@ describe('musicMayHoldFile', () => {
     async (kind) => {
       const run = vi.fn(async (script: string): Promise<string> => {
         if (script === buildMusicRunningScript()) return 'true'
-        if (script === buildFileNamesScript()) return [PID, 'A', 'Other', ''].join(FS)
+        if (script === whileMusicOpen(buildFileNamesScript()))
+          return [PID, 'A', 'Other', ''].join(FS)
         throw new Error('unexpected script')
       })
       const files = ['/m/a.aiff', '/m/b.aiff', '/m/c.aiff', '/m/d.aiff', '/m/e.aiff']
@@ -1718,7 +1724,7 @@ describe('musicMayHoldFile', () => {
       else await ask(batchMusicRunner(run).run)
       const asked = (script: string) => run.mock.calls.filter(([s]) => s === script).length
       expect(asked(buildMusicRunningScript())).toBe(1)
-      expect(asked(buildFileNamesScript())).toBe(1)
+      expect(asked(whileMusicOpen(buildFileNamesScript()))).toBe(1)
     },
   )
 
@@ -1729,7 +1735,7 @@ describe('musicMayHoldFile', () => {
     let at = 0
     const run = vi.fn(async (script: string): Promise<string> => {
       if (script === buildMusicRunningScript()) return open
-      if (script === buildFileNamesScript()) return [PID, 'A', 'T', ''].join(FS)
+      if (script === whileMusicOpen(buildFileNamesScript())) return [PID, 'A', 'T', ''].join(FS)
       return [PID, '/m/elsewhere.aiff'].join(FS)
     })
     const batch = batchMusicRunner(run, () => at)
@@ -1737,13 +1743,45 @@ describe('musicMayHoldFile', () => {
     await expect(musicMayHoldFile('/m/a.aiff', ['T'], closed, batch.run)).resolves.toBe(false)
     const tells = () =>
       run.mock.calls.filter(
-        ([s]) => s !== buildMusicRunningScript() && s !== buildFileNamesScript(),
+        ([s]) => s !== buildMusicRunningScript() && s !== whileMusicOpen(buildFileNamesScript()),
       ).length
     expect(tells()).toBe(1)
     open = 'false'
     at = 5000
     await expect(musicMayHoldFile('/m/b.aiff', ['T'], closed, batch.run)).rejects.toThrow()
     expect(tells()).toBe(1)
+  })
+
+  // The batch trusts its open answer for a second, so a Music that quit within it was told
+  // to dump its names, and a tell opens a Music that is not running. The script asks Music
+  // itself whether it is open before telling it anything.
+  it('never reopens a Music that quit right after saying it was open', async () => {
+    let open = true
+    let launched = false
+    const run = vi.fn(async (script: string): Promise<string> => {
+      if (script === buildMusicRunningScript()) {
+        const was = open
+        open = false
+        return String(was)
+      }
+      if (script.startsWith('if application "Music" is running then'))
+        return open ? [PID, 'A', 'T', ''].join(FS) : MUSIC_CLOSED
+      if (script.includes('tell application "Music"')) {
+        launched ||= !open
+        open = true
+      }
+      return ''
+    })
+    const batch = batchMusicRunner(run, () => 0)
+    await expect(
+      musicMayHoldFile(
+        '/m/a.aiff',
+        ['T'],
+        async () => ({ cache: null, inMediaFolder: false }),
+        batch.run,
+      ),
+    ).rejects.toThrow()
+    expect(launched).toBe(false)
   })
 
   // The saved library is a whole-library JSON read off disk and the media folder a `defaults`
