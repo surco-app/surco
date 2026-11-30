@@ -33,6 +33,8 @@ export interface SyncedDraft extends Record<DjAddKey | DjSyncKey, boolean> {
   cueQuantize: CueQuantize
   cueGridTolerance: CueGridTolerance
   cueLettersByTime: boolean
+  cuePhrasesShown: boolean
+  cuePhrasesAuto: boolean
   cueFlowToRekordbox: boolean
   cueFlowToTraktor: boolean
   cueFlowToEngine: boolean
@@ -158,6 +160,8 @@ export function pickSynced(s: Settings): SyncedDraft {
     cueQuantize: s.cueQuantize,
     cueGridTolerance: s.cueGridTolerance,
     cueLettersByTime: s.cueLettersByTime,
+    cuePhrasesShown: s.cuePhrasesShown,
+    cuePhrasesAuto: s.cuePhrasesAuto,
     cueFlowToRekordbox: s.cueFlowToRekordbox,
     cueFlowToTraktor: s.cueFlowToTraktor,
     cueFlowToEngine: s.cueFlowToEngine,

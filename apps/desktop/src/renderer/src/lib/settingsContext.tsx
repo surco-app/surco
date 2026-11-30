@@ -116,6 +116,8 @@ interface ResolvedSettings extends Record<DjAddKey | DjSyncKey, boolean> {
   cueQuantize: CueQuantize
   cueGridTolerance: CueGridTolerance
   cueLettersByTime: boolean
+  cuePhrasesShown: boolean
+  cuePhrasesAuto: boolean
   cueFlowToRekordbox: boolean
   cueFlowToTraktor: boolean
   cueFlowToEngine: boolean
@@ -192,6 +194,8 @@ const DEFAULTS: ResolvedSettings = {
   cueQuantize: DEFAULT_CUE_QUANTIZE,
   cueGridTolerance: DEFAULT_CUE_GRID_TOLERANCE,
   cueLettersByTime: true,
+  cuePhrasesShown: true,
+  cuePhrasesAuto: false,
   cueFlowToRekordbox: true,
   cueFlowToTraktor: true,
   cueFlowToEngine: true,
@@ -268,6 +272,8 @@ function resolveSettings(settings: Partial<Settings> | null): ResolvedSettings {
     cueQuantize: normalizeCueQuantize(settings.cueQuantize),
     cueGridTolerance: normalizeCueGridTolerance(settings.cueGridTolerance),
     cueLettersByTime: settings.cueLettersByTime !== false,
+    cuePhrasesShown: settings.cuePhrasesShown !== false,
+    cuePhrasesAuto: settings.cuePhrasesAuto === true,
     cueFlowToRekordbox: settings.cueFlowToRekordbox !== false,
     cueFlowToTraktor: settings.cueFlowToTraktor !== false,
     cueFlowToEngine: settings.cueFlowToEngine !== false,

@@ -1357,6 +1357,24 @@ describe('cue flows', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('shows the phrases and leaves the comment alone for a settings file from before the choice, so nobody finds counts written in their comments', () => {
+    writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
+    expect(getSettings()).toMatchObject({ cuePhrasesShown: true, cuePhrasesAuto: false })
+  })
+
+  it('keeps the phrases off for a DJ who does not count them, and repairs values that are not booleans', () => {
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ cuePhrasesShown: false, cuePhrasesAuto: true }),
+    )
+    expect(getSettings()).toMatchObject({ cuePhrasesShown: false, cuePhrasesAuto: true })
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ cuePhrasesShown: 'no', cuePhrasesAuto: 'yes' }),
+    )
+    expect(getSettings()).toMatchObject({ cuePhrasesShown: true, cuePhrasesAuto: false })
+  })
+
   it('defaults phrase comments to the file and rekordbox, prepended, and repairs a hand-edited value', () => {
     writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
     expect(getSettings()).toMatchObject({ commentsToFile: true, commentsReplace: false })

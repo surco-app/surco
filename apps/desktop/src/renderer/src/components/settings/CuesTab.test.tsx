@@ -107,6 +107,8 @@ function Harness({
     cueQuantize: 'bar' as CueQuantize,
     cueGridTolerance: 10 as CueGridTolerance,
     cueLettersByTime: true,
+    cuePhrasesShown: true,
+    cuePhrasesAuto: false,
     cueFlowToRekordbox: true,
     cueFlowToTraktor: true,
     cueFlowToEngine: true,

@@ -196,6 +196,8 @@ function settings(over: Partial<Settings> = {}): Settings {
     cueQuantize: 'bar',
     cueGridTolerance: 10,
     cueLettersByTime: true,
+    cuePhrasesShown: true,
+    cuePhrasesAuto: false,
     cueFlowToRekordbox: true,
     cueFlowToTraktor: true,
     cueFlowToEngine: true,
