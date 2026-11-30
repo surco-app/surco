@@ -57,9 +57,14 @@ interface Props {
 
 // Where the playlist submenu sits against its row: shifted up by top (px, never down) and
 // on the side of the menu that has room. Measured from this resting place once it opens.
-const SUBMENU_REST = { top: 0, side: 'right' as 'right' | 'left' }
+const SUBMENU_REST = { top: 0, side: 'right' as Side }
 const EDGE = 8
 const SUBMENU_CLOSE_DELAY_MS = 250
+// A folder's playlists keep the gap from their list that the list keeps from the menu, and
+// rise by a box's padding and border so the first playlist sits level with the folder.
+const FOLDER_GAP = 4
+const FOLDER_RISE = 5
+type Side = 'right' | 'left'
 
 function MenuItem({
   label,
@@ -68,6 +73,7 @@ function MenuItem({
   disabled,
   hint,
   wrap,
+  expanded,
   onClick,
   onHover,
 }: {
@@ -79,6 +85,9 @@ function MenuItem({
   // broken.
   hint?: string
   wrap?: boolean
+  // Only on an item that opens a submenu. While it is open the item stays lit, so the eye
+  // can follow which row the box beside it belongs to once the pointer has moved into it.
+  expanded?: boolean
   onClick: () => void
   onHover?: () => void
 }): React.JSX.Element {
@@ -90,9 +99,11 @@ function MenuItem({
       tabIndex={-1}
       data-testid={testid}
       aria-disabled={disabled || undefined}
+      aria-haspopup={expanded === undefined ? undefined : 'menu'}
+      aria-expanded={expanded}
       onClick={onClick}
       onPointerEnter={onHover}
-      className={`block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${
+      className={`block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)] aria-expanded:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${
         danger ? 'text-danger' : 'text-fg'
       }`}
     >
@@ -105,6 +116,157 @@ function MenuItem({
       </span>
       {hint && <span className="block text-label text-fg-faint">{hint}</span>}
     </button>
+  )
+}
+
+// The playlists of one folder, beside the folder's row. The list that row sits in scrolls,
+// and a box inside a scrolling one is cut at its edge, so this one is fixed to the window:
+// level with the row and clear of the list (not of the row, which a scrollbar makes
+// narrower), measured once it opens and again whenever something scrolls under it. It
+// keeps going the way the list opened, so that it does not land on the menu, and turns
+// back only where that side has no room.
+function FolderPanel({
+  testid,
+  prefer,
+  onPointerEnter,
+  children,
+}: {
+  testid: string
+  prefer: Side
+  onPointerEnter: () => void
+  children: (side: Side) => React.ReactNode
+}): React.JSX.Element {
+  const ref = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState({ top: 0, left: 0, side: prefer })
+  useLayoutEffect(() => {
+    const measure = (): void => {
+      const el = ref.current
+      const row = el?.previousElementSibling
+      const list = el?.parentElement?.closest('[data-playlist-list]')
+      if (!el || !row || !list) return
+      const anchor = row.getBoundingClientRect()
+      const from = list.getBoundingClientRect()
+      const rect = el.getBoundingClientRect()
+      const height = Math.min(rect.height, window.innerHeight - 2 * EDGE)
+      const right = from.right + FOLDER_GAP
+      const left = from.left - FOLDER_GAP - rect.width
+      const fitsRight = right + rect.width <= window.innerWidth - EDGE
+      const fitsLeft = left >= EDGE
+      const side: Side =
+        prefer === 'right'
+          ? fitsRight || !fitsLeft
+            ? 'right'
+            : 'left'
+          : fitsLeft || !fitsRight
+            ? 'left'
+            : 'right'
+      setPlace({
+        top: Math.max(EDGE, Math.min(anchor.top - FOLDER_RISE, window.innerHeight - EDGE - height)),
+        left: side === 'right' ? right : left,
+        side,
+      })
+    }
+    measure()
+    window.addEventListener('scroll', measure, true)
+    return () => window.removeEventListener('scroll', measure, true)
+  }, [prefer])
+  return (
+    <div
+      ref={ref}
+      data-testid={testid}
+      data-playlist-list
+      onPointerEnter={onPointerEnter}
+      style={{ top: place.top, left: place.left, maxHeight: window.innerHeight - 2 * EDGE }}
+      className="fixed max-w-[320px] min-w-[220px] overflow-y-auto overscroll-contain rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
+    >
+      {children(place.side)}
+    </div>
+  )
+}
+
+// One level of the playlist tree: the playlists that sit right here, and one row per folder
+// that opens its own level beside it. Forty dated playlists of one folder in a single
+// column, each repeating the folder's name, made the menu taller than the window.
+function PlaylistItems({
+  targets,
+  depth,
+  side,
+  onPick,
+}: {
+  targets: TrackPlaylistMenu['targets']
+  depth: number
+  side: Side
+  onPick: (node: SourceNode) => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  // A playlist or folder left without a name is still a place to add to: it carries the
+  // name the tree gives it instead of an empty row.
+  const named = (name: string): string => (name.trim() === '' ? tr('sources.tree.unnamed') : name)
+  const [open, setOpen] = useState<string | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const keep = (): void => clearTimeout(timer.current)
+  // With a folder open, the pointer crosses the rows under it on its way to that folder's
+  // playlists, so what it rests on takes over only after a beat. With none open there is
+  // nothing to protect and the folder opens at once.
+  const aim = (folder: string | null): void => {
+    keep()
+    if (open === null) setOpen(folder)
+    else if (folder !== open)
+      timer.current = setTimeout(() => setOpen(folder), SUBMENU_CLOSE_DELAY_MS)
+  }
+  const folders = new Set<string>()
+  return (
+    <>
+      {targets.map(({ node, folders: path }) => {
+        const folder = path[depth]
+        if (folder === undefined)
+          return (
+            <MenuItem
+              key={node.id}
+              testid={`track-menu-playlist-${node.id}`}
+              label={named(node.name)}
+              wrap
+              onHover={() => aim(null)}
+              onClick={() => onPick(node)}
+            />
+          )
+        if (folders.has(folder)) return null
+        folders.add(folder)
+        const id = path.slice(0, depth + 1).join('/')
+        return (
+          <div key={`folder-${id}`}>
+            <MenuItem
+              testid={`track-menu-folder-${id}`}
+              label={`${named(folder)} ›`}
+              wrap
+              expanded={open === folder}
+              onHover={() => aim(folder)}
+              onClick={() => {
+                keep()
+                setOpen((o) => (o === folder ? null : folder))
+              }}
+            />
+            {open === folder && (
+              <FolderPanel
+                testid={`track-menu-folder-items-${id}`}
+                prefer={side}
+                onPointerEnter={keep}
+              >
+                {(childSide) => (
+                  <PlaylistItems
+                    targets={targets.filter((t) => t.folders[depth] === folder)}
+                    depth={depth + 1}
+                    side={childSide}
+                    onPick={onPick}
+                  />
+                )}
+              </FolderPanel>
+            )}
+          </div>
+        )
+      })}
+    </>
   )
 }
 
@@ -370,6 +532,7 @@ export function TrackContextMenu({
               <MenuItem
                 testid="track-menu-add-to"
                 label={`${tr('sources.menu.addTo')} ›`}
+                expanded={openSub === 'playlists'}
                 onHover={() => hoverSub('playlists')}
                 onClick={() => {
                   setSub(SUBMENU_REST)
@@ -380,6 +543,7 @@ export function TrackContextMenu({
                 <div
                   ref={subRef}
                   data-testid="track-menu-playlists"
+                  data-playlist-list
                   onPointerEnter={keepSub}
                   data-side={sub.side}
                   style={{ top: sub.top, maxHeight: window.innerHeight - 2 * EDGE }}
@@ -387,15 +551,12 @@ export function TrackContextMenu({
                     sub.side === 'right' ? 'left-full ml-1' : 'right-full mr-1'
                   }`}
                 >
-                  {playlist.targets.map(({ node, folders }) => (
-                    <MenuItem
-                      key={node.id}
-                      testid={`track-menu-playlist-${node.id}`}
-                      label={[...folders, node.name].join(' › ')}
-                      wrap
-                      onClick={() => run(() => playlist.onAddTo(node))}
-                    />
-                  ))}
+                  <PlaylistItems
+                    targets={playlist.targets}
+                    depth={0}
+                    side={sub.side}
+                    onPick={(node) => run(() => playlist.onAddTo(node))}
+                  />
                 </div>
               )}
             </div>
@@ -457,6 +618,7 @@ export function TrackContextMenu({
               <MenuItem
                 testid="track-menu-view"
                 label={`${tr('view.submenu')} ›`}
+                expanded={openSub === 'view'}
                 onHover={() => hoverSub('view')}
                 onClick={() => {
                   setSub(SUBMENU_REST)
