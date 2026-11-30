@@ -17,6 +17,14 @@ function labelSingle(over: Partial<Release> = {}): Release {
 const file = { title: 'Song (Original mix)', artist: 'Da Crew' } as TrackMetadata
 
 describe('readLabelPage', () => {
+  // The lookup caches survive updates on disk, and a provider that maps a page it could
+  // not read has saved releases with no title before. Reading one must not take the
+  // editor down with it.
+  it('leaves a release saved without titles as it is instead of throwing', () => {
+    const rel = { ...labelSingle(), title: undefined, tracklist: [{ position: '1' }] }
+    expect(readLabelPage(rel as unknown as Release, file.artist)).toBe(rel)
+  })
+
   // A label's Bandcamp page names the label as its artist and keeps the real act inside the
   // track title. The file's own artist tag is what proves the "Da Crew - " prefix is an
   // artist and not part of the title, so applying the release must not write the label as

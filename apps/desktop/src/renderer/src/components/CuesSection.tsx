@@ -59,6 +59,7 @@ import { useAnalysisArrival } from '../hooks/useAnalysisArrival'
 import { type CueAudition, useCueAudition } from '../hooks/useCueAudition'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useReplacedTracks, useReviewReplaced } from '../hooks/useReplacedTracks'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import {
   cueDropInputQuery,
   gridAuditQuery,
@@ -557,6 +558,7 @@ function Editing({
   saveThen,
   onSaveThen,
   onStepTrack,
+  handoff,
 }: {
   read: TrackCues
   queued: QueuedCues | null
@@ -580,6 +582,7 @@ function Editing({
   saveThen: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
   onStepTrack?: () => void
+  handoff: ReturnType<typeof useSkeletonHandoff>
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()
@@ -2049,17 +2052,29 @@ function Editing({
         </>
       ) : (
         <>
-          {reviewBar}
-          {offGridBar}
+          <div data-testid="cues-bars-layer" {...handoff}>
+            {reviewBar}
+            {offGridBar}
+          </div>
+          {/* The skeleton already draws this surface and its divider, so on arrival they stay
+              and only what is drawn inside them fades in. */}
           <div
             data-testid="cues-surface"
             className="overflow-hidden rounded-md bg-[var(--color-panel-2)]"
           >
-            <div className="border-b border-[var(--color-line)]">{strip}</div>
-            {detail}
+            <div className="border-b border-[var(--color-line)]">
+              <div data-testid="cues-strip-layer" {...handoff}>
+                {strip}
+              </div>
+            </div>
+            <div data-testid="cues-detail-layer" {...handoff}>
+              {detail}
+            </div>
           </div>
-          {foldedRow}
-          <TwinRows plans={twins} onOverwrite={overwriteTwin} />
+          <div data-testid="cues-controls-layer" {...handoff}>
+            {foldedRow}
+            <TwinRows plans={twins} onOverwrite={overwriteTwin} />
+          </div>
         </>
       )}
       {!maximized && headerSlot && createPortal(flowControl, headerSlot)}
@@ -2544,6 +2559,10 @@ export function CuesSection({
   const loading =
     !isError && shown !== null && (shown === undefined || queued === undefined || measuring)
   const full = maximized && (editable || loading)
+  // Gated on being on screen: the cues are read while the section is folded, and opening it
+  // after that shows no skeleton for the editor to fade in from. Not when maximized: there the
+  // skeleton already draws the header and the strip's box, so the editor cuts in instead.
+  const handoff = useSkeletonHandoff(open && !full && loading, open && !full && editable)
   const body =
     isError || shown === null ? (
       <p data-testid="cues-unreadable" className="text-xs text-fg-dim">
@@ -2586,6 +2605,7 @@ export function CuesSection({
         onRestore={() => setMaximized(null)}
         headerSlot={headerSlot}
         saveEcho={saveEcho}
+        handoff={handoff}
         onDiscard={() => {
           forgetDraft(cue.contentId)
           setRound((n) => n + 1)

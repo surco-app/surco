@@ -41,7 +41,9 @@ function LaneSkeleton({ side }: { side: 'start' | 'end' }): React.JSX.Element {
         <CtrlPill w="w-7" />
         <CtrlPill w="w-14" />
       </div>
-      <div className={`relative ${laneHeightClass(useTallLanes())}`}>
+      <div
+        className={`relative rounded-lg bg-[var(--color-field)] ${laneHeightClass(useTallLanes())}`}
+      >
         <WaveformSkeleton testid={`trim-loading-${side}`} />
       </div>
     </div>

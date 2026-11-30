@@ -64,6 +64,32 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('Strip skeleton handoff', () => {
+  const strip = (loading: boolean) => (
+    <Strip
+      wave={loading ? undefined : wave}
+      loading={loading}
+      loudness={undefined}
+      color={AFTER_COLOR}
+    />
+  )
+
+  it('fades the wave and everything drawn over it in while its box stays put, so the field the skeleton already showed does not blink', () => {
+    const client = createQueryClient()
+    const { rerender } = render(
+      <QueryClientProvider client={client}>{strip(true)}</QueryClientProvider>,
+    )
+    rerender(<QueryClientProvider client={client}>{strip(false)}</QueryClientProvider>)
+    expect(screen.getByTestId('waveform-strip')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('waveform-scroller')).not.toHaveAttribute('data-arriving')
+  })
+
+  it('shows a wave already decoded at once, since no skeleton stood in for it', () => {
+    renderWithQuery(strip(false))
+    expect(screen.getByTestId('waveform-strip')).not.toHaveAttribute('data-arriving')
+  })
+})
+
 describe('WaveformCompare', () => {
   // The whole point of the pair: the "after" strip must decode the converted file,
   // not re-show the source — that's how a DJ sees what normalization actually did.
@@ -155,6 +181,48 @@ describe('WaveformCompare', () => {
 
     fireEvent.click(screen.getByTestId('waveform-view-side'))
     expect(screen.getByTestId('waveform-side')).toBeInTheDocument()
+  })
+
+  it('fades the overlaid waves in while their box stays put, so the field the skeleton already showed does not blink', async () => {
+    const decodes: ((result: WaveformResult) => void)[] = []
+    ;(window as unknown as { api: unknown }).api = {
+      cancelAnalysis: vi.fn(),
+      waveform: vi.fn(
+        () =>
+          new Promise<WaveformResult>((resolve) => {
+            decodes.push(resolve)
+          }),
+      ),
+      waveformScan: vi.fn().mockResolvedValue(null),
+      loudness: vi.fn().mockResolvedValue(null),
+    }
+    renderWithQuery(<WaveformCompare inputPath="/m/a.wav" outputPath="/out/a.aiff" enabled />)
+    fireEvent.click(await screen.findByTestId('waveform-view-overlay'))
+    await screen.findByTestId('waveform-compare-loading')
+    await act(async () => {
+      for (const decode of decodes) decode(wave)
+    })
+    await waitFor(() =>
+      expect(screen.queryByTestId('waveform-compare-loading')).not.toBeInTheDocument(),
+    )
+    expect(screen.getByTestId('waveform-overlay-canvas')).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('waveform-overlay')).not.toHaveAttribute('data-arriving')
+  })
+
+  it('shows the overlay at once when switched to after both waves decoded, since no skeleton stood in for it', async () => {
+    ;(window as unknown as { api: unknown }).api = {
+      cancelAnalysis: vi.fn(),
+      waveform: vi.fn().mockResolvedValue(wave),
+      waveformScan: vi.fn().mockResolvedValue(null),
+      loudness: vi.fn().mockResolvedValue(null),
+    }
+    renderWithQuery(<WaveformCompare inputPath="/m/a.wav" outputPath="/out/a.aiff" enabled />)
+    await screen.findByTestId('waveform-side')
+    await waitFor(() =>
+      expect(screen.queryByTestId('waveform-compare-loading')).not.toBeInTheDocument(),
+    )
+    fireEvent.click(screen.getByTestId('waveform-view-overlay'))
+    expect(screen.getByTestId('waveform-overlay-canvas')).not.toHaveAttribute('data-arriving')
   })
 
   // On barely-changed audio the two envelopes cover each other and the overlay reads

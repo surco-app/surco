@@ -178,6 +178,19 @@ describe('Field suggestion loading chip', () => {
     expect(screen.getByTestId('chip-128')).toBeInTheDocument()
   })
 
+  it('fades the detected chips in when they replace the placeholder, so the suggestion arrives instead of cutting over it', () => {
+    const { rerender } = render(
+      <Field name="bpm" label="BPM" value="" onChange={() => {}} suggesting />,
+    )
+    rerender(<Field name="bpm" label="BPM" value="" onChange={() => {}} suggestions={['128']} />)
+    expect(screen.getByTestId('suggestions-bpm')).toHaveAttribute('data-arriving')
+  })
+
+  it('shows chips already detected at once, since no placeholder stood in for them', () => {
+    render(<Field name="bpm" label="BPM" value="" onChange={() => {}} suggestions={['128']} />)
+    expect(screen.getByTestId('suggestions-bpm')).not.toHaveAttribute('data-arriving')
+  })
+
   it('shows no placeholder when nothing is being detected', () => {
     render(<Field name="title" label="Title" value="" onChange={() => {}} />)
     expect(screen.queryByTestId('suggestion-loading-title')).toBeNull()

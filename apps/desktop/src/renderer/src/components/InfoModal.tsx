@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useTrackProperties } from '../hooks/useTrackProperties'
 import type { TrackItem } from '../types'
 import { ModalShell } from './ModalShell'
@@ -18,6 +19,7 @@ interface Props {
 export function InfoModal({ track, onClose }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { data: properties, isError } = useTrackProperties(track.inputPath, true)
+  const handoff = useSkeletonHandoff(properties === undefined && !isError, !!properties)
   return (
     <ModalShell
       onClose={onClose}
@@ -47,6 +49,7 @@ export function InfoModal({ track, onClose }: Props): React.JSX.Element {
             fileName={track.fileName}
             inputPath={track.inputPath}
             duration={track.duration}
+            handoff={handoff}
           />
         ) : properties === null || isError ? (
           <p className="mt-4 text-xs text-fg-dim">{tr('editor.propertiesUnavailable')}</p>

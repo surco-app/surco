@@ -115,7 +115,7 @@ function setup(
   const onJumpBars = vi.fn<(bars: CueJumpBars) => void>()
   const onQuantize = vi.fn<(unit: CueQuantize) => void>()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  const tree = (shown: Partial<React.ComponentProps<typeof CuesSection>>) => (
     <QueryClientProvider client={client}>
       <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', ...settings }}>
         <CuesSection
@@ -126,12 +126,15 @@ function setup(
           onJumpBars={onJumpBars}
           onQuantize={onQuantize}
           actionsRef={actionsRef}
-          {...props}
+          {...shown}
         />
       </SettingsProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
-  return { rekordboxCueWaveDetail, onJumpBars, onQuantize }
+  const view = render(tree(props))
+  const rerender = (more: Partial<React.ComponentProps<typeof CuesSection>>) =>
+    view.rerender(tree({ ...props, ...more }))
+  return { rekordboxCueWaveDetail, onJumpBars, onQuantize, client, rerender }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
@@ -2829,6 +2832,75 @@ describe('CuesSection while the track loads', () => {
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
     )
     expect(screen.queryByTestId('cues-skeleton')).toBeNull()
+  })
+})
+
+describe('CuesSection skeleton handoff', () => {
+  it('fades the waves and controls in while the surface stays put, so the box the skeleton already showed does not blink', async () => {
+    let arrive: (read: TrackCues) => void = () => {}
+    setup(null, READ, {
+      cues: {
+        trackCues: vi.fn(
+          () =>
+            new Promise<TrackCues>((r) => {
+              arrive = r
+            }),
+        ),
+      },
+    })
+    await screen.findByTestId('cues-skeleton')
+    act(() => arrive(READ))
+    await screen.findByTestId('cues-editor')
+    for (const layer of [
+      'cues-bars-layer',
+      'cues-strip-layer',
+      'cues-detail-layer',
+      'cues-controls-layer',
+    ])
+      expect(screen.getByTestId(layer)).toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('cues-surface')).not.toHaveAttribute('data-arriving')
+    expect(screen.getByTestId('cues-editor')).not.toHaveAttribute('data-arriving')
+  })
+
+  // Maximized, the skeleton already draws the cover, the title and the strip's box the
+  // editor keeps, so a fade there would blink them: the editor cuts in as it always did.
+  it('cuts the maximized editor in without a fade, and keeps it still once restored, so nothing blinks that the skeleton showed', async () => {
+    let arrive: (read: TrackCues) => void = () => {}
+    setup(null, READ, {
+      cues: {
+        trackCues: vi.fn(
+          () =>
+            new Promise<TrackCues>((r) => {
+              arrive = r
+            }),
+        ),
+      },
+    })
+    await screen.findByTestId('cues-skeleton')
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    act(() => arrive(READ))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
+    )
+    expect(document.querySelector('[data-arriving]')).toBeNull()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false'),
+    )
+    expect(screen.getByTestId('cues-detail-layer')).not.toHaveAttribute('data-arriving')
+  })
+
+  // The cues are read while the section is folded, so opening it afterwards shows no
+  // skeleton and the editor must not fade in as if it had just arrived.
+  it('shows cues read while folded at once on opening, since no skeleton stood in for them', async () => {
+    const { client, rerender } = setup(null, READ, {}, undefined, { open: false })
+    await waitFor(() => expect(client.getQueryData(['rekordbox-track-cues', '103'])).toBeDefined())
+    await waitFor(() =>
+      expect(client.getQueryData(['rekordbox-queued-cues', '103'])).not.toBeUndefined(),
+    )
+    rerender({ open: true })
+    await screen.findByTestId('cues-editor')
+    expect(screen.getByTestId('cues-detail-layer')).not.toHaveAttribute('data-arriving')
   })
 })
 

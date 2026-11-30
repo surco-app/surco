@@ -5755,6 +5755,31 @@ describe('Editor properties panel', () => {
     expect(screen.queryByTestId('property-tagFormats')).not.toBeInTheDocument()
   })
 
+  it('fades the facts in when they replace the placeholder table, so the probe result arrives instead of cutting over it', async () => {
+    let probed: (value: TrackProperties) => void = () => {}
+    ;(window as unknown as { api: { properties: unknown } }).api.properties = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          probed = resolve
+        }),
+    )
+    renderEditor({ id: 'a' })
+    fireEvent.click(screen.getByRole('button', { name: 'Properties' }))
+    await screen.findByTestId('properties-skeleton')
+    await act(async () => probed(properties))
+    expect(await screen.findByTestId('properties-readout')).toHaveAttribute('data-arriving')
+  })
+
+  // The probe runs while the section is folded, for the header digest: opening it after
+  // that shows no placeholder, so the facts must not fade in as if they had just arrived.
+  it('shows facts probed while folded at once on opening, since no placeholder stood in for them', async () => {
+    seedProperties(properties)
+    renderEditor({ id: 'a' })
+    await waitFor(() => expect(screen.getByTestId('properties-summary')).toHaveTextContent('WAV'))
+    fireEvent.click(screen.getByRole('button', { name: 'Properties' }))
+    expect(screen.getByTestId('properties-readout')).not.toHaveAttribute('data-arriving')
+  })
+
   // The full path is too long for the row, so Location collapses to the containing
   // folder name and clicking it opens that folder in Finder — the user's quickest
   // route from "which track is this" to the file on disk.

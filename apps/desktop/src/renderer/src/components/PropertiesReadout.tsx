@@ -2,6 +2,7 @@ import { Folder } from 'lucide-react'
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TrackProperties } from '../../../shared/types'
+import type { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { formatTime } from '../lib/duration'
 import { revealCommandKey } from '../lib/platform'
 import { fileExtension, formatFileSize } from '../lib/properties'
@@ -14,6 +15,7 @@ interface Props {
   fileName: string
   inputPath: string
   duration: number | undefined
+  handoff?: ReturnType<typeof useSkeletonHandoff>
 }
 
 // wide rows span both grid columns: a long free-text value (the file name, the folder
@@ -29,6 +31,7 @@ export function PropertiesReadout({
   fileName,
   inputPath,
   duration,
+  handoff,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // The extension comes from the real source path, not the parsed fileName: the name has
@@ -109,7 +112,7 @@ export function PropertiesReadout({
     },
   ].filter((g) => g.rows.length > 0)
   return (
-    <div data-testid="properties-readout" className="mt-4 space-y-3 @container">
+    <div data-testid="properties-readout" className="mt-4 space-y-3 @container" {...handoff}>
       {groups.map((group) => {
         // The wide rows sit at the end of each group, so any leftover cell can only be
         // the last SHORT row when the shorts come out odd. Stretch that one to the full

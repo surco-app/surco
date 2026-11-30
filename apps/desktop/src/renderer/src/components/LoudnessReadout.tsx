@@ -2,6 +2,7 @@ import { Info } from 'lucide-react'
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LoudnessResult, NormalizeConfig } from '../../../shared/types'
+import type { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import {
   formatDb,
   formatPercent,
@@ -42,6 +43,7 @@ interface Props {
   loudness: LoudnessResult
   normalize: NormalizeConfig
   onShowHelp: () => void
+  handoff?: ReturnType<typeof useSkeletonHandoff>
 }
 
 // The EBU R128 figures as a colour-graded table. The astats-derived checks each appear
@@ -51,6 +53,7 @@ export function LoudnessReadout({
   loudness: loud,
   normalize,
   onShowHelp,
+  handoff,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const cell = (
@@ -187,7 +190,7 @@ export function LoudnessReadout({
       ),
   ].filter((c) => c !== false)
   return (
-    <div data-testid="loudness-readout" className="mt-3 @container">
+    <div data-testid="loudness-readout" className="mt-3 @container" {...handoff}>
       {/* The lone help affordance now that the group headings are gone: a compact info
           button above the flat pill row, explaining the figures beneath it. */}
       <div className="mb-1.5 flex items-center gap-1">

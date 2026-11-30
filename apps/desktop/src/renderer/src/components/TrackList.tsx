@@ -34,6 +34,7 @@ import { type Chord, eventToChord } from '../../../shared/shortcuts'
 import type { OutputFormat } from '../../../shared/types'
 import { useFoldedMarks } from '../hooks/useFoldedMarks'
 import { useMiddleTruncatedTitle } from '../hooks/useMiddleTruncatedTitle'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useStableCallback } from '../hooks/useStableCallback'
 import { activeCleanups } from '../lib/autoClean'
 import type { AutoMark } from '../lib/cueSession'
@@ -599,6 +600,7 @@ const TrackRow = memo(function TrackRow({
     : ''
   const shown = rowDisplay(t)
   const titleFit = useMiddleTruncatedTitle(shown.title)
+  const waveHandoff = useSkeletonHandoff(showWaves && shown.waiting, showWaves && !shown.waiting)
   const { keyNotation } = useAppSettings()
   const key = t.meta.key ? keyIn(t.meta.key, keyNotation) : ''
   const unanalyzed = unanalysedIn(t)
@@ -1149,7 +1151,11 @@ const TrackRow = memo(function TrackRow({
                     className="skeleton-sweep-row mt-2 block h-2.5 w-28 rounded bg-[var(--color-panel-2)]"
                   />
                 ) : converting ? (
-                  <span data-testid="track-stage" className="group/dot relative block h-full">
+                  <span
+                    data-testid="track-stage"
+                    className="group/dot relative block h-full"
+                    {...waveHandoff}
+                  >
                     <RowWave
                       request={{ path: t.inputPath, analysisPath: t.sourcePreview?.analysisPath }}
                       cues={t.sourcePreview?.cues ?? []}
@@ -1170,7 +1176,11 @@ const TrackRow = memo(function TrackRow({
                     </span>
                   </span>
                 ) : (
-                  <span className="flex h-full items-center gap-1.5">
+                  <span
+                    data-testid="track-wave-content"
+                    className="flex h-full items-center gap-1.5"
+                    {...waveHandoff}
+                  >
                     <span className="relative block h-full min-w-0 flex-1">
                       <RowWave
                         request={{ path: t.inputPath, analysisPath: t.sourcePreview?.analysisPath }}

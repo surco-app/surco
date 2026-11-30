@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useMaximizedSection } from '../hooks/useEditorSections'
 
 // The frequency ticks the real Spectrogram draws down its left edge (0/5k/10k/15k/20k,
 // positioned by 1 - f/22050). The placeholder repeats them so the axis is already in place
@@ -14,10 +15,12 @@ const NYQUIST = 22050
 // wait cue, not a fake reading.
 export function SpectrumLoading(): React.JSX.Element {
   const { t } = useTranslation()
+  const { maximized } = useMaximizedSection()
   return (
     <div
       data-testid="spectrum-loading"
-      className="relative h-80 w-full overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-field)]"
+      data-tall={maximized === 'quality'}
+      className={`relative ${maximized === 'quality' ? 'h-[70vh]' : 'h-80'} w-full overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-field)]`}
     >
       {/* The column field: vertical bars of varied height, brightest along the bottom,
           masked to fade out toward the top the way real spectral energy thins with pitch.

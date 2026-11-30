@@ -14,6 +14,7 @@ import { mediaUrl } from '../../../shared/media'
 import { losesTraktorCues } from '../../../shared/outputFormats'
 import type { OutputFormat, TrimRange, WaveformResult } from '../../../shared/types'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useWaveform } from '../hooks/useWaveform'
 import { useWaveformWindow } from '../hooks/useWaveformWindow'
 import { holdForAudition } from '../lib/auditionHolds'
@@ -180,6 +181,7 @@ function Lane({
   fineStepSec,
   overlayRef,
   tr,
+  handoff,
 }: {
   side: Side
   wave: WaveformResult | null | undefined
@@ -211,6 +213,7 @@ function Lane({
   fineStepSec: number
   overlayRef: React.RefObject<HTMLDivElement | null>
   tr: (key: string, opts?: Record<string, unknown>) => string
+  handoff: ReturnType<typeof useSkeletonHandoff>
 }): React.JSX.Element {
   const { i18n } = useTranslation()
   const waveColor = useWaveColors().after
@@ -338,7 +341,11 @@ function Lane({
           it read as a lone "S" or "E", so the controls wrap before the label gives way. The
           nudge trio (arrows + time field) is boxed as one unit so it never splits mid-cluster;
           audition/clear and the zoom stepper are already single units. */}
-      <div className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
+      <div
+        data-testid={`trim-controls-${side}`}
+        className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-1.5"
+        {...handoff}
+      >
         <SectionSubhead className="shrink-0 grow">
           {tr(side === 'start' ? 'trim.laneStart' : 'trim.laneEnd')}
         </SectionSubhead>
@@ -462,18 +469,22 @@ function Lane({
           }}
         />
       </div>
-      <div className="relative">
+      {/* The field sits on the box, not the canvas, and the skeleton draws it too: on arrival
+          the wave and its handles fade in while the box itself stays put. */}
+      <div className="relative rounded-lg bg-[var(--color-field)]">
         <canvas
           ref={canvasRef}
           data-testid={`trim-lane-${side}`}
           data-window={`${fromSec.toFixed(2)}-${toSec.toFixed(2)}`}
           width={LANE_RASTER}
           height={LANE_H}
-          className={`block ${laneHeightClass(tall)} w-full rounded-lg bg-[var(--color-field)]`}
+          className={`block ${laneHeightClass(tall)} w-full rounded-lg`}
+          {...handoff}
         />
         <div
           ref={overlayRef}
           data-testid={`trim-overlay-${side}`}
+          {...handoff}
           className="absolute inset-0 touch-none"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -618,6 +629,10 @@ export function TrimSection({
   const { data: wave } = useWaveform(inputPath, open)
   const loading = open && !wave
   const durationSec = wave?.durationSec ?? 0
+  const lanesHandoff = useSkeletonHandoff(
+    open && wave !== null && (!wave || durationSec <= 0),
+    open && !!wave && durationSec > 0,
+  )
   // One gate for everything in this section: the suggestion, the drag magnet
   // and the refine pass must all agree on where silence ends, or the handle
   // would snap to hiss the suggestion already cut.
@@ -1142,6 +1157,7 @@ export function TrimSection({
   const laneProps = (which: Side): React.ComponentProps<typeof Lane> => {
     const lane = which === 'start' ? startLane : endLane
     return {
+      handoff: lanesHandoff,
       side: which,
       wave,
       fromSec: lane.from,
@@ -1255,7 +1271,7 @@ export function TrimSection({
                 // The lanes are two DIFFERENT places in the track (second 0 and
                 // second 400), not one continuous wave: pressed together the eye read
                 // them as a single strip, so they get a proper gap between them.
-                <div className="flex gap-8">
+                <div data-testid="trim-lanes" className="flex gap-8">
                   <Lane {...laneProps('start')} />
                   <Lane {...laneProps('end')} />
                 </div>

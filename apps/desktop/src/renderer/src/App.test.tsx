@@ -3988,6 +3988,48 @@ describe('App source rail', () => {
     expect(within(loading).getByTestId('track-list-location-skeleton')).toBeInTheDocument()
   })
 
+  it('fades the rows in when they replace the skeleton, so the read playlist arrives instead of cutting over it', async () => {
+    const reads: ((entries: Awaited<ReturnType<ProgramReads['playlist']>>) => void)[] = []
+    rekordboxWithFactory({
+      dj: djReads({
+        rekordbox: {
+          playlist: vi.fn<ProgramReads['playlist']>(
+            () =>
+              new Promise((resolve) => {
+                reads.push(resolve)
+              }),
+          ),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-f'))
+    await screen.findByTestId('source-playlist-loading')
+
+    await act(async () => {
+      for (const read of reads)
+        read([
+          {
+            path: '/m/c.wav',
+            separator: false,
+            meta: {},
+            contentId: 'c',
+            preview: { title: 'Charlie', artist: 'DJ', durationSec: 200, cues: [] },
+          },
+        ])
+    })
+
+    expect(await screen.findAllByTestId('track-row')).toHaveLength(1)
+    expect(screen.getByTestId('track-list-content')).toHaveAttribute('data-arriving')
+  })
+
+  it('shows tracks added to the library at once, since no skeleton stood in for them', async () => {
+    await renderApp()
+    await addTwoTracks()
+    expect(screen.getByTestId('track-list-content')).not.toHaveAttribute('data-arriving')
+  })
+
   it('lists a rekordbox row rekordbox has art for from the light read and completes it once the row is selected', async () => {
     const readMeta = vi.fn<Api['readMeta']>().mockResolvedValue({
       tags: { ...emptyMetadata(), title: 'Charlie' },

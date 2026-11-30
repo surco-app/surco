@@ -163,6 +163,7 @@ import { useSessionRows } from './hooks/useSessionRows'
 import { type FillTarget, useSessionRun } from './hooks/useSessionRun'
 import { useSessionWrite } from './hooks/useSessionWrite'
 import { useSettings } from './hooks/useSettings'
+import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
 import { readPlaylist, useSourceBrowser } from './hooks/useSourceBrowser'
 import { spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
@@ -2460,6 +2461,13 @@ export default function App(): React.JSX.Element {
     sourceProgram,
     selectedTracks,
   })
+  const listHandoff = useSkeletonHandoff(
+    browser.entriesLoading,
+    review === null &&
+      !browser.entriesLoading &&
+      !(browser.entriesFailed && browser.source) &&
+      !(!(browser.source && browser.playlist) && listedCount === 0),
+  )
   // Whenever the open playlist's rows change (its arrival after a switch, a row removed
   // from it, a re-read after rekordbox changed it), the selection keeps only rows it shows:
   // the others stay in the collection, and selected they would reach the row menu and
@@ -5015,7 +5023,7 @@ export default function App(): React.JSX.Element {
                       // column that has nothing in it yet. A picked playlist keeps its column even
                       // with no rows, so its search and header stay where the DJ expects them.
                       null : (
-                        <>
+                        <div data-testid="track-list-content" {...listHandoff}>
                           <TrackListHeader
                             viewAction={
                               inMatching &&
@@ -5243,7 +5251,7 @@ export default function App(): React.JSX.Element {
                               duplicateRankById={duplicateRankById}
                             />
                           )}
-                        </>
+                        </div>
                       )}
                     </div>
                     {player.mounted && livePlayerTrack && (

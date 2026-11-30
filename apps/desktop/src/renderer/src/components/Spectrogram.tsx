@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpectrumResult } from '../../../shared/types'
 import { useMaximizedSection } from '../hooks/useEditorSections'
+import type { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useSpectrumDuotone } from '../hooks/useSpectrumDuotone'
 import { cutoffLabel, formatKHz } from '../lib/quality'
 import { freqAtFraction, spectrumTopHz } from '../lib/spectrumAxis'
@@ -14,8 +15,10 @@ const MARK_CLEARANCE_HZ = 1000
 export function Spectrogram({
   spectrum,
   transcoded = false,
+  handoff,
 }: {
   spectrum: SpectrumResult
+  handoff?: ReturnType<typeof useSkeletonHandoff>
   // A fake lossless: the band above the cutoff is dead, so it gets shaded red and the
   // cutoff line reads as a wall. The caller (QualitySection) already resolves this from
   // the container + knee, so the picture reuses that verdict rather than recomputing it.
@@ -69,113 +72,117 @@ export function Spectrogram({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only crosshair that reads the frequency under the cursor on a decorative spectrogram — there is no keyboard analogue and it carries no semantics, the value is informational for the eye following the mouse
     <div
-      className={`relative w-full overflow-hidden rounded-lg border border-[var(--color-line)] ${heightClass}`}
+      className={`relative w-full overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-field)] ${heightClass}`}
       onMouseMove={onMove}
       onMouseLeave={() => setHover(null)}
     >
-      {/* sRGB interpolation keeps the table values mapping straight to the token colors;
-          the default linearRGB would darken the mid-blue and wash the ramp. */}
-      <svg aria-hidden className="absolute h-0 w-0">
-        <title>spectrum duotone</title>
-        <filter id={filterId} colorInterpolationFilters="sRGB">
-          <feComponentTransfer>
-            <feFuncR type="table" tableValues={ramp.r} />
-            <feFuncG type="table" tableValues={ramp.g} />
-            <feFuncB type="table" tableValues={ramp.b} />
-          </feComponentTransfer>
-        </filter>
-      </svg>
-      <img
-        data-testid="spectrogram"
-        data-tall={tall}
-        // undefined, not '', when there's no rendered image yet: an empty src makes the
-        // browser refetch the whole page.
-        src={spectrum.image || undefined}
-        alt={tr('editor.spectrumAlt')}
-        // The ramp's accent at full chroma made a hundred pixels of solid blue the loudest thing
-        // in the editor. Muting it after the ramp keeps every stop's lightness, which is what
-        // the eye reads the wall and the cutoff by, and lets the main action lead the screen.
-        style={{ filter: `url(#${filterId}) saturate(0.7)` }}
-        className={`block w-full object-fill ${tall ? 'h-full' : 'h-80'}`}
-      />
-      {topHz > 0 &&
-        FREQ_MARKS.filter(
-          (f) =>
-            f <= topHz &&
-            (spectrum.cutoffHz === null || Math.abs(f - spectrum.cutoffHz) >= MARK_CLEARANCE_HZ),
-        ).map((f) => (
-          <span
-            key={f}
-            style={{ top: `${(1 - f / topHz) * 100}%` }}
-            className={`pointer-events-none absolute left-1 ${f === 0 ? '-mt-0.5 -translate-y-full' : '-translate-y-1/2'} rounded border border-[var(--color-line)] bg-[var(--color-panel)]/80 px-1 text-label tabular-nums text-[var(--color-fg)]`}
-          >
-            {f / 1000}k
-          </span>
-        ))}
-      {/* The dead band above a fake lossless's cutoff: synthetic silence sold as lossless.
-          Shading it red — a faint diagonal wash from the cutoff line to the top of the
-          frame — turns the verdict into something you read at a glance, without decoding
-          the picture. Only for a real transcode, so a genuine dark master is never dressed
-          up as a fake. */}
-      {transcoded && topHz > 0 && spectrum.cutoffHz !== null && (
-        <div
-          data-testid="spectrum-deadband"
-          aria-hidden="true"
-          style={{ height: `${(1 - spectrum.cutoffHz / topHz) * 100}%` }}
-          className="spectrum-deadband pointer-events-none absolute inset-x-0 top-0"
+      {/* Everything drawn from the analysis fades in together on arrival; only the framed
+          field stays, since the skeleton already showed it. */}
+      <div data-testid="spectrogram-layers" className="absolute inset-0" {...handoff}>
+        {/* sRGB interpolation keeps the table values mapping straight to the token colors;
+            the default linearRGB would darken the mid-blue and wash the ramp. */}
+        <svg aria-hidden className="absolute h-0 w-0">
+          <title>spectrum duotone</title>
+          <filter id={filterId} colorInterpolationFilters="sRGB">
+            <feComponentTransfer>
+              <feFuncR type="table" tableValues={ramp.r} />
+              <feFuncG type="table" tableValues={ramp.g} />
+              <feFuncB type="table" tableValues={ramp.b} />
+            </feComponentTransfer>
+          </filter>
+        </svg>
+        <img
+          data-testid="spectrogram"
+          data-tall={tall}
+          // undefined, not '', when there's no rendered image yet: an empty src makes the
+          // browser refetch the whole page.
+          src={spectrum.image || undefined}
+          alt={tr('editor.spectrumAlt')}
+          // The ramp's accent at full chroma made a hundred pixels of solid blue the loudest thing
+          // in the editor. Muting it after the ramp keeps every stop's lightness, which is what
+          // the eye reads the wall and the cutoff by, and lets the main action lead the screen.
+          style={{ filter: `url(#${filterId}) saturate(0.7)` }}
+          className={`block w-full object-fill ${tall ? 'h-full' : 'h-80'}`}
         />
-      )}
-      {topHz > 0 && evidenceBand && (
-        <div
-          data-testid="spectrum-evidence-band"
-          aria-hidden="true"
-          style={{
-            top: `${(1 - evidenceBand.toHz / topHz) * 100}%`,
-            height: `${((evidenceBand.toHz - evidenceBand.fromHz) / topHz) * 100}%`,
-          }}
-          className="pointer-events-none absolute inset-x-0 border-y border-dashed border-warn/60 bg-warn/15"
-        />
-      )}
-      {topHz > 0 && humpPeakHz !== undefined && (
-        <div
-          data-testid="spectrum-hump-peak"
-          aria-hidden="true"
-          style={{ top: `${(1 - humpPeakHz / topHz) * 100}%` }}
-          className="pointer-events-none absolute inset-x-0 border-t border-warn"
-        />
-      )}
-      {topHz > 0 && spectrum.cutoffHz !== null && chip && (
-        <div
-          style={{ top: `${(1 - spectrum.cutoffHz / topHz) * 100}%` }}
-          className={`pointer-events-none absolute inset-x-0 border-t border-dashed ${
-            transcoded ? 'border-[var(--color-danger)]' : 'border-[var(--color-fg-muted)]'
-          }`}
-        >
-          <span
-            className={`absolute right-1 top-0.5 rounded border bg-[var(--color-panel)]/80 px-1 text-label font-medium ${
-              transcoded
-                ? 'border-[var(--color-danger)]/40 text-[var(--color-danger)]'
-                : 'border-[var(--color-line)] text-[var(--color-fg)]'
+        {topHz > 0 &&
+          FREQ_MARKS.filter(
+            (f) =>
+              f <= topHz &&
+              (spectrum.cutoffHz === null || Math.abs(f - spectrum.cutoffHz) >= MARK_CLEARANCE_HZ),
+          ).map((f) => (
+            <span
+              key={f}
+              style={{ top: `${(1 - f / topHz) * 100}%` }}
+              className={`pointer-events-none absolute left-1 ${f === 0 ? '-mt-0.5 -translate-y-full' : '-translate-y-1/2'} rounded border border-[var(--color-line)] bg-[var(--color-panel)]/80 px-1 text-label tabular-nums text-[var(--color-fg)]`}
+            >
+              {f / 1000}k
+            </span>
+          ))}
+        {/* The dead band above a fake lossless's cutoff: synthetic silence sold as lossless.
+            Shading it red — a faint diagonal wash from the cutoff line to the top of the
+            frame — turns the verdict into something you read at a glance, without decoding
+            the picture. Only for a real transcode, so a genuine dark master is never dressed
+            up as a fake. */}
+        {transcoded && topHz > 0 && spectrum.cutoffHz !== null && (
+          <div
+            data-testid="spectrum-deadband"
+            aria-hidden="true"
+            style={{ height: `${(1 - spectrum.cutoffHz / topHz) * 100}%` }}
+            className="spectrum-deadband pointer-events-none absolute inset-x-0 top-0"
+          />
+        )}
+        {topHz > 0 && evidenceBand && (
+          <div
+            data-testid="spectrum-evidence-band"
+            aria-hidden="true"
+            style={{
+              top: `${(1 - evidenceBand.toHz / topHz) * 100}%`,
+              height: `${((evidenceBand.toHz - evidenceBand.fromHz) / topHz) * 100}%`,
+            }}
+            className="pointer-events-none absolute inset-x-0 border-y border-dashed border-warn/60 bg-warn/15"
+          />
+        )}
+        {topHz > 0 && humpPeakHz !== undefined && (
+          <div
+            data-testid="spectrum-hump-peak"
+            aria-hidden="true"
+            style={{ top: `${(1 - humpPeakHz / topHz) * 100}%` }}
+            className="pointer-events-none absolute inset-x-0 border-t border-warn"
+          />
+        )}
+        {topHz > 0 && spectrum.cutoffHz !== null && chip && (
+          <div
+            style={{ top: `${(1 - spectrum.cutoffHz / topHz) * 100}%` }}
+            className={`pointer-events-none absolute inset-x-0 border-t border-dashed ${
+              transcoded ? 'border-[var(--color-danger)]' : 'border-[var(--color-fg-muted)]'
             }`}
           >
-            {/* The line marks a codec wall only when a knee was actually found; a knee-free
-                taper just shows how far the genuine highs reach, so calling it a "cutoff"
-                there would contradict the "no codec cut" caption below and read as a fake. */}
-            {tr(chip.key, { cutoff: chip.cutoff })}
-          </span>
-        </div>
-      )}
-      {hover && (
-        <div
-          data-testid="spectrum-crosshair"
-          style={{ top: `${hover.topPct}%` }}
-          className="pointer-events-none absolute inset-x-0 border-t border-[var(--color-fg)]/40"
-        >
-          <span className="absolute right-1 -top-2 rounded border border-[var(--color-line)] bg-[var(--color-panel)]/90 px-1 text-label font-medium tabular-nums text-[var(--color-fg)]">
-            {formatKHz(hover.hz, i18n.language)}
-          </span>
-        </div>
-      )}
+            <span
+              className={`absolute right-1 top-0.5 rounded border bg-[var(--color-panel)]/80 px-1 text-label font-medium ${
+                transcoded
+                  ? 'border-[var(--color-danger)]/40 text-[var(--color-danger)]'
+                  : 'border-[var(--color-line)] text-[var(--color-fg)]'
+              }`}
+            >
+              {/* The line marks a codec wall only when a knee was actually found; a knee-free
+                  taper just shows how far the genuine highs reach, so calling it a "cutoff"
+                  there would contradict the "no codec cut" caption below and read as a fake. */}
+              {tr(chip.key, { cutoff: chip.cutoff })}
+            </span>
+          </div>
+        )}
+        {hover && (
+          <div
+            data-testid="spectrum-crosshair"
+            style={{ top: `${hover.topPct}%` }}
+            className="pointer-events-none absolute inset-x-0 border-t border-[var(--color-fg)]/40"
+          >
+            <span className="absolute right-1 -top-2 rounded border border-[var(--color-line)] bg-[var(--color-panel)]/90 px-1 text-label font-medium tabular-nums text-[var(--color-fg)]">
+              {formatKHz(hover.hz, i18n.language)}
+            </span>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

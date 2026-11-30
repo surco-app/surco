@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { CODEC_WALL_FINE_STEP_DB } from '../../../shared/spectrum'
 import type { NormalizeConfig, OutputSampleRate } from '../../../shared/types'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useSpectrogram } from '../hooks/useSpectrogram'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
 import { cleanIpcError, errorKeyOf } from '../lib/ipcError'
@@ -125,6 +126,14 @@ export function QualitySection({
       : null
   useDiskCacheSeed('loudness', item.inputPath, showLoudness && open)
   const { data: loudness } = useTrackLoudness(item.inputPath, showLoudness && open)
+  const spectrumHandoff = useSkeletonHandoff(
+    analyzing,
+    open && showSpectrum && !analyzing && !analyzeFailed,
+  )
+  const loudnessHandoff = useSkeletonHandoff(
+    showLoudness && open && loudness === undefined,
+    showLoudness && open && !!loudness,
+  )
   // The container decides which scale the cutoff is read on, so it is resolved before the
   // verdict: lossy files are exempt (their lowpass is the format), lossless ones are graded.
   const ext = gradedExt(item.inputPath, spectrum?.codec)
@@ -383,100 +392,106 @@ export function QualitySection({
                 {analyzeErrorDetail && <Tooltip label={analyzeErrorDetail} />}
               </div>
             ) : spectrum ? (
-              <>
-                <Spectrogram spectrum={spectrum} transcoded={transcoded} />
-                {spectrum.cutoffHz === null && (
-                  <p data-testid="quality-no-cutoff" className="mt-2 text-xs text-fg-dim">
-                    {tr('editor.qualityNoCutoff')}
-                  </p>
-                )}
-                {/* Only when the verdict needs justifying: a full-band good file is
-                    already said twice (green badge, cutoff chip), so its caption
-                    would be the third telling of the same fact. With measured
-                    evidence available, the numbered claim replaces the caption
-                    outright; saying "cut at 16 kHz" twice would be noise. */}
-                {shownEvidence ? (
-                  <div
-                    data-testid="quality-evidence"
-                    data-tone={shownEvidence.tone}
-                    className="mt-2 border-l-2 pl-2.5 text-xs"
-                    style={{ borderColor: EVIDENCE_BORDER[shownEvidence.tone] }}
-                  >
-                    <p className="text-fg-dim">{caption}</p>
-                  </div>
-                ) : (
-                  !evidence && caption && <p className="mt-2 text-xs text-fg-dim">{caption}</p>
-                )}
-                {/* Orthogonal to the codec verdict: the bandwidth claim, not the
-                    fidelity. Stated beside a green "good" badge so it doesn't read as
-                    a clean bill of hi-res. A file that declares a
-                    high rate always gets an answer here — confirmed, denied, or an honest
-                    "couldn't tell" — because saying nothing left a real hi-res file looking
-                    exactly like one nobody analysed. A plain 44.1 kHz file makes no claim to
-                    check, so it stays silent rather than gaining a line that says nothing. */}
-                {resolutionKey && (
-                  <p
-                    data-testid={RESOLUTION_TESTID[resolutionKey]}
-                    className="mt-2 text-xs text-fg-dim"
-                  >
-                    {resolutionText}
-                  </p>
-                )}
-                {/* The bit-depth verdict: which bytes actually carry signal in the
-                    scanned minute. Padding is a finding, so its one line always shows;
-                    the reading behind it and what converting will do ride the hints
-                    toggle, as do a confirmed real depth (reassurance) and an unverified
-                    one (no finding to state). */}
-                {spectrum.bitsUsage === 'padded16' ? (
-                  <div
-                    data-testid="quality-bits-padded"
-                    data-tone="neutral"
-                    className="mt-2 border-l-2 pl-2.5 text-xs"
-                    style={{ borderColor: EVIDENCE_BORDER.neutral }}
-                  >
-                    <p className="text-fg-dim">{tr('editor.qualityBitsPadded')}</p>
-                    {showHints && (
-                      <>
-                        <p className="mt-1 text-fg-muted">{tr('editor.qualityBitsPaddedWhy')}</p>
-                        <p className="mt-1 text-fg-muted">{tr('editor.qualityBitsPaddedNote')}</p>
-                      </>
-                    )}
-                  </div>
-                ) : spectrum.bitsUsage === 'full' && showHints ? (
-                  <p data-testid="quality-bits-full" className="mt-2 text-xs text-fg-dim">
-                    {tr('editor.qualityBitsFull', { pct: spectrum.bitsLowPct ?? 0 })}
-                  </p>
-                ) : spectrum.bitsUsage === 'unknown' && showHints ? (
-                  <p data-testid="quality-bits-unknown" className="mt-2 text-xs text-fg-dim">
-                    {tr('editor.qualityBitsUnknown')}
-                  </p>
-                ) : null}
-                {/* The corrected-rate plan card: what the policy will do to THIS
-                    file, said before it happens and beside the verdict that
-                    decided it. Same visual family as the normalize and trim plans,
-                    and hints-gated like both of them. */}
-                {showHints &&
-                  outputSampleRate === 'corrected' &&
-                  spectrum.resolution === 'upsampled' && (
-                    <div
-                      data-testid="quality-convert-plan"
-                      className="mt-3 rounded-lg border border-[var(--color-line)] border-l-[3px] border-l-[var(--color-accent)] bg-[var(--color-field)] px-3 py-2.5"
-                    >
-                      <p className="text-label font-medium text-fg-dim">
-                        {tr('editor.qualityConvertHead')}
-                      </p>
-                      <p className="mt-1 text-xs leading-relaxed text-fg tabular-nums">
-                        {tr('editor.qualityConvertRate', {
-                          from: formatSampleRate(spectrum.sampleRateHz, i18n.language),
-                          to: formatSampleRate(44100, i18n.language),
-                        })}
-                      </p>
-                      <p className="mt-0.5 text-label text-fg-muted">
-                        {tr('editor.qualityConvertRateSub')}
-                      </p>
-                    </div>
+              <div data-testid="quality-spectrum">
+                <Spectrogram
+                  spectrum={spectrum}
+                  transcoded={transcoded}
+                  handoff={spectrumHandoff}
+                />
+                <div data-testid="quality-spectrum-notes" {...spectrumHandoff}>
+                  {spectrum.cutoffHz === null && (
+                    <p data-testid="quality-no-cutoff" className="mt-2 text-xs text-fg-dim">
+                      {tr('editor.qualityNoCutoff')}
+                    </p>
                   )}
-              </>
+                  {/* Only when the verdict needs justifying: a full-band good file is
+                      already said twice (green badge, cutoff chip), so its caption
+                      would be the third telling of the same fact. With measured
+                      evidence available, the numbered claim replaces the caption
+                      outright; saying "cut at 16 kHz" twice would be noise. */}
+                  {shownEvidence ? (
+                    <div
+                      data-testid="quality-evidence"
+                      data-tone={shownEvidence.tone}
+                      className="mt-2 border-l-2 pl-2.5 text-xs"
+                      style={{ borderColor: EVIDENCE_BORDER[shownEvidence.tone] }}
+                    >
+                      <p className="text-fg-dim">{caption}</p>
+                    </div>
+                  ) : (
+                    !evidence && caption && <p className="mt-2 text-xs text-fg-dim">{caption}</p>
+                  )}
+                  {/* Orthogonal to the codec verdict: the bandwidth claim, not the
+                      fidelity. Stated beside a green "good" badge so it doesn't read as
+                      a clean bill of hi-res. A file that declares a
+                      high rate always gets an answer here — confirmed, denied, or an honest
+                      "couldn't tell" — because saying nothing left a real hi-res file looking
+                      exactly like one nobody analysed. A plain 44.1 kHz file makes no claim to
+                      check, so it stays silent rather than gaining a line that says nothing. */}
+                  {resolutionKey && (
+                    <p
+                      data-testid={RESOLUTION_TESTID[resolutionKey]}
+                      className="mt-2 text-xs text-fg-dim"
+                    >
+                      {resolutionText}
+                    </p>
+                  )}
+                  {/* The bit-depth verdict: which bytes actually carry signal in the
+                      scanned minute. Padding is a finding, so its one line always shows;
+                      the reading behind it and what converting will do ride the hints
+                      toggle, as do a confirmed real depth (reassurance) and an unverified
+                      one (no finding to state). */}
+                  {spectrum.bitsUsage === 'padded16' ? (
+                    <div
+                      data-testid="quality-bits-padded"
+                      data-tone="neutral"
+                      className="mt-2 border-l-2 pl-2.5 text-xs"
+                      style={{ borderColor: EVIDENCE_BORDER.neutral }}
+                    >
+                      <p className="text-fg-dim">{tr('editor.qualityBitsPadded')}</p>
+                      {showHints && (
+                        <>
+                          <p className="mt-1 text-fg-muted">{tr('editor.qualityBitsPaddedWhy')}</p>
+                          <p className="mt-1 text-fg-muted">{tr('editor.qualityBitsPaddedNote')}</p>
+                        </>
+                      )}
+                    </div>
+                  ) : spectrum.bitsUsage === 'full' && showHints ? (
+                    <p data-testid="quality-bits-full" className="mt-2 text-xs text-fg-dim">
+                      {tr('editor.qualityBitsFull', { pct: spectrum.bitsLowPct ?? 0 })}
+                    </p>
+                  ) : spectrum.bitsUsage === 'unknown' && showHints ? (
+                    <p data-testid="quality-bits-unknown" className="mt-2 text-xs text-fg-dim">
+                      {tr('editor.qualityBitsUnknown')}
+                    </p>
+                  ) : null}
+                  {/* The corrected-rate plan card: what the policy will do to THIS
+                      file, said before it happens and beside the verdict that
+                      decided it. Same visual family as the normalize and trim plans,
+                      and hints-gated like both of them. */}
+                  {showHints &&
+                    outputSampleRate === 'corrected' &&
+                    spectrum.resolution === 'upsampled' && (
+                      <div
+                        data-testid="quality-convert-plan"
+                        className="mt-3 rounded-lg border border-[var(--color-line)] border-l-[3px] border-l-[var(--color-accent)] bg-[var(--color-field)] px-3 py-2.5"
+                      >
+                        <p className="text-label font-medium text-fg-dim">
+                          {tr('editor.qualityConvertHead')}
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-fg tabular-nums">
+                          {tr('editor.qualityConvertRate', {
+                            from: formatSampleRate(spectrum.sampleRateHz, i18n.language),
+                            to: formatSampleRate(44100, i18n.language),
+                          })}
+                        </p>
+                        <p className="mt-0.5 text-label text-fg-muted">
+                          {tr('editor.qualityConvertRateSub')}
+                        </p>
+                      </div>
+                    )}
+                </div>
+              </div>
             ) : null)}
           {showLoudness &&
             (loudness ? (
@@ -484,6 +499,7 @@ export function QualitySection({
                 loudness={loudness}
                 normalize={normalize}
                 onShowHelp={onShowLoudnessHelp}
+                handoff={loudnessHandoff}
               />
             ) : (
               // Measuring (undefined): show the pill placeholders so the figures don't pop

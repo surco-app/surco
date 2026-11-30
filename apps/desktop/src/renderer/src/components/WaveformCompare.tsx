@@ -8,6 +8,7 @@ import type {
   WaveformResult,
   WaveformScan,
 } from '../../../shared/types'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useThemeRgb } from '../hooks/useThemeRgb'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
 import { useWaveform, useWaveformScan } from '../hooks/useWaveform'
@@ -194,6 +195,7 @@ export function Strip({
   const { i18n } = useTranslation()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const hiResRef = useRef<HTMLCanvasElement>(null)
+  const handoff = useSkeletonHandoff(loading, !loading && !!wave)
   const backgroundColor = useWaveColors().before
   const clipColor = `rgba(${useThemeRgb('--color-danger')}, 0.95)`
   // The deep zoom's real detail: past ×8, re-decode the visible window of this
@@ -494,7 +496,7 @@ export function Strip({
       // layout, so the zoom×100% strip inside can only ever scroll — it can never push the
       // scroller wide and spill the wave across the app, not even for the one frame an
       // auto-match re-render resettles the layout in.
-      className={`scrollbar-none w-full min-w-0 [contain:layout_paint] overflow-y-hidden rounded-lg ${
+      className={`scrollbar-none w-full min-w-0 [contain:layout_paint] overflow-y-hidden rounded-lg bg-[var(--color-field)] ${
         zoom > 1 ? 'overflow-x-auto' : 'overflow-x-hidden'
       }`}
     >
@@ -502,6 +504,7 @@ export function Strip({
         data-testid="waveform-strip"
         className="relative"
         style={{ width: `${zoom * 100}%` }}
+        {...handoff}
         onPointerMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect()
           if (rect.width === 0 || !wave) return
@@ -517,9 +520,7 @@ export function Strip({
             Math.round(raster * zoom),
           )}
           height={splitActive ? CANVAS_H * 1.5 : tall ? CANVAS_H * 2 : CANVAS_H}
-          className={`block w-full rounded-lg bg-[var(--color-field)] ${
-            splitActive ? 'h-36' : tall ? 'h-48' : 'h-24'
-          }`}
+          className={`block w-full rounded-lg ${splitActive ? 'h-36' : tall ? 'h-48' : 'h-24'}`}
         />
         {/* The deep zoom's detail canvas: absolutely positioned IN CONTENT
             coordinates at the exact window it depicts (left/width are set in the
@@ -690,6 +691,7 @@ function OverlayStrip({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [fade, setFade] = useState(0.5)
   const colors = useWaveColors()
+  const handoff = useSkeletonHandoff(before.loading || after.loading, !!before.wave && !!after.wave)
   const accent = useThemeRgb('--color-accent')
   useEffect(() => {
     const canvas = canvasRef.current
@@ -703,12 +705,14 @@ function OverlayStrip({
   }, [before.wave, after.wave, fade, colors.before, accent])
   return (
     <div data-testid="waveform-overlay">
-      <div className="relative">
+      <div className="relative rounded-lg bg-[var(--color-field)]">
         <canvas
           ref={canvasRef}
+          data-testid="waveform-overlay-canvas"
+          {...handoff}
           width={OVERLAY_W}
           height={CANVAS_H}
-          className="block h-24 w-full rounded-lg bg-[var(--color-field)]"
+          className="block h-24 w-full rounded-lg"
         />
         {(before.loading || after.loading) && (
           <WaveformSkeleton testid="waveform-compare-loading" />

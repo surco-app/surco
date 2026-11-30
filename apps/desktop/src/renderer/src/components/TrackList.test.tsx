@@ -2245,6 +2245,38 @@ describe('TrackList row positions', () => {
   })
 })
 
+describe('TrackList row wave handoff', () => {
+  const list = (tracks: TrackItem[]) => (
+    <TrackList
+      tracks={tracks}
+      selectedId={null}
+      selectedIds={new Set<string>()}
+      outputFormat="aiff"
+      bindings={bindings}
+      onSelect={vi.fn()}
+      onActivate={vi.fn()}
+      onRemove={vi.fn()}
+      onSwipeRemove={vi.fn()}
+      onAcceptReview={vi.fn()}
+      onPrefetch={vi.fn()}
+      renderMenu={() => null}
+      showWaves
+    />
+  )
+
+  it('fades the wave in when it replaces the placeholder line, so the read file arrives instead of cutting over it', () => {
+    const { rerender } = render(list([track({ id: 'a', loadingMeta: true })]))
+    screen.getByTestId('track-loading')
+    rerender(list([track({ id: 'a' })]))
+    expect(screen.getByTestId('track-wave-content')).toHaveAttribute('data-arriving')
+  })
+
+  it('shows a row already read at once, since no placeholder stood in for its wave', () => {
+    render(list([track({ id: 'a' })]))
+    expect(screen.getByTestId('track-wave-content')).not.toHaveAttribute('data-arriving')
+  })
+})
+
 describe('TrackList rows the filter no longer matches', () => {
   // A row whose verdict flipped stays in place so nothing slides under the pointer, but it
   // must read as done: dimmed rows are the ones the next filter refresh will drop.

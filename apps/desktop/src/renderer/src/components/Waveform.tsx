@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useWaveform } from '../hooks/useWaveform'
 import { formatTime } from '../lib/duration'
 import { parseColor } from '../lib/spectrumColors'
@@ -54,6 +55,7 @@ export function Waveform({
   // duration yet (e.g. before metadata loads, or in tests with no <audio>).
   const durationSec = audioDurationSec || wave?.durationSec || 0
   const loading = isFetching && !wave
+  const handoff = useSkeletonHandoff(loading, !!wave)
 
   useEffect(() => {
     if (!framing || !clock || durationSec === 0) return
@@ -146,6 +148,7 @@ export function Waveform({
       onPointerCancel={() => setScrubbing(false)}
       onLostPointerCapture={() => setScrubbing(false)}
       onPointerLeave={() => setHoverRatio(null)}
+      {...handoff}
     >
       {/* The wave is two stacked copies of the same raster, each drawn once: the dimmed
           base is the pending remainder in neutral ink, drawn straight on the player's ground,
