@@ -428,7 +428,6 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       throw new Error('stubApi: this test needs its own processTrack')
     },
     onVerifyUpdate: unsubscribe,
-    onOriginalRetired: unsubscribe,
     retryVerification: async () => 'rechecked',
     verifyMusicAdded: async () => {},
     releasePlayingFile: async () => {},

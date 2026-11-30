@@ -198,13 +198,6 @@ export async function removeRenamedOriginal(
   input: string,
   output: string,
   alreadyKept = false,
-  // Held under 'never' until the new file's checks answer. An original retired once its
-  // programs followed comes after those checks: held then, nothing ever settled it, so it
-  // goes for good when they checked out and is kept regardless of the setting when not.
-  {
-    untilChecked = true,
-    regardlessOfPolicy = false,
-  }: { untilChecked?: boolean; regardlessOfPolicy?: boolean } = {},
 ): Promise<void> {
   if (input === output) return
   const [inStat, outStat] = await Promise.all([
@@ -215,10 +208,7 @@ export async function removeRenamedOriginal(
     // Into Surco's trash when one is configured (see originalKeeper.ts), or the system
     // trash when that has no room for it, so the user can get the old file back; a plain
     // unlink only where the setting keeps no copy or no trash exists (unit tests).
-    if (
-      alreadyKept ||
-      !(await keepOriginal(input, 'renamed', output, { untilChecked, regardlessOfPolicy }))
-    )
+    if (alreadyKept || !(await keepOriginal(input, 'renamed', output, { untilChecked: true })))
       await unlink(input).catch((err: NodeJS.ErrnoException) => {
         if (err.code !== 'ENOENT') throw err
       })

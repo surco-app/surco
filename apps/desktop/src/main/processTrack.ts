@@ -141,9 +141,6 @@ export interface ProcessTrackDeps {
   relinkAppleMusicEntry: (persistentId: string, path: string) => Promise<void>
   refreshAppleMusicEntry?: (persistentId: string) => Promise<void>
   librariesKeepingOriginal?: (path: string, target: string) => Promise<DjProgram[]>
-  // Remembers an original kept only while an open program has not followed the new file, so
-  // it is retired once that program's queue is applied (see heldOriginals.ts).
-  holdUntilFollowed?: (path: string, target: string, programs: DjProgram[]) => Promise<void>
   // Whether a DJ program or Music uses the file, read on disk whatever the sync settings
   // say; Music is asked only when askMusic. A check that fails resolves 'unverified'.
   libraryHolds?: (path: string, meta: TrackMetadata, askMusic: boolean) => Promise<LibraryHold>
@@ -1479,9 +1476,6 @@ export async function runProcessTrack(
         if (keeping.length > 0) {
           log.info(`retire: kept ${job.inputPath}: ${keeping.join(', ')} still play it`)
           originalHeldBy = keeping
-          await deps.holdUntilFollowed?.(job.inputPath, target, keeping).catch((e) => {
-            log.warn('process:track could not remember the original it kept', job.inputPath, e)
-          })
           return
         }
       }

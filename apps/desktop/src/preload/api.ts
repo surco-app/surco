@@ -320,8 +320,6 @@ export interface Api {
   ) => Promise<{ outcome: 'deleted' | 'missing'; location?: string } | undefined>
   processTrack: (job: ProcessJob) => Promise<ProcessResult>
   onVerifyUpdate: (cb: (trackId: string, v: Verification) => void) => () => void
-  // An original a conversion kept while a program had not followed, retired once it did.
-  onOriginalRetired: (cb: (retired: { from: string; to: string }) => void) => () => void
   retryVerification: (trackId: string) => Promise<'rechecked' | 'rerun-job'>
   // The track was added to Music by hand: its check reads Music again for that entry.
   verifyMusicAdded: (trackId: string, persistentId: string) => Promise<void>

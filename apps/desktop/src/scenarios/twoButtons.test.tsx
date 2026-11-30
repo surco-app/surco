@@ -26,7 +26,7 @@ import type { Api } from '../preload/api'
 import type { ProcessResult } from '../shared/types'
 import { virtualdjLibrary } from './djPrograms/virtualdj'
 import { audioMd5, listFiles, makeTrack, scenarioDir } from './fixtures'
-import { bootMain, closeMain, openSurco, type Sabotage, type Scenario } from './harness'
+import { bootMain, closeMain, openSurco, type Scenario } from './harness'
 import { makeRekordbox, rekordboxPaths, rekordboxRow } from './rekordboxFixture'
 
 const FF = ffmpegStatic as unknown as string
@@ -370,9 +370,10 @@ describe.skipIf(process.platform !== 'darwin')(
   },
 )
 
-// The owner's rule (31/10): a converted original goes once no program remains on it. One kept
-// because rekordbox was open, its repoint waiting in the queue, goes once rekordbox closes and
-// the repoint is written. One a program with its sync off still plays stays.
+// An original a program still uses stays: rekordbox open with its repoint waiting in the
+// queue, or a program with its sync off. Nothing retires it later by itself, even once
+// rekordbox closes and follows: "Clean up the previous file" offers it, and checks the
+// libraries before deleting it.
 describe.skipIf(process.platform !== 'darwin')(
   'An original kept while rekordbox was open goes once rekordbox follows',
   () => {
@@ -442,11 +443,9 @@ describe.skipIf(process.platform !== 'darwin')(
       expect(outputAfterSecondRun).toEqual([])
     })
 
-    it('retires the original rekordbox followed to Copias and clears its notice', async () => {
+    it('leaves the original rekordbox followed where it is, for the clean-up to offer', () => {
       expect(rekordboxRow(db, '900001').path).toBe(join(root, 'Crate', 'Show Me Love.aiff'))
-      expect(existsSync(followed)).toBe(false)
-      expect((await surco.trash.list()).map((e) => e.originalPath)).toContain(followed)
-      expect(surco.originalsFollowed).toEqual(['Show Me Love'])
+      expect(existsSync(followed)).toBe(true)
     })
 
     it('keeps the original Traktor, with its sync off, still plays', () => {
@@ -490,70 +489,5 @@ describe.skipIf(process.platform !== 'darwin')(
     it('leaves one file, renamed by the pattern', () => {
       expect(listFiles(real)).toEqual(['Jaydee - Plastic Dreams.aiff'])
     })
-  },
-)
-
-// Under "Never" an original retired once rekordbox followed was held for checks that had
-// already answered, and stayed in Copias for good. It goes as an immediate retire would: for
-// good when the conversion checked out, to Copias when it did not.
-async function convertWhileRekordboxOpenUnderNever(name: string, sabotage?: Sabotage) {
-  const root = scenarioDir(name)
-  const followed = makeTrack(join(root, 'Crate', 'Show Me Love.flac'), {
-    title: 'Show Me Love',
-    artist: 'Robin S',
-  })
-  const db = makeRekordbox(join(root, 'rekordbox'), [
-    { id: '900001', path: followed, title: 'Show Me Love', artist: 'Robin S', fileType: 5 },
-  ])
-  vi.mocked(isRekordboxRunning).mockResolvedValue(true)
-  const surco = await openSurco({
-    settings: {
-      outputDir: join(root, 'Surco'),
-      outputFormat: 'aiff',
-      syncRekordbox: true,
-      rekordboxDbPath: db,
-      backupPolicy: 'never',
-    },
-    destination: 'folder',
-    verify: true,
-    sabotage,
-  })
-  await surco.drop(followed)
-  await surco.convertAll()
-  vi.mocked(isRekordboxRunning).mockResolvedValue(false)
-  await surco.rekordboxClosed()
-  await surco.settled()
-  return { surco, followed }
-}
-
-describe.skipIf(process.platform !== 'darwin')(
-  'An original kept while rekordbox was open, under Never, once rekordbox follows',
-  () => {
-    afterAll(() => {
-      vi.mocked(isRekordboxRunning).mockResolvedValue(false)
-    })
-
-    it('is deleted with nothing kept when the conversion checked out', async () => {
-      const { surco, followed } = await convertWhileRekordboxOpenUnderNever('two-buttons-never-ok')
-      try {
-        expect(existsSync(followed)).toBe(false)
-        expect((await surco.trash.list()).map((e) => e.originalPath)).not.toContain(followed)
-      } finally {
-        surco.close()
-      }
-    }, 120_000)
-
-    it('stays in Copias when the conversion did not check out', async () => {
-      const { surco, followed } = await convertWhileRekordboxOpenUnderNever(
-        'two-buttons-never-mismatch',
-        { afterConvert: (path) => writeFileSync(path, 'not audio') },
-      )
-      try {
-        expect(existsSync(followed)).toBe(false)
-        expect((await surco.trash.list()).map((e) => e.originalPath)).toContain(followed)
-      } finally {
-        surco.close()
-      }
-    }, 120_000)
   },
 )

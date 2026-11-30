@@ -49,7 +49,6 @@ function setApi(over: Record<string, unknown>): void {
     conversionPrograms: vi.fn<Api['conversionPrograms']>().mockResolvedValue([]),
     beginConversionBatch: vi.fn(),
     endConversionBatch: vi.fn(async () => {}),
-    onOriginalRetired: vi.fn(() => () => {}),
     ...over,
   }
 }

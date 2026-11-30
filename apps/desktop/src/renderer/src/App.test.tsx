@@ -410,7 +410,6 @@ function setApi(over: Record<string, unknown> = {}): void {
     expandPaths: vi.fn((paths: string[]) => Promise.resolve(paths)),
     pathAliases: vi.fn((paths: string[]) => Promise.resolve(paths)),
     onVerifyUpdate: vi.fn<Api['onVerifyUpdate']>(() => () => {}),
-    onOriginalRetired: vi.fn<Api['onOriginalRetired']>(() => () => {}),
     libraryHolds: vi.fn<Api['libraryHolds']>(async (paths) => paths.map(() => false)),
     libraryStamp: vi.fn<Api['libraryStamp']>(async () => 'unchanged'),
     retryVerification: vi.fn<Api['retryVerification']>().mockResolvedValue('rechecked'),

@@ -58,7 +58,6 @@ function setApi(over: Record<string, unknown>): void {
     beginConversionBatch: vi.fn(),
     endConversionBatch: vi.fn(async () => {}),
     sourceChanged: vi.fn<Api['sourceChanged']>().mockResolvedValue(false),
-    onOriginalRetired: vi.fn(() => () => {}),
     ...over,
   }
 }
@@ -1681,34 +1680,6 @@ describe('useTrackProcessing', () => {
       await result.current.processOne('a')
     })
     expect(onOriginalHeld).toHaveBeenCalledWith('a.wav', ['rekordbox', 'traktor'])
-  })
-
-  // The kept notice said a program was still on the original. Once that program follows and
-  // main retires the original, the notice no longer holds.
-  it('says the kept original is gone once main retires it', () => {
-    let retire: ((r: { from: string; to: string }) => void) | undefined
-    setApi({
-      onOriginalRetired: vi.fn((cb) => {
-        retire = cb
-        return () => {}
-      }),
-    })
-    const onOriginalFollowed = vi.fn()
-    renderHook(
-      () =>
-        useTrackProcessing({
-          tracks: [track({ id: 'a', inputPath: '/m/Artist - Title.aiff' })],
-          settings: null,
-          updateTrack: vi.fn(),
-          onOriginalFollowed,
-        }),
-      { wrapper: withClient() },
-    )
-    act(() => retire?.({ from: '/m/a.wav', to: '/m/Artist - Title.aiff' }))
-    act(() => retire?.({ from: '/m/b.wav', to: '/m/Other.aiff' }))
-
-    expect(onOriginalFollowed).toHaveBeenCalledOnce()
-    expect(onOriginalFollowed).toHaveBeenCalledWith('a.wav')
   })
 
   // The old Music entry kept " [surco-replacing]" in its name: only the DJ can take it off.

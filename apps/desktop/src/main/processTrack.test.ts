@@ -1466,20 +1466,6 @@ describe('runProcessTrack — a library track', () => {
     expect(result.originalHeldBy).toEqual(['traktor'])
   })
 
-  // An open program follows once it closes: main is told which original waits for it.
-  it('hands the kept original on to be retired once its programs follow', async () => {
-    const holdUntilFollowed = vi.fn(async () => {})
-    const deps = makeDeps({
-      librariesKeepingOriginal: vi.fn(async () => ['rekordbox' as const]),
-      holdUntilFollowed,
-    })
-    await runProcessTrack(libraryJob({ inputPath: '/lib/Song.flac' }), deps)
-
-    expect(holdUntilFollowed).toHaveBeenCalledWith('/lib/Song.flac', '/lib/Song.aiff', [
-      'rekordbox',
-    ])
-  })
-
   it('converts it in its own folder with Next to the original or Engine DJ in Settings', async () => {
     const deps = makeDeps({
       settings: settings({ convertBesideOriginal: true, addToEngineDj: true } as Partial<Settings>),

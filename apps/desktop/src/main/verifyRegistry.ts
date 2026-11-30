@@ -495,13 +495,6 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
     get(trackId: string): Verification | undefined {
       return entries.get(trackId)?.verification
     },
-
-    // The verdict of the live conversion from this source to this output, if one is known.
-    verdictOf(source: string, to: string): Verification['status'] | undefined {
-      for (const e of entries.values())
-        if (samePath(e.source, source) && samePath(e.to, to)) return e.verification.status
-      return undefined
-    },
   }
 
   async function recheck(e: VerifyEntry): Promise<'rerun-job' | 'rechecked'> {
