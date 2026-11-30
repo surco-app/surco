@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import ffmpegStatic from 'ffmpeg-static'
@@ -451,6 +451,44 @@ describe.skipIf(process.platform !== 'darwin')(
 
     it('keeps the original Traktor, with its sync off, still plays', () => {
       expect(existsSync(kept)).toBe(true)
+    })
+  },
+)
+
+// The output folder set in Settings through a symlink names the same folder the download
+// already lives in. The name pattern renames it, and the path test, comparing spellings, sent
+// a copy under the new name beside it: two files of one track in the DJ's collection.
+describe.skipIf(process.platform !== 'darwin')(
+  'A file already in the output folder, reached through a symlink, is edited where it is',
+  () => {
+    let surco: Scenario
+    let real: string
+
+    beforeAll(async () => {
+      const root = scenarioDir('two-buttons-symlink')
+      real = join(root, 'Collection')
+      makeTrack(join(real, 'plastic dreams.aiff'), { title: 'Plastic Dreams', artist: 'Jaydee' })
+      const link = join(root, 'Linked')
+      symlinkSync(real, link)
+      surco = await openSurco({
+        settings: {
+          outputDir: link,
+          outputFormat: 'aiff',
+          filenameFormat: '{artist} - {title}',
+          autoApplyFilename: true,
+        },
+        destination: 'folder',
+      })
+      await surco.drop(join(real, 'plastic dreams.aiff'))
+      await surco.convertAll()
+    }, 120_000)
+
+    afterAll(() => {
+      surco?.close()
+    })
+
+    it('leaves one file, renamed by the pattern', () => {
+      expect(listFiles(real)).toEqual(['Jaydee - Plastic Dreams.aiff'])
     })
   },
 )

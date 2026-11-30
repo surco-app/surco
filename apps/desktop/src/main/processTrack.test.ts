@@ -1354,6 +1354,48 @@ describe('runProcessTrack — a track already in the output format', () => {
   })
 })
 
+// The output folder reached through another spelling (a symlink, another mount) escapes the
+// path test: with a name pattern that renames the file, the copy landed beside it as a second
+// file in the very folder it already lived in. The folder's identity on disk decides.
+describe('runProcessTrack — a file in the output folder under another spelling', () => {
+  it('edits it where it is when its folder is the output folder on disk', async () => {
+    const deps = makeDeps({
+      libraryHolds: vi.fn(async () => false as const),
+      isSameFile: vi.fn(
+        async (a: string, b: string) => a === b || (a === '/Volumes/NAS/Surco' && b === '/out'),
+      ),
+    })
+    const result = await runProcessTrack(
+      job({ inputPath: '/Volumes/NAS/Surco/old name.aiff', format: 'aiff' }),
+      deps,
+    )
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe(
+      '/Volumes/NAS/Surco/Artist - Title.aiff',
+    )
+    expect(result).toMatchObject({
+      outputPath: '/Volumes/NAS/Surco/Artist - Title.aiff',
+      inPlace: true,
+    })
+  })
+})
+
+// Music cannot hold a FLAC, and a closed Music answered by title: the doubt kept a FLAC that
+// should have been copied to the output folder edited where it was.
+describe('runProcessTrack — a loose FLAC copied to the output folder', () => {
+  it('does not ask Music, which takes no FLAC', async () => {
+    const libraryHolds = vi.fn(async () => false as const)
+    const deps = makeDeps({
+      libraryHolds,
+      platform: 'darwin',
+      settings: settings({ addToAppleMusic: true }),
+    })
+    await runProcessTrack(job({ inputPath: '/in/song.flac', format: 'flac' }), deps)
+
+    expect(libraryHolds).toHaveBeenCalledWith('/in/song.flac', expect.anything(), false)
+  })
+})
+
 // removeRenamedOriginal is a no-op for a file written onto itself; only a call naming
 // another output retires anything.
 const retiredOther = (deps: ProcessTrackDeps): boolean =>

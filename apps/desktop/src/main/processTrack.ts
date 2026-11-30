@@ -578,6 +578,8 @@ export function planDestination(
   settings: Settings,
   diskHold: LibraryHold = false,
   platform: NodeJS.Platform = process.platform,
+  // The file's folder is the output folder on disk, spelled otherwise (inOutputFolderOnDisk).
+  inOutputFolder = false,
 ) {
   // job.format is always set by the renderer's job builder; this fallback only
   // guards the type, since settings.outputFormat may be 'source' and 'source' must
@@ -649,7 +651,8 @@ export function planDestination(
     !overwriteOriginal &&
     !besideOriginal &&
     !shouldAddToAppleMusic(addToAppleMusic, platform, format) &&
-    !insideFolder(job.inputPath, settings.outputDir)
+    !insideFolder(job.inputPath, settings.outputDir) &&
+    !inOutputFolder
   // macOS writes file names decomposed (NFD): Finder does, and an SMB NAS hands them
   // back that way. The name built from the tags is composed (NFC), and on such a NAS
   // the two spellings are different files: the rename over the source failed with
@@ -714,11 +717,14 @@ async function libraryHoldOf(
   job: ProcessJob,
   settings: Settings,
   deps: ProcessTrackDeps,
+  inOutputFolder: boolean,
 ): Promise<LibraryHold> {
   if (!deps.libraryHolds || markedLibrary(job) || !hasFormatEquivalent(job.inputPath)) return false
-  const loose = planDestination(job, settings, false, deps.platform)
+  const loose = planDestination(job, settings, false, deps.platform, inOutputFolder)
+  // Music holds no FLAC: asked about one anyway, a closed Music's doubt by title kept a FLAC
+  // that should have been copied edited where it was.
   if (loose.copiesToFolder) {
-    const askMusic = job.addToAppleMusic ?? settings.addToAppleMusic
+    const askMusic = (job.addToAppleMusic ?? settings.addToAppleMusic) && loose.format !== 'flac'
     return deps.libraryHolds(job.inputPath, job.meta, askMusic).catch(() => 'unverified' as const)
   }
   const changesFormat = !formatMatchesInput(loose.format, job.inputPath)
@@ -736,6 +742,23 @@ async function libraryHoldOf(
     .libraryHolds(job.inputPath, job.meta, false)
     .catch(() => 'unverified' as const)
   return hold === 'listed' ? hold : false
+}
+
+// The output folder reached through another spelling (a symlink, another mount) escapes
+// insideFolder: with a name pattern that renames the file, the copy landed beside it as a
+// second file in the folder it already lived in. Asked only for a loose copy to that folder,
+// by the folders' identity on disk, from the file's folder up.
+async function inOutputFolderOnDisk(
+  job: ProcessJob,
+  settings: Settings,
+  deps: ProcessTrackDeps,
+): Promise<boolean> {
+  if (markedLibrary(job) || !planDestination(job, settings, false, deps.platform).copiesToFolder)
+    return false
+  for (let dir = dirname(job.inputPath); ; dir = dirname(dir)) {
+    if (await deps.isSameFile(dir, settings.outputDir)) return true
+    if (dirname(dir) === dir) return false
+  }
 }
 
 interface MusicStepContext {
@@ -1199,7 +1222,8 @@ export async function runProcessTrack(
     }
     const coverPath = prepared?.path
 
-    const diskHold = await libraryHoldOf(job, settings, deps)
+    const inOutputFolder = await inOutputFolderOnDisk(job, settings, deps)
+    const diskHold = await libraryHoldOf(job, settings, deps, inOutputFolder)
     const {
       held,
       format,
@@ -1214,7 +1238,7 @@ export async function runProcessTrack(
       outputName,
       addsToMusic,
       library,
-    } = planDestination(job, settings, diskHold, deps.platform)
+    } = planDestination(job, settings, diskHold, deps.platform, inOutputFolder)
     stage(tagsOnly ? 'tags' : 'converting')
     const resolved = job.tagsInPlace
       ? { outputPath: job.inputPath, inPlace: true }
