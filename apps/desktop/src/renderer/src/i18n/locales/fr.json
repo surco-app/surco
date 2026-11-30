@@ -2334,7 +2334,7 @@
       }
     },
     "searchField": {
-      "placeholder": "Rechercher dans les réglages",
+      "placeholder": "Chercher un réglage",
       "results_one": "{{count}} résultat",
       "results_other": "{{count}} résultats",
       "also": "Aussi : {{words}}",
