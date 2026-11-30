@@ -6,6 +6,7 @@ import type React from 'react'
 import { createRef, useLayoutEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { phraseCount } from '../../../shared/phraseCount'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../shared/editorSections'
 import { emptyMetadata } from '../../../shared/metadata'
 import type {
@@ -450,6 +451,90 @@ describe('Editor cues section', () => {
     expect(onChange).toHaveBeenLastCalledWith({
       meta: expect.objectContaining({ comment: '2 - 8 · Vocal fuerte' }),
     })
+  })
+
+  const saveMarkedCue = async (comment: string, settings: Partial<Settings>) => {
+    const grid = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+    const save = vi.fn<Api['cues']['save']>(async () => {})
+    Object.assign((window as unknown as { api: { cues: object } }).api.cues, {
+      trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue({
+        contentId: '103',
+        analysed: true,
+        grid,
+        strong: [],
+        phrases: [],
+        cues: [0, 64, 320].map((b) => ({ id: `c${b}`, ms: b * 500, kind: 0, color: null })),
+        wave: null,
+        durationMs: 400000,
+        fingerprint: 'f0',
+        gridFingerprint: '',
+      }),
+      queued: vi.fn<Api['cues']['queued']>().mockResolvedValue(null),
+      save,
+    })
+    Object.assign(window.api, {
+      reviewReplaced: vi.fn<Api['reviewReplaced']>().mockResolvedValue(null),
+    })
+    const rendered = renderEditor({ id: 'a', meta: { title: 'Pray', comment } }, 'wav', {
+      rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
+    })
+    rendered.changeSettings(settings)
+    const wave = await screen.findByTestId('cue-wave')
+    const sized = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 80,
+      right: 400,
+      bottom: 80,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })
+    fireEvent.mouseDown(wave, { button: 0, clientX: 96 })
+    fireEvent.mouseUp(window, { clientX: 96 })
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    rendered.onChange.mockClear()
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    sized.mockRestore()
+    const count = phraseCount(save.mock.calls[0][0][0].wanted, grid)
+    return { ...rendered, count }
+  }
+
+  it('puts the phrases in the comment when the cues are saved, for a DJ who asked for it, as one undoable edit', async () => {
+    const { onChange, onRecordUndo, count } = await saveMarkedCue('Vocal fuerte', {
+      cuePhrasesAuto: true,
+    })
+    expect(count).not.toBeNull()
+    expect(onRecordUndo).toHaveBeenCalledWith(['a'])
+    expect(onChange).toHaveBeenLastCalledWith({
+      meta: expect.objectContaining({ comment: `${count} · Vocal fuerte` }),
+    })
+  })
+
+  it('leaves the comment alone on saving cues unless the DJ asked for the phrases there, because the comment is theirs', async () => {
+    const { onChange, onRecordUndo } = await saveMarkedCue('Vocal fuerte', {})
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onRecordUndo).not.toHaveBeenCalled()
+  })
+
+  it('records no edit when the comment already carries the saved count, so saving cues twice leaves nothing to undo', async () => {
+    const { onChange, onRecordUndo, count } = await saveMarkedCue('2 - 4 - 4 · Vocal fuerte', {
+      cuePhrasesAuto: true,
+    })
+    expect(count).toBe('2 - 4 - 4')
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onRecordUndo).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing to the comment while the phrases are hidden, even if the choice was left on', async () => {
+    const { onChange } = await saveMarkedCue('Vocal fuerte', {
+      cuePhrasesAuto: true,
+      cuePhrasesShown: false,
+    })
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it('leaves the phrases out of the cue editor for a DJ who turned them off in Settings', async () => {

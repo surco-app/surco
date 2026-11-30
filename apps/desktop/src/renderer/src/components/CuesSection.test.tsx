@@ -233,11 +233,17 @@ describe('CuesSection', () => {
   it('hands over what it saved before stepping to the next track, so what follows a save lands on the track that was saved', async () => {
     const onStepTrack = vi.fn()
     const onSaved = vi.fn()
-    const { saveRekordboxCues } = setup(READ, null, undefined, {}, {
-      saveThen: 'next',
-      onStepTrack,
-      onSaved,
-    })
+    const { saveRekordboxCues } = setup(
+      READ,
+      null,
+      undefined,
+      {},
+      {
+        saveThen: 'next',
+        onStepTrack,
+        onSaved,
+      },
+    )
     await ready()
     markAt(bar(64))
     fireEvent.click(screen.getByTestId('cues-save'))

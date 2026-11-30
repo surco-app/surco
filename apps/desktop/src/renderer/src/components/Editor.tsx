@@ -26,7 +26,7 @@ import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
 import { EDITOR_SECTION_GROUP } from '../../../shared/editorSections'
 import { formatMatchesInput, resolveJobFormat } from '../../../shared/format'
 import type { GridCheck } from '../../../shared/gridAudit'
-import type { CommentMode } from '../../../shared/phraseCount'
+import { type CommentMode, phraseCount, withPhraseCount } from '../../../shared/phraseCount'
 import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
   CueSaveThen,
@@ -2327,6 +2327,15 @@ export const Editor = memo(function Editor({
                           saveThen={cueSaveThen}
                           onSaveThen={onCueSaveThen}
                           onStepTrack={onStepTrack}
+                          onSaved={(cues, grid) => {
+                            if (!appSettings.cuePhrasesShown || !appSettings.cuePhrasesAuto) return
+                            const count = phraseCount(cues, grid)
+                            if (count === null) return
+                            const comment = withPhraseCount(item.meta.comment, count)
+                            if (comment === item.meta.comment) return
+                            onRecordUndo?.([item.id])
+                            setField('comment', comment)
+                          }}
                           footer={
                             appSettings.cuePhrasesShown && (
                               <PhraseCountRow
