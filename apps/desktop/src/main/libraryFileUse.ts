@@ -85,22 +85,29 @@ const FILE_USE: FileUseOf = {
   traktor: (nmlPath, options) => (path) => traktorHoldsFile(nmlPath, path, options),
   // Both libraries are whole files parsed in one go, over 100 ms on the main process for a
   // big one (measured with 20000 tracks), so the parse runs on the collection thread and only
-  // the file names come back. A thread that fails rejects, which callers read as unreadable.
+  // the file names come back. A thread that fails rejects, which callers read as unreadable,
+  // and is not kept: the next file reads the library again.
   serato: (roots, options) => {
     let seratoFile: Promise<(path: string) => string | undefined> | undefined
     return async (path) => {
-      seratoFile ??= readSerato(roots, 'files', undefined).then((files) =>
-        fileFinder(files, options),
-      )
+      seratoFile ??= readSerato(roots, 'files', undefined)
+        .then((files) => fileFinder(files, options))
+        .catch((e) => {
+          seratoFile = undefined
+          throw e
+        })
       return (await seratoFile)(path) !== undefined
     }
   },
   virtualdj: (roots, options) => {
     let virtualdjFile: Promise<(path: string) => string | undefined> | undefined
     return async (path) => {
-      virtualdjFile ??= readVirtualdj(roots, 'files', undefined).then((files) =>
-        fileFinder(files, options),
-      )
+      virtualdjFile ??= readVirtualdj(roots, 'files', undefined)
+        .then((files) => fileFinder(files, options))
+        .catch((e) => {
+          virtualdjFile = undefined
+          throw e
+        })
       return (await virtualdjFile)(path) !== undefined
     }
   },

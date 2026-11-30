@@ -312,6 +312,17 @@ async function libraryStamp(locations: LibraryLocations): Promise<string | undef
   }
 }
 
+// Music's part of the editor's stamp. A library file that is not there (moved elsewhere, never
+// created) stamps as such: taken as a failed read, every focus asked every loose row again.
+export async function musicLibraryStamp(file: string): Promise<string | null> {
+  try {
+    const { mtimeMs, size } = await stat(file)
+    return `${mtimeMs}:${size}`
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'none' : null
+  }
+}
+
 // The same stamp librariesHolding keeps its read by, for the editor to tell on a window focus
 // whether any library changed since it last asked about its rows.
 export async function librariesStamp(deps: LibraryDeps): Promise<string | undefined> {

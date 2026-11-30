@@ -3241,6 +3241,32 @@ describe('useTrackProcessing', () => {
       })
     })
 
+    // A loose-looking row may be a library file only main finds on disk: without the word, main
+    // kept the file's own name and the name the DJ typed was lost.
+    it('says a typed name was typed on a loose row too', async () => {
+      const processTrack = vi
+        .fn<Api['processTrack']>()
+        .mockResolvedValue({ outputPath: '/out/Typed.aiff', inPlace: false })
+      setApi({ processTrack })
+      const { result } = renderHook(
+        () =>
+          useTrackProcessing({
+            tracks: [track({ id: 'a', outputName: 'Typed' })],
+            settings: null,
+            updateTrack: vi.fn(),
+          }),
+        { wrapper: withClient() },
+      )
+      await act(async () => {
+        await result.current.processOne('a')
+      })
+      expect(processTrack.mock.calls[0][0]).toMatchObject({
+        outputName: 'Typed',
+        outputNameByHand: true,
+      })
+      expect(processTrack.mock.calls[0][0].library).toBeUndefined()
+    })
+
     // A row main answered for is a library track like one a program listed.
     it('marks a loose row main found a library using', async () => {
       const processTrack = vi

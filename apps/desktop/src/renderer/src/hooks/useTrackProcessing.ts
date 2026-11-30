@@ -530,10 +530,12 @@ export function useTrackProcessing({
           normalize: normalizeForJob(track, normalizeFor(track, normalizeOverride)),
           declick: declickForJob(track, declickFor(track, declickOverride)),
           trim: track.trim,
+          // Said for every row: main may find a loose-looking row is a library file, and then
+          // keeps its name unless the DJ typed one.
+          ...(typedName && { outputNameByHand: true as const }),
           ...(library
             ? {
                 library: true as const,
-                ...(typedName && { outputNameByHand: true as const }),
                 // Never a new Music entry from the library button. One the track already
                 // has keeps being updated through its id, under the Settings word.
                 ...(!track.musicPersistentId && { addToAppleMusic: false }),

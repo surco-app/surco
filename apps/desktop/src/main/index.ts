@@ -175,6 +175,7 @@ import {
   librariesHolding,
   librariesKeepingOriginal,
   librariesStamp,
+  musicLibraryStamp,
   libraryUntouched,
   queueLeftBehind,
   rekordboxCollectionPath,
@@ -2028,12 +2029,8 @@ function registerIpc(): void {
       'Music Library.musiclibrary',
       'Library.musicdb',
     )
-    try {
-      const { mtimeMs, size } = await stat(musicdb)
-      return `${libraries}|${mtimeMs}:${size}`
-    } catch {
-      return null
-    }
+    const music = await musicLibraryStamp(musicdb)
+    return music === null ? null : `${libraries}|${music}`
   })
   ipcMain.handle('library:tag-sync-programs', (_e, paths: string[]) =>
     tagSyncPrograms(paths, programsDeps),

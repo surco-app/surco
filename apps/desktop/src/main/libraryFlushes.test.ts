@@ -128,6 +128,7 @@ import {
   librariesHolding,
   librariesKeepingOriginal,
   librariesStamp,
+  musicLibraryStamp,
   libraryUntouched,
   queueLeftBehind,
   rekordboxFlushDeps,
@@ -2062,6 +2063,19 @@ describe('tagSyncPrograms', () => {
       Object.assign(SETTINGS, before)
       FILE_USE.check.mockImplementation(async () => false)
     }
+  })
+})
+
+// Music's library file may be elsewhere or never created. Taken as a read that failed, every
+// focus asked all the loose rows again; a file that is not there is a stamp like any other.
+describe('musicLibraryStamp', () => {
+  it('says none for a missing file, and unknown only for a read that failed', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-musicdb-'))
+    const file = join(dir, 'Library.musicdb')
+    expect(await musicLibraryStamp(file)).toBe('none')
+    writeFileSync(file, 'db')
+    expect(await musicLibraryStamp(file)).toMatch(/^\d+(\.\d+)?:2$/)
+    expect(await musicLibraryStamp(join(file, 'inside'))).toBeNull()
   })
 })
 

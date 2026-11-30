@@ -37,6 +37,7 @@ import {
   usedByDjLibrary,
 } from './libraryFileUse'
 import * as rekordboxDb from './rekordboxDb'
+import * as worker from './worker'
 import { REKORDBOX_KEY } from './rekordboxDb'
 import { concat, frame, track, utf16be } from './seratoDatabaseFixture'
 import { type SeratoLibraryRoot, seratoLibraryRoots } from './seratoLibrary'
@@ -487,6 +488,26 @@ describe('libraryTracksOf', () => {
         virtualdj: [],
       }),
     ).toEqual({ rekordbox: '1' })
+  })
+})
+
+// One read that fails (the collection thread busy, a drive that blinked) answered unreadable
+// for every later file the finder was asked about, for its whole life: the next file reads
+// the library again.
+describe('djLibraryFileUse after a failed read', () => {
+  it.each(['serato', 'virtualdj'] as const)('reads %s again for the next file', async (program) => {
+    const read = program === 'serato' ? 'readSerato' : 'readVirtualdj'
+    const spy = vi
+      .spyOn(worker, read)
+      .mockRejectedValueOnce(new Error('collection thread gone'))
+      .mockResolvedValue(['/Volumes/M/Music/a.mp3'] as never)
+    try {
+      const holds = djLibraryFileUse({ ...OFF, [program]: [{ dir: '/x', root: '/' }] })
+      await expect(holds('/Volumes/M/Music/a.mp3')).rejects.toThrow()
+      expect(await holds('/Volumes/M/Music/a.mp3')).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
 
