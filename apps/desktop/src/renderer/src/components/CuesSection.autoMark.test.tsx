@@ -535,6 +535,23 @@ describe('Auto marcar on its own in full screen', () => {
     expect(dropProposals).toHaveBeenCalledTimes(1)
   })
 
+  it('does not bring them back when the track is opened again after the DJ removed them', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-discard'))
+    cleanup()
+    resetEditorSections()
+    dropProposals.mockClear()
+    setup()
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
   it('does not run again when the DJ clears what they placed', async () => {
     setup()
     await ready()

@@ -113,12 +113,14 @@ import { CUE_PROGRAMS, cueProgramOf, programsOfSave } from '../lib/cuePrograms'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import {
   autoMarkOf,
+  autoMarkRemoved,
   cueDraftKey,
   draftsToSave,
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
   keepAutoMark,
+  keepAutoMarkRemoved,
   keepDraft,
   keepPlayhead,
   keptDraftOn,
@@ -857,6 +859,7 @@ function Editing({
       state.cues.length > 0 ||
       read.cues.length > 0 ||
       autoMarkOf(cue.contentId) !== undefined ||
+      autoMarkRemoved(cue.contentId) ||
       !autoMarkEnabled ||
       autoRan.current.has(cue.contentId)
     )
@@ -1616,6 +1619,7 @@ function Editing({
           data-testid="cues-auto-discard"
           aria-label={discardLabel}
           onClick={() => {
+            keepAutoMarkRemoved(cue.contentId)
             setProposed(null)
             focusEditor()
           }}

@@ -135,7 +135,7 @@ describe('CuesSection on an Engine DJ track', () => {
     expect(dropProposals).toHaveBeenCalledWith(input, null)
   })
 
-  it('proposes by itself in full screen once main gives it the audio, and says nothing when it cannot read it', async () => {
+  it('proposes by itself in full screen once main gives it the audio', async () => {
     const input: DropInput = {
       grid: GRID,
       phrases: [],
