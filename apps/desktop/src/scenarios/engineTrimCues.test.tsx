@@ -122,7 +122,7 @@ describe('Cut the silence before a record without moving its Engine DJ cues off 
     const db = new SQL.Database(readFileSync(engineDbPath(library)))
     try {
       expect(db.exec('SELECT id, path FROM Track')[0].values).toEqual([
-        [1, relative(library, join(library, '..', 'Surco', 'Record.aiff'))],
+        [1, relative(library, join(library, '..', 'Crate', 'Record.aiff'))],
       ])
     } finally {
       db.close()

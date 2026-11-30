@@ -22,6 +22,7 @@ import {
   editsInPlace,
   fileNamePart,
   formatMatchesInput,
+  hasFormatEquivalent,
   insideFolder,
   resolveJobFormat,
 } from '../shared/format'
@@ -554,8 +555,10 @@ const markedLibrary = (job: ProcessJob): boolean =>
   !!job.tagsInPlace || !!job.library || keepsOwnFormat(job)
 
 // `diskHold` is main's own reading of the libraries for a job the renderer did not mark (see
-// libraryHoldOf). A library track kept in its format is updated where it is; one converted
-// to another format is a new file the libraries are repointed at, as any conversion is.
+// libraryHoldOf). A library track has no destination: kept in its format it is updated where
+// it is (held); converted to another it is written in its own folder and the old file retired,
+// as Edit the original does, so every program follows it to the new file. A file with no
+// format of its own (.opus, .ogg…) converts as a loose one.
 export function planDestination(
   job: ProcessJob,
   settings: Settings,
@@ -571,8 +574,8 @@ export function planDestination(
   // Another format means another file: the copy the programs hold would be re-encoded.
   if (job.tagsInPlace && !formatMatchesInput(format, job.inputPath))
     throw errorWithKey('libraryCopyAudioWouldChange', job.inputPath)
-  const held =
-    formatMatchesInput(format, job.inputPath) && (markedLibrary(job) || diskHold !== false)
+  const library = (markedLibrary(job) || diskHold !== false) && hasFormatEquivalent(job.inputPath)
+  const held = library && formatMatchesInput(format, job.inputPath)
   // Update promises the copy keeps its audio, so no processing reaches it whatever the
   // job or the settings ask for.
   const processing: AudioProcessing = job.tagsInPlace
@@ -590,23 +593,23 @@ export function planDestination(
   // track knows by id may play Music's own copy in the Media folder, which no rewrite of this
   // file reaches, so that entry is still updated through Music (never added: addsToMusic).
   const addToAppleMusic =
-    (!held || !!job.tagsInPlace || !!job.musicPersistentId) &&
+    (!library || !!job.tagsInPlace || !!job.musicPersistentId) &&
     (job.addToAppleMusic ?? settings.addToAppleMusic)
   const keepOutputCopy = job.keepOutputCopy ?? settings.keepOutputCopy
   // A library track is already where the DJ keeps it: adding it would import it into Engine
   // as a new entry. An Engine row already on the file follows it through the library sync.
-  const addToEngineDj = !held && settings.addToEngineDj
-  const overwriteOriginal = !held && (job.overwriteOriginal ?? settings.overwriteOriginal)
-  // A library track updated where it is never gets a sibling: it stays one file.
+  const addToEngineDj = !library && settings.addToEngineDj
+  const overwriteOriginal = library ? !held : (job.overwriteOriginal ?? settings.overwriteOriginal)
+  // A library track never gets a sibling: the programs are on one file and follow it.
   const besideOriginal =
-    !held &&
+    !library &&
     (job.convertBesideOriginal ?? settings.convertBesideOriginal ?? false) &&
     !overwriteOriginal
   // A loose track sent to the output folder goes there in its own format too. A file
   // already inside it is edited where it is: the folder is often the DJ's collection, and
   // a copy would land on the file itself or beside it as a duplicate.
   const copiesToFolder =
-    !held &&
+    !library &&
     formatMatchesInput(format, job.inputPath) &&
     !overwriteOriginal &&
     !besideOriginal &&
@@ -633,7 +636,7 @@ export function planDestination(
   const requestedName =
     currentName === undefined
       ? job.outputName
-      : held && !job.outputNameByHand
+      : library && !job.outputNameByHand
         ? currentName
         : fileNamePart(job.outputName)
   const keepsName = inPlaceWrite && currentName?.normalize('NFC') === requestedName.normalize('NFC')
@@ -644,7 +647,7 @@ export function planDestination(
   )
   return {
     held,
-    addsToMusic: !held || !!job.tagsInPlace,
+    addsToMusic: !library || !!job.tagsInPlace,
     format,
     processing,
     addToAppleMusic,
@@ -660,10 +663,11 @@ export function planDestination(
 }
 
 // The renderer marks a track it knows a library uses, but a library tab never loaded leaves a
-// loose-looking row. Before a loose file is copied to the output folder in its own format,
-// main reads the libraries itself; one that can't be read may still play the file, so it
-// counts as using it. Only then: anywhere else the answer changes nothing, and reading
-// every collection on each conversion would cost seconds on a big one. Music is asked by the
+// loose-looking row. Before a loose file leaves its folder (copied to the output folder in
+// its own format, or converted anywhere but its own folder), main reads the libraries itself;
+// one that can't be read may still play the file, so it counts as using it. Only then: when
+// the file stays in its folder anyway the answer changes nothing, and reading every
+// collection on each conversion would cost seconds on a big one. Music is asked by the
 // same word the editor asks it with (library:holds); here that word is only ever yes for a
 // format Music refuses (FLAC) or off macOS, since a track sent to Music is not copied.
 async function libraryHoldOf(
@@ -671,8 +675,12 @@ async function libraryHoldOf(
   settings: Settings,
   deps: ProcessTrackDeps,
 ): Promise<LibraryHold> {
-  if (!deps.libraryHolds || !planDestination(job, settings, false, deps.platform).copiesToFolder)
-    return false
+  if (!deps.libraryHolds || markedLibrary(job) || !hasFormatEquivalent(job.inputPath)) return false
+  const loose = planDestination(job, settings, false, deps.platform)
+  const leaves =
+    loose.copiesToFolder ||
+    (!formatMatchesInput(loose.format, job.inputPath) && !loose.inPlaceWrite)
+  if (!leaves) return false
   const askMusic = job.addToAppleMusic ?? settings.addToAppleMusic
   return deps.libraryHolds(job.inputPath, job.meta, askMusic).catch(() => 'unverified' as const)
 }

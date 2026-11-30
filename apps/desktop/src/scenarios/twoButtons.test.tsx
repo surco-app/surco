@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -8,12 +8,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 vi.mock('electron', async () => (await import('./electronFake')).electronFake())
 vi.mock('../main/rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
-import { readTags } from '../main/ffmpeg'
+import { readTags, toNmlLocation } from '../main/ffmpeg'
+import { bootVolumeName } from '../main/traktorNmlLibrary'
 import type { Api } from '../preload/api'
 import type { ProcessResult } from '../shared/types'
 import { audioMd5, listFiles, makeTrack, scenarioDir } from './fixtures'
 import { bootMain, closeMain, openSurco, type Scenario } from './harness'
-import { makeRekordbox, rekordboxPaths } from './rekordboxFixture'
+import { makeRekordbox, rekordboxPaths, rekordboxRow } from './rekordboxFixture'
 
 const FF = ffmpegStatic as unknown as string
 
@@ -145,6 +146,99 @@ describe.skipIf(process.platform !== 'darwin')(
     it('updates it where it is with its audio exactly as it was', () => {
       expect(result.outputPath).toBe(master)
       expect(fullMd5(master)).toBe(before)
+    })
+  },
+)
+
+function traktorCollection(source: string): string {
+  const { volume: pathVolume, dir, file } = toNmlLocation(source)
+  const volume = pathVolume || bootVolumeName()
+  return `<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<NML VERSION="19"><HEAD COMPANY="www.native-instruments.com" PROGRAM="Traktor"></HEAD>
+<COLLECTION ENTRIES="1">
+<ENTRY MODIFIED_DATE="2026/10/14" TITLE="Kept" ARTIST="A"><LOCATION DIR="${dir}" FILE="${file}" VOLUME="${volume}" VOLUMEID="${volume}"></LOCATION>
+</ENTRY>
+</COLLECTION>
+</NML>
+`
+}
+
+// A library track has no destination. Converted to another format it is written in its own
+// folder, every program follows it there with its cues and the old file goes to Copias. A
+// copy in the output folder left Traktor on the old file. A program that cannot follow (its
+// sync off) still plays the old file, so that one stays.
+describe.skipIf(process.platform !== 'darwin')(
+  'A library track converted to another format stays in its own folder',
+  () => {
+    let surco: Scenario
+    let root: string
+    let db: string
+    let listed: string
+    let kept: string
+    let loose: string
+
+    beforeAll(async () => {
+      root = scenarioDir('two-buttons-format')
+      listed = makeTrack(join(root, 'Collection', 'Show Me Love.flac'), {
+        title: 'Show Me Love',
+        artist: 'Robin S',
+        signal: 'kick',
+      })
+      kept = makeTrack(join(root, 'Collection', 'Kept.flac'), { title: 'Kept', artist: 'A' })
+      loose = makeTrack(join(root, 'Downloads', 'Loose.flac'), { title: 'Loose', artist: 'B' })
+      db = makeRekordbox(join(root, 'rekordbox'), [
+        {
+          id: '900001',
+          path: listed,
+          title: 'Show Me Love',
+          artist: 'Robin S',
+          fileType: 5,
+          cuesMs: [2000],
+        },
+      ])
+      const nml = join(root, 'Traktor', 'collection.nml')
+      mkdirSync(join(root, 'Traktor'))
+      writeFileSync(nml, traktorCollection(kept))
+      surco = await openSurco({
+        settings: {
+          outputDir: join(root, 'Surco'),
+          outputFormat: 'aiff',
+          syncRekordbox: true,
+          rekordboxDbPath: db,
+          syncTraktor: false,
+          traktorNmlPath: nml,
+          backupPolicy: 'always',
+        },
+        destination: 'folder',
+      })
+      await surco.drop(listed, kept, loose)
+      await surco.convertAll()
+    }, 120_000)
+
+    afterAll(() => {
+      surco?.close()
+    })
+
+    it('writes the AIFF beside the FLAC and points rekordbox at it with its cue', () => {
+      const row = rekordboxRow(db, '900001')
+      expect(row.path).toBe(join(root, 'Collection', 'Show Me Love.aiff'))
+      expect(existsSync(row.path)).toBe(true)
+      expect(row.cuesMs).toHaveLength(1)
+    })
+
+    it('sends the FLAC no program plays any more to Copias', async () => {
+      expect(existsSync(listed)).toBe(false)
+      expect((await surco.trash.list()).map((e) => e.originalPath)).toContain(listed)
+    })
+
+    it('keeps the FLAC a program with its sync off still plays', () => {
+      expect(existsSync(join(root, 'Collection', 'Kept.aiff'))).toBe(true)
+      expect(existsSync(kept)).toBe(true)
+    })
+
+    it('still converts a loose FLAC into the output folder and leaves it as it was', () => {
+      expect(listFiles(join(root, 'Surco'))).toEqual(['Loose.aiff'])
+      expect(existsSync(loose)).toBe(true)
     })
   },
 )

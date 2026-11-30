@@ -133,20 +133,20 @@ const rolledBack = (db: string, source: string): Sabotage => ({
 describe('The self-check reads back what each library ended up pointing at', () => {
   it('says ok for a FLAC converted to AIFF once rekordbox and Engine point at it', async () => {
     const surco = await convertInBothLibraries('verify-ok')
-    const v = surco.verification('x.flac')
+    const v = surco.verification('x.aiff')
     expect(v?.status).toBe('ok')
     expect(v?.checks.map((c) => [c.place, c.state])).toEqual([
       ['file', 'ok'],
       ['rekordbox', 'ok'],
       ['engine', 'ok'],
     ])
-    expect(surco.statuses('x.flac')).toEqual(['ok'])
+    expect(surco.statuses('x.aiff')).toEqual(['ok'])
     expect(surco.errors).toEqual([])
   }, 60_000)
 
   it('says mismatch when rekordbox was put back on the old file before it was read', async () => {
     const surco = await convertInBothLibraries('verify-rollback', rolledBack)
-    const v = surco.verification('x.flac')
+    const v = surco.verification('x.aiff')
     expect(v?.status).toBe('mismatch')
     expect(v?.checks.find((c) => c.place === 'rekordbox')?.detail.key).toBe('rekordboxStillOld')
   }, 60_000)
@@ -159,7 +159,7 @@ describe('The self-check reads back what each library ended up pointing at', () 
         writeFileSync(finalPath, bytes)
       },
     }))
-    const file = surco.verification('x.flac')?.checks.find((c) => c.place === 'file')
+    const file = surco.verification('x.aiff')?.checks.find((c) => c.place === 'file')
     expect(file?.state).toBe('mismatch')
     expect(file?.detail.key).toBe('filePcmDiffers')
   }, 60_000)
@@ -172,14 +172,14 @@ describe('The self-check reads back what each library ended up pointing at', () 
   it('keeps a track pending, never ok, while rekordbox is open, and ok once it is closed', async () => {
     vi.mocked(isRekordboxRunning).mockResolvedValue(true)
     const surco = await convertInBothLibraries('verify-rekordbox-open')
-    expect(surco.verification('x.flac')?.status).toBe('pending')
-    expect(surco.verification('x.flac')?.checks.find((c) => c.place === 'rekordbox')?.state).toBe(
+    expect(surco.verification('x.aiff')?.status).toBe('pending')
+    expect(surco.verification('x.aiff')?.checks.find((c) => c.place === 'rekordbox')?.state).toBe(
       'pending',
     )
     vi.mocked(isRekordboxRunning).mockResolvedValue(false)
     await surco.rekordboxClosed()
     await surco.settled()
-    const seen = surco.statuses('x.flac')
+    const seen = surco.statuses('x.aiff')
     expect(seen.slice(0, -1)).not.toContain('ok')
     expect(seen.slice(0, -1)).toContain('pending')
     expect(seen.at(-1)).toBe('ok')
@@ -187,41 +187,41 @@ describe('The self-check reads back what each library ended up pointing at', () 
 
   it('tells a retry made while rekordbox is open that it waits, never ok, until it closes', async () => {
     const surco = await convertInBothLibraries('verify-retry-open', rolledBack)
-    expect(surco.statuses('x.flac')).toEqual(['mismatch'])
+    expect(surco.statuses('x.aiff')).toEqual(['mismatch'])
     vi.mocked(isRekordboxRunning).mockResolvedValue(true)
-    expect(await surco.retry('x.flac')).toBe('rechecked')
+    expect(await surco.retry('x.aiff')).toBe('rechecked')
     await surco.settled()
-    expect(surco.statuses('x.flac')).toEqual(['mismatch', 'checking', 'pending'])
+    expect(surco.statuses('x.aiff')).toEqual(['mismatch', 'checking', 'pending'])
     vi.mocked(isRekordboxRunning).mockResolvedValue(false)
     await surco.rekordboxClosed()
     await surco.settled()
-    expect(surco.statuses('x.flac')).toEqual(['mismatch', 'checking', 'pending', 'ok'])
+    expect(surco.statuses('x.aiff')).toEqual(['mismatch', 'checking', 'pending', 'ok'])
   }, 60_000)
 
   it('points Traktor at the AIFF and says ok when Traktor was closed', async () => {
     const { surco, nml } = await convertInTraktor('verify-traktor-closed')
     expect(findEntries(readFileSync(nml, 'utf8'))[0]?.file).toBe('x.aiff')
-    const traktor = surco.verification('x.flac')?.checks.find((c) => c.place === 'traktor')
+    const traktor = surco.verification('x.aiff')?.checks.find((c) => c.place === 'traktor')
     expect(traktor?.state).toBe('ok')
     expect(traktor?.detail.key).toBe('traktorOk')
-    expect(surco.statuses('x.flac')).toEqual(['ok'])
+    expect(surco.statuses('x.aiff')).toEqual(['ok'])
   }, 60_000)
 
   it('waits for Traktor when it is open, without asking to close it, and applies on close', async () => {
     vi.mocked(isTraktorRunning).mockResolvedValue(true)
     const { surco, nml } = await convertInTraktor('verify-traktor-open')
     expect(findEntries(readFileSync(nml, 'utf8'))[0]?.file).toBe('x.flac')
-    expect(surco.verification('x.flac')?.status).toBe('pending')
+    expect(surco.verification('x.aiff')?.status).toBe('pending')
     expect(surco.errors).not.toContain('library sync blocked: traktorSyncBlocked')
     vi.mocked(isTraktorRunning).mockResolvedValue(false)
     await surco.traktorClosed()
     await surco.settled()
     expect(findEntries(readFileSync(nml, 'utf8'))[0]?.file).toBe('x.aiff')
-    const seen = surco.statuses('x.flac')
+    const seen = surco.statuses('x.aiff')
     expect(seen.slice(0, -1)).not.toContain('ok')
     expect(seen.at(-1)).toBe('ok')
     expect(
-      surco.verification('x.flac')?.checks.find((c) => c.place === 'traktor')?.detail.key,
+      surco.verification('x.aiff')?.checks.find((c) => c.place === 'traktor')?.detail.key,
     ).toBe('traktorOk')
   }, 60_000)
 
@@ -232,15 +232,15 @@ describe('The self-check reads back what each library ended up pointing at', () 
       db = path
       return { beforeLibraryCheck: () => renameSync(db, away()) }
     })
-    const before = surco.verification('x.flac')
+    const before = surco.verification('x.aiff')
     expect(before?.status).toBe('mismatch')
     expect(before?.checks.find((c) => c.place === 'rekordbox')?.detail.key).toBe(
       'rekordboxUnreadable',
     )
     renameSync(away(), db)
-    expect(await surco.retry('x.flac')).toBe('rechecked')
+    expect(await surco.retry('x.aiff')).toBe('rechecked')
     await surco.settled()
-    expect(surco.verification('x.flac')?.status).toBe('ok')
+    expect(surco.verification('x.aiff')?.status).toBe('ok')
     expect(rekordboxRow(db, '900001').cuesMs).toEqual([2000])
   }, 60_000)
 })
@@ -564,12 +564,12 @@ describe('The self-check follows a VirtualDJ list row Surco wrote with no song o
     await surco.convertAll()
     await surco.settled()
     expect((await rows()).map((r) => r.path)).toEqual([join(root, 'Crate', 'x.aiff')])
-    expect(surco.verification('x.flac')?.checks.find((c) => c.place === 'virtualdj')).toEqual({
+    expect(surco.verification('x.aiff')?.checks.find((c) => c.place === 'virtualdj')).toEqual({
       place: 'virtualdj',
       state: 'ok',
       detail: { key: 'virtualdjOk', params: { format: 'AIFF' } },
     })
-    expect(surco.verification('x.flac')?.status).toBe('ok')
+    expect(surco.verification('x.aiff')?.status).toBe('ok')
     expect(surco.errors).toEqual([])
   }, 60_000)
 })

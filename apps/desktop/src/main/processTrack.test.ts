@@ -1400,31 +1400,52 @@ describe('runProcessTrack — a library track', () => {
     expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
   })
 
-  // Another format is a new file: it goes to the output folder under the name pattern and
-  // the libraries are repointed at it (replacesPath and the flush), as any conversion is.
-  it('converts it to another format into the output folder like any conversion', async () => {
-    const deps = makeDeps()
-    const result = await runProcessTrack(libraryJob({ format: 'wav' }), deps)
+  // A library track has no destination. Another format is a new file in the folder of the one
+  // it replaces, under that file's name, so every program can be repointed at it (a copy in
+  // the output folder left Traktor on the old file), and the old file is retired.
+  it('converts it to another format in its own folder and retires the old file', async () => {
+    const deps = makeDeps({ settings: settings({ outputBitDepth: 'corrected' }) })
+    const result = await runProcessTrack(libraryJob({ inputPath: '/lib/Song.flac' }), deps)
 
-    expect(deps.convertAudio).toHaveBeenCalledWith(
-      '/lib/Song.aiff',
-      '/out/2026/Artist - Title.wav',
-      'wav',
-      {},
-      undefined,
-      { mode: 'none' },
-      undefined,
-      expect.any(Function),
-      expect.any(Function),
-      { mode: 'off', noise: 'off' },
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      false,
-      false,
+    const call = vi.mocked(deps.convertAudio).mock.calls[0]
+    expect(call[1]).toBe('/lib/Song.aiff')
+    expect(call).toHaveLength(16)
+    expect(deps.removeRenamedOriginal).toHaveBeenCalledWith('/lib/Song.flac', '/lib/Song.aiff')
+    expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
+  })
+
+  it('keeps the old file when a program still plays it, and says which', async () => {
+    const deps = makeDeps({ librariesKeepingOriginal: vi.fn(async () => ['traktor' as const]) })
+    const result = await runProcessTrack(libraryJob({ inputPath: '/lib/Song.flac' }), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalHeldBy).toEqual(['traktor'])
+  })
+
+  it('converts it in its own folder whatever destination Settings name', async () => {
+    const deps = makeDeps({
+      platform: 'darwin',
+      settings: settings({
+        addToAppleMusic: true,
+        convertBesideOriginal: true,
+      } as Partial<Settings>),
+    })
+    const result = await runProcessTrack(libraryJob({ inputPath: '/lib/Song.flac' }), deps)
+
+    expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
+    expect(deps.addToAppleMusic).not.toHaveBeenCalled()
+  })
+
+  // Overwrite never forces ALAC over another format's file (see editsInPlace), and a library
+  // track keeps that exception: the ALAC goes to the output folder.
+  it('converts it to ALAC in the output folder, as Edit the original does', async () => {
+    const deps = makeDeps()
+    const result = await runProcessTrack(
+      libraryJob({ inputPath: '/lib/Song.wav', format: 'alac' }),
+      deps,
     )
-    expect(result).toMatchObject({ outputPath: '/out/2026/Artist - Title.wav', inPlace: false })
+
+    expect(result).toMatchObject({ outputPath: '/out/2026/Artist - Title.m4a', inPlace: false })
   })
 
   // The depth and rate pins are for files on their way into the collection. Applied to one
@@ -1591,18 +1612,41 @@ describe('runProcessTrack — a loose file a library turns out to use', () => {
     expect(result).toMatchObject({ outputPath: '/out/Artist - Title.aiff', inPlace: true })
   })
 
-  // Only a copy to the output folder is changed by the answer: a format change converts and
-  // repoints either way, so the libraries are not read for it.
-  it('reads no library for a format change', async () => {
+  it('converts it in its own folder when a library lists it, and says so', async () => {
     const libraryHolds = vi.fn(async () => 'listed' as const)
     const result = await runProcessTrack(
-      job({ inputPath: '/in/song.aiff', format: 'wav' }),
+      job({ inputPath: '/in/song.flac', format: 'aiff', outputName: 'House/A - T' }),
+      makeDeps({ libraryHolds }),
+    )
+
+    expect(result).toMatchObject({
+      outputPath: '/in/song.aiff',
+      inPlace: true,
+      keptInPlace: 'listed',
+    })
+  })
+
+  it('still converts a loose file to another format into the output folder', async () => {
+    const libraryHolds = vi.fn(async () => false as const)
+    const result = await runProcessTrack(
+      job({ inputPath: '/in/song.flac', format: 'aiff' }),
+      makeDeps({ libraryHolds }),
+    )
+
+    expect(libraryHolds).toHaveBeenCalled()
+    expect(result).toMatchObject({ outputPath: '/out/Artist - Title.aiff', inPlace: false })
+    expect(result.keptInPlace).toBeUndefined()
+  })
+
+  // Edit the original already writes in the file's own folder: the answer would change nothing.
+  it('reads no library when the conversion already lands in the file folder', async () => {
+    const libraryHolds = vi.fn(async () => 'listed' as const)
+    await runProcessTrack(
+      job({ inputPath: '/in/song.flac', format: 'aiff', overwriteOriginal: true }),
       makeDeps({ libraryHolds }),
     )
 
     expect(libraryHolds).not.toHaveBeenCalled()
-    expect(result).toMatchObject({ outputPath: '/out/Artist - Title.wav', inPlace: false })
-    expect(result.keptInPlace).toBeUndefined()
   })
 
   it('asks Music only when the run sends tracks to Music', async () => {

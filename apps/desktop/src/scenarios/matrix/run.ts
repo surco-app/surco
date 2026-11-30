@@ -77,9 +77,12 @@ function destinationSettings(cell: Cell): Partial<Settings> {
 const sameFormat = (cell: Cell, source: string): boolean =>
   SAME_FORMAT[cell.target].includes(extname(source).toLowerCase())
 
+// Every cell's track is listed in the seeded libraries, so it is a library track and has no
+// destination: in its own format it is updated where it is, in another it is written in its
+// own folder and the old file retired, as Edit the original does (ALAC aside, which that
+// never forces over another format's file).
 const inPlace = (cell: Cell, source: string): boolean =>
-  cell.dest !== 'beside' &&
-  ((cell.dest === 'overwrite' && cell.target !== 'alac') || sameFormat(cell, source))
+  cell.target !== 'alac' || sameFormat(cell, source)
 
 function writtenPath(cell: Cell, source: string, outputDir: string): string {
   const ext = EXTENSION[cell.target]

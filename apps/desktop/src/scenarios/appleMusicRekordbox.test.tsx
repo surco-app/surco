@@ -26,10 +26,12 @@ describe.skipIf(process.platform !== 'darwin')(
     let recognised: boolean
     let row: RekordboxRow
     let media: string
+    let crate: string
 
     beforeAll(async () => {
       const root = scenarioDir('music-rekordbox')
-      const mp3 = makeTrack(join(root, 'Music', 'Show Me Love.mp3'), {
+      crate = join(root, 'Music')
+      const mp3 = makeTrack(join(crate, 'Show Me Love.mp3'), {
         title: 'Show me love',
         artist: 'Robin S',
         signal: 'kick',
@@ -80,7 +82,7 @@ describe.skipIf(process.platform !== 'darwin')(
 
     it('updates Apple Music and rekordbox together, onto the new file', () => {
       expect(music.state.added).toHaveLength(1)
-      expect(row.path).toBe(join(media, 'Show Me Love.aiff'))
+      expect(row.path).toBe(join(crate, 'Show Me Love.aiff'))
       expect(existsSync(row.path)).toBe(true)
     })
 
