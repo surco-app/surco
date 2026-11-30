@@ -452,6 +452,30 @@ describe('Editor cues section', () => {
     })
   })
 
+  it('leaves the phrases out of the cue editor for a DJ who turned them off in Settings', async () => {
+    const grid = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+    Object.assign((window as unknown as { api: { cues: object } }).api.cues, {
+      trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue({
+        contentId: '103',
+        analysed: true,
+        grid,
+        strong: [],
+        phrases: [],
+        cues: [0, 64, 320].map((b) => ({ id: `c${b}`, ms: b * 500, kind: 0, color: null })),
+        wave: null,
+        durationMs: 400000,
+        fingerprint: 'f0',
+        gridFingerprint: '',
+      }),
+    })
+    const { changeSettings } = renderEditor({ id: 'a', meta: { title: 'Pray' } }, 'wav', {
+      rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
+    })
+    expect(await screen.findByTestId('phrase-count')).toBeInTheDocument()
+    changeSettings({ cuePhrasesShown: false })
+    expect(screen.queryByTestId('phrase-count')).toBeNull()
+  })
+
   it('maximizes into the full cue editor with the track title, artist, BPM and key', async () => {
     const grid = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
     Object.assign((window as unknown as { api: { cues: object } }).api.cues, {

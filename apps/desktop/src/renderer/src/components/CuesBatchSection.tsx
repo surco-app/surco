@@ -366,15 +366,17 @@ export function CuesBatchSection({
           <Sparkle className="h-3.5 w-3.5" aria-hidden="true" />
           {tr('editor.cues.batch.mark', { count: targets.length })}
         </button>
-        <button
-          type="button"
-          data-testid="cues-batch-phrases"
-          disabled={phrasing}
-          onClick={() => void putPhrases()}
-          className={BUTTON}
-        >
-          {tr('editor.cues.batch.phrases')}
-        </button>
+        {settings.cuePhrasesShown && (
+          <button
+            type="button"
+            data-testid="cues-batch-phrases"
+            disabled={phrasing}
+            onClick={() => void putPhrases()}
+            className={BUTTON}
+          >
+            {tr('editor.cues.batch.phrases')}
+          </button>
+        )}
         <button
           type="button"
           data-testid="cues-batch-clear"

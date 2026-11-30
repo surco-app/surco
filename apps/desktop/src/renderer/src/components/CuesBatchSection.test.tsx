@@ -159,6 +159,14 @@ function setup(
 }
 
 describe('Phrases over several selected tracks', () => {
+  it('offers no phrases over several tracks to a DJ who turned them off in Settings, so the feature leaves no trace', () => {
+    const { changeSettings } = setup()
+    expect(screen.getByTestId('cues-batch-phrases')).toBeInTheDocument()
+    changeSettings({ cuePhrasesShown: false })
+    expect(screen.queryByTestId('cues-batch-phrases')).toBeNull()
+    expect(screen.getByTestId('cues-auto-mark-all')).toBeInTheDocument()
+  })
+
   it('puts the phrases in every comment at once and says how many had too few CALLs, so the DJ knows which tracks still need marking', async () => {
     const { onPhrases } = setup()
     fireEvent.click(screen.getByTestId('cues-batch-phrases'))

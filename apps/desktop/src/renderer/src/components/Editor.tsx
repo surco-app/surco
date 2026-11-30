@@ -2328,14 +2328,16 @@ export const Editor = memo(function Editor({
                           onSaveThen={onCueSaveThen}
                           onStepTrack={onStepTrack}
                           footer={
-                            <PhraseCountRow
-                              contentId={rekordboxCue.contentId}
-                              comment={item.meta.comment}
-                              onApply={(comment) => {
-                                onRecordUndo?.([item.id])
-                                setField('comment', comment)
-                              }}
-                            />
+                            appSettings.cuePhrasesShown && (
+                              <PhraseCountRow
+                                contentId={rekordboxCue.contentId}
+                                comment={item.meta.comment}
+                                onApply={(comment) => {
+                                  onRecordUndo?.([item.id])
+                                  setField('comment', comment)
+                                }}
+                              />
+                            )
                           }
                         />
                       )
