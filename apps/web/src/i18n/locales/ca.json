@@ -1283,7 +1283,7 @@
     "closeNote": "Sense núvol, sense límits i sense registrar-te. S'actualitza sol.",
     "closeDirect": "Baixada directa",
     "closeSafeLead": "Els teus originals, a recer.",
-    "closeSafeRest": "Un fitxer que no fa servir cap programa no es toca i el resultat va a una carpeta a part. Una pista que fan servir el teu programa de DJ o Apple Music canvia al seu lloc, ells la segueixen i el fitxer vell va a la paperera o a Còpies després de comprovar el nou. Notaritzat per Apple.",
+    "closeSafeRest": "El que fan servir el teu programa de DJ o Apple Music canvia al seu lloc i ells el segueixen. La resta va on triïs. Notaritzat per Apple.",
     "closeStatsLead": "Sense telemetria.",
     "closeStatsRest": "Surco no sap qui el fa servir ni què fas amb la teva música. L'únic que és públic són les baixades, i les tens a <stats>Estadístiques</stats>.",
     "allFeatures": "Veure tot el que fa →",
@@ -2492,7 +2492,7 @@
           },
           {
             "title": "Decideix què fas amb els originals",
-            "text": "Els que feien servir rekordbox o Traktor ja són a la paperera o a Còpies. La resta, quan acaba, Surco els pot enviar a la paperera tots alhora. Si prefereixes conservar-los, no premis res."
+            "text": "Els que feien servir rekordbox o Traktor van a la paperera o a Còpies quan el teu programa ja fa servir el nou. La resta, quan acaba, Surco els pot enviar a la paperera tots alhora. Si prefereixes conservar-los, no premis res."
           }
         ],
         "points": [
@@ -3539,33 +3539,24 @@
         "slug": "set-desde-playlist-apple-music",
         "group": "go",
         "macOnly": true,
-        "title": "Prepara un set des d'una playlist d'Apple Music",
-        "s": "Porta una playlist d'Apple Music al teu programa de DJ o a l'USB sense cercar fitxers.",
+        "title": "Porta una playlist d'Apple Music al teu programa de DJ",
+        "s": "Sense cercar els fitxers ni copiar-los.",
         "body": [
-          "La teva selecció ja és en una playlist d'Apple Music. La vols al teu programa de DJ, o a l'USB, sense cercar els fitxers un per un."
+          "La teva selecció ja és en una playlist d'Apple Music i la vols al teu programa de DJ sense cercar els fitxers un per un."
         ],
         "keywords": "playlist set exportar sessió",
         "settings": [],
         "steps": [
           {
-            "title": "Importa la playlist",
+            "title": "Obre la playlist a Surco",
             "text": "Des de la pantalla d'inici o amb ⌘K, tria «Obrir playlists d'Apple Music» i després la playlist."
           },
           {
-            "title": "Mira si en falta alguna",
-            "text": "Surco carrega els fitxers que tens al disc. Les pistes de streaming o sense baixar es compten a part, com a pistes sense fitxer al disc."
-          },
-          {
             "title": "Exporta-la al teu programa de DJ",
-            "text": "Amb ⌘K, tria «Exportar a un programa de DJ» i després rekordbox, Traktor, Serato o una playlist M3U normal. Els fitxers es queden on els té Apple Music."
-          },
-          {
-            "title": "Porta-la a l'USB",
-            "text": "Quan la playlist sigui a rekordbox, tria «Exportar a USB…» amb ⌘K."
+            "text": "Amb ⌘K, tria «Exportar a un programa de DJ» i després rekordbox, Traktor o Serato. Els fitxers es queden on els té Apple Music."
           }
         ],
         "points": [
-          "Surco no copia els fitxers. Si converteixes la playlist, cada fitxer canvia de format a la carpeta d'Apple Music i Apple Music reprodueix el nou.",
           "Surco carrega la playlist tal com és. Si després hi afegeixes pistes, torna-la a importar."
         ],
         "related": [

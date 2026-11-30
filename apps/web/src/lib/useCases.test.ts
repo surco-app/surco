@@ -126,18 +126,19 @@ describe('use case settings name what the app shows', () => {
 })
 
 // Since 30/11 converting an Apple Music playlist changes Music's own files where they are, so
-// a set built from one leaves through the DJ software export and the USB export. The recipe
-// names both commands the way the reader finds them in ⌘K, and no longer asks for an output
-// folder that would leave the files where they were.
-describe('the Apple Music playlist set recipe', () => {
+// the playlist reaches the DJ software through its export, with the files where Music has them.
+// Two steps, open it and export it: the USB is its own recipe, and a set recipe that also took
+// it there by way of rekordbox read as the only way to get there.
+describe('the Apple Music playlist recipe', () => {
   for (const [name, web, app] of SITE_LANGUAGES) {
-    it(`${name} leaves through the app's own export commands, not a folder`, () => {
+    it(`${name} opens the playlist and exports it, in two steps`, () => {
       const recipe = cases(web).find((c) => c.id === 'music-playlist-set') as Case & {
         steps: { text: string }[]
       }
-      const steps = recipe.steps.map((s) => s.text).join(' ')
-      expect(steps).toContain(app.commands.export)
-      expect(steps).toContain(app.commands.exportUsb)
+      const steps = recipe.steps.map((s) => s.text)
+      expect(steps).toHaveLength(2)
+      expect(steps[1]).toContain(app.commands.export)
+      expect(steps.join(' ')).not.toContain(app.commands.exportUsb)
       expect(recipe.settings).toEqual([])
     })
   }
@@ -197,7 +198,7 @@ describe('finding a use case', () => {
 
   it('narrows to the recipes for where the music lives', () => {
     expect(found(es, '', 'nas')).toEqual(['nas'])
-    expect(found(es, '', 'usb')).toEqual(['usb', 'to-mp3', 'music-playlist-set'])
+    expect(found(es, '', 'usb')).toEqual(['usb', 'to-mp3'])
   })
 
   // A recipe that only mentions a program in an optional setting still answers the question

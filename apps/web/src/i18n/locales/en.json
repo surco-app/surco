@@ -1283,7 +1283,7 @@
     "closeNote": "No cloud, no limits, nothing to sign up for. It updates itself.",
     "closeDirect": "Direct download",
     "closeSafeLead": "Your originals, safe.",
-    "closeSafeRest": "A file no program uses stays as it is, and the result goes to a folder of its own. A track your DJ software or Apple Music uses changes where it is, they follow it, and the old file goes to the Trash or to Backups once the new one has been checked. Notarized by Apple.",
+    "closeSafeRest": "What your DJ software or Apple Music uses changes where it is, and they follow it. Everything else goes where you choose. Notarized by Apple.",
     "closeStatsLead": "No telemetry.",
     "closeStatsRest": "Surco doesn’t know who uses it or what you do with your music. The only public figures are the downloads, and they’re in <stats>Stats</stats>.",
     "allFeatures": "See everything it does →",
@@ -2492,7 +2492,7 @@
           },
           {
             "title": "Decide what to do with the originals",
-            "text": "The ones rekordbox or Traktor used are already in the Trash or in Backups. For the rest, Surco can move them all to the Trash at once when it's done. If you'd rather keep them, do nothing."
+            "text": "The ones rekordbox or Traktor used go to the Trash or to Backups once your program has followed. For the rest, Surco can move them all to the Trash at once when it's done. If you'd rather keep them, do nothing."
           }
         ],
         "points": [
@@ -3539,33 +3539,24 @@
         "slug": "set-from-apple-music-playlist",
         "group": "go",
         "macOnly": true,
-        "title": "Prepare a set from an Apple Music playlist",
-        "s": "Take an Apple Music playlist to your DJ software or a USB stick without hunting for files.",
+        "title": "Take an Apple Music playlist to your DJ software",
+        "s": "Without hunting for the files or copying them.",
         "body": [
-          "Your selection is already made in an Apple Music playlist. You want it in your DJ software, or on a USB stick, without hunting for the files one by one."
+          "Your selection is already made in an Apple Music playlist, and you want it in your DJ software without hunting for the files one by one."
         ],
         "keywords": "playlist set export gig",
         "settings": [],
         "steps": [
           {
-            "title": "Import the playlist",
+            "title": "Open the playlist in Surco",
             "text": "From the start screen or with ⌘K, choose “Open Apple Music playlists” and then the playlist."
           },
           {
-            "title": "Check whether any are missing",
-            "text": "Surco loads the files you have on disk. Streaming or undownloaded tracks are counted separately, as tracks with no file on disk."
-          },
-          {
             "title": "Export it to your DJ software",
-            "text": "With ⌘K, choose “Export to DJ software” and then rekordbox, Traktor, Serato or a plain M3U playlist. The files stay where Apple Music has them."
-          },
-          {
-            "title": "Take it on a USB stick",
-            "text": "Once the playlist is in rekordbox, choose “Export to USB…” with ⌘K."
+            "text": "With ⌘K, choose “Export to DJ software” and then rekordbox, Traktor or Serato. The files stay where Apple Music has them."
           }
         ],
         "points": [
-          "Surco doesn't copy the files. If you convert the playlist, each file changes format in Apple Music's folder and Apple Music plays the new one.",
           "Surco loads the playlist as it is. If you add tracks to it later, import it again."
         ],
         "related": [

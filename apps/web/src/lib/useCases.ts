@@ -35,7 +35,7 @@ export const USE_CASE_SOURCES_BY_CASE: Record<string, UseCaseSource[]> = {
   loudness: ['folder'],
   'engine-dj': ['engineDj'],
   'rekordbox-cues': ['rekordbox'],
-  'music-playlist-set': ['appleMusic', 'usb'],
+  'music-playlist-set': ['appleMusic'],
   nas: ['nas'],
   'paste-tracklist': ['rekordbox', 'traktor'],
   'traktor-convert': ['traktor'],

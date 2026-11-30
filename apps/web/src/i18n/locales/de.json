@@ -1283,7 +1283,7 @@
     "closeNote": "Keine Cloud, keine Limits, keine Anmeldung. Es aktualisiert sich selbst.",
     "closeDirect": "Direkter Download",
     "closeSafeLead": "Deine Originale sind sicher.",
-    "closeSafeRest": "Eine Datei, die kein Programm nutzt, bleibt, wie sie ist, und das Ergebnis landet in einem eigenen Ordner. Ein Track, den deine DJ-Software oder Apple Music nutzt, ändert sich an Ort und Stelle, sie folgen ihm, und die alte Datei kommt in den Papierkorb oder unter Backups, nachdem die neue geprüft ist. Von Apple notarisiert.",
+    "closeSafeRest": "Was deine DJ-Software oder Apple Music nutzt, ändert sich an Ort und Stelle, und sie folgen ihm. Alles andere landet, wo du willst. Von Apple notarisiert.",
     "closeStatsLead": "Keine Telemetrie.",
     "closeStatsRest": "Surco weiß nicht, wer es benutzt oder was du mit deiner Musik machst. Öffentlich sind nur die Downloads, und die findest du unter <stats>Statistiken</stats>.",
     "allFeatures": "Alles sehen, was es kann →",
@@ -2492,7 +2492,7 @@
           },
           {
             "title": "Entscheide, was mit den Originalen passiert",
-            "text": "Die, die rekordbox oder Traktor genutzt haben, liegen schon im Papierkorb oder unter Backups. Die übrigen kann Surco am Ende alle auf einmal in den Papierkorb legen. Willst du sie behalten, tu einfach nichts."
+            "text": "Die, die rekordbox oder Traktor genutzt haben, kommen in den Papierkorb oder unter Backups, sobald dein Programm die neue Datei nutzt. Die übrigen kann Surco am Ende alle auf einmal in den Papierkorb legen. Willst du sie behalten, tu einfach nichts."
           }
         ],
         "points": [
@@ -3539,33 +3539,24 @@
         "slug": "set-from-apple-music-playlist",
         "group": "go",
         "macOnly": true,
-        "title": "Ein Set aus einer Apple-Music-Playlist vorbereiten",
-        "s": "Bring eine Apple-Music-Playlist in deine DJ-Software oder auf einen USB-Stick, ohne Dateien zu suchen.",
+        "title": "Bring eine Apple-Music-Playlist in deine DJ-Software",
+        "s": "Ohne die Dateien zu suchen oder zu kopieren.",
         "body": [
-          "Deine Auswahl steckt schon in einer Apple-Music-Playlist. Du willst sie in deiner DJ-Software oder auf einem USB-Stick haben, ohne die Dateien einzeln zusammenzusuchen."
+          "Deine Auswahl steckt schon in einer Apple-Music-Playlist, und du willst sie in deiner DJ-Software haben, ohne die Dateien einzeln zusammenzusuchen."
         ],
         "keywords": "playlist set export gig apple music aiff usb",
         "settings": [],
         "steps": [
           {
-            "title": "Importiere die Playlist",
+            "title": "Öffne die Playlist in Surco",
             "text": "Wähle auf dem Startbildschirm oder mit ⌘K „Apple-Music-Playlists öffnen“ und dann die Playlist."
           },
           {
-            "title": "Prüfe, ob welche fehlen",
-            "text": "Surco lädt die Dateien, die du auf der Festplatte hast. Streaming-Tracks oder nicht heruntergeladene Tracks werden getrennt gezählt, als Tracks ohne Datei auf der Festplatte."
-          },
-          {
             "title": "Exportiere sie in deine DJ-Software",
-            "text": "Wähle mit ⌘K „In DJ-Software exportieren“ und dann rekordbox, Traktor, Serato oder eine einfache M3U-Playlist. Die Dateien bleiben, wo Apple Music sie hat."
-          },
-          {
-            "title": "Bring sie auf den USB-Stick",
-            "text": "Sobald die Playlist in rekordbox ist, wähle mit ⌘K „Auf USB exportieren…“."
+            "text": "Wähle mit ⌘K „In DJ-Software exportieren“ und dann rekordbox, Traktor oder Serato. Die Dateien bleiben, wo Apple Music sie hat."
           }
         ],
         "points": [
-          "Surco kopiert die Dateien nicht. Konvertierst du die Playlist, wechselt jede Datei im Ordner von Apple Music das Format, und Apple Music spielt die neue.",
           "Surco lädt die Playlist so, wie sie ist. Fügst du später Tracks hinzu, importiere sie erneut."
         ],
         "related": [
