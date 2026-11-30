@@ -104,6 +104,9 @@ const mocks = () => ({
   readVirtualdj: vi.fn<VerifyRegistryDeps['readVirtualdj']>(async (list) =>
     list.map(() => ok('virtualdj', 'virtualdjOk')),
   ),
+  readSerato: vi.fn<VerifyRegistryDeps['readSerato']>(async (list) =>
+    list.map(() => ok('serato', 'seratoOk')),
+  ),
   readFile: vi.fn<VerifyRegistryDeps['readFile']>(async () => ok('file', 'fileIdentical')),
   readMusic: vi.fn<VerifyRegistryDeps['readMusic']>(async () => ok('appleMusic', 'musicOne')),
   requeue: vi.fn<VerifyRegistryDeps['requeue']>(() => true),
@@ -129,6 +132,52 @@ const stateOf = (v: Verification | undefined, place: VerifyPlace) =>
   v?.checks.find((c) => c.place === place)?.state
 
 describe('verify registry', () => {
+  // Serato follows a replacement only through its queue, applied once Serato is closed. Called
+  // checked before that, the conversion let the retire flow ask too early, find Serato still
+  // on the old file and keep the superseded original for good.
+  describe('Serato', () => {
+    const seratoOnly = () => entry('a', { places: new Set(['file']), rekordbox: undefined })
+    const flushed = { ...written, rekordbox: 'off', engine: 'off' } as const
+
+    it('holds a track whose move Serato queued pending, and reads Serato back once that queue applies', async () => {
+      const { deps, registry } = setup()
+      registry.register(seratoOnly())
+      await registry.afterFlush({ ...flushed, seratoMoved: ['/Music/a.wav'] })
+      expect(registry.get('a')?.status).toBe('pending')
+      expect(stateOf(registry.get('a'), 'serato')).toBe('pending')
+      await registry.afterQueueWaits('serato')
+      expect(registry.get('a')?.status).toBe('pending')
+      await registry.afterQueueApplied('serato', 'written')
+      expect(deps.readSerato.mock.calls.map((c) => c[0].map((e) => e.trackId))).toEqual([['a']])
+      expect(registry.get('a')).toEqual({
+        status: 'ok',
+        checks: [ok('file', 'fileIdentical'), ok('serato', 'seratoOk')],
+      })
+    })
+
+    it('leaves a track Serato does not move as it was, with no Serato line', async () => {
+      const { deps, registry } = setup()
+      registry.register(seratoOnly())
+      await registry.afterFlush(flushed)
+      expect(registry.get('a')).toEqual({ status: 'ok', checks: [ok('file', 'fileIdentical')] })
+      expect(deps.readSerato).not.toHaveBeenCalled()
+    })
+
+    it('hands Serato the move again on a retry when it is still on the old file', async () => {
+      const { deps, registry } = setup({
+        readSerato: vi.fn<VerifyRegistryDeps['readSerato']>(async (list) =>
+          list.map(() => mismatch('serato', 'seratoStillOld')),
+        ),
+      })
+      registry.register(seratoOnly())
+      await registry.afterFlush({ ...flushed, seratoMoved: ['/Music/a.wav'] })
+      await registry.afterQueueApplied('serato', 'written')
+      expect(stateOf(registry.get('a'), 'serato')).toBe('mismatch')
+      await registry.retry('a')
+      expect(deps.requeue).toHaveBeenCalledWith('serato', expect.objectContaining({ trackId: 'a' }))
+    })
+  })
+
   it('reads back a song added to VirtualDJ with no lists picked, once its queue added it', async () => {
     const { deps, registry } = setup()
     registry.register(

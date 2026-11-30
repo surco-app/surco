@@ -1110,6 +1110,16 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
       })
     })
 
+    // The check waits on Serato for these files only: they are the ones its queue moves.
+    it('tells the check which new files Serato was asked to move, and none when it moves nothing', async () => {
+      await replacing({ syncSerato: true, addToSerato: false }, {}, async (serato) => {
+        expect((await flush(serato)).seratoMoved).toEqual(['/m/a.flac'])
+      })
+      await replacing({ syncSerato: false, addToSerato: false }, {}, async (serato) => {
+        expect((await flush(serato)).seratoMoved).toBeUndefined()
+      })
+    })
+
     it('repoints Serato with only Add to Serato on, since the old file is retired either way', async () => {
       await replacing({ syncSerato: false, addToSerato: true }, {}, async (serato) => {
         await flush(serato)

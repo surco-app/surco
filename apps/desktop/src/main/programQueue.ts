@@ -1,6 +1,7 @@
 import { DJ_CUE_QUEUE_APPLIED } from '../shared/djApi'
 import { type CueProgram, isWritable, type WritableProgram } from '../shared/djProgram'
 import type { CopyReason } from '../shared/types'
+import type { VerifyProgram } from '../shared/verification'
 import type { RekordboxRepoint } from './rekordboxBatch'
 import {
   createRekordboxQueue,
@@ -26,7 +27,7 @@ export interface ProgramQueueSpec<
 
 export interface ProgramQueueDeps {
   broadcast: (channel: string, payload: unknown) => void
-  settled: (program: WritableProgram, result: QueueApply | 'threw') => void
+  settled: (program: VerifyProgram, result: QueueApply | 'threw') => void
   moments: { begin: (reason: CopyReason, programs?: readonly WritableProgram[]) => void }
   serial: Serial
   processes: Record<CueProgram, { isRunning: () => Promise<boolean> }>
@@ -52,7 +53,7 @@ export function createProgramQueue<
   const collection = spec.queue.collection
   const queue = createRekordboxQueue<R>(spec.queue)
   const settled = (result: QueueApply | 'threw'): void => {
-    if (isWritable(program)) deps.settled(program, result)
+    if (isWritable(program) || program === 'serato') deps.settled(program, result)
   }
   const announceApplied = (result: QueueApply): void => {
     const notice = appliedNotice(result)

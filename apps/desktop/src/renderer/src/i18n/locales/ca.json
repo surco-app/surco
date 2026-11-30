@@ -3828,7 +3828,11 @@
       "virtualdjMissing": "La pista no és a VirtualDJ",
       "virtualdjSizeDiffers": "VirtualDJ té una altra mida per al fitxer nou",
       "virtualdjPlaylistMissing": "La pista no és a la llista {{playlist}} de VirtualDJ",
-      "virtualdjUnreadable": "No s'ha pogut comprovar VirtualDJ"
+      "virtualdjUnreadable": "No s'ha pogut comprovar VirtualDJ",
+      "seratoOk": "Apunta al {{format}}",
+      "seratoStillOld": "Serato continua en el {{format}}",
+      "seratoMissing": "La pista no és a Serato",
+      "seratoUnreadable": "No s'ha pogut comprovar Serato"
     },
     "retry": "Tornar-ho a provar",
     "sourceGoneKeptLine": "L'original ja no hi és, hi ha una còpia a <0>{{panel}}</0>",

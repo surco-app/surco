@@ -3828,7 +3828,11 @@
       "virtualdjMissing": "Il brano non è in VirtualDJ",
       "virtualdjSizeDiffers": "VirtualDJ ha un'altra dimensione per il nuovo file",
       "virtualdjPlaylistMissing": "Il brano non è nella lista {{playlist}} di VirtualDJ",
-      "virtualdjUnreadable": "Non è stato possibile verificare VirtualDJ"
+      "virtualdjUnreadable": "Non è stato possibile verificare VirtualDJ",
+      "seratoOk": "Punta al {{format}}",
+      "seratoStillOld": "Serato è ancora sul {{format}}",
+      "seratoMissing": "Il brano non è in Serato",
+      "seratoUnreadable": "Non è stato possibile verificare Serato"
     },
     "retry": "Riprova",
     "sourceGoneKeptLine": "L'originale non c'è più, ce n'è una copia in <0>{{panel}}</0>",

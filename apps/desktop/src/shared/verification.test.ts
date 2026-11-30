@@ -52,7 +52,7 @@ describe('verificationStatus', () => {
     }
     const next = withChecks(start, [check('rekordbox', 'mismatch'), check('appleMusic', 'ok')])
     expect(next.checks.map((c) => c.place)).toEqual(
-      PLACE_ORDER.filter((p) => p !== 'engine' && p !== 'virtualdj'),
+      PLACE_ORDER.filter((p) => p !== 'engine' && p !== 'virtualdj' && p !== 'serato'),
     )
     expect(next.checks.find((c) => c.place === 'rekordbox')?.state).toBe('mismatch')
     expect(next.checks.find((c) => c.place === 'file')?.state).toBe('ok')

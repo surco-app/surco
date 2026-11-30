@@ -766,13 +766,16 @@ const programQueues = {
             seratoOpen: DJ_PROCESSES.serato.isRunning,
             sessionBackup: seratoSessionCopy,
           }),
-        repoint: (_library, list) =>
-          repointSerato(list, {
+        repoint: async (_library, list) => {
+          const results = await repointSerato(list, {
             roots: seratoRoots,
             backupDir: join(app.getPath('userData'), 'serato-backups'),
             seratoOpen: DJ_PROCESSES.serato.isRunning,
             sessionBackup: seratoSessionCopy,
-          }),
+          })
+          queueChecks.repointed('serato', results)
+          return results
+        },
         nodeStamps: async () => ({}),
         onChange: (state) => broadcast(DJ_CUE_QUEUE_CHANGED, { program: 'serato', value: state }),
         addsTracks: false,
@@ -907,6 +910,7 @@ const verifyRegistry = appVerifyRegistry({
     engine: engineLibraryPath,
     traktor: traktorWritePath,
     virtualdj: virtualdjRoots,
+    serato: seratoRoots,
   },
   realPath: (p) => realpathSync(p),
   bootVolume: () => bootVolumeName(),
@@ -939,6 +943,12 @@ const verifyRegistry = appVerifyRegistry({
       apply: () => programQueues.virtualdj.applyQuietly(),
       at: virtualdjLibrary,
       holds: virtualdjCueQueue.holdsRepoint,
+    },
+    serato: {
+      enqueue: seratoCueQueue.enqueue,
+      apply: () => programQueues.serato.applyQuietly(),
+      at: () => seratoRoots()[0]?.dir ?? '',
+      holds: seratoCueQueue.holdsRepoint,
     },
   },
 })

@@ -3828,7 +3828,11 @@
       "virtualdjMissing": "The track is not in VirtualDJ",
       "virtualdjSizeDiffers": "VirtualDJ lists a different size for the new file",
       "virtualdjPlaylistMissing": "The track is not in the {{playlist}} list in VirtualDJ",
-      "virtualdjUnreadable": "Could not check VirtualDJ"
+      "virtualdjUnreadable": "Could not check VirtualDJ",
+      "seratoOk": "Points to the {{format}}",
+      "seratoStillOld": "Serato is still on the {{format}}",
+      "seratoMissing": "The track is not in Serato",
+      "seratoUnreadable": "Could not check Serato"
     },
     "retry": "Try again",
     "sourceGoneKeptLine": "The original is gone, but a copy is in <0>{{panel}}</0>",

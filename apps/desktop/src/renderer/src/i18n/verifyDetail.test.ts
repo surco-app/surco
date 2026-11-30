@@ -122,6 +122,10 @@ const SENT: Record<VerifyDetailKey, CheckDetail['params'][]> = {
   virtualdjSizeDiffers: [undefined],
   virtualdjPlaylistMissing: [{ playlist: 'Sets' }],
   virtualdjUnreadable: [undefined],
+  seratoOk: [{ format: 'AIFF' }],
+  seratoStillOld: [{ format: 'MP3' }],
+  seratoMissing: [undefined],
+  seratoUnreadable: [undefined],
 }
 
 // The shield and the amber line print whatever key main judged with. A key with no string in

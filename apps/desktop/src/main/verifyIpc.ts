@@ -1,8 +1,7 @@
 import { access, readFile, stat } from 'node:fs/promises'
 import { ipcMain, type WebContents } from 'electron'
 import log from 'electron-log/main'
-import type { WritableProgram } from '../shared/djProgram'
-import type { Verification } from '../shared/verification'
+import type { Verification, VerifyProgram } from '../shared/verification'
 import { type EngineDb, openEngineDb } from './enginePlaylists'
 import type { EngineShift } from './engineRepoint'
 import { pathKey } from './libraryPathKey'
@@ -10,6 +9,7 @@ import type { LibraryRepointResult } from './libraryRepointFlush'
 import { type FindOptions, openRekordboxDb, rekordboxRawKey } from './rekordboxDb'
 import { COLLECTION_WIDE, type QueueApply } from './rekordboxQueue'
 import { stillWaiting } from './rekordboxQueueWatch'
+import type { SeratoLibraryRoot } from './seratoLibrary'
 import { queuedNmlPatch } from './traktorPatchQueue'
 import { checkEngine, type EngineBefore, snapshotEngineRow } from './verifyEngine'
 import { checkFile, fileReaders } from './verifyFile'
@@ -20,6 +20,7 @@ import {
   type VerifyRegistryDeps,
 } from './verifyRegistry'
 import { checkRekordbox, type RekordboxBefore, snapshotRekordboxRow } from './verifyRekordbox'
+import { checkSerato } from './verifySerato'
 import { checkTraktor } from './verifyTraktor'
 import { checkVirtualdj, snapshotVirtualdjSong, type VirtualdjBefore } from './verifyVirtualdj'
 import type { VirtualdjRoot } from './virtualdjLibrary'
@@ -124,9 +125,13 @@ export function libraryReaders(
     engine: () => string
     traktor: () => string
     virtualdj?: () => VirtualdjRoot[]
+    serato?: () => SeratoLibraryRoot[]
   },
   options: ReaderOptions,
-): Pick<VerifyRegistryDeps, 'readRekordbox' | 'readEngine' | 'readTraktor' | 'readVirtualdj'> {
+): Pick<
+  VerifyRegistryDeps,
+  'readRekordbox' | 'readEngine' | 'readTraktor' | 'readVirtualdj' | 'readSerato'
+> {
   const find: FindOptions = { realPath: options.realPath, quiet: true }
   const key = pathKey({ realPath: options.realPath })
   const openEngine = options.openEngine ?? openEngineDb
@@ -199,10 +204,18 @@ export function libraryReaders(
         })),
       )
     },
+    readSerato: async (list) => {
+      const roots = paths.serato?.() ?? []
+      if (roots.length === 0) return 'unreadable'
+      return checkSerato(
+        roots,
+        list.map((e) => ({ from: e.from, to: e.to })),
+      )
+    },
   }
 }
 
-type Library = WritableProgram
+type Library = VerifyProgram
 
 interface RequeueTarget<T> {
   enqueue: (ops: [], repoints: T[]) => void
@@ -231,6 +244,7 @@ export function libraryRequeue(queues: {
   engine: RequeueTarget<Move>
   traktor: RequeueTarget<ReturnType<typeof queuedNmlPatch>>
   virtualdj: RequeueTarget<Move>
+  serato: RequeueTarget<Move>
 }): VerifyRegistryDeps['requeue'] {
   const move = (queue: RequeueTarget<Move>) => (e: VerifyEntry) => {
     if (!queue.holds(e.from))
@@ -273,6 +287,7 @@ export function libraryRequeue(queues: {
       if (queued && !queues.traktor.holds(queued.from)) queues.traktor.enqueue([], [queued])
     },
     virtualdj: move(queues.virtualdj),
+    serato: move(queues.serato),
   }
   return (place, e) => {
     handAgain[place](e)

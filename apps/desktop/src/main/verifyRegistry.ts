@@ -6,6 +6,7 @@ import {
   type PlaceCheck,
   type Verification,
   type VerifyPlace,
+  type VerifyProgram,
   verificationStatus,
   withChecks,
 } from '../shared/verification'
@@ -20,6 +21,7 @@ import type { TraktorAddExpect, TraktorExpect } from './verifyTraktor'
 import type { VirtualdjBefore } from './verifyVirtualdj'
 
 type Library = WritableProgram
+type Place = VerifyProgram
 
 // One conversion as the job left it: the file and Music already judged in verification, the
 // libraries it will touch still checking. from is the file the libraries followed (the copy
@@ -88,6 +90,8 @@ export interface FlushOutcome {
   // The new files of replacements whose entry stayed on the old file there, the way
   // TraktorWrite.stayed says it for Traktor.
   stayed?: Partial<Record<'rekordbox' | 'engine' | 'virtualdj', string[]>>
+  // The new files of the replacements whose move the run queued for Serato.
+  seratoMoved?: string[]
 }
 
 // How a queue apply went; Traktor's carries its write's facts like the flush.
@@ -101,41 +105,44 @@ export interface VerifyRegistryDeps {
   readEngine: (list: VerifyEntry[]) => Read<PlaceCheck>
   readTraktor: (list: (TraktorExpect | TraktorAddExpect)[]) => Read<PlaceCheck | null>
   readVirtualdj: (list: VerifyEntry[]) => Read<PlaceCheck>
+  readSerato: (list: VerifyEntry[]) => Read<PlaceCheck>
   readFile: (e: FileExpect) => Promise<PlaceCheck>
   readMusic: (e: MusicExpect) => Promise<PlaceCheck>
   // True when the library is not there to take the repoint now: it waits in the queue until
   // the library is back. One found open is told by the apply (afterQueueWaits).
-  requeue: (place: Library, e: VerifyEntry) => boolean
+  requeue: (place: Place, e: VerifyEntry) => boolean
   exists: (path: string) => Promise<boolean>
   // Two spellings of one file as the libraries resolve them (links, case, composition).
   samePath?: (a: string, b: string) => boolean
 }
 
-const PROGRAM: Record<Library, string> = {
+const PROGRAM: Record<Place, string> = {
   rekordbox: 'rekordbox',
   engine: 'Engine DJ',
   traktor: 'Traktor',
   virtualdj: 'VirtualDJ',
+  serato: 'Serato',
 }
 
-const pending = (place: Library): PlaceCheck => ({
+const pending = (place: Place): PlaceCheck => ({
   place,
   state: 'pending',
   detail: { key: 'pending', params: { program: PROGRAM[place] } },
 })
-const checking = (place: Library): PlaceCheck => ({
+const checking = (place: Place): PlaceCheck => ({
   place,
   state: 'checking',
   detail: { key: 'checking' },
 })
-const unreadable = (place: Library): PlaceCheck => ({
+const unreadable = (place: Place): PlaceCheck => ({
   place,
   state: 'unreadable',
   detail: { key: `${place}Unreadable` },
 })
 
-const inPlaylists = (e: VerifyEntry, place: Library) =>
-  (e.playlists?.[place]?.length ?? 0) > 0 || e.adds?.[place] === true
+// Serato takes no playlists or adds from a conversion through the check: only its move.
+const inPlaylists = (e: VerifyEntry, place: Place) =>
+  place !== 'serato' && ((e.playlists?.[place]?.length ?? 0) > 0 || e.adds?.[place] === true)
 
 // A source with no row in rekordbox or Engine was never touched there: nothing to list.
 const LISTED: Record<
@@ -179,12 +186,12 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
     deps.samePath ?? ((a: string, b: string) => a.normalize('NFC') === b.normalize('NFC'))
   // A conversion written over its own path is found by the repoint on the row it already
   // moved, which would shift its cues again.
-  const stillOld = (e: VerifyEntry, place: Library) =>
+  const stillOld = (e: VerifyEntry, place: Place) =>
     !samePath(e.from, e.to) &&
     e.verification.checks.find((c) => c.place === place)?.detail.key === `${place}StillOld`
   // A Traktor patch no write ever matched has nothing to be read against: only writing it
   // again can tell.
-  const neverWritten = (e: VerifyEntry, place: Library) =>
+  const neverWritten = (e: VerifyEntry, place: Place) =>
     place === 'traktor' &&
     e.traktorPatch !== undefined &&
     stateOf(e, place) === 'unreadable' &&
@@ -197,11 +204,12 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
   const traktorCues = new Map<string, string | null>()
   const traktorLists = new Map<string, { id: string; name: string }[]>()
   // Tracks whose repoint sits in a queue, by place: re-checked when that queue applies.
-  const awaiting: Record<Library, Set<VerifyEntry>> = {
+  const awaiting: Record<Place, Set<VerifyEntry>> = {
     rekordbox: new Set(),
     engine: new Set(),
     traktor: new Set(),
     virtualdj: new Set(),
+    serato: new Set(),
   }
   // Tracks no flush has judged yet, by library, with the order they were registered in: a
   // flush judges only what was registered before its batch ended, and leaves a library it
@@ -256,19 +264,19 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
     }
   }
 
-  const hold = (place: Library, e: VerifyEntry) => {
+  const hold = (place: Place, e: VerifyEntry) => {
     awaiting[place].add(e)
     replace(e, pending(place), place)
   }
 
   // result null re-reads what is there with the facts already known.
-  async function check(place: Library, list: VerifyEntry[], result: QueueApplied | null) {
+  async function check(place: Place, list: VerifyEntry[], result: QueueApplied | null) {
     for (const e of list) awaiting[place].delete(e)
     return CHECKS[place](list, result)
   }
 
   const checkRow =
-    (place: Library, read: (list: VerifyEntry[]) => Read<PlaceCheck>) =>
+    (place: Place, read: (list: VerifyEntry[]) => Read<PlaceCheck>) =>
     async (list: VerifyEntry[], result: QueueApplied | null) => {
       if (list.length === 0) return
       if (result === 'failed') {
@@ -280,7 +288,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
 
   // A reader that answered for some other number of tracks cannot be lined up with them.
   function settle(
-    place: Library,
+    place: Place,
     list: VerifyEntry[],
     results: (PlaceCheck | null)[] | 'unreadable',
   ) {
@@ -344,15 +352,14 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
     )
   }
 
-  const CHECKS: Record<
-    Library,
-    (list: VerifyEntry[], result: QueueApplied | null) => Promise<void>
-  > = {
-    rekordbox: checkRow('rekordbox', (list) => deps.readRekordbox(list)),
-    engine: checkRow('engine', (list) => deps.readEngine(list)),
-    traktor: checkTraktor,
-    virtualdj: checkRow('virtualdj', (list) => deps.readVirtualdj(list)),
-  }
+  const CHECKS: Record<Place, (list: VerifyEntry[], result: QueueApplied | null) => Promise<void>> =
+    {
+      rekordbox: checkRow('rekordbox', (list) => deps.readRekordbox(list)),
+      engine: checkRow('engine', (list) => deps.readEngine(list)),
+      traktor: checkTraktor,
+      virtualdj: checkRow('virtualdj', (list) => deps.readVirtualdj(list)),
+      serato: checkRow('serato', (list) => deps.readSerato(list)),
+    }
 
   return {
     // The first track of a new batch clears the tracks already verified: nothing more can
@@ -442,6 +449,11 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
             ])
           }),
         )
+        for (const e of flushed)
+          if (outcome.seratoMoved?.some((path) => samePath(path, e.to))) {
+            e.places.add('serato')
+            hold('serato', e)
+          }
         for (const e of flushed) emit(e)
       })
     },
@@ -449,7 +461,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
     // stillQueued: the apply was refused and left the repoints in the queue, so the tracks
     // held on them are re-checked when a later apply writes them.
     async afterQueueApplied(
-      place: Library,
+      place: Place,
       result: QueueApplied,
       stillQueued = false,
     ): Promise<void> {
@@ -462,7 +474,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
     },
 
     // An apply that wrote the track ops: the tracks waiting on their playlists are read.
-    async afterTrackOps(place: Library): Promise<void> {
+    async afterTrackOps(place: Place): Promise<void> {
       const held = [...awaiting[place]].filter((e) => inPlaylists(e, place))
       if (held.length === 0) return
       await during(held, async () => {
@@ -473,7 +485,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
 
     // An apply that found the program open: the tracks a retry left checking wait for it to
     // close.
-    async afterQueueWaits(place: Library): Promise<void> {
+    async afterQueueWaits(place: Place): Promise<void> {
       const held = [...awaiting[place]].filter((e) => stateOf(e, place) === 'checking')
       for (const e of held) {
         replace(e, pending(place), place)
@@ -531,12 +543,12 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
         },
         'file',
       )
-    const handAgain = (place: Library) => {
+    const handAgain = (place: Place) => {
       hold(place, e)
       if (!deps.requeue(place, e) && stateOf(e, place) === 'pending')
         replace(e, checking(place), place)
     }
-    for (const place of PLACE_PROGRAMS) {
+    for (const place of [...PLACE_PROGRAMS, 'serato' as const]) {
       const state = stateOf(e, place)
       // Only a library still on the old file is handed its repoint again: one that already
       // names the file would move its cues a second time.

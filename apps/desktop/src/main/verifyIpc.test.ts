@@ -476,6 +476,7 @@ describe('libraryRequeue', () => {
       holds,
     },
     virtualdj: { enqueue: vi.fn(), apply: vi.fn(), at: () => '', holds },
+    serato: { enqueue: vi.fn(), apply: vi.fn(), at: () => '', holds },
   })
 
   // The run's repoint still queued carries its tags, artwork, grid or stars: a bare move by
@@ -779,6 +780,7 @@ describe('queueVerification', () => {
       readRekordbox,
       readEngine: vi.fn<VerifyRegistryDeps['readEngine']>(),
       readTraktor: vi.fn<VerifyRegistryDeps['readTraktor']>(),
+      readSerato: vi.fn<VerifyRegistryDeps['readSerato']>(),
       readVirtualdj: vi.fn<VerifyRegistryDeps['readVirtualdj']>(),
       readFile: vi.fn<VerifyRegistryDeps['readFile']>(),
       readMusic: vi.fn<VerifyRegistryDeps['readMusic']>(),
@@ -869,6 +871,7 @@ describe('appVerifyRegistry', () => {
         engine: { enqueue: vi.fn(), apply: vi.fn(), at: () => '', holds: () => false },
         traktor: { enqueue: vi.fn(), apply: vi.fn(), at: () => '', holds: () => false },
         virtualdj: { enqueue: vi.fn(), apply: vi.fn(), at: () => '', holds: () => false },
+        serato: { enqueue: vi.fn(), apply: vi.fn(), at: () => '', holds: () => false },
       },
       emit,
       readMusic: vi.fn<VerifyRegistryDeps['readMusic']>(),

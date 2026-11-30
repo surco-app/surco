@@ -3828,7 +3828,11 @@
       "virtualdjMissing": "トラックがVirtualDJにありません",
       "virtualdjSizeDiffers": "VirtualDJのサイズが新しいファイルと違います",
       "virtualdjPlaylistMissing": "トラックがVirtualDJのリスト{{playlist}}にありません",
-      "virtualdjUnreadable": "VirtualDJを確認できませんでした"
+      "virtualdjUnreadable": "VirtualDJを確認できませんでした",
+      "seratoOk": "{{format}}を参照",
+      "seratoStillOld": "Seratoはまだ{{format}}を参照しています",
+      "seratoMissing": "トラックがSeratoにありません",
+      "seratoUnreadable": "Seratoを確認できませんでした"
     },
     "retry": "再試行",
     "sourceGoneKeptLine": "オリジナルはもうありません。コピーは<0>{{panel}}</0>にあります",

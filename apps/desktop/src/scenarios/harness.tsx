@@ -73,6 +73,7 @@ import { createSessionBackup } from '../main/rekordboxSessionBackup'
 import { applySeratoBatch } from '../main/seratoBatch'
 import { seratoLibraryRoots } from '../main/seratoLibrary'
 import { isSeratoRunning } from '../main/seratoProcess'
+import { repointSerato } from '../main/seratoRepoint'
 import { getSettings, recordConversion, recordStat, replaceSettings } from '../main/settings'
 import { registerShellIpc } from '../main/shellIpc'
 import { createSurcoTrash, type SurcoTrash } from '../main/surcoTrash'
@@ -157,7 +158,7 @@ import type {
   Settings,
   TrackMetadata,
 } from '../shared/types'
-import type { Verification } from '../shared/verification'
+import type { Verification, VerifyProgram } from '../shared/verification'
 import { ipcHandlers } from './electronFake'
 import '../renderer/src/i18n'
 
@@ -713,7 +714,7 @@ function virtualdjQueueInMemory(checks: { current?: QueueChecks }): RekordboxQue
   })
 }
 
-function seratoQueueInMemory(): RekordboxQueue {
+function seratoQueueInMemory(checks: { current?: QueueChecks }): RekordboxQueue {
   return createRekordboxQueue({
     store: storeInMemory(),
     collection: () => join(app.getPath('home'), 'Music', '_Serato_'),
@@ -726,11 +727,34 @@ function seratoQueueInMemory(): RekordboxQueue {
         rewritten: followLibrariesSize,
         seratoOpen: isSeratoRunning,
       }),
-    repoint: async () => [],
+    repoint: async (_library, list) => {
+      const results = await repointSerato(list, {
+        roots: seratoRoots,
+        backupDir: join(app.getPath('userData'), 'serato-backups'),
+        seratoOpen: isSeratoRunning,
+      })
+      checks.current?.repointed('serato', results)
+      return results
+    },
     nodeStamps: async () => ({}),
     onChange: () => {},
     addsTracks: false,
   })
+}
+
+const applySerato = (queues: Queues): Promise<QueueApply> =>
+  serialLibraryFlush(() => queues.serato.apply(async () => !(await isSeratoRunning())))
+
+// Main's Serato apply for a retry's move (programQueues.serato.applyQuietly), which tells the
+// self-check how it went the way the writable programs' applies do.
+function applySeratoQuietly(queues: Queues, verify: VerifyWiring): void {
+  void tracked(
+    verify.inFlight,
+    applySerato(queues).then(
+      (result) => verify.checks.settled('serato', result),
+      () => verify.checks.settled('serato', 'threw'),
+    ),
+  )
 }
 
 function rekordboxQueueInMemory(checks: { current?: QueueChecks }): RekordboxQueue {
@@ -838,6 +862,7 @@ function verifyWiring(
       engine: libraryAt.engine,
       traktor: libraryAt.traktor,
       virtualdj: virtualdjRoots,
+      serato: seratoRoots,
     },
     realPath: (p) => realpathSync(p),
     bootVolume: () => bootVolumeName(),
@@ -872,6 +897,12 @@ function verifyWiring(
         at: libraryAt.virtualdj,
         holds: queues.virtualdj.holdsRepoint,
       },
+      serato: {
+        enqueue: queues.serato.enqueue,
+        apply: () => applySeratoQuietly(queues, verify),
+        at: () => seratoRoots()[0]?.dir ?? '',
+        holds: queues.serato.holdsRepoint,
+      },
     },
   })
   const wired = queueVerification({
@@ -885,7 +916,7 @@ function verifyWiring(
   return verify
 }
 
-type LaterApply = { place: Library; start: () => Promise<QueueApply> }
+type LaterApply = { place: VerifyProgram; start: () => Promise<QueueApply> }
 
 // The batch end in the app's order: the flush writes, the sabotage lands on what it wrote,
 // the libraries are read back for the tracks registered before this end, and only then do
@@ -1249,11 +1280,8 @@ function scenarioApi(
             serato: {
               enqueue: queues.serato.enqueue,
               applyQuietly: () => {
-                seratoApplies.push(
-                  serialLibraryFlush(() =>
-                    queues.serato.apply(async () => !(await isSeratoRunning())),
-                  ),
-                )
+                if (verify) later.push({ place: 'serato', start: () => applySerato(queues) })
+                else seratoApplies.push(applySerato(queues))
               },
               roots: seratoRoots,
             },
@@ -1438,7 +1466,7 @@ export function bootMain(options: ScenarioOptions): MainBoot {
     engine: engineQueueInMemory(checks),
     traktor: traktorQueueInMemory(checks),
     virtualdj: virtualdjQueueInMemory(checks),
-    serato: seratoQueueInMemory(),
+    serato: seratoQueueInMemory(checks),
   }
   engineQueueNow = queues.engine
   virtualdjQueueNow = queues.virtualdj

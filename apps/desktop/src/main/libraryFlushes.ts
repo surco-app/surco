@@ -785,13 +785,19 @@ export async function flushConversionBatch(
   }
   const outcome: Partial<FlushOutcome> = {}
   for (const program of FLUSH_ORDER) await settle(outcome, program, flushers[program], run)
+  let seratoMoved: string[] = []
   if (queues.serato)
     try {
-      queueSeratoRun(queues.serato, run)
+      seratoMoved = queueSeratoRun(queues.serato, run)
     } catch (err) {
       log.warn(`serato: queueing the converted tracks failed: ${String(err)}`)
     }
-  return { ...(outcome as FlushOutcome), added, stayed }
+  return {
+    ...(outcome as FlushOutcome),
+    added,
+    stayed,
+    ...(seratoMoved.length > 0 ? { seratoMoved } : {}),
+  }
 }
 
 // The new files of the run's replacements whose entry did not move: the library never had
@@ -857,7 +863,11 @@ function virtualdjConversionFlusher(
   }
 }
 
-function queueSeratoRun(queue: NonNullable<ConversionQueues['serato']>, run: ConversionRun): void {
+// The new files whose move it queued, for the check to wait on.
+function queueSeratoRun(
+  queue: NonNullable<ConversionQueues['serato']>,
+  run: ConversionRun,
+): string[] {
   const { addToSerato, syncSerato } = getSettings()
   const named = syncSerato
     ? run.repoints.flatMap((r) => (r.names ? [{ path: r.to, fields: r.names }] : []))
@@ -889,10 +899,11 @@ function queueSeratoRun(queue: NonNullable<ConversionQueues['serato']>, run: Con
       ? seratoTagOps(named, roots, (path) => held(path) || moves.some((r) => r.to === path))
       : []),
   ]
-  if (ops.length + moves.length === 0) return
+  if (ops.length + moves.length === 0) return []
   if (moves.length > 0) queue.enqueue(ops, moves)
   else queue.enqueue(ops)
   queue.applyQuietly()
+  return moves.map((r) => r.to)
 }
 
 async function settle<P extends WritableProgram>(
