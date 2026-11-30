@@ -126,8 +126,14 @@ export function QualitySection({
       : null
   useDiskCacheSeed('loudness', item.inputPath, showLoudness && open)
   const { data: loudness } = useTrackLoudness(item.inputPath, showLoudness && open)
-  const spectrumHandoff = useSkeletonHandoff(analyzing)
-  const loudnessHandoff = useSkeletonHandoff(showLoudness && open && loudness === undefined)
+  const spectrumHandoff = useSkeletonHandoff(
+    analyzing,
+    open && showSpectrum && !analyzing && !analyzeFailed,
+  )
+  const loudnessHandoff = useSkeletonHandoff(
+    showLoudness && open && loudness === undefined,
+    showLoudness && open && !!loudness,
+  )
   // The container decides which scale the cutoff is read on, so it is resolved before the
   // verdict: lossy files are exempt (their lowpass is the format), lossless ones are graded.
   const ext = gradedExt(item.inputPath, spectrum?.codec)

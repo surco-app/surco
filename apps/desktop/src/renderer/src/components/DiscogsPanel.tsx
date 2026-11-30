@@ -169,6 +169,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   // Only the open card shows the placeholder rows, so one handoff serves the whole list.
   const tracksHandoff = useSkeletonHandoff(
     openKey !== null && !(openKey === liveOpenKey && !!release && !loading),
+    openKey !== null && openKey === liveOpenKey && !!release && !loading,
   )
   // The album applied before this track opened rides first when this track's search finds
   // it too, so tagging a release track after track never means finding it again, and an

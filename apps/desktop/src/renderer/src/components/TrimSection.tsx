@@ -619,7 +619,10 @@ export function TrimSection({
   const { data: wave } = useWaveform(inputPath, open)
   const loading = open && !wave
   const durationSec = wave?.durationSec ?? 0
-  const lanesHandoff = useSkeletonHandoff(open && wave !== null && (!wave || durationSec <= 0))
+  const lanesHandoff = useSkeletonHandoff(
+    open && wave !== null && (!wave || durationSec <= 0),
+    open && !!wave && durationSec > 0,
+  )
   // One gate for everything in this section: the suggestion, the drag magnet
   // and the refine pass must all agree on where silence ends, or the handle
   // would snap to hiss the suggestion already cut.

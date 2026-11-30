@@ -7,8 +7,15 @@ import { useSkeletonHandoff } from './useSkeletonHandoff'
 
 afterEach(cleanup)
 
-function Panel({ loading }: { loading: boolean }): React.JSX.Element {
-  const handoff = useSkeletonHandoff(loading)
+function Panel({
+  loading,
+  hidden = false,
+}: {
+  loading: boolean
+  hidden?: boolean
+}): React.JSX.Element {
+  const handoff = useSkeletonHandoff(loading, !loading && !hidden)
+  if (hidden) return <div data-testid="folded" />
   return loading ? (
     <div data-testid="skeleton" />
   ) : (
@@ -55,5 +62,20 @@ describe('useSkeletonHandoff', () => {
     rerender(<Panel loading />)
     rerender(<Panel loading={false} />)
     expect(screen.getByTestId('content')).toHaveAttribute('data-arriving')
+  })
+
+  it('leaves content that finished reading while hidden alone, so a section folded mid-read opens at once from the cache', () => {
+    const { rerender } = render(<Panel loading />)
+    rerender(<Panel loading={false} hidden />)
+    rerender(<Panel loading={false} />)
+    expect(screen.getByTestId('content')).not.toHaveAttribute('data-arriving')
+  })
+
+  it('drops the mark when the content is hidden before its fade ends, so reopening it does not replay the fade', () => {
+    const { rerender } = render(<Panel loading />)
+    rerender(<Panel loading={false} />)
+    rerender(<Panel loading={false} hidden />)
+    rerender(<Panel loading={false} />)
+    expect(screen.getByTestId('content')).not.toHaveAttribute('data-arriving')
   })
 })

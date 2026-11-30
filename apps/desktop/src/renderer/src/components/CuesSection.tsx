@@ -2548,9 +2548,9 @@ export function CuesSection({
   const loading =
     !isError && shown !== null && (shown === undefined || queued === undefined || measuring)
   const full = maximized && (editable || loading)
-  // Gated on open: the cues are read while the section is folded, and opening it after that
-  // shows no skeleton for the editor to fade in from.
-  const handoff = useSkeletonHandoff(open && loading)
+  // Gated on being on screen: the cues are read while the section is folded, and opening it
+  // after that shows no skeleton for the editor to fade in from. Maximized shows it either way.
+  const handoff = useSkeletonHandoff((open || full) && loading, (open || full) && editable)
   const body =
     isError || shown === null ? (
       <p data-testid="cues-unreadable" className="text-xs text-fg-dim">

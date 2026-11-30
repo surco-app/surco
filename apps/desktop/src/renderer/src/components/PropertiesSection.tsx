@@ -27,7 +27,10 @@ export function PropertiesSection({ item, open, onToggle }: Props): React.JSX.El
   const { data: properties, isError: propertiesError } = useTrackProperties(item.inputPath, true)
   // Gated on open: a probe that finishes while folded never showed the placeholder, so
   // opening the section afterwards must not fade the facts in.
-  const handoff = useSkeletonHandoff(open && properties === undefined && !propertiesError)
+  const handoff = useSkeletonHandoff(
+    open && properties === undefined && !propertiesError,
+    open && !!properties,
+  )
   const summary = properties
     ? [
         ...audioSummaryParts(properties, item.inputPath, tr, i18n.language),

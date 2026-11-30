@@ -55,7 +55,7 @@ export function Waveform({
   // duration yet (e.g. before metadata loads, or in tests with no <audio>).
   const durationSec = audioDurationSec || wave?.durationSec || 0
   const loading = isFetching && !wave
-  const handoff = useSkeletonHandoff(loading)
+  const handoff = useSkeletonHandoff(loading, !!wave)
 
   useEffect(() => {
     if (!framing || !clock || durationSec === 0) return

@@ -134,6 +134,7 @@ export const Field = memo(function Field({
   const [valueCut, setValueCut] = useState(false)
   const suggestionsHandoff = useSkeletonHandoff(
     !!suggesting && !(suggestions && suggestions.length > 0),
+    !!suggestions && suggestions.length > 0,
   )
   const valuesRef = useRef<HTMLSpanElement>(null)
   useEffect(() => {

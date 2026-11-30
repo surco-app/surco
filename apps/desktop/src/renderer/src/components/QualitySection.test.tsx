@@ -117,7 +117,7 @@ describe('QualitySection skeleton handoff', () => {
   function mount(
     api: { spectrogram: () => Promise<unknown>; loudness: () => Promise<unknown> },
     seed?: (client: ReturnType<typeof createQueryClient>) => void,
-  ): void {
+  ): (open: boolean) => void {
     ;(window as unknown as { api: unknown }).api = {
       ...api,
       cancelAnalysis: vi.fn(),
@@ -125,19 +125,21 @@ describe('QualitySection skeleton handoff', () => {
     }
     const client = createQueryClient()
     seed?.(client)
-    render(
+    const section = (open: boolean) => (
       <QueryClientProvider client={client}>
         <QualitySection
           item={track()}
           showSpectrum
           showLoudness
           normalize={OFF}
-          open
+          open={open}
           onToggle={vi.fn()}
           onShowLoudnessHelp={vi.fn()}
         />
-      </QueryClientProvider>,
+      </QueryClientProvider>
     )
+    const { rerender } = render(section(true))
+    return (open) => rerender(section(open))
   }
 
   it('fades the spectrum and the loudness in when they replace their placeholders, so the analysis arrives instead of cutting over them', async () => {
@@ -161,6 +163,30 @@ describe('QualitySection skeleton handoff', () => {
     })
     expect(await screen.findByTestId('quality-spectrum')).toHaveAttribute('data-arriving')
     expect(await screen.findByTestId('loudness-readout')).toHaveAttribute('data-arriving')
+  })
+
+  it('opens at once on an analysis that finished while the section was folded, since the placeholder it replaced is long gone', async () => {
+    let analysed: (value: unknown) => void = () => {}
+    let measured: (value: unknown) => void = () => {}
+    const setOpen = mount({
+      spectrogram: () =>
+        new Promise((resolve) => {
+          analysed = resolve
+        }),
+      loudness: () =>
+        new Promise((resolve) => {
+          measured = resolve
+        }),
+    })
+    await screen.findByTestId('spectrum-loading')
+    setOpen(false)
+    await act(async () => {
+      analysed(SPECTRUM)
+      measured(LOUDNESS)
+    })
+    setOpen(true)
+    expect(await screen.findByTestId('quality-spectrum')).not.toHaveAttribute('data-arriving')
+    expect(await screen.findByTestId('loudness-readout')).not.toHaveAttribute('data-arriving')
   })
 
   it('shows an analysis already read at once, since no placeholder stood in for it', () => {

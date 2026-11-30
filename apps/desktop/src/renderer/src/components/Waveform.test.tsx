@@ -179,6 +179,26 @@ describe('Waveform', () => {
     expect(screen.getByTestId('waveform')).toHaveAttribute('data-arriving')
   })
 
+  it('does not fade in an empty strip when the decode fails, since nothing arrived', async () => {
+    let failed: (reason: Error) => void = () => {}
+    ;(window as unknown as { api: unknown }).api = {
+      waveform: vi.fn(
+        () =>
+          new Promise<WaveformResult>((_, reject) => {
+            failed = reject
+          }),
+      ),
+      cancelAnalysis: vi.fn().mockResolvedValue(undefined),
+    }
+    renderWithQuery(
+      <Waveform inputPath="/m/a.wav" active={false} audioDurationSec={60} onScrub={vi.fn()} />,
+    )
+    await screen.findByTestId('waveform-loading')
+    await act(async () => failed(new Error('gone')))
+    await waitFor(() => expect(screen.queryByTestId('waveform-loading')).not.toBeInTheDocument())
+    expect(screen.getByTestId('waveform')).not.toHaveAttribute('data-arriving')
+  })
+
   it('shows a wave already decoded at once, since no skeleton stood in for it', () => {
     setWaveform(wave)
     const client = createQueryClient()

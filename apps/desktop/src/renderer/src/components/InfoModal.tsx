@@ -19,7 +19,7 @@ interface Props {
 export function InfoModal({ track, onClose }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { data: properties, isError } = useTrackProperties(track.inputPath, true)
-  const handoff = useSkeletonHandoff(properties === undefined && !isError)
+  const handoff = useSkeletonHandoff(properties === undefined && !isError, !!properties)
   return (
     <ModalShell
       onClose={onClose}

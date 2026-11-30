@@ -195,7 +195,7 @@ export function Strip({
   const { i18n } = useTranslation()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const hiResRef = useRef<HTMLCanvasElement>(null)
-  const handoff = useSkeletonHandoff(loading)
+  const handoff = useSkeletonHandoff(loading, !loading && !!wave)
   const backgroundColor = useWaveColors().before
   const clipColor = `rgba(${useThemeRgb('--color-danger')}, 0.95)`
   // The deep zoom's real detail: past ×8, re-decode the visible window of this
@@ -693,7 +693,7 @@ function OverlayStrip({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [fade, setFade] = useState(0.5)
   const colors = useWaveColors()
-  const handoff = useSkeletonHandoff(before.loading || after.loading)
+  const handoff = useSkeletonHandoff(before.loading || after.loading, !!before.wave && !!after.wave)
   const accent = useThemeRgb('--color-accent')
   useEffect(() => {
     const canvas = canvasRef.current

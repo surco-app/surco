@@ -598,7 +598,7 @@ const TrackRow = memo(function TrackRow({
     : ''
   const shown = rowDisplay(t)
   const titleFit = useMiddleTruncatedTitle(shown.title)
-  const waveHandoff = useSkeletonHandoff(showWaves && shown.waiting)
+  const waveHandoff = useSkeletonHandoff(showWaves && shown.waiting, showWaves && !shown.waiting)
   const { keyNotation } = useAppSettings()
   const key = t.meta.key ? keyIn(t.meta.key, keyNotation) : ''
   const unanalyzed = unanalysedIn(t)

@@ -860,7 +860,6 @@ export default function App(): React.JSX.Element {
         testid: 'app-notice',
       }),
   })
-  const listHandoff = useSkeletonHandoff(browser.entriesLoading)
 
   const reportNoAudioFound = (): void =>
     pushImportNotice(store, 'no-audio-found', tr('notices.noAudioFound'))
@@ -2442,6 +2441,13 @@ export default function App(): React.JSX.Element {
     sourceProgram,
     selectedTracks,
   })
+  const listHandoff = useSkeletonHandoff(
+    browser.entriesLoading,
+    review === null &&
+      !browser.entriesLoading &&
+      !(browser.entriesFailed && browser.source) &&
+      !(!(browser.source && browser.playlist) && listedCount === 0),
+  )
   // Whenever the open playlist's rows change (its arrival after a switch, a row removed
   // from it, a re-read after rekordbox changed it), the selection keeps only rows it shows:
   // the others stay in the collection, and selected they would reach the row menu and
