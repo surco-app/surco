@@ -942,14 +942,20 @@ const keepingOriginal = (open: boolean) => (from: string, to: string) =>
 const heldOriginals = createHeldOriginals({
   keepingWhenClosed: keepingOriginal(false),
   keeping: keepingOriginal(true),
-  retire: (from, to) => removeRenamedOriginal(from, to, false, { untilChecked: false }),
+  retire: (from, to, checkedOut) =>
+    removeRenamedOriginal(
+      from,
+      to,
+      false,
+      checkedOut ? { untilChecked: false } : { regardlessOfPolicy: true },
+    ),
+  verdict: (from, to) => verifyRegistry.verdictOf(from, to),
   retired: (from, to) => broadcast(DJ_ORIGINAL_RETIRED, { from, to }),
 })
 // A queue apply settles the tracks waiting on it and, once that program has followed, the
 // originals it kept.
 const queueSettled = (place: WritableProgram, result: QueueApply | 'threw'): void => {
-  queueChecks.settled(place, result)
-  void heldOriginals.applied(place, result)
+  void queueChecks.settled(place, result).then(() => heldOriginals.applied(place, result))
 }
 // A batch adding N tracks that share one album cover used to re-run the ffmpeg encode N
 // times. Shares one prepareProcessedCover per distinct (source, opts) across the

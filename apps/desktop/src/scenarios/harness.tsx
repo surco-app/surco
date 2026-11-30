@@ -273,6 +273,10 @@ const closedMusicFacts = () =>
   appleMusic.closedMusicFacts(loadLibraryCache, appleMusic.appleMusicMediaFolder)
 const musicBatchRunner = appleMusic.batchMusicRunner()
 
+// The verify wiring of the boot running now, whose verdicts the retire of a followed original
+// reads as main's does.
+let bootVerify: VerifyWiring | undefined
+
 // Main's heldOriginals (index.ts), new for each boot like the rest of main's session state.
 const keepingOriginal = (open: boolean) => (from: string, to: string) =>
   librariesKeepingOriginal(from, to, {
@@ -285,7 +289,14 @@ const newHeldOriginals = () =>
   createHeldOriginals({
     keepingWhenClosed: keepingOriginal(false),
     keeping: keepingOriginal(true),
-    retire: (from, to) => removeRenamedOriginal(from, to, false, { untilChecked: false }),
+    retire: (from, to, checkedOut) =>
+      removeRenamedOriginal(
+        from,
+        to,
+        false,
+        checkedOut ? { untilChecked: false } : { regardlessOfPolicy: true },
+      ),
+    verdict: (from, to) => bootVerify?.registry.verdictOf(from, to),
     retired: (from, to) => sender.send(DJ_ORIGINAL_RETIRED, { from, to }),
   })
 let heldOriginals = newHeldOriginals()
@@ -296,8 +307,9 @@ function queueSettled(
   place: Library,
   result: QueueApply | 'threw',
 ): Promise<void> {
-  checks?.settled(place, result)
-  return heldOriginals.applied(place, result)
+  return (checks?.settled(place, result) ?? Promise.resolve()).then(() =>
+    heldOriginals.applied(place, result),
+  )
 }
 const musicBatchFacts = closedMusicFacts()
 const resetMusicBatch = () => {
@@ -1461,6 +1473,7 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   virtualdjQueueNow = queues.virtualdj
   bootQueues = queues
   const verify = options.verify ? verifyWiring(queues, checks) : undefined
+  bootVerify = verify
   rekordboxApplyNow = () => applyOnClose(queues, 'rekordbox', verify?.checks)
   rekordboxRepointsNow = () => queues.rekordbox.queuedRepoints()
   const api = scenarioApi(options, errors, sentToAppleMusic, flushes, queues, verify)

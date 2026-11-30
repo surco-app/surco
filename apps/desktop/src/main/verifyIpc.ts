@@ -291,27 +291,29 @@ export function queueVerification(registry: {
   afterTrackOps: (place: Library) => Promise<void>
 }) {
   const repointed: Partial<Record<Library, QueueApplied>> = {}
-  const logged = (work: Promise<void>): void => {
+  const logged = (work: Promise<void>): Promise<void> =>
     work.catch((err) => log.warn(`verification after a queue apply failed: ${String(err)}`))
-  }
   return {
     repointed(place: Library, results: LibraryRepointResult[], write?: QueueApplied): void {
       if (results.every((r) => r.written || !COLLECTION_WIDE.has(r.reason)))
         repointed[place] = write ?? 'written'
     },
-    settled(place: Library, result: QueueApply | 'threw'): void {
+    // Resolves once the tracks it settles are read back: an original their programs followed
+    // waits for that verdict before it is retired.
+    settled(place: Library, result: QueueApply | 'threw'): Promise<void> {
       const written = repointed[place]
       delete repointed[place]
-      if (written) logged(registry.afterQueueApplied(place, written))
-      else if (result !== 'threw' && result.status === 'applied')
-        logged(registry.afterTrackOps(place))
-      else if (result !== 'threw' && stillWaiting(result)) logged(registry.afterQueueWaits(place))
-      else if (result === 'threw' || (result.status === 'refused' && !stillWaiting(result)))
-        logged(registry.afterQueueApplied(place, 'failed', true))
+      if (written) return logged(registry.afterQueueApplied(place, written))
+      if (result !== 'threw' && result.status === 'applied')
+        return logged(registry.afterTrackOps(place))
+      if (result !== 'threw' && stillWaiting(result)) return logged(registry.afterQueueWaits(place))
+      if (result === 'threw' || (result.status === 'refused' && !stillWaiting(result)))
+        return logged(registry.afterQueueApplied(place, 'failed', true))
+      return Promise.resolve()
     },
     discarded(place: Library): void {
       delete repointed[place]
-      logged(registry.afterQueueApplied(place, 'failed', false))
+      void logged(registry.afterQueueApplied(place, 'failed', false))
     },
   }
 }

@@ -1,5 +1,6 @@
 import log from 'electron-log/main'
 import { type DjProgram, isWritable, type WritableProgram } from '../shared/djProgram'
+import type { Verification } from '../shared/verification'
 import type { QueueApply } from './rekordboxQueue'
 
 // The originals a conversion kept only because an open program had not followed it yet: its
@@ -13,8 +14,12 @@ export function createHeldOriginals(deps: {
   keepingWhenClosed: (from: string, to: string) => Promise<DjProgram[]>
   // The programs still on the original, every synced one counted as if it were open.
   keeping: (from: string, to: string) => Promise<DjProgram[]>
-  retire: (from: string, to: string) => Promise<void>
+  // Whether the conversion checked out tells how the original goes: for good under «Nunca»
+  // only when it did, to Copias otherwise, as an immediate retire after a failed check.
+  retire: (from: string, to: string, checkedOut: boolean) => Promise<void>
   retired: (from: string, to: string) => void
+  // The verdict of the conversion from `from` to `to`, when it is known.
+  verdict?: (from: string, to: string) => Verification['status'] | undefined
 }) {
   const held = new Map<string, { to: string; waiting: Set<WritableProgram> }>()
   return {
@@ -41,7 +46,7 @@ export function createHeldOriginals(deps: {
           continue
         }
         try {
-          await deps.retire(from, entry.to)
+          await deps.retire(from, entry.to, deps.verdict?.(from, entry.to) === 'ok')
           deps.retired(from, entry.to)
         } catch (e) {
           log.warn('could not retire the original once its programs followed', from, e)

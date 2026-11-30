@@ -449,6 +449,30 @@ describe('removeRenamedOriginal', () => {
     expect(await exists(oldPath)).toBe(false)
   })
 
+  // A followed original whose conversion did not check out goes to Copias whatever the
+  // setting, as an immediate retire after a failed check does.
+  it('keeps a followed original under never when asked to keep it regardless', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'surco-rm-'))
+    const oldPath = join(dir, 'old.flac')
+    const newPath = join(dir, 'old.aiff')
+    await writeFile(oldPath, 'a')
+    await writeFile(newPath, 'b')
+    const stash = vi.fn(async () => ({ id: 'kept' }) as never)
+    configureOriginalKeeper(policyKeeper(() => 'never', stash))
+    try {
+      await removeRenamedOriginal(oldPath, newPath, false, { regardlessOfPolicy: true })
+    } finally {
+      configureOriginalKeeper(null)
+    }
+
+    expect(stash).toHaveBeenCalledWith(
+      oldPath,
+      'renamed',
+      newPath,
+      expect.objectContaining({ regardlessOfPolicy: true }),
+    )
+  })
+
   it('does nothing when input and output are the same path', async () => {
     dir = await mkdtemp(join(tmpdir(), 'surco-rm-'))
     const path = join(dir, 'song.wav')

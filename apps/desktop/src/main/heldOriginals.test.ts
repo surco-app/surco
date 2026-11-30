@@ -30,7 +30,7 @@ describe('heldOriginals', () => {
     await originals.consider('/c/a.flac', '/c/a.aiff', ['rekordbox'])
     await originals.applied('rekordbox', applied)
 
-    expect(deps.retire).toHaveBeenCalledWith('/c/a.flac', '/c/a.aiff')
+    expect(deps.retire).toHaveBeenCalledWith('/c/a.flac', '/c/a.aiff', false)
     expect(deps.retired).toHaveBeenCalledWith('/c/a.flac', '/c/a.aiff')
   })
 
@@ -74,7 +74,26 @@ describe('heldOriginals', () => {
     answer([])
     await considered
 
-    expect(deps.retire).toHaveBeenCalledWith('/c/a.flac', '/c/a.aiff')
+    expect(deps.retire).toHaveBeenCalledWith('/c/a.flac', '/c/a.aiff', false)
+  })
+
+  // Under «Nunca» the retire deletes for good: only a conversion that checked out may lose its
+  // original. A mismatch, a verdict still pending or none at all keep it in Copias, as an
+  // immediate retire after a failed check does.
+  it.each([
+    ['ok', true],
+    ['mismatch', false],
+    ['checking', false],
+    [undefined, false],
+  ] as const)('retires the original with a verdict %s as checked out: %s', async (verdict, ok) => {
+    const { deps } = held(async () => [])
+    const verdictOf = vi.fn(() => verdict)
+    const withVerdict = createHeldOriginals({ ...deps, verdict: verdictOf })
+    await withVerdict.consider('/c/a.flac', '/c/a.aiff', ['rekordbox'])
+    await withVerdict.applied('rekordbox', applied)
+
+    expect(verdictOf).toHaveBeenCalledWith('/c/a.flac', '/c/a.aiff')
+    expect(deps.retire).toHaveBeenCalledWith('/c/a.flac', '/c/a.aiff', ok)
   })
 
   // Held for a program that never follows (sync off, Serato), it is the DJ's call: nothing

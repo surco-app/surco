@@ -128,6 +128,17 @@ const written = {
 const stateOf = (v: Verification | undefined, place: VerifyPlace) =>
   v?.checks.find((c) => c.place === place)?.state
 
+// An original kept until its programs followed is retired long after its conversion: whether
+// it may go for good under «Nunca» is that conversion's verdict, found by source and output.
+describe('verify registry verdictOf', () => {
+  it('names the verdict of the conversion from that source to that output', () => {
+    const { registry } = setup()
+    registry.register(entry('a'))
+    expect(registry.verdictOf('/Music/a.aiff', '/Music/a.wav')).toBe('checking')
+    expect(registry.verdictOf('/Music/a.aiff', '/Music/other.wav')).toBeUndefined()
+  })
+})
+
 describe('verify registry', () => {
   it('reads back a song added to VirtualDJ with no lists picked, once its queue added it', async () => {
     const { deps, registry } = setup()

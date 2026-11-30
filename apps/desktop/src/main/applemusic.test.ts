@@ -1657,9 +1657,9 @@ describe('musicMayHoldFile', () => {
     const none = async () => ({ cache: null, inMediaFolder: false })
 
     it('is listed only when an entry points at its path', async () => {
-      await expect(
-        musicMayHoldFile('/m/a.wav', [], none, locations(['/m/a.wav'])),
-      ).resolves.toBe('listed')
+      await expect(musicMayHoldFile('/m/a.wav', [], none, locations(['/m/a.wav']))).resolves.toBe(
+        'listed',
+      )
       await expect(
         musicMayHoldFile('/m/a.wav', [], none, locations(['/m/other.wav'])),
       ).resolves.toBe(false)
