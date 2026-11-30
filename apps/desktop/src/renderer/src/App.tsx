@@ -162,6 +162,7 @@ import { useSessionRows } from './hooks/useSessionRows'
 import { type FillTarget, useSessionRun } from './hooks/useSessionRun'
 import { useSessionWrite } from './hooks/useSessionWrite'
 import { useSettings } from './hooks/useSettings'
+import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
 import { readPlaylist, useSourceBrowser } from './hooks/useSourceBrowser'
 import { spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
@@ -859,6 +860,7 @@ export default function App(): React.JSX.Element {
         testid: 'app-notice',
       }),
   })
+  const listHandoff = useSkeletonHandoff(browser.entriesLoading)
 
   const reportNoAudioFound = (): void =>
     pushImportNotice(store, 'no-audio-found', tr('notices.noAudioFound'))
@@ -4988,7 +4990,7 @@ export default function App(): React.JSX.Element {
                       // column that has nothing in it yet. A picked playlist keeps its column even
                       // with no rows, so its search and header stay where the DJ expects them.
                       null : (
-                        <div className="animate-list-in">
+                        <div data-testid="track-list-content" {...listHandoff}>
                           <TrackListHeader
                             viewAction={
                               inMatching &&
