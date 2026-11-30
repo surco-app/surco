@@ -112,6 +112,8 @@ describe('the results matrix cells', () => {
       expect(cell.expectedKey, cell.id).toBeUndefined()
       expect(cell.expectBroken?.length, cell.id).toBeGreaterThan(0)
     }
+    expect(sabotaged.filter((cell) => cell.knownBlindSpot)).toEqual(blind)
+    expect(CELLS.filter((cell) => cell.knownBlindSpot && cell.layer !== 'S')).toEqual([])
     expect(keyed).toHaveLength(24)
     for (const cell of keyed) {
       expect(VERIFY_DETAIL_KEYS, cell.id).toContain(cell.expectedKey)
@@ -206,13 +208,13 @@ describe('the results matrix cells', () => {
     }
   })
 
-  // Twin rows are one file reached two ways; Surco must not pick one, so the row stays on
-  // the old file and none points at the new one. Without declaring that, the cell could only
-  // be green if Surco wrote a guess, the bug it exists to catch.
-  it('expects the twin rows left alone and the ambiguity named', () => {
+  // Twin rows are one file reached two ways, which the disk proves: since 31/10 (Bamio) both
+  // follow the new file, since one left behind breaks once the original goes. Declaring a
+  // refusal here would keep the cell red over the behaviour the app chose on purpose.
+  it('expects the twin rows both moved, with nothing declared broken', () => {
     const twins = CELLS.find((cell) => cell.id === 'K08')
-    expect(twins?.expectedKey).toBe('rekordboxAmbiguous')
-    expect(twins?.expectBroken?.map((b) => b.invariant)).toEqual(['points', 'unique'])
+    expect(twins?.expectedKey).toBeUndefined()
+    expect(twins?.expectBroken).toBeUndefined()
   })
 
   it('turns each quality into the settings that change the samples', () => {

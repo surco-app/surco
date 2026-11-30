@@ -127,15 +127,19 @@ function rowName(surco: Scenario, source: string, written: string): string {
 }
 
 function unreadableOnce(set: LibrarySet, cell: Cell): { sabotage: Sabotage; restore: () => void } {
-  const files = syncedPrograms(cell.programs).map((program) => {
+  const programs = syncedPrograms(cell.programs)
+  const files = programs.map((program) => {
     if (program === 'rekordbox') return set.rekordboxDb
     if (program === 'engine') return set.engineDir && engineDbPath(set.engineDir)
     if (program === 'traktor') return set.traktorNml
     if (program === 'virtualdj') return set.virtualdjDir && virtualdjDatabaseOf(set.virtualdjDir)
-    throw new Error('scenario: a first Music read that fails is not modelled')
+    return undefined
   })
   const away = (file: string) => `${file}.lejos`
   let moved = false
+  // Music has no file to take away: its first read fails the way a busy Music answers, timing
+  // out (-1712), and it answers again once the run restores it, before Retry.
+  let silenced = false
   return {
     sabotage: {
       beforeLibraryCheck: () => {
@@ -143,8 +147,16 @@ function unreadableOnce(set: LibrarySet, cell: Cell): { sabotage: Sabotage; rest
         moved = true
         for (const file of files) if (file) renameSync(file, away(file))
       },
+      ...(programs.includes('music') && {
+        beforeMusicCheck: () => {
+          if (silenced) return
+          silenced = true
+          music.state.unresponsive = true
+        },
+      }),
     },
     restore: () => {
+      music.state.unresponsive = false
       for (const file of files) if (file && existsSync(away(file))) renameSync(away(file), file)
     },
   }

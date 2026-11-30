@@ -685,7 +685,13 @@ function rekordboxBroken(dbPath: string, t: SeededTrack, e: Expected): Found[] {
     ).map((r) => r.PlaylistID)
     if (!sameSet(lists, t.playlists.rekordbox))
       found.push(['playlists', `rekordbox: playlists ${lists.join(', ') || 'ninguna'}`])
-    const atFinal = live.filter((r) => canonical(r.FolderPath) === final).length
+    // A twin row (the same file reached through the Music link) is moved with its row since
+    // 31/10 (Bamio): one left on the old path breaks once the original goes. It has to follow
+    // too, and it is that same file, not a second row for it.
+    const twin = live.find((r) => r.ID === twinIdOf(t.rekordboxId))
+    if (twin && canonical(twin.FolderPath) !== final)
+      found.push(['points', `rekordbox: la fila gemela sigue en '${twin.FolderPath}'`])
+    const atFinal = live.filter((r) => r !== twin && canonical(r.FolderPath) === final).length
     if (atFinal !== 1)
       found.push(['unique', `rekordbox: ${atFinal} filas vivas para el fichero final`])
     return found

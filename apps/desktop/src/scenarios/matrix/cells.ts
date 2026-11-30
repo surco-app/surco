@@ -48,6 +48,9 @@ export interface Cell {
   sabotage?: SabotageId
   expectedKey?: VerifyDetailKey
   expectBroken?: { invariant: InvariantName; why: string }[]
+  // A blind spot of the self-check this cell documents: it runs red until the self-check
+  // learns to see it, and the run expects that red so a cell turning green is noticed.
+  knownBlindSpot?: string
   edit?: { rename?: string; title?: string }
   core: boolean
 }
@@ -290,18 +293,13 @@ const K_ROWS: Row[] = [
   },
   {
     id: 'K08',
-    name: 'AIFF a WAV con dos filas de rekordbox para el mismo fichero por el enlace de Music no escribe y avisa',
+    name: 'AIFF a WAV con dos filas de rekordbox para el mismo fichero por el enlace de Music mueve las dos al fichero nuevo',
     origin: 'aiff',
     target: 'wav',
     dest: 'folder',
     programs: 'rekordbox',
     state: 'closed',
     quality: 'source',
-    expectedKey: 'rekordboxAmbiguous',
-    expectBroken: [
-      { invariant: 'points', why: 'con dos filas para el mismo fichero rekordbox no se toca' },
-      { invariant: 'unique', why: 'ninguna fila pasa al fichero nuevo porque no se escribe' },
-    ],
   },
   {
     id: 'K09',
@@ -506,6 +504,7 @@ const LAYER_S: Cell[] = [
       name: `Punto ciego, ${what}`,
       sabotage: id,
       expectBroken: [{ invariant, why }],
+      knownBlindSpot: why,
     }),
   ),
 ]

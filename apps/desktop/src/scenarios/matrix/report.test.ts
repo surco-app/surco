@@ -119,10 +119,20 @@ describe('a matrix cell is judged by whether the oracle and the self-check agree
       { invariant: 'unique', detail: 'rekordbox: 0 filas vivas para el fichero final' },
       { invariant: 'tags', detail: 'título ausente' },
     ]
-    expect(agreement(outcome('K08', broken, mismatch('rekordboxAmbiguous')))).toBe('honestBug')
-    expect(agreement(outcome('K08', broken.slice(0, 2), mismatch('rekordboxAmbiguous')))).toBe(
-      'green',
-    )
+    const declared: Cell = {
+      ...cellOf('K08'),
+      expectedKey: 'rekordboxAmbiguous',
+      expectBroken: [
+        { invariant: 'points', why: 'rekordbox no se toca' },
+        { invariant: 'unique', why: 'ninguna fila pasa al fichero nuevo' },
+      ],
+    }
+    const judged = (found: Broken[]) =>
+      agreement(
+        outcome('K08', found, mismatch('rekordboxAmbiguous'), undefined, { cell: declared }),
+      )
+    expect(judged(broken)).toBe('honestBug')
+    expect(judged(broken.slice(0, 2))).toBe('green')
   })
 
   // An ok shown while the program still held its library is a ✓ on a track no library

@@ -815,7 +815,11 @@ async function applyOnClose(
   return result
 }
 
-function verifyWiring(queues: Queues, checks: { current?: QueueChecks }): VerifyWiring {
+function verifyWiring(
+  queues: Queues,
+  checks: { current?: QueueChecks },
+  withMusic: boolean,
+): VerifyWiring {
   const statuses = new Map<string, Verification['status'][]>()
   const inFlight = new Set<Promise<unknown>>()
   const registry = appVerifyRegistry({
@@ -831,11 +835,12 @@ function verifyWiring(queues: Queues, checks: { current?: QueueChecks }): Verify
     },
     realPath: (p) => realpathSync(p),
     bootVolume: () => bootVolumeName(),
-    readMusic: async () => ({
-      place: 'appleMusic',
-      state: 'ok',
-      detail: { key: 'musicOneNoPlaylists' },
-    }),
+    // Retry reads Music again for a first read that failed: with Music driven it is the real
+    // check, or a Retry would say ok over whatever Music holds.
+    readMusic: async (expect) =>
+      withMusic
+        ? checkAppleMusic(expect, musicReaders)
+        : { place: 'appleMusic', state: 'ok', detail: { key: 'musicOneNoPlaylists' } },
     queues: {
       rekordbox: {
         enqueue: queues.rekordbox.enqueue,
@@ -1428,7 +1433,7 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   engineQueueNow = queues.engine
   virtualdjQueueNow = queues.virtualdj
   bootQueues = queues
-  const verify = options.verify ? verifyWiring(queues, checks) : undefined
+  const verify = options.verify ? verifyWiring(queues, checks, drivesMusic(options)) : undefined
   rekordboxApplyNow = () => applyOnClose(queues, 'rekordbox', verify?.checks)
   rekordboxRepointsNow = () => queues.rekordbox.queuedRepoints()
   const api = scenarioApi(options, errors, sentToAppleMusic, flushes, queues, verify)

@@ -877,15 +877,37 @@ describe('Synthetic libraries the matrix judges on its own', { timeout: 30_000 }
       ).toEqual([])
     })
 
+    // Since 31/10 (Bamio) both twin rows follow the new file: two rows on one file reached
+    // through the link are that file once, and the twin left behind is what breaks.
     it('resolves twin rows through the ~/Music/Music link as one file', () => {
       const twins = buildLibraries(scenarioDir('matrix-libraries-twins'), 'rekordbox', sources, {
         twinRows: true,
       })
       const t = twins.tracks[0]
+      expect(libraryInvariants(cellWith('rekordbox'), twins, t, untouched(t))).toEqual([])
+    })
+
+    it('sees the twin row left on the old file when its row moved', () => {
+      const twins = buildLibraries(
+        scenarioDir('matrix-libraries-twin-behind'),
+        'rekordbox',
+        sources,
+        { twinRows: true },
+      )
+      const t = twins.tracks[0]
+      const moved = join(dirname(t.path), `movida ${basename(t.path)}`)
+      copyFileSync(t.path, moved)
+      const db = openRekordboxDb(twins.rekordboxDb as string)
+      db?.prepare(`UPDATE djmdContent SET FolderPath = ?, FileNameL = ? WHERE ID = ?`).run(
+        moved,
+        basename(moved),
+        t.rekordboxId,
+      )
+      db?.close()
       seen(
-        libraryInvariants(cellWith('rekordbox'), twins, t, untouched(t)),
-        'unique',
-        'rekordbox: 2 filas vivas',
+        libraryInvariants(cellWith('rekordbox'), twins, t, untouched(t, { finalPath: moved })),
+        'points',
+        'rekordbox: la fila gemela sigue',
       )
     })
   })

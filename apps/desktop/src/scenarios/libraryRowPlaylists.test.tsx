@@ -138,7 +138,7 @@ describe('A library row converted to another format in its folder', () => {
   }, 120_000)
 
   afterAll(() => {
-    surco.close()
+    surco?.close()
   })
 
   it('still shows the Traktor playlist it is in', async () => {
