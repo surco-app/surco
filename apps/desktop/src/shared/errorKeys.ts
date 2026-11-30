@@ -36,6 +36,7 @@ export const ERROR_KEYS = [
   'bandcampPageUnreadable',
   'bandcampUrlBlocked',
   'deezerUnavailable',
+  'deezerAlbumGone',
   'itunesUnavailable',
   'discogsUnavailable',
   'pathNotAllowed',

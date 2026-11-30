@@ -12,7 +12,10 @@ function sameName(a: string, b: string): boolean {
   return fold(a) === fold(b)
 }
 
-function withoutArtist(title: string, artist: string): string | undefined {
+// The title can be missing in a release an earlier version saved to the lookup cache
+// from a page it could not read. That one has no prefix to move.
+function withoutArtist(title: string | undefined, artist: string): string | undefined {
+  if (!title) return undefined
   for (const dash of title.matchAll(/\s+-\s+/g)) {
     const rest = title.slice(dash.index + dash[0].length).trim()
     if (rest && sameName(title.slice(0, dash.index), artist)) return rest

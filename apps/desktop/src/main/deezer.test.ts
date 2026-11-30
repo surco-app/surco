@@ -169,6 +169,50 @@ describe('getRelease', () => {
       true,
     )
   })
+
+  // An album Deezer has withdrawn still shows up in search, and its page answers 200
+  // "no data" (code 800). Mapped as if it were an album, that gave the editor a release
+  // with no title, which crashed it on every visit to the result.
+  it('fails instead of handing back a release with no title when Deezer has no such album', async () => {
+    mockFetch([{ error: { code: 800 } }])
+    await expect(getRelease(14)).rejects.toThrow(/^SURCO_ERR:deezerAlbumGone/)
+  })
+
+  // The result stays in the cached search, so hovering it, probing it and opening it all
+  // ask for the same album. Each one spent a paced request to learn the same thing.
+  it('does not ask Deezer twice in a session for an album it has withdrawn', async () => {
+    const fn = mockFetch([{ error: { code: 800 } }])
+    await expect(getRelease(16)).rejects.toThrow(/^SURCO_ERR:deezerAlbumGone/)
+    const calls = fn.mock.calls.length
+    await expect(getRelease(16)).rejects.toThrow(/^SURCO_ERR:deezerAlbumGone/)
+    expect(fn.mock.calls.length).toBe(calls)
+  })
+
+  // The tracks endpoint answers the same "no data" on its own. Saved with no tracks, the
+  // release would come back from disk for good with nothing to match or apply.
+  it('does not keep a release whose tracks Deezer would not give', async () => {
+    mockFetch([{ ...album, id: 17 }, { error: { code: 800 } }])
+    await expect(getRelease(17)).rejects.toThrow(/^SURCO_ERR:deezerUnavailable/)
+    const fn = mockFetch([{ ...album, id: 17 }, tracksPage])
+    const rel = await getRelease(17)
+    expect(rel.tracklist.length).toBeGreaterThan(0)
+    expect(fn.mock.calls.length).toBeGreaterThan(0)
+  })
+
+  // 1.45.1 and earlier saved that empty release to the lookup cache, which survives
+  // updates on disk. Served as it is, the fix would never reach the users who already
+  // opened the withdrawn album once.
+  it('asks Deezer again when the cache holds a release saved without a title', async () => {
+    const { writeFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const saved = { search: [], release: [['15', { provider: 'deezer', artists: [], tracklist: [] }]] }
+    writeFileSync(join(deezerCacheDir, 'deezer-lookup-cache.json'), JSON.stringify(saved))
+    vi.resetModules()
+    const restarted = await import('./deezer')
+    mockFetch([{ ...album, id: 15 }, tracksPage])
+    const rel = await restarted.getRelease(15)
+    expect(rel.title).toBe(album.title)
+  })
 })
 
 describe('search', () => {
