@@ -558,6 +558,7 @@ function Editing({
   saveThen,
   onSaveThen,
   onStepTrack,
+  onSaved,
   handoff,
 }: {
   read: TrackCues
@@ -582,6 +583,7 @@ function Editing({
   saveThen: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
   onStepTrack?: () => void
+  onSaved?: (cues: SaveCuesRequest['wanted'], grid: TrackCues['grid']) => void
   handoff: ReturnType<typeof useSkeletonHandoff>
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -1288,10 +1290,14 @@ function Editing({
     savingRef.current = true
     setSaving(true)
     const savedOn = cue.contentId
+    const savedCues = wanted
     const saved = await save()
     savingRef.current = false
     setSaving(false)
-    if (!saved || mode !== 'next' || shownTrack.current !== savedOn) return
+    if (!saved || shownTrack.current !== savedOn) return
+    // Before the step: whoever follows a save still has this track in hand.
+    onSaved?.(savedCues, read.grid)
+    if (mode !== 'next') return
     onStepTrack?.()
     // Stepping focuses the list row, which on the last row stays put behind the full editor,
     // so the keys would act on a list the DJ cannot see.
@@ -2454,6 +2460,7 @@ export function CuesSection({
   saveThen = 'stay',
   onSaveThen,
   onStepTrack,
+  onSaved,
 }: {
   cue: CueTarget
   open: boolean
@@ -2467,6 +2474,7 @@ export function CuesSection({
   saveThen?: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
   onStepTrack?: () => void
+  onSaved?: (cues: SaveCuesRequest['wanted'], grid: TrackCues['grid']) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()
@@ -2602,6 +2610,7 @@ export function CuesSection({
         saveThen={saveThen}
         onSaveThen={onSaveThen}
         onStepTrack={onStepTrack}
+        onSaved={onSaved}
         onRestore={() => setMaximized(null)}
         headerSlot={headerSlot}
         saveEcho={saveEcho}

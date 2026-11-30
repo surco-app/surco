@@ -230,6 +230,38 @@ describe('CuesSection', () => {
     ])
   })
 
+  it('hands over what it saved before stepping to the next track, so what follows a save lands on the track that was saved', async () => {
+    const onStepTrack = vi.fn()
+    const onSaved = vi.fn()
+    const { saveRekordboxCues } = setup(READ, null, undefined, {}, {
+      saveThen: 'next',
+      onStepTrack,
+      onSaved,
+    })
+    await ready()
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(onStepTrack).toHaveBeenCalledTimes(1))
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(
+      saveRekordboxCues.mock.calls[0][0][0].wanted,
+      READ.grid,
+    )
+    expect(onSaved.mock.invocationCallOrder[0]).toBeLessThan(
+      onStepTrack.mock.invocationCallOrder[0],
+    )
+  })
+
+  it('hands nothing over when the save failed, because nothing reached the library', async () => {
+    const onSaved = vi.fn()
+    const { saveRekordboxCues } = setup(READ, null, undefined, {}, { onSaved })
+    saveRekordboxCues.mockRejectedValueOnce(new Error('locked'))
+    await ready()
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
   it('saves and stays on the track by default, so editing cue by cue never jumps away', async () => {
     const onStepTrack = vi.fn()
     const { saveRekordboxCues } = setup(READ, null, undefined, {}, { onStepTrack })
