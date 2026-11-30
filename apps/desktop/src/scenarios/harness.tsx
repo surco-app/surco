@@ -1224,6 +1224,7 @@ function scenarioApi(
         if (verify) later.push({ place, start })
         else applies[place] = start()
       }
+      let wrote = true
       const flush = () =>
         serialLibraryFlush(() =>
           flushConversionBatch(libraryHost(errors), sessions, {
@@ -1250,6 +1251,9 @@ function scenarioApi(
               },
               roots: seratoRoots,
             },
+          }).then((outcome) => {
+            wrote = outcome.rekordbox !== 'later'
+            return outcome
           }),
         )
       const flushed = verify
@@ -1260,7 +1264,7 @@ function scenarioApi(
             Promise.all([...Object.values(applies), ...seratoApplies]).then(() => {}),
           )
       flushes.push(flushed)
-      return flushed
+      return flushed.then(() => wrote)
     },
     processTrack: (job) =>
       processTrackInMain(job, reservations, options, errors, appleMusicSends, verify),

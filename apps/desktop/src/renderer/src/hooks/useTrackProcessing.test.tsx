@@ -56,7 +56,7 @@ function setApi(over: Record<string, unknown>): void {
   ;(window as unknown as { api: unknown }).api = {
     conversionPrograms: vi.fn<Api['conversionPrograms']>().mockResolvedValue([]),
     beginConversionBatch: vi.fn(),
-    endConversionBatch: vi.fn(async () => {}),
+    endConversionBatch: vi.fn(async () => true),
     sourceChanged: vi.fn<Api['sourceChanged']>().mockResolvedValue(false),
     ...over,
   }
@@ -315,7 +315,7 @@ describe('useTrackProcessing', () => {
 
   it('still converts the batch when the close-program prompt fails, since the quiet path queues the change for an open program', async () => {
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.aiff' })
-    const endConversionBatch = vi.fn(async () => {})
+    const endConversionBatch = vi.fn(async () => true)
     const beginConversionBatch = vi.fn()
     setApi({
       processTrack,
@@ -2278,7 +2278,7 @@ describe('useTrackProcessing', () => {
   // The volume of the NML sync goes at the end of the batch, not per track: a
   // collection.nml can weigh tens of megabytes, so one write per run, not one per track.
   it('closes the conversion batch so the collection is written once', async () => {
-    const endConversionBatch = vi.fn(async () => {})
+    const endConversionBatch = vi.fn(async () => true)
     setApi({
       processTrack: vi
         .fn<Api['processTrack']>()
@@ -2307,7 +2307,7 @@ describe('useTrackProcessing', () => {
           releaseFirst = resolve
         }),
     )
-    const endConversionBatch = vi.fn(async () => {})
+    const endConversionBatch = vi.fn(async () => true)
     setApi({ processTrack, cancelJob: vi.fn(), endConversionBatch })
     const tracks = [track({ id: 'a' }), track({ id: 'b' })]
     const { result } = renderHook(
@@ -2335,7 +2335,7 @@ describe('useTrackProcessing', () => {
   // (counted as if that batch produced it) or resetNmlPatches discards it outright.
   it('closes its own batch for a lone processOne call outside processAll', async () => {
     const beginConversionBatch = vi.fn()
-    const endConversionBatch = vi.fn(async () => {})
+    const endConversionBatch = vi.fn(async () => true)
     setApi({
       processTrack: vi
         .fn<Api['processTrack']>()
@@ -2362,7 +2362,7 @@ describe('useTrackProcessing', () => {
   // collection 300 times instead of the one write batching exists to produce.
   it('does not bracket processAll’s internal per-track conversions with their own batch', async () => {
     const beginConversionBatch = vi.fn()
-    const endConversionBatch = vi.fn(async () => {})
+    const endConversionBatch = vi.fn(async () => true)
     setApi({
       processTrack: vi
         .fn<Api['processTrack']>()
@@ -2393,7 +2393,7 @@ describe('useTrackProcessing', () => {
         .fn<Api['processTrack']>()
         .mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false }),
     })
-    const endConversionBatch = vi.fn(async () => {})
+    const endConversionBatch = vi.fn(async () => true)
     ;(window as unknown as { api: { endConversionBatch: () => void } }).api.endConversionBatch =
       endConversionBatch
     // updateTrack runs synchronously inside processOne, outside its own try/catch — an
@@ -3606,8 +3606,8 @@ describe('useTrackProcessing reading a track patched in the same tick', () => {
         .mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false }),
       endConversionBatch: vi.fn(
         () =>
-          new Promise<void>((resolve) => {
-            flush = resolve
+          new Promise<boolean>((resolve) => {
+            flush = () => resolve(true)
           }),
       ),
     })
@@ -3626,6 +3626,58 @@ describe('useTrackProcessing reading a track patched in the same tick', () => {
     expect(keys()).toEqual([['replaced-tracks']])
     await act(async () => {
       flush()
+    })
+    expect(keys()).toContainEqual(['source-playlist'])
+    expect(keys()).toContainEqual(['rekordbox-membership'])
+  })
+
+  // Two conversions overlap: the first to finish closes a batch nested in the other, and main
+  // writes nothing then. Re-read at that close, the playlists still listed the old file, and the
+  // other run, declined at its conflict dialog, moved nothing and so asked nothing again.
+  it('re-reads the playlists of an overlapping conversion only at the close that writes the libraries', async () => {
+    const encodes = new Map<string, (r: Awaited<ReturnType<Api['processTrack']>>) => void>()
+    const closes: ((wrote: boolean) => void)[] = []
+    setApi({
+      processTrack: vi.fn<Api['processTrack']>(
+        (job) => new Promise((resolve) => encodes.set(job.id, resolve)),
+      ),
+      endConversionBatch: vi.fn(() => new Promise<boolean>((resolve) => closes.push(resolve))),
+    })
+    const client = new QueryClient()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const settings = { syncRekordbox: true } as unknown as Settings
+    const { result } = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks: [track({ id: 'a' }), track({ id: 'b' })],
+          settings,
+          updateTrack: vi.fn(),
+        }),
+      { wrapper: withClient(client) },
+    )
+    const keys = () => invalidate.mock.calls.map(([filters]) => filters?.queryKey)
+    let first: Promise<unknown> = Promise.resolve()
+    let second: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      first = result.current.processOne('a')
+      second = result.current.processOne('b')
+    })
+    await waitFor(() => expect(encodes.size).toBe(2))
+    await act(async () => {
+      encodes.get('a')?.({ outputPath: '/m/a.aiff', inPlace: false })
+      await first
+    })
+    await act(async () => {
+      closes[0](false)
+    })
+    expect(keys()).not.toContainEqual(['source-playlist'])
+    expect(keys()).not.toContainEqual(['rekordbox-membership'])
+    await act(async () => {
+      encodes.get('b')?.({ outputPath: '', skipped: true, inPlace: false })
+      await second
+    })
+    await act(async () => {
+      closes[1](true)
     })
     expect(keys()).toContainEqual(['source-playlist'])
     expect(keys()).toContainEqual(['rekordbox-membership'])
@@ -3774,8 +3826,8 @@ describe('useTrackProcessing reading a track patched in the same tick', () => {
         .mockResolvedValue({ outputPath: '/m/a.aiff', inPlace: false }),
       endConversionBatch: vi.fn(
         () =>
-          new Promise<void>((resolve) => {
-            flushed = resolve
+          new Promise<boolean>((resolve) => {
+            flushed = () => resolve(true)
           }),
       ),
     })

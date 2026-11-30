@@ -483,7 +483,7 @@ const rootLibraries = (): RootLibraries => ({
   virtualdj: virtualdjRoots(),
 })
 
-let endConversionBatch: ((sender: WebContents) => Promise<void>) | undefined
+let endConversionBatch: ((sender: WebContents) => Promise<boolean>) | undefined
 
 const sessions = {
   rekordbox: rekordboxSessionBackup,
@@ -2064,6 +2064,7 @@ function registerIpc(): void {
           .afterFlush(outcome, upTo)
           .catch((err) => log.warn(`verification after the batch failed: ${String(err)}`))
       }
+      return outcome.rekordbox !== 'later'
     })
   }
 
