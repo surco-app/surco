@@ -1008,6 +1008,20 @@ describe('search results arrival', () => {
   })
 })
 
+describe('track list arrival', () => {
+  it('fades the list in faster than any state change, so rows that replace their skeleton never feel slower to land', () => {
+    expect(css).toMatch(
+      /\.animate-list-in\s*\{[^}]*animation: overlay-in var\(--duration-fast\) var\(--ease-standard\)/,
+    )
+  })
+
+  it('only changes opacity, so it can stay on under reduced motion without moving anything', () => {
+    const keyframes = css.match(/@keyframes overlay-in\s*\{[\s\S]*?\n\}/)?.[0] ?? ''
+    expect(keyframes).toContain('opacity')
+    expect(keyframes).not.toMatch(/transform|translate|scale|rotate/)
+  })
+})
+
 describe('conversion progress', () => {
   it('closes the row ring on the same beat as the convert button fills, since both draw the same job', () => {
     const ring = css.match(/\.progress-ring\s*\{[^}]*\}/)?.[0] ?? ''

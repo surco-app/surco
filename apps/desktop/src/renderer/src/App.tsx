@@ -4988,7 +4988,7 @@ export default function App(): React.JSX.Element {
                       // column that has nothing in it yet. A picked playlist keeps its column even
                       // with no rows, so its search and header stay where the DJ expects them.
                       null : (
-                        <>
+                        <div className="animate-list-in">
                           <TrackListHeader
                             viewAction={
                               inMatching &&
@@ -5216,7 +5216,7 @@ export default function App(): React.JSX.Element {
                               duplicateRankById={duplicateRankById}
                             />
                           )}
-                        </>
+                        </div>
                       )}
                     </div>
                     {player.mounted && livePlayerTrack && (
