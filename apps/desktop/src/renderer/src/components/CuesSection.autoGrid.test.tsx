@@ -40,6 +40,7 @@ const READ: TrackCues = {
   gridFingerprint: '',
 }
 const LATE: GridFit = { bpm: 120, firstMs: 46 }
+const STRETCHED: GridFit = { bpm: 121, firstMs: 46 }
 const ON_BEAT: GridFit = { bpm: 120, firstMs: 0 }
 const DROPS = [128000, 256000]
 
@@ -79,11 +80,21 @@ beforeEach(() => {
   })
 })
 
-function setup(fit: GridFit) {
+function setup(fit: GridFit, contentId = '103') {
+  const dropInput = vi.fn<Api['cues']['dropInput']>(async () => ({
+    grid: GRID,
+    phrases: [],
+    words: WORDS,
+  }))
   const save = vi.fn<Api['cues']['save']>(async () => {})
   installApi({
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async () => READ),
+      trackCues: vi.fn<Api['cues']['trackCues']>(async () => ({
+        ...READ,
+        contentId,
+        clockLeadMs: 0,
+      })),
+      dropInput,
       queued: vi.fn<Api['cues']['queued']>(async () => null),
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => WORDS),
       gridFit: vi.fn<Api['cues']['gridFit']>(async () => fit),
@@ -96,14 +107,14 @@ function setup(fit: GridFit) {
     <QueryClientProvider client={client}>
       <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
         <CuesSection
-          cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
+          cue={{ contentId, path: '/m/g.wav', label: 'Gowan' }}
           open
           onToggle={vi.fn()}
         />
       </SettingsProvider>
     </QueryClientProvider>,
   )
-  return { save }
+  return { save, dropInput }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
@@ -150,8 +161,7 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     const offset = placed()[0] % 500
     expect(offset).not.toBe(0)
     expect(placed().every((ms) => ms % 500 === offset)).toBe(true)
-    const lastInput = dropProposals.mock.calls.at(-1)?.[0]
-    expect(lastInput?.grid.every((b) => b.ms % 500 === offset)).toBe(true)
+    expect(placed()).toEqual(expect.arrayContaining(DROPS.map((ms) => ms + offset)))
     expect(screen.getByTestId('cues-fit-grid')).not.toHaveAttribute('data-needs-fix')
     expect(screen.queryByTestId('cues-auto-review')).toBeNull()
     expect(save).not.toHaveBeenCalled()
@@ -192,5 +202,45 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     expect(placed()).toEqual(expect.arrayContaining(DROPS))
     expect(placed().every((ms) => ms % 500 === 0)).toBe(true)
     expect(screen.getByTestId('cues-fit-grid')).toHaveAttribute('data-needs-fix', 'true')
+  })
+
+  it('places only the suggestions still on the bar, so one the DJ removed does not come back', async () => {
+    setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    fireEvent.mouseEnter(screen.getByTestId('cue-wave-suggestion-hit-128000'))
+    fireEvent.click(screen.getByTestId('cue-wave-suggestion-drop-128000'))
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()).toContain(256046)
+    expect(placed()).not.toContain(128046)
+    expect(placed()).not.toContain(128000)
+  })
+
+  it('carries the suggestions of a program that reads the audio without reading it again', async () => {
+    const { dropInput } = setup(LATE, 'engine:4')
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    const reads = dropInput.mock.calls.length
+    const proposed = dropProposals.mock.calls.length
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()).toEqual(expect.arrayContaining(DROPS.map((ms) => ms + 46)))
+    expect(dropInput.mock.calls.length).toBe(reads)
+    expect(dropProposals.mock.calls.length).toBe(proposed)
+  })
+
+  it('keeps each suggestion on the same beat of the song when the fit changes the tempo', async () => {
+    setup(STRETCHED)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    const beatOf = (n: number) => 46 + n * (60000 / 121)
+    for (const n of [256, 512])
+      expect(placed().some((ms) => Math.abs(ms - beatOf(n)) < 1)).toBe(true)
   })
 })

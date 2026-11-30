@@ -28,7 +28,7 @@ import { useTranslation } from 'react-i18next'
 import type { DropInput, DropProposal } from '../../../shared/autoCue'
 import { withBars } from '../../../shared/barPhase'
 import { activeCueFlow, DEFAULT_CUE_FLOW_ID, MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
-import { offGridCues } from '../../../shared/cueGrid'
+import { nearestBeatMs, offGridCues } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import { BEATS_PER_BAR, nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
@@ -36,6 +36,7 @@ import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { auditNear, checkOfAudit, needsGridFix } from '../../../shared/gridAudit'
 import {
   autoFitGrid,
+  carryOntoGrid,
   detectedBeatNear,
   type EditableGrid,
   editAt,
@@ -805,26 +806,19 @@ function Editing({
     else if (autoMarkOf(cue.contentId)?.kind === 'proposed') forgetAutoMark(cue.contentId)
   }, [cue.contentId, proposals])
   const batchOf = useCallback(
-    (list: DropProposal[]): DraftAction => ({
+    (list: number[]): DraftAction => ({
       type: 'batch',
-      actions: list.map(({ ms }) =>
-        manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms },
-      ),
+      actions: list.map((ms) => (manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms })),
     }),
     [manual],
   )
-  const acceptAll = useMemo(() => batchOf(proposals), [proposals, batchOf])
+  const acceptAll = useMemo(() => batchOf(proposals.map((p) => p.ms)), [proposals, batchOf])
   const proposalGhost = useMemo<DraftGhost | null>(
     () => (proposals.length > 0 ? ghostOf(state, acceptAll, ctx) : null),
     [proposals, acceptAll, state, ctx],
   )
-  const proposeFrom = (input: DropInput, silent: boolean, thenAccept: boolean) => {
+  const proposeFrom = (input: DropInput, silent: boolean) => {
     const found = dropsOnGrid(input, barGrid, taste)
-    if (thenAccept) {
-      dispatch(batchOf(withoutCallInBar(found, state.cues, barGrid)))
-      setProposed(null)
-      return
-    }
     if (silent && found.length === 0) return
     const note =
       found.length === 0
@@ -836,9 +830,9 @@ function Editing({
     setAutoNote(note)
     setProposed(found)
   }
-  const autoMark = (silent = false, thenAccept = false) => {
+  const autoMark = (silent = false) => {
     if (!readsAudio || provisional) {
-      if (words) proposeFrom({ grid: barGrid, phrases: read.phrases, words }, silent, thenAccept)
+      if (words) proposeFrom({ grid: barGrid, phrases: read.phrases, words }, silent)
       return
     }
     setReadingAudio(true)
@@ -848,7 +842,7 @@ function Editing({
       .then((input) => {
         setReadingAudio(false)
         if (input) {
-          proposeFrom(input, silent, thenAccept)
+          proposeFrom(input, silent)
           return
         }
         if (silent) return
@@ -873,23 +867,31 @@ function Editing({
     autoRan.current.add(cue.contentId)
     autoMark(true)
   })
-  const [gridSkipped, setGridSkipped] = useState<string[]>([])
+  const [gridPressed, setGridPressed] = useState(true)
   const gridOffered =
     proposals.length > 0 && needsFix && state.grid !== null && gridFit !== null && gridOff === null
-  const gridPressed = !gridSkipped.includes(cue.contentId)
-  const [fitThenAccept, setFitThenAccept] = useState<{ id: string; grid: EditableGrid } | null>(
-    null,
-  )
-  const fitWaiting = fitThenAccept?.id === cue.contentId
+  const [fitThenAccept, setFitThenAccept] = useState<{
+    from: EditableGrid
+    to: EditableGrid
+    ms: number[]
+  } | null>(null)
   // mark-drop reads the beats of the grid the draft had when the render began, so the cues can
-  // only be placed once the fitted grid is what the draft holds.
+  // only be placed once the fitted grid is what the draft holds. The suggestions are carried onto
+  // it the way the draft carries its cues, so none comes back that the DJ removed.
   useEffect(() => {
-    if (!fitThenAccept || !fitWaiting || !sameGrid(state.grid, fitThenAccept.grid)) return
+    if (!fitThenAccept || !sameGrid(state.grid, fitThenAccept.to)) return
+    const { from, to, ms } = fitThenAccept
+    const beats = gridBeats(to, read.durationMs).map((b) => b.ms)
     setFitThenAccept(null)
-    autoMark(true, true)
+    dispatch(
+      batchOf(
+        ms.map((at) => carryOntoGrid(from, to, at, SAME_POSITION_MS) ?? nearestBeatMs(at, beats)),
+      ),
+    )
+    setProposed(null)
   })
   const acceptProposals = () => {
-    if (fitWaiting) return
+    if (fitThenAccept) return
     if (gridOffered && gridPressed && state.grid && gridFit) {
       const fitted = autoFitGrid(
         state.grid,
@@ -901,7 +903,7 @@ function Editing({
       )
       if (!sameGrid(fitted, state.grid)) {
         fitGridTo(fitted)
-        setFitThenAccept({ id: cue.contentId, grid: fitted })
+        setFitThenAccept({ from: state.grid, to: fitted, ms: proposals.map((p) => p.ms) })
         return
       }
     }
@@ -1644,12 +1646,12 @@ function Editing({
             aria-pressed={gridPressed}
             aria-label={gridLabel}
             onClick={() => {
-              setGridSkipped((ids) =>
-                gridPressed ? [...ids, cue.contentId] : ids.filter((id) => id !== cue.contentId),
-              )
+              setGridPressed((on) => !on)
               focusEditor()
             }}
-            className={`press flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
+            className={`press flex shrink-0 items-center justify-center border ${
+              maximized ? 'h-8 w-8 rounded-lg' : 'h-6 w-6 rounded-md'
+            } ${
               gridPressed
                 ? 'border-[var(--color-warn)] text-[var(--color-warn)]'
                 : 'border-[var(--color-line-strong)] text-fg-dim'
