@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { processesAudio } from '../../../shared/audioProcessing'
 import { effectiveMeta, strayTags } from '../../../shared/customFields'
 import { DEFAULT_FIELDS } from '../../../shared/defaults'
-import { DJ_PROGRAMS, type DjProgram, WRITABLE_PROGRAMS } from '../../../shared/djProgram'
+import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
 import { DJ_REACH_SETTINGS } from '../../../shared/djSettings'
 import { splitNameLeftMarked } from '../../../shared/errorKeys'
 import {
@@ -44,7 +44,7 @@ import { autoNamesFile, renderOutputName } from '../lib/outputName'
 import { withCachedQualityTag } from '../lib/qualityTag'
 import { declickFor, declickForJob, jobAudio, normalizeFor, normalizeForJob } from '../lib/reapply'
 import { SOURCE_PROGRAMS, sourceCollectionOptions } from '../lib/sourcePrograms'
-import { jobPlaylists, TRACK_PROGRAMS } from '../lib/trackPrograms'
+import { jobPlaylists } from '../lib/trackPrograms'
 import { settleVerification } from '../lib/verificationBuffer'
 import type { TrackItem } from '../types'
 import { withMusicCover } from './useAppleMusicArtwork'
@@ -217,13 +217,14 @@ export function useTrackProcessing({
   // ones not yet started (see main/activeConversions.ts).
   const runningIdsRef = useRef<string[]>([])
   const movedRef = useRef(false)
-  const rereadMovedSources = (): void => {
+  // An open playlist read before the flush writes the libraries still lists the old file, and
+  // keeps it until the window regains focus.
+  const rereadMovedSources = (flushed: Promise<void>): void => {
     if (!movedRef.current) return
     movedRef.current = false
-    queryClient.invalidateQueries({ queryKey: ['source-playlist'] })
-    for (const program of WRITABLE_PROGRAMS)
-      if (TRACK_PROGRAMS[program].rereadAfterMove)
-        queryClient.invalidateQueries({ queryKey: [SOURCE_PROGRAMS[program].membershipKey] })
+    void flushed
+      .catch(() => {})
+      .then(() => queryClient.invalidateQueries({ queryKey: ['source-playlist'] }))
   }
   const wroteRef = useRef(false)
   // An in-place rewrite of the audio keeps every program's path and content id, so only
@@ -728,7 +729,7 @@ export function useTrackProcessing({
         )
       } finally {
         const flushed = window.api.endConversionBatch()
-        rereadMovedSources()
+        rereadMovedSources(flushed)
         rereadReachedCollections(flushed)
       }
     },
@@ -816,7 +817,7 @@ export function useTrackProcessing({
         }
       } finally {
         const flushed = window.api.endConversionBatch()
-        rereadMovedSources()
+        rereadMovedSources(flushed)
         rereadReachedCollections(flushed)
       }
     },
@@ -1017,7 +1018,7 @@ export function useTrackProcessing({
         // recorded Traktor patches, or they linger and get applied to the collection
         // during the NEXT batch instead.
         const flushed = window.api.endConversionBatch()
-        rereadMovedSources()
+        rereadMovedSources(flushed)
         rereadReachedCollections(flushed)
       }
       // After the summary, never mid-run: a run that converted nothing (all skipped or

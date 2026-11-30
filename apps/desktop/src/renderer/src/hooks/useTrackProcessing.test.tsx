@@ -3595,28 +3595,40 @@ describe('useTrackProcessing reading a track patched in the same tick', () => {
     )
   })
 
-  it('re-reads the open playlists and rekordbox’s membership once a conversion moves a file, as only rekordbox lists the moved path', async () => {
+  // The libraries are written in the flush the batch's end starts: an open playlist read
+  // before it lands still lists the old file, and with an infinite staleTime it stays so
+  // until the window regains focus.
+  it('re-reads the open playlists and the reached programs’ membership only once the flush has written the libraries', async () => {
+    let flush = () => {}
     setApi({
       processTrack: vi
         .fn<Api['processTrack']>()
         .mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false }),
+      endConversionBatch: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            flush = resolve
+          }),
+      ),
     })
     const client = new QueryClient()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const settings = { syncRekordbox: true } as unknown as Settings
     const { result } = renderHook(
-      () =>
-        useTrackProcessing({ tracks: [track({ id: 'a' })], settings: null, updateTrack: vi.fn() }),
+      () => useTrackProcessing({ tracks: [track({ id: 'a' })], settings, updateTrack: vi.fn() }),
       { wrapper: withClient(client) },
     )
     await act(async () => {
       await result.current.processOne('a')
     })
-    // The review list is re-read too: a moved file may be one a replacement just recorded.
-    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
-      ['replaced-tracks'],
-      ['source-playlist'],
-      ['rekordbox-membership'],
-    ])
+    const keys = () => invalidate.mock.calls.map(([filters]) => filters?.queryKey)
+    // The review list is re-read at once: a moved file may be one a replacement just recorded.
+    expect(keys()).toEqual([['replaced-tracks']])
+    await act(async () => {
+      flush()
+    })
+    expect(keys()).toContainEqual(['source-playlist'])
+    expect(keys()).toContainEqual(['rekordbox-membership'])
   })
 
   it('re-reads the collection of every DJ program a conversion reaches, so the editor finds the new copy there without waiting a minute', async () => {

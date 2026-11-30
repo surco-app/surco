@@ -5,29 +5,23 @@ import type { TrackItem } from '../types'
 
 export interface TrackProgram {
   signatureTag: 'traktor' | 'engine' | null
-  rereadAfterMove: boolean
 }
 
 export const TRACK_PROGRAMS: Record<PlaylistLibrary, TrackProgram> = {
   rekordbox: {
     signatureTag: null,
-    rereadAfterMove: true,
   },
   traktor: {
     signatureTag: 'traktor',
-    rereadAfterMove: false,
   },
   engine: {
     signatureTag: 'engine',
-    rereadAfterMove: false,
   },
   serato: {
     signatureTag: null,
-    rereadAfterMove: false,
   },
   virtualdj: {
     signatureTag: null,
-    rereadAfterMove: false,
   },
 }
 
