@@ -468,8 +468,12 @@ describe('autoNamesFile', () => {
   it('never renames a Music row or a row main found a library using', () => {
     expect(autoNamesFile(true, { fromAppleMusic: true })).toBe(false)
     expect(autoNamesFile(true, { held: 'listed' })).toBe(false)
-    expect(autoNamesFile(true, { held: 'unverified' })).toBe(false)
     expect(autoNamesFile(true, { held: false })).toBe(true)
+  })
+
+  // A row whose library could not be checked is loose; main keeps the name if it keeps the file.
+  it('names a row whose library could not be checked like a loose one', () => {
+    expect(autoNamesFile(true, { held: 'unverified' })).toBe(true)
   })
 
   it('never renames a rekordbox track, whose collection points at the file by its name', () => {

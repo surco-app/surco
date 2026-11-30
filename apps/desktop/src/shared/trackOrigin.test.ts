@@ -73,12 +73,18 @@ describe('isLibraryTrack', () => {
     expect(isLibraryTrack({ programs: ['rekordbox'] })).toBe(true)
     expect(isLibraryTrack({ fromAppleMusic: true })).toBe(true)
     expect(isLibraryTrack({ held: 'listed' })).toBe(true)
-    expect(isLibraryTrack({ held: 'unverified' })).toBe(true)
   })
 
   // Until main answers the row is loose: main still finds the library itself at conversion.
   it('does not hold for a loose row main cleared or has not answered for yet', () => {
     expect(isLibraryTrack({})).toBe(false)
     expect(isLibraryTrack({ held: false })).toBe(false)
+  })
+
+  // Doubt proves nothing about a download: a closed Music whose saved library has a track of
+  // that name, or a library that could not be read. Marked library, the job made main convert
+  // a download in its own folder and retire it; main still keeps it in place for a copy.
+  it('does not hold for a loose row whose library could not be checked', () => {
+    expect(isLibraryTrack({ held: 'unverified' })).toBe(false)
   })
 })

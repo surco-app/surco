@@ -3250,7 +3250,7 @@ describe('useTrackProcessing', () => {
       const { result } = renderHook(
         () =>
           useTrackProcessing({
-            tracks: [track({ id: 'a', held: 'unverified' })],
+            tracks: [track({ id: 'a', held: 'listed' })],
             settings: null,
             updateTrack: vi.fn(),
           }),
@@ -3260,6 +3260,28 @@ describe('useTrackProcessing', () => {
         await result.current.processOne('a')
       })
       expect(processTrack.mock.calls[0][0]).toMatchObject({ library: true, format: 'wav' })
+    })
+
+    // Marked library, main converted a download in its own folder and retired it on a doubt
+    // (a closed Music with a track of that name). Unmarked, main decides by its own rule.
+    it('sends a row whose library could not be checked as a loose one', async () => {
+      const processTrack = vi
+        .fn<Api['processTrack']>()
+        .mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false })
+      setApi({ processTrack })
+      const { result } = renderHook(
+        () =>
+          useTrackProcessing({
+            tracks: [track({ id: 'a', held: 'unverified' })],
+            settings: null,
+            updateTrack: vi.fn(),
+          }),
+        { wrapper: withClient() },
+      )
+      await act(async () => {
+        await result.current.processOne('a')
+      })
+      expect(processTrack.mock.calls[0][0].library).toBeUndefined()
     })
 
     // Main refuses an MP3 over a lossless library track under "Never" unless the DJ said yes.

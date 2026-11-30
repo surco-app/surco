@@ -9361,9 +9361,16 @@ describe('Editor two buttons', () => {
     const { rerenderItem } = renderEditor(edited({ id: 'a' }), 'aiff')
     expect(screen.queryByTestId('process-library')).toBeNull()
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('AIFF')
-    rerenderItem(edited({ id: 'a', held: 'unverified' }))
+    rerenderItem(edited({ id: 'a', held: 'listed' }))
     expect(screen.getByTestId('process-library')).toBeInTheDocument()
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('WAV')
+  })
+
+  // Doubt proves nothing about a download: the row keeps the loose button and its destination.
+  it('keeps the loose button when main could not check a library', () => {
+    renderEditor(edited({ id: 'a', held: 'unverified' }), 'aiff')
+    expect(screen.queryByTestId('process-library')).toBeNull()
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent('AIFF')
   })
 
   // The destination is honoured for a loose file: kept in its format, the output folder gets

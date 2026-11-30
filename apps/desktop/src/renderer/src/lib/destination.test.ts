@@ -218,8 +218,14 @@ function onDisk(over: Partial<TrackItem> = {}): TrackItem {
 describe('isLibraryRow', () => {
   it('gives the library button to a row a library uses, in a format it can keep', () => {
     expect(isLibraryRow(track('/m/a.flac', { programs: ['rekordbox'] }))).toBe(true)
-    expect(isLibraryRow(track('/m/a.aiff', { held: 'unverified' }))).toBe(true)
+    expect(isLibraryRow(track('/m/a.aiff', { held: 'listed' }))).toBe(true)
     expect(isLibraryRow(track('/m/a.aiff'))).toBe(false)
+  })
+
+  // A library that could not be checked proves nothing about a download: its row stays loose,
+  // and main still keeps the file in place for a copy in its own format.
+  it('leaves a row whose library could not be checked on the loose button', () => {
+    expect(isLibraryRow(track('/m/a.aiff', { held: 'unverified' }))).toBe(false)
   })
 
   // Main converts a file with no format of its own (.opus) as a loose one, so its button is too.
@@ -295,11 +301,11 @@ describe('plannedWrite', () => {
     })
   })
 
-  // ALAC keeps its exception: it never replaces another format's file.
-  it('writes ALAC for a library track as a new file, as Edit the original does', () => {
+  // ALAC goes in the track's own folder like any format, as main writes it, the old file retired.
+  it('writes ALAC for a library track in its own folder', () => {
     expect(
       write({ track: track('/m/a.flac', { programs: ['rekordbox'] }), format: 'alac' }),
-    ).toMatchObject({ library: true, inPlace: false })
+    ).toMatchObject({ library: true, inPlace: true, inSourceFolder: true })
   })
 
   // A Music entry the track already has is replaced through Music on a format change, as
