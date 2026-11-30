@@ -232,12 +232,18 @@ export function mapRelease(album: DeezerAlbum, tracks: DeezerAlbumTrack[]): Rele
 // 100 covers any real release; the bound keeps a malformed `next` loop from spinning.
 const MAX_TRACK_PAGES = 10
 
+// The albums Deezer said it no longer has, for this session. Their results stay in the
+// cached searches, so hovering, probing and opening one would each spend a paced request
+// to learn the same thing.
+const withdrawn = new Set<string>()
+
 export async function getRelease(id: number, priority?: SearchPriority): Promise<Release> {
   const cacheKey = String(id)
   // 1.45.1 and earlier saved a withdrawn album as a release with no title. The lookup
   // cache survives updates on disk, so one without a title is asked for again.
   const cached = cacheStore.getRelease(cacheKey)
   if (cached?.title) return cached
+  if (withdrawn.has(cacheKey)) throw errorWithKey('deezerAlbumGone')
   return activity.track(
     'deezer',
     'activity.loadDeezerRelease',
@@ -245,7 +251,10 @@ export async function getRelease(id: number, priority?: SearchPriority): Promise
       const album = await api<DeezerAlbum>(`${BASE}/album/${id}`, priority)
       // A withdrawn album still shows up in search, and its page answers the same 200
       // "no data" api() lets through as an ISRC miss. Here it is no album to map.
-      if (!album.title) throw errorWithKey('deezerUnavailable', 'no data')
+      if (!album.title) {
+        withdrawn.add(cacheKey)
+        throw errorWithKey('deezerAlbumGone')
+      }
       // The album payload embeds only the first slice of a long tracklist; the tracks
       // endpoint pages through the rest via its `next` pointer.
       const tracks: DeezerAlbumTrack[] = []
@@ -257,6 +266,9 @@ export async function getRelease(id: number, priority?: SearchPriority): Promise
         // compromised response must not redirect our fetches to a third-party host.
         url = chunk.next?.startsWith(BASE) ? chunk.next : undefined
       }
+      // The tracks endpoint answers "no data" on its own too. Saved with no tracks, the
+      // release would come back from disk for good with nothing to match or apply.
+      if (!tracks.length) throw errorWithKey('deezerUnavailable', 'no tracks')
       const release = mapRelease(album, tracks)
       cacheStore.setRelease(cacheKey, release)
       return release

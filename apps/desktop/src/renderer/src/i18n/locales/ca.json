@@ -398,6 +398,7 @@
     "bandcampPageUnreadable": "No s'ha pogut llegir aquesta pàgina de Bandcamp.",
     "bandcampUrlBlocked": "Aquesta adreça de Bandcamp no està permesa, així que no s'ha obert.",
     "deezerUnavailable": "Deezer no ha respost bé. Torna-ho a provar d'aquí a un moment.",
+    "deezerAlbumGone": "Deezer ja no té aquest àlbum.",
     "itunesUnavailable": "Apple Music no ha respost bé. Torna-ho a provar d'aquí a un moment.",
     "beatportNotConnected": "Connecta el teu compte de Beatport a Configuració → Fonts.",
     "beatportBadCredentials": "Beatport no accepta aquest usuari i contrasenya. Torna a connectar el compte a Configuració.",
