@@ -586,10 +586,12 @@ export function planDestination(
   // ProcessJob comments): the editor's one-shot destination pick and the batch pin
   // both ride the job, so a Settings change can't redirect a conversion in flight.
   // A library track has no destination: it is updated where it is, and an entry Music already
-  // has for it follows the rewrite (the rename-follow step below reads it again). Update on
-  // a library copy names its own Music entry by id, so its pin stands.
+  // has for it follows the rewrite (the rename-follow step below reads it again). One the
+  // track knows by id may play Music's own copy in the Media folder, which no rewrite of this
+  // file reaches, so that entry is still updated through Music (never added: addsToMusic).
   const addToAppleMusic =
-    (!held || !!job.tagsInPlace) && (job.addToAppleMusic ?? settings.addToAppleMusic)
+    (!held || !!job.tagsInPlace || !!job.musicPersistentId) &&
+    (job.addToAppleMusic ?? settings.addToAppleMusic)
   const keepOutputCopy = job.keepOutputCopy ?? settings.keepOutputCopy
   // A library track is already where the DJ keeps it: adding it would import it into Engine
   // as a new entry. An Engine row already on the file follows it through the library sync.
@@ -642,6 +644,7 @@ export function planDestination(
   )
   return {
     held,
+    addsToMusic: !held || !!job.tagsInPlace,
     format,
     processing,
     addToAppleMusic,
@@ -660,8 +663,9 @@ export function planDestination(
 // loose-looking row. Before a loose file is copied to the output folder in its own format,
 // main reads the libraries itself; one that can't be read may still play the file, so it
 // counts as using it. Only then: anywhere else the answer changes nothing, and reading
-// every collection on each conversion would cost seconds on a big one. Music is asked only
-// for a run that sends tracks to Music, the same word the editor asks it by.
+// every collection on each conversion would cost seconds on a big one. Music is asked by the
+// same word the editor asks it with (library:holds); here that word is only ever yes for a
+// format Music refuses (FLAC) or off macOS, since a track sent to Music is not copied.
 async function libraryHoldOf(
   job: ProcessJob,
   settings: Settings,
@@ -688,6 +692,7 @@ interface MusicStepContext {
   handedOver: { tmpDir?: string } | undefined
   tmpDir: string | undefined
   retireAfterMusic: boolean
+  addsToMusic: boolean
   appleMusicFailed: true | undefined
   entryMayPlaySource: boolean
   keptBeforeMusic: boolean
@@ -872,9 +877,13 @@ async function runMusicStep(ctx: MusicStepContext): Promise<MusicStepResult> {
           preMusic = null
         }
         keptBeforeMusic = entryMayPlaySource && preMusic !== null
-        if (!updated && job.musicPersistentId) musicStage('added')
+        if (!updated && !ctx.addsToMusic) musicOp = undefined
+        else if (!updated && job.musicPersistentId) musicStage('added')
         musicPersistentId =
-          updated ?? (await musicDeps.addToAppleMusic(target, job.meta, coverPath))
+          updated ??
+          (ctx.addsToMusic
+            ? await musicDeps.addToAppleMusic(target, job.meta, coverPath)
+            : undefined)
       }
     }
     if (musicOnly && musicPersistentId && !verified)
@@ -1139,6 +1148,7 @@ export async function runProcessTrack(
       copiesToFolder,
       tagsOnly,
       outputName,
+      addsToMusic,
     } = planDestination(job, settings, diskHold, deps.platform)
     stage(tagsOnly ? 'tags' : 'converting')
     const resolved = job.tagsInPlace
@@ -1153,7 +1163,10 @@ export async function runProcessTrack(
           copiesToFolder,
         )
     const outputPath = resolved.outputPath
-    let inPlace = resolved.inPlace
+    // A folder reached through a symlink or another mount spelling escapes insideFolder: a copy
+    // that lands on the file itself is that file edited where it is, not a collision to ask about.
+    let inPlace =
+      resolved.inPlace || (copiesToFolder && (await deps.isSameFile(job.inputPath, outputPath)))
     // "Apple Music only": the user wants the track in Apple Music and no copy left in
     // the output folder. Apple Music still imports a real path, so write the conversion
     // where Music files its own copies, or else to a private temp dir (never the output
@@ -1367,15 +1380,15 @@ export async function runProcessTrack(
     let originalHeldBy: DjProgram[] | undefined
     const retireOriginal = async (): Promise<void> => {
       if (!outputIsInput && deps.librariesKeepingOriginal) {
-        const held = await deps.librariesKeepingOriginal(job.inputPath, target).catch((e) => {
+        const keeping = await deps.librariesKeepingOriginal(job.inputPath, target).catch((e) => {
           log.warn('process:track could not read a library before retiring', job.inputPath, e)
           originalKept = true
           return undefined
         })
-        if (!held) return
-        if (held.length > 0) {
-          log.info(`retire: kept ${job.inputPath}: ${held.join(', ')} still play it`)
-          originalHeldBy = held
+        if (!keeping) return
+        if (keeping.length > 0) {
+          log.info(`retire: kept ${job.inputPath}: ${keeping.join(', ')} still play it`)
+          originalHeldBy = keeping
           return
         }
       }
@@ -1507,6 +1520,7 @@ export async function runProcessTrack(
         appleMusicFailed,
         entryMayPlaySource,
         keptBeforeMusic,
+        addsToMusic,
       }))
     }
 

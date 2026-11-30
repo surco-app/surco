@@ -376,7 +376,7 @@ describe('runProcessTrack — a file Serato cues are being written to', () => {
 describe('runProcessTrack — a row opened from VirtualDJ', () => {
   it('converts it, since VirtualDJ follows the track to the new file', async () => {
     const deps = makeDeps()
-    const result = await runProcessTrack(job({ programs: ['virtualdj'], format: 'wav' }), deps)
+    const result = await runProcessTrack(job({ programs: ['virtualdj'] }), deps)
     expect(deps.convertAudio).toHaveBeenCalled()
     expect(result.outputPath).not.toBe('')
   })
@@ -1472,6 +1472,33 @@ describe('runProcessTrack — a library track', () => {
     expect(deps.addToEngineDj).not.toHaveBeenCalled()
   })
 
+  // Music may play its own copy in the Media folder, which no rewrite of this file reaches:
+  // the entry is updated through Music. Gone from Music, it is not added back.
+  it('keeps the Music entry it already has in step, and never adds a new one', async () => {
+    const deps = makeDeps({
+      platform: 'darwin',
+      settings: settings({ addToAppleMusic: true }),
+      appleMusicEntry: vi.fn(async () => ({ path: '/Media/Song.aiff', label: 'A - T' })),
+    })
+    await runProcessTrack(libraryJob({ musicPersistentId: 'PID' }), deps)
+
+    expect(deps.updateInAppleMusic).toHaveBeenCalledWith('PID', {}, undefined)
+    expect(deps.addToAppleMusic).not.toHaveBeenCalled()
+  })
+
+  it('adds nothing when the Music entry it had is gone', async () => {
+    const deps = makeDeps({
+      platform: 'darwin',
+      settings: settings({ addToAppleMusic: true }),
+      updateInAppleMusic: vi.fn(async () => null),
+      appleMusicEntry: vi.fn(async () => ({ path: '', label: '' })),
+    })
+    const result = await runProcessTrack(libraryJob({ musicPersistentId: 'PID' }), deps)
+
+    expect(deps.addToAppleMusic).not.toHaveBeenCalled()
+    expect(result.musicPersistentId).toBeUndefined()
+  })
+
   it('asks the disk nothing about a track the renderer already marked', async () => {
     const libraryHolds = vi.fn(async () => 'listed' as const)
     const result = await runProcessTrack(libraryJob(), makeDeps({ libraryHolds }))
@@ -1515,6 +1542,53 @@ describe('runProcessTrack — a loose file a library turns out to use', () => {
     const result = await runProcessTrack(job({ inputPath: '/in/song.aiff', format: 'aiff' }), deps)
 
     expect(result).toMatchObject({ outputPath: '/in/song.aiff', keptInPlace: 'unverified' })
+  })
+
+  // The button says Convert for a loose file going to the output folder, so the step and the
+  // done line say so too, even when only its tags change on the way.
+  it('says it converts a loose same-format file it copies to the output folder', async () => {
+    const deps = makeDeps()
+    const result = await runProcessTrack(job({ inputPath: '/in/song.wav', format: 'wav' }), deps)
+
+    expect(vi.mocked(deps.sendProgress).mock.calls.map((c) => c[0])).toEqual([
+      'converting',
+      'verify',
+    ])
+    expect(result.tagsOnly).toBeUndefined()
+  })
+
+  // The copy is the file the DJ asked for in the folder, so it is the one Engine lists.
+  it('registers the copy in Engine DJ, not the original', async () => {
+    const deps = makeDeps({
+      settings: settings({ addToEngineDj: true }),
+      prepareProcessedCover: vi.fn(async () => undefined),
+    })
+    await runProcessTrack(job({ inputPath: '/in/song.aiff', format: 'aiff' }), deps)
+
+    expect(deps.addToEngineDj).toHaveBeenCalledWith(
+      '/out/Artist - Title.aiff',
+      {},
+      undefined,
+      '/in/song.aiff',
+    )
+  })
+
+  // The output folder can be reached through a symlink or another mount spelling that the
+  // path comparison misses: the copy would then land on the file itself.
+  it('edits the file where it is when the copy would land on the file itself', async () => {
+    const deps = makeDeps({
+      existsSync: vi.fn((p: string) => p === '/out/Artist - Title.aiff'),
+      isSameFile: vi.fn(
+        async (a: string, b: string) => a === '/link/song.aiff' && b === '/out/Artist - Title.aiff',
+      ),
+    })
+    const result = await runProcessTrack(
+      job({ inputPath: '/link/song.aiff', format: 'aiff' }),
+      deps,
+    )
+
+    expect(deps.confirmConflict).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ outputPath: '/out/Artist - Title.aiff', inPlace: true })
   })
 
   // Only a copy to the output folder is changed by the answer: a format change converts and
