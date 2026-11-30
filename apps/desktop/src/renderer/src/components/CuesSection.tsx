@@ -2052,8 +2052,10 @@ function Editing({
         </>
       ) : (
         <>
-          {reviewBar}
-          {offGridBar}
+          <div data-testid="cues-bars-layer" {...handoff}>
+            {reviewBar}
+            {offGridBar}
+          </div>
           {/* The skeleton already draws this surface and its divider, so on arrival they stay
               and only what is drawn inside them fades in. */}
           <div
@@ -2071,8 +2073,8 @@ function Editing({
           </div>
           <div data-testid="cues-controls-layer" {...handoff}>
             {foldedRow}
+            <TwinRows plans={twins} onOverwrite={overwriteTwin} />
           </div>
-          <TwinRows plans={twins} onOverwrite={overwriteTwin} />
         </>
       )}
       {!maximized && headerSlot && createPortal(flowControl, headerSlot)}
@@ -2558,7 +2560,7 @@ export function CuesSection({
     !isError && shown !== null && (shown === undefined || queued === undefined || measuring)
   const full = maximized && (editable || loading)
   // Gated on being on screen: the cues are read while the section is folded, and opening it
-  // after that shows no skeleton for the editor to fade in from. Not maximized: there the
+  // after that shows no skeleton for the editor to fade in from. Not when maximized: there the
   // skeleton already draws the header and the strip's box, so the editor cuts in instead.
   const handoff = useSkeletonHandoff(open && !full && loading, open && !full && editable)
   const body =

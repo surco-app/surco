@@ -2851,7 +2851,12 @@ describe('CuesSection skeleton handoff', () => {
     await screen.findByTestId('cues-skeleton')
     act(() => arrive(READ))
     await screen.findByTestId('cues-editor')
-    for (const layer of ['cues-strip-layer', 'cues-detail-layer', 'cues-controls-layer'])
+    for (const layer of [
+      'cues-bars-layer',
+      'cues-strip-layer',
+      'cues-detail-layer',
+      'cues-controls-layer',
+    ])
       expect(screen.getByTestId(layer)).toHaveAttribute('data-arriving')
     expect(screen.getByTestId('cues-surface')).not.toHaveAttribute('data-arriving')
     expect(screen.getByTestId('cues-editor')).not.toHaveAttribute('data-arriving')
