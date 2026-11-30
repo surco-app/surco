@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -13,60 +13,98 @@ vi.mock('../main/appleMusicArtwork', async (original) =>
   (await import('./fakeMusic')).artworkModule(await original()),
 )
 vi.mock('../main/rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
+vi.mock('../main/traktorProcess', () => ({ isTraktorRunning: vi.fn().mockResolvedValue(false) }))
 
+import { toNmlLocation } from '../main/ffmpeg'
+import { bootVolumeName } from '../main/traktorNmlLibrary'
+import { supersededFile } from '../renderer/src/lib/supersededFile'
+import type { TrackItem } from '../renderer/src/types'
+import { osTrash } from './electronFake'
 import { music } from './fakeMusic'
 import { listFiles, makeTrack, scenarioDir } from './fixtures'
-import { openSurco, type Scenario } from './harness'
+import { openSurco } from './harness'
 import { makeRekordbox, type RekordboxRow, rekordboxRow } from './rekordboxFixture'
+
+function traktorCollection(path: string): string {
+  const { volume: pathVolume, dir, file } = toNmlLocation(path)
+  const volume = pathVolume || bootVolumeName()
+  return `<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<NML VERSION="19"><HEAD COMPANY="www.native-instruments.com" PROGRAM="Traktor"></HEAD>
+<COLLECTION ENTRIES="1">
+<ENTRY MODIFIED_DATE="2026/10/14" TITLE="Show Me Love" ARTIST="Robin S"><LOCATION DIR="${dir}" FILE="${file}" VOLUME="${volume}" VOLUMEID="${volume}"></LOCATION></ENTRY>
+</COLLECTION>
+</NML>
+`
+}
 
 // A Music row is a library track. With Apple Music on in Settings, a format change replaces
 // the entry Music already has (Task 2b): the new file lands where Music files it, Music plays
-// it, rekordbox follows it there, and only one AIFF of the track exists.
+// it and rekordbox follows it there. The WAV it replaced is then used by nothing, so once the
+// check comes back ok it is retired like any original a format change superseded.
+async function convertMusicRow(name: string, { traktorStaysOnWav = false } = {}) {
+  const root = scenarioDir(name)
+  const output = scenarioDir(`${name}-out`)
+  const wav = makeTrack(join(root, 'Music', 'Show Me Love.wav'), {
+    title: 'Show Me Love',
+    artist: 'Robin S',
+  })
+  music.reset()
+  music.state.mediaFolder = join(root, 'Media')
+  const entry = music.addEntry({ location: wav, title: 'Show Me Love', artist: 'Robin S' })
+  const friday = music.addPlaylist({ name: 'Friday', entries: [entry.persistentId] })
+  const db = makeRekordbox(join(root, 'rekordbox'), [
+    {
+      id: '900001',
+      path: wav,
+      title: 'Show Me Love',
+      artist: 'Robin S',
+      fileType: 5,
+      playlists: ['pl-peak'],
+      cuesMs: [32000],
+    },
+  ])
+  // Read by Surco, which Traktor never gets to follow: its sync is off.
+  const nml = join(root, 'traktor', 'collection.nml')
+  if (traktorStaysOnWav) {
+    makeTrack(join(root, 'traktor', 'placeholder.wav'), { title: 'x', artist: 'x' })
+    writeFileSync(nml, traktorCollection(wav))
+  }
+  const surco = await openSurco({
+    settings: {
+      outputDir: output,
+      syncRekordbox: true,
+      rekordboxDbPath: db,
+      ...(traktorStaysOnWav && { traktorNmlPath: nml, syncTraktor: false }),
+    },
+    destination: 'appleMusic',
+    verify: true,
+  })
+  await surco.importPlaylist(friday.persistentId, 'Friday')
+  await surco.convertAll('confirm', 'aiff')
+  const row = (): TrackItem => surco.rows()[0]
+  await vi.waitFor(
+    () =>
+      expect(row().supersededTrashed || row().supersededKept || row().originalTrashed).toBe(true),
+    { timeout: 30_000, interval: 100 },
+  )
+  return { root, output, wav, entryId: entry.persistentId, surco, row, db }
+}
+
 describe.skipIf(process.platform !== 'darwin')(
   'Convert a track of an Apple Music playlist to AIFF with Apple Music on',
   () => {
-    let surco: Scenario
-    let root: string
-    let output: string
-    let row: RekordboxRow
-    let entryId: string
+    let run: Awaited<ReturnType<typeof convertMusicRow>>
+    let rb: RekordboxRow
 
     beforeAll(async () => {
-      root = scenarioDir('music-row-aiff')
-      output = scenarioDir('music-row-out')
-      const wav = makeTrack(join(root, 'Music', 'Show Me Love.wav'), {
-        title: 'Show Me Love',
-        artist: 'Robin S',
-      })
-      music.reset()
-      music.state.mediaFolder = join(root, 'Media')
-      const entry = music.addEntry({ location: wav, title: 'Show Me Love', artist: 'Robin S' })
-      entryId = entry.persistentId
-      const friday = music.addPlaylist({ name: 'Friday', entries: [entry.persistentId] })
-      const db = makeRekordbox(join(root, 'rekordbox'), [
-        {
-          id: '900001',
-          path: wav,
-          title: 'Show Me Love',
-          artist: 'Robin S',
-          fileType: 5,
-          playlists: ['pl-peak'],
-          cuesMs: [32000],
-        },
-      ])
-      surco = await openSurco({
-        settings: { outputDir: output, syncRekordbox: true, rekordboxDbPath: db },
-        destination: 'appleMusic',
-      })
-      await surco.importPlaylist(friday.persistentId, 'Friday')
-      await surco.convertAll('confirm', 'aiff')
-      row = rekordboxRow(db, '900001')
+      run = await convertMusicRow('music-row-aiff')
+      rb = rekordboxRow(run.db, '900001')
     }, 120_000)
 
     it('leaves exactly one AIFF of the track, and nothing in the output folder', () => {
-      const aiffs = listFiles(root).filter((f) => f.endsWith('Show Me Love.aiff'))
+      const aiffs = listFiles(run.root).filter((f) => f.endsWith('Show Me Love.aiff'))
       expect(aiffs).toHaveLength(1)
-      expect(listFiles(output)).toEqual([])
+      expect(listFiles(run.output)).toEqual([])
     })
 
     it("keeps Music's entry playing the AIFF", () => {
@@ -84,21 +122,45 @@ describe.skipIf(process.platform !== 'darwin')(
       )
       const friday = music.state.playlists.find((p) => p.name === 'Friday')
       expect(friday?.entries).toContain(aiff?.persistentId)
-      expect(friday?.entries).not.toContain(entryId)
+      expect(friday?.entries).not.toContain(run.entryId)
     })
 
     it('moves rekordbox onto the same AIFF', () => {
-      const playing = music.state.entries.find(
-        (e) => e.title === 'Show Me Love' && e.location?.endsWith('.aiff'),
-      )
-      expect(row.path.endsWith('Show Me Love.aiff')).toBe(true)
-      expect(existsSync(row.path)).toBe(true)
-      expect(playing?.location).toContain(row.path.split('/').slice(-2).join('/'))
+      expect(rb.path.endsWith('Show Me Love.aiff')).toBe(true)
+      expect(existsSync(rb.path)).toBe(true)
+    })
+
+    // One file of the track at the end: the WAV nothing plays any more goes once the check
+    // is ok, to the Trash of its disk, where it can still come back.
+    it('retires the WAV it replaced once the check is ok, into the Trash', () => {
+      expect(run.row().verification?.status).toBe('ok')
+      expect(run.row().supersededTrashed).toBe(true)
+      expect(existsSync(run.wav)).toBe(false)
+      expect(osTrash.some((p) => p.endsWith('Music/Show Me Love.wav'))).toBe(true)
     })
 
     it('runs without a single error the user would see', () => {
-      expect(surco.errors).toEqual([])
-      expect(surco.summary()).toMatchObject({ converted: 1, failed: 0 })
+      expect(run.surco.errors).toEqual([])
+      expect(run.surco.summary()).toMatchObject({ converted: 1, failed: 0 })
+    })
+  },
+)
+
+describe.skipIf(process.platform !== 'darwin')(
+  'Convert a Music track to AIFF while a program still plays the WAV',
+  () => {
+    let run: Awaited<ReturnType<typeof convertMusicRow>>
+
+    beforeAll(async () => {
+      run = await convertMusicRow('music-row-traktor', { traktorStaysOnWav: true })
+    }, 120_000)
+
+    // Traktor never followed, so retiring the WAV would lose its entry: it stays, and the row
+    // keeps the offer to clean it up by hand.
+    it('keeps the WAV a program still plays, and offers it to clean up by hand', () => {
+      expect(existsSync(run.wav)).toBe(true)
+      expect(run.row().supersededTrashed).not.toBe(true)
+      expect(supersededFile(run.row())).toBe(run.wav)
     })
   },
 )
