@@ -155,6 +155,16 @@ describe('verify registry', () => {
       })
     })
 
+    it('never leaves a track pending on a Serato queue the DJ discarded', async () => {
+      const { deps, registry } = setup()
+      registry.register(seratoOnly())
+      await registry.afterFlush({ ...flushed, seratoMoved: ['/Music/a.wav'] })
+      await registry.afterQueueApplied('serato', 'failed')
+      expect(deps.readSerato).not.toHaveBeenCalled()
+      expect(stateOf(registry.get('a'), 'serato')).toBe('unreadable')
+      expect(registry.get('a')?.status).not.toBe('pending')
+    })
+
     it('leaves a track Serato does not move as it was, with no Serato line', async () => {
       const { deps, registry } = setup()
       registry.register(seratoOnly())

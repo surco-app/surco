@@ -1789,6 +1789,8 @@ function registerIpc(): void {
         isRunning: DJ_PROCESSES.serato.isRunning,
         onWaiting: seratoCueQueueWatch.poke,
         onReady: seratoCueQueueWatch.poke,
+        onSettled: (result) => queueChecks.settled('serato', result),
+        onDiscarded: () => queueChecks.discarded('serato'),
       }),
     },
     virtualdj: {
@@ -1810,6 +1812,8 @@ function registerIpc(): void {
         isRunning: DJ_PROCESSES.virtualdj.isRunning,
         onWaiting: virtualdjCueQueueWatch.poke,
         onReady: virtualdjCueQueueWatch.poke,
+        onSettled: (result) => queueChecks.settled('virtualdj', result),
+        onDiscarded: () => queueChecks.discarded('virtualdj'),
       }),
     },
   })
