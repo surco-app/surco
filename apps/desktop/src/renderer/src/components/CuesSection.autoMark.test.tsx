@@ -563,6 +563,43 @@ describe('Auto marcar on its own in full screen', () => {
     expect(dropProposals).toHaveBeenCalledTimes(1)
   })
 
+  // Suggestions a batch or the folded editor left are the decision for this opening: once the
+  // DJ accepts and undoes them, the draft is empty again, yet that is not an untouched track.
+  it('does not run when the track opened with suggestions the DJ then accepted and undid', async () => {
+    keepAutoMark('103', { kind: 'proposed', proposals: found(bar(64), bar(128)) })
+    setup()
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    expect(reviewBar()).toBeNull()
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  // The profile is read on its own while the track opens; proposing before it arrives gave
+  // suggestions other than the ones Auto mark gives for the same track.
+  it('waits for what Surco learned of the DJ’s marking before proposing on its own', async () => {
+    const taste = { trees: [[[0.5]]], picking: { threshold: 0, spacingBars: 16, maxDrops: 2 } }
+    let answer: (read: Awaited<ReturnType<Api['cueProfile']>>) => void = () => {}
+    setup()
+    window.api.cueProfile = vi.fn<Api['cueProfile']>(() => new Promise((done) => (answer = done)))
+    await ready()
+    await wordsLoaded()
+    await openFull()
+    await new Promise((r) => setTimeout(r, 20))
+    answer({
+      profile: { taste } as unknown as CueProfile,
+      edits: { count: 0, sinceLearn: 0, corrected: 0 },
+      marked: 0,
+    })
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    expect(dropProposals).toHaveBeenCalledTimes(1)
+    expect(dropProposals.mock.calls[0][1]).toEqual(taste)
+  })
+
   it('says nothing and keeps nothing when it finds nothing, so the button still answers', async () => {
     dropProposals.mockReturnValue(found())
     setup()

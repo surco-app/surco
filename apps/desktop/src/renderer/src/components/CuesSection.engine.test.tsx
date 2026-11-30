@@ -159,6 +159,57 @@ describe('CuesSection on an Engine DJ track', () => {
     expect(autoMarkOf('engine:4')).toBeUndefined()
   })
 
+  // A DJ stepping through tracks in full screen passes each one in a moment; reading the audio
+  // of every cue-less track on the way queued a decode per track nobody looked at.
+  it('reads the audio on its own only once the track has stayed open a moment', async () => {
+    const dropInput = vi.fn<Api['cues']['dropInput']>(async () => null)
+    setup(READ, 'engine:4', dropInput)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await new Promise((r) => setTimeout(r, 200))
+    expect(dropInput).not.toHaveBeenCalled()
+    await waitFor(() => expect(dropInput).toHaveBeenCalledTimes(1))
+  })
+
+  it('reads nothing for a track the DJ steps past before it settles', async () => {
+    const dropInput = vi.fn<Api['cues']['dropInput']>(async () => null)
+    setup(READ, 'engine:4', dropInput)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await new Promise((r) => setTimeout(r, 100))
+    cleanup()
+    await new Promise((r) => setTimeout(r, 500))
+    expect(dropInput).not.toHaveBeenCalled()
+  })
+
+  // The audio takes a while to decode and the DJ does not wait for it: once they marked by hand
+  // or went Manual, suggestions landing late would turn their next Return into accepting them.
+  it.each([
+    ['marks a point by hand', () => markAt(bar(10))],
+    [
+      'switches to Manual',
+      () => {
+        fireEvent.click(screen.getByTestId('cues-flow'))
+        fireEvent.click(screen.getByTestId('cues-flow-option-manual'))
+      },
+    ],
+  ])('drops the suggestions it found on its own when the DJ %s while the audio was read', async (_, during) => {
+    let answer: (input: DropInput | null) => void = () => {}
+    dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
+    setup(READ, 'engine:4', () => new Promise((done) => (answer = done)))
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-auto-mark')).toHaveAttribute('aria-busy', 'true'),
+    )
+    during()
+    answer({ grid: GRID, phrases: [], words: new Uint16Array(3000) })
+    await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+    expect(autoMarkOf('engine:4')).toBeUndefined()
+  })
+
   it('spins over its hidden label and says it is reading the track while the audio is decoded, without the button changing width', async () => {
     let answer: (input: DropInput | null) => void = () => {}
     setup(READ, 'engine:4', () => new Promise((done) => (answer = done)))

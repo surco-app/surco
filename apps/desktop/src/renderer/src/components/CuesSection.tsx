@@ -310,6 +310,9 @@ function SavedMark(): React.JSX.Element {
 }
 
 const SAVED_FEEDBACK_MS = 2000
+// A DJ stepping through tracks in full screen passes most of them in a moment; in a program
+// that reads audio, proposing on its own at once would queue a decode for every track passed.
+const AUTO_MARK_SETTLE_MS = 400
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
   saved: boolean
@@ -778,7 +781,8 @@ function Editing({
     const kept = autoMarkOf(cue.contentId)
     return kept?.kind === 'proposed' ? kept.proposals : null
   })
-  const taste = useCueProfile()?.profile?.taste ?? null
+  const profileRead = useCueProfile()
+  const taste = profileRead?.profile?.taste ?? null
   const [autoNote, setAutoNote] = useState<'none' | 'marked' | 'unanalysed' | null>(() => {
     const kept = autoMarkOf(cue.contentId)
     if (kept?.kind === 'unanalysed' && readsAudio) return 'unanalysed'
@@ -842,6 +846,7 @@ function Editing({
       .then((input) => {
         setReadingAudio(false)
         if (input) {
+          if (silent && !untouched.current) return
           proposeFrom(input, silent)
           return
         }
@@ -851,21 +856,38 @@ function Editing({
       })
   }
   const autoMarkEnabled = !blocked && (readsAudio ? !readingAudio : !!words)
+  // The audio is read after the DJ may have started: what lands then is only proposed while
+  // the draft is still as it opened, or their next Return would accept it instead of marking.
+  const untouched = useRef(true)
+  untouched.current = !manual && state.cues.length === 0
   const autoRan = useRef(new Set<string>())
+  const autoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(autoTimer.current), [])
+  // Decided once per opening, as soon as what the suggestions depend on is known (the profile
+  // they learn from, the wave to detect on), and recorded whether it runs or not: a track that
+  // opened with cues or with kept suggestions is not untouched after an accept and an undo.
   useEffect(() => {
     if (
       !maximized ||
-      manual ||
-      state.cues.length > 0 ||
-      read.cues.length > 0 ||
-      autoMarkOf(cue.contentId) !== undefined ||
-      autoMarkRemoved(cue.contentId) ||
+      profileRead === undefined ||
       !autoMarkEnabled ||
       autoRan.current.has(cue.contentId)
     )
       return
     autoRan.current.add(cue.contentId)
-    autoMark(true)
+    if (
+      manual ||
+      state.cues.length > 0 ||
+      read.cues.length > 0 ||
+      autoMarkOf(cue.contentId) !== undefined ||
+      autoMarkRemoved(cue.contentId)
+    )
+      return
+    if (!readsAudio || provisional) autoMark(true)
+    else
+      autoTimer.current = setTimeout(() => {
+        if (untouched.current) autoMark(true)
+      }, AUTO_MARK_SETTLE_MS)
   })
   const [gridPressed, setGridPressed] = useState(true)
   const gridOffered =
