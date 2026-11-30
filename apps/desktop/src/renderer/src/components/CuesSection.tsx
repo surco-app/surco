@@ -1676,9 +1676,7 @@ function Editing({
               setGridPressed((on) => !on)
               focusEditor()
             }}
-            className={`press flex shrink-0 items-center justify-center border ${
-              maximized ? 'h-8 w-8 rounded-lg' : 'h-6 w-6 rounded-md'
-            } ${
+            className={`press flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
               gridPressed
                 ? 'border-[var(--color-warn)] text-[var(--color-warn)]'
                 : 'border-[var(--color-line-strong)] text-fg-dim'
