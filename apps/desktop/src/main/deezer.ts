@@ -234,13 +234,18 @@ const MAX_TRACK_PAGES = 10
 
 export async function getRelease(id: number, priority?: SearchPriority): Promise<Release> {
   const cacheKey = String(id)
+  // 1.45.1 and earlier saved a withdrawn album as a release with no title. The lookup
+  // cache survives updates on disk, so one without a title is asked for again.
   const cached = cacheStore.getRelease(cacheKey)
-  if (cached) return cached
+  if (cached?.title) return cached
   return activity.track(
     'deezer',
     'activity.loadDeezerRelease',
     async () => {
       const album = await api<DeezerAlbum>(`${BASE}/album/${id}`, priority)
+      // A withdrawn album still shows up in search, and its page answers the same 200
+      // "no data" api() lets through as an ISRC miss. Here it is no album to map.
+      if (!album.title) throw errorWithKey('deezerUnavailable', 'no data')
       // The album payload embeds only the first slice of a long tracklist; the tracks
       // endpoint pages through the rest via its `next` pointer.
       const tracks: DeezerAlbumTrack[] = []

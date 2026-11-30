@@ -169,6 +169,29 @@ describe('getRelease', () => {
       true,
     )
   })
+
+  // An album Deezer has withdrawn still shows up in search, and its page answers 200
+  // "no data" (code 800). Mapped as if it were an album, that gave the editor a release
+  // with no title, which crashed it on every visit to the result.
+  it('fails instead of handing back a release with no title when Deezer has no such album', async () => {
+    mockFetch([{ error: { code: 800 } }])
+    await expect(getRelease(14)).rejects.toThrow(/^SURCO_ERR:deezerUnavailable/)
+  })
+
+  // 1.45.1 and earlier saved that empty release to the lookup cache, which survives
+  // updates on disk. Served as it is, the fix would never reach the users who already
+  // opened the withdrawn album once.
+  it('asks Deezer again when the cache holds a release saved without a title', async () => {
+    const { writeFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const saved = { search: [], release: [['15', { provider: 'deezer', artists: [], tracklist: [] }]] }
+    writeFileSync(join(deezerCacheDir, 'deezer-lookup-cache.json'), JSON.stringify(saved))
+    vi.resetModules()
+    const restarted = await import('./deezer')
+    mockFetch([{ ...album, id: 15 }, tracksPage])
+    const rel = await restarted.getRelease(15)
+    expect(rel.title).toBe(album.title)
+  })
 })
 
 describe('search', () => {
