@@ -5,51 +5,35 @@
     "title": "Your library tracks stay where they are",
     "items": [
       {
-        "text": "A track that one of your DJ programs or Apple Music uses now stays where it is, even if you drop it from Finder. “Update” changes it right there and keeps its name. The bit depth and sample rate settings never re-encode its audio.",
+        "text": "A track your DJ program or Apple Music uses stays where it is. “Update” changes it right there. “Convert” turns it into another format in its own folder and keeps its playlists and cue points.",
         "in": "1.46.0"
       },
       {
-        "text": "Convert one of those tracks to another format and it stays the same track in your programs, with its playlists and cue points. The new file sits in the same folder, and the previous one goes to “Backups” or to the Trash.",
+        "text": "A file no program uses always goes to the destination you choose, even when its format stays the same. With “Output folder” it is copied there and the original is left as it was.",
         "in": "1.46.0"
       },
       {
-        "text": "Turning a lossless track of your library into an MP3 asks you first if “What gets kept” is set to “Never”. Without a backup, the original could not come back.",
+        "text": "The editor’s button now says just one word, like “Convert” or “Update”.",
         "in": "1.46.0"
       },
       {
-        "text": "A file no program uses goes to the destination you chose, even when its format stays the same. With “Output folder”, Surco copies it there with your naming pattern and leaves the file you dropped as it was. A file already in that folder is still updated where it is.",
+        "text": "Surco no longer sends a file to the Trash while a DJ program or Apple Music still uses it, and it tells you why.",
         "in": "1.46.0"
       },
       {
-        "text": "The editor’s button now says just one word, “Convert”, “Update”, “Add” or “Replace”. When your library already has a better copy, “Replace” shows a warning mark.",
+        "text": "After you apply a result from the catalogs, each field it changed has an arrow to bring back what it had.",
         "in": "1.46.0"
       },
       {
-        "text": "“Move to Trash” and “Clean up the previous file” leave alone a file a DJ program or Apple Music still uses, and tell you why.",
+        "text": "When you paste a tracklist, the lines you are missing stay in the list and you can search for them in your collection.",
         "in": "1.46.0"
       },
       {
-        "text": "After you convert a rekordbox or Traktor track, the editor shows its playlists right away. It no longer offers to add it to a playlist it is already in.",
+        "text": "Exporting to USB now includes the changes Surco was holding for your DJ program.",
         "in": "1.46.0"
       },
       {
-        "text": "After you apply a result from the catalogs, each field it replaced shows an arrow. Click it and only that field gets its previous value back.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "When you paste a tracklist, the lines missing from your collection stay in the list, greyed out. Search for one from its row to find the track in your collection and add it.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "A USB export now takes the changes Surco was holding until you closed your DJ program, like a track you just converted. If Surco cannot save them first, it tells you and exports nothing.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "Tracks you normalize keep their cue points right on the beat. Before, they sat a few milliseconds early.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "The light theme now uses the colours of macOS.",
+        "text": "The light theme uses the colours of macOS.",
         "in": "1.46.0"
       }
     ]

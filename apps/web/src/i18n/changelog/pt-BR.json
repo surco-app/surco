@@ -5,51 +5,35 @@
     "title": "As faixas da sua biblioteca ficam onde estão",
     "items": [
       {
-        "text": "Uma faixa que um dos seus programas de DJ ou o Apple Music usa agora fica onde está, mesmo se você soltá-la a partir do Finder. “Atualizar” muda a faixa ali mesmo e mantém o nome dela. Os ajustes de profundidade de bits e taxa de amostragem nunca recodificam o áudio dela.",
+        "text": "Uma faixa que o seu programa de DJ ou o Apple Music usa fica onde está. “Atualizar” muda a faixa ali mesmo. “Converter” passa a faixa para outro formato na própria pasta e mantém suas playlists e seus cue points.",
         "in": "1.46.0"
       },
       {
-        "text": "Converta uma dessas faixas para outro formato e ela continua sendo a mesma faixa nos seus programas, com suas playlists e seus cue points. O arquivo novo fica na mesma pasta, e o anterior vai para “Cópias” ou para a Lixeira.",
+        "text": "Um arquivo que nenhum programa usa vai sempre para o destino que você escolher, também quando o formato não muda. Com “Pasta de saída” ele é copiado para lá e o original fica como estava.",
         "in": "1.46.0"
       },
       {
-        "text": "Passar para MP3 uma faixa sem perdas da sua biblioteca pergunta antes se “O que é guardado” está em “Nunca”. Sem cópia, o original não poderia voltar.",
+        "text": "O botão do editor agora diz só uma palavra, como “Converter” ou “Atualizar”.",
         "in": "1.46.0"
       },
       {
-        "text": "Um arquivo que nenhum programa usa vai para o destino que você escolheu, também quando o formato não muda. Com “Pasta de saída”, o Surco o copia para lá com o seu padrão de nome e deixa como estava o arquivo que você soltou. Um arquivo que já está nessa pasta continua sendo atualizado onde está.",
+        "text": "O Surco não manda mais para a Lixeira um arquivo que um programa de DJ ou o Apple Music ainda usa, e diz por quê.",
         "in": "1.46.0"
       },
       {
-        "text": "O botão do editor agora diz só o verbo, “Converter”, “Atualizar”, “Adicionar” ou “Substituir”. Quando a sua biblioteca já tem uma cópia melhor, “Substituir” leva uma marca de aviso.",
+        "text": "Depois de aplicar um resultado dos catálogos, cada campo que ele mudou tem uma seta para recuperar o que tinha.",
         "in": "1.46.0"
       },
       {
-        "text": "“Mover para a Lixeira” e “Limpar o arquivo anterior” deixam em paz um arquivo que um programa de DJ ou o Apple Music ainda usa, e dizem por quê.",
+        "text": "Ao colar um tracklist, as linhas que faltam ficam na lista e você pode buscá-las na sua coleção.",
         "in": "1.46.0"
       },
       {
-        "text": "Depois de converter uma faixa do rekordbox ou do Traktor, o editor mostra as playlists dela na hora. Ele não oferece mais colocá-la numa playlist em que ela já está.",
+        "text": "Exportar para USB agora inclui as mudanças que o Surco guardava para o seu programa de DJ.",
         "in": "1.46.0"
       },
       {
-        "text": "Depois de aplicar um resultado dos catálogos, cada campo que ele substituiu mostra uma seta. Clique nela e só esse campo volta ao valor de antes.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "Ao colar um tracklist, as linhas que não estão na sua coleção continuam na lista, esmaecidas. Busque uma pela própria linha para achar a faixa na sua coleção e adicioná-la.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "Uma exportação para USB agora leva as mudanças que o Surco guardava até você fechar o seu programa de DJ, como uma faixa que você acabou de converter. Se o Surco não conseguir salvá-las antes, ele avisa e não exporta nada.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "As faixas que você normaliza mantêm os cue points bem no tempo. Antes ficavam alguns milissegundos adiantados.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "O tema claro agora usa as cores do macOS.",
+        "text": "O tema claro usa as cores do macOS.",
         "in": "1.46.0"
       }
     ]

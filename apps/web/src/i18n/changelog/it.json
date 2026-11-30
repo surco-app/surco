@@ -5,51 +5,35 @@
     "title": "I brani della tua libreria restano dove sono",
     "items": [
       {
-        "text": "Un brano che usa uno dei tuoi programmi DJ o Apple Music ora resta dov’è, anche se lo trascini dal Finder. «Aggiorna» lo modifica lì stesso e mantiene il suo nome. Le impostazioni di profondità di bit e frequenza di campionamento non ricodificano mai il suo audio.",
+        "text": "Un brano che usa il tuo programma DJ o Apple Music resta dov’è. «Aggiorna» lo modifica lì stesso. «Converti» lo porta in un altro formato nella sua stessa cartella e mantiene le sue playlist e i suoi cue point.",
         "in": "1.46.0"
       },
       {
-        "text": "Converti uno di questi brani in un altro formato e resta lo stesso brano nei tuoi programmi, con le sue playlist e i suoi cue point. Il nuovo file resta nella stessa cartella e quello precedente va in «Copie» o nel Cestino.",
+        "text": "Un file che nessun programma usa va sempre alla destinazione che scegli, anche quando il formato non cambia. Con «Cartella di destinazione» viene copiato lì e l’originale resta com’era.",
         "in": "1.46.0"
       },
       {
-        "text": "Trasformare in MP3 un brano lossless della tua libreria ti chiede prima conferma se «Cosa viene salvato» è su «Mai». Senza copia, l’originale non potrebbe tornare.",
+        "text": "Il pulsante dell’editor ora dice una sola parola, come «Converti» o «Aggiorna».",
         "in": "1.46.0"
       },
       {
-        "text": "Un file che nessun programma usa va alla destinazione che hai scelto, anche quando il formato non cambia. Con «Cartella di destinazione», Surco lo copia lì con il tuo schema di nome e lascia com’era il file che hai trascinato. Un file che è già in quella cartella continua a essere aggiornato dov’è.",
+        "text": "Surco non sposta più nel Cestino un file che un programma DJ o Apple Music usa ancora, e ti dice perché.",
         "in": "1.46.0"
       },
       {
-        "text": "Il pulsante dell’editor ora dice solo il verbo, «Converti», «Aggiorna», «Aggiungi» o «Sostituisci». Quando la tua libreria ha già una copia migliore, «Sostituisci» porta un segno di avviso.",
+        "text": "Dopo aver applicato un risultato dei cataloghi, ogni campo che ha cambiato ha una freccia per recuperare quello che aveva.",
         "in": "1.46.0"
       },
       {
-        "text": "«Sposta nel Cestino» e «Ripulisci il file precedente» lasciano stare un file che un programma DJ o Apple Music usa ancora, e ti dicono perché.",
+        "text": "Quando incolli una tracklist, le righe che ti mancano restano nella lista e puoi cercarle nella tua collezione.",
         "in": "1.46.0"
       },
       {
-        "text": "Dopo aver convertito un brano di rekordbox o Traktor, l’editor mostra subito le sue playlist. Non ti propone più di aggiungerlo a una playlist in cui è già.",
+        "text": "L’esportazione su USB ora include le modifiche che Surco teneva in sospeso per il tuo programma DJ.",
         "in": "1.46.0"
       },
       {
-        "text": "Dopo aver applicato un risultato dei cataloghi, ogni campo che ha sostituito mostra una freccia. Cliccala e solo quel campo torna al valore di prima.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "Quando incolli una tracklist, le righe che mancano nella tua collezione restano nella lista, attenuate. Cercane una dalla sua riga per trovare il brano nella tua collezione e aggiungerlo.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "Un’esportazione su USB ora porta con sé le modifiche che Surco teneva finché non chiudevi il tuo programma DJ, come un brano appena convertito. Se Surco non riesce a salvarle prima, te lo dice e non esporta nulla.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "I brani che normalizzi tengono i cue point esattamente sul battito. Prima finivano qualche millisecondo in anticipo.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "Il tema chiaro ora usa i colori di macOS.",
+        "text": "Il tema chiaro usa i colori di macOS.",
         "in": "1.46.0"
       }
     ]

@@ -5,51 +5,35 @@
     "title": "Deine Bibliothekstracks bleiben, wo sie sind",
     "items": [
       {
-        "text": "Ein Track, den eines deiner DJ-Programme oder Apple Music nutzt, bleibt jetzt, wo er ist, auch wenn du ihn aus dem Finder ziehst. „Aktualisieren“ ändert ihn genau dort und behält seinen Namen. Die Einstellungen für Bittiefe und Samplerate kodieren sein Audio nie neu.",
+        "text": "Ein Track, den dein DJ-Programm oder Apple Music nutzt, bleibt, wo er ist. „Aktualisieren“ ändert ihn genau dort. „Konvertieren“ wandelt ihn in seinem eigenen Ordner in ein anderes Format um und behält seine Playlists und Cue-Punkte.",
         "in": "1.46.0"
       },
       {
-        "text": "Konvertiere einen solchen Track in ein anderes Format, und er bleibt in deinen Programmen derselbe Track, mit seinen Playlists und Cue-Punkten. Die neue Datei liegt im selben Ordner, die vorherige kommt in „Backups“ oder in den Papierkorb.",
+        "text": "Eine Datei, die kein Programm nutzt, landet immer am Ziel, das du wählst, auch wenn ihr Format gleich bleibt. Mit „Ausgabeordner“ wird sie dorthin kopiert und das Original bleibt, wie es war.",
         "in": "1.46.0"
       },
       {
-        "text": "Wandelst du einen verlustfreien Track deiner Bibliothek in MP3 um, fragt Surco vorher nach, wenn „Was aufbewahrt wird“ auf „Nie“ steht. Ohne Backup käme das Original nicht zurück.",
+        "text": "Der Button im Editor nennt jetzt nur noch ein Wort, etwa „Konvertieren“ oder „Aktualisieren“.",
         "in": "1.46.0"
       },
       {
-        "text": "Eine Datei, die kein Programm nutzt, landet am gewählten Ziel, auch wenn ihr Format gleich bleibt. Mit „Ausgabeordner“ kopiert Surco sie nach deinem Namensmuster dorthin und lässt die abgelegte Datei, wie sie war. Eine Datei, die schon in diesem Ordner liegt, wird weiter dort aktualisiert.",
+        "text": "Surco legt keine Datei mehr in den Papierkorb, solange ein DJ-Programm oder Apple Music sie noch nutzt, und sagt dir, warum.",
         "in": "1.46.0"
       },
       {
-        "text": "Der Button im Editor nennt jetzt nur noch das Verb, „Konvertieren“, „Aktualisieren“, „Hinzufügen“ oder „Ersetzen“. Hat deine Bibliothek schon eine bessere Kopie, trägt „Ersetzen“ ein Warnzeichen.",
+        "text": "Nachdem du ein Ergebnis aus den Katalogen übernommen hast, hat jedes Feld, das es geändert hat, einen Pfeil, der den vorherigen Wert zurückholt.",
         "in": "1.46.0"
       },
       {
-        "text": "„In den Papierkorb legen“ und „Vorherige Datei aufräumen“ lassen eine Datei in Ruhe, die ein DJ-Programm oder Apple Music noch nutzt, und sagen dir, warum.",
+        "text": "Wenn du eine Tracklist einfügst, bleiben die Zeilen, die dir fehlen, in der Liste, und du kannst sie in deiner Sammlung suchen.",
         "in": "1.46.0"
       },
       {
-        "text": "Nachdem du einen Track aus rekordbox oder Traktor konvertiert hast, zeigt der Editor sofort seine Playlists. Er bietet nicht mehr an, ihn zu einer Playlist hinzuzufügen, in der er schon ist.",
+        "text": "Der USB-Export nimmt jetzt die Änderungen mit, die Surco für dein DJ-Programm zurückhielt.",
         "in": "1.46.0"
       },
       {
-        "text": "Nachdem du ein Ergebnis aus den Katalogen übernommen hast, zeigt jedes Feld, das es ersetzt hat, einen Pfeil. Klick darauf, und nur dieses Feld bekommt seinen vorherigen Wert zurück.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "Fügst du eine Tracklist ein, bleiben die Zeilen, die in deiner Sammlung fehlen, ausgegraut in der Liste. Such eine direkt in ihrer Zeile, um den Track in deiner Sammlung zu finden und hinzuzufügen.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "Ein USB-Export nimmt jetzt die Änderungen mit, die Surco bis zum Schließen deines DJ-Programms zurückhielt, etwa einen gerade konvertierten Track. Kann Surco sie vorher nicht speichern, sagt es dir das und exportiert nichts.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "Normalisierte Tracks behalten ihre Cue-Punkte genau auf dem Beat. Vorher lagen sie ein paar Millisekunden zu früh.",
-        "in": "1.46.0"
-      },
-      {
-        "text": "Das helle Design nutzt jetzt die Farben von macOS.",
+        "text": "Das helle Design nutzt die Farben von macOS.",
         "in": "1.46.0"
       }
     ]
