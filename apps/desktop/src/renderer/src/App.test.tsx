@@ -21,6 +21,7 @@ import type { DjApi } from '../../shared/djApi'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
 import { MATCHING_ID } from '../../shared/matching'
 import { emptyMetadata } from '../../shared/metadata'
+import { withPhraseCount } from '../../shared/phraseCount'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import { DEFAULT_SESSION_WIZARD } from '../../shared/sessionSettings'
 import { type ReplacedEntry, TO_REVIEW_ID } from '../../shared/toReview'
@@ -762,6 +763,71 @@ describe('App Engine DJ cues', () => {
         expect.objectContaining({ cueSaveThen: 'next' }),
       ),
     )
+  })
+
+  const saveTwoCalls = async (over: Partial<Settings>) => {
+    openEngine({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ visibleFields: ['title', 'comment'], ...over })),
+      onCueProfileChanged: () => () => {},
+      cues: {
+        trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id)),
+        queued: vi.fn<Api['cues']['queued']>(async () => null),
+        save: vi.fn<Api['cues']['save']>(async () => {}),
+      },
+    })
+    await openFriday()
+    act(() =>
+      keepDraft(
+        'engine:11',
+        'engine:11|f0|null',
+        startDraft(
+          [
+            { ms: 0, kind: 0, color: null },
+            { ms: 64000, kind: 0, color: null },
+          ],
+          'mine',
+        ),
+        { path: '/m/a.wav', label: 'a', fingerprint: 'f0' },
+      ),
+    )
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await screen.findByTestId('cue-wave')
+    await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+    const before = (screen.getByTestId('field-comment') as HTMLInputElement).value
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledOnce())
+    return before
+  }
+  const commentOfFirstRow = async () => {
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true'),
+    )
+    return (screen.getByTestId('field-comment') as HTMLInputElement).value
+  }
+
+  // Saving and moving on is how a DJ marks a whole crate, so the count has to land on the
+  // track that was saved even though the editor already shows the next one.
+  it('puts the phrases in the comment of the track whose cues were saved, even after moving on to the next', async () => {
+    const before = await saveTwoCalls({ cuePhrasesAuto: true, cueSaveThen: 'next' })
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true'),
+    )
+    expect(await commentOfFirstRow()).toBe(withPhraseCount(before, '4'))
+  })
+
+  it('leaves the comment as it was on saving cues unless the DJ asked for the phrases there', async () => {
+    const before = await saveTwoCalls({})
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(await commentOfFirstRow()).toBe(before)
+  })
+
+  it('writes no phrases to the comment while they are turned off, even with the choice left on', async () => {
+    const before = await saveTwoCalls({ cuePhrasesAuto: true, cuePhrasesShown: false })
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(await commentOfFirstRow()).toBe(before)
   })
 
   // Tracks takes the same numbers as a playlist, in the order the files came in, so the

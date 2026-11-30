@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { phraseCount } from '../../../shared/phraseCount'
-import type { QueuedCues, TrackCues } from '../../../shared/types'
+import { phraseCount, withPhraseCount } from '../../../shared/phraseCount'
+import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 
 export interface PhrasedComment {
@@ -30,4 +30,29 @@ export async function phraseCountsOf(
     if (count !== null) counts.set(id, count)
   }
   return counts
+}
+
+export interface SavedCues {
+  contentId: string
+  cues: SaveCuesRequest['wanted']
+  grid: TrackCues['grid']
+}
+
+// What each comment becomes once its track's cues are saved. Counted on the cues and the
+// grid that were saved, not on what the cache still holds: a grid moved in the editor is
+// read again only later, and until then the old beats would give another count.
+export function commentsAfterSave(
+  saved: SavedCues[],
+  tracks: { id: string; contentId: string; comment: string }[],
+): Map<string, string> {
+  const byContent = new Map(saved.map((s) => [s.contentId, s]))
+  const comments = new Map<string, string>()
+  for (const track of tracks) {
+    const mine = byContent.get(track.contentId)
+    const count = mine ? phraseCount(mine.cues, mine.grid) : null
+    if (count === null) continue
+    const comment = withPhraseCount(track.comment, count)
+    if (comment !== track.comment) comments.set(track.id, comment)
+  }
+  return comments
 }

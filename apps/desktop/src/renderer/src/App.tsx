@@ -245,7 +245,12 @@ import {
 } from './lib/overlayLayers'
 import { clampPanelGeometry, type PanelAnchor } from './lib/panelGeometry'
 import { flushPendingEdits } from './lib/pendingEdits'
-import { type PhrasedComment, phraseCountsOf } from './lib/phraseCountBatch'
+import {
+  commentsAfterSave,
+  type PhrasedComment,
+  phraseCountsOf,
+  type SavedCues,
+} from './lib/phraseCountBatch'
 import { isMacOS } from './lib/platform'
 import { reopenedPlaylist } from './lib/playlistEdits'
 import {
@@ -3440,6 +3445,24 @@ export default function App(): React.JSX.Element {
     })
     return { done: counts.size, skipped: targets.length - counts.size, comments }
   })
+  // By track id and on the comment as it is now: the save may land after the DJ moved to
+  // another row, or after a search filled the comment while the program was being asked.
+  const putPhrasesAfterSave = useStableCallback((saved: SavedCues[]) => {
+    if (!settings?.cuePhrasesShown || !settings.cuePhrasesAuto) return
+    const comments = commentsAfterSave(
+      saved,
+      tracksRef.current.flatMap((t) => {
+        const contentId = playlistScope?.contentOf.get(t.id)
+        return contentId ? [{ id: t.id, contentId, comment: t.meta.comment }] : []
+      }),
+    )
+    if (comments.size === 0) return
+    recordMetaUndo([...comments.keys()])
+    mapTracks((t) => {
+      const comment = comments.get(t.id)
+      return comment === undefined ? t : { ...t, meta: { ...t.meta, comment } }
+    })
+  })
   const restorePhrasedComments = useStableCallback((comments: PhrasedComment[]) => {
     const byId = new Map(comments.map((c) => [c.id, c]))
     const untouched = new Set(
@@ -5339,6 +5362,7 @@ export default function App(): React.JSX.Element {
                               onStepTrack={onCueStepTrack}
                               onCueQuantize={onCueQuantize}
                               onCueFlow={onCueFlow}
+                              onCuesSaved={putPhrasesAfterSave}
                               onCueAutoMarkAll={cuesMarkable ? autoMarkSelected : undefined}
                               onCuePhrasesAll={cuesMarkable ? putPhrasesInSelected : undefined}
                               onCueRestoreComments={restorePhrasedComments}

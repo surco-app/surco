@@ -64,6 +64,7 @@ import {
   cueDropInputQuery,
   gridAuditQuery,
   gridFitQuery,
+  trackCuesQuery,
   useAuditionLead,
   useCueProfile,
   useCueWaveDetail,
@@ -136,6 +137,7 @@ import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
+import type { SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
@@ -583,7 +585,7 @@ function Editing({
   saveThen: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
   onStepTrack?: () => void
-  onSaved?: (cues: SaveCuesRequest['wanted'], grid: TrackCues['grid']) => void
+  onSaved?: (saved: SavedCues[]) => void
   handoff: ReturnType<typeof useSkeletonHandoff>
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -1252,6 +1254,18 @@ function Editing({
     for (const [path, programs] of savedReviews(reviewed)) {
       review(path, programs).catch((error) => window.api.logError(String(error)))
     }
+    // The open track on the grid its cues were placed on, which a grid moved here has not
+    // reached the cache yet; the rest of a lot on the grid last read for each. Cues saved on
+    // Surco's own grid are left out: rekordbox moves them onto its beats once it analyses.
+    const counted = reqs.flatMap((r) => {
+      if (r.provisional) return []
+      const beats =
+        r.contentId === cue.contentId
+          ? grid
+          : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(r.contentId).queryKey)?.grid
+      return beats ? [{ contentId: r.contentId, cues: r.wanted, grid: beats }] : []
+    })
+    if (counted.length > 0) onSaved?.(counted)
     await refreshQueued()
     return true
   }
@@ -1290,14 +1304,10 @@ function Editing({
     savingRef.current = true
     setSaving(true)
     const savedOn = cue.contentId
-    const savedCues = wanted
     const saved = await save()
     savingRef.current = false
     setSaving(false)
-    if (!saved || shownTrack.current !== savedOn) return
-    // Before the step: whoever follows a save still has this track in hand.
-    onSaved?.(savedCues, read.grid)
-    if (mode !== 'next') return
+    if (!saved || mode !== 'next' || shownTrack.current !== savedOn) return
     onStepTrack?.()
     // Stepping focuses the list row, which on the last row stays put behind the full editor,
     // so the keys would act on a list the DJ cannot see.
@@ -2474,7 +2484,7 @@ export function CuesSection({
   saveThen?: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
   onStepTrack?: () => void
-  onSaved?: (cues: SaveCuesRequest['wanted'], grid: TrackCues['grid']) => void
+  onSaved?: (saved: SavedCues[]) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()

@@ -159,7 +159,7 @@ function setup(
 }
 
 describe('Phrases over several selected tracks', () => {
-  it('offers no phrases over several tracks to a DJ who turned them off in Settings, so the feature leaves no trace', () => {
+  it('stops offering the phrases over several tracks to a DJ who turned them off in Settings', () => {
     const { changeSettings } = setup()
     expect(screen.getByTestId('cues-batch-phrases')).toBeInTheDocument()
     changeSettings({ cuePhrasesShown: false })

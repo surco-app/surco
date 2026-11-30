@@ -248,10 +248,9 @@ describe('CuesSection', () => {
     markAt(bar(64))
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(onStepTrack).toHaveBeenCalledTimes(1))
-    expect(onSaved).toHaveBeenCalledExactlyOnceWith(
-      saveRekordboxCues.mock.calls[0][0][0].wanted,
-      READ.grid,
-    )
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith([
+      { contentId: '103', cues: saveRekordboxCues.mock.calls[0][0][0].wanted, grid: READ.grid },
+    ])
     expect(onSaved.mock.invocationCallOrder[0]).toBeLessThan(
       onStepTrack.mock.invocationCallOrder[0],
     )
@@ -266,6 +265,41 @@ describe('CuesSection', () => {
     fireEvent.click(screen.getByTestId('cues-save'))
     expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
     expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it('hands over every track of Save all that it has read, so none of the lot is left behind', async () => {
+    const onSaved = vi.fn()
+    keepDraft('104', '104|f0|null', startDraft([{ ms: bar(32), kind: 0, color: null }], 'mine'), {
+      path: '/m/h.wav',
+      label: 'Other',
+      fingerprint: 'f0',
+    })
+    const { saveRekordboxCues, client } = setup(
+      READ,
+      null,
+      undefined,
+      {
+        cues: {
+          liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+            Object.fromEntries(
+              ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
+            ),
+          ),
+        },
+      },
+      { onSaved },
+    )
+    client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
+    await ready()
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    const reqs = saveRekordboxCues.mock.calls[0][0]
+    expect(reqs.map((r) => r.contentId).sort()).toEqual(['103', '104'])
+    expect(onSaved.mock.calls[0][0]).toEqual(
+      reqs.map((r) => ({ contentId: r.contentId, cues: r.wanted, grid: READ.grid })),
+    )
   })
 
   it('saves and stays on the track by default, so editing cue by cue never jumps away', async () => {
@@ -1505,6 +1539,23 @@ describe('CuesSection on a track rekordbox has not analysed', () => {
     const [[reqs]] = saveRekordboxCues.mock.calls
     expect(reqs[0].wanted?.some((c) => c.kind === 0 && c.ms === 128037)).toBe(true)
     expect(reqs[0].provisional).toBe(true)
+  })
+
+  it("hands nothing over for cues saved on Surco's own grid, because rekordbox will move them onto its beats", async () => {
+    const onSaved = vi.fn()
+    const { saveRekordboxCues } = setup(
+      UNANALYSED,
+      null,
+      undefined,
+      { cues: { surcoGrid: surcoGrid() } },
+      { onSaved },
+    )
+    await ready()
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(onSaved).not.toHaveBeenCalled()
   })
 
   // rekordbox analysing the track changes its grid, not its cues, so the draft the DJ set on

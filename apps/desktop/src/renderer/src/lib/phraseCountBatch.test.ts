@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi } from '../test/api'
-import { phraseCountsOf } from './phraseCountBatch'
+import { commentsAfterSave, phraseCountsOf } from './phraseCountBatch'
 
 const grid = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
 const calls = (...beats: number[]) =>
@@ -85,5 +85,62 @@ describe('phraseCountsOf', () => {
     const { client } = setup({ '1': read('1', calls(0, 64)) })
     await phraseCountsOf(client, [{ id: 'a', contentId: '1' }])
     expect(client.getQueryData(['rekordbox-track-cues', '1'])).toBeUndefined()
+  })
+})
+
+describe('commentsAfterSave', () => {
+  it('puts the count of the saved cues in front of what the DJ wrote, on the track that was saved', () => {
+    const comments = commentsAfterSave(
+      [{ contentId: 'c1', cues: calls(0, 64, 320), grid }],
+      [
+        { id: 'a', contentId: 'c1', comment: 'Vocal fuerte' },
+        { id: 'b', contentId: 'c2', comment: 'Otra' },
+      ],
+    )
+    expect([...comments]).toEqual([['a', '2 - 8 · Vocal fuerte']])
+  })
+
+  it('counts on the grid the cues were saved on, because a grid moved in the editor moves the phrases with it', () => {
+    const moved = grid.map((b) => ({ ...b, ms: b.ms + 250 }))
+    const cues = [0, 64, 320].map((b) => ({ ms: b * 500 + 250, kind: 0, color: null }))
+    expect(
+      commentsAfterSave(
+        [{ contentId: 'c1', cues, grid: moved }],
+        [{ id: 'a', contentId: 'c1', comment: '' }],
+      ).get('a'),
+    ).toBe('2 - 8')
+  })
+
+  it('reaches every track of a lot saved at once, so Save all leaves none without its count', () => {
+    const comments = commentsAfterSave(
+      [
+        { contentId: 'c1', cues: calls(0, 64), grid },
+        { contentId: 'c2', cues: calls(0, 128), grid },
+      ],
+      [
+        { id: 'a', contentId: 'c1', comment: '' },
+        { id: 'b', contentId: 'c2', comment: 'Peak' },
+      ],
+    )
+    expect([...comments]).toEqual([
+      ['a', '2'],
+      ['b', '4 · Peak'],
+    ])
+  })
+
+  it('leaves out a comment that already carries the saved count, so saving twice records nothing to undo', () => {
+    const comments = commentsAfterSave(
+      [{ contentId: 'c1', cues: calls(0, 64, 320), grid }],
+      [{ id: 'a', contentId: 'c1', comment: '2 - 8 · Vocal fuerte' }],
+    )
+    expect(comments.size).toBe(0)
+  })
+
+  it('leaves the comment alone with fewer than two CALLs, as the button under the cues does', () => {
+    const comments = commentsAfterSave(
+      [{ contentId: 'c1', cues: calls(64), grid }],
+      [{ id: 'a', contentId: 'c1', comment: '2 - 8 · Vocal fuerte' }],
+    )
+    expect(comments.size).toBe(0)
   })
 })
