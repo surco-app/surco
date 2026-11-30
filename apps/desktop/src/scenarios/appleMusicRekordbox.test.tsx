@@ -82,8 +82,14 @@ describe.skipIf(process.platform !== 'darwin')(
 
     it('updates Apple Music and rekordbox together, onto the new file', () => {
       expect(music.state.added).toHaveLength(1)
-      expect(row.path).toBe(join(crate, 'Show Me Love.aiff'))
+      expect(row.path).toBe(join(media, 'Show Me Love.aiff'))
       expect(existsSync(row.path)).toBe(true)
+    })
+
+    // One AIFF: the one Music plays, and rekordbox on it.
+    it('leaves one AIFF, the one Music plays, with rekordbox on it', () => {
+      expect(music.state.entries.map((e) => e.location)).toContain(row.path)
+      expect(existsSync(join(crate, 'Show Me Love.aiff'))).toBe(false)
     })
 
     it('brings the corrected title, album, label, comment and year to rekordbox', () => {

@@ -2280,6 +2280,7 @@ function registerIpc(): void {
           traktorRead: traktorReadPath,
           rootLibraries,
           lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
+          isRunning: (program) => DJ_PROCESSES[program].isRunning(),
         }),
       refreshAppleMusicEntry: (persistentId) =>
         appleMusicLimiter.run(() => refreshAppleMusicEntry(persistentId)),

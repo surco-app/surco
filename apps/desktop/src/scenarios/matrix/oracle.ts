@@ -1359,6 +1359,9 @@ export interface OriginalFate {
   offered: string | null
   formatChanged: boolean
   consumed: boolean
+  // Under "Never" Copias keeps nothing, so only then may the original replaced in place be
+  // gone without a copy there.
+  keepsNoCopy: boolean
   stillUsed: boolean
 }
 
@@ -1380,7 +1383,11 @@ export function originalBroken(o: OriginalFate): Broken[] {
     const why = trashedWhy(o, said)
     if (why)
       found.push({ invariant: 'unique', detail: `papelera: el original fue a la Papelera ${why}` })
-  } else if (!located(o.sourcePath) && !o.originals.some(isSource) && !(ok && o.consumed))
+  } else if (
+    !located(o.sourcePath) &&
+    !o.originals.some(isSource) &&
+    !(ok && o.consumed && o.keepsNoCopy)
+  )
     found.push({
       invariant: 'unique',
       detail: `papelera: el original se borró con el veredicto ${said}`,

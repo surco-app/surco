@@ -2465,6 +2465,29 @@ describe('librariesKeepingOriginal', () => {
     }
   })
 
+  // An open program gets its repoint only once it closes. Retired before that, the file it
+  // is playing is gone from under it while the DJ uses it.
+  it('keeps the original for a synced program that lists it and is open, since its repoint waits', async () => {
+    FILE_USE.check.mockImplementation(async (path: string) => path === '/m/a.mp3')
+    try {
+      const open = await librariesKeepingOriginal('/m/a.mp3', '/m/b.mp3', {
+        traktorRead: () => '',
+        rootLibraries: () => ({ serato: [], virtualdj: [] }),
+        isRunning: async (program) => program === 'rekordbox',
+      })
+      const closed = await librariesKeepingOriginal('/m/a.mp3', '/m/b.mp3', {
+        traktorRead: () => '',
+        rootLibraries: () => ({ serato: [], virtualdj: [] }),
+        isRunning: async () => false,
+      })
+
+      expect(open).toEqual(['rekordbox'])
+      expect(closed).toEqual([])
+    } finally {
+      FILE_USE.check.mockImplementation(async () => false)
+    }
+  })
+
   it('lets a synced Traktor follow the rename when no entry holds the new name', async () => {
     const before = { ...SETTINGS }
     Object.assign(SETTINGS, { syncRekordbox: true, syncTraktor: true })

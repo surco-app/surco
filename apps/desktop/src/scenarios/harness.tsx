@@ -196,6 +196,14 @@ interface VerifyWiring {
 const musicIsFake = (appleMusic as Record<string, unknown>).scenarioFake === true
 const drivesMusic = (options: ScenarioOptions): boolean => musicIsFake || options.realMusic === true
 
+// Main's DJ_PROCESSES, through the mocks each scenario sets.
+const RUNNING: Record<WritableProgram, () => Promise<boolean>> = {
+  rekordbox: () => isRekordboxRunning(),
+  traktor: () => isTraktorRunning(),
+  engine: () => isEngineDjRunning(),
+  virtualdj: () => isVirtualdjRunning(),
+}
+
 // Main's libraryHoldsFile (index.ts), with Music asked only when the scenario drives it.
 async function libraryHoldsFile(
   path: string,
@@ -385,6 +393,7 @@ function processTrackInMain(
         traktorRead: traktorWritePath,
         rootLibraries,
         lengthOf: async (p) => (await probeDuration(p)) ?? undefined,
+        isRunning: (program) => RUNNING[program](),
       }),
     libraryHolds: (path, meta, askMusic) =>
       libraryHoldsFile(path, meta, withMusic && askMusic, {
@@ -1257,6 +1266,8 @@ export interface Scenario {
   waitForAnalysis: () => Promise<void>
   trash: SurcoTrash
   errors: string[]
+  // The notice that an original stayed because a program still plays it: "name: programs".
+  originalsHeld: string[]
   sentToAppleMusic: string[]
   rekordboxWaiting: () => number
   rekordboxClosed: () => Promise<QueueApply | 'threw'>
@@ -1377,6 +1388,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
   const { settings, trash, errors, sentToAppleMusic, flushes, queues, verify, api } =
     bootMain(options)
   const prompts: ConfirmModal[] = []
+  const originalsHeld: string[] = []
   let running: Promise<void> | undefined
   ;(window as unknown as { api: Api }).api = api
 
@@ -1415,6 +1427,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         refreshTrackFromDisk: library.refreshTrackFromDisk,
         rereadTrackMeta: library.rereadTrackMeta,
         onProcessError: (message, name) => errors.push(`${name}: ${message}`),
+        onOriginalHeld: (name, programs) => originalsHeld.push(`${name}: ${programs.join(', ')}`),
       })
       useVerificationUpdates({ tracksRef: library.tracksRef, updateTrack: library.updateTrack })
       useRetireSuperseded({
@@ -1646,6 +1659,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
     },
     trash,
     errors,
+    originalsHeld,
     sentToAppleMusic,
     queues,
     asked: () => asked,

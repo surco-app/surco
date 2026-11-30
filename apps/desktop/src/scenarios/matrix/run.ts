@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 import { engineDbPath } from '../../main/enginePlaylistsFixture'
 import { isEngineDjRunning } from '../../main/engineProcess'
 import { isRekordboxRunning } from '../../main/rekordboxProcess'
+import { getSettings } from '../../main/settings'
 import { isTraktorRunning } from '../../main/traktorProcess'
 import { isVirtualdjRunning } from '../../main/virtualdjProcess'
 import { fromDestination } from '../../renderer/src/lib/destination'
@@ -80,9 +81,10 @@ const sameFormat = (cell: Cell, source: string): boolean =>
 // Every cell's track is listed in the seeded libraries, so it is a library track and has no
 // destination: in its own format it is updated where it is, in another it is written in its
 // own folder and the old file retired, as Edit the original does (ALAC aside, which that
-// never forces over another format's file).
+// never forces over another format's file). A conversion sent to Music lands where Music
+// files it, as before.
 const inPlace = (cell: Cell, source: string): boolean =>
-  cell.target !== 'alac' || sameFormat(cell, source)
+  sameFormat(cell, source) || (!toMusic(cell) && cell.target !== 'alac')
 
 function writtenPath(cell: Cell, source: string, outputDir: string): string {
   const ext = EXTENSION[cell.target]
@@ -343,6 +345,7 @@ export async function runFixture(
             offered: row ? supersededFile(row) : null,
             formatChanged: !sameFormat(cell, source.path),
             consumed,
+            keepsNoCopy: getSettings().backupPolicy === 'never',
             stillUsed: syncedPrograms(cell.programs).some(
               (program) => spelled(expected.at[program]) === spelled(source.path),
             ),

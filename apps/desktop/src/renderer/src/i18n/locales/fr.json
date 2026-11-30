@@ -384,6 +384,7 @@
     "verifyUnknownTrack": "Cette vérification n’existe plus. Convertis à nouveau le morceau pour la refaire.",
     "seratoBlocked": "Serato perdrait le morceau et ses cues",
     "libraryCopyAudioWouldChange": "Cette copie n’a pas été touchée. Mettre à jour ses tags aurait modifié son audio.",
+    "lossyReplaceUnconfirmed": "L’original n’a pas été touché. Le remplacer par un MP3 ne garde aucune copie, alors confirme d’abord.",
     "writtenByAnotherJob": "Un autre morceau de ce lot écrit ce fichier. Réessaie quand il aura fini.",
     "audioDamaged": "L’audio du fichier est endommagé",
     "diskFull": "Le disque est plein",

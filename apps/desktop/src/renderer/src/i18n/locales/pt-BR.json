@@ -384,6 +384,7 @@
     "verifyUnknownTrack": "Esta verificação não existe mais. Converta a faixa de novo para refazê-la.",
     "seratoBlocked": "O Serato perderia a faixa e seus cues",
     "libraryCopyAudioWouldChange": "Esta cópia ficou como estava. Atualizar as tags mudaria o áudio dela.",
+    "lossyReplaceUnconfirmed": "O original ficou como estava. Substituí-lo por um MP3 não guarda cópia, então confirme antes.",
     "writtenByAnotherJob": "Outra faixa deste lote está gravando este arquivo. Tente de novo quando ela terminar.",
     "audioDamaged": "O áudio do arquivo está danificado",
     "diskFull": "O disco está cheio",

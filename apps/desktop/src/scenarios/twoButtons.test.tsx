@@ -1,17 +1,29 @@
 // @vitest-environment jsdom
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import Database from 'better-sqlite3-multiple-ciphers'
 import ffmpegStatic from 'ffmpeg-static'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', async () => (await import('./electronFake')).electronFake())
 vi.mock('../main/rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
+vi.mock('../main/engineProcess', () => ({ isEngineDjRunning: vi.fn(async () => false) }))
+vi.mock('../main/traktorProcess', () => ({ isTraktorRunning: vi.fn(async () => false) }))
+vi.mock('../main/virtualdjProcess', () => ({
+  isVirtualdjRunning: vi.fn(async () => false),
+  waitForVirtualdjExit: vi.fn(async () => true),
+}))
 
+import { analysedTrack } from '../main/enginePerformanceFixture'
+import { engineDbPath, writeEngineLibraryFixture } from '../main/enginePlaylistsFixture'
 import { readTags, toNmlLocation } from '../main/ffmpeg'
+import { findEntries } from '../main/traktorNml'
 import { bootVolumeName } from '../main/traktorNmlLibrary'
+import { parseVirtualdjDatabase } from '../main/virtualdjDatabase'
 import type { Api } from '../preload/api'
 import type { ProcessResult } from '../shared/types'
+import { virtualdjLibrary } from './djPrograms/virtualdj'
 import { audioMd5, listFiles, makeTrack, scenarioDir } from './fixtures'
 import { bootMain, closeMain, openSurco, type Scenario } from './harness'
 import { makeRekordbox, rekordboxPaths, rekordboxRow } from './rekordboxFixture'
@@ -231,14 +243,128 @@ describe.skipIf(process.platform !== 'darwin')(
       expect((await surco.trash.list()).map((e) => e.originalPath)).toContain(listed)
     })
 
-    it('keeps the FLAC a program with its sync off still plays', () => {
+    it('keeps the FLAC a program with its sync off still plays, and says so', () => {
       expect(existsSync(join(root, 'Collection', 'Kept.aiff'))).toBe(true)
       expect(existsSync(kept)).toBe(true)
+      expect(surco.originalsHeld).toEqual(['Kept: traktor'])
     })
 
     it('still converts a loose FLAC into the output folder and leaves it as it was', () => {
       expect(listFiles(join(root, 'Surco'))).toEqual(['Loose.aiff'])
       expect(existsSync(loose)).toBe(true)
+    })
+  },
+)
+
+// The output folder kept Traktor on the old file (the study's finding). In the track's own
+// folder every program follows it: rekordbox, Traktor, Engine DJ and VirtualDJ, sync on.
+describe.skipIf(process.platform !== 'darwin')(
+  'Every program follows a library track converted in its own folder',
+  () => {
+    let surco: Scenario
+    let root: string
+    let source: string
+    let aiff: string
+    let db: string
+    let nml: string
+    let engineDir: string
+    let virtualdjDir: string
+
+    beforeAll(async () => {
+      root = scenarioDir('two-buttons-follow')
+      source = makeTrack(join(root, 'Crate', 'Plastic Dreams.flac'), {
+        title: 'Plastic Dreams',
+        artist: 'Jaydee',
+        signal: 'kick',
+      })
+      aiff = join(root, 'Crate', 'Plastic Dreams.aiff')
+      db = makeRekordbox(join(root, 'rekordbox'), [
+        {
+          id: '900001',
+          path: source,
+          title: 'Plastic Dreams',
+          artist: 'Jaydee',
+          fileType: 5,
+          cuesMs: [2000],
+        },
+      ])
+      nml = join(root, 'Traktor', 'collection.nml')
+      mkdirSync(join(root, 'Traktor'))
+      writeFileSync(nml, traktorCollection(source))
+      engineDir = join(root, 'Engine Library')
+      writeEngineLibraryFixture(engineDir, {
+        tracks: [{ id: 1, path: relative(engineDir, source), title: 'Plastic Dreams' }],
+        playlists: [],
+        entities: [],
+        performance: [analysedTrack(1)],
+      }).close()
+      const virtualdj = virtualdjLibrary.build(
+        { root, home: root },
+        [
+          {
+            format: 'flac',
+            path: source,
+            title: 'Plastic Dreams',
+            artist: 'Jaydee',
+            durationSec: 8,
+          },
+        ],
+        'Lista',
+      )
+      virtualdjDir = virtualdj.virtualdjLibraryDir ?? ''
+      surco = await openSurco({
+        settings: {
+          ...virtualdj,
+          addToVirtualdj: false,
+          outputDir: join(root, 'Surco'),
+          outputFormat: 'aiff',
+          syncRekordbox: true,
+          rekordboxDbPath: db,
+          syncTraktor: true,
+          traktorNmlPath: nml,
+          syncEngineDj: true,
+          engineLibraryDir: engineDir,
+        },
+        destination: 'folder',
+      })
+      await surco.drop(source)
+      await surco.convertAll()
+    }, 120_000)
+
+    afterAll(() => {
+      surco?.close()
+    })
+
+    it('points rekordbox at the AIFF with its cue', () => {
+      expect(rekordboxRow(db, '900001')).toMatchObject({ path: aiff, cuesMs: [expect.any(Number)] })
+    })
+
+    it('points Traktor at the AIFF', () => {
+      const [entry] = findEntries(readFileSync(nml, 'utf8'))
+      expect(entry?.file).toBe('Plastic Dreams.aiff')
+    })
+
+    it('points Engine DJ at the AIFF', () => {
+      const engine = new Database(engineDbPath(engineDir), { readonly: true })
+      try {
+        expect(engine.prepare('SELECT path FROM Track').all()).toEqual([
+          { path: relative(engineDir, aiff) },
+        ])
+      } finally {
+        engine.close()
+      }
+    })
+
+    it('points VirtualDJ at the AIFF', () => {
+      const songs = parseVirtualdjDatabase(readFileSync(join(virtualdjDir, 'database.xml'), 'utf8'))
+      expect(songs.map((song) => song.path)).toEqual([aiff])
+    })
+
+    it('sends the FLAC to Copias, with nothing written to the output folder', async () => {
+      expect(existsSync(source)).toBe(false)
+      expect((await surco.trash.list()).map((e) => e.originalPath)).toContain(source)
+      expect(existsSync(join(root, 'Surco'))).toBe(false)
+      expect(surco.errors).toEqual([])
     })
   },
 )

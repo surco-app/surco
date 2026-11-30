@@ -55,6 +55,7 @@ export const ERROR_KEYS = [
   'verifyUnknownTrack',
   'seratoBlocked',
   'libraryCopyAudioWouldChange',
+  'lossyReplaceUnconfirmed',
   'writtenByAnotherJob',
 ] as const
 

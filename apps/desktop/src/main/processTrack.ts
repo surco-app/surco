@@ -549,6 +549,16 @@ export const JOB_PLAYLISTS: Record<ReachProgram, (job: ProcessJob) => PlaylistCh
     virtualdj: jobChoice('virtualdj', true),
   }
 
+const LOSSLESS_SOURCE = /\.(wav|aiff?|flac)$/i
+
+const sentToMusic = (
+  job: ProcessJob,
+  settings: Settings,
+  platform: NodeJS.Platform,
+  format: OutputFormat,
+): boolean =>
+  shouldAddToAppleMusic(job.addToAppleMusic ?? settings.addToAppleMusic, platform, format)
+
 // A track the renderer knows a DJ program or Music uses. An Update on a library copy is one
 // by definition.
 const markedLibrary = (job: ProcessJob): boolean =>
@@ -557,8 +567,10 @@ const markedLibrary = (job: ProcessJob): boolean =>
 // `diskHold` is main's own reading of the libraries for a job the renderer did not mark (see
 // libraryHoldOf). A library track has no destination: kept in its format it is updated where
 // it is (held); converted to another it is written in its own folder and the old file retired,
-// as Edit the original does, so every program follows it to the new file. A file with no
-// format of its own (.opus, .ogg…) converts as a loose one.
+// as Edit the original does, so every program follows it to the new file. A conversion the
+// run sends to Apple Music lands where Music files it, as it always did, and the programs
+// follow it there: written in the track's folder as well, the DJ had two copies. A file with
+// no format of its own (.opus, .ogg…) converts as a loose one.
 export function planDestination(
   job: ProcessJob,
   settings: Settings,
@@ -574,8 +586,23 @@ export function planDestination(
   // Another format means another file: the copy the programs hold would be re-encoded.
   if (job.tagsInPlace && !formatMatchesInput(format, job.inputPath))
     throw errorWithKey('libraryCopyAudioWouldChange', job.inputPath)
-  const library = (markedLibrary(job) || diskHold !== false) && hasFormatEquivalent(job.inputPath)
-  const held = library && formatMatchesInput(format, job.inputPath)
+  const sameFormat = formatMatchesInput(format, job.inputPath)
+  const library =
+    (markedLibrary(job) || diskHold !== false) &&
+    hasFormatEquivalent(job.inputPath) &&
+    (sameFormat || !sentToMusic(job, settings, platform, format))
+  const held = library && sameFormat
+  // Under "Never" nothing keeps the master once the conversion replaces it, and an MP3 cannot
+  // give back what the lossless file had: the DJ has to have said yes to losing it.
+  if (
+    library &&
+    !held &&
+    format === 'mp3' &&
+    LOSSLESS_SOURCE.test(job.inputPath) &&
+    settings.backupPolicy === 'never' &&
+    !job.lossyReplaceConfirmed
+  )
+    throw errorWithKey('lossyReplaceUnconfirmed', job.inputPath)
   // Update promises the copy keeps its audio, so no processing reaches it whatever the
   // job or the settings ask for.
   const processing: AudioProcessing = job.tagsInPlace
@@ -663,13 +690,13 @@ export function planDestination(
 }
 
 // The renderer marks a track it knows a library uses, but a library tab never loaded leaves a
-// loose-looking row. Before a loose file leaves its folder (copied to the output folder in
-// its own format, or converted anywhere but its own folder), main reads the libraries itself;
-// one that can't be read may still play the file, so it counts as using it. Only then: when
-// the file stays in its folder anyway the answer changes nothing, and reading every
-// collection on each conversion would cost seconds on a big one. Music is asked by the
-// same word the editor asks it with (library:holds); here that word is only ever yes for a
-// format Music refuses (FLAC) or off macOS, since a track sent to Music is not copied.
+// loose-looking row. Before a loose file leaves its folder (copied to the output folder in its
+// own format, or converted anywhere but its own folder or Music), main reads the libraries
+// itself. Only then: anywhere else the answer changes nothing, and reading every collection
+// on each conversion would cost seconds on a big one. For a copy in its own format, a library
+// that can't be read may still play the file, so it counts as using it; Music is asked by the
+// word the editor asks it with (library:holds), only ever yes here for a format Music refuses
+// (FLAC) or off macOS, since a track sent to Music is not copied.
 async function libraryHoldOf(
   job: ProcessJob,
   settings: Settings,
@@ -677,12 +704,25 @@ async function libraryHoldOf(
 ): Promise<LibraryHold> {
   if (!deps.libraryHolds || markedLibrary(job) || !hasFormatEquivalent(job.inputPath)) return false
   const loose = planDestination(job, settings, false, deps.platform)
-  const leaves =
-    loose.copiesToFolder ||
-    (!formatMatchesInput(loose.format, job.inputPath) && !loose.inPlaceWrite)
-  if (!leaves) return false
-  const askMusic = job.addToAppleMusic ?? settings.addToAppleMusic
-  return deps.libraryHolds(job.inputPath, job.meta, askMusic).catch(() => 'unverified' as const)
+  if (loose.copiesToFolder) {
+    const askMusic = job.addToAppleMusic ?? settings.addToAppleMusic
+    return deps.libraryHolds(job.inputPath, job.meta, askMusic).catch(() => 'unverified' as const)
+  }
+  const changesFormat = !formatMatchesInput(loose.format, job.inputPath)
+  if (
+    !changesFormat ||
+    loose.inPlaceWrite ||
+    sentToMusic(job, settings, deps.platform, loose.format)
+  )
+    return false
+  // A format change leaves the download's original untouched in the output folder, so only a
+  // DJ program that lists the file makes it a library track. Doubt proves nothing about a
+  // download (an unreadable library, a closed Music whose saved library has a track of that
+  // name, normal when buying the FLAC of something owned as an MP3), and Music is not asked.
+  const hold = await deps
+    .libraryHolds(job.inputPath, job.meta, false)
+    .catch(() => 'unverified' as const)
+  return hold === 'listed' ? hold : false
 }
 
 interface MusicStepContext {
@@ -854,7 +894,8 @@ async function runMusicStep(ctx: MusicStepContext): Promise<MusicStepResult> {
         // Music rewrites the entry's file as it retags it, so a file this job did not
         // just write is copied first. The original a rename retires below is copied now,
         // as it was, and the retirement only removes it.
-        musicStage(job.musicPersistentId ? 'updated' : 'added')
+        // A track that is never added shows the step only once Music took the update.
+        if (ctx.addsToMusic) musicStage(job.musicPersistentId ? 'updated' : 'added')
         let preMusic: TrashEntry | null = null
         const retagged =
           job.musicPersistentId &&
@@ -885,8 +926,8 @@ async function runMusicStep(ctx: MusicStepContext): Promise<MusicStepResult> {
           preMusic = null
         }
         keptBeforeMusic = entryMayPlaySource && preMusic !== null
-        if (!updated && !ctx.addsToMusic) musicOp = undefined
-        else if (!updated && job.musicPersistentId) musicStage('added')
+        if (updated && !ctx.addsToMusic) musicStage('updated')
+        else if (!updated && ctx.addsToMusic && job.musicPersistentId) musicStage('added')
         musicPersistentId =
           updated ??
           (ctx.addsToMusic

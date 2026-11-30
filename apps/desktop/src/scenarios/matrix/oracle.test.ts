@@ -609,6 +609,7 @@ describe('matrix file oracle', () => {
       offered: null,
       formatChanged: true,
       consumed: false,
+      keepsNoCopy: false,
       stillUsed: false,
     }
 
@@ -648,14 +649,19 @@ describe('matrix file oracle', () => {
       )
     })
 
-    it('sees the original gone for good unless the conversion replaced it in place with ok', () => {
+    it('sees the original gone for good unless replaced in place with ok and nothing kept', () => {
       expect(originalBroken({ ...base, status: 'pending' })).toEqual([
         { invariant: 'unique', detail: 'papelera: el original se borró con el veredicto pending' },
       ])
       expect(originalBroken({ ...base, status: 'ok' })).toEqual([
         { invariant: 'unique', detail: 'papelera: el original se borró con el veredicto ok' },
       ])
-      expect(originalBroken({ ...base, status: 'ok', consumed: true })).toEqual([])
+      expect(originalBroken({ ...base, status: 'ok', consumed: true })).toEqual([
+        { invariant: 'unique', detail: 'papelera: el original se borró con el veredicto ok' },
+      ])
+      expect(originalBroken({ ...base, status: 'ok', consumed: true, keepsNoCopy: true })).toEqual(
+        [],
+      )
     })
 
     it('sees a deletion offered before the verdict was ok', () => {

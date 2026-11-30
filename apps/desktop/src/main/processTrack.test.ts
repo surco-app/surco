@@ -1409,6 +1409,8 @@ describe('runProcessTrack — a library track', () => {
 
     const call = vi.mocked(deps.convertAudio).mock.calls[0]
     expect(call[1]).toBe('/lib/Song.aiff')
+    // No sourceQuality: a conversion writes a new file, so the depth and rate pins apply to
+    // it as to any conversion. Only an update in the same format keeps the source's.
     expect(call).toHaveLength(16)
     expect(deps.removeRenamedOriginal).toHaveBeenCalledWith('/lib/Song.flac', '/lib/Song.aiff')
     expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
@@ -1422,18 +1424,14 @@ describe('runProcessTrack — a library track', () => {
     expect(result.originalHeldBy).toEqual(['traktor'])
   })
 
-  it('converts it in its own folder whatever destination Settings name', async () => {
+  it('converts it in its own folder with Next to the original or Engine DJ in Settings', async () => {
     const deps = makeDeps({
-      platform: 'darwin',
-      settings: settings({
-        addToAppleMusic: true,
-        convertBesideOriginal: true,
-      } as Partial<Settings>),
+      settings: settings({ convertBesideOriginal: true, addToEngineDj: true } as Partial<Settings>),
     })
     const result = await runProcessTrack(libraryJob({ inputPath: '/lib/Song.flac' }), deps)
 
     expect(result).toMatchObject({ outputPath: '/lib/Song.aiff', inPlace: true })
-    expect(deps.addToAppleMusic).not.toHaveBeenCalled()
+    expect(deps.addToEngineDj).not.toHaveBeenCalled()
   })
 
   // Overwrite never forces ALAC over another format's file (see editsInPlace), and a library
@@ -1518,6 +1516,73 @@ describe('runProcessTrack — a library track', () => {
 
     expect(deps.addToAppleMusic).not.toHaveBeenCalled()
     expect(result.musicPersistentId).toBeUndefined()
+    expect(vi.mocked(deps.sendProgress).mock.calls.map((c) => c[0])).not.toContain(
+      'appleMusicUpdate',
+    )
+  })
+
+  // Under "Never" nothing keeps the master once it is replaced, and MP3 cannot give back what
+  // the lossless file had: the DJ has to have said yes to that (Task 3 asks).
+  it('refuses to replace a lossless master with an MP3 under Never without a yes', async () => {
+    const deps = makeDeps({ settings: settings({ backupPolicy: 'never' }) })
+    await expect(
+      runProcessTrack(libraryJob({ inputPath: '/lib/Song.flac', format: 'mp3' }), deps),
+    ).rejects.toThrow(errorWithKey('lossyReplaceUnconfirmed').message)
+    expect(deps.convertAudio).not.toHaveBeenCalled()
+  })
+
+  it('replaces it once the DJ said yes, or when a backup keeps the master', async () => {
+    const never = makeDeps({ settings: settings({ backupPolicy: 'never' }) })
+    const confirmed = await runProcessTrack(
+      libraryJob({ inputPath: '/lib/Song.flac', format: 'mp3', lossyReplaceConfirmed: true }),
+      never,
+    )
+    expect(confirmed.outputPath).toBe('/lib/Song.mp3')
+    const kept = makeDeps({ settings: settings({ backupPolicy: 'audioChanges' }) })
+    const backedUp = await runProcessTrack(
+      libraryJob({ inputPath: '/lib/Song.flac', format: 'mp3' }),
+      kept,
+    )
+    expect(backedUp.outputPath).toBe('/lib/Song.mp3')
+  })
+
+  // The track goes to Music as it did before: Music takes the new file into its own folder
+  // and every program follows it there, one file. Written in the track's folder as well, the
+  // DJ had two AIFFs: rekordbox on one, Music on the other.
+  it('lands a conversion sent to Apple Music where Music files it, as before', async () => {
+    const deps = makeDeps({
+      platform: 'darwin',
+      appleMusicEntry: vi.fn(async () => ({ path: '/lib/Song.flac', label: 'A - T' })),
+    })
+    const result = await runProcessTrack(
+      libraryJob({
+        inputPath: '/lib/Song.flac',
+        musicPersistentId: 'PID',
+        addToAppleMusic: true,
+        keepOutputCopy: false,
+      }),
+      deps,
+    )
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/tmp/surco-abc/Artist - Title.aiff')
+    expect(result.addedToMusicOnly).toBe(true)
+  })
+
+  // A library folder Surco cannot write to (a read-only share) fails the job with the system's
+  // own reason, which the window names (errors.noPermission, errors.readOnlyDisk), and the
+  // master is left alone.
+  it('fails with the disk reason and leaves the master when its folder cannot be written', async () => {
+    const deps = makeDeps({
+      convertAudio: vi.fn(async () => {
+        throw Object.assign(new Error("EACCES: permission denied, open '/lib/Song.aiff'"), {
+          code: 'EACCES',
+        })
+      }),
+    })
+    await expect(
+      runProcessTrack(libraryJob({ inputPath: '/lib/Song.flac' }), deps),
+    ).rejects.toThrow(/EACCES/)
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
   })
 
   it('asks the disk nothing about a track the renderer already marked', async () => {
@@ -1624,6 +1689,23 @@ describe('runProcessTrack — a loose file a library turns out to use', () => {
       inPlace: true,
       keptInPlace: 'listed',
     })
+  })
+
+  // A library that can't be read, or a closed Music whose saved library has a track of that
+  // name (normal when buying the FLAC of something owned as an MP3), proves nothing about a
+  // download: it goes to the output folder and keeps its original, as any conversion did.
+  it('converts a download it could not check into the output folder, original untouched', async () => {
+    const libraryHolds = vi.fn(async () => 'unverified' as const)
+    const deps = makeDeps({ libraryHolds })
+    const result = await runProcessTrack(
+      job({ inputPath: '/in/song.flac', format: 'aiff', addToAppleMusic: true }),
+      deps,
+    )
+
+    expect(libraryHolds).toHaveBeenCalledWith('/in/song.flac', {}, false)
+    expect(result).toMatchObject({ outputPath: '/out/Artist - Title.aiff', inPlace: false })
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.keptInPlace).toBeUndefined()
   })
 
   it('still converts a loose file to another format into the output folder', async () => {

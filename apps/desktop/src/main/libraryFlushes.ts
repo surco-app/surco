@@ -416,11 +416,20 @@ export async function librariesKeepingOriginal(
     traktorRead: () => string
     rootLibraries: () => RootLibraries
     lengthOf?: (path: string) => Promise<number | undefined>
+    isRunning?: (program: WritableProgram) => Promise<boolean>
   },
 ): Promise<DjProgram[]> {
   const settings = getSettings()
   const status = currentLibraryStatus()
   const virtualdjRoots = deps.rootLibraries().virtualdj
+  // A synced program that is open gets its repoint only once it closes, and until then it
+  // plays the original: retired now, the file goes from under the DJ while they use it.
+  const waiting: SyncedLibraries = {
+    rekordbox: settings.syncRekordbox ? rekordboxCollectionPath() : '',
+    engine: settings.syncEngineDj && status.engine.found ? settings.engineLibraryDir : '',
+    traktor: settings.syncTraktor ? deps.traktorRead() : '',
+    virtualdj: settings.syncVirtualdj ? virtualdjRoots : [],
+  }
   const locations: SyncedLibraries = {
     rekordbox:
       !settings.syncRekordbox && status.rekordbox.found
@@ -432,8 +441,14 @@ export async function librariesKeepingOriginal(
   }
   const held: DjProgram[] = []
   for (const program of WRITABLE_PROGRAMS) {
-    if (locations[program].length === 0) continue
-    const only = onlyLibrary(program, locations[program])
+    const at =
+      locations[program].length > 0
+        ? locations[program]
+        : waiting[program].length > 0 && (await deps.isRunning?.(program).catch(() => true))
+          ? waiting[program]
+          : undefined
+    if (!at) continue
+    const only = onlyLibrary(program, at)
     if (await djLibraryFileUse(only, { realPath: (p: string) => realpathSync(p) })(path))
       held.push(program)
   }
@@ -457,7 +472,7 @@ export async function librariesKeepingOriginal(
     if (await djLibraryFileUse(only, { realPath: (p: string) => realpathSync(p) })(path))
       held.push(program)
   }
-  return held
+  return [...new Set(held)]
 }
 
 // Whether any library may still use the file, before Surco retires it on its own. Every
