@@ -385,6 +385,18 @@ describe('PasteTracklistModal missing lines', () => {
   })
 })
 
+describe('PasteTracklistModal nobody as artist', () => {
+  it('does not call Various Artists another artist, since the line names no artist at all', async () => {
+    setup()
+    paste('Varios Artistas - Because Of You')
+    await review()
+    expect(screen.getByTestId('paste-tracklist-row-0')).toHaveTextContent(
+      'Sergi M, Solar System - Because Of You',
+    )
+    expect(screen.getByTestId('paste-tracklist-row-0')).not.toHaveTextContent('otro artista')
+  })
+})
+
 describe('PasteTracklistModal copy absent', () => {
   it('copies the lines the collection lacks, as pasted, so they can be looked for elsewhere', async () => {
     setup()

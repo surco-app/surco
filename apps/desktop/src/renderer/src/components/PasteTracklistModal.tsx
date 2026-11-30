@@ -16,6 +16,7 @@ import {
   reviewRows,
   searchCollection,
   searchQuery,
+  splitArtists,
 } from '../lib/tracklistMatch'
 import { parseTracklist, type TracklistLine } from '../lib/tracklistParse'
 import { ModalShell } from './ModalShell'
@@ -383,7 +384,7 @@ export function PasteTracklistModal({
                         {match.candidates.length === 0 ? null : match.candidates.length === 1 ? (
                           <div className="truncate text-xs text-fg-dim">
                             <Candidate line={match.line.title} track={match.candidates[0]} />
-                            {level === 'similar' && match.line.artist && (
+                            {level === 'similar' && splitArtists(match.line.artist).length > 0 && (
                               <span className="text-fg-faint">
                                 {' '}
                                 · {tr('pasteTracklist.otherArtist')}

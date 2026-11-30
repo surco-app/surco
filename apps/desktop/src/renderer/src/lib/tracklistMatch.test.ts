@@ -75,6 +75,20 @@ describe('splitArtists', () => {
   it('treats Various Artists as nobody', () => {
     expect(splitArtists('Various Artists')).toEqual([])
   })
+
+  it('treats Various Artists and Unknown as nobody in the other app languages too, as YouTube descriptions write them', () => {
+    for (const nobody of [
+      'Varios Artistas',
+      'Vários Artistas',
+      'Artistes divers',
+      'Artisti vari',
+      'Verschiedene Interpreten',
+      'Desconocido',
+      'Artista desconocido',
+      'Unknown Artist',
+    ])
+      expect(splitArtists(nobody)).toEqual([])
+  })
 })
 
 describe('baseTitle', () => {

@@ -10,7 +10,18 @@ export interface TracklistMatch {
   candidates: CollectionTrack[]
 }
 
-const NOBODY = new Set(['various artists', 'va', 'unknown'])
+const NOBODY = new Set([
+  'various artists',
+  'va',
+  'unknown',
+  'unknown artist',
+  'varios artistas',
+  'artistes divers',
+  'artisti vari',
+  'verschiedene interpreten',
+  'desconocido',
+  'artista desconocido',
+])
 const ARTIST_WORDS = /\b(feat\.?|ft\.?|presents|pres\.?|vs\.?|meets)\b/gi
 const ARTIST_CUTS = /,|&| and | x |\//
 const ARTICLES = new Set(['a', 'the', 'el', 'la', 'los', 'las'])
