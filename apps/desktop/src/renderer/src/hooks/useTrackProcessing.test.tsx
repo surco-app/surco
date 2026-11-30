@@ -3970,6 +3970,56 @@ describe('useTrackProcessing updateLibraryCopy', () => {
     expect(updateTrack).toHaveBeenLastCalledWith('a', { status: 'idle', stage: undefined })
   })
 
+  // A sibling job of the run converting onto the copy makes main leave it untouched. Saying
+  // its tags were updated would have the DJ trust a file that still carries the old ones.
+  it('never says the tags were updated when main left the copy untouched', async () => {
+    setApi({
+      processTrack: vi
+        .fn<Api['processTrack']>()
+        .mockRejectedValue(
+          new Error(
+            "Error invoking remote method 'process:track': Error: SURCO_ERR:writtenByAnotherJob: /r/Song.aif",
+          ),
+        ),
+    })
+    const onProcessError = vi.fn()
+    const onLibraryCopyUpdated = vi.fn()
+    const { result } = renderUpdate([track({ id: 'a' })], { onProcessError, onLibraryCopyUpdated })
+    let outcome: string | undefined
+    await act(async () => {
+      outcome = await result.current.updateLibraryCopy('a', copy)
+    })
+    expect(outcome).toBe('failed')
+    expect(onProcessError).toHaveBeenCalledWith(
+      i18n.t('errors.writtenByAnotherJob'),
+      'a.wav',
+      'SURCO_ERR:writtenByAnotherJob: /r/Song.aif',
+    )
+    expect(onLibraryCopyUpdated).not.toHaveBeenCalled()
+  })
+
+  // A result main returns as skipped wrote nothing, so it is no update to announce either.
+  it('never says the tags were updated when main skipped the copy', async () => {
+    setApi({
+      processTrack: vi
+        .fn<Api['processTrack']>()
+        .mockResolvedValue({ outputPath: '', inPlace: true, skipped: true }),
+    })
+    const updateTrack = vi.fn()
+    const onLibraryCopyUpdated = vi.fn()
+    const { result } = renderUpdate([track({ id: 'a', status: 'done' })], {
+      updateTrack,
+      onLibraryCopyUpdated,
+    })
+    let outcome: string | undefined
+    await act(async () => {
+      outcome = await result.current.updateLibraryCopy('a', copy)
+    })
+    expect(outcome).toBe('skipped')
+    expect(onLibraryCopyUpdated).not.toHaveBeenCalled()
+    expect(updateTrack).toHaveBeenLastCalledWith('a', { status: 'done', stage: undefined })
+  })
+
   // Closing a DJ program can wait on the DJ for as long as they like, and the row stays
   // convertible meanwhile: a conversion run then must not have its result painted over by
   // the state the update read before the dialog.

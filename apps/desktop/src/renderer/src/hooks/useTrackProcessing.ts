@@ -735,8 +735,9 @@ export function useTrackProcessing({
             addToAppleMusic: !!copy.musicPersistentId,
             musicPersistentId: copy.musicPersistentId,
           })
-          wroteRef.current = true
           restore()
+          if (result.skipped) return 'skipped'
+          wroteRef.current = true
           if (result.appleMusicFailed) onAppleMusicFailed?.(track.listLabel)
           if (result.engineDjError) {
             const message = mainErrorMessage(
