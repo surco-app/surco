@@ -226,6 +226,12 @@ const pendingLibraryTargets = (): string[] =>
       ]
     : []
 
+// Main's queuedMovesOf (index.ts), over a boot's queues.
+export const queuedMovesIn = (queues: Queues, program: DjProgram): Map<string, string> =>
+  program === 'traktor'
+    ? heldTraktorPaths(queues.traktor.queuedRepoints(), bootVolumeName())
+    : new Map(queues[program].queuedRepoints().map((r) => [r.from, r.to]))
+
 // Main's libraryHoldsFile and musicHoldOf (index.ts), with Music asked only when the scenario
 // drives it: the same tag read, made only once Music can match it, and the same limiter.
 async function libraryHoldsFile(

@@ -45,7 +45,12 @@ import type { TunedTaste } from '../shared/autoCue'
 import { trashLimits } from '../shared/backupPolicy'
 import { activeCueFlow } from '../shared/cueFlows'
 import { DJ_CUE_QUEUE_CHANGED, DJ_SYNC_ISSUE } from '../shared/djApi'
-import { type CueProgram, exportsUsbOn, type WritableProgram } from '../shared/djProgram'
+import {
+  type CueProgram,
+  type DjProgram,
+  exportsUsbOn,
+  type WritableProgram,
+} from '../shared/djProgram'
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
@@ -220,6 +225,7 @@ import {
 import { runProcessTrack } from './processTrack'
 import { createProgramQueue, type ProgramQueue, type ProgramQueueDeps } from './programQueue'
 import { getProvider } from './providers'
+import { readFollowingQueue } from './queuedMembership'
 import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
 import {
@@ -632,6 +638,11 @@ const pendingLibraryTargets = (): string[] => [
   ...rekordboxBatchTargets(),
   ...nmlBatchOutputs(),
 ]
+// Each program's queued repoints, old file to new.
+const queuedMovesOf = (program: DjProgram): Map<string, string> =>
+  program === 'traktor'
+    ? heldTraktorPaths(programQueues.traktor.queue.queuedRepoints(), bootVolumeName())
+    : new Map(programQueues[program].queue.queuedRepoints().map((r) => [r.from, r.to]))
 const programQueues = {
   rekordbox: createProgramQueue(
     {
@@ -1668,7 +1679,10 @@ function registerIpc(): void {
   registerReplacedIpc(replacedStore)
   registerDjIpc({
     rekordbox: {
-      read: rekordboxRead(rekordboxCollectionNow, rekordboxCollectionPath, { allowMedia }),
+      read: readFollowingQueue(
+        rekordboxRead(rekordboxCollectionNow, rekordboxCollectionPath, { allowMedia }),
+        () => queuedMovesOf('rekordbox'),
+      ),
       edit: rekordboxEdit(rekordboxCollectionNow, {
         isRunning: DJ_PROCESSES.rekordbox.isRunning,
         queue: rekordboxQueue,
@@ -1694,10 +1708,13 @@ function registerIpc(): void {
       }),
     },
     engine: {
-      read: engineRead(() => getSettings().engineLibraryDir, {
-        artDir: () => join(app.getPath('userData'), 'engine-artwork'),
-        allowMedia,
-      }),
+      read: readFollowingQueue(
+        engineRead(() => getSettings().engineLibraryDir, {
+          artDir: () => join(app.getPath('userData'), 'engine-artwork'),
+          allowMedia,
+        }),
+        () => queuedMovesOf('engine'),
+      ),
       edit: engineEdit({
         libraryDir: engineLibraryPath,
         queue: engineCueQueue,
@@ -1719,7 +1736,10 @@ function registerIpc(): void {
       }),
     },
     traktor: {
-      read: traktorRead(traktorReadPath, { bootVolume: () => bootVolumeName(), allowMedia }),
+      read: readFollowingQueue(
+        traktorRead(traktorReadPath, { bootVolume: () => bootVolumeName(), allowMedia }),
+        () => queuedMovesOf('traktor'),
+      ),
       edit: traktorEdit({
         collection: traktorWritePath,
         queue: traktorCueQueue,
@@ -1743,7 +1763,9 @@ function registerIpc(): void {
       }),
     },
     serato: {
-      read: seratoRead({ roots: seratoRoots, allowMedia }),
+      read: readFollowingQueue(seratoRead({ roots: seratoRoots, allowMedia }), () =>
+        queuedMovesOf('serato'),
+      ),
       edit: seratoEdit({
         roots: seratoRoots,
         queue: seratoCueQueue,
@@ -1760,7 +1782,9 @@ function registerIpc(): void {
       }),
     },
     virtualdj: {
-      read: virtualdjRead({ roots: virtualdjRoots, allowMedia }),
+      read: readFollowingQueue(virtualdjRead({ roots: virtualdjRoots, allowMedia }), () =>
+        queuedMovesOf('virtualdj'),
+      ),
       edit: virtualdjEdit({
         roots: virtualdjRoots,
         queue: virtualdjCueQueue,
