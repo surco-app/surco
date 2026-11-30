@@ -63,6 +63,8 @@ let last: Pick<
   | 'cueQuantize'
   | 'cueGridTolerance'
   | 'cueLettersByTime'
+  | 'cuePhrasesShown'
+  | 'cuePhrasesAuto'
   | 'cueFlowToRekordbox'
   | 'cueFlowToTraktor'
   | 'cueFlowToEngine'
