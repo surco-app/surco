@@ -1009,15 +1009,16 @@ describe('search results arrival', () => {
 })
 
 describe('track list arrival', () => {
-  it('fades the rows in faster than any state change, so a read playlist never feels slower to land than the skeleton it replaces', () => {
+  it('fades the list in faster than any state change, so rows that replace their skeleton never feel slower to land', () => {
     expect(css).toMatch(
       /\.animate-list-in\s*\{[^}]*animation: overlay-in var\(--duration-fast\) var\(--ease-standard\)/,
     )
   })
 
-  it('keeps the fade under reduced motion, since only opacity changes and nothing travels', () => {
-    const reduced = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/g)]
-    for (const [block] of reduced) expect(block).not.toContain('animate-list-in')
+  it('only changes opacity, so it can stay on under reduced motion without moving anything', () => {
+    const keyframes = css.match(/@keyframes overlay-in\s*\{[\s\S]*?\n\}/)?.[0] ?? ''
+    expect(keyframes).toContain('opacity')
+    expect(keyframes).not.toMatch(/transform|translate|scale|rotate/)
   })
 })
 

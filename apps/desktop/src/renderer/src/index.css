@@ -696,8 +696,9 @@ textarea {
   }
 }
 
-/* The track list taking over from its skeleton. The placeholder rows already sit where the
-   real ones land, so a hard cut reads as a flicker; a short fade turns it into an arrival.
+/* The track list appearing, mostly in place of its skeleton. The placeholder rows already sit
+   where the real ones land, so a hard cut reads as a flicker; a short fade turns it into an
+   arrival. It runs when the list mounts, so a playlist already read swaps in place untouched.
    Plain CSS on purpose: a View Transition would freeze the whole window into a snapshot that
    swallows clicks while it runs. Opacity only, so reduced motion keeps it. */
 .animate-list-in {
