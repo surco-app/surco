@@ -1,6 +1,7 @@
 const PHRASE = 32
 const SEPARATOR = ' · '
 const COUNT = /^\d+(?: \(-?\d+\))?(?: - \d+(?: \(-?\d+\))?)*$/
+const LONE_NUMBER = /^\d+$/
 
 function nearestBeat(ms: number, grid: { ms: number }[]): number {
   let lo = 0
@@ -46,11 +47,11 @@ export function withPhraseCount(comment: string, count: string): string {
   const bare = at === -1 && ended.endsWith(BARE_SEPARATOR)
   const head =
     at !== -1 ? comment.slice(0, at) : bare ? ended.slice(0, -BARE_SEPARATOR.length) : comment
-  const rest = COUNT.test(head.trim())
-    ? at === -1
-      ? ''
-      : comment.slice(at + SEPARATOR.length)
-    : comment
+  const counted = head.trim()
+  // A plain number standing alone is far more often the DJ's energy rating or BPM than a
+  // two-CALL count, so it only reads as an old count with the separator Surco puts after it.
+  const old = COUNT.test(counted) && (at !== -1 || bare || !LONE_NUMBER.test(counted))
+  const rest = old ? (at === -1 ? '' : comment.slice(at + SEPARATOR.length)) : comment
   return rest.trim() ? `${count}${SEPARATOR}${rest}` : count
 }
 
