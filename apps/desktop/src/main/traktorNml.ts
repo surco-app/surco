@@ -1181,6 +1181,25 @@ function rewritePlaylists(nml: string, moves: [fromKey: string, toKey: string][]
   })
 }
 
+// Unlike a move, nothing takes the place of a dropped key, so every playlist that names the
+// file just loses that item.
+function dropFromPlaylists(nml: string, keys: string[]): string {
+  const dropped = new Set(keys.map((k) => k.normalize('NFC')))
+  const itemKey = (item: string) =>
+    unescapeAttr(item.match(ITEM_KEY_RE)?.[2] ?? '').normalize('NFC')
+  return nml.replace(PLAYLIST_RE, (block) => {
+    let removed = 0
+    const out = block.replace(ITEM_RE, (item) => {
+      if (!dropped.has(itemKey(item))) return item
+      removed += 1
+      return ''
+    })
+    if (removed === 0) return block
+    const open = out.match(/<PLAYLIST\b[^>]*>/)?.[0] ?? ''
+    return out.replace(open, () => setCount(open, countOf(open) - removed))
+  })
+}
+
 // The whole address of the entry: VOLUME, DIR and FILE, plus VOLUMEID when the volume is
 // another one. Callback replacements, as everywhere here, so a `$` in a name is not expanded.
 function relocateEntry(block: string, to: Relocation): string {
@@ -1247,6 +1266,32 @@ export function replaceDuplicateInNml(
   const open = without.match(/<COLLECTION\b[^>]*>/)?.[0] ?? ''
   const counted = without.replace(open, () => setCount(open, countOf(open) - 1))
   return { nml: rewritePlaylists(counted, [[keyOf(source), keyOf(kept[0])]]), outcome: 'replaced' }
+}
+
+// When the user throws a file away from Music, Traktor forgets it: the entry leaves the
+// collection and every playlist that names its file. Two entries on one file, or an entry
+// on another volume when the volume is unknown, are refused rather than guessed at.
+export function removeFromNml(
+  nml: string,
+  loc: NmlLocation,
+  bootVolume = '',
+): { nml: string; outcome: 'removed' | 'none' | 'failed' } {
+  const collection = nml.match(COLLECTION_RE)
+  if (!collection || collection.index === undefined) return { nml, outcome: 'none' }
+  const base = collection.index
+  const entries = findEntries(collection[0]).filter((e) => e.file)
+  const found = entries.filter((e) => at(e, loc, bootVolume))
+  if (found.length === 0 && !loc.volume && entries.some((e) => atAnyVolume(e, loc))) {
+    return { nml, outcome: 'failed' }
+  }
+  if (found.length > 1) return { nml, outcome: 'failed' }
+  if (found.length === 0) return { nml, outcome: 'none' }
+  const entry = found[0]
+  const trailing = nml.slice(base + entry.end).match(/^\r?\n/)?.[0] ?? ''
+  const without = nml.slice(0, base + entry.start) + nml.slice(base + entry.end + trailing.length)
+  const open = without.match(/<COLLECTION\b[^>]*>/)?.[0] ?? ''
+  const counted = without.replace(open, () => setCount(open, countOf(open) - 1))
+  return { nml: dropFromPlaylists(counted, [keyOf(entry)]), outcome: 'removed' }
 }
 
 // How many cues (the beatgrid marker aside) and playlists the collection holds for a file,

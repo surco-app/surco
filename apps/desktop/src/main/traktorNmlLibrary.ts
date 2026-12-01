@@ -1,6 +1,7 @@
 import { type Dirent, existsSync, readdirSync, readlinkSync } from 'node:fs'
 import { readFile, stat, unlink, utimes, writeFile } from 'node:fs/promises'
 import log from 'electron-log/main'
+import type { LibraryRemoveOutcome } from '../shared/types'
 import { backupOf } from './libraryBackups'
 import { type SessionBackup, writeBackup } from './rekordboxSessionBackup'
 import { renameWithRetry } from './renameRetry'
@@ -18,6 +19,7 @@ import {
   type NmlReplaceOutcome,
   type OnDisk,
   refreshedCoverIds,
+  removeFromNml,
   replaceDuplicateInNml,
   stayedRelocations,
   writtenKeys,
@@ -294,5 +296,42 @@ export async function replaceDuplicatesInCollection(
     written: false,
     reason: failure,
     outcomes: outcomes.map((o) => (o === 'repointed' || o === 'replaced' ? lost : o)),
+  }
+}
+
+// When the user throws files away from Music, the collection forgets them (see
+// removeFromNml), in one write with the same guards as a sync.
+export async function removeFromCollection(
+  nmlPath: string,
+  locs: NmlLocation[],
+  session: SessionBackup,
+): Promise<{ written: boolean; reason?: SyncResult['reason']; outcomes: LibraryRemoveOutcome[] }> {
+  const skipped = (reason: SyncResult['reason']) => ({
+    written: false,
+    reason,
+    outcomes: locs.map((): LibraryRemoveOutcome => 'skipped'),
+  })
+  if (await isTraktorRunning()) return skipped('traktor-running')
+  let original: string
+  try {
+    original = await readFile(nmlPath, 'utf8')
+  } catch {
+    return skipped('unreadable')
+  }
+  let patched = original
+  const bootVolume = bootVolumeName()
+  const outcomes = locs.map((loc): LibraryRemoveOutcome => {
+    const result = removeFromNml(patched, loc, bootVolume)
+    patched = result.nml
+    return result.outcome
+  })
+  if (patched === original) return { written: false, outcomes }
+  const failure = await writeCollection(nmlPath, patched, session)
+  if (!failure) return { written: true, outcomes }
+  const lost = failure === 'write-failed' ? 'failed' : 'skipped'
+  return {
+    written: false,
+    reason: failure,
+    outcomes: outcomes.map((o) => (o === 'removed' ? lost : o)),
   }
 }

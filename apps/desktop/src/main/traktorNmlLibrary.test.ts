@@ -64,7 +64,12 @@ import { copyFolder, listCopies } from './libraryHistory'
 import { createSessionBackup, type SessionBackup } from './rekordboxSessionBackup'
 import { buildTraktorTree, traktorCue } from './traktor4Fixture'
 import type { NmlPatch } from './traktorNml'
-import { bootVolumeName, replaceDuplicatesInCollection, syncCollection } from './traktorNmlLibrary'
+import {
+  bootVolumeName,
+  removeFromCollection,
+  replaceDuplicatesInCollection,
+  syncCollection,
+} from './traktorNmlLibrary'
 import { isTraktorRunning } from './traktorProcess'
 import { checkTraktor } from './verifyTraktor'
 
@@ -908,6 +913,70 @@ describe('replaceDuplicatesInCollection', () => {
 
   it('skips when the collection cannot be read', async () => {
     const result = await replaceDuplicatesInCollection(join(dir, 'gone.nml'), [pair], session)
+    expect(result).toEqual({ written: false, reason: 'unreadable', outcomes: ['skipped'] })
+  })
+})
+
+describe('removeFromCollection', () => {
+  const NML = `<NML VERSION="19"><COLLECTION ENTRIES="1">
+<ENTRY TITLE="Old"><LOCATION DIR="/:M/:" FILE="old.aiff" VOLUME="HD"></LOCATION></ENTRY>
+</COLLECTION><PLAYLISTS><PLAYLIST ENTRIES="1" TYPE="LIST" UUID="p">
+<ENTRY><PRIMARYKEY TYPE="TRACK" KEY="HD/:M/:old.aiff"></PRIMARYKEY></ENTRY>
+</PLAYLIST></PLAYLISTS></NML>`
+  const present = { volume: 'HD', dir: '/:M/:', file: 'old.aiff' }
+  const absent = { volume: 'HD', dir: '/:M/:', file: 'none.aiff' }
+
+  beforeEach(() => writeFileSync(nmlPath, NML))
+
+  it('writes the collection with a backup of it as it was and says what each file did', async () => {
+    const result = await removeFromCollection(nmlPath, [present, absent], session)
+    expect(result).toEqual({ written: true, outcomes: ['removed', 'none'] })
+    expect(readFileSync(backupOf(nmlPath, 'backup'), 'utf8')).toBe(NML)
+    const out = readFileSync(nmlPath, 'utf8')
+    expect(out).not.toContain('old.aiff')
+    expect(out).toContain('<COLLECTION ENTRIES="0">')
+  })
+
+  it('writes nothing and makes no backup when no file is in the collection', async () => {
+    const result = await removeFromCollection(nmlPath, [absent], session)
+    expect(result).toEqual({ written: false, outcomes: ['none'] })
+    expect(existsSync(backupOf(nmlPath, 'backup'))).toBe(false)
+  })
+
+  it('skips every file while Traktor is running', async () => {
+    vi.mocked(isTraktorRunning).mockResolvedValue(true)
+    const result = await removeFromCollection(nmlPath, [present, absent], session)
+    expect(result).toEqual({
+      written: false,
+      reason: 'traktor-running',
+      outcomes: ['skipped', 'skipped'],
+    })
+    expect(readFileSync(nmlPath, 'utf8')).toBe(NML)
+  })
+
+  it('skips when Traktor starts between the read and the write', async () => {
+    vi.mocked(isTraktorRunning).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const result = await removeFromCollection(nmlPath, [present], session)
+    expect(result).toEqual({ written: false, reason: 'traktor-running', outcomes: ['skipped'] })
+    expect(readFileSync(nmlPath, 'utf8')).toBe(NML)
+  })
+
+  it('skips when the backup cannot be made', async () => {
+    copyFileShouldFail.value = true
+    const result = await removeFromCollection(nmlPath, [present], session)
+    expect(result).toEqual({ written: false, reason: 'backup-failed', outcomes: ['skipped'] })
+    expect(readFileSync(nmlPath, 'utf8')).toBe(NML)
+  })
+
+  it('reports a failed write and keeps the collection', async () => {
+    renameShouldFail.value = true
+    const result = await removeFromCollection(nmlPath, [present], session)
+    expect(result).toEqual({ written: false, reason: 'write-failed', outcomes: ['failed'] })
+    expect(readFileSync(nmlPath, 'utf8')).toBe(NML)
+  })
+
+  it('skips when the collection cannot be read', async () => {
+    const result = await removeFromCollection(join(dir, 'gone.nml'), [present], session)
     expect(result).toEqual({ written: false, reason: 'unreadable', outcomes: ['skipped'] })
   })
 })

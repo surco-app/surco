@@ -2156,3 +2156,12 @@ export interface ProgramCopies {
   copyFailed: boolean
   untouched: boolean
 }
+
+// What one DJ library did with a file the user threw away from the Music tab: its entry left
+// the collection ('removed'), it left every playlist and the entry stays ('unlisted'), the
+// library never had it ('none'), or nothing was written ('skipped' | 'failed').
+export type LibraryRemoveOutcome = 'removed' | 'unlisted' | 'none' | 'skipped' | 'failed'
+
+export interface MusicEntryRef {
+  persistentId: string
+}

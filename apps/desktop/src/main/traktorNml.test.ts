@@ -15,6 +15,7 @@ import {
   matchedPatchCount,
   type NmlPatch,
   refreshedCoverIds,
+  removeFromNml,
   replaceDuplicateInNml,
   spareEditedEntries,
   stayedRelocations,
@@ -1473,6 +1474,59 @@ describe('replaceDuplicateInNml', () => {
       count: '2',
       keys: ['Public/:Music/:New/:R&amp;B.aiff', OTHER],
     })
+  })
+})
+
+describe('removeFromNml', () => {
+  const KEY = 'Public/:Music/:Old/:gone.aiff'
+  const OTHER = 'Public/:Music/:x.aiff'
+  const entry = (dir: string, file: string, title: string) =>
+    `<ENTRY TITLE="${title}">\n<LOCATION DIR="${dir}" FILE="${file}" VOLUME="Public" VOLUMEID="Public"></LOCATION>\n<CUE_V2 NAME="n.n." TYPE="0" START="1.0"></CUE_V2>\n</ENTRY>\n`
+  const item = (key: string) =>
+    `<ENTRY>\n<PRIMARYKEY TYPE="TRACK" KEY="${key}"></PRIMARYKEY>\n</ENTRY>\n`
+  const playlist = (name: string, keys: string[]) =>
+    `<NODE TYPE="PLAYLIST" NAME="${name}">\n<PLAYLIST ENTRIES="${keys.length}" TYPE="LIST" UUID="${name}">\n${keys.map(item).join('')}</PLAYLIST>\n</NODE>\n`
+  const doc = (collection: string[], count: number, a: string[], b: string[]) =>
+    `<NML VERSION="19">\n<COLLECTION ENTRIES="${count}">\n${collection.join('')}</COLLECTION>\n<PLAYLISTS>\n<NODE TYPE="FOLDER" NAME="$ROOT">\n<SUBNODES COUNT="2">\n` +
+    playlist('A', a) +
+    playlist('B', b) +
+    `</SUBNODES>\n</NODE>\n</PLAYLISTS>\n</NML>\n`
+  const gone = entry('/:Music/:Old/:', 'gone.aiff', 'Gone')
+  const kept = entry('/:Music/:', 'x.aiff', 'X')
+  const loc = { volume: 'Public', dir: '/:Music/:Old/:', file: 'gone.aiff' }
+
+  it('takes the entry out of the collection and every playlist and fixes the counts', () => {
+    const before = doc([gone, kept], 2, [KEY, OTHER], [OTHER, KEY])
+    const { nml: out, outcome } = removeFromNml(before, loc)
+    expect(outcome).toBe('removed')
+    expect(out).toBe(doc([kept], 1, [OTHER], [OTHER]))
+  })
+
+  it('leaves the collection alone when the file is not in it', () => {
+    const before = doc([kept], 1, [OTHER], [OTHER])
+    expect(removeFromNml(before, loc)).toEqual({ nml: before, outcome: 'none' })
+  })
+
+  it('fails closed when two entries name the same file', () => {
+    const before = doc([gone, gone, kept], 3, [KEY], [OTHER])
+    expect(removeFromNml(before, loc)).toEqual({ nml: before, outcome: 'failed' })
+  })
+
+  it('fails closed when the volume is unknown and the entry lives on another volume', () => {
+    const before = doc([gone, kept], 2, [KEY], [OTHER])
+    expect(removeFromNml(before, { ...loc, volume: '' }, 'Macintosh HD')).toEqual({
+      nml: before,
+      outcome: 'failed',
+    })
+  })
+
+  it('does not expand a dollar sign in the file name', () => {
+    const name = "it's $& $1.aiff"
+    const dollar = entry('/:Music/:Old/:', name, 'Dollar')
+    const key = `Public/:Music/:Old/:${name}`
+    const before = doc([dollar, kept], 2, [key, OTHER], [OTHER])
+    const { nml: out } = removeFromNml(before, { ...loc, file: name })
+    expect(out).toBe(doc([kept], 1, [OTHER], [OTHER]))
   })
 })
 
