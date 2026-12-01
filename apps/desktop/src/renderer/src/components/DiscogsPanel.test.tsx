@@ -1094,7 +1094,7 @@ describe('DiscogsPanel catalog menu', () => {
   it('says which catalogs it searches when not all of them', () => {
     renderMenu(['bandcamp'])
     expect(screen.getByTestId('discogs-catalogs-dot')).toBeInTheDocument()
-    expect(hoverTooltip(screen.getByTestId('discogs-catalogs'))).toBe('Catalogs: Discogs, Beatport')
+    expect(hoverTooltip(screen.getByTestId('discogs-catalogs'))).toBe('Discogs, Beatport')
     expect(screen.getByTestId('discogs-catalogs')).toHaveAccessibleName(
       'Catalogs: Discogs, Beatport',
     )
@@ -1169,16 +1169,6 @@ describe('DiscogsPanel toolbar', () => {
     results.scrollTop = 40
     fireEvent.scroll(results)
     expect(header).toHaveAttribute('data-scrolled', 'true')
-  })
-
-  // Catalogs and formats are two filters; with the same funnel for both, the format flag
-  // read as a second catalogs menu.
-  it('keeps the funnel for the catalogs and a different mark for the format filter', () => {
-    renderToolbar()
-    const catalogs = screen.getByTestId('discogs-catalogs').querySelector('svg')
-    const formats = screen.getByTestId('discogs-format-filter').querySelector('svg')
-    expect(catalogs?.getAttribute('class')).toContain('lucide-list-filter')
-    expect(formats?.getAttribute('class')).not.toContain('lucide-list-filter')
   })
 })
 

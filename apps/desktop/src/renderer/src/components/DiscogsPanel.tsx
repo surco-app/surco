@@ -394,7 +394,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               animationDelay: `${STAGGER_DELAYS_MS[i] ?? 0}ms`,
             }}
             data-entering={mountedKeys.has(rk) ? 'false' : 'true'}
-            className={`press ${mountedKeys.has(rk) ? '' : 'result-in'} ${freshKeys.has(rk) ? 'result-new' : ''} group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors compact:py-1 is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:outline-none ${
+            className={`press ${mountedKeys.has(rk) ? '' : 'result-in'} ${freshKeys.has(rk) ? 'result-new' : ''} group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors compact:py-1 is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
               // The open card takes no fill: the tracklist unfolding under it already
               // says which one is open, and the applied track keeps the column's only fill.
               expanded ? '' : 'hover:bg-[var(--color-hover)]/85'
@@ -524,7 +524,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                             t === appliedTrack || t === matchedTrack ? 'true' : undefined
                           }
                           onClick={() => applyTrack(t)}
-                          className={`flex w-full items-center gap-3 rounded-lg py-1.5 pr-3 pl-4 text-left is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:outline-none ${
+                          className={`flex w-full items-center gap-3 rounded-lg py-1.5 pr-3 pl-4 text-left focus-visible:bg-[var(--color-accent-soft)] focus-visible:shadow-none focus-visible:outline-none ${
                             // Same selection fill and rounded shape as the library row, so the
                             // applied track reads with equal weight in both columns (was a faint
                             // tint that looked second-class next to the filled library row).
@@ -621,9 +621,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
         <div
           data-testid="matches-header"
           data-scrolled={resultsScrolled}
-          className="scroll-edge relative z-10 pb-2"
+          className="scroll-edge relative z-10 bg-[var(--color-ink)] pb-2 compact:pb-0.5"
         >
-          {/* The divider fills as the catalogs answer, and slides while one catalog or the
+          {/* The bar along the header's bottom edge fills as the catalogs answer, and slides while one catalog or the
               best match is still working. Opening a release is not a search. */}
           {busy && !loading && (
             <TopProgressBar
@@ -688,7 +688,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                   )}
                 </span>
                 <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
-                <Tooltip label={catalogsLabel} />
+                <Tooltip label={narrowedTo ?? tr('editor.searchScope')} />
               </button>
             )}
             {catalogMenu && (
@@ -827,7 +827,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
         >
           {pinned && (
             <>
-              <BestMatchLabel testid="last-applied-label" label={tr('editor.lastApplied')} />
+              <SectionLabel testid="last-applied-label" label={tr('editor.lastApplied')} />
               {renderCard(pinned, 0)}
             </>
           )}
@@ -1073,8 +1073,8 @@ function TrackSkeleton(): React.JSX.Element {
   )
 }
 
-// Heads the release the auto-match opens, at the top of the list where it always sits.
-function BestMatchLabel({ label, testid }: { label: string; testid?: string }): React.JSX.Element {
+// Heads the last applied album, pinned above the results.
+function SectionLabel({ label, testid }: { label: string; testid?: string }): React.JSX.Element {
   return (
     <p
       data-testid={testid}
