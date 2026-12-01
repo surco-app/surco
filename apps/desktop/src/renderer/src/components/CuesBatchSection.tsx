@@ -111,8 +111,8 @@ export function CuesBatchSection({
   const [cleared, setCleared] = useState<{ result: ClearedCues; forIds: string } | null>(null)
   const [phrased, setPhrased] = useState<{ done: number; skipped: number } | null>(null)
   const [unsavedComments, setUnsavedComments] = useState<PhrasedComment[]>([])
-  // A cue save hands its cues over after reads it does not wait for, by when the list may
-  // have changed.
+  // A cue save hands its counts over after its grid reads, by when Put phrases may have
+  // changed the list.
   const unsavedNow = useRef(unsavedComments)
   unsavedNow.current = unsavedComments
   const [commentsFailed, setCommentsFailed] = useState<'rekordbox' | number | null>(null)
@@ -127,6 +127,9 @@ export function CuesBatchSection({
     [],
   )
   const mode: CommentMode = settings.commentsReplace ? 'replace' : 'prepend'
+  // The mode the DJ has picked by the time a cue save hands its counts over.
+  const modeNow = useRef(mode)
+  modeNow.current = mode
   const putPhrases = async () => {
     setPhrasing(true)
     try {
@@ -364,19 +367,21 @@ export function CuesBatchSection({
       const handOver = (saved: SavedCues[]) => {
         const recounted = recountedComments(unsavedNow.current, saved)
         if (recounted.length > 0) {
-          const moved = new Map(onRecomposeComments(recounted, mode).map((c) => [c.id, c]))
+          const moved = new Map(
+            onRecomposeComments(recounted, modeNow.current).map((c) => [c.id, c]),
+          )
           setUnsavedComments((current) => current.map((c) => moved.get(c.id) ?? c))
         }
         onSaved?.(saved)
       }
-      handOverSavedCues(
+      await handOverSavedCues(
         mine.filter((r) => !r.provisional),
         draftOf,
         (contentId) =>
           queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
         handOver,
         !!onSaved,
-      )?.catch((error) => window.api.logError(String(error)))
+      ).catch((error) => window.api.logError(String(error)))
       await queryClient.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
     } finally {
       setBusy(false)

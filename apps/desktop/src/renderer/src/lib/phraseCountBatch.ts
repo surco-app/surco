@@ -43,38 +43,30 @@ export interface SavedCues {
 const beatsOn = (draft: CueDraft | undefined, read: TrackCues) =>
   draft ? beatsOfDraft(draft, read) : read.grid
 
-// The saved cues go over once per save, so what follows them is a single step to undo: at
-// once when every grid is at hand, or else once the missing ones are read, one after another
-// so a large lot does not flood the library. Without `read` only the grids at hand count. A
-// grid that cannot be read, or that rekordbox has not analysed, leaves that track out, not
-// the whole lot. The promise is the reads still running, if any.
-export function handOverSavedCues(
+// The saved cues go over once per save, so what follows them is a single step to undo, and
+// the save waits for it: a second save, or a comment save, started while grids are still
+// being read would be overtaken by counts of older cues. The wait is bounded by one read per
+// track of the same library whose grid is not at hand, one after another so a large lot does
+// not flood the library, and only when `read` asks for it. A grid that cannot be read, or
+// that rekordbox has not analysed, leaves that track out, not the whole lot.
+export async function handOverSavedCues(
   reqs: SaveCuesRequest[],
   draftOf: (contentId: string) => CueDraft | undefined,
   readOf: (contentId: string) => TrackCues | null | undefined,
   onSaved: (saved: SavedCues[]) => void,
   read: boolean,
-): Promise<void> | null {
-  const atHand = new Map(reqs.map((r) => [r.contentId, readOf(r.contentId)]))
-  const handOver = (reads: Map<string, TrackCues | null | undefined>) => {
-    const saved = reqs.flatMap((r) => {
-      const got = reads.get(r.contentId)
-      return got?.analysed
-        ? [{ contentId: r.contentId, cues: r.wanted, grid: beatsOn(draftOf(r.contentId), got) }]
-        : []
-    })
-    if (saved.length > 0) onSaved(saved)
-  }
-  const unread = reqs.filter((r) => !atHand.get(r.contentId))
-  if (!read || unread.length === 0) {
-    handOver(atHand)
-    return null
-  }
-  return (async () => {
-    for (const r of unread)
-      atHand.set(r.contentId, await window.api.cues.trackCues(r.contentId).catch(() => null))
-    handOver(atHand)
-  })()
+): Promise<void> {
+  const reads = new Map(reqs.map((r) => [r.contentId, readOf(r.contentId)]))
+  if (read)
+    for (const r of reqs.filter((r) => !reads.get(r.contentId)))
+      reads.set(r.contentId, await window.api.cues.trackCues(r.contentId).catch(() => null))
+  const saved = reqs.flatMap((r) => {
+    const got = reads.get(r.contentId)
+    return got?.analysed
+      ? [{ contentId: r.contentId, cues: r.wanted, grid: beatsOn(draftOf(r.contentId), got) }]
+      : []
+  })
+  if (saved.length > 0) onSaved(saved)
 }
 
 // A count put in the comments and not saved yet describes the cues it was counted on, so a
