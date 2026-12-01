@@ -5814,30 +5814,28 @@ describe('App source playlists', () => {
       expect(commentOf().value).toBe('Mine now')
     })
 
-    it('leaves out a track whose comment moved on to another count, so the library never gets a count the form no longer shows', async () => {
+    it('sends the count the form moved on to, so the library gets the count the form shows and not the batch’s older one', async () => {
       const saveComments = await phraseTwo()
       fireEvent.change(commentOf(), { target: { value: '4 - 8 · Vocal fuerte' } })
       fireEvent.blur(commentOf())
       fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
-      await waitFor(() =>
-        expect(screen.queryByTestId('cues-batch-comments-save')).not.toBeInTheDocument(),
-      )
-      expect(window.api.dj.askToApply).not.toHaveBeenCalled()
-      expect(saveComments).not.toHaveBeenCalled()
-      fireEvent.click(screen.getAllByTestId('track-row')[0])
-      expect(commentOf().value).toBe('4 - 8 · Vocal fuerte')
+      await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
+      expect(saveComments.mock.calls[0][0].map((c) => [c.contentId, c.count])).toEqual([
+        ['c-l1', '4 - 8'],
+        ['c-l2', '4 - 8'],
+      ])
     })
 
-    it('leaves out a track whose comment moved on to a one-number count, so the library never gets the older count the form replaced', async () => {
+    it('sends the batch’s count over a lone number typed on the form, since a lone number is the DJ’s text', async () => {
       const saveComments = await phraseTwo()
-      fireEvent.change(commentOf(), { target: { value: '8' } })
+      fireEvent.change(commentOf(), { target: { value: '7' } })
       fireEvent.blur(commentOf())
       fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
-      await waitFor(() =>
-        expect(screen.queryByTestId('cues-batch-comments-save')).not.toBeInTheDocument(),
-      )
-      expect(window.api.dj.askToApply).not.toHaveBeenCalled()
-      expect(saveComments).not.toHaveBeenCalled()
+      await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
+      expect(saveComments.mock.calls[0][0].map((c) => [c.contentId, c.count])).toEqual([
+        ['c-l1', '2 - 8'],
+        ['c-l2', '2 - 8'],
+      ])
     })
 
     it('still sends the batch’s count when the DJ kept it in front of new words, since the form still shows that count', async () => {

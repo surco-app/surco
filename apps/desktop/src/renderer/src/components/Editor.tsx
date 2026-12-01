@@ -312,7 +312,7 @@ interface Props {
   onCueRestoreComments?: (comments: PhrasedComment[]) => void
   onCueRecomposeComments?: (comments: PhrasedComment[], mode: CommentMode) => PhrasedComment[]
   onCueCommentsSaved?: (comments: PhrasedComment[], toFile: boolean) => void
-  onCueSendableComments?: (comments: PhrasedComment[]) => PhrasedComment[]
+  onCueCurrentComments?: (comments: PhrasedComment[]) => PhrasedComment[]
   onCueSaveSettings?: (patch: Partial<Settings>) => void
   cueTargets?: AutoMarkTarget[]
   cueGridCheckOf?: (contentId: string) => GridCheck | null | undefined
@@ -456,7 +456,7 @@ export const Editor = memo(function Editor({
   onCueRestoreComments,
   onCueRecomposeComments,
   onCueCommentsSaved,
-  onCueSendableComments,
+  onCueCurrentComments,
   onCueSaveSettings,
   cueTargets,
   cueGridCheckOf,
@@ -2308,8 +2308,8 @@ export const Editor = memo(function Editor({
                             onCommentsSaved={(comments, toFile) =>
                               onCueCommentsSaved?.(comments, toFile)
                             }
-                            onSendableComments={(comments) =>
-                              onCueSendableComments?.(comments) ?? comments
+                            onCurrentComments={(comments) =>
+                              onCueCurrentComments?.(comments) ?? comments
                             }
                             onSaveSettings={(patch) => onCueSaveSettings?.(patch)}
                             onSaved={onCuesSaved}
