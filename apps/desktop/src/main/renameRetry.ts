@@ -3,6 +3,7 @@ import { readdir as fsReaddir, rename as fsRename, unlink as fsUnlink } from 'no
 import { basename, dirname, extname, join } from 'node:path'
 import { uniqueOutputPath } from './inplace'
 import { releaseMediaFile } from './mediaStreams'
+import { beginMediaWrite } from './mediaWrites'
 
 // Windows refuses to rename over a destination another process holds open, and the
 // holder is usually not the user's doing: an antivirus scanning the file Surco just
@@ -62,13 +63,31 @@ export const FILE_IN_USE_MARKER = 'SURCO_FILE_IN_USE'
 export async function renameWithRetry(
   from: string,
   to: string,
+  deps: RenameDeps = {},
+): Promise<void> {
+  // From the first cut of Surco's own streams of the track until the rename is over, a media
+  // request for it waits instead of reopening the file (see mediaWrites.ts).
+  let end: (() => void) | undefined
+  try {
+    return await attempts(from, to, deps, () => {
+      end ??= beginMediaWrite(to)
+    })
+  } finally {
+    end?.()
+  }
+}
+
+async function attempts(
+  from: string,
+  to: string,
   {
     rename = fsRename,
     sleep = defaultSleep,
     onRetry,
     rescue,
     platform = process.platform,
-  }: RenameDeps = {},
+  }: RenameDeps,
+  writing: () => void,
 ): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     // Surco's own player and cue editor stream tracks straight from their files (an AIFF
@@ -79,7 +98,10 @@ export async function renameWithRetry(
     // it: elsewhere the kernel renames over the open descriptor, the track keeps sounding
     // from the old inode, and cutting the stream would only silence an audition mid-track
     // (the same call usePlayer's releaseFile makes).
-    if (platform === 'win32') await releaseMediaFile(to)
+    if (platform === 'win32') {
+      writing()
+      await releaseMediaFile(to)
+    }
     try {
       return await rename(from, to)
     } catch (err) {
@@ -87,7 +109,10 @@ export async function renameWithRetry(
       // Elsewhere a refusal can still come from Surco's own stream (a network volume whose
       // server will not rename over an open file): closed only now that the rename has
       // failed, so a rename that works never silences the track.
-      if (platform !== 'win32' && attempt === 0) await releaseMediaFile(to)
+      if (platform !== 'win32' && attempt === 0) {
+        writing()
+        await releaseMediaFile(to)
+      }
       const code = (err as NodeJS.ErrnoException).code as string
       // One attempt per wait, plus the final one after the last wait has elapsed —
       // cutting at length - 1 skipped the longest wait entirely and gave up in 1.5s

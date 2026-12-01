@@ -206,6 +206,7 @@ import { createMatchingStore, followConversion } from './matchingStore'
 import { createMediaAccess } from './mediaAccess'
 import { serveMedia } from './mediaProtocol'
 import { releaseMediaFile, trackMediaStream } from './mediaStreams'
+import { mediaWriteSettled } from './mediaWrites'
 import { createMemoryWatch, processSamples } from './memoryWatch'
 import { createMoments } from './moments'
 import { isIssuedPair } from './musicDuplicates'
@@ -2829,6 +2830,7 @@ app.whenReady().then(() => {
       resolvePlayable,
       resolveRecovered,
       trackMediaStream,
+      mediaWriteSettled,
     }),
   )
   migrateProviderDefaults()

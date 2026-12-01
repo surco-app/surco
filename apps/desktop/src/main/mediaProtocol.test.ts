@@ -38,6 +38,7 @@ const fakeDeps = (allowed: string[]) => {
     trackMediaStream: (path: string, stream: ReadStream) => {
       tracked.push({ path, stream })
     },
+    mediaWriteSettled: vi.fn(async (_path: string) => {}),
   } satisfies MediaProtocolDeps
   return { deps, tracked }
 }
@@ -183,6 +184,33 @@ describe('serveMedia', () => {
     expect(deps.resolveRecovered).not.toHaveBeenCalled()
   })
 
+  // A save over the track cuts its stream and the element asks again at once: opening the file
+  // (or the recovery's ffmpeg) in the middle of the save's rename attempts is what made Windows
+  // refuse the save because of Surco itself. The request waits for the write first.
+  it('opens nothing for a track being written until the write is over', async () => {
+    const { deps, tracked } = fakeDeps([track])
+    let over = () => {}
+    deps.mediaWriteSettled.mockReturnValue(
+      new Promise<void>((resolve) => {
+        over = resolve
+      }),
+    )
+
+    const plain = serveMedia(get(mediaUrl(track)), deps)
+    const recovery = serveMedia(get(mediaRecoveryUrl(track)), deps)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(deps.mediaWriteSettled).toHaveBeenCalledWith(track)
+    expect(deps.resolvePlayable).not.toHaveBeenCalled()
+    expect(deps.resolveRecovered).not.toHaveBeenCalled()
+    expect(tracked).toEqual([])
+    over()
+    expect((await plain).status).toBe(200)
+    expect((await recovery).status).toBe(200)
+    await body(await plain)
+    await body(await recovery)
+  })
+
   // Saving over a track first closes every stream holding it (Windows refuses to rename an
   // open file), looked up by the path the renderer plays.
   it('registers each stream of the original file under the requested path', async () => {
@@ -317,9 +345,7 @@ describe('serveMedia', () => {
       const { deps } = fakeDeps([flac])
       deps.resolvePlayable.mockResolvedValue({ kind: 'file', path: stripped })
 
-      expect((await serveMedia(get(mediaUrl(flac), { range: 'bytes=0-9' }), deps)).status).toBe(
-        206,
-      )
+      expect((await serveMedia(get(mediaUrl(flac), { range: 'bytes=0-9' }), deps)).status).toBe(206)
     })
 
     // The source rewritten into one whose header cannot be read has no signature any more:

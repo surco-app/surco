@@ -14,6 +14,7 @@ export interface MediaProtocolDeps {
   resolvePlayable: (path: string) => Promise<PlayableSource>
   resolveRecovered: (path: string) => Promise<PlayableSource>
   trackMediaStream: (requestedPath: string, stream: ReadStream) => void
+  mediaWriteSettled: (path: string) => Promise<void>
 }
 
 const SIGNATURE_PARAM = 'v'
@@ -55,6 +56,9 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
   // as a failed request. A thrown handler left the element retrying without ever raising an
   // error, silent with Pause on the button, so the player could never come to rest.
   try {
+    // A save landing over the track (see mediaWrites.ts) is waited for before anything opens
+    // the file, the recovery's ffmpeg included.
+    await deps.mediaWriteSettled(requested)
     return await serveTrack(req, requested, deps)
   } catch (e) {
     return new Response(null, {
