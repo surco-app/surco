@@ -36,19 +36,31 @@ export function phraseCount(
     .join(' - ')
 }
 
+// The tag reader trims the comment, so a count left alone in front of its separator arrives
+// as "4 - 2 ·", while the file and rekordbox still hold the blank space after it.
+const BARE_SEPARATOR = SEPARATOR.trimEnd()
+
 export function withPhraseCount(comment: string, count: string): string {
   const at = comment.indexOf(SEPARATOR)
-  const head = at === -1 ? comment : comment.slice(0, at)
-  const rest = COUNT.test(head) ? (at === -1 ? '' : comment.slice(at + SEPARATOR.length)) : comment
+  const ended = comment.trimEnd()
+  const bare = at === -1 && ended.endsWith(BARE_SEPARATOR)
+  const head =
+    at !== -1 ? comment.slice(0, at) : bare ? ended.slice(0, -BARE_SEPARATOR.length) : comment
+  const rest = COUNT.test(head.trim())
+    ? at === -1
+      ? ''
+      : comment.slice(at + SEPARATOR.length)
+    : comment
   return rest.trim() ? `${count}${SEPARATOR}${rest}` : count
 }
 
 export type CommentMode = 'prepend' | 'replace'
 
 const MY_TAGS_BLOCK = /\/\*[\s\S]*?\*\/\s*$/
+const EMPTY_TAGS_BLOCK = /^\/\*\s*\*\/\s*$/
 
 export function phrasedComment(comment: string, count: string, mode: CommentMode): string {
   if (mode === 'prepend') return withPhraseCount(comment, count)
   const tags = comment.match(MY_TAGS_BLOCK)
-  return tags ? `${count}${SEPARATOR}${tags[0].trim()}` : count
+  return tags && !EMPTY_TAGS_BLOCK.test(tags[0]) ? `${count}${SEPARATOR}${tags[0].trim()}` : count
 }
