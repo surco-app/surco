@@ -1271,7 +1271,8 @@
       "added": "✓ {{count}} tracks added to Apple Music"
     },
     "heroFree": "Free. macOS, Windows and Linux. No account.",
-    "heroStatsTotal": "<n>{{total}}</n> installs",
+    "heroStatsTotal_one": "<n>{{total}}</n> new install",
+    "heroStatsTotal_other": "<n>{{total}}</n> new installs",
     "heroStatsWeek": "<n>{{count}}</n> in 7 days",
     "closeTitle": "All of it, in one window.",
     "closeNote": "No cloud, no limits, nothing to sign up for. It updates itself.",

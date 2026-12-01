@@ -42,6 +42,7 @@ export function HeroStatsView({ stats }: { stats: Stats }) {
   const { t, i18n } = useTranslation()
   const format = useFormat()
   const latest = stats.days[stats.days.length - 1]
+  const total = latest.mac + latest.windows
   const week = installsInLast(stats.days, 7)
 
   return (
@@ -53,7 +54,8 @@ export function HeroStatsView({ stats }: { stats: Stats }) {
       <span>
         <Trans
           i18nKey="home.heroStatsTotal"
-          values={{ total: format.number(latest.mac + latest.windows) }}
+          count={total}
+          values={{ total: format.number(total) }}
           components={{
             n: <b data-testid="hero-stats-total" className="font-semibold text-fg tabular-nums" />,
           }}

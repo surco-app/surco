@@ -1273,7 +1273,8 @@
       "added": "✓ {{count}} morceaux ajoutés à Apple Music"
     },
     "heroFree": "Gratuit. macOS, Windows et Linux. Sans compte.",
-    "heroStatsTotal": "<n>{{total}}</n> installations",
+    "heroStatsTotal_one": "<n>{{total}}</n> nouvelle installation",
+    "heroStatsTotal_other": "<n>{{total}}</n> nouvelles installations",
     "heroStatsWeek": "<n>{{count}}</n> en 7 jours",
     "closeTitle": "Tout ça, dans une seule fenêtre.",
     "closeNote": "Pas de cloud, pas de limites, aucune inscription. Il se met à jour tout seul.",

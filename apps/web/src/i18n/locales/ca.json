@@ -1271,7 +1271,8 @@
       "added": "✓ {{count}} pistes afegides a Apple Music"
     },
     "heroFree": "Gratis. macOS, Windows i Linux. Sense compte.",
-    "heroStatsTotal": "<n>{{total}}</n> instal·lacions",
+    "heroStatsTotal_one": "<n>{{total}}</n> instal·lació nova",
+    "heroStatsTotal_other": "<n>{{total}}</n> instal·lacions noves",
     "heroStatsWeek": "<n>{{count}}</n> en 7 dies",
     "closeTitle": "Tot això, en una finestra.",
     "closeNote": "Sense núvol, sense límits i sense registrar-te. S'actualitza sol.",

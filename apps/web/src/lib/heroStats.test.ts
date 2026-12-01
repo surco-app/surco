@@ -47,6 +47,24 @@ describe('hero stats', () => {
     expect(render(flat)).not.toContain('hero-stats-week')
   })
 
+  it('calls the pill’s figure new installs, the same words as the stats page, so the two never seem to disagree', async () => {
+    const one = { ...stats, days: [{ date: '2026-11-11', mac: 1, windows: 0 }] }
+    const wording = (html: string) =>
+      html
+        .slice(html.indexOf('>', html.indexOf('data-testid="hero-stats-total"')) + 1)
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+    const en = await loadI18n('en')
+    const renderEn = (s: Stats) =>
+      renderToStaticMarkup(
+        createElement(I18nextProvider, { i18n: en }, createElement(HeroStatsView, { stats: s })),
+      )
+    expect(wording(render(one))).toMatch(/^ ?1 instalación nueva\b/)
+    expect(wording(render(stats))).toMatch(/^ ?1\.299 instalaciones nuevas\b/)
+    expect(wording(renderEn(one))).toMatch(/^ ?1 new install\b/)
+    expect(wording(renderEn(stats))).toMatch(/^ ?1,299 new installs\b/)
+  })
+
   it('links the stats page', () => {
     expect(render(stats)).toMatch(
       new RegExp(`href="${PAGES.stats.es}"[^>]*data-testid="hero-stats-link"`),
