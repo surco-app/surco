@@ -669,15 +669,25 @@ function Editing({
   })
   const gridOff = gate === null ? null : tr(gate)
   const fitting = useQuery({ ...gridFitQuery(cue.contentId), enabled: false }).isFetching
-  const settledBeats = useSettled(ctx.beats, GRID_SETTLE_MS)
-  const settledGrid = useSettled(state.grid, GRID_SETTLE_MS)
+  const live = useMemo(() => ({ beats: ctx.beats, grid: state.grid }), [ctx.beats, state.grid])
+  const settledGrid = useSettled(live, GRID_SETTLE_MS)
+  const settledBeats = settledGrid.beats
   const auditing = useQuery({
     ...gridAuditQuery(cue.contentId, settledBeats),
     enabled: false,
   }).isFetching
-  const fine = useCueWaveFine(cue.contentId, maximized && !fitting && !auditing)
+  const fine = useCueWaveFine(cue.contentId, maximized && !fitting && !auditing, maximized)
   const measuring = gridOff === null && (!maximized || fine !== undefined)
-  const audit = useGridAudit(cue.contentId, settledBeats, measuring && state.grid !== null)
+  const { audit, stale: auditStale } = useGridAudit(
+    cue.contentId,
+    settledBeats,
+    measuring && state.grid !== null,
+  )
+  // The audit on screen stays the previous one until the new fetch lands, so the shift is
+  // measured from the grid that audit was taken on, not from the settled one.
+  const [auditGrid, setAuditGrid] = useState(settledGrid.grid)
+  if (audit && !auditStale && auditGrid !== settledGrid.grid) setAuditGrid(settledGrid.grid)
+  const shiftMs = pendingShiftMs(auditGrid, state.grid)
   const gridFit = useGridFit(
     cue.contentId,
     measuring && (state.grid === null || audit !== undefined),
@@ -690,7 +700,7 @@ function Editing({
   const offsetsAt = (ms: number) => {
     const here = audit && auditNear(audit, programBeats, ms)
     const end = audit && auditNear(audit, programBeats, read.durationMs)
-    return here && end ? { hereMs: here.gridMs, endMs: end.gridMs } : null
+    return here && end ? { hereMs: here.gridMs + shiftMs, endMs: end.gridMs + shiftMs } : null
   }
   const tolerance = settings.cueGridTolerance
   const needsFix = gridCheck !== null && needsGridFix(gridCheck, tolerance)
@@ -2062,7 +2072,7 @@ function Editing({
                     tolerance={tolerance}
                     playheadMs={playheadMs}
                     pins={pins}
-                    shiftMs={pendingShiftMs(settledGrid, state.grid)}
+                    shiftMs={shiftMs}
                     onSeek={seekTo}
                   />
                 )}

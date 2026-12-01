@@ -2224,6 +2224,8 @@ describe('CuesSection maximized grid', () => {
     it('measures the grid once after a burst of steps', async () => {
       const gridAudit = await stepped()
       const before = gridAudit.mock.calls.length
+      // Fake timers only start here: the maximize and waitFor above need real ones, and the
+      // clicks must land inside one 250 ms window.
       vi.useFakeTimers()
       try {
         for (let i = 0; i < 5; i++)
@@ -2237,6 +2239,52 @@ describe('CuesSection maximized grid', () => {
         vi.useRealTimers()
       }
       expect(gridAudit.mock.calls.length - before).toBe(1)
+    })
+    it('draws the folded view without the fine wave even when it is cached', async () => {
+      await stepped()
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false'),
+      )
+      await waitFor(() => expect(vi.mocked(detailSourceOf).mock.lastCall?.[0].fine).toBeNull())
+    })
+  })
+
+  describe('offsets while a stepped grid is measured', () => {
+    const FIT = { bpm: 120, firstMs: 46 }
+    const label = (id: string) => screen.getByTestId(id).textContent
+    const firstCheck = () => screen.getAllByTestId(/^cues-grid-window-/)[0].textContent
+    const measured = async () => {
+      let hold = false
+      let finish: (beats: number[]) => void = () => {}
+      const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => {
+        if (!hold) return auditHeard(FIT, beats)
+        await new Promise<void>((resolve) => {
+          finish = () => resolve()
+        })
+        return auditHeard(FIT, beats)
+      })
+      setup(null, READ, { cues: { gridAudit, gridFit: fitAt(46) } })
+      await maximize()
+      await screen.findByTestId('cues-grid-windows')
+      expect(firstCheck()).toContain('−46 ms')
+      hold = true
+      return { release: () => finish([]) }
+    }
+
+    // The audit on screen belongs to the grid before the step until the new fetch lands, so
+    // the shift has to survive the 250 ms settle and must not be added twice afterwards.
+    it('keeps the shift on the strip and the header until the new measurement lands, then shows it with no shift added twice', async () => {
+      const { release } = await measured()
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      await new Promise((r) => setTimeout(r, 400))
+      expect(firstCheck()).toContain('−41 ms')
+      expect(label('cues-grid-here')).toContain('−41')
+      act(() => release())
+      await waitFor(() => expect(firstCheck()).toContain('−41 ms'))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(firstCheck()).toContain('−41 ms')
+      expect(label('cues-grid-here')).toContain('−41')
     })
   })
 
@@ -2325,7 +2373,9 @@ describe('CuesSection maximized grid', () => {
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('0 ms'))
-    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix'),
+    )
   })
 
   it('carries the cues onto the beats Auto fits, since cues set on a late grid fire late in the booth', async () => {

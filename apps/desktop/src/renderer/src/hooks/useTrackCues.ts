@@ -131,14 +131,18 @@ export function useCueWaveDetail(
   return { data }
 }
 
-export function useCueWaveFine(contentId: string, enabled: boolean): FineWave | null | undefined {
+export function useCueWaveFine(
+  contentId: string,
+  enabled: boolean,
+  held = false,
+): FineWave | null | undefined {
   const { data, isPending } = useQuery({
     queryKey: ['rekordbox-cue-wave-fine', contentId],
     queryFn: () => window.api.cues.waveFine(contentId),
     enabled,
     staleTime: Number.POSITIVE_INFINITY,
   })
-  if (!enabled) return data ?? null
+  if (!enabled) return held ? (data ?? null) : null
   return isPending ? undefined : (data ?? null)
 }
 
@@ -152,13 +156,13 @@ export function useGridAudit(
   contentId: string,
   beats: number[],
   enabled: boolean,
-): GridAudit | null | undefined {
-  const { data } = useQuery({
+): { audit: GridAudit | null | undefined; stale: boolean } {
+  const { data, isPlaceholderData } = useQuery({
     ...gridAuditQuery(contentId, beats),
     enabled,
     placeholderData: keepPreviousData,
   })
-  return enabled ? data : null
+  return { audit: enabled ? data : null, stale: isPlaceholderData }
 }
 
 export function useGridFit(contentId: string, enabled: boolean): GridFit | null {
