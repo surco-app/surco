@@ -872,6 +872,11 @@ export function entryStates(
 // second time. An entry that no longer reads as it did when held gets only the move to the
 // converted file, which is what keeps it from showing as missing. Name fixes go in too:
 // each one already yields to a name the DJ edited (see editableState).
+//
+// The move still carries the conversion's cue shift while the entry sits on the source it is
+// to leave: every cue it holds, the DJ's included, was set on the source's audio, and on the
+// converted file without the shift they all played 51 ms early after an MP3. Found anywhere
+// else, the write already moved it and the shift would go in twice.
 export function spareEditedEntries(
   nml: string,
   patches: NmlPatch[],
@@ -879,11 +884,15 @@ export function spareEditedEntries(
   bootVolume: string,
 ): NmlPatch[] {
   const now = entryStates(nml, patches, bootVolume)
+  const at = new Set(findEntries(nml).map((e) => locationKey(e.volume, e.dir, e.file)))
   return patches.map((patch, i) => {
     const held = states[i]
     if (held === undefined || now[i] === undefined || now[i] === held) return patch
-    const { volume, dir, file, newFile, relocates, tags } = patch
+    const { volume, dir, file, newFile, relocates, tags, cueShift, bpm } = patch
     const { outputPath, outputVolume, outputDir, outputFile } = patch
+    const unmoved =
+      (newFile !== undefined || relocates === true) &&
+      at.has(locationKey(volume || bootVolume, dir, file))
     return {
       volume,
       dir,
@@ -891,6 +900,7 @@ export function spareEditedEntries(
       newFile,
       relocates,
       tags,
+      ...(unmoved && cueShift ? { cueShift, bpm } : {}),
       outputPath,
       outputVolume,
       outputDir,

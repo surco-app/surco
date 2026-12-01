@@ -1574,6 +1574,25 @@ describe('patches written after the DJ edited the entry', () => {
       once,
     )
   })
+
+  // Rewritten in place under the same name, the entry is still on the source after the
+  // write: where it sits cannot say the shift already went in, so a replay leaves it be.
+  it('does not shift the cues twice when a rewrite in place is replayed', () => {
+    const inPlace: NmlPatch = {
+      volume: 'Macintosh HD',
+      dir: '/:Musica/:',
+      file: 'uno.aiff',
+      cueShift: { shiftMs: -51 },
+    }
+    const held = entryWith('Mine', '153')
+    const states = entryStates(held, [inPlace], 'Macintosh HD')
+    const once = applyPatches(held, spareEditedEntries(held, [inPlace], states, 'Macintosh HD'))
+    expect(once).toContain('START="551')
+
+    expect(applyPatches(once, spareEditedEntries(once, [inPlace], states, 'Macintosh HD'))).toBe(
+      once,
+    )
+  })
 })
 
 // A replace swaps the file a track lives in for a better one. Traktor identifies a track
@@ -1670,7 +1689,8 @@ describe('a replace moves the entry whole', () => {
   })
 
   // The DJ touches a cue while the replace waits for Traktor to close; the move still has to
-  // happen or the track shows as missing, but his edit must not be shifted or overwritten.
+  // happen or the track shows as missing. His edit is not overwritten, and it moves with the
+  // replace's shift: he set it on the replaced file's audio, like every other cue it holds.
   it('an entry edited while the replace waited still moves to the new file', () => {
     const patch = replace({ cueShift: { shiftMs: 120 } })
     const states = entryStates(NML_, [patch], 'Macintosh HD')
@@ -1679,7 +1699,7 @@ describe('a replace moves the entry whole', () => {
     const out = applyPatches(edited, spareEditedEntries(edited, [patch], states, 'Macintosh HD'))
 
     expect(locationOf(out, 'Song.aiff')).toContain('DIR="/:Music/:New/:"')
-    expect(out).toContain('START="12000.000000"')
+    expect(out).toContain('START="11880.000000"')
   })
 
   // Finder hands paths decomposed while the collection may spell the volume composed (or the
