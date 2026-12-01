@@ -133,6 +133,15 @@ describe('withPhraseCount', () => {
     expect(withPhraseCount('128\t', '6 - 2')).toBe('6 - 2 · 128\t')
   })
 
+  it('takes a comment that is exactly the count for done, so a track with two CALLs does not pile its own count', () => {
+    expect(withPhraseCount('8', '8')).toBe('8')
+    expect(withPhraseCount(' 8 ', '8')).toBe(' 8 ')
+  })
+
+  it('still keeps a lone number that differs from the count, since that one is the DJ’s', () => {
+    expect(withPhraseCount('7', '8')).toBe('8 · 7')
+  })
+
   it('still replaces a lone-number count it wrote before when its separator follows, so a two-CALL count does not pile up', () => {
     expect(withPhraseCount('7 · Peak', '6 - 2')).toBe('6 - 2 · Peak')
     expect(withPhraseCount('7 ·', '6 - 2')).toBe('6 - 2')

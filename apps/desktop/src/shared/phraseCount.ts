@@ -42,6 +42,9 @@ export function phraseCount(
 const BARE_SEPARATOR = SEPARATOR.trimEnd()
 
 export function withPhraseCount(comment: string, count: string): string {
+  // Two CALLs give a lone number, which alone reads as the DJ's own; the very count being put
+  // is the one exception, or every press would pile the track its own count again.
+  if (comment.trim() === count) return comment
   const at = comment.indexOf(SEPARATOR)
   const ended = comment.trimEnd()
   const bare = at === -1 && ended.endsWith(BARE_SEPARATOR)
