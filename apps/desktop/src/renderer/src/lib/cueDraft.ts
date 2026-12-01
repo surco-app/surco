@@ -17,9 +17,10 @@ import {
   type StrongPart,
   type WantedCue,
 } from '../../../shared/cueRules'
-import { carryOntoGrid, type EditableGrid, sameGrid } from '../../../shared/gridEdit'
+import { carryOntoGrid, type EditableGrid, gridBeats, sameGrid } from '../../../shared/gridEdit'
 import { HOT_CUE_DEFAULT_INDEX } from '../../../shared/rekordboxCueColors'
-import type { SaveCuesRequest } from '../../../shared/types'
+import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
+import { withCutFirstBeat } from './cueWave'
 
 export interface DraftCue extends WantedCue {
   key: string
@@ -129,6 +130,13 @@ export function startDraft(
 export function draftGridChanged(state: CueDraft): boolean {
   return state.grid !== null && !sameGrid(state.grid, state.baseGrid)
 }
+
+// The cut first kick joins the beats cues are placed on, not only the ones drawn: a line the
+// DJ sees but cannot put a cue on sent the A to the second line every time.
+export const beatsOfDraft = (draft: CueDraft, read: TrackCues) =>
+  withCutFirstBeat(
+    draft.grid && draftGridChanged(draft) ? gridBeats(draft.grid, read.durationMs) : read.grid,
+  )
 
 export function draftGridEdited(state: CueDraft): boolean {
   return !sameGrid(state.grid, state.startGrid)
