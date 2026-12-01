@@ -743,11 +743,21 @@ function Editing({
   }
   const tolerance = settings.cueGridTolerance
   const needsFix = gridCheck !== null && needsGridFix(gridCheck, tolerance)
-  const setGrid = (next: EditableGrid, gesture?: number) =>
+  // Pressed, Accept fits the grid before placing the suggestions. A grid the DJ moved by hand is
+  // their call, so any hand move unpresses it and Accept no longer fits over their work.
+  const [gridPressed, setGridPressed] = useState(true)
+  const setGrid = (next: EditableGrid, gesture?: number) => {
+    setGridPressed(false)
     dispatch({ type: 'set-grid', grid: next, gesture })
+  }
   const keyGesture = useRef<number | null>(null)
   const [dragArmed, setDragArmed] = useState(false)
-  const gridDragStart = useRef<{ grid: EditableGrid; gesture: number; depth: number } | null>(null)
+  const gridDragStart = useRef<{
+    grid: EditableGrid
+    gesture: number
+    depth: number
+    pressed: boolean
+  } | null>(null)
   const gridDragOn = maximized && gridOff === null && state.grid !== null
   useEffect(() => {
     if (gridDragOn) return
@@ -767,6 +777,7 @@ function Editing({
     onJump: (lineMs: number, deltaMs: number) => {
       stopGridJump()
       if (Math.abs(deltaMs) < JUMP_MIN_MS) return
+      setGridPressed(false)
       const gesture = nextGridGesture()
       const movedBy = (moved: number): DraftAction => ({
         type: 'set-grid',
@@ -809,6 +820,7 @@ function Editing({
         grid,
         gesture: nextGridGesture(),
         depth: state.past.length,
+        pressed: gridPressed,
       }
       gridDragStart.current = start
       setGrid(
@@ -819,7 +831,9 @@ function Editing({
     onEnd: (cancelled: boolean) => {
       const start = gridDragStart.current
       gridDragStart.current = null
-      if (cancelled && start) dispatch({ type: 'cancel-grid-gesture', depth: start.depth })
+      if (!cancelled || !start) return
+      dispatch({ type: 'cancel-grid-gesture', depth: start.depth })
+      setGridPressed(start.pressed)
     },
   })
   const [pinned, setPinned] = useState<{ grid: EditableGrid; pins: number[] } | null>(null)
@@ -842,6 +856,10 @@ function Editing({
       grid: next,
       beats: gridBeats(next, read.durationMs).map((b) => b.ms),
     })
+  const fitGridByHand = (next: EditableGrid) => {
+    setGridPressed(false)
+    fitGridTo(next)
+  }
   const [menu, setMenu] = useState<{ ms: number; x: number; y: number } | null>(null)
   const [markMenu, setMarkMenu] = useState<{
     key: string
@@ -1054,7 +1072,6 @@ function Editing({
         if (untouched()) autoMark(true)
       }, AUTO_MARK_SETTLE_MS)
   })
-  const [gridPressed, setGridPressed] = useState(true)
   const gridOffered =
     proposals.length > 0 && needsFix && state.grid !== null && gridFit !== null && gridOff === null
   const [fitThenAccept, setFitThenAccept] = useState<{
@@ -1982,7 +1999,7 @@ function Editing({
       onClick={() =>
         state.grid &&
         gridFit &&
-        fitGridTo(
+        fitGridByHand(
           autoFitGrid(state.grid, gridFit, head.get(), programBeats, rekordboxGrid, programGrid),
         )
       }
@@ -2740,7 +2757,7 @@ function Editing({
                           needsFix={needsFix}
                           playheadMs={playheadMs}
                           onChange={setGrid}
-                          onFit={fitGridTo}
+                          onFit={fitGridByHand}
                           onDone={focusEditor}
                           zones={rekordboxGrid}
                           kicks={programBeats}

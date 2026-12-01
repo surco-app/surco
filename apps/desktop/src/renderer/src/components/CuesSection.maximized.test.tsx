@@ -2143,8 +2143,37 @@ describe("CuesSection maximized on Surco's grid", () => {
 
 describe('CuesSection maximized grid', () => {
   const bars = () => screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
-  const fitAt = (firstMs: number) =>
-    vi.fn<Api['cues']['gridFit']>(async () => ({ bpm: 120, firstMs }))
+  const fitAt = (firstMs: number, bpm = 120) =>
+    vi.fn<Api['cues']['gridFit']>(async () => ({ bpm, firstMs }))
+  const DROPS = [128000, 256000]
+  const toggle = () => screen.getByTestId('cues-auto-grid')
+  const placed = () =>
+    screen
+      .queryAllByTestId(/^cue-wave-call-/)
+      .map((el) => Number(el.dataset.testid?.replace('cue-wave-call-', '')))
+      .sort((a, b) => a - b)
+  // Suggestions arrive on their own when the track opens without cues, and a kick at 121 BPM
+  // keeps a 120 BPM grid off the kicks wherever a hand move puts it, so the toggle stays.
+  const suggested = async (
+    settings: Partial<Settings> | null = null,
+    fit = fitAt(46, 121),
+    drops = DROPS,
+  ) => {
+    dropProposals.mockReturnValueOnce(drops.map((ms) => ({ ms, sure: true, quietBars: 8 })))
+    const words = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
+    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const view = setup(settings, READ, {
+      cues: {
+        gridFit: fit,
+        save,
+        waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => words),
+      },
+    })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+    if (drops.length > 0) await screen.findByTestId('cues-auto-review')
+    return { ...view, save }
+  }
 
   it('moves the drawn grid with the grid row and carries the cues on its beats along', async () => {
     setup({ cueLettersByTime: false })
@@ -2996,6 +3025,104 @@ describe('CuesSection maximized grid', () => {
       doubleClick()
       settle()
       expect(bars()).toEqual(before)
+    })
+
+    // The kick the DJ sent the line to is their choice: a Return to accept the suggestions must
+    // not replace it with the automatic fit.
+    it('unpresses Fit the grid too once a double click has sent the grid to a kick', async () => {
+      await suggested()
+      await waitFor(() => expect(toggle()).toHaveAttribute('aria-pressed', 'true'))
+      doubleClick(200, true)
+      settle()
+      const jumped = bars()
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+      key('Enter')
+      expect(placed().length).toBeGreaterThan(0)
+      expect(bars()).toEqual(jumped)
+    })
+  })
+
+  describe('Fit the grid too after the DJ moved the grid by hand', () => {
+    const offered = async () => {
+      const view = await suggested({ cueGridMagnet: false })
+      await waitFor(() => expect(toggle()).toHaveAttribute('aria-pressed', 'true'))
+      return view
+    }
+
+    // Accepting the suggestions with the toggle still pressed fitted the grid over the hand
+    // work, and in rekordbox dropped its zones, until two ⌘Z brought it back.
+    it.each([
+      ['a grid button', () => fireEvent.click(screen.getByTestId('cues-grid-right'))],
+      ['⌥→', () => key('ArrowRight', { altKey: true })],
+      [
+        'a drag',
+        () => {
+          fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
+            button: 0,
+            clientX: 100,
+            altKey: true,
+          })
+          fireEvent.mouseMove(window, { clientX: 105 })
+          fireEvent.mouseUp(window)
+        },
+      ],
+      [
+        'a pin',
+        () => {
+          seek(30000)
+          key('g')
+        },
+      ],
+    ])('unpresses it after %s, so Return keeps the grid the DJ made', async (_, move) => {
+      await offered()
+      const before = bars()
+      move()
+      const moved = bars()
+      expect(moved).not.toEqual(before)
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+      key('Enter')
+      expect(placed().length).toBeGreaterThan(0)
+      expect(bars()).toEqual(moved)
+    })
+
+    it('stays unpressed after Fit by hand is undone, since an undo never presses it again', async () => {
+      await offered()
+      fireEvent.click(screen.getByTestId('cues-grid-auto'))
+      await waitFor(() => expect(screen.queryByTestId('cues-auto-grid')).toBeNull())
+      key('z', { metaKey: true })
+      await waitFor(() => expect(toggle()).toBeInTheDocument())
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('stays unpressed after a hand move is undone', async () => {
+      await offered()
+      key('ArrowRight', { altKey: true })
+      key('z', { metaKey: true })
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    // Escape puts the grid back where the drag found it: nothing of the DJ's is on it to keep.
+    it('stays pressed when Escape cancels the drag', async () => {
+      await offered()
+      fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
+        button: 0,
+        clientX: 100,
+        altKey: true,
+      })
+      fireEvent.mouseMove(window, { clientX: 105 })
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('fits again when the DJ presses it after a hand move', async () => {
+      await offered()
+      key('ArrowRight', { altKey: true })
+      const moved = bars()
+      fireEvent.click(toggle())
+      key('Enter')
+      await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+      expect(bars()).not.toEqual(moved)
     })
   })
 
