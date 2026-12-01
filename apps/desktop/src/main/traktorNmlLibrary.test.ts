@@ -975,6 +975,12 @@ describe('removeFromCollection', () => {
     expect(readFileSync(nmlPath, 'utf8')).toBe(NML)
   })
 
+  it('reports a failed write as failed for the removed file only', async () => {
+    renameShouldFail.value = true
+    const result = await removeFromCollection(nmlPath, [present, absent], session)
+    expect(result).toEqual({ written: false, reason: 'write-failed', outcomes: ['failed', 'none'] })
+  })
+
   it('skips when the collection cannot be read', async () => {
     const result = await removeFromCollection(join(dir, 'gone.nml'), [present], session)
     expect(result).toEqual({ written: false, reason: 'unreadable', outcomes: ['skipped'] })

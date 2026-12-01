@@ -1520,6 +1520,23 @@ describe('removeFromNml', () => {
     })
   })
 
+  it('finds an entry and its playlist items written in NFD when the location is NFC', () => {
+    const nfc = 'caf\u00e9.aiff'
+    const nfd = nfc.normalize('NFD')
+    const accented = entry('/:Music/:Old/:', nfd, 'Cafe')
+    const key = `Public/:Music/:Old/:${nfd}`
+    const before = doc([accented, kept], 2, [key, OTHER], [OTHER, key])
+    const { nml: out, outcome } = removeFromNml(before, { ...loc, file: nfc })
+    expect(outcome).toBe('removed')
+    expect(out).toBe(doc([kept], 1, [OTHER], [OTHER]))
+  })
+
+  it('counts every item when a playlist lists the song twice', () => {
+    const before = doc([gone, kept], 2, [KEY, OTHER, KEY], [OTHER])
+    const { nml: out } = removeFromNml(before, loc)
+    expect(out).toBe(doc([kept], 1, [OTHER], [OTHER]))
+  })
+
   it('does not expand a dollar sign in the file name', () => {
     const name = "it's $& $1.aiff"
     const dollar = entry('/:Music/:Old/:', name, 'Dollar')
