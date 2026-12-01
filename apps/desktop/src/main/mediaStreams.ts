@@ -39,5 +39,7 @@ export async function releaseMediaFile(requestedPath: string): Promise<void> {
         }),
     ),
   )
-  open.delete(requestedPath)
+  // Nothing to drop here: each closed stream already left the registry on its own 'close'
+  // (see trackMediaStream), and a stream a range request registered while this waited is
+  // still open and must stay where the next release can find it.
 }

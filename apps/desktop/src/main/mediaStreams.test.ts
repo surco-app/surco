@@ -78,4 +78,21 @@ describe('releaseMediaFile', () => {
     await expect(releaseMediaFile('/music/a.wav')).resolves.toBeUndefined()
     expect(stream.destroy).not.toHaveBeenCalled()
   })
+
+  // A range request can land while a release waits for the streams it closed: the element
+  // re-requests the moment its stream dies. That new stream holds the file too, so the
+  // release must not forget it, or no later release could close it and Windows would
+  // refuse the rename again.
+  it('keeps a stream registered during a release for the next release to close', async () => {
+    const first = fakeStream()
+    const second = fakeStream()
+    trackMediaStream('/music/mid.aiff', first as never)
+    const releasing = releaseMediaFile('/music/mid.aiff')
+    trackMediaStream('/music/mid.aiff', second as never)
+    await releasing
+    expect(second.destroy).not.toHaveBeenCalled()
+    await releaseMediaFile('/music/mid.aiff')
+    expect(second.destroy).toHaveBeenCalled()
+    expect(second.closed()).toBe(true)
+  })
 })
