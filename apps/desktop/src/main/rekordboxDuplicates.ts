@@ -21,7 +21,7 @@ import { replaceFile } from './replaceFile'
 
 type Db = NonNullable<ReturnType<typeof openRekordboxDb>>
 
-const LIVE = '(rb_local_deleted IS NULL OR rb_local_deleted = 0)'
+export const LIVE = '(rb_local_deleted IS NULL OR rb_local_deleted = 0)'
 
 export type DuplicateReplaceResult =
   | { written: true; outcome: 'repointed' | 'replaced' }
@@ -69,20 +69,30 @@ function replace(db: Db, usn: number, fromId: string, toId: string): Set<string>
       touch(db, usn, entry.ID, { ContentID: toId })
       continue
     }
-    const at = db.prepare(`SELECT TrackNo FROM djmdSongPlaylist WHERE ID = ?`).get(entry.ID) as {
-      TrackNo: number | null
-    }
-    db.prepare(`DELETE FROM djmdSongPlaylist WHERE ID = ?`).run(entry.ID)
-    if (at.TrackNo === null) continue
-    // rekordbox numbers each playlist 1..n with no gaps; the real collection has none.
-    const after = db
-      .prepare(
-        `SELECT ID, TrackNo FROM djmdSongPlaylist WHERE PlaylistID = ? AND TrackNo > ? AND ${LIVE}`,
-      )
-      .all(entry.PlaylistID, at.TrackNo) as { ID: string; TrackNo: number }[]
-    for (const row of after) touch(db, usn, row.ID, { TrackNo: row.TrackNo - 1 })
+    deletePlaylistEntry(db, usn, entry)
   }
   return changed
+}
+
+// The position is read at delete time, not from the caller's list, because an earlier
+// delete in the same playlist has already moved this entry up.
+export function deletePlaylistEntry(
+  db: Db,
+  usn: number,
+  entry: { ID: string; PlaylistID: string },
+): void {
+  const at = db.prepare(`SELECT TrackNo FROM djmdSongPlaylist WHERE ID = ?`).get(entry.ID) as {
+    TrackNo: number | null
+  }
+  db.prepare(`DELETE FROM djmdSongPlaylist WHERE ID = ?`).run(entry.ID)
+  if (at.TrackNo === null) return
+  // rekordbox numbers each playlist 1..n with no gaps; the real collection has none.
+  const after = db
+    .prepare(
+      `SELECT ID, TrackNo FROM djmdSongPlaylist WHERE PlaylistID = ? AND TrackNo > ? AND ${LIVE}`,
+    )
+    .all(entry.PlaylistID, at.TrackNo) as { ID: string; TrackNo: number }[]
+  for (const row of after) touch(db, usn, row.ID, { TrackNo: row.TrackNo - 1 })
 }
 
 export async function replaceRekordboxDuplicates(
@@ -176,7 +186,7 @@ async function writeReplaces(
 
 // The playlists' entries changed, so their nodes take a new Timestamp as every other
 // playlist write gives them: rekordbox's stick sync goes by it to resync a playlist.
-async function stampPlaylists(xmlPath: string, ids: Set<string>): Promise<void> {
+export async function stampPlaylists(xmlPath: string, ids: Set<string>): Promise<void> {
   if (ids.size === 0 || !existsSync(xmlPath)) return
   try {
     const now = Date.now()
