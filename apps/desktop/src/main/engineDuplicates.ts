@@ -23,31 +23,38 @@ export interface EngineDuplicateOptions extends PathMatchOptions {
   sessionBackup?: (dbPath: string) => Promise<void>
 }
 
+// Engine's own delete trigger gives the entity's link to its neighbour, so the list stays
+// one chain. The link is read now, not taken from an earlier read: removing the entity
+// after it first leaves this one pointing further on.
+export function deletePlaylistEntity(db: Database, id: number): void {
+  const [listId, next] = db
+    .exec('SELECT listId, nextEntityId FROM PlaylistEntity WHERE id = ?', [id])[0]
+    .values[0].map(Number)
+  db.run('UPDATE PlaylistEntity SET nextEntityId = ? WHERE nextEntityId = ? AND listId = ?', [
+    next,
+    id,
+    listId,
+  ])
+  db.run('DELETE FROM PlaylistEntity WHERE id = ?', [id])
+}
+
 // A list holds a track once (C_NAME_UNIQUE_FOR_LIST), so where the kept copy is already
-// there the entity goes and its neighbour inherits its link, as Engine's own delete
-// trigger does.
+// there the entity goes and its neighbour inherits its link.
 function replace(db: Database, uuid: string, fromId: number, toId: number): void {
   const entities = (
-    db.exec(
-      'SELECT id, listId, nextEntityId FROM PlaylistEntity WHERE trackId = ? AND databaseUuid = ?',
-      [fromId, uuid],
-    )[0]?.values ?? []
-  ).map(([id, listId, next]) => ({ id: Number(id), listId: Number(listId), next: Number(next) }))
+    db.exec('SELECT id, listId FROM PlaylistEntity WHERE trackId = ? AND databaseUuid = ?', [
+      fromId,
+      uuid,
+    ])[0]?.values ?? []
+  ).map(([id, listId]) => ({ id: Number(id), listId: Number(listId) }))
   for (const e of entities) {
     const holding = db.exec(
       'SELECT 1 FROM PlaylistEntity WHERE listId = ? AND trackId = ? AND databaseUuid = ?',
       [e.listId, toId, uuid],
     )
-    if (holding.length === 0) {
+    if (holding.length === 0)
       db.run('UPDATE PlaylistEntity SET trackId = ? WHERE id = ?', [toId, e.id])
-      continue
-    }
-    db.run('UPDATE PlaylistEntity SET nextEntityId = ? WHERE nextEntityId = ? AND listId = ?', [
-      e.next,
-      e.id,
-      e.listId,
-    ])
-    db.run('DELETE FROM PlaylistEntity WHERE id = ?', [e.id])
+    else deletePlaylistEntity(db, e.id)
   }
 }
 
@@ -113,7 +120,9 @@ async function writeEngineDuplicates(
     }
 
     if (replaces.length > 0) {
-      const reason = await writeReplaces(db, dbPath, uuid, replaces, options)
+      const reason = await writeEngineChange(db, dbPath, options, () => {
+        for (const r of replaces) replace(db, uuid, r.fromId, r.toId)
+      })
       for (const r of replaces)
         results[r.index] = reason
           ? { written: false, reason }
@@ -138,24 +147,23 @@ async function writeEngineDuplicates(
   return settle({ written: false, reason: 'no-match' })
 }
 
-async function writeReplaces(
+export async function writeEngineChange(
   db: Database,
   dbPath: string,
-  uuid: string,
-  replaces: { fromId: number; toId: number }[],
   options: EngineDuplicateOptions,
+  change: () => void,
 ): Promise<string | null> {
   try {
     await options.sessionBackup?.(dbPath)
     await writeBackup(dbPath, backupOf(dbPath, 'backup'))
   } catch (e) {
-    log.warn(`Engine DJ duplicates: backup failed: ${(e as Error).message}`)
+    log.warn(`Engine DJ library: backup failed: ${(e as Error).message}`)
     return 'backup-failed'
   }
   try {
-    for (const r of replaces) replace(db, uuid, r.fromId, r.toId)
+    change()
   } catch (e) {
-    log.warn(`Engine DJ duplicates: cannot move the entries: ${(e as Error).message}`)
+    log.warn(`Engine DJ library: cannot change the entries: ${(e as Error).message}`)
     return 'write-failed'
   }
   // Engine launched while the rows were being read would write its old copy back over
@@ -170,7 +178,7 @@ async function writeReplaces(
     await writeFile(tmp, db.export())
     await renameWithRetry(tmp, dbPath)
   } catch (e) {
-    log.warn(`Engine DJ duplicates: write failed: ${(e as Error).message}`)
+    log.warn(`Engine DJ library: write failed: ${(e as Error).message}`)
     await unlink(tmp).catch(() => {})
     return 'write-failed'
   }
