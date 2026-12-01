@@ -30,6 +30,7 @@ const drafts = new Map<
   { draftKey: string; value: CueDraft; target: CueSaveTarget; base: QueuedCues | null }
 >()
 let marks: ReadonlyMap<string, AutoMark> = new Map()
+const answeredAutoMarks = new Set<string>()
 let adjusts: ReadonlyMap<string, GridAdjust> = new Map()
 const playheads = new Map<string, number>()
 let focus: { contentId: string; ms: number } | null = null
@@ -225,6 +226,17 @@ export function forgetAutoMark(contentId: string): void {
   notify()
 }
 
+// Removing or accepting the suggestions forgets them, and saving the track leaves it as the DJ
+// wanted it, even empty, so a track opened again would get them on its own without this: the
+// DJ already answered, and only a press of Auto mark asks again.
+export function autoMarkAnswered(contentId: string): boolean {
+  return answeredAutoMarks.has(contentId)
+}
+
+export function keepAutoMarkAnswered(contentId: string): void {
+  answeredAutoMarks.add(contentId)
+}
+
 export function gridAdjusts(): ReadonlyMap<string, GridAdjust> {
   return adjusts
 }
@@ -305,6 +317,7 @@ export function resetCueSession(): void {
   playheads.clear()
   focus = null
   marks = new Map()
+  answeredAutoMarks.clear()
   adjusts = new Map()
   changed()
 }

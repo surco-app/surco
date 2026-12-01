@@ -118,6 +118,7 @@ interface ResolvedSettings extends Record<DjAddKey | DjSyncKey, boolean> {
   cueLettersByTime: boolean
   cuePhrasesShown: boolean
   cuePhrasesAuto: boolean
+  cueAutoMarkOnOpen: boolean
   cueFlowToRekordbox: boolean
   cueFlowToTraktor: boolean
   cueFlowToEngine: boolean
@@ -196,6 +197,7 @@ const DEFAULTS: ResolvedSettings = {
   cueLettersByTime: true,
   cuePhrasesShown: true,
   cuePhrasesAuto: false,
+  cueAutoMarkOnOpen: true,
   cueFlowToRekordbox: true,
   cueFlowToTraktor: true,
   cueFlowToEngine: true,
@@ -274,6 +276,7 @@ function resolveSettings(settings: Partial<Settings> | null): ResolvedSettings {
     cueLettersByTime: settings.cueLettersByTime !== false,
     cuePhrasesShown: settings.cuePhrasesShown !== false,
     cuePhrasesAuto: settings.cuePhrasesAuto === true,
+    cueAutoMarkOnOpen: settings.cueAutoMarkOnOpen !== false,
     cueFlowToRekordbox: settings.cueFlowToRekordbox !== false,
     cueFlowToTraktor: settings.cueFlowToTraktor !== false,
     cueFlowToEngine: settings.cueFlowToEngine !== false,

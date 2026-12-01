@@ -1162,6 +1162,7 @@
         "remove": "den ausgewählten löschen",
         "undo": "rückgängig",
         "redo": "wiederholen",
+        "save": "speichern",
         "zoom": "Zoom",
         "esc": "das offene Menü schließen",
         "grid": "Raster verschieben",
@@ -1204,6 +1205,7 @@
         "discard_other": "Vorschläge entfernen",
         "ask": "Drop hier? {{time}}",
         "acceptOne": "Übernehmen",
+        "grid": "Raster auch anpassen",
         "drop": "Entfernen",
         "unanalysed": "Keine rekordbox-Analyse",
         "none": "Surco findet den Drop in diesem Track nicht",
@@ -2263,6 +2265,7 @@
       },
       "lettersByTime": "Buchstaben nach Position im Track",
       "lettersByTimeHint": "A ist immer der erste Cue im Track. Schalte es aus, wenn jeder Buchstabe für dich ein festes Pad ist.",
+      "autoMarkOnOpen": "Marken vorschlagen, wenn ein Track ohne Cues geöffnet wird",
       "phrases": {
         "title": "Phrasen",
         "show": "Unter den Cues anzeigen",

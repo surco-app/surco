@@ -26,7 +26,7 @@ import { useTranslation } from 'react-i18next'
 import type { DropInput, DropProposal } from '../../../shared/autoCue'
 import { withBars } from '../../../shared/barPhase'
 import { activeCueFlow, DEFAULT_CUE_FLOW_ID, MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
-import { offGridCues } from '../../../shared/cueGrid'
+import { nearestBeatMs, offGridCues } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import { BEATS_PER_BAR, nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
@@ -34,6 +34,7 @@ import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { auditNear, checkOfAudit, needsGridFix } from '../../../shared/gridAudit'
 import {
   autoFitGrid,
+  carryOntoGrid,
   detectedBeatNear,
   type EditableGrid,
   editAt,
@@ -56,6 +57,7 @@ import type {
 import { useAnalysisArrival } from '../hooks/useAnalysisArrival'
 import { type CueAudition, useCueAudition } from '../hooks/useCueAudition'
 import { useMaximizedSection } from '../hooks/useEditorSections'
+import { useLatest } from '../hooks/useLatest'
 import { useReplacedTracks, useReviewReplaced } from '../hooks/useReplacedTracks'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import {
@@ -111,12 +113,14 @@ import { CUE_PROGRAMS, cueProgramOf, programsOfSave } from '../lib/cuePrograms'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import {
   autoMarkOf,
+  autoMarkAnswered,
   cueDraftKey,
   draftsToSave,
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
   keepAutoMark,
+  keepAutoMarkAnswered,
   keepDraft,
   keepPlayhead,
   keptDraftOn,
@@ -305,6 +309,12 @@ function SavedMark(): React.JSX.Element {
 }
 
 const SAVED_FEEDBACK_MS = 2000
+// A DJ stepping through tracks in full screen passes most of them in a moment; in a program
+// that reads audio, proposing on its own at once would queue a decode for every track passed.
+const AUTO_MARK_SETTLE_MS = 400
+// The full-screen slot over the overview holds its height whatever bar shows in it, so a bar
+// arriving or leaving never moves the waves; a bar in it is never taller than this.
+const NOTICES_HEIGHT = '36px'
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
   saved: boolean
@@ -387,6 +397,7 @@ function CueKeys({
     [formatShortcut(['backspace'], mac), tr('editor.cues.keys.remove')],
     [formatShortcut(['mod', 'z'], mac), tr('editor.cues.keys.undo')],
     [formatShortcut(['mod', 'shift', 'z'], mac), tr('editor.cues.keys.redo')],
+    [formatShortcut(['mod', 's'], mac), tr('editor.cues.keys.save')],
     [`${alt}← ${alt}→`, tr('editor.cues.keys.grid')],
     [`G ${shift}G`, tr('editor.cues.keys.pin')],
     ['+ −', tr('editor.cues.keys.zoom')],
@@ -772,7 +783,8 @@ function Editing({
     const kept = autoMarkOf(cue.contentId)
     return kept?.kind === 'proposed' ? kept.proposals : null
   })
-  const taste = useCueProfile()?.profile?.taste ?? null
+  const profileRead = useCueProfile()
+  const taste = profileRead?.profile?.taste ?? null
   const [autoNote, setAutoNote] = useState<'none' | 'marked' | 'unanalysed' | null>(() => {
     const kept = autoMarkOf(cue.contentId)
     if (kept?.kind === 'unanalysed' && readsAudio) return 'unanalysed'
@@ -795,25 +807,31 @@ function Editing({
         : null,
     [placing, hoverMs, proposals.length, state, ctx],
   )
+  // Suggestions that came on their own stay out of the session while they are as they came:
+  // kept, every row a DJ steps past in full screen showed them and the batch's Accept placed
+  // them unseen. Changing them makes them the DJ's, kept like the ones the button asked for.
+  const cameOnTheirOwn = useRef<DropProposal[] | null>(null)
   useEffect(() => {
-    if (proposals.length > 0) keepAutoMark(cue.contentId, { kind: 'proposed', proposals })
+    const asTheyCame = proposed === cameOnTheirOwn.current && proposals.length === proposed?.length
+    if (proposals.length > 0 && !asTheyCame)
+      keepAutoMark(cue.contentId, { kind: 'proposed', proposals })
     else if (autoMarkOf(cue.contentId)?.kind === 'proposed') forgetAutoMark(cue.contentId)
-  }, [cue.contentId, proposals])
-  const acceptAll = useMemo<DraftAction>(
-    () => ({
+  }, [cue.contentId, proposed, proposals])
+  const batchOf = useCallback(
+    (list: number[]): DraftAction => ({
       type: 'batch',
-      actions: proposals.map(({ ms }) =>
-        manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms },
-      ),
+      actions: list.map((ms) => (manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms })),
     }),
-    [proposals, manual],
+    [manual],
   )
+  const acceptAll = useMemo(() => batchOf(proposals.map((p) => p.ms)), [proposals, batchOf])
   const proposalGhost = useMemo<DraftGhost | null>(
     () => (proposals.length > 0 ? ghostOf(state, acceptAll, ctx) : null),
     [proposals, acceptAll, state, ctx],
   )
-  const proposeFrom = (input: DropInput) => {
+  const proposeFrom = (input: DropInput, silent: boolean) => {
     const found = dropsOnGrid(input, barGrid, taste)
+    if (silent && found.length === 0) return
     const note =
       found.length === 0
         ? 'none'
@@ -822,11 +840,15 @@ function Editing({
           : null
     if (note) keepAutoMark(cue.contentId, { kind: note })
     setAutoNote(note)
+    if (silent) cameOnTheirOwn.current = found
     setProposed(found)
   }
-  const autoMark = () => {
+  // The audio lands several renders after the read began: what it finds is snapped to the grid
+  // the track has then, where Accept places it, never to the one the read began on.
+  const proposeNow = useLatest(proposeFrom)
+  const autoMark = (silent = false) => {
     if (!readsAudio || provisional) {
-      if (words) proposeFrom({ grid: barGrid, phrases: read.phrases, words })
+      if (words) proposeFrom({ grid: barGrid, phrases: read.phrases, words }, silent)
       return
     }
     setReadingAudio(true)
@@ -836,14 +858,121 @@ function Editing({
       .then((input) => {
         setReadingAudio(false)
         if (input) {
-          proposeFrom(input)
+          if (silent && !untouched()) return
+          proposeNow.current(input, silent)
           return
         }
+        if (silent) return
         keepAutoMark(cue.contentId, { kind: 'unanalysed' })
         setAutoNote('unanalysed')
       })
   }
+  const autoMarkEnabled = !blocked && (readsAudio ? !readingAudio : !!words)
+  // The audio is read after the DJ may have started: what lands then is only proposed while
+  // the draft is still as it opened and nothing has answered the track, or their next Return
+  // would accept it instead of marking, and suggestions they removed would come back. A draft
+  // marked and undone is empty again, yet the DJ has started on it: the undo left its step
+  // in the history, on the redo side.
+  const draftUntouched = useRef(true)
+  draftUntouched.current =
+    !manual &&
+    state.cues.length === 0 &&
+    state.past.length + state.future.length === 0 &&
+    proposals.length === 0
+  const suggestOnOpen = useRef(settings.cueAutoMarkOnOpen)
+  suggestOnOpen.current = settings.cueAutoMarkOnOpen
+  const untouched = () =>
+    draftUntouched.current && suggestOnOpen.current && !autoMarkAnswered(cue.contentId)
+  const autoRan = useRef(new Set<string>())
+  const autoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // A wait cancelled by an unmount leaves the track undecided: a dev build mounts the effects
+  // twice on the same editor, and the second mount must start the wait again.
+  useEffect(
+    () => () => {
+      if (autoTimer.current === undefined) return
+      clearTimeout(autoTimer.current)
+      autoTimer.current = undefined
+      autoRan.current.delete(cue.contentId)
+    },
+    [cue.contentId],
+  )
+  // Turning it off while the wait is pending cancels the run. The track stays decided, so
+  // turning it on again does not make an opened track propose.
+  useEffect(() => {
+    if (settings.cueAutoMarkOnOpen || autoTimer.current === undefined) return
+    clearTimeout(autoTimer.current)
+    autoTimer.current = undefined
+  }, [settings.cueAutoMarkOnOpen])
+  // Decided once per opening, as soon as what the suggestions depend on is known (the profile
+  // they learn from, the wave to detect on), and recorded whether it runs or not: a track that
+  // opened with cues or with kept suggestions is not untouched after an accept and an undo.
+  useEffect(() => {
+    if (
+      !maximized ||
+      profileRead === undefined ||
+      !autoMarkEnabled ||
+      autoRan.current.has(cue.contentId)
+    )
+      return
+    autoRan.current.add(cue.contentId)
+    if (
+      !settings.cueAutoMarkOnOpen ||
+      manual ||
+      state.cues.length > 0 ||
+      read.cues.length > 0 ||
+      autoMarkOf(cue.contentId) !== undefined ||
+      autoMarkAnswered(cue.contentId)
+    )
+      return
+    if (!readsAudio || provisional) autoMark(true)
+    else
+      autoTimer.current = setTimeout(() => {
+        autoTimer.current = undefined
+        if (untouched()) autoMark(true)
+      }, AUTO_MARK_SETTLE_MS)
+  })
+  const [gridPressed, setGridPressed] = useState(true)
+  const gridOffered =
+    proposals.length > 0 && needsFix && state.grid !== null && gridFit !== null && gridOff === null
+  const [fitThenAccept, setFitThenAccept] = useState<{
+    from: EditableGrid
+    to: EditableGrid
+    ms: number[]
+  } | null>(null)
+  // mark-drop reads the beats of the grid the draft had when the render began, so the cues can
+  // only be placed once the fitted grid is what the draft holds. The suggestions are carried onto
+  // it the way the draft carries its cues, so none comes back that the DJ removed.
+  useEffect(() => {
+    if (!fitThenAccept || !sameGrid(state.grid, fitThenAccept.to)) return
+    const { from, to, ms } = fitThenAccept
+    const beats = gridBeats(to, read.durationMs).map((b) => b.ms)
+    setFitThenAccept(null)
+    dispatch(
+      batchOf(
+        ms.map((at) => carryOntoGrid(from, to, at, SAME_POSITION_MS) ?? nearestBeatMs(at, beats)),
+      ),
+    )
+    setProposed(null)
+  })
+  // Accepting is an answer too: undone, the track is empty again, yet the DJ has seen them.
   const acceptProposals = () => {
+    if (fitThenAccept) return
+    keepAutoMarkAnswered(cue.contentId)
+    if (gridOffered && gridPressed && state.grid && gridFit) {
+      const fitted = autoFitGrid(
+        state.grid,
+        gridFit,
+        head.get(),
+        programBeats,
+        rekordboxGrid,
+        programGrid,
+      )
+      if (!sameGrid(fitted, state.grid)) {
+        fitGridTo(fitted)
+        setFitThenAccept({ from: state.grid, to: fitted, ms: proposals.map((p) => p.ms) })
+        return
+      }
+    }
     dispatch(acceptAll)
     setProposed(null)
   }
@@ -851,7 +980,13 @@ function Editing({
     setProposed((all) => (all ?? []).filter((p) => p.ms !== ms))
     focusEditor()
   }
+  // Taking the last one away with its ✕ answers them all, as Remove does.
+  const removeProposal = (ms: number) => {
+    if (proposals.every((p) => p.ms === ms)) keepAutoMarkAnswered(cue.contentId)
+    dropProposal(ms)
+  }
   const acceptProposal = (ms: number) => {
+    keepAutoMarkAnswered(cue.contentId)
     dispatch(manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms })
     dropProposal(ms)
   }
@@ -1141,7 +1276,9 @@ function Editing({
       if (shortcut) shortcut()
       else dispatch({ type: 'undo' })
     } else if (key.type === 'redo') dispatch({ type: 'redo' })
-    else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
+    else if (key.type === 'save') {
+      if (!unchanged && !blocked && !saving) void saveWith(saveThen)
+    } else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
     else if (key.type === 'pin') pin(key.exact)
     else if (key.type === 'grid-shift' && state.grid && gridOff === null)
       setGrid(editAt(state.grid, playheadMs, (zone) => shiftGrid(zone, key.ms)) ?? state.grid)
@@ -1172,6 +1309,12 @@ function Editing({
     } else if (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
       run({ type: e.shiftKey ? 'redo' : 'undo' })
+    } else if (!ownsKeystroke(pressed, e)) {
+      const chord = cueKeyAction(e)
+      if (chord?.type === 'save') {
+        e.preventDefault()
+        run(chord)
+      }
     }
   }
   const [colourFor, setColourFor] = useState<string | null>(null)
@@ -1244,6 +1387,9 @@ function Editing({
       }),
     )
     forgetDrafts(reqs.map((r) => r.contentId))
+    // A saved track is the DJ's answer for it, even emptied: the save opens the editor again on
+    // a track with no cues, and suggestions arriving then would undo what they just decided.
+    for (const r of reqs) keepAutoMarkAnswered(r.contentId)
     // A track the DJ just fixed in a program stops being asked about there. Not awaited and
     // not surfaced: the cues are already saved, so a failure here must not read as a failed save.
     const reviewed = reqs.map((r) =>
@@ -1403,7 +1549,15 @@ function Editing({
             : 'border-transparent bg-[var(--color-accent-soft)] text-[var(--color-accent)] hover:bg-[var(--color-accent)]/25 disabled:opacity-40 disabled:hover:bg-[var(--color-accent-soft)]'
         }`}
       >
-        {!maximized && <Tooltip label={saveLabel} />}
+        {/* The full-screen body already says where it saves, so its tooltip says only how. */}
+        <Tooltip
+          label={
+            maximized
+              ? tr(saveThen === 'next' ? 'editor.cues.saveNextShort' : 'editor.cues.saveShort')
+              : saveLabel
+          }
+          hint={formatShortcut(['mod', 's'], isMacOS())}
+        />
         {/* The same words in both ways, so switching the way never resizes the body; the menu's
             check and the body's name say which. The folded row has no room for the program. */}
         <span data-testid="cues-save-label" className="self-center">
@@ -1514,6 +1668,7 @@ function Editing({
   )
   const autoHeight = maximized ? 'h-8 rounded-lg px-3' : 'h-6 rounded-md px-2'
   const acceptLabel = tr('editor.cues.auto.accept', { count: proposals.length })
+  const gridLabel = tr('editor.cues.auto.grid')
   const discardLabel = tr('editor.cues.auto.discard', { count: proposals.length })
   const sureCount = proposals.filter((p) => p.sure).length
   const offGrid = provisional
@@ -1551,8 +1706,9 @@ function Editing({
   const reviewBar = proposals.length > 0 && (
     <div
       data-testid="cues-auto-review"
-      className={`flex items-center justify-between gap-3 rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/10 px-3 py-1.5 text-xs ${
-        maximized ? 'shrink-0' : 'mb-2'
+      style={maximized ? { height: NOTICES_HEIGHT } : undefined}
+      className={`flex items-center justify-between gap-3 rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/10 px-3 text-xs ${
+        maximized ? 'shrink-0' : 'mb-2 py-1.5'
       }`}
     >
       <span className="flex min-w-0 items-center gap-3">
@@ -1566,6 +1722,34 @@ function Editing({
               doubtful: tr('editor.cues.batch.doubtful', { count: proposals.length - sureCount }),
             })}
           </span>
+        )}
+        {gridOffered && (
+          <button
+            type="button"
+            data-testid="cues-auto-grid"
+            aria-pressed={gridPressed}
+            aria-label={gridLabel}
+            onClick={() => {
+              setGridPressed((on) => !on)
+              focusEditor()
+            }}
+            className={`press flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
+              gridPressed
+                ? 'border-[var(--color-warn)] text-[var(--color-warn)]'
+                : 'border-[var(--color-line-strong)] text-fg-dim'
+            }`}
+          >
+            <Tooltip label={gridLabel} />
+            <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true">
+              <path
+                d="M3 2v12M6.3 5v6M9.7 5v6M13 2v12"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                fill="none"
+              />
+            </svg>
+          </button>
         )}
       </span>
       <span className="flex shrink-0 items-center gap-3">
@@ -1587,6 +1771,7 @@ function Editing({
           data-testid="cues-auto-discard"
           aria-label={discardLabel}
           onClick={() => {
+            keepAutoMarkAnswered(cue.contentId)
             setProposed(null)
             focusEditor()
           }}
@@ -1603,8 +1788,8 @@ function Editing({
       type="button"
       data-testid="cues-auto-mark"
       aria-busy={readingAudio || undefined}
-      disabled={blocked ? true : readsAudio ? readingAudio : !words}
-      onClick={autoMark}
+      disabled={!autoMarkEnabled}
+      onClick={() => autoMark()}
       className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap bg-[var(--color-accent-soft)] text-xs font-semibold text-fg hover:bg-[var(--color-row-selected)] hover:text-[var(--color-on-row-selected)] disabled:opacity-40 ${autoHeight}`}
     >
       {readingAudio ? (
@@ -1705,7 +1890,7 @@ function Editing({
             selected={state.selected}
             trimmed={state.trimmed}
             proposals={proposals}
-            onDropProposal={dropProposal}
+            onDropProposal={removeProposal}
             ghost={stripGhostIn(stripView)}
             cursorMs={hoverGhost && ghost ? (hoverMs ?? undefined) : manualMenuMs}
             onSelect={(key) => dispatch({ type: 'select', key })}
@@ -1754,7 +1939,7 @@ function Editing({
           onHover={placing && menu === null ? setHoverMs : undefined}
           proposals={proposals}
           onAcceptProposal={acceptProposal}
-          onDropProposal={dropProposal}
+          onDropProposal={removeProposal}
         />
       )}
     </AtHead>
@@ -2012,7 +2197,7 @@ function Editing({
           {toolbar}
           <div
             data-testid="cues-notices"
-            style={{ minHeight: '36px' }}
+            style={{ minHeight: NOTICES_HEIGHT }}
             className="flex shrink-0 flex-col justify-center gap-1"
           >
             {/* The full editor has no section header, so a replaced track's state and its

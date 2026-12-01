@@ -1162,6 +1162,7 @@
         "remove": "borrar el seleccionado",
         "undo": "deshacer",
         "redo": "rehacer",
+        "save": "guardar",
         "zoom": "zoom",
         "esc": "cerrar el menú abierto",
         "grid": "Mover la rejilla",
@@ -1204,6 +1205,7 @@
         "discard_other": "Quitar propuestas",
         "ask": "¿Rompe aquí? {{time}}",
         "acceptOne": "Aceptar",
+        "grid": "Ajustar también la rejilla",
         "drop": "Quitar",
         "unanalysed": "Sin análisis de rekordbox",
         "none": "Surco no encuentra dónde rompe esta pista",
@@ -2263,6 +2265,7 @@
       },
       "lettersByTime": "Letras en orden de la pista",
       "lettersByTimeHint": "La A siempre es el primer cue de la pista. Apágalo si cada letra es un pad fijo para ti.",
+      "autoMarkOnOpen": "Sugerir marcas al abrir una pista sin cues",
       "phrases": {
         "title": "Frases",
         "show": "Mostrar bajo los cues",

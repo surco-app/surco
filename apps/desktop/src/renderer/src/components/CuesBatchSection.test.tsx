@@ -13,6 +13,7 @@ import i18n from '../i18n'
 import { startDraft } from '../lib/cueDraft'
 import {
   autoMarkOf,
+  autoMarkAnswered,
   cueDraftKey,
   keepAutoMark,
   keepDraft,
@@ -608,6 +609,22 @@ describe('Cues over several selected tracks', () => {
     expect(saveRekordboxCues).not.toHaveBeenCalled()
   })
 
+  // Accepting here is the DJ's answer to these suggestions, as it is in the editor: undone
+  // there, the track is empty again, and without this it got the same suggestions on its own.
+  it('keeps the tracks it accepted from proposing on their own again', async () => {
+    setup()
+    act(() =>
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [bar(64)].map((ms) => ({ ms, sure: true, quietBars: 8 })),
+      }),
+    )
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['103']))
+    expect(autoMarkAnswered('103')).toBe(true)
+    expect(autoMarkAnswered('104')).toBe(false)
+  })
+
   it('accepts only the sure proposals on request and leaves the doubtful ones to review by hand', async () => {
     setup()
     act(() => {
@@ -711,6 +728,21 @@ describe('Cues over several selected tracks', () => {
     fireEvent.click(screen.getByTestId('cues-batch-discard'))
     expect(autoMarkOf('103')).toBeUndefined()
     expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // Descartar is the DJ's no to these suggestions: without remembering it, opening one of
+  // these tracks in the full-screen editor would bring them back on its own.
+  it('keeps the tracks whose suggestions Descartar threw away from proposing on their own again', () => {
+    setup()
+    act(() =>
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [bar(64)].map((ms) => ({ ms, sure: true, quietBars: 8 })),
+      }),
+    )
+    fireEvent.click(screen.getByTestId('cues-batch-discard'))
+    expect(autoMarkAnswered('103')).toBe(true)
+    expect(autoMarkAnswered('104')).toBe(false)
   })
 
   // Saving from here writes the selection's cues and nothing else: an unsaved draft on a
@@ -1094,6 +1126,17 @@ describe('Clearing the cues of several selected tracks', () => {
     const save = await screen.findByTestId('cues-batch-save')
     expect(save).toHaveTextContent(i18n.t('editor.cues.saveAll', { count: 2 }))
     expect(saveRekordboxCues).not.toHaveBeenCalled()
+  })
+
+  // Clearing and saving leaves each track as the DJ wants it, empty; opening one in full
+  // screen brought the suggestions back onto the track the DJ had just emptied.
+  it('keeps the tracks it saved from proposing on their own', async () => {
+    const { saveRekordboxCues } = setup({}, TARGETS, CUES)
+    fireEvent.click(screen.getByTestId('cues-batch-clear'))
+    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    await waitFor(() => expect(autoMarkAnswered('103')).toBe(true))
+    expect(autoMarkAnswered('104')).toBe(true)
   })
 
   it('puts Save beside Discard and above the grid block, so the DJ sees it saves the cleared cues and not the grid or a conversion', async () => {

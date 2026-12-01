@@ -623,6 +623,14 @@ export function CuesTab({
               label={tr('settings.cueFlows.manual.gridTolerance')}
             />
           </div>
+          <div data-search-id="cueFlows.autoMarkOnOpen" className="flex items-center px-3.5 py-2.5">
+            <CheckboxRow
+              testid="settings-cue-auto-mark-on-open"
+              checked={synced.cueAutoMarkOnOpen}
+              onChange={(v) => patch('cueAutoMarkOnOpen', v)}
+              label={tr('settings.cueFlows.autoMarkOnOpen')}
+            />
+          </div>
           <div
             data-testid="cue-letters"
             data-search-id="cueFlows.lettersByTime"

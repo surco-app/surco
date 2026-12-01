@@ -2087,7 +2087,12 @@ describe("CuesSection maximized on Surco's grid", () => {
     dropProposals.mockReturnValueOnce([{ ms: beatAt(130) + 120, sure: true, quietBars: 8 }])
     setup(
       null,
-      { ...READ, analysed: false, grid: [] },
+      {
+        ...READ,
+        analysed: false,
+        grid: [],
+        cues: [{ id: 'c1', ms: 1000, kind: 0, color: null }],
+      },
       { cues: { surcoGrid: vi.fn<Api['cues']['surcoGrid']>(async () => ({ ...SURCO, words })) } },
     )
     await maximize()
@@ -2543,6 +2548,117 @@ describe('CuesSection maximized grid', () => {
     expect(result.current.maximized).toBe('cues')
   })
 
+  describe('⌘S saves the open track', () => {
+    const saveApi = () => vi.fn<Api['cues']['save']>(async () => {})
+
+    it('saves with ⌘S exactly as the button does in full screen', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await maximize()
+      key('m')
+      await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+      expect(key('s', { metaKey: true })).toBe(false)
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    })
+
+    it('saves with Ctrl+S exactly as the button does while folded', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await ready()
+      fireEvent.keyDown(editor(), { key: 'Enter' })
+      await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+      fireEvent.keyDown(editor(), { key: 's', ctrlKey: true })
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    })
+
+    // The full-screen body already names the program, so its tooltip carries only the way it
+    // saves and the shortcut: the long sentence wrapped over the grid readouts.
+    it.each([
+      ['stay', 'Save⌘S', 'Save to rekordbox'],
+      ['next', 'Save and next⌘S', 'Save to rekordbox and go to next track'],
+    ] as const)('shows the way it saves and the shortcut on the full-screen Save tooltip, %s', async (saveThen, tip, name) => {
+      setup(null, READ, {}, undefined, { saveThen })
+      await maximize()
+      expect(hoverTooltip(screen.getByTestId('cues-save'))).toBe(tip)
+      expect(screen.getByTestId('cues-save')).toHaveAccessibleName(name)
+    })
+
+    it('leaves ⌘S to a field being typed in while folded', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await ready()
+      fireEvent.keyDown(editor(), { key: 'Enter' })
+      await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+      const field = document.createElement('input')
+      editor().append(field)
+      field.focus()
+      fireEvent.keyDown(field, { key: 's', metaKey: true })
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+      expect(save).not.toHaveBeenCalled()
+      field.remove()
+    })
+
+    it('does nothing with ⌘S when there is nothing to save, as the disabled button', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await maximize()
+      expect(screen.getByTestId('cues-save')).toBeDisabled()
+      key('s', { metaKey: true })
+      await Promise.resolve()
+      expect(save).not.toHaveBeenCalled()
+    })
+
+    it('goes on to the next track with ⌘S when the button does', async () => {
+      const save = saveApi()
+      const onStepTrack = vi.fn()
+      setup(null, READ, { cues: { save } }, undefined, { saveThen: 'next', onStepTrack })
+      await maximize()
+      key('m')
+      key('s', { metaKey: true })
+      await waitFor(() => expect(onStepTrack).toHaveBeenCalledTimes(1))
+      expect(save).toHaveBeenCalledTimes(1)
+    })
+
+    // A held ⌘S repeats its keydown: with save and next every repeat reached the next track
+    // and saved it before the DJ had looked at it.
+    it('saves nothing on the repeats of a held ⌘S in full screen', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await maximize()
+      key('m')
+      await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+      key('s', { metaKey: true, repeat: true })
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+      expect(save).not.toHaveBeenCalled()
+    })
+
+    it('saves nothing on the repeats of a held Ctrl+S while folded', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await ready()
+      fireEvent.keyDown(editor(), { key: 'Enter' })
+      await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+      fireEvent.keyDown(editor(), { key: 's', ctrlKey: true, repeat: true })
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+      expect(save).not.toHaveBeenCalled()
+    })
+
+    it('leaves ⌘S to a field being typed in, as the other chords there', async () => {
+      const save = saveApi()
+      setup(null, READ, { cues: { save } })
+      await maximize()
+      key('m')
+      await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+      const field = document.createElement('input')
+      screen.getByTestId('cues-editor').append(field)
+      field.focus()
+      key('s', { metaKey: true })
+      await Promise.resolve()
+      expect(save).not.toHaveBeenCalled()
+      field.remove()
+    })
+  })
+
   // On the last row the list has nowhere to go, yet stepping still focuses its row behind the
   // full editor, which would leave m, ⌘Z and Enter acting on a list the DJ cannot see.
   it('gives the keys back to the full editor after saving and moving on', async () => {
@@ -2663,6 +2779,18 @@ describe('CuesSection maximized grid', () => {
     fireEvent.click(screen.getByTestId('cues-offgrid-snap'))
     expect(screen.queryByTestId('cues-offgrid')).toBeNull()
     expect(screen.getByTestId('cues-notices').style.minHeight).toBe('36px')
+  })
+
+  // The Auto mark bar now arrives on every track opened without cues: one pixel taller than
+  // its slot and the waves below jump each time it comes and goes.
+  it('keeps the Auto mark bar exactly as tall as the slot it arrives in', async () => {
+    dropProposals.mockReturnValueOnce([{ ms: 64000, sure: true, quietBars: 8 }])
+    const words = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
+    setup(null, READ, { cues: { waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => words) } })
+    await maximize()
+    const bar = await screen.findByTestId('cues-auto-review')
+    expect(screen.getByTestId('cues-notices')).toContainElement(bar)
+    expect(bar.style.height).toBe(screen.getByTestId('cues-notices').style.minHeight)
   })
 
   it('names the cue that misses its beat, jumps to it and brings it onto the beat', async () => {

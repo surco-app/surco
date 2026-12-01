@@ -21,6 +21,7 @@ import {
   draftsToSave,
   forgetAutoMark,
   forgetDrafts,
+  keepAutoMarkAnswered,
   keptDrafts,
   useAutoMarks,
   useUnsavedCueTracks,
@@ -277,7 +278,10 @@ export function CuesBatchSection({
     }
   }
   const discard = () => {
-    for (const id of ids) forgetAutoMark(id)
+    for (const id of ids) {
+      if (marks.get(id)?.kind === 'proposed') keepAutoMarkAnswered(id)
+      forgetAutoMark(id)
+    }
   }
   const clear = async () => {
     setBusy(true)
@@ -339,6 +343,7 @@ export function CuesBatchSection({
           .filter((d) => mineIds.has(d.contentId))
           .map(({ contentId, draft }) => ({ contentId, draft })),
       )
+      for (const r of reqs) keepAutoMarkAnswered(r.contentId)
       forgetDrafts(reqs.map((r) => r.contentId))
       setCleared(null)
       await queryClient.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })

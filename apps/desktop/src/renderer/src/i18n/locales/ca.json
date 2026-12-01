@@ -1162,6 +1162,7 @@
         "remove": "esborrar el seleccionat",
         "undo": "desfer",
         "redo": "refer",
+        "save": "desar",
         "zoom": "zoom",
         "esc": "tancar el menú obert",
         "grid": "Moure la graella",
@@ -1204,6 +1205,7 @@
         "discard_other": "Treure les propostes",
         "ask": "Trenca aquí? {{time}}",
         "acceptOne": "Acceptar",
+        "grid": "Ajusta també la graella",
         "drop": "Treure",
         "unanalysed": "Sense anàlisi de rekordbox",
         "none": "Surco no troba on trenca aquesta pista",
@@ -2263,6 +2265,7 @@
       },
       "lettersByTime": "Lletres en l'ordre de la pista",
       "lettersByTimeHint": "L'A sempre és el primer cue de la pista. Apaga-ho si per a tu cada lletra és un pad fix.",
+      "autoMarkOnOpen": "Suggerir marques en obrir una pista sense cues",
       "phrases": {
         "title": "Frases",
         "show": "Mostrar sota els cues",

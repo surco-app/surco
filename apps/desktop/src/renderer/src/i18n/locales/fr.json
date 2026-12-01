@@ -1162,6 +1162,7 @@
         "remove": "supprimer la sélection",
         "undo": "annuler",
         "redo": "rétablir",
+        "save": "enregistrer",
         "zoom": "zoom",
         "esc": "fermer le menu ouvert",
         "grid": "Déplacer la grille",
@@ -1204,6 +1205,7 @@
         "discard_other": "Retirer les propositions",
         "ask": "Ça décolle ici ? {{time}}",
         "acceptOne": "Accepter",
+        "grid": "Ajuster aussi la grille",
         "drop": "Retirer",
         "unanalysed": "Pas d’analyse rekordbox",
         "none": "Surco ne trouve pas où ce morceau décolle",
@@ -2263,6 +2265,7 @@
       },
       "lettersByTime": "Lettres dans l’ordre du morceau",
       "lettersByTimeHint": "A est toujours le premier cue du morceau. Désactive-le si chaque lettre est un pad fixe pour toi.",
+      "autoMarkOnOpen": "Suggérer des marques à l’ouverture d’un morceau sans cues",
       "phrases": {
         "title": "Phrases",
         "show": "Afficher sous les cues",

@@ -11,6 +11,7 @@ export type CueKey =
   | { type: 'remove' }
   | { type: 'undo' }
   | { type: 'redo' }
+  | { type: 'save' }
   | { type: 'zoom'; dir: 'in' | 'out' }
   | { type: 'swallow' }
   | { type: 'grid-shift'; ms: 1 | -1 | 5 | -5 }
@@ -19,7 +20,14 @@ export type CueKey =
 const LIST_KEYS = ['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']
 const TRACK_CHORDS = ['backspace', 'enter', 'e', 't']
 
-function commandChord(e: { key: string; shiftKey: boolean; altKey: boolean }): CueKey | null {
+function commandChord(e: {
+  key: string
+  shiftKey: boolean
+  altKey: boolean
+  metaKey: boolean
+  ctrlKey: boolean
+  repeat?: boolean
+}): CueKey | null {
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return { type: 'swallow' }
   if (LIST_KEYS.includes(e.key)) return null
   const lower = e.key.toLowerCase()
@@ -29,6 +37,12 @@ function commandChord(e: { key: string; shiftKey: boolean; altKey: boolean }): C
     return lower === 'enter' ? { type: 'swallow' } : null
   }
   if (lower === 'z') return { type: 'undo' }
+  // ⌃⌘S is the sidebar's chord on a Mac, so only one of the two modifiers saves. A held ⌘S
+  // repeats its keydown, and with save and next each repeat would save the next track unseen.
+  if (lower === 's') {
+    if (e.metaKey && e.ctrlKey) return null
+    return e.repeat ? { type: 'swallow' } : { type: 'save' }
+  }
   return TRACK_CHORDS.includes(lower) ? { type: 'swallow' } : null
 }
 
@@ -38,6 +52,7 @@ export function cueKeyAction(e: {
   metaKey: boolean
   ctrlKey: boolean
   altKey: boolean
+  repeat?: boolean
 }): CueKey | null {
   if (e.metaKey || e.ctrlKey) return commandChord(e)
   if (e.altKey) {

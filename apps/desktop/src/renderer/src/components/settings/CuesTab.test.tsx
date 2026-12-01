@@ -65,6 +65,7 @@ let last: Pick<
   | 'cueLettersByTime'
   | 'cuePhrasesShown'
   | 'cuePhrasesAuto'
+  | 'cueAutoMarkOnOpen'
   | 'cueFlowToRekordbox'
   | 'cueFlowToTraktor'
   | 'cueFlowToEngine'
@@ -111,6 +112,7 @@ function Harness({
     cueLettersByTime: true,
     cuePhrasesShown: true,
     cuePhrasesAuto: false,
+    cueAutoMarkOnOpen: true,
     cueFlowToRekordbox: true,
     cueFlowToTraktor: true,
     cueFlowToEngine: true,
@@ -472,6 +474,18 @@ describe('CuesTab', () => {
     expect(screen.getByText('Letras en orden de la pista')).toBeInTheDocument()
     fireEvent.click(toggle)
     expect(last?.cueLettersByTime).toBe(false)
+  })
+
+  it('lets a DJ who marks by hand turn off the suggestions that arrive when a track without cues opens, and has them on by default', async () => {
+    await i18n.changeLanguage('es')
+    afterTest = () => i18n.changeLanguage('en')
+    render(<Harness />)
+    const toggle = screen.getByTestId('settings-cue-auto-mark-on-open')
+    expect(toggle).toBeChecked()
+    expect(toggle).toBeEnabled()
+    expect(screen.getByText('Sugerir marcas al abrir una pista sin cues')).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(last?.cueAutoMarkOnOpen).toBe(false)
   })
 
   it('lets a DJ who does not count phrases turn them off, and shows them to everyone else as before', async () => {

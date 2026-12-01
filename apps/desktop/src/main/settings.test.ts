@@ -1375,6 +1375,21 @@ describe('cue flows', () => {
     expect(getSettings()).toMatchObject({ cuePhrasesShown: true, cuePhrasesAuto: false })
   })
 
+  it('suggests marks on its own for a settings file from before the choice, and repairs a value that is not a boolean', () => {
+    writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
+    expect(getSettings().cueAutoMarkOnOpen).toBe(true)
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ cueAutoMarkOnOpen: false }),
+    )
+    expect(getSettings().cueAutoMarkOnOpen).toBe(false)
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ cueAutoMarkOnOpen: 'no' }),
+    )
+    expect(getSettings().cueAutoMarkOnOpen).toBe(true)
+  })
+
   it('defaults phrase comments to the file and rekordbox, prepended, and repairs a hand-edited value', () => {
     writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
     expect(getSettings()).toMatchObject({ commentsToFile: true, commentsReplace: false })

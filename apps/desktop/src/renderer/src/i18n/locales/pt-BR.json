@@ -1162,6 +1162,7 @@
         "remove": "apagar o selecionado",
         "undo": "desfazer",
         "redo": "refazer",
+        "save": "salvar",
         "zoom": "zoom",
         "esc": "fechar o menu aberto",
         "grid": "Mover a grade",
@@ -1204,6 +1205,7 @@
         "discard_other": "Remover sugestões",
         "ask": "Explode aqui? {{time}}",
         "acceptOne": "Aceitar",
+        "grid": "Ajustar também a grade",
         "drop": "Remover",
         "unanalysed": "Sem análise do rekordbox",
         "none": "O Surco não encontra onde esta faixa explode",
@@ -2263,6 +2265,7 @@
       },
       "lettersByTime": "Letras na ordem da faixa",
       "lettersByTimeHint": "A é sempre o primeiro cue da faixa. Desligue se cada letra for um pad fixo para você.",
+      "autoMarkOnOpen": "Sugerir marcas ao abrir uma faixa sem cues",
       "phrases": {
         "title": "Frases",
         "show": "Mostrar abaixo dos cues",

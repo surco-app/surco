@@ -464,6 +464,368 @@ describe('Auto marcar', () => {
   })
 })
 
+describe('Auto marcar on its own in full screen', () => {
+  const reviewBar = () => screen.queryByTestId('cues-auto-review')
+
+  it('brings the suggestions when a track without cues opens, so marking starts at Return', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`, `cue-wave-proposal-${bar(128)}`])
+  })
+
+  it('does not make the track unsaved, since suggestions are not the DJ’s work until Accept', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    expect(unsavedCueTracks().size).toBe(0)
+  })
+
+  it('leaves a track that already has cues alone', async () => {
+    setup({ read: { ...READ, cues: [{ id: 'c1', ms: bar(10), kind: 0, color: null }] } })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('leaves a track the DJ cleared alone, since their draft is not an untouched track', async () => {
+    keepDraft('103', '103|f0|null', startDraft([], 'mine'), {
+      path: '/m/g.wav',
+      label: 'Gowan',
+      fingerprint: 'f0',
+    })
+    setup({ read: { ...READ, cues: [{ id: 'c1', ms: bar(10), kind: 0, color: null }] } })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('leaves the Manual flow alone, where the DJ places the points', async () => {
+    setup({ settings: { activeCueFlow: 'manual' } })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('brings nothing on its own for a DJ who turned it off, so Return keeps placing at the playhead', async () => {
+    setup({ settings: { cueAutoMarkOnOpen: false } })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('still proposes with the Auto mark button when the suggestions on their own are off', async () => {
+    setup({ settings: { cueAutoMarkOnOpen: false } })
+    await ready()
+    await openFull()
+    await autoMark()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+  })
+
+  it('proposes nothing while folded', async () => {
+    setup()
+    await ready()
+    await wordsLoaded()
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('does not bring them back once the DJ removed them', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-discard'))
+    expect(reviewBar()).toBeNull()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not bring them back when the track is opened again after the DJ removed them', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-discard'))
+    cleanup()
+    resetEditorSections()
+    dropProposals.mockClear()
+    setup()
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('does not run again when the DJ clears what they placed', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(dropProposals).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not bring them back when the track is opened again after the DJ took each away with its ✕', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    for (const ms of [bar(64), bar(128)]) {
+      fireEvent.mouseEnter(screen.getByTestId(`cue-wave-suggestion-hit-${ms}`))
+      fireEvent.click(screen.getByTestId(`cue-wave-suggestion-drop-${ms}`))
+    }
+    expect(reviewBar()).toBeNull()
+    cleanup()
+    resetEditorSections()
+    dropProposals.mockClear()
+    setup()
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  // Accepting and undoing is the DJ having seen the suggestions and taken them back, the same
+  // answer as removing them; only a press of Auto mark asks again.
+  it.each([
+    ['all with Return', 1, () => fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })],
+    [
+      'one by one with ✓',
+      2,
+      () => {
+        for (const ms of [bar(64), bar(128)]) {
+          seekStrip(ms)
+          fireEvent.click(screen.getByTestId(`cue-proposal-accept-${ms}`))
+        }
+      },
+    ],
+  ])('does not bring them back when the track is opened again after the DJ accepted them %s and undid', async (_, undos, accept) => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    accept()
+    for (let i = 0; i < undos; i++)
+      fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    expect(realMarks()).toHaveLength(0)
+    cleanup()
+    resetEditorSections()
+    dropProposals.mockClear()
+    setup()
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+    fireEvent.click(autoButton())
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+  })
+
+  // A track the DJ emptied and saved is their answer for it: the save opens the editor again
+  // on a track with no cues, which is not an untouched track.
+  it('does not propose on a track the DJ emptied and saved, then or when it is opened again', async () => {
+    const track = { ...READ, cues: [{ id: 'c1', ms: bar(10), kind: 0, color: null }] }
+    const { saveRekordboxCues } = setup({ read: track })
+    saveRekordboxCues.mockImplementation(async () => {
+      track.cues = []
+    })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    fireEvent.click(screen.getByTestId('cues-memory-next'))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Backspace' })
+    expect(realMarks()).toHaveLength(0)
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 's', metaKey: true })
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    await waitFor(() => expect(unsavedCueTracks().size).toBe(0))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewBar()).toBeNull()
+    cleanup()
+    resetEditorSections()
+    setup({ read: track })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  // The decision is taken when the editor opens: picking a flow after opening in Manual is
+  // not an untouched track opening.
+  it('does not run when the DJ opened the track in Manual and then picks a flow', async () => {
+    setup({ settings: { activeCueFlow: 'manual' } })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    fireEvent.click(screen.getByTestId('cues-flow'))
+    fireEvent.click(screen.getByTestId('cues-flow-option-mine'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('does not run when the DJ clears the cues of a draft they had kept on a track without cues', async () => {
+    keepDraft('103', '103|f0|null', startDraft([{ ms: bar(10), kind: 0, color: null }], 'mine'), {
+      path: '/m/g.wav',
+      label: 'Gowan',
+      fingerprint: 'f0',
+    })
+    setup()
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    fireEvent.click(screen.getByTestId('cues-memory-next'))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Backspace' })
+    expect(realMarks()).toHaveLength(0)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  // A profile that cannot be read is an answer too: the suggestions come without a learned
+  // taste, as Auto mark gives them then, instead of never coming.
+  it('proposes on its own without a learned taste when the profile cannot be read', async () => {
+    setup()
+    window.api.cueProfile = vi.fn<Api['cueProfile']>(async () => {
+      throw new Error('unreadable')
+    })
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    expect(dropProposals.mock.calls[0][1]).toBeNull()
+  })
+
+  // A save makes main read the profile again; a read that fails then is not a profile that was
+  // never there, and dropping what was learned gave both the automatic and the button's
+  // suggestions without the DJ's taste until the next good read.
+  it('keeps proposing with what Surco learned when reading the profile again fails', async () => {
+    const taste = { trees: [[[0.5]]], picking: { threshold: 0, spacingBars: 16, maxDrops: 2 } }
+    let changed = () => {}
+    setup({ profile: { taste } as unknown as CueProfile })
+    window.api.onCueProfileChanged = (listener) => {
+      changed = listener
+      return () => {}
+    }
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    window.api.cueProfile = vi.fn<Api['cueProfile']>(async () => {
+      throw new Error('unreadable')
+    })
+    changed()
+    await waitFor(() => expect(window.api.cueProfile).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 20))
+    fireEvent.click(autoButton())
+    await waitFor(() => expect(dropProposals).toHaveBeenCalledTimes(2))
+    expect(dropProposals.mock.calls[1][1]).toEqual(taste)
+  })
+
+  // Suggestions a batch or the folded editor left are the decision for this opening: once the
+  // DJ accepts and undoes them, the draft is empty again, yet that is not an untouched track.
+  it('does not run when the track opened with suggestions the DJ then accepted and undid', async () => {
+    keepAutoMark('103', { kind: 'proposed', proposals: found(bar(64), bar(128)) })
+    setup()
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    expect(reviewBar()).toBeNull()
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  // The profile is read on its own while the track opens; proposing before it arrives gave
+  // suggestions other than the ones Auto mark gives for the same track.
+  it('waits for what Surco learned of the DJ’s marking before proposing on its own', async () => {
+    const taste = { trees: [[[0.5]]], picking: { threshold: 0, spacingBars: 16, maxDrops: 2 } }
+    let answer: (read: Awaited<ReturnType<Api['cueProfile']>>) => void = () => {}
+    setup()
+    window.api.cueProfile = vi.fn<Api['cueProfile']>(() => new Promise((done) => (answer = done)))
+    await ready()
+    await wordsLoaded()
+    await openFull()
+    await new Promise((r) => setTimeout(r, 20))
+    answer({
+      profile: { taste } as unknown as CueProfile,
+      edits: { count: 0, sinceLearn: 0, corrected: 0 },
+      marked: 0,
+    })
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    expect(dropProposals).toHaveBeenCalledTimes(1)
+    expect(dropProposals.mock.calls[0][1]).toEqual(taste)
+  })
+
+  // Kept, they badged every row a DJ stepped past in full screen and entered the batch's Accept,
+  // which placed cues nobody had looked at. They are the DJ's to keep once they change them.
+  it('keeps nothing for the list or the batch until the DJ changes the suggestions that came on their own', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    expect(autoMarkOf('103')).toBeUndefined()
+    fireEvent.mouseEnter(screen.getByTestId(`cue-wave-suggestion-hit-${bar(128)}`))
+    fireEvent.click(screen.getByTestId(`cue-wave-suggestion-drop-${bar(128)}`))
+    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64)) })
+  })
+
+  // A CALL in a suggestion's bar takes it off the bar too; the draft is kept then, and the
+  // track will not propose on its own again, so what is left must be kept with it.
+  it('keeps what is left of the suggestions that came on their own once the DJ marks in the bar of one', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    seekStrip(bar(128))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'm' })
+    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64)) })
+  })
+
+  it('proposes again on its own when the DJ left the track without answering and comes back', async () => {
+    const { changeTrack } = setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    changeTrack({ contentId: '104', path: '/m/h.wav', label: 'Other' })
+    await waitFor(() => expect(dropProposals).toHaveBeenCalledTimes(2))
+    changeTrack({ contentId: '103', path: '/m/g.wav', label: 'Gowan' })
+    await waitFor(() => expect(dropProposals).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(proposals()).toHaveLength(2))
+  })
+
+  it('says nothing and keeps nothing when it finds nothing, so the button still answers', async () => {
+    dropProposals.mockReturnValue(found())
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(dropProposals).toHaveBeenCalled())
+    expect(screen.queryByTestId('cues-auto-none')).toBeNull()
+    expect(autoMarkOf('103')).toBeUndefined()
+    fireEvent.click(autoButton())
+    expect(await screen.findByTestId('cues-auto-none')).toBeInTheDocument()
+  })
+})
+
 describe('accepting Auto marcar', () => {
   const calls = () =>
     screen

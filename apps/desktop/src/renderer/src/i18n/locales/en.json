@@ -1162,6 +1162,7 @@
         "remove": "delete the selected one",
         "undo": "undo",
         "redo": "redo",
+        "save": "save",
         "zoom": "zoom",
         "esc": "close the open menu",
         "grid": "Move the grid",
@@ -1204,6 +1205,7 @@
         "discard_other": "Remove suggestions",
         "ask": "Does it break here? {{time}}",
         "acceptOne": "Accept",
+        "grid": "Fit the grid too",
         "drop": "Remove",
         "unanalysed": "No rekordbox analysis",
         "none": "Surco can’t find where this track breaks",
@@ -2263,6 +2265,7 @@
       },
       "lettersByTime": "Letters in track order",
       "lettersByTimeHint": "A is always the first cue of the track. Turn it off if each letter is a fixed pad for you.",
+      "autoMarkOnOpen": "Suggest marks when a track without cues opens",
       "phrases": {
         "title": "Phrases",
         "show": "Show under the cues",

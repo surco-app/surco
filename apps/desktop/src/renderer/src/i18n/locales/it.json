@@ -1162,6 +1162,7 @@
         "remove": "elimina quello selezionato",
         "undo": "annulla",
         "redo": "ripeti",
+        "save": "salva",
         "zoom": "zoom",
         "esc": "chiudi il menu aperto",
         "grid": "Sposta la griglia",
@@ -1204,6 +1205,7 @@
         "discard_other": "Togli le proposte",
         "ask": "Parte qui? {{time}}",
         "acceptOne": "Accetta",
+        "grid": "Adatta anche la griglia",
         "drop": "Togli",
         "unanalysed": "Nessuna analisi di rekordbox",
         "none": "Surco non trova dove parte questo brano",
@@ -2263,6 +2265,7 @@
       },
       "lettersByTime": "Lettere in ordine di brano",
       "lettersByTimeHint": "La A è sempre il primo cue del brano. Disattivalo se per te ogni lettera è un pad fisso.",
+      "autoMarkOnOpen": "Suggerisci segni quando apri un brano senza cue",
       "phrases": {
         "title": "Frasi",
         "show": "Mostra sotto i cue",
