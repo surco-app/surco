@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { act, renderHook } from '@testing-library/react'
+import { act, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CuePlayButton, PLAY_SPINNER_DELAY_MS } from '../components/CueDeck'
 import { stopAuditionsOf } from '../lib/auditionHolds'
-import { PLAY_SPINNER_DELAY_MS, useCueAudition } from './useCueAudition'
+import { type CueAudition, useCueAudition } from './useCueAudition'
 
 const play = vi.fn<() => Promise<void>>()
 
@@ -374,29 +375,17 @@ describe('useCueAudition', () => {
     // A seek while sounding into a part of a NAS file not loaded yet waits for data with
     // seeking still true, which the wait above ignores: Play would show Pause in silence for
     // the whole seek. A seek still in flight after the spinner delay counts as loading.
-    it('is loading when a seek is still in flight after the spinner delay', async () => {
-      vi.useFakeTimers()
-      try {
-        const { hook } = await started()
-        act(() => audios[0].onplaying?.())
-        act(() => hook.result.current.seek(200000))
-        audios[0].seeking = true
-        act(() => audios[0].onseeking?.())
-        act(() => audios[0].onwaiting?.())
-        act(() => {
-          vi.advanceTimersByTime(PLAY_SPINNER_DELAY_MS - 1)
-        })
-        expect(hook.result.current.loading).toBe(false)
-        act(() => {
-          vi.advanceTimersByTime(1)
-        })
-        expect(hook.result.current.loading).toBe(true)
-        audios[0].seeking = false
-        act(() => audios[0].onseeked?.())
-        expect(hook.result.current.loading).toBe(false)
-      } finally {
-        vi.useRealTimers()
-      }
+    it('is loading while a seek of the sounding track is in flight', async () => {
+      const { hook } = await started()
+      act(() => audios[0].onplaying?.())
+      act(() => hook.result.current.seek(200000))
+      audios[0].seeking = true
+      act(() => audios[0].onseeking?.())
+      act(() => audios[0].onwaiting?.())
+      expect(hook.result.current.loading).toBe(true)
+      audios[0].seeking = false
+      act(() => audios[0].onseeked?.())
+      expect(hook.result.current.loading).toBe(false)
     })
 
     // On a local file every seek lands within a few ms: scrubbing chains them, and none of
@@ -525,6 +514,107 @@ describe('useCueAudition', () => {
       const { hook } = await ahead()
       act(() => hook.result.current.seek(10))
       expect(audios[0].currentTime).toBe(0)
+    })
+  })
+
+  // The cue editor's Play, hook and button together. The spinner waits one delay, the same
+  // for a Play that has not sounded and for a seek that has not landed: two delays stacked
+  // (one in the hook, one in the button) left the DJ in silence twice as long before any
+  // sign that the track was coming.
+  describe('the Play button over the hook', () => {
+    function Deck({ expose }: { expose: (a: CueAudition) => void }) {
+      const audition = useCueAudition('/m/g.wav', true, () => {})
+      expose(audition)
+      return (
+        <CuePlayButton
+          playing={audition.playing}
+          loading={audition.loading}
+          onClick={() => audition.toggle(64000)}
+          className=""
+        />
+      )
+    }
+
+    async function sounding() {
+      let audition: CueAudition | null = null
+      render(<Deck expose={(a) => (audition = a)} />)
+      act(() => screen.getByTestId('cues-play').click())
+      await act(async () => {
+        audios[0].onloadedmetadata?.()
+      })
+      act(() => audios[0].onplaying?.())
+      return () => audition as unknown as CueAudition
+    }
+
+    const spinner = () => screen.queryByTestId('cues-play-spinner')
+
+    it('shows the spinner one delay after a seek that has not landed', async () => {
+      vi.useFakeTimers()
+      try {
+        const audition = await sounding()
+        act(() => audition().seek(200000))
+        audios[0].seeking = true
+        act(() => audios[0].onseeking?.())
+        act(() => {
+          vi.advanceTimersByTime(PLAY_SPINNER_DELAY_MS - 1)
+        })
+        expect(spinner()).toBeNull()
+        act(() => {
+          vi.advanceTimersByTime(1)
+        })
+        expect(spinner()).not.toBeNull()
+        audios[0].seeking = false
+        act(() => audios[0].onseeked?.())
+        expect(spinner()).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('shows the spinner one delay after a Play that has not sounded', () => {
+      vi.useFakeTimers()
+      try {
+        render(<Deck expose={() => {}} />)
+        act(() => screen.getByTestId('cues-play').click())
+        act(() => {
+          vi.advanceTimersByTime(PLAY_SPINNER_DELAY_MS - 1)
+        })
+        expect(spinner()).toBeNull()
+        act(() => {
+          vi.advanceTimersByTime(1)
+        })
+        expect(spinner()).not.toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('never shows the spinner while scrubbing a local file', async () => {
+      vi.useFakeTimers()
+      try {
+        const audition = await sounding()
+        for (let i = 0; i < 20; i++) {
+          act(() => audition().seek(10000 + i * 500))
+          audios[0].seeking = true
+          act(() => audios[0].onseeking?.())
+          act(() => audios[0].onwaiting?.())
+          act(() => {
+            vi.advanceTimersByTime(5)
+          })
+          audios[0].seeking = false
+          act(() => audios[0].onseeked?.())
+          act(() => {
+            vi.advanceTimersByTime(25)
+          })
+          expect(spinner()).toBeNull()
+        }
+        act(() => {
+          vi.advanceTimersByTime(1000)
+        })
+        expect(spinner()).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
     })
   })
 })

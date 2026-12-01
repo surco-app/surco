@@ -13,11 +13,6 @@ export interface CueAudition {
   stop: () => void
 }
 
-// How long Play may go without sound before its spinner shows. A local file sounds within
-// ~10 ms, and a spinner flashing on every press would be noise; from a NAS the wait can
-// last seconds, and that is the one the spinner is for.
-export const PLAY_SPINNER_DELAY_MS = 150
-
 const elementSec = (ms: number, leadMs: number): number => Math.max(0, ms - leadMs) / 1000
 
 export function useCueAudition(
@@ -39,23 +34,18 @@ export function useCueAudition(
   const unhold = useRef<(() => void) | null>(null)
   const [playing, setPlaying] = useState(false)
   const [loading, setLoading] = useState(false)
-  const seekWait = useRef<ReturnType<typeof setTimeout> | null>(null)
   const seekLoading = useRef(false)
+  const sounding = useRef(false)
 
   const unfollow = useCallback((): void => {
     if (frame.current !== null) cancelAnimationFrame(frame.current)
     frame.current = null
   }, [])
 
-  const forgetSeek = useCallback((): void => {
-    if (seekWait.current !== null) clearTimeout(seekWait.current)
-    seekWait.current = null
-    seekLoading.current = false
-  }, [])
-
   const stop = useCallback((): void => {
     unfollow()
-    forgetSeek()
+    seekLoading.current = false
+    sounding.current = false
     unhold.current?.()
     unhold.current = null
     wanted.current = false
@@ -76,16 +66,17 @@ export function useCueAudition(
     }
     setPlaying(false)
     setLoading(false)
-  }, [unfollow, forgetSeek])
+  }, [unfollow])
 
   const pause = useCallback((): void => {
     unfollow()
-    forgetSeek()
+    seekLoading.current = false
+    sounding.current = false
     wanted.current = false
     audioRef.current?.pause()
     setPlaying(false)
     setLoading(false)
-  }, [unfollow, forgetSeek])
+  }, [unfollow])
 
   const follow = useCallback((audio: HTMLAudioElement): void => {
     const tick = () => {
@@ -133,7 +124,8 @@ export function useCueAudition(
     audio.onerror = () => stop()
     audio.onplaying = () => {
       if (audioRef.current !== audio) return
-      forgetSeek()
+      seekLoading.current = false
+      sounding.current = true
       setLoading(false)
     }
     // A wait that comes with a seek is the element finding the new spot, a few ms on a
@@ -142,29 +134,22 @@ export function useCueAudition(
     audio.onwaiting = () => {
       if (audioRef.current === audio && wanted.current && !audio.seeking) setLoading(true)
     }
-    // A seek still in flight after the spinner delay is not the few ms of a local file: it
-    // is waiting for a part of the file not loaded yet (seconds from a NAS), and Pause would
-    // sound like nothing. Only the loading this marks is cleared on seeked: an element still
-    // waiting for its first sound stays loading until 'playing'.
+    // A seek while sounding is loading until it lands: on a local file that is a few ms, and
+    // the button's own delay keeps those from showing; into a part of a NAS file not loaded
+    // yet it is seconds, and Pause would sound like nothing. The seek Play makes before the
+    // first sound is not one of these: that Play is loading already, until 'playing'.
     audio.onseeking = () => {
-      if (audioRef.current !== audio) return
-      forgetSeek()
-      if (!wanted.current) return
-      seekWait.current = setTimeout(() => {
-        seekWait.current = null
-        if (audioRef.current !== audio || !wanted.current || !audio.seeking) return
-        seekLoading.current = true
-        setLoading(true)
-      }, PLAY_SPINNER_DELAY_MS)
+      if (audioRef.current !== audio || !wanted.current || !sounding.current) return
+      seekLoading.current = true
+      setLoading(true)
     }
     audio.onseeked = () => {
-      if (audioRef.current !== audio) return
-      const marked = seekLoading.current
-      forgetSeek()
-      if (marked) setLoading(false)
+      if (audioRef.current !== audio || !seekLoading.current) return
+      seekLoading.current = false
+      setLoading(false)
     }
     return audio
-  }, [path, stop, pause, sound, forgetSeek])
+  }, [path, stop, pause, sound])
 
   const start = useCallback(
     (fromMs: number): void => {

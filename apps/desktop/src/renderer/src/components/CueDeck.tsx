@@ -6,7 +6,6 @@ import { CUE_JUMP_BARS, type CueJumpBars } from '../../../shared/cueJump'
 import { CUE_QUANTIZE, type CueQuantize } from '../../../shared/cueQuantize'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { hotCueColor, PAD_LETTER_COLOR } from '../../../shared/rekordboxCueColors'
-import { PLAY_SPINNER_DELAY_MS } from '../hooks/useCueAudition'
 import { cueLetter } from '../lib/rowCues'
 import { CueDeleteBadge } from './CueDeleteBadge'
 import { CuePalette } from './CuePalette'
@@ -21,6 +20,11 @@ export interface DeckCue {
 
 const STEP =
   'press flex h-7 w-7 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg'
+
+// How long Play may go without sound before its spinner shows. A local file sounds within
+// ~10 ms, and a spinner flashing on every press would be noise; from a NAS the wait can
+// last seconds, and that is the one the spinner is for.
+export const PLAY_SPINNER_DELAY_MS = 150
 
 // The cue editor's Play/Pause, folded and maximized alike. While the track has been asked
 // for but not sounded yet it shows a spinner where the icon was, the icon kept in layout

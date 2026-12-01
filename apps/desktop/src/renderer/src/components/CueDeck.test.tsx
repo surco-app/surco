@@ -7,8 +7,7 @@ import type { CueJumpBars } from '../../../shared/cueJump'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import i18n from '../i18n'
 import { hoverTooltip } from '../test/tooltip'
-import { PLAY_SPINNER_DELAY_MS } from '../hooks/useCueAudition'
-import { CueDeck, CueMoves, CuePlayButton } from './CueDeck'
+import { CueDeck, CueMoves, CuePlayButton, PLAY_SPINNER_DELAY_MS } from './CueDeck'
 
 function setup(over: Partial<React.ComponentProps<typeof CueDeck>> = {}) {
   const handlers = {
