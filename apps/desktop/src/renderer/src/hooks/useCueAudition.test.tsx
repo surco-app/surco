@@ -24,6 +24,7 @@ class FakeAudio {
   onplaying: (() => void) | null = null
   onwaiting: (() => void) | null = null
   seeking = false
+  paused = false
   onseeking: (() => void) | null = null
   onseeked: (() => void) | null = null
   constructor(src: string) {
@@ -239,6 +240,34 @@ describe('useCueAudition', () => {
     act(() => hook.result.current.toggle(30000))
     expect(audios).toHaveLength(1)
     expect(play).toHaveBeenCalledTimes(2)
+    expect(hook.result.current.playing).toBe(true)
+  })
+
+  // Something other than this hook (a media key, the system's media controls) can pause the
+  // element while its play() is pending; the play then rejects with AbortError while the hook
+  // still wants sound. Left alone, Play would wait for a sound that never comes.
+  it('comes to rest paused when something else paused the element during a pending play', async () => {
+    let rejectPending: (e: Error) => void = () => {}
+    play.mockReturnValueOnce(new Promise<void>((_, reject) => (rejectPending = reject)))
+    const { hook } = await started()
+    audios[0].paused = true
+    await act(async () => rejectPending(new DOMException('interrupted by pause', 'AbortError')))
+    expect(hook.result.current.playing).toBe(false)
+    expect(hook.result.current.loading).toBe(false)
+    expect(audios[0].removeAttribute).not.toHaveBeenCalled()
+  })
+
+  // A newer play() supersedes the pending one with the same AbortError: that one is still
+  // on its way, so the hook keeps waiting for it.
+  it('keeps waiting when a newer play is still in flight after an AbortError', async () => {
+    let rejectFirst: (e: Error) => void = () => {}
+    play.mockReturnValueOnce(new Promise<void>((_, reject) => (rejectFirst = reject)))
+    play.mockReturnValueOnce(new Promise<void>(() => {}))
+    const { hook } = await started()
+    act(() => hook.result.current.toggle(0))
+    act(() => hook.result.current.toggle(1000))
+    audios[0].paused = true
+    await act(async () => rejectFirst(new DOMException('interrupted by a new play', 'AbortError')))
     expect(hook.result.current.playing).toBe(true)
   })
 

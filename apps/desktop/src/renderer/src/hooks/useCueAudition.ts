@@ -42,6 +42,7 @@ export function useCueAudition(
   const [playing, setPlaying] = useState(false)
   const [loading, setLoading] = useState(false)
   const sounding = useRef(false)
+  const playsInFlight = useRef(0)
   const waitTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const waitingFor = useRef<'sound' | 'seek' | null>(null)
 
@@ -115,21 +116,30 @@ export function useCueAudition(
   const sound = useCallback(
     (audio: HTMLAudioElement): void => {
       audio.currentTime = elementSec(wantedMs.current, lead.current)
+      playsInFlight.current++
       audio
         .play()
+        .finally(() => {
+          playsInFlight.current--
+        })
         .then(() => {
           if (audioRef.current === audio && wanted.current) follow(audio)
         })
         .catch((e: unknown) => {
+          if (audioRef.current !== audio || !wanted.current) return
           // A pause (the DJ cancelling a press still waiting for data) or a newer play()
           // rejects the pending one with AbortError: no failure, and stopping would throw
-          // away what the element already downloaded.
-          if (audioRef.current !== audio || !wanted.current) return
-          if ((e as { name?: string } | null)?.name === 'AbortError') return
+          // away what the element already downloaded. Paused by something else (a media key,
+          // the system's media controls) with no newer play on its way, the hook follows it
+          // to rest, or Play would wait for a sound that never comes.
+          if ((e as { name?: string } | null)?.name === 'AbortError') {
+            if (audio.paused && playsInFlight.current === 0) pause()
+            return
+          }
           stop()
         })
     },
-    [follow, stop],
+    [follow, stop, pause],
   )
 
   const load = useCallback((): HTMLAudioElement => {
