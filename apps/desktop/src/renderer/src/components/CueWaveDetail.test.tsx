@@ -93,8 +93,8 @@ describe('CueWaveDetail', () => {
       const downbeats = shifted.filter((b) => b.beat === 1).map((b) => b.ms)
       for (const line of lines) {
         expect(downbeats).toContain(Number(line.dataset.ms))
-        expect(Number(line.style.opacity)).toBeGreaterThanOrEqual(0.3)
-        expect(Number(line.style.opacity)).toBeLessThanOrEqual(0.45)
+        expect(Number(line.style.opacity)).toBeGreaterThanOrEqual(0.7)
+        expect(Number(line.style.opacity)).toBeLessThanOrEqual(0.9)
         expect(line.style.width).toBe('1px')
         expect(line.childElementCount).toBe(0)
       }
@@ -121,6 +121,18 @@ describe('CueWaveDetail', () => {
         expect(line.style.backgroundColor).toBe('var(--color-danger)')
       }
       view.unmount()
+    }
+  })
+
+  it('draws the red first beats over the wave and under the playhead, so they read as red and never hide a mark', () => {
+    const view = setup({ playheadMs: bar(33), quantize: 'beat' })
+    const canvas = view.container.querySelector('canvas') as HTMLElement
+    const playhead = screen.getByTestId('cue-detail-playhead')
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    for (const line of screen.getAllByTestId('cue-detail-bar')) {
+      expect(follows(canvas, line)).toBe(true)
+      expect(follows(line, playhead)).toBe(true)
     }
   })
 

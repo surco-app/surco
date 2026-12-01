@@ -43,7 +43,7 @@ const MAGNET_PX = 7
 const FINE_FACTOR = 0.25
 const DELTA_LABEL_GAP_PX = 14
 const LOUPE_TOP_GAP_PX = 6
-const BAR_LINE_OPACITY = 0.4
+const BAR_LINE_OPACITY = 0.8
 const BEAT_DRAG_OPACITY = 0.4
 const BEAT_LINE_OPACITY = 0.15
 const ZOOM_BUTTON =
@@ -677,6 +677,15 @@ export function CueWaveDetail({
                   className="absolute bottom-0"
                 />
               ))}
+          <canvas
+            ref={canvasRef}
+            style={{
+              top: `${WAVE_MARK_LANE_PX}px`,
+              height: `calc(100% - ${WAVE_MARK_LANE_PX}px)`,
+            }}
+            className="absolute"
+          />
+          {/* Over the wave: under it the opaque columns hid the red and it read as dark maroon. */}
           {lines
             .filter((ms) => ms >= fromMs && ms <= toMs)
             .map((ms) => (
@@ -698,14 +707,6 @@ export function CueWaveDetail({
                 className="absolute bottom-0"
               />
             ))}
-          <canvas
-            ref={canvasRef}
-            style={{
-              top: `${WAVE_MARK_LANE_PX}px`,
-              height: `calc(100% - ${WAVE_MARK_LANE_PX}px)`,
-            }}
-            className="absolute"
-          />
           {(anchors ?? [])
             .filter((ms) => ms >= fromMs && ms <= toMs)
             .map((ms) => (
