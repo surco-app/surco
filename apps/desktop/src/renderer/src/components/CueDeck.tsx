@@ -19,7 +19,7 @@ export interface DeckCue {
 }
 
 const STEP =
-  'press flex h-7 w-7 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg'
+  'press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg'
 
 export function CueDeck({
   cues,
@@ -84,7 +84,7 @@ export function CueDeck({
     }
   }, [colouring, onDone])
   return (
-    <div data-testid="cues-deck" className="mt-3 flex shrink-0 items-center gap-x-1.5">
+    <div data-testid="cues-deck" className="mt-3 flex shrink-0 items-center gap-x-1">
       <button
         type="button"
         data-testid="cues-play"
@@ -104,7 +104,7 @@ export function CueDeck({
         )}
       </button>
       <DeckDivider />
-      <div className="flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         {kinds.map((kind) => {
           const cue = cues.find((c) => c.kind === kind)
           const letter = cueLetter(kind)
@@ -137,7 +137,7 @@ export function CueDeck({
                     ? { backgroundColor: hotCueColor(cue.color), color: PAD_LETTER_COLOR }
                     : undefined
                 }
-                className={`press flex h-7 w-7 items-center justify-center rounded-[7px] text-xs font-semibold ${
+                className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-xs font-semibold ${
                   cue ? '' : 'border border-dashed border-[var(--color-line-strong)] text-fg-faint'
                 } ${isSelected ? 'outline outline-2 outline-offset-2 outline-[var(--color-fg)]' : ''}`}
               >
@@ -178,7 +178,7 @@ export function CueDeck({
         })}
       </div>
       <DeckDivider />
-      <div className="flex items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
           data-testid="cues-memory-prev"
@@ -222,7 +222,7 @@ export function CueDeck({
         </button>
       </div>
       {gridControls && (
-        <div data-testid="cues-deck-grid" className="flex items-center gap-1.5">
+        <div data-testid="cues-deck-grid" className="flex shrink-0 items-center gap-1.5">
           <DeckDivider />
           {gridControls}
         </div>

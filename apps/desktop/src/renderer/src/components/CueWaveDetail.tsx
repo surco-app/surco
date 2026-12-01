@@ -709,7 +709,8 @@ export function CueWaveDetail({
                   left: pct(ms),
                   top: `${WAVE_MARK_LANE_PX}px`,
                   width: ms === grabbedLine ? '2px' : '1px',
-                  transform: 'translateX(-50%)',
+                  // A 1 px line centred by half a pixel straddled two device pixels at half intensity each.
+                  ...(ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
                   backgroundColor: 'var(--color-danger)',
                   opacity: ms === grabbedLine ? 1 : BAR_LINE_OPACITY,
                 }}
