@@ -48,7 +48,26 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
   // can even probe or transcode it — this is what keeps surco:// from being an
   // arbitrary-file-read primitive.
   const requested = mediaPathFromUrl(req.url)
-  if (!deps.isAllowed(requested)) return new Response('Forbidden', { status: 403 })
+  // Every refusal of a track has no body: Chromium feeds an error response's body to the
+  // decoder as media.
+  if (!deps.isAllowed(requested)) return new Response(null, { status: 403 })
+  // A track deleted or moved while it plays, or a recovery ffmpeg cannot make, is answered
+  // as a failed request. A thrown handler left the element retrying without ever raising an
+  // error, silent with Pause on the button, so the player could never come to rest.
+  try {
+    return await serveTrack(req, requested, deps)
+  } catch (e) {
+    return new Response(null, {
+      status: (e as NodeJS.ErrnoException | null)?.code === 'ENOENT' ? 404 : 500,
+    })
+  }
+}
+
+async function serveTrack(
+  req: Request,
+  requested: string,
+  deps: MediaProtocolDeps,
+): Promise<Response> {
   // AIFF can't be decoded by the <audio> element, so resolvePlayable swaps it
   // for a WAV: one computed on the fly from the AIFF's own bytes, or a transcode
   // (every other format streams untouched). The recovery flag is the renderer

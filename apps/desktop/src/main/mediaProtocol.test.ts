@@ -194,6 +194,42 @@ describe('serveMedia', () => {
   // while it plays can change what the element decodes, and the element keeps decoding with
   // the header it read first. Compressed formats decode their own frames, and a temp never
   // changes: those are served exactly as before, with no redirect and no extra request.
+  // A track deleted or moved while it plays, or one ffmpeg cannot recover, must fail the
+  // element's request cleanly so the player can come to rest. A thrown handler left the
+  // element retrying with no error at all, silent with Pause on the button; and an error
+  // with a body is fed to the decoder as audio. The refusal of a stranger's path is the same.
+  describe('a request that cannot be served', () => {
+    it('answers a file gone from disk with 404 and no bytes', async () => {
+      const gone = join(work, 'gone.mp3')
+      const { deps, tracked } = fakeDeps([gone])
+
+      const res = await serveMedia(get(mediaUrl(gone), { range: 'bytes=100-' }), deps)
+
+      expect(res.status).toBe(404)
+      expect((await body(res)).length).toBe(0)
+      expect(tracked).toEqual([])
+    })
+
+    it('answers a source that cannot be resolved with an error and no bytes', async () => {
+      const { deps } = fakeDeps([track])
+      deps.resolveRecovered.mockRejectedValue(new Error('ffmpeg exited 1'))
+
+      const res = await serveMedia(get(mediaRecoveryUrl(track)), deps)
+
+      expect(res.status).toBeGreaterThanOrEqual(500)
+      expect((await body(res)).length).toBe(0)
+    })
+
+    it('refuses a stranger path with no bytes', async () => {
+      const { deps } = fakeDeps([])
+
+      const res = await serveMedia(get(mediaUrl(track)), deps)
+
+      expect(res.status).toBe(403)
+      expect((await body(res)).length).toBe(0)
+    })
+  })
+
   describe('which sources are tied to what the element decodes', () => {
     const wavPath = join(work, 'signed.wav')
     writeFileSync(wavPath, Buffer.alloc(400, 1))
