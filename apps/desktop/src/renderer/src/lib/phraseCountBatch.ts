@@ -1,10 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import {
-  type CommentMode,
-  phraseCount,
-  phrasedComment,
-  withPhraseCount,
-} from '../../../shared/phraseCount'
+import { phraseCount, withPhraseCount } from '../../../shared/phraseCount'
 import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { beatsOfDraft, type CueDraft } from './cueDraft'
@@ -83,18 +78,18 @@ export function handOverSavedCues(
 }
 
 // A count put in the comments and not saved yet describes the cues it was counted on, so a
-// save of new cues on the same track counts it again. Tracks not saved, or saved with fewer
-// than two CALLs, keep the count they had.
+// save of new cues on the same track counts it again. Only the entries whose count changed,
+// with their `after` still the one the form was given, so the form can be moved on from it.
+// Tracks not saved, or saved with fewer than two CALLs, keep the count they had.
 export function recountedComments(
   comments: PhrasedComment[],
   saved: SavedCues[],
-  mode: CommentMode,
 ): PhrasedComment[] {
   const byContent = new Map(saved.map((s) => [s.contentId, s]))
-  return comments.map((c) => {
+  return comments.flatMap((c) => {
     const mine = byContent.get(c.contentId)
     const count = mine ? phraseCount(mine.cues, mine.grid) : null
-    return count === null ? c : { ...c, count, after: phrasedComment(c.before, count, mode) }
+    return count === null || count === c.count ? [] : [{ ...c, count }]
   })
 }
 

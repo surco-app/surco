@@ -111,6 +111,10 @@ export function CuesBatchSection({
   const [cleared, setCleared] = useState<{ result: ClearedCues; forIds: string } | null>(null)
   const [phrased, setPhrased] = useState<{ done: number; skipped: number } | null>(null)
   const [unsavedComments, setUnsavedComments] = useState<PhrasedComment[]>([])
+  // A cue save hands its cues over after reads it does not wait for, by when the list may
+  // have changed.
+  const unsavedNow = useRef(unsavedComments)
+  unsavedNow.current = unsavedComments
   const [commentsFailed, setCommentsFailed] = useState<'rekordbox' | number | null>(null)
   const commentsMenu = useSplitMenu()
   const savingNow = useRef(false)
@@ -355,8 +359,14 @@ export function CuesBatchSection({
       // no row of the open list. Cues on Surco's own grid wait for rekordbox to analyse. The
       // batch's pending counts follow the saved cues whether or not the phrases are put after
       // a save, but only a DJ who wants those pays a library read for a grid not at hand.
+      // The form is moved on with the new count first, so the phrases put after a save find
+      // it already there, in either mode.
       const handOver = (saved: SavedCues[]) => {
-        setUnsavedComments((current) => recountedComments(current, saved, mode))
+        const recounted = recountedComments(unsavedNow.current, saved)
+        if (recounted.length > 0) {
+          const moved = new Map(onRecomposeComments(recounted, mode).map((c) => [c.id, c]))
+          setUnsavedComments((current) => current.map((c) => moved.get(c.id) ?? c))
+        }
         onSaved?.(saved)
       }
       handOverSavedCues(
