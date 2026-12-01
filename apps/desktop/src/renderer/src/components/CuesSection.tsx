@@ -532,6 +532,13 @@ function TwinRows({
 
 const atMs = (ms: number): number => ms
 
+// The cut first kick joins the beats cues are placed on, not only the ones drawn: a line the
+// DJ sees but cannot put a cue on sent the A to the second line every time.
+const beatsOfDraft = (draft: CueDraft, read: TrackCues) =>
+  withCutFirstBeat(
+    draft.grid && draftGridChanged(draft) ? gridBeats(draft.grid, read.durationMs) : read.grid,
+  )
+
 function AtHead<T>({
   head,
   of,
@@ -658,15 +665,7 @@ function Editing({
   // kept draft never holds a grid part way that a later Save all would write.
   const landGridJump = useRef<() => void>(() => {})
   useEffect(() => () => landGridJump.current(), [])
-  // The cut first kick joins the beats cues are placed on, not only the ones drawn: a line the
-  // DJ sees but cannot put a cue on sent the A to the second line every time.
-  const grid = useMemo(
-    () =>
-      withCutFirstBeat(
-        state.grid && draftGridChanged(state) ? gridBeats(state.grid, read.durationMs) : read.grid,
-      ),
-    [state, read],
-  )
+  const grid = useMemo(() => beatsOfDraft(state, read), [state, read])
   const ctx = useMemo(
     () => ({
       beats: grid.map((b) => b.ms),
@@ -1368,7 +1367,9 @@ function Editing({
   }))
   const [saveFailed, setSaveFailed] = useState(false)
   const { review } = useReviewReplaced()
-  const send = async (reqs: SaveCuesRequest[]): Promise<boolean> => {
+  // A save mid jump lands it first, so what follows the save takes the landed draft and not
+  // the one this render still holds.
+  const send = async (reqs: SaveCuesRequest[], draft: CueDraft): Promise<boolean> => {
     saveEcho.expectSave(reqs)
     const saved = await window.api.dj
       .askToApply(programsOfSave(reqs))
@@ -1387,8 +1388,8 @@ function Editing({
     void recordCueEdits(
       queryClient,
       reqs.flatMap(({ contentId }) => {
-        const draft = contentId === cue.contentId ? state : kept.get(contentId)
-        return draft ? [{ contentId, draft }] : []
+        const saved = contentId === cue.contentId ? draft : kept.get(contentId)
+        return saved ? [{ contentId, draft: saved }] : []
       }),
     )
     forgetDrafts(reqs.map((r) => r.contentId))
@@ -1407,7 +1408,7 @@ function Editing({
       if (r.provisional) return []
       const beats =
         r.contentId === cue.contentId
-          ? grid
+          ? beatsOfDraft(draft, read)
           : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(r.contentId).queryKey)?.grid
       return beats ? [{ contentId: r.contentId, cues: r.wanted, grid: beats }] : []
     })
@@ -1417,18 +1418,21 @@ function Editing({
   }
   const save = async () => {
     const draft = finishGridJump()
-    const saved = await send([
-      {
-        contentId: cue.contentId,
-        path: cue.path,
-        label: cue.label,
-        wanted: wantedOfDraft(draft.cues),
-        fingerprint: read.fingerprint,
-        ...(onSurcoGrid ? { provisional: true as const } : {}),
-        ...gridRequestOf(draft),
-      },
-      ...(flowMarked ? await twinRequests([{ ...own, draft }]) : []),
-    ])
+    const saved = await send(
+      [
+        {
+          contentId: cue.contentId,
+          path: cue.path,
+          label: cue.label,
+          wanted: wantedOfDraft(draft.cues),
+          fingerprint: read.fingerprint,
+          ...(onSurcoGrid ? { provisional: true as const } : {}),
+          ...gridRequestOf(draft),
+        },
+        ...(flowMarked ? await twinRequests([{ ...own, draft }]) : []),
+      ],
+      draft,
+    )
     if (saved) setProposed(null)
     return saved
   }
@@ -1464,15 +1468,15 @@ function Editing({
   const unsavedTracks = [...unsavedSet].filter(savable).length
   const [savingAll, setSavingAll] = useState(false)
   const saveAll = async () => {
-    finishGridJump()
+    const draft = finishGridJump()
     setSavingAll(true)
     try {
       await forgetStaleDrafts(queryClient)
       const mine = draftsToSave().filter((r) => savable(r.contentId))
-      await send([
-        ...mine,
-        ...(await twinRequests(keptDrafts().filter((d) => savable(d.contentId)))),
-      ])
+      await send(
+        [...mine, ...(await twinRequests(keptDrafts().filter((d) => savable(d.contentId))))],
+        draft,
+      )
     } finally {
       setSavingAll(false)
     }

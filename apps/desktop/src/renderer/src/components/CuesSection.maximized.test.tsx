@@ -30,6 +30,8 @@ import { reduceDraft, startDraft } from '../lib/cueDraft'
 import { detailSourceOf } from '../lib/cueDetail'
 import { gridGate } from '../lib/gridGate'
 import { claimCueSave } from '../lib/cueSaveEcho'
+import type { SavedCues } from '../lib/phraseCountBatch'
+import { recordCueEdits } from '../lib/cueTasteEdits'
 import {
   autoMarkOf,
   keepDraft,
@@ -48,6 +50,11 @@ import { CuesSection } from './CuesSection'
 vi.mock('../lib/cueDraft', async (importOriginal) => {
   const real = await importOriginal<typeof import('../lib/cueDraft')>()
   return { ...real, reduceDraft: vi.fn(real.reduceDraft) }
+})
+
+vi.mock('../lib/cueTasteEdits', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/cueTasteEdits')>()
+  return { ...real, recordCueEdits: vi.fn(real.recordCueEdits) }
 })
 
 vi.mock('../lib/gridGate', async (importOriginal) => {
@@ -2737,6 +2744,29 @@ describe('CuesSection maximized grid', () => {
       expect(offset()).toBe(46)
       settle()
       expect(offset()).toBe(46)
+    })
+
+    // The phrases put after a save and the taste learnt from it must follow the grid that was
+    // written, not the one drawn part way when Save was pressed.
+    it('hands the landed grid and draft to what follows a save mid jump', async () => {
+      const onSaved = vi.fn<(saved: SavedCues[]) => void>()
+      setup({ activeCueFlow: 'manual' }, READ, { cues: { gridFit: fitAt(46) } }, undefined, {
+        onSaved,
+      })
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      vi.mocked(recordCueEdits).mockClear()
+      doubleClick()
+      runFrames(3)
+      expect(offset()).toBeLessThan(46)
+      fireEvent.click(screen.getByTestId('cues-save'))
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+      const beats = onSaved.mock.calls[0][0][0].grid.map((b) => b.ms)
+      expect(beats).toContain(546)
+      expect(beats).not.toContain(500)
+      expect(vi.mocked(recordCueEdits).mock.calls[0][1][0].draft.grid).toMatchObject({
+        anchorMs: 46,
+      })
     })
 
     it('stays where it is when the DJ presses the wave, and that is still one step back', async () => {
