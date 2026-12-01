@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
@@ -11,6 +11,7 @@ import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import { TRAKTOR_CUE_COLOR } from '../../../shared/traktorContent'
 import type { Settings, TrackCues } from '../../../shared/types'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
 import { startDraft } from '../lib/cueDraft'
 import { autoMarkOf, keepDraft, resetCueSession } from '../lib/cueSession'
@@ -98,6 +99,7 @@ function setup(
   )
   const { rerender } = render(strict ? <StrictMode>{tree()}</StrictMode> : tree())
   return {
+    client,
     saveRekordboxCues,
     rerenderWith: (over: Partial<Settings>) => rerender(tree(over)),
   }
@@ -323,6 +325,28 @@ describe('CuesSection on an Engine DJ track', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(screen.queryByTestId('cues-auto-review')).toBeNull()
     expect(autoMarkOf('engine:4')).toBeUndefined()
+  })
+
+  // The audio takes a while to decode and the grid can change meanwhile; suggestions snapped to
+  // the beats of the grid the read began on were a beat off once Accept placed them on the new.
+  it('puts the suggestions it found on its own on the beats the track has when the audio lands', async () => {
+    let answer: (input: DropInput | null) => void = () => {}
+    dropProposals.mockReset().mockReturnValue([{ ms: bar(64) + 40, sure: true, quietBars: 8 }])
+    const { client } = setup(READ, 'engine:4', () => new Promise((done) => (answer = done)))
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-auto-mark')).toHaveAttribute('aria-busy', 'true'),
+    )
+    await act(async () => {
+      client.setQueryData(trackCuesQuery('engine:4').queryKey, {
+        ...READ,
+        grid: GRID.map((b) => ({ ...b, ms: b.ms + 40 })),
+      })
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    answer({ grid: GRID, phrases: [], words: new Uint16Array(3000) })
+    expect(await screen.findByTestId(`cue-wave-proposal-${bar(64) + 40}`)).toBeInTheDocument()
   })
 
   it('spins over its hidden label and says it is reading the track while the audio is decoded, without the button changing width', async () => {

@@ -59,6 +59,7 @@ import type {
 import { useAnalysisArrival } from '../hooks/useAnalysisArrival'
 import { type CueAudition, useCueAudition } from '../hooks/useCueAudition'
 import { useMaximizedSection } from '../hooks/useEditorSections'
+import { useLatest } from '../hooks/useLatest'
 import { useReplacedTracks, useReviewReplaced } from '../hooks/useReplacedTracks'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import {
@@ -837,6 +838,9 @@ function Editing({
     setAutoNote(note)
     setProposed(found)
   }
+  // The audio lands several renders after the read began: what it finds is snapped to the grid
+  // the track has then, where Accept places it, never to the one the read began on.
+  const proposeNow = useLatest(proposeFrom)
   const autoMark = (silent = false) => {
     if (!readsAudio || provisional) {
       if (words) proposeFrom({ grid: barGrid, phrases: read.phrases, words }, silent)
@@ -850,7 +854,7 @@ function Editing({
         setReadingAudio(false)
         if (input) {
           if (silent && !untouched()) return
-          proposeFrom(input, silent)
+          proposeNow.current(input, silent)
           return
         }
         if (silent) return
