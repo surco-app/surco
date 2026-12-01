@@ -80,6 +80,19 @@ describe('withPhraseCount', () => {
     expect(withPhraseCount('', '2 - 8')).toBe('2 - 8')
   })
 
+  it('puts the count alone on a comment that is only blank space, since a separator with nothing after it reads as a mistake', () => {
+    expect(withPhraseCount(' ', '6 - 2')).toBe('6 - 2')
+    expect(withPhraseCount('  \t', '6 - 2')).toBe('6 - 2')
+  })
+
+  it('leaves no separator when the text after an old count is only blank space', () => {
+    expect(withPhraseCount('4 - 2 ·  ', '6 - 2')).toBe('6 - 2')
+  })
+
+  it('keeps the blank space around real text, which is the DJ’s to trim', () => {
+    expect(withPhraseCount(' Peak ', '2')).toBe('2 ·  Peak ')
+  })
+
   it('replaces the count it wrote before instead of piling a second one in front', () => {
     expect(withPhraseCount('2 - 7 (16) - 8 (4) · Vocal fuerte', '2 - 8 (-4)')).toBe(
       '2 - 8 (-4) · Vocal fuerte',

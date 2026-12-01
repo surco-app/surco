@@ -40,7 +40,7 @@ export function withPhraseCount(comment: string, count: string): string {
   const at = comment.indexOf(SEPARATOR)
   const head = at === -1 ? comment : comment.slice(0, at)
   const rest = COUNT.test(head) ? (at === -1 ? '' : comment.slice(at + SEPARATOR.length)) : comment
-  return rest ? `${count}${SEPARATOR}${rest}` : count
+  return rest.trim() ? `${count}${SEPARATOR}${rest}` : count
 }
 
 export type CommentMode = 'prepend' | 'replace'
