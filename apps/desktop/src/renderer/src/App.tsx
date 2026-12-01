@@ -3450,7 +3450,10 @@ export default function App(): React.JSX.Element {
   })
   // By track id and on the comment as it is now: the save may land after the DJ moved to
   // another row, or after a search filled the comment while the program was being asked.
+  // The setting is read here too, not only where the editor gets this callback: a save
+  // still reading grids hands over after the DJ may have turned the phrases off.
   const putPhrasesAfterSave = useStableCallback((saved: SavedCues[]) => {
+    if (!settings?.cuePhrasesShown || !settings.cuePhrasesAuto) return
     const comments = commentsAfterSave(
       saved,
       tracksRef.current.flatMap((t) => {

@@ -140,7 +140,7 @@ import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
-import { handOverOnRead, type SavedCues, savedCuesAtHand } from '../lib/phraseCountBatch'
+import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
@@ -1398,28 +1398,26 @@ function Editing({
       review(path, programs).catch((error) => window.api.logError(String(error)))
     }
     // The open track on the grid its cues were placed on, which a grid moved here has not
-    // reached the cache yet; the rest of a lot on the grid last read for each, at once. Only
-    // the open track's library: a twin's comment belongs to no row of the open list. Cues
-    // saved on Surco's own grid are left out: rekordbox moves them onto its beats once it
-    // analyses.
-    const draftOf = (contentId: string) =>
-      contentId === cue.contentId ? draft : kept.get(contentId)
-    const { counted, unread } = savedCuesAtHand(
-      onSaved
-        ? reqs.filter((r) => !r.provisional && programOf(r.contentId) === programOf(cue.contentId))
-        : [],
-      draftOf,
-      (contentId) =>
-        contentId === cue.contentId
-          ? read
-          : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
-    )
-    if (counted.length > 0) onSaved?.(counted)
+    // reached the cache yet; the rest of a lot on the grid last read for each, or read for one
+    // never opened. Those reads are not awaited, so neither the saving state nor the step to
+    // the next track waits on the library for a count. Only the open track's library: a twin's
+    // comment belongs to no row of the open list. Cues saved on Surco's own grid are left out:
+    // rekordbox moves them onto its beats once it analyses.
+    if (onSaved) {
+      const draftOf = (contentId: string) =>
+        contentId === cue.contentId ? draft : kept.get(contentId)
+      handOverSavedCues(
+        reqs.filter((r) => !r.provisional && programOf(r.contentId) === programOf(cue.contentId)),
+        draftOf,
+        (contentId) =>
+          contentId === cue.contentId
+            ? read
+            : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
+        onSaved,
+        true,
+      )?.catch((error) => window.api.logError(String(error)))
+    }
     await refreshQueued()
-    // A track never opened is read only once the save is done, so neither the saving state
-    // nor the step to the next track waits on the library for a count.
-    if (onSaved && unread.length > 0)
-      handOverOnRead(unread, draftOf, onSaved).catch((error) => window.api.logError(String(error)))
     return true
   }
   const save = async () => {
