@@ -80,7 +80,7 @@ beforeEach(() => {
   })
 })
 
-function setup(fit: GridFit, contentId = '103') {
+function setup(fit: GridFit, contentId = '103', heard: GridFit = fit) {
   const dropInput = vi.fn<Api['cues']['dropInput']>(async () => ({
     grid: GRID,
     phrases: [],
@@ -98,7 +98,7 @@ function setup(fit: GridFit, contentId = '103') {
       queued: vi.fn<Api['cues']['queued']>(async () => null),
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => WORDS),
       gridFit: vi.fn<Api['cues']['gridFit']>(async () => fit),
-      gridAudit: vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => auditHeard(fit, beats)),
+      gridAudit: vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => auditHeard(heard, beats)),
       save,
     },
   })
@@ -189,6 +189,22 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
     await waitFor(() => expect(placed().length).toBeGreaterThan(0))
     expect(placed()).not.toContain(128000)
+  })
+
+  // The audit and the fit are two measurements: when the audit hears the grid off but fitting
+  // lands on the grid already there, Accept places the suggestions as a plain accept, with no
+  // grid step in the undo history that changes nothing.
+  it('places the suggestions in one step when fitting would leave the grid as it is', async () => {
+    setup(ON_BEAT, '103', LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+    undo()
+    expect(placed()).toEqual([])
+    expect(screen.getByTestId('cues-step-back')).toBeDisabled()
   })
 
   it('leaves the grid alone when the DJ unpressed it', async () => {
