@@ -375,11 +375,15 @@ describe('Phrases over several selected tracks', () => {
   }) => saveComments.mock.calls[0][0].map((c) => [c.contentId, c.count])
 
   it('sends the count of the cues the batch just saved, so a pending count never describes cues that are gone', async () => {
-    const { saveComments, onCommentsSaved } = setup({}, TARGETS, {}, PHRASED)
+    const { saveComments, onCommentsSaved, onRecomposeComments } = setup({}, TARGETS, {}, PHRASED)
     await putPhrases()
     act(() => keepTwoPhrases(true))
     fireEvent.click(await screen.findByTestId('cues-batch-save'))
     await waitFor(() => expect(screen.queryByTestId('cues-batch-save')).toBeNull())
+    expect(onRecomposeComments).toHaveBeenCalledExactlyOnceWith(
+      [{ ...PHRASED[0], count: '2' }],
+      'prepend',
+    )
     fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
     await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
     expect(sentCounts(saveComments)).toEqual([
@@ -407,6 +411,39 @@ describe('Phrases over several selected tracks', () => {
       ['103', '2'],
       ['104', '4'],
     ])
+  })
+
+  it('leaves the form alone when the saved cues give the count the batch already put, so the save adds no step to undo', async () => {
+    const sameCount = [{ ...PHRASED[0], count: '2', after: '2 · Vocal fuerte' }, PHRASED[1]]
+    const { saveRekordboxCues, onRecomposeComments } = setup({}, TARGETS, {}, sameCount)
+    await putPhrases()
+    act(() => keepTwoPhrases(true))
+    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(onRecomposeComments).not.toHaveBeenCalled()
+  })
+
+  it('moves no form on for a count already saved while its grid was being read, since that entry is gone from the batch', async () => {
+    const onSaved = vi.fn()
+    const { saveComments, onRecomposeComments } = setup({}, TARGETS, {}, PHRASED, { onSaved })
+    await putPhrases()
+    act(() => keepTwoPhrases(false))
+    let release = () => {}
+    vi.mocked(window.api.cues.trackCues).mockImplementation(
+      (id) =>
+        new Promise((resolve) => {
+          release = () => resolve({ ...READ, contentId: id })
+        }),
+    )
+    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await waitFor(() => expect(window.api.cues.trackCues).toHaveBeenCalledWith('103'))
+    fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
+    await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByTestId('cues-batch-comments-save')).toBeNull())
+    await act(async () => release())
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    expect(onRecomposeComments).not.toHaveBeenCalled()
   })
 
   it('reads no grid to bring a pending count up to date when nobody asked for the phrases after a save', async () => {
