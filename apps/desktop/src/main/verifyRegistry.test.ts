@@ -139,14 +139,17 @@ describe('verify registry', () => {
     const seratoOnly = () => entry('a', { places: new Set(['file']), rekordbox: undefined })
     const flushed = { ...written, rekordbox: 'off', engine: 'off' } as const
 
-    it('holds a track whose move Serato queued pending, and reads Serato back once that queue applies', async () => {
+    // With Serato closed the queue applies on the next turn: saying it waits for Serato to
+    // close, even for a moment, would be untrue. Only an apply that finds Serato open says so.
+    it('checks a track whose move Serato queued, says pending only once Serato is found open, and reads Serato back once that queue applies', async () => {
       const { deps, registry } = setup()
       registry.register(seratoOnly())
       await registry.afterFlush({ ...flushed, seratoMoved: ['/Music/a.wav'] })
-      expect(registry.get('a')?.status).toBe('pending')
-      expect(stateOf(registry.get('a'), 'serato')).toBe('pending')
+      expect(registry.get('a')?.status).toBe('checking')
+      expect(stateOf(registry.get('a'), 'serato')).toBe('checking')
       await registry.afterQueueWaits('serato')
       expect(registry.get('a')?.status).toBe('pending')
+      expect(stateOf(registry.get('a'), 'serato')).toBe('pending')
       await registry.afterQueueApplied('serato', 'written')
       expect(deps.readSerato.mock.calls.map((c) => c[0].map((e) => e.trackId))).toEqual([['a']])
       expect(registry.get('a')).toEqual({

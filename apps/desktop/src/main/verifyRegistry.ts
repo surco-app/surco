@@ -473,7 +473,8 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
         for (const e of flushed)
           if (outcome.seratoMoved?.some((path) => samePath(path, e.to))) {
             e.places.add('serato')
-            hold('serato', e)
+            awaiting.serato.add(e)
+            replace(e, checking('serato'), 'serato')
           }
         for (const e of flushed) emit(e)
       })
