@@ -1100,15 +1100,16 @@ function Editing({
     from: EditableGrid
     to: EditableGrid
     ms: number[]
+    fit: boolean
   } | null>(null)
   // mark-drop reads the beats of the grid the draft had when the render began, so the cues can
   // only be placed once the fitted grid, or the one a jump landed on, is what the draft holds.
   // The suggestions are carried onto it the way the draft carries its cues, so none comes back
-  // that the DJ removed.
+  // that the DJ removed: off the old beats only a fit snaps them, a jump leaves them where they are.
   useEffect(() => {
     if (!fitThenAccept || !sameGrid(state.grid, fitThenAccept.to)) return
-    const { from, to, ms } = fitThenAccept
-    const beats = gridBeats(to, read.durationMs).map((b) => b.ms)
+    const { from, to, ms, fit } = fitThenAccept
+    const beats = fit ? gridBeats(to, read.durationMs).map((b) => b.ms) : undefined
     setFitThenAccept(null)
     dispatch(batchOf(ms.map((at) => carriedMs(from, to, at, beats))))
     setProposed(null)
@@ -1133,12 +1134,12 @@ function Editing({
       )
       if (!sameGrid(fitted, landed)) {
         fitGridTo(fitted)
-        setFitThenAccept({ from: state.grid, to: fitted, ms })
+        setFitThenAccept({ from: state.grid, to: fitted, ms, fit: true })
         return
       }
     }
     if (state.grid && landed && landed !== state.grid) {
-      setFitThenAccept({ from: state.grid, to: landed, ms })
+      setFitThenAccept({ from: state.grid, to: landed, ms, fit: false })
       return
     }
     dispatch(acceptAll)

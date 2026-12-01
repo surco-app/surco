@@ -31,6 +31,7 @@ import { reduceDraft, startDraft } from '../lib/cueDraft'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import {
   autoMarkOf,
+  keepAutoMark,
   keepDraft,
   keptDrafts,
   resetCueSession,
@@ -3061,6 +3062,34 @@ describe('CuesSection maximized grid', () => {
       expect(offset()).toBe(46)
       settle()
       expect(offset()).toBe(46)
+    })
+
+    // A jump moves the grid as a hand move does, and a hand move leaves what is off its beats
+    // where it is: only a fit puts it on the nearest beat. Snapped to the beat that starts the
+    // second half of its bar, a suggestion found on rekordbox's grid while the draft's grid was
+    // already moved went to the bar before instead of the one it is nearest to.
+    it('carries a suggestion off the grid as the jump moves the grid, not as a fit would', async () => {
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [{ ms: 129150, sure: true, quietBars: 8 }],
+      })
+      await opened()
+      await screen.findByTestId('cues-auto-review')
+      doubleClick(200, true)
+      runFrames(3)
+      key('Enter')
+      await waitFor(() => expect(placed()).toEqual([130046]))
+    })
+
+    it('snaps the same suggestion to the nearest beat when Accept fits the grid', async () => {
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [{ ms: 129150, sure: true, quietBars: 8 }],
+      })
+      await opened()
+      await waitFor(() => expect(toggle()).toHaveAttribute('aria-pressed', 'true'))
+      key('Enter')
+      await waitFor(() => expect(placed()).toEqual([128046]))
     })
   })
 
