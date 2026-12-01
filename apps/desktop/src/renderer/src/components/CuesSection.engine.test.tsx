@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
@@ -68,6 +69,7 @@ function setup(
   over: ApiOverrides = {},
   traktorNmlPath = '',
   path = '/m/e.wav',
+  strict = false,
 ) {
   const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
   installApi({
@@ -84,13 +86,14 @@ function setup(
     },
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  const tree = (
     <QueryClientProvider client={client}>
       <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', traktorNmlPath }}>
         <CuesSection cue={{ contentId, path, label: 'Tengo' }} open onToggle={vi.fn()} />
       </SettingsProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  render(strict ? <StrictMode>{tree}</StrictMode> : tree)
   return { saveRekordboxCues }
 }
 
@@ -180,6 +183,23 @@ describe('CuesSection on an Engine DJ track', () => {
     cleanup()
     await new Promise((r) => setTimeout(r, 500))
     expect(dropInput).not.toHaveBeenCalled()
+  })
+
+  // A dev build mounts every effect twice: cancelling the wait on the first unmount must not
+  // leave the track decided, or the suggestions never arrive while the app is developed.
+  it('still proposes on its own once, after the wait, when the effects are mounted twice', async () => {
+    const dropInput = vi.fn<Api['cues']['dropInput']>(async () => ({
+      grid: GRID,
+      phrases: [],
+      words: new Uint16Array(3000),
+    }))
+    dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
+    setup(READ, 'engine:4', dropInput, {}, '', '/m/e.wav', true)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    expect(await screen.findByTestId('cues-auto-review')).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 500))
+    expect(dropInput).toHaveBeenCalledTimes(1)
   })
 
   // The audio takes a while to decode and the DJ does not wait for it: once they marked by hand

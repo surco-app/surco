@@ -862,7 +862,17 @@ function Editing({
   untouched.current = !manual && state.cues.length === 0
   const autoRan = useRef(new Set<string>())
   const autoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(autoTimer.current), [])
+  // A wait cancelled by an unmount leaves the track undecided: a dev build mounts the effects
+  // twice on the same editor, and the second mount must start the wait again.
+  useEffect(
+    () => () => {
+      if (autoTimer.current === undefined) return
+      clearTimeout(autoTimer.current)
+      autoTimer.current = undefined
+      autoRan.current.delete(cue.contentId)
+    },
+    [cue.contentId],
+  )
   // Decided once per opening, as soon as what the suggestions depend on is known (the profile
   // they learn from, the wave to detect on), and recorded whether it runs or not: a track that
   // opened with cues or with kept suggestions is not untouched after an accept and an undo.
@@ -886,6 +896,7 @@ function Editing({
     if (!readsAudio || provisional) autoMark(true)
     else
       autoTimer.current = setTimeout(() => {
+        autoTimer.current = undefined
         if (untouched.current) autoMark(true)
       }, AUTO_MARK_SETTLE_MS)
   })
