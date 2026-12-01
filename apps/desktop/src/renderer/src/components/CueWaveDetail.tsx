@@ -27,7 +27,7 @@ import {
 } from '../lib/cuePlayhead'
 import { barLines, quantizePoints, withCutFirstBeat } from '../lib/cueWave'
 import { formatTime, signedMs } from '../lib/duration'
-import { lineWithin, magnetDelta } from '../lib/gridDrag'
+import { grabbableLines, lineWithin, magnetDelta } from '../lib/gridDrag'
 import { CueGridLoupe, LOUPE_WIDTH_PX } from './CueGridLoupe'
 import type { WaveCue } from './CueWave'
 import { Tooltip } from './Tooltip'
@@ -408,6 +408,16 @@ export function CueWaveDetail({
       fromMs + ((clientX - rect.left) / rect.width) * span,
       (reach / rect.width) * span,
     )
+  const grabAt = (clientX: number, rect: DOMRect): number | null => {
+    const inWindow = (ms: number): boolean => ms >= fromMs && ms <= toMs
+    const candidates = [lines.filter(inWindow)]
+    if (quantize === 'beat') candidates.unshift(drawn.map((b) => b.ms).filter(inWindow))
+    return lineWithin(
+      grabbableLines(candidates, rect.width / span),
+      fromMs + ((clientX - rect.left) / rect.width) * span,
+      (GRAB_PX / rect.width) * span,
+    )
+  }
   const grabbedMs =
     gridMoved === null || gridGrab === null ? gridGrab?.lineMs : gridGrab.lineMs + gridMoved.deltaMs
   const grabbedLine =
@@ -566,7 +576,7 @@ export function CueWaveDetail({
               const line = forced
                 ? (lineAt(e.clientX, rect, Number.POSITIVE_INFINITY) ??
                   fromMs + ((e.clientX - rect.left) / rect.width) * span)
-                : lineAt(e.clientX, rect, GRAB_PX)
+                : grabAt(e.clientX, rect)
               if (line !== null) {
                 setGridGrab({
                   x0: e.clientX,
@@ -613,7 +623,7 @@ export function CueWaveDetail({
             const rect = stageRef.current?.getBoundingClientRect()
             if (!rect || rect.width <= 0) return
             if (gridDrag && !gridGrab) {
-              setNearLine(e.altKey || lineAt(e.clientX, rect, GRAB_PX) !== null)
+              setNearLine(e.altKey || grabAt(e.clientX, rect) !== null)
             }
             if (!onPlace || drag || markDrag) return
             // With a line in hand, ⌥ or the mode on, a click places no cue, so no ghost says it would.

@@ -956,19 +956,67 @@ describe('CueWaveDetail grid drag', () => {
   })
 
   it('takes a line without any mode when the pointer is within 6 px of it, and scrubs from farther', () => {
-    const near = gridSetup()
+    const near = gridSetup(false, { bars: 4 })
     fireEvent.mouseDown(near.stage, { button: 0, clientX: 204 })
     fireEvent.mouseMove(window, { clientX: 214 })
-    expect(near.onMove).toHaveBeenCalledWith(bar(32), 10 * MS_PER_PX)
+    expect(near.onMove).toHaveBeenCalledWith(bar(32), 10 * 20)
     expect(near.onScrub).not.toHaveBeenCalled()
     fireEvent.mouseUp(window)
     near.unmount()
 
-    const far = gridSetup()
+    const far = gridSetup(false, { bars: 4 })
     fireEvent.mouseDown(far.stage, { button: 0, clientX: 210 })
     fireEvent.mouseMove(window, { clientX: 230 })
     expect(far.onMove).not.toHaveBeenCalled()
     expect(far.onScrub).toHaveBeenCalled()
+  })
+
+  describe('grabbing by proximity', () => {
+    const press = (view: ReturnType<typeof gridSetup>, x: number, moveTo = x + 10) => {
+      fireEvent.mouseDown(view.stage, { button: 0, clientX: x })
+      fireEvent.mouseMove(window, { clientX: moveTo })
+    }
+
+    it('grabs nothing when the bar lines are closer than 40 px, so most of the wave still scrubs', () => {
+      const view = gridSetup(false, { bars: 16 })
+      press(view, 204)
+      expect(view.onMove).not.toHaveBeenCalled()
+      expect(view.onScrub).toHaveBeenCalled()
+    })
+
+    it('shows no grid cursor near a line that cannot be grabbed', () => {
+      const view = gridSetup(false, { bars: 16 })
+      fireEvent.mouseMove(view.stage, { clientX: 204 })
+      expect(view.stage.style.cursor).not.toBe('ew-resize')
+    })
+
+    it('grabs the bar lines once they are 40 px apart', () => {
+      const view = gridSetup(false, { bars: 4 })
+      press(view, 204)
+      expect(view.onMove).toHaveBeenCalledWith(bar(32), 10 * 20)
+    })
+
+    it('leaves the beat lines alone while they are closer than 40 px and the bars are the ones to grab', () => {
+      const view = gridSetup(false, { bars: 4, quantize: 'beat' })
+      press(view, 227)
+      expect(view.onMove).not.toHaveBeenCalled()
+      fireEvent.mouseUp(window)
+      press(view, 204)
+      expect(view.onMove).toHaveBeenCalledWith(bar(32), 10 * 20)
+    })
+
+    it('grabs the beat lines once they are 40 px apart', () => {
+      const view = gridSetup(false, { bars: 2, quantize: 'beat' })
+      press(view, 252)
+      expect(view.onMove).toHaveBeenCalledWith(bar(32) + 500, 10 * 10)
+    })
+
+    it('still grabs anywhere with ⌥ however crowded the lines are', () => {
+      const view = gridSetup(false, { bars: 16 })
+      fireEvent.mouseDown(view.stage, { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 110 })
+      expect(view.onMove).toHaveBeenCalled()
+    })
   })
 
   it('places the cue on a click that does not move near a line, even though a line can be grabbed there', () => {
@@ -982,11 +1030,11 @@ describe('CueWaveDetail grid drag', () => {
 
   it('takes a line within 6 px while placing a cue and moves the grid with a drag, placing nothing', () => {
     const onPlace = vi.fn()
-    const { onMove, stage } = gridSetup(false, { onPlace })
+    const { onMove, stage } = gridSetup(false, { onPlace, bars: 4 })
     fireEvent.mouseDown(stage, { button: 0, clientX: 204 })
     fireEvent.mouseMove(window, { clientX: 214 })
     fireEvent.mouseUp(window)
-    expect(onMove).toHaveBeenCalledWith(bar(32), 10 * MS_PER_PX)
+    expect(onMove).toHaveBeenCalledWith(bar(32), 10 * 20)
     expect(onPlace).not.toHaveBeenCalled()
   })
 
@@ -1297,18 +1345,18 @@ describe('CueWaveDetail grid drag', () => {
       const grabBeat = (kick?: number) => {
         const view = gridSetup(
           false,
-          { source: fine, quantize: 'beat' },
+          { source: fine, quantize: 'beat', bars: 2 },
           kick === undefined ? undefined : () => kick,
         )
-        fireEvent.mouseDown(view.stage, { button: 0, clientX: 206 })
-        fireEvent.mouseMove(window, { clientX: 216, clientY: 40 })
+        fireEvent.mouseDown(view.stage, { button: 0, clientX: 252 })
+        fireEvent.mouseMove(window, { clientX: 262, clientY: 40 })
         const tone = screen.getByTestId('cue-grid-loupe-line').getAttribute('data-tone')
         fireEvent.mouseUp(window)
         view.unmount()
         return tone
       }
       expect(grabBeat()).toBe('beat')
-      expect(grabBeat(bar(32) + 500 + 14 * MS_PER_PX)).toBe('snapped')
+      expect(grabBeat(bar(32) + 500 + 14 * 10)).toBe('snapped')
     })
 
     it('stays inside the stage near either edge and never takes pointer events', () => {
@@ -1324,7 +1372,7 @@ describe('CueWaveDetail grid drag', () => {
   })
 
   it('keeps the first beat of every bar red while a line is grabbed, and marks the grabbed one', () => {
-    const { stage } = gridSetup()
+    const { stage } = gridSetup(false, { bars: 4 })
     fireEvent.mouseDown(stage, { button: 0, clientX: 203 })
     fireEvent.mouseMove(window, { clientX: 213 })
     const bars = screen.getAllByTestId('cue-detail-bar')
@@ -1351,7 +1399,7 @@ describe('CueWaveDetail grid drag', () => {
   })
 
   it('offers the grid cursor with ⌥, when armed and near a line, and the usual one otherwise', () => {
-    const { stage } = gridSetup()
+    const { stage } = gridSetup(false, { bars: 4 })
     expect(stage.style.cursor).toBe('grab')
     fireEvent.mouseMove(stage, { clientX: 204 })
     expect(stage.style.cursor).toBe('ew-resize')

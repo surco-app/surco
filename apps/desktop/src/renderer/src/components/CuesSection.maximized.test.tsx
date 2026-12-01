@@ -2536,6 +2536,8 @@ describe('CuesSection maximized grid', () => {
       setup()
       await maximize()
       seek(128000)
+      fireEvent.click(screen.getByTestId('cue-zoom-in'))
+      fireEvent.click(screen.getByTestId('cue-zoom-in'))
       const at = position()
       fireEvent.mouseDown(stage(), { button: 0, clientX: 203 })
       fireEvent.mouseMove(window, { clientX: 213 })
