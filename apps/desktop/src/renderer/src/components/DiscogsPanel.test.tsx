@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { createRef } from 'react'
+import { cloneElement, createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import type { DiscogsBrowser } from '../hooks/useDiscogsBrowser'
@@ -1142,6 +1142,15 @@ describe('DiscogsPanel search scope', () => {
   it('names the catalogs in front of the query', () => {
     renderPanel(browser({ query: 'DJ Roy', results: [] }))
     expect(screen.getByTestId('discogs-query-scope')).toHaveTextContent('Catalogs')
+  })
+
+  // The funnel only shows while a format filter is on; on a row of its own it opened a
+  // whole line for one icon and pushed the results down whenever the filter was set.
+  it('flags the format filter in the search row, not on a line of its own', () => {
+    render(cloneElement(panel(browser({ query: 'x' })), { formatFilter: ['vinyl'] }))
+    expect(screen.getByTestId('discogs-format-filter').parentElement).toBe(
+      screen.getByTestId('results-fold').parentElement,
+    )
   })
 })
 

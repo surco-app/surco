@@ -687,6 +687,29 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                 ]}
               />
             )}
+            {formatFilter.length > 0 && (
+              // A format filter is a Settings preference, not something to repeat as a line of
+              // text on every search: a discreet funnel flags it's on (so a thin result list
+              // reads as the filter, not a broken search), names the formats on hover, and
+              // clicking jumps to where it's changed. It sits in the search row because a
+              // row of its own opened a whole line for one icon.
+              <button
+                type="button"
+                data-testid="discogs-format-filter"
+                onClick={() => onOpenSettings('search')}
+                aria-label={tr('editor.formatFilter', {
+                  formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
+                })}
+                className="press relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--color-accent)] outline-none transition-colors hover:bg-[var(--color-hover)]"
+              >
+                <ListFilter className="h-3.5 w-3.5" aria-hidden="true" />
+                <Tooltip
+                  label={tr('editor.formatFilter', {
+                    formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
+                  })}
+                />
+              </button>
+            )}
             <button
               type="button"
               data-testid="results-fold"
@@ -760,30 +783,6 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                 ]}
               />
             </p>
-          )}
-          {formatFilter.length > 0 && (
-            <div className="flex items-center gap-2 px-1.5 pt-2">
-              {/* A format filter is a Settings preference, not something to repeat as a line of
-                  text on every search: a discreet funnel flags it's on (so a thin result list
-                  reads as the filter, not a broken search), names the formats on hover, and
-                  clicking jumps to where it's changed. */}
-              <button
-                type="button"
-                data-testid="discogs-format-filter"
-                onClick={() => onOpenSettings('search')}
-                aria-label={tr('editor.formatFilter', {
-                  formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
-                })}
-                className="press relative ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--color-accent)] transition-colors hover:bg-[var(--color-line-strong)]"
-              >
-                <ListFilter className="h-3.5 w-3.5" aria-hidden="true" />
-                <Tooltip
-                  label={tr('editor.formatFilter', {
-                    formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
-                  })}
-                />
-              </button>
-            </div>
           )}
         </div>
 
