@@ -28,7 +28,7 @@ import { readMeta } from './ffmpeg'
 // fix is measured before and after without touching a share that drops mid-walk.
 const root = process.env.SURCO_LIBRARY_SWEEP_DIR
 const reuse = process.env.SURCO_LIBRARY_SWEEP_REUSE
-const out = process.env.SURCO_LIBRARY_SWEEP_OUT ?? join(homedir(), 'surco-library-sweep.jsonl')
+const out = process.env.SURCO_LIBRARY_SWEEP_OUT ?? join(process.env.SURCO_REAL_HOME ?? homedir(), 'surco-library-sweep.jsonl')
 const concurrency = Number(process.env.SURCO_LIBRARY_SWEEP_CONCURRENCY ?? 6)
 const EXTENSIONS = new Set(['.flac', '.aiff', '.aif', '.wav', '.mp3', '.m4a'])
 const SAME_AUDIO_SEC = 0.005
