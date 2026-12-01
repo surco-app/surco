@@ -652,6 +652,38 @@ describe('Auto marcar on its own in full screen', () => {
     expect(dropProposals).not.toHaveBeenCalled()
   })
 
+  // The decision is taken when the editor opens: picking a flow after opening in Manual is
+  // not an untouched track opening.
+  it('does not run when the DJ opened the track in Manual and then picks a flow', async () => {
+    setup({ settings: { activeCueFlow: 'manual' } })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    fireEvent.click(screen.getByTestId('cues-flow'))
+    fireEvent.click(screen.getByTestId('cues-flow-option-mine'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('does not run when the DJ clears the cues of a draft they had kept on a track without cues', async () => {
+    keepDraft('103', '103|f0|null', startDraft([{ ms: bar(10), kind: 0, color: null }], 'mine'), {
+      path: '/m/g.wav',
+      label: 'Gowan',
+      fingerprint: 'f0',
+    })
+    setup()
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    fireEvent.click(screen.getByTestId('cues-memory-next'))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Backspace' })
+    expect(realMarks()).toHaveLength(0)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
   // A profile that cannot be read is an answer too: the suggestions come without a learned
   // taste, as Auto mark gives them then, instead of never coming.
   it('proposes on its own without a learned taste when the profile cannot be read', async () => {
