@@ -294,6 +294,14 @@ describe('CuesSection on an Engine DJ track', () => {
   it.each([
     ['marks a point by hand', () => markAt(bar(10))],
     [
+      'marks a point and takes it back',
+      () => {
+        markAt(bar(10))
+        fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+        expect(screen.queryAllByTestId(/^cue-wave-(hot|call)-/)).toHaveLength(0)
+      },
+    ],
+    [
       'switches to Manual',
       () => {
         fireEvent.click(screen.getByTestId('cues-flow'))

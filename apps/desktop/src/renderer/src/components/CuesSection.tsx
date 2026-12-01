@@ -861,9 +861,15 @@ function Editing({
   const autoMarkEnabled = !blocked && (readsAudio ? !readingAudio : !!words)
   // The audio is read after the DJ may have started: what lands then is only proposed while
   // the draft is still as it opened and nothing has answered the track, or their next Return
-  // would accept it instead of marking, and suggestions they removed would come back.
+  // would accept it instead of marking, and suggestions they removed would come back. A draft
+  // marked and undone is empty again, yet the DJ has started on it: the undo left its step
+  // in the history, on the redo side.
   const draftUntouched = useRef(true)
-  draftUntouched.current = !manual && state.cues.length === 0 && proposals.length === 0
+  draftUntouched.current =
+    !manual &&
+    state.cues.length === 0 &&
+    state.past.length + state.future.length === 0 &&
+    proposals.length === 0
   const suggestOnOpen = useRef(settings.cueAutoMarkOnOpen)
   suggestOnOpen.current = settings.cueAutoMarkOnOpen
   const untouched = () =>
