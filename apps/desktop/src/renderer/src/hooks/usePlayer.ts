@@ -243,19 +243,28 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     // was. Any other error (a damaged rip fails again where it is damaged), or a second
     // refusal before it sounds again, goes on to the recovery transcode below.
     let sounded = false
+    // Whether the DJ has it playing, from the element's play and pause events. Not
+    // `audio.paused`: Chromium reports a refused element as paused without a pause event,
+    // and a reload that trusted it stayed silent with Pause on the button.
+    let wantsSound = false
     const onPlaying = (): void => {
       sounded = true
+    }
+    const onPlay = (): void => {
+      wantsSound = true
+    }
+    const onPause = (): void => {
+      wantsSound = false
     }
     const onError = (): void => {
       const path = playingPathRef.current
       if (!path || !audio.src) return
       if (audio.error?.code === MEDIA_ERR_NETWORK && sounded && !isRecoveryUrl(audio.src)) {
         const at = audio.currentTime
-        const paused = audio.paused
         sounded = false
         audio.src = mediaUrl(path)
         audio.currentTime = at
-        if (!paused) audio.play().catch(() => {})
+        if (wantsSound) audio.play().catch(() => {})
         return
       }
       sounded = false
@@ -273,10 +282,14 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
       sounded = false
     }
     audio.addEventListener('playing', onPlaying)
+    audio.addEventListener('play', onPlay)
+    audio.addEventListener('pause', onPause)
     audio.addEventListener('loadstart', onLoadStart)
     audio.addEventListener('error', onError)
     return () => {
       audio.removeEventListener('playing', onPlaying)
+      audio.removeEventListener('play', onPlay)
+      audio.removeEventListener('pause', onPause)
       audio.removeEventListener('loadstart', onLoadStart)
       audio.removeEventListener('error', onError)
     }

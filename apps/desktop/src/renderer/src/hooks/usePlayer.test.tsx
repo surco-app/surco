@@ -475,8 +475,11 @@ describe('usePlayer decode-failure recovery', () => {
   // transcode, a whole re-encode of the file.
   it('reloads a track that was sounding once from where it was before trying the recovery transcode', () => {
     const audio = playedTrack('/m/rewritten.aiff')
+    fireEvent.play(audio)
     fireEvent.playing(audio)
-    Object.defineProperty(audio, 'paused', { value: false, configurable: true })
+    // Chromium reports a refused element as paused without any pause event: measured in the
+    // app, a reload that trusted it left the track silent with Pause on the button.
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
     Object.defineProperty(audio, 'error', {
       value: { code: MEDIA_ERR_NETWORK },
       configurable: true,
@@ -511,7 +514,9 @@ describe('usePlayer decode-failure recovery', () => {
   // the reload keeps it paused, where it was, instead of starting to sound by itself.
   it('reloads a paused track paused, from where it was', () => {
     const audio = playedTrack('/m/paused.aiff')
+    fireEvent.play(audio)
     fireEvent.playing(audio)
+    fireEvent.pause(audio)
     Object.defineProperty(audio, 'paused', { value: true, configurable: true })
     Object.defineProperty(audio, 'error', {
       value: { code: MEDIA_ERR_NETWORK },
