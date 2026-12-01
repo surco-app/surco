@@ -54,6 +54,10 @@ function oldCountOf(comment: string): { count: string; rest: string } | null {
   return { count, rest: at === -1 ? '' : comment.slice(at + SEPARATOR.length) }
 }
 
+export function isPhraseCount(text: string): boolean {
+  return COUNT.test(text.trim())
+}
+
 export function phraseCountIn(comment: string): string | null {
   return oldCountOf(comment)?.count ?? null
 }

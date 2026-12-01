@@ -5828,6 +5828,18 @@ describe('App source playlists', () => {
       expect(commentOf().value).toBe('4 - 8 · Vocal fuerte')
     })
 
+    it('leaves out a track whose comment moved on to a one-number count, so the library never gets the older count the form replaced', async () => {
+      const saveComments = await phraseTwo()
+      fireEvent.change(commentOf(), { target: { value: '8' } })
+      fireEvent.blur(commentOf())
+      fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
+      await waitFor(() =>
+        expect(screen.queryByTestId('cues-batch-comments-save')).not.toBeInTheDocument(),
+      )
+      expect(window.api.dj.askToApply).not.toHaveBeenCalled()
+      expect(saveComments).not.toHaveBeenCalled()
+    })
+
     it('still sends the batch’s count when the DJ kept it in front of new words, since the form still shows that count', async () => {
       const saveComments = await phraseTwo()
       fireEvent.change(commentOf(), { target: { value: '2 - 8 · Mine now' } })
