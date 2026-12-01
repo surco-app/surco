@@ -237,6 +237,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
 
   const providerTotal = providerCounts.reduce((n, p) => n + p.count, 0)
   const [catalogMenu, setCatalogMenu] = useState<{ x: number; y: number } | null>(null)
+  const [resultsScrolled, setResultsScrolled] = useState(false)
   const catalogsOn = activeCatalogs(catalogsEnabled, catalogsOff)
   const narrowedTo =
     catalogsOn.length < catalogsEnabled.length
@@ -614,7 +615,11 @@ export const DiscogsPanel = memo(function DiscogsPanel({
         style={{ width }}
         className="flex shrink-0 flex-col border-r border-[var(--color-line)]"
       >
-        <div className="relative border-b border-[var(--color-line)] pb-2">
+        <div
+          data-testid="matches-header"
+          data-scrolled={resultsScrolled}
+          className="scroll-edge relative z-10 pb-2"
+        >
           {/* The divider fills as the catalogs answer, and slides while one catalog or the
               best match is still working. Opening a release is not a search. */}
           {busy && !loading && (
@@ -814,6 +819,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
           onKeyDown={onResultsKeyDown}
           onPointerEnter={() => setPointerIn(true)}
           onPointerLeave={() => setPointerIn(false)}
+          onScroll={(e) => setResultsScrolled(e.currentTarget.scrollTop > 0)}
           className="min-h-0 flex-1 overflow-y-auto"
         >
           {pinned && (

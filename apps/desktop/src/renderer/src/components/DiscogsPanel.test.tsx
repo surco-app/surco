@@ -1157,6 +1157,18 @@ describe('DiscogsPanel toolbar', () => {
     expect(within(toolbar).queryByTestId('discogs-query')).not.toBeInTheDocument()
   })
 
+  // The track list beside it has no divider under its header, only a fade once the list
+  // scrolls under it; a line on one column and not the other split the toolbar in two.
+  it('fades its edge only once the results scroll under it, like the track list', () => {
+    renderToolbar()
+    const header = screen.getByTestId('matches-header')
+    expect(header).toHaveAttribute('data-scrolled', 'false')
+    const results = screen.getByTestId('discogs-results')
+    results.scrollTop = 40
+    fireEvent.scroll(results)
+    expect(header).toHaveAttribute('data-scrolled', 'true')
+  })
+
   // Catalogs and formats are two filters; with the same funnel for both, the format flag
   // read as a second catalogs menu.
   it('keeps the funnel for the catalogs and a different mark for the format filter', () => {
