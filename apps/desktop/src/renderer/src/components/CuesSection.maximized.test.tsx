@@ -3040,6 +3040,21 @@ describe('CuesSection maximized grid', () => {
       expect(placed().length).toBeGreaterThan(0)
       expect(bars()).toEqual(jumped)
     })
+
+    // Any step stops a jump where it is: accepting mid jump froze the grid part way to the kick
+    // and placed the cues on that grid nobody chose.
+    it('lands a jump in flight before accepting, and places the suggestions on the kick', async () => {
+      await suggested(null, fitAt(46))
+      doubleClick(200, true)
+      runFrames(3)
+      expect(offset()).toBeGreaterThan(0)
+      expect(offset()).toBeLessThan(46)
+      key('Enter')
+      await waitFor(() => expect(placed()).toEqual(expect.arrayContaining([128046, 256046])))
+      expect(offset()).toBe(46)
+      settle()
+      expect(offset()).toBe(46)
+    })
   })
 
   describe('Fit the grid too after the DJ moved the grid by hand', () => {

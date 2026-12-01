@@ -1080,8 +1080,9 @@ function Editing({
     ms: number[]
   } | null>(null)
   // mark-drop reads the beats of the grid the draft had when the render began, so the cues can
-  // only be placed once the fitted grid is what the draft holds. The suggestions are carried onto
-  // it the way the draft carries its cues, so none comes back that the DJ removed.
+  // only be placed once the fitted grid, or the one a jump landed on, is what the draft holds.
+  // The suggestions are carried onto it the way the draft carries its cues, so none comes back
+  // that the DJ removed.
   useEffect(() => {
     if (!fitThenAccept || !sameGrid(state.grid, fitThenAccept.to)) return
     const { from, to, ms } = fitThenAccept
@@ -1099,20 +1100,28 @@ function Editing({
   const acceptProposals = () => {
     if (fitThenAccept || gridDragStart.current) return
     keepAutoMarkAnswered(cue.contentId)
-    if (gridOffered && gridPressed && state.grid && gridFit) {
+    // Any step stops a jump where it is, so one in flight lands on its kick first, as a save
+    // does, and the suggestions go onto the grid the DJ asked for.
+    const landed = finishGridJump().grid
+    const ms = proposals.map((p) => p.ms)
+    if (gridOffered && gridPressed && state.grid && landed && gridFit) {
       const fitted = autoFitGrid(
-        state.grid,
+        landed,
         gridFit,
         head.get(),
         programBeats,
         rekordboxGrid,
         programGrid,
       )
-      if (!sameGrid(fitted, state.grid)) {
+      if (!sameGrid(fitted, landed)) {
         fitGridTo(fitted)
-        setFitThenAccept({ from: state.grid, to: fitted, ms: proposals.map((p) => p.ms) })
+        setFitThenAccept({ from: state.grid, to: fitted, ms })
         return
       }
+    }
+    if (state.grid && landed && landed !== state.grid) {
+      setFitThenAccept({ from: state.grid, to: landed, ms })
+      return
     }
     dispatch(acceptAll)
     setProposed(null)
