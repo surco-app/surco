@@ -2310,6 +2310,14 @@ describe('CuesSection maximized grid', () => {
       expect(firstCheck()).toContain('−41 ms')
       expect(label('cues-grid-here')).toContain('−41')
     })
+
+    it('shows no shift for the first beat of the bar moved onto another beat, since no line moved', async () => {
+      await measured()
+      seek(32000)
+      fireEvent.click(screen.getByTestId('cues-grid-downbeat'))
+      expect(firstCheck()).toContain('−46 ms')
+      expect(label('cues-grid-here')).toContain('−46')
+    })
   })
 
   it('puts a moved grid back with ⌘Z', async () => {

@@ -13,6 +13,20 @@ describe('pendingShiftMs', () => {
     expect(pendingShiftMs({ bpm: 141, anchorMs: 100 }, { bpm: 141, anchorMs: 115 })).toBe(15)
   })
 
+  // The downbeat button and Auto move the anchor by whole beats, which moves no line at all.
+  it('folds a move of whole beats away, keeping only how far the lines moved', () => {
+    const period = 60000 / 120
+    expect(
+      pendingShiftMs({ bpm: 120, anchorMs: 46 }, { bpm: 120, anchorMs: 46 + 64 * period }),
+    ).toBe(0)
+    expect(
+      pendingShiftMs({ bpm: 120, anchorMs: 46 }, { bpm: 120, anchorMs: 46 + 3 * period + 5 }),
+    ).toBe(5)
+    expect(
+      pendingShiftMs({ bpm: 120, anchorMs: 46 }, { bpm: 120, anchorMs: 46 - 7 * period - 5 }),
+    ).toBe(-5)
+  })
+
   // A tempo change moves every beat by a different amount, so one number cannot stand for it.
   it('is zero when the tempo changed', () => {
     expect(pendingShiftMs({ bpm: 141, anchorMs: 100 }, { bpm: 141.01, anchorMs: 115 })).toBe(0)

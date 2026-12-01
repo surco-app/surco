@@ -2,10 +2,14 @@ import { nearestBeat } from '../../../shared/cueRules'
 import type { EditableGrid } from '../../../shared/gridEdit'
 
 // With one tempo and no zones every beat moves by the anchor's change, so one number says how
-// far the audit measured on the settled grid is from the grid on screen.
+// far the audit measured on the settled grid is from the grid on screen. The downbeat button
+// and Auto can move the anchor by whole beats, which moves no line, so the change is folded
+// into half a beat either way.
 export function pendingShiftMs(settled: EditableGrid | null, live: EditableGrid | null): number {
   if (!settled || !live || settled.zones || live.zones || settled.bpm !== live.bpm) return 0
-  return live.anchorMs - settled.anchorMs
+  const period = 60000 / live.bpm
+  const moved = live.anchorMs - settled.anchorMs
+  return moved - Math.round(moved / period) * period
 }
 
 export function repeatDelayMs(heldMs: number): number {
