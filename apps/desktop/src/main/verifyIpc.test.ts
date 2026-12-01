@@ -44,6 +44,7 @@ import type { Verification } from '../shared/verification'
 import { FILE_TYPES, openRekordboxDb } from './rekordboxDb'
 import { repointTracks } from './rekordboxLibrary'
 import type { QueueApply } from './rekordboxQueue'
+import { buildTraktorTree, traktorCue } from './traktor4Fixture'
 import { applyPatches } from './traktorNml'
 import { nmlPatchOf, type QueuedNmlPatch } from './traktorPatchQueue'
 import {
@@ -550,6 +551,30 @@ describe('libraryRequeue', () => {
     )
   })
 
+  // Another master of the track: without the snap the retried move leaves every cue near its
+  // beat but off it once rekordbox draws the new grid, and nothing says so.
+  it('hands rekordbox the move with the snap to the new grid another master owes its cues', () => {
+    const q = queues()
+
+    libraryRequeue(q)('rekordbox', entry({ cueShiftMs: 25, snapToGrid: true }))
+
+    expect(q.rekordbox.enqueue).toHaveBeenCalledWith(
+      [],
+      [{ from: FROM, to: TO, audio: { cueShiftMs: 25 }, snapToGrid: true }],
+    )
+  })
+
+  // VirtualDJ writes the names fixed in the review with the move: a retried move without them
+  // left the old title on the song, and VirtualDJ's check does not read names.
+  it('hands VirtualDJ the move with the names fixed in the review', () => {
+    const q = queues()
+    const names = { title: { from: 'Old', to: 'New' } }
+
+    libraryRequeue(q)('virtualdj', entry({ names }))
+
+    expect(q.virtualdj.enqueue).toHaveBeenCalledWith([], [{ from: FROM, to: TO, names }])
+  })
+
   it('hands Traktor the rename and its cue shift, without cue tree, grid or stars', () => {
     const q = queues()
     const patch = {
@@ -635,6 +660,56 @@ describe('libraryRequeue', () => {
       expect(once).not.toContain('START="1000"')
 
       expect(applyPatches(once, [retry()], onDisk)).toBe(once)
+    })
+
+    // The Retry the DJ clicks after a write that failed: what it writes has to be what the
+    // first write would have, cue for cue and in the playlist that names the entry.
+    it('a retry places the cues and the playlist key where the first write would have', () => {
+      const cue = (name: string, start: string, hot: number) =>
+        `<CUE_V2 NAME="${name}" DISPL_ORDER="0" TYPE="0" START="${start}" LEN="0.000000" REPEATS="-1" HOTCUE="${hot}"></CUE_V2>`
+      const collection =
+        '<NML VERSION="19"><COLLECTION ENTRIES="1"><ENTRY TITLE="Uno">' +
+        '<LOCATION DIR="/:Musica/:" FILE="uno.aiff" VOLUME="Macintosh HD"></LOCATION>' +
+        `${cue('Drop', '2000.000000', 1)}${cue('Break', '5000.000000', 2)}</ENTRY></COLLECTION>` +
+        '<PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="1"><NODE TYPE="PLAYLIST" NAME="Set">' +
+        '<PLAYLIST ENTRIES="1" TYPE="LIST" UUID="u1"><ENTRY><PRIMARYKEY TYPE="TRACK" KEY="Macintosh HD/:Musica/:uno.aiff"></PRIMARYKEY></ENTRY>' +
+        '</PLAYLIST></NODE></SUBNODES></NODE></PLAYLISTS></NML>'
+      const conversion = {
+        volume: 'Macintosh HD',
+        dir: '/:Musica/:',
+        file: 'uno.aiff',
+        newFile: 'uno.mp3',
+        cueTree: buildTraktorTree([
+          traktorCue('Drop', 0, 2051.18, 1),
+          traktorCue('Break', 0, 5051.18, 2),
+        ]),
+        cueShift: { shiftMs: -51.18 },
+        outputVolume: 'Macintosh HD',
+        outputDir: '/:Musica/:',
+        outputFile: 'uno.mp3',
+      }
+      const q = queues()
+      libraryRequeue(q)('traktor', entry({ traktorPatch: conversion }))
+      const [, [queued]] = q.traktor.enqueue.mock.calls[0]
+      const placed = (nml: string) => [
+        ...[...nml.matchAll(/HOTCUE="(\d+)"/g)].map((m) => m[1]),
+        ...[...nml.matchAll(/START="([^"]*)"/g)].map((m) => Number(m[1]).toFixed(3)),
+        ...[...nml.matchAll(/KEY="([^"]*)"/g)].map((m) => m[1]),
+        ...[...nml.matchAll(/FILE="([^"]*)"/g)].map((m) => m[1]),
+      ]
+
+      const first = applyPatches(collection, [conversion], onDisk)
+      const retried = applyPatches(collection, [nmlPatchOf(queued)], onDisk)
+
+      expect(placed(first)).toEqual([
+        '1',
+        '2',
+        '2051.180',
+        '5051.180',
+        'Macintosh HD/:Musica/:uno.mp3',
+        'uno.mp3',
+      ])
+      expect(placed(retried)).toEqual(placed(first))
     })
 
     // Another entry already holds the new name: the old one cannot move, and its cues

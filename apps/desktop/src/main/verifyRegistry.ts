@@ -59,6 +59,8 @@ export interface VerifyEntry {
   fromBytes?: number
   // A replacement no measure vouches for the same audio, whose analysis Engine is to redo.
   reanalyse?: true
+  // Another master, whose cues rekordbox settles on the new grid, handed again with the repoint.
+  snapToGrid?: true
   names?: EngineExpect['names']
   // The original held under «Nunca» for this verdict (claimHeldOriginal).
   heldOriginal?: string

@@ -225,9 +225,10 @@ interface RequeueTarget<T> {
   holds: (from: string) => boolean
 }
 
-// A retry hands a library still on the old file the move again, with the cue shift and the
-// re-analysis the first repoint carried: that one never touched the row, and both go with the
-// move in the same write. A row already moved is not found by the old path, so nothing shifts twice.
+// A retry hands a library still on the old file the move again, with the cue shift, the
+// re-analysis, the snap to another master's grid and the names fixed in the review that the
+// first repoint carried: that one never touched the row, and all of them go with the move in
+// the same write. A row already moved is not found by the old path, so nothing shifts twice.
 // Tags, grid and stars are left out, so a repoint still queued for the source, which may
 // carry them, is left as it is and only applied. True when the library is not there to take
 // it now.
@@ -238,6 +239,8 @@ type Move = {
   engineShift?: EngineShift
   fromBytes?: number
   reanalyse?: true
+  snapToGrid?: true
+  names?: VerifyEntry['names']
 }
 export function libraryRequeue(queues: {
   rekordbox: RequeueTarget<Move>
@@ -258,6 +261,8 @@ export function libraryRequeue(queues: {
             ...(e.engineShift ? { engineShift: e.engineShift } : {}),
             ...(e.fromBytes === undefined ? {} : { fromBytes: e.fromBytes }),
             ...(e.reanalyse ? { reanalyse: true as const } : {}),
+            ...(e.snapToGrid ? { snapToGrid: true as const } : {}),
+            ...(e.names ? { names: e.names } : {}),
           },
         ],
       )
