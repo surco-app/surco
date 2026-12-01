@@ -2695,6 +2695,8 @@
     "rekordboxTagsWritten_other": "{{count}} brani con i nomi corretti",
     "duplicatesReplaced_one": "{{count}} copia tolta passa a quella che resta",
     "duplicatesReplaced_other": "{{count}} copie tolte passano a quelle che restano",
+    "musicRemovalWritten_one": "{{count}} brano eliminato tolto dalla libreria",
+    "musicRemovalWritten_other": "{{count}} brani eliminati tolti dalla libreria",
     "duplicatesUnsettled": "Saltato. La collezione ha questo brano più di una volta o su un altro disco, quindi non è stata toccata",
     "rekordboxSyncNothing": "Nessuno di questi brani è nella collezione",
     "rekordboxSyncRunning": "Saltato, rekordbox era aperto",

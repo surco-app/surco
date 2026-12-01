@@ -2695,6 +2695,8 @@
     "rekordboxTagsWritten_other": "{{count}} faixas com os nomes corrigidos",
     "duplicatesReplaced_one": "{{count}} cópia removida agora aponta para a que fica",
     "duplicatesReplaced_other": "{{count}} cópias removidas agora apontam para as que ficam",
+    "musicRemovalWritten_one": "{{count}} faixa apagada tirada da biblioteca",
+    "musicRemovalWritten_other": "{{count}} faixas apagadas tiradas da biblioteca",
     "duplicatesUnsettled": "Ignorado: a coleção tem esta faixa mais de uma vez ou em outro disco, então ela ficou como estava",
     "rekordboxSyncNothing": "Nenhuma dessas faixas está na coleção",
     "rekordboxSyncRunning": "Ignorado: o rekordbox estava aberto",

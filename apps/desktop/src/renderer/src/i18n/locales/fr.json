@@ -2695,6 +2695,8 @@
     "rekordboxTagsWritten_other": "{{count}} morceaux dont les noms sont corrigés",
     "duplicatesReplaced_one": "{{count}} copie retirée renvoie maintenant à celle que tu gardes",
     "duplicatesReplaced_other": "{{count}} copies retirées renvoient maintenant à celles que tu gardes",
+    "musicRemovalWritten_one": "{{count}} morceau supprimé retiré de la bibliothèque",
+    "musicRemovalWritten_other": "{{count}} morceaux supprimés retirés de la bibliothèque",
     "duplicatesUnsettled": "Ignoré : la collection contient ce morceau plusieurs fois ou sur un autre disque, il n’a donc pas été touché",
     "rekordboxSyncNothing": "Aucun de ces morceaux n’est dans la collection",
     "rekordboxSyncRunning": "Ignoré : rekordbox était ouvert",

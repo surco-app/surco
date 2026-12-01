@@ -33,6 +33,7 @@ import { isEngineDjRunning } from './engineProcess'
 import { engineBitrateKbps, engineRowFinder, repointEngineTracks } from './engineRepoint'
 import { ENGINE_KEYS, flushEngineSync } from './engineSyncFlush'
 import { updateEngineTags } from './engineTags'
+import { unlistEngineTracks } from './engineUnlist'
 import { probeAudio, probeDuration, probeProperties, toNmlLocation } from './ffmpeg'
 import {
   djLibraryFileUse,
@@ -59,6 +60,14 @@ import { libraryTrackOps, queueConversionRun, trackOpsFromRun } from './rekordbo
 import type { QueueOp } from './rekordboxQueueOps'
 import type { createSessionBackup } from './rekordboxSessionBackup'
 import { updateRekordboxTags } from './rekordboxTags'
+import { unlistRekordboxTracks } from './rekordboxUnlist'
+import {
+  REMOVAL_WRITTEN_KEY,
+  removalOutcomes,
+  traktorRemovalStep,
+  virtualdjRemovalStep,
+} from './removalSteps'
+import type { RemovalStep } from './removeEverywhere'
 import { seratoLibraryHas } from './seratoCrateEdits'
 import { seratoRootOf } from './seratoCrateFile'
 import type { SeratoLibraryRoot } from './seratoLibrary'
@@ -68,6 +77,7 @@ import { readEmbeddedCover } from './tags'
 import type { NmlPatch } from './traktorNml'
 import {
   bootVolumeName,
+  removeFromCollection,
   replaceDuplicatesInCollection,
   type SyncResult,
   syncCollection,
@@ -82,6 +92,7 @@ import { virtualdjCopyKey } from './virtualdjCopies'
 import { replaceVirtualdjDuplicates } from './virtualdjDuplicates'
 import type { VirtualdjRoot } from './virtualdjLibrary'
 import { isVirtualdjRunning } from './virtualdjProcess'
+import { removeVirtualdjSongs } from './virtualdjRemove'
 import { syncVirtualdjTags } from './virtualdjTagSync'
 import {
   virtualdjBitrateKbps,
@@ -1477,4 +1488,93 @@ export function duplicateLibraryDeps(
     serial: serialLibraryFlush,
     warn: (message, error) => log.warn(message, error),
   }
+}
+
+// A file thrown away from the Music tab: each library with its sync on takes the entry out,
+// through the same prompts, dialogs, session backups and Activity rows as the other flushes.
+// rekordbox and Engine DJ prompt to close the app whenever there is a file to hand them, even
+// one the unlist would find absent, because the shared flush asks before the writer runs.
+export function removalLibraryDeps(
+  host: LibraryHost,
+  sessions: Sessions,
+  rootLibraries: () => RootLibraries,
+): Partial<Record<WritableProgram, RemovalStep>> {
+  const rekordbox = rekordboxFlushDeps(host)
+  const engine = engineFlushDeps(host)
+  const traktor = traktorFlushDeps(host, sessions.traktor)
+  const keys = { written: REMOVAL_WRITTEN_KEY }
+  const steps: { [P in WritableProgram]: RemovalStep | undefined } = {
+    rekordbox:
+      rekordbox.collectionPath || rekordbox.collectionMissing
+        ? (paths) =>
+            removalOutcomes(
+              paths,
+              REKORDBOX_KEYS.runningReason,
+              (run) =>
+                flushLibraryRepoints(
+                  { ...rekordbox, endBatch: () => paths, labelOf: (p) => p, repointTracks: run },
+                  { ...REKORDBOX_KEYS, ...keys },
+                ),
+              (path, list) =>
+                unlistRekordboxTracks(path, list, {
+                  realPath: (p: string) => realpathSync(p),
+                  sessionBackup: (db) => sessions.rekordbox.ensure(db),
+                  held: host.rekordboxHeld,
+                }),
+            )
+        : undefined,
+    engine:
+      engine.collectionPath || engine.collectionMissing
+        ? (paths) =>
+            removalOutcomes(
+              paths,
+              ENGINE_KEYS.runningReason,
+              (run) =>
+                flushLibraryRepoints(
+                  { ...engine, endBatch: () => paths, labelOf: (p) => p, repointTracks: run },
+                  { ...ENGINE_KEYS, ...keys },
+                ),
+              (dir, list) =>
+                unlistEngineTracks(dir, list, {
+                  sessionBackup: (db) => sessions.engine.ensure(db),
+                }),
+            )
+        : undefined,
+    traktor: traktor.collectionMissing
+      ? async (paths) => {
+          await traktor.track('export', 'activity.traktorSync', async () => ({}), {
+            summary: () => ({ detailKey: 'activity.traktorSyncCollectionMissing' }),
+          })
+          return paths.map(() => 'skipped' as const)
+        }
+      : traktor.traktorNmlPath
+        ? (paths) =>
+            traktorRemovalStep(paths, {
+              nmlPath: traktor.traktorNmlPath,
+              ensureTraktorClosed: traktor.ensureTraktorClosed,
+              showBlockedDialog: traktor.showBlockedDialog,
+              track: traktor.track,
+              remove: (nmlPath, locs) => removeFromCollection(nmlPath, locs, sessions.traktor),
+            })
+        : undefined,
+    virtualdj:
+      getSettings().syncVirtualdj && rootLibraries().virtualdj.length > 0
+        ? (paths) =>
+            virtualdjRemovalStep(paths, {
+              ensureClosed: () => host.ensureClosed('virtualdj'),
+              track: activity.track.bind(activity),
+              remove: (list) =>
+                removeVirtualdjSongs(list, {
+                  backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
+                  roots: () => rootLibraries().virtualdj,
+                  virtualdjOpen: isVirtualdjRunning,
+                  sessionBackup: () =>
+                    sessions.virtualdj.ensure(virtualdjCopyKey(rootLibraries().virtualdj)),
+                }),
+            })
+        : undefined,
+  }
+  const libraries: Partial<Record<WritableProgram, RemovalStep>> = {}
+  for (const program of WRITABLE_PROGRAMS) if (steps[program]) libraries[program] = steps[program]
+  return libraries
 }

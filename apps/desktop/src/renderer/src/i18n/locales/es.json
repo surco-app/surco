@@ -2695,6 +2695,8 @@
     "rekordboxTagsWritten_other": "{{count}} pistas con los nombres corregidos",
     "duplicatesReplaced_one": "{{count}} copia quitada pasa a la que se queda",
     "duplicatesReplaced_other": "{{count}} copias quitadas pasan a las que se quedan",
+    "musicRemovalWritten_one": "{{count}} pista borrada quitada de la biblioteca",
+    "musicRemovalWritten_other": "{{count}} pistas borradas quitadas de la biblioteca",
     "duplicatesUnsettled": "Omitido: la colección tiene esta pista más de una vez o en otro disco, así que no se ha tocado",
     "rekordboxSyncNothing": "Ninguna de estas pistas está en la colección",
     "rekordboxSyncRunning": "Omitido: rekordbox estaba abierto",

@@ -55,10 +55,27 @@ vi.mock('./rekordboxBatch', async (importOriginal) => ({
   rekordboxBatchOpen: () => BATCH.open,
 }))
 const EFFECTS = vi.hoisted(() => [] as string[])
+const REMOVALS = vi.hoisted(() => ({
+  removeFromCollection: vi.fn(async (_nml: string, locs: unknown[], _session: unknown) => ({
+    written: true,
+    outcomes: locs.map(() => 'removed'),
+  })),
+  unlistRekordboxTracks: vi.fn(async (_db: string, paths: string[], _options?: object) =>
+    paths.map(() => 'unlisted'),
+  ),
+  unlistEngineTracks: vi.fn(async (_dir: string, paths: string[], _options?: object) =>
+    paths.map(() => 'unlisted'),
+  ),
+  removeVirtualdjSongs: vi.fn(async (paths: string[], _deps: object) => paths.map(() => 'removed')),
+}))
+vi.mock('./rekordboxUnlist', () => ({ unlistRekordboxTracks: REMOVALS.unlistRekordboxTracks }))
+vi.mock('./engineUnlist', () => ({ unlistEngineTracks: REMOVALS.unlistEngineTracks }))
+vi.mock('./virtualdjRemove', () => ({ removeVirtualdjSongs: REMOVALS.removeVirtualdjSongs }))
 vi.mock('./traktorNmlLibrary', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./traktorNmlLibrary')>()
   return {
     ...actual,
+    removeFromCollection: REMOVALS.removeFromCollection,
     syncCollection: (...args: Parameters<typeof actual.syncCollection>) => {
       EFFECTS.push('traktor sync')
       return actual.syncCollection(...args)
@@ -128,10 +145,11 @@ import {
   librariesHolding,
   librariesKeepingOriginal,
   librariesStamp,
-  musicLibraryStamp,
   libraryUntouched,
+  musicLibraryStamp,
   queueLeftBehind,
   rekordboxFlushDeps,
+  removalLibraryDeps,
   repointEngineQueued,
   repointRekordbox,
   SYNC_BLOCKED_KEY,
@@ -804,6 +822,182 @@ describe('duplicateLibraryDeps', () => {
       expect.objectContaining({ serato: roots }),
       expect.anything(),
     )
+  })
+})
+
+describe('removalLibraryDeps', () => {
+  const roots = [{ dir: '/Users/v/Library/Application Support/VirtualDJ', root: '/' }]
+  const everything = {
+    syncRekordbox: true,
+    syncEngineDj: true,
+    engineLibraryDir: '/e',
+    syncTraktor: true,
+    traktorNmlPath: '/c/collection.nml',
+    syncVirtualdj: true,
+  }
+  const found = {
+    rekordbox: { enabled: true, found: true },
+    engine: { enabled: true, found: true },
+    traktor: { enabled: true, found: true },
+  }
+
+  async function withLibraries<T>(
+    settings: object,
+    status: object,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    const before = { ...SETTINGS }
+    const statusBefore = structuredClone(STATUS)
+    Object.assign(SETTINGS, settings)
+    Object.assign(STATUS, status)
+    try {
+      return await run()
+    } finally {
+      Object.assign(SETTINGS, before)
+      Object.assign(STATUS, statusBefore)
+    }
+  }
+
+  const stepsOf = (h = host(), virtualdj: unknown[] = roots) =>
+    removalLibraryDeps(h, sessions, () => ({ serato: [], virtualdj }) as never)
+
+  it('gives a step only to the libraries whose sync is on and that were found, so the others are never asked', async () => {
+    await withLibraries(everything, found, async () => {
+      expect(Object.keys(stepsOf()).sort()).toEqual(['engine', 'rekordbox', 'traktor', 'virtualdj'])
+      expect(Object.keys(stepsOf(host(), [])).sort()).toEqual(['engine', 'rekordbox', 'traktor'])
+    })
+    await withLibraries(
+      { ...everything, syncRekordbox: false, syncEngineDj: false, syncTraktor: false },
+      { rekordbox: { enabled: false, found: true }, engine: { enabled: false, found: true } },
+      async () => expect(Object.keys(stepsOf())).toEqual(['virtualdj']),
+    )
+  })
+
+  it('reports every file skipped and says why in Activity when the Traktor collection is missing', async () => {
+    const events: ActivityEvent[] = []
+    const off = activity.subscribe((e) => events.push(e))
+    await withLibraries(
+      everything,
+      { ...found, traktor: { enabled: true, found: false } },
+      async () => {
+        expect(await stepsOf().traktor?.(['/m/a.mp3', '/m/b.mp3'])).toEqual(['skipped', 'skipped'])
+      },
+    )
+    off()
+    expect(events.map((e) => e.detailKey)).toContain('activity.traktorSyncCollectionMissing')
+    expect(REMOVALS.removeFromCollection).not.toHaveBeenCalled()
+  })
+
+  it('keeps every file when Traktor is open and the user does not close it, with the dialog and the Activity row', async () => {
+    const closed = host({ ensureTraktorClosed: vi.fn(async () => false) })
+    const events: ActivityEvent[] = []
+    const off = activity.subscribe((e) => events.push(e))
+    await withLibraries(everything, found, async () => {
+      expect(await stepsOf(closed).traktor?.(['/m/a.mp3'])).toEqual(['skipped'])
+    })
+    off()
+    expect(closed.showBlockedDialog).toHaveBeenCalledWith('traktor')
+    expect(events.map((e) => e.detailKey)).toContain('activity.traktorSyncTraktorRunning')
+    expect(REMOVALS.removeFromCollection).not.toHaveBeenCalled()
+  })
+
+  it('removes the entries from the Traktor collection with the Traktor session as the moment copy', async () => {
+    REMOVALS.removeFromCollection.mockClear()
+    await withLibraries(everything, found, async () => {
+      expect(await stepsOf().traktor?.(['/m/a.mp3'])).toEqual(['removed'])
+    })
+    const [nml, locs, session] = REMOVALS.removeFromCollection.mock.calls[0]
+    expect(nml).toBe('/c/collection.nml')
+    expect(locs).toHaveLength(1)
+    expect(session).toBe(sessions.traktor)
+  })
+
+  it('unlists in rekordbox through the shared flush, asking to close it and keeping the files when the user declines', async () => {
+    REMOVALS.unlistRekordboxTracks.mockClear()
+    const declined = host({ ensureRekordboxClosed: vi.fn(async () => false) })
+    await withLibraries(everything, found, async () => {
+      expect(await stepsOf(declined).rekordbox?.(['/m/a.mp3', '/m/b.mp3'])).toEqual([
+        'skipped',
+        'skipped',
+      ])
+    })
+    expect(declined.ensureRekordboxClosed).toHaveBeenCalled()
+    expect(REMOVALS.unlistRekordboxTracks).not.toHaveBeenCalled()
+  })
+
+  it('hands rekordbox the paths and the session backup once it is closed, and answers what the writer said per file', async () => {
+    REMOVALS.unlistRekordboxTracks.mockClear()
+    REMOVALS.unlistRekordboxTracks.mockResolvedValueOnce(['unlisted', 'none'])
+    const open = host({ ensureRekordboxClosed: vi.fn(async () => true) })
+    await withLibraries(everything, found, async () => {
+      expect(await stepsOf(open).rekordbox?.(['/m/a.mp3', '/m/b.mp3'])).toEqual([
+        'unlisted',
+        'none',
+      ])
+    })
+    const [db, paths, options] = REMOVALS.unlistRekordboxTracks.mock.calls[0] as unknown as [
+      string,
+      string[],
+      { sessionBackup: (p: string) => Promise<void>; held: () => boolean },
+    ]
+    expect(db).toBe('/c/master.db')
+    expect(paths).toEqual(['/m/a.mp3', '/m/b.mp3'])
+    await options.sessionBackup(db)
+    expect(sessions.rekordbox.ensure).toHaveBeenCalledWith('/c/master.db')
+    expect(options.held()).toBe(false)
+  })
+
+  it('keeps a file when the writer fails on it, so it is not trashed with a live entry', async () => {
+    REMOVALS.unlistEngineTracks.mockResolvedValueOnce(['failed'])
+    await withLibraries(everything, found, async () => {
+      expect(await stepsOf().engine?.(['/m/a.mp3'])).toEqual(['failed'])
+    })
+  })
+
+  it('unlists in Engine DJ through the shared flush with its session backup', async () => {
+    REMOVALS.unlistEngineTracks.mockClear()
+    await withLibraries(everything, found, async () => {
+      expect(await stepsOf().engine?.(['/m/a.mp3'])).toEqual(['unlisted'])
+    })
+    const [dir, , options] = REMOVALS.unlistEngineTracks.mock.calls[0] as unknown as [
+      string,
+      string[],
+      { sessionBackup: (p: string) => Promise<void> },
+    ]
+    expect(dir).toBe('/e')
+    await options.sessionBackup('/e/Database2/m.db')
+    expect(sessions.engine.ensure).toHaveBeenCalledWith('/e/Database2/m.db')
+  })
+
+  it('removes from VirtualDJ with its own copies folder and session backup, and no dialog about duplicates', async () => {
+    REMOVALS.removeVirtualdjSongs.mockClear()
+    const ask = host()
+    const closing = vi.spyOn(ask, 'ensureClosed')
+    await withLibraries(everything, found, async () => {
+      expect(await stepsOf(ask).virtualdj?.(['/m/a.mp3'])).toEqual(['removed'])
+    })
+    expect(closing).toHaveBeenCalledWith('virtualdj')
+    const [paths, deps] = REMOVALS.removeVirtualdjSongs.mock.lastCall as unknown as [
+      string[],
+      { backupDir: string; roots: () => unknown; sessionBackup: () => Promise<void> },
+    ]
+    expect(paths).toEqual(['/m/a.mp3'])
+    expect(deps.backupDir).toBe(join('/tmp', 'virtualdj-backups'))
+    expect(deps.roots()).toBe(roots)
+    await deps.sessionBackup()
+    expect(sessions.virtualdj.ensure).toHaveBeenCalledWith(
+      join('/Users/v/Library/Application Support/VirtualDJ', 'database.xml'),
+    )
+  })
+
+  it('keeps every file when VirtualDJ is open and the user does not close it', async () => {
+    REMOVALS.removeVirtualdjSongs.mockClear()
+    const ask = host()
+    vi.spyOn(ask, 'ensureClosed').mockResolvedValue(false)
+    await withLibraries(everything, found, async () => {
+      expect(await stepsOf(ask).virtualdj?.(['/m/a.mp3'])).toEqual(['skipped'])
+    })
+    expect(REMOVALS.removeVirtualdjSongs).not.toHaveBeenCalled()
   })
 })
 
