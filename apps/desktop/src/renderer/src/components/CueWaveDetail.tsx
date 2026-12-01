@@ -45,6 +45,8 @@ const FINE_FACTOR = 0.25
 const DELTA_LABEL_GAP_PX = 14
 const LOUPE_TOP_GAP_PX = 6
 const BAR_LINE_OPACITY = 0.4
+const BEAT_DRAG_OPACITY = 0.4
+const BEAT_LINE_OPACITY = 0.15
 const ZOOM_BUTTON =
   'press flex h-6 w-6 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg disabled:pointer-events-none disabled:opacity-40'
 
@@ -639,15 +641,17 @@ export function CueWaveDetail({
                   style={{
                     left: pct(b.ms),
                     top: `${WAVE_MARK_LANE_PX}px`,
+                    width: b.ms === grabbedLine ? '2px' : '1px',
+                    backgroundColor: gridGrab
+                      ? snapped
+                        ? 'var(--color-good)'
+                        : 'var(--color-accent)'
+                      : 'var(--color-fg-dim)',
+                    opacity:
+                      b.ms === grabbedLine ? 1 : gridGrab ? BEAT_DRAG_OPACITY : BEAT_LINE_OPACITY,
                     ...(b.ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
                   }}
-                  className={`absolute bottom-0 ${
-                    b.ms === grabbedLine
-                      ? `w-0.5 ${snapped ? 'bg-[var(--color-good)]' : 'bg-[var(--color-accent)]'}`
-                      : gridGrab
-                        ? `w-px ${snapped ? 'bg-[var(--color-good)]/40' : 'bg-[var(--color-accent)]/40'}`
-                        : 'w-px bg-[var(--color-fg-dim)]/15'
-                  }`}
+                  className="absolute bottom-0"
                 />
               ))}
           {lines
@@ -875,13 +879,15 @@ export function CueWaveDetail({
               data-snapped={snapped ? 'true' : undefined}
               aria-hidden="true"
               style={{
+                position: 'absolute',
+                pointerEvents: 'none',
                 left: gridMoved.x + DELTA_LABEL_GAP_PX,
                 top: Math.max(gridMoved.y - DELTA_LABEL_GAP_PX * 2, 0),
                 ...(gridMoved.x > gridGrab.width - 90
                   ? { transform: `translateX(calc(-100% - ${DELTA_LABEL_GAP_PX * 2}px))` }
                   : {}),
               }}
-              className={`pointer-events-none absolute z-20 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 text-label font-semibold tabular-nums ${
+              className={`z-20 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 text-label font-semibold tabular-nums ${
                 snapped ? 'text-[var(--color-good)]' : 'text-[var(--color-accent)]'
               }`}
             >

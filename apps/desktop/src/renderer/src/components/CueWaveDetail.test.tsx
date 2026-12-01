@@ -100,7 +100,7 @@ describe('CueWaveDetail', () => {
       }
       expect(new Set(lines.map((l) => (Number(l.dataset.ms) / 500) % 4))).toEqual(new Set([2]))
       const ticks = screen.getAllByTestId('cue-detail-beat')
-      for (const tick of ticks) expect(tick.style.backgroundColor).toBe('')
+      for (const tick of ticks) expect(tick.style.backgroundColor).toBe('var(--color-fg-dim)')
       const tinted = [...view.container.querySelectorAll<HTMLElement>('*')].filter((el) =>
         [el.style.backgroundColor, el.style.borderTopColor, el.style.borderBottomColor].includes(
           red,
@@ -1105,8 +1105,10 @@ describe('CueWaveDetail grid drag', () => {
     fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
     const label = screen.getByTestId('cue-detail-grid-delta')
     expect(label).toHaveTextContent('+800 ms')
-    expect(label.className).toContain('pointer-events-none')
-    expect(label.className).toContain('absolute')
+    expect(label.style.position).toBe('absolute')
+    expect(label.style.pointerEvents).toBe('none')
+    expect(label.style.left).toBe('124px')
+    expect(label.style.top).toBe('12px')
     fireEvent.mouseMove(window, { clientX: 90, clientY: 40 })
     expect(label).toHaveTextContent('−800 ms')
     fireEvent.mouseUp(window)
@@ -1301,13 +1303,17 @@ describe('CueWaveDetail grid drag', () => {
 
   it('draws the beat lines in the accent while dragging, and the grabbed beat thicker', () => {
     const { stage } = gridSetup(true, { quantize: 'beat' })
-    const resting = screen.getAllByTestId('cue-detail-beat')[0].className
+    expect(screen.getAllByTestId('cue-detail-beat')[0].style.backgroundColor).toBe(
+      'var(--color-fg-dim)',
+    )
     fireEvent.mouseDown(stage, { button: 0, clientX: 112 })
     fireEvent.mouseMove(window, { clientX: 113 })
     const beats = screen.getAllByTestId('cue-detail-beat')
-    expect(beats[0].className).not.toBe(resting)
-    expect(beats[0].className).toContain('--color-accent')
-    expect(beats.filter((b) => b.dataset.grabbed === 'true')).toHaveLength(1)
+    for (const beat of beats) expect(beat.style.backgroundColor).toBe('var(--color-accent)')
+    const grabbed = beats.filter((b) => b.dataset.grabbed === 'true')
+    expect(grabbed).toHaveLength(1)
+    expect(grabbed[0].style.width).toBe('2px')
+    expect(beats.find((b) => b.dataset.grabbed !== 'true')?.style.width).toBe('1px')
   })
 
   it('offers the grid cursor with ⌥, when armed and near a line, and the usual one otherwise', () => {
