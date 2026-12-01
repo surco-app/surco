@@ -18,7 +18,9 @@ import {
   buildPlaylistMembersScript,
   buildPlaylistTracksScript,
   buildRecentCountScript,
+  EXISTS_TIMEOUT_MS,
   entryForFile,
+  fileExists,
   musicRecentSince,
   parsePlaylistDump,
   parsePlaylistMembers,
@@ -69,6 +71,24 @@ describe('readLibraryPlaylist', () => {
       vi.fn(async () => `2${GS}${row(PID).join(US)}${RS}${row(OTHER).join(US)}`),
     )
     expect(access).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('fileExists', () => {
+  // A NAS asleep behind a mounted share holds a stat for the SMB timeout; the playlist read
+  // must not wait that long to trust the files it already knows.
+  it('takes the file as there when the disk does not answer in time', async () => {
+    vi.useFakeTimers()
+    access.mockImplementationOnce(() => new Promise(() => undefined))
+    const answer = fileExists('/Volumes/Public/a.wav')
+    await vi.advanceTimersByTimeAsync(EXISTS_TIMEOUT_MS)
+    vi.useRealTimers()
+    expect(await answer).toBe(true)
+  })
+
+  it('says a file is gone when the disk answers so', async () => {
+    access.mockRejectedValueOnce(new Error('ENOENT'))
+    expect(await fileExists('/m/gone.wav')).toBe(false)
   })
 })
 

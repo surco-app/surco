@@ -389,21 +389,32 @@ export function buildLocationsScript(persistentIds: string[]): string {
 // took 9 to 18 s for a NAS playlist over wifi.
 //
 // Moving the library elsewhere rewrites every location without touching a modified date, so
-// one cached file per media folder is checked on disk: when it is gone, every file cached under
-// that folder is resolved again. The folder is what Music keeps its files in (up to
-// Media.localized), or the folder that holds the artist folders for a file outside it, as
-// Music lays its files out artist/album/file: one check for a whole library, not one per file.
+// one cached file per media folder is checked on disk. A gone file alone proves nothing: it may
+// have been deleted, or the NAS may be off, and Music would give the same path back on every
+// open. So Music is asked for that one track, and only a different location from it has every
+// file cached under the folder resolved again. The folder is Music's own (up to
+// Media.localized), or else a volume or home folder, coarse on purpose so files scattered
+// across many folders still cost a handful of checks, not one each.
 function mediaRoot(path: string): string {
   const at = path.indexOf('/Media.localized/')
   if (at >= 0) return path.slice(0, at + '/Media.localized/'.length)
-  return path.split('/').slice(0, -3).join('/')
+  return path.split('/').slice(0, 3).join('/')
 }
 
-const fileExists = (path: string): Promise<boolean> =>
-  access(path).then(
-    () => true,
-    () => false,
-  )
+// A NAS asleep behind a mounted share can hold a stat for the SMB timeout, tens of seconds;
+// a check that has not answered by then trusts the cache, as the read did before it checked.
+export const EXISTS_TIMEOUT_MS = 2000
+
+export const fileExists = (path: string): Promise<boolean> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(true), EXISTS_TIMEOUT_MS)
+    access(path)
+      .then(
+        () => resolve(true),
+        () => resolve(false),
+      )
+      .finally(() => clearTimeout(timer))
+  })
 
 export async function readLibraryPlaylist(
   persistentId: string,
@@ -426,18 +437,30 @@ export async function readLibraryPlaylist(
   const sampleOf = new Map<string, string>()
   for (const [pid, modified] of modifiedOf) {
     const kept = known[pid]
-    if (kept?.modified === modified && !sampleOf.has(mediaRoot(kept.path)))
-      sampleOf.set(mediaRoot(kept.path), kept.path)
+    if (kept?.path && kept.modified === modified && !sampleOf.has(mediaRoot(kept.path)))
+      sampleOf.set(mediaRoot(kept.path), pid)
   }
-  const goneRoots = new Set<string>()
+  const gone: string[] = []
   await Promise.all(
-    [...sampleOf].map(async ([root, path]) => {
-      if (!(await exists(path))) goneRoots.add(root)
+    [...sampleOf.values()].map(async (pid) => {
+      if (!(await exists(known[pid].path))) gone.push(pid)
     }),
   )
+  const movedRoots = new Set<string>()
+  if (gone.length > 0) {
+    const answer = await run(buildLocationsScript(gone), {
+      maxBuffer: 64 * 1024 * 1024,
+      language: 'JavaScript',
+    })
+    for (const row of answer.replace(/\n$/, '').split(RS)) {
+      const [pid, path] = row.split(US)
+      if (pid && path && gone.includes(pid) && path !== known[pid].path)
+        movedRoots.add(mediaRoot(known[pid].path))
+    }
+  }
   const stale = [...modifiedOf].filter(
     ([pid, modified]) =>
-      known[pid]?.modified !== modified || goneRoots.has(mediaRoot(known[pid].path)),
+      known[pid]?.modified !== modified || movedRoots.has(mediaRoot(known[pid].path)),
   )
   if (stale.length > 0) {
     const forgetsBefore = new Map(stale.map(([pid]) => [pid, trackLocationForgets(pid)]))

@@ -243,4 +243,38 @@ describe('a library read after Music moved its media folder', () => {
     expect(scripts[1]).toContain(A)
     expect(scripts[1]).not.toContain(B)
   })
+
+  // A file deleted in Finder, or a NAS that is off, leaves Music pointing at the same path: the
+  // folder has not moved, and resolving the whole library again would do so on every open.
+  it('trusts the folder when Music still gives the missing file the same location', async () => {
+    saveTrackLocations({
+      [A]: { path: `${OLD}Music/X/a.wav`, modified: 'M' },
+      [B]: { path: `${OLD}Music/Y/b.wav`, modified: 'M' },
+    })
+    const scripts: string[] = []
+    const run = vi.fn(async (script: string) => {
+      scripts.push(script)
+      return script.includes('location.path') ? `${A}${US}${OLD}Music/X/a.wav` : listing
+    })
+
+    const result = await readLibraryPlaylist('PLAYLIST', run, async () => false)
+
+    expect(scripts).toHaveLength(2)
+    expect(scripts[1]).not.toContain(B)
+    expect(result.paths).toEqual([`${OLD}Music/X/a.wav`, `${OLD}Music/Y/b.wav`])
+  })
+
+  // Files kept outside Music's folder can sit in hundreds of folders; checking one per folder
+  // would bring back a stat per file over the network.
+  it('checks one file per volume for files kept outside Music’s folder', async () => {
+    saveTrackLocations({
+      [A]: { path: '/Volumes/Public/Downloads/one/a.wav', modified: 'M' },
+      [B]: { path: '/Volumes/Public/Promos/2026/b.wav', modified: 'M' },
+    })
+    const exists = vi.fn(async () => true)
+
+    await readLibraryPlaylist('PLAYLIST', async () => listing, exists)
+
+    expect(exists).toHaveBeenCalledTimes(1)
+  })
 })
