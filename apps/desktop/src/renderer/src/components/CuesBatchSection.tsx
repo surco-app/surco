@@ -29,11 +29,10 @@ import {
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import {
-  handOverOnRead,
+  handOverSavedCues,
   type PhrasedComment,
   recountedComments,
   type SavedCues,
-  savedCuesAtHand,
 } from '../lib/phraseCountBatch'
 import { useAppSettings } from '../lib/settingsContext'
 import type { AutoMarkKind } from '../lib/triage'
@@ -360,18 +359,15 @@ export function CuesBatchSection({
         setUnsavedComments((current) => recountedComments(current, saved, mode))
         onSaved?.(saved)
       }
-      const { counted, unread } = savedCuesAtHand(
+      handOverSavedCues(
         mine.filter((r) => !r.provisional),
         draftOf,
         (contentId) =>
           queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
-      )
-      if (counted.length > 0) handOver(counted)
+        handOver,
+        !!onSaved,
+      )?.catch((error) => window.api.logError(String(error)))
       await queryClient.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
-      if (onSaved && unread.length > 0)
-        handOverOnRead(unread, draftOf, handOver).catch((error) =>
-          window.api.logError(String(error)),
-        )
     } finally {
       setBusy(false)
     }

@@ -875,6 +875,77 @@ describe('App Engine DJ cues', () => {
     expect(trackCues).not.toHaveBeenCalledWith('engine:12')
   })
 
+  it('puts no phrases once the DJ turned them off while the save was still reading a grid, since the count lands after the choice', async () => {
+    let release = () => {}
+    const trackCues = vi.fn<Api['cues']['trackCues']>(async (id) =>
+      id === 'engine:12'
+        ? new Promise((resolve) => {
+            release = () => resolve(cueRead(id))
+          })
+        : cueRead(id),
+    )
+    const wanted = settings({ visibleFields: ['title', 'comment'], cuePhrasesAuto: true })
+    openEngine({
+      getSettings: vi.fn().mockResolvedValue(wanted),
+      onCueProfileChanged: () => () => {},
+      cueProfile: async () => ({
+        profile: null,
+        edits: { count: 0, sinceLearn: 0, corrected: 0 },
+        marked: 0,
+      }),
+      saveSettings: vi.fn(async (patch: Partial<Settings>) => ({ ...wanted, ...patch })),
+      cues: {
+        trackCues,
+        liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+          Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
+        ),
+        queued: vi.fn<Api['cues']['queued']>(async () => null),
+        save: vi.fn<Api['cues']['save']>(async () => {}),
+      },
+    })
+    await openFriday()
+    const twoCalls = startDraft(
+      [
+        { ms: 0, kind: 0, color: null },
+        { ms: 64000, kind: 0, color: null },
+      ],
+      'mine',
+    )
+    act(() => {
+      keepDraft('engine:11', 'engine:11|f0|null', twoCalls, {
+        path: '/m/a.wav',
+        label: 'a',
+        fingerprint: 'f0',
+      })
+      keepDraft('engine:12', 'engine:12|f0|null', twoCalls, {
+        path: '/m/b.wav',
+        label: 'b',
+        fingerprint: 'f0',
+      })
+    })
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await screen.findByTestId('cue-wave')
+    await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+    const before = (screen.getByTestId('field-comment') as HTMLInputElement).value
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledOnce())
+    await waitFor(() => expect(trackCues).toHaveBeenCalledWith('engine:12'))
+    fireEvent.click(screen.getByTestId('open-settings'))
+    fireEvent.click(await screen.findByTestId('settings-tab-cues'))
+    fireEvent.click(await screen.findByTestId('settings-cue-phrases-auto'))
+    await waitFor(() =>
+      expect(window.api.saveSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ cuePhrasesAuto: false }),
+      ),
+    )
+    await act(async () => release())
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    fireEvent.click(screen.getByTestId('settings-close'))
+    await waitFor(() => expect(screen.queryByTestId('settings-close')).toBeNull())
+    expect(await commentOfFirstRow()).toBe(before)
+  })
+
   // Tracks takes the same numbers as a playlist, in the order the files came in, so the
   // one View switch reads the same on every tab.
   it('numbers the rows of Tracks in their import order and a playlist in its own', async () => {
