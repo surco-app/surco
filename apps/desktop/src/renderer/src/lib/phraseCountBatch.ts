@@ -47,19 +47,18 @@ const beatsOn = (draft: CueDraft | undefined, read: TrackCues) =>
 // the save waits for it: a second save, or a comment save, started while grids are still
 // being read would be overtaken by counts of older cues. The wait is bounded by one read per
 // track of the same library whose grid is not at hand, one after another so a large lot does
-// not flood the library, and only when `read` asks for it. A grid that cannot be read, or
+// not flood the library, and only for the tracks `mayRead` lets through. A grid that cannot be read, or
 // that rekordbox has not analysed, leaves that track out, not the whole lot.
 export async function handOverSavedCues(
   reqs: SaveCuesRequest[],
   draftOf: (contentId: string) => CueDraft | undefined,
   readOf: (contentId: string) => TrackCues | null | undefined,
   onSaved: (saved: SavedCues[]) => void,
-  read: boolean,
+  mayRead: (contentId: string) => boolean,
 ): Promise<void> {
   const reads = new Map(reqs.map((r) => [r.contentId, readOf(r.contentId)]))
-  if (read)
-    for (const r of reqs.filter((r) => !reads.get(r.contentId)))
-      reads.set(r.contentId, await window.api.cues.trackCues(r.contentId).catch(() => null))
+  for (const r of reqs.filter((r) => !reads.get(r.contentId) && mayRead(r.contentId)))
+    reads.set(r.contentId, await window.api.cues.trackCues(r.contentId).catch(() => null))
   const saved = reqs.flatMap((r) => {
     const got = reads.get(r.contentId)
     return got?.analysed

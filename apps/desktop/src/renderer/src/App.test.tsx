@@ -6001,9 +6001,6 @@ describe('App source playlists', () => {
         ),
       })
       const rows = screen.getAllByTestId('track-row')
-      // Both opened once, so their grids are at hand: with the phrases off nothing is read.
-      fireEvent.click(rows[1])
-      await screen.findByTestId('cue-wave')
       fireEvent.click(rows[0])
       fireEvent.click(rows[1], { metaKey: true })
       fireEvent.click(await screen.findByTestId('cues-batch-phrases'))

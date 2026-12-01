@@ -1414,7 +1414,7 @@ function Editing({
             ? read
             : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
         onSaved,
-        true,
+        () => true,
       ).catch((error) => window.api.logError(String(error)))
     }
     await refreshQueued()
