@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { phraseCount, phraseCountIn, phrasedComment, withPhraseCount } from './phraseCount'
+import {
+  isPhraseCount,
+  phraseCount,
+  phraseCountIn,
+  phrasedComment,
+  withPhraseCount,
+} from './phraseCount'
 
 const BEAT = 60000 / 128
 const steady = (beats: number) =>
@@ -175,6 +181,20 @@ describe('phraseCountIn', () => {
     expect(phraseCountIn('')).toBeNull()
     expect(phraseCountIn('Mine now')).toBeNull()
     expect(phraseCountIn('128 BPM vocal')).toBeNull()
+  })
+})
+
+describe('isPhraseCount', () => {
+  it('takes a whole text shaped like a count for one, lone number included, so a form left with only a count reads as that count', () => {
+    expect(isPhraseCount('8')).toBe(true)
+    expect(isPhraseCount('2 - 8 (-4)')).toBe(true)
+    expect(isPhraseCount(' 8 ')).toBe(true)
+  })
+
+  it('takes no text with words in it for a count, so what the DJ typed is never read as one', () => {
+    expect(isPhraseCount('')).toBe(false)
+    expect(isPhraseCount('Mine now')).toBe(false)
+    expect(isPhraseCount('2 - 8 · Peak')).toBe(false)
   })
 })
 
