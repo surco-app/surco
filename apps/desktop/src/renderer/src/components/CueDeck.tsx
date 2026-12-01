@@ -21,14 +21,10 @@ export interface DeckCue {
 const STEP =
   'press flex h-7 w-7 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg'
 
-// How long Play may go without sound before its spinner shows. A local file sounds within
-// ~10 ms, and a spinner flashing on every press would be noise; from a NAS the wait can
-// last seconds, and that is the one the spinner is for.
-export const PLAY_SPINNER_DELAY_MS = 150
-
-// The cue editor's Play/Pause, folded and maximized alike. While the track has been asked
-// for but not sounded yet it shows a spinner where the icon was, the icon kept in layout
-// (hidden) so the button never changes size. A press still toggles: it cancels the wait.
+// The cue editor's Play/Pause, folded and maximized alike. While loading (a wait for sound
+// that useCueAudition judged long enough to show) it shows a spinner where the icon was, the
+// icon kept in layout (hidden) so the button never changes size. A press still toggles: it
+// cancels the wait.
 export function CuePlayButton({
   playing,
   loading,
@@ -41,25 +37,16 @@ export function CuePlayButton({
   className: string
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const [spinning, setSpinning] = useState(false)
-  useEffect(() => {
-    if (!loading) {
-      setSpinning(false)
-      return
-    }
-    const id = setTimeout(() => setSpinning(true), PLAY_SPINNER_DELAY_MS)
-    return () => clearTimeout(id)
-  }, [loading])
   return (
     <button
       type="button"
       data-testid="cues-play"
       aria-label={playing ? tr('editor.cues.pause') : tr('editor.cues.play')}
-      aria-busy={spinning || undefined}
+      aria-busy={loading || undefined}
       onClick={onClick}
       className={`press relative flex shrink-0 items-center justify-center rounded-md text-fg ${className}`}
     >
-      {spinning && (
+      {loading && (
         <Loader2
           data-testid="cues-play-spinner"
           className="absolute inset-0 m-auto h-3.5 w-3.5 animate-spin text-fg-faint"
@@ -68,7 +55,7 @@ export function CuePlayButton({
       )}
       <span
         data-testid="cues-play-icon"
-        style={spinning ? { visibility: 'hidden' } : undefined}
+        style={loading ? { visibility: 'hidden' } : undefined}
         className="flex"
       >
         {playing ? (

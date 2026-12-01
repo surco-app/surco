@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CuePlayButton, PLAY_SPINNER_DELAY_MS } from '../components/CueDeck'
+import { CuePlayButton } from '../components/CueDeck'
 import { stopAuditionsOf } from '../lib/auditionHolds'
-import { type CueAudition, useCueAudition } from './useCueAudition'
+import { type CueAudition, PLAY_SPINNER_DELAY_MS, useCueAudition } from './useCueAudition'
 
 const play = vi.fn<() => Promise<void>>()
 
@@ -298,36 +298,75 @@ describe('useCueAudition', () => {
   })
 
   // From a NAS the first sound can take seconds after Play. Showing Pause meanwhile told the
-  // DJ it was playing while nothing sounded; loading is what the button shows instead, and
-  // only the element itself knows when sound has really started.
+  // DJ it was playing while nothing sounded. `loading` says "show the spinner now": a wait
+  // for sound reaches it only once it has outlasted the delay, so a local file, which sounds
+  // in a few ms, never shows it. Only the element itself knows when sound has really started.
   describe('loading until the track sounds', () => {
-    it('is loading from the press until the element starts playing', async () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+    const wait = (ms: number) =>
+      act(() => {
+        vi.advanceTimersByTime(ms)
+      })
+
+    it('is loading once a Play has gone a delay without sound, until the element plays', async () => {
       const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
-      expect(hook.result.current.loading).toBe(false)
       act(() => hook.result.current.toggle(64000))
-      expect(hook.result.current.loading).toBe(true)
       await act(async () => {
         audios[0].onloadedmetadata?.()
       })
+      wait(PLAY_SPINNER_DELAY_MS - 1)
+      expect(hook.result.current.loading).toBe(false)
+      wait(1)
       expect(hook.result.current.loading).toBe(true)
       act(() => audios[0].onplaying?.())
       expect(hook.result.current.loading).toBe(false)
       expect(hook.result.current.playing).toBe(true)
     })
 
-    it('is loading again when the element stalls waiting for data mid-play', async () => {
+    // The element can report it is waiting for data while a Play still waits for its first
+    // sound: that is the same wait, and the spinner still comes one delay after the press.
+    it('counts the delay from the press when the element reports waiting before any sound', async () => {
+      const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
+      act(() => hook.result.current.toggle(64000))
+      wait(100)
+      act(() => audios[0].onwaiting?.())
+      wait(PLAY_SPINNER_DELAY_MS - 100)
+      expect(hook.result.current.loading).toBe(true)
+    })
+
+    it('never shows loading for a Play that sounds within the delay', async () => {
+      const { hook } = await started()
+      wait(10)
+      act(() => audios[0].onplaying?.())
+      wait(1000)
+      expect(hook.result.current.loading).toBe(false)
+    })
+
+    it('is loading once the sounding track has stalled for a delay', async () => {
       const { hook } = await started()
       act(() => audios[0].onplaying?.())
       act(() => audios[0].onwaiting?.())
+      wait(PLAY_SPINNER_DELAY_MS)
       expect(hook.result.current.loading).toBe(true)
       act(() => audios[0].onplaying?.())
       expect(hook.result.current.loading).toBe(false)
     })
 
-    it('stops loading on a pause, so a press that cancels never leaves a spinner behind', () => {
+    it('stops loading on a pause, and a wait the pause cut short never shows', () => {
       const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
       act(() => hook.result.current.toggle(64000))
+      wait(PLAY_SPINNER_DELAY_MS)
+      expect(hook.result.current.loading).toBe(true)
       act(() => hook.result.current.toggle(0))
+      expect(hook.result.current.loading).toBe(false)
+      act(() => hook.result.current.toggle(0))
+      act(() => hook.result.current.toggle(0))
+      wait(PLAY_SPINNER_DELAY_MS * 2)
       expect(hook.result.current.loading).toBe(false)
       expect(hook.result.current.playing).toBe(false)
     })
@@ -335,6 +374,7 @@ describe('useCueAudition', () => {
     it('stops loading on stop', () => {
       const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
       act(() => hook.result.current.toggle(64000))
+      wait(PLAY_SPINNER_DELAY_MS)
       act(() => hook.result.current.stop())
       expect(hook.result.current.loading).toBe(false)
     })
@@ -342,133 +382,119 @@ describe('useCueAudition', () => {
     it('stops loading when the element fails', () => {
       const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
       act(() => hook.result.current.toggle(64000))
+      wait(PLAY_SPINNER_DELAY_MS)
       act(() => audios[0].onerror?.())
       expect(hook.result.current.loading).toBe(false)
     })
 
-    // Scrubbing the wave while the track sounds sets currentTime again and again, and each
-    // one makes the element wait for its new spot. On a local file each wait lasts a few
-    // ms, but a chain of them ran past the spinner delay and Play turned into a spinner
-    // under the DJ's hand while the music kept playing.
-    it('stays not loading through a chain of seeks while the track sounds', async () => {
-      vi.useFakeTimers()
-      try {
-        const { hook } = await started()
-        act(() => audios[0].onplaying?.())
-        for (let i = 0; i < 20; i++) {
-          act(() => hook.result.current.seek(10000 + i * 500))
-          audios[0].seeking = true
-          act(() => audios[0].onwaiting?.())
-          act(() => {
-            vi.advanceTimersByTime(30)
-          })
-          expect(hook.result.current.loading).toBe(false)
-        }
-        audios[0].seeking = false
-        act(() => audios[0].onplaying?.())
-        expect(hook.result.current.loading).toBe(false)
-      } finally {
-        vi.useRealTimers()
-      }
-    })
-
-    // A seek while sounding into a part of a NAS file not loaded yet waits for data with
-    // seeking still true, which the wait above ignores: Play would show Pause in silence for
-    // the whole seek. A seek still in flight after the spinner delay counts as loading.
-    it('is loading while a seek of the sounding track is in flight', async () => {
+    // A seek while sounding into a part of a NAS file not loaded yet: Pause in silence for
+    // the whole seek, unless it shows once the seek has outlasted the delay.
+    it('is loading once a seek of the sounding track has gone a delay without landing', async () => {
       const { hook } = await started()
       act(() => audios[0].onplaying?.())
       act(() => hook.result.current.seek(200000))
       audios[0].seeking = true
       act(() => audios[0].onseeking?.())
       act(() => audios[0].onwaiting?.())
+      wait(PLAY_SPINNER_DELAY_MS - 1)
+      expect(hook.result.current.loading).toBe(false)
+      wait(1)
       expect(hook.result.current.loading).toBe(true)
       audios[0].seeking = false
       act(() => audios[0].onseeked?.())
       expect(hook.result.current.loading).toBe(false)
     })
 
-    // On a local file every seek lands within a few ms: scrubbing chains them, and none of
-    // them may turn Play into a spinner while the music keeps playing.
-    it('stays not loading through quick seeks that each land in a few ms', async () => {
-      vi.useFakeTimers()
-      try {
-        const { hook } = await started()
-        act(() => audios[0].onplaying?.())
-        for (let i = 0; i < 20; i++) {
-          act(() => hook.result.current.seek(10000 + i * 500))
-          audios[0].seeking = true
-          act(() => audios[0].onseeking?.())
-          act(() => audios[0].onwaiting?.())
-          act(() => {
-            vi.advanceTimersByTime(5)
-          })
-          audios[0].seeking = false
-          act(() => audios[0].onseeked?.())
-          act(() => {
-            vi.advanceTimersByTime(25)
-          })
-          expect(hook.result.current.loading).toBe(false)
-        }
-        act(() => {
-          vi.advanceTimersByTime(1000)
-        })
-        expect(hook.result.current.loading).toBe(false)
-      } finally {
-        vi.useRealTimers()
-      }
-    })
-
-    it.each([
-      ['a pause', (h: { current: { toggle: (ms: number) => void } }) => h.current.toggle(0)],
-      ['a stop', (h: { current: { stop: () => void } }) => h.current.stop()],
-    ])('forgets a seek still in flight on %s', async (_name, end) => {
-      vi.useFakeTimers()
-      try {
-        const { hook } = await started()
-        act(() => audios[0].onplaying?.())
-        act(() => hook.result.current.seek(200000))
+    // Scrubbing the wave seeks every frame, each overtaking the last before it lands, and
+    // Chromium never says the overtaken ones landed: only the last seek's own wait counts.
+    it('stays not loading through a chain of seeks while the track sounds', async () => {
+      const { hook } = await started()
+      act(() => audios[0].onplaying?.())
+      for (let i = 0; i < 40; i++) {
+        act(() => hook.result.current.seek(10000 + i * 500))
         audios[0].seeking = true
         act(() => audios[0].onseeking?.())
-        act(() => end(hook.result as never))
-        act(() => {
-          vi.advanceTimersByTime(PLAY_SPINNER_DELAY_MS * 2)
-        })
+        act(() => audios[0].onwaiting?.())
+        wait(30)
         expect(hook.result.current.loading).toBe(false)
-      } finally {
-        vi.useRealTimers()
       }
+      audios[0].seeking = false
+      act(() => audios[0].onseeked?.())
+      act(() => audios[0].onplaying?.())
+      wait(1000)
+      expect(hook.result.current.loading).toBe(false)
     })
 
-    // Play itself seeks the element to the playhead before it sounds. That seek landing says
-    // nothing about sound: Play stays loading until the element really plays.
-    it('stays loading when the seek Play made lands before any sound', async () => {
+    it('stays not loading through quick seeks that each land in a few ms', async () => {
       const { hook } = await started()
+      act(() => audios[0].onplaying?.())
+      for (let i = 0; i < 20; i++) {
+        act(() => hook.result.current.seek(10000 + i * 500))
+        audios[0].seeking = true
+        act(() => audios[0].onseeking?.())
+        act(() => audios[0].onwaiting?.())
+        wait(5)
+        audios[0].seeking = false
+        act(() => audios[0].onseeked?.())
+        wait(25)
+        expect(hook.result.current.loading).toBe(false)
+      }
+      wait(1000)
+      expect(hook.result.current.loading).toBe(false)
+    })
+
+    // A seek per frame that set state would render the whole cue section twice a frame
+    // while scrubbing, for a spinner never shown.
+    it('renders nothing for a chain of quick seeks', async () => {
+      let renders = 0
+      const hook = renderHook(() => {
+        renders++
+        return useCueAudition('/m/g.wav', true, vi.fn())
+      })
+      act(() => hook.result.current.toggle(64000))
+      await act(async () => {
+        audios[0].onloadedmetadata?.()
+      })
+      act(() => audios[0].onplaying?.())
+      const before = renders
+      for (let i = 0; i < 30; i++) {
+        act(() => hook.result.current.seek(10000 + i * 500))
+        audios[0].seeking = true
+        act(() => audios[0].onseeking?.())
+        act(() => audios[0].onwaiting?.())
+        wait(8)
+        audios[0].seeking = false
+        act(() => audios[0].onseeked?.())
+        wait(8)
+      }
+      expect(renders).toBe(before)
+    })
+
+    it('forgets a seek still in flight when sound starts', async () => {
+      const { hook } = await started()
+      act(() => audios[0].onplaying?.())
+      act(() => hook.result.current.seek(200000))
+      audios[0].seeking = true
+      act(() => audios[0].onseeking?.())
+      act(() => audios[0].onplaying?.())
+      wait(PLAY_SPINNER_DELAY_MS * 2)
+      expect(hook.result.current.loading).toBe(false)
+    })
+
+    // Play itself seeks the element to the playhead before it sounds; that seek landing says
+    // nothing about sound, and the Play's own wait keeps running.
+    it('keeps the wait of a Play whose own seek lands before any sound', async () => {
+      const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
+      act(() => hook.result.current.toggle(64000))
+      await act(async () => {
+        audios[0].onloadedmetadata?.()
+      })
       audios[0].seeking = true
       act(() => audios[0].onseeking?.())
       audios[0].seeking = false
       act(() => audios[0].onseeked?.())
+      wait(PLAY_SPINNER_DELAY_MS)
       expect(hook.result.current.loading).toBe(true)
-      act(() => audios[0].onplaying?.())
-      expect(hook.result.current.loading).toBe(false)
-    })
-
-    it('forgets a seek still in flight when sound starts', async () => {
-      vi.useFakeTimers()
-      try {
-        const { hook } = await started()
-        act(() => audios[0].onplaying?.())
-        act(() => hook.result.current.seek(200000))
-        audios[0].seeking = true
-        act(() => audios[0].onseeking?.())
-        act(() => audios[0].onplaying?.())
-        act(() => {
-          vi.advanceTimersByTime(PLAY_SPINNER_DELAY_MS * 2)
-        })
-        expect(hook.result.current.loading).toBe(false)
-      } finally {
-        vi.useRealTimers()
-      }
     })
 
     it('ignores a stall while paused, since nobody asked for sound', async () => {
@@ -476,6 +502,7 @@ describe('useCueAudition', () => {
       act(() => audios[0].onplaying?.())
       act(() => hook.result.current.toggle(0))
       act(() => audios[0].onwaiting?.())
+      wait(PLAY_SPINNER_DELAY_MS * 2)
       expect(hook.result.current.loading).toBe(false)
     })
   })
