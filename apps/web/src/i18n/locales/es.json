@@ -3745,6 +3745,8 @@
     "lastWeek": "en los últimos 7 días",
     "lastMonth": "en los últimos 30 días",
     "weeklyHeading": "Instalaciones nuevas por semana",
+    "partialWeek": "Semana incompleta",
+    "partialWeekNote": "semana incompleta",
     "usageHeading": "Equipos que usan Surco",
     "usageFigure_one": "equipo se actualizó a la {{version}}",
     "usageFigure_other": "equipos se actualizaron a la {{version}}",

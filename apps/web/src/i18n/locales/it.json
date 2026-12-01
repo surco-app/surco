@@ -3743,6 +3743,8 @@
     "lastWeek": "negli ultimi 7 giorni",
     "lastMonth": "negli ultimi 30 giorni",
     "weeklyHeading": "Nuove installazioni a settimana",
+    "partialWeek": "Settimana incompleta",
+    "partialWeekNote": "settimana incompleta",
     "usageHeading": "Computer che usano Surco",
     "usageFigure_one": "computer si è aggiornato alla {{version}}",
     "usageFigure_other": "computer si sono aggiornati alla {{version}}",

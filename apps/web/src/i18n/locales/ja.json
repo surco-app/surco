@@ -3742,6 +3742,8 @@
     "lastWeek": "直近 7 日間",
     "lastMonth": "直近 30 日間",
     "weeklyHeading": "週ごとの新規インストール",
+    "partialWeek": "7 日に満たない週",
+    "partialWeekNote": "7 日に満たない週",
     "usageHeading": "Surco を使っているコンピュータ",
     "usageFigure_one": "台のコンピュータが {{version}} にアップデート",
     "usageFigure_other": "台のコンピュータが {{version}} にアップデート",

@@ -3745,6 +3745,8 @@
     "lastWeek": "in the last 7 days",
     "lastMonth": "in the last 30 days",
     "weeklyHeading": "New installs per week",
+    "partialWeek": "Partial week",
+    "partialWeekNote": "partial week",
     "usageHeading": "Computers using Surco",
     "usageFigure_one": "computer updated to {{version}}",
     "usageFigure_other": "computers updated to {{version}}",

@@ -78,7 +78,10 @@ function WeeklyBars({
   label: string
   quiet?: boolean
 }) {
+  const { t } = useTranslation()
   const format = useFormat()
+  const note = (n: number, partial?: true) =>
+    partial ? `${format.number(n)} · ${t('stats.partialWeekNote')}` : format.number(n)
   const fills = quiet ? ['fill-faint', 'fill-faint/45'] : ['fill-blue', 'fill-blue/45']
   const H = 180
   const max = niceMax(Math.max(...weeks.map((w) => w.mac + w.windows)))
@@ -109,7 +112,11 @@ function WeeklyBars({
         </g>
       ))}
       {weeks.map((w, i) => (
-        <g key={w.week}>
+        <g
+          key={w.week}
+          data-partial={w.partial ? 'true' : undefined}
+          opacity={w.partial ? 0.4 : undefined}
+        >
           <rect
             x={LEFT + i * band + band * 0.15}
             y={y(w.mac)}
@@ -117,7 +124,7 @@ function WeeklyBars({
             height={y(0) - y(w.mac)}
             className={fills[0]}
           >
-            <title>{format.number(w.mac)}</title>
+            <title>{note(w.mac, w.partial)}</title>
           </rect>
           <rect
             x={LEFT + i * band + band * 0.15}
@@ -126,7 +133,7 @@ function WeeklyBars({
             height={y(w.mac) - y(w.mac + w.windows)}
             className={fills[1]}
           >
-            <title>{format.number(w.windows)}</title>
+            <title>{note(w.windows, w.partial)}</title>
           </rect>
         </g>
       ))}
@@ -145,7 +152,7 @@ function WeeklyBars({
   )
 }
 
-function Legend({ quiet = false }: { quiet?: boolean }) {
+function Legend({ quiet = false, partial = false }: { quiet?: boolean; partial?: boolean }) {
   const { t } = useTranslation()
   const dots = quiet ? ['bg-faint', 'bg-faint/45'] : ['bg-blue', 'bg-blue/45']
   return (
@@ -158,6 +165,12 @@ function Legend({ quiet = false }: { quiet?: boolean }) {
         <span className={`h-2 w-2 rounded-full ${dots[1]}`} />
         {t('stats.windows')}
       </span>
+      {partial && (
+        <span data-testid="stats-partial-legend" className="flex items-center gap-1.5">
+          <span className={`h-2 w-2 rounded-full opacity-40 ${dots[0]}`} />
+          <span data-testid="stats-partial-legend-label">{t('stats.partialWeek')}</span>
+        </span>
+      )}
     </p>
   )
 }
@@ -168,6 +181,7 @@ export function StatsView({ stats }: { stats: Stats }) {
   const days = stats.days
   const latest = days[days.length - 1]
   const measuredSince = days.find((d) => !d.estimated)?.date ?? latest.date
+  const weekly = weeklyInstalls(days)
   const updated = stats.versions.find((v) => v.mac + v.windows > 0)
   const updatedCount = updated ? updated.mac + updated.windows : 0
 
@@ -214,9 +228,9 @@ export function StatsView({ stats }: { stats: Stats }) {
       <section className="py-12" data-testid="stats-weekly">
         <Kicker>{t('stats.weeklyHeading')}</Kicker>
         <div className="mt-8">
-          <WeeklyBars weeks={weeklyInstalls(days)} label={t('stats.weeklyHeading')} />
+          <WeeklyBars weeks={weekly} label={t('stats.weeklyHeading')} />
         </div>
-        <Legend />
+        <Legend partial={weekly.some((w) => w.partial)} />
       </section>
 
       <section className="py-12" data-testid="stats-usage">

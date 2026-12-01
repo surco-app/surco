@@ -3745,6 +3745,8 @@
     "lastWeek": "en els últims 7 dies",
     "lastMonth": "en els últims 30 dies",
     "weeklyHeading": "Instal·lacions noves per setmana",
+    "partialWeek": "Setmana incompleta",
+    "partialWeekNote": "setmana incompleta",
     "usageHeading": "Equips que fan servir Surco",
     "usageFigure_one": "equip s'ha actualitzat a la {{version}}",
     "usageFigure_other": "equips s'han actualitzat a la {{version}}",

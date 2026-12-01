@@ -224,6 +224,52 @@ describe('stats page', () => {
     expect(usage).not.toContain('<svg')
   })
 
+  it('dims the first and last weekly bars and says they are partial weeks, so an unfinished week does not read as a drop', async () => {
+    const html = render(StatsView, { stats })
+    const weekly = html.slice(
+      html.indexOf('data-testid="stats-weekly"'),
+      html.indexOf('data-testid="stats-usage"'),
+    )
+    const partial = [...weekly.matchAll(/<g data-partial="true"[^>]*>([\s\S]*?)<\/g>/g)]
+    expect(partial).toHaveLength(2)
+    for (const [group, inner] of partial) {
+      expect(group).toContain('opacity="0.4"')
+      for (const title of inner.match(/<title>[^<]*<\/title>/g) ?? []) {
+        expect(title).toMatch(/ · semana incompleta<\/title>$/)
+      }
+    }
+    expect(weekly).toContain('data-testid="stats-partial-legend"')
+    expect(text(weekly, 'stats-partial-legend-label')).toBe('Semana incompleta')
+    for (const lang of LANGUAGES) {
+      const translated = renderIn(await loadI18n(lang), StatsView, { stats })
+      expect(text(translated, 'stats-partial-legend-label'), lang).toBeTruthy()
+      expect(translated, lang).not.toContain('stats.partialWeek')
+    }
+  })
+
+  it('leaves the computers-updating chart undimmed, since its weeks follow releases, not days', () => {
+    const html = render(StatsView, { stats })
+    const usage = html.slice(
+      html.indexOf('data-testid="stats-usage"'),
+      html.indexOf('data-testid="stats-versions"'),
+    )
+    expect(usage).not.toContain('data-partial')
+    expect(usage).not.toContain('stats-partial-legend')
+  })
+
+  it('adds no partial-week legend when every week is whole', () => {
+    const whole = {
+      ...stats,
+      days: [
+        { date: '2026-10-19', mac: 200, windows: 700 },
+        { date: '2026-11-01', mac: 273, windows: 757 },
+      ],
+    }
+    const html = render(StatsView, { stats: whole })
+    expect(html).not.toContain('data-partial')
+    expect(html).not.toContain('stats-partial-legend')
+  })
+
   it('draws the computers updating each week as its own chart, apart from new installs', () => {
     expect(render(StatsView, { stats })).toContain('data-testid="stats-usage"')
   })
