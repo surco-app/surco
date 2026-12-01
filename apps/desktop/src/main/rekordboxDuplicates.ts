@@ -150,10 +150,25 @@ export async function replaceRekordboxDuplicates(
   return settle({ written: false, reason: 'no-match' })
 }
 
-async function writeReplaces(
+function writeReplaces(
   collectionPath: string,
   replaces: { fromId: string; toId: string }[],
   options: ReplaceOptions,
+): Promise<string | null> {
+  return writePlaylistEntries(collectionPath, options, (db, usn) => {
+    const changed = new Set<string>()
+    for (const r of replaces) for (const id of replace(db, usn, r.fromId, r.toId)) changed.add(id)
+    return changed
+  })
+}
+
+// Every playlist-entry write to master.db goes through here: the session copy and the
+// backup come first, rekordbox may have opened while they were taken, and the body runs in
+// one transaction under one usn. Returns why nothing was written, or null once it was.
+export async function writePlaylistEntries(
+  collectionPath: string,
+  options: ReplaceOptions,
+  body: (db: Db, usn: number) => Set<string>,
 ): Promise<string | null> {
   const xmlPath = playlistXmlPath(collectionPath)
   try {
@@ -166,16 +181,14 @@ async function writeReplaces(
   if (await isRekordboxRunning()) return 'rekordbox-running'
   const write = openRekordboxDb(collectionPath)
   if (!write) return 'unreadable'
-  const changed = new Set<string>()
+  let changed = new Set<string>()
   try {
     write.transaction(() => {
-      const usn = nextUsn(write)
-      for (const r of replaces)
-        for (const id of replace(write, usn, r.fromId, r.toId)) changed.add(id)
+      changed = body(write, nextUsn(write))
     })()
   } catch (e) {
     if (String((e as { code?: unknown })?.code).startsWith('SQLITE_READONLY')) return 'read-only'
-    log.warn(`rekordbox duplicates: write failed: ${(e as Error).message}`)
+    log.warn(`rekordbox playlists: write failed: ${(e as Error).message}`)
     return 'write-failed'
   } finally {
     write.close()
@@ -186,7 +199,7 @@ async function writeReplaces(
 
 // The playlists' entries changed, so their nodes take a new Timestamp as every other
 // playlist write gives them: rekordbox's stick sync goes by it to resync a playlist.
-export async function stampPlaylists(xmlPath: string, ids: Set<string>): Promise<void> {
+async function stampPlaylists(xmlPath: string, ids: Set<string>): Promise<void> {
   if (ids.size === 0 || !existsSync(xmlPath)) return
   try {
     const now = Date.now()

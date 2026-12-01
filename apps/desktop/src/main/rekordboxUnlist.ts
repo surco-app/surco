@@ -1,17 +1,12 @@
-import log from 'electron-log/main'
 import type { LibraryRemoveOutcome } from '../shared/types'
-import { backupOf } from './libraryBackups'
 import { isAmbiguous, openRekordboxDb, rekordboxPathKey, trackFinder } from './rekordboxDb'
 import {
   deletePlaylistEntry,
   LIVE,
   type ReplaceOptions,
-  stampPlaylists,
+  writePlaylistEntries,
 } from './rekordboxDuplicates'
-import { playlistXmlPath } from './rekordboxMasterXml'
 import { isRekordboxRunning } from './rekordboxProcess'
-import { checkpointCollection, writeBackup } from './rekordboxSessionBackup'
-import { nextUsn } from './rekordboxTags'
 
 // A file the user throws away leaves every rekordbox playlist, so no set points at a file
 // that is gone. Its djmdContent row stays with its cues: nothing measured shows rekordbox
@@ -79,36 +74,16 @@ async function writeUnlists(
   options: ReplaceOptions,
 ): Promise<string | null> {
   if (await isRekordboxRunning()) return 'rekordbox-running'
-  try {
-    checkpointCollection(collectionPath)
-    await options.sessionBackup?.(collectionPath)
-    await writeBackup(collectionPath, backupOf(collectionPath, 'backup'))
-  } catch {
-    return 'backup-failed'
-  }
-  if (await isRekordboxRunning()) return 'rekordbox-running'
-  const write = openRekordboxDb(collectionPath)
-  if (!write) return 'unreadable'
-  const changed = new Set<string>()
-  try {
-    write.transaction(() => {
-      const usn = nextUsn(write)
-      const entriesOf = write.prepare(
-        `SELECT ID, PlaylistID FROM djmdSongPlaylist WHERE ContentID = ? AND ${LIVE} ORDER BY PlaylistID, TrackNo`,
-      )
-      for (const id of contentIds)
-        for (const entry of entriesOf.all(id) as Entry[]) {
-          deletePlaylistEntry(write, usn, entry)
-          changed.add(entry.PlaylistID)
-        }
-    })()
-  } catch (e) {
-    if (String((e as { code?: unknown })?.code).startsWith('SQLITE_READONLY')) return 'read-only'
-    log.warn(`rekordbox unlist: write failed: ${(e as Error).message}`)
-    return 'write-failed'
-  } finally {
-    write.close()
-  }
-  await stampPlaylists(playlistXmlPath(collectionPath), changed)
-  return null
+  return writePlaylistEntries(collectionPath, options, (db, usn) => {
+    const changed = new Set<string>()
+    const entriesOf = db.prepare(
+      `SELECT ID, PlaylistID FROM djmdSongPlaylist WHERE ContentID = ? AND ${LIVE} ORDER BY PlaylistID, TrackNo`,
+    )
+    for (const id of contentIds)
+      for (const entry of entriesOf.all(id) as Entry[]) {
+        deletePlaylistEntry(db, usn, entry)
+        changed.add(entry.PlaylistID)
+      }
+    return changed
+  })
 }
