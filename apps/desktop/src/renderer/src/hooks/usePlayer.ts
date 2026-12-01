@@ -79,6 +79,14 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
   const resumeRef = useRef<{ path: string; time: number } | null>(null)
   const onListenedRef = useRef(onListened)
   onListenedRef.current = onListened
+  // The error episode in course and the reload budget (see the error effect below). A start
+  // the DJ asks for clears both, so a track that came to rest is never locked out of them.
+  const episodeRef = useRef<{
+    path: string
+    at: number
+    step: 'reloaded' | 'recovering' | 'rested'
+  } | null>(null)
+  const budgetRef = useRef(reloadBudget())
 
   // Adds up the time the playing track actually sounds, and reports it heard once.
   useEffect(() => {
@@ -109,6 +117,8 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     // Only a genuinely different track counts as a new listen for the lifetime tally:
     // the in-place-export watcher below restarts the SAME track from its new path.
     if (track.id !== playingIdRef.current) window.api.recordStat('listened')
+    episodeRef.current = null
+    budgetRef.current.reset()
     // The custom surco:// scheme streams the file from the main process, so the
     // <audio> element seeks through it without buffering the whole track in memory.
     audio.src = mediaUrl(track.inputPath)
@@ -243,9 +253,7 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     // transcode, resumed there too (a damaged rip pays that one brief retry); a third, rest.
     // At most one reload and one recovery per episode, and the budget caps them all: never a
     // loop.
-    let episode: { path: string; at: number; step: 'reloaded' | 'recovering' | 'rested' } | null =
-      null
-    const budget = reloadBudget()
+    const budget = budgetRef.current
     let sounded = false
     // Whether the DJ has it playing, from the element's play and pause events. Not
     // `audio.paused`: Chromium reports a refused element as paused without a pause event,
@@ -255,7 +263,9 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
       sounded = true
     }
     const onTimeUpdate = (): void => {
-      if (episode && audio.currentTime >= episode.at + EPISODE_MOVED_ON_SECONDS) episode = null
+      const episode = episodeRef.current
+      if (episode && audio.currentTime >= episode.at + EPISODE_MOVED_ON_SECONDS)
+        episodeRef.current = null
     }
     const onPlay = (): void => {
       wantsSound = true
@@ -271,22 +281,23 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     const onError = (): void => {
       const path = playingPathRef.current
       if (!path || !audio.src) return
-      const current = episode?.path === path ? episode : null
+      const current = episodeRef.current?.path === path ? episodeRef.current : null
       if (current?.step === 'rested') return
       const detail = audio.error?.message ?? 'unknown'
       const reload = !current && sounded && !isRecoveryUrl(audio.src)
       const recover = !reload && current?.step !== 'recovering' && !isRecoveryUrl(audio.src)
       sounded = false
       const spent = (reload || recover) && !budget.spend()
+      const at = current?.at ?? audio.currentTime
       if (reload && !spent) {
-        episode = { path, at: audio.currentTime, step: 'reloaded' }
-        resume(mediaReloadUrl(path), episode.at)
+        episodeRef.current = { path, at, step: 'reloaded' }
+        resume(mediaReloadUrl(path), at)
         return
       }
       if (recover && !spent) {
-        episode = { path, at: current?.at ?? audio.currentTime, step: 'recovering' }
+        episodeRef.current = { path, at, step: 'recovering' }
         window.api.logError(`playback: element rejected ${path} (${detail}), retrying repaired`)
-        resume(mediaRecoveryUrl(path), episode.at)
+        resume(mediaRecoveryUrl(path), at)
         return
       }
       window.api.logError(
@@ -294,7 +305,7 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
           ? `playback: ${path} kept failing (${detail}), resting`
           : `playback: recovery stream for ${path} failed too (${detail})`,
       )
-      episode = { path, at: current?.at ?? audio.currentTime, step: 'rested' }
+      episodeRef.current = { path, at, step: 'rested' }
       // At rest the card shows Play. A failed element is often already marked paused without
       // a pause event, so the event is sent by hand when pause() would send none.
       if (audio.paused) audio.dispatchEvent(new Event('pause'))

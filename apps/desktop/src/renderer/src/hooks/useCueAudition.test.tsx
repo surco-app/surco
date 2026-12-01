@@ -448,6 +448,39 @@ describe('useCueAudition', () => {
     expect(hook.result.current.playing).toBe(false)
   })
 
+  // A Play the DJ presses after the editor came to rest is a new try: a failure of what it
+  // loads is reloaded again, instead of the track staying locked on its last failure.
+  it('reloads again after the DJ plays a track that had come to rest', async () => {
+    const { hook } = await started()
+    act(() => audios[0].onplaying?.())
+    await failThenSound(64)
+    await failThenSound(64)
+    expect(hook.result.current.playing).toBe(false)
+    act(() => hook.result.current.toggle(64000))
+    await act(async () => {
+      audios[2].onloadedmetadata?.()
+    })
+    act(() => audios[2].onplaying?.())
+    await failThenSound(64)
+    expect(audios).toHaveLength(4)
+    expect(hook.result.current.playing).toBe(true)
+  })
+
+  it('gives a track the DJ plays again its full allowance of reloads', async () => {
+    const { hook } = await started()
+    act(() => audios[0].onplaying?.())
+    for (let i = 0; i <= MAX_ERROR_RELOADS; i++)
+      await failThenSound(70 + i * (EPISODE_MOVED_ON_SECONDS + 1))
+    const before = audios.length
+    act(() => hook.result.current.toggle(64000))
+    await act(async () => {
+      audios[before].onloadedmetadata?.()
+    })
+    act(() => audios[before].onplaying?.())
+    await failThenSound(64)
+    expect(audios).toHaveLength(before + 2)
+  })
+
   it('honours a jump asked before the metadata arrived', () => {
     const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
     act(() => hook.result.current.toggle(64000))

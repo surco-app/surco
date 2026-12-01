@@ -225,7 +225,16 @@ export function useCueAudition(
   restart.current = start
 
   const toggle = useCallback(
-    (fromMs: number): void => (wanted.current ? pause() : start(fromMs)),
+    (fromMs: number): void => {
+      if (wanted.current) {
+        pause()
+        return
+      }
+      // A Play the DJ presses is a new try, even of a track that came to rest on errors.
+      failedAt.current = null
+      budget.current.reset()
+      start(fromMs)
+    },
     [start, pause],
   )
 

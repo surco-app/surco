@@ -661,6 +661,73 @@ describe('usePlayer decode-failure recovery', () => {
     expect(given).toHaveLength(MAX_ERROR_RELOADS)
   })
 
+  // A track at rest stayed locked: launched again by the DJ, any failure was ignored, with no
+  // recovery and Pause with a spinner on a silent card. A start the DJ asks for is a new try.
+  function TwoTracks({ tracks }: { tracks: TrackItem[] }): React.JSX.Element {
+    const { audioRef, toggleTrack } = usePlayer({ tracks, selected: null, selectedId: null })
+    return (
+      <>
+        {/* biome-ignore lint/a11y/useMediaCaption: silent test fixture */}
+        <audio ref={audioRef} data-testid="audio" />
+        {tracks.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            data-testid={`play-${t.id}`}
+            onClick={() => toggleTrack(t)}
+          />
+        ))}
+      </>
+    )
+  }
+
+  // The DJ plays another row and then comes back to the rested one: no close in between.
+  function playedThenBack(): { audio: HTMLAudioElement; back: () => void } {
+    render(<TwoTracks tracks={[track('a', '/m/rested.flac'), track('b', '/m/other.flac')]} />)
+    const audio = screen.getByTestId('audio') as HTMLAudioElement
+    audio.play = vi.fn().mockResolvedValue(undefined)
+    audio.pause = vi.fn()
+    audio.load = vi.fn()
+    fireEvent.click(screen.getByTestId('play-a'))
+    fireEvent.play(audio)
+    const back = () => {
+      fireEvent.click(screen.getByTestId('play-b'))
+      fireEvent.click(screen.getByTestId('play-a'))
+      fireEvent.play(audio)
+    }
+    return { audio, back }
+  }
+
+  it('handles a failure afresh once the DJ starts a rested track again', () => {
+    const { audio, back } = playedThenBack()
+    fireEvent.error(audio)
+    fireEvent.error(audio)
+    back()
+    const pauses: number[] = []
+    audio.addEventListener('pause', () => pauses.push(1))
+    fireEvent.error(audio)
+    expect(isRecoveryUrl(audio.src)).toBe(true)
+    fireEvent.error(audio)
+    expect(pauses).toHaveLength(1)
+  })
+
+  it('gives a track the DJ starts again its full allowance of reloads', () => {
+    const { audio, back } = playedThenBack()
+    fireEvent.playing(audio)
+    for (let i = 0; i <= MAX_ERROR_RELOADS; i++) {
+      clock(audio, 10 + i * (EPISODE_MOVED_ON_SECONDS + 1))
+      fireEvent.timeUpdate(audio)
+      failWith(audio, 3)
+      fireEvent.playing(audio)
+    }
+    back()
+    fireEvent.playing(audio)
+    const given = sources(audio)
+    failWith(audio, 3)
+    expect(given).toHaveLength(1)
+    expect(isRecoveryUrl(given[0])).toBe(false)
+  })
+
   it('reloads again once the earlier reloads are a while ago', () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     const audio = playedTrack('/m/rare-failures.flac')
