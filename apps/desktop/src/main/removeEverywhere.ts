@@ -27,10 +27,14 @@ const LETS_THROUGH = new Set<LibraryRemoveOutcome>(['removed', 'unlisted', 'none
 // stops its file before Music is touched, so a file is never trashed while an entry that
 // names it is still alive anywhere.
 export function removeEverywhere(
-  files: RemovalFile[],
+  allFiles: RemovalFile[],
   deps: RemoveEverywhereDeps,
 ): Promise<TrashOutcome[]> {
   return deps.serial(async () => {
+    // A path sent twice would otherwise find its Music entry gone on the second pass.
+    const files = allFiles.filter(
+      (file, index) => allFiles.findIndex((other) => other.path === file.path) === index,
+    )
     const results: TrashOutcome[] = files.map(() => KEPT)
     let alive = files.map((_, index) => index)
 
@@ -45,6 +49,11 @@ export function removeEverywhere(
         deps.warn(`library:removeEverywhere ${library} failed`, error)
         outcomes = paths.map(() => 'failed')
       }
+      if (outcomes.length !== paths.length)
+        deps.warn(
+          `library:removeEverywhere ${library} answered for the wrong number of files`,
+          outcomes,
+        )
       alive = alive.filter((_, at) => LETS_THROUGH.has(outcomes[at]))
     }
 
@@ -59,17 +68,34 @@ export function removeEverywhere(
         results[index] = { where: 'failed' }
       }
     }
-    if (unmusiced.length === 0) return results
 
-    const holds = await deps.holds(unmusiced.map((index) => files[index].path))
-    for (const [at, index] of unmusiced.entries()) {
-      const hold = holds[at]
-      if (hold) {
-        results[index] = { where: 'kept', held: hold }
-        continue
+    if (unmusiced.length > 0) {
+      const holds = await deps.holds(unmusiced.map((index) => files[index].path)).catch((error) => {
+        deps.warn('library:removeEverywhere holds failed', error)
+        return null
+      })
+      // An answer that does not line up with the files cannot say any of them is free.
+      if (!holds || holds.length !== unmusiced.length) {
+        if (holds)
+          deps.warn('library:removeEverywhere holds answered for the wrong number of files', holds)
+        for (const index of unmusiced) results[index] = { where: 'kept', held: 'unverified' }
+      } else {
+        for (const [at, index] of unmusiced.entries()) {
+          const hold = holds[at]
+          if (hold) {
+            results[index] = { where: 'kept', held: hold }
+            continue
+          }
+          try {
+            results[index] = await deps.trash(files[index].path, files[index].permanentConfirmed)
+          } catch (error) {
+            deps.warn('library:removeEverywhere trash failed', error)
+            results[index] = { where: 'failed' }
+          }
+        }
       }
-      results[index] = await deps.trash(files[index].path, files[index].permanentConfirmed)
     }
-    return results
+
+    return allFiles.map((file) => results[files.findIndex((f) => f.path === file.path)])
   })
 }

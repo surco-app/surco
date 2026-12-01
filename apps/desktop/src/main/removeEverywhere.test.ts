@@ -73,8 +73,9 @@ describe('removeEverywhere', () => {
     expect(traktor).toHaveBeenCalledWith(['/a'])
   })
 
-  it('keeps a file whose library skipped or failed, and lets the others reach the trash', async () => {
-    for (const bad of ['skipped', 'failed'] as const) {
+  it.each(['skipped', 'failed'] as const)(
+    'keeps a file whose library %s and lets the others reach the trash',
+    async (bad) => {
       const d = deps({
         libraries: {
           traktor: vi.fn(async (paths: string[]) =>
@@ -91,8 +92,8 @@ describe('removeEverywhere', () => {
       expect(d.deleteMusic).toHaveBeenCalledTimes(1)
       expect(d.deleteMusic).toHaveBeenCalledWith('id-/b', '/b')
       expect(d.trash).toHaveBeenCalledTimes(1)
-    }
-  })
+    },
+  )
 
   it('counts a step that throws as failed for all its files and warns', async () => {
     const d = deps({
@@ -168,5 +169,59 @@ describe('removeEverywhere', () => {
       }),
     )
     expect(serialCalls).toBe(1)
+  })
+
+  it('keeps the outcomes of the other files when one trash call throws', async () => {
+    const d = deps({
+      trash: vi.fn(async (path: string): Promise<TrashOutcome> => {
+        if (path === '/a') throw new Error('EPERM')
+        return { where: 'trash' }
+      }),
+    })
+    expect(await removeEverywhere([file('/a'), file('/b')], d)).toEqual([
+      { where: 'failed' },
+      { where: 'trash' },
+    ])
+    expect(d.warn).toHaveBeenCalled()
+  })
+
+  it('trashes nothing and marks every file unverified when holds throws', async () => {
+    const d = deps({
+      holds: vi.fn(async () => {
+        throw new Error('unreadable')
+      }),
+    })
+    const results = await removeEverywhere([file('/a'), file('/b')], d)
+    expect(results).toEqual([
+      { where: 'kept', held: 'unverified' },
+      { where: 'kept', held: 'unverified' },
+    ])
+    expect(d.warn).toHaveBeenCalled()
+    expect(d.trash).not.toHaveBeenCalled()
+  })
+
+  it('trashes nothing when holds answers for fewer files than asked', async () => {
+    const d = deps({ holds: vi.fn(async (): Promise<TrashHold[]> => [false]) })
+    const results = await removeEverywhere([file('/a'), file('/b')], d)
+    expect(results).toEqual([
+      { where: 'kept', held: 'unverified' },
+      { where: 'kept', held: 'unverified' },
+    ])
+    expect(d.trash).not.toHaveBeenCalled()
+  })
+
+  it('warns when a library step answers for a different number of files', async () => {
+    const d = deps({ libraries: { traktor: vi.fn(async () => ['removed' as const]) } })
+    const results = await removeEverywhere([file('/a'), file('/b')], d)
+    expect(results[1]).toEqual({ where: 'kept', held: 'listed' })
+    expect(d.warn).toHaveBeenCalled()
+  })
+
+  it('removes a path sent twice once and gives both indexes the same outcome', async () => {
+    const d = deps()
+    const results = await removeEverywhere([file('/a'), file('/a')], d)
+    expect(d.deleteMusic).toHaveBeenCalledTimes(1)
+    expect(d.trash).toHaveBeenCalledTimes(1)
+    expect(results).toEqual([{ where: 'trash' }, { where: 'trash' }])
   })
 })
