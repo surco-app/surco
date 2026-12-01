@@ -2571,10 +2571,16 @@ describe('CuesSection maximized grid', () => {
       await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     })
 
-    it('shows the shortcut on the full-screen Save tooltip', async () => {
-      setup(null, READ)
+    // The full-screen body already names the program, so its tooltip carries only the way it
+    // saves and the shortcut: the long sentence wrapped over the grid readouts.
+    it.each([
+      ['stay', 'Save⌘S', 'Save to rekordbox'],
+      ['next', 'Save and next⌘S', 'Save to rekordbox and go to next track'],
+    ] as const)('shows the way it saves and the shortcut on the full-screen Save tooltip, %s', async (saveThen, tip, name) => {
+      setup(null, READ, {}, undefined, { saveThen })
       await maximize()
-      expect(hoverTooltip(screen.getByTestId('cues-save'))).toMatch(/⌘S$/)
+      expect(hoverTooltip(screen.getByTestId('cues-save'))).toBe(tip)
+      expect(screen.getByTestId('cues-save')).toHaveAccessibleName(name)
     })
 
     it('leaves ⌘S to a field being typed in while folded', async () => {

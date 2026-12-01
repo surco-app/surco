@@ -1520,7 +1520,15 @@ function Editing({
             : 'border-transparent bg-[var(--color-accent-soft)] text-[var(--color-accent)] hover:bg-[var(--color-accent)]/25 disabled:opacity-40 disabled:hover:bg-[var(--color-accent-soft)]'
         }`}
       >
-        <Tooltip label={saveLabel} hint={formatShortcut(['mod', 's'], isMacOS())} />
+        {/* The full-screen body already says where it saves, so its tooltip says only how. */}
+        <Tooltip
+          label={
+            maximized
+              ? tr(saveThen === 'next' ? 'editor.cues.saveNextShort' : 'editor.cues.saveShort')
+              : saveLabel
+          }
+          hint={formatShortcut(['mod', 's'], isMacOS())}
+        />
         {/* The same words in both ways, so switching the way never resizes the body; the menu's
             check and the body's name say which. The folded row has no room for the program. */}
         <span data-testid="cues-save-label" className="self-center">
