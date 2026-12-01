@@ -1,0 +1,172 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { LibraryRemoveOutcome, TrashHold, TrashOutcome } from '../shared/types'
+
+vi.mock('electron', () => ({ app: { isPackaged: false } }))
+vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
+
+import { type RemoveEverywhereDeps, type RemovalStep, removeEverywhere } from './removeEverywhere'
+
+const file = (path: string, permanentConfirmed = false) => ({
+  path,
+  permanentConfirmed,
+  music: { persistentId: `id-${path}` },
+})
+
+const step = (outcome: LibraryRemoveOutcome, calls?: string[], name = ''): RemovalStep =>
+  vi.fn(async (paths: string[]) => {
+    calls?.push(name)
+    return paths.map(() => outcome)
+  })
+
+function deps(over: Partial<RemoveEverywhereDeps> = {}): RemoveEverywhereDeps {
+  return {
+    libraries: {},
+    deleteMusic: vi.fn().mockResolvedValue('removed'),
+    holds: vi.fn(async (paths: string[]) => paths.map((): TrashHold => false)),
+    trash: vi.fn(async (): Promise<TrashOutcome> => ({ where: 'trash' })),
+    serial: (task) => task(),
+    warn: vi.fn(),
+    ...over,
+  }
+}
+
+describe('removeEverywhere', () => {
+  it('walks the libraries in order, then Music, then the holds, then the trash', async () => {
+    const calls: string[] = []
+    await removeEverywhere(
+      [file('/a')],
+      deps({
+        libraries: {
+          virtualdj: step('removed', calls, 'virtualdj'),
+          engine: step('unlisted', calls, 'engine'),
+          rekordbox: step('unlisted', calls, 'rekordbox'),
+          traktor: step('removed', calls, 'traktor'),
+        },
+        deleteMusic: vi.fn(async () => {
+          calls.push('deleteMusic')
+          return 'removed'
+        }),
+        holds: vi.fn(async (paths: string[]) => {
+          calls.push('holds')
+          return paths.map((): TrashHold => false)
+        }),
+        trash: vi.fn(async (): Promise<TrashOutcome> => {
+          calls.push('trash')
+          return { where: 'trash' }
+        }),
+      }),
+    )
+    expect(calls).toEqual([
+      'traktor',
+      'rekordbox',
+      'engine',
+      'virtualdj',
+      'deleteMusic',
+      'holds',
+      'trash',
+    ])
+  })
+
+  it('only calls the libraries that are present', async () => {
+    const traktor = step('none')
+    await removeEverywhere([file('/a')], deps({ libraries: { traktor } }))
+    expect(traktor).toHaveBeenCalledWith(['/a'])
+  })
+
+  it('keeps a file whose library skipped or failed, and lets the others reach the trash', async () => {
+    for (const bad of ['skipped', 'failed'] as const) {
+      const d = deps({
+        libraries: {
+          traktor: vi.fn(async (paths: string[]) =>
+            paths.map((p): LibraryRemoveOutcome => (p === '/a' ? bad : 'removed')),
+          ),
+          rekordbox: vi.fn(async (paths: string[]) =>
+            paths.map((): LibraryRemoveOutcome => 'none'),
+          ),
+        },
+      })
+      const results = await removeEverywhere([file('/a'), file('/b')], d)
+      expect(results).toEqual([{ where: 'kept', held: 'listed' }, { where: 'trash' }])
+      expect(d.libraries.rekordbox).toHaveBeenCalledWith(['/b'])
+      expect(d.deleteMusic).toHaveBeenCalledTimes(1)
+      expect(d.deleteMusic).toHaveBeenCalledWith('id-/b', '/b')
+      expect(d.trash).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('counts a step that throws as failed for all its files and warns', async () => {
+    const d = deps({
+      libraries: {
+        traktor: vi.fn(async () => {
+          throw new Error('boom')
+        }),
+      },
+    })
+    const results = await removeEverywhere([file('/a'), file('/b')], d)
+    expect(results).toEqual([
+      { where: 'kept', held: 'listed' },
+      { where: 'kept', held: 'listed' },
+    ])
+    expect(d.warn).toHaveBeenCalled()
+    expect(d.deleteMusic).not.toHaveBeenCalled()
+    expect(d.trash).not.toHaveBeenCalled()
+  })
+
+  it('fails the file and never trashes it when Music refuses to delete the entry', async () => {
+    const d = deps({
+      deleteMusic: vi.fn(async (_id: string, location: string) => {
+        if (location === '/a') throw new Error('applemusic-delete-mismatch')
+        return 'removed'
+      }),
+    })
+    const results = await removeEverywhere([file('/a'), file('/b')], d)
+    expect(results).toEqual([{ where: 'failed' }, { where: 'trash' }])
+    expect(d.trash).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes on to the trash when Music no longer had the entry', async () => {
+    const d = deps({ deleteMusic: vi.fn().mockResolvedValue(null) })
+    expect(await removeEverywhere([file('/a')], d)).toEqual([{ where: 'trash' }])
+    expect(d.holds).toHaveBeenCalledWith(['/a'])
+  })
+
+  it('asks the holds once for the files that got that far and keeps the listed ones', async () => {
+    const d = deps({
+      holds: vi.fn(
+        async (paths: string[]): Promise<TrashHold[]> =>
+          paths.map((p) => (p === '/a' ? 'listed' : false)),
+      ),
+    })
+    const results = await removeEverywhere([file('/a'), file('/b')], d)
+    expect(results).toEqual([{ where: 'kept', held: 'listed' }, { where: 'trash' }])
+    expect(d.holds).toHaveBeenCalledTimes(1)
+    expect(d.trash).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns what the trash says and passes permanentConfirmed as given', async () => {
+    const d = deps({
+      trash: vi.fn(
+        async (_p: string, permanent: boolean): Promise<TrashOutcome> =>
+          permanent ? { where: 'deleted' } : { where: 'surco', id: 'x' },
+      ),
+    })
+    const results = await removeEverywhere([file('/a', true), file('/b', false)], d)
+    expect(results).toEqual([{ where: 'deleted' }, { where: 'surco', id: 'x' }])
+    expect(d.trash).toHaveBeenCalledWith('/a', true)
+    expect(d.trash).toHaveBeenCalledWith('/b', false)
+  })
+
+  it('runs everything inside one serial call', async () => {
+    let serialCalls = 0
+    await removeEverywhere(
+      [file('/a'), file('/b')],
+      deps({
+        serial: (task) => {
+          serialCalls++
+          return task()
+        },
+      }),
+    )
+    expect(serialCalls).toBe(1)
+  })
+})
