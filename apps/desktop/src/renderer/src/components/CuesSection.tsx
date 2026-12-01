@@ -313,6 +313,9 @@ const SAVED_FEEDBACK_MS = 2000
 // A DJ stepping through tracks in full screen passes most of them in a moment; in a program
 // that reads audio, proposing on its own at once would queue a decode for every track passed.
 const AUTO_MARK_SETTLE_MS = 400
+// The full-screen slot over the overview holds its height whatever bar shows in it, so a bar
+// arriving or leaving never moves the waves; a bar in it is never taller than this.
+const NOTICES_HEIGHT = '36px'
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
   saved: boolean
@@ -1677,8 +1680,9 @@ function Editing({
   const reviewBar = proposals.length > 0 && (
     <div
       data-testid="cues-auto-review"
-      className={`flex items-center justify-between gap-3 rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/10 px-3 py-1.5 text-xs ${
-        maximized ? 'shrink-0' : 'mb-2'
+      style={maximized ? { height: NOTICES_HEIGHT } : undefined}
+      className={`flex items-center justify-between gap-3 rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/10 px-3 text-xs ${
+        maximized ? 'shrink-0' : 'mb-2 py-1.5'
       }`}
     >
       <span className="flex min-w-0 items-center gap-3">
@@ -2179,7 +2183,7 @@ function Editing({
           {toolbar}
           <div
             data-testid="cues-notices"
-            style={{ minHeight: '36px' }}
+            style={{ minHeight: NOTICES_HEIGHT }}
             className="flex shrink-0 flex-col justify-center gap-1"
           >
             {/* The full editor has no section header, so a replaced track's state and its

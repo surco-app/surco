@@ -2781,6 +2781,18 @@ describe('CuesSection maximized grid', () => {
     expect(screen.getByTestId('cues-notices').style.minHeight).toBe('36px')
   })
 
+  // The Auto mark bar now arrives on every track opened without cues: one pixel taller than
+  // its slot and the waves below jump each time it comes and goes.
+  it('keeps the Auto mark bar exactly as tall as the slot it arrives in', async () => {
+    dropProposals.mockReturnValueOnce([{ ms: 64000, sure: true, quietBars: 8 }])
+    const words = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
+    setup(null, READ, { cues: { waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => words) } })
+    await maximize()
+    const bar = await screen.findByTestId('cues-auto-review')
+    expect(screen.getByTestId('cues-notices')).toContainElement(bar)
+    expect(bar.style.height).toBe(screen.getByTestId('cues-notices').style.minHeight)
+  })
+
   it('names the cue that misses its beat, jumps to it and brings it onto the beat', async () => {
     const offBeat = { ...READ, cues: [{ id: 'c1', ms: 31986, kind: 0, color: null }] }
     setup(null, offBeat)
