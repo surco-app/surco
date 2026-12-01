@@ -15,6 +15,7 @@ class FakeAudio {
   ontimeupdate: (() => void) | null = null
   onended: (() => void) | null = null
   onloadedmetadata: (() => void) | null = null
+  onerror: (() => void) | null = null
   play = vi.fn(async () => {
     this.paused = false
   })
@@ -86,6 +87,29 @@ describe('useDeclickAb', () => {
   // And the pinning still has to happen while it is: a silent leg that drifts turns the
   // A/B into a comparison of two different instants, which is the one thing this
   // feature cannot get wrong.
+  // The original is the DJ's own file: rewritten in place to another sample format while the
+  // pair plays (an Update in another window), its next range is refused and that leg dies.
+  // The button must not go on showing the pair playing over a dead leg.
+  it.each([
+    ['original', 0],
+    ['repaired', 1],
+  ])('comes to rest when the %s leg fails', async (_leg, index) => {
+    const { result } = renderHook(() => useDeclickAb('/music/a.wav', '/tmp/repaired.wav'))
+    act(() => {
+      for (const a of created) a.onloadedmetadata?.()
+    })
+    await act(async () => {
+      result.current.play()
+    })
+    expect(result.current.playing).toBe(true)
+
+    act(() => created[index].onerror?.())
+
+    expect(result.current.playing).toBe(false)
+    expect(created[0].paused).toBe(true)
+    expect(created[1].paused).toBe(true)
+  })
+
   it('pins the silent leg to the audible one while playing', async () => {
     const { result } = renderHook(() => useDeclickAb('/music/a.wav', '/tmp/repaired.wav'))
     act(() => {

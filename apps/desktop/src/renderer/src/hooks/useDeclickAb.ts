@@ -123,6 +123,11 @@ export function useDeclickAb(originalPath: string, repairedPath: string | null):
       repaired.pause()
       setPlaying(false)
     }
+    // A leg that fails (the original rewritten to another sample format while the pair
+    // plays has its next range refused) leaves the comparison meaningless: the pair stops,
+    // rather than showing playing over a dead leg.
+    original.onerror = silence
+    repaired.onerror = silence
     // The original stays open for the whole life of the section, playing or not, and on
     // Windows that stream blocks a conversion's rename of the file. Both legs let go, since
     // with nothing to repair the second one plays the original too. The pair stays ready
