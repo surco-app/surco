@@ -41,20 +41,28 @@ export function phraseCount(
 // as "4 - 2 ·", while the file and rekordbox still hold the blank space after it.
 const BARE_SEPARATOR = SEPARATOR.trimEnd()
 
-export function withPhraseCount(comment: string, count: string): string {
-  // Two CALLs give a lone number, which alone reads as the DJ's own; the very count being put
-  // is the one exception, or every press would pile the track its own count again.
-  if (comment.trim() === count) return comment
+function oldCountOf(comment: string): { count: string; rest: string } | null {
   const at = comment.indexOf(SEPARATOR)
   const ended = comment.trimEnd()
   const bare = at === -1 && ended.endsWith(BARE_SEPARATOR)
   const head =
     at !== -1 ? comment.slice(0, at) : bare ? ended.slice(0, -BARE_SEPARATOR.length) : comment
-  const counted = head.trim()
+  const count = head.trim()
   // A plain number standing alone is far more often the DJ's energy rating or BPM than a
   // two-CALL count, so it only reads as an old count with the separator Surco puts after it.
-  const old = COUNT.test(counted) && (at !== -1 || bare || !LONE_NUMBER.test(counted))
-  const rest = old ? (at === -1 ? '' : comment.slice(at + SEPARATOR.length)) : comment
+  if (!COUNT.test(count) || (at === -1 && !bare && LONE_NUMBER.test(count))) return null
+  return { count, rest: at === -1 ? '' : comment.slice(at + SEPARATOR.length) }
+}
+
+export function phraseCountIn(comment: string): string | null {
+  return oldCountOf(comment)?.count ?? null
+}
+
+export function withPhraseCount(comment: string, count: string): string {
+  // Two CALLs give a lone number, which alone reads as the DJ's own; the very count being put
+  // is the one exception, or every press would pile the track its own count again.
+  if (comment.trim() === count) return comment
+  const rest = oldCountOf(comment)?.rest ?? comment
   return rest.trim() ? `${count}${SEPARATOR}${rest}` : count
 }
 
