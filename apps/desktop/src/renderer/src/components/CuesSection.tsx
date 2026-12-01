@@ -328,6 +328,10 @@ const JUMP_MIN_MS = 0.05
 // A frame that lasted longer (tab in the background, a stall) is stepped as 50 ms so the line
 // does not leap across the distance in one frame.
 const MAX_JUMP_FRAME_S = 0.05
+// A save waits for the hand-over of the one before it, whichever editor started it: the editor
+// mounted anew on folding or opening full screen knows nothing of a Save all still handing
+// over, and its own save handed over first, so the older counts landed after it.
+let handingOver: Promise<void> = Promise.resolve()
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
   saved: boolean
@@ -1568,6 +1572,7 @@ function Editing({
   // A save mid jump lands it first, so what follows the save takes the landed draft and not
   // the one this render still holds.
   const send = async (reqs: SaveCuesRequest[], draft: CueDraft): Promise<boolean> => {
+    await handingOver
     saveEcho.expectSave(reqs)
     const saved = await window.api.dj
       .askToApply(programsOfSave(reqs))
@@ -1608,21 +1613,24 @@ function Editing({
     // overtaken by counts of these older cues. Only the open track's library: a twin's comment
     // belongs to no row of the open list. Cues saved on Surco's own grid are left out:
     // rekordbox moves them onto its beats once it analyses.
-    await refreshQueued()
-    if (onSaved) {
-      const draftOf = (contentId: string) =>
-        contentId === cue.contentId ? draft : kept.get(contentId)
-      await handOverSavedCues(
-        reqs.filter((r) => !r.provisional && programOf(r.contentId) === programOf(cue.contentId)),
-        draftOf,
-        (contentId) =>
-          contentId === cue.contentId
-            ? read
-            : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
-        onSaved,
-        () => true,
-      ).catch((error) => window.api.logError(String(error)))
-    }
+    handingOver = (async () => {
+      await refreshQueued()
+      if (onSaved) {
+        const draftOf = (contentId: string) =>
+          contentId === cue.contentId ? draft : kept.get(contentId)
+        await handOverSavedCues(
+          reqs.filter((r) => !r.provisional && programOf(r.contentId) === programOf(cue.contentId)),
+          draftOf,
+          (contentId) =>
+            contentId === cue.contentId
+              ? read
+              : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
+          onSaved,
+          () => true,
+        ).catch((error) => window.api.logError(String(error)))
+      }
+    })()
+    await handingOver
     return true
   }
   const save = async () => {

@@ -472,6 +472,44 @@ describe('CuesSection', () => {
     ])
   })
 
+  // Opening full screen mounts the editor anew, which knew nothing of the Save all still handing
+  // over: its own save handed over first and Save all's older counts landed after it.
+  it('holds a save from the editor mounted anew until the Save all before it has handed over', async () => {
+    keepUnopened(['104'])
+    const onSaved = vi.fn()
+    const { saveRekordboxCues, rekordboxTrackCues } = setup(
+      READ,
+      null,
+      undefined,
+      liveCuesOfRead(),
+      { onSaved },
+    )
+    await ready()
+    let release = () => {}
+    rekordboxTrackCues.mockImplementation(async (id) =>
+      id === '104'
+        ? new Promise((resolve) => {
+            release = () => resolve({ ...READ, contentId: id })
+          })
+        : READ,
+    )
+    saveAll()
+    await waitFor(() => expect(rekordboxTrackCues).toHaveBeenCalledWith('104'))
+    await openFull()
+    await ready()
+    markAt(bar(96))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(saveRekordboxCues).toHaveBeenCalledTimes(1)
+    expect(onSaved).not.toHaveBeenCalled()
+    await act(async () => release())
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2))
+    const handedOver = onSaved.mock.calls.map(([saved]) =>
+      saved.map((x: { contentId: string }) => x.contentId).sort(),
+    )
+    expect(handedOver).toEqual([['103', '104'], ['103']])
+  })
+
   it('reads the grids of unopened tracks one after another, so a large Save all does not flood the library with reads', async () => {
     keepUnopened(['104', '105'])
     const onSaved = vi.fn()
