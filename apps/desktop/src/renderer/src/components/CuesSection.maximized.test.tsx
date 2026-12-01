@@ -3126,6 +3126,33 @@ describe('CuesSection maximized grid', () => {
     })
   })
 
+  describe('in the middle of a grid drag', () => {
+    const grab = () => {
+      fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
+        button: 0,
+        clientX: 100,
+        altKey: true,
+      })
+      fireEvent.mouseMove(window, { clientX: 105 })
+    }
+
+    // Escape restores the draft from before the drag, so cues accepted mid drag went with it,
+    // with no redo, and the suggestions they came from were gone for the session.
+    it.each([
+      ['Return', () => key('Enter')],
+      ['the Accept button', () => fireEvent.click(screen.getByTestId('cues-auto-accept'))],
+    ])('accepts nothing with %s, so Escape cannot wipe what was accepted', async (_, accept) => {
+      await suggested({ cueGridMagnet: false })
+      grab()
+      accept()
+      expect(placed()).toEqual([])
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
+      key('Enter')
+      expect(placed().length).toBeGreaterThan(0)
+    })
+  })
+
   it('opens a grid with two tempos as two zones, flagging where the second begins, so the DJ work is kept', async () => {
     const twoTempos = [
       ...Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 })),

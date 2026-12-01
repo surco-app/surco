@@ -1095,8 +1095,9 @@ function Editing({
     setProposed(null)
   })
   // Accepting is an answer too: undone, the track is empty again, yet the DJ has seen them.
+  // Mid drag it waits: Escape puts back the draft from before the drag, cues and all.
   const acceptProposals = () => {
-    if (fitThenAccept) return
+    if (fitThenAccept || gridDragStart.current) return
     keepAutoMarkAnswered(cue.contentId)
     if (gridOffered && gridPressed && state.grid && gridFit) {
       const fitted = autoFitGrid(
