@@ -14,6 +14,7 @@ import {
   within,
 } from '@testing-library/react'
 import type React from 'react'
+import { flushSync } from 'react-dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 import type { Api } from '../../preload/api'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
@@ -7066,6 +7067,27 @@ describe('App source playlists', () => {
       await screen.findByTestId('section-maximized-overlay')
       fireEvent.click(await screen.findByTestId('cues-reviewed'))
       await waitFor(() => expect(screen.queryByTestId('cues-reviewed')).toBeNull())
+      expect(screen.getByTestId('section-maximized-overlay')).toBeInTheDocument()
+      expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true')
+    })
+
+    // A real key press lets React finish the work one window listener left before the next one
+    // runs: Settings, closed by the app's listener, was gone by the time the maximized section's
+    // own listener looked for an open dialog, so it left full screen too. The listener between
+    // them does what the browser does there; fireEvent alone runs them all before React renders.
+    it('closes only Settings when Escape is pressed with it open over the maximized cue editor', async () => {
+      await openFactory(reviewable())
+      await openCharlie()
+      await screen.findByTestId('cue-wave')
+      const settle = () => flushSync(() => {})
+      window.addEventListener('keydown', settle)
+      fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+      await screen.findByTestId('section-maximized-overlay')
+      fireEvent.click(screen.getByTestId('open-settings'))
+      const close = await screen.findByTestId('settings-close')
+      close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      window.removeEventListener('keydown', settle)
+      await waitFor(() => expect(screen.queryByTestId('settings-close')).toBeNull())
       expect(screen.getByTestId('section-maximized-overlay')).toBeInTheDocument()
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true')
     })

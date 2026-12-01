@@ -589,6 +589,9 @@ export const Editor = memo(function Editor({
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
       if (document.querySelector('[aria-modal="true"]')) return
+      // The app's own listener runs first and closes the dialog, and React renders that before
+      // this one runs, so the dialog is no longer in the page; the key still came from inside it.
+      if (e.target instanceof Element && e.target.closest('[aria-modal="true"]')) return
       setMaximized(null)
     }
     window.addEventListener('keydown', onKey)
