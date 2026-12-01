@@ -96,15 +96,11 @@ export interface DiscogsBrowser {
   query: string
   setQuery: (q: string) => void
   doSearch: () => void
-  // Results after the source filter, ready to render.
+  // Results ready to render.
   results: SearchResult[]
-  // One entry per enabled catalog (in `providers` order) with its hit count in the
-  // unfiltered results — counts can be 0. Keyed to the enabled sources, not to what a
-  // search returned, so the source filter stays put instead of flickering per search.
+  // One entry per searched catalog (in `providers` order) with its hit count, 0 included,
+  // so the catalog menu counts each one whatever this search returned.
   providerCounts: { provider: SearchProviderId; count: number }[]
-  // The active source filter: a provider id, or 'all' for the full result set.
-  providerFilter: SearchProviderId | 'all'
-  setProviderFilter: (filter: SearchProviderId | 'all') => void
   // The release whose tracklist is open, or null when none is expanded (or still loading).
   release: Release | null
   // The expanded row's key (`provider:id`), or null when none is expanded. Rows are keyed
@@ -157,7 +153,8 @@ export function useDiscogsBrowser(
   item: TrackItem,
   tr: (key: string) => string,
   onQueryCommitted?: (query: string) => void,
-  // The catalog sources to search, from Settings. Results are merged and re-ranked, so
+  // The catalog sources to search: Settings' less what the column's menu leaves out. Results
+  // are merged and re-ranked, so
   // order is irrelevant. Defaults to Discogs so callers that don't pass it (tests) behave
   // as before.
   providers: SearchProviderId[] = DEFAULT_PROVIDERS,
@@ -205,9 +202,6 @@ export function useDiscogsBrowser(
   // the user clicks a different result open. Null until a probe matches, reset per search.
   const [suggested, setSuggested] = useState<SearchResult | null>(null)
   const [suggestedConfident, setSuggestedConfident] = useState(false)
-  // Which catalog's results to show, a renderer-side view over the merged list — distinct
-  // from `providers`, which decides what gets searched. Resets per search below.
-  const [providerFilter, setProviderFilter] = useState<SearchProviderId | 'all'>('all')
 
   const loadRelease = useCallback(
     (result: SearchResult) =>
@@ -442,11 +436,9 @@ export function useDiscogsBrowser(
     [allResults, providers, maxResults],
   )
   const results = useMemo(() => {
-    if (providerFilter !== 'all')
-      return allResults.filter((r) => r.provider === providerFilter).slice(0, maxResults)
     // Cap per provider, not over the merged list: Discogs is ranked ahead of Bandcamp, so a
     // single slice would let a wall of Discogs hits push every Bandcamp row past the cap while
-    // the source chip still advertised "Bandcamp (n)". Keep each provider's first maxResults in
+    // the catalog menu still advertised "Bandcamp n". Keep each provider's first maxResults in
     // place, leaving the global ranked order untouched — a provider just stops contributing
     // once it has filled its quota.
     const perProvider = new Map<SearchProviderId, number>()
@@ -456,7 +448,7 @@ export function useDiscogsBrowser(
       perProvider.set(r.provider, seen + 1)
       return true
     })
-  }, [allResults, providerFilter, maxResults])
+  }, [allResults, maxResults])
 
   const doSearch = useCallback(() => {
     if (!query.trim()) return
@@ -472,12 +464,11 @@ export function useDiscogsBrowser(
 
   // A new search closes whatever was open before its results land, so the panel never
   // shows a release left over from the previous query.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the run is the deliberate trigger — resetting the open release and source filter on each new search is the point.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the run is the deliberate trigger — resetting the open release on each new search is the point.
   useEffect(() => {
     setOpenResult(null)
     setSuggested(null)
     setSuggestedConfident(false)
-    setProviderFilter('all')
     userOpened.current = false
   }, [runKey])
   const [probedFor, setProbedFor] = useState<string | null>(null)
@@ -661,8 +652,6 @@ export function useDiscogsBrowser(
       doSearch,
       results,
       providerCounts,
-      providerFilter,
-      setProviderFilter,
       release,
       openKey,
       suggestedKey,
@@ -688,7 +677,6 @@ export function useDiscogsBrowser(
       doSearch,
       results,
       providerCounts,
-      providerFilter,
       release,
       openKey,
       suggestedKey,

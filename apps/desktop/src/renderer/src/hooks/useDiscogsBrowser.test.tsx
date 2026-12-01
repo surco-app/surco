@@ -6,7 +6,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import type { SearchResult, TrackMetadata } from '../../../shared/types'
+import type { SearchProviderId, SearchResult, TrackMetadata } from '../../../shared/types'
 import { createQueryClient } from '../lib/queryClient'
 import type { TrackItem } from '../types'
 import { RATE_LIMIT_WAITS_MS, SEARCH_HOLD_MS, useDiscogsBrowser } from './useDiscogsBrowser'
@@ -175,9 +175,9 @@ describe('useDiscogsBrowser', () => {
     expect(result.current.providerCounts).toEqual([{ provider: 'discogs', count: 10 }])
   })
 
-  // The source filter narrows the merged list to one catalog without re-searching, and
-  // counts every source so the user can see (and pick) where results came from.
-  it('filters the merged results to a single provider', async () => {
+  // The catalog menu counts what each source brought back, so the user sees where the rows
+  // came from before narrowing the search to one of them.
+  it('counts the merged results per provider', async () => {
     const bcResult = {
       provider: 'bandcamp' as const,
       id: 9,
@@ -200,51 +200,35 @@ describe('useDiscogsBrowser', () => {
       { provider: 'discogs', count: 1 },
       { provider: 'bandcamp', count: 1 },
     ])
-
-    act(() => result.current.setProviderFilter('bandcamp'))
-    expect(result.current.results.map((r) => r.provider)).toEqual(['bandcamp'])
   })
 
-  // A new search resets the active filter (so a Bandcamp-only filter can't blank a later
-  // Discogs-heavy result set) but keeps a slot for every enabled catalog — Bandcamp stays
-  // listed at 0 rather than vanishing, so the control holds steady across searches.
-  it('resets the filter on a new search yet keeps a slot for each enabled provider', async () => {
+  // Turning a catalog off in the column's menu takes its rows away at once. The others
+  // already answered: asking them again would only make the user wait for the same rows.
+  it('drops a catalog turned off without searching the others again', async () => {
     const bcResult = {
       provider: 'bandcamp' as const,
       id: 9,
       title: 'BC Album',
       releaseUrl: 'https://x.bc/a',
     }
-    let mixed = true
-    setApi({
-      search: vi.fn(async (_q: string, provider?: string) =>
-        mixed && provider === 'bandcamp'
-          ? [bcResult]
-          : provider === 'bandcamp'
-            ? []
-            : [searchResult],
-      ),
-    })
-    const { result } = renderHook(
-      () =>
-        useDiscogsBrowser(item({ query: 'some album' }), tr, undefined, ['discogs', 'bandcamp']),
-      { wrapper: wrapper() },
+    const search = vi.fn(async (_q: string, provider?: string) =>
+      provider === 'bandcamp' ? [bcResult] : [searchResult],
+    )
+    setApi({ search })
+    const both: SearchProviderId[] = ['discogs', 'bandcamp']
+    const discogsOnly: SearchProviderId[] = ['discogs']
+    const { result, rerender } = renderHook(
+      ({ providers }) => useDiscogsBrowser(item({ query: 'some album' }), tr, undefined, providers),
+      { wrapper: wrapper(), initialProps: { providers: both } },
     )
     act(() => result.current.doSearch())
     await waitFor(() => expect(result.current.results).toHaveLength(2))
-    act(() => result.current.setProviderFilter('bandcamp'))
-    expect(result.current.results).toHaveLength(1)
+    const asked = search.mock.calls.length
 
-    mixed = false
-    act(() => result.current.setQuery('other album'))
-    act(() => result.current.doSearch())
-    await waitFor(() => expect(result.current.results).toHaveLength(1))
-    expect(result.current.results[0].provider).toBe('discogs')
-    expect(result.current.providerFilter).toBe('all')
-    expect(result.current.providerCounts).toEqual([
-      { provider: 'discogs', count: 1 },
-      { provider: 'bandcamp', count: 0 },
-    ])
+    rerender({ providers: discogsOnly })
+    expect(result.current.results.map((r) => r.provider)).toEqual(['discogs'])
+    expect(result.current.providerCounts).toEqual([{ provider: 'discogs', count: 1 }])
+    expect(search).toHaveBeenCalledTimes(asked)
   })
 
   // The search box's whole job: commit the query and surface the matching releases.

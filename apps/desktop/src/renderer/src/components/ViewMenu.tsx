@@ -9,7 +9,8 @@ export interface ViewMenuItem {
   id: string
   label: string
   checked: boolean
-  onToggle: () => void
+  count?: number
+  onToggle: (e: React.MouseEvent) => void
 }
 
 export function ViewMenu({
@@ -18,12 +19,15 @@ export function ViewMenu({
   label,
   items,
   onClose,
+  stayOpen = false,
 }: {
   x: number
   y: number
   label: string
   items: ViewMenuItem[]
   onClose: () => void
+  // For a menu of marks changed several at a time: a click toggles and the menu stays.
+  stayOpen?: boolean
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const firstRef = useRef<HTMLButtonElement>(null)
@@ -93,9 +97,9 @@ export function ViewMenu({
             role="menuitemcheckbox"
             aria-checked={item.checked}
             data-testid={`view-menu-${item.id}`}
-            onClick={() => {
-              onClose()
-              item.onToggle()
+            onClick={(e) => {
+              if (!stayOpen) onClose()
+              item.onToggle(e)
             }}
             className="flex w-full items-center gap-2 rounded py-1.5 pr-3 pl-2 text-left text-sm text-fg hover:bg-[var(--color-hover)]"
           >
@@ -104,6 +108,14 @@ export function ViewMenu({
               className={`h-3.5 w-3.5 shrink-0 ${item.checked ? '' : 'invisible'}`}
             />
             {item.label}
+            {item.count !== undefined && (
+              <span
+                data-testid={`view-menu-${item.id}-count`}
+                className="ml-auto pl-4 text-xs tabular-nums text-fg-faint"
+              >
+                {item.count}
+              </span>
+            )}
           </button>
         ))}
       </div>

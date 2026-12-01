@@ -1109,6 +1109,9 @@ export default function App(): React.JSX.Element {
     traktorNmlPath,
     checksTraktorCollection,
   } = openProgramOf({ browser, settings })
+  const saveCatalogsOff = useStableCallback((off: SearchProviderId[]): void =>
+    saveSettings({ searchCatalogsOff: off }),
+  )
   const foldResults = useStableCallback((folded: boolean): void =>
     saveSettings({ foldedResults: { ...settings?.foldedResults, [resultsTab]: folded } }),
   )
@@ -5424,6 +5427,7 @@ export default function App(): React.JSX.Element {
                               onCleanUp={onCleanUp}
                               resultsFolded={resultsFolded}
                               onFoldResults={foldResults}
+                              onCatalogsOff={saveCatalogsOff}
                               onResultsResizeStart={onResultsResizeStart}
                               onResultsFit={onResultsFit}
                               onShowLoudnessHelp={onShowLoudnessHelp}

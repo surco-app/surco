@@ -100,6 +100,7 @@ interface ResolvedSettings extends Record<DjAddKey | DjSyncKey, boolean> {
   discogsFormats: string[]
   discogsMaxResults: number
   searchProviders: SearchProviderId[]
+  searchCatalogsOff: SearchProviderId[]
   searchIgnoreWords: string[]
   searchByAlbumFirst: boolean
   showSpectrum: boolean
@@ -181,6 +182,7 @@ const DEFAULTS: ResolvedSettings = {
   discogsFormats: [],
   discogsMaxResults: DEFAULT_DISCOGS_MAX_RESULTS,
   searchProviders: ['discogs'],
+  searchCatalogsOff: [],
   searchIgnoreWords: ['vinyl', 'rip'],
   searchByAlbumFirst: false,
   showSpectrum: true,
@@ -261,6 +263,7 @@ function resolveSettings(settings: Partial<Settings> | null): ResolvedSettings {
     discogsFormats: settings.discogsFormats ?? DEFAULTS.discogsFormats,
     discogsMaxResults: settings.discogsMaxResults ?? DEFAULTS.discogsMaxResults,
     searchProviders: settings.searchProviders ?? DEFAULTS.searchProviders,
+    searchCatalogsOff: settings.searchCatalogsOff ?? DEFAULTS.searchCatalogsOff,
     searchIgnoreWords: settings.searchIgnoreWords ?? DEFAULTS.searchIgnoreWords,
     searchByAlbumFirst: settings.searchByAlbumFirst ?? DEFAULTS.searchByAlbumFirst,
     showSpectrum: settings.showSpectrum ?? DEFAULTS.showSpectrum,
