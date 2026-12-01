@@ -41,7 +41,7 @@ async function unlistUnique(
   const dbPath = join(libraryDir, 'Database2', 'm.db')
   const all = (outcome: LibraryRemoveOutcome): LibraryRemoveOutcome[] => paths.map(() => outcome)
 
-  let db: Database
+  let db: Database | undefined
   let uuid: string
   try {
     const SQL = await loadSqlJs()
@@ -49,6 +49,7 @@ async function unlistUnique(
     db.exec('SELECT id FROM Track LIMIT 1')
     uuid = String(db.exec('SELECT uuid FROM Information')[0].values[0][0])
   } catch (e) {
+    db?.close()
     log.warn(`Engine DJ unlist: cannot read ${dbPath}: ${(e as Error).message}`)
     return all('failed')
   }

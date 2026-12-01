@@ -23,9 +23,10 @@ export interface EngineDuplicateOptions extends PathMatchOptions {
   sessionBackup?: (dbPath: string) => Promise<void>
 }
 
-// Engine's own delete trigger gives the entity's link to its neighbour, so the list stays
-// one chain. The link is read now, not taken from an earlier read: removing the entity
-// after it first leaves this one pointing further on.
+// The neighbour inherits the entity's link so the list stays one chain. Engine's own delete
+// trigger does the same, but only for trackId > 0, and the result must not depend on it, so
+// the relink is explicit. The link is read now, not taken from an earlier read: removing
+// the entity after it first leaves this one pointing further on.
 export function deletePlaylistEntity(db: Database, id: number): void {
   const [listId, next] = db
     .exec('SELECT listId, nextEntityId FROM PlaylistEntity WHERE id = ?', [id])[0]

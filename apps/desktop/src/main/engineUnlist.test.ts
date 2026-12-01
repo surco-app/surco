@@ -162,6 +162,16 @@ describe('unlistEngineTracks', () => {
     expect(await walk(lib.dbPath, 1)).toEqual([1, 4])
   })
 
+  it('links the neighbours itself when the database has no delete trigger', async () => {
+    const lib = await library([[1, 2, 3, 4, 5]])
+    const db = new SQL.Database(await readFile(lib.dbPath))
+    db.run('DROP TRIGGER trigger_before_delete_PlaylistEntity')
+    await writeFile(lib.dbPath, db.export())
+    db.close()
+    await unlistEngineTracks(lib.dir, [lib.file('b'), lib.file('d'), lib.file('c')])
+    expect(await walk(lib.dbPath, 1)).toEqual([1, 5])
+  })
+
   it('answers every copy of a path given twice with the same outcome', async () => {
     const lib = await library([[1, 2, 3]])
     expect(await unlistEngineTracks(lib.dir, [lib.file('b'), lib.file('b')])).toEqual([

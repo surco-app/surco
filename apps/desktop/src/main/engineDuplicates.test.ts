@@ -241,6 +241,26 @@ describe('replaceEngineDuplicates with both copies in the library', () => {
   })
 })
 
+describe('replaceEngineDuplicates removing two neighbours of one list', () => {
+  it('keeps the chain whole when the later one goes before the earlier, with no delete trigger', async () => {
+    const lib = await library()
+    const db = new SQL.Database(await readFile(lib.dbPath))
+    db.run('DROP TRIGGER trigger_before_delete_PlaylistEntity')
+    await writeFile(lib.dbPath, db.export())
+    db.close()
+    const x = join(dirname(lib.from), 'x.aiff')
+    const results = await replaceEngineDuplicates(lib.dir, [
+      { from: x, to: lib.to },
+      { from: lib.from, to: lib.to },
+    ])
+    expect(results.map((r) => r.written)).toEqual([true, true])
+    expect(await walk(lib.dbPath, 2)).toEqual([2])
+    expect(await rows(lib.dbPath, 'SELECT nextEntityId FROM PlaylistEntity WHERE id = 3')).toEqual([
+      [0],
+    ])
+  })
+})
+
 describe('replaceEngineDuplicates with one copy in the library', () => {
   it('repoints the removed copy at the kept file, keeping its id and lists', async () => {
     const lib = await library(false)
