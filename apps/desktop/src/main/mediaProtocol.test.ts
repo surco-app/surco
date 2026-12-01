@@ -98,6 +98,21 @@ describe('serveMedia', () => {
     expect(await body(res)).toEqual(bytes)
   })
 
+  // An empty file has no byte to start a read at: it answers with nothing, as it always
+  // did, instead of a read stream the range check refuses.
+  it('answers an empty file with an empty body and opens no stream', async () => {
+    const empty = join(work, 'empty.mp3')
+    writeFileSync(empty, Buffer.alloc(0))
+    const { deps, tracked } = fakeDeps([empty])
+
+    const res = await serveMedia(get(mediaUrl(empty)), deps)
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Content-Length')).toBe('0')
+    expect((await body(res)).length).toBe(0)
+    expect(tracked).toHaveLength(0)
+  })
+
   // An AIFF is swapped for a transcoded WAV. Announcing the AIFF's MIME or size for the WAV's
   // bytes makes the element refuse or cut the stream short.
   it('takes MIME and size from the file actually served, not the one asked for', async () => {

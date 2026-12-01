@@ -62,7 +62,8 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
       : await plainFile(source.path)
   const range = parseRange(req.headers.get('range'), size)
   const { start, end } = range ?? { start: 0, end: size - 1 }
-  const { file, body } = open(start, end)
+  // An empty file has no byte range to read, and a read stream refuses end = -1.
+  const { file, body } = size === 0 ? { file: null, body: Readable.from([]) } : open(start, end)
   // The stream registered is the one holding the original's descriptor, which is what
   // a release before an in-place export has to close.
   if (file) deps.trackMediaStream(requested, file)
