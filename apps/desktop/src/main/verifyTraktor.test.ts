@@ -493,6 +493,21 @@ describe('checkTraktor', () => {
     expect(checkTraktor(nml(entry('Title.wav', BOOT)), list, BOOT)[0]?.state).toBe('ok')
   })
 
+  // Every collection write asks this, a tag sync or a rename included, and a big collection
+  // takes a while to parse on the main process: a write that holds no cue must not pay for it.
+  it('a write that holds no cue does not parse the written collection again', () => {
+    const original = nml(withCue(entry('Title.aiff'), '1000'))
+    const { before, cues } = matchedEntryFacts(original, [patch()])
+    const written = applyPatches(original, [patch()])
+    const matchAll = vi.spyOn(String.prototype, 'matchAll')
+    try {
+      expect(cuesWritten(written, [patch()], before, cues, BOOT)).toEqual([true])
+      expect(matchAll).not.toHaveBeenCalled()
+    } finally {
+      matchAll.mockRestore()
+    }
+  })
+
   it('judges every track of the batch in order', () => {
     const a = patch()
     const b = patch({ file: 'B.aiff', newFile: 'B.wav' })

@@ -258,13 +258,19 @@ export function cuesWritten(
   cues: (string | null)[],
   bootVolume: string,
 ): (boolean | null)[] {
-  const last = new Map<string, NmlEntry>()
-  for (const e of findEntries(written)) last.set(locationKey(e.volume, e.dir, e.file), e)
-  return patches.map((patch, i) => {
-    const was = cues[i]
+  const keys = patches.map((patch, i) => {
     const file = before[i]
-    if (was == null || file == null) return null
-    const key = heldCuesKey(patch, file, bootVolume)
+    return file == null || cues[i] == null ? null : heldCuesKey(patch, file, bootVolume)
+  })
+  // Every collection write comes through here, a tag sync or a rename included: the written
+  // collection is parsed again only when some entry holds cues to judge.
+  const last = new Map<string, NmlEntry>()
+  if (keys.some((key) => key !== null))
+    for (const e of findEntries(written)) last.set(locationKey(e.volume, e.dir, e.file), e)
+  return patches.map((_, i) => {
+    const was = cues[i]
+    if (was == null || before[i] == null) return null
+    const key = keys[i]
     const entry = key === null ? undefined : last.get(key)
     return entry ? cuesHeld(was, entryCues(written.slice(entry.start, entry.end))) : true
   })
