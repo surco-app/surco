@@ -42,6 +42,8 @@ export interface Player {
   togglePlay: () => void
   // The card's Play/Pause. On a track at rest it starts it again from where it stopped.
   playPause: () => void
+  // The card's waveform and progress bar: moves the playhead to an absolute time.
+  scrub: (seconds: number) => void
   // Nudge the playhead by ±seconds (the ←/→ shortcuts, live while the player is open).
   seek: (delta: number) => void
   // The double-click-a-row gesture: plays that track (opening the player), or stops it
@@ -404,6 +406,23 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     else audio.pause()
   }, [])
 
+  // A failed element ignores a seek, so at rest a click on the waveform loads the track again
+  // at that spot, silent: the card shows where it is and Play starts there, which is how a DJ
+  // skips past a damaged spot. The rest holds until Play, so a load that fails again stays put.
+  const scrub = useCallback((seconds: number): void => {
+    const audio = audioRef.current
+    if (!audio) return
+    const path = playingPathRef.current
+    const rested = episodeRef.current
+    if (path && rested?.path === path && rested.step === 'rested') {
+      audio.src = mediaUrl(path)
+      audio.currentTime = seconds
+      return
+    }
+    if (Number.isFinite(audio.duration))
+      audio.currentTime = Math.min(Math.max(seconds, 0), audio.duration)
+  }, [])
+
   const seek = useCallback((delta: number): void => {
     const audio = audioRef.current
     if (!audio || !Number.isFinite(audio.duration)) return
@@ -448,6 +467,7 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     playerTrack,
     togglePlay,
     playPause,
+    scrub,
     seek,
     toggleTrack,
     closePlayer,

@@ -46,7 +46,7 @@ function track(id: string, inputPath: string): TrackItem {
 }
 
 function Harness({ tracks }: { tracks: TrackItem[] }): React.JSX.Element {
-  const { audioRef, togglePlay, playPause } = usePlayer({
+  const { audioRef, togglePlay, playPause, scrub } = usePlayer({
     tracks,
     selected: tracks[0] ?? null,
     selectedId: tracks[0]?.id ?? null,
@@ -57,6 +57,7 @@ function Harness({ tracks }: { tracks: TrackItem[] }): React.JSX.Element {
       <audio ref={audioRef} data-testid="audio" />
       <button type="button" data-testid="toggle" onClick={togglePlay} />
       <button type="button" data-testid="play-pause" onClick={playPause} />
+      <button type="button" data-testid="scrub-60" onClick={() => scrub(60)} />
     </>
   )
 }
@@ -631,6 +632,37 @@ describe('usePlayer decode-failure recovery', () => {
     expect(given).toHaveLength(1)
     expect(isRecoveryUrl(given[0])).toBe(false)
     expect(placed).toEqual([88])
+  })
+
+  // A failed element ignores a seek, so a click on the waveform at rest moved nothing and Play
+  // went back to where it stopped: no way to skip past a damaged spot. The click loads the
+  // track again there, silent, so the card shows the spot and Play starts from it.
+  it('moves a track at rest to where the DJ clicks, without sounding it', () => {
+    const audio = playedTrack('/m/skip.flac')
+    fireEvent.playing(audio)
+    clock(audio, 30)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    const placed = clock(audio, 30)
+    const given = sources(audio)
+    const plays = (audio.play as ReturnType<typeof vi.fn>).mock.calls.length
+    fireEvent.click(screen.getByTestId('scrub-60'))
+    expect(given).toHaveLength(1)
+    expect(isRecoveryUrl(given[0])).toBe(false)
+    expect(mediaPathFromUrl(given[0])).toBe('/m/skip.flac')
+    expect(placed).toEqual([60])
+    expect((audio.play as ReturnType<typeof vi.fn>).mock.calls.length).toBe(plays)
+  })
+
+  it('seeks a healthy track in place when the DJ clicks the waveform', () => {
+    const audio = playedTrack('/m/fine.flac')
+    Object.defineProperty(audio, 'duration', { value: 120, configurable: true })
+    const placed = clock(audio, 10)
+    const given = sources(audio)
+    fireEvent.click(screen.getByTestId('scrub-60'))
+    expect(given).toHaveLength(0)
+    expect(placed).toEqual([60])
   })
 
   it('plays and pauses a healthy track in place from the card', () => {
