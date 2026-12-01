@@ -105,6 +105,28 @@ describe('renameWithRetry', () => {
     await new Promise((resolve) => held.destroy().once('close', resolve))
   })
 
+  // Off Windows a rename can still be refused while the file is open (a network volume whose
+  // server will not rename over an open file), and since the player streams AIFFs from the
+  // original, Surco's own stream can be what holds it. The stream is closed only once the
+  // rename has failed for it, never before, so a rename that works never silences the track.
+  it('closes the media streams of the destination after a first refusal elsewhere', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-rename-heal-'))
+    const track = join(dir, 'track.aiff')
+    writeFileSync(track, Buffer.alloc(4096))
+    const held = createReadStream(track, { highWaterMark: 16 })
+    trackMediaStream(track, held)
+    await new Promise((resolve) => held.once('open', resolve))
+    const openAtAttempt: boolean[] = []
+    const rename = vi.fn(async () => {
+      openAtAttempt.push(!held.closed)
+      if (openAtAttempt.length === 1) throw inUse('EBUSY')
+    })
+
+    await renameWithRetry('/tmp/x', track, { rename, sleep: async () => {}, platform: 'darwin' })
+
+    expect(openAtAttempt).toEqual([true, false])
+  })
+
   // The bug this exists for: a Windows antivirus (or indexer, or player) holds the
   // destination open for a few hundred ms right after it is written. The rename hit
   // that window, threw EPERM, and convertAudio's catch deleted the finished temp —

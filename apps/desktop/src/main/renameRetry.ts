@@ -84,6 +84,10 @@ export async function renameWithRetry(
       return await rename(from, to)
     } catch (err) {
       if (!isFileInUseError(err)) throw err
+      // Elsewhere a refusal can still come from Surco's own stream (a network volume whose
+      // server will not rename over an open file): closed only now that the rename has
+      // failed, so a rename that works never silences the track.
+      if (platform !== 'win32' && attempt === 0) await releaseMediaFile(to)
       const code = (err as NodeJS.ErrnoException).code as string
       // One attempt per wait, plus the final one after the last wait has elapsed —
       // cutting at length - 1 skipped the longest wait entirely and gave up in 1.5s
