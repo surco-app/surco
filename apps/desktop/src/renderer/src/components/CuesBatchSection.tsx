@@ -111,8 +111,8 @@ export function CuesBatchSection({
   const [cleared, setCleared] = useState<{ result: ClearedCues; forIds: string } | null>(null)
   const [phrased, setPhrased] = useState<{ done: number; skipped: number } | null>(null)
   const [unsavedComments, setUnsavedComments] = useState<PhrasedComment[]>([])
-  // A cue save hands its counts over after its grid reads, by when Put phrases may have
-  // changed the list.
+  // A cue save hands its counts over after its grid reads, by when a Put phrases pressed
+  // before the save may have changed the list.
   const unsavedNow = useRef(unsavedComments)
   unsavedNow.current = unsavedComments
   const [commentsFailed, setCommentsFailed] = useState<'rekordbox' | number | null>(null)
@@ -376,6 +376,7 @@ export function CuesBatchSection({
         }
         onSaved?.(saved)
       }
+      await queryClient.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
       await handOverSavedCues(
         mine.filter((r) => !r.provisional),
         draftOf,
@@ -384,7 +385,6 @@ export function CuesBatchSection({
         handOver,
         (contentId) => !!onSaved || pendingOn.has(contentId),
       ).catch((error) => window.api.logError(String(error)))
-      await queryClient.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
     } finally {
       setBusy(false)
     }
@@ -413,7 +413,7 @@ export function CuesBatchSection({
           <button
             type="button"
             data-testid="cues-batch-phrases"
-            disabled={phrasing}
+            disabled={phrasing || busy}
             onClick={() => void putPhrases()}
             className={BUTTON}
           >

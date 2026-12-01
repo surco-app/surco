@@ -444,6 +444,40 @@ describe('Phrases over several selected tracks', () => {
     expect(onRecomposeComments).toHaveBeenLastCalledWith([{ ...PHRASED[0], count: '2' }], 'replace')
   })
 
+  const saveReadingAGrid = async () => {
+    await putPhrases()
+    act(() => keepTwoPhrases(false))
+    let release = () => {}
+    vi.mocked(window.api.cues.trackCues).mockImplementation(
+      (id) =>
+        new Promise((resolve) => {
+          release = () => resolve({ ...READ, contentId: id })
+        }),
+    )
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await waitFor(() => expect(window.api.cues.trackCues).toHaveBeenCalledWith('103'))
+    return { release: () => release(), invalidate }
+  }
+
+  it('turns Put phrases off while the batch’s cue save still reads a grid, so a count of the cues before the save cannot land over the recount', async () => {
+    setup({}, TARGETS, {}, PHRASED, { onSaved: vi.fn() })
+    const { release, invalidate } = await saveReadingAGrid()
+    expect(screen.getByTestId('cues-batch-phrases')).toBeDisabled()
+    await act(async () => release())
+    await waitFor(() => expect(screen.getByTestId('cues-batch-phrases')).toBeEnabled())
+    invalidate.mockRestore()
+  })
+
+  it('refreshes the queued cues before reading the grids, so what reads them is current while the counts wait', async () => {
+    setup({}, TARGETS, {}, PHRASED, { onSaved: vi.fn() })
+    const { release, invalidate } = await saveReadingAGrid()
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['rekordbox-queued-cues'] })
+    await act(async () => release())
+    invalidate.mockRestore()
+  })
+
   it('turns Save comments off while the batch’s cue save still reads a grid, so a comment save cannot be overtaken by a recount of older cues', async () => {
     const onSaved = vi.fn()
     const { saveComments } = setup({}, TARGETS, {}, PHRASED, { onSaved })

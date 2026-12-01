@@ -43,7 +43,7 @@ export interface SavedCues {
 
 // A track of a lot is counted on the grid its kept draft moved, as the open one is.
 const beatsOn = (draft: CueDraft | undefined, read: TrackCues) =>
-  draft ? beatsOfDraft(draft, read) : read.grid
+  draft ? beatsOfDraft(draft, read) : withCutFirstBeat(read.grid)
 
 // The saved cues go over once per save, so what follows them is a single step to undo, and
 // the save waits for it: a second save, or a comment save, started while grids are still
