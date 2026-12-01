@@ -2,6 +2,7 @@ import { Check, MessageSquarePlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { phraseCount, withPhraseCount } from '../../../shared/phraseCount'
 import { useQueuedCues, useTrackCues } from '../hooks/useTrackCues'
+import { withCutFirstBeat } from '../lib/cueWave'
 import { Tooltip } from './Tooltip'
 
 export function PhraseCountRow({
@@ -17,7 +18,8 @@ export function PhraseCountRow({
   const { data: read } = useTrackCues(contentId)
   const { data: queued } = useQueuedCues(contentId)
   if (!read?.analysed || queued === undefined) return null
-  const count = phraseCount(queued?.wanted ?? read.cues, read.grid)
+  // On the beats cues are placed on, the cut first kick included, as a save counts them.
+  const count = phraseCount(queued?.wanted ?? read.cues, withCutFirstBeat(read.grid))
   const next = count === null ? comment : withPhraseCount(comment, count)
   const done = count !== null && next === comment
   return (

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi } from '../test/api'
+import { beatsOfDraft, startDraft } from './cueDraft'
 import { commentsAfterSave, phraseCountsOf } from './phraseCountBatch'
 
 const grid = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
@@ -34,6 +35,32 @@ function setup(reads: Record<string, TrackCues | null>, queued: Record<string, Q
   })
   return { api, client: new QueryClient() }
 }
+
+// The first kick cut at 0: rekordbox's first beat one interval in, the cut one at 0.
+const cutGrid = grid.map((b) => ({ ...b, ms: b.ms + 500 }))
+const cutCalls = [0, cutGrid[64].ms].map((ms, i) => ({ id: `k${i}`, ms, kind: 0, color: null }))
+
+describe('one grid for every count', () => {
+  it('counts the batch and a save on the same beats when the first kick is cut, so the comment never gets two counts for one track', async () => {
+    const { client } = setup({ '1': { ...read('1', cutCalls), grid: cutGrid } })
+    const counts = await phraseCountsOf(client, [{ id: 'a', contentId: '1' }])
+    const saved = commentsAfterSave(
+      [
+        {
+          contentId: '1',
+          cues: cutCalls,
+          grid: beatsOfDraft(startDraft(cutCalls, 'mine'), {
+            ...read('1', cutCalls),
+            grid: cutGrid,
+          }),
+        },
+      ],
+      [{ id: 'a', contentId: '1', comment: '' }],
+    )
+    expect(counts.get('a')).toBe('2 (1)')
+    expect(saved.get('a')).toBe('2 (1)')
+  })
+})
 
 describe('phraseCountsOf', () => {
   it('counts every selected track that has two CALLs and leaves out the rest, so those comments stay untouched', async () => {
