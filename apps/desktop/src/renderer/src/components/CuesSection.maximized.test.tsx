@@ -3151,6 +3151,24 @@ describe('CuesSection maximized grid', () => {
       key('Enter')
       expect(placed().length).toBeGreaterThan(0)
     })
+
+    // A save mid drag wrote the grid as it stood at that instant, and with save and next it
+    // moved on to the next track with the mouse still down on this one.
+    it('saves nothing with ⌘S until the drag ends', async () => {
+      const save = vi.fn<Api['cues']['save']>(async () => {})
+      const onStepTrack = vi.fn()
+      setup(null, READ, { cues: { save } }, undefined, { saveThen: 'next', onStepTrack })
+      await maximize()
+      grab()
+      key('s', { metaKey: true })
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+      expect(save).not.toHaveBeenCalled()
+      expect(onStepTrack).not.toHaveBeenCalled()
+      fireEvent.mouseUp(window)
+      key('s', { metaKey: true })
+      await waitFor(() => expect(onStepTrack).toHaveBeenCalledTimes(1))
+      expect(save).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('opens a grid with two tempos as two zones, flagging where the second begins, so the DJ work is kept', async () => {

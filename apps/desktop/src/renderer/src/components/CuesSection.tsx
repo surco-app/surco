@@ -1421,7 +1421,8 @@ function Editing({
       else dispatch({ type: 'undo' })
     } else if (key.type === 'redo') dispatch({ type: 'redo' })
     else if (key.type === 'save') {
-      if (!unchanged && !blocked && !saving) void saveWith(saveThen)
+      // A drag still under the mouse is not a grid the DJ has chosen yet.
+      if (!unchanged && !blocked && !saving && !gridDragStart.current) void saveWith(saveThen)
     } else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
     else if (key.type === 'pin') pin(key.exact)
     else if (key.type === 'grid-shift' && state.grid && gridOff === null) {
