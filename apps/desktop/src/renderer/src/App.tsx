@@ -2834,7 +2834,12 @@ export default function App(): React.JSX.Element {
     qualityFilterRef,
     revealRowRef,
   })
-  useMediaSession({ audioRef, track: playerVisible ? playerTrack : null, moveSelection })
+  useMediaSession({
+    audioRef,
+    track: playerVisible ? playerTrack : null,
+    moveSelection,
+    playPause,
+  })
   useEffect(() => {
     const id = pendingRestoredReveal.current
     if (!id) return
