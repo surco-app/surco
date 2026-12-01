@@ -423,7 +423,7 @@ describe('CuesSection', () => {
     expect(rekordboxTrackCues.mock.calls.filter(([id]) => id === twin)).toHaveLength(1)
   })
 
-  it('finishes the save before reading the grid of a track never opened, so the editor is free again without waiting on the library', async () => {
+  it('keeps the save busy until the counts of a track never opened are handed over, so a second save cannot be overtaken by counts of older cues', async () => {
     keepUnopened(['104'])
     const onSaved = vi.fn()
     const { rekordboxTrackCues } = setup(READ, null, undefined, liveCuesOfRead(), { onSaved })
@@ -438,10 +438,12 @@ describe('CuesSection', () => {
     )
     saveAll()
     await waitFor(() => expect(rekordboxTrackCues).toHaveBeenCalledWith('104'))
-    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(screen.getByTestId('cues-save-more')).toBeDisabled()
     expect(onSaved).not.toHaveBeenCalled()
-    release()
-    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    await act(async () => release())
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    expect(onSaved).toHaveBeenCalledTimes(1)
     expect(onSaved.mock.calls[0][0].map((x: { contentId: string }) => x.contentId).sort()).toEqual([
       '103',
       '104',
