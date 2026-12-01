@@ -84,7 +84,7 @@ export function CueDeck({
     }
   }, [colouring, onDone])
   return (
-    <div data-testid="cues-deck" className="mt-3 flex shrink-0 items-center gap-x-2">
+    <div data-testid="cues-deck" className="mt-3 flex shrink-0 items-center gap-x-1.5">
       <button
         type="button"
         data-testid="cues-play"
@@ -222,7 +222,7 @@ export function CueDeck({
         </button>
       </div>
       {gridControls && (
-        <div data-testid="cues-deck-grid" className="flex items-center gap-2">
+        <div data-testid="cues-deck-grid" className="flex items-center gap-1.5">
           <DeckDivider />
           {gridControls}
         </div>

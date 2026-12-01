@@ -193,7 +193,7 @@ export function CueGridControls({
   }
 
   return (
-    <div data-testid="cues-grid" aria-disabled={off} className="flex shrink-0 items-center gap-x-2">
+    <div data-testid="cues-grid" aria-disabled={off} className="flex shrink-0 items-center gap-x-1.5">
       {disabledReason && <Tooltip label={disabledReason} />}
       <GridGroup testid="cues-grid-tempo" label={tr('editor.cues.grid.groupTempo')}>
         <div ref={menuRoot} className="relative">
