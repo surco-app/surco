@@ -214,7 +214,7 @@ export const entryCues = (block: string): string => (block.match(CUE_V2_RE) ?? [
 
 // Each cue as Traktor places it, whatever spelling the collection was written in: its type,
 // its slot, and its position and length to the thousandth of a millisecond.
-export function cuePlaces(cues: string): string[] {
+function cuePlaces(cues: string): string[] {
   return (cues.match(CUE_V2_RE) ?? []).map((cue) => {
     const open = cue.match(/<CUE_V2\b[^>]*?\/?>/)?.[0] ?? cue
     const ms = (name: string) => Number(attr(open, name) || '0').toFixed(3)
