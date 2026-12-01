@@ -3136,19 +3136,35 @@ describe('CuesSection maximized grid', () => {
       expect(bars()).toEqual(moved)
     })
 
-    it('stays unpressed after Fit by hand is undone, since an undo never presses it again', async () => {
+    it('presses it again once Fit by hand is undone, since the draft is back as opened', async () => {
       await offered()
       fireEvent.click(screen.getByTestId('cues-grid-auto'))
       await waitFor(() => expect(screen.queryByTestId('cues-auto-grid')).toBeNull())
       key('z', { metaKey: true })
       await waitFor(() => expect(toggle()).toBeInTheDocument())
-      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+      expect(toggle()).toHaveAttribute('aria-pressed', 'true')
     })
 
-    it('stays unpressed after a hand move is undone', async () => {
-      await offered()
+    // With every hand move undone nothing of the DJ's is on the grid to keep, and the editor
+    // opened anew shows it pressed: unpressed here, folding the editor changed what Return does.
+    it('presses it again once every hand move is undone, as the editor opened anew shows it', async () => {
+      await askedFor()
       key('ArrowRight', { altKey: true })
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
       key('z', { metaKey: true })
+      expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+      await foldAndOpen()
+      expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('stays unpressed while an undo leaves another hand move on the grid', async () => {
+      await askedFor()
+      key('ArrowRight', { altKey: true })
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      key('z', { metaKey: true })
+      expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+      await foldAndOpen()
       expect(toggle()).toHaveAttribute('aria-pressed', 'false')
     })
 

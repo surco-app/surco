@@ -1249,6 +1249,11 @@ function Editing({
     else keepDraft(cue.contentId, draftKey, state, ownTarget, ownBase)
     if (jumpTarget || !unchanged) keepAutoGridPressed(cue.contentId, draftKey, gridPressed)
   }, [cue.contentId, draftKey, state, unchanged, ownTarget, ownBase, jumpTarget, ctx, gridPressed])
+  // Back as opened, the draft is forgotten and with it Fit the grid too as the DJ left it, so the
+  // editor mounted anew starts pressed: pressed again here, folding it does not change Return.
+  useEffect(() => {
+    if (unchanged) setGridPressed(true)
+  }, [unchanged])
   const pending = (c: DraftCue): boolean =>
     !inRekordbox.some(
       (r) => r.id === c.id && r.ms === c.ms && r.kind === c.kind && r.color === c.color,
