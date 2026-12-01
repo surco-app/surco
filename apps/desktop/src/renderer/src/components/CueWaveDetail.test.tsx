@@ -861,9 +861,14 @@ describe('CueWaveDetail', () => {
     expect(onZoom).toHaveBeenCalledTimes(2)
   })
 
+  const following = (over: Partial<React.ComponentProps<typeof CueWaveDetail>> = {}) => {
+    const view = setup(over)
+    view.onScrub.mockImplementation((ms) => view.rerender({ ...over, playheadMs: ms }))
+    return { ...view, stage: screen.getByTestId('cue-detail') }
+  }
+
   it('moves through the track with a sideways two-finger swipe, as far as the wave travelled under the fingers, landing on a beat', () => {
-    const { onScrub } = setup()
-    const stage = screen.getByTestId('cue-detail')
+    const { onScrub, stage } = following()
     expect(fireEvent.wheel(stage, { deltaX: 100, deltaY: 3 })).toBe(false)
     expect(onScrub.mock.calls).toEqual([[bar(36)]])
     fireEvent.wheel(stage, { deltaX: -50 })
@@ -891,6 +896,54 @@ describe('CueWaveDetail', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('turns straight round at the end of the track, without a stretch of swipe back that moves nothing', () => {
+    const { onScrub, stage } = following({ playheadMs: 399000 })
+    fireEvent.wheel(stage, { deltaX: 300 })
+    expect(onScrub).toHaveBeenLastCalledWith(399500)
+    fireEvent.wheel(stage, { deltaX: -25 })
+    expect(onScrub).toHaveBeenLastCalledWith(397500)
+  })
+
+  it('never moves the playhead against the swipe, even from between two beats', () => {
+    const { onScrub, stage } = following({ playheadMs: bar(32) + 100 })
+    fireEvent.wheel(stage, { deltaX: 1 })
+    expect(onScrub).not.toHaveBeenCalled()
+    fireEvent.wheel(stage, { deltaX: 3 })
+    expect(onScrub.mock.calls).toEqual([[bar(32) + 500]])
+  })
+
+  it('swipes on from where playback has taken the playhead, so a swipe while playing never jumps back', () => {
+    const { onScrub, rerender, stage } = following({ playing: true })
+    fireEvent.wheel(stage, { deltaX: 25 })
+    expect(onScrub).toHaveBeenLastCalledWith(bar(33))
+    rerender({ playing: true, playheadMs: bar(33) + 300 })
+    fireEvent.wheel(stage, { deltaX: 25 })
+    expect(onScrub).toHaveBeenLastCalledWith(bar(34) + 500)
+  })
+
+  it('keeps a slightly diagonal swipe on the wave, so the editor does not scroll under it', () => {
+    const { onScrub, stage } = following()
+    fireEvent.wheel(stage, { deltaX: 25 })
+    expect(fireEvent.wheel(stage, { deltaX: 2, deltaY: 20 })).toBe(false)
+    expect(onScrub).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the playhead alone while the wave is being scrubbed by hand, whose pointer counts from where it started', () => {
+    const { onScrub, stage } = following()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 200 })
+    fireEvent.wheel(stage, { deltaX: 100 })
+    expect(onScrub).not.toHaveBeenCalled()
+  })
+
+  it('drops the ghost cue when a swipe slides the wave from under a still pointer, so a click never lands away from it', () => {
+    const onHover = vi.fn<(ms: number | null) => void>()
+    const { stage } = following({ onPlace: vi.fn(), onHover })
+    fireEvent.mouseMove(stage, { clientX: 200 })
+    expect(onHover).toHaveBeenLastCalledWith(bar(32))
+    fireEvent.wheel(stage, { deltaX: 100 })
+    expect(onHover).toHaveBeenLastCalledWith(null)
   })
 
   it('grows the zoomed wave into the free height of the full editor up to 360px, since rekordbox gives the wave only 32 levels and taller shows them as steps, and shrinks to 160px in a short window rather than run under the deck', () => {
@@ -1061,6 +1114,12 @@ describe('CueWaveDetail grid drag', () => {
       fireEvent.mouseUp(window)
       press(view, 204)
       expect(view.onMove).toHaveBeenCalledWith(bar(32), 10 * 20)
+    })
+
+    it('grabs the beat lines drawn when quantizing to the bar too, once they are 40 px apart', () => {
+      const view = gridSetup(false, { bars: 2 })
+      press(view, 252)
+      expect(view.onMove).toHaveBeenCalledWith(bar(32) + 500, 10 * 10)
     })
 
     it('grabs the beat lines once they are 40 px apart', () => {

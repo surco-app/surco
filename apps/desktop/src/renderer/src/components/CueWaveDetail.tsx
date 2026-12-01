@@ -46,7 +46,6 @@ const DELTA_LABEL_GAP_PX = 14
 const LOUPE_TOP_GAP_PX = 6
 const LOUPE_KICK_MARGIN_MS = 5
 const BAR_LINE_OPACITY = 0.8
-const BEAT_DRAG_OPACITY = 0.4
 const BEAT_LINE_OPACITY = 0.4
 const ZOOM_BUTTON =
   'press flex h-6 w-6 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg disabled:pointer-events-none disabled:opacity-40'
@@ -203,8 +202,8 @@ export function CueWaveDetail({
   const fromMs = viewMs - span / 2
   const toMs = viewMs + span / 2
   const snapMs = useMemo(() => quantizePoints(grid, quantize), [grid, quantize])
-  const latest = useRef({ span, beats, playheadMs, onScrub, onZoom, onPlace, gridDrag })
-  latest.current = { span, beats, playheadMs, onScrub, onZoom, onPlace, gridDrag }
+  const latest = useRef({ span, beats, playheadMs, onScrub, onZoom, onPlace, onHover, gridDrag })
+  latest.current = { span, beats, playheadMs, onScrub, onZoom, onPlace, onHover, gridDrag }
   const [drag, setDrag] = useState<{
     x0: number
     ms0: number
@@ -404,9 +403,7 @@ export function CueWaveDetail({
         }
       : {}
   const shownLines = (): number[] =>
-    (quantize === 'beat' ? drawn.map((b) => b.ms) : lines).filter(
-      (ms) => ms >= fromMs && ms <= toMs,
-    )
+    drawn.map((b) => b.ms).filter((ms) => ms >= fromMs && ms <= toMs)
   const lineAt = (clientX: number, rect: DOMRect, reach: number): number | null =>
     lineWithin(
       shownLines(),
@@ -415,10 +412,11 @@ export function CueWaveDetail({
     )
   const grabAt = (clientX: number, rect: DOMRect): number | null => {
     const inWindow = (ms: number): boolean => ms >= fromMs && ms <= toMs
-    const candidates = [lines.filter(inWindow)]
-    if (quantize === 'beat') candidates.unshift(drawn.map((b) => b.ms).filter(inWindow))
     return lineWithin(
-      grabbableLines(candidates, rect.width / span),
+      grabbableLines(
+        [drawn.map((b) => b.ms).filter(inWindow), lines.filter(inWindow)],
+        rect.width / span,
+      ),
       fromMs + ((clientX - rect.left) / rect.width) * span,
       (GRAB_PX / rect.width) * span,
     )
@@ -441,15 +439,15 @@ export function CueWaveDetail({
   const gridCursor = gridDrag !== undefined && (gridDrag.armed || gridGrab !== null || nearLine)
   const snapAt = (clientX: number, rect: DOMRect): number =>
     snapMs[nearestBeat(snapMs, fromMs + ((clientX - rect.left) / rect.width) * span)]
-  // A line in hand turns the mouse into milliseconds with the span it was grabbed at, so a
-  // zoom then would leave the line behind the pointer.
+  // A line, a mark or the wave in hand turns the mouse into milliseconds with the window it was
+  // grabbed in, so a zoom or a swipe then would leave it behind the pointer.
   const grabbing = useRef(false)
-  grabbing.current = gridGrab !== null
+  grabbing.current = gridGrab !== null || markDrag !== null || drag !== null
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) return
     let pending = 0
-    let swipe: { ms: number; scrubbed: number; at: number } | null = null
+    let swipe = { carry: 0, at: Number.NEGATIVE_INFINITY }
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
@@ -459,19 +457,29 @@ export function CueWaveDetail({
         if (step.dir) latest.current.onZoom(step.dir)
         return
       }
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+      const going = e.timeStamp - swipe.at <= SWIPE_SETTLE_MS
+      if (!going && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
       e.preventDefault()
       if (grabbing.current) return
-      const { span, beats, playheadMs } = latest.current
-      // The swipe keeps its own unsnapped position, so the small steps of a slow swipe add up
-      // instead of each one snapping back to the beat the playhead sits on.
-      if (swipe === null || e.timeStamp - swipe.at > SWIPE_SETTLE_MS)
-        swipe = { ms: playheadMs, scrubbed: playheadMs, at: e.timeStamp }
-      swipe.ms += (e.deltaX / stage.getBoundingClientRect().width) * span
+      if (!going) swipe = { carry: 0, at: e.timeStamp }
       swipe.at = e.timeStamp
-      const ms = snapToBeat(beats, swipe.ms)
-      if (ms === swipe.scrubbed) return
-      swipe.scrubbed = ms
+      const { span, beats, playheadMs } = latest.current
+      const deltaMs = (e.deltaX / stage.getBoundingClientRect().width) * span
+      // The swipe keeps what it has not yet moved, so the small steps of a slow swipe add up, and
+      // counts from the live playhead, so playback during the swipe is never thrown away. It
+      // stops at the first and last beat, so turning round there moves at once.
+      const raw = Math.min(
+        Math.max(playheadMs + swipe.carry + deltaMs, Math.min(beats[0] ?? 0, playheadMs)),
+        Math.max(beats.at(-1) ?? Number.POSITIVE_INFINITY, playheadMs),
+      )
+      const ms = snapToBeat(beats, raw)
+      if ((ms - playheadMs) * deltaMs <= 0) {
+        swipe.carry = raw - playheadMs
+        return
+      }
+      swipe.carry = raw - ms
+      latest.current.onHover?.(null)
+      setNearLine(false)
       latest.current.onScrub(ms)
     }
     stage.addEventListener('wheel', onWheel, { passive: false })
@@ -713,8 +721,7 @@ export function CueWaveDetail({
                       ? 'var(--color-good)'
                       : 'var(--color-accent)'
                     : 'var(--color-fg-dim)',
-                  opacity:
-                    b.ms === grabbedLine ? 1 : gridGrab ? BEAT_DRAG_OPACITY : BEAT_LINE_OPACITY,
+                  opacity: b.ms === grabbedLine ? 1 : BEAT_LINE_OPACITY,
                   ...(b.ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
                 }}
                 className="absolute bottom-0"
