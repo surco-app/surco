@@ -861,6 +861,38 @@ describe('CueWaveDetail', () => {
     expect(onZoom).toHaveBeenCalledTimes(2)
   })
 
+  it('moves through the track with a sideways two-finger swipe, as far as the wave travelled under the fingers, landing on a beat', () => {
+    const { onScrub } = setup()
+    const stage = screen.getByTestId('cue-detail')
+    expect(fireEvent.wheel(stage, { deltaX: 100, deltaY: 3 })).toBe(false)
+    expect(onScrub.mock.calls).toEqual([[bar(36)]])
+    fireEvent.wheel(stage, { deltaX: -50 })
+    expect(onScrub.mock.calls).toEqual([[bar(36)], [bar(34)]])
+  })
+
+  it('adds up the small steps of a slow swipe, so a gentle swipe still reaches the next beat', () => {
+    const { onScrub } = setup()
+    const stage = screen.getByTestId('cue-detail')
+    for (let i = 0; i < 3; i++) fireEvent.wheel(stage, { deltaX: 2 })
+    expect(onScrub.mock.calls).toEqual([[bar(32) + 500]])
+  })
+
+  it('starts a new swipe from wherever the playhead is once the last one has settled', () => {
+    vi.useFakeTimers()
+    try {
+      const { onScrub, rerender } = setup()
+      const stage = screen.getByTestId('cue-detail')
+      fireEvent.wheel(stage, { deltaX: 25 })
+      expect(onScrub.mock.calls).toEqual([[bar(33)]])
+      vi.advanceTimersByTime(1000)
+      rerender({ playheadMs: bar(40) })
+      fireEvent.wheel(stage, { deltaX: 25 })
+      expect(onScrub.mock.calls).toEqual([[bar(33)], [bar(41)]])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('grows the zoomed wave into the free height of the full editor up to 360px, since rekordbox gives the wave only 32 levels and taller shows them as steps, and shrinks to 160px in a short window rather than run under the deck', () => {
     setup()
     const stage = screen.getByTestId('cue-detail')

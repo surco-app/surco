@@ -38,6 +38,7 @@ const COMPACT_HEIGHT = '96px'
 const WAVE_SPAN = 0.8
 const STRIP_WINDOWS = 3
 const DRAG_PX = 3
+const SWIPE_SETTLE_MS = 200
 const GRAB_PX = 6
 const MAGNET_PX = 7
 const FINE_FACTOR = 0.25
@@ -202,8 +203,8 @@ export function CueWaveDetail({
   const fromMs = viewMs - span / 2
   const toMs = viewMs + span / 2
   const snapMs = useMemo(() => quantizePoints(grid, quantize), [grid, quantize])
-  const latest = useRef({ span, beats, onScrub, onZoom, onPlace, gridDrag })
-  latest.current = { span, beats, onScrub, onZoom, onPlace, gridDrag }
+  const latest = useRef({ span, beats, playheadMs, onScrub, onZoom, onPlace, gridDrag })
+  latest.current = { span, beats, playheadMs, onScrub, onZoom, onPlace, gridDrag }
   const [drag, setDrag] = useState<{
     x0: number
     ms0: number
@@ -448,13 +449,30 @@ export function CueWaveDetail({
     const stage = stageRef.current
     if (!stage) return
     let pending = 0
+    let swipe: { ms: number; scrubbed: number; at: number } | null = null
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault()
+        if (grabbing.current) return
+        const step = wheelZoom(pending, e.deltaY)
+        pending = step.pending
+        if (step.dir) latest.current.onZoom(step.dir)
+        return
+      }
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
       e.preventDefault()
       if (grabbing.current) return
-      const step = wheelZoom(pending, e.deltaY)
-      pending = step.pending
-      if (step.dir) latest.current.onZoom(step.dir)
+      const { span, beats, playheadMs } = latest.current
+      // The swipe keeps its own unsnapped position, so the small steps of a slow swipe add up
+      // instead of each one snapping back to the beat the playhead sits on.
+      if (swipe === null || e.timeStamp - swipe.at > SWIPE_SETTLE_MS)
+        swipe = { ms: playheadMs, scrubbed: playheadMs, at: e.timeStamp }
+      swipe.ms += (e.deltaX / stage.getBoundingClientRect().width) * span
+      swipe.at = e.timeStamp
+      const ms = snapToBeat(beats, swipe.ms)
+      if (ms === swipe.scrubbed) return
+      swipe.scrubbed = ms
+      latest.current.onScrub(ms)
     }
     stage.addEventListener('wheel', onWheel, { passive: false })
     return () => stage.removeEventListener('wheel', onWheel)
