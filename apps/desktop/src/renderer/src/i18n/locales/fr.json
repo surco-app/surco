@@ -1364,6 +1364,7 @@
         "left": "Déplacer la grille de 5 ms à gauche, 1 ms avec ⇧ (⌥←)",
         "right": "Déplacer la grille de 5 ms à droite, 1 ms avec ⇧ (⌥→)",
         "drag": "Faire glisser la grille",
+        "magnet": "Aimanter sur le kick",
         "widen": "Élargir la grille, baisse le BPM",
         "narrow": "Resserrer la grille, monte le BPM",
         "downbeat": "Premier temps sur la tête de lecture",

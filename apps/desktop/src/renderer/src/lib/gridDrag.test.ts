@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineWithin, nextGridGesture, pendingShiftMs, repeatDelayMs } from './gridDrag'
+import { lineWithin, magnetDelta, nextGridGesture, pendingShiftMs, repeatDelayMs } from './gridDrag'
 
 describe('pendingShiftMs', () => {
   it('is how far the live grid moved from the one that was measured', () => {
@@ -57,5 +57,36 @@ describe('lineWithin', () => {
 
   it('has nothing to grab without lines', () => {
     expect(lineWithin([], 100, 60)).toBeNull()
+  })
+})
+
+describe('magnetDelta', () => {
+  const kickNear = () => 1000
+
+  it('lands the line exactly on the kick once it comes within reach, so a close drag is not left a few ms off', () => {
+    expect(magnetDelta({ lineMs: 960, rawDeltaMs: 25, kickNear, reachMs: 20 })).toEqual({
+      deltaMs: 40,
+      snapped: true,
+    })
+  })
+
+  it('leaves the line where the mouse put it when the kick is farther than the reach', () => {
+    expect(magnetDelta({ lineMs: 960, rawDeltaMs: 10, kickNear, reachMs: 20 })).toEqual({
+      deltaMs: 10,
+      snapped: false,
+    })
+  })
+
+  it('lets go when the raw line is past the reach on the other side, so there is no stickiness', () => {
+    expect(magnetDelta({ lineMs: 960, rawDeltaMs: 65, kickNear, reachMs: 20 })).toEqual({
+      deltaMs: 65,
+      snapped: false,
+    })
+  })
+
+  it('changes nothing when no kick was detected', () => {
+    expect(magnetDelta({ lineMs: 960, rawDeltaMs: 25, kickNear: () => null, reachMs: 20 })).toEqual(
+      { deltaMs: 25, snapped: false },
+    )
   })
 })

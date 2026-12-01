@@ -2332,6 +2332,45 @@ describe('CuesSection maximized grid', () => {
       expect(bars()).toEqual(before)
     })
 
+    const dragged = async (settings: Partial<Settings> | null, fit = true) => {
+      const view = setup(settings, READ, fit ? { cues: { gridFit: fitAt(46) } } : {}, undefined, {
+        onGridMagnet,
+      })
+      await maximize()
+      if (fit) await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 110 })
+      return view
+    }
+    const onGridMagnet = vi.fn<(on: boolean) => void>()
+
+    it('sticks the grabbed line to a detected kick, so the grid lands on what is heard without measuring by eye', async () => {
+      await dragged(null)
+      expect(label()).toHaveAttribute('data-snapped', 'true')
+      expect((bars()[0] - 46) % 500).toBe(0)
+    })
+
+    it('leaves the line where the mouse put it when the DJ turned the magnet off', async () => {
+      await dragged({ cueGridMagnet: false })
+      expect(label()).not.toHaveAttribute('data-snapped')
+    })
+
+    it('has no magnet for a grid that was not measured, and says why on the dimmed button', async () => {
+      await dragged(null, false)
+      expect(label()).not.toHaveAttribute('data-snapped')
+      expect(screen.getByTestId('cues-grid-magnet')).toBeDisabled()
+    })
+
+    it('saves the choice from the magnet button', async () => {
+      setup(null, READ, { cues: { gridFit: fitAt(46) } }, undefined, { onGridMagnet })
+      await maximize()
+      const button = screen.getByTestId('cues-grid-magnet')
+      await waitFor(() => expect(button).toBeEnabled())
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.click(button)
+      expect(onGridMagnet).toHaveBeenCalledWith(false)
+    })
+
     it('puts the grid back when Escape cancels the drag, and keeps the editor open', async () => {
       setup()
       await maximize()

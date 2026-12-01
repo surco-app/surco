@@ -554,6 +554,7 @@ function Editing({
   audition,
   onJumpBars,
   onQuantize,
+  onGridMagnet,
   onFlow,
   onDiscard,
   onRestore,
@@ -579,6 +580,7 @@ function Editing({
   audition: CueAudition
   onJumpBars?: (bars: CueJumpBars) => void
   onQuantize?: (unit: CueQuantize) => void
+  onGridMagnet?: (on: boolean) => void
   onFlow?: (id: string) => void
   onDiscard: () => void
   onRestore: () => void
@@ -719,6 +721,10 @@ function Editing({
   }, [gridDragOn])
   const gridDragOf = (grid: EditableGrid) => ({
     armed: dragArmed,
+    kickNear:
+      gridFit && settings.cueGridMagnet
+        ? (ms: number) => detectedBeatNear(gridFit, ms, programBeats)
+        : undefined,
     // Every move is applied to the grid as it was when the drag began, so the line follows the
     // mouse exactly and the rounding of one step never piles onto the next.
     onMove: (lineMs: number, deltaMs: number) => {
@@ -2480,6 +2486,9 @@ function Editing({
                           onPin={pin}
                           dragArmed={dragArmed}
                           onDragArmed={setDragArmed}
+                          magnet={settings.cueGridMagnet}
+                          onMagnet={(on) => onGridMagnet?.(on)}
+                          magnetReason={gridFit ? null : tr('editor.cues.gridBatch.unmeasured')}
                         />
                       )}
                     </AtHead>
@@ -2541,6 +2550,7 @@ export function CuesSection({
   track,
   onJumpBars,
   onQuantize,
+  onGridMagnet,
   onFlow,
   actionsRef,
   footer,
@@ -2555,6 +2565,7 @@ export function CuesSection({
   track?: CueTrackInfo
   onJumpBars?: (bars: CueJumpBars) => void
   onQuantize?: (unit: CueQuantize) => void
+  onGridMagnet?: (on: boolean) => void
   onFlow?: (id: string) => void
   actionsRef?: { current: CueActions | null }
   footer?: React.ReactNode
@@ -2692,6 +2703,7 @@ export function CuesSection({
         audition={audition}
         onJumpBars={onJumpBars}
         onQuantize={onQuantize}
+        onGridMagnet={onGridMagnet}
         onFlow={onFlow}
         actionsRef={actionsRef}
         saveThen={saveThen}

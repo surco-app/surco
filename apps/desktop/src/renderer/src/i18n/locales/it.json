@@ -1364,6 +1364,7 @@
         "left": "Sposta la griglia a sinistra di 5 ms, con ⇧ di 1 ms (⌥←)",
         "right": "Sposta la griglia a destra di 5 ms, con ⇧ di 1 ms (⌥→)",
         "drag": "Trascina la griglia",
+        "magnet": "Calamita sul colpo",
         "widen": "Allarga la griglia, abbassa il BPM",
         "narrow": "Stringi la griglia, alza il BPM",
         "downbeat": "L'1 della battuta sulla testina",

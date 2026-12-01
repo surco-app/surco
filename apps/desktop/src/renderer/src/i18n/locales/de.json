@@ -1364,6 +1364,7 @@
         "left": "Raster 5 ms nach links, mit ⇧ 1 ms (⌥←)",
         "right": "Raster 5 ms nach rechts, mit ⇧ 1 ms (⌥→)",
         "drag": "Raster ziehen",
+        "magnet": "Am Kick einrasten",
         "widen": "Raster weiten, senkt die BPM",
         "narrow": "Raster verengen, erhöht die BPM",
         "downbeat": "Taktanfang auf den Abspielkopf",

@@ -3238,6 +3238,9 @@ export default function App(): React.JSX.Element {
   const onCueQuantize = useStableCallback((cueQuantize: CueQuantize) =>
     saveSettings({ cueQuantize }),
   )
+  const onCueGridMagnet = useStableCallback((cueGridMagnet: boolean) =>
+    saveSettings({ cueGridMagnet }),
+  )
   const onCueFlow = useStableCallback((activeCueFlow: string) => saveSettings({ activeCueFlow }))
   const onOpenRename = useStableCallback(overlays.openRename)
   // Rebuilds file names from the Settings pattern over the whole selection when there
@@ -5361,6 +5364,7 @@ export default function App(): React.JSX.Element {
                               onLibraryRunChange={onLibraryRunChange}
                               onStepTrack={onCueStepTrack}
                               onCueQuantize={onCueQuantize}
+                              onCueGridMagnet={onCueGridMagnet}
                               onCueFlow={onCueFlow}
                               onCuesSaved={putPhrasesAfterSave}
                               onCueAutoMarkAll={cuesMarkable ? autoMarkSelected : undefined}

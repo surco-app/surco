@@ -27,3 +27,17 @@ export function lineWithin(lines: number[], ms: number, reachMs: number): number
   const line = lines[nearestBeat(lines, ms)]
   return Math.abs(line - ms) <= reachMs ? line : null
 }
+
+export function magnetDelta(input: {
+  lineMs: number
+  rawDeltaMs: number
+  kickNear: (ms: number) => number | null
+  reachMs: number
+}): { deltaMs: number; snapped: boolean } {
+  const raw = input.lineMs + input.rawDeltaMs
+  const kick = input.kickNear(raw)
+  if (kick === null || Math.abs(kick - raw) > input.reachMs) {
+    return { deltaMs: input.rawDeltaMs, snapped: false }
+  }
+  return { deltaMs: kick - input.lineMs, snapped: true }
+}

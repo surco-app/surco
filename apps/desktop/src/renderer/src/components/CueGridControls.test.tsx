@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -24,6 +24,7 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
   const onDone = vi.fn<() => void>()
   const onFit = vi.fn<(grid: EditableGrid) => void>()
   const onDragArmed = vi.fn<(armed: boolean) => void>()
+  const onMagnet = vi.fn<(on: boolean) => void>()
   render(
     <CueGridControls
       grid={{ bpm: 150, anchorMs: 46 }}
@@ -36,10 +37,13 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
       onDone={onDone}
       dragArmed={false}
       onDragArmed={onDragArmed}
+      magnet={true}
+      onMagnet={onMagnet}
+      magnetReason={null}
       {...over}
     />,
   )
-  return Object.assign(onChange, { onDone, onFit, onDragArmed })
+  return Object.assign(onChange, { onDone, onFit, onDragArmed, onMagnet })
 }
 
 const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(-1)?.[0]
@@ -61,6 +65,48 @@ describe('CueGridControls', () => {
     expect(button).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(button)
     expect(onChange.onDragArmed).toHaveBeenCalledWith(false)
+  })
+
+  it('shows the magnet pressed with its saved choice and turns it off with a click', () => {
+    const onChange = setup()
+    const button = screen.getByTestId('cues-grid-magnet')
+    expect(screen.getByTestId('cues-grid-move')).toContainElement(button)
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    expect(button).toHaveAccessibleName('Imán al golpe')
+    fireEvent.click(button)
+    expect(onChange.onMagnet).toHaveBeenCalledWith(false)
+  })
+
+  it('turns the magnet on from its unpressed state', () => {
+    const onChange = setup({ magnet: false })
+    const button = screen.getByTestId('cues-grid-magnet')
+    expect(button).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(button)
+    expect(onChange.onMagnet).toHaveBeenCalledWith(true)
+  })
+
+  it('keeps the magnet visible but dimmed with its reason when no kick was measured, still showing the saved choice', () => {
+    const onChange = setup({ magnetReason: 'Sin golpes que medir' })
+    const button = screen.getByTestId('cues-grid-magnet')
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(button)
+    expect(onChange.onMagnet).not.toHaveBeenCalled()
+  })
+
+  it('dims the magnet along with the rest when the grid cannot be edited', () => {
+    setup({ grid: null, disabledReason: 'no' })
+    expect(screen.getByTestId('cues-grid-magnet')).toBeDisabled()
+  })
+
+  it('does not change the width of the magnet when it is pressed', () => {
+    setup({ magnet: false })
+    const unpressed = screen.getByTestId('cues-grid-magnet').className
+    cleanup()
+    setup({ magnet: true })
+    expect(screen.getByTestId('cues-grid-magnet').className.replace(/aria-pressed:\S+/g, '')).toBe(
+      unpressed.replace(/aria-pressed:\S+/g, ''),
+    )
   })
 
   it('keeps the drag button visible but dimmed when the grid cannot be edited', () => {

@@ -27,7 +27,7 @@ import {
 } from '../lib/cuePlayhead'
 import { barLines, quantizePoints, withCutFirstBeat } from '../lib/cueWave'
 import { formatTime } from '../lib/duration'
-import { lineWithin } from '../lib/gridDrag'
+import { lineWithin, magnetDelta } from '../lib/gridDrag'
 import { signedMs } from './CueGridStrip'
 import type { WaveCue } from './CueWave'
 import { Tooltip } from './Tooltip'
@@ -39,6 +39,8 @@ const WAVE_SPAN = 0.8
 const STRIP_WINDOWS = 3
 const DRAG_PX = 3
 const GRAB_PX = 6
+const MAGNET_PX = 7
+const FINE_FACTOR = 0.25
 const DELTA_LABEL_GAP_PX = 14
 const BAR_LINE_OPACITY = 0.4
 const ZOOM_BUTTON =
@@ -165,6 +167,7 @@ export function CueWaveDetail({
     armed: boolean
     onMove: (lineMs: number, deltaMs: number) => void
     onEnd: (cancelled: boolean) => void
+    kickNear?: (ms: number) => number | null
   }
 }): React.JSX.Element {
   const { t } = useTranslation()
@@ -239,17 +242,38 @@ export function CueWaveDetail({
     top: number
     pick: number | null
   } | null>(null)
-  const [gridMoved, setGridMoved] = useState<{ deltaMs: number; x: number; y: number } | null>(null)
+  const [gridMoved, setGridMoved] = useState<{
+    deltaMs: number
+    snapped: boolean
+    x: number
+    y: number
+  } | null>(null)
   useEffect(() => {
     if (!gridGrab) return
     let started = false
     let finished = false
+    let lastX = gridGrab.x0
+    let rawPx = 0
     const move = (e: MouseEvent) => {
       if (!started && Math.abs(e.clientX - gridGrab.x0) <= DRAG_PX) return
       started = true
-      const deltaMs = ((e.clientX - gridGrab.x0) / gridGrab.width) * gridGrab.span
+      // The movement is added segment by segment, so pressing or letting go of ⇧ only changes
+      // the speed from here on, and the line stays where it is.
+      rawPx += (e.clientX - lastX) * (e.shiftKey ? FINE_FACTOR : 1)
+      lastX = e.clientX
+      const rawDeltaMs = (rawPx / gridGrab.width) * gridGrab.span
+      const kickNear = latest.current.gridDrag?.kickNear
+      const { deltaMs, snapped } =
+        kickNear && !e.shiftKey
+          ? magnetDelta({
+              lineMs: gridGrab.lineMs,
+              rawDeltaMs,
+              kickNear,
+              reachMs: (MAGNET_PX / gridGrab.width) * gridGrab.span,
+            })
+          : { deltaMs: rawDeltaMs, snapped: false }
       latest.current.gridDrag?.onMove(gridGrab.lineMs, deltaMs)
-      setGridMoved({ deltaMs, x: e.clientX - gridGrab.left, y: e.clientY - gridGrab.top })
+      setGridMoved({ deltaMs, snapped, x: e.clientX - gridGrab.left, y: e.clientY - gridGrab.top })
     }
     const finish = (cancelled: boolean) => {
       finished = true
@@ -370,6 +394,7 @@ export function CueWaveDetail({
     gridMoved === null || gridGrab === null ? gridGrab?.lineMs : gridGrab.lineMs + gridMoved.deltaMs
   const grabbedLine =
     grabbedMs === undefined ? null : lineWithin(shownLines(), grabbedMs, Number.POSITIVE_INFINITY)
+  const snapped = gridMoved?.snapped === true
   const [nearLine, setNearLine] = useState(false)
   const gridCursor = gridDrag !== undefined && (gridDrag.armed || gridGrab !== null || nearLine)
   const snapAt = (clientX: number, rect: DOMRect): number =>
@@ -587,9 +612,9 @@ export function CueWaveDetail({
                   }}
                   className={`absolute bottom-0 ${
                     b.ms === grabbedLine
-                      ? 'w-0.5 bg-[var(--color-accent)]'
+                      ? `w-0.5 ${snapped ? 'bg-[var(--color-good)]' : 'bg-[var(--color-accent)]'}`
                       : gridGrab
-                        ? 'w-px bg-[var(--color-accent)]/40'
+                        ? `w-px ${snapped ? 'bg-[var(--color-good)]/40' : 'bg-[var(--color-accent)]/40'}`
                         : 'w-px bg-[var(--color-fg-dim)]/15'
                   }`}
                 />
@@ -816,6 +841,7 @@ export function CueWaveDetail({
           {gridMoved !== null && gridGrab !== null && (
             <span
               data-testid="cue-detail-grid-delta"
+              data-snapped={snapped ? 'true' : undefined}
               aria-hidden="true"
               style={{
                 left: gridMoved.x + DELTA_LABEL_GAP_PX,
@@ -824,7 +850,9 @@ export function CueWaveDetail({
                   ? { transform: `translateX(calc(-100% - ${DELTA_LABEL_GAP_PX * 2}px))` }
                   : {}),
               }}
-              className="pointer-events-none absolute z-20 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 text-label font-semibold tabular-nums text-[var(--color-accent)]"
+              className={`pointer-events-none absolute z-20 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 text-label font-semibold tabular-nums ${
+                snapped ? 'text-[var(--color-good)]' : 'text-[var(--color-accent)]'
+              }`}
             >
               {signedMs(gridMoved.deltaMs)}
             </span>

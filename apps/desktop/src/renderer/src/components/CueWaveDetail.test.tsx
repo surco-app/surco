@@ -931,10 +931,11 @@ describe('CueWaveDetail grid drag', () => {
   function gridSetup(
     armed = false,
     over: Partial<React.ComponentProps<typeof CueWaveDetail>> = {},
+    kickNear?: (ms: number) => number | null,
   ) {
     const onMove = vi.fn<(lineMs: number, deltaMs: number) => void>()
     const onEnd = vi.fn<(cancelled: boolean) => void>()
-    const view = setup({ gridDrag: { armed, onMove, onEnd }, ...over })
+    const view = setup({ gridDrag: { armed, onMove, onEnd, kickNear }, ...over })
     return { ...view, onMove, onEnd, stage: screen.getByTestId('cue-detail') }
   }
 
@@ -1091,6 +1092,66 @@ describe('CueWaveDetail grid drag', () => {
     expect(label).toHaveTextContent('−800 ms')
     fireEvent.mouseUp(window)
     expect(screen.queryByTestId('cue-detail-grid-delta')).toBeNull()
+  })
+
+  it('the grabbed line sticks to a kick within 7 px, and the label and the pulse lines say so', () => {
+    const kick = bar(28) + 12 * MS_PER_PX
+    const { onMove, stage } = gridSetup(false, { quantize: 'beat' }, () => kick)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 12 * MS_PER_PX)
+    const label = screen.getByTestId('cue-detail-grid-delta')
+    expect(label).toHaveAttribute('data-snapped', 'true')
+    expect(label).toHaveTextContent('+960 ms')
+    for (const beat of screen.getAllByTestId('cue-detail-beat'))
+      expect(beat.className).toContain('--color-good')
+    for (const first of screen.getAllByTestId('cue-detail-bar'))
+      expect(first.style.backgroundColor).toBe('var(--color-danger)')
+  })
+
+  it('moves freely when the kick is farther than 7 px, and lets go again once the line leaves it', () => {
+    const kick = bar(28) + 20 * MS_PER_PX
+    const { onMove, stage } = gridSetup(false, {}, () => kick)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 10 * MS_PER_PX)
+    expect(screen.getByTestId('cue-detail-grid-delta')).not.toHaveAttribute('data-snapped')
+    fireEvent.mouseMove(window, { clientX: 115, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 20 * MS_PER_PX)
+    expect(screen.getByTestId('cue-detail-grid-delta')).toHaveAttribute('data-snapped', 'true')
+    fireEvent.mouseMove(window, { clientX: 130, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 30 * MS_PER_PX)
+    expect(screen.getByTestId('cue-detail-grid-delta')).not.toHaveAttribute('data-snapped')
+  })
+
+  it('has no magnet without a way to find the kick', () => {
+    const { onMove, stage } = gridSetup()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 10 * MS_PER_PX)
+    expect(screen.getByTestId('cue-detail-grid-delta')).not.toHaveAttribute('data-snapped')
+  })
+
+  it('⇧ lets go of the magnet and moves four times finer', () => {
+    const kick = bar(28) + 10 * MS_PER_PX
+    const { onMove, stage } = gridSetup(false, {}, () => kick)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 140, clientY: 40, shiftKey: true })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 10 * MS_PER_PX)
+    expect(screen.getByTestId('cue-detail-grid-delta')).not.toHaveAttribute('data-snapped')
+    fireEvent.mouseMove(window, { clientX: 142, clientY: 40, shiftKey: true })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 10.5 * MS_PER_PX)
+  })
+
+  it('pressing or releasing ⇧ in the middle of a drag never makes the line jump', () => {
+    const { onMove, stage } = gridSetup(false, {}, () => null)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 120, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 20 * MS_PER_PX)
+    fireEvent.mouseMove(window, { clientX: 160, clientY: 40, shiftKey: true })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 30 * MS_PER_PX)
+    fireEvent.mouseMove(window, { clientX: 170, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 40 * MS_PER_PX)
   })
 
   it('keeps the first beat of every bar red while a line is grabbed, and marks the grabbed one', () => {

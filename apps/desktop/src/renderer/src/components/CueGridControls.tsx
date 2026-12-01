@@ -103,6 +103,9 @@ export function CueGridControls({
   onPin,
   dragArmed,
   onDragArmed,
+  magnet,
+  onMagnet,
+  magnetReason,
 }: {
   grid: EditableGrid | null
   disabledReason: string | null
@@ -118,6 +121,9 @@ export function CueGridControls({
   onPin?: (exact: boolean) => void
   dragArmed: boolean
   onDragArmed: (armed: boolean) => void
+  magnet: boolean
+  onMagnet: (on: boolean) => void
+  magnetReason: string | null
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [menu, setMenu] = useState(false)
@@ -296,6 +302,25 @@ export function CueGridControls({
             <path d="M3 1v12M15 1v12" stroke="currentColor" strokeWidth="1.4" />
             <path
               d="M5 7h8M7 4.5L4.5 7 7 9.5M11 4.5L13.5 7 11 9.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+            />
+          </svg>
+        </button>
+        <button
+          type="button"
+          data-testid="cues-grid-magnet"
+          aria-label={tr('editor.cues.grid.magnet')}
+          aria-pressed={magnet}
+          disabled={off || magnetReason !== null}
+          onClick={() => onMagnet(!magnet)}
+          className={`${ICON} aria-pressed:bg-[var(--color-accent)] aria-pressed:text-[var(--color-on-accent)]`}
+        >
+          {!disabledReason && <Tooltip label={magnetReason ?? tr('editor.cues.grid.magnet')} />}
+          <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+            <path
+              d="M3 13V6a6 6 0 0 1 12 0v7M3 10h4M11 10h4"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.4"
