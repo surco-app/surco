@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openRekordboxDb } from './rekordboxDb'
 import { makeDuplicatesDb, OLD, openEncrypted } from './rekordboxDuplicatesFixture'
-import { unlistRekordboxTracks } from './rekordboxUnlist'
+import { unlistRekordboxReports, unlistRekordboxTracks } from './rekordboxUnlist'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
@@ -265,5 +265,62 @@ describe('unlistRekordboxTracks', () => {
 
   it('fails when the collection cannot be read', async () => {
     expect(await unlistRekordboxTracks(join(dir, 'nowhere.db'), [TRACK])).toEqual(['failed'])
+  })
+})
+
+describe('unlistRekordboxTracks with a way to ask for rekordbox to close', () => {
+  it('never asks for a file the collection lacks or lists nowhere, so an open rekordbox is left alone', async () => {
+    vi.mocked(isRekordboxRunning).mockResolvedValue(true)
+    const ensureClosed = vi.fn(async () => true)
+    expect(
+      await unlistRekordboxTracks(dbPath, [join(dir, 'missing.aiff'), ALONE], { ensureClosed }),
+    ).toEqual(['none', 'unlisted'])
+    expect(ensureClosed).not.toHaveBeenCalled()
+  })
+
+  it('asks once when a file needs writing and writes after the answer, whatever the process check says first', async () => {
+    const ensureClosed = vi.fn(async () => true)
+    expect(await unlistRekordboxTracks(dbPath, [TRACK, ALONE], { ensureClosed })).toEqual([
+      'unlisted',
+      'unlisted',
+    ])
+    expect(ensureClosed).toHaveBeenCalledTimes(1)
+    expect(entries().filter((e) => e.ContentID === 'A' && !e.rb_local_deleted)).toHaveLength(0)
+  })
+
+  it('skips and writes nothing when the user declines', async () => {
+    const reports = await unlistRekordboxReports(dbPath, [TRACK], {
+      ensureClosed: async () => false,
+    })
+    expect(reports).toEqual([{ outcome: 'skipped', reason: 'rekordbox-running' }])
+    expect(counter()).toBe(100)
+    await noBackup()
+  })
+})
+
+describe('unlistRekordboxReports', () => {
+  it('says which file was written and which only had no playlist, so the Activity count is true', async () => {
+    expect(await unlistRekordboxReports(dbPath, [TRACK, ALONE])).toEqual([
+      { outcome: 'unlisted', wrote: true },
+      { outcome: 'unlisted' },
+    ])
+  })
+
+  it('names ambiguous for a file two rows point at, apart from a failed write', async () => {
+    addContent('A2', TRACK, 'from.aiff')
+    expect(await unlistRekordboxReports(dbPath, [TRACK])).toEqual([
+      { outcome: 'failed', reason: 'ambiguous' },
+    ])
+  })
+
+  it('names why a held queue and a failed backup skipped the file', async () => {
+    expect(await unlistRekordboxReports(dbPath, [TRACK], { held: () => true })).toEqual([
+      { outcome: 'skipped', reason: 'write-unknown' },
+    ])
+    expect(
+      await unlistRekordboxReports(dbPath, [TRACK], {
+        sessionBackup: async () => Promise.reject(new Error('disk full')),
+      }),
+    ).toEqual([{ outcome: 'skipped', reason: 'backup-failed' }])
   })
 })

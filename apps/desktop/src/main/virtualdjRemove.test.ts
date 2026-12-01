@@ -2,9 +2,9 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { readVirtualdjLibrary, virtualdjLibraryRoots, virtualdjPlaylist } from './virtualdjLibrary'
 import * as libraryWrite from './virtualdjLibraryWrite'
 import * as listsWrite from './virtualdjListsWrite'
-import { readVirtualdjLibrary, virtualdjLibraryRoots, virtualdjPlaylist } from './virtualdjLibrary'
 import { removeVirtualdjSongs } from './virtualdjRemove'
 
 const fixture = join(__dirname, 'virtualdjFixtures')
@@ -120,5 +120,33 @@ describe('removeVirtualdjSongs', () => {
   it('gives a path repeated in one call the same outcome every time', async () => {
     const lib = library()
     expect(await removeVirtualdjSongs([WAV, WAV], lib.deps)).toEqual(['removed', 'removed'])
+  })
+})
+
+describe('removeVirtualdjSongs with a way to ask for VirtualDJ to close', () => {
+  it('never asks for a song VirtualDJ never held, so an open VirtualDJ is left alone', async () => {
+    const lib = library()
+    lib.setOpen(true)
+    const ensureClosed = vi.fn(async () => true)
+    expect(await removeVirtualdjSongs(['/Music/Other.mp3'], { ...lib.deps, ensureClosed })).toEqual(
+      ['none'],
+    )
+    expect(ensureClosed).not.toHaveBeenCalled()
+  })
+
+  it('asks once when something has to be written, then writes', async () => {
+    const lib = library()
+    const ensureClosed = vi.fn(async () => true)
+    expect(await removeVirtualdjSongs([WAV], { ...lib.deps, ensureClosed })).toEqual(['removed'])
+    expect(ensureClosed).toHaveBeenCalledTimes(1)
+    expect(lib.database()).not.toContain(`FilePath="${WAV}"`)
+  })
+
+  it('skips and writes nothing when the user declines', async () => {
+    const lib = library()
+    expect(
+      await removeVirtualdjSongs([WAV], { ...lib.deps, ensureClosed: async () => false }),
+    ).toEqual(['skipped'])
+    expect(lib.database()).toBe(FIXTURE_XML)
   })
 })

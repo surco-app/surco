@@ -23,10 +23,27 @@ function removedSong(draft: VirtualdjDraft, roots: VirtualdjRoot[], path: string
   return true
 }
 
+export interface VirtualdjRemoveDeps extends VirtualdjCommitDeps {
+  // Asked the first time something has to be written, so a DJ who keeps VirtualDJ open is not
+  // prompted for a song it never held.
+  ensureClosed?: () => Promise<boolean>
+}
+
 export async function removeVirtualdjSongs(
   requested: string[],
-  deps: VirtualdjCommitDeps,
+  options: VirtualdjRemoveDeps,
 ): Promise<LibraryRemoveOutcome[]> {
+  let asked = false
+  const deps: VirtualdjCommitDeps = {
+    ...options,
+    virtualdjOpen: async () => {
+      if (options.ensureClosed && !asked) {
+        asked = true
+        return !(await options.ensureClosed())
+      }
+      return options.virtualdjOpen()
+    },
+  }
   const paths = [...new Map(requested.map((p) => [virtualdjPathKey(p), p])).values()]
   const outcomes = await removeUnique(paths, deps)
   const byKey = new Map(paths.map((p, i) => [virtualdjPathKey(p), outcomes[i]]))

@@ -12,6 +12,7 @@ import {
 import { assertEngineClosed, withEngineDatabase } from './engineLibrary'
 import { engineRowFinder } from './engineRows'
 import { pathKey } from './libraryPathKey'
+import type { LibraryRemoveReport } from './libraryRemoveReport'
 
 // A file the user throws away leaves every Engine DJ playlist, so no set points at a file
 // that is gone. Its Track row stays: Engine's other databases (history, sync) can name a
@@ -19,27 +20,41 @@ import { pathKey } from './libraryPathKey'
 
 const SKIPPED = new Set(['engine-running', 'backup-failed'])
 
-export function unlistEngineTracks(
+export interface EngineUnlistOptions extends EngineDuplicateOptions {
+  // Asked only once there is something to write, so a DJ who keeps Engine open all day is not
+  // prompted for a track it never listed. Engine's own open-file guard still runs after it.
+  ensureClosed?: () => Promise<boolean>
+}
+
+export async function unlistEngineTracks(
   libraryDir: string,
   requested: string[],
-  options: EngineDuplicateOptions = {},
+  options: EngineUnlistOptions = {},
 ): Promise<LibraryRemoveOutcome[]> {
+  const reports = await unlistEngineReports(libraryDir, requested, options)
+  return reports.map((r) => r.outcome)
+}
+
+export function unlistEngineReports(
+  libraryDir: string,
+  requested: string[],
+  options: EngineUnlistOptions = {},
+): Promise<LibraryRemoveReport[]> {
   const key = pathKey(options)
   const paths = [...new Map(requested.map((p) => [key(p), p])).values()]
   return withEngineDatabase(join(libraryDir, 'Database2', 'm.db'), async () => {
-    const outcomes = await unlistUnique(libraryDir, paths, options)
-    const byKey = new Map(paths.map((p, i) => [key(p), outcomes[i]]))
-    return requested.map((p) => byKey.get(key(p)) as LibraryRemoveOutcome)
+    const reports = await unlistUnique(libraryDir, paths, options)
+    const byKey = new Map(paths.map((p, i) => [key(p), reports[i]]))
+    return requested.map((p) => byKey.get(key(p)) as LibraryRemoveReport)
   })
 }
 
 async function unlistUnique(
   libraryDir: string,
   paths: string[],
-  options: EngineDuplicateOptions,
-): Promise<LibraryRemoveOutcome[]> {
+  options: EngineUnlistOptions,
+): Promise<LibraryRemoveReport[]> {
   const dbPath = join(libraryDir, 'Database2', 'm.db')
-  const all = (outcome: LibraryRemoveOutcome): LibraryRemoveOutcome[] => paths.map(() => outcome)
 
   let db: Database | undefined
   let uuid: string
@@ -51,7 +66,7 @@ async function unlistUnique(
   } catch (e) {
     db?.close()
     log.warn(`Engine DJ unlist: cannot read ${dbPath}: ${(e as Error).message}`)
-    return all('failed')
+    return paths.map(() => ({ outcome: 'failed', reason: 'unreadable' }))
   }
 
   try {
@@ -60,15 +75,15 @@ async function unlistUnique(
     )
     const key = pathKey(options)
     const rowsOf = engineRowFinder(libraryDir, stored)
-    const outcomes: LibraryRemoveOutcome[] = []
+    const outcomes: LibraryRemoveReport[] = []
     const entityIds: number[] = []
     const pending: number[] = []
     for (const [index, path] of paths.entries()) {
       const rows = rowsOf(path, key)
-      if (rows.length > 1) outcomes.push('failed')
-      else if (rows.length === 0) outcomes.push('none')
+      if (rows.length > 1) outcomes.push({ outcome: 'failed', reason: 'ambiguous' })
+      else if (rows.length === 0) outcomes.push({ outcome: 'none' })
       else {
-        outcomes.push('unlisted')
+        outcomes.push({ outcome: 'unlisted' })
         const entities = (
           db.exec('SELECT id FROM PlaylistEntity WHERE trackId = ? AND databaseUuid = ?', [
             rows[0].id,
@@ -83,19 +98,21 @@ async function unlistUnique(
     if (pending.length === 0) return outcomes
 
     // The DJ keeps Engine open all day, so it only matters when there is something to write.
-    const closed = await assertEngineClosed(dbPath).then(
-      () => true,
-      () => false,
-    )
+    const closed =
+      (!options.ensureClosed || (await options.ensureClosed())) &&
+      (await assertEngineClosed(dbPath).then(
+        () => true,
+        () => false,
+      ))
     const reason = closed
       ? await writeEngineChange(db, dbPath, options, () => {
           for (const id of entityIds) deletePlaylistEntity(db, id)
         })
       : 'engine-running'
-    if (reason) {
-      const refused = SKIPPED.has(reason) ? 'skipped' : 'failed'
-      for (const index of pending) outcomes[index] = refused
-    }
+    for (const index of pending)
+      outcomes[index] = reason
+        ? { outcome: SKIPPED.has(reason) ? 'skipped' : 'failed', reason }
+        : { outcome: 'unlisted', wrote: true }
     return outcomes
   } finally {
     db.close()

@@ -1,4 +1,5 @@
 import type { LibraryRemoveOutcome } from '../shared/types'
+import type { LibraryRemoveReport } from './libraryRemoveReport'
 import { isAmbiguous, openRekordboxDb, rekordboxPathKey, trackFinder } from './rekordboxDb'
 import {
   deletePlaylistEntry,
@@ -16,28 +17,44 @@ type Entry = { ID: string; PlaylistID: string }
 
 const SKIPPED = new Set(['rekordbox-running', 'write-unknown', 'backup-failed'])
 
+export interface UnlistOptions extends ReplaceOptions {
+  // Asked only once there is something to write, so a DJ who keeps rekordbox open all day is
+  // not prompted for a track it never listed. Absent means rekordbox running is a refusal.
+  ensureClosed?: () => Promise<boolean>
+}
+
 export async function unlistRekordboxTracks(
   collectionPath: string,
   requested: string[],
-  options: ReplaceOptions = {},
+  options: UnlistOptions = {},
 ): Promise<LibraryRemoveOutcome[]> {
+  const reports = await unlistRekordboxReports(collectionPath, requested, options)
+  return reports.map((r) => r.outcome)
+}
+
+export async function unlistRekordboxReports(
+  collectionPath: string,
+  requested: string[],
+  options: UnlistOptions = {},
+): Promise<LibraryRemoveReport[]> {
   const key = rekordboxPathKey(options)
   const paths = [...new Map(requested.map((p) => [key(p), p])).values()]
-  const outcomes = await unlistUnique(collectionPath, paths, options)
-  const byKey = new Map(paths.map((p, i) => [key(p), outcomes[i]]))
-  return requested.map((p) => byKey.get(key(p)) as LibraryRemoveOutcome)
+  const reports = await unlistUnique(collectionPath, paths, options)
+  const byKey = new Map(paths.map((p, i) => [key(p), reports[i]]))
+  return requested.map((p) => byKey.get(key(p)) as LibraryRemoveReport)
 }
 
 async function unlistUnique(
   collectionPath: string,
   paths: string[],
-  options: ReplaceOptions,
-): Promise<LibraryRemoveOutcome[]> {
-  const all = (outcome: LibraryRemoveOutcome): LibraryRemoveOutcome[] => paths.map(() => outcome)
-  if (options.held?.()) return all('skipped')
+  options: UnlistOptions,
+): Promise<LibraryRemoveReport[]> {
+  const all = (outcome: LibraryRemoveOutcome, reason: string): LibraryRemoveReport[] =>
+    paths.map(() => ({ outcome, reason }))
+  if (options.held?.()) return all('skipped', 'write-unknown')
   const db = openRekordboxDb(collectionPath, { readonly: true })
-  if (!db) return all('failed')
-  const outcomes: LibraryRemoveOutcome[] = []
+  if (!db) return all('failed', 'unreadable')
+  const outcomes: LibraryRemoveReport[] = []
   const pending: number[] = []
   const contentIds = new Set<string>()
   try {
@@ -47,10 +64,10 @@ async function unlistUnique(
     )
     for (const [index, path] of paths.entries()) {
       const track = trackOf(path, options)
-      if (isAmbiguous(track)) outcomes.push('failed')
-      else if (track === null) outcomes.push('none')
+      if (isAmbiguous(track)) outcomes.push({ outcome: 'failed', reason: 'ambiguous' })
+      else if (track === null) outcomes.push({ outcome: 'none' })
       else {
-        outcomes.push('unlisted')
+        outcomes.push({ outcome: 'unlisted' })
         if ((listed.get(track.id) as { n: number }).n === 0) continue
         pending.push(index)
         contentIds.add(track.id)
@@ -61,19 +78,20 @@ async function unlistUnique(
   }
   if (pending.length === 0) return outcomes
   const reason = await writeUnlists(collectionPath, contentIds, options)
-  if (reason) {
-    const refused = SKIPPED.has(reason) ? 'skipped' : 'failed'
-    for (const index of pending) outcomes[index] = refused
-  }
+  for (const index of pending)
+    outcomes[index] = reason
+      ? { outcome: SKIPPED.has(reason) ? 'skipped' : 'failed', reason }
+      : { outcome: 'unlisted', wrote: true }
   return outcomes
 }
 
 async function writeUnlists(
   collectionPath: string,
   contentIds: Set<string>,
-  options: ReplaceOptions,
+  options: UnlistOptions,
 ): Promise<string | null> {
-  if (await isRekordboxRunning()) return 'rekordbox-running'
+  const closed = options.ensureClosed ? await options.ensureClosed() : !(await isRekordboxRunning())
+  if (!closed) return 'rekordbox-running'
   return writePlaylistEntries(collectionPath, options, (db, usn) => {
     const changed = new Set<string>()
     const entriesOf = db.prepare(

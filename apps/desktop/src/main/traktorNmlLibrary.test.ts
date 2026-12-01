@@ -954,6 +954,37 @@ describe('removeFromCollection', () => {
     expect(readFileSync(nmlPath, 'utf8')).toBe(NML)
   })
 
+  it('never asks for Traktor to close when no file is in the collection, so an open Traktor is left alone', async () => {
+    vi.mocked(isTraktorRunning).mockResolvedValue(true)
+    const ensureClosed = vi.fn(async () => true)
+    const result = await removeFromCollection(nmlPath, [absent], session, ensureClosed)
+    expect(result).toEqual({ written: false, outcomes: ['none'] })
+    expect(ensureClosed).not.toHaveBeenCalled()
+  })
+
+  it('asks once when the collection has to change, and writes after the answer', async () => {
+    const ensureClosed = vi.fn(async () => true)
+    const result = await removeFromCollection(nmlPath, [present, absent], session, ensureClosed)
+    expect(result).toEqual({ written: true, outcomes: ['removed', 'none'] })
+    expect(ensureClosed).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips the removed file and writes nothing when the user declines', async () => {
+    const result = await removeFromCollection(
+      nmlPath,
+      [present, absent],
+      session,
+      async () => false,
+    )
+    expect(result).toEqual({
+      written: false,
+      reason: 'traktor-running',
+      outcomes: ['skipped', 'none'],
+    })
+    expect(readFileSync(nmlPath, 'utf8')).toBe(NML)
+    expect(existsSync(backupOf(nmlPath, 'backup'))).toBe(false)
+  })
+
   it('skips when Traktor starts between the read and the write', async () => {
     vi.mocked(isTraktorRunning).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
     const result = await removeFromCollection(nmlPath, [present], session)

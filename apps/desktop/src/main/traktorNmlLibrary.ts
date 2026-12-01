@@ -305,13 +305,16 @@ export async function removeFromCollection(
   nmlPath: string,
   locs: NmlLocation[],
   session: SessionBackup,
+  ensureClosed?: () => Promise<boolean>,
 ): Promise<{ written: boolean; reason?: SyncResult['reason']; outcomes: LibraryRemoveOutcome[] }> {
   const skipped = (reason: SyncResult['reason']) => ({
     written: false,
     reason,
     outcomes: locs.map((): LibraryRemoveOutcome => 'skipped'),
   })
-  if (await isTraktorRunning()) return skipped('traktor-running')
+  // With a way to ask, the prompt waits until the patched collection differs, so a DJ who keeps
+  // Traktor open is not asked about a track the collection never had.
+  if (!ensureClosed && (await isTraktorRunning())) return skipped('traktor-running')
   let original: string
   try {
     original = await readFile(nmlPath, 'utf8')
@@ -326,6 +329,13 @@ export async function removeFromCollection(
     return result.outcome
   })
   if (patched === original) return { written: false, outcomes }
+  if (ensureClosed && !(await ensureClosed())) {
+    return {
+      written: false,
+      reason: 'traktor-running',
+      outcomes: outcomes.map((o) => (o === 'removed' ? 'skipped' : o)),
+    }
+  }
   const failure = await writeCollection(nmlPath, patched, session)
   if (!failure) return { written: true, outcomes }
   const lost = failure === 'write-failed' ? 'failed' : 'skipped'

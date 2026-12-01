@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import initSqlJs, { type SqlJsStatic } from 'sql.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ENGINE_3_SCHEMA } from './engine3Fixture'
-import { unlistEngineTracks } from './engineUnlist'
 import { isEngineDjRunning } from './engineProcess'
+import { unlistEngineReports, unlistEngineTracks } from './engineUnlist'
 import { backupOf } from './libraryBackups'
 import { renameWithRetry } from './renameRetry'
 
@@ -268,5 +268,65 @@ describe('unlistEngineTracks', () => {
     await unlistEngineTracks(lib.dir, [lib.file('a')])
     await chmod(backupOf(lib.dbPath, 'backup'), 0o444)
     expect(await unlistEngineTracks(lib.dir, [lib.file('b')])).toEqual(['unlisted'])
+  })
+})
+
+describe('unlistEngineTracks with a way to ask for Engine DJ to close', () => {
+  it('never asks for a file the library lacks or lists nowhere, so an open Engine is left alone', async () => {
+    const lib = await library([[1, 2]])
+    vi.mocked(isEngineDjRunning).mockResolvedValue(true)
+    const ensureClosed = vi.fn(async () => true)
+    expect(
+      await unlistEngineTracks(lib.dir, [join(lib.dir, '..', 'music', 'zzz.aiff'), lib.file('f')], {
+        ensureClosed,
+      }),
+    ).toEqual(['none', 'unlisted'])
+    expect(ensureClosed).not.toHaveBeenCalled()
+  })
+
+  it('asks once when a file needs writing and writes after the answer', async () => {
+    const lib = await library([[1, 2, 3]])
+    const ensureClosed = vi.fn(async () => true)
+    expect(
+      await unlistEngineTracks(lib.dir, [lib.file('b'), lib.file('c')], { ensureClosed }),
+    ).toEqual(['unlisted', 'unlisted'])
+    expect(ensureClosed).toHaveBeenCalledTimes(1)
+    expect(await walk(lib.dbPath, 1)).toEqual([1])
+  })
+
+  it('skips and writes nothing when the user declines', async () => {
+    const lib = await library([[1, 2, 3]])
+    expect(
+      await unlistEngineReports(lib.dir, [lib.file('b')], { ensureClosed: async () => false }),
+    ).toEqual([{ outcome: 'skipped', reason: 'engine-running' }])
+    expect(await walk(lib.dbPath, 1)).toEqual([1, 2, 3])
+  })
+})
+
+describe('unlistEngineReports', () => {
+  it('says which file was written and which only had no list', async () => {
+    const lib = await library([[1, 2]])
+    expect(await unlistEngineReports(lib.dir, [lib.file('a'), lib.file('f')])).toEqual([
+      { outcome: 'unlisted', wrote: true },
+      { outcome: 'unlisted' },
+    ])
+  })
+
+  it('names ambiguous for a file two rows point at, and backup-failed for a failed session copy', async () => {
+    const lib = await library([[1, 2, 3]])
+    expect(
+      await unlistEngineReports(lib.dir, [lib.file('b')], {
+        sessionBackup: async () => Promise.reject(new Error('disk full')),
+      }),
+    ).toEqual([{ outcome: 'skipped', reason: 'backup-failed' }])
+    const db = new SQL.Database(await readFile(lib.dbPath))
+    db.run(
+      `INSERT INTO Track (path, filename, fileType) VALUES ('../music/./b.aiff', 'b.aiff', 'aiff')`,
+    )
+    await writeFile(lib.dbPath, db.export())
+    db.close()
+    expect(await unlistEngineReports(lib.dir, [lib.file('b')])).toEqual([
+      { outcome: 'failed', reason: 'ambiguous' },
+    ])
   })
 })
