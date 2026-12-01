@@ -1035,7 +1035,7 @@
         "steps": [
           {
             "lead": "Pick a flow.",
-            "text": "Two come ready-made, Mix in 64 and Mix in 32, and in Settings › Cues Surco learns yours from the cues you already have."
+            "text": "Three come ready-made, Mix in 64, Mix in 32 and Mix in 3×64, and in Settings › Cues Surco learns yours from the cues you already have."
           },
           {
             "lead": "Click where the track drops.",
@@ -3370,7 +3370,7 @@
           "If rekordbox hasn't analyzed the track yet, Surco measures the tempo and the grid itself and you can set the cues without opening rekordbox. Once rekordbox analyzes it, Surco moves them onto its grid. Auto mark works too, working out where each bar starts from the changes in the bass.",
           "When rekordbox closes, Surco only completes tracks rekordbox has already analyzed, with a CALL and no hot cues, so a track that already has hot cues stays as it is. Surco has to be open when you close rekordbox.",
           "rekordbox takes at most 8 hot cues, A to H. If one doesn't fit, Surco tells you.",
-          "If one cue is enough, two flows come ready-made. Mix in 64 places a hot cue 16 bars before the point and Mix in 32, 8 bars before.",
+          "If one cue is enough, two flows come ready-made. Mix in 64 places a hot cue 16 bars before the point and Mix in 32, 8 bars before. Mix in 3×64 comes ready-made too and places the three cues of this guide, 16, 32 and 48 bars before.",
           "The cues are saved to your rekordbox collection, not to the file. Before Surco writes to it, make your own backup of the library from rekordbox. Surco makes one too.",
           "If you just converted the track and sent it to rekordbox playlists, the rekordbox icon next to the result takes you to it in “Recently added” with its cues open."
         ],

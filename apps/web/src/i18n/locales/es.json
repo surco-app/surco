@@ -1035,7 +1035,7 @@
         "steps": [
           {
             "lead": "Elige un flujo.",
-            "text": "Vienen dos ya hechos, Mix in 64 y Mix in 32, y en Ajustes › Cues Surco aprende el tuyo de los cues que ya tienes."
+            "text": "Vienen tres hechos, Mix in 64, Mix in 32 y Mix in 3×64, y en Ajustes › Cues Surco aprende el tuyo de los cues que ya tienes."
           },
           {
             "lead": "Haz clic donde rompe la pista.",
@@ -3370,7 +3370,7 @@
           "Si rekordbox aún no ha analizado la pista, Surco calcula el tempo y la rejilla él mismo y puedes poner los cues sin abrir rekordbox. Cuando rekordbox la analice, Surco los ajusta a su rejilla. Auto marcar también funciona, deduciendo dónde empieza el compás por los cambios del bajo.",
           "Al cerrar rekordbox, Surco solo completa pistas que rekordbox ya ha analizado, con algún CALL y ningún hot cue, así que una pista que ya tiene hot cues se queda como está. Surco tiene que estar abierto cuando cierras rekordbox.",
           "rekordbox admite como mucho 8 hot cues, de la A a la H. Si uno no cabe, Surco te lo dice.",
-          "Si te basta un cue, vienen dos flujos hechos. Mix in 64 pone un hot cue 16 compases antes del punto y Mix in 32, 8 compases antes.",
+          "Si te basta un cue, vienen dos flujos hechos. Mix in 64 pone un hot cue 16 compases antes del punto y Mix in 32, 8 compases antes. Mix in 3×64 viene hecho también y pone los tres cues de esta guía, a 16, 32 y 48 compases.",
           "Los cues se guardan en tu colección de rekordbox, no en el archivo. Antes de que Surco escriba en ella, haz tu propia copia de seguridad de la biblioteca desde rekordbox. Surco hace también la suya.",
           "Si acabas de convertir la pista y la mandaste a playlists de rekordbox, el icono de rekordbox junto al resultado te lleva a ella en «Añadidas recientemente» con sus cues abiertos."
         ],

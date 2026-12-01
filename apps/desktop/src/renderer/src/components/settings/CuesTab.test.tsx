@@ -13,6 +13,7 @@ import {
   type CueFlow,
   MIX_IN,
   MIX_IN_32,
+  MIX_IN_3X64,
   MY_FLOW,
   ONE_AT_32,
 } from '../../../../shared/cueFlows'
@@ -1034,7 +1035,7 @@ describe('CuesTab', () => {
     fireEvent.click(screen.getByTestId('cue-rule-0-bars-option-8'))
     openMore()
     fireEvent.click(screen.getByTestId('cue-flow-restore'))
-    expect(last?.cueFlows).toEqual([MIX_IN, MIX_IN_32])
+    expect(last?.cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64])
     pick('mix-in-32')
     openMore()
     expect(screen.queryByTestId('cue-flow-delete')).toBeNull()
@@ -1044,7 +1045,7 @@ describe('CuesTab', () => {
     expect(last?.cueFlows[1].rules[0].bars).toBe(4)
     openMore()
     fireEvent.click(screen.getByTestId('cue-flow-restore'))
-    expect(last?.cueFlows).toEqual([MIX_IN, MIX_IN_32])
+    expect(last?.cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64])
   })
 
   it('treats the Mi flujo an earlier Surco kept as a flow of the DJ, deletable and with nothing to restore', () => {

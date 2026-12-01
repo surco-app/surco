@@ -1035,7 +1035,7 @@
         "steps": [
           {
             "lead": "Scegli un flusso.",
-            "text": "Ce ne sono due già pronti, Mix in 64 e Mix in 32, e in Impostazioni › Cue Surco impara il tuo dai cue che hai già."
+            "text": "Ce ne sono tre già pronti, Mix in 64, Mix in 32 e Mix in 3×64, e in Impostazioni › Cue Surco impara il tuo dai cue che hai già."
           },
           {
             "lead": "Fai clic dove parte il brano.",
@@ -3370,7 +3370,7 @@
           "Se rekordbox non ha ancora analizzato il brano, Surco calcola da solo il tempo e la griglia e puoi mettere i cue senza aprire rekordbox. Quando rekordbox lo analizza, Surco li adatta alla sua griglia. Anche «Segna in automatico» funziona, e ricava dove inizia la battuta dai cambi del basso.",
           "Alla chiusura di rekordbox, Surco completa solo i brani che rekordbox ha già analizzato, con almeno un CALL e nessun hot cue, quindi un brano che ha già degli hot cue resta com'è. Surco deve essere aperto quando chiudi rekordbox.",
           "rekordbox accetta al massimo 8 hot cue, dalla A alla H. Se uno non ci sta, Surco te lo dice.",
-          "Se ti basta un cue, ci sono due flussi già pronti. Mix in 64 mette un hot cue 16 battute prima del punto e Mix in 32 lo mette 8 battute prima.",
+          "Se ti basta un cue, ci sono due flussi già pronti. Mix in 64 mette un hot cue 16 battute prima del punto e Mix in 32 lo mette 8 battute prima. Anche Mix in 3×64 è già pronto e mette i tre cue di questa guida, 16, 32 e 48 battute prima.",
           "I cue vengono salvati nella tua collezione di rekordbox, non nel file. Prima che Surco ci scriva, fai il tuo backup della libreria da rekordbox. Anche Surco ne fa uno.",
           "Se hai appena convertito il brano e lo hai mandato nelle playlist di rekordbox, l'icona di rekordbox accanto al risultato ti porta al brano in «Aggiunti di recente» con i suoi cue aperti."
         ],

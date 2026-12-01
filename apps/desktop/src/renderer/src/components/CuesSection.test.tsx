@@ -1151,7 +1151,7 @@ describe('CuesSection', () => {
     )
   })
 
-  it('lists only the two bundled flows for a new DJ, Mix in 64 already chosen', async () => {
+  it('lists only the three bundled flows for a new DJ, Mix in 64 already chosen', async () => {
     setup(READ, null, { cueFlows: undefined, activeCueFlow: undefined })
     await ready()
     expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: Mix in 64')
@@ -1159,7 +1159,7 @@ describe('CuesSection', () => {
     const names = within(screen.getByTestId('cues-flow-listbox'))
       .getAllByRole('option')
       .map((o) => o.textContent)
-    expect(names).toEqual(['Mix in 64', 'Mix in 32', 'Manual'])
+    expect(names).toEqual(['Mix in 64', 'Mix in 32', 'Mix in 3×64', 'Manual'])
   })
 
   it('lists two flows that share a name apart and picks the one chosen, since flows are told apart by id', async () => {
@@ -1193,6 +1193,7 @@ describe('CuesSection', () => {
     expect(names).toEqual([
       'Mix in 64',
       'Mix in 32',
+      'Mix in 3×64',
       'My flow',
       'One cue at 32',
       'CALL only',

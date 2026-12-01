@@ -144,10 +144,29 @@ export const MIX_IN_32: CueFlow = {
   rules: [{ ...MIX_IN.rules[0], bars: 8 }],
 }
 
+// The countdown the web guide teaches by hand, shipped so a new install has one flow that
+// repeats and colours each repetition: blue 16 bars before the point, green at 32, red at 48.
+export const MIX_IN_3X64: CueFlow = {
+  id: 'mix-in-3x64',
+  name: '',
+  markPoint: true,
+  rules: [
+    {
+      from: 'drop',
+      direction: 'back',
+      bars: 16,
+      repeat: 3,
+      when: 'fits',
+      place: 'both',
+      color: { each: [1, 22, 42] },
+    },
+  ],
+}
+
 export const CALLS_ONLY: CueFlow = { id: 'calls-only', name: '', markPoint: true, rules: [] }
 
 export const DEFAULT_CUE_FLOW_ID = MIX_IN.id
-export const BUNDLED_FLOWS: CueFlow[] = [MIX_IN, MIX_IN_32]
+export const BUNDLED_FLOWS: CueFlow[] = [MIX_IN, MIX_IN_32, MIX_IN_3X64]
 const LEGACY_FLOWS: CueFlow[] = [MY_FLOW, ONE_AT_32]
 
 const HIGH_MOOD: Record<number, PhraseKind> = {
