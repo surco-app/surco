@@ -20,8 +20,9 @@ import {
   refreshedCoverIds,
   replaceDuplicateInNml,
   stayedRelocations,
+  writtenKeys,
 } from './traktorNml'
-import { playlistsNaming } from './traktorPlaylistModel'
+import { type LostList, listsLost, playlistsNaming } from './traktorPlaylistModel'
 import { traktorFileOf, traktorPathOf } from './traktorPlaylists'
 import { isTraktorRunning } from './traktorProcess'
 
@@ -59,6 +60,8 @@ export interface SyncResult {
   cuesUnmoved?: (boolean | null)[]
   // The playlists naming those same entries, read at the same time.
   lists?: ({ id: string; name: string }[] | null)[]
+  // The ones among them that no longer name the entry in what was written (listsLost).
+  listsLost?: (LostList[] | null)[]
   stayed?: string[]
 }
 
@@ -99,8 +102,18 @@ export async function syncCollection(
   const cuesKept = cuesWritten(patched, located, before, cues, bootVolume)
   const unmoved = cuesUnmoved(patched, located, before, cues, bootVolume)
   const lists = playlistsNaming(original, keys)
-  const lost = located.filter((p, i) => patches[i].relocates && !p.relocates)
-  const stayed = [...stayedRelocations(original, located, onDisk), ...lost].map((p) =>
+  // Every sync comes through here, a tag fix included: the written collection is read again
+  // only when a patch moves an entry some playlist names, the one way a key can stop naming it.
+  const moves = located.some((p) => p.newFile !== undefined || p.relocates === true)
+  const lost = listsLost(
+    patched,
+    lists,
+    moves && lists.some((named) => named?.length)
+      ? writtenKeys(patched, located, before, bootVolume)
+      : [],
+  )
+  const unmovable = located.filter((p, i) => patches[i].relocates && !p.relocates)
+  const stayed = [...stayedRelocations(original, located, onDisk), ...unmovable].map((p) =>
     traktorPathOf(p.outputVolume ?? '', p.outputDir ?? '', p.outputFile ?? '', bootVolume),
   )
   const facts = {
@@ -108,6 +121,7 @@ export async function syncCollection(
     cuesKept,
     cuesUnmoved: unmoved,
     lists,
+    listsLost: lost,
     ...(stayed.length > 0 ? { stayed } : {}),
   }
   if (patched === original) {

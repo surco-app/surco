@@ -2402,6 +2402,8 @@
     "formatBody": "Elige a qué formato exporta Surco tus pistas.",
     "audioTitle": "¿Qué haces con tus pistas?",
     "audioBody": "Surco muestra solo las secciones del editor que tu flujo necesita. Elige lo que encaje. Puedes cambiarlo cuando quieras en Ajustes.",
+    "groupingTitle": "¿Agrupas tu música?",
+    "groupingBody": "Por ejemplo por Bases y Cantaditas. Déjalo vacío si no agrupas.",
     "intent": {
       "metadata": "Corregir los metadatos",
       "metadataBody": "Etiquetas, carátula y el emparejamiento con Discogs, Bandcamp, Deezer, Beatport, MusicBrainz y Apple Music. Siempre activo. Para eso sirve Surco.",

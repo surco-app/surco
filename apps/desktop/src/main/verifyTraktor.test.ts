@@ -10,8 +10,9 @@ import {
   cuesWritten,
   matchedEntryFacts,
   type NmlPatch,
+  writtenKeys,
 } from './traktorNml'
-import { playlistsNaming } from './traktorPlaylistModel'
+import { listsLost, playlistsNaming } from './traktorPlaylistModel'
 import { readTraktorTree } from './traktorPlaylists'
 import { checkTraktor, type TraktorExpect } from './verifyTraktor'
 
@@ -396,6 +397,93 @@ describe('checkTraktor', () => {
           key: 'traktorPlaylistMissing',
           params: { playlist: 'Peak time' },
         })
+      })
+
+      // The write says itself which playlists it took the entry out of, on the collection it
+      // puts on disk: a later read cannot tell them from the ones the DJ emptied since.
+      describe('what the write did to them', () => {
+        const lost = (written: string, original: string) => {
+          const { before, keys } = matchedEntryFacts(original, [patch()])
+          return listsLost(
+            written,
+            playlistsNaming(original, keys),
+            writtenKeys(written, [patch()], before, BOOT),
+          )
+        }
+        const original = withLists([entry('Title.aiff')], [OLD], [OLD])
+
+        it('none when every playlist names the entry it became', () => {
+          expect(lost(applyPatches(original, [patch()]), original)).toEqual([[]])
+        })
+
+        it('the one whose key no longer names it', () => {
+          const written = applyPatches(original, [patch()])
+          const at = written.lastIndexOf(`KEY="${KEY}"`)
+          const broken = `${written.slice(0, at)}KEY="${KEY}x"${written.slice(at + KEY.length + 6)}`
+
+          expect(lost(broken, original).map((l) => l?.map((x) => x.name))).toEqual([['Peak time']])
+        })
+
+        // The collection already held an entry on the converted file, so the patch's own
+        // stayed where it was: the key found at the destination is another track's, and its
+        // playlists say nothing about this one.
+        it('nothing to say when the entry stayed and another holds the destination', () => {
+          const both = withLists([entry('Title.aiff'), entry('Title.wav')], [OLD], [OLD])
+
+          expect(lost(applyPatches(both, [patch()]), both)).toEqual([null])
+        })
+
+        it('a playlist the written collection no longer holds is lost and gone', () => {
+          const written = applyPatches(original, [patch()]).replace('NAME="Peak time"', 'NAME=""')
+          const none = written.replace(/<NODE TYPE="PLAYLIST" NAME=""[\s\S]*?<\/NODE>/, '')
+
+          expect(lost(none, original)[0]?.find((l) => l.name === 'Peak time')?.gone).toBe(true)
+        })
+
+        it('nothing to say for a patch that matched no entry', () => {
+          const other = withLists([entry('Other.aiff')], [], [])
+
+          expect(lost(applyPatches(other, [patch()]), other)).toEqual([null])
+        })
+      })
+
+      // By a later read the DJ may have deleted the playlist in Traktor: it names nothing any
+      // more, and that is their doing, never a track the write lost.
+      it('a playlist that is gone asks for nothing', () => {
+        const { list, written } = converted()
+        const { listed: _, ...rest } = list[0]
+        const gone: TraktorExpect[] = [{ ...rest, lost: [{ id: 'gone', name: 'Deleted' }] }]
+
+        expect(checkTraktor(written, gone, BOOT)[0]?.state).toBe('ok')
+      })
+
+      // The write itself left the collection without the playlist: nobody deleted it, and the
+      // track is out of it until it is back.
+      it('a playlist the write made vanish stays lost', () => {
+        const { list, written } = converted()
+        const { listed: _, ...rest } = list[0]
+        const gone: TraktorExpect[] = [
+          { ...rest, lost: [{ id: 'gone', name: 'Deleted', gone: true }] },
+        ]
+
+        expect(checkTraktor(written, gone, BOOT)[0]?.detail).toEqual({
+          key: 'traktorPlaylistMissing',
+          params: { playlist: 'Deleted' },
+        })
+      })
+
+      it('a playlist the write took the entry out of is missed until it names it again', () => {
+        const { list, written } = converted()
+        const { listed, ...rest } = list[0]
+        const at = written.lastIndexOf(`KEY="${KEY}"`)
+        const broken = `${written.slice(0, at)}KEY="${KEY}x"${written.slice(at + KEY.length + 6)}`
+        const lost: TraktorExpect[] = [{ ...rest, lost: listed }]
+
+        expect(checkTraktor(broken, lost, BOOT)[0]?.detail).toEqual({
+          key: 'traktorPlaylistMissing',
+          params: { playlist: 'Peak time' },
+        })
+        expect(checkTraktor(written, lost, BOOT)[0]?.state).toBe('ok')
       })
 
       // The DJ's edit in the playlists field goes with the job and may take the track out on

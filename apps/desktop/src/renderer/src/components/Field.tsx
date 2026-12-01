@@ -311,7 +311,7 @@ export const Field = memo(function Field({
         restore.onRestore()
         inputRef.current?.focus()
       }}
-      className={`press rounded p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg ${
+      className={`press rounded p-1 text-fg-faint opacity-0 transition-opacity hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 ${
         restoreBeside
           ? `absolute top-1/2 -translate-y-1/2 ${inline ? 'left-full ml-1' : 'right-full mr-1'}`
           : `absolute ${multiline ? 'top-1.5' : 'top-1/2 -translate-y-1/2'} ${

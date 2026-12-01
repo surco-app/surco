@@ -2402,6 +2402,8 @@
     "formatBody": "Tria a quin format exporta Surco les teves pistes.",
     "audioTitle": "Què fas amb les teves pistes?",
     "audioBody": "Surco només mostra les seccions de l'editor que necessites per a la teva manera de treballar. Tria el que t'encaixi. Ho pots canviar quan vulguis a Configuració.",
+    "groupingTitle": "Agrupes la teva música?",
+    "groupingBody": "Per exemple per Bases i Cantaditas. Deixa-ho buit si no agrupes.",
     "intent": {
       "metadata": "Corregir les metadades",
       "metadataBody": "Etiquetes, caràtula i l'aparellament amb Discogs, Bandcamp, Deezer, Beatport, MusicBrainz i Apple Music. Sempre actiu, perquè és el que fa Surco.",

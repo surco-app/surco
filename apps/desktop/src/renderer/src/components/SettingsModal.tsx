@@ -504,7 +504,7 @@ export function SettingsModal({
             id="settings-tabpanel"
             aria-labelledby={`settings-tab-${entry.id}`}
             data-pinned-preview={tab === 'cues'}
-            className={`${tab === 'cues' ? 'scroll-pt-40 ' : ''}-mr-2 flex-1 overflow-x-hidden overflow-y-auto pr-2 [&_[data-search-id]]:rounded-md [&_[data-search-id]]:outline-1 [&_[data-search-id]]:outline-offset-4 [&_[data-search-id]]:outline-transparent [&_[data-search-id]]:outline-solid [&_[data-search-id]]:transition-[outline-color] [&_[data-search-id]]:duration-500 motion-reduce:[&_[data-search-id]]:transition-none [&_[data-search-hit=true]]:outline-[var(--color-accent)]`}
+            className={`${tab === 'cues' ? 'scroll-pt-40 ' : ''}-mx-2 flex-1 overflow-x-hidden overflow-y-auto px-2 [&_[data-search-id]]:rounded-md [&_[data-search-id]]:outline-1 [&_[data-search-id]]:outline-offset-4 [&_[data-search-id]]:outline-transparent [&_[data-search-id]]:outline-solid [&_[data-search-id]]:transition-[outline-color] [&_[data-search-id]]:duration-500 motion-reduce:[&_[data-search-id]]:transition-none [&_[data-search-hit=true]]:outline-[var(--color-accent)]`}
           >
             <SettingsHintsVisible value={synced.showEditorHints}>
               {tab === 'general' && (
@@ -619,7 +619,7 @@ export function SettingsModal({
             clears at the end — the "keep scrolling" cue the faint scrollbar didn't give. */}
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-x-0 bottom-0 mr-2 h-10 bg-gradient-to-t from-[var(--color-panel)] to-transparent transition-opacity duration-200 ${
+            className={`pointer-events-none absolute right-0 bottom-0 -left-2 mr-2 h-10 bg-gradient-to-t from-[var(--color-panel)] to-transparent transition-opacity duration-200 ${
               moreBelow ? 'opacity-100' : 'opacity-0'
             }`}
           />

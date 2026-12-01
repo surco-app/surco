@@ -2402,6 +2402,8 @@
     "formatBody": "Surcoがトラックをエクスポートする形式を選択してください。",
     "audioTitle": "トラックをどう使いますか？",
     "audioBody": "Surcoはワークフローに必要なエディタセクションのみを表示します。適切なものを選んでください。設定でいつでも変更できます。",
+    "groupingTitle": "音楽をグループ分けしていますか？",
+    "groupingBody": "たとえば「ベース」と「ボーカル」など。グループ分けしない場合は空欄のままにしてください。",
     "intent": {
       "metadata": "メタデータを正しく設定する",
       "metadataBody": "タグ、アートワーク、Discogs、Bandcamp、Deezer、Beatport、MusicBrainz、Apple Musicとのマッチング。常にオンです。これがSurcoの目的です。",

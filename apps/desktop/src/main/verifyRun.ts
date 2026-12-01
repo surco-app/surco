@@ -13,5 +13,6 @@ export function withRecordedRun(entry: VerifyEntry): VerifyEntry {
     reanalyse: repoint?.reanalyse,
     snapToGrid: repoint?.snapToGrid,
     names: repoint?.names,
+    meta: repoint?.meta,
   }
 }

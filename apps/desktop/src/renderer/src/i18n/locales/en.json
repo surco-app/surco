@@ -2402,6 +2402,8 @@
     "formatBody": "Choose the format Surco exports your tracks to.",
     "audioTitle": "What do you do with your tracks?",
     "audioBody": "Surco shows only the editor sections your workflow needs. Pick what fits. You can change it anytime in Settings.",
+    "groupingTitle": "Do you group your music?",
+    "groupingBody": "For example into Bases and Vocals. Leave it empty if you don't.",
     "intent": {
       "metadata": "Get the metadata right",
       "metadataBody": "Tags, artwork and matching against Discogs, Bandcamp, Deezer, Beatport, MusicBrainz and Apple Music. Always on. It's what Surco is for.",

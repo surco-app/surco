@@ -85,6 +85,9 @@ export interface NmlPatch {
   // cues that only the collection holds move with them.
   cueShift?: { shiftMs: number; maxMs?: number }
   bpm?: number
+  // The cues the shift is for, each as cuePlaces gives it, when it is not for all of them
+  // (see spareEditedEntries). Only read where the patch carries no cue tree.
+  cueShiftOnly?: string[]
   // Stars as Traktor's own 0-255 byte, 51 per star, the same scale it uses for the POPM
   // frame in the file (see shared/rating.ts). The collection wins over the file for a
   // track already in the library, so a rating written only to the file showed the DJ the
@@ -279,11 +282,41 @@ export function cuesWritten(
 // Every cue the entry had before the write is still where it was after it. Only the cues that
 // were there are held to their place: one beside them is not a cue the DJ lost.
 function cuesHeld(before: string, now: string): boolean {
-  const left = cuePlaces(now)
-  return cuePlaces(before).every((cue) => {
+  return placesHeld(cuePlaces(before), cuePlaces(now))
+}
+
+function placesHeld(before: string[], now: string[]): boolean {
+  const left = [...now]
+  return before.every((cue) => {
     const at = left.indexOf(cue)
     if (at !== -1) left.splice(at, 1)
     return at !== -1
+  })
+}
+
+// The key the playlists name each patch's entry by once written (see playlistsNaming). null
+// where there is none to give: the collection read had no entry, the written one does not
+// hold it where the patch was to leave it, or an entry still sits where it was, in which case
+// the one at the destination may be another track's that held the place already.
+export function writtenKeys(
+  written: string,
+  patches: NmlPatch[],
+  before: (string | null)[],
+  bootVolume: string,
+): (string | null)[] {
+  if (before.every((file) => file === null)) return before.map(() => null)
+  const at = new Map<string, NmlEntry>()
+  for (const e of findEntries(written)) at.set(locationKey(e.volume, e.dir, e.file), e)
+  return patches.map((patch, i) => {
+    const file = before[i]
+    if (file == null) return null
+    const volume = patch.volume || bootVolume
+    const from = locationKey(volume, patch.dir, file)
+    const to = patch.relocates
+      ? relocatedKey(patch, bootVolume)
+      : locationKey(volume, patch.dir, patch.newFile ?? file)
+    const entry = to !== from && at.has(from) ? undefined : at.get(to)
+    return entry ? `${entry.volume}${entry.dir}${entry.file}` : null
   })
 }
 
@@ -511,12 +544,22 @@ function collectionOnlyCues(
   shift: NmlPatch['cueShift'],
   bpm: number | undefined,
   skip: string | undefined,
+  only?: string[],
 ): string {
   const slots = new Set(markers.filter((m) => m.hotcue >= 0).map((m) => m.hotcue))
   const beatMs = bpm !== undefined && bpm > 0 ? 60000 / bpm : undefined
+  const left = only && shiftable(only, block, shift, beatMs)
   let out = ''
   for (const cue of block.match(CUE_V2_RE) ?? []) {
     if (cue === skip) continue
+    if (left) {
+      const at = left.indexOf(cuePlaces(cue)[0])
+      if (at === -1) {
+        out += cue
+        continue
+      }
+      left.splice(at, 1)
+    }
     const open = cue.match(/<CUE_V2\b[^>]*?\/?>/)?.[0] ?? cue
     const hotcue = Number(attr(open, 'HOTCUE') || '-1')
     if (hotcue >= 0 && slots.has(hotcue)) continue
@@ -534,6 +577,27 @@ function collectionOnlyCues(
         : cue.replace(/(\sSTART)="[^"]*"/, (_m, prefix) => `${prefix}="${next.toFixed(6)}"`)
   }
   return out
+}
+
+// The cues a shift meant for some of them goes to. Where the shift takes one of them onto
+// the place another of them had, a cue already shifted reads as that other one still to be
+// moved, so they are trusted only while every one of them is still where it was: one missing
+// may be one the write already moved, and then none moves.
+function shiftable(
+  only: string[],
+  block: string,
+  shift: NmlPatch['cueShift'],
+  beatMs: number | undefined,
+): string[] {
+  const landsOnAnother = only.some((place) => {
+    const [type, slot, start, len] = place.split('|')
+    const next =
+      shift && shiftCueStart(Number(type), Number(start), shift.shiftMs, shift.maxMs, beatMs)
+    if (next === null || next === undefined) return false
+    const landed = [type, slot, next.toFixed(3), len].join('|')
+    return landed !== place && only.includes(landed)
+  })
+  return landsOnAnother && !placesHeld(only, cuePlaces(entryCues(block))) ? [] : [...only]
 }
 
 // A grid marker the entry keeps carries the tempo gridBpmFor settled on, which is the DJ's
@@ -610,10 +674,15 @@ function replaceCues(
 
 // The file carries no cue tree of its own, so the collection holds every cue this entry
 // has: all of them move the way the conversion moved the audio, left where they sit.
-function shiftEntryCues(block: string, shift: NonNullable<NmlPatch['cueShift']>, bpm?: number) {
+function shiftEntryCues(
+  block: string,
+  shift: NonNullable<NmlPatch['cueShift']>,
+  bpm?: number,
+  only?: string[],
+) {
   const firstCue = block.match(CUE_V2_RE)?.[0]
   if (!firstCue) return block
-  const shifted = collectionOnlyCues(block, [], shift, gridBpmFor(block, bpm), undefined)
+  const shifted = collectionOnlyCues(block, [], shift, gridBpmFor(block, bpm), undefined, only)
   const at = block.indexOf(firstCue)
   const withoutCues = block.replace(CUE_V2_RE, '')
   return withoutCues.slice(0, at) + shifted + withoutCues.slice(at)
@@ -650,7 +719,7 @@ function patchEntry(block: string, patch: NmlPatch & { relocation?: Relocation }
   if (patch.cueTree) {
     out = replaceCues(out, patch.cueTree, patch.bpm, patch.cueShift)
   } else if (patch.cueShift) {
-    out = shiftEntryCues(out, patch.cueShift, patch.bpm)
+    out = shiftEntryCues(out, patch.cueShift, patch.bpm, patch.cueShiftOnly)
   }
   if (patch.ranking !== undefined) {
     out = replaceRanking(out, patch.ranking)
@@ -889,6 +958,17 @@ function editableState(block: string): string {
   ])
 }
 
+// The cues of a state taken by editableState, each as cuePlaces gives it. None for a state
+// that does not read: a queue file cut short must not stop every patch behind it.
+function heldCuePlaces(state: string): string[] {
+  try {
+    const [cues] = JSON.parse(state) as [unknown]
+    return Array.isArray(cues) ? cuePlaces(cues.join('')) : []
+  } catch {
+    return []
+  }
+}
+
 // The state of the entry each patch matches when it is held, to be compared when it is
 // written (see spareEditedEntries). Undefined for a patch no entry matches. bootVolume names
 // the internal disk, which Traktor stores by name and a patch leaves empty.
@@ -930,9 +1010,13 @@ function matchedEntries(
 // The move still carries the conversion's cue shift while it is owed: every cue the entry
 // holds, the DJ's included, was set on the source's audio, and on the converted file without
 // the shift they all played 51 ms early after an MP3. An entry already where the move takes
-// it says the write went in, and the shift would go in twice. A move that changes no place (a
-// rewrite in place, a replace onto the very path it leaves) cannot say it either way, and the
-// cues stay as they are rather than risk a second shift.
+// it says the write went in, and the shift would go in twice.
+//
+// A move that changes no place (a rewrite in place, a replace onto the very path it leaves)
+// says nothing that way, and Traktor plays the new audio from the moment the file is
+// rewritten. There the shift is for the cues still where they were when the patch was held,
+// which sit on the old audio. One set or moved since was placed on the new audio, and one a
+// replayed write already shifted is no longer where it was: neither moves.
 export function spareEditedEntries(
   nml: string,
   patches: NmlPatch[],
@@ -958,7 +1042,8 @@ export function spareEditedEntries(
     places ??= new Set(
       findEntries(nml).map((e) => locationKey(e.volume, e.dir, e.file).toLowerCase()),
     )
-    const owed = to !== from && !places.has(to)
+    const owed = to === from || !places.has(to)
+    const only = to === from ? heldCuePlaces(held) : undefined
     return {
       volume,
       dir,
@@ -966,7 +1051,7 @@ export function spareEditedEntries(
       newFile,
       relocates,
       tags,
-      ...(owed && cueShift ? { cueShift, bpm } : {}),
+      ...(owed && cueShift ? { cueShift, bpm, ...(only && { cueShiftOnly: only }) } : {}),
       outputPath,
       outputVolume,
       outputDir,

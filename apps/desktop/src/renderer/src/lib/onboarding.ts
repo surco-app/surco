@@ -1,3 +1,4 @@
+import { DEFAULT_FIELDS } from '../../../shared/defaults'
 import { LIBRARY_PROGRAMS, type LibraryProgram } from '../../../shared/djProgram'
 import {
   DEFAULT_EDITOR_SECTIONS,
@@ -6,7 +7,7 @@ import {
   normalizeEditorSections,
 } from '../../../shared/editorSections'
 import type { Settings } from '../../../shared/types'
-import { PLAYLIST_FIELDS } from './fields'
+import { isPlaylistField, PLAYLIST_FIELDS } from './fields'
 import { buildSettingsPatch, type LocalDraft, type SyncedDraft } from './settingsDraft'
 
 // What the DJ says they do with a track's audio, asked as plain intent rather than by
@@ -169,6 +170,48 @@ export function buildAdoptedPatch(
     engineLibraryDir: local.engineLibraryDir,
     traktorNmlPath: local.traktorNmlPath,
     hasSeenOnboarding: true,
+  }
+}
+
+// The form is still the one Surco ships, give or take the playlist fields that are added
+// on their own when a DJ program is found. A form that differs is the DJ's own, even on a
+// machine where the wizard never ran (it synced in, or came back from a backup).
+function formUntouched(settings: Pick<Settings, 'visibleFields'>): boolean {
+  const own = settings.visibleFields.filter((f) => !isPlaylistField(f))
+  return JSON.stringify(own) === JSON.stringify(DEFAULT_FIELDS)
+}
+
+// The grouping field follows the answer to "do you group your music?": no groups, no row
+// in the form. A new DJ always gets the answer applied; a DJ who already has a layout or
+// a form of their own only when the answer changed, because they may use the field with
+// no quick buttons. A field that leaves the form stops being required, as in Settings:
+// required and hidden would hold every conversion back with nothing to fill.
+export function groupingFieldPatch(
+  groups: readonly string[],
+  settings: Pick<
+    Settings,
+    'hasSeenOnboarding' | 'editorSections' | 'groupingPresets' | 'visibleFields' | 'requiredFields'
+  >,
+): Pick<Settings, 'visibleFields' | 'requiredFields'> {
+  const { visibleFields, requiredFields } = settings
+  const grouped = groups.length > 0
+  const newcomer = !layoutConfigured(settings) && formUntouched(settings)
+  const untouched = !newcomer && grouped === settings.groupingPresets.length > 0
+  if (untouched || grouped === visibleFields.includes('grouping'))
+    return { visibleFields, requiredFields }
+  if (!grouped)
+    return {
+      visibleFields: visibleFields.filter((f) => f !== 'grouping'),
+      requiredFields: requiredFields.filter((f) => f !== 'grouping'),
+    }
+  const afterGenre = visibleFields.indexOf('genre') + 1 || visibleFields.length
+  return {
+    visibleFields: [
+      ...visibleFields.slice(0, afterGenre),
+      'grouping',
+      ...visibleFields.slice(afterGenre),
+    ],
+    requiredFields,
   }
 }
 

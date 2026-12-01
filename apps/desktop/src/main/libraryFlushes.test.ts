@@ -1745,6 +1745,10 @@ describe('flushConversionBatch outcome', () => {
             [traktorPatchKey(patch), []],
             [traktorPatchKey(missing), null],
           ]),
+          listsLost: new Map([
+            [traktorPatchKey(patch), []],
+            [traktorPatchKey(missing), null],
+          ]),
         })
       })
     })

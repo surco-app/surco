@@ -1599,6 +1599,83 @@ describe('patches written after the DJ edited the entry', () => {
     )
   })
 
+  // A file rewritten in place (a silence trim) or replaced onto its own path leaves the entry
+  // where it was, and Traktor already plays the new audio while the patch waits. The cues
+  // still where they were when it was held sit on the old audio and are owed the shift; one
+  // the DJ set or moved since was placed on the new audio and is right as it is.
+  describe('a move that changes no place, edited while it waited', () => {
+    const inPlace: NmlPatch = {
+      volume: 'Macintosh HD',
+      dir: '/:Musica/:',
+      file: 'uno.aiff',
+      cueShift: { shiftMs: -51 },
+    }
+    const samePath: NmlPatch = {
+      ...inPlace,
+      relocates: true,
+      outputVolume: 'Macintosh HD',
+      outputDir: '/:Musica/:',
+      outputFile: 'uno.aiff',
+    }
+    const second =
+      '<CUE_V2 NAME="Two" DISPL_ORDER="0" TYPE="0" START="60000" LEN="0" REPEATS="-1" HOTCUE="1"></CUE_V2>'
+    const withSecond = (nml: string) => nml.replace('</ENTRY>', `${second}</ENTRY>`)
+    const spared = (patch: NmlPatch, held: string, edited: string) => {
+      const states = entryStates(held, [patch], 'Macintosh HD')
+      const write = (nml: string) =>
+        applyPatches(nml, spareEditedEntries(nml, [patch], states, 'Macintosh HD'))
+      const once = write(edited)
+      // A crash before the queue lets go replays the patch: nothing moves a second time.
+      expect(write(once)).toBe(once)
+      return once
+    }
+
+    it('shifts the cues of a rewrite in place after the stars changed', () => {
+      const out = spared(inPlace, entryWith('Mine', '153'), entryWith('Mine', '204'))
+
+      expect(out).toContain('START="551')
+    })
+
+    it('shifts the cues of a replace onto the same path after the stars changed', () => {
+      const out = spared(samePath, entryWith('Mine', '153'), entryWith('Mine', '204'))
+
+      expect(out).toContain('START="551')
+    })
+
+    it('leaves a cue the DJ moved where they put it', () => {
+      const moved = entryWith('Mine', '153').replace('START="500"', 'START="700"')
+
+      expect(spared(inPlace, entryWith('Mine', '153'), moved)).toContain('START="700"')
+    })
+
+    it('shifts the cues that were there and leaves the one the DJ added', () => {
+      const out = spared(inPlace, entryWith('Mine', '153'), withSecond(entryWith('Mine', '153')))
+
+      expect(out).toContain('START="551')
+      expect(out).toContain('START="60000"')
+    })
+
+    // Two cues of a kind as far apart as the shift: the first lands where the second was,
+    // and a replay took it for the second one, still to be moved.
+    it('does not shift a cue again when it landed where another one was', () => {
+      const memory = (start: string) =>
+        `<CUE_V2 NAME="n." DISPL_ORDER="0" TYPE="0" START="${start}" LEN="0" REPEATS="-1" HOTCUE="-1"></CUE_V2>`
+      const pair = (ranking: string) =>
+        entryWith('Mine', ranking).replace('</ENTRY>', `${memory('4000')}${memory('3949')}</ENTRY>`)
+
+      const out = spared(inPlace, pair('153'), pair('204'))
+
+      expect(out).toContain('START="4051')
+      expect(out).toContain('START="4000.000000"')
+    })
+
+    it('shifts the cues left after the DJ deleted one', () => {
+      const out = spared(inPlace, withSecond(entryWith('Mine', '153')), entryWith('Mine', '153'))
+
+      expect(out).toContain('START="551')
+    })
+  })
+
   // Traktor may write the moved entry's name in another case than the patch asked for: it is
   // on the converted file all the same, and a replay must not take it for one still to move.
   it('does not shift the cues twice when the moved entry is spelt in another case', () => {

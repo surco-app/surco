@@ -10,7 +10,7 @@ import {
   relocatedKey,
   SAME_CUE_MS,
 } from './traktorNml'
-import { type ModelNode, parsePlaylists } from './traktorPlaylistModel'
+import { type LostList, type ModelNode, parsePlaylists, playlistKeys } from './traktorPlaylistModel'
 import { traktorCollectionIndex } from './traktorPlaylists'
 import { formatOf } from './verifyFile'
 
@@ -35,6 +35,10 @@ export interface TraktorExpect {
   // The playlists naming the entry in the collection read before the write
   // (playlistsNaming), each of which must name the entry it became.
   listed?: { id: string; name: string }[]
+  // The playlists the writes of the entry took it out of (listsLost), held to on every read
+  // for as long as the track stays registered, later writes included. One the DJ deleted
+  // since asks for nothing; one a write itself made vanish is lost until it is back.
+  lost?: LostList[]
 }
 
 const check = (
@@ -71,26 +75,22 @@ export function checkTraktor(
   }
   let naming: Map<string, Set<string>> | undefined
   const keysIn = (id: string) => {
-    if (!naming) {
-      const lists = new Map<string, Set<string>>()
-      const walk = (node: ModelNode): void => {
-        if (node.kind === 'playlist')
-          lists.set(node.id, new Set(node.rows.map((r) => r.key.normalize('NFC'))))
-        node.children.forEach(walk)
-      }
-      const model = parsePlaylists(nml)
-      if (model) walk(model.root)
-      naming = lists
-    }
+    naming ??= playlistKeys(nml)
     return naming.get(id)
   }
   // The DJ's own edit in the playlists field goes with the job and may take the track out of
   // one on purpose: then the job's list rules, not the one read before the write.
   const lostList = (e: TraktorExpect) => {
-    if (!e.listed?.length || e.playlists) return undefined
+    if ((!e.listed?.length && !e.lost?.length) || e.playlists) return undefined
     const now = last.get(entryKey(e, bootVolume))
     const key = now && `${now.volume}${now.dir}${now.file}`.normalize('NFC')
-    return e.listed.find((l) => !key || !keysIn(l.id)?.has(key))
+    return (
+      e.listed?.find((l) => !key || !keysIn(l.id)?.has(key)) ??
+      e.lost?.find((l) => {
+        const keys = keysIn(l.id)
+        return keys ? !key || !keys.has(key) : l.gone === true
+      })
+    )
   }
   return list.map((e) => {
     if ('add' in e) return inPlaylists(nml, e.to, e.playlists, bootVolume)

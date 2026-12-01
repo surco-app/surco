@@ -12,6 +12,7 @@ import {
   type AudioIntent,
   buildAdoptedPatch,
   buildOnboardingPatch,
+  groupingFieldPatch,
   programChoicePatch,
   seedAudioIntents,
   shouldShowOnboarding,
@@ -32,15 +33,17 @@ import { useFocusTrap } from './useFocusTrap'
 // The optional audio intents, in the order they're offered. Correct metadata is the
 // product's core, so it's shown as an always-on row above these rather than a choice.
 const AUDIO_INTENTS: AudioIntent[] = ['restore', 'level', 'quality']
-// Four steps only: what shapes the first import (search sources + auto-match, output
-// format + destination) plus the workflow question that tailors the editor to the DJ.
-// Naming, grouping/genre presets and the fields editor are power-user tuning that lives
-// in Settings — every extra question here delays the first drop of files.
-const AFTER_PROGRAMS = ['format', 'audio', 'search'] as const
+// Only what shapes the first import (search sources + auto-match, output format +
+// destination) plus the two questions that tailor the editor to the DJ: whether they
+// group their music, which decides if the grouping field is in the form at all, and what
+// they do with the audio. Naming, genre presets and the fields editor are power-user
+// tuning that lives in Settings — every extra question here delays the first drop of files.
+const AFTER_PROGRAMS = ['grouping', 'format', 'audio', 'search'] as const
 type Step = 'mac' | 'thisMac' | 'welcome' | 'djLibraries' | (typeof AFTER_PROGRAMS)[number]
 
 const STEP_TITLES: Record<Exclude<Step, 'mac' | 'thisMac' | 'welcome'>, string> = {
   djLibraries: 'onboarding.djLibrariesTitle',
+  grouping: 'onboarding.groupingTitle',
   format: 'onboarding.formatTitle',
   audio: 'onboarding.audioTitle',
   search: 'settings.searchProviders',
@@ -89,7 +92,7 @@ export function OnboardingWizard({
 
   // The collection step only exists for a DJ who actually runs one of these programs, so
   // the wizard's length is decided by what was found rather than fixed — a user with no DJ
-  // software still finishes at step 4 of 4, with no empty step and no gap in the count.
+  // software still finishes on the last step, with no empty step and no gap in the count.
   const [djLibraries, setDjLibraries] = useState<DetectedDjLibrary[]>([])
   const [firstPick] = useState(() =>
     LIBRARY_PROGRAMS.every(
@@ -137,12 +140,18 @@ export function OnboardingWizard({
 
   // Each step change lands the focus on the new step's heading: Back unmounts on the first
   // step and the focus fell to body, outside the trap, and a focused heading is also what
-  // makes VoiceOver announce the step. The mount focuses Next instead.
+  // makes VoiceOver announce the step. The mount focuses Next instead. The grouping step is
+  // one text field named by that heading, so the focus goes to the field: what the DJ
+  // types lands in it, and VoiceOver reads the same title.
   const shownStep = useRef(step)
   useEffect(() => {
     if (shownStep.current === step) return
     shownStep.current = step
-    dialogRef.current?.querySelector<HTMLElement>('#onboarding-step-title')?.focus()
+    const dialog = dialogRef.current
+    const target =
+      dialog?.querySelector<HTMLElement>('#onboarding-grouping') ??
+      dialog?.querySelector<HTMLElement>('#onboarding-step-title')
+    target?.focus()
   }, [step])
 
   const isLast = step === STEPS.length - 1
@@ -178,17 +187,24 @@ export function OnboardingWizard({
       return
     }
     const base = buildOnboardingPatch({ synced, local, audioIntents, seededIntents, settings })
-    onFinish(
-      djLibraries.length > 0
-        ? {
-            ...base,
-            ...programChoicePatch(
-              djLibraries.filter(reaches).map((l) => l.id),
-              settings,
-            ),
-          }
-        : base,
-    )
+    // An empty answer only counts once the question was on screen: skipping from an
+    // earlier step is not saying "I do not group".
+    const fields =
+      step >= STEPS.indexOf('grouping')
+        ? groupingFieldPatch(base.groupingPresets ?? [], settings)
+        : {}
+    onFinish({
+      ...base,
+      ...fields,
+      // The programs step filters the same list, so it starts from the one the grouping
+      // answer left rather than from the settings the wizard opened with.
+      ...(djLibraries.length > 0
+        ? programChoicePatch(
+            djLibraries.filter(reaches).map((l) => l.id),
+            { ...settings, ...fields },
+          )
+        : {}),
+    })
   }
 
   // FLAC can't go to Apple Music, so the destination pins to the output folder while
@@ -476,6 +492,27 @@ export function OnboardingWizard({
               </>
             )}
 
+            {STEPS[step] === 'grouping' && (
+              <>
+                <h2
+                  id="onboarding-step-title"
+                  tabIndex={-1}
+                  className="focus-visible:shadow-none mb-1 text-base font-semibold"
+                >
+                  {tr('onboarding.groupingTitle')}
+                </h2>
+                <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.groupingBody')}</p>
+                <input
+                  id="onboarding-grouping"
+                  data-testid="onboarding-grouping"
+                  aria-labelledby="onboarding-step-title"
+                  value={synced.grouping}
+                  onChange={(e) => patch('grouping', e.target.value)}
+                  placeholder={tr('settings.groupingPlaceholder')}
+                  className="w-full rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+                />
+              </>
+            )}
             {STEPS[step] === 'format' && (
               <>
                 <h2

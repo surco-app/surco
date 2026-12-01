@@ -2402,6 +2402,8 @@
     "formatBody": "Choisis le format vers lequel Surco exporte tes morceaux.",
     "audioTitle": "Que fais-tu avec tes morceaux ?",
     "audioBody": "Surco n’affiche que les sections de l’éditeur dont ton flux a besoin. Choisis ce qui te convient. C’est modifiable à tout moment dans les Réglages.",
+    "groupingTitle": "Regroupes-tu ta musique ?",
+    "groupingBody": "Par exemple en Instrus et Vocals. Laisse le champ vide si tu ne regroupes pas.",
     "intent": {
       "metadata": "Corriger les métadonnées",
       "metadataBody": "Tags, pochette et l’appariement avec Discogs, Bandcamp, Deezer, Beatport, MusicBrainz et Apple Music. Toujours actif. C’est à ça que sert Surco.",
