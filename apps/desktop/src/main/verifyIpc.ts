@@ -229,8 +229,8 @@ interface RequeueTarget<T> {
 // re-analysis, the snap to another master's grid and the names fixed in the review that the
 // first repoint carried: that one never touched the row, and all of them go with the move in
 // the same write. A row already moved is not found by the old path, so nothing shifts twice.
-// Tags, grid and stars are left out, so a repoint still queued for the source, which may
-// carry them, is left as it is and only applied. True when the library is not there to take
+// The other tags, the grid and the stars are left out, so a repoint still queued for the
+// source, which may carry them, is left as it is and only applied. True when the library is not there to take
 // it now.
 type Move = {
   from: string
@@ -283,6 +283,8 @@ export function libraryRequeue(queues: {
           // patch that leaves it on the old file, however many times the DJ checks again.
           ...(p.relocates ? { relocates: true } : {}),
           ...(p.cueShift ? { cueShift: p.cueShift } : {}),
+          // Each name yields to one the DJ typed since (see replaceTags).
+          ...(p.tags ? { tags: p.tags } : {}),
           // Where the file is: an entry that cannot take the new name (another holds
           // it) keeps its cues, so a retry shifts them only along with the move.
           outputVolume: p.outputVolume,

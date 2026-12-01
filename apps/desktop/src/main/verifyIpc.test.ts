@@ -600,6 +600,19 @@ describe('libraryRequeue', () => {
     })
   })
 
+  // A title fixed in the review and a patch the queue dropped: moved without the name, the
+  // entry reads as holding the old one and no later retry finds it on the source to fix it.
+  it('hands Traktor the names fixed in the review with the move', () => {
+    const q = queues()
+    const tags = { title: { from: 'Old', to: 'New' } }
+    const patch = { volume: 'HD', dir: '/:M/:', file: 'a.aiff', newFile: 'a.wav', tags }
+
+    libraryRequeue(q)('traktor', entry({ traktorPatch: patch }))
+
+    const [, [queued]] = q.traktor.enqueue.mock.calls[0]
+    expect(queued.patch.tags).toEqual(tags)
+  })
+
   // "Check again" after a replace the collection did not take yet: handed back as a plain
   // patch, it could never move the entry, so the old file would be kept forever and the
   // retry would look like it did something.
