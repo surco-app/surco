@@ -167,7 +167,13 @@ function Legend({ quiet = false, partial = false }: { quiet?: boolean; partial?:
       </span>
       {partial && (
         <span data-testid="stats-partial-legend" className="flex items-center gap-1.5">
-          <span className={`h-2 w-2 rounded-full opacity-40 ${dots[0]}`} />
+          <span
+            data-testid="stats-partial-swatch"
+            className="flex h-2.5 w-2 flex-col overflow-hidden rounded-[1px] opacity-40"
+          >
+            <span className={`flex-1 ${dots[1]}`} />
+            <span className={`flex-1 ${dots[0]}`} />
+          </span>
           <span data-testid="stats-partial-legend-label">{t('stats.partialWeek')}</span>
         </span>
       )}

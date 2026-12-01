@@ -264,6 +264,15 @@ describe('stats page', () => {
     }
   })
 
+  it('draws the partial-week swatch as a dimmed bar holding both platform tones, so it is not mistaken for a third platform', () => {
+    const html = render(StatsView, { stats })
+    const swatch = html.slice(
+      html.indexOf('data-testid="stats-partial-swatch"'),
+      html.indexOf('data-testid="stats-partial-legend-label"'),
+    )
+    expect(swatch.match(/<span[^>]*><\/span>/g)).toHaveLength(2)
+  })
+
   it('leaves the computers-updating chart undimmed, since its weeks follow releases, not days', () => {
     const html = render(StatsView, { stats })
     const usage = html.slice(
