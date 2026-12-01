@@ -1,3 +1,4 @@
+import { nearestBeat } from '../../../shared/cueRules'
 import type { EditableGrid } from '../../../shared/gridEdit'
 
 // With one tempo and no zones every beat moves by the anchor's change, so one number says how
@@ -19,4 +20,10 @@ let gestureCounter = 0
 export function nextGridGesture(): number {
   gestureCounter += 1
   return gestureCounter
+}
+
+export function lineWithin(lines: number[], ms: number, reachMs: number): number | null {
+  if (lines.length === 0) return null
+  const line = lines[nearestBeat(lines, ms)]
+  return Math.abs(line - ms) <= reachMs ? line : null
 }

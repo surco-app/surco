@@ -101,6 +101,8 @@ export function CueGridControls({
   kicks = [],
   bars = null,
   onPin,
+  dragArmed,
+  onDragArmed,
 }: {
   grid: EditableGrid | null
   disabledReason: string | null
@@ -114,6 +116,8 @@ export function CueGridControls({
   kicks?: number[]
   bars?: EditableGrid | null
   onPin?: (exact: boolean) => void
+  dragArmed: boolean
+  onDragArmed: (armed: boolean) => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [menu, setMenu] = useState(false)
@@ -277,6 +281,26 @@ export function CueGridControls({
         >
           {!disabledReason && <Tooltip label={tr('editor.cues.grid.right')} />}
           <Bars right="out" />
+        </button>
+        <button
+          type="button"
+          data-testid="cues-grid-drag"
+          aria-label={tr('editor.cues.grid.drag')}
+          aria-pressed={dragArmed}
+          disabled={off}
+          onClick={() => onDragArmed(!dragArmed)}
+          className={`${ICON} aria-pressed:bg-[var(--color-accent)] aria-pressed:text-[var(--color-on-accent)]`}
+        >
+          {!disabledReason && <Tooltip label={tr('editor.cues.grid.drag')} />}
+          <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+            <path d="M3 1v12M15 1v12" stroke="currentColor" strokeWidth="1.4" />
+            <path
+              d="M5 7h8M7 4.5L4.5 7 7 9.5M11 4.5L13.5 7 11 9.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+            />
+          </svg>
         </button>
       </GridGroup>
       <GridGroup testid="cues-grid-width" label={tr('editor.cues.grid.groupWidth')}>

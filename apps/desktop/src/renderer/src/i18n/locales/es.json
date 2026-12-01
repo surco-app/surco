@@ -1363,6 +1363,7 @@
         "half": "½ Mitad",
         "left": "Mover la rejilla a la izquierda 5 ms, con ⇧ 1 ms (⌥←)",
         "right": "Mover la rejilla a la derecha 5 ms, con ⇧ 1 ms (⌥→)",
+        "drag": "Arrastrar la rejilla",
         "widen": "Abrir la rejilla, baja el BPM",
         "narrow": "Cerrar la rejilla, sube el BPM",
         "downbeat": "El 1 del compás en el cabezal",

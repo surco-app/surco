@@ -1363,6 +1363,7 @@
         "half": "½ Meitat",
         "left": "Moure la graella 5 ms a l'esquerra, amb ⇧ 1 ms (⌥←)",
         "right": "Moure la graella 5 ms a la dreta, amb ⇧ 1 ms (⌥→)",
+        "drag": "Arrossega la graella",
         "widen": "Obrir la graella, baixa el BPM",
         "narrow": "Tancar la graella, puja el BPM",
         "downbeat": "L'1 del compàs al capçal",

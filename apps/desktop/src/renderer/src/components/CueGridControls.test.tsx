@@ -23,6 +23,7 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
   const onChange = vi.fn<(grid: EditableGrid, gesture?: number) => void>()
   const onDone = vi.fn<() => void>()
   const onFit = vi.fn<(grid: EditableGrid) => void>()
+  const onDragArmed = vi.fn<(armed: boolean) => void>()
   render(
     <CueGridControls
       grid={{ bpm: 150, anchorMs: 46 }}
@@ -33,15 +34,40 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
       onChange={onChange}
       onFit={onFit}
       onDone={onDone}
+      dragArmed={false}
+      onDragArmed={onDragArmed}
       {...over}
     />,
   )
-  return Object.assign(onChange, { onDone, onFit })
+  return Object.assign(onChange, { onDone, onFit, onDragArmed })
 }
 
 const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(-1)?.[0]
 
 describe('CueGridControls', () => {
+  it('arms and disarms dragging the grid from a button next to the move buttons, so the drag is findable without knowing ⌥', () => {
+    const onChange = setup()
+    const button = screen.getByTestId('cues-grid-drag')
+    expect(screen.getByTestId('cues-grid-move')).toContainElement(button)
+    expect(button).toHaveAttribute('aria-pressed', 'false')
+    expect(button).toHaveAccessibleName('Arrastrar la rejilla')
+    fireEvent.click(button)
+    expect(onChange.onDragArmed).toHaveBeenCalledWith(true)
+  })
+
+  it('shows the drag button pressed, and takes it back with a second click', () => {
+    const onChange = setup({ dragArmed: true })
+    const button = screen.getByTestId('cues-grid-drag')
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(button)
+    expect(onChange.onDragArmed).toHaveBeenCalledWith(false)
+  })
+
+  it('keeps the drag button visible but dimmed when the grid cannot be edited', () => {
+    setup({ grid: null, disabledReason: 'no' })
+    expect(screen.getByTestId('cues-grid-drag')).toBeDisabled()
+  })
+
   it('names each group of buttons for a screen reader without printing it, so the whole deck fits one line', () => {
     setup()
     const groups = {

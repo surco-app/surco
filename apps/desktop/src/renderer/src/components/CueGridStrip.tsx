@@ -5,7 +5,7 @@ import { formatTime } from '../lib/duration'
 
 const CHECKS = 6
 
-const signedMs = (ms: number): string => {
+export const signedMs = (ms: number): string => {
   const whole = Math.round(ms)
   return `${whole > 0 ? '+' : whole < 0 ? '−' : ''}${Math.abs(whole)} ms`
 }

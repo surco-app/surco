@@ -1363,6 +1363,7 @@
         "half": "½ Metade",
         "left": "Mover a grade 5 ms para a esquerda, 1 ms com ⇧ (⌥←)",
         "right": "Mover a grade 5 ms para a direita, 1 ms com ⇧ (⌥→)",
+        "drag": "Arrastar a grade",
         "widen": "Abrir a grade, baixa o BPM",
         "narrow": "Fechar a grade, sobe o BPM",
         "downbeat": "Tempo 1 do compasso no cursor",

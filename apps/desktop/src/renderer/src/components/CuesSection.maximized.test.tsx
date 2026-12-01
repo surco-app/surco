@@ -2308,6 +2308,80 @@ describe('CuesSection maximized grid', () => {
     expect(bars()).toContain(2000)
   })
 
+  describe('dragging the grid on the wave', () => {
+    const stage = () => screen.getByTestId('cue-detail')
+    const label = () => screen.getByTestId('cue-detail-grid-delta')
+
+    it('takes a whole drag back with one ⌘Z, since the DJ thinks of it as one move', async () => {
+      setup()
+      await maximize()
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      for (const x of [110, 120, 135]) fireEvent.mouseMove(window, { clientX: x })
+      const dragged = bars()
+      expect(dragged).not.toEqual(before)
+      expect(label()).toHaveTextContent(/^\+/)
+      fireEvent.mouseUp(window)
+      key('z', { metaKey: true })
+      expect(bars()).toEqual(before)
+    })
+
+    it('puts the grid back when Escape cancels the drag, and keeps the editor open', async () => {
+      setup()
+      await maximize()
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 135 })
+      expect(bars()).not.toEqual(before)
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(bars()).toEqual(before)
+      expect(editor()).toHaveAttribute('data-maximized', 'true')
+    })
+
+    it('drags only the tempo zone of the grabbed line, so the other tempo is left as the DJ made it', async () => {
+      const twoTempos = [
+        ...Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 })),
+        ...Array.from({ length: 400 }, (_, i) => ({ ms: 200000 + i * 450, beat: (i % 4) + 1 })),
+      ]
+      setup(null, { ...READ, grid: twoTempos })
+      await maximize()
+      seek(199000)
+      const before = bars()
+      const left = before.filter((ms) => ms < 201000)
+      const right = before.filter((ms) => ms >= 201000)
+      expect(left.length).toBeGreaterThan(0)
+      expect(right.length).toBeGreaterThan(0)
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 150, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 165 })
+      const afterLeft = bars()
+      expect(afterLeft.filter((ms) => ms >= 201000)).toEqual(right)
+      expect(afterLeft.filter((ms) => ms < 201000)).not.toEqual(left)
+      fireEvent.mouseUp(window)
+      key('z', { metaKey: true })
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 280, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 295 })
+      const afterRight = bars()
+      expect(afterRight.filter((ms) => ms < 201000)).toEqual(left)
+      expect(afterRight.filter((ms) => ms >= 201000)).not.toEqual(right)
+    })
+
+    it('arms the drag with its button and disarms it with Escape, which does not close the editor', async () => {
+      setup()
+      await maximize()
+      const button = screen.getByTestId('cues-grid-drag')
+      fireEvent.click(button)
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100 })
+      fireEvent.mouseMove(window, { clientX: 135 })
+      fireEvent.mouseUp(window)
+      expect(bars()).not.toEqual(before)
+      key('Escape')
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+      expect(editor()).toHaveAttribute('data-maximized', 'true')
+    })
+  })
+
   it('opens a grid with two tempos as two zones, flagging where the second begins, so the DJ work is kept', async () => {
     const twoTempos = [
       ...Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 })),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextGridGesture, pendingShiftMs, repeatDelayMs } from './gridDrag'
+import { lineWithin, nextGridGesture, pendingShiftMs, repeatDelayMs } from './gridDrag'
 
 describe('pendingShiftMs', () => {
   it('is how far the live grid moved from the one that was measured', () => {
@@ -43,5 +43,19 @@ describe('repeatDelayMs', () => {
 describe('nextGridGesture', () => {
   it('never hands the same id twice, so two gestures never merge into one undo', () => {
     expect(nextGridGesture()).not.toBe(nextGridGesture())
+  })
+})
+
+describe('lineWithin', () => {
+  it('grabs the nearest line when the pointer is within reach, so a line can be taken without aiming at its pixel', () => {
+    expect(lineWithin([0, 500, 1000], 540, 60)).toBe(500)
+  })
+
+  it('leaves a pointer that is far from every line to the scrub', () => {
+    expect(lineWithin([0, 500, 1000], 700, 60)).toBeNull()
+  })
+
+  it('has nothing to grab without lines', () => {
+    expect(lineWithin([], 100, 60)).toBeNull()
   })
 })

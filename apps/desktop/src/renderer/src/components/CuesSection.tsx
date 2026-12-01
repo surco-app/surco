@@ -709,6 +709,39 @@ function Editing({
   const setGrid = (next: EditableGrid, gesture?: number) =>
     dispatch({ type: 'set-grid', grid: next, gesture })
   const lastKeyShift = useRef<{ at: number; gesture: number } | null>(null)
+  const [dragArmed, setDragArmed] = useState(false)
+  const gridDragStart = useRef<{ grid: EditableGrid; gesture: number } | null>(null)
+  useEffect(() => {
+    if (!dragArmed) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopImmediatePropagation()
+      setDragArmed(false)
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [dragArmed])
+  useEffect(() => {
+    if (!maximized) setDragArmed(false)
+  }, [maximized])
+  const gridDragOf = (grid: EditableGrid) => ({
+    armed: dragArmed,
+    // Every move is applied to the grid as it was when the drag began, so the line follows the
+    // mouse exactly and the rounding of one step never piles onto the next.
+    onMove: (lineMs: number, deltaMs: number) => {
+      const start = gridDragStart.current ?? { grid, gesture: nextGridGesture() }
+      gridDragStart.current = start
+      setGrid(
+        editAt(start.grid, lineMs, (zone) => shiftGrid(zone, deltaMs)) ?? start.grid,
+        start.gesture,
+      )
+    },
+    onEnd: (cancelled: boolean) => {
+      const moved = gridDragStart.current !== null
+      gridDragStart.current = null
+      if (cancelled && moved) dispatch({ type: 'undo' })
+    },
+  })
   const [pinned, setPinned] = useState<{ grid: EditableGrid; pins: number[] } | null>(null)
   const pins = pinned && sameGrid(pinned.grid, state.grid) ? pinned.pins : []
   const pin = (exact: boolean) => {
@@ -1784,6 +1817,9 @@ function Editing({
           proposals={proposals}
           onAcceptProposal={acceptProposal}
           onDropProposal={dropProposal}
+          gridDrag={
+            maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined
+          }
         />
       )}
     </AtHead>
@@ -2431,6 +2467,8 @@ function Editing({
                           kicks={programBeats}
                           bars={programGrid}
                           onPin={pin}
+                          dragArmed={dragArmed}
+                          onDragArmed={setDragArmed}
                         />
                       )}
                     </AtHead>
