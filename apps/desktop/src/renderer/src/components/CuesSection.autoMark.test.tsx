@@ -652,6 +652,19 @@ describe('Auto marcar on its own in full screen', () => {
     expect(dropProposals).not.toHaveBeenCalled()
   })
 
+  // A profile that cannot be read is an answer too: the suggestions come without a learned
+  // taste, as Auto mark gives them then, instead of never coming.
+  it('proposes on its own without a learned taste when the profile cannot be read', async () => {
+    setup()
+    window.api.cueProfile = vi.fn<Api['cueProfile']>(async () => {
+      throw new Error('unreadable')
+    })
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    expect(dropProposals.mock.calls[0][1]).toBeNull()
+  })
+
   // Suggestions a batch or the folded editor left are the decision for this opening: once the
   // DJ accepts and undoes them, the draft is empty again, yet that is not an untouched track.
   it('does not run when the track opened with suggestions the DJ then accepted and undid', async () => {

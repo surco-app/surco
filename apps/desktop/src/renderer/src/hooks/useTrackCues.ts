@@ -78,7 +78,8 @@ export const cueProfileQuery = {
   staleTime: Number.POSITIVE_INFINITY,
 }
 
-export function useCueProfile(): CueProfileRead | undefined {
+// Null when the profile could not be read: an answer, unlike the undefined of a read on its way.
+export function useCueProfile(): CueProfileRead | null | undefined {
   const client = useQueryClient()
   useEffect(
     () =>
@@ -87,7 +88,8 @@ export function useCueProfile(): CueProfileRead | undefined {
       }),
     [client],
   )
-  return useQuery(cueProfileQuery).data
+  const { data, isError } = useQuery(cueProfileQuery)
+  return isError ? null : data
 }
 
 export function useTrackCues(contentId: string | undefined): {
