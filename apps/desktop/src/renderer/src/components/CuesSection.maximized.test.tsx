@@ -2551,6 +2551,181 @@ describe('CuesSection maximized grid', () => {
     })
   })
 
+  describe('double click on a kick', () => {
+    const stage = () => screen.getByTestId('cue-detail')
+    const offset = () => bars()[0] - 2000 * Math.round(bars()[0] / 2000)
+    const frames: FrameRequestCallback[] = []
+    let now = 0
+    const runFrames = (count: number) => {
+      for (let i = 0; i < count && frames.length > 0; i += 1) {
+        const frame = frames.shift() as FrameRequestCallback
+        now += 1000 / 60
+        act(() => frame(now))
+      }
+    }
+    const settle = () => runFrames(400)
+    const doubleClick = (clientX = 200) => {
+      fireEvent.mouseDown(stage(), { button: 0, clientX })
+      fireEvent.mouseUp(window, { clientX })
+      fireEvent.mouseDown(stage(), { button: 0, clientX })
+      fireEvent.mouseUp(window, { clientX })
+      fireEvent.doubleClick(stage(), { clientX })
+    }
+    const opened = async (settings: Partial<Settings> | null = null, firstMs = 46) => {
+      setup({ activeCueFlow: 'manual', ...settings }, READ, {
+        cues: { gridFit: fitAt(firstMs) },
+      })
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+    }
+
+    beforeEach(() => {
+      frames.length = 0
+      now = 0
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    })
+
+    it('slides the nearest line onto the kick and takes the whole move back with one ⌘Z', async () => {
+      await opened()
+      const before = bars()
+      doubleClick()
+      expect(offset()).toBe(0)
+      settle()
+      expect(offset()).toBe(46)
+      key('z', { metaKey: true })
+      expect(bars()).toEqual(before)
+    })
+
+    it('moves a little on each frame instead of jumping, and never past the kick', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      expect(offset()).toBeGreaterThan(0)
+      expect(offset()).toBeLessThan(46)
+      settle()
+      expect(offset()).toBe(46)
+    })
+
+    it('works with the magnet switched off, since the kicks are detected either way', async () => {
+      await opened({ cueGridMagnet: false })
+      doubleClick()
+      settle()
+      expect(offset()).toBe(46)
+    })
+
+    it('stays where it is when the DJ presses the wave, and that is still one step back', async () => {
+      await opened()
+      const before = bars()
+      doubleClick()
+      runFrames(3)
+      const midway = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100 })
+      fireEvent.mouseUp(window)
+      settle()
+      expect(bars()).toEqual(midway)
+      key('z', { metaKey: true })
+      expect(bars()).toEqual(before)
+    })
+
+    it('stays where it is when a grid button is pressed', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      const pressed = bars()
+      settle()
+      expect(bars()).toEqual(pressed)
+    })
+
+    it('stays where it is on a grid key', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      key('ArrowRight', { altKey: true })
+      const pressed = bars()
+      settle()
+      expect(bars()).toEqual(pressed)
+    })
+
+    it('stops on undo instead of pushing the grid back onto the kick', async () => {
+      await opened()
+      const before = bars()
+      doubleClick()
+      runFrames(3)
+      key('z', { metaKey: true })
+      settle()
+      expect(bars()).toEqual(before)
+    })
+
+    it('stops when the editor is no longer maximized', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false'),
+      )
+      settle()
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
+      )
+      expect(offset()).toBeGreaterThan(0)
+      expect(offset()).toBeLessThan(46)
+    })
+
+    it('stops its frame when the editor goes away', async () => {
+      const cancel = vi.fn<(id: number) => void>()
+      vi.stubGlobal('cancelAnimationFrame', cancel)
+      await opened()
+      doubleClick()
+      runFrames(1)
+      cleanup()
+      expect(cancel).toHaveBeenCalled()
+    })
+
+    it('jumps in one step when the system asks for reduced motion', async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query.includes('reduce'),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }))
+      await opened()
+      const before = bars()
+      doubleClick()
+      expect(offset()).toBe(46)
+      expect(frames).toHaveLength(0)
+      key('z', { metaKey: true })
+      expect(bars()).toEqual(before)
+    })
+
+    it('does nothing, and leaves no step to undo, when the line is already on the kick', async () => {
+      await opened(null, 0)
+      doubleClick()
+      expect(frames).toHaveLength(0)
+      expect(screen.queryByTestId('cues-unsaved')).not.toBeInTheDocument()
+    })
+
+    it('leaves the double click to the cues while a flow places them', async () => {
+      setup(null, READ, { cues: { gridFit: fitAt(46) } })
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      const before = bars()
+      doubleClick()
+      settle()
+      expect(bars()).toEqual(before)
+    })
+
+    it('does nothing without a measured grid, since there are no kicks to go to', async () => {
+      setup({ activeCueFlow: 'manual' })
+      await maximize()
+      const before = bars()
+      doubleClick()
+      settle()
+      expect(bars()).toEqual(before)
+    })
+  })
+
   it('opens a grid with two tempos as two zones, flagging where the second begins, so the DJ work is kept', async () => {
     const twoTempos = [
       ...Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 })),

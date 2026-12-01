@@ -170,6 +170,9 @@ export function CueWaveDetail({
     onMove: (lineMs: number, deltaMs: number) => void
     onEnd: (cancelled: boolean) => void
     kickNear?: (ms: number) => number | null
+    kickAt?: (ms: number) => number | null
+    onJump?: (lineMs: number, deltaMs: number) => void
+    onPress?: () => void
   }
 }): React.JSX.Element {
   const { t } = useTranslation()
@@ -542,6 +545,7 @@ export function CueWaveDetail({
           role="img"
           aria-label={t('editor.cues.detail')}
           onMouseDown={(e) => {
+            gridDrag?.onPress?.()
             if (e.button !== 0) return
             const rect = stageRef.current?.getBoundingClientRect()
             if (!rect || rect.width <= 0) return
@@ -576,6 +580,15 @@ export function CueWaveDetail({
               width: rect.width,
               pick: onPlace && !onMark ? snapAt(e.clientX, rect) : null,
             })
+          }}
+          onDoubleClick={(e) => {
+            const rect = stageRef.current?.getBoundingClientRect()
+            if (!gridDrag?.onJump || !gridDrag.kickAt || onPlace || !rect || rect.width <= 0) return
+            if ((e.target as HTMLElement).closest('[data-mark]') !== null) return
+            const kick = gridDrag.kickAt(fromMs + ((e.clientX - rect.left) / rect.width) * span)
+            const line =
+              kick === null ? null : lineWithin(shownLines(), kick, Number.POSITIVE_INFINITY)
+            if (kick !== null && line !== null) gridDrag.onJump(line, kick - line)
           }}
           onMouseMove={(e) => {
             const rect = stageRef.current?.getBoundingClientRect()

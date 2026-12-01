@@ -1317,3 +1317,91 @@ describe('CueWaveDetail grid drag', () => {
     expect(onScrub).toHaveBeenCalled()
   })
 })
+
+describe('CueWaveDetail double click on a kick', () => {
+  const kickAt = (ms: number) => (Math.abs(ms - bar(32)) < 1000 ? bar(32) + 30 : null)
+
+  function jumpSetup(
+    over: Partial<React.ComponentProps<typeof CueWaveDetail>> = {},
+    kick = kickAt,
+  ) {
+    const onJump = vi.fn<(lineMs: number, deltaMs: number) => void>()
+    const onMove = vi.fn<(lineMs: number, deltaMs: number) => void>()
+    const onEnd = vi.fn<(cancelled: boolean) => void>()
+    const onPress = vi.fn<() => void>()
+    const view = setup({
+      gridDrag: { armed: false, onMove, onEnd, onJump, onPress, kickAt: kick },
+      ...over,
+    })
+    return { ...view, onJump, onMove, onEnd, onPress, stage: screen.getByTestId('cue-detail') }
+  }
+
+  const doubleClick = (stage: HTMLElement, clientX: number) => {
+    fireEvent.mouseDown(stage, { button: 0, clientX })
+    fireEvent.mouseUp(window, { clientX })
+    fireEvent.mouseDown(stage, { button: 0, clientX })
+    fireEvent.mouseUp(window, { clientX })
+    fireEvent.doubleClick(stage, { clientX })
+  }
+
+  it('sends the line nearest to the kick there, so the grid lands on what is heard', () => {
+    const { onJump, stage } = jumpSetup()
+    doubleClick(stage, 204)
+    expect(onJump).toHaveBeenCalledWith(bar(32), 30)
+  })
+
+  it('takes the line nearest to the kick and not the one nearest to the click', () => {
+    const { onJump, stage } = jumpSetup({}, () => bar(31) + 40)
+    doubleClick(stage, 204)
+    expect(onJump).toHaveBeenCalledWith(bar(31), 40)
+  })
+
+  it('looks for the kick where the double click was', () => {
+    const asked: number[] = []
+    const { stage } = jumpSetup({}, (ms) => {
+      asked.push(ms)
+      return null
+    })
+    doubleClick(stage, 250)
+    expect(asked).toContain(bar(32) + 50 * 80)
+  })
+
+  it('does not jump while placing a cue, so a double click still places cues as before', () => {
+    const onPlace = vi.fn()
+    const { onJump, stage } = jumpSetup({ onPlace })
+    doubleClick(stage, 204)
+    expect(onJump).not.toHaveBeenCalled()
+    expect(onPlace).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not jump when no kick was detected near the click', () => {
+    const { onJump, stage } = jumpSetup({}, () => null)
+    doubleClick(stage, 204)
+    expect(onJump).not.toHaveBeenCalled()
+  })
+
+  it('does not jump from a double click on a cue mark', () => {
+    const { onJump } = jumpSetup({
+      cues: [{ key: 'b', ms: bar(32), kind: 2, color: 22, pending: false }],
+    })
+    const mark = screen.getByTestId('cue-detail-hot-B')
+    fireEvent.mouseDown(mark, { button: 0, clientX: 200 })
+    fireEvent.mouseUp(window, { clientX: 200 })
+    fireEvent.doubleClick(mark, { clientX: 200 })
+    expect(onJump).not.toHaveBeenCalled()
+  })
+
+  it('does not drag the grid, scrub or end a drag with the two presses of a double click', () => {
+    const { onMove, onEnd, onScrub, stage } = jumpSetup()
+    doubleClick(stage, 204)
+    expect(onMove).not.toHaveBeenCalled()
+    expect(onEnd).not.toHaveBeenCalled()
+    expect(onScrub).not.toHaveBeenCalled()
+  })
+
+  it('tells the editor about every press on the wave so a running jump can stop where it is', () => {
+    const { onPress, stage } = jumpSetup()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+})

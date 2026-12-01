@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { lineWithin, magnetDelta, nextGridGesture, pendingShiftMs, repeatDelayMs } from './gridDrag'
+import {
+  lineWithin,
+  magnetDelta,
+  nextGridGesture,
+  pendingShiftMs,
+  repeatDelayMs,
+  springStep,
+} from './gridDrag'
 
 describe('pendingShiftMs', () => {
   it('is how far the live grid moved from the one that was measured', () => {
@@ -88,5 +95,31 @@ describe('magnetDelta', () => {
     expect(magnetDelta({ lineMs: 960, rawDeltaMs: 25, kickNear: () => null, reachMs: 20 })).toEqual(
       { deltaMs: 25, snapped: false },
     )
+  })
+})
+
+describe('springStep', () => {
+  it('reaches the target without ever passing it, so the line never swings back across the kick', () => {
+    let s = { x: 0, v: 0 }
+    for (let i = 0; i < 200; i += 1) {
+      s = springStep(s, 40, 1 / 60)
+      expect(s.x).toBeLessThanOrEqual(40)
+    }
+    expect(40 - s.x).toBeLessThan(0.05)
+  })
+
+  it('does the same towards a negative target', () => {
+    let s = { x: 0, v: 0 }
+    for (let i = 0; i < 200; i += 1) {
+      s = springStep(s, -40, 1 / 60)
+      expect(s.x).toBeGreaterThanOrEqual(-40)
+    }
+    expect(s.x + 40).toBeLessThan(0.05)
+  })
+
+  it('is mostly there after its response time', () => {
+    let s = { x: 0, v: 0 }
+    for (let i = 0; i < 18; i += 1) s = springStep(s, 100, 1 / 60)
+    expect(s.x).toBeGreaterThan(50)
   })
 })

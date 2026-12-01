@@ -41,3 +41,18 @@ export function magnetDelta(input: {
   }
   return { deltaMs: kick - input.lineMs, snapped: true }
 }
+
+// The closed form of a critically damped spring (a = -ω²(x - target) - 2ωv), so a long frame
+// cannot make it overshoot the way stepping the acceleration would.
+export function springStep(
+  s: { x: number; v: number },
+  target: number,
+  dtS: number,
+  responseS = 0.3,
+): { x: number; v: number } {
+  const w = (2 * Math.PI) / responseS
+  const e = s.x - target
+  const c = s.v + w * e
+  const decay = Math.exp(-w * dtS)
+  return { x: target + (e + c * dtS) * decay, v: (s.v - w * c * dtS) * decay }
+}

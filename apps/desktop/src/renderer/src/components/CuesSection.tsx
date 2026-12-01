@@ -134,7 +134,7 @@ import { recordCueEdits } from '../lib/cueTasteEdits'
 import { type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import { quantizePoints, withCutFirstBeat } from '../lib/cueWave'
 import { formatTime } from '../lib/duration'
-import { nextGridGesture, pendingShiftMs } from '../lib/gridDrag'
+import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
@@ -312,6 +312,8 @@ const SAVED_FEEDBACK_MS = 2000
 const GRID_SETTLE_MS = 250
 // Above the OS key repeat interval, so a held ⌥← or ⌥→ is one gesture and two taps are two.
 const KEY_BURST_MS = 600
+const JUMP_MIN_MS = 0.05
+const MAX_JUMP_FRAME_S = 0.05
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
   saved: boolean
@@ -631,10 +633,25 @@ function Editing({
   )
   // A cue step is the DJ's newest action, so it takes ⌘Z away from an older Reviewed whose
   // card keeps its own Undo. Selecting or stepping back changes no cue.
-  const dispatch = useCallback((action: DraftAction) => {
-    if (action.type !== 'select' && action.type !== 'undo') takeShortcutUndo()
-    stepDraft(action)
+  const gridJump = useRef<{ frame: number; stopped: boolean } | null>(null)
+  const stopGridJump = useCallback(() => {
+    if (!gridJump.current) return
+    gridJump.current.stopped = true
+    cancelAnimationFrame(gridJump.current.frame)
+    gridJump.current = null
   }, [])
+  const jumping = useRef(false)
+  // Anything the DJ does besides the jump itself (a button, a key, undo, a cue) leaves the
+  // grid where it is, so the animation never drags it back to the kick over their action.
+  const dispatch = useCallback(
+    (action: DraftAction) => {
+      if (!jumping.current) stopGridJump()
+      if (action.type !== 'select' && action.type !== 'undo') takeShortcutUndo()
+      stepDraft(action)
+    },
+    [stopGridJump],
+  )
+  useEffect(() => stopGridJump, [stopGridJump])
   // The cut first kick joins the beats cues are placed on, not only the ones drawn: a line the
   // DJ sees but cannot put a cue on sent the A to the second line every time.
   const grid = useMemo(
@@ -716,15 +733,51 @@ function Editing({
   const gridDragOn = maximized && gridOff === null && state.grid !== null
   useEffect(() => {
     if (gridDragOn) return
+    stopGridJump()
     gridDragStart.current = null
     setDragArmed(false)
-  }, [gridDragOn])
+  }, [gridDragOn, stopGridJump])
   const gridDragOf = (grid: EditableGrid) => ({
     armed: dragArmed,
     kickNear:
       gridFit && settings.cueGridMagnet
         ? (ms: number) => detectedBeatNear(gridFit, ms, programBeats)
         : undefined,
+    // The jump goes to the kicks that were heard, with the magnet on or off.
+    kickAt: gridFit ? (ms: number) => detectedBeatNear(gridFit, ms, programBeats) : undefined,
+    onPress: stopGridJump,
+    onJump: (lineMs: number, deltaMs: number) => {
+      stopGridJump()
+      if (Math.abs(deltaMs) < JUMP_MIN_MS) return
+      const gesture = nextGridGesture()
+      const apply = (moved: number) => {
+        jumping.current = true
+        try {
+          setGrid(editAt(grid, lineMs, (zone) => shiftGrid(zone, moved)) ?? grid, gesture)
+        } finally {
+          jumping.current = false
+        }
+      }
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        apply(deltaMs)
+        return
+      }
+      const run = { frame: 0, stopped: false }
+      gridJump.current = run
+      let spring = { x: 0, v: 0 }
+      let last: number | null = null
+      const tick = (at: number) => {
+        if (run.stopped) return
+        const dtS = last === null ? 1 / 60 : Math.min((at - last) / 1000, MAX_JUMP_FRAME_S)
+        last = at
+        spring = springStep(spring, deltaMs, dtS)
+        const arrived = Math.abs(deltaMs - spring.x) < JUMP_MIN_MS && Math.abs(spring.v) < 1
+        apply(arrived ? deltaMs : spring.x)
+        if (arrived) gridJump.current = null
+        else run.frame = requestAnimationFrame(tick)
+      }
+      run.frame = requestAnimationFrame(tick)
+    },
     // Every move is applied to the grid as it was when the drag began, so the line follows the
     // mouse exactly and the rounding of one step never piles onto the next.
     onMove: (lineMs: number, deltaMs: number) => {
