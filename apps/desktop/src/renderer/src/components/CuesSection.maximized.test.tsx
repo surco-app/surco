@@ -26,9 +26,19 @@ import '../i18n'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import type { Command, CueActions } from '../lib/commands'
+import { detailSourceOf } from '../lib/cueDetail'
 import { reduceDraft, startDraft } from '../lib/cueDraft'
 import { claimCueSave } from '../lib/cueSaveEcho'
-import { autoMarkOf, keepDraft, resetCueSession } from '../lib/cueSession'
+import {
+  autoMarkOf,
+  keepDraft,
+  keptDrafts,
+  resetCueSession,
+  subscribeCueDrafts,
+} from '../lib/cueSession'
+import { recordCueEdits } from '../lib/cueTasteEdits'
+import { gridGate } from '../lib/gridGate'
+import type { SavedCues } from '../lib/phraseCountBatch'
 import { SettingsProvider } from '../lib/settingsContext'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys, runKeyClaim } from '../lib/spaceClaim'
@@ -40,6 +50,21 @@ import { CuesSection } from './CuesSection'
 vi.mock('../lib/cueDraft', async (importOriginal) => {
   const real = await importOriginal<typeof import('../lib/cueDraft')>()
   return { ...real, reduceDraft: vi.fn(real.reduceDraft) }
+})
+
+vi.mock('../lib/cueTasteEdits', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/cueTasteEdits')>()
+  return { ...real, recordCueEdits: vi.fn(real.recordCueEdits) }
+})
+
+vi.mock('../lib/gridGate', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/gridGate')>()
+  return { ...real, gridGate: vi.fn(real.gridGate) }
+})
+
+vi.mock('../lib/cueDetail', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/cueDetail')>()
+  return { ...real, detailSourceOf: vi.fn(real.detailSourceOf) }
 })
 
 const dropProposals = vi.hoisted(() =>
@@ -2144,6 +2169,28 @@ describe('CuesSection maximized grid', () => {
     expect(bars()).toContain(2004)
   })
 
+  it('undoes a held option and arrow burst in one step, as one press of the key is many repeats', async () => {
+    setup()
+    await maximize()
+    const before = bars()
+    key('ArrowRight', { altKey: true })
+    key('ArrowRight', { altKey: true, repeat: true })
+    key('ArrowRight', { altKey: true, repeat: true })
+    expect(bars()).toContain(2015)
+    key('z', { metaKey: true })
+    expect(bars()).toEqual(before)
+  })
+
+  it('undoes two quick taps of option and arrow one at a time, since each tap is its own move', async () => {
+    setup()
+    await maximize()
+    key('ArrowRight', { altKey: true })
+    key('ArrowRight', { altKey: true })
+    expect(bars()).toContain(2010)
+    key('z', { metaKey: true })
+    expect(bars()).toContain(2005)
+  })
+
   describe('pinning', () => {
     const pinned = async () => {
       setup(null, READ, { cues: { gridFit: fitAt(46) } })
@@ -2194,12 +2241,762 @@ describe('CuesSection maximized grid', () => {
     })
   })
 
+  describe('stepping the grid while it is measured', () => {
+    const FINE = { levels: new Uint8Array(64), perSecond: 150, startMs: 0 }
+    const stepped = async () => {
+      let measuring = false
+      const gridAudit = vi.fn<Api['cues']['gridAudit']>(() =>
+        measuring ? new Promise(() => {}) : Promise.resolve(null),
+      )
+      const waveFine = vi.fn<Api['cues']['waveFine']>(async () => FINE)
+      setup(null, READ, { cues: { waveFine, gridAudit, gridFit: fitAt(0) } })
+      await maximize()
+      await waitFor(() => expect(vi.mocked(detailSourceOf).mock.lastCall?.[0].fine).toBe(FINE))
+      await waitFor(() => expect(gridAudit).toHaveBeenCalled())
+      measuring = true
+      return gridAudit
+    }
+
+    // Each step used to swap the fine wave for rekordbox's and back while the audit ran,
+    // which showed as a flicker on the wave the DJ was lining the grid up against.
+    it('keeps the fine wave drawn while a grid step is being measured', async () => {
+      await stepped()
+      vi.mocked(detailSourceOf).mockClear()
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      await waitFor(() => expect(vi.mocked(detailSourceOf)).toHaveBeenCalled())
+      for (const [input] of vi.mocked(detailSourceOf).mock.calls) expect(input.fine).toBe(FINE)
+    })
+
+    it('measures the grid once after a burst of steps', async () => {
+      const gridAudit = await stepped()
+      const before = gridAudit.mock.calls.length
+      // Fake timers only start here: the maximize and waitFor above need real ones, and the
+      // clicks must land inside one 250 ms window.
+      vi.useFakeTimers()
+      try {
+        for (let i = 0; i < 5; i++)
+          act(() => {
+            fireEvent.click(screen.getByTestId('cues-grid-right'))
+          })
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(300)
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(gridAudit.mock.calls.length - before).toBe(1)
+    })
+    it('draws the folded view without the fine wave even when it is cached', async () => {
+      await stepped()
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false'),
+      )
+      await waitFor(() => expect(vi.mocked(detailSourceOf).mock.lastCall?.[0].fine).toBeNull())
+    })
+  })
+
+  describe('offsets while a stepped grid is measured', () => {
+    const FIT = { bpm: 120, firstMs: 46 }
+    const label = (id: string) => screen.getByTestId(id).textContent
+    const firstCheck = () => screen.getAllByTestId(/^cues-grid-window-/)[0].textContent
+    const measured = async () => {
+      let hold = false
+      let finish: (beats: number[]) => void = () => {}
+      const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => {
+        if (!hold) return auditHeard(FIT, beats)
+        await new Promise<void>((resolve) => {
+          finish = () => resolve()
+        })
+        return auditHeard(FIT, beats)
+      })
+      setup(null, READ, { cues: { gridAudit, gridFit: fitAt(46) } })
+      await maximize()
+      await screen.findByTestId('cues-grid-windows')
+      expect(firstCheck()).toContain('−46 ms')
+      hold = true
+      return { release: () => finish([]) }
+    }
+
+    // The audit on screen belongs to the grid before the step until the new fetch lands, so
+    // the shift has to survive the 250 ms settle and must not be added twice afterwards.
+    it('keeps the shift on the strip and the header until the new measurement lands, then shows it with no shift added twice', async () => {
+      const { release } = await measured()
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      await new Promise((r) => setTimeout(r, 400))
+      expect(firstCheck()).toContain('−41 ms')
+      expect(label('cues-grid-here')).toContain('−41')
+      act(() => release())
+      await waitFor(() => expect(firstCheck()).toContain('−41 ms'))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(firstCheck()).toContain('−41 ms')
+      expect(label('cues-grid-here')).toContain('−41')
+    })
+
+    it('shows no shift for the first beat of the bar moved onto another beat, since no line moved', async () => {
+      await measured()
+      seek(32000)
+      fireEvent.click(screen.getByTestId('cues-grid-downbeat'))
+      expect(firstCheck()).toContain('−46 ms')
+      expect(label('cues-grid-here')).toContain('−46')
+    })
+  })
+
   it('puts a moved grid back with ⌘Z', async () => {
     setup()
     await maximize()
     fireEvent.click(screen.getByTestId('cues-grid-right'))
     key('z', { metaKey: true })
     expect(bars()).toContain(2000)
+  })
+
+  describe('dragging the grid on the wave', () => {
+    const stage = () => screen.getByTestId('cue-detail')
+    const label = () => screen.getByTestId('cue-detail-grid-delta')
+
+    it('takes a whole drag back with one ⌘Z, since the DJ thinks of it as one move', async () => {
+      setup()
+      await maximize()
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      for (const x of [110, 120, 135]) fireEvent.mouseMove(window, { clientX: x })
+      const dragged = bars()
+      expect(dragged).not.toEqual(before)
+      expect(label()).toHaveTextContent(/^\+/)
+      fireEvent.mouseUp(window)
+      key('z', { metaKey: true })
+      expect(bars()).toEqual(before)
+    })
+
+    it('tells the app about a dragged grid once it rests, not on every mouse move, and keeps the last grid all along', async () => {
+      setup()
+      await maximize()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 110 })
+      const told = vi.fn<() => void>()
+      const stop = subscribeCueDrafts(told)
+      for (let x = 111; x <= 140; x++) fireEvent.mouseMove(window, { clientX: x })
+      expect(told).not.toHaveBeenCalled()
+      expect(((keptDrafts()[0].draft.grid?.anchorMs ?? 0) - bars()[0]) % 2000).toBe(0)
+      fireEvent.mouseUp(window)
+      await waitFor(() => expect(told).toHaveBeenCalledTimes(1))
+      stop()
+    })
+
+    it('keeps the last dragged grid when the editor goes away mid drag', async () => {
+      setup()
+      await maximize()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      for (const x of [110, 120, 135]) fireEvent.mouseMove(window, { clientX: x })
+      const shown = bars()[0]
+      cleanup()
+      expect(((keptDrafts()[0].draft.grid?.anchorMs ?? 0) - shown) % 2000).toBe(0)
+    })
+
+    const dragged = async (settings: Partial<Settings> | null, fit = true) => {
+      const view = setup(settings, READ, fit ? { cues: { gridFit: fitAt(46) } } : {}, undefined, {
+        onGridMagnet,
+      })
+      await maximize()
+      if (fit) await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 110 })
+      return view
+    }
+    const onGridMagnet = vi.fn<(on: boolean) => void>()
+
+    it('sticks the grabbed line to a detected kick, so the grid lands on what is heard without measuring by eye', async () => {
+      await dragged(null)
+      expect(label()).toHaveAttribute('data-snapped', 'true')
+      expect((bars()[0] - 46) % 500).toBe(0)
+    })
+
+    it('leaves the line where the mouse put it when the DJ turned the magnet off', async () => {
+      await dragged({ cueGridMagnet: false })
+      expect(label()).not.toHaveAttribute('data-snapped')
+    })
+
+    it('has no magnet for a grid that was not measured, and says why on the dimmed button', async () => {
+      await dragged(null, false)
+      expect(label()).not.toHaveAttribute('data-snapped')
+      expect(screen.getByTestId('cues-grid-magnet')).toBeDisabled()
+    })
+
+    it('gives the reason on the dimmed magnet only once the kicks were measured and none were found, not while they are measured', async () => {
+      const waiting: ((fit: null) => void)[] = []
+      const found = () => {
+        for (const resolve of waiting.splice(0)) resolve(null)
+      }
+      const gridFit = vi.fn<Api['cues']['gridFit']>(
+        () =>
+          new Promise((resolve) => {
+            waiting.push(resolve)
+          }),
+      )
+      setup(null, READ, { cues: { gridFit } })
+      await maximize()
+      await waitFor(() => expect(gridFit).toHaveBeenCalled())
+      const slot = () => screen.getByTestId('cues-grid-magnet').parentElement as HTMLElement
+      expect(screen.getByTestId('cues-grid-magnet')).toBeDisabled()
+      expect(hoverTooltip(slot())).toBeNull()
+      await act(async () => found())
+      await waitFor(() => expect(gridFit.mock.calls.length).toBe(2))
+      await act(async () => found())
+      await waitFor(() => expect(hoverTooltip(slot())).toEqual(expect.stringMatching(/beats/i)))
+      expect(screen.getByTestId('cues-grid-magnet')).toBeDisabled()
+    })
+
+    it('saves the choice from the magnet button', async () => {
+      setup(null, READ, { cues: { gridFit: fitAt(46) } }, undefined, { onGridMagnet })
+      await maximize()
+      const button = screen.getByTestId('cues-grid-magnet')
+      await waitFor(() => expect(button).toBeEnabled())
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.click(button)
+      expect(onGridMagnet).toHaveBeenCalledWith(false)
+    })
+
+    it('puts the grid back when Escape cancels the drag, and keeps the editor open', async () => {
+      setup()
+      await maximize()
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 135 })
+      expect(bars()).not.toEqual(before)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(bars()).toEqual(before)
+      expect(editor()).toHaveAttribute('data-maximized', 'true')
+    })
+
+    // A cue key pressed mid-drag splits the drag into two undo steps; Escape still has to
+    // leave the grid where the drag found it, not only undo the part after the key.
+    it('puts the grid back where the drag found it when Escape follows a cue key pressed mid drag', async () => {
+      setup()
+      await maximize()
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 120 })
+      key('m')
+      fireEvent.mouseMove(window, { clientX: 135 })
+      expect(bars()).not.toEqual(before)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(bars()).toEqual(before)
+    })
+
+    it('leaves nothing to redo after Escape cancels a drag, so ⌘⇧Z never brings the cancelled move back', async () => {
+      setup()
+      await maximize()
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 135 })
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      key('z', { metaKey: true, shiftKey: true })
+      expect(bars()).toEqual(before)
+      key('z', { metaKey: true })
+      expect(bars()).toContain(2000)
+    })
+
+    it('cancels only the drag with Escape, leaving the mode armed and the editor open', async () => {
+      setup()
+      await maximize()
+      const button = screen.getByTestId('cues-grid-drag')
+      fireEvent.click(button)
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100 })
+      fireEvent.mouseMove(window, { clientX: 135 })
+      expect(bars()).not.toEqual(before)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(bars()).toEqual(before)
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      expect(editor()).toHaveAttribute('data-maximized', 'true')
+    })
+
+    it('lets an open BPM menu take its Escape first, and disarms the mode with the next one', async () => {
+      setup()
+      await maximize()
+      const button = screen.getByTestId('cues-grid-drag')
+      fireEvent.click(button)
+      fireEvent.click(screen.getByTestId('cues-grid-bpm'))
+      expect(screen.getByTestId('cues-grid-bpm-menu')).toBeInTheDocument()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(screen.queryByTestId('cues-grid-bpm-menu')).toBeNull()
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+      expect(editor()).toHaveAttribute('data-maximized', 'true')
+    })
+
+    it('lets an open flow list take its Escape first, and disarms the mode with the next one', async () => {
+      setup()
+      await maximize()
+      const button = screen.getByTestId('cues-grid-drag')
+      fireEvent.click(button)
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      fireEvent.keyDown(screen.getByTestId('cues-flow-listbox'), { key: 'Escape' })
+      expect(screen.queryByTestId('cues-flow-listbox')).toBeNull()
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('disarms the mode with the first Escape although a list that is always on the page sits beside the editor', async () => {
+      const list = document.createElement('div')
+      list.setAttribute('role', 'listbox')
+      document.body.append(list)
+      try {
+        setup()
+        await maximize()
+        const button = screen.getByTestId('cues-grid-drag')
+        fireEvent.click(button)
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+        expect(button).toHaveAttribute('aria-pressed', 'false')
+        expect(editor()).toHaveAttribute('data-maximized', 'true')
+      } finally {
+        list.remove()
+      }
+    })
+
+    it('lets the open key legend take its Escape first, and disarms the mode with the next one', async () => {
+      setup()
+      await maximize()
+      const button = screen.getByTestId('cues-grid-drag')
+      fireEvent.click(button)
+      fireEvent.click(screen.getByTestId('cues-keys'))
+      expect(screen.getByTestId('cues-legend')).toBeInTheDocument()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(screen.queryByTestId('cues-legend')).toBeNull()
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('places no cue with a click while armed, since the wave belongs to the grid', async () => {
+      setup()
+      await maximize()
+      seek(128000)
+      fireEvent.click(screen.getByTestId('cues-grid-drag'))
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 200 })
+      fireEvent.mouseUp(window, { clientX: 200 })
+      expect(screen.queryAllByTestId(/^cue-wave-call-/)).toHaveLength(0)
+      expect(bars()).toEqual(before)
+    })
+
+    it('grabs a line by proximity under a flow and moves the grid with a drag, placing no cue', async () => {
+      setup()
+      await maximize()
+      seek(128000)
+      fireEvent.click(screen.getByTestId('cue-zoom-in'))
+      fireEvent.click(screen.getByTestId('cue-zoom-in'))
+      const at = position()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 203 })
+      fireEvent.mouseMove(window, { clientX: 213 })
+      fireEvent.mouseUp(window, { clientX: 213 })
+      expect(position()).toBe(at)
+      expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+      expect(screen.queryAllByTestId(/^cue-wave-call-/)).toHaveLength(0)
+    })
+
+    it('places the cue on a click near a line that does not move, under a flow', async () => {
+      setup()
+      await maximize()
+      seek(128000)
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 203 })
+      fireEvent.mouseUp(window, { clientX: 203 })
+      expect(screen.getByTestId('cue-wave-call-128000')).toBeInTheDocument()
+      expect(bars()).toEqual(before)
+    })
+
+    it('comes back disarmed after the grid was uneditable, so a button that is off never shows as pressed', async () => {
+      const real = await vi.importActual<typeof import('../lib/gridGate')>('../lib/gridGate')
+      const { rerender } = setup()
+      await maximize()
+      fireEvent.click(screen.getByTestId('cues-grid-drag'))
+      try {
+        vi.mocked(gridGate).mockReturnValue('editor.cues.grid.varying')
+        rerender({})
+        expect(screen.getByTestId('cues-grid-drag')).toBeDisabled()
+        expect(screen.getByTestId('cues-grid-drag')).toHaveAttribute('aria-pressed', 'false')
+      } finally {
+        vi.mocked(gridGate).mockImplementation(real.gridGate)
+      }
+      rerender({})
+      expect(screen.getByTestId('cues-grid-drag')).toBeEnabled()
+      expect(screen.getByTestId('cues-grid-drag')).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('starts the next drag from the grid as it is, not from where an interrupted one began', async () => {
+      const real = await vi.importActual<typeof import('../lib/gridGate')>('../lib/gridGate')
+      const { rerender } = setup()
+      await maximize()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 110 })
+      const first = bars()[0]
+      try {
+        vi.mocked(gridGate).mockReturnValue('editor.cues.grid.varying')
+        rerender({})
+      } finally {
+        vi.mocked(gridGate).mockImplementation(real.gridGate)
+      }
+      rerender({})
+      expect(bars()[0]).toBe(first)
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 105 })
+      expect(bars()[0]).toBe(first + 5 * 80)
+    })
+
+    it('drags only the tempo zone of the grabbed line, so the other tempo is left as the DJ made it', async () => {
+      const twoTempos = [
+        ...Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 })),
+        ...Array.from({ length: 400 }, (_, i) => ({ ms: 200000 + i * 450, beat: (i % 4) + 1 })),
+      ]
+      setup(null, { ...READ, grid: twoTempos })
+      await maximize()
+      seek(199000)
+      const before = bars()
+      const left = before.filter((ms) => ms < 201000)
+      const right = before.filter((ms) => ms >= 201000)
+      expect(left.length).toBeGreaterThan(0)
+      expect(right.length).toBeGreaterThan(0)
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 150, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 165 })
+      const afterLeft = bars()
+      expect(afterLeft.filter((ms) => ms >= 201000)).toEqual(right)
+      expect(afterLeft.filter((ms) => ms < 201000)).not.toEqual(left)
+      fireEvent.mouseUp(window)
+      key('z', { metaKey: true })
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 280, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 295 })
+      const afterRight = bars()
+      expect(afterRight.filter((ms) => ms < 201000)).toEqual(left)
+      expect(afterRight.filter((ms) => ms >= 201000)).not.toEqual(right)
+    })
+
+    it('arms the drag with its button and disarms it with Escape, which does not close the editor', async () => {
+      setup()
+      await maximize()
+      const button = screen.getByTestId('cues-grid-drag')
+      fireEvent.click(button)
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100 })
+      fireEvent.mouseMove(window, { clientX: 135 })
+      fireEvent.mouseUp(window)
+      expect(bars()).not.toEqual(before)
+      key('Escape')
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+      expect(editor()).toHaveAttribute('data-maximized', 'true')
+    })
+  })
+
+  describe('double click on a kick', () => {
+    const stage = () => screen.getByTestId('cue-detail')
+    const offset = () => bars()[0] - 2000 * Math.round(bars()[0] / 2000)
+    const frames: FrameRequestCallback[] = []
+    let now = 0
+    const runFrames = (count: number) => {
+      for (let i = 0; i < count && frames.length > 0; i += 1) {
+        const frame = frames.shift() as FrameRequestCallback
+        now += 1000 / 60
+        act(() => frame(now))
+      }
+    }
+    const settle = () => runFrames(400)
+    const doubleClick = (clientX = 200, altKey = false) => {
+      fireEvent.mouseDown(stage(), { button: 0, clientX, altKey })
+      fireEvent.mouseUp(window, { clientX })
+      fireEvent.mouseDown(stage(), { button: 0, clientX, altKey })
+      fireEvent.mouseUp(window, { clientX })
+      fireEvent.doubleClick(stage(), { clientX, altKey })
+    }
+    const opened = async (settings: Partial<Settings> | null = null, firstMs = 46) => {
+      setup({ activeCueFlow: 'manual', ...settings }, READ, {
+        cues: { gridFit: fitAt(firstMs) },
+      })
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+    }
+
+    beforeEach(() => {
+      frames.length = 0
+      now = 0
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    })
+
+    it('slides the nearest line onto the kick and takes the whole move back with one ⌘Z', async () => {
+      await opened()
+      const before = bars()
+      doubleClick()
+      expect(offset()).toBe(0)
+      settle()
+      expect(offset()).toBe(46)
+      key('z', { metaKey: true })
+      expect(bars()).toEqual(before)
+    })
+
+    it('moves a little on each frame instead of jumping, and never past the kick', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      expect(offset()).toBeGreaterThan(0)
+      expect(offset()).toBeLessThan(46)
+      settle()
+      expect(offset()).toBe(46)
+    })
+
+    it('works with the magnet switched off, since the kicks are detected either way', async () => {
+      await opened({ cueGridMagnet: false })
+      doubleClick()
+      settle()
+      expect(offset()).toBe(46)
+    })
+
+    it('lands on the kick before a save mid jump, so the save writes the grid the DJ asked for and nothing moves after it', async () => {
+      const save = vi.fn<Api['cues']['save']>(async () => {})
+      setup(
+        { activeCueFlow: 'manual' },
+        { ...READ, gridFingerprint: 'g0' },
+        {
+          cues: { gridFit: fitAt(46), save },
+        },
+      )
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      doubleClick()
+      runFrames(3)
+      expect(offset()).toBeLessThan(46)
+      fireEvent.click(screen.getByTestId('cues-save'))
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      expect(save.mock.calls[0][0][0]).toMatchObject({ grid: { bpm: 120, anchorMs: 46 } })
+      expect(offset()).toBe(46)
+      settle()
+      expect(offset()).toBe(46)
+    })
+
+    // The phrases put after a save and the taste learnt from it must follow the grid that was
+    // written, not the one drawn part way when Save was pressed.
+    it('hands the landed grid and draft to what follows a save mid jump', async () => {
+      const onSaved = vi.fn<(saved: SavedCues[]) => void>()
+      setup({ activeCueFlow: 'manual' }, READ, { cues: { gridFit: fitAt(46) } }, undefined, {
+        onSaved,
+      })
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      vi.mocked(recordCueEdits).mockClear()
+      doubleClick()
+      runFrames(3)
+      expect(offset()).toBeLessThan(46)
+      fireEvent.click(screen.getByTestId('cues-save'))
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+      const beats = onSaved.mock.calls[0][0][0].grid.map((b) => b.ms)
+      expect(beats).toContain(546)
+      expect(beats).not.toContain(500)
+      expect(vi.mocked(recordCueEdits).mock.calls[0][1][0].draft.grid).toMatchObject({
+        anchorMs: 46,
+      })
+    })
+
+    it('stays where it is when the DJ presses the wave, and that is still one step back', async () => {
+      await opened()
+      const before = bars()
+      doubleClick()
+      runFrames(3)
+      const midway = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100 })
+      fireEvent.mouseUp(window)
+      settle()
+      expect(bars()).toEqual(midway)
+      key('z', { metaKey: true })
+      expect(bars()).toEqual(before)
+    })
+
+    it('keeps the grid where the DJ stopped it when the editor goes away after a press on the wave', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100 })
+      fireEvent.mouseUp(window)
+      const midway = bars()[0]
+      cleanup()
+      expect(((keptDrafts()[0].draft.grid?.anchorMs ?? 0) - midway) % 500).toBeCloseTo(0)
+    })
+
+    it('stays where it is when a grid button is pressed', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      const pressed = bars()
+      settle()
+      expect(bars()).toEqual(pressed)
+    })
+
+    it('stays where it is on a grid key', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      key('ArrowRight', { altKey: true })
+      const pressed = bars()
+      settle()
+      expect(bars()).toEqual(pressed)
+    })
+
+    it('stops on undo instead of pushing the grid back onto the kick', async () => {
+      await opened()
+      const before = bars()
+      doubleClick()
+      runFrames(3)
+      key('z', { metaKey: true })
+      settle()
+      expect(bars()).toEqual(before)
+    })
+
+    // The DJ asked for the kick; a grid left part way would be saved later by Save all as a
+    // grid nobody chose.
+    it('lands on the kick when the grid becomes uneditable mid jump, and does not move once it is editable again', async () => {
+      const real = await vi.importActual<typeof import('../lib/gridGate')>('../lib/gridGate')
+      const view = setup({ activeCueFlow: 'manual' }, READ, { cues: { gridFit: fitAt(46) } })
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      doubleClick()
+      runFrames(3)
+      expect(offset()).toBeGreaterThan(0)
+      expect(offset()).toBeLessThan(46)
+      try {
+        vi.mocked(gridGate).mockReturnValue('editor.cues.grid.varying')
+        view.rerender({})
+      } finally {
+        vi.mocked(gridGate).mockImplementation(real.gridGate)
+      }
+      view.rerender({})
+      expect(offset()).toBe(46)
+      settle()
+      expect(offset()).toBe(46)
+    })
+
+    it('does not carry on over the editor of another track', async () => {
+      const cancel = vi.fn<(id: number) => void>()
+      vi.stubGlobal('cancelAnimationFrame', cancel)
+      const view = setup({ activeCueFlow: 'manual' }, READ, { cues: { gridFit: fitAt(46) } })
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      doubleClick()
+      runFrames(3)
+      cancel.mockClear()
+      view.rerender({ cue: { contentId: '104', path: '/m/h.wav', label: 'Other' } })
+      expect(cancel).toHaveBeenCalled()
+    })
+
+    it('lands on the kick when the editor is minimized mid jump', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      expect(offset()).toBeLessThan(46)
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false'),
+      )
+      settle()
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
+      )
+      expect(offset()).toBe(46)
+    })
+
+    it('keeps the grid landed on the kick when the editor goes away mid jump, so a later Save all writes what the DJ asked for', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      expect(offset()).toBeLessThan(46)
+      cleanup()
+      expect(keptDrafts()[0].draft.grid).toMatchObject({ bpm: 120, anchorMs: 46 })
+    })
+
+    it('keeps nothing when the DJ discards the changes mid jump', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      fireEvent.click(screen.getByTestId('cues-undo'))
+      settle()
+      expect(keptDrafts()).toEqual([])
+    })
+
+    it('stops its frame when the editor goes away', async () => {
+      const cancel = vi.fn<(id: number) => void>()
+      vi.stubGlobal('cancelAnimationFrame', cancel)
+      await opened()
+      doubleClick()
+      runFrames(1)
+      cleanup()
+      expect(cancel).toHaveBeenCalled()
+    })
+
+    it('jumps in one step when the system asks for reduced motion', async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query.includes('reduce'),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }))
+      await opened()
+      const before = bars()
+      doubleClick()
+      expect(offset()).toBe(46)
+      expect(frames).toHaveLength(0)
+      key('z', { metaKey: true })
+      expect(bars()).toEqual(before)
+    })
+
+    it('does nothing, and leaves no step to undo, when the line is already on the kick', async () => {
+      await opened(null, 0)
+      doubleClick()
+      expect(frames).toHaveLength(0)
+      expect(screen.queryByTestId('cues-unsaved')).not.toBeInTheDocument()
+    })
+
+    it('leaves a plain double click to the cues while a flow places them', async () => {
+      await opened({ activeCueFlow: 'mine' })
+      const before = bars()
+      doubleClick()
+      settle()
+      expect(bars()).toEqual(before)
+    })
+
+    it('jumps on a ⌥ double click under a flow and places no cue', async () => {
+      await opened({ activeCueFlow: 'mine' })
+      doubleClick(200, true)
+      settle()
+      expect(offset()).toBe(46)
+      expect(screen.queryAllByTestId(/^cue-wave-call-/)).toHaveLength(0)
+    })
+
+    it('jumps on a double click while armed under a flow and places no cue', async () => {
+      await opened({ activeCueFlow: 'mine' })
+      fireEvent.click(screen.getByTestId('cues-grid-drag'))
+      doubleClick()
+      settle()
+      expect(offset()).toBe(46)
+      expect(screen.queryAllByTestId(/^cue-wave-call-/)).toHaveLength(0)
+    })
+
+    it('moves no playhead with a press and release that does not move, in Manual', async () => {
+      await opened()
+      const at = position()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100 })
+      fireEvent.mouseUp(window, { clientX: 100 })
+      expect(position()).toBe(at)
+    })
+
+    it('does nothing without a measured grid, since there are no kicks to go to', async () => {
+      setup({ activeCueFlow: 'manual' })
+      await maximize()
+      const before = bars()
+      doubleClick()
+      settle()
+      expect(bars()).toEqual(before)
+    })
   })
 
   it('opens a grid with two tempos as two zones, flagging where the second begins, so the DJ work is kept', async () => {
@@ -2278,8 +3075,30 @@ describe('CuesSection maximized grid', () => {
     expect(screen.getByTestId('cues-grid-end')).toHaveTextContent('+46 ms')
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('0 ms'))
+  })
+
+  // The numbers on screen follow a moved grid at once, so the Auto highlight must too: a
+  // verdict from the grid before the move would say the opposite of the numbers beside it.
+  it('stops asking for Auto the moment a late grid is moved onto the kicks', async () => {
+    setup(null, READ, { cues: { gridFit: fitAt(485) } })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('+15 ms'))
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTestId('cues-grid-left'))
+    expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('0 ms')
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+  })
+
+  it('asks for Auto the moment a grid on the kicks is moved off them', async () => {
+    setup(null, READ, { cues: { gridFit: fitAt(0) } })
+    await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('0 ms'))
     expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+    for (let i = 0; i < 6; i++) fireEvent.click(screen.getByTestId('cues-grid-right'))
+    expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('+30 ms')
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
   })
 
   it('carries the cues onto the beats Auto fits, since cues set on a late grid fire late in the booth', async () => {

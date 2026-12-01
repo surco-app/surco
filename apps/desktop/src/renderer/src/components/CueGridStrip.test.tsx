@@ -61,6 +61,16 @@ describe('CueGridStrip', () => {
     expect(checks()[0]).toHaveAccessibleName('0:28, rejilla 0 ms')
   })
 
+  // The audit lands 250 ms after the last step, so the strip adds what the grid moved since.
+  it('shows the offsets moved by a shift still being measured, the same as a real measurement after that shift', () => {
+    setup({ beats: beatsFrom(0), fit: { bpm: 120, firstMs: 46 }, shiftMs: 5 })
+    const shown = checks()[0].getAttribute('aria-label')
+    document.body.innerHTML = ''
+    setup({ beats: beatsFrom(5), fit: { bpm: 120, firstMs: 46 } })
+    expect(shown).toBe(checks()[0].getAttribute('aria-label'))
+    expect(shown).toBe('0:28, rejilla −41 ms')
+  })
+
   // A draft an earlier Auto left on the offbeat must read as half a beat off, measured against
   // the kick of the grid the program analysed, not as on the beat.
   it('reads a draft left on the offbeat as half a beat off the kick of the program grid', () => {

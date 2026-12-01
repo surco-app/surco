@@ -437,6 +437,28 @@ textarea {
   }
 }
 
+@keyframes grid-loupe-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.grid-loupe {
+  transform-origin: bottom center;
+  animation: grid-loupe-in var(--duration-fast) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid-loupe {
+    animation: none;
+  }
+}
+
 @keyframes overlay-in {
   from {
     opacity: 0;

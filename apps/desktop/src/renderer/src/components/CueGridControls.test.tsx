@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   downbeatAt,
   type EditableGrid,
@@ -20,10 +20,12 @@ beforeEach(async () => {
 })
 
 function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {}) {
-  const onChange = vi.fn<(grid: EditableGrid) => void>()
+  const onChange = vi.fn<(grid: EditableGrid, gesture?: number) => void>()
   const onDone = vi.fn<() => void>()
   const onFit = vi.fn<(grid: EditableGrid) => void>()
-  render(
+  const onDragArmed = vi.fn<(armed: boolean) => void>()
+  const onMagnet = vi.fn<(on: boolean) => void>()
+  const tree = (more: Partial<React.ComponentProps<typeof CueGridControls>>) => (
     <CueGridControls
       grid={{ bpm: 150, anchorMs: 46 }}
       disabledReason={null}
@@ -33,15 +35,88 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
       onChange={onChange}
       onFit={onFit}
       onDone={onDone}
+      dragArmed={false}
+      onDragArmed={onDragArmed}
+      magnet={true}
+      onMagnet={onMagnet}
+      magnetReason={null}
       {...over}
-    />,
+      {...more}
+    />
   )
-  return Object.assign(onChange, { onDone, onFit })
+  const view = render(tree({}))
+  const rerender = (more: Partial<React.ComponentProps<typeof CueGridControls>>) =>
+    view.rerender(tree(more))
+  return Object.assign(onChange, { onDone, onFit, onDragArmed, onMagnet, rerender })
 }
 
 const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(-1)?.[0]
 
 describe('CueGridControls', () => {
+  it('arms and disarms dragging the grid from a button next to the move buttons, so the drag is findable without knowing ⌥', () => {
+    const onChange = setup()
+    const button = screen.getByTestId('cues-grid-drag')
+    expect(screen.getByTestId('cues-grid-move')).toContainElement(button)
+    expect(button).toHaveAttribute('aria-pressed', 'false')
+    expect(button).toHaveAccessibleName('Arrastrar la rejilla')
+    fireEvent.click(button)
+    expect(onChange.onDragArmed).toHaveBeenCalledWith(true)
+  })
+
+  it('shows the drag button pressed, and takes it back with a second click', () => {
+    const onChange = setup({ dragArmed: true })
+    const button = screen.getByTestId('cues-grid-drag')
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(button)
+    expect(onChange.onDragArmed).toHaveBeenCalledWith(false)
+  })
+
+  it('shows the magnet pressed with its saved choice and turns it off with a click', () => {
+    const onChange = setup({ fit: { bpm: 150, firstMs: 0 } })
+    const button = screen.getByTestId('cues-grid-magnet')
+    expect(screen.getByTestId('cues-grid-move')).toContainElement(button)
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    expect(button).toHaveAccessibleName('Imán al golpe')
+    fireEvent.click(button)
+    expect(onChange.onMagnet).toHaveBeenCalledWith(false)
+  })
+
+  it('turns the magnet on from its unpressed state', () => {
+    const onChange = setup({ magnet: false, fit: { bpm: 150, firstMs: 0 } })
+    const button = screen.getByTestId('cues-grid-magnet')
+    expect(button).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(button)
+    expect(onChange.onMagnet).toHaveBeenCalledWith(true)
+  })
+
+  // A disabled button gets no pointer events, so the reason sits on what holds it.
+  it('keeps the magnet visible but dimmed with its reason when no kick was measured, still showing the saved choice', () => {
+    const onChange = setup({ magnetReason: 'Sin golpes que medir' })
+    const button = screen.getByTestId('cues-grid-magnet')
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    expect(hoverTooltip(button.parentElement as HTMLElement)).toEqual('Sin golpes que medir')
+    fireEvent.click(button)
+    expect(onChange.onMagnet).not.toHaveBeenCalled()
+  })
+
+  it('dims the magnet with no reason while the kicks are still being measured, since none is known yet', () => {
+    setup()
+    const button = screen.getByTestId('cues-grid-magnet')
+    expect(button).toBeDisabled()
+    expect(hoverTooltip(button.parentElement as HTMLElement)).toBeNull()
+  })
+
+  it('dims the magnet along with the rest when the grid cannot be edited', () => {
+    setup({ grid: null, disabledReason: 'no' })
+    expect(screen.getByTestId('cues-grid-magnet')).toBeDisabled()
+  })
+
+  it('keeps the drag button visible but dimmed when the grid cannot be edited', () => {
+    setup({ grid: null, disabledReason: 'no' })
+    expect(screen.getByTestId('cues-grid-drag')).toBeDisabled()
+  })
+
   it('names each group of buttons for a screen reader without printing it, so the whole deck fits one line', () => {
     setup()
     const groups = {
@@ -81,6 +156,48 @@ describe('CueGridControls', () => {
     expect(lastGrid(onChange)).toEqual({ bpm: 150, anchorMs: 45 })
     fireEvent.click(screen.getByTestId('cues-grid-right'), { shiftKey: true })
     expect(lastGrid(onChange)).toEqual({ bpm: 150, anchorMs: 47 })
+  })
+
+  it('steps one millisecond with shift held on the press', () => {
+    const onChange = setup()
+    fireEvent.mouseDown(screen.getByTestId('cues-grid-right'), { shiftKey: true })
+    fireEvent.mouseUp(screen.getByTestId('cues-grid-right'))
+    expect(lastGrid(onChange)).toEqual({ bpm: 150, anchorMs: 47 })
+  })
+
+  it('steps once for Enter on the button, as a keyboard click has no press', () => {
+    const onChange = setup()
+    fireEvent.click(screen.getByTestId('cues-grid-right'), { detail: 0 })
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
+  describe('holding a move button', () => {
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    it('keeps moving the grid as one gesture, and a second press is another, so each press is one undo', () => {
+      const onChange = setup()
+      const right = screen.getByTestId('cues-grid-right')
+      fireEvent.mouseDown(right)
+      act(() => vi.advanceTimersByTime(450))
+      fireEvent.mouseUp(right)
+      expect(onChange.mock.calls.length).toBeGreaterThan(2)
+      const gestures = onChange.mock.calls.map((call) => call[1])
+      expect(new Set(gestures).size).toBe(1)
+      expect(gestures[0]).toEqual(expect.any(Number))
+      fireEvent.mouseDown(right)
+      fireEvent.mouseUp(right)
+      expect(onChange.mock.calls.at(-1)?.[1]).not.toBe(gestures[0])
+    })
+
+    it('stops moving the grid when it turns uneditable mid hold, though no release reaches the button', () => {
+      const onChange = setup()
+      fireEvent.mouseDown(screen.getByTestId('cues-grid-right'))
+      const pressed = onChange.mock.calls.length
+      onChange.rerender({ disabledReason: 'Rejilla con varios tempos' })
+      act(() => vi.advanceTimersByTime(1000))
+      expect(onChange.mock.calls.length).toBe(pressed)
+    })
   })
 
   it('opens and closes the grid by a hundredth of a BPM keeping the beat under the playhead still', () => {

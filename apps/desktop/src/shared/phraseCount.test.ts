@@ -80,6 +80,38 @@ describe('withPhraseCount', () => {
     expect(withPhraseCount('', '2 - 8')).toBe('2 - 8')
   })
 
+  it('puts the count alone on a comment that is only blank space, since a separator with nothing after it reads as a mistake', () => {
+    expect(withPhraseCount(' ', '6 - 2')).toBe('6 - 2')
+    expect(withPhraseCount('  \t', '6 - 2')).toBe('6 - 2')
+  })
+
+  it('leaves no separator when the text after an old count is only blank space', () => {
+    expect(withPhraseCount('4 - 2 ·  ', '6 - 2')).toBe('6 - 2')
+  })
+
+  it('knows its old count when the comment was trimmed down to the count and a bare separator, as the tag reader hands it over', () => {
+    expect(withPhraseCount('4 - 2 \u00b7', '6 - 2')).toBe('6 - 2')
+    expect(withPhraseCount('4 - 2 \u00b7  ', '6 - 2')).toBe('6 - 2')
+  })
+
+  it('gives the form and the file the same comment, though the form reads it trimmed and the file does not', () => {
+    expect(withPhraseCount('4 - 2 \u00b7 '.trim(), '6 - 2')).toBe(
+      withPhraseCount('4 - 2 \u00b7 ', '6 - 2'),
+    )
+  })
+
+  it('knows its old count behind blank space, as rekordbox can hold it, instead of piling a second one in front', () => {
+    expect(withPhraseCount(' 4 - 2 \u00b7 Peak', '6 - 2')).toBe('6 - 2 \u00b7 Peak')
+  })
+
+  it('leaves a separator the DJ wrote after their own words alone', () => {
+    expect(withPhraseCount('Peak \u00b7', '6 - 2')).toBe('6 - 2 \u00b7 Peak \u00b7')
+  })
+
+  it('keeps the blank space around real text, which is the DJ’s to trim', () => {
+    expect(withPhraseCount(' Peak ', '2')).toBe('2 ·  Peak ')
+  })
+
   it('replaces the count it wrote before instead of piling a second one in front', () => {
     expect(withPhraseCount('2 - 7 (16) - 8 (4) · Vocal fuerte', '2 - 8 (-4)')).toBe(
       '2 - 8 (-4) · Vocal fuerte',
@@ -105,6 +137,16 @@ describe('phrasedComment', () => {
   it('replaces the whole comment with the count when asked, as Enrique wants', () => {
     expect(phrasedComment('Remix vinilo 2019', '2 - 8', 'replace')).toBe('2 - 8')
     expect(phrasedComment('', '2 - 8', 'replace')).toBe('2 - 8')
+  })
+
+  it('puts the count alone through the prepend mode on a blank comment, the mode every save uses', () => {
+    expect(phrasedComment(' ', '6 - 2', 'prepend')).toBe('6 - 2')
+    expect(phrasedComment('4 - 2 \u00b7', '6 - 2', 'prepend')).toBe('6 - 2')
+  })
+
+  it('puts the count alone on replace when the My Tags block holds no tag, since a separator before an empty block reads as a mistake', () => {
+    expect(phrasedComment('Remix /* */', '6 - 2', 'replace')).toBe('6 - 2')
+    expect(phrasedComment('Remix /**/', '6 - 2', 'replace')).toBe('6 - 2')
   })
 
   it('keeps rekordbox\u2019s My Tags block on replace, so the tags still show in its comment', () => {

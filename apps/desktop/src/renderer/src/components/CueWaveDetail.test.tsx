@@ -78,7 +78,7 @@ describe('CueWaveDetail', () => {
     expect(screen.queryAllByTestId('cue-detail-beat')).toHaveLength(0)
   })
 
-  it('draws every bar downbeat as a faint ink line, where the grid itself says beat 1 and not counted from its first beat, and leaves red to the CALLs alone', () => {
+  it('draws every bar downbeat where the grid itself says beat 1 and not counted from its first beat, and keeps the memory-cue red off the bars', () => {
     const probe = document.createElement('i')
     probe.style.color = MEMORY_CUE_COLOR
     const red = probe.style.color
@@ -93,15 +93,14 @@ describe('CueWaveDetail', () => {
       const downbeats = shifted.filter((b) => b.beat === 1).map((b) => b.ms)
       for (const line of lines) {
         expect(downbeats).toContain(Number(line.dataset.ms))
-        expect(line.style.backgroundColor).toBe('var(--color-fg-dim)')
-        expect(Number(line.style.opacity)).toBeGreaterThanOrEqual(0.3)
-        expect(Number(line.style.opacity)).toBeLessThanOrEqual(0.45)
+        expect(Number(line.style.opacity)).toBeGreaterThanOrEqual(0.7)
+        expect(Number(line.style.opacity)).toBeLessThanOrEqual(0.9)
         expect(line.style.width).toBe('1px')
         expect(line.childElementCount).toBe(0)
       }
       expect(new Set(lines.map((l) => (Number(l.dataset.ms) / 500) % 4))).toEqual(new Set([2]))
       const ticks = screen.getAllByTestId('cue-detail-beat')
-      for (const tick of ticks) expect(tick.style.backgroundColor).toBe('')
+      for (const tick of ticks) expect(tick.style.backgroundColor).toBe('var(--color-fg-dim)')
       const tinted = [...view.container.querySelectorAll<HTMLElement>('*')].filter((el) =>
         [el.style.backgroundColor, el.style.borderTopColor, el.style.borderBottomColor].includes(
           red,
@@ -109,6 +108,39 @@ describe('CueWaveDetail', () => {
       )
       expect(tinted).toEqual([])
       view.unmount()
+    }
+  })
+
+  it('draws the first beat of each bar in red, because the DJ reads where the 1 sits to know the grid is right', () => {
+    for (const compact of [false, true]) {
+      const view = setup({ playheadMs: bar(33), compact, quantize: 'beat' })
+      const lines = screen.getAllByTestId('cue-detail-bar')
+      expect(lines.length).toBeGreaterThan(10)
+      for (const line of lines) {
+        expect(line.dataset.first).toBe('true')
+        expect(line.style.backgroundColor).toBe('var(--color-danger)')
+      }
+      view.unmount()
+    }
+  })
+
+  it('puts a 1 px red line on whole pixels with no half-pixel shift, since a shifted one straddled two device pixels at half intensity', () => {
+    setup({ playheadMs: bar(33), quantize: 'beat' })
+    for (const line of screen.getAllByTestId('cue-detail-bar')) {
+      expect(line.style.width).toBe('1px')
+      expect(line.style.transform).toBe('')
+    }
+  })
+
+  it('draws the red first beats over the wave and under the playhead, so they read as red and never hide a mark', () => {
+    const view = setup({ playheadMs: bar(33), quantize: 'beat' })
+    const canvas = view.container.querySelector('canvas') as HTMLElement
+    const playhead = screen.getByTestId('cue-detail-playhead')
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    for (const line of screen.getAllByTestId('cue-detail-bar')) {
+      expect(follows(canvas, line)).toBe(true)
+      expect(follows(line, playhead)).toBe(true)
     }
   })
 
@@ -910,5 +942,707 @@ describe('CueWaveDetail', () => {
     setup({ cues: [{ key: 'b', ms: bar(32), kind: 2, color: 22, pending: false }] })
     fireEvent.mouseEnter(screen.getByTestId('cue-detail-hot-B'))
     expect(screen.queryByTestId('cue-detail-delete')).toBeNull()
+  })
+})
+
+describe('CueWaveDetail grid drag', () => {
+  const MS_PER_PX = 80
+
+  function gridSetup(
+    armed = false,
+    over: Partial<React.ComponentProps<typeof CueWaveDetail>> = {},
+    kickNear?: (ms: number) => number | null,
+  ) {
+    const onMove = vi.fn<(lineMs: number, deltaMs: number) => void>()
+    const onEnd = vi.fn<(cancelled: boolean) => void>()
+    const view = setup({ gridDrag: { armed, onMove, onEnd, kickNear }, ...over })
+    return { ...view, onMove, onEnd, stage: screen.getByTestId('cue-detail') }
+  }
+
+  it('⌥ drag moves the grid by what the mouse moved, so the line stays under the pointer', () => {
+    const { onMove, onScrub, stage } = gridSetup()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 10 * MS_PER_PX)
+    expect(onScrub).not.toHaveBeenCalled()
+  })
+
+  it('moves the grid with a plain drag while the mode is armed', () => {
+    const { onMove, onScrub, stage } = gridSetup(true)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 150 })
+    fireEvent.mouseMove(window, { clientX: 140 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(32) - 4000, -10 * MS_PER_PX)
+    expect(onScrub).not.toHaveBeenCalled()
+  })
+
+  it('takes a line without any mode when the pointer is within 6 px of it, and scrubs from farther', () => {
+    const near = gridSetup(false, { bars: 4 })
+    fireEvent.mouseDown(near.stage, { button: 0, clientX: 204 })
+    fireEvent.mouseMove(window, { clientX: 214 })
+    expect(near.onMove).toHaveBeenCalledWith(bar(32), 10 * 20)
+    expect(near.onScrub).not.toHaveBeenCalled()
+    fireEvent.mouseUp(window)
+    near.unmount()
+
+    const far = gridSetup(false, { bars: 4 })
+    fireEvent.mouseDown(far.stage, { button: 0, clientX: 210 })
+    fireEvent.mouseMove(window, { clientX: 230 })
+    expect(far.onMove).not.toHaveBeenCalled()
+    expect(far.onScrub).toHaveBeenCalled()
+  })
+
+  describe('grabbing by proximity', () => {
+    const press = (view: ReturnType<typeof gridSetup>, x: number, moveTo = x + 10) => {
+      fireEvent.mouseDown(view.stage, { button: 0, clientX: x })
+      fireEvent.mouseMove(window, { clientX: moveTo })
+    }
+
+    it('grabs nothing when the bar lines are closer than 40 px, so most of the wave still scrubs', () => {
+      const view = gridSetup(false, { bars: 16 })
+      press(view, 204)
+      expect(view.onMove).not.toHaveBeenCalled()
+      expect(view.onScrub).toHaveBeenCalled()
+    })
+
+    it('shows no grid cursor near a line that cannot be grabbed', () => {
+      const view = gridSetup(false, { bars: 16 })
+      fireEvent.mouseMove(view.stage, { clientX: 204 })
+      expect(view.stage.style.cursor).not.toBe('ew-resize')
+    })
+
+    it('grabs the bar lines once they are 40 px apart', () => {
+      const view = gridSetup(false, { bars: 4 })
+      press(view, 204)
+      expect(view.onMove).toHaveBeenCalledWith(bar(32), 10 * 20)
+    })
+
+    it('leaves the beat lines alone while they are closer than 40 px and the bars are the ones to grab', () => {
+      const view = gridSetup(false, { bars: 4, quantize: 'beat' })
+      press(view, 227)
+      expect(view.onMove).not.toHaveBeenCalled()
+      fireEvent.mouseUp(window)
+      press(view, 204)
+      expect(view.onMove).toHaveBeenCalledWith(bar(32), 10 * 20)
+    })
+
+    it('grabs the beat lines once they are 40 px apart', () => {
+      const view = gridSetup(false, { bars: 2, quantize: 'beat' })
+      press(view, 252)
+      expect(view.onMove).toHaveBeenCalledWith(bar(32) + 500, 10 * 10)
+    })
+
+    it('still grabs anywhere with ⌥ however crowded the lines are', () => {
+      const view = gridSetup(false, { bars: 16 })
+      fireEvent.mouseDown(view.stage, { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 110 })
+      expect(view.onMove).toHaveBeenCalled()
+    })
+  })
+
+  it('places the cue on a click that does not move near a line, even though a line can be grabbed there', () => {
+    const onPlace = vi.fn()
+    const { onMove, stage } = gridSetup(false, { onPlace })
+    fireEvent.mouseDown(stage, { button: 0, clientX: 203 })
+    fireEvent.mouseUp(window)
+    expect(onMove).not.toHaveBeenCalled()
+    expect(onPlace).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes a line within 6 px while placing a cue and moves the grid with a drag, placing nothing', () => {
+    const onPlace = vi.fn()
+    const { onMove, stage } = gridSetup(false, { onPlace, bars: 4 })
+    fireEvent.mouseDown(stage, { button: 0, clientX: 204 })
+    fireEvent.mouseMove(window, { clientX: 214 })
+    fireEvent.mouseUp(window)
+    expect(onMove).toHaveBeenCalledWith(bar(32), 10 * 20)
+    expect(onPlace).not.toHaveBeenCalled()
+  })
+
+  it('still moves the grid with ⌥ while placing a cue', () => {
+    const { onMove, stage } = gridSetup(false, { onPlace: vi.fn() })
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 120 })
+    expect(onMove).toHaveBeenCalled()
+  })
+
+  it('changes nothing on a click on a line that does not move', () => {
+    const { onMove, onEnd, stage } = gridSetup()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 204 })
+    fireEvent.mouseMove(window, { clientX: 206 })
+    fireEvent.mouseUp(window)
+    expect(onMove).not.toHaveBeenCalled()
+    expect(onEnd).not.toHaveBeenCalled()
+  })
+
+  it('ends the drag normally on release and on losing the window', () => {
+    const released = gridSetup(true)
+    fireEvent.mouseDown(released.stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 120 })
+    fireEvent.mouseUp(window)
+    expect(released.onEnd).toHaveBeenCalledWith(false)
+    released.unmount()
+
+    const blurred = gridSetup(true)
+    fireEvent.mouseDown(blurred.stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 120 })
+    fireEvent.blur(window)
+    expect(blurred.onEnd).toHaveBeenCalledWith(false)
+    fireEvent.mouseMove(window, { clientX: 140 })
+    expect(blurred.onMove).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels the drag on Escape without letting the key reach anyone else', () => {
+    const { onEnd, stage } = gridSetup(true)
+    const elsewhere = vi.fn()
+    document.addEventListener('keydown', elsewhere, true)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 120 })
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    document.removeEventListener('keydown', elsewhere, true)
+    expect(onEnd).toHaveBeenCalledWith(true)
+    expect(elsewhere).not.toHaveBeenCalled()
+  })
+
+  it('leaves an Escape pressed before the grid moved to everyone else, since nothing is being dragged yet', () => {
+    const { onEnd, stage } = gridSetup(true)
+    const elsewhere = vi.fn()
+    document.addEventListener('keydown', elsewhere, true)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 101 })
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    document.removeEventListener('keydown', elsewhere, true)
+    expect(elsewhere).toHaveBeenCalled()
+    expect(onEnd).not.toHaveBeenCalled()
+  })
+
+  it('ends the drag once when the wave goes away mid-drag, so the grid is never left half dragged', () => {
+    const { onEnd, stage, unmount } = gridSetup(true)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 120 })
+    unmount()
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    expect(onEnd).toHaveBeenCalledWith(false)
+  })
+
+  it('ends the drag once on release, not again when its listeners are removed', () => {
+    const { onEnd, stage, unmount } = gridSetup(true)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 120 })
+    fireEvent.mouseUp(window)
+    unmount()
+    expect(onEnd).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not zoom with the wheel while a line is in hand, so the line keeps following the pointer', () => {
+    const { onZoom, onMove, stage } = gridSetup()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110 })
+    expect(fireEvent.wheel(stage, { deltaY: -60, ctrlKey: true })).toBe(false)
+    expect(onZoom).not.toHaveBeenCalled()
+    fireEvent.mouseMove(window, { clientX: 120 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 20 * MS_PER_PX)
+    fireEvent.mouseUp(window)
+    fireEvent.wheel(stage, { deltaY: -60, ctrlKey: true })
+    expect(onZoom).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends the drag when the grid stops being editable mid-drag', () => {
+    const { rerender, onMove, stage } = gridSetup(true)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 120 })
+    rerender({ gridDrag: undefined })
+    fireEvent.mouseMove(window, { clientX: 140 })
+    expect(onMove).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('cue-detail-grid-delta')).toBeNull()
+  })
+
+  it('places no cue on a click while the mode is armed, since the wave belongs to the grid, and moves the grid when dragged', () => {
+    const onPlace = vi.fn()
+    const { onMove, stage } = gridSetup(true, { onPlace })
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseUp(window)
+    expect(onPlace).not.toHaveBeenCalled()
+    expect(onMove).not.toHaveBeenCalled()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 130 })
+    fireEvent.mouseUp(window)
+    expect(onPlace).not.toHaveBeenCalled()
+    expect(onMove).toHaveBeenCalled()
+  })
+
+  it('places no cue on a ⌥ click either', () => {
+    const onPlace = vi.fn()
+    const { onMove, stage } = gridSetup(false, { onPlace })
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseUp(window)
+    expect(onPlace).not.toHaveBeenCalled()
+    expect(onMove).not.toHaveBeenCalled()
+  })
+
+  it('draws no cue ghost at the pointer while a click there could not place one', () => {
+    const placesAt = (onHover: ReturnType<typeof vi.fn>) =>
+      onHover.mock.calls.filter(([ms]) => typeof ms === 'number')
+    const armed = vi.fn<(ms: number | null) => void>()
+    const one = gridSetup(true, { onPlace: vi.fn(), onHover: armed })
+    fireEvent.mouseMove(one.stage, { clientX: 310 })
+    expect(placesAt(armed)).toEqual([])
+    expect(armed).toHaveBeenLastCalledWith(null)
+    one.unmount()
+
+    const option = vi.fn<(ms: number | null) => void>()
+    const two = gridSetup(false, { onPlace: vi.fn(), onHover: option })
+    fireEvent.mouseMove(two.stage, { clientX: 310, altKey: true })
+    expect(placesAt(option)).toEqual([])
+    two.unmount()
+
+    const grabbing = vi.fn<(ms: number | null) => void>()
+    const three = gridSetup(false, { onPlace: vi.fn(), onHover: grabbing })
+    fireEvent.mouseDown(three.stage, { button: 0, clientX: 204 })
+    fireEvent.mouseMove(window, { clientX: 214 })
+    fireEvent.mouseMove(three.stage, { clientX: 214 })
+    expect(placesAt(grabbing)).toEqual([])
+    fireEvent.mouseUp(window)
+  })
+
+  it('shows how far the grid has moved, with its sign, beside the pointer and out of the layout', () => {
+    const { stage } = gridSetup(true)
+    expect(screen.queryByTestId('cue-detail-grid-delta')).toBeNull()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+    const label = screen.getByTestId('cue-detail-grid-delta')
+    expect(label).toHaveTextContent('+800 ms')
+    expect(label.style.position).toBe('absolute')
+    expect(label.style.pointerEvents).toBe('none')
+    expect(label.style.left).toBe('124px')
+    expect(label.style.top).toBe('12px')
+    fireEvent.mouseMove(window, { clientX: 90, clientY: 40 })
+    expect(label).toHaveTextContent('−800 ms')
+    fireEvent.mouseUp(window)
+    expect(screen.queryByTestId('cue-detail-grid-delta')).toBeNull()
+  })
+
+  it('the grabbed line sticks to a kick within 7 px, and the label and the pulse lines say so', () => {
+    const kick = bar(28) + 12 * MS_PER_PX
+    const { onMove, stage } = gridSetup(false, { quantize: 'beat' }, () => kick)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 12 * MS_PER_PX)
+    const label = screen.getByTestId('cue-detail-grid-delta')
+    expect(label).toHaveAttribute('data-snapped', 'true')
+    expect(label).toHaveTextContent('+960 ms')
+    for (const beat of screen.getAllByTestId('cue-detail-beat'))
+      expect(beat).toHaveAttribute('data-snapped', 'true')
+    for (const first of screen.getAllByTestId('cue-detail-bar'))
+      expect(first.style.backgroundColor).toBe('var(--color-danger)')
+  })
+
+  it('moves freely when the kick is farther than 7 px, and lets go again once the line leaves it', () => {
+    const kick = bar(28) + 20 * MS_PER_PX
+    const { onMove, stage } = gridSetup(false, {}, () => kick)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 10 * MS_PER_PX)
+    expect(screen.getByTestId('cue-detail-grid-delta')).not.toHaveAttribute('data-snapped')
+    fireEvent.mouseMove(window, { clientX: 115, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 20 * MS_PER_PX)
+    expect(screen.getByTestId('cue-detail-grid-delta')).toHaveAttribute('data-snapped', 'true')
+    fireEvent.mouseMove(window, { clientX: 130, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 30 * MS_PER_PX)
+    expect(screen.getByTestId('cue-detail-grid-delta')).not.toHaveAttribute('data-snapped')
+  })
+
+  it('has no magnet without a way to find the kick', () => {
+    const { onMove, stage } = gridSetup()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 10 * MS_PER_PX)
+    expect(screen.getByTestId('cue-detail-grid-delta')).not.toHaveAttribute('data-snapped')
+  })
+
+  it('⇧ lets go of the magnet and moves four times finer', () => {
+    const kick = bar(28) + 10 * MS_PER_PX
+    const { onMove, stage } = gridSetup(false, {}, () => kick)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 140, clientY: 40, shiftKey: true })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 10 * MS_PER_PX)
+    expect(screen.getByTestId('cue-detail-grid-delta')).not.toHaveAttribute('data-snapped')
+    fireEvent.mouseMove(window, { clientX: 142, clientY: 40, shiftKey: true })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 10.5 * MS_PER_PX)
+  })
+
+  it('⇧ pressed while the line is snapped lets go of the kick and the line goes back to where the mouse is', () => {
+    const kick = bar(28) + 12 * MS_PER_PX
+    const { onMove, stage } = gridSetup(false, { quantize: 'beat' }, () => kick)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 12 * MS_PER_PX)
+    fireEvent.mouseMove(window, { clientX: 110, clientY: 40, shiftKey: true })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 10 * MS_PER_PX)
+    expect(screen.getByTestId('cue-detail-grid-delta')).not.toHaveAttribute('data-snapped')
+    for (const beat of screen.getAllByTestId('cue-detail-beat'))
+      expect(beat).not.toHaveAttribute('data-snapped')
+  })
+
+  it('pressing or releasing ⇧ in the middle of a drag never makes the line jump', () => {
+    const { onMove, stage } = gridSetup(false, {}, () => null)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 120, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 20 * MS_PER_PX)
+    fireEvent.mouseMove(window, { clientX: 160, clientY: 40, shiftKey: true })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 30 * MS_PER_PX)
+    fireEvent.mouseMove(window, { clientX: 170, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 40 * MS_PER_PX)
+  })
+
+  describe('loupe', () => {
+    const fine = { fine: { levels: new Uint8Array(4000).fill(200), perSecond: 1000, startMs: 0 } }
+    const drag = (over: Partial<React.ComponentProps<typeof CueWaveDetail>>, kick?: number) => {
+      const view = gridSetup(
+        false,
+        { source: fine, ...over },
+        kick === undefined ? undefined : () => kick,
+      )
+      fireEvent.mouseDown(view.stage, { button: 0, clientX: 100, altKey: true })
+      return view
+    }
+
+    it('starts afresh after a drag cut off by the grid turning uneditable, with no label, loupe or grid cursor left from it', () => {
+      const kickNear = () => bar(28) + 12 * MS_PER_PX
+      const view = gridSetup(false, { source: fine }, kickNear)
+      fireEvent.mouseMove(view.stage, { clientX: 100, altKey: true })
+      fireEvent.mouseDown(view.stage, { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 112, clientY: 40 })
+      expect(screen.getByTestId('cue-grid-loupe')).toBeInTheDocument()
+      view.rerender({ gridDrag: undefined })
+      view.rerender({
+        gridDrag: { armed: false, onMove: view.onMove, onEnd: view.onEnd, kickNear },
+      })
+      expect(view.stage.style.cursor).not.toBe('ew-resize')
+      fireEvent.mouseDown(view.stage, { button: 0, clientX: 100, altKey: true })
+      expect(screen.queryByTestId('cue-detail-grid-delta')).toBeNull()
+      expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+    })
+
+    it('looks for the kick once per mouse move for the magnet and the loupe together, since each lookup reads the whole fit', () => {
+      const kickNear = vi.fn((_ms: number) => bar(28) + 12 * MS_PER_PX)
+      const view = gridSetup(false, { source: fine, quantize: 'beat' }, kickNear)
+      fireEvent.mouseDown(view.stage, { button: 0, clientX: 100, altKey: true })
+      for (const x of [110, 111, 112]) fireEvent.mouseMove(window, { clientX: x, clientY: 40 })
+      expect(screen.getByTestId('cue-grid-loupe')).toBeInTheDocument()
+      expect(kickNear).toHaveBeenCalledTimes(3)
+    })
+
+    it('shows the attack magnified while the grid is dragged', () => {
+      drag({})
+      expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+      fireEvent.mouseMove(window, { clientX: 102, clientY: 40 })
+      expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+      expect(screen.getByTestId('cue-grid-loupe')).toBeInTheDocument()
+      fireEvent.mouseUp(window)
+      expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+    })
+
+    it('goes away on cancel and on losing the window', () => {
+      const cancelled = gridSetup(true, { source: fine })
+      fireEvent.mouseDown(cancelled.stage, { button: 0, clientX: 100 })
+      fireEvent.mouseMove(window, { clientX: 120, clientY: 40 })
+      expect(screen.getByTestId('cue-grid-loupe')).toBeInTheDocument()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+      fireEvent.mouseDown(cancelled.stage, { button: 0, clientX: 100 })
+      fireEvent.mouseMove(window, { clientX: 120, clientY: 40 })
+      fireEvent.blur(window)
+      expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+    })
+
+    it('is not shown without the fine wave, since the other waves have no attack to magnify', () => {
+      for (const source of [null, { words: new Uint16Array(100) }]) {
+        const view = drag({ source })
+        fireEvent.mouseMove(window, { clientX: 120, clientY: 40 })
+        expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+        fireEvent.mouseUp(window)
+        view.unmount()
+      }
+    })
+
+    it('is centred on the kick while the line is within 40 ms of it, even with the magnet released', () => {
+      const line = bar(28) + 2.5 * MS_PER_PX
+      const kick = line + 30
+      drag({}, kick)
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40, shiftKey: true })
+      const offset = ((line - (kick - 45)) / 90) * 100
+      expect(Number.parseFloat(screen.getByTestId('cue-grid-loupe-line').style.left)).toBeCloseTo(
+        offset,
+        5,
+      )
+    })
+
+    it('follows the line itself once the mouse has put it more than 40 ms from the kick, so the line never leaves the box', () => {
+      const kick = bar(28) + 2.5 * MS_PER_PX + 100
+      drag({}, kick)
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40, shiftKey: true })
+      expect(Number.parseFloat(screen.getByTestId('cue-grid-loupe-line').style.left)).toBeCloseTo(
+        50,
+        5,
+      )
+    })
+
+    it('is centred on the line itself without a kick', () => {
+      drag({})
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+      expect(Number.parseFloat(screen.getByTestId('cue-grid-loupe-line').style.left)).toBeCloseTo(
+        50,
+        5,
+      )
+    })
+
+    it('says the magnet holds a bar line on the box, since the red line cannot say it', () => {
+      const kick = bar(28) + 12 * MS_PER_PX
+      drag({ quantize: 'bar' }, kick)
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+      const box = screen.getByTestId('cue-grid-loupe')
+      expect(box).toHaveAttribute('data-snapped', 'true')
+      expect(screen.getByTestId('cue-grid-loupe-line')).toHaveAttribute('data-tone', 'bar')
+    })
+
+    it('has no snapped mark while the line is free', () => {
+      drag({}, bar(28) + 12 * MS_PER_PX)
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40, shiftKey: true })
+      expect(screen.getByTestId('cue-grid-loupe')).not.toHaveAttribute('data-snapped')
+    })
+
+    it('keeps the first beat of a bar red even when the magnet holds it', () => {
+      const kick = bar(28) + 12 * MS_PER_PX
+      drag({ quantize: 'beat' }, kick)
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+      expect(screen.getByTestId('cue-detail-grid-delta')).toHaveAttribute('data-snapped', 'true')
+      expect(screen.getByTestId('cue-grid-loupe-line')).toHaveAttribute('data-tone', 'bar')
+    })
+
+    it('tells a snapped beat from a plain one', () => {
+      const grabBeat = (kick?: number) => {
+        const view = gridSetup(
+          false,
+          { source: fine, quantize: 'beat', bars: 2 },
+          kick === undefined ? undefined : () => kick,
+        )
+        fireEvent.mouseDown(view.stage, { button: 0, clientX: 252 })
+        fireEvent.mouseMove(window, { clientX: 262, clientY: 40 })
+        const tone = screen.getByTestId('cue-grid-loupe-line').getAttribute('data-tone')
+        fireEvent.mouseUp(window)
+        view.unmount()
+        return tone
+      }
+      expect(grabBeat()).toBe('beat')
+      expect(grabBeat(bar(32) + 500 + 14 * 10)).toBe('snapped')
+    })
+
+    it('stays inside the stage near either edge and never takes pointer events', () => {
+      drag({})
+      fireEvent.mouseMove(window, { clientX: 100 + 3, clientY: 40 })
+      fireEvent.mouseMove(window, { clientX: 10, clientY: 40 })
+      const slot = screen.getByTestId('cue-grid-loupe').parentElement as HTMLElement
+      const left = Number.parseFloat(slot.style.left)
+      expect(left).toBeGreaterThanOrEqual(0)
+      expect(left + 168).toBeLessThanOrEqual(400)
+      expect(slot.style.pointerEvents).toBe('none')
+    })
+  })
+
+  it('keeps the first beat of every bar red while a line is grabbed, and marks the grabbed one', () => {
+    const { stage } = gridSetup(false, { bars: 4 })
+    fireEvent.mouseDown(stage, { button: 0, clientX: 203 })
+    fireEvent.mouseMove(window, { clientX: 213 })
+    const bars = screen.getAllByTestId('cue-detail-bar')
+    for (const line of bars) expect(line.style.backgroundColor).toBe('var(--color-danger)')
+    const grabbed = bars.filter((line) => line.dataset.grabbed === 'true')
+    expect(grabbed).toHaveLength(1)
+    expect(grabbed[0].dataset.ms).toBe(String(bar(32)))
+    expect(grabbed[0].style.width).toBe('2px')
+    expect(grabbed[0].style.transform).toBe('translateX(-50%)')
+  })
+
+  it('draws the beat lines in the accent while dragging, and the grabbed beat thicker', () => {
+    const { stage } = gridSetup(true, { quantize: 'beat' })
+    expect(screen.getAllByTestId('cue-detail-beat')[0].style.backgroundColor).toBe(
+      'var(--color-fg-dim)',
+    )
+    fireEvent.mouseDown(stage, { button: 0, clientX: 112 })
+    fireEvent.mouseMove(window, { clientX: 113 })
+    const beats = screen.getAllByTestId('cue-detail-beat')
+    for (const beat of beats) expect(beat.style.backgroundColor).toBe('var(--color-accent)')
+    const grabbed = beats.filter((b) => b.dataset.grabbed === 'true')
+    expect(grabbed).toHaveLength(1)
+    expect(grabbed[0].style.width).toBe('2px')
+    expect(beats.find((b) => b.dataset.grabbed !== 'true')?.style.width).toBe('1px')
+  })
+
+  it('offers the grid cursor with ⌥, when armed and near a line, and the usual one otherwise', () => {
+    const { stage } = gridSetup(false, { bars: 4 })
+    expect(stage.style.cursor).toBe('grab')
+    fireEvent.mouseMove(stage, { clientX: 204 })
+    expect(stage.style.cursor).toBe('ew-resize')
+    fireEvent.mouseMove(stage, { clientX: 212 })
+    expect(stage.style.cursor).toBe('grab')
+    fireEvent.mouseMove(stage, { clientX: 212, altKey: true })
+    expect(stage.style.cursor).toBe('ew-resize')
+  })
+
+  it('drops the grid cursor when a drag ends, since the line it was near has moved away', () => {
+    const { stage } = gridSetup()
+    fireEvent.mouseMove(stage, { clientX: 204 })
+    fireEvent.mouseDown(stage, { button: 0, clientX: 204 })
+    fireEvent.mouseMove(window, { clientX: 300 })
+    fireEvent.mouseUp(window)
+    expect(stage.style.cursor).toBe('grab')
+  })
+
+  it('shows the grid cursor everywhere while the mode is armed', () => {
+    const { stage } = gridSetup(true)
+    expect(stage.style.cursor).toBe('ew-resize')
+  })
+
+  it('leaves the grid alone when it cannot be edited, so ⌥ and a line still only scrub', () => {
+    const { onScrub } = setup()
+    const stage = screen.getByTestId('cue-detail')
+    fireEvent.mouseDown(stage, { button: 0, clientX: 204, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 260 })
+    expect(stage.style.cursor).toBe('grab')
+    expect(screen.queryByTestId('cue-detail-grid-delta')).toBeNull()
+    expect(onScrub).toHaveBeenCalled()
+  })
+})
+
+describe('CueWaveDetail double click on a kick', () => {
+  const kickAt = (ms: number) => (Math.abs(ms - bar(32)) < 1000 ? bar(32) + 30 : null)
+
+  function jumpSetup(
+    over: Partial<React.ComponentProps<typeof CueWaveDetail>> = {},
+    kick = kickAt,
+    armed = false,
+  ) {
+    const onJump = vi.fn<(lineMs: number, deltaMs: number) => void>()
+    const onMove = vi.fn<(lineMs: number, deltaMs: number) => void>()
+    const onEnd = vi.fn<(cancelled: boolean) => void>()
+    const onPress = vi.fn<() => void>()
+    const view = setup({
+      gridDrag: { armed, onMove, onEnd, onJump, onPress, kickAt: kick },
+      ...over,
+    })
+    return { ...view, onJump, onMove, onEnd, onPress, stage: screen.getByTestId('cue-detail') }
+  }
+
+  const doubleClick = (stage: HTMLElement, clientX: number) => {
+    fireEvent.mouseDown(stage, { button: 0, clientX })
+    fireEvent.mouseUp(window, { clientX })
+    fireEvent.mouseDown(stage, { button: 0, clientX })
+    fireEvent.mouseUp(window, { clientX })
+    fireEvent.doubleClick(stage, { clientX })
+  }
+
+  it('sends the line nearest to the kick there, so the grid lands on what is heard', () => {
+    const { onJump, stage } = jumpSetup()
+    doubleClick(stage, 204)
+    expect(onJump).toHaveBeenCalledWith(bar(32), 30)
+  })
+
+  it('takes the line nearest to the kick and not the one nearest to the click', () => {
+    const { onJump, stage } = jumpSetup({}, () => bar(31) + 40)
+    doubleClick(stage, 204)
+    expect(onJump).toHaveBeenCalledWith(bar(31), 40)
+  })
+
+  // In bar view only the bar lines are drawn, and sending the nearest bar line to a kick on the
+  // second beat moved the grid by more than a beat and changed which beat starts the bar.
+  it('sends the nearest beat of the grid, drawn or not, so the grid never moves by half a beat or more', () => {
+    const { onJump, stage } = jumpSetup({ quantize: 'bar' }, () => bar(32) + 530)
+    doubleClick(stage, 204)
+    expect(onJump).toHaveBeenCalledWith(bar(32) + 500, 30)
+  })
+
+  it('looks for the kick where the double click was', () => {
+    const asked: number[] = []
+    const { stage } = jumpSetup({}, (ms) => {
+      asked.push(ms)
+      return null
+    })
+    doubleClick(stage, 250)
+    expect(asked).toContain(bar(32) + 50 * 80)
+  })
+
+  it('does not jump on a plain double click while placing a cue, so it still places cues as before', () => {
+    const onPlace = vi.fn()
+    const { onJump, stage } = jumpSetup({ onPlace })
+    doubleClick(stage, 204)
+    expect(onJump).not.toHaveBeenCalled()
+    expect(onPlace).toHaveBeenCalledTimes(2)
+  })
+
+  it('jumps on a ⌥ double click even while placing a cue, and places none', () => {
+    const onPlace = vi.fn()
+    const { onJump, stage } = jumpSetup({ onPlace })
+    for (let i = 0; i < 2; i += 1) {
+      fireEvent.mouseDown(stage, { button: 0, clientX: 204, altKey: true })
+      fireEvent.mouseUp(window, { clientX: 204 })
+    }
+    fireEvent.doubleClick(stage, { clientX: 204, altKey: true })
+    expect(onJump).toHaveBeenCalledWith(bar(32), 30)
+    expect(onPlace).not.toHaveBeenCalled()
+  })
+
+  it('jumps on a double click while the mode is armed, even while placing a cue, and places none', () => {
+    const onPlace = vi.fn()
+    const { onJump, stage } = jumpSetup({ onPlace }, kickAt, true)
+    doubleClick(stage, 204)
+    expect(onJump).toHaveBeenCalledWith(bar(32), 30)
+    expect(onPlace).not.toHaveBeenCalled()
+  })
+
+  it('does not jump from a ⌥ double click on a cue mark', () => {
+    const { onJump } = jumpSetup({
+      cues: [{ key: 'b', ms: bar(32), kind: 2, color: 22, pending: false }],
+    })
+    const mark = screen.getByTestId('cue-detail-hot-B')
+    fireEvent.doubleClick(mark, { clientX: 200, altKey: true })
+    expect(onJump).not.toHaveBeenCalled()
+  })
+
+  it('does not scrub or seek on a press and release without movement, since the double click relies on it', () => {
+    const { onScrub, stage } = jumpSetup()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseUp(window, { clientX: 100 })
+    expect(onScrub).not.toHaveBeenCalled()
+  })
+
+  it('does not jump when no kick was detected near the click', () => {
+    const { onJump, stage } = jumpSetup({}, () => null)
+    doubleClick(stage, 204)
+    expect(onJump).not.toHaveBeenCalled()
+  })
+
+  it('does not jump from a double click on a cue mark', () => {
+    const { onJump } = jumpSetup({
+      cues: [{ key: 'b', ms: bar(32), kind: 2, color: 22, pending: false }],
+    })
+    const mark = screen.getByTestId('cue-detail-hot-B')
+    fireEvent.mouseDown(mark, { button: 0, clientX: 200 })
+    fireEvent.mouseUp(window, { clientX: 200 })
+    fireEvent.doubleClick(mark, { clientX: 200 })
+    expect(onJump).not.toHaveBeenCalled()
+  })
+
+  it('does not drag the grid, scrub or end a drag with the two presses of a double click', () => {
+    const { onMove, onEnd, onScrub, stage } = jumpSetup()
+    doubleClick(stage, 204)
+    expect(onMove).not.toHaveBeenCalled()
+    expect(onEnd).not.toHaveBeenCalled()
+    expect(onScrub).not.toHaveBeenCalled()
+  })
+
+  it('tells the editor about every press on the wave so a running jump can stop where it is', () => {
+    const { onPress, stage } = jumpSetup()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    expect(onPress).toHaveBeenCalledTimes(1)
   })
 })

@@ -268,6 +268,7 @@ export interface Settings {
   cueQuantize: CueQuantize
   cueGridTolerance: CueGridTolerance
   cueLettersByTime: boolean
+  cueGridMagnet: boolean
   cuePhrasesShown: boolean
   cuePhrasesAuto: boolean
   cueAutoMarkOnOpen: boolean

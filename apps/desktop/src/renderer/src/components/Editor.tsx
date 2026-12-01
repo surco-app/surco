@@ -302,6 +302,7 @@ interface Props {
   onCueSaveThen?: (mode: CueSaveThen) => void
   onStepTrack?: () => void
   onCueQuantize?: (unit: CueQuantize) => void
+  onCueGridMagnet?: (on: boolean) => void
   onCueFlow?: (id: string) => void
   onCuesSaved?: (saved: SavedCues[]) => void
   onCueAutoMarkAll?: () => void
@@ -446,6 +447,7 @@ export const Editor = memo(function Editor({
   onCueSaveThen,
   onStepTrack,
   onCueQuantize,
+  onCueGridMagnet,
   onCueFlow,
   onCuesSaved,
   onCueAutoMarkAll,
@@ -2327,6 +2329,7 @@ export const Editor = memo(function Editor({
                           }}
                           onJumpBars={onCueJumpBars}
                           onQuantize={onCueQuantize}
+                          onGridMagnet={onCueGridMagnet}
                           onFlow={onCueFlow}
                           actionsRef={cueActionsRef}
                           saveThen={cueSaveThen}

@@ -14,7 +14,7 @@ export type CueKey =
   | { type: 'save' }
   | { type: 'zoom'; dir: 'in' | 'out' }
   | { type: 'swallow' }
-  | { type: 'grid-shift'; ms: 1 | -1 | 5 | -5 }
+  | { type: 'grid-shift'; ms: 1 | -1 | 5 | -5; held: boolean }
   | { type: 'pin'; exact: boolean }
 
 const LIST_KEYS = ['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']
@@ -56,8 +56,9 @@ export function cueKeyAction(e: {
 }): CueKey | null {
   if (e.metaKey || e.ctrlKey) return commandChord(e)
   if (e.altKey) {
-    if (e.key === 'ArrowLeft') return { type: 'grid-shift', ms: e.shiftKey ? -1 : -5 }
-    if (e.key === 'ArrowRight') return { type: 'grid-shift', ms: e.shiftKey ? 1 : 5 }
+    const held = e.repeat === true
+    if (e.key === 'ArrowLeft') return { type: 'grid-shift', ms: e.shiftKey ? -1 : -5, held }
+    if (e.key === 'ArrowRight') return { type: 'grid-shift', ms: e.shiftKey ? 1 : 5, held }
     return null
   }
   if (e.key === ' ') return { type: 'play' }

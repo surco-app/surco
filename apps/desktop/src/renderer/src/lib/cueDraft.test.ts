@@ -1340,6 +1340,116 @@ describe('the beat grid in the draft', () => {
     expect(moved.cues[0].ms).toBe(start.cues[0].ms)
   })
 
+  describe('a grid gesture', () => {
+    const step = (anchorMs: number, gesture?: number): DraftAction => ({
+      type: 'set-grid',
+      grid: { ...OPEN_UP, anchorMs },
+      gesture,
+    })
+
+    it('one grid gesture is one step back', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const back = run(start, step(10, 1), step(20, 1), step(30, 1), { type: 'undo' })
+      expect(back.grid).toEqual(start.grid)
+      expect(back.cues).toEqual(start.cues)
+    })
+
+    it('a new gesture is its own step', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const back = run(start, step(10, 1), step(20, 2), { type: 'undo' })
+      expect(back.grid).toEqual({ ...OPEN_UP, anchorMs: 10 })
+    })
+
+    it('an edit between two steps of the same id splits them', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const call = { type: 'add-call', ms: bar(7) } as const
+      const edited = run(start, step(10, 1), call, step(20, 1))
+      const once = run(edited, { type: 'undo' })
+      expect(once.grid).toEqual({ ...OPEN_UP, anchorMs: 10 })
+      expect(once.cues.some((c) => c.ms === bar(7))).toBe(true)
+      const twice = run(once, { type: 'undo' })
+      expect(twice.grid).toEqual({ ...OPEN_UP, anchorMs: 10 })
+      expect(twice.cues.some((c) => c.ms === bar(7))).toBe(false)
+      const thrice = run(twice, { type: 'undo' })
+      expect(thrice.grid).toEqual(start.grid)
+      expect(thrice.cues).toEqual(start.cues)
+    })
+
+    it('a coalesced step leaves the same state as a step of its own, except the history', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const coalesced = run(start, step(10, 1), step(20, 1))
+      const alone = run(start, step(10, 1), step(20, 2))
+      const { past: coalescedPast, future: coalescedFuture, ...coalescedRest } = coalesced
+      const { past: alonePast, future: aloneFuture, ...aloneRest } = alone
+      expect({ ...coalescedRest, gridGesture: 0 }).toEqual({ ...aloneRest, gridGesture: 0 })
+      expect(coalescedPast).toHaveLength(1)
+      expect(alonePast).toHaveLength(2)
+      expect(coalescedFuture).toEqual(aloneFuture)
+    })
+
+    it('undo and redo end the gesture so the next step starts a new one', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const back = run(start, step(10, 1), { type: 'undo' }, { type: 'redo' }, step(20, 1), {
+        type: 'undo',
+      })
+      expect(back.grid).toEqual({ ...OPEN_UP, anchorMs: 10 })
+    })
+
+    it('cancelling the open gesture puts the draft back as it was before it, history included, and leaves nothing to redo', () => {
+      const start = run(onBeats(OPEN_UP, [0, 64]), step(5))
+      const cancel = { type: 'cancel-grid-gesture', depth: start.past.length } as const
+      const cancelled = run(start, step(10, 1), step(20, 1), step(30, 1), cancel)
+      expect(cancelled).toEqual(start)
+      expect(run(cancelled, { type: 'redo' })).toEqual(start)
+    })
+
+    // Escape means "this drag never happened": a cue key or a selection pressed mid-drag
+    // splits the gesture into several undo steps, and the cancel must still undo all of them.
+    it('cancelling a gesture with a selection and a cue action in the middle puts back the draft from before the gesture', () => {
+      const start = run(onBeats(OPEN_UP, [0, 64]), step(5))
+      const cancel = { type: 'cancel-grid-gesture', depth: start.past.length } as const
+      const cancelled = run(
+        start,
+        step(10, 1),
+        step(20, 1),
+        { type: 'select', key: start.cues[0].key },
+        step(25, 1),
+        { type: 'add-call', ms: bar(7) },
+        step(30, 1),
+        step(40, 1),
+        cancel,
+      )
+      expect({ ...cancelled, selected: null, nextKey: start.nextKey }).toEqual(start)
+      expect(cancelled.past).toEqual(start.past)
+      expect(cancelled.future).toEqual([])
+      expect(cancelled.gridGesture).toBeUndefined()
+      expect(run(cancelled, { type: 'redo' })).toBe(cancelled)
+    })
+
+    it('cancelling a gesture whose steps were already undone changes nothing', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const cancel = { type: 'cancel-grid-gesture', depth: start.past.length } as const
+      const undone = run(start, step(10, 1), { type: 'undo' })
+      expect(run(undone, cancel)).toBe(undone)
+    })
+
+    // A drag steps the grid on every mouse move; listing the same cues again each time grew the
+    // draft by thousands of entries over a few seconds.
+    it('lists each cue the grid carried once, however many steps the gesture took', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const steps = Array.from({ length: 50 }, (_, i) => step(i + 1, 1))
+      const dragged = run(start, ...steps)
+      expect(dragged.edited).toHaveLength(new Set(dragged.edited).size)
+      expect([...dragged.edited].sort()).toEqual(['c0', 'c1'])
+    })
+
+    it('set-grid without gesture keeps stepping one by one', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const back = run(start, step(10), step(20), { type: 'undo' })
+      expect(back.grid).toEqual({ ...OPEN_UP, anchorMs: 10 })
+    })
+  })
+
   it('takes the grid and the carried cues back in one undo', () => {
     const start = onBeats(OPEN_UP, [0, 64])
     const back = run(

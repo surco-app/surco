@@ -66,6 +66,7 @@ export const testSettings: Settings = {
   cueQuantize: 'bar',
   cueGridTolerance: 10,
   cueLettersByTime: true,
+  cueGridMagnet: true,
   cuePhrasesShown: true,
   cuePhrasesAuto: false,
   cueAutoMarkOnOpen: true,

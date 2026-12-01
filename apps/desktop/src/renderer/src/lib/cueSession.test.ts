@@ -71,6 +71,49 @@ describe('cue session', () => {
     stop()
   })
 
+  it('tells the listeners about a moved grid once it settles, not on every step of a drag, so the app does not repaint, recount the list and message main at mouse-move rate', () => {
+    vi.useFakeTimers()
+    try {
+      const grid = { bpm: 150, anchorMs: 46 }
+      const draft = startDraft([], 'mine', [], grid, 'g0')
+      keepDraft('103', '103|f0|null', draft, TARGET)
+      const unsaved = unsavedCueTracks()
+      const listener = vi.fn<() => void>()
+      const stop = subscribeCueDrafts(listener)
+      for (let anchorMs = 47; anchorMs <= 66; anchorMs++) {
+        keepDraft('103', '103|f0|null', { ...draft, grid: { bpm: 150, anchorMs } }, TARGET)
+        vi.advanceTimersByTime(16)
+      }
+      expect(listener).not.toHaveBeenCalled()
+      expect(unsavedCueTracks()).toBe(unsaved)
+      expect(keptDraft('103', '103|f0|null')?.grid).toEqual({ bpm: 150, anchorMs: 66 })
+      vi.advanceTimersByTime(250)
+      expect(listener).toHaveBeenCalledTimes(1)
+      stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('tells at once about a new unsaved track even while a moved grid waits to settle', () => {
+    vi.useFakeTimers()
+    try {
+      const draft = startDraft([], 'mine', [], { bpm: 150, anchorMs: 46 }, 'g0')
+      keepDraft('103', '103|f0|null', draft, TARGET)
+      const listener = vi.fn<() => void>()
+      const stop = subscribeCueDrafts(listener)
+      keepDraft('103', '103|f0|null', { ...draft, grid: { bpm: 150, anchorMs: 47 } }, TARGET)
+      keepDraft('104', '104|f0|null', draft, TARGET)
+      expect(listener).toHaveBeenCalledTimes(1)
+      expect([...unsavedCueTracks()]).toEqual(['103', '104'])
+      vi.advanceTimersByTime(250)
+      expect(listener).toHaveBeenCalledTimes(1)
+      stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('notifies once for a whole batch of drafts and marks them all unsaved, so a big clear does not repaint the app once per track', () => {
     const listener = vi.fn<() => void>()
     const stop = subscribeCueDrafts(listener)

@@ -610,6 +610,15 @@ describe('Auto over the whole track', () => {
       expect(Math.abs(off)).toBeLessThanOrEqual(3)
   })
 
+  // The measured stretches are prepared once per fit and shared, so a kick lookup in between
+  // must leave them in track order for the zones Auto finds.
+  it('finds the same zone after the magnet looked for kicks on the same fit', () => {
+    const fit = { ...steadyThenFaster }
+    const before = autoFitGrid({ bpm: 142.13, anchorMs: 270 }, { ...fit }, 0, [], true)
+    detectedBeatNear(fit, 300000, [])
+    expect(autoFitGrid({ bpm: 142.13, anchorMs: 270 }, fit, 0, [], true)).toEqual(before)
+  })
+
   it('keeps the bars counting across the new zone, so the downbeats after it are still beat 1', () => {
     for (const downbeat of [0, 1, 2, 3]) {
       const grid = { bpm: 142.13, anchorMs: 270 + downbeat * P_142 }

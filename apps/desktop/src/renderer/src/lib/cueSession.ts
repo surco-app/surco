@@ -41,9 +41,29 @@ function notify(): void {
   for (const listener of listeners) listener()
 }
 
-function changed(): void {
-  unsaved = new Set(drafts.keys())
+// A moved grid is told once it has rested this long: a drag, a held button or a jump moves it
+// on every mouse move or frame, and every notice repaints the App and recounts the bad grid
+// filter over the whole list. The draft itself is kept at once, so nothing is lost meanwhile.
+const GRID_SETTLE_MS = 250
+let gridNotice: ReturnType<typeof setTimeout> | null = null
+
+function tell(): void {
+  if (gridNotice) clearTimeout(gridNotice)
+  gridNotice = null
   notify()
+}
+
+// The same set while the same tracks are unsaved, so the App and main hear nothing new.
+function changed(): void {
+  const same = unsaved.size === drafts.size && [...drafts.keys()].every((id) => unsaved.has(id))
+  if (same) return
+  unsaved = new Set(drafts.keys())
+  tell()
+}
+
+function gridMoved(): void {
+  if (gridNotice) clearTimeout(gridNotice)
+  gridNotice = setTimeout(tell, GRID_SETTLE_MS)
 }
 
 export function subscribeCueDrafts(listener: () => void): () => void {
@@ -82,7 +102,8 @@ export function keepDraft(
 ): void {
   const previous = drafts.get(contentId)
   drafts.set(contentId, { draftKey, value, target, base })
-  if (!previous || previous.value.grid !== value.grid) changed()
+  if (!previous) changed()
+  else if (previous.value.grid !== value.grid) gridMoved()
 }
 
 export function keepDrafts(
@@ -94,13 +115,16 @@ export function keepDrafts(
     base: QueuedCues | null
   }[],
 ): void {
+  let added = false
   let moved = false
   for (const { contentId, draftKey, value, target, base } of entries) {
     const previous = drafts.get(contentId)
     drafts.set(contentId, { draftKey, value, target, base })
-    if (!previous || previous.value.grid !== value.grid) moved = true
+    if (!previous) added = true
+    else if (previous.value.grid !== value.grid) moved = true
   }
-  if (moved) changed()
+  if (added) changed()
+  else if (moved) gridMoved()
 }
 
 export function keptOnSurcoGrid(contentId: string): boolean {
@@ -319,7 +343,8 @@ export function resetCueSession(): void {
   marks = new Map()
   answeredAutoMarks.clear()
   adjusts = new Map()
-  changed()
+  unsaved = new Set()
+  tell()
 }
 
 export function useCueSessionFor(collection: string | undefined): void {

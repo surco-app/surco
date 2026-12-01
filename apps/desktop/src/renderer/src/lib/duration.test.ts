@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatTime, parseDuration, timeTicks } from './duration'
+import { formatTime, parseDuration, signedMs, timeTicks } from './duration'
 
 describe('formatTime', () => {
   it('pads the seconds to two digits so 1:05 never reads as 1:5', () => {
@@ -85,5 +85,13 @@ describe('timeTicks', () => {
     expect(deep[0].sec).toBeCloseTo(0.1)
     expect(deep[0].label).toBe('0:00.1')
     expect(deep[9].label).toBe('0:01.0')
+  })
+})
+
+describe('signedMs', () => {
+  it('signs a grid offset in whole milliseconds with a true minus, and leaves zero unsigned', () => {
+    expect(signedMs(4.6)).toBe('+5 ms')
+    expect(signedMs(-12.2)).toBe('−12 ms')
+    expect(signedMs(0.3)).toBe('0 ms')
   })
 })

@@ -30,6 +30,23 @@ describe('checkOfAudit', () => {
     expect(gridVerdictOf(check, 10)).toEqual({ kind: 'shifted', ms: -22 })
   })
 
+  // The grid on screen may have moved since the audit was taken; the verdict has to judge the
+  // grid on screen, as the offsets beside it do.
+  it('judges the grid as moved by a shift, the way the offsets on screen show it', () => {
+    const late = auditOf(steady(-22))
+    expect(needsGridFix(checkOfAudit(late, KICKS, -22), 10)).toBe(false)
+    expect(gridVerdictOf(checkOfAudit(auditOf(steady(0)), KICKS, 30), 10)).toEqual({
+      kind: 'shifted',
+      ms: -30,
+    })
+    const drift = Array.from({ length: 40 }, (_, i) => (i < 20 ? 0 : (i - 20) * 1.5))
+    expect(checkOfAudit(auditOf(drift), KICKS, 5)).toEqual({
+      kind: 'measured',
+      medianMs: (judge(auditOf(drift)) as { medianMs: number }).medianMs - 5,
+      sustainedMs: (judge(auditOf(drift)) as { sustainedMs: number }).sustainedMs - 5,
+    })
+  })
+
   it('flags a grid that drifts off the hit in part of the track, where cues there would miss', () => {
     const drift = Array.from({ length: 40 }, (_, i) => (i < 20 ? 0 : (i - 20) * 1.5))
     const check = judge(auditOf(drift))
