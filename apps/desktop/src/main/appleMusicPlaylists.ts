@@ -3,6 +3,7 @@
 // crate anyone picks to work on, and the smart playlists Music ships with ("Recently
 // Added", "Top 25 Most Played") are queries, not selections.
 
+import { access } from 'node:fs/promises'
 import { RECENTLY_ADDED_ID } from '../shared/recentlyAdded'
 import type {
   AppleMusicPlaylist,
@@ -386,9 +387,28 @@ export function buildLocationsScript(persistentIds: string[]): string {
 // the one resolved before unless Music modified the track since, and only the rest are
 // resolved now. Surco's own relinks forget the kept file; checking each one on disk instead
 // took 9 to 18 s for a NAS playlist over wifi.
+//
+// Moving the library elsewhere rewrites every location without touching a modified date, so
+// one cached file per media folder is checked on disk: when it is gone, every file cached under
+// that folder is resolved again. The folder is what Music keeps its files in (up to
+// Media.localized), or the folder that holds the artist folders for a file outside it, as
+// Music lays its files out artist/album/file: one check for a whole library, not one per file.
+function mediaRoot(path: string): string {
+  const at = path.indexOf('/Media.localized/')
+  if (at >= 0) return path.slice(0, at + '/Media.localized/'.length)
+  return path.split('/').slice(0, -3).join('/')
+}
+
+const fileExists = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false,
+  )
+
 export async function readLibraryPlaylist(
   persistentId: string,
   run: typeof runOsascript = runOsascript,
+  exists: (path: string) => Promise<boolean> = fileExists,
 ): Promise<AppleMusicPlaylistTracks> {
   const stdout = await run(buildLibraryPlaylistScript(persistentId), {
     maxBuffer: 64 * 1024 * 1024,
@@ -403,7 +423,22 @@ export async function readLibraryPlaylist(
     .map((row) => row.split(US))
   let known = loadTrackLocations()
   const modifiedOf = new Map(rows.map((f) => [f[1], f[10] ?? '']))
-  const stale = [...modifiedOf].filter(([pid, modified]) => known[pid]?.modified !== modified)
+  const sampleOf = new Map<string, string>()
+  for (const [pid, modified] of modifiedOf) {
+    const kept = known[pid]
+    if (kept?.modified === modified && !sampleOf.has(mediaRoot(kept.path)))
+      sampleOf.set(mediaRoot(kept.path), kept.path)
+  }
+  const goneRoots = new Set<string>()
+  await Promise.all(
+    [...sampleOf].map(async ([root, path]) => {
+      if (!(await exists(path))) goneRoots.add(root)
+    }),
+  )
+  const stale = [...modifiedOf].filter(
+    ([pid, modified]) =>
+      known[pid]?.modified !== modified || goneRoots.has(mediaRoot(known[pid].path)),
+  )
   if (stale.length > 0) {
     const forgetsBefore = new Map(stale.map(([pid]) => [pid, trackLocationForgets(pid)]))
     const resolved = await run(buildLocationsScript(stale.map(([pid]) => pid)), {

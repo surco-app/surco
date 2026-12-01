@@ -177,3 +177,70 @@ describe('a library read while Surco relinks a track', () => {
     expect(result.paths).toEqual([])
   })
 })
+
+describe('a library read after Music moved its media folder', () => {
+  const US = '\u001f'
+  const RS = '\u001e'
+  const GS = '\u001d'
+  const A = 'AAAAAAAAAAAAAAA1'
+  const B = 'BBBBBBBBBBBBBBB2'
+  const OLD = '/Users/dj/Music/Music/Media.localized/'
+  const NEW = '/Volumes/Public/Music/Music/Media.localized/'
+  const row = (pid: string) => ['', pid, '', '0', '', '0', '0', '0', '0', 'computed', 'M'].join(US)
+  const listing = `2${GS}${row(A)}${RS}${row(B)}`
+
+  // Moving the library to a NAS rewrites every location without touching a modified date: the
+  // cached files were all gone and the playlist said 273 of 275 tracks had no file on disk.
+  it('resolves again the tracks whose media folder is no longer there', async () => {
+    saveTrackLocations({
+      [A]: { path: `${OLD}Music/X/a.wav`, modified: 'M' },
+      [B]: { path: `${OLD}Music/Y/b.wav`, modified: 'M' },
+    })
+    const run = vi.fn(async (script: string) =>
+      script.includes('location.path')
+        ? `${A}${US}${NEW}Music/X/a.wav${RS}${B}${US}${NEW}Music/Y/b.wav`
+        : listing,
+    )
+
+    const result = await readLibraryPlaylist('PLAYLIST', run, async () => false)
+
+    expect(result.paths).toEqual([`${NEW}Music/X/a.wav`, `${NEW}Music/Y/b.wav`])
+    expect(loadTrackLocations()[A]?.path).toBe(`${NEW}Music/X/a.wav`)
+  })
+
+  // Checking every file cost 9 to 18 s on a NAS over wifi; one file tells for its whole folder.
+  it('checks one file per media folder and trusts the rest when it is there', async () => {
+    saveTrackLocations({
+      [A]: { path: `${OLD}Music/X/a.wav`, modified: 'M' },
+      [B]: { path: `${OLD}Music/Y/b.wav`, modified: 'M' },
+    })
+    const run = vi.fn(async () => listing)
+    const exists = vi.fn(async () => true)
+
+    const result = await readLibraryPlaylist('PLAYLIST', run, exists)
+
+    expect(exists).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(result.paths).toEqual([`${OLD}Music/X/a.wav`, `${OLD}Music/Y/b.wav`])
+  })
+
+  // A track Music modified may have had its file renamed with it: its old file being gone says
+  // nothing of the folder, and taking it as the sample resolved the whole library again (41 s
+  // for 2,171 tracks on a warm NAS).
+  it('takes the sample from a track Music has not modified since', async () => {
+    saveTrackLocations({
+      [A]: { path: `${OLD}Music/X/a.wav`, modified: 'EARLIER' },
+      [B]: { path: `${OLD}Music/Y/b.wav`, modified: 'M' },
+    })
+    const scripts: string[] = []
+    const run = vi.fn(async (script: string) => {
+      scripts.push(script)
+      return script.includes('location.path') ? `${A}${US}${OLD}Music/X/a2.wav` : listing
+    })
+
+    await readLibraryPlaylist('PLAYLIST', run, async (path) => path === `${OLD}Music/Y/b.wav`)
+
+    expect(scripts[1]).toContain(A)
+    expect(scripts[1]).not.toContain(B)
+  })
+})

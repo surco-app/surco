@@ -54,12 +54,21 @@ describe('readLibraryPlaylist', () => {
 
   // Over wifi a cold stat of each track on a NAS took 18 s for 2267 tracks and 9 s again two
   // minutes later (29/11), held the main process's file threads all along, and only caught a
-  // file moved outside Surco. Surco's own relinks forget the kept file instead.
-  it('opens a playlist without looking at its kept files on disk', async () => {
-    locations = { [PID]: { path: '/m/old.wav', modified: 'M1' } }
+  // file moved outside Surco. Surco's own relinks forget the kept file instead, and one file
+  // stands for its whole media folder to catch the library itself having moved.
+  it('opens a playlist looking at one kept file per media folder, not at each', async () => {
+    const OTHER = '0123456789ABCDEF'
+    const row = (pid: string) => ['', pid, '', '0', '', '0', '0', '0', '0', 'computed', 'M1']
+    locations = {
+      [PID]: { path: '/m/Media.localized/Music/A/x/old.wav', modified: 'M1' },
+      [OTHER]: { path: '/m/Media.localized/Music/B/y/other.wav', modified: 'M1' },
+    }
     access.mockClear()
-    await read().result
-    expect(access).not.toHaveBeenCalled()
+    await readLibraryPlaylist(
+      'PLAYLIST',
+      vi.fn(async () => `2${GS}${row(PID).join(US)}${RS}${row(OTHER).join(US)}`),
+    )
+    expect(access).toHaveBeenCalledTimes(1)
   })
 })
 
