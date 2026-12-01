@@ -3738,7 +3738,7 @@
     "kicker": "Estadístiques",
     "title": "Quanta gent instal·la Surco",
     "lede": "Surco no té telemetria, així que no sap qui el fa servir. El que sí que és públic és quantes vegades es baixa cada instal·lador a GitHub. D'aquí surten aquestes xifres.",
-    "total": "instal·lacions noves, sense actualitzacions ni bots",
+    "total": "Instal·lacions noves, sense actualitzacions ni bots",
     "mac": "Mac",
     "windows": "Windows",
     "lastWeek": "en els últims 7 dies",

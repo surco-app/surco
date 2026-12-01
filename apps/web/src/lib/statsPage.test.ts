@@ -4,7 +4,7 @@ import { I18nextProvider } from 'react-i18next'
 import { describe, expect, it } from 'vitest'
 import Footer from '../components/Footer'
 import { StatsSkeleton, StatsView } from '../components/Stats'
-import { loadI18n } from '../i18n'
+import { LANGUAGES, loadI18n } from '../i18n'
 import { PAGES } from './nav'
 import type { Stats } from './stats'
 
@@ -27,6 +27,14 @@ function render<P extends object>(node: (props: P) => ReactNode, props: P): stri
   return renderToStaticMarkup(
     createElement(I18nextProvider, { i18n: es }, createElement(node, props)),
   )
+}
+
+function renderIn<P extends object>(
+  i18n: Awaited<ReturnType<typeof loadI18n>>,
+  node: (props: P) => ReactNode,
+  props: P,
+): string {
+  return renderToStaticMarkup(createElement(I18nextProvider, { i18n }, createElement(node, props)))
 }
 
 const text = (html: string, testid: string) => {
@@ -65,8 +73,50 @@ describe('stats page', () => {
 
   it('labels the total without a start date, which reads as an arbitrary cut to someone who does not know when Surco first shipped', () => {
     expect(text(render(StatsView, { stats }), 'stats-total-label')).toBe(
-      'instalaciones nuevas, sin actualizaciones ni bots',
+      'Instalaciones nuevas, sin actualizaciones ni bots',
     )
+  })
+
+  it('names what the big number counts right above it, in every language, so nobody reads it as every download', async () => {
+    for (const lang of LANGUAGES) {
+      const html = renderIn(await loadI18n(lang), StatsView, { stats })
+      const label = html.indexOf('data-testid="stats-total-label"')
+      expect(label, lang).toBeGreaterThan(-1)
+      expect(label, lang).toBeLessThan(html.indexOf('data-testid="stats-total"'))
+      const first = text(html, 'stats-total-label')?.charAt(0) ?? ''
+      expect(first, lang).toBe(first.toLocaleUpperCase(lang))
+    }
+  })
+
+  it('folds Mac and Windows into one quiet line under the figure, so the page keeps a single headline number', () => {
+    const big = { ...stats, days: [{ date: '2026-10-30', mac: 1200, windows: 309 }] }
+    const html = render(StatsView, { stats: big })
+    expect(text(html, 'stats-mac')).toBe('1.200')
+    expect(text(html, 'stats-windows')).toBe('309')
+    expect(html.indexOf('data-testid="stats-total"')).toBeLessThan(
+      html.indexOf('data-testid="stats-mac"'),
+    )
+    expect(html.indexOf('data-testid="stats-mac"')).toBeLessThan(
+      html.indexOf('data-testid="stats-weekly"'),
+    )
+    const line = html.slice(
+      html.indexOf('data-testid="stats-mac"'),
+      html.indexOf('data-testid="stats-windows"'),
+    )
+    expect(line).not.toContain('<div')
+    expect(line).toMatch(/aria-hidden="true"[^>]*>·</)
+  })
+
+  it('shows the last 7 and 30 days as plus figures, and +0 on a quiet week rather than hiding it', () => {
+    const flat = {
+      ...stats,
+      days: [
+        { date: '2026-10-29', mac: 273, windows: 757 },
+        { date: '2026-10-30', mac: 273, windows: 757 },
+      ],
+    }
+    expect(text(render(StatsView, { stats: flat }), 'stats-week')).toBe('+0')
+    expect(text(render(StatsView, { stats }), 'stats-month')).toBe('+1.023')
   })
 
   // Spanish leaves four-digit numbers ungrouped by default, which reads as a year next to

@@ -152,17 +152,6 @@ function Legend() {
   )
 }
 
-function Figure({ value, label, testid }: { value: string; label: string; testid: string }) {
-  return (
-    <div className="grid gap-0.5 border-t border-line pt-3">
-      <span data-testid={testid} className="text-2xl font-semibold tabular-nums">
-        {value}
-      </span>
-      <span className="text-sm text-muted">{label}</span>
-    </div>
-  )
-}
-
 export function StatsView({ stats }: { stats: Stats }) {
   const { t } = useTranslation()
   const format = useFormat()
@@ -174,29 +163,34 @@ export function StatsView({ stats }: { stats: Stats }) {
     <>
       <section className="py-10" data-testid="stats-totals">
         <Reveal eager>
-          <p className="text-6xl font-semibold tracking-tight tabular-nums sm:text-7xl">
-            <span data-testid="stats-total">{format.number(latest.mac + latest.windows)}</span>
-          </p>
-          <p data-testid="stats-total-label" className="mt-3 text-muted">
+          <p data-testid="stats-total-label" className="text-pretty text-muted">
             {t('stats.total')}
           </p>
-          <div className="mt-8 grid gap-4 sm:grid-cols-2">
-            <Figure value={format.number(latest.mac)} label={t('stats.mac')} testid="stats-mac" />
-            <Figure
-              value={format.number(latest.windows)}
-              label={t('stats.windows')}
-              testid="stats-windows"
-            />
-          </div>
+          <p className="mt-3 text-6xl font-semibold tracking-tight tabular-nums sm:text-7xl">
+            <span data-testid="stats-total">{format.number(latest.mac + latest.windows)}</span>
+          </p>
+          <p className="mt-4 text-sm text-muted">
+            <span data-testid="stats-mac" className="text-fg tabular-nums">
+              {format.number(latest.mac)}
+            </span>{' '}
+            {t('stats.mac')}
+            <span aria-hidden="true" className="mx-1.5 text-faint">
+              ·
+            </span>
+            <span data-testid="stats-windows" className="text-fg tabular-nums">
+              {format.number(latest.windows)}
+            </span>{' '}
+            {t('stats.windows')}
+          </p>
           <div className="mt-8 flex flex-wrap gap-x-8 gap-y-2 text-sm text-muted">
             <span>
-              <b className="text-xl font-semibold text-fg tabular-nums">
+              <b data-testid="stats-week" className="text-xl font-semibold text-fg tabular-nums">
                 +{format.number(installsInLast(days, 7))}
               </b>{' '}
               {t('stats.lastWeek')}
             </span>
             <span>
-              <b className="text-xl font-semibold text-fg tabular-nums">
+              <b data-testid="stats-month" className="text-xl font-semibold text-fg tabular-nums">
                 +{format.number(installsInLast(days, 30))}
               </b>{' '}
               {t('stats.lastMonth')}
@@ -296,16 +290,9 @@ export function StatsSkeleton() {
   return (
     <div data-testid="stats-loading" role="status" aria-label={t('stats.loading')}>
       <section className="py-10">
-        <Bone className="h-15 w-56 sm:h-18 sm:w-72" />
-        <Bone className="mt-3 h-6 w-80 max-w-full" />
-        <div className="mt-8 grid gap-4 sm:grid-cols-2">
-          {[0, 1].map((i) => (
-            <div key={i} className="grid gap-0.5 border-t border-line pt-3">
-              <Bone className="h-8 w-20" />
-              <Bone className="h-5 w-16" />
-            </div>
-          ))}
-        </div>
+        <Bone className="h-6 w-80 max-w-full" />
+        <Bone className="mt-3 h-15 w-56 sm:h-18 sm:w-72" />
+        <Bone className="mt-4 h-5 w-48" />
         <div className="mt-8 flex flex-col gap-2 sm:flex-row sm:gap-8">
           <Bone className="h-7 w-36" />
           <Bone className="h-7 w-36" />
