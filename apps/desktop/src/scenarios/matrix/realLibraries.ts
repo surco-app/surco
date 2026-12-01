@@ -72,7 +72,8 @@ export function realSourcesFromEnv(): RealSources {
   const home = process.env.SURCO_REAL_HOME ?? homedir()
   const engineDefault = join(home, 'Music', 'Engine Library')
   const sources: RealSources = {
-    rekordboxDb: process.env.SURCO_MATRIX_REKORDBOX_DB || findRekordboxCollection({ home }) || undefined,
+    rekordboxDb:
+      process.env.SURCO_MATRIX_REKORDBOX_DB || findRekordboxCollection({ home }) || undefined,
     engineDir:
       process.env.SURCO_MATRIX_ENGINE_DIR ||
       (existsSync(engineDbPath(engineDefault)) ? engineDefault : undefined),

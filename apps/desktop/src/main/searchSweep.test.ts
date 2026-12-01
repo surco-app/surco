@@ -66,7 +66,9 @@ import { defaults } from './settings'
 //   SURCO_SEARCH_SWEEP_REPORT=1 npm run search-sweep
 const root = process.env.SURCO_SEARCH_SWEEP_DIR
 const report = process.env.SURCO_SEARCH_SWEEP_REPORT
-const out = process.env.SURCO_SEARCH_SWEEP_OUT ?? join(process.env.SURCO_REAL_HOME ?? homedir(), 'surco-search-sweep.jsonl')
+const out =
+  process.env.SURCO_SEARCH_SWEEP_OUT ??
+  join(process.env.SURCO_REAL_HOME ?? homedir(), 'surco-search-sweep.jsonl')
 const size = Number(process.env.SURCO_SEARCH_SWEEP_SIZE ?? 120)
 const seed = Number(process.env.SURCO_SEARCH_SWEEP_SEED ?? 1)
 // The import's own query and hints builders live in the renderer, outside this project's
@@ -253,14 +255,17 @@ async function rungsOf(
 
 function keychainCredentials(): { username: string; password: string } | undefined {
   try {
+    // The login keychain is found through the home folder, which a test run replaces.
+    const env = { ...process.env, HOME: process.env.SURCO_REAL_HOME ?? homedir() }
     const attrs = execFileSync('security', ['find-generic-password', '-s', 'surco-beatport'], {
       stdio: ['ignore', 'pipe', 'ignore'],
+      env,
     }).toString()
     const username = attrs.match(/"acct"<blob>="([^"]*)"/)?.[1] ?? ''
     const password = execFileSync(
       'security',
       ['find-generic-password', '-s', 'surco-beatport', '-w'],
-      { stdio: ['ignore', 'pipe', 'ignore'] },
+      { stdio: ['ignore', 'pipe', 'ignore'], env },
     )
       .toString()
       .trim()

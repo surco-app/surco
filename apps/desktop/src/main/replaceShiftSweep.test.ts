@@ -61,11 +61,18 @@ if (liveRekordbox)
   process.stderr.write(
     `replace sweep skipped: SURCO_REPLACE_SWEEP_RB_DB points into rekordbox's own folder (${rekordboxCopy}); copy master.db elsewhere first\n`,
   )
-const userData = join(process.env.SURCO_REAL_HOME ?? homedir(), 'Library', 'Application Support', 'Surco')
+const userData = join(
+  process.env.SURCO_REAL_HOME ?? homedir(),
+  'Library',
+  'Application Support',
+  'Surco',
+)
 const trashFile = process.env.SURCO_REPLACE_SWEEP_TRASH ?? join(userData, 'trash', 'trash.json')
 const matchingFile =
   process.env.SURCO_REPLACE_SWEEP_MATCHING ?? join(userData, 'matching-pairs.json')
-const out = process.env.SURCO_REPLACE_SWEEP_OUT ?? join(process.env.SURCO_REAL_HOME ?? homedir(), 'surco-replace-sweep.jsonl')
+const out =
+  process.env.SURCO_REPLACE_SWEEP_OUT ??
+  join(process.env.SURCO_REAL_HOME ?? homedir(), 'surco-replace-sweep.jsonl')
 const filesOut = `${out}.files.jsonl`
 const concurrency = Number(process.env.SURCO_REPLACE_SWEEP_CONCURRENCY ?? 4)
 const EXTENSIONS = new Set(['.flac', '.aiff', '.aif', '.wav', '.mp3', '.m4a'])
@@ -124,7 +131,9 @@ function resolved(path: string): string {
 }
 
 function insidePioneer(path: string): boolean {
-  const pioneer = resolved(join(process.env.SURCO_REAL_HOME ?? homedir(), 'Library', 'Pioneer')).toLowerCase() + sep
+  const pioneer =
+    resolved(join(process.env.SURCO_REAL_HOME ?? homedir(), 'Library', 'Pioneer')).toLowerCase() +
+    sep
   return resolved(path).toLowerCase().startsWith(pioneer)
 }
 
