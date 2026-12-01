@@ -34,17 +34,30 @@ describe('hero stats', () => {
     expect(text(render(stats), 'hero-stats-total')).toBe('1.299')
   })
 
-  it('counts the Mac and Windows installs of the last seven days, the page’s measure of new people', () => {
-    expect(text(render(stats), 'hero-stats-week')).toBe('+119')
+  it('shows only the total and the stats link, like Nada’s pill, so the hero carries one figure and no weekly line or sparkline competes with the download', () => {
+    const html = render(stats)
+    expect(html).not.toContain('hero-stats-week')
+    expect(html).not.toContain('<svg')
+    expect(html).toContain('data-testid="hero-stats-total"')
+    expect(html).toContain('data-testid="hero-stats-link"')
   })
 
-  // A quiet week would read as "nobody downloads this" right next to the download button.
-  it('leaves the weekly figure out when the week brought no installs', () => {
-    const flat = {
-      ...stats,
-      days: stats.days.map((d) => ({ ...d, mac: 371, windows: 928 })),
-    }
-    expect(render(flat)).not.toContain('hero-stats-week')
+  it('calls the pill’s figure new installs, the same words as the stats page, so the two never seem to disagree', async () => {
+    const one = { ...stats, days: [{ date: '2026-11-11', mac: 1, windows: 0 }] }
+    const wording = (html: string) =>
+      html
+        .slice(html.indexOf('>', html.indexOf('data-testid="hero-stats-total"')) + 1)
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+    const en = await loadI18n('en')
+    const renderEn = (s: Stats) =>
+      renderToStaticMarkup(
+        createElement(I18nextProvider, { i18n: en }, createElement(HeroStatsView, { stats: s })),
+      )
+    expect(wording(render(one))).toMatch(/^ ?1 instalación nueva\b/)
+    expect(wording(render(stats))).toMatch(/^ ?1\.299 instalaciones nuevas\b/)
+    expect(wording(renderEn(one))).toMatch(/^ ?1 new install\b/)
+    expect(wording(renderEn(stats))).toMatch(/^ ?1,299 new installs\b/)
   })
 
   it('links the stats page', () => {

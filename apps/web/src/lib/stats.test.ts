@@ -239,4 +239,18 @@ describe('weeklyInstalls', () => {
     const days = [day('2026-10-05', 10), day('2026-10-19', 12)]
     expect(weeklyInstalls(days).map((w) => w.mac)).toEqual([10, 0, 2])
   })
+
+  it('marks the first week partial when counting began after its Monday and the last when it has not reached Sunday, so their short bars do not read as a drop', () => {
+    const weeks = weeklyInstalls([
+      day('2026-10-07', 10),
+      day('2026-10-12', 12),
+      day('2026-10-21', 15),
+    ])
+    expect(weeks.map((w) => w.partial)).toEqual([true, undefined, true])
+  })
+
+  it('leaves whole weeks unmarked when the data runs Monday to Sunday', () => {
+    const weeks = weeklyInstalls([day('2026-10-05', 10), day('2026-10-18', 20)])
+    expect(weeks.some((w) => w.partial)).toBe(false)
+  })
 })

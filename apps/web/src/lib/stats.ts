@@ -37,6 +37,7 @@ export interface Version extends Totals {
 
 export interface Week extends Totals {
   week: string
+  partial?: true
 }
 
 export interface Stats {
@@ -212,5 +213,9 @@ export function weeklyInstalls(days: Day[]): Week[] {
     weeks.push({ week, mac: total.mac - before.mac, windows: total.windows - before.windows })
     before = total
   }
+  const firstDay = days[0].date
+  const lastDay = days[days.length - 1].date
+  if (firstDay !== weeks[0].week) weeks[0].partial = true
+  if (lastDay !== dateOf(last + 6 * DAY_MS)) weeks[weeks.length - 1].partial = true
   return weeks
 }
