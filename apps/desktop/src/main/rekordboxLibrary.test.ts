@@ -1340,6 +1340,33 @@ describe('a repoint that judges its own write', () => {
     expect(verdict(result)).toBe('ok')
   })
 
+  // rekordbox hides a cue or a playlist link it marked deleted: the shift leaves such a cue
+  // where it was and rekordbox may purge such a link at any time. Neither is anything the DJ
+  // still has, so neither may turn a good write into a lost or misplaced cue or a missing list.
+  it('a cue and a playlist link rekordbox marked deleted take no part in the verdict', async () => {
+    const t = await library()
+    run(
+      t.path,
+      `INSERT INTO djmdCue (ID, ContentID, InMsec, Kind, rb_local_deleted) VALUES ('gone', '100', 3000, 0, 1)`,
+    )
+    run(
+      t.path,
+      `INSERT INTO djmdPlaylist (ID, Seq, Name, Attribute, ParentID, rb_local_deleted)
+       VALUES ('79', 3, 'Closing', 0, 'root', 0)`,
+    )
+    run(
+      t.path,
+      `INSERT INTO djmdSongPlaylist (ID, PlaylistID, ContentID, rb_local_deleted) VALUES ('gone', '79', '100', 1)`,
+    )
+    const purge = during(`DELETE FROM djmdSongPlaylist WHERE ID = 'gone'`)
+    const [result] = await repointTracks(
+      t.path,
+      [{ from: t.from, to: t.to, audio: { cueShiftMs: 25 }, onWrite: purge }],
+      { backup: async () => {} },
+    )
+    expect(verdict(result)).toBe('ok')
+  })
+
   // A row moved twice in one run went through both shifts, each clamped at the start the way
   // shiftCues clamps it: -1500 then +100 leaves a cue at 1000 ms on 100, not on 0.
   it('a row the run moved twice is judged from where it started through both shifts', async () => {
