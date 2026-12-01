@@ -7,7 +7,8 @@ import { activeCueFlow, MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import { programOf, programsInOrder } from '../../../shared/djProgram'
 import type { GridCheck } from '../../../shared/gridAudit'
 import type { CommentMode } from '../../../shared/phraseCount'
-import type { CueLibrary, Settings } from '../../../shared/types'
+import type { CueLibrary, Settings, TrackCues } from '../../../shared/types'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import {
   type AutoMarkTarget,
   acceptAutoMarks,
@@ -27,7 +28,12 @@ import {
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
-import type { PhrasedComment } from '../lib/phraseCountBatch'
+import {
+  handOverOnRead,
+  type PhrasedComment,
+  type SavedCues,
+  savedCuesAtHand,
+} from '../lib/phraseCountBatch'
 import { useAppSettings } from '../lib/settingsContext'
 import type { AutoMarkKind } from '../lib/triage'
 import { saveAllKey } from './CuesSection'
@@ -76,6 +82,7 @@ export function CuesBatchSection({
   onCommentsSaved,
   onSendableComments,
   onSaveSettings,
+  onSaved,
 }: {
   targets: AutoMarkTarget[]
   onMark: () => void
@@ -92,6 +99,7 @@ export function CuesBatchSection({
   onCommentsSaved: (comments: PhrasedComment[], toFile: boolean) => void
   onSendableComments: (comments: PhrasedComment[]) => PhrasedComment[]
   onSaveSettings: (patch: Partial<Settings>) => void
+  onSaved?: (saved: SavedCues[]) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()
@@ -340,6 +348,8 @@ export function CuesBatchSection({
         )
       setSaveFailed(!saved)
       if (!saved) return
+      const kept = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
+      const draftOf = (contentId: string) => kept.get(contentId)
       void recordCueEdits(
         queryClient,
         keptDrafts()
@@ -348,7 +358,20 @@ export function CuesBatchSection({
       )
       forgetDrafts(reqs.map((r) => r.contentId))
       setCleared(null)
+      // The selected tracks only, as the editor's own save does: a twin's comment belongs to
+      // no row of the open list. Cues on Surco's own grid wait for rekordbox to analyse.
+      const { counted, unread } = savedCuesAtHand(
+        onSaved ? mine.filter((r) => !r.provisional) : [],
+        draftOf,
+        (contentId) =>
+          queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
+      )
+      if (counted.length > 0) onSaved?.(counted)
       await queryClient.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
+      if (onSaved && unread.length > 0)
+        handOverOnRead(unread, draftOf, onSaved).catch((error) =>
+          window.api.logError(String(error)),
+        )
     } finally {
       setBusy(false)
     }
