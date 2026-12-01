@@ -971,13 +971,23 @@ describe('CueWaveDetail grid drag', () => {
     expect(far.onScrub).toHaveBeenCalled()
   })
 
-  it('does not take a line by proximity while placing a cue, so a click on a line still places it', () => {
+  it('places the cue on a click that does not move near a line, even though a line can be grabbed there', () => {
     const onPlace = vi.fn()
     const { onMove, stage } = gridSetup(false, { onPlace })
     fireEvent.mouseDown(stage, { button: 0, clientX: 203 })
     fireEvent.mouseUp(window)
     expect(onMove).not.toHaveBeenCalled()
     expect(onPlace).toHaveBeenCalled()
+  })
+
+  it('takes a line within 6 px while placing a cue and moves the grid with a drag, placing nothing', () => {
+    const onPlace = vi.fn()
+    const { onMove, stage } = gridSetup(false, { onPlace })
+    fireEvent.mouseDown(stage, { button: 0, clientX: 204 })
+    fireEvent.mouseMove(window, { clientX: 214 })
+    fireEvent.mouseUp(window)
+    expect(onMove).toHaveBeenCalledWith(bar(32), 10 * MS_PER_PX)
+    expect(onPlace).not.toHaveBeenCalled()
   })
 
   it('still moves the grid with ⌥ while placing a cue', () => {
@@ -1065,18 +1075,27 @@ describe('CueWaveDetail grid drag', () => {
     expect(screen.queryByTestId('cue-detail-grid-delta')).toBeNull()
   })
 
-  it('places a cue on a click without movement while the mode is armed, and moves the grid when dragged', () => {
+  it('places no cue on a click while the mode is armed, since the wave belongs to the grid, and moves the grid when dragged', () => {
     const onPlace = vi.fn()
     const { onMove, stage } = gridSetup(true, { onPlace })
     fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
     fireEvent.mouseUp(window)
-    expect(onPlace).toHaveBeenCalledTimes(1)
+    expect(onPlace).not.toHaveBeenCalled()
     expect(onMove).not.toHaveBeenCalled()
     fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
     fireEvent.mouseMove(window, { clientX: 130 })
     fireEvent.mouseUp(window)
-    expect(onPlace).toHaveBeenCalledTimes(1)
+    expect(onPlace).not.toHaveBeenCalled()
     expect(onMove).toHaveBeenCalled()
+  })
+
+  it('places no cue on a ⌥ click either', () => {
+    const onPlace = vi.fn()
+    const { onMove, stage } = gridSetup(false, { onPlace })
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseUp(window)
+    expect(onPlace).not.toHaveBeenCalled()
+    expect(onMove).not.toHaveBeenCalled()
   })
 
   it('shows how far the grid has moved, with its sign, beside the pointer and out of the layout', () => {
@@ -1324,13 +1343,14 @@ describe('CueWaveDetail double click on a kick', () => {
   function jumpSetup(
     over: Partial<React.ComponentProps<typeof CueWaveDetail>> = {},
     kick = kickAt,
+    armed = false,
   ) {
     const onJump = vi.fn<(lineMs: number, deltaMs: number) => void>()
     const onMove = vi.fn<(lineMs: number, deltaMs: number) => void>()
     const onEnd = vi.fn<(cancelled: boolean) => void>()
     const onPress = vi.fn<() => void>()
     const view = setup({
-      gridDrag: { armed: false, onMove, onEnd, onJump, onPress, kickAt: kick },
+      gridDrag: { armed, onMove, onEnd, onJump, onPress, kickAt: kick },
       ...over,
     })
     return { ...view, onJump, onMove, onEnd, onPress, stage: screen.getByTestId('cue-detail') }
@@ -1366,12 +1386,48 @@ describe('CueWaveDetail double click on a kick', () => {
     expect(asked).toContain(bar(32) + 50 * 80)
   })
 
-  it('does not jump while placing a cue, so a double click still places cues as before', () => {
+  it('does not jump on a plain double click while placing a cue, so it still places cues as before', () => {
     const onPlace = vi.fn()
     const { onJump, stage } = jumpSetup({ onPlace })
     doubleClick(stage, 204)
     expect(onJump).not.toHaveBeenCalled()
     expect(onPlace).toHaveBeenCalledTimes(2)
+  })
+
+  it('jumps on a ⌥ double click even while placing a cue, and places none', () => {
+    const onPlace = vi.fn()
+    const { onJump, stage } = jumpSetup({ onPlace })
+    for (let i = 0; i < 2; i += 1) {
+      fireEvent.mouseDown(stage, { button: 0, clientX: 204, altKey: true })
+      fireEvent.mouseUp(window, { clientX: 204 })
+    }
+    fireEvent.doubleClick(stage, { clientX: 204, altKey: true })
+    expect(onJump).toHaveBeenCalledWith(bar(32), 30)
+    expect(onPlace).not.toHaveBeenCalled()
+  })
+
+  it('jumps on a double click while the mode is armed, even while placing a cue, and places none', () => {
+    const onPlace = vi.fn()
+    const { onJump, stage } = jumpSetup({ onPlace }, kickAt, true)
+    doubleClick(stage, 204)
+    expect(onJump).toHaveBeenCalledWith(bar(32), 30)
+    expect(onPlace).not.toHaveBeenCalled()
+  })
+
+  it('does not jump from a ⌥ double click on a cue mark', () => {
+    const { onJump } = jumpSetup({
+      cues: [{ key: 'b', ms: bar(32), kind: 2, color: 22, pending: false }],
+    })
+    const mark = screen.getByTestId('cue-detail-hot-B')
+    fireEvent.doubleClick(mark, { clientX: 200, altKey: true })
+    expect(onJump).not.toHaveBeenCalled()
+  })
+
+  it('does not scrub or seek on a press and release without movement, since the double click relies on it', () => {
+    const { onScrub, stage } = jumpSetup()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseUp(window, { clientX: 100 })
+    expect(onScrub).not.toHaveBeenCalled()
   })
 
   it('does not jump when no kick was detected near the click', () => {

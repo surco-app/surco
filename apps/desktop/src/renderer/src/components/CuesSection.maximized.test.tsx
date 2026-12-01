@@ -2457,7 +2457,7 @@ describe('CuesSection maximized grid', () => {
       expect(button).toHaveAttribute('aria-pressed', 'false')
     })
 
-    it('still places a cue with a click that does not move while armed, since only a drag moves the grid', async () => {
+    it('places no cue with a click while armed, since the wave belongs to the grid', async () => {
       setup()
       await maximize()
       seek(128000)
@@ -2465,6 +2465,30 @@ describe('CuesSection maximized grid', () => {
       const before = bars()
       fireEvent.mouseDown(stage(), { button: 0, clientX: 200 })
       fireEvent.mouseUp(window, { clientX: 200 })
+      expect(screen.queryAllByTestId(/^cue-wave-call-/)).toHaveLength(0)
+      expect(bars()).toEqual(before)
+    })
+
+    it('grabs a line by proximity under a flow and moves the grid with a drag, placing no cue', async () => {
+      setup()
+      await maximize()
+      seek(128000)
+      const at = position()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 203 })
+      fireEvent.mouseMove(window, { clientX: 213 })
+      fireEvent.mouseUp(window, { clientX: 213 })
+      expect(position()).toBe(at)
+      expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+      expect(screen.queryAllByTestId(/^cue-wave-call-/)).toHaveLength(0)
+    })
+
+    it('places the cue on a click near a line that does not move, under a flow', async () => {
+      setup()
+      await maximize()
+      seek(128000)
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 203 })
+      fireEvent.mouseUp(window, { clientX: 203 })
       expect(screen.getByTestId('cue-wave-call-128000')).toBeInTheDocument()
       expect(bars()).toEqual(before)
     })
@@ -2564,12 +2588,12 @@ describe('CuesSection maximized grid', () => {
       }
     }
     const settle = () => runFrames(400)
-    const doubleClick = (clientX = 200) => {
-      fireEvent.mouseDown(stage(), { button: 0, clientX })
+    const doubleClick = (clientX = 200, altKey = false) => {
+      fireEvent.mouseDown(stage(), { button: 0, clientX, altKey })
       fireEvent.mouseUp(window, { clientX })
-      fireEvent.mouseDown(stage(), { button: 0, clientX })
+      fireEvent.mouseDown(stage(), { button: 0, clientX, altKey })
       fireEvent.mouseUp(window, { clientX })
-      fireEvent.doubleClick(stage(), { clientX })
+      fireEvent.doubleClick(stage(), { clientX, altKey })
     }
     const opened = async (settings: Partial<Settings> | null = null, firstMs = 46) => {
       setup({ activeCueFlow: 'manual', ...settings }, READ, {
@@ -2706,14 +2730,37 @@ describe('CuesSection maximized grid', () => {
       expect(screen.queryByTestId('cues-unsaved')).not.toBeInTheDocument()
     })
 
-    it('leaves the double click to the cues while a flow places them', async () => {
-      setup(null, READ, { cues: { gridFit: fitAt(46) } })
-      await maximize()
-      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+    it('leaves a plain double click to the cues while a flow places them', async () => {
+      await opened({ activeCueFlow: 'mine' })
       const before = bars()
       doubleClick()
       settle()
       expect(bars()).toEqual(before)
+    })
+
+    it('jumps on a ⌥ double click under a flow and places no cue', async () => {
+      await opened({ activeCueFlow: 'mine' })
+      doubleClick(200, true)
+      settle()
+      expect(offset()).toBe(46)
+      expect(screen.queryAllByTestId(/^cue-wave-call-/)).toHaveLength(0)
+    })
+
+    it('jumps on a double click while armed under a flow and places no cue', async () => {
+      await opened({ activeCueFlow: 'mine' })
+      fireEvent.click(screen.getByTestId('cues-grid-drag'))
+      doubleClick()
+      settle()
+      expect(offset()).toBe(46)
+      expect(screen.queryAllByTestId(/^cue-wave-call-/)).toHaveLength(0)
+    })
+
+    it('moves no playhead with a press and release that does not move, in Manual', async () => {
+      await opened()
+      const at = position()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100 })
+      fireEvent.mouseUp(window, { clientX: 100 })
+      expect(position()).toBe(at)
     })
 
     it('does nothing without a measured grid, since there are no kicks to go to', async () => {

@@ -556,9 +556,7 @@ export function CueWaveDetail({
               const line = forced
                 ? (lineAt(e.clientX, rect, Number.POSITIVE_INFINITY) ??
                   fromMs + ((e.clientX - rect.left) / rect.width) * span)
-                : onPlace
-                  ? null
-                  : lineAt(e.clientX, rect, GRAB_PX)
+                : lineAt(e.clientX, rect, GRAB_PX)
               if (line !== null) {
                 setGridGrab({
                   x0: e.clientX,
@@ -567,7 +565,9 @@ export function CueWaveDetail({
                   span,
                   left: rect.left,
                   top: rect.top,
-                  pick: onPlace ? snapAt(e.clientX, rect) : null,
+                  // With ⌥ or the mode on the wave belongs to the grid, so only a press that grabbed a
+                  // line by proximity can still place the cue when it does not move.
+                  pick: onPlace && !forced ? snapAt(e.clientX, rect) : null,
                   // Decided at the grab: once the grid follows the pointer the line no longer matches an unmoved bar.
                   bar: lines.includes(line),
                 })
@@ -583,7 +583,8 @@ export function CueWaveDetail({
           }}
           onDoubleClick={(e) => {
             const rect = stageRef.current?.getBoundingClientRect()
-            if (!gridDrag?.onJump || !gridDrag.kickAt || onPlace || !rect || rect.width <= 0) return
+            if (!gridDrag?.onJump || !gridDrag.kickAt || !rect || rect.width <= 0) return
+            if (onPlace && !e.altKey && !gridDrag.armed) return
             if ((e.target as HTMLElement).closest('[data-mark]') !== null) return
             const kick = gridDrag.kickAt(fromMs + ((e.clientX - rect.left) / rect.width) * span)
             const line =
@@ -594,7 +595,7 @@ export function CueWaveDetail({
             const rect = stageRef.current?.getBoundingClientRect()
             if (!rect || rect.width <= 0) return
             if (gridDrag && !gridGrab) {
-              setNearLine(e.altKey || (!onPlace && lineAt(e.clientX, rect, GRAB_PX) !== null))
+              setNearLine(e.altKey || lineAt(e.clientX, rect, GRAB_PX) !== null)
             }
             if (!onPlace || drag || markDrag) return
             onHover?.(snapAt(e.clientX, rect))
