@@ -166,11 +166,12 @@ export function CueGridControls({
   }
   const gesture = useRef(0)
   const stepBy = (dir: 1 | -1) => (shiftKey: boolean) => {
+    if (off) return
     const next = inZone((zone) => shiftGrid(zone, dir * (shiftKey ? FINE_STEP_MS : STEP_MS)))
     if (next) onChange(next, gesture.current)
   }
-  const holdLeft = useHoldRepeat(stepBy(-1))
-  const holdRight = useHoldRepeat(stepBy(1))
+  const holdLeft = useHoldRepeat(stepBy(-1), off)
+  const holdRight = useHoldRepeat(stepBy(1), off)
   const holding = (hold: ReturnType<typeof useHoldRepeat>) => ({
     ...hold,
     onMouseDown: (e: React.MouseEvent) => {
@@ -193,7 +194,11 @@ export function CueGridControls({
   }
 
   return (
-    <div data-testid="cues-grid" aria-disabled={off} className="flex shrink-0 items-center gap-x-1.5">
+    <div
+      data-testid="cues-grid"
+      aria-disabled={off}
+      className="flex shrink-0 items-center gap-x-1.5"
+    >
       {disabledReason && <Tooltip label={disabledReason} />}
       <GridGroup testid="cues-grid-tempo" label={tr('editor.cues.grid.groupTempo')}>
         <div ref={menuRoot} className="relative">
@@ -308,25 +313,30 @@ export function CueGridControls({
             />
           </svg>
         </button>
-        <button
-          type="button"
-          data-testid="cues-grid-magnet"
-          aria-label={tr('editor.cues.grid.magnet')}
-          aria-pressed={magnet}
-          disabled={off || magnetReason !== null}
-          onClick={() => onMagnet(!magnet)}
-          className={`${ICON} aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]`}
-        >
-          {!disabledReason && <Tooltip label={magnetReason ?? tr('editor.cues.grid.magnet')} />}
-          <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
-            <path
-              d="M3 13V6a6 6 0 0 1 12 0v7M3 10h4M11 10h4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-            />
-          </svg>
-        </button>
+        {/* A disabled button gets no pointer events, so its reason sits on the span holding it.
+            The magnet needs the measured kicks, so it waits for them with no reason to give. */}
+        <span className="flex">
+          {!disabledReason && magnetReason && <Tooltip label={magnetReason} />}
+          <button
+            type="button"
+            data-testid="cues-grid-magnet"
+            aria-label={tr('editor.cues.grid.magnet')}
+            aria-pressed={magnet}
+            disabled={off || fit === null}
+            onClick={() => onMagnet(!magnet)}
+            className={`${ICON} aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]`}
+          >
+            {!disabledReason && fit && <Tooltip label={tr('editor.cues.grid.magnet')} />}
+            <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+              <path
+                d="M3 13V6a6 6 0 0 1 12 0v7M3 10h4M11 10h4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+              />
+            </svg>
+          </button>
+        </span>
       </GridGroup>
       <GridGroup testid="cues-grid-width" label={tr('editor.cues.grid.groupWidth')}>
         <button

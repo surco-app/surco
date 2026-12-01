@@ -63,6 +63,19 @@ describe('useHoldRepeat', () => {
     expect(step).toHaveBeenCalledTimes(1)
   })
 
+  // A button disabled under the pointer may never get its mouseup, so being disabled is a
+  // stop of its own.
+  it('stops when the button becomes disabled mid hold', () => {
+    const step = vi.fn()
+    const { result, rerender } = renderHook(({ off }) => useHoldRepeat(step, off), {
+      initialProps: { off: false },
+    })
+    act(() => result.current.onMouseDown(down()))
+    rerender({ off: true })
+    act(() => vi.advanceTimersByTime(1000))
+    expect(step).toHaveBeenCalledTimes(1)
+  })
+
   it('ignores the other mouse buttons', () => {
     const step = vi.fn()
     const { result } = renderHook(() => useHoldRepeat(step))

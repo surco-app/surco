@@ -440,6 +440,10 @@ export function CueWaveDetail({
   const gridCursor = gridDrag !== undefined && (gridDrag.armed || gridGrab !== null || nearLine)
   const snapAt = (clientX: number, rect: DOMRect): number =>
     snapMs[nearestBeat(snapMs, fromMs + ((clientX - rect.left) / rect.width) * span)]
+  // A line in hand turns the mouse into milliseconds with the span it was grabbed at, so a
+  // zoom then would leave the line behind the pointer.
+  const grabbing = useRef(false)
+  grabbing.current = gridGrab !== null
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) return
@@ -447,6 +451,7 @@ export function CueWaveDetail({
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
+      if (grabbing.current) return
       const step = wheelZoom(pending, e.deltaY)
       pending = step.pending
       if (step.dir) latest.current.onZoom(step.dir)

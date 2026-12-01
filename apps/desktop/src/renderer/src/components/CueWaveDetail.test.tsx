@@ -1133,6 +1133,19 @@ describe('CueWaveDetail grid drag', () => {
     expect(onEnd).toHaveBeenCalledTimes(1)
   })
 
+  it('does not zoom with the wheel while a line is in hand, so the line keeps following the pointer', () => {
+    const { onZoom, onMove, stage } = gridSetup()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110 })
+    expect(fireEvent.wheel(stage, { deltaY: -60, ctrlKey: true })).toBe(false)
+    expect(onZoom).not.toHaveBeenCalled()
+    fireEvent.mouseMove(window, { clientX: 120 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 20 * MS_PER_PX)
+    fireEvent.mouseUp(window)
+    fireEvent.wheel(stage, { deltaY: -60, ctrlKey: true })
+    expect(onZoom).toHaveBeenCalledTimes(1)
+  })
+
   it('ends the drag when the grid stops being editable mid-drag', () => {
     const { rerender, onMove, stage } = gridSetup(true)
     fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
@@ -1359,9 +1372,10 @@ describe('CueWaveDetail grid drag', () => {
       drag({}, kick)
       fireEvent.mouseMove(window, { clientX: 110, clientY: 40, shiftKey: true })
       const offset = ((line - (kick - 45)) / 90) * 100
-      expect(
-        Number.parseFloat(screen.getByTestId('cue-grid-loupe-line').style.left),
-      ).toBeCloseTo(offset, 5)
+      expect(Number.parseFloat(screen.getByTestId('cue-grid-loupe-line').style.left)).toBeCloseTo(
+        offset,
+        5,
+      )
     })
 
     it('follows the line itself once the mouse has put it more than 40 ms from the kick, so the line never leaves the box', () => {

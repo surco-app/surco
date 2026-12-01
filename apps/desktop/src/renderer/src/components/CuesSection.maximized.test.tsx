@@ -26,12 +26,9 @@ import '../i18n'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import type { Command, CueActions } from '../lib/commands'
-import { reduceDraft, startDraft } from '../lib/cueDraft'
 import { detailSourceOf } from '../lib/cueDetail'
-import { gridGate } from '../lib/gridGate'
+import { reduceDraft, startDraft } from '../lib/cueDraft'
 import { claimCueSave } from '../lib/cueSaveEcho'
-import type { SavedCues } from '../lib/phraseCountBatch'
-import { recordCueEdits } from '../lib/cueTasteEdits'
 import {
   autoMarkOf,
   keepDraft,
@@ -39,6 +36,9 @@ import {
   resetCueSession,
   subscribeCueDrafts,
 } from '../lib/cueSession'
+import { recordCueEdits } from '../lib/cueTasteEdits'
+import { gridGate } from '../lib/gridGate'
+import type { SavedCues } from '../lib/phraseCountBatch'
 import { SettingsProvider } from '../lib/settingsContext'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys, runKeyClaim } from '../lib/spaceClaim'
@@ -2417,6 +2417,30 @@ describe('CuesSection maximized grid', () => {
       expect(screen.getByTestId('cues-grid-magnet')).toBeDisabled()
     })
 
+    it('gives the reason on the dimmed magnet only once the kicks were measured and none were found, not while they are measured', async () => {
+      const waiting: ((fit: null) => void)[] = []
+      const found = () => {
+        for (const resolve of waiting.splice(0)) resolve(null)
+      }
+      const gridFit = vi.fn<Api['cues']['gridFit']>(
+        () =>
+          new Promise((resolve) => {
+            waiting.push(resolve)
+          }),
+      )
+      setup(null, READ, { cues: { gridFit } })
+      await maximize()
+      await waitFor(() => expect(gridFit).toHaveBeenCalled())
+      const slot = () => screen.getByTestId('cues-grid-magnet').parentElement as HTMLElement
+      expect(screen.getByTestId('cues-grid-magnet')).toBeDisabled()
+      expect(hoverTooltip(slot())).toBeNull()
+      await act(async () => found())
+      await waitFor(() => expect(gridFit.mock.calls.length).toBe(2))
+      await act(async () => found())
+      await waitFor(() => expect(hoverTooltip(slot())).toEqual(expect.stringMatching(/beats/i)))
+      expect(screen.getByTestId('cues-grid-magnet')).toBeDisabled()
+    })
+
     it('saves the choice from the magnet button', async () => {
       setup(null, READ, { cues: { gridFit: fitAt(46) } }, undefined, { onGridMagnet })
       await maximize()
@@ -3046,10 +3070,30 @@ describe('CuesSection maximized grid', () => {
     expect(screen.getByTestId('cues-grid-end')).toHaveTextContent('+46 ms')
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('0 ms'))
-    await waitFor(() =>
-      expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix'),
-    )
+  })
+
+  // The numbers on screen follow a moved grid at once, so the Auto highlight must too: a
+  // verdict from the grid before the move would say the opposite of the numbers beside it.
+  it('stops asking for Auto the moment a late grid is moved onto the kicks', async () => {
+    setup(null, READ, { cues: { gridFit: fitAt(485) } })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('+15 ms'))
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTestId('cues-grid-left'))
+    expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('0 ms')
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+  })
+
+  it('asks for Auto the moment a grid on the kicks is moved off them', async () => {
+    setup(null, READ, { cues: { gridFit: fitAt(0) } })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('0 ms'))
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+    for (let i = 0; i < 6; i++) fireEvent.click(screen.getByTestId('cues-grid-right'))
+    expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('+30 ms')
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
   })
 
   it('carries the cues onto the beats Auto fits, since cues set on a late grid fire late in the booth', async () => {

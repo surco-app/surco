@@ -2,7 +2,10 @@ import type React from 'react'
 import { useEffect, useRef } from 'react'
 import { repeatDelayMs } from '../lib/gridDrag'
 
-export function useHoldRepeat(step: (shiftKey: boolean) => void): {
+export function useHoldRepeat(
+  step: (shiftKey: boolean) => void,
+  disabled = false,
+): {
   onMouseDown: (e: React.MouseEvent) => void
   onMouseUp: () => void
   onMouseLeave: () => void
@@ -22,6 +25,10 @@ export function useHoldRepeat(step: (shiftKey: boolean) => void): {
   const onWindowStop = useRef(() => stop.current()).current
 
   useEffect(() => () => stop.current(), [])
+  // A button disabled under the pointer may never get its mouseup.
+  useEffect(() => {
+    if (disabled) stop.current()
+  }, [disabled])
 
   const onMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return

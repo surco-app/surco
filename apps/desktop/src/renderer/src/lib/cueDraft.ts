@@ -561,7 +561,7 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     const keys = moved.filter((c, i) => c !== state.cues[i]).map((c) => c.key)
     const gesture = action.type === 'set-grid' ? action.gesture : undefined
     const sameGesture = gesture !== undefined && gesture === state.gridGesture
-    const edited = [...state.edited, ...keys]
+    const edited = [...state.edited, ...keys.filter((k) => !state.edited.includes(k))]
     if (sameGesture) {
       const stepped = commit(state, moved, { grid: action.grid, edited, gridGesture: gesture })
       return { ...stepped, past: state.past, future: state.future }

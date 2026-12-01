@@ -1433,6 +1433,16 @@ describe('the beat grid in the draft', () => {
       expect(run(undone, cancel)).toBe(undone)
     })
 
+    // A drag steps the grid on every mouse move; listing the same cues again each time grew the
+    // draft by thousands of entries over a few seconds.
+    it('lists each cue the grid carried once, however many steps the gesture took', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const steps = Array.from({ length: 50 }, (_, i) => step(i + 1, 1))
+      const dragged = run(start, ...steps)
+      expect(dragged.edited).toHaveLength(new Set(dragged.edited).size)
+      expect([...dragged.edited].sort()).toEqual(['c0', 'c1'])
+    })
+
     it('set-grid without gesture keeps stepping one by one', () => {
       const start = onBeats(OPEN_UP, [0, 64])
       const back = run(start, step(10), step(20), { type: 'undo' })

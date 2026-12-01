@@ -694,7 +694,9 @@ function Editing({
     onSurcoGrid,
   })
   const gridOff = gate === null ? null : tr(gate)
-  const fitting = useQuery({ ...gridFitQuery(cue.contentId), enabled: false }).isFetching
+  const fitRead = useQuery({ ...gridFitQuery(cue.contentId), enabled: false })
+  const fitting = fitRead.isFetching
+  const noKicks = fitRead.status !== 'pending' && !fitting && !fitRead.data
   const live = useMemo(() => ({ beats: ctx.beats, grid: state.grid }), [ctx.beats, state.grid])
   const settledGrid = useSettled(live, GRID_SETTLE_MS)
   const settledBeats = settledGrid.beats
@@ -720,8 +722,8 @@ function Editing({
   )
   const fitPending = gridOff === null && (fitting || (auditing && gridFit === null))
   const gridCheck = useMemo(
-    () => (audit ? checkOfAudit(audit, programBeats) : null),
-    [audit, programBeats],
+    () => (audit ? checkOfAudit(audit, programBeats, shiftMs) : null),
+    [audit, programBeats, shiftMs],
   )
   const offsetsAt = (ms: number) => {
     const here = audit && auditNear(audit, programBeats, ms)
@@ -2563,7 +2565,7 @@ function Editing({
                           onDragArmed={setDragArmed}
                           magnet={settings.cueGridMagnet}
                           onMagnet={(on) => onGridMagnet?.(on)}
-                          magnetReason={gridFit ? null : tr('editor.cues.gridBatch.unmeasured')}
+                          magnetReason={noKicks ? tr('editor.cues.gridBatch.unmeasured') : null}
                         />
                       )}
                     </AtHead>

@@ -25,7 +25,7 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
   const onFit = vi.fn<(grid: EditableGrid) => void>()
   const onDragArmed = vi.fn<(armed: boolean) => void>()
   const onMagnet = vi.fn<(on: boolean) => void>()
-  render(
+  const tree = (more: Partial<React.ComponentProps<typeof CueGridControls>>) => (
     <CueGridControls
       grid={{ bpm: 150, anchorMs: 46 }}
       disabledReason={null}
@@ -41,9 +41,13 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
       onMagnet={onMagnet}
       magnetReason={null}
       {...over}
-    />,
+      {...more}
+    />
   )
-  return Object.assign(onChange, { onDone, onFit, onDragArmed, onMagnet })
+  const view = render(tree({}))
+  const rerender = (more: Partial<React.ComponentProps<typeof CueGridControls>>) =>
+    view.rerender(tree(more))
+  return Object.assign(onChange, { onDone, onFit, onDragArmed, onMagnet, rerender })
 }
 
 const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(-1)?.[0]
@@ -68,7 +72,7 @@ describe('CueGridControls', () => {
   })
 
   it('shows the magnet pressed with its saved choice and turns it off with a click', () => {
-    const onChange = setup()
+    const onChange = setup({ fit: { bpm: 150, firstMs: 0 } })
     const button = screen.getByTestId('cues-grid-magnet')
     expect(screen.getByTestId('cues-grid-move')).toContainElement(button)
     expect(button).toHaveAttribute('aria-pressed', 'true')
@@ -78,20 +82,29 @@ describe('CueGridControls', () => {
   })
 
   it('turns the magnet on from its unpressed state', () => {
-    const onChange = setup({ magnet: false })
+    const onChange = setup({ magnet: false, fit: { bpm: 150, firstMs: 0 } })
     const button = screen.getByTestId('cues-grid-magnet')
     expect(button).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(button)
     expect(onChange.onMagnet).toHaveBeenCalledWith(true)
   })
 
+  // A disabled button gets no pointer events, so the reason sits on what holds it.
   it('keeps the magnet visible but dimmed with its reason when no kick was measured, still showing the saved choice', () => {
     const onChange = setup({ magnetReason: 'Sin golpes que medir' })
     const button = screen.getByTestId('cues-grid-magnet')
     expect(button).toBeDisabled()
     expect(button).toHaveAttribute('aria-pressed', 'true')
+    expect(hoverTooltip(button.parentElement as HTMLElement)).toEqual('Sin golpes que medir')
     fireEvent.click(button)
     expect(onChange.onMagnet).not.toHaveBeenCalled()
+  })
+
+  it('dims the magnet with no reason while the kicks are still being measured, since none is known yet', () => {
+    setup()
+    const button = screen.getByTestId('cues-grid-magnet')
+    expect(button).toBeDisabled()
+    expect(hoverTooltip(button.parentElement as HTMLElement)).toBeNull()
   })
 
   it('dims the magnet along with the rest when the grid cannot be edited', () => {
@@ -175,6 +188,15 @@ describe('CueGridControls', () => {
       fireEvent.mouseDown(right)
       fireEvent.mouseUp(right)
       expect(onChange.mock.calls.at(-1)?.[1]).not.toBe(gestures[0])
+    })
+
+    it('stops moving the grid when it turns uneditable mid hold, though no release reaches the button', () => {
+      const onChange = setup()
+      fireEvent.mouseDown(screen.getByTestId('cues-grid-right'))
+      const pressed = onChange.mock.calls.length
+      onChange.rerender({ disabledReason: 'Rejilla con varios tempos' })
+      act(() => vi.advanceTimersByTime(1000))
+      expect(onChange.mock.calls.length).toBe(pressed)
     })
   })
 
