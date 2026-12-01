@@ -975,6 +975,38 @@ describe('usePlayer keeps the player visible while a track sounds', () => {
     expectInvariant(api.player!)
   })
 
+  // With the player open, the first click of a double click on another row selects it, and the
+  // player follows the selection and starts it; the double click then reached toggleTrack on
+  // the track it had just started and stopped it. Double-clicking down a crate closed the
+  // player on every row.
+  it('keeps playing a row the player started on the first click of the same double click', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const a = track('a', '/m/a.wav')
+    const b = track('b', '/m/b.wav')
+    const { api, view, audio, Comp } = harness({ tracks: [a, b], selectedId: 'a' })
+    act(() => api.player?.toggleTrack(a))
+    view.rerender(<Comp tracks={[a, b]} selectedId="b" />)
+    expect(mediaPathFromUrl(audio.src)).toBe('/m/b.wav')
+    now.mockReturnValue(1_000_000 + 300)
+    act(() => api.player?.toggleTrack(b))
+    expect(api.player?.playerVisible).toBe(true)
+    expect(mediaPathFromUrl(audio.src)).toBe('/m/b.wav')
+    now.mockRestore()
+  })
+
+  it('still stops a row the selection started a while ago when it is double-clicked', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const a = track('a', '/m/a.wav')
+    const b = track('b', '/m/b.wav')
+    const { api, view, Comp } = harness({ tracks: [a, b], selectedId: 'a' })
+    act(() => api.player?.toggleTrack(a))
+    view.rerender(<Comp tracks={[a, b]} selectedId="b" />)
+    now.mockReturnValue(1_000_000 + 5_000)
+    act(() => api.player?.toggleTrack(b))
+    expect(api.player?.playerVisible).toBe(false)
+    now.mockRestore()
+  })
+
   // The in-place-export restart path: while a track plays, exporting it in place rewrites
   // the file under the stream, and the watcher restarts playback from the new path — a
   // startPlayback that does NOT go through toggleTrack. The card must stay up through it.
