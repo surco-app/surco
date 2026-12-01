@@ -3186,6 +3186,127 @@ describe('CuesSection maximized grid', () => {
     })
   })
 
+  // The ghost of where the cues land is drawn on the draft's grid: a suggestion left at the old
+  // millisecond after a hand move showed its chip and line apart from the cues it would place.
+  describe('suggestions after the grid moved by hand', () => {
+    const chip = (ms: number) => screen.queryByTestId(`cue-wave-suggestion-hit-${ms}`)
+    // Asked for with the button, the suggestions are kept in the session, unlike the ones that
+    // came on their own.
+    const askFor = async (drops = DROPS) => {
+      dropProposals.mockReturnValueOnce(drops.map((ms) => ({ ms, sure: true, quietBars: 8 })))
+      fireEvent.click(screen.getByTestId('cues-auto-mark'))
+      await screen.findByTestId('cues-auto-review')
+    }
+
+    it('follow the grid onto the same beat, where their ghost already is', async () => {
+      await suggested()
+      key('ArrowRight', { altKey: true })
+      expect(chip(128005)).toBeInTheDocument()
+      expect(chip(128000)).toBeNull()
+      expect(screen.getByTestId('cue-wave-ghost-call-128005')).toBeInTheDocument()
+    })
+
+    it('follow the grid while it is dragged', async () => {
+      await suggested({ cueGridMagnet: false })
+      fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
+        button: 0,
+        clientX: 100,
+        altKey: true,
+      })
+      fireEvent.mouseMove(window, { clientX: 105 })
+      expect(chip(128400)).toBeInTheDocument()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(chip(128000)).toBeInTheDocument()
+    })
+
+    it('go back with the grid on ⌘Z', async () => {
+      await suggested()
+      key('ArrowRight', { altKey: true })
+      key('z', { metaKey: true })
+      expect(chip(128000)).toBeInTheDocument()
+    })
+
+    // Only the suggestions the DJ asked for are kept for the next mount; those that came on their
+    // own are worked out again on the grid the track then has.
+    it('stay on the moved grid when the editor is restored and maximized again', async () => {
+      await suggested(null, fitAt(46, 121), [])
+      await askFor()
+      key('ArrowRight', { altKey: true })
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() => expect(editor()).toHaveAttribute('data-maximized', 'false'))
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() => expect(editor()).toHaveAttribute('data-maximized', 'true'))
+      expect(chip(128005)).toBeInTheDocument()
+      expect(chip(128000)).toBeNull()
+    })
+
+    it('follow from the grid they were found on when the grid had already been moved', async () => {
+      await suggested({ cueGridMagnet: false }, fitAt(46, 121), [])
+      fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
+        button: 0,
+        clientX: 100,
+        altKey: true,
+      })
+      fireEvent.mouseMove(window, { clientX: 105 })
+      fireEvent.mouseUp(window)
+      await askFor()
+      expect(chip(127900)).toBeInTheDocument()
+      key('ArrowRight', { altKey: true })
+      expect(chip(127905)).toBeInTheDocument()
+    })
+
+    it('can still be removed one by one with their ✕', async () => {
+      await suggested()
+      key('ArrowRight', { altKey: true })
+      fireEvent.mouseEnter(screen.getByTestId('cue-wave-suggestion-hit-128005'))
+      fireEvent.click(screen.getByTestId('cue-wave-suggestion-drop-128005'))
+      expect(chip(128005)).toBeNull()
+      expect(chip(256005)).toBeInTheDocument()
+    })
+
+    // Fit the grid too carries the suggestions onto the fitted grid itself: carried once more
+    // they would land a beat or a few ms off.
+    it('are carried once when Accept fits the grid after a hand move', async () => {
+      await suggested(null, fitAt(46))
+      await waitFor(() => expect(toggle()).toBeInTheDocument())
+      key('ArrowRight', { altKey: true })
+      fireEvent.click(toggle())
+      key('Enter')
+      await waitFor(() => expect(placed()).toEqual(expect.arrayContaining([128046, 256046])))
+      expect(placed()).not.toContain(128051)
+      expect(placed()).not.toContain(128005)
+    })
+
+    // Following the grid must cost the drag no render of its own on top of the ones the grid
+    // already causes on every mouse move, nor tell the whole app on every move.
+    it('add no render to a drag and tell the app nothing more while it moves', async () => {
+      const rendersOver = async (drops: number[]) => {
+        await suggested({ cueGridMagnet: false }, fitAt(46, 121), [])
+        if (drops.length > 0) await askFor(drops)
+        fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
+          button: 0,
+          clientX: 100,
+          altKey: true,
+        })
+        fireEvent.mouseMove(window, { clientX: 101 })
+        vi.mocked(gridGate).mockClear()
+        const told = vi.fn<() => void>()
+        const stop = subscribeCueDrafts(told)
+        for (let x = 102; x <= 121; x++) fireEvent.mouseMove(window, { clientX: x })
+        const renders = vi.mocked(gridGate).mock.calls.length
+        stop()
+        fireEvent.mouseUp(window)
+        cleanup()
+        resetEditorSections()
+        resetCueSession()
+        return { renders, told: told.mock.calls.length }
+      }
+      const without = await rendersOver([])
+      const withSuggestions = await rendersOver(DROPS)
+      expect(withSuggestions).toEqual(without)
+    })
+  })
+
   it('opens a grid with two tempos as two zones, flagging where the second begins, so the DJ work is kept', async () => {
     const twoTempos = [
       ...Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 })),

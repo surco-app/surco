@@ -525,6 +525,20 @@ function inTrackOrder(cues: DraftCue[], locked: string[], kinds: number[]): Draf
   })
 }
 
+// A position on a beat of the old grid goes to the same beat of the new one. Off it, a fit puts
+// it on the nearest beat of the fitted grid, while a grid moved by hand leaves it where it was.
+export function carriedMs(
+  from: EditableGrid | null,
+  to: EditableGrid,
+  ms: number,
+  fitBeats?: number[],
+): number {
+  return (
+    (from && carryOntoGrid(from, to, ms, SAME_POSITION_MS)) ??
+    (fitBeats ? nearestBeatMs(ms, fitBeats) : ms)
+  )
+}
+
 export function reduceDraft(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft {
   const stepped = step(state, action, ctx)
   const next =
@@ -554,8 +568,12 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     const from = state.grid
     const moved = state.cues.map((c) => {
       if (state.locked.includes(c.key)) return c
-      const carried = from && carryOntoGrid(from, action.grid, c.ms, SAME_POSITION_MS)
-      const ms = carried ?? (action.type === 'fit-grid' ? nearestBeatMs(c.ms, action.beats) : c.ms)
+      const ms = carriedMs(
+        from,
+        action.grid,
+        c.ms,
+        action.type === 'fit-grid' ? action.beats : undefined,
+      )
       return ms === c.ms ? c : { ...c, ms }
     })
     const keys = moved.filter((c, i) => c !== state.cues[i]).map((c) => c.key)

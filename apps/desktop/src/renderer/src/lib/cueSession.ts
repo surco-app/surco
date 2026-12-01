@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { DropProposal } from '../../../shared/autoCue'
+import type { EditableGrid } from '../../../shared/gridEdit'
 import { SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow } from '../../../shared/types'
 import { type CueDraft, type DraftCue, gridRequestOf, wantedOfDraft } from './cueDraft'
@@ -7,7 +8,8 @@ import type { GridReview } from './gridAdjust'
 import type { GridGateKey } from './gridGate'
 
 export type AutoMark =
-  | { kind: 'proposed'; proposals: DropProposal[] }
+  // grid is the one the editor found them on, so a grid moved by hand since carries them over.
+  | { kind: 'proposed'; proposals: DropProposal[]; grid?: EditableGrid | null }
   | { kind: 'none' }
   | { kind: 'marked' }
   | { kind: 'unanalysed' }

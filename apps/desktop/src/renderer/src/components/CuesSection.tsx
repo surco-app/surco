@@ -28,7 +28,7 @@ import { useTranslation } from 'react-i18next'
 import type { DropInput, DropProposal } from '../../../shared/autoCue'
 import { withBars } from '../../../shared/barPhase'
 import { activeCueFlow, DEFAULT_CUE_FLOW_ID, MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
-import { nearestBeatMs, offGridCues } from '../../../shared/cueGrid'
+import { offGridCues } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import { BEATS_PER_BAR, nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
@@ -36,7 +36,6 @@ import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { auditNear, checkOfAudit, needsGridFix } from '../../../shared/gridAudit'
 import {
   autoFitGrid,
-  carryOntoGrid,
   detectedBeatNear,
   type EditableGrid,
   editAt,
@@ -83,6 +82,7 @@ import { dropsOnGrid, withoutCallInBar } from '../lib/cueAutoMark'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import {
   type CueDraft,
+  carriedMs,
   type DraftAction,
   type DraftContext,
   type DraftCue,
@@ -924,6 +924,10 @@ function Editing({
     const kept = autoMarkOf(cue.contentId)
     return kept?.kind === 'proposed' ? kept.proposals : null
   })
+  const [proposedOn, setProposedOn] = useState<EditableGrid | null>(() => {
+    const kept = autoMarkOf(cue.contentId)
+    return kept?.kind === 'proposed' && kept.grid !== undefined ? kept.grid : state.grid
+  })
   const profileRead = useCueProfile()
   const taste = profileRead?.profile?.taste ?? null
   const [autoNote, setAutoNote] = useState<'none' | 'marked' | 'unanalysed' | null>(() => {
@@ -935,9 +939,22 @@ function Editing({
     () => (provisional ? withBars(grid, words ?? null) : grid),
     [provisional, grid, words],
   )
+  // The suggestions follow a grid moved by hand the way its cues do, so their chips and lines
+  // sit where the ghost shows the cues landing and Accept places them there. Worked out from the
+  // grid they were found on on each render, an undo or an Escape brings them back with the grid
+  // and a drag costs no update of its own.
+  const onDraftGrid = useCallback(
+    (p: DropProposal): DropProposal => {
+      const to = state.grid
+      if (!proposedOn || !to || sameGrid(proposedOn, to)) return p
+      return { ...p, ms: carriedMs(proposedOn, to, p.ms) }
+    },
+    [proposedOn, state.grid],
+  )
+  const carriedProposals = useMemo(() => (proposed ?? []).map(onDraftGrid), [proposed, onDraftGrid])
   const proposals = useMemo(
-    () => withoutCallInBar(proposed ?? [], state.cues, barGrid),
-    [proposed, state.cues, barGrid],
+    () => withoutCallInBar(carriedProposals, state.cues, barGrid),
+    [carriedProposals, state.cues, barGrid],
   )
   // While suggestions wait for an answer they are what the waves show: reviewing them moves the
   // pointer over the zoomed wave, and the preview of placing by hand there used to replace them.
@@ -951,13 +968,19 @@ function Editing({
   // Suggestions that came on their own stay out of the session while they are as they came:
   // kept, every row a DJ steps past in full screen showed them and the batch's Accept placed
   // them unseen. Changing them makes them the DJ's, kept like the ones the button asked for.
+  // They are kept as found, with the grid they were found on: kept as carried, every frame of a
+  // drag would tell the whole app.
   const cameOnTheirOwn = useRef<DropProposal[] | null>(null)
   useEffect(() => {
     const asTheyCame = proposed === cameOnTheirOwn.current && proposals.length === proposed?.length
-    if (proposals.length > 0 && !asTheyCame)
-      keepAutoMark(cue.contentId, { kind: 'proposed', proposals })
+    if (proposed && proposals.length > 0 && !asTheyCame)
+      keepAutoMark(cue.contentId, {
+        kind: 'proposed',
+        proposals: proposed.filter((_, i) => proposals.includes(carriedProposals[i])),
+        grid: proposedOn,
+      })
     else if (autoMarkOf(cue.contentId)?.kind === 'proposed') forgetAutoMark(cue.contentId)
-  }, [cue.contentId, proposed, proposals])
+  }, [cue.contentId, proposed, proposals, carriedProposals, proposedOn])
   const batchOf = useCallback(
     (list: number[]): DraftAction => ({
       type: 'batch',
@@ -983,6 +1006,7 @@ function Editing({
     setAutoNote(note)
     if (silent) cameOnTheirOwn.current = found
     setProposed(found)
+    setProposedOn(state.grid)
   }
   // The audio lands several renders after the read began: what it finds is snapped to the grid
   // the track has then, where Accept places it, never to the one the read began on.
@@ -1088,11 +1112,7 @@ function Editing({
     const { from, to, ms } = fitThenAccept
     const beats = gridBeats(to, read.durationMs).map((b) => b.ms)
     setFitThenAccept(null)
-    dispatch(
-      batchOf(
-        ms.map((at) => carryOntoGrid(from, to, at, SAME_POSITION_MS) ?? nearestBeatMs(at, beats)),
-      ),
-    )
+    dispatch(batchOf(ms.map((at) => carriedMs(from, to, at, beats))))
     setProposed(null)
   })
   // Accepting is an answer too: undone, the track is empty again, yet the DJ has seen them.
@@ -1127,7 +1147,7 @@ function Editing({
     setProposed(null)
   }
   const dropProposal = (ms: number) => {
-    setProposed((all) => (all ?? []).filter((p) => p.ms !== ms))
+    setProposed((all) => (all ?? []).filter((p) => onDraftGrid(p).ms !== ms))
     focusEditor()
   }
   // Taking the last one away with its ✕ answers them all, as Remove does.
