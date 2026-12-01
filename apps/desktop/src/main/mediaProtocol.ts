@@ -3,14 +3,16 @@ import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { isRecoveryUrl, mediaMimeType, mediaPathFromUrl, parseRange } from '../shared/media'
+import { type AiffLayout, virtualWavSize, wavRangeStream } from './aiffWav'
 import { coverThumbPathOf } from './coverThumbs'
+import type { PlayableSource } from './playback'
 import { traktorCoverFile, traktorCoverIdOf, traktorCoverPng } from './traktorCoverCache'
 
 export interface MediaProtocolDeps {
   isAllowed: (path: string) => boolean
   traktorReadPath: () => string
-  resolvePlayable: (path: string) => Promise<string>
-  resolveRecovered: (path: string) => Promise<string>
+  resolvePlayable: (path: string) => Promise<PlayableSource>
+  resolveRecovered: (path: string) => Promise<PlayableSource>
   trackMediaStream: (requestedPath: string, stream: ReadStream) => void
 }
 
@@ -46,22 +48,27 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
   const requested = mediaPathFromUrl(req.url)
   if (!deps.isAllowed(requested)) return new Response('Forbidden', { status: 403 })
   // AIFF can't be decoded by the <audio> element, so resolvePlayable swaps it
-  // for a transcoded WAV (every other format streams untouched). The recovery
-  // flag is the renderer retrying a stream the element rejected — a damaged
-  // file re-encoded whole to a WAV it can take. The size, MIME and ranges
-  // below all come from the file we actually serve.
-  const filePath = isRecoveryUrl(req.url)
+  // for a WAV: one computed on the fly from the AIFF's own bytes, or a transcode
+  // (every other format streams untouched). The recovery flag is the renderer
+  // retrying a stream the element rejected — a damaged file re-encoded whole to a
+  // WAV it can take. The size, MIME and ranges below all describe what we
+  // actually serve, never the file asked for.
+  const source = isRecoveryUrl(req.url)
     ? await deps.resolveRecovered(requested)
     : await deps.resolvePlayable(requested)
-  const { size } = await stat(filePath)
-  const type = mediaMimeType(filePath)
+  const { size, type, open } =
+    source.kind === 'aiffAsWav'
+      ? aiffAsWav(source.path, source.layout)
+      : await plainFile(source.path)
   const range = parseRange(req.headers.get('range'), size)
+  const { start, end } = range ?? { start: 0, end: size - 1 }
+  const { file, body } = open(start, end)
+  // The stream registered is the one holding the original's descriptor, which is what
+  // a release before an in-place export has to close.
+  if (file) deps.trackMediaStream(requested, file)
+  const web = Readable.toWeb(body) as ReadableStream
   if (range) {
-    const { start, end } = range
-    const stream = createReadStream(filePath, { start, end })
-    deps.trackMediaStream(requested, stream)
-    const body = Readable.toWeb(stream) as ReadableStream
-    return new Response(body, {
+    return new Response(web, {
       status: 206,
       headers: {
         'Content-Type': type,
@@ -71,11 +78,35 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
       },
     })
   }
-  const stream = createReadStream(filePath)
-  deps.trackMediaStream(requested, stream)
-  const body = Readable.toWeb(stream) as ReadableStream
-  return new Response(body, {
+  return new Response(web, {
     status: 200,
     headers: { 'Content-Type': type, 'Content-Length': String(size), 'Accept-Ranges': 'bytes' },
   })
+}
+
+interface Served {
+  size: number
+  type: string
+  open: (start: number, end: number) => { file: ReadStream | null; body: Readable }
+}
+
+async function plainFile(path: string): Promise<Served> {
+  const { size } = await stat(path)
+  return {
+    size,
+    type: mediaMimeType(path),
+    open: (start, end) => {
+      const file = createReadStream(path, { start, end })
+      return { file, body: file }
+    },
+  }
+}
+
+function aiffAsWav(path: string, layout: AiffLayout): Served {
+  return {
+    size: virtualWavSize(layout),
+    type: 'audio/wav',
+    open: (start, end) =>
+      wavRangeStream(layout, start, end, (s, e) => createReadStream(path, { start: s, end: e })),
+  }
 }

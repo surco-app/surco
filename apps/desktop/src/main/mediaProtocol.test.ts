@@ -14,7 +14,9 @@ vi.mock('electron', () => {
 
 import { app } from 'electron'
 import { mediaRecoveryUrl, mediaUrl } from '../shared/media'
+import { type AiffLayout, parseAiffFile, virtualWavSize } from './aiffWav'
 import { type MediaProtocolDeps, serveMedia } from './mediaProtocol'
+import type { PlayableSource } from './playback'
 import { traktorCoverUrl } from './traktorCoverCache'
 
 const work = mkdtempSync(join(tmpdir(), 'surco-media-protocol-'))
@@ -27,8 +29,12 @@ const fakeDeps = (allowed: string[]) => {
   const deps = {
     isAllowed: (path: string) => allowed.includes(path),
     traktorReadPath: () => join(work, 'traktor', 'collection.nml'),
-    resolvePlayable: vi.fn(async (path: string) => path),
-    resolveRecovered: vi.fn(async (path: string) => path),
+    resolvePlayable: vi.fn(
+      async (path: string): Promise<PlayableSource> => ({ kind: 'file', path }),
+    ),
+    resolveRecovered: vi.fn(
+      async (path: string): Promise<PlayableSource> => ({ kind: 'file', path }),
+    ),
     trackMediaStream: (path: string, stream: ReadStream) => {
       tracked.push({ path, stream })
     },
@@ -101,7 +107,7 @@ describe('serveMedia', () => {
     const wavBytes = Buffer.alloc(300, 7)
     writeFileSync(wav, wavBytes)
     const { deps } = fakeDeps([aiff])
-    deps.resolvePlayable.mockResolvedValue(wav)
+    deps.resolvePlayable.mockResolvedValue({ kind: 'file', path: wav })
 
     const res = await serveMedia(get(mediaUrl(aiff)), deps)
 
@@ -117,7 +123,7 @@ describe('serveMedia', () => {
     const repaired = join(work, 'track-repaired.wav')
     writeFileSync(repaired, Buffer.alloc(40, 3))
     const { deps } = fakeDeps([track])
-    deps.resolveRecovered.mockResolvedValue(repaired)
+    deps.resolveRecovered.mockResolvedValue({ kind: 'file', path: repaired })
 
     const res = await serveMedia(get(mediaRecoveryUrl(track)), deps)
 
@@ -135,13 +141,111 @@ describe('serveMedia', () => {
     const aiff = join(work, 'other.aiff')
     writeFileSync(aiff, Buffer.alloc(20))
     const { deps, tracked } = fakeDeps([aiff])
-    deps.resolvePlayable.mockResolvedValue(wav)
+    deps.resolvePlayable.mockResolvedValue({ kind: 'file', path: wav })
 
     await body(await serveMedia(get(mediaUrl(aiff)), deps))
     await body(await serveMedia(get(mediaUrl(aiff), { range: 'bytes=0-4' }), deps))
 
     expect(tracked.map((t) => t.path)).toEqual([aiff, aiff])
     expect(tracked[0].stream.path).toBe(wav)
+  })
+
+  describe('an AIFF served as a WAV on the fly', () => {
+    const frames = 3001
+    const aiff = join(work, 'onthefly.aiff')
+    const samples = Buffer.from(Array.from({ length: frames * 4 }, (_, i) => (i * 37) % 256))
+    const comm = Buffer.alloc(26)
+    comm.write('COMM', 0, 'latin1')
+    comm.writeUInt32BE(18, 4)
+    comm.writeUInt16BE(2, 8)
+    comm.writeUInt32BE(frames, 10)
+    comm.writeUInt16BE(16, 14)
+    Buffer.from([0x40, 0x0e, 0xac, 0x44, 0, 0, 0, 0, 0, 0]).copy(comm, 16)
+    const ssnd = Buffer.alloc(16)
+    ssnd.write('SSND', 0, 'latin1')
+    ssnd.writeUInt32BE(8 + samples.length, 4)
+    const head = Buffer.alloc(12)
+    head.write('FORM', 0, 'latin1')
+    head.writeUInt32BE(4 + comm.length + ssnd.length + samples.length, 4)
+    head.write('AIFF', 8, 'latin1')
+    writeFileSync(aiff, Buffer.concat([head, comm, ssnd, samples]))
+
+    const littleEndian = Buffer.from(samples).swap16()
+
+    async function onTheFly() {
+      const layout = (await parseAiffFile(aiff)) as AiffLayout
+      const { deps, tracked } = fakeDeps([aiff])
+      deps.resolvePlayable.mockResolvedValue({ kind: 'aiffAsWav', path: aiff, layout })
+      return { deps, tracked, size: virtualWavSize(layout) }
+    }
+
+    // The element sizes the track, and computes its duration, from Content-Length: it must
+    // describe the WAV it is given, not the AIFF on disk.
+    it('serves the whole virtual WAV, sized and typed as a WAV', async () => {
+      const { deps, size } = await onTheFly()
+
+      const res = await serveMedia(get(mediaUrl(aiff)), deps)
+      const wav = await body(res)
+
+      expect(res.status).toBe(200)
+      expect(res.headers.get('Content-Type')).toBe('audio/wav')
+      expect(res.headers.get('Content-Length')).toBe(String(size))
+      expect(res.headers.get('Accept-Ranges')).toBe('bytes')
+      expect(wav.length).toBe(size)
+      expect(wav.toString('latin1', 0, 4)).toBe('RIFF')
+      expect(wav.subarray(44)).toEqual(littleEndian)
+    })
+
+    // Each seek is a range of the WAV; the answer has to announce and carry exactly that
+    // range of it, whether it covers the header, starts mid-sample or ends at the last byte.
+    it('answers ranges of the virtual WAV with 206 and exactly those bytes', async () => {
+      const { deps, size } = await onTheFly()
+      const whole = await body(await serveMedia(get(mediaUrl(aiff)), deps))
+
+      for (const [header, start, end] of [
+        ['bytes=0-99', 0, 99],
+        ['bytes=43-46', 43, 46],
+        ['bytes=1001-1001', 1001, 1001],
+        ['bytes=5000-', 5000, size - 1],
+        ['bytes=-3', size - 3, size - 1],
+      ] as const) {
+        const res = await serveMedia(get(mediaUrl(aiff), { range: header }), deps)
+        expect(res.status).toBe(206)
+        expect(res.headers.get('Content-Range')).toBe(`bytes ${start}-${end}/${size}`)
+        expect(res.headers.get('Content-Length')).toBe(String(end - start + 1))
+        expect(res.headers.get('Content-Type')).toBe('audio/wav')
+        expect(await body(res), header).toEqual(whole.subarray(start, end + 1))
+      }
+    })
+
+    // A range past the end is answered as for any other file: the whole WAV with 200.
+    it('answers an unsatisfiable range as it does for a plain file', async () => {
+      const { deps, size } = await onTheFly()
+
+      const res = await serveMedia(get(mediaUrl(aiff), { range: `bytes=${size + 10}-` }), deps)
+
+      expect(res.status).toBe(200)
+      expect(res.headers.get('Content-Length')).toBe(String(size))
+      expect((await body(res)).length).toBe(size)
+    })
+
+    // Saving over the track (an in-place export) first closes every stream holding the AIFF:
+    // Windows refuses to rename a file still open. The registered stream must be the one with
+    // the AIFF's descriptor, under the path the renderer plays, and abandoning the response
+    // (the player seeks elsewhere) must close it.
+    it('registers the stream that holds the AIFF and closes it when the body is cancelled', async () => {
+      const { deps, tracked } = await onTheFly()
+
+      const res = await serveMedia(get(mediaUrl(aiff), { range: 'bytes=100-' }), deps)
+
+      expect(tracked).toHaveLength(1)
+      expect(tracked[0].path).toBe(aiff)
+      expect(tracked[0].stream.path).toBe(aiff)
+      const closed = new Promise<void>((resolve) => tracked[0].stream.on('close', () => resolve()))
+      await res.body?.cancel()
+      await closed
+      expect(tracked[0].stream.destroyed).toBe(true)
+    })
   })
 
   describe('Traktor covers', () => {

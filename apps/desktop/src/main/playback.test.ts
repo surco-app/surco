@@ -1,8 +1,12 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
+import { type AiffLayout, parseAiffFile } from './aiffWav'
 import {
   cleanupPlaybackTemps,
   PLAYBACK_TEMPS_KEPT,
@@ -11,10 +15,22 @@ import {
   resolveRecovered,
 } from './playback'
 
+const file = (path: string) => ({ kind: 'file', path })
+
+const layout: AiffLayout = {
+  channels: 2,
+  sampleRate: 44100,
+  bits: 16,
+  frames: 1000,
+  dataOffset: 54,
+  swap: true,
+}
+
 function deps(over: Record<string, unknown> = {}) {
   let n = 0
   return {
-    mtime: vi.fn(async () => 1),
+    version: vi.fn(async () => '1'),
+    aiffLayout: vi.fn(async (): Promise<AiffLayout | null> => null),
     transcode: vi.fn(async () => {}),
     stripPicture: vi.fn(async () => {}),
     hasUnreadablePicture: vi.fn(async () => false),
@@ -27,9 +43,9 @@ function deps(over: Record<string, unknown> = {}) {
 describe('resolvePlayable', () => {
   it('streams a non-AIFF source untouched, since the player already decodes WAV/FLAC/MP3', async () => {
     const d = deps()
-    expect(await resolvePlayable('/song.flac', d)).toBe('/song.flac')
-    expect(await resolvePlayable('/song.wav', d)).toBe('/song.wav')
-    expect(await resolvePlayable('/song.mp3', d)).toBe('/song.mp3')
+    expect(await resolvePlayable('/song.flac', d)).toEqual(file('/song.flac'))
+    expect(await resolvePlayable('/song.wav', d)).toEqual(file('/song.wav'))
+    expect(await resolvePlayable('/song.mp3', d)).toEqual(file('/song.mp3'))
     // no transcode for a format the <audio> element can already play
     expect(d.transcode).not.toHaveBeenCalled()
   })
@@ -37,16 +53,70 @@ describe('resolvePlayable', () => {
   // Each test uses a distinct source path because the module-level cache (which
   // is the point — it lives across requests) would otherwise leak between tests.
 
-  it('transcodes an AIFF source to a temp WAV and serves that, because Chromium has no AIFF decoder', async () => {
+  // Transcoding the whole AIFF before the first byte meant reading ~100 MB from a NAS while
+  // the DJ pressed Play and heard nothing. An AIFF the byte swap can serve plays from its
+  // header, with no ffmpeg run and no temp WAV.
+  it('serves an uncompressed AIFF as a WAV on the fly, without transcoding it', async () => {
+    const d = deps({ aiffLayout: vi.fn(async () => layout) })
+    expect(await resolvePlayable('/on-the-fly.aiff', d)).toEqual({
+      kind: 'aiffAsWav',
+      path: '/on-the-fly.aiff',
+      layout,
+    })
+    expect(d.transcode).not.toHaveBeenCalled()
+    expect(d.tempPath).not.toHaveBeenCalled()
+  })
+
+  // Every seek is a new request, and the header sits on the NAS: it is read once per version
+  // of the file, and again only when the file changes underneath.
+  it('reads the AIFF header once per version of the file', async () => {
+    const version = vi.fn(async () => '1:100')
+    const aiffLayout = vi.fn(async () => layout)
+    const d = deps({ version, aiffLayout })
+    await resolvePlayable('/header-once.aiff', d)
+    await resolvePlayable('/header-once.aiff', d)
+    expect(aiffLayout).toHaveBeenCalledTimes(1)
+    version.mockResolvedValue('1:200')
+    await resolvePlayable('/header-once.aiff', d)
+    expect(aiffLayout).toHaveBeenCalledTimes(2)
+  })
+
+  // Wrong audio is worse than a wait: a float AIFF-C is not raw integer PCM, so it still
+  // goes through ffmpeg.
+  it('still transcodes an AIFF the byte swap cannot serve', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-playback-'))
+    const fl32 = join(dir, 'float.aiff')
+    const comm = Buffer.alloc(30)
+    comm.write('COMM', 0, 'latin1')
+    comm.writeUInt32BE(22, 4)
+    comm.writeUInt16BE(2, 8)
+    comm.writeUInt32BE(1, 10)
+    comm.writeUInt16BE(32, 14)
+    Buffer.from([0x40, 0x0e, 0xac, 0x44, 0, 0, 0, 0, 0, 0]).copy(comm, 16)
+    comm.write('fl32', 26, 'latin1')
+    const ssnd = Buffer.alloc(24)
+    ssnd.write('SSND', 0, 'latin1')
+    ssnd.writeUInt32BE(16, 4)
+    const head = Buffer.alloc(12)
+    head.write('FORM', 0, 'latin1')
+    head.writeUInt32BE(4 + comm.length + ssnd.length, 4)
+    head.write('AIFC', 8, 'latin1')
+    writeFileSync(fl32, Buffer.concat([head, comm, ssnd]))
+    const d = deps({ aiffLayout: parseAiffFile })
+    expect(await resolvePlayable(fl32, d)).toEqual(file('/tmp/play-0.wav'))
+    expect(d.transcode).toHaveBeenCalledWith(fl32, '/tmp/play-0.wav')
+  })
+
+  it('transcodes an AIFF source to a temp WAV when it cannot be served on the fly, because Chromium has no AIFF decoder', async () => {
     const d = deps()
     const out = await resolvePlayable('/transcode.aiff', d)
-    expect(out).toBe('/tmp/play-0.wav')
+    expect(out).toEqual(file('/tmp/play-0.wav'))
     expect(d.transcode).toHaveBeenCalledWith('/transcode.aiff', '/tmp/play-0.wav')
   })
 
   it('accepts the .aif alias case-insensitively', async () => {
     const d = deps()
-    expect(await resolvePlayable('/alias.AIF', d)).toBe('/tmp/play-0.wav')
+    expect(await resolvePlayable('/alias.AIF', d)).toEqual(file('/tmp/play-0.wav'))
     expect(d.transcode).toHaveBeenCalledTimes(1)
   })
 
@@ -61,10 +131,10 @@ describe('resolvePlayable', () => {
   })
 
   it('re-transcodes when the source changes, so an in-place tag edit is not served stale', async () => {
-    const mtime = vi.fn(async () => 1)
-    const d = deps({ mtime })
+    const version = vi.fn(async () => '1')
+    const d = deps({ version })
     await resolvePlayable('/edited.aiff', d)
-    mtime.mockResolvedValue(2)
+    version.mockResolvedValue('2')
     await resolvePlayable('/edited.aiff', d)
     expect(d.transcode).toHaveBeenCalledTimes(2)
   })
@@ -76,20 +146,20 @@ describe('resolvePlayable', () => {
       .mockResolvedValueOnce(undefined)
     const d = deps({ transcode })
     await expect(resolvePlayable('/retry.aiff', d)).rejects.toThrow('ffmpeg died')
-    await expect(resolvePlayable('/retry.aiff', d)).resolves.toBe('/tmp/play-1.wav')
+    await expect(resolvePlayable('/retry.aiff', d)).resolves.toEqual(file('/tmp/play-1.wav'))
     expect(transcode).toHaveBeenCalledTimes(2)
   })
 
   it('serves a FLAC with a malformed embedded picture as an art-stripped temp copy, since Chromium refuses to open the original', async () => {
     const d = deps({ hasUnreadablePicture: vi.fn(async () => true) })
     const out = await resolvePlayable('/badpic.flac', d)
-    expect(out).toBe('/tmp/play-0.flac')
+    expect(out).toEqual(file('/tmp/play-0.flac'))
     expect(d.stripPicture).toHaveBeenCalledWith('/badpic.flac', '/tmp/play-0.flac')
   })
 
   it('streams a FLAC whose embedded art is fine untouched, so the common case spawns no ffmpeg', async () => {
     const d = deps()
-    expect(await resolvePlayable('/goodpic.flac', d)).toBe('/goodpic.flac')
+    expect(await resolvePlayable('/goodpic.flac', d)).toEqual(file('/goodpic.flac'))
     expect(d.stripPicture).not.toHaveBeenCalled()
   })
 
@@ -109,7 +179,7 @@ describe('resolvePlayable', () => {
       .mockResolvedValueOnce(undefined)
     const d = deps({ hasUnreadablePicture: vi.fn(async () => true), stripPicture })
     await expect(resolvePlayable('/retry-pic.flac', d)).rejects.toThrow('ffmpeg died')
-    await expect(resolvePlayable('/retry-pic.flac', d)).resolves.toBe('/tmp/play-1.flac')
+    await expect(resolvePlayable('/retry-pic.flac', d)).resolves.toEqual(file('/tmp/play-1.flac'))
     expect(stripPicture).toHaveBeenCalledTimes(2)
   })
 })
@@ -122,7 +192,7 @@ describe('resolveRecovered', () => {
   it('re-encodes the damaged source to a temp WAV the element can decode', async () => {
     const d = deps()
     const out = await resolveRecovered('/damaged.flac', d)
-    expect(out).toBe('/tmp/play-0.wav')
+    expect(out).toEqual(file('/tmp/play-0.wav'))
     expect(d.transcode).toHaveBeenCalledWith('/damaged.flac', '/tmp/play-0.wav')
   })
 
@@ -136,9 +206,9 @@ describe('resolveRecovered', () => {
 
   it('keeps its cache apart from the plain resolve, which must keep serving the original', async () => {
     const d = deps()
-    expect(await resolvePlayable('/mixed.flac', d)).toBe('/mixed.flac')
-    expect(await resolveRecovered('/mixed.flac', d)).toBe('/tmp/play-0.wav')
-    expect(await resolvePlayable('/mixed.flac', d)).toBe('/mixed.flac')
+    expect(await resolvePlayable('/mixed.flac', d)).toEqual(file('/mixed.flac'))
+    expect(await resolveRecovered('/mixed.flac', d)).toEqual(file('/tmp/play-0.wav'))
+    expect(await resolvePlayable('/mixed.flac', d)).toEqual(file('/mixed.flac'))
   })
 
   it('does not cache a failed re-encode, so a transient ffmpeg error can be retried', async () => {
@@ -148,7 +218,9 @@ describe('resolveRecovered', () => {
       .mockResolvedValueOnce(undefined)
     const d = deps({ transcode })
     await expect(resolveRecovered('/retry-recover.flac', d)).rejects.toThrow('ffmpeg died')
-    await expect(resolveRecovered('/retry-recover.flac', d)).resolves.toBe('/tmp/play-1.wav')
+    await expect(resolveRecovered('/retry-recover.flac', d)).resolves.toEqual(
+      file('/tmp/play-1.wav'),
+    )
     expect(transcode).toHaveBeenCalledTimes(2)
   })
 })
@@ -205,6 +277,18 @@ describe('playback temps during a session', () => {
 
     expect(remove).toHaveBeenCalledTimes(1)
     expect(remove).toHaveBeenCalledWith('/tmp/play-0.wav')
+  })
+
+  // An AIFF served on the fly has no temp file: forgetting its header must delete nothing,
+  // least of all the user's own track.
+  it('deletes nothing when it forgets an AIFF served on the fly', async () => {
+    cleanupPlaybackTemps(vi.fn())
+    const remove = vi.fn()
+    const d = deps({ remove, aiffLayout: vi.fn(async () => layout) })
+    for (let i = 0; i < PLAYBACK_TEMPS_KEPT + 1; i++) await resolvePlayable(`/fly-${i}.aiff`, d)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(remove).not.toHaveBeenCalled()
   })
 
   // What counts is when a track was last played, not first: the one in the player is asked

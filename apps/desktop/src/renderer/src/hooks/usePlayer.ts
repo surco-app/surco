@@ -250,12 +250,12 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     return () => audio.removeEventListener('error', onError)
   }, [])
 
-  // Pressing play on an AIFF (Surco's default DJ format) stalls: Chromium can't
-  // decode AIFF, so the surco:// handler transcodes the whole file to a temp WAV
-  // before the first sound — paid in full in the gap after the click. Warming the
-  // resolved playable for the rested selection runs (and caches) that transcode
-  // ahead of time, overlapping it with the seconds the user spends reading the
-  // track, so play then hits a cache and starts instantly. Main resolves it on its
+  // Chromium can't decode AIFF (Surco's default DJ format), so the surco:// handler
+  // serves it as a WAV: an uncompressed one on the fly once its header is read, any
+  // other one through a transcode of the whole file before the first sound. Warming
+  // the resolved playable for the rested selection reads (and caches) that header,
+  // or runs that transcode, ahead of time, overlapping it with the seconds the user
+  // spends reading the track, so play then hits a cache. Main resolves it on its
   // own; a moved-on selection lets a started transcode finish and cache.
   useEffect(() => {
     const path = selected?.inputPath
