@@ -912,8 +912,10 @@ function Editing({
     )
     setProposed(null)
   })
+  // Accepting is an answer too: undone, the track is empty again, yet the DJ has seen them.
   const acceptProposals = () => {
     if (fitThenAccept) return
+    keepAutoMarkAnswered(cue.contentId)
     if (gridOffered && gridPressed && state.grid && gridFit) {
       const fitted = autoFitGrid(
         state.grid,
@@ -942,6 +944,7 @@ function Editing({
     dropProposal(ms)
   }
   const acceptProposal = (ms: number) => {
+    keepAutoMarkAnswered(cue.contentId)
     dispatch(manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms })
     dropProposal(ms)
   }

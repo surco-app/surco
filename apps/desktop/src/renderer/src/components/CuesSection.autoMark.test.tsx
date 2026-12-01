@@ -585,6 +585,43 @@ describe('Auto marcar on its own in full screen', () => {
     expect(dropProposals).not.toHaveBeenCalled()
   })
 
+  // Accepting and undoing is the DJ having seen the suggestions and taken them back, the same
+  // answer as removing them; only a press of Auto mark asks again.
+  it.each([
+    ['all with Return', 1, () => fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })],
+    [
+      'one by one with ✓',
+      2,
+      () => {
+        for (const ms of [bar(64), bar(128)]) {
+          seekStrip(ms)
+          fireEvent.click(screen.getByTestId(`cue-proposal-accept-${ms}`))
+        }
+      },
+    ],
+  ])('does not bring them back when the track is opened again after the DJ accepted them %s and undid', async (_, undos, accept) => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    accept()
+    for (let i = 0; i < undos; i++)
+      fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    expect(realMarks()).toHaveLength(0)
+    cleanup()
+    resetEditorSections()
+    dropProposals.mockClear()
+    setup()
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+    fireEvent.click(autoButton())
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+  })
+
   // Suggestions a batch or the folded editor left are the decision for this opening: once the
   // DJ accepts and undoes them, the draft is empty again, yet that is not an untouched track.
   it('does not run when the track opened with suggestions the DJ then accepted and undid', async () => {
