@@ -202,6 +202,50 @@ describe('CuesSection on an Engine DJ track', () => {
     expect(dropInput).toHaveBeenCalledTimes(1)
   })
 
+  // The DJ's own answer wins over a run still waiting: suggestions they asked for and removed
+  // must not come back from the wait, and leaving full screen leaves nothing to read.
+  it('brings nothing on its own once the DJ asked for the suggestions and removed them while it waited', async () => {
+    const input: DropInput = { grid: GRID, phrases: [], words: new Uint16Array(3000) }
+    dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
+    setup(READ, 'engine:4', async () => input)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-auto-mark'))
+    fireEvent.click(await screen.findByTestId('cues-auto-discard'))
+    await new Promise((r) => setTimeout(r, 600))
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+  })
+
+  it('leaves the suggestions the DJ asked for as they left them while it waited', async () => {
+    const input: DropInput = { grid: GRID, phrases: [], words: new Uint16Array(3000) }
+    dropProposals.mockReset().mockReturnValue([
+      { ms: bar(64), sure: true, quietBars: 8 },
+      { ms: bar(128), sure: true, quietBars: 8 },
+    ])
+    setup(READ, 'engine:4', async () => input)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-auto-mark'))
+    fireEvent.mouseEnter(await screen.findByTestId(`cue-wave-suggestion-hit-${bar(128)}`))
+    fireEvent.click(screen.getByTestId(`cue-wave-suggestion-drop-${bar(128)}`))
+    await new Promise((r) => setTimeout(r, 600))
+    expect(screen.queryByTestId(`cue-wave-proposal-${bar(128)}`)).toBeNull()
+    expect(screen.getByTestId(`cue-wave-proposal-${bar(64)}`)).toBeInTheDocument()
+  })
+
+  it('reads nothing when the DJ leaves full screen while it waits', async () => {
+    const dropInput = vi.fn<Api['cues']['dropInput']>(async () => null)
+    setup(READ, 'engine:4', dropInput)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await new Promise((r) => setTimeout(r, 100))
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await new Promise((r) => setTimeout(r, 500))
+    expect(dropInput).not.toHaveBeenCalled()
+  })
+
   // The audio takes a while to decode and the DJ does not wait for it: once they marked by hand
   // or went Manual, suggestions landing late would turn their next Return into accepting them.
   it.each([
