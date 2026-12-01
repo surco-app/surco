@@ -1345,6 +1345,9 @@ function Editing({
       }),
     )
     forgetDrafts(reqs.map((r) => r.contentId))
+    // A saved track is the DJ's answer for it, even emptied: the save opens the editor again on
+    // a track with no cues, and suggestions arriving then would undo what they just decided.
+    for (const r of reqs) keepAutoMarkAnswered(r.contentId)
     // A track the DJ just fixed in a program stops being asked about there. Not awaited and
     // not surfaced: the cues are already saved, so a failure here must not read as a failed save.
     const reviewed = reqs.map((r) =>

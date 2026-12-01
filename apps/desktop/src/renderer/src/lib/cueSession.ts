@@ -226,9 +226,9 @@ export function forgetAutoMark(contentId: string): void {
   notify()
 }
 
-// Removing or accepting the suggestions forgets them, so a track opened again would get them
-// on its own without this, even after an undo: the DJ already answered, and only a press of
-// Auto mark asks again.
+// Removing or accepting the suggestions forgets them, and saving the track leaves it as the DJ
+// wanted it, even empty, so a track opened again would get them on its own without this: the
+// DJ already answered, and only a press of Auto mark asks again.
 export function autoMarkAnswered(contentId: string): boolean {
   return answeredAutoMarks.has(contentId)
 }

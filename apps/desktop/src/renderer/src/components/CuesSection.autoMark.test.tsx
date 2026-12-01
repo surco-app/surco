@@ -622,6 +622,36 @@ describe('Auto marcar on its own in full screen', () => {
     await waitFor(() => expect(reviewBar()).toBeInTheDocument())
   })
 
+  // A track the DJ emptied and saved is their answer for it: the save opens the editor again
+  // on a track with no cues, which is not an untouched track.
+  it('does not propose on a track the DJ emptied and saved, then or when it is opened again', async () => {
+    const track = { ...READ, cues: [{ id: 'c1', ms: bar(10), kind: 0, color: null }] }
+    const { saveRekordboxCues } = setup({ read: track })
+    saveRekordboxCues.mockImplementation(async () => {
+      track.cues = []
+    })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    fireEvent.click(screen.getByTestId('cues-memory-next'))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Backspace' })
+    expect(realMarks()).toHaveLength(0)
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 's', metaKey: true })
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    await waitFor(() => expect(unsavedCueTracks().size).toBe(0))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewBar()).toBeNull()
+    cleanup()
+    resetEditorSections()
+    setup({ read: track })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
   // Suggestions a batch or the folded editor left are the decision for this opening: once the
   // DJ accepts and undoes them, the draft is empty again, yet that is not an untouched track.
   it('does not run when the track opened with suggestions the DJ then accepted and undid', async () => {
