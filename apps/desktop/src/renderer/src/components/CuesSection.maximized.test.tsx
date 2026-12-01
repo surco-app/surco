@@ -2690,6 +2690,28 @@ describe('CuesSection maximized grid', () => {
       expect(offset()).toBe(46)
     })
 
+    it('lands on the kick before a save mid jump, so the save writes the grid the DJ asked for and nothing moves after it', async () => {
+      const save = vi.fn<Api['cues']['save']>(async () => {})
+      setup(
+        { activeCueFlow: 'manual' },
+        { ...READ, gridFingerprint: 'g0' },
+        {
+          cues: { gridFit: fitAt(46), save },
+        },
+      )
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      doubleClick()
+      runFrames(3)
+      expect(offset()).toBeLessThan(46)
+      fireEvent.click(screen.getByTestId('cues-save'))
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      expect(save.mock.calls[0][0][0]).toMatchObject({ grid: { bpm: 120, anchorMs: 46 } })
+      expect(offset()).toBe(46)
+      settle()
+      expect(offset()).toBe(46)
+    })
+
     it('stays where it is when the DJ presses the wave, and that is still one step back', async () => {
       await opened()
       const before = bars()

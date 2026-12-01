@@ -636,7 +636,7 @@ function Editing({
   )
   // A cue step is the DJ's newest action, so it takes ⌘Z away from an older Reviewed whose
   // card keeps its own Undo. Selecting or stepping back changes no cue.
-  const gridJump = useRef<{ frame: number; stopped: boolean } | null>(null)
+  const gridJump = useRef<{ frame: number; stopped: boolean; target: DraftAction } | null>(null)
   const stopGridJump = useCallback(() => {
     if (!gridJump.current) return
     gridJump.current.stopped = true
@@ -753,10 +753,15 @@ function Editing({
       stopGridJump()
       if (Math.abs(deltaMs) < JUMP_MIN_MS) return
       const gesture = nextGridGesture()
+      const movedBy = (moved: number): DraftAction => ({
+        type: 'set-grid',
+        grid: editAt(grid, lineMs, (zone) => shiftGrid(zone, moved)) ?? grid,
+        gesture,
+      })
       const apply = (moved: number) => {
         jumping.current = true
         try {
-          setGrid(editAt(grid, lineMs, (zone) => shiftGrid(zone, moved)) ?? grid, gesture)
+          dispatch(movedBy(moved))
         } finally {
           jumping.current = false
         }
@@ -765,7 +770,7 @@ function Editing({
         apply(deltaMs)
         return
       }
-      const run = { frame: 0, stopped: false }
+      const run = { frame: 0, stopped: false, target: movedBy(deltaMs) }
       gridJump.current = run
       let spring = { x: 0, v: 0 }
       let last: number | null = null
@@ -1023,33 +1028,31 @@ function Editing({
     (await twinPlansOf(queryClient, drafts, settings, overwrite)).flatMap((p) =>
       p.status === 'planned' && savable(p.contentId) ? [p.request] : [],
     )
+  const ownTarget = useMemo(
+    () => ({
+      path: cue.path,
+      label: cue.label,
+      fingerprint: read.fingerprint,
+      ...(onSurcoGrid ? { provisional: true as const } : {}),
+    }),
+    [cue.path, cue.label, read.fingerprint, onSurcoGrid],
+  )
+  const ownBase = fresh ? queued : null
+  // A save mid jump would write the grid halfway to the kick, and the jump landing after it
+  // would mark the track unsaved again, so the jump lands at once and is kept before saving.
+  const finishGridJump = (): CueDraft => {
+    const run = gridJump.current
+    if (!run) return state
+    stopGridJump()
+    dispatch(run.target)
+    const landed = reduceDraft(state, run.target, ctx)
+    keepDraft(cue.contentId, draftKey, landed, ownTarget, ownBase)
+    return landed
+  }
   useEffect(() => {
     if (unchanged) forgetDraft(cue.contentId)
-    else
-      keepDraft(
-        cue.contentId,
-        draftKey,
-        state,
-        {
-          path: cue.path,
-          label: cue.label,
-          fingerprint: read.fingerprint,
-          ...(onSurcoGrid ? { provisional: true as const } : {}),
-        },
-        fresh ? queued : null,
-      )
-  }, [
-    cue.contentId,
-    cue.path,
-    cue.label,
-    read.fingerprint,
-    draftKey,
-    state,
-    unchanged,
-    onSurcoGrid,
-    fresh,
-    queued,
-  ])
+    else keepDraft(cue.contentId, draftKey, state, ownTarget, ownBase)
+  }, [cue.contentId, draftKey, state, unchanged, ownTarget, ownBase])
   const pending = (c: DraftCue): boolean =>
     !inRekordbox.some(
       (r) => r.id === c.id && r.ms === c.ms && r.kind === c.kind && r.color === c.color,
@@ -1399,17 +1402,18 @@ function Editing({
     return true
   }
   const save = async () => {
+    const draft = finishGridJump()
     const saved = await send([
       {
         contentId: cue.contentId,
         path: cue.path,
         label: cue.label,
-        wanted,
+        wanted: wantedOfDraft(draft.cues),
         fingerprint: read.fingerprint,
         ...(onSurcoGrid ? { provisional: true as const } : {}),
-        ...gridRequestOf(state),
+        ...gridRequestOf(draft),
       },
-      ...(flowMarked ? await twinRequests([own]) : []),
+      ...(flowMarked ? await twinRequests([{ ...own, draft }]) : []),
     ])
     if (saved) setProposed(null)
     return saved
@@ -1446,6 +1450,7 @@ function Editing({
   const unsavedTracks = [...unsavedSet].filter(savable).length
   const [savingAll, setSavingAll] = useState(false)
   const saveAll = async () => {
+    finishGridJump()
     setSavingAll(true)
     try {
       await forgetStaleDrafts(queryClient)
