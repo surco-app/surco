@@ -84,18 +84,25 @@ async function serveTrack(
   // request is sent on to a URL carrying it, which the element keeps for every range after,
   // and a range asked under another signature is refused, so the element errors instead.
   // A tag write that leaves the decoded format and the samples' place alone keeps the
-  // signature and goes unheard. Compressed formats and temps (immutable for their life) carry
-  // none and are served as they always were. The refusal has no body: Chromium feeds an error
-  // response's body to the decoder as media.
-  const signature = source.kind === 'aiffAsWav' ? aiffSignature(source.layout) : source.signature
-  if (signature !== undefined) {
-    const url = new URL(req.url)
-    const asked = url.searchParams.get(SIGNATURE_PARAM)
-    if (asked === null) {
-      url.searchParams.set(SIGNATURE_PARAM, signature)
-      return Response.redirect(url.toString(), 302)
-    }
-    if (asked !== signature) return new Response(null, { status: 409 })
+  // signature and goes unheard. A temp WAV (a transcode, the recovery) never changes, but a
+  // rewrite of the original gets a new one whose header can differ, so it is signed by its own
+  // path. Compressed formats carry none and are served as they always were. A range asked
+  // under a signature the source no longer has (another one, or none) is refused, and so is a
+  // range from inside a signed source asked with none: Chromium opens every playback from byte
+  // 0 and asks every later range at the URL it was sent on to, so such a range comes from an
+  // element that started while the source had no signature. The refusal has no body: Chromium
+  // feeds an error response's body to the decoder as media.
+  const signature =
+    source.kind === 'aiffAsWav'
+      ? aiffSignature(source.layout)
+      : (source.signature ?? tempWavSignature(source.path, requested))
+  const url = new URL(req.url)
+  const asked = url.searchParams.get(SIGNATURE_PARAM)
+  if (asked !== null && asked !== signature) return new Response(null, { status: 409 })
+  if (signature !== undefined && asked === null) {
+    if (!opensPlayback(req.headers.get('range'))) return new Response(null, { status: 409 })
+    url.searchParams.set(SIGNATURE_PARAM, signature)
+    return Response.redirect(url.toString(), 302)
   }
   const { size, type, open } =
     source.kind === 'aiffAsWav'
@@ -144,6 +151,14 @@ async function plainFile(path: string): Promise<Served> {
       return { file, body: file }
     },
   }
+}
+
+function tempWavSignature(served: string, requested: string): string | undefined {
+  return served !== requested && mediaMimeType(served) === 'audio/wav' ? served : undefined
+}
+
+function opensPlayback(range: string | null): boolean {
+  return range === null || /^bytes=0-/.test(range.trim())
 }
 
 // The virtual WAV's header and the place of its samples follow from these alone, whatever
