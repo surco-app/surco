@@ -714,6 +714,31 @@ describe('Auto marcar on its own in full screen', () => {
     expect(dropProposals.mock.calls[0][1]).toBeNull()
   })
 
+  // A save makes main read the profile again; a read that fails then is not a profile that was
+  // never there, and dropping what was learned gave both the automatic and the button's
+  // suggestions without the DJ's taste until the next good read.
+  it('keeps proposing with what Surco learned when reading the profile again fails', async () => {
+    const taste = { trees: [[[0.5]]], picking: { threshold: 0, spacingBars: 16, maxDrops: 2 } }
+    let changed = () => {}
+    setup({ profile: { taste } as unknown as CueProfile })
+    window.api.onCueProfileChanged = (listener) => {
+      changed = listener
+      return () => {}
+    }
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    window.api.cueProfile = vi.fn<Api['cueProfile']>(async () => {
+      throw new Error('unreadable')
+    })
+    changed()
+    await waitFor(() => expect(window.api.cueProfile).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 20))
+    fireEvent.click(autoButton())
+    await waitFor(() => expect(dropProposals).toHaveBeenCalledTimes(2))
+    expect(dropProposals.mock.calls[1][1]).toEqual(taste)
+  })
+
   // Suggestions a batch or the folded editor left are the decision for this opening: once the
   // DJ accepts and undoes them, the draft is empty again, yet that is not an untouched track.
   it('does not run when the track opened with suggestions the DJ then accepted and undid', async () => {
