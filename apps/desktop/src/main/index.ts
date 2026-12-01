@@ -607,6 +607,7 @@ const holdsInAnyLibrary = async (path: string, titles: string[]): Promise<boolea
     serial: serialLibraryFlush,
     isRunning: DJ_PROCESSES.serato.isRunning,
     onApplied: programQueues.serato.announceApplied,
+    onThrew: () => queueChecks.settled('serato', 'threw'),
   })
   return usedByAnyLibrary(path, titles, {
     traktorRead: traktorReadPath,
