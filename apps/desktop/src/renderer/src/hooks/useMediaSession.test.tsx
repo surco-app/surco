@@ -55,12 +55,14 @@ function track(overrides: Partial<TrackItem> = {}): TrackItem {
 function Harness({
   playing,
   moveSelection = () => {},
+  playPause = () => {},
 }: {
   playing: TrackItem | null
   moveSelection?: (delta: number) => void
+  playPause?: () => void
 }): React.JSX.Element {
   const audioRef = useRef<HTMLAudioElement>(null)
-  useMediaSession({ audioRef, track: playing, moveSelection })
+  useMediaSession({ audioRef, track: playing, moveSelection, playPause })
   // biome-ignore lint/a11y/useMediaCaption: silent test fixture
   return <audio ref={audioRef} data-testid="audio" />
 }
@@ -117,6 +119,35 @@ describe('useMediaSession', () => {
     expect(audio.currentTime).toBe(42)
   })
 
+  // Left to Chromium, play from the media keys or Now Playing called play() on the element,
+  // which a track at rest after failing ignores: the key did nothing, as the card's Play did.
+  // Both go through the player's own Play/Pause, which loads such a track again.
+  it('plays a paused track through the player, and leaves one already playing alone', () => {
+    const playPause = vi.fn()
+    render(<Harness playing={track()} playPause={playPause} />)
+    const audio = screen.getByTestId('audio') as HTMLAudioElement
+
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+    session.handlers.get('play')?.({})
+    Object.defineProperty(audio, 'paused', { value: false, configurable: true })
+    session.handlers.get('play')?.({})
+
+    expect(playPause).toHaveBeenCalledOnce()
+  })
+
+  it('pauses a playing track through the player, and leaves one already paused alone', () => {
+    const playPause = vi.fn()
+    render(<Harness playing={track()} playPause={playPause} />)
+    const audio = screen.getByTestId('audio') as HTMLAudioElement
+
+    Object.defineProperty(audio, 'paused', { value: false, configurable: true })
+    session.handlers.get('pause')?.({})
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+    session.handlers.get('pause')?.({})
+
+    expect(playPause).toHaveBeenCalledOnce()
+  })
+
   // With the player closed the menu must not offer controls that would start Surco again.
   it('drops its controls when nothing plays', () => {
     const { rerender } = render(<Harness playing={track()} />)
@@ -125,5 +156,7 @@ describe('useMediaSession', () => {
     expect(session.handlers.get('nexttrack')).toBeNull()
     expect(session.handlers.get('previoustrack')).toBeNull()
     expect(session.handlers.get('seekto')).toBeNull()
+    expect(session.handlers.get('play')).toBeNull()
+    expect(session.handlers.get('pause')).toBeNull()
   })
 })

@@ -23,6 +23,11 @@ export const LISTENED_SECONDS = 5
 // not time heard (the element reports about four times a second while it plays).
 const MAX_HEARD_STEP = 1
 
+// Longer than the double-click interval of macOS and Windows (500 ms by default): a row the
+// selection started this recently is the one the double click's own first click selected.
+// Stopping a row on purpose this soon after it started is no gesture anyone makes.
+const SAME_GESTURE_MS = 1000
+
 // The selection has to rest this long before its playable is warmed, so arrowing
 // through a crate doesn't fire a transcode per row it passes.
 const PREWARM_SETTLE_MS = 400
@@ -37,6 +42,8 @@ export interface Player {
   togglePlay: () => void
   // The card's Play/Pause. On a track at rest it starts it again from where it stopped.
   playPause: () => void
+  // The card's waveform and progress bar: moves the playhead to an absolute time.
+  scrub: (seconds: number) => void
   // Nudge the playhead by ±seconds (the ←/→ shortcuts, live while the player is open).
   seek: (delta: number) => void
   // The double-click-a-row gesture: plays that track (opening the player), or stops it
@@ -89,6 +96,8 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     step: 'reloaded' | 'recovering' | 'rested'
   } | null>(null)
   const budgetRef = useRef(reloadBudget())
+  // The track the player last started by following the selection, and when.
+  const followedRef = useRef<{ id: string; at: number } | null>(null)
 
   // Adds up the time the playing track actually sounds, and reports it heard once.
   useEffect(() => {
@@ -397,6 +406,23 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     else audio.pause()
   }, [])
 
+  // A failed element ignores a seek, so at rest a click on the waveform loads the track again
+  // at that spot, silent: the card shows where it is and Play starts there, which is how a DJ
+  // skips past a damaged spot. The rest holds until Play, so a load that fails again stays put.
+  const scrub = useCallback((seconds: number): void => {
+    const audio = audioRef.current
+    if (!audio) return
+    const path = playingPathRef.current
+    const rested = episodeRef.current
+    if (path && rested?.path === path && rested.step === 'rested') {
+      audio.src = mediaUrl(path)
+      audio.currentTime = seconds
+      return
+    }
+    if (Number.isFinite(audio.duration))
+      audio.currentTime = Math.min(Math.max(seconds, 0), audio.duration)
+  }, [])
+
   const seek = useCallback((delta: number): void => {
     const audio = audioRef.current
     if (!audio || !Number.isFinite(audio.duration)) return
@@ -407,8 +433,10 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
   // track. Guarded against re-playing the one already loaded.
   // biome-ignore lint/correctness/useExhaustiveDependencies: selectedId is the trigger; `selected` is read fresh, and depending on it would re-fire every render.
   useEffect(() => {
-    if (playerVisibleRef.current && selected && selected.id !== playingIdRef.current)
+    if (playerVisibleRef.current && selected && selected.id !== playingIdRef.current) {
+      followedRef.current = { id: selected.id, at: Date.now() }
       startPlayback(selected)
+    }
   }, [selectedId, playerVisible, startPlayback])
 
   // Double-clicking a row toggles it: play the track (opening the player) unless it's
@@ -417,9 +445,14 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
   const toggleTrack = useCallback(
     (track: TrackItem): void => {
       // startPlayback opens the card itself (the invariant lives there), so this only
-      // chooses between play and stop.
-      if (playingIdRef.current === track.id) closePlayer()
-      else startPlayback(track)
+      // chooses between play and stop. With the player open, a double click's first click
+      // selects the row and the player follows it, so the row is already playing when the
+      // double click lands: that is the DJ asking for it, not stopping it.
+      const followed = followedRef.current
+      followedRef.current = null
+      if (playingIdRef.current !== track.id) startPlayback(track)
+      else if (followed?.id !== track.id || Date.now() - followed.at >= SAME_GESTURE_MS)
+        closePlayer()
     },
     [startPlayback, closePlayer],
   )
@@ -434,6 +467,7 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     playerTrack,
     togglePlay,
     playPause,
+    scrub,
     seek,
     toggleTrack,
     closePlayer,
