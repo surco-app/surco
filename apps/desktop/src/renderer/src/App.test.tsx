@@ -5814,15 +5814,15 @@ describe('App source playlists', () => {
       expect(commentOf().value).toBe('Mine now')
     })
 
-    it('sends the count the form moved on to, so the library gets the count the form shows and not the batch’s older one', async () => {
+    it('sends the batch’s count whatever count the form shows by then, so going back with ⌘Z or typing never changes what is written', async () => {
       const saveComments = await phraseTwo()
       fireEvent.change(commentOf(), { target: { value: '4 - 8 · Vocal fuerte' } })
       fireEvent.blur(commentOf())
       fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
       await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
       expect(saveComments.mock.calls[0][0].map((c) => [c.contentId, c.count])).toEqual([
-        ['c-l1', '4 - 8'],
-        ['c-l2', '4 - 8'],
+        ['c-l1', '2 - 8'],
+        ['c-l2', '2 - 8'],
       ])
     })
 
@@ -5833,6 +5833,71 @@ describe('App source playlists', () => {
       fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
       await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
       expect(saveComments.mock.calls[0][0].map((c) => c.contentId)).toEqual(['c-l1', 'c-l2'])
+    })
+
+    it('saves the count of the cues saved after the phrases were put, and gives the form its comment back, as the form showed that count', async () => {
+      const saveComments = vi.fn<Api['cues']['saveComments']>(async () => ({
+        failed: [],
+        unwritten: [],
+      }))
+      await openFactory({
+        readTags: vi.fn(async (path: string) => ({
+          title: TITLES[path],
+          artist: 'DJ',
+          comment: 'Vocal fuerte',
+        })),
+        cues: {
+          ...stubApi().cues,
+          trackCues: analysed,
+          liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+            Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
+          ),
+          save: vi.fn(async () => {}),
+          saveComments,
+        },
+        onCueProfileChanged: () => () => {},
+        getSettings: vi.fn().mockResolvedValue(
+          settings({
+            visibleFields: ['title', 'comment'],
+            cuePhrasesAuto: true,
+            commentsToFile: false,
+          }),
+        ),
+      })
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[0])
+      fireEvent.click(rows[1], { metaKey: true })
+      fireEvent.click(await screen.findByTestId('cues-batch-phrases'))
+      await screen.findByTestId('cues-batch-comments-save')
+      act(() =>
+        keepDraft(
+          'c-l1',
+          'c-l1|f0|null',
+          startDraft(
+            [
+              { ms: 0, kind: 0, color: null },
+              { ms: 64000, kind: 0, color: null },
+            ],
+            'mine',
+          ),
+          { path: '/m/a.wav', label: 'Alpha', fingerprint: 'f0' },
+        ),
+      )
+      fireEvent.click(await screen.findByTestId('cues-batch-save'))
+      await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledOnce())
+      await waitFor(() => expect(screen.queryByTestId('cues-batch-save')).toBeNull())
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+      fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
+      await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
+      expect(saveComments.mock.calls[0][0].map((c) => [c.contentId, c.count])).toEqual([
+        ['c-l1', '4'],
+        ['c-l2', '2 - 8'],
+      ])
+      await waitFor(() =>
+        expect(screen.queryByTestId('cues-batch-comments-save')).not.toBeInTheDocument(),
+      )
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      expect(commentOf().value).toBe('Vocal fuerte')
     })
 
     it('puts the automatic phrases after a cue save from the several-tracks section, as Save all in the editor does', async () => {

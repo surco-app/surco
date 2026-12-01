@@ -31,7 +31,7 @@ import { MATCHING_ID } from '../../shared/matching'
 import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
 import { emptyMetadata } from '../../shared/metadata'
-import { type CommentMode, phraseCountIn, phrasedComment } from '../../shared/phraseCount'
+import { type CommentMode, phrasedComment } from '../../shared/phraseCount'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import type { ReplaceShift } from '../../shared/replaceShift'
 import {
@@ -3501,13 +3501,6 @@ export default function App(): React.JSX.Element {
       return recomposed
     },
   )
-  // The count the form shows now, which the count after a cue save may have moved on from the
-  // batch's. Text typed over the comment holds no count, so the batch's still goes, and the
-  // text stays a pending edit on the form.
-  const currentPhrasedComments = useStableCallback((comments: PhrasedComment[]) => {
-    const shown = new Map(tracksRef.current.map((t) => [t.id, t.meta.comment]))
-    return comments.map((c) => ({ ...c, count: phraseCountIn(shown.get(c.id) ?? '') ?? c.count }))
-  })
   const phrasedCommentsSaved = useStableCallback((comments: PhrasedComment[], toFile: boolean) => {
     if (!toFile) {
       restorePhrasedComments(comments)
@@ -5382,7 +5375,6 @@ export default function App(): React.JSX.Element {
                               onCueRestoreComments={restorePhrasedComments}
                               onCueRecomposeComments={recomposePhrasedComments}
                               onCueCommentsSaved={phrasedCommentsSaved}
-                              onCueCurrentComments={currentPhrasedComments}
                               onCueSaveSettings={saveSettingsStable}
                               cueTargets={cueTargets}
                               cueGridCheckOf={cueGridCheckOf}

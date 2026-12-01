@@ -113,7 +113,6 @@ function setup(
     comments.map((c) => ({ ...c, after: phrasedComment(c.before, c.count, mode) })),
   )
   const onCommentsSaved = vi.fn()
-  const onCurrentComments = vi.fn((comments: PhrasedComment[]) => comments)
   const onSaveSettings = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const tree = (over: Partial<Settings>, shown = targets) => (
@@ -131,7 +130,6 @@ function setup(
           onRestoreComments={onRestoreComments}
           onRecomposeComments={onRecomposeComments}
           onCommentsSaved={onCommentsSaved}
-          onCurrentComments={onCurrentComments}
           onSaveSettings={onSaveSettings}
           {...props}
         />
@@ -153,7 +151,6 @@ function setup(
     onRestoreComments,
     onRecomposeComments,
     onCommentsSaved,
-    onCurrentComments,
     onSaveSettings,
     saveComments,
     cancelComments,
@@ -357,56 +354,76 @@ describe('Phrases over several selected tracks', () => {
     expect(onCommentsSaved).not.toHaveBeenCalled()
   })
 
-  it('sends the count the form shows for a track whose comment moved on to another, so rekordbox and the file get what the form holds', async () => {
-    const { saveComments, onCommentsSaved, onCurrentComments } = setup({}, TARGETS, {}, PHRASED)
-    onCurrentComments.mockImplementation((comments) =>
-      comments.map((c) => (c.id === 'b' ? { ...c, count: '8' } : c)),
-    )
-    fireEvent.click(await putPhrases())
-    await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
-    expect(onCurrentComments).toHaveBeenCalledWith(PHRASED.slice(0, 2))
-    expect(saveComments).toHaveBeenCalledWith(
+  // Two CALLs a 64-beat stretch apart: two phrases, where the batch had put '2 - 8'.
+  const keepTwoPhrases = (flowed: boolean) => {
+    const draft = startDraft(
       [
-        { contentId: '103', path: '/m/a.wav', label: 'Maniac', count: '2 - 8', mode: 'prepend' },
-        { contentId: '104', path: '/m/b.wav', label: 'Summer Sky', count: '8', mode: 'prepend' },
+        { ms: 0, kind: 0, color: null },
+        { ms: bar(16), kind: 0, color: null },
       ],
-      true,
+      'mine',
     )
+    keepDraft(
+      '103',
+      cueDraftKey('103', 'f0', null),
+      flowed ? { ...draft, origin: { n0: 'mine', n1: 'mine' } } : draft,
+      { path: '/m/a.wav', label: 'Maniac', fingerprint: 'f0' },
+    )
+  }
+  const sentCounts = (saveComments: {
+    mock: { calls: [{ contentId: string; count: string }[], boolean][] }
+  }) => saveComments.mock.calls[0][0].map((c) => [c.contentId, c.count])
+
+  it('sends the count of the cues the batch just saved, so a pending count never describes cues that are gone', async () => {
+    const { saveComments, onCommentsSaved } = setup({}, TARGETS, {}, PHRASED)
+    await putPhrases()
+    act(() => keepTwoPhrases(true))
+    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await waitFor(() => expect(screen.queryByTestId('cues-batch-save')).toBeNull())
+    fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
+    await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
+    expect(sentCounts(saveComments)).toEqual([
+      ['103', '2'],
+      ['104', '4'],
+    ])
     await waitFor(() =>
       expect(onCommentsSaved).toHaveBeenCalledWith(
-        [PHRASED[0], { ...PHRASED[1], count: '8' }],
+        [{ ...PHRASED[0], count: '2', after: '2 · Vocal fuerte' }, PHRASED[1]],
         true,
       ),
     )
   })
 
-  it('reads the form once rekordbox may be written, so a count that lands while the DJ closes rekordbox is the one sent', async () => {
-    const { askToApply, saveComments, onCurrentComments } = setup({}, TARGETS, {}, PHRASED)
-    let formCount = '4'
-    onCurrentComments.mockImplementation((comments) =>
-      comments.map((c) => (c.id === 'b' ? { ...c, count: formCount } : c)),
-    )
-    let allow = () => {}
-    askToApply.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          allow = () => resolve({})
-        }),
-    )
-    fireEvent.click(await putPhrases())
-    await waitFor(() => expect(askToApply).toHaveBeenCalledTimes(1))
-    formCount = '6'
-    await act(async () => allow())
+  it('brings the pending count up to date once a grid it had to read arrives, when the phrases are wanted after a save', async () => {
+    const onSaved = vi.fn()
+    const { saveComments } = setup({}, TARGETS, {}, PHRASED, { onSaved })
+    await putPhrases()
+    act(() => keepTwoPhrases(false))
+    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
     await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
-    expect(saveComments.mock.calls[0][0].map((c) => c.count)).toEqual(['2 - 8', '6'])
+    expect(sentCounts(saveComments)).toEqual([
+      ['103', '2'],
+      ['104', '4'],
+    ])
   })
 
-  it('sends every track the phrases were put on, so pressing Save comments never quietly writes nothing', async () => {
-    const { saveComments, onCurrentComments } = setup({}, TARGETS, {}, PHRASED)
-    onCurrentComments.mockImplementation((comments) => comments.map((c) => ({ ...c, count: '1' })))
-    fireEvent.click(await putPhrases())
+  it('reads no grid to bring a pending count up to date when nobody asked for the phrases after a save', async () => {
+    const { saveComments, saveRekordboxCues } = setup({}, TARGETS, {}, PHRASED)
+    await putPhrases()
+    act(() => keepTwoPhrases(false))
+    const readsBefore = vi.mocked(window.api.cues.trackCues).mock.calls.length
+    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(vi.mocked(window.api.cues.trackCues).mock.calls.length).toBe(readsBefore)
+    fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
     await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
-    expect(saveComments.mock.calls[0][0]).toHaveLength(2)
+    expect(sentCounts(saveComments)).toEqual([
+      ['103', '2 - 8'],
+      ['104', '4'],
+    ])
   })
 
   const openOptions = () => fireEvent.click(screen.getByTestId('cues-batch-comments-options'))
@@ -1176,7 +1193,6 @@ describe('Cues over several selected tracks', () => {
             onRestoreComments={vi.fn()}
             onRecomposeComments={vi.fn()}
             onCommentsSaved={vi.fn()}
-            onCurrentComments={vi.fn((comments: PhrasedComment[]) => comments)}
             onSaveSettings={vi.fn()}
           />
         </SettingsProvider>

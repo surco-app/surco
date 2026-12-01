@@ -40,23 +40,17 @@ export function phraseCount(
 // as "4 - 2 ·", while the file and rekordbox still hold the blank space after it.
 const BARE_SEPARATOR = SEPARATOR.trimEnd()
 
-function oldCountOf(comment: string): { count: string; rest: string } | null {
+export function withPhraseCount(comment: string, count: string): string {
   const at = comment.indexOf(SEPARATOR)
   const ended = comment.trimEnd()
   const bare = at === -1 && ended.endsWith(BARE_SEPARATOR)
   const head =
     at !== -1 ? comment.slice(0, at) : bare ? ended.slice(0, -BARE_SEPARATOR.length) : comment
-  const count = head.trim()
-  if (!COUNT.test(count)) return null
-  return { count, rest: at === -1 ? '' : comment.slice(at + SEPARATOR.length) }
-}
-
-export function phraseCountIn(comment: string): string | null {
-  return oldCountOf(comment)?.count ?? null
-}
-
-export function withPhraseCount(comment: string, count: string): string {
-  const rest = oldCountOf(comment)?.rest ?? comment
+  const rest = COUNT.test(head.trim())
+    ? at === -1
+      ? ''
+      : comment.slice(at + SEPARATOR.length)
+    : comment
   return rest.trim() ? `${count}${SEPARATOR}${rest}` : count
 }
 

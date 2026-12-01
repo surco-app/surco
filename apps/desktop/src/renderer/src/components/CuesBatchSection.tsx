@@ -31,6 +31,7 @@ import { twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import {
   handOverOnRead,
   type PhrasedComment,
+  recountedComments,
   type SavedCues,
   savedCuesAtHand,
 } from '../lib/phraseCountBatch'
@@ -80,7 +81,6 @@ export function CuesBatchSection({
   onRestoreComments,
   onRecomposeComments,
   onCommentsSaved,
-  onCurrentComments,
   onSaveSettings,
   onSaved,
 }: {
@@ -97,7 +97,6 @@ export function CuesBatchSection({
   onRestoreComments: (comments: PhrasedComment[]) => void
   onRecomposeComments: (comments: PhrasedComment[], mode: CommentMode) => PhrasedComment[]
   onCommentsSaved: (comments: PhrasedComment[], toFile: boolean) => void
-  onCurrentComments: (comments: PhrasedComment[]) => PhrasedComment[]
   onSaveSettings: (patch: Partial<Settings>) => void
   onSaved?: (saved: SavedCues[]) => void
 }): React.JSX.Element {
@@ -142,7 +141,6 @@ export function CuesBatchSection({
     }
   }
   const saveComments = async () => {
-    let sending = unsavedComments
     savingNow.current = true
     setBusy(true)
     try {
@@ -150,12 +148,9 @@ export function CuesBatchSection({
       const result = await window.api.dj
         .askToApply(['rekordbox'])
         .then(() => {
-          // Read once rekordbox may be written: the count after a cue save can land while the
-          // DJ closes it, and rekordbox and the file must get the count the form shows.
-          sending = onCurrentComments(unsavedComments)
-          if (toFile) setProgress({ done: 0, total: sending.length })
+          if (toFile) setProgress({ done: 0, total: unsavedComments.length })
           return window.api.cues.saveComments(
-            sending.map(({ contentId, path, label, count }) => ({
+            unsavedComments.map(({ contentId, path, label, count }) => ({
               contentId,
               path,
               label,
@@ -173,10 +168,10 @@ export function CuesBatchSection({
       if (!result) return
       const pending = new Set([...result.failed, ...result.unwritten])
       onCommentsSaved(
-        sending.filter((c) => !pending.has(c.path)),
+        unsavedComments.filter((c) => !pending.has(c.path)),
         toFile,
       )
-      setUnsavedComments(sending.filter((c) => pending.has(c.path)))
+      setUnsavedComments(unsavedComments.filter((c) => pending.has(c.path)))
     } finally {
       savingNow.current = false
       setProgress(null)
@@ -358,17 +353,23 @@ export function CuesBatchSection({
       forgetDrafts(reqs.map((r) => r.contentId))
       setCleared(null)
       // The selected tracks only, as the editor's own save does: a twin's comment belongs to
-      // no row of the open list. Cues on Surco's own grid wait for rekordbox to analyse.
+      // no row of the open list. Cues on Surco's own grid wait for rekordbox to analyse. The
+      // batch's pending counts follow the saved cues whether or not the phrases are put after
+      // a save, but only a DJ who wants those pays a library read for a grid not at hand.
+      const handOver = (saved: SavedCues[]) => {
+        setUnsavedComments((current) => recountedComments(current, saved, mode))
+        onSaved?.(saved)
+      }
       const { counted, unread } = savedCuesAtHand(
-        onSaved ? mine.filter((r) => !r.provisional) : [],
+        mine.filter((r) => !r.provisional),
         draftOf,
         (contentId) =>
           queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
       )
-      if (counted.length > 0) onSaved?.(counted)
+      if (counted.length > 0) handOver(counted)
       await queryClient.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
       if (onSaved && unread.length > 0)
-        handOverOnRead(unread, draftOf, onSaved).catch((error) =>
+        handOverOnRead(unread, draftOf, handOver).catch((error) =>
           window.api.logError(String(error)),
         )
     } finally {
