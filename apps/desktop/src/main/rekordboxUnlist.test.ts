@@ -1,4 +1,4 @@
-import { access, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { access, chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -50,6 +50,15 @@ function addContent(id: string, path: string, name: string): void {
     `INSERT INTO djmdContent (ID, FolderPath, FileNameL, FileType, FileSize, rb_local_deleted, rb_local_usn, updated_at)
      VALUES (?, ?, ?, 12, 100, 0, 7, ?)`,
   ).run(id, path, name, OLD)
+  db.close()
+}
+
+function addEntry(id: string, playlist: string, content: string, trackNo: number | null): void {
+  const db = openEncrypted(dbPath)
+  db.prepare(
+    `INSERT INTO djmdSongPlaylist (ID, PlaylistID, ContentID, TrackNo, UUID, rb_local_deleted, rb_local_usn, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 0, 7, ?, ?)`,
+  ).run(id, playlist, content, trackNo, `u-${id}`, OLD, OLD)
   db.close()
 }
 
@@ -215,6 +224,43 @@ describe('unlistRekordboxTracks', () => {
     expect(stamps['1001']).toBeGreaterThan(1000)
     expect(stamps['1002']).toBeGreaterThan(1000)
     expect(stamps['1003']).toBe(1000)
+  })
+
+  // Each delete moves the later entries up, so a position read before the first delete would
+  // be wrong for the next one: the set must close up around all three without a gap.
+  it('takes out a track listed twice and another between them, leaving the rest 1..n', async () => {
+    addEntry('q1', 'p9', 'A', 1)
+    addEntry('q2', 'p9', 'Z', 2)
+    addEntry('q3', 'p9', 'A', 3)
+    addEntry('q4', 'p9', 'X', 4)
+    addEntry('q5', 'p9', 'Y', 5)
+    expect(await unlistRekordboxTracks(dbPath, [TRACK, ALONE])).toEqual(['unlisted', 'unlisted'])
+    const p9 = entries().filter((e) => e.PlaylistID === 'p9')
+    expect(p9.map((e) => [e.ID, e.TrackNo])).toEqual([
+      ['q4', 1],
+      ['q5', 2],
+    ])
+  })
+
+  // An entry with no position has no place to close up, so nothing else in its playlist moves.
+  it('takes out an entry with no position without renumbering its playlist', async () => {
+    addEntry('n1', 'p8', 'X', 1)
+    addEntry('n2', 'p8', 'A', null)
+    addEntry('n3', 'p8', 'Y', 2)
+    expect(await unlistRekordboxTracks(dbPath, [TRACK])).toEqual(['unlisted'])
+    expect(entries().map((e) => e.ID)).not.toContain('n2')
+    expect(entry('n1')).toMatchObject({ TrackNo: 1, rb_local_usn: 7, updated_at: OLD })
+    expect(entry('n3')).toMatchObject({ TrackNo: 2, rb_local_usn: 7, updated_at: OLD })
+  })
+
+  // A read-only collection will not take the write on a retry either, so the file must stay.
+  it('fails when the collection file is read-only and leaves it as it was', async () => {
+    await chmod(dbPath, 0o444)
+    const results = await unlistRekordboxTracks(dbPath, [TRACK])
+    await chmod(dbPath, 0o644)
+    expect(results).toEqual(['failed'])
+    expect(entry('e1')).toMatchObject({ ContentID: 'A', TrackNo: 1 })
+    expect(counter()).toBe(100)
   })
 
   it('fails when the collection cannot be read', async () => {

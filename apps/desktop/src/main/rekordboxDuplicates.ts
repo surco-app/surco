@@ -207,6 +207,6 @@ async function stampPlaylists(xmlPath: string, ids: Set<string>): Promise<void> 
     for (const id of ids) xml = withNodeTimestamp(xml, id, now)
     await replaceFile(xmlPath, xml)
   } catch (e) {
-    log.warn(`rekordbox duplicates: playlist timestamps not written: ${(e as Error).message}`)
+    log.warn(`rekordbox playlists: timestamps not written: ${(e as Error).message}`)
   }
 }
