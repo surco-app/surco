@@ -18,7 +18,7 @@ import type { EditOp } from './rekordboxQueueOps'
 import { applyVirtualdjBatch } from './virtualdjBatch'
 import { readVirtualdjLibrary, virtualdjPlaylist } from './virtualdjLibrary'
 import { readVirtualdjLists } from './virtualdjLists'
-import { applyVirtualdjListOps, virtualdjEditFiles } from './virtualdjListsWrite'
+import { applyVirtualdjListOps, dropVirtualdjListRows, virtualdjEditFiles } from './virtualdjListsWrite'
 
 const fixture = join(__dirname, 'virtualdjFixtures')
 const LIST_HEAD = '<?xml version="1.0" encoding="UTF-8"?>\r\n<VirtualFolder noDuplicates="no">\r\n'
@@ -601,5 +601,33 @@ describe('the VirtualDJ list queue', () => {
     expect(existsSync(lib.at('Luego.vdjfolder'))).toBe(true)
     expect(lib.queue.isEmpty()).toBe(true)
     expect(lib.backups()).toHaveLength(1)
+  })
+})
+
+describe('dropVirtualdjListRows', () => {
+  const WAV = '/Music/VirtualDJ Pruebas/Pray.wav'
+
+  it('drops the rows of the files in every list and leaves the other rows and lists byte for byte', async () => {
+    const lib = library()
+    expect(await dropVirtualdjListRows([WAV], lib.deps)).toBe('written')
+    expect(lib.text('Surco prueba.vdjfolder')).toBe(
+      original('Surco prueba.vdjfolder')
+        .toString()
+        .replace(/\t<song path="[^"]*Pray\.wav"[^\n]*\n/, ''),
+    )
+    expect(lib.text('Carpeta.vdjfolder')).toBe(FOLDER.toString())
+    expect(lib.bytes('Surco escrita.vdjfolder')).toEqual(original('Surco escrita.vdjfolder'))
+  })
+
+  it('writes nothing for a file no list holds', async () => {
+    const lib = library()
+    expect(await dropVirtualdjListRows(['/Music/Other.mp3'], lib.deps)).toBe('nothing')
+  })
+
+  it('cancels while VirtualDJ is open, leaving the lists as they are', async () => {
+    const lib = library()
+    lib.setOpen(true)
+    expect(await dropVirtualdjListRows([WAV], lib.deps)).toBe('cancelled')
+    expect(lib.bytes('Surco prueba.vdjfolder')).toEqual(original('Surco prueba.vdjfolder'))
   })
 })

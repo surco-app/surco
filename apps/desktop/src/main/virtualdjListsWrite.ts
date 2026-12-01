@@ -585,33 +585,48 @@ export interface VirtualdjRowMove {
 const withRowAttr = (text: string, name: string, value: string): string =>
   text.replace(new RegExp(`(\\s${name}=")[^"]*(")`), (_m, open, close) => `${open}${value}${close}`)
 
-function movedRows(d: ListsDraft, moves: VirtualdjRowMove[]): void {
-  const byFrom = new Map(moves.map((m) => [virtualdjPathKey(m.from), m]))
+function rewriteHoldingLists(
+  d: ListsDraft,
+  keys: Set<string>,
+  rowsOf: (spans: ReturnType<typeof lineSpans>, xml: string) => Row[],
+  leftWarning: string,
+): void {
   for (const file of listFiles(d)) {
     const xml = textOf(d, file)
     if (xml === null) continue
     const spans = lineSpans(xml)
-    if (!spans.some((s) => byFrom.has(virtualdjPathKey(s.path)))) continue
-    const holds = new Set(spans.map((s) => virtualdjPathKey(s.path)))
-    const rows = spans.flatMap((s): Row[] => {
-      const move = byFrom.get(virtualdjPathKey(s.path))
-      if (!move) return [s]
-      const to = virtualdjPathKey(move.to)
-      if (to !== virtualdjPathKey(move.from) && holds.has(to)) return []
-      return [
-        {
-          text: withRowAttr(
-            withRowAttr(s.text, 'path', escapeXml(virtualdjSpelling(move.to, xml))),
-            'size',
-            `${move.size}`,
-          ),
-        },
-      ]
-    })
-    const next = rewrittenList(xml, rows)
+    if (!spans.some((s) => keys.has(virtualdjPathKey(s.path)))) continue
+    const next = rewrittenList(xml, rowsOf(spans, xml))
     if (next !== null) put(d, file, next)
-    else log.warn(`VirtualDJ list ${file} left on the old files, its rows could not be read`)
+    else log.warn(`VirtualDJ list ${file} ${leftWarning}`)
   }
+}
+
+function movedRows(d: ListsDraft, moves: VirtualdjRowMove[]): void {
+  const byFrom = new Map(moves.map((m) => [virtualdjPathKey(m.from), m]))
+  rewriteHoldingLists(
+    d,
+    new Set(byFrom.keys()),
+    (spans, xml) => {
+      const holds = new Set(spans.map((s) => virtualdjPathKey(s.path)))
+      return spans.flatMap((s): Row[] => {
+        const move = byFrom.get(virtualdjPathKey(s.path))
+        if (!move) return [s]
+        const to = virtualdjPathKey(move.to)
+        if (to !== virtualdjPathKey(move.from) && holds.has(to)) return []
+        return [
+          {
+            text: withRowAttr(
+              withRowAttr(s.text, 'path', escapeXml(virtualdjSpelling(move.to, xml))),
+              'size',
+              `${move.size}`,
+            ),
+          },
+        ]
+      })
+    },
+    'left on the old files, its rows could not be read',
+  )
 }
 
 export async function moveVirtualdjListRows(
@@ -623,6 +638,27 @@ export async function moveVirtualdjListRows(
     if (!lists) return 'nothing'
     const d = createListsDraft(lists)
     movedRows(d, moves)
+    const written = await commitLists(d, deps)
+    if (written !== 'changed') return written
+  }
+  return 'cancelled'
+}
+
+export async function dropVirtualdjListRows(
+  paths: string[],
+  deps: VirtualdjCommitDeps,
+): Promise<VirtualdjCommit> {
+  const keys = new Set(paths.map(virtualdjPathKey))
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    const lists = virtualdjListsDir(deps.roots())
+    if (!lists) return 'nothing'
+    const d = createListsDraft(lists)
+    rewriteHoldingLists(
+      d,
+      keys,
+      (spans) => spans.filter((s) => !keys.has(virtualdjPathKey(s.path))),
+      'keeps its rows, they could not be read',
+    )
     const written = await commitLists(d, deps)
     if (written !== 'changed') return written
   }
