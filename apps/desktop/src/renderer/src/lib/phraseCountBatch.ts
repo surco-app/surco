@@ -1,5 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { phraseCount, withPhraseCount } from '../../../shared/phraseCount'
+import {
+  type CommentMode,
+  phraseCount,
+  phrasedComment,
+  withPhraseCount,
+} from '../../../shared/phraseCount'
 import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { beatsOfDraft, type CueDraft } from './cueDraft'
@@ -82,6 +87,22 @@ export async function handOverOnRead(
       })
   }
   if (saved.length > 0) onSaved(saved)
+}
+
+// A count put in the comments and not saved yet describes the cues it was counted on, so a
+// save of new cues on the same track counts it again. Tracks not saved, or saved with fewer
+// than two CALLs, keep the count they had.
+export function recountedComments(
+  comments: PhrasedComment[],
+  saved: SavedCues[],
+  mode: CommentMode,
+): PhrasedComment[] {
+  const byContent = new Map(saved.map((s) => [s.contentId, s]))
+  return comments.map((c) => {
+    const mine = byContent.get(c.contentId)
+    const count = mine ? phraseCount(mine.cues, mine.grid) : null
+    return count === null ? c : { ...c, count, after: phrasedComment(c.before, count, mode) }
+  })
 }
 
 // What each comment becomes once its track's cues are saved. Counted on the cues and the

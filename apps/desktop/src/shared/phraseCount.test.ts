@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { phraseCount, phraseCountIn, phrasedComment, withPhraseCount } from './phraseCount'
+import { phraseCount, phrasedComment, withPhraseCount } from './phraseCount'
 
 const BEAT = 60000 / 128
 const steady = (beats: number) =>
@@ -139,31 +139,6 @@ describe('withPhraseCount', () => {
   it('still replaces a count with stretches or spare beats standing alone, since no DJ note looks like that', () => {
     expect(withPhraseCount('2 - 8', '6 - 2')).toBe('6 - 2')
     expect(withPhraseCount('2 (4)', '6 - 2')).toBe('6 - 2')
-  })
-})
-
-describe('phraseCountIn', () => {
-  it('finds the count at the head of a comment, so a batch can tell when the form has moved on to another', () => {
-    expect(phraseCountIn('2 - 8 · Vocal fuerte')).toBe('2 - 8')
-    expect(phraseCountIn('2 - 8')).toBe('2 - 8')
-    expect(phraseCountIn('2 (4)')).toBe('2 (4)')
-  })
-
-  it('finds a count behind blank space or before a bare separator, as rekordbox and the tag reader hand it over', () => {
-    expect(phraseCountIn(' 4 - 2 · Peak')).toBe('4 - 2')
-    expect(phraseCountIn('4 - 2 ·')).toBe('4 - 2')
-  })
-
-  it('finds a lone count, as Surco writes for two CALLs, with or without its separator', () => {
-    expect(phraseCountIn('7 · Peak')).toBe('7')
-    expect(phraseCountIn('7 ·')).toBe('7')
-    expect(phraseCountIn('7')).toBe('7')
-  })
-
-  it('finds no count in the DJ’s own text, so typing over the comment is not taken for a newer count', () => {
-    expect(phraseCountIn('')).toBeNull()
-    expect(phraseCountIn('Mine now')).toBeNull()
-    expect(phraseCountIn('128 BPM vocal')).toBeNull()
   })
 })
 
