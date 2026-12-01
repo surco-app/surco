@@ -5826,18 +5826,6 @@ describe('App source playlists', () => {
       ])
     })
 
-    it('sends the batch’s count over a lone number typed on the form, since a lone number is the DJ’s text', async () => {
-      const saveComments = await phraseTwo()
-      fireEvent.change(commentOf(), { target: { value: '7' } })
-      fireEvent.blur(commentOf())
-      fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
-      await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
-      expect(saveComments.mock.calls[0][0].map((c) => [c.contentId, c.count])).toEqual([
-        ['c-l1', '2 - 8'],
-        ['c-l2', '2 - 8'],
-      ])
-    })
-
     it('still sends the batch’s count when the DJ kept it in front of new words, since the form still shows that count', async () => {
       const saveComments = await phraseTwo()
       fireEvent.change(commentOf(), { target: { value: '2 - 8 · Mine now' } })

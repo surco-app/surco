@@ -112,6 +112,10 @@ describe('withPhraseCount', () => {
     expect(withPhraseCount(' Peak ', '2')).toBe('2 ·  Peak ')
   })
 
+  it('replaces a two-CALL count Surco wrote alone, so it is not left behind as text in front of which the next count piles', () => {
+    expect(withPhraseCount('8', '4 - 4')).toBe('4 - 4')
+  })
+
   it('replaces the count it wrote before instead of piling a second one in front', () => {
     expect(withPhraseCount('2 - 7 (16) - 8 (4) · Vocal fuerte', '2 - 8 (-4)')).toBe(
       '2 - 8 (-4) · Vocal fuerte',
@@ -123,23 +127,8 @@ describe('withPhraseCount', () => {
     expect(withPhraseCount('128 BPM vocal', '2 - 8')).toBe('2 - 8 · 128 BPM vocal')
   })
 
-  it('keeps a comment that is only a number, since an energy rating or a BPM is the DJ’s and a count never stands alone without its separator', () => {
-    expect(withPhraseCount('7', '6 - 2')).toBe('6 - 2 · 7')
-    expect(withPhraseCount('128', '6 - 2')).toBe('6 - 2 · 128')
-  })
-
-  it('keeps a lone number behind blank space too, as rekordbox can hold it, so trimming does not turn the DJ’s note into an old count', () => {
-    expect(withPhraseCount(' 7 ', '6 - 2')).toBe('6 - 2 ·  7 ')
-    expect(withPhraseCount('128\t', '6 - 2')).toBe('6 - 2 · 128\t')
-  })
-
   it('takes a comment that is exactly the count for done, so a track with two CALLs does not pile its own count', () => {
     expect(withPhraseCount('8', '8')).toBe('8')
-    expect(withPhraseCount(' 8 ', '8')).toBe(' 8 ')
-  })
-
-  it('still keeps a lone number that differs from the count, since that one is the DJ’s', () => {
-    expect(withPhraseCount('7', '8')).toBe('8 · 7')
   })
 
   it('still replaces a lone-number count it wrote before when its separator follows, so a two-CALL count does not pile up', () => {
@@ -165,10 +154,10 @@ describe('phraseCountIn', () => {
     expect(phraseCountIn('4 - 2 ·')).toBe('4 - 2')
   })
 
-  it('finds a lone number only with its separator, by the same rule that keeps the DJ’s rating', () => {
+  it('finds a lone count, as Surco writes for two CALLs, with or without its separator', () => {
     expect(phraseCountIn('7 · Peak')).toBe('7')
     expect(phraseCountIn('7 ·')).toBe('7')
-    expect(phraseCountIn('7')).toBeNull()
+    expect(phraseCountIn('7')).toBe('7')
   })
 
   it('finds no count in the DJ’s own text, so typing over the comment is not taken for a newer count', () => {
@@ -186,12 +175,6 @@ describe('phrasedComment', () => {
     expect(phrasedComment('1 - 4 \u00b7 Remix vinilo 2019', '2 - 8', 'prepend')).toBe(
       '2 - 8 \u00b7 Remix vinilo 2019',
     )
-  })
-
-  it('keeps a lone number through the prepend mode every save uses, so no save wipes the DJ’s rating', () => {
-    expect(phrasedComment('7', '6 - 2', 'prepend')).toBe('6 - 2 · 7')
-    expect(phrasedComment('7 · Peak', '6 - 2', 'prepend')).toBe('6 - 2 · Peak')
-    expect(phrasedComment('2 (4)', '6 - 2', 'prepend')).toBe('6 - 2')
   })
 
   it('still replaces a lone number on replace, since that mode asks for the count alone', () => {

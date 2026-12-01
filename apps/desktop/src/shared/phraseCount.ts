@@ -1,7 +1,6 @@
 const PHRASE = 32
 const SEPARATOR = ' · '
 const COUNT = /^\d+(?: \(-?\d+\))?(?: - \d+(?: \(-?\d+\))?)*$/
-const LONE_NUMBER = /^\d+$/
 
 function nearestBeat(ms: number, grid: { ms: number }[]): number {
   let lo = 0
@@ -48,9 +47,7 @@ function oldCountOf(comment: string): { count: string; rest: string } | null {
   const head =
     at !== -1 ? comment.slice(0, at) : bare ? ended.slice(0, -BARE_SEPARATOR.length) : comment
   const count = head.trim()
-  // A plain number standing alone is far more often the DJ's energy rating or BPM than a
-  // two-CALL count, so it only reads as an old count with the separator Surco puts after it.
-  if (!COUNT.test(count) || (at === -1 && !bare && LONE_NUMBER.test(count))) return null
+  if (!COUNT.test(count)) return null
   return { count, rest: at === -1 ? '' : comment.slice(at + SEPARATOR.length) }
 }
 
@@ -59,9 +56,6 @@ export function phraseCountIn(comment: string): string | null {
 }
 
 export function withPhraseCount(comment: string, count: string): string {
-  // Two CALLs give a lone number, which alone reads as the DJ's own; the very count being put
-  // is the one exception, or every press would pile the track its own count again.
-  if (comment.trim() === count) return comment
   const rest = oldCountOf(comment)?.rest ?? comment
   return rest.trim() ? `${count}${SEPARATOR}${rest}` : count
 }
