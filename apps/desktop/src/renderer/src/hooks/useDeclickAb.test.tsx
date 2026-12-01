@@ -195,6 +195,27 @@ describe('useDeclickAb', () => {
     expect(result.current.playing).toBe(true)
   })
 
+  // A leg that failed (the original rewritten to another format while the pair played) stayed
+  // dead: the pair kept "ready", and the next Play started the live leg alone against nothing.
+  it.each([0, 1])('reloads both legs on the next play after leg %i failed', async (failing) => {
+    const { result } = renderHook(() => useDeclickAb('/music/a.wav', '/tmp/repaired.wav'))
+    act(() => {
+      for (const a of created) a.onloadedmetadata?.()
+    })
+    await act(async () => {
+      result.current.play()
+    })
+    const [original, repaired] = created
+    act(() => created[failing].onerror?.())
+    expect(result.current.playing).toBe(false)
+    for (const leg of [original, repaired]) expect(leg.removeAttribute).toHaveBeenCalledWith('src')
+    await act(async () => {
+      result.current.play()
+    })
+    expect(original.src).toContain('a.wav')
+    expect(repaired.src).toContain('repaired.wav')
+  })
+
   it('lets go of both legs when nothing is repaired and both play the original', () => {
     renderHook(() => useDeclickAb('/music/a.wav', '/music/a.wav'))
     act(() => {
