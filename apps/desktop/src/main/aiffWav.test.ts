@@ -409,6 +409,18 @@ describe('the AIFFs that keep the transcode', () => {
 
   // The SSND that comes first is cut off before COMM was ever reached: nothing says what the
   // samples are.
+  // A writer that got FORM's size wrong leaves a file that is whole on disk: ffmpeg plays
+  // every sample SSND holds, so clipping SSND at the declared FORM end would cut the track
+  // short. Only a file that is physically short is clamped.
+  it('falls back for a FORM that declares fewer bytes than the file holds', async () => {
+    const bytes = form('AIFF', [
+      comm({ channels: 2, frames: 500, bits: 16, rate: 44100 }),
+      ssnd(pcm),
+    ])
+    bytes.writeUInt32BE(bytes.readUInt32BE(4) - 1000, 4)
+    expect(await parseAiffFile(fixture(bytes))).toBeNull()
+  })
+
   it('falls back for a file truncated before COMM', async () => {
     const whole = form('AIFF', [
       ssnd(pcm),

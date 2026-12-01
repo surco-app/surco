@@ -88,6 +88,10 @@ export async function parseAiff(readAt: ReadAt, fileSize: number): Promise<AiffL
     if (!FOURCC.test(id)) return null
     const size = header.readUInt32BE(4)
     const body = pos + 8
+    // A chunk running past a FORM end that the file itself goes beyond is a FORM size
+    // written wrong, not a cut-off copy: ffmpeg plays the whole chunk, so clipping it here
+    // would play the track short.
+    if (body + size > formEnd && formEnd < fileSize) return null
     if (id === 'COMM') {
       if (comm || body + size > formEnd) return null
       comm = commOf(await readAt(body, Math.min(size, 64)), aifc)
