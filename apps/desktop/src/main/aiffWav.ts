@@ -122,7 +122,18 @@ export async function parseAiff(readAt: ReadAt, fileSize: number): Promise<AiffL
   // transcode is the one that has always defined what it sounds like.
   if (held > comm.frames) return null
   if (held === 0) return null
-  return { channels, sampleRate, bits, frames: held, dataOffset: ssnd.dataOffset, swap }
+  const layout: AiffLayout = {
+    channels,
+    sampleRate,
+    bits,
+    frames: held,
+    dataOffset: ssnd.dataOffset,
+    swap,
+  }
+  // RIFF sizes are 32-bit and a WAV header is longer than an AIFF's, so samples just under
+  // 4 GiB that fit the AIFF may not fit the WAV.
+  if (virtualWavSize(layout) - 8 > 0xffffffff) return null
+  return layout
 }
 
 export async function parseAiffFile(path: string): Promise<AiffLayout | null> {

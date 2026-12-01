@@ -421,6 +421,25 @@ describe('the AIFFs that keep the transcode', () => {
     expect(await parseAiffFile(fixture(bytes))).toBeNull()
   })
 
+  // A WAV's sizes are 32-bit, and its header is longer than an AIFF's: samples just under
+  // 4 GiB fit the AIFF but not the WAV, whose header could not even be written.
+  it('falls back when the WAV would not fit a 32-bit RIFF size', async () => {
+    const frames = 715_827_874
+    const head = form('AIFF', [comm({ channels: 2, frames, bits: 24, rate: 44100 })])
+    const ssndHead = Buffer.alloc(16)
+    ssndHead.write('SSND', 0, 'latin1')
+    ssndHead.writeUInt32BE(8 + frames * 6, 4)
+    const header = Buffer.concat([head, ssndHead])
+    const fileSize = header.length + frames * 6
+    header.writeUInt32BE(fileSize - 8, 4)
+    const layout = await parseAiff(async (position, length) => {
+      const out = Buffer.alloc(Math.max(0, Math.min(length, fileSize - position)))
+      header.subarray(position, position + length).copy(out)
+      return out
+    }, fileSize)
+    expect(layout).toBeNull()
+  })
+
   it('falls back for a file truncated before COMM', async () => {
     const whole = form('AIFF', [
       ssnd(pcm),
