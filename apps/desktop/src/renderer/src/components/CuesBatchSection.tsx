@@ -74,6 +74,7 @@ export function CuesBatchSection({
   onRestoreComments,
   onRecomposeComments,
   onCommentsSaved,
+  onSendableComments,
   onSaveSettings,
 }: {
   targets: AutoMarkTarget[]
@@ -89,6 +90,7 @@ export function CuesBatchSection({
   onRestoreComments: (comments: PhrasedComment[]) => void
   onRecomposeComments: (comments: PhrasedComment[], mode: CommentMode) => PhrasedComment[]
   onCommentsSaved: (comments: PhrasedComment[], toFile: boolean) => void
+  onSendableComments: (comments: PhrasedComment[]) => PhrasedComment[]
   onSaveSettings: (patch: Partial<Settings>) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -132,6 +134,11 @@ export function CuesBatchSection({
     }
   }
   const saveComments = async () => {
+    // A track whose form moved on to another count since the phrases were put is left out,
+    // so rekordbox and the file never get a count the form no longer shows.
+    const sending = onSendableComments(unsavedComments)
+    setUnsavedComments(sending)
+    if (sending.length === 0) return
     savingNow.current = true
     setBusy(true)
     try {
@@ -139,9 +146,9 @@ export function CuesBatchSection({
       const result = await window.api.dj
         .askToApply(['rekordbox'])
         .then(() => {
-          if (toFile) setProgress({ done: 0, total: unsavedComments.length })
+          if (toFile) setProgress({ done: 0, total: sending.length })
           return window.api.cues.saveComments(
-            unsavedComments.map(({ contentId, path, label, count }) => ({
+            sending.map(({ contentId, path, label, count }) => ({
               contentId,
               path,
               label,
@@ -159,10 +166,10 @@ export function CuesBatchSection({
       if (!result) return
       const pending = new Set([...result.failed, ...result.unwritten])
       onCommentsSaved(
-        unsavedComments.filter((c) => !pending.has(c.path)),
+        sending.filter((c) => !pending.has(c.path)),
         toFile,
       )
-      setUnsavedComments(unsavedComments.filter((c) => pending.has(c.path)))
+      setUnsavedComments(sending.filter((c) => pending.has(c.path)))
     } finally {
       savingNow.current = false
       setProgress(null)

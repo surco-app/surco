@@ -112,6 +112,7 @@ function setup(
     comments.map((c) => ({ ...c, after: phrasedComment(c.before, c.count, mode) })),
   )
   const onCommentsSaved = vi.fn()
+  const onSendableComments = vi.fn((comments: PhrasedComment[]) => comments)
   const onSaveSettings = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const tree = (over: Partial<Settings>, shown = targets) => (
@@ -129,6 +130,7 @@ function setup(
           onRestoreComments={onRestoreComments}
           onRecomposeComments={onRecomposeComments}
           onCommentsSaved={onCommentsSaved}
+          onSendableComments={onSendableComments}
           onSaveSettings={onSaveSettings}
         />
       </SettingsProvider>
@@ -149,6 +151,7 @@ function setup(
     onRestoreComments,
     onRecomposeComments,
     onCommentsSaved,
+    onSendableComments,
     onSaveSettings,
     saveComments,
     cancelComments,
@@ -349,6 +352,49 @@ describe('Phrases over several selected tracks', () => {
       i18n.t('editor.cues.saveFailed'),
     )
     expect(screen.getByTestId('cues-batch-comments-save')).toBeEnabled()
+    expect(onCommentsSaved).not.toHaveBeenCalled()
+  })
+
+  it('sends only the counts the form has not moved past, so rekordbox and the file never get one the form no longer shows', async () => {
+    const { saveComments, onCommentsSaved, onSendableComments } = setup({}, TARGETS, {}, PHRASED)
+    onSendableComments.mockImplementation((comments) => comments.filter((c) => c.id !== 'b'))
+    fireEvent.click(await putPhrases())
+    await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
+    expect(onSendableComments).toHaveBeenCalledWith(PHRASED.slice(0, 2))
+    expect(saveComments).toHaveBeenCalledWith(
+      [{ contentId: '103', path: '/m/a.wav', label: 'Maniac', count: '2 - 8', mode: 'prepend' }],
+      true,
+    )
+    await waitFor(() => expect(onCommentsSaved).toHaveBeenCalledWith([PHRASED[0]], true))
+    await waitFor(() => expect(screen.queryByTestId('cues-batch-comments-save')).toBeNull())
+  })
+
+  it('drops a moved-past count from the list even when rekordbox refuses the rest, so a retry does not send it after all', async () => {
+    const { saveComments, onSendableComments } = setup({}, TARGETS, {}, PHRASED)
+    onSendableComments.mockImplementation((comments) => comments.filter((c) => c.id !== 'b'))
+    saveComments.mockRejectedValueOnce(new Error('locked'))
+    fireEvent.click(await putPhrases())
+    expect(await screen.findByTestId('cues-batch-comments-failed')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-batch-comments-save')).toHaveTextContent(
+      i18n.t('editor.cues.batch.saveComments', { count: 1 }),
+    )
+    fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
+    await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(2))
+    expect(saveComments.mock.calls[1][0].map((c) => c.contentId)).toEqual(['103'])
+  })
+
+  it('asks nothing of rekordbox when the form has moved past every count, since there is nothing left to write', async () => {
+    const { askToApply, saveComments, onCommentsSaved, onSendableComments } = setup(
+      {},
+      TARGETS,
+      {},
+      PHRASED,
+    )
+    onSendableComments.mockImplementation(() => [])
+    fireEvent.click(await putPhrases())
+    await waitFor(() => expect(screen.queryByTestId('cues-batch-comments-save')).toBeNull())
+    expect(askToApply).not.toHaveBeenCalled()
+    expect(saveComments).not.toHaveBeenCalled()
     expect(onCommentsSaved).not.toHaveBeenCalled()
   })
 
@@ -1033,6 +1079,7 @@ describe('Cues over several selected tracks', () => {
             onRestoreComments={vi.fn()}
             onRecomposeComments={vi.fn()}
             onCommentsSaved={vi.fn()}
+            onSendableComments={vi.fn()}
             onSaveSettings={vi.fn()}
           />
         </SettingsProvider>

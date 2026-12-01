@@ -5814,6 +5814,29 @@ describe('App source playlists', () => {
       expect(commentOf().value).toBe('Mine now')
     })
 
+    it('leaves out a track whose comment moved on to another count, so the library never gets a count the form no longer shows', async () => {
+      const saveComments = await phraseTwo()
+      fireEvent.change(commentOf(), { target: { value: '4 - 8 · Vocal fuerte' } })
+      fireEvent.blur(commentOf())
+      fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
+      await waitFor(() =>
+        expect(screen.queryByTestId('cues-batch-comments-save')).not.toBeInTheDocument(),
+      )
+      expect(window.api.dj.askToApply).not.toHaveBeenCalled()
+      expect(saveComments).not.toHaveBeenCalled()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      expect(commentOf().value).toBe('4 - 8 · Vocal fuerte')
+    })
+
+    it('still sends the batch’s count when the DJ kept it in front of new words, since the form still shows that count', async () => {
+      const saveComments = await phraseTwo()
+      fireEvent.change(commentOf(), { target: { value: '2 - 8 · Mine now' } })
+      fireEvent.blur(commentOf())
+      fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
+      await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
+      expect(saveComments.mock.calls[0][0].map((c) => c.contentId)).toEqual(['c-l1', 'c-l2'])
+    })
+
     const phraseAgain = async () => {
       fireEvent.click(screen.getByTestId('cues-batch-phrases'))
       await waitFor(() => expect(screen.getByTestId('cues-batch-phrases')).toBeEnabled())
