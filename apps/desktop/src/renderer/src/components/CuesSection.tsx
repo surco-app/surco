@@ -864,7 +864,10 @@ function Editing({
   // would accept it instead of marking, and suggestions they removed would come back.
   const draftUntouched = useRef(true)
   draftUntouched.current = !manual && state.cues.length === 0 && proposals.length === 0
-  const untouched = () => draftUntouched.current && !autoMarkAnswered(cue.contentId)
+  const suggestOnOpen = useRef(settings.cueAutoMarkOnOpen)
+  suggestOnOpen.current = settings.cueAutoMarkOnOpen
+  const untouched = () =>
+    draftUntouched.current && suggestOnOpen.current && !autoMarkAnswered(cue.contentId)
   const autoRan = useRef(new Set<string>())
   const autoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // A wait cancelled by an unmount leaves the track undecided: a dev build mounts the effects

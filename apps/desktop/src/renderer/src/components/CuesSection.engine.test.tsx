@@ -252,6 +252,21 @@ describe('CuesSection on an Engine DJ track', () => {
     expect(dropInput).not.toHaveBeenCalled()
   })
 
+  it('drops the suggestions it found on its own when the DJ turns them off while the audio was read', async () => {
+    const input: DropInput = { grid: GRID, phrases: [], words: new Uint16Array(3000) }
+    let land: (input: DropInput) => void = () => {}
+    const dropInput = vi.fn<Api['cues']['dropInput']>(() => new Promise((done) => (land = done)))
+    dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
+    const view = setup(READ, 'engine:4', dropInput)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(dropInput).toHaveBeenCalledTimes(1))
+    view.rerenderWith({ cueAutoMarkOnOpen: false })
+    land(input)
+    await new Promise((r) => setTimeout(r, 100))
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+  })
+
   it('reads nothing at all for a DJ who has them off, until they press Auto mark', async () => {
     const dropInput = vi.fn<Api['cues']['dropInput']>(async () => null)
     setup(READ, 'engine:4', dropInput, {}, '', '/m/e.wav', false, { cueAutoMarkOnOpen: false })
