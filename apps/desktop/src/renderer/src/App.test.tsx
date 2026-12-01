@@ -831,6 +831,50 @@ describe('App Engine DJ cues', () => {
     expect(await commentOfFirstRow()).toBe(before)
   })
 
+  it('reads no grid of a track never opened on Save all while the automatic phrases are off, so a DJ who does not use them pays no library read', async () => {
+    const trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id))
+    openEngine({
+      getSettings: vi.fn().mockResolvedValue(settings({ cuePhrasesAuto: false })),
+      onCueProfileChanged: () => () => {},
+      cues: {
+        trackCues,
+        liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+          Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
+        ),
+        queued: vi.fn<Api['cues']['queued']>(async () => null),
+        save: vi.fn<Api['cues']['save']>(async () => {}),
+      },
+    })
+    await openFriday()
+    // Hot cues only on the unopened track: a draft with CALLs has its read taken for the
+    // taste of Auto marcar, which is not what this pins.
+    act(() => {
+      keepDraft(
+        'engine:11',
+        'engine:11|f0|null',
+        startDraft([{ ms: 64000, kind: 0, color: null }], 'mine'),
+        { path: '/m/a.wav', label: 'a', fingerprint: 'f0' },
+      )
+      keepDraft(
+        'engine:12',
+        'engine:12|f0|null',
+        startDraft([{ ms: 32000, kind: 1, color: 1 }], 'mine'),
+        { path: '/m/b.wav', label: 'b', fingerprint: 'f0' },
+      )
+    })
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await screen.findByTestId('cue-wave')
+    await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledOnce())
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(vi.mocked(window.api.cues.save).mock.calls[0][0].map((r) => r.contentId)).toContain(
+      'engine:12',
+    )
+    expect(trackCues).not.toHaveBeenCalledWith('engine:12')
+  })
+
   // Tracks takes the same numbers as a playlist, in the order the files came in, so the
   // one View switch reads the same on every tab.
   it('numbers the rows of Tracks in their import order and a playlist in its own', async () => {

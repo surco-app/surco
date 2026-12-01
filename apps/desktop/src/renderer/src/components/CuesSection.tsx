@@ -1404,16 +1404,22 @@ function Editing({
       review(path, programs).catch((error) => window.api.logError(String(error)))
     }
     // The open track on the grid its cues were placed on, which a grid moved here has not
-    // reached the cache yet; the rest of a lot on the grid last read for each. Cues saved on
-    // Surco's own grid are left out: rekordbox moves them onto its beats once it analyses.
-    const counted = reqs.flatMap((r) => {
-      if (r.provisional) return []
+    // reached the cache yet; the rest of a lot on the grid last read for each, or read now for
+    // one never opened, one after another so a large lot does not flood the library. A grid
+    // that cannot be read leaves that track out, not the whole lot. Cues saved on Surco's own
+    // grid are left out: rekordbox moves them onto its beats once it analyses.
+    const counted: SavedCues[] = []
+    for (const r of onSaved ? reqs : []) {
+      if (r.provisional) continue
       const beats =
         r.contentId === cue.contentId
           ? beatsOfDraft(draft, read)
-          : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(r.contentId).queryKey)?.grid
-      return beats ? [{ contentId: r.contentId, cues: r.wanted, grid: beats }] : []
-    })
+          : (
+              queryClient.getQueryData<TrackCues | null>(trackCuesQuery(r.contentId).queryKey) ??
+              (await window.api.cues.trackCues(r.contentId).catch(() => null))
+            )?.grid
+      if (beats) counted.push({ contentId: r.contentId, cues: r.wanted, grid: beats })
+    }
     if (counted.length > 0) onSaved?.(counted)
     await refreshQueued()
     return true

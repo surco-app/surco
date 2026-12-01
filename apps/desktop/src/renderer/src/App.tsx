@@ -5366,7 +5366,11 @@ export default function App(): React.JSX.Element {
                               onCueQuantize={onCueQuantize}
                               onCueGridMagnet={onCueGridMagnet}
                               onCueFlow={onCueFlow}
-                              onCuesSaved={putPhrasesAfterSave}
+                              onCuesSaved={
+                                settings?.cuePhrasesShown && settings.cuePhrasesAuto
+                                  ? putPhrasesAfterSave
+                                  : undefined
+                              }
                               onCueAutoMarkAll={cuesMarkable ? autoMarkSelected : undefined}
                               onCuePhrasesAll={cuesMarkable ? putPhrasesInSelected : undefined}
                               onCueRestoreComments={restorePhrasedComments}
