@@ -87,8 +87,13 @@ export function useCueAudition(
         .then(() => {
           if (audioRef.current === audio && wanted.current) follow(audio)
         })
-        .catch(() => {
-          if (audioRef.current === audio) stop()
+        .catch((e: unknown) => {
+          // A pause (the DJ cancelling a press still waiting for data) or a newer play()
+          // rejects the pending one with AbortError: no failure, and stopping would throw
+          // away what the element already downloaded.
+          if (audioRef.current !== audio || !wanted.current) return
+          if ((e as { name?: string } | null)?.name === 'AbortError') return
+          stop()
         })
     },
     [follow, stop],

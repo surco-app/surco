@@ -221,6 +221,34 @@ describe('useCueAudition', () => {
     expect(hook.result.current.playing).toBe(false)
   })
 
+  // A second press while the track is still coming cancels it, and the element's pause()
+  // rejects the pending play() with AbortError. That is the DJ's own cancel, not a failure:
+  // dropping the element would throw away what was already downloaded (seconds from a NAS),
+  // and the next Play would start the download over.
+  it('keeps the loaded element when a press cancels a play still pending', async () => {
+    let rejectPending: (e: Error) => void = () => {}
+    play.mockReturnValueOnce(new Promise<void>((_, reject) => (rejectPending = reject)))
+    const { hook } = await started()
+    act(() => hook.result.current.toggle(0))
+    await act(async () => rejectPending(new DOMException('interrupted by pause', 'AbortError')))
+    expect(audios[0].removeAttribute).not.toHaveBeenCalled()
+    act(() => hook.result.current.toggle(30000))
+    expect(audios).toHaveLength(1)
+    expect(play).toHaveBeenCalledTimes(2)
+    expect(hook.result.current.playing).toBe(true)
+  })
+
+  it('keeps the element when an AbortError lands while sound is still wanted', async () => {
+    let rejectPending: (e: Error) => void = () => {}
+    play.mockReturnValueOnce(new Promise<void>((_, reject) => (rejectPending = reject)))
+    const { hook } = await started()
+    await act(async () =>
+      rejectPending(new DOMException('interrupted by a new load', 'AbortError')),
+    )
+    expect(audios[0].removeAttribute).not.toHaveBeenCalled()
+    expect(hook.result.current.playing).toBe(true)
+  })
+
   it('ignores a late refusal from an element that was already replaced', async () => {
     let rejectOld: (e: Error) => void = () => {}
     play.mockReturnValueOnce(new Promise<void>((_, reject) => (rejectOld = reject)))
