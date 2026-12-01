@@ -535,13 +535,13 @@ const atMs = (ms: number): number => ms
 // One read after another, so a large lot does not flood the library. A grid that cannot be
 // read leaves that track out, not the whole lot.
 async function handOverOnRead(
-  reqs: SaveCuesRequest[],
+  reqs: { req: SaveCuesRequest; draft: CueDraft | undefined }[],
   onSaved: (saved: SavedCues[]) => void,
 ): Promise<void> {
   const saved: SavedCues[] = []
-  for (const r of reqs) {
-    const grid = (await window.api.cues.trackCues(r.contentId).catch(() => null))?.grid
-    if (grid) saved.push({ contentId: r.contentId, cues: r.wanted, grid })
+  for (const { req, draft } of reqs) {
+    const read = await window.api.cues.trackCues(req.contentId).catch(() => null)
+    if (read) saved.push({ contentId: req.contentId, cues: req.wanted, grid: beatsOn(draft, read) })
   }
   if (saved.length > 0) onSaved(saved)
 }
@@ -552,6 +552,10 @@ const beatsOfDraft = (draft: CueDraft, read: TrackCues) =>
   withCutFirstBeat(
     draft.grid && draftGridChanged(draft) ? gridBeats(draft.grid, read.durationMs) : read.grid,
   )
+
+// A track of a lot is counted on the grid its kept draft moved, as the open one is.
+const beatsOn = (draft: CueDraft | undefined, read: TrackCues) =>
+  draft ? beatsOfDraft(draft, read) : read.grid
 
 function AtHead<T>({
   head,
@@ -1423,15 +1427,23 @@ function Editing({
     // saved on Surco's own grid are left out: rekordbox moves them onto its beats once it
     // analyses.
     const counted: SavedCues[] = []
-    const unread: SaveCuesRequest[] = []
+    const unread: { req: SaveCuesRequest; draft: CueDraft | undefined }[] = []
     for (const r of onSaved ? reqs : []) {
       if (r.provisional || programOf(r.contentId) !== programOf(cue.contentId)) continue
-      const beats =
-        r.contentId === cue.contentId
-          ? beatsOfDraft(draft, read)
-          : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(r.contentId).queryKey)?.grid
-      if (beats) counted.push({ contentId: r.contentId, cues: r.wanted, grid: beats })
-      else unread.push(r)
+      if (r.contentId === cue.contentId) {
+        counted.push({ contentId: r.contentId, cues: r.wanted, grid: beatsOfDraft(draft, read) })
+        continue
+      }
+      const cached = queryClient.getQueryData<TrackCues | null>(
+        trackCuesQuery(r.contentId).queryKey,
+      )
+      if (cached)
+        counted.push({
+          contentId: r.contentId,
+          cues: r.wanted,
+          grid: beatsOn(kept.get(r.contentId), cached),
+        })
+      else unread.push({ req: r, draft: kept.get(r.contentId) })
     }
     if (counted.length > 0) onSaved?.(counted)
     await refreshQueued()
