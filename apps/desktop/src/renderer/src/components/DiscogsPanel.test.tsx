@@ -758,26 +758,28 @@ describe('DiscogsPanel stable results', () => {
     }
   })
 
-  it('heads the best match at the top of the list', () => {
+  // A confident pick on top is the best match; the sparkle says so instead of a heading
+  // line that pushed the first result below the track list's first row.
+  it('names a confident suggestion on top the best match on its sparkle, with no heading line', () => {
     renderPanel(
       browser({ query: 'x', results: rows, suggestedKey: 'bandcamp:9', suggestedConfident: true }),
     )
-    const label = screen.getByTestId('best-match-label')
-    expect(label).toHaveTextContent('Best match')
-    expect(label.compareDocumentPosition(screen.getAllByTestId('result-card')[0])).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    )
+    const mark = screen.getByTestId('result-suggested')
+    expect(mark).toHaveAccessibleName('Best match')
+    expect(hoverTooltip(mark)).toBe('Best match')
+    expect(screen.queryByTestId('best-match-label')).toBeNull()
   })
 
   it('calls no unconfirmed suggestion the best match, so an unrelated release is not vouched for', () => {
     renderPanel(browser({ query: 'x', results: rows, suggestedKey: 'bandcamp:9' }))
-    expect(screen.queryByTestId('best-match-label')).toBeNull()
-    expect(screen.getByTestId('result-suggested')).toBeInTheDocument()
+    expect(screen.getByTestId('result-suggested')).toHaveAccessibleName('Suggested')
   })
 
-  it('heads nothing when the suggestion is not the first row', () => {
-    renderPanel(browser({ query: 'x', results: rows, suggestedKey: 'deezer:5' }))
-    expect(screen.queryByTestId('best-match-label')).toBeNull()
+  it('calls a suggestion that is not the first row only suggested', () => {
+    renderPanel(
+      browser({ query: 'x', results: rows, suggestedKey: 'deezer:5', suggestedConfident: true }),
+    )
+    expect(screen.getByTestId('result-suggested')).toHaveAccessibleName('Suggested')
   })
 
   // Late answers wait at the foot of the list, where "Still searching" stood: inserted

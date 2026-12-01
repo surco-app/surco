@@ -374,7 +374,6 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     const pressing = resultPressing(r)
     return (
       <Fragment key={rk}>
-        {best && <BestMatchLabel testid="best-match-label" label={tr('editor.bestMatch')} />}
         <div data-testid="result-card" data-key={rk} className="px-1.5 pt-0.5">
           {/* Result as a card, matching the track list's rows so both columns read as the
                       same component. The wide column earns the title a full two lines instead of a
@@ -429,7 +428,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                 </span>
                 {/* The suggestion is the track list's match sparkle, not a filled
                             chip: a signal, marked like the row's quality tick, with its
-                            "Suggested" label in the tooltip. Never a check — nothing is
+                            "Suggested" or "Best match" in the tooltip. Never a check — nothing is
                             applied until the user opens the release and picks a track. */}
                 {suggested && (
                   // role="img" with the word as its name: the tooltip only answers a
@@ -438,11 +437,15 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                   <span
                     data-testid="result-suggested"
                     role="img"
-                    aria-label={tr('editor.matchSuggested')}
+                    aria-label={tr(best ? 'editor.bestMatch' : 'editor.matchSuggested')}
                     className="group/dot relative flex shrink-0 text-[var(--color-accent)]"
                   >
                     <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    <Tooltip label={tr('editor.matchSuggested')} align="start" scope="dot" />
+                    <Tooltip
+                      label={tr(best ? 'editor.bestMatch' : 'editor.matchSuggested')}
+                      align="start"
+                      scope="dot"
+                    />
                   </span>
                 )}
                 {/* Curated, not raw: the first label only (Discogs' label[] also lists
