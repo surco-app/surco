@@ -1250,12 +1250,18 @@ function Editing({
       document.removeEventListener('mousedown', onDown)
     }
   }, [colourOpen, focusEditor])
-  // Capture on body runs after the BPM menu's own capture listener on document and before the
-  // bubble listeners of the open menus, so it only takes an Escape no menu is there to answer.
+  // Capture on body runs before the bubble listeners of the open menus, so it looks for an open
+  // popover itself (its trigger says so, or it is a menu or a list) and leaves that Escape to it.
   useEffect(() => {
     if (!dragArmed || menuOpen || colourOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      if (
+        document.querySelector(
+          '[aria-haspopup][aria-expanded="true"], [role="menu"], [role="listbox"]',
+        )
+      )
+        return
       e.stopPropagation()
       setDragArmed(false)
     }

@@ -2374,6 +2374,33 @@ describe('CuesSection maximized grid', () => {
       expect(editor()).toHaveAttribute('data-maximized', 'true')
     })
 
+    it('lets an open flow list take its Escape first, and disarms the mode with the next one', async () => {
+      setup()
+      await maximize()
+      const button = screen.getByTestId('cues-grid-drag')
+      fireEvent.click(button)
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      fireEvent.keyDown(screen.getByTestId('cues-flow-listbox'), { key: 'Escape' })
+      expect(screen.queryByTestId('cues-flow-listbox')).toBeNull()
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('lets the open key legend take its Escape first, and disarms the mode with the next one', async () => {
+      setup()
+      await maximize()
+      const button = screen.getByTestId('cues-grid-drag')
+      fireEvent.click(button)
+      fireEvent.click(screen.getByTestId('cues-keys'))
+      expect(screen.getByTestId('cues-legend')).toBeInTheDocument()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(screen.queryByTestId('cues-legend')).toBeNull()
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+    })
+
     it('still places a cue with a click that does not move while armed, since only a drag moves the grid', async () => {
       setup()
       await maximize()
