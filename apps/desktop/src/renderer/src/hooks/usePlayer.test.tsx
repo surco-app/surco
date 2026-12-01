@@ -465,6 +465,38 @@ describe('usePlayer decode-failure recovery', () => {
     expect(audio.play).toHaveBeenCalledTimes(2)
   })
 
+  // A track rewritten at the same path while it sounds (an in-place Update, a tag or cue
+  // save) is refused to the element that started on the old file, which errors instead of
+  // decoding new bytes with the old header. That is no damage: the player reloads the file
+  // once from where it was, and only a failure before it sounds again goes to the recovery
+  // transcode, a whole re-encode of the file.
+  it('reloads a track that was sounding once from where it was before trying the recovery transcode', () => {
+    const audio = playedTrack('/m/rewritten.aiff')
+    fireEvent.playing(audio)
+    const placed: number[] = []
+    Object.defineProperty(audio, 'currentTime', {
+      get: () => 42,
+      set: (t: number) => placed.push(t),
+      configurable: true,
+    })
+    fireEvent.error(audio)
+    expect(isRecoveryUrl(audio.src)).toBe(false)
+    expect(mediaPathFromUrl(audio.src)).toBe('/m/rewritten.aiff')
+    expect(placed).toEqual([42])
+    expect(audio.play).toHaveBeenCalledTimes(2)
+    fireEvent.error(audio)
+    expect(isRecoveryUrl(audio.src)).toBe(true)
+    expect(audio.play).toHaveBeenCalledTimes(3)
+  })
+
+  it('sends a new source that fails before it sounds straight to the recovery transcode', () => {
+    const audio = playedTrack('/m/next.flac')
+    fireEvent.playing(audio)
+    fireEvent.loadStart(audio)
+    fireEvent.error(audio)
+    expect(isRecoveryUrl(audio.src)).toBe(true)
+  })
+
   it('gives up when the recovery stream fails too, instead of retrying forever', () => {
     const audio = playedTrack('/m/hopeless.flac')
     fireEvent.error(audio)

@@ -234,9 +234,27 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
+    // A track rewritten at the same path while it sounds (an in-place Update, a tag or cue
+    // save) is refused to the element that started on the old file, so it errors rather than
+    // decode new bytes with the old header. No damage there: the file is reloaded once from
+    // where it was, and only a failure before it sounds again goes on to the recovery
+    // transcode below.
+    let sounded = false
+    const onPlaying = (): void => {
+      sounded = true
+    }
     const onError = (): void => {
       const path = playingPathRef.current
       if (!path || !audio.src) return
+      if (sounded && !isRecoveryUrl(audio.src)) {
+        const at = audio.currentTime
+        sounded = false
+        audio.src = mediaUrl(path)
+        audio.currentTime = at
+        audio.play().catch(() => {})
+        return
+      }
+      sounded = false
       const detail = audio.error?.message ?? 'unknown'
       if (isRecoveryUrl(audio.src)) {
         window.api.logError(`playback: recovery stream for ${path} failed too (${detail})`)
@@ -246,8 +264,18 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
       audio.src = mediaRecoveryUrl(path)
       audio.play().catch(() => {})
     }
+    // A new source has not sounded yet, whatever the one before it did.
+    const onLoadStart = (): void => {
+      sounded = false
+    }
+    audio.addEventListener('playing', onPlaying)
+    audio.addEventListener('loadstart', onLoadStart)
     audio.addEventListener('error', onError)
-    return () => audio.removeEventListener('error', onError)
+    return () => {
+      audio.removeEventListener('playing', onPlaying)
+      audio.removeEventListener('loadstart', onLoadStart)
+      audio.removeEventListener('error', onError)
+    }
   }, [])
 
   // Chromium can't decode AIFF (Surco's default DJ format), so the surco:// handler

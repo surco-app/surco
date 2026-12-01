@@ -38,11 +38,22 @@ const fakeDeps = (allowed: string[]) => {
     trackMediaStream: (path: string, stream: ReadStream) => {
       tracked.push({ path, stream })
     },
+    version: vi.fn(async (_path: string) => 'v1'),
   } satisfies MediaProtocolDeps
   return { deps, tracked }
 }
 
-const get = (url: string, headers: Record<string, string> = {}) => new Request(url, { headers })
+// A playback's requests carry the version of the file it started on (see serveMedia).
+const at = (url: string, version: string): string => {
+  const u = new URL(url)
+  u.searchParams.set('v', version)
+  return u.toString()
+}
+
+const get = (url: string, headers: Record<string, string> = {}, version: string | null = 'v1') =>
+  new Request(url.startsWith('surco://media/') && version !== null ? at(url, version) : url, {
+    headers,
+  })
 
 const body = async (res: Response) => Buffer.from(await res.arrayBuffer())
 
@@ -177,6 +188,51 @@ describe('serveMedia', () => {
     await body(await serveMedia(get(mediaRecoveryUrl(aiff)), deps))
 
     expect(tracked).toEqual([])
+  })
+
+  // A track rewritten at the same path while it sounds (an in-place Update, a tag or cue
+  // save) can change its format: an element that started on the old file decodes with the
+  // old header. Every playback is tied to the version it began on: the first request is sent
+  // on to the current version's URL, and a request for a version that is gone is refused, so
+  // the element errors instead of decoding new bytes with an old header (full-scale noise).
+  describe('a file that changes while it plays', () => {
+    it('sends the first request of a playback on to the URL of the current version', async () => {
+      const { deps } = fakeDeps([track])
+
+      const res = await serveMedia(get(mediaUrl(track), {}, null), deps)
+
+      expect(res.status).toBe(302)
+      expect(res.headers.get('Location')).toBe(at(mediaUrl(track), 'v1'))
+    })
+
+    it('keeps the recovery flag when it sends a recovery request on', async () => {
+      const { deps } = fakeDeps([track])
+
+      const res = await serveMedia(get(mediaRecoveryUrl(track), {}, null), deps)
+
+      expect(res.headers.get('Location')).toBe(at(mediaRecoveryUrl(track), 'v1'))
+    })
+
+    it('refuses a range of a version that is gone, with no bytes and no stream', async () => {
+      const { deps, tracked } = fakeDeps([track])
+      deps.version.mockResolvedValue('v2')
+
+      const res = await serveMedia(get(mediaUrl(track), { range: 'bytes=100-' }), deps)
+
+      expect(res.status).toBeGreaterThanOrEqual(400)
+      expect((await body(res)).length).toBe(0)
+      expect(tracked).toEqual([])
+      expect(deps.resolvePlayable).not.toHaveBeenCalled()
+    })
+
+    it('serves the version the playback started on', async () => {
+      const { deps } = fakeDeps([track])
+
+      const res = await serveMedia(get(mediaUrl(track), { range: 'bytes=100-299' }), deps)
+
+      expect(res.status).toBe(206)
+      expect(deps.version).toHaveBeenCalledWith(track)
+    })
   })
 
   describe('an AIFF served as a WAV on the fly', () => {

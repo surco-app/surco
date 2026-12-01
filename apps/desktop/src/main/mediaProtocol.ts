@@ -14,7 +14,12 @@ export interface MediaProtocolDeps {
   resolvePlayable: (path: string) => Promise<PlayableSource>
   resolveRecovered: (path: string) => Promise<PlayableSource>
   trackMediaStream: (requestedPath: string, stream: ReadStream) => void
+  // The version of the file on disk (mtime and size), which ties a playback to the bytes it
+  // started on.
+  version: (path: string) => Promise<string>
 }
+
+const VERSION_PARAM = 'v'
 
 // Serve the local audio file ourselves with real HTTP range support: the
 // <audio> element seeks by re-requesting a byte range, and it only honours the
@@ -47,6 +52,21 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
   // arbitrary-file-read primitive.
   const requested = mediaPathFromUrl(req.url)
   if (!deps.isAllowed(requested)) return new Response('Forbidden', { status: 403 })
+  // A track rewritten at the same path while it sounds (an in-place Update, a tag or cue
+  // save) can change its format, and an element decodes every later range with the header
+  // it read first: new bytes under an old header are full-scale noise. So each playback is
+  // tied to the version it began on. Its first request is sent on to that version's URL,
+  // which the element keeps for every range after; a range of a version that is gone is
+  // refused, and the element errors instead of playing wrong bytes. The refusal has no
+  // body: Chromium feeds an error response's body to the decoder as media.
+  const url = new URL(req.url)
+  const version = await deps.version(requested)
+  const asked = url.searchParams.get(VERSION_PARAM)
+  if (asked === null) {
+    url.searchParams.set(VERSION_PARAM, version)
+    return Response.redirect(url.toString(), 302)
+  }
+  if (asked !== version) return new Response(null, { status: 409 })
   // AIFF can't be decoded by the <audio> element, so resolvePlayable swaps it
   // for a WAV: one computed on the fly from the AIFF's own bytes, or a transcode
   // (every other format streams untouched). The recovery flag is the renderer

@@ -213,6 +213,7 @@ import { configureBackupStore } from './originalKeeper'
 import { createOutputReservations } from './outputReservations'
 import {
   cleanupPlaybackTemps,
+  fileVersion,
   recordPlaybackTempsIn,
   resolvePlayable,
   resolveRecovered,
@@ -2786,6 +2787,7 @@ app.whenReady().then(() => {
       resolvePlayable,
       resolveRecovered,
       trackMediaStream,
+      version: fileVersion,
     }),
   )
   migrateProviderDefaults()

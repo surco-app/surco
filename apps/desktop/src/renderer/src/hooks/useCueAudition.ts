@@ -45,6 +45,7 @@ export function useCueAudition(
   const playsInFlight = useRef(0)
   const waitTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const waitingFor = useRef<'sound' | 'seek' | null>(null)
+  const restart = useRef<(fromMs: number) => void>(() => {})
 
   const unfollow = useCallback((): void => {
     if (frame.current !== null) cancelAnimationFrame(frame.current)
@@ -156,7 +157,16 @@ export function useCueAudition(
       if (wanted.current) sound(audio)
     }
     audio.onended = () => pause()
-    audio.onerror = () => stop()
+    // A sounding track rewritten at the same path (an in-place Update, a tag or cue save) is
+    // refused to this element, which started on the old file, so it errors rather than
+    // decode new bytes with the old header. It is reloaded once from where it was, onto the
+    // rewritten file; a second failure before it sounds again is a real one and stops.
+    audio.onerror = () => {
+      const resume = wanted.current && sounding.current
+      const at = audio.currentTime * 1000 + lead.current
+      stop()
+      if (resume) restart.current(at)
+    }
     audio.onplaying = () => {
       if (audioRef.current !== audio) return
       sounding.current = true
@@ -191,6 +201,8 @@ export function useCueAudition(
     },
     [load, sound, beginWait],
   )
+
+  restart.current = start
 
   const toggle = useCallback(
     (fromMs: number): void => (wanted.current ? pause() : start(fromMs)),

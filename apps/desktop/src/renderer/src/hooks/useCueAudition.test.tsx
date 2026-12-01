@@ -318,6 +318,41 @@ describe('useCueAudition', () => {
     expect(hook.result.current.playing).toBe(true)
   })
 
+  // A track rewritten at the same path while it sounds (an in-place Update, a tag or cue
+  // save) is refused to the element that started on the old file, so it errors instead of
+  // decoding the new bytes with the old header. The editor reloads it once, from where it
+  // was, and the DJ keeps listening to the rewritten file. A second failure in a row is a
+  // real one: it stops there.
+  it('reloads a sounding track once where it was when its element fails, then stops on a second failure', async () => {
+    const { hook } = await started()
+    act(() => audios[0].onplaying?.())
+    audios[0].currentTime = 42
+    act(() => audios[0].onerror?.())
+    expect(audios).toHaveLength(2)
+    expect(audios[1].src).toContain('g.wav')
+    expect(hook.result.current.playing).toBe(true)
+    await act(async () => {
+      audios[1].onloadedmetadata?.()
+    })
+    expect(audios[1].currentTime).toBe(42)
+    act(() => audios[1].onerror?.())
+    expect(audios).toHaveLength(2)
+    expect(hook.result.current.playing).toBe(false)
+  })
+
+  it('reloads again after the reloaded element has sounded', async () => {
+    const { hook } = await started()
+    act(() => audios[0].onplaying?.())
+    act(() => audios[0].onerror?.())
+    await act(async () => {
+      audios[1].onloadedmetadata?.()
+    })
+    act(() => audios[1].onplaying?.())
+    act(() => audios[1].onerror?.())
+    expect(audios).toHaveLength(3)
+    expect(hook.result.current.playing).toBe(true)
+  })
+
   it('honours a jump asked before the metadata arrived', () => {
     const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
     act(() => hook.result.current.toggle(64000))
