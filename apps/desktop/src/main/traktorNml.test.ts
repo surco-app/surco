@@ -1599,49 +1599,6 @@ describe('patches written after the DJ edited the entry', () => {
     )
   })
 
-  // Nothing but the stars changed while a replace onto the same path waited: the cues are
-  // all where they were when it was held, so the shift is still owed to them.
-  it('shifts the cues of a replace onto the same path when only the stars changed', () => {
-    const samePath: NmlPatch = {
-      volume: 'Macintosh HD',
-      dir: '/:Musica/:',
-      file: 'uno.aiff',
-      relocates: true,
-      outputVolume: 'Macintosh HD',
-      outputDir: '/:Musica/:',
-      outputFile: 'uno.aiff',
-      cueShift: { shiftMs: -51 },
-    }
-    const states = entryStates(entryWith('Mine', '153'), [samePath], 'Macintosh HD')
-    const starred = entryWith('Mine', '204')
-
-    const out = applyPatches(
-      starred,
-      spareEditedEntries(starred, [samePath], states, 'Macintosh HD'),
-    )
-
-    expect(out).toContain('START="551')
-  })
-
-  // The same for a file rewritten in place under its own name, a silence trim for one.
-  it('shifts the cues of a rewrite in place when only the stars changed', () => {
-    const inPlace: NmlPatch = {
-      volume: 'Macintosh HD',
-      dir: '/:Musica/:',
-      file: 'uno.aiff',
-      cueShift: { shiftMs: -51 },
-    }
-    const states = entryStates(entryWith('Mine', '153'), [inPlace], 'Macintosh HD')
-    const starred = entryWith('Mine', '204')
-
-    const out = applyPatches(
-      starred,
-      spareEditedEntries(starred, [inPlace], states, 'Macintosh HD'),
-    )
-
-    expect(out).toContain('START="551')
-  })
-
   // Traktor may write the moved entry's name in another case than the patch asked for: it is
   // on the converted file all the same, and a replay must not take it for one still to move.
   it('does not shift the cues twice when the moved entry is spelt in another case', () => {

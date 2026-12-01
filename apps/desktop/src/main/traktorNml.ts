@@ -322,7 +322,7 @@ export function cuesUnmoved(
     const was = cues[i]
     if (moved?.length !== 1 || was == null) return null
     const telling = (was.match(CUE_V2_RE) ?? []).some(
-      (cue) => attr(cue, 'TYPE') !== '4' && Number(attr(cue, 'START')) >= 0.0005,
+      (cue) => attr(cue, 'TYPE') !== '4' && Math.abs(Number(attr(cue, 'START'))) >= 0.0005,
     )
     return telling && cuesHeld(was, entryCues(written.slice(moved[0].start, moved[0].end)))
   })
@@ -929,10 +929,10 @@ function matchedEntries(
 //
 // The move still carries the conversion's cue shift while it is owed: every cue the entry
 // holds, the DJ's included, was set on the source's audio, and on the converted file without
-// the shift they all played 51 ms early after an MP3. Where the move changes the entry's
-// place, an entry already there says the write went in and the shift would go in twice. Where
-// it does not (a rewrite in place, a replace onto the very path it leaves), the cues say it:
-// all of them still where they were when the patch was held are cues not shifted yet.
+// the shift they all played 51 ms early after an MP3. An entry already where the move takes
+// it says the write went in, and the shift would go in twice. A move that changes no place (a
+// rewrite in place, a replace onto the very path it leaves) cannot say it either way, and the
+// cues stay as they are rather than risk a second shift.
 export function spareEditedEntries(
   nml: string,
   patches: NmlPatch[],
@@ -958,10 +958,7 @@ export function spareEditedEntries(
     places ??= new Set(
       findEntries(nml).map((e) => locationKey(e.volume, e.dir, e.file).toLowerCase()),
     )
-    const owed =
-      to === from
-        ? cuesHeld((JSON.parse(held) as [string[]])[0].join(''), entryCues(block))
-        : !places.has(to)
+    const owed = to !== from && !places.has(to)
     return {
       volume,
       dir,
