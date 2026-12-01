@@ -2681,10 +2681,44 @@ describe('CuesSection maximized grid', () => {
       expect(bars()).toEqual(before)
     })
 
-    it('stops when the editor is no longer maximized', async () => {
+    it('stops where it is when the grid becomes uneditable, and does not go on once it is editable again', async () => {
+      const real = await vi.importActual<typeof import('../lib/gridGate')>('../lib/gridGate')
+      const view = setup({ activeCueFlow: 'manual' }, READ, { cues: { gridFit: fitAt(46) } })
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      doubleClick()
+      runFrames(3)
+      const midway = offset()
+      expect(midway).toBeGreaterThan(0)
+      try {
+        vi.mocked(gridGate).mockReturnValue('editor.cues.grid.varying')
+        view.rerender({})
+      } finally {
+        vi.mocked(gridGate).mockImplementation(real.gridGate)
+      }
+      view.rerender({})
+      settle()
+      expect(offset()).toBe(midway)
+    })
+
+    it('does not carry on over the editor of another track', async () => {
+      const cancel = vi.fn<(id: number) => void>()
+      vi.stubGlobal('cancelAnimationFrame', cancel)
+      const view = setup({ activeCueFlow: 'manual' }, READ, { cues: { gridFit: fitAt(46) } })
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      doubleClick()
+      runFrames(3)
+      cancel.mockClear()
+      view.rerender({ cue: { contentId: '104', path: '/m/h.wav', label: 'Other' } })
+      expect(cancel).toHaveBeenCalled()
+    })
+
+    it('leaves the grid where it was when the editor is minimized mid jump', async () => {
       await opened()
       doubleClick()
       runFrames(3)
+      const midway = offset()
       fireEvent.click(screen.getByTestId('section-maximize'))
       await waitFor(() =>
         expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false'),
@@ -2694,8 +2728,7 @@ describe('CuesSection maximized grid', () => {
       await waitFor(() =>
         expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
       )
-      expect(offset()).toBeGreaterThan(0)
-      expect(offset()).toBeLessThan(46)
+      expect(offset()).toBe(midway)
     })
 
     it('stops its frame when the editor goes away', async () => {

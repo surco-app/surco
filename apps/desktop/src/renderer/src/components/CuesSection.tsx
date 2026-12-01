@@ -312,7 +312,10 @@ const SAVED_FEEDBACK_MS = 2000
 const GRID_SETTLE_MS = 250
 // Above the OS key repeat interval, so a held ⌥← or ⌥→ is one gesture and two taps are two.
 const KEY_BURST_MS = 600
+// Below this a line is on its kick for any ear, and the jump has nothing to move or to undo.
 const JUMP_MIN_MS = 0.05
+// A frame that lasted longer (tab in the background, a stall) is stepped as 50 ms so the line
+// does not leap across the distance in one frame.
 const MAX_JUMP_FRAME_S = 0.05
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
