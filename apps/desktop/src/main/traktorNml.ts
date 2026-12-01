@@ -287,6 +287,46 @@ function cuesHeld(before: string, now: string): boolean {
   })
 }
 
+// Whether the write moved an entry onto the converted file and left every cue it had exactly
+// where it was, for the check to hold against the shift the conversion owes them: the patch the
+// write was handed may have lost it on the way (a held patch, a retry), and an entry on an MP3
+// with its cues where they sat on the AIFF plays every one of them early. null where the write
+// did not move the entry or read no cues for it, and false where no cue could tell: a grid
+// follows its own phase and a cue at the start stays there under a head trim.
+export function cuesUnmoved(
+  written: string,
+  patches: NmlPatch[],
+  before: (string | null)[],
+  cues: (string | null)[],
+  bootVolume: string,
+): (boolean | null)[] {
+  const keys = patches.map((patch, i) => {
+    const file = before[i]
+    if (file == null || cues[i] == null) return null
+    const volume = patch.volume || bootVolume
+    const to = patch.relocates
+      ? relocatedKey(patch, bootVolume)
+      : patch.newFile && locationKey(volume, patch.dir, patch.newFile)
+    const from = locationKey(volume, patch.dir, file)
+    return to && to !== from ? { from, to } : null
+  })
+  if (keys.every((key) => key === null)) return keys.map(() => null)
+  const at = new Map<string, NmlEntry[]>()
+  for (const e of findEntries(written)) {
+    const k = locationKey(e.volume, e.dir, e.file)
+    at.set(k, [...(at.get(k) ?? []), e])
+  }
+  return keys.map((key, i) => {
+    const moved = key && !at.has(key.from) ? at.get(key.to) : undefined
+    const was = cues[i]
+    if (moved?.length !== 1 || was == null) return null
+    const telling = (was.match(CUE_V2_RE) ?? []).some(
+      (cue) => attr(cue, 'TYPE') !== '4' && Number(attr(cue, 'START')) > 0,
+    )
+    return telling && cuesHeld(was, entryCues(written.slice(moved[0].start, moved[0].end)))
+  })
+}
+
 // Traktor writes COVERARTID only on <INFO>, so the read is anchored there rather than
 // to a bare `COVERARTID="..."` search — anchoring to the element it actually lives on is
 // what makes taking the "first occurrence" correct instead of coincidental. Non-global:

@@ -4,7 +4,13 @@ vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import { beginNmlBatch, endNmlBatch, recordNmlPatch, redirectNmlPatch } from './nmlBatch'
-import { applyPatches, cuesWritten, matchedEntryFacts, type NmlPatch } from './traktorNml'
+import {
+  applyPatches,
+  cuesUnmoved,
+  cuesWritten,
+  matchedEntryFacts,
+  type NmlPatch,
+} from './traktorNml'
 import { playlistsNaming } from './traktorPlaylistModel'
 import { readTraktorTree } from './traktorPlaylists'
 import { checkTraktor, type TraktorExpect } from './verifyTraktor'
@@ -623,5 +629,82 @@ describe('a replace', () => {
   it('a patch with a cueShift does not compare cue positions', () => {
     const shifted = { cueShift: { shiftMs: 50 } }
     expect(keyOf(moved(), shifted, keptBy(nml(moved()), shifted))?.detail.key).toBe('traktorOk')
+  })
+})
+
+// The Traktor side of the bug a Retry hid: the entry moved onto the MP3 with every cue where it
+// sat on the AIFF, 51 ms early, and the check said ok. What the conversion owes the cues is its
+// own shift, whatever patch the write was handed; the write says whether it left them where
+// they were.
+describe('a conversion that owes the cues a shift', () => {
+  const owed = (over: Partial<NmlPatch> = {}) => patch({ cueShift: { shiftMs: -51 }, ...over })
+  const judged = (start: string, conversion: NmlPatch, handed: NmlPatch) => {
+    const original = nml(withCue(entry('Title.aiff'), start))
+    const { before, cues } = matchedEntryFacts(original, [handed])
+    const written = applyPatches(original, [handed])
+    const [unmoved] = cuesUnmoved(written, [handed], before, cues, BOOT)
+    const list: TraktorExpect[] = [{ patch: conversion, before: before[0], cuesUnmoved: unmoved }]
+    return checkTraktor(written, list, BOOT)[0]?.detail.key
+  }
+
+  it('a write that moved the entry but left its cues where they were is traktorCuesChanged', () => {
+    expect(judged('2000', owed(), patch())).toBe('traktorCuesChanged')
+  })
+
+  it('a replace that moved the entry but left its cues where they were is traktorCuesChanged', () => {
+    const replace = patch({
+      newFile: undefined,
+      relocates: true,
+      outputVolume: 'Public',
+      outputDir: '/:New/:',
+      outputFile: 'Title.mp3',
+    })
+    expect(judged('2000', { ...replace, cueShift: { shiftMs: -51 } }, replace)).toBe(
+      'traktorCuesChanged',
+    )
+  })
+
+  it('a write that shifted them is traktorOk', () => {
+    expect(judged('2000', owed(), owed())).toBe('traktorOk')
+  })
+
+  // Never a false alarm: without a known shift, or one too small to tell, nothing is judged.
+  it('a conversion that owes no shift is not judged on its cues', () => {
+    expect(judged('2000', patch(), patch())).toBe('traktorOk')
+    expect(judged('2000', owed({ cueShift: { shiftMs: -0.4 } }), patch())).toBe('traktorOk')
+  })
+
+  // A head trim moves cues earlier and stops them at the start: one already there stays put.
+  it('an entry whose only cue a trim cannot move is not judged', () => {
+    const trim = owed({ cueShift: { shiftMs: 1000 } })
+    expect(judged('0', trim, trim)).toBe('traktorOk')
+  })
+
+  // A grid is a phase within the beat: shifted by a whole beat it lands where it was.
+  it('an entry whose only cue is a grid is not judged', () => {
+    const grid =
+      '</LOCATION><CUE_V2 NAME="AutoGrid" DISPL_ORDER="0" TYPE="4" START="100.000000" LEN="0.000000" REPEATS="-1" HOTCUE="-1"><GRID BPM="120.000000"></GRID></CUE_V2>'
+    const original = nml(entry('Title.aiff').replace('</LOCATION>', grid))
+    const beat = owed({ cueShift: { shiftMs: -500 } })
+    const { before, cues } = matchedEntryFacts(original, [beat])
+    const written = applyPatches(original, [beat])
+    expect(written).toContain('START="100.000000"')
+    expect(cuesUnmoved(written, [beat], before, cues, BOOT)).toEqual([false])
+  })
+
+  // The write could not take the new name: the entry stayed, and staying is judged elsewhere.
+  it('an entry the write did not move is not judged on its cues', () => {
+    const original = nml(withCue(entry('Title.aiff'), '2000'))
+    const { before, cues } = matchedEntryFacts(original, [patch()])
+    expect(cuesUnmoved(original, [patch()], before, cues, BOOT)).toEqual([null])
+  })
+
+  // Another entry already held the new name, with the same cue: the write left both alone, and
+  // the one on the new name is not the entry it was asked to move.
+  it('an entry left on the source beside one already on the new name is not judged', () => {
+    const original = nml(withCue(entry('Title.aiff'), '2000'), withCue(entry('Title.wav'), '2000'))
+    const { before, cues } = matchedEntryFacts(original, [patch()])
+    const written = applyPatches(original, [patch()])
+    expect(cuesUnmoved(written, [patch()], before, cues, BOOT)).toEqual([null])
   })
 })

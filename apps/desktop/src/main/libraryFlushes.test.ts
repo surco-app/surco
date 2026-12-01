@@ -1737,6 +1737,10 @@ describe('flushConversionBatch outcome', () => {
             [traktorPatchKey(patch), true],
             [traktorPatchKey(missing), null],
           ]),
+          cuesUnmoved: new Map([
+            [traktorPatchKey(patch), false],
+            [traktorPatchKey(missing), null],
+          ]),
           lists: new Map([
             [traktorPatchKey(patch), []],
             [traktorPatchKey(missing), null],

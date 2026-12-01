@@ -78,6 +78,7 @@ export type TraktorWrite =
   | {
       before: Map<string, string | null>
       cuesKept?: Map<string, boolean | null>
+      cuesUnmoved?: Map<string, boolean | null>
       lists?: Map<string, { id: string; name: string }[] | null>
       stayed?: string[]
     }
@@ -207,6 +208,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
   // with none was never written, and its re-read cannot say anything.
   const traktorBefore = new Map<string, string | null>()
   const traktorCues = new Map<string, boolean | null>()
+  const traktorUnmoved = new Map<string, boolean | null>()
   const traktorLists = new Map<string, { id: string; name: string }[]>()
   // Tracks whose repoint sits in a queue, by place: re-checked when that queue applies.
   const awaiting: Record<Place, Set<VerifyEntry>> = {
@@ -321,6 +323,9 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
       const cues = result.cuesKept?.get(key)
       if (cues === undefined) traktorCues.delete(e.trackId)
       else traktorCues.set(e.trackId, cues)
+      const unmoved = result.cuesUnmoved?.get(key)
+      if (unmoved === undefined) traktorUnmoved.delete(e.trackId)
+      else traktorUnmoved.set(e.trackId, unmoved)
       const lists = result.lists?.get(key)
       if (lists) traktorLists.set(e.trackId, lists)
       else traktorLists.delete(e.trackId)
@@ -347,6 +352,9 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
             patch,
             before,
             cuesKept: traktorCues.get(e.trackId),
+            ...(traktorUnmoved.has(e.trackId)
+              ? { cuesUnmoved: traktorUnmoved.get(e.trackId) }
+              : {}),
             ...(traktorLists.has(e.trackId) ? { listed: traktorLists.get(e.trackId) } : {}),
             ...(e.names ? { names: e.names } : {}),
             ...(e.playlists?.traktor ? { to: e.to, playlists: e.playlists.traktor } : {}),
@@ -383,6 +391,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
             entries.delete(id)
             traktorBefore.delete(id)
             traktorCues.delete(id)
+            traktorUnmoved.delete(id)
             traktorLists.delete(id)
           }
       const previous = entries.get(e.trackId)
@@ -397,6 +406,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
       stamps.set(e, { job: e.verification.job, seq: e.verification.seq ?? 0 })
       traktorBefore.delete(e.trackId)
       traktorCues.delete(e.trackId)
+      traktorUnmoved.delete(e.trackId)
       traktorLists.delete(e.trackId)
       registered += 1
       order.set(e, registered)

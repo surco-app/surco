@@ -8,6 +8,7 @@ import {
   type NmlEntry,
   type NmlPatch,
   relocatedKey,
+  SAME_CUE_MS,
 } from './traktorNml'
 import { type ModelNode, parsePlaylists } from './traktorPlaylistModel'
 import { traktorCollectionIndex } from './traktorPlaylists'
@@ -15,7 +16,8 @@ import { formatOf } from './verifyFile'
 
 // before is the FILE of the entry the patch matched in the collection read ahead of the
 // write (matchedEntryFiles), null when Traktor had no entry for the track. cuesKept is what
-// the write did to that entry's cues (cuesWritten), null when it read none.
+// the write did to that entry's cues (cuesWritten), null when it read none, and cuesUnmoved
+// whether it moved the entry onto the new file with every cue where it was (cuesUnmoved).
 export interface TraktorAddExpect {
   add: true
   to: string
@@ -26,6 +28,7 @@ export interface TraktorExpect {
   patch: NmlPatch
   before: string | null
   cuesKept?: boolean | null
+  cuesUnmoved?: boolean | null
   names?: NmlPatch['tags']
   to?: string
   playlists?: RekordboxPlaylistTarget[]
@@ -187,7 +190,7 @@ function judge(
     }
     if (on > 1) return check('mismatch', 'traktorAmbiguous', { count: on })
     if (on === 0) return check('mismatch', 'traktorMissing')
-    if (e.cuesKept === false) return check('mismatch', 'traktorCuesChanged')
+    if (e.cuesKept === false || unshifted(e)) return check('mismatch', 'traktorCuesChanged')
     return check('ok', 'traktorOk', { format })
   }
   // The output went to another folder and the entry stays on the source (heldCuesKey, traktorNml.ts).
@@ -213,6 +216,14 @@ function judge(
   // A rename that only recomposed or recased the name leaves one entry that is both the old
   // name and the new one.
   if (old > 0 && oldKey !== newKey.toLowerCase()) return stillOld
+  if (on === 1 && unshifted(e)) return check('mismatch', 'traktorCuesChanged')
   if (on === 1) return check('ok', 'traktorOk', { format: formatOf(extname(patch.newFile)) })
   return check('mismatch', 'traktorMissing')
+}
+
+// The conversion owed the cues a shift (its own patch says so, whatever the write was handed)
+// and the write moved the entry with every cue where it was. A shift unknown or too small to
+// tell is not judged.
+function unshifted(e: TraktorExpect): boolean {
+  return e.cuesUnmoved === true && Math.abs(e.patch.cueShift?.shiftMs ?? 0) >= SAME_CUE_MS
 }

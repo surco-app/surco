@@ -603,6 +603,33 @@ describe('verify registry', () => {
     expect(deps.readTraktor.mock.calls.map((c) => c[0])).toEqual([[expected], [expected]])
   })
 
+  // Whether the write moved the entry with its cues where they were reaches the check with the
+  // conversion's own patch, which says what shift the cues were owed.
+  it("Traktor keeps the write's word on the cues it moved for a retry that only reads again", async () => {
+    const { deps, registry } = setup()
+    deps.readTraktor.mockResolvedValueOnce([mismatch('traktor', 'traktorCuesChanged')])
+    const p: NmlPatch = {
+      volume: 'HD',
+      dir: '/:M/:',
+      file: 'a.aiff',
+      newFile: 'a.mp3',
+      cueShift: { shiftMs: -51 },
+    }
+    registry.register(entry('a', { places: new Set(['file', 'traktor']), traktorPatch: p }))
+    await registry.afterFlush({
+      ...written,
+      traktor: {
+        before: new Map([[traktorPatchKey(p), 'a.aiff']]),
+        cuesUnmoved: new Map([[traktorPatchKey(p), true]]),
+      },
+    })
+
+    await registry.retry('a')
+
+    const expected = { patch: p, before: 'a.aiff', cuesUnmoved: true }
+    expect(deps.readTraktor.mock.calls.map((c) => c[0])).toEqual([[expected], [expected]])
+  })
+
   // The playlists the write read stand for the collection just before that write. By a Retry
   // the DJ may have deleted one in Traktor, and a deleted playlist no longer names the entry:
   // only a new write reads them again.

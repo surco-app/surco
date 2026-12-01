@@ -8,6 +8,7 @@ import { readEmbeddedCover } from './tags'
 import { refreshCachedCoverArt } from './traktorCoverCache'
 import {
   applyPatches,
+  cuesUnmoved,
   cuesWritten,
   detachedOutputPaths,
   matchedEntryFacts,
@@ -53,8 +54,9 @@ export interface SyncResult {
   // Once the collection was read: the FILE of the entry each patch matched in it, in the
   // order given, null where Traktor had none (see matchedEntryFacts).
   before?: (string | null)[]
-  // What the write did to the cues of those same entries (cuesWritten).
+  // What the write did to the cues of those same entries (cuesWritten, cuesUnmoved).
   cuesKept?: (boolean | null)[]
+  cuesUnmoved?: (boolean | null)[]
   // The playlists naming those same entries, read at the same time.
   lists?: ({ id: string; name: string }[] | null)[]
   stayed?: string[]
@@ -95,12 +97,19 @@ export async function syncCollection(
   const patched = applyPatches(original, located, onDisk)
   const { before, cues, keys } = matchedEntryFacts(original, located, onDisk)
   const cuesKept = cuesWritten(patched, located, before, cues, bootVolume)
+  const unmoved = cuesUnmoved(patched, located, before, cues, bootVolume)
   const lists = playlistsNaming(original, keys)
   const lost = located.filter((p, i) => patches[i].relocates && !p.relocates)
   const stayed = [...stayedRelocations(original, located, onDisk), ...lost].map((p) =>
     traktorPathOf(p.outputVolume ?? '', p.outputDir ?? '', p.outputFile ?? '', bootVolume),
   )
-  const facts = { before, cuesKept, lists, ...(stayed.length > 0 ? { stayed } : {}) }
+  const facts = {
+    before,
+    cuesKept,
+    cuesUnmoved: unmoved,
+    lists,
+    ...(stayed.length > 0 ? { stayed } : {}),
+  }
   if (patched === original) {
     // A patch that matched nothing is the normal "Traktor doesn't have this track"
     // case, not a failure — no backup, no write, disk untouched.
