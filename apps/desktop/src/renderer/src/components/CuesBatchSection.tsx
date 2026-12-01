@@ -7,7 +7,8 @@ import { activeCueFlow, MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import { programOf, programsInOrder } from '../../../shared/djProgram'
 import type { GridCheck } from '../../../shared/gridAudit'
 import type { CommentMode } from '../../../shared/phraseCount'
-import type { CueLibrary, Settings } from '../../../shared/types'
+import type { CueLibrary, Settings, TrackCues } from '../../../shared/types'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import {
   type AutoMarkTarget,
   acceptAutoMarks,
@@ -28,7 +29,12 @@ import {
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
-import type { PhrasedComment } from '../lib/phraseCountBatch'
+import {
+  handOverSavedCues,
+  type PhrasedComment,
+  recountedComments,
+  type SavedCues,
+} from '../lib/phraseCountBatch'
 import { useAppSettings } from '../lib/settingsContext'
 import type { AutoMarkKind } from '../lib/triage'
 import { saveAllKey } from './CuesSection'
@@ -76,6 +82,7 @@ export function CuesBatchSection({
   onRecomposeComments,
   onCommentsSaved,
   onSaveSettings,
+  onSaved,
 }: {
   targets: AutoMarkTarget[]
   onMark: () => void
@@ -91,6 +98,7 @@ export function CuesBatchSection({
   onRecomposeComments: (comments: PhrasedComment[], mode: CommentMode) => PhrasedComment[]
   onCommentsSaved: (comments: PhrasedComment[], toFile: boolean) => void
   onSaveSettings: (patch: Partial<Settings>) => void
+  onSaved?: (saved: SavedCues[]) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()
@@ -104,6 +112,10 @@ export function CuesBatchSection({
   const [cleared, setCleared] = useState<{ result: ClearedCues; forIds: string } | null>(null)
   const [phrased, setPhrased] = useState<{ done: number; skipped: number } | null>(null)
   const [unsavedComments, setUnsavedComments] = useState<PhrasedComment[]>([])
+  // A cue save hands its counts over after its grid reads, by when a Put phrases pressed
+  // before the save may have changed the list.
+  const unsavedNow = useRef(unsavedComments)
+  unsavedNow.current = unsavedComments
   const [commentsFailed, setCommentsFailed] = useState<'rekordbox' | number | null>(null)
   const commentsMenu = useSplitMenu()
   const savingNow = useRef(false)
@@ -116,6 +128,9 @@ export function CuesBatchSection({
     [],
   )
   const mode: CommentMode = settings.commentsReplace ? 'replace' : 'prepend'
+  // The mode the DJ has picked by the time a cue save hands its counts over.
+  const modeNow = useRef(mode)
+  modeNow.current = mode
   const putPhrases = async () => {
     setPhrasing(true)
     try {
@@ -337,6 +352,8 @@ export function CuesBatchSection({
         )
       setSaveFailed(!saved)
       if (!saved) return
+      const kept = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
+      const draftOf = (contentId: string) => kept.get(contentId)
       void recordCueEdits(
         queryClient,
         keptDrafts()
@@ -346,7 +363,33 @@ export function CuesBatchSection({
       for (const r of reqs) keepAutoMarkAnswered(r.contentId)
       forgetDrafts(reqs.map((r) => r.contentId))
       setCleared(null)
+      // The selected tracks only, as the editor's own save does: a twin's comment belongs to
+      // no row of the open list. Cues on Surco's own grid wait for rekordbox to analyse. The
+      // batch's pending counts follow the saved cues whether or not the phrases are put after
+      // a save. A grid not at hand is read for a DJ who wants those, or for a track the DJ put
+      // phrases on here; nobody else pays a library read.
+      // The form is moved on with the new count first, so the phrases put after a save find
+      // it already there, in either mode.
+      const pendingOn = new Set(unsavedNow.current.map((c) => c.contentId))
+      const handOver = (saved: SavedCues[]) => {
+        const recounted = recountedComments(unsavedNow.current, saved)
+        if (recounted.length > 0) {
+          const moved = new Map(
+            onRecomposeComments(recounted, modeNow.current).map((c) => [c.id, c]),
+          )
+          setUnsavedComments((current) => current.map((c) => moved.get(c.id) ?? c))
+        }
+        onSaved?.(saved)
+      }
       await queryClient.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
+      await handOverSavedCues(
+        mine.filter((r) => !r.provisional),
+        draftOf,
+        (contentId) =>
+          queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
+        handOver,
+        (contentId) => !!onSaved || pendingOn.has(contentId),
+      ).catch((error) => window.api.logError(String(error)))
     } finally {
       setBusy(false)
     }
@@ -375,7 +418,7 @@ export function CuesBatchSection({
           <button
             type="button"
             data-testid="cues-batch-phrases"
-            disabled={phrasing}
+            disabled={phrasing || busy}
             onClick={() => void putPhrases()}
             className={BUTTON}
           >

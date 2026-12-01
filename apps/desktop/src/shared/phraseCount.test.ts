@@ -112,6 +112,10 @@ describe('withPhraseCount', () => {
     expect(withPhraseCount(' Peak ', '2')).toBe('2 ·  Peak ')
   })
 
+  it('replaces a two-CALL count Surco wrote alone, so it is not left behind as text in front of which the next count piles', () => {
+    expect(withPhraseCount('8', '4 - 4')).toBe('4 - 4')
+  })
+
   it('replaces the count it wrote before instead of piling a second one in front', () => {
     expect(withPhraseCount('2 - 7 (16) - 8 (4) · Vocal fuerte', '2 - 8 (-4)')).toBe(
       '2 - 8 (-4) · Vocal fuerte',
@@ -121,6 +125,20 @@ describe('withPhraseCount', () => {
 
   it('leaves a comment that only starts with a number alone, since that number is the DJ’s own note', () => {
     expect(withPhraseCount('128 BPM vocal', '2 - 8')).toBe('2 - 8 · 128 BPM vocal')
+  })
+
+  it('takes a comment that is exactly the count for done, so a track with two CALLs does not pile its own count', () => {
+    expect(withPhraseCount('8', '8')).toBe('8')
+  })
+
+  it('still replaces a lone-number count it wrote before when its separator follows, so a two-CALL count does not pile up', () => {
+    expect(withPhraseCount('7 · Peak', '6 - 2')).toBe('6 - 2 · Peak')
+    expect(withPhraseCount('7 ·', '6 - 2')).toBe('6 - 2')
+  })
+
+  it('still replaces a count with stretches or spare beats standing alone, since no DJ note looks like that', () => {
+    expect(withPhraseCount('2 - 8', '6 - 2')).toBe('6 - 2')
+    expect(withPhraseCount('2 (4)', '6 - 2')).toBe('6 - 2')
   })
 })
 
@@ -132,6 +150,10 @@ describe('phrasedComment', () => {
     expect(phrasedComment('1 - 4 \u00b7 Remix vinilo 2019', '2 - 8', 'prepend')).toBe(
       '2 - 8 \u00b7 Remix vinilo 2019',
     )
+  })
+
+  it('still replaces a lone number on replace, since that mode asks for the count alone', () => {
+    expect(phrasedComment('7', '6 - 2', 'replace')).toBe('6 - 2')
   })
 
   it('replaces the whole comment with the count when asked, as Enrique wants', () => {

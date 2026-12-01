@@ -81,6 +81,7 @@ import type { CueActions } from '../lib/commands'
 import { dropsOnGrid, withoutCallInBar } from '../lib/cueAutoMark'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import {
+  beatsOfDraft,
   type CueDraft,
   carriedMs,
   type DraftAction,
@@ -138,14 +139,14 @@ import {
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
-import { quantizePoints, withCutFirstBeat } from '../lib/cueWave'
+import { quantizePoints } from '../lib/cueWave'
 import { formatTime, signedMs } from '../lib/duration'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
-import type { SavedCues } from '../lib/phraseCountBatch'
+import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
@@ -544,13 +545,6 @@ function TwinRows({
 }
 
 const atMs = (ms: number): number => ms
-
-// The cut first kick joins the beats cues are placed on, not only the ones drawn: a line the
-// DJ sees but cannot put a cue on sent the A to the second line every time.
-const beatsOfDraft = (draft: CueDraft, read: TrackCues) =>
-  withCutFirstBeat(
-    draft.grid && draftGridChanged(draft) ? gridBeats(draft.grid, read.durationMs) : read.grid,
-  )
 
 function AtHead<T>({
   head,
@@ -1603,18 +1597,26 @@ function Editing({
       review(path, programs).catch((error) => window.api.logError(String(error)))
     }
     // The open track on the grid its cues were placed on, which a grid moved here has not
-    // reached the cache yet; the rest of a lot on the grid last read for each. Cues saved on
-    // Surco's own grid are left out: rekordbox moves them onto its beats once it analyses.
-    const counted = reqs.flatMap((r) => {
-      if (r.provisional) return []
-      const beats =
-        r.contentId === cue.contentId
-          ? beatsOfDraft(draft, read)
-          : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(r.contentId).queryKey)?.grid
-      return beats ? [{ contentId: r.contentId, cues: r.wanted, grid: beats }] : []
-    })
-    if (counted.length > 0) onSaved?.(counted)
+    // reached the cache yet; the rest of a lot on the grid last read for each, or read for one
+    // never opened. The save stays busy through those reads, so a second save cannot be
+    // overtaken by counts of these older cues. Only the open track's library: a twin's comment
+    // belongs to no row of the open list. Cues saved on Surco's own grid are left out:
+    // rekordbox moves them onto its beats once it analyses.
     await refreshQueued()
+    if (onSaved) {
+      const draftOf = (contentId: string) =>
+        contentId === cue.contentId ? draft : kept.get(contentId)
+      await handOverSavedCues(
+        reqs.filter((r) => !r.provisional && programOf(r.contentId) === programOf(cue.contentId)),
+        draftOf,
+        (contentId) =>
+          contentId === cue.contentId
+            ? read
+            : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
+        onSaved,
+        () => true,
+      ).catch((error) => window.api.logError(String(error)))
+    }
     return true
   }
   const save = async () => {

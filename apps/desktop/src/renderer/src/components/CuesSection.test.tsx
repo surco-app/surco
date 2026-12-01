@@ -11,6 +11,7 @@ const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32, CALLS_ONLY]
 import type React from 'react'
 import { cueChanges, validWantedSet, type WantedCue } from '../../../shared/cueRules'
 import type { DjProgram } from '../../../shared/djProgram'
+import { gridBeats } from '../../../shared/gridEdit'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, Settings, SurcoGrid, TrackCues } from '../../../shared/types'
 import '../i18n'
@@ -18,6 +19,7 @@ import { resetEditorSections } from '../hooks/useEditorSections'
 import { startDraft } from '../lib/cueDraft'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import { focusCue, keepDraft, resetCueSession } from '../lib/cueSession'
+import { withCutFirstBeat } from '../lib/cueWave'
 import { SettingsProvider } from '../lib/settingsContext'
 import { offerShortcutUndo, takeShortcutUndo } from '../lib/shortcutUndo'
 import { type ApiOverrides, installApi } from '../test/api'
@@ -300,6 +302,255 @@ describe('CuesSection', () => {
     expect(onSaved.mock.calls[0][0]).toEqual(
       reqs.map((r) => ({ contentId: r.contentId, cues: r.wanted, grid: READ.grid })),
     )
+  })
+
+  const liveCuesOfRead = () => ({
+    cues: {
+      liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+        Object.fromEntries(
+          ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
+        ),
+      ),
+    },
+  })
+  // Hot cues only: a draft with CALLs also has its read taken for the taste of Auto marcar,
+  // which would hide whether the phrase hand-over read the grid itself.
+  const keepUnopened = (ids: string[], kind = 1) => {
+    for (const id of ids)
+      keepDraft(id, `${id}|f0|null`, startDraft([{ ms: bar(32), kind, color: 1 }], 'mine'), {
+        path: `/m/${id}.wav`,
+        label: id,
+        fingerprint: 'f0',
+      })
+  }
+  const saveAll = () => {
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+  }
+
+  it('hands over the tracks of Save all that were never opened, on the grid read for each and in the order saved, so their comments get a count too', async () => {
+    keepUnopened(['104', '105'])
+    const onSaved = vi.fn()
+    const { saveRekordboxCues, rekordboxTrackCues } = setup(
+      READ,
+      null,
+      undefined,
+      liveCuesOfRead(),
+      { onSaved },
+    )
+    await ready()
+    const gridOf = (id: string) => READ.grid.slice(0, Number(id) - 100)
+    rekordboxTrackCues.mockImplementation(async (id) => ({
+      ...READ,
+      contentId: id,
+      grid: id === '103' ? READ.grid : gridOf(id),
+    }))
+    saveAll()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    const reqs = saveRekordboxCues.mock.calls[0][0]
+    expect(reqs.map((r) => r.contentId).sort()).toEqual(['103', '104', '105'])
+    expect(onSaved.mock.calls[0][0]).toEqual(
+      reqs.map((r) => ({
+        contentId: r.contentId,
+        cues: r.wanted,
+        grid: r.contentId === '103' ? READ.grid : gridOf(r.contentId),
+      })),
+    )
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(onSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts a track of Save all on the grid its kept draft moved, so its comment gets the count the DJ will hear', async () => {
+    const base = { bpm: 120, anchorMs: 0 }
+    const shifted = { bpm: 120, anchorMs: 250 }
+    for (const id of ['104', '105'])
+      keepDraft(
+        id,
+        `${id}|f0|null`,
+        startDraft([{ ms: bar(32), kind: 1, color: 1 }], 'mine', [], shifted, '', base),
+        { path: `/m/${id}.wav`, label: id, fingerprint: 'f0' },
+      )
+    const onSaved = vi.fn()
+    const { client } = setup(READ, null, undefined, liveCuesOfRead(), { onSaved })
+    client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
+    await ready()
+    saveAll()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    const moved = withCutFirstBeat(gridBeats(shifted, READ.durationMs))
+    const gridOf = new Map(
+      onSaved.mock.calls.flatMap(([saved]) =>
+        saved.map((x: { contentId: string; grid: unknown }) => [x.contentId, x.grid]),
+      ),
+    )
+    expect(gridOf.get('104')).toEqual(moved)
+    expect(gridOf.get('105')).toEqual(moved)
+  })
+
+  it('hands over no twin of another library, whose comment no row of the open list can take', async () => {
+    const twin = 'traktor:M/:m/:104.wav'
+    const flowed = startDraft([{ ms: bar(64), kind: 0, color: null }], 'mine')
+    keepDraft(
+      '104',
+      '104|f0|null',
+      { ...flowed, origin: { n0: 'mine' } },
+      { path: '/m/104.wav', label: '104', fingerprint: 'f0' },
+    )
+    const onSaved = vi.fn()
+    const { saveRekordboxCues, rekordboxTrackCues } = setup(
+      READ,
+      null,
+      undefined,
+      {
+        cues: {
+          ...liveCuesOfRead().cues,
+          twins: vi.fn<Api['cues']['twins']>(async (file) =>
+            file === '/m/104.wav' ? { traktor: twin } : {},
+          ),
+        },
+      },
+      { onSaved },
+    )
+    await ready()
+    saveAll()
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    expect(saveRekordboxCues.mock.calls[0][0].map((r) => r.contentId)).toContain(twin)
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    const handed = onSaved.mock.calls.flatMap(([saved]) =>
+      saved.map((x: { contentId: string }) => x.contentId),
+    )
+    expect(handed.sort()).toEqual(['103', '104'])
+    expect(rekordboxTrackCues.mock.calls.filter(([id]) => id === twin)).toHaveLength(1)
+  })
+
+  it('refreshes the queued cues before reading the grid of a track never opened, so the phrases row is current while the counts wait', async () => {
+    keepUnopened(['104'])
+    const { rekordboxTrackCues, client } = setup(READ, null, undefined, liveCuesOfRead(), {
+      onSaved: vi.fn(),
+    })
+    await ready()
+    let release = () => {}
+    rekordboxTrackCues.mockImplementation(async (id) =>
+      id === '104'
+        ? new Promise((resolve) => {
+            release = () => resolve({ ...READ, contentId: id })
+          })
+        : READ,
+    )
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    saveAll()
+    await waitFor(() => expect(rekordboxTrackCues).toHaveBeenCalledWith('104'))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['rekordbox-queued-cues'] })
+    await act(async () => release())
+  })
+
+  it('keeps the save busy until the counts of a track never opened are handed over, so a second save cannot be overtaken by counts of older cues', async () => {
+    keepUnopened(['104'])
+    const onSaved = vi.fn()
+    const { rekordboxTrackCues } = setup(READ, null, undefined, liveCuesOfRead(), { onSaved })
+    await ready()
+    let release = () => {}
+    rekordboxTrackCues.mockImplementation(async (id) =>
+      id === '104'
+        ? new Promise((resolve) => {
+            release = () => resolve({ ...READ, contentId: id })
+          })
+        : READ,
+    )
+    saveAll()
+    await waitFor(() => expect(rekordboxTrackCues).toHaveBeenCalledWith('104'))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(screen.getByTestId('cues-save-more')).toBeDisabled()
+    expect(onSaved).not.toHaveBeenCalled()
+    await act(async () => release())
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    expect(onSaved).toHaveBeenCalledTimes(1)
+    expect(onSaved.mock.calls[0][0].map((x: { contentId: string }) => x.contentId).sort()).toEqual([
+      '103',
+      '104',
+    ])
+  })
+
+  it('reads the grids of unopened tracks one after another, so a large Save all does not flood the library with reads', async () => {
+    keepUnopened(['104', '105'])
+    const onSaved = vi.fn()
+    const { rekordboxTrackCues } = setup(READ, null, undefined, liveCuesOfRead(), { onSaved })
+    await ready()
+    const release = new Map<string, () => void>()
+    rekordboxTrackCues.mockImplementation(async (id) =>
+      id === '103'
+        ? READ
+        : new Promise((resolve) => release.set(id, () => resolve({ ...READ, contentId: id }))),
+    )
+    const reads = () => rekordboxTrackCues.mock.calls.map(([id]) => id).filter((id) => id !== '103')
+    saveAll()
+    await waitFor(() => expect(reads()).toHaveLength(1))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(reads()).toHaveLength(1)
+    release.get(reads()[0])?.()
+    await waitFor(() => expect(reads()).toHaveLength(2))
+    release.get(reads()[1])?.()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+  })
+
+  it('still hands over the others when one grid cannot be read, so one bad read does not cost the lot its counts', async () => {
+    keepUnopened(['104', '105'])
+    const onSaved = vi.fn()
+    const { saveRekordboxCues, rekordboxTrackCues } = setup(
+      READ,
+      null,
+      undefined,
+      liveCuesOfRead(),
+      { onSaved },
+    )
+    await ready()
+    rekordboxTrackCues.mockImplementation(async (id) => {
+      if (id === '104') throw new Error('gone')
+      return { ...READ, contentId: id }
+    })
+    saveAll()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    const reqs = saveRekordboxCues.mock.calls[0][0]
+    expect(onSaved.mock.calls[0][0]).toEqual(
+      reqs
+        .filter((r) => r.contentId !== '104')
+        .map((r) => ({ contentId: r.contentId, cues: r.wanted, grid: READ.grid })),
+    )
+  })
+
+  it('hands over no track whose grid rekordbox has not analysed, cached or read, since its beats are not the ones the cues will sit on', async () => {
+    keepUnopened(['104', '105'])
+    const onSaved = vi.fn()
+    const { client, rekordboxTrackCues } = setup(READ, null, undefined, liveCuesOfRead(), {
+      onSaved,
+    })
+    client.setQueryData(['rekordbox-track-cues', '104'], {
+      ...READ,
+      contentId: '104',
+      analysed: false,
+    })
+    await ready()
+    rekordboxTrackCues.mockImplementation(async (id) =>
+      id === '105' ? { ...READ, contentId: id, analysed: false } : READ,
+    )
+    saveAll()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    expect(onSaved.mock.calls[0][0].map((x: { contentId: string }) => x.contentId)).toEqual(['103'])
+  })
+
+  it('reads no grid after Save all when nobody asked for the phrases, so a DJ who does not use them pays nothing', async () => {
+    keepUnopened(['104'])
+    const { rekordboxTrackCues, saveRekordboxCues } = setup(READ, null, undefined, liveCuesOfRead())
+    await ready()
+    saveAll()
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(saveRekordboxCues.mock.calls[0][0].map((r) => r.contentId).sort()).toEqual([
+      '103',
+      '104',
+    ])
+    expect(rekordboxTrackCues.mock.calls.map(([id]) => id)).not.toContain('104')
   })
 
   it('saves and stays on the track by default, so editing cue by cue never jumps away', async () => {
