@@ -100,6 +100,15 @@ describe('commentsAfterSave', () => {
     expect([...comments]).toEqual([['a', '2 - 8 · Vocal fuerte']])
   })
 
+  it('puts the count alone on a comment left as a count and a bare separator, the way the tag reader trims it', () => {
+    expect(
+      commentsAfterSave(
+        [{ contentId: 'c1', cues: calls(0, 64, 320), grid }],
+        [{ id: 'a', contentId: 'c1', comment: '4 - 2 \u00b7' }],
+      ).get('a'),
+    ).toBe('2 - 8')
+  })
+
   it('counts on the grid the cues were saved on, because a grid moved in the editor moves the phrases with it', () => {
     const moved = grid.map((b) => ({ ...b, ms: b.ms + 250 }))
     const cues = [0, 64, 320].map((b) => ({ ms: b * 500 + 250, kind: 0, color: null }))
