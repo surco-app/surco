@@ -3618,6 +3618,7 @@
     "builtIn": {
       "mix-in": "Mix in 64",
       "mix-in-32": "Mix in 32",
+      "mix-in-3x64": "Mix in 3×64",
       "mine": "Il mio flusso",
       "one-at-32": "Un cue a 32",
       "calls-only": "Solo CALL"
