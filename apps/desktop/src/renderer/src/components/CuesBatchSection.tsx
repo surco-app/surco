@@ -343,6 +343,7 @@ export function CuesBatchSection({
           .filter((d) => mineIds.has(d.contentId))
           .map(({ contentId, draft }) => ({ contentId, draft })),
       )
+      for (const r of reqs) keepAutoMarkAnswered(r.contentId)
       forgetDrafts(reqs.map((r) => r.contentId))
       setCleared(null)
       await queryClient.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })

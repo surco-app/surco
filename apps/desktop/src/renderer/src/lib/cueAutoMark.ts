@@ -19,6 +19,7 @@ import {
   cueDraftKey,
   forgetAutoMark,
   keepAutoMark,
+  keepAutoMarkAnswered,
   keepDraft,
   keepDrafts,
   keptDraftOn,
@@ -153,6 +154,7 @@ async function acceptOne(
   const accepted = reduceDraft(flowed, { type: 'batch', actions }, ctx)
   if (left.length > 0) keepAutoMark(target.contentId, { kind: 'proposed', proposals: left })
   else forgetAutoMark(target.contentId)
+  keepAutoMarkAnswered(target.contentId)
   if (JSON.stringify(wantedOfDraft(accepted.cues)) === JSON.stringify(baseline)) return false
   keepDraft(
     target.contentId,
