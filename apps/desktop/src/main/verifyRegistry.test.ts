@@ -168,6 +168,17 @@ describe('verify registry', () => {
       expect(registry.get('a')?.status).not.toBe('pending')
     })
 
+    // The old entry's results are never sent, so reading Serato for it is wasted work, and it
+    // would stay held on the queue for as long as the registry lives.
+    it('lets go of a track converted again while its Serato move waited', async () => {
+      const { deps, registry } = setup()
+      registry.register(seratoOnly())
+      await registry.afterFlush({ ...flushed, seratoMoved: ['/Music/a.wav'] })
+      registry.register(seratoOnly())
+      await registry.afterQueueApplied('serato', 'written')
+      expect(deps.readSerato).not.toHaveBeenCalled()
+    })
+
     it('leaves a track Serato does not move as it was, with no Serato line', async () => {
       const { deps, registry } = setup()
       registry.register(seratoOnly())

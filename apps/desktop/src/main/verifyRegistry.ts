@@ -395,11 +395,13 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
             traktorLists.delete(id)
           }
       const previous = entries.get(e.trackId)
-      if (previous)
+      if (previous) {
         for (const place of PLACE_PROGRAMS) {
           awaiting[place].delete(previous)
           unflushed[place].delete(previous)
         }
+        awaiting.serato.delete(previous)
+      }
       entries.set(e.trackId, e)
       stamps.set(e, { job: e.verification.job, seq: e.verification.seq ?? 0 })
       traktorBefore.delete(e.trackId)
