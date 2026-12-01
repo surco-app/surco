@@ -262,10 +262,25 @@ describe.each(FORMATS)('rewriting the artist of a $ext', ({ ext, codec }) => {
   }, 60000)
 })
 
+// The release before a rename runs only on Windows, decided from process.platform when the
+// write runs: the writer is run as that platform, on this machine's own files.
+async function asPlatform<T>(platform: NodeJS.Platform, run: () => Promise<T>): Promise<T> {
+  const real = process.platform
+  Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+  try {
+    return await run()
+  } finally {
+    Object.defineProperty(process, 'platform', { value: real, configurable: true })
+  }
+}
+
 // The player and the cue editor stream a track from its own file, and on Windows a rename
 // over a file Surco holds open fails as "file in use". Each rewrite closes those streams
-// before it lands, whoever asked for it.
-describe('a rewrite of a track being played', () => {
+// before it lands there; elsewhere the sounding track keeps playing over the rename.
+describe.each([
+  ['win32', false],
+  ['darwin', true],
+] as const)('a rewrite of a track being played on %s', (platform, heldOpen) => {
   function playing(file: string) {
     const stream = createReadStream(file, { highWaterMark: 16 })
     trackMediaStream(file, stream)
@@ -276,21 +291,27 @@ describe('a rewrite of a track being played', () => {
 
   const landedOver = (file: string) => renames.landed.filter((r) => r.to === file)
 
-  it('closes the streams before rewriting a field', async () => {
+  it('rewrites a field', async () => {
     const file = make('aiff', ['-c:a', 'pcm_s16be'], 'Dj Lara')
     const stream = playing(file)
-    await rewriteTagFields(file, [{ field: 'artist', from: 'Dj Lara', to: 'DJ Lara' }])
-    expect(landedOver(file)).toEqual([{ to: file, heldOpen: false }])
-    expect(stream.destroyed).toBe(true)
+    await asPlatform(platform, () =>
+      rewriteTagFields(file, [{ field: 'artist', from: 'Dj Lara', to: 'DJ Lara' }]),
+    )
+    expect(landedOver(file)).toEqual([{ to: file, heldOpen }])
+    expect(stream.destroyed).toBe(!heldOpen)
+    stream.destroy()
   }, 60000)
 
-  it('closes the streams before the prepared rewrite lands', async () => {
+  it('lands the prepared rewrite', async () => {
     const file = make('aiff', ['-c:a', 'pcm_s16be'], 'Dj Lara')
     configureOriginalKeeper(vi.fn().mockResolvedValue({ id: 'b1' }))
     const prepared = await prepareTagRewrite(file)
-    playing(file)
-    await prepared.write([{ field: 'artist', from: 'Dj Lara', to: 'DJ Lara' }])
-    expect(landedOver(file)).toEqual([{ to: file, heldOpen: false }])
+    const stream = playing(file)
+    await asPlatform(platform, () =>
+      prepared.write([{ field: 'artist', from: 'Dj Lara', to: 'DJ Lara' }]),
+    )
+    expect(landedOver(file)).toEqual([{ to: file, heldOpen }])
+    stream.destroy()
   }, 60000)
 })
 
@@ -775,16 +796,24 @@ describe('rewriteCueTree', () => {
     60000,
   )
 
-  it('closes the streams of a track being played before moving its cues', async () => {
-    const file = wavWithTree()
-    configureOriginalKeeper(async () => ({ id: 'b1' }) as never)
-    const stream = createReadStream(file, { highWaterMark: 16 })
-    trackMediaStream(file, stream)
-    renames.held.push({ path: file, stream })
-    renames.landed.length = 0
-    await rewriteCueTree(file, -51.18, [10000, 15000])
-    expect(renames.landed.filter((r) => r.to === file)).toEqual([{ to: file, heldOpen: false }])
-  }, 60000)
+  it.each([
+    ['win32', false],
+    ['darwin', true],
+  ] as const)(
+    'on %s, moves the cues of a track being played with its stream left open: %s',
+    async (platform, heldOpen) => {
+      const file = wavWithTree()
+      configureOriginalKeeper(async () => ({ id: 'b1' }) as never)
+      const stream = createReadStream(file, { highWaterMark: 16 })
+      trackMediaStream(file, stream)
+      renames.held.push({ path: file, stream })
+      renames.landed.length = 0
+      await asPlatform(platform, () => rewriteCueTree(file, -51.18, [10000, 15000]))
+      expect(renames.landed.filter((r) => r.to === file)).toEqual([{ to: file, heldOpen }])
+      stream.destroy()
+    },
+    60000,
+  )
 
   it('refuses with a translatable key and keeps the tree when the backup was refused', async () => {
     const file = wavWithTree()

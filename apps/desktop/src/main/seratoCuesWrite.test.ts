@@ -286,6 +286,18 @@ afterEach(() => {
   configureOriginalKeeper(null)
 })
 
+// The release before a rename runs only on Windows, decided from process.platform when the
+// write runs: the writer is run as that platform, on this machine's own files.
+async function asPlatform<T>(platform: NodeJS.Platform, run: () => Promise<T>): Promise<T> {
+  const real = process.platform
+  Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+  try {
+    return await run()
+  } finally {
+    Object.defineProperty(process, 'platform', { value: real, configurable: true })
+  }
+}
+
 describe.each(FORMATS)('writing Serato cues into a $ext', (format) => {
   const { ext } = format
 
@@ -351,17 +363,29 @@ describe.each(FORMATS)('writing Serato cues into a $ext', (format) => {
   }, 60000)
 
   // The cue editor streams the track from its own file while the DJ saves, and on Windows
-  // a rename over a file Surco holds open fails as "file in use" after ~3 s.
-  it('closes the streams of the track being played before landing the cues', async () => {
-    const file = track(format)
-    configureOriginalKeeper(async () => ({ id: 'b1' }) as never)
-    const stream = createReadStream(file, { highWaterMark: 16 })
-    trackMediaStream(file, stream)
-    renames.held.push({ path: file, stream })
-    renames.landed.length = 0
-    expect(await writeSeratoCues(file, WANTED, await fingerprintOf(file))).toBe('written')
-    expect(renames.landed.filter((r) => r.to === file)).toEqual([{ to: file, heldOpen: false }])
-  }, 60000)
+  // a rename over a file Surco holds open fails as "file in use" after ~3 s. Elsewhere the
+  // rename works over it and the sounding track must keep playing.
+  it.each([
+    ['win32', false],
+    ['darwin', true],
+  ] as const)(
+    'on %s, lands the cues of the track being played with its stream left open: %s',
+    async (platform, heldOpen) => {
+      const file = track(format)
+      configureOriginalKeeper(async () => ({ id: 'b1' }) as never)
+      const stream = createReadStream(file, { highWaterMark: 16 })
+      trackMediaStream(file, stream)
+      renames.held.push({ path: file, stream })
+      renames.landed.length = 0
+      const fingerprint = await fingerprintOf(file)
+      expect(await asPlatform(platform, () => writeSeratoCues(file, WANTED, fingerprint))).toBe(
+        'written',
+      )
+      expect(renames.landed.filter((r) => r.to === file)).toEqual([{ to: file, heldOpen }])
+      stream.destroy()
+    },
+    60000,
+  )
 
   it('changes nothing when Serato saves the cues while the write is starting', async () => {
     const file = track(format)

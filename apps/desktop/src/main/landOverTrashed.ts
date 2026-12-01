@@ -12,13 +12,16 @@ export async function landOverTrashed(
   output: string,
   land: () => Promise<void>,
   trash: (path: string) => Promise<void>,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<void> {
   const hold = await mkdtemp(join(dirname(original), '.surco-replaced-'))
   const aside = join(hold, basename(original))
   try {
     // Moving the original aside renames the file the player or the cue editor may be
-    // streaming, which Windows refuses while Surco holds it open.
-    await releaseMediaFile(original)
+    // streaming, which Windows refuses while Surco holds it open. Only Windows refuses it,
+    // so only there is the stream cut: elsewhere the track keeps sounding from the old
+    // inode, and cutting it would only silence an audition mid-track.
+    if (platform === 'win32') await releaseMediaFile(original)
     await rename(original, aside)
   } catch (e) {
     await rmdir(hold).catch(() => undefined)

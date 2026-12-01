@@ -51,11 +51,11 @@ describe('isFileInUseError', () => {
 
 describe('renameWithRetry', () => {
   // The player and the cue editor stream a track straight from its own file (an AIFF is
-  // served as a WAV on the fly), and on Windows a rename over a file Surco itself holds
-  // open fails as "file in use" after ~3 s of retries. Every write that lands over a
+  // served as a WAV on the fly), and Windows refuses a rename over a file Surco itself
+  // holds open: "file in use" after ~3 s of retries. There, every write that lands over a
   // track closes Surco's own streams of it first, before each attempt, here where no
   // caller can forget it.
-  it('closes the media streams serving the destination before every attempt', async () => {
+  it('closes the media streams serving the destination before every attempt on Windows', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'surco-rename-release-'))
     const track = join(dir, 'track.aiff')
     const other = join(dir, 'other.aiff')
@@ -77,11 +77,32 @@ describe('renameWithRetry', () => {
       }
     })
 
-    await renameWithRetry('/tmp/x', track, { rename, sleep: async () => {} })
+    await renameWithRetry('/tmp/x', track, { rename, sleep: async () => {}, platform: 'win32' })
 
     expect(openAtAttempt).toEqual([false, false])
     expect(untouched.destroyed).toBe(false)
     untouched.destroy()
+  })
+
+  // macOS renames over an open file, and the sounding track keeps playing from the old
+  // inode until the player moves to the new one: cutting its stream there would only
+  // silence an audition mid-track.
+  it('leaves the media streams of the destination open elsewhere', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-rename-keep-'))
+    const track = join(dir, 'track.aiff')
+    writeFileSync(track, Buffer.alloc(4096))
+    const held = createReadStream(track, { highWaterMark: 16 })
+    trackMediaStream(track, held)
+    await new Promise((resolve) => held.once('open', resolve))
+    const rename = vi.fn(async () => {
+      expect(held.destroyed).toBe(false)
+    })
+
+    await renameWithRetry('/tmp/x', track, { rename, sleep: async () => {}, platform: 'darwin' })
+
+    expect(rename).toHaveBeenCalledTimes(1)
+    expect(held.destroyed).toBe(false)
+    await new Promise((resolve) => held.destroy().once('close', resolve))
   })
 
   // The bug this exists for: a Windows antivirus (or indexer, or player) holds the

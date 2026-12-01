@@ -44,6 +44,7 @@ interface RenameDeps {
   // writers (Traktor .nml, Engine .db) leave it out — their temps are disposable
   // rewrites, and a rescued copy beside the collection would just be litter.
   rescue?: (to: string) => string
+  platform?: NodeJS.Platform
 }
 
 // Electron's IPC serializes a rejection down to its message alone — `code` and any
@@ -61,15 +62,24 @@ export const FILE_IN_USE_MARKER = 'SURCO_FILE_IN_USE'
 export async function renameWithRetry(
   from: string,
   to: string,
-  { rename = fsRename, sleep = defaultSleep, onRetry, rescue }: RenameDeps = {},
+  {
+    rename = fsRename,
+    sleep = defaultSleep,
+    onRetry,
+    rescue,
+    platform = process.platform,
+  }: RenameDeps = {},
 ): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     // Surco's own player and cue editor stream tracks straight from their files (an AIFF
     // as a WAV built on the fly), and that descriptor alone makes Windows refuse a rename
     // over the track. Closed here, before every attempt, so no writer can forget it and a
-    // range the element re-requested during a wait does not hold the file again. The
-    // element re-requests after the rename and plays on from the new file.
-    await releaseMediaFile(to)
+    // range the element re-requested during a wait does not hold the file again. Windows
+    // is the only platform that refuses the rename, so it is the only one that pays for
+    // it: elsewhere the kernel renames over the open descriptor, the track keeps sounding
+    // from the old inode, and cutting the stream would only silence an audition mid-track
+    // (the same call usePlayer's releaseFile makes).
+    if (platform === 'win32') await releaseMediaFile(to)
     try {
       return await rename(from, to)
     } catch (err) {

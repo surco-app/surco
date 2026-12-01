@@ -81,23 +81,32 @@ describe('landOverTrashed', () => {
   })
 
   // Moving the original aside is a rename of the very file the player or the cue editor may
-  // be streaming, which Windows refuses while Surco holds it open.
-  it('closes the media streams of the original before moving it aside', async () => {
-    const { original, tmp } = folder()
-    const held = createReadStream(original, { highWaterMark: 1 })
-    trackMediaStream(original, held)
-    await new Promise((resolve) => held.once('open', resolve))
-    let openWhenLanding: boolean | null = null
-    await landOverTrashed(
-      original,
-      tmp,
-      original,
-      async () => {
-        openWhenLanding = !held.closed
-        renameSync(tmp, original)
-      },
-      async () => {},
-    )
-    expect(openWhenLanding).toBe(false)
-  })
+  // be streaming, which Windows refuses while Surco holds it open. Elsewhere the rename
+  // works over an open file and the sounding track must keep playing.
+  it.each([
+    ['win32', false],
+    ['darwin', true],
+  ] as const)(
+    'on %s, leaves the original streamed while moving it aside: %s',
+    async (platform, stillOpen) => {
+      const { original, tmp } = folder()
+      const held = createReadStream(original, { highWaterMark: 1 })
+      trackMediaStream(original, held)
+      await new Promise((resolve) => held.once('open', resolve))
+      let openWhenLanding: boolean | null = null
+      await landOverTrashed(
+        original,
+        tmp,
+        original,
+        async () => {
+          openWhenLanding = !held.closed
+          renameSync(tmp, original)
+        },
+        async () => {},
+        platform,
+      )
+      expect(openWhenLanding).toBe(stillOpen)
+      held.destroy()
+    },
+  )
 })
