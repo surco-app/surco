@@ -1,14 +1,9 @@
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import { auditNear, type GridAudit } from '../../../shared/gridAudit'
-import { formatTime } from '../lib/duration'
+import { formatTime, signedMs } from '../lib/duration'
 
 const CHECKS = 6
-
-export const signedMs = (ms: number): string => {
-  const whole = Math.round(ms)
-  return `${whole > 0 ? '+' : whole < 0 ? '−' : ''}${Math.abs(whole)} ms`
-}
 
 function PinGlyph(): React.JSX.Element {
   return (

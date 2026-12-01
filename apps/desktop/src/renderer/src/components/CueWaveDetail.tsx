@@ -26,9 +26,8 @@ import {
   zoomStep,
 } from '../lib/cuePlayhead'
 import { barLines, quantizePoints, withCutFirstBeat } from '../lib/cueWave'
-import { formatTime } from '../lib/duration'
+import { formatTime, signedMs } from '../lib/duration'
 import { lineWithin, magnetDelta } from '../lib/gridDrag'
-import { signedMs } from './CueGridStrip'
 import { CueGridLoupe, LOUPE_WIDTH_PX } from './CueGridLoupe'
 import type { WaveCue } from './CueWave'
 import { Tooltip } from './Tooltip'
@@ -253,9 +252,11 @@ export function CueWaveDetail({
   const [gridMoved, setGridMoved] = useState<{
     deltaMs: number
     snapped: boolean
+    kick: number | null
     x: number
     y: number
   } | null>(null)
+  const [nearLine, setNearLine] = useState(false)
   useEffect(() => {
     if (!gridGrab) return
     let started = false
@@ -270,24 +271,33 @@ export function CueWaveDetail({
       rawPx += (e.clientX - lastX) * (e.shiftKey ? FINE_FACTOR : 1)
       lastX = e.clientX
       const rawDeltaMs = (rawPx / gridGrab.width) * gridGrab.span
-      const kickNear = latest.current.gridDrag?.kickNear
+      // One lookup per move serves the magnet and the loupe: the kick near where the mouse put
+      // the line is the one the magnet takes, and the one the loupe centres on either way.
+      const kick = latest.current.gridDrag?.kickNear?.(gridGrab.lineMs + rawDeltaMs) ?? null
       const { deltaMs, snapped } =
-        kickNear && !e.shiftKey
+        kick !== null && !e.shiftKey
           ? magnetDelta({
               lineMs: gridGrab.lineMs,
               rawDeltaMs,
-              kickNear,
+              kickNear: () => kick,
               reachMs: (MAGNET_PX / gridGrab.width) * gridGrab.span,
             })
           : { deltaMs: rawDeltaMs, snapped: false }
       latest.current.gridDrag?.onMove(gridGrab.lineMs, deltaMs)
-      setGridMoved({ deltaMs, snapped, x: e.clientX - gridGrab.left, y: e.clientY - gridGrab.top })
+      setGridMoved({
+        deltaMs,
+        snapped,
+        kick,
+        x: e.clientX - gridGrab.left,
+        y: e.clientY - gridGrab.top,
+      })
     }
     const finish = (cancelled: boolean) => {
       finished = true
       if (started) latest.current.gridDrag?.onEnd(cancelled)
       setGridMoved(null)
       setGridGrab(null)
+      setNearLine(false)
     }
     const up = () => {
       if (!started && gridGrab.pick !== null) latest.current.onPlace?.(gridGrab.pick)
@@ -403,10 +413,8 @@ export function CueWaveDetail({
   const grabbedLine =
     grabbedMs === undefined ? null : lineWithin(shownLines(), grabbedMs, Number.POSITIVE_INFINITY)
   const snapped = gridMoved?.snapped === true
-  const loupeCentreMs =
-    grabbedMs === undefined ? undefined : (gridDrag?.kickNear?.(grabbedMs) ?? grabbedMs)
+  const loupeCentreMs = grabbedMs === undefined ? undefined : (gridMoved?.kick ?? grabbedMs)
   const loupeTone = gridGrab?.bar ? 'bar' : snapped ? 'snapped' : 'beat'
-  const [nearLine, setNearLine] = useState(false)
   const gridCursor = gridDrag !== undefined && (gridDrag.armed || gridGrab !== null || nearLine)
   const snapAt = (clientX: number, rect: DOMRect): number =>
     snapMs[nearestBeat(snapMs, fromMs + ((clientX - rect.left) / rect.width) * span)]
@@ -608,6 +616,11 @@ export function CueWaveDetail({
               setNearLine(e.altKey || lineAt(e.clientX, rect, GRAB_PX) !== null)
             }
             if (!onPlace || drag || markDrag) return
+            // With a line in hand, ⌥ or the mode on, a click places no cue, so no ghost says it would.
+            if (gridDrag && (gridGrab || e.altKey || gridDrag.armed)) {
+              onHover?.(null)
+              return
+            }
             onHover?.(snapAt(e.clientX, rect))
           }}
           onMouseLeave={() => {

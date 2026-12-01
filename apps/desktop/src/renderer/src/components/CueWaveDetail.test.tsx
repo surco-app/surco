@@ -977,7 +977,7 @@ describe('CueWaveDetail grid drag', () => {
     fireEvent.mouseDown(stage, { button: 0, clientX: 203 })
     fireEvent.mouseUp(window)
     expect(onMove).not.toHaveBeenCalled()
-    expect(onPlace).toHaveBeenCalled()
+    expect(onPlace).toHaveBeenCalledTimes(1)
   })
 
   it('takes a line within 6 px while placing a cue and moves the grid with a drag, placing nothing', () => {
@@ -1098,6 +1098,31 @@ describe('CueWaveDetail grid drag', () => {
     expect(onMove).not.toHaveBeenCalled()
   })
 
+  it('draws no cue ghost at the pointer while a click there could not place one', () => {
+    const placesAt = (onHover: ReturnType<typeof vi.fn>) =>
+      onHover.mock.calls.filter(([ms]) => typeof ms === 'number')
+    const armed = vi.fn<(ms: number | null) => void>()
+    const one = gridSetup(true, { onPlace: vi.fn(), onHover: armed })
+    fireEvent.mouseMove(one.stage, { clientX: 310 })
+    expect(placesAt(armed)).toEqual([])
+    expect(armed).toHaveBeenLastCalledWith(null)
+    one.unmount()
+
+    const option = vi.fn<(ms: number | null) => void>()
+    const two = gridSetup(false, { onPlace: vi.fn(), onHover: option })
+    fireEvent.mouseMove(two.stage, { clientX: 310, altKey: true })
+    expect(placesAt(option)).toEqual([])
+    two.unmount()
+
+    const grabbing = vi.fn<(ms: number | null) => void>()
+    const three = gridSetup(false, { onPlace: vi.fn(), onHover: grabbing })
+    fireEvent.mouseDown(three.stage, { button: 0, clientX: 204 })
+    fireEvent.mouseMove(window, { clientX: 214 })
+    fireEvent.mouseMove(three.stage, { clientX: 214 })
+    expect(placesAt(grabbing)).toEqual([])
+    fireEvent.mouseUp(window)
+  })
+
   it('shows how far the grid has moved, with its sign, beside the pointer and out of the layout', () => {
     const { stage } = gridSetup(true)
     expect(screen.queryByTestId('cue-detail-grid-delta')).toBeNull()
@@ -1199,6 +1224,15 @@ describe('CueWaveDetail grid drag', () => {
       fireEvent.mouseDown(view.stage, { button: 0, clientX: 100, altKey: true })
       return view
     }
+
+    it('looks for the kick once per mouse move for the magnet and the loupe together, since each lookup reads the whole fit', () => {
+      const kickNear = vi.fn((_ms: number) => bar(28) + 12 * MS_PER_PX)
+      const view = gridSetup(false, { source: fine, quantize: 'beat' }, kickNear)
+      fireEvent.mouseDown(view.stage, { button: 0, clientX: 100, altKey: true })
+      for (const x of [110, 111, 112]) fireEvent.mouseMove(window, { clientX: x, clientY: 40 })
+      expect(screen.getByTestId('cue-grid-loupe')).toBeInTheDocument()
+      expect(kickNear).toHaveBeenCalledTimes(3)
+    })
 
     it('shows the attack magnified while the grid is dragged', () => {
       drag({})
@@ -1325,6 +1359,15 @@ describe('CueWaveDetail grid drag', () => {
     expect(stage.style.cursor).toBe('grab')
     fireEvent.mouseMove(stage, { clientX: 212, altKey: true })
     expect(stage.style.cursor).toBe('ew-resize')
+  })
+
+  it('drops the grid cursor when a drag ends, since the line it was near has moved away', () => {
+    const { stage } = gridSetup()
+    fireEvent.mouseMove(stage, { clientX: 204 })
+    fireEvent.mouseDown(stage, { button: 0, clientX: 204 })
+    fireEvent.mouseMove(window, { clientX: 300 })
+    fireEvent.mouseUp(window)
+    expect(stage.style.cursor).toBe('grab')
   })
 
   it('shows the grid cursor everywhere while the mode is armed', () => {

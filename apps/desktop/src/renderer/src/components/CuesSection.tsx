@@ -133,7 +133,7 @@ import {
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import { quantizePoints, withCutFirstBeat } from '../lib/cueWave'
-import { formatTime } from '../lib/duration'
+import { formatTime, signedMs } from '../lib/duration'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
@@ -310,8 +310,6 @@ function SavedMark(): React.JSX.Element {
 
 const SAVED_FEEDBACK_MS = 2000
 const GRID_SETTLE_MS = 250
-// Above the OS key repeat interval, so a held ⌥← or ⌥→ is one gesture and two taps are two.
-const KEY_BURST_MS = 600
 // Below this a line is on its kick for any ear, and the jump has nothing to move or to undo.
 const JUMP_MIN_MS = 0.05
 // A frame that lasted longer (tab in the background, a stall) is stepped as 50 ms so the line
@@ -730,7 +728,7 @@ function Editing({
   const needsFix = gridCheck !== null && needsGridFix(gridCheck, tolerance)
   const setGrid = (next: EditableGrid, gesture?: number) =>
     dispatch({ type: 'set-grid', grid: next, gesture })
-  const lastKeyShift = useRef<{ at: number; gesture: number } | null>(null)
+  const keyGesture = useRef<number | null>(null)
   const [dragArmed, setDragArmed] = useState(false)
   const gridDragStart = useRef<{ grid: EditableGrid; gesture: number } | null>(null)
   const gridDragOn = maximized && gridOff === null && state.grid !== null
@@ -1256,10 +1254,11 @@ function Editing({
     else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
     else if (key.type === 'pin') pin(key.exact)
     else if (key.type === 'grid-shift' && state.grid && gridOff === null) {
-      const now = Date.now()
-      const last = lastKeyShift.current
-      const gesture = last && now - last.at < KEY_BURST_MS ? last.gesture : nextGridGesture()
-      lastKeyShift.current = { at: now, gesture }
+      // The key's own repeats continue the press that started them, so a held ⌥← or ⌥→ is one
+      // undo step however long, and two taps however quick are two.
+      const gesture =
+        key.held && keyGesture.current !== null ? keyGesture.current : nextGridGesture()
+      keyGesture.current = gesture
       setGrid(
         editAt(state.grid, playheadMs, (zone) => shiftGrid(zone, key.ms)) ?? state.grid,
         gesture,
@@ -2564,11 +2563,6 @@ function Editing({
       )}
     </fieldset>
   )
-}
-
-const signedMs = (ms: number): string => {
-  const whole = Math.round(ms)
-  return `${whole > 0 ? '+' : whole < 0 ? '−' : ''}${Math.abs(whole)} ms`
 }
 
 function GridOffset({

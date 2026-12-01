@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { type DetailSource, paintWave, waveColumns } from '../lib/cueDetail'
 
 export const LOUPE_WIDTH_PX = 168
-export const LOUPE_HEIGHT_PX = 104
+const LOUPE_HEIGHT_PX = 104
 const LOUPE_HALF_SPAN_MS = 45
 const LOUPE_WAVE_SPAN = 0.8
 

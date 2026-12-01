@@ -59,3 +59,9 @@ export function parseDuration(value: string | undefined): number | undefined {
   }
   return total
 }
+
+// A grid offset or move in whole milliseconds, with a true minus sign so the digits line up.
+export function signedMs(ms: number): string {
+  const whole = Math.round(ms)
+  return `${whole > 0 ? '+' : whole < 0 ? '−' : ''}${Math.abs(whole)} ms`
+}

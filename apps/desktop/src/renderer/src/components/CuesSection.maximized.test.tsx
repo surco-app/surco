@@ -2162,11 +2162,21 @@ describe('CuesSection maximized grid', () => {
     await maximize()
     const before = bars()
     key('ArrowRight', { altKey: true })
-    key('ArrowRight', { altKey: true })
-    key('ArrowRight', { altKey: true })
+    key('ArrowRight', { altKey: true, repeat: true })
+    key('ArrowRight', { altKey: true, repeat: true })
     expect(bars()).toContain(2015)
     key('z', { metaKey: true })
     expect(bars()).toEqual(before)
+  })
+
+  it('undoes two quick taps of option and arrow one at a time, since each tap is its own move', async () => {
+    setup()
+    await maximize()
+    key('ArrowRight', { altKey: true })
+    key('ArrowRight', { altKey: true })
+    expect(bars()).toContain(2010)
+    key('z', { metaKey: true })
+    expect(bars()).toContain(2005)
   })
 
   describe('pinning', () => {
