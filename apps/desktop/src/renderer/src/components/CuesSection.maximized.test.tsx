@@ -2432,6 +2432,21 @@ describe('CuesSection maximized grid', () => {
       expect(editor()).toHaveAttribute('data-maximized', 'true')
     })
 
+    // A cue key pressed mid-drag splits the drag into two undo steps; Escape still has to
+    // leave the grid where the drag found it, not only undo the part after the key.
+    it('puts the grid back where the drag found it when Escape follows a cue key pressed mid drag', async () => {
+      setup()
+      await maximize()
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 120 })
+      key('m')
+      fireEvent.mouseMove(window, { clientX: 135 })
+      expect(bars()).not.toEqual(before)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(bars()).toEqual(before)
+    })
+
     it('leaves nothing to redo after Escape cancels a drag, so ⌘⇧Z never brings the cancelled move back', async () => {
       setup()
       await maximize()

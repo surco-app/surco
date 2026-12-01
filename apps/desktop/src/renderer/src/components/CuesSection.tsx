@@ -730,7 +730,7 @@ function Editing({
     dispatch({ type: 'set-grid', grid: next, gesture })
   const keyGesture = useRef<number | null>(null)
   const [dragArmed, setDragArmed] = useState(false)
-  const gridDragStart = useRef<{ grid: EditableGrid; gesture: number } | null>(null)
+  const gridDragStart = useRef<{ grid: EditableGrid; gesture: number; depth: number } | null>(null)
   const gridDragOn = maximized && gridOff === null && state.grid !== null
   useEffect(() => {
     if (gridDragOn) return
@@ -787,7 +787,11 @@ function Editing({
     // Every move is applied to the grid as it was when the drag began, so the line follows the
     // mouse exactly and the rounding of one step never piles onto the next.
     onMove: (lineMs: number, deltaMs: number) => {
-      const start = gridDragStart.current ?? { grid, gesture: nextGridGesture() }
+      const start = gridDragStart.current ?? {
+        grid,
+        gesture: nextGridGesture(),
+        depth: state.past.length,
+      }
       gridDragStart.current = start
       setGrid(
         editAt(start.grid, lineMs, (zone) => shiftGrid(zone, deltaMs)) ?? start.grid,
@@ -797,7 +801,7 @@ function Editing({
     onEnd: (cancelled: boolean) => {
       const start = gridDragStart.current
       gridDragStart.current = null
-      if (cancelled && start) dispatch({ type: 'cancel-grid-gesture', gesture: start.gesture })
+      if (cancelled && start) dispatch({ type: 'cancel-grid-gesture', depth: start.depth })
     },
   })
   const [pinned, setPinned] = useState<{ grid: EditableGrid; pins: number[] } | null>(null)

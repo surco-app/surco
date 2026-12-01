@@ -88,7 +88,7 @@ export type DraftAction =
   | { type: 'batch'; actions: DraftAction[] }
   | { type: 'undo' }
   | { type: 'redo' }
-  | { type: 'cancel-grid-gesture'; gesture: number }
+  | { type: 'cancel-grid-gesture'; depth: number }
   | { type: 'set-grid'; grid: EditableGrid; gesture?: number }
   | { type: 'snap-to-beat'; keys: string[] }
   | { type: 'fit-grid'; grid: EditableGrid; beats: number[] }
@@ -590,16 +590,20 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
       future: [...state.future, snapshot(state)],
     }
   }
-  // The last step back is the one the gesture's first step took, since its later steps took
-  // none. Dropping it with no redo leaves the draft as if the gesture never happened.
+  // depth is how many steps back there were when the gesture took its first step, so the
+  // snapshot there is the draft from before it, however many steps a cue key or a selection
+  // pressed mid-gesture split it into. Dropping them all with no redo leaves the draft as if
+  // the gesture never happened.
   if (action.type === 'cancel-grid-gesture') {
-    const before = state.past[state.past.length - 1]
-    if (state.gridGesture !== action.gesture || !before) return state
+    const before = state.past[action.depth]
+    if (!before) return state
+    const back = restore(state, before)
     return {
-      ...restore(state, before),
-      selected: state.selected,
-      past: state.past.slice(0, -1),
+      ...back,
+      selected: back.cues.some((c) => c.key === state.selected) ? state.selected : null,
+      past: state.past.slice(0, action.depth),
       future: [],
+      gridGesture: undefined,
     }
   }
   if (action.type === 'redo') {

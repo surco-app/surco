@@ -1397,20 +1397,40 @@ describe('the beat grid in the draft', () => {
 
     it('cancelling the open gesture puts the draft back as it was before it, history included, and leaves nothing to redo', () => {
       const start = run(onBeats(OPEN_UP, [0, 64]), step(5))
-      const cancel = { type: 'cancel-grid-gesture', gesture: 1 } as const
+      const cancel = { type: 'cancel-grid-gesture', depth: start.past.length } as const
       const cancelled = run(start, step(10, 1), step(20, 1), step(30, 1), cancel)
       expect(cancelled).toEqual(start)
       expect(run(cancelled, { type: 'redo' })).toEqual(start)
     })
 
-    it('cancelling a gesture that is no longer the open one changes nothing', () => {
+    // Escape means "this drag never happened": a cue key or a selection pressed mid-drag
+    // splits the gesture into several undo steps, and the cancel must still undo all of them.
+    it('cancelling a gesture with a selection and a cue action in the middle puts back the draft from before the gesture', () => {
+      const start = run(onBeats(OPEN_UP, [0, 64]), step(5))
+      const cancel = { type: 'cancel-grid-gesture', depth: start.past.length } as const
+      const cancelled = run(
+        start,
+        step(10, 1),
+        step(20, 1),
+        { type: 'select', key: start.cues[0].key },
+        step(25, 1),
+        { type: 'add-call', ms: bar(7) },
+        step(30, 1),
+        step(40, 1),
+        cancel,
+      )
+      expect({ ...cancelled, selected: null, nextKey: start.nextKey }).toEqual(start)
+      expect(cancelled.past).toEqual(start.past)
+      expect(cancelled.future).toEqual([])
+      expect(cancelled.gridGesture).toBeUndefined()
+      expect(run(cancelled, { type: 'redo' })).toBe(cancelled)
+    })
+
+    it('cancelling a gesture whose steps were already undone changes nothing', () => {
       const start = onBeats(OPEN_UP, [0, 64])
-      const call = { type: 'add-call', ms: bar(7) } as const
-      const before = run(start, step(10, 1), call)
-      const cancel = { type: 'cancel-grid-gesture', gesture: 1 } as const
-      expect(run(before, cancel)).toBe(before)
-      const other = run(start, step(10, 2))
-      expect(run(other, cancel)).toBe(other)
+      const cancel = { type: 'cancel-grid-gesture', depth: start.past.length } as const
+      const undone = run(start, step(10, 1), { type: 'undo' })
+      expect(run(undone, cancel)).toBe(undone)
     })
 
     it('set-grid without gesture keeps stepping one by one', () => {
