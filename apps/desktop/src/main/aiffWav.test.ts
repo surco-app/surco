@@ -407,8 +407,6 @@ describe('the AIFFs that keep the transcode', () => {
     expect(await parseAiffFile(fixture(bytes))).toBeNull()
   })
 
-  // The SSND that comes first is cut off before COMM was ever reached: nothing says what the
-  // samples are.
   // A writer that got FORM's size wrong leaves a file that is whole on disk: ffmpeg plays
   // every sample SSND holds, so clipping SSND at the declared FORM end would cut the track
   // short. Only a file that is physically short is clamped.
@@ -440,6 +438,8 @@ describe('the AIFFs that keep the transcode', () => {
     expect(layout).toBeNull()
   })
 
+  // The SSND that comes first is cut off before COMM was ever reached: nothing says what the
+  // samples are.
   it('falls back for a file truncated before COMM', async () => {
     const whole = form('AIFF', [
       ssnd(pcm),
