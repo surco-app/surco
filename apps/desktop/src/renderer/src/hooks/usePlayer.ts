@@ -266,7 +266,13 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     }
     const onTimeUpdate = (): void => {
       const episode = episodeRef.current
-      if (episode && audio.currentTime >= episode.at + EPISODE_MOVED_ON_SECONDS)
+      // A rest is ended only by the DJ starting the track again: the playhead moving there is a
+      // seek or the pause that rest sends, never the track playing on.
+      if (
+        episode &&
+        episode.step !== 'rested' &&
+        audio.currentTime >= episode.at + EPISODE_MOVED_ON_SECONDS
+      )
         episodeRef.current = null
     }
     const onPlay = (): void => {
@@ -370,8 +376,9 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
   }, [])
 
   // At rest the element is a failed one, and Chromium ignores play() on it: the card's Play
-  // did nothing at all. So Play there loads the track afresh at the spot where it stopped,
-  // and the DJ asking for it again earns it a fresh episode and budget, as any start does.
+  // did nothing at all. So Play there loads the track afresh at the playhead, where it came to
+  // rest (a refused recovery rests at a seek, past where the episode began), and the DJ asking
+  // for it again earns it a fresh episode and budget, as any start does.
   const playPause = useCallback((): void => {
     const audio = audioRef.current
     if (!audio) return
@@ -380,8 +387,9 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     if (path && rested?.path === path && rested.step === 'rested') {
       episodeRef.current = null
       budgetRef.current.reset()
+      const at = audio.currentTime
       audio.src = mediaUrl(path)
-      audio.currentTime = rested.at
+      audio.currentTime = at
       audio.play().catch(() => {})
       return
     }

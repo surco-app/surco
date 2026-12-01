@@ -611,6 +611,28 @@ describe('usePlayer decode-failure recovery', () => {
     expect(isRecoveryUrl(given[2])).toBe(true)
   })
 
+  // A rest can come far from where the episode began: a recovery stream refused after a seek
+  // rests at the seek, past the failure. Moving the playhead there must not end the episode as
+  // if the track had played on, or Play on the card met the failed element and sat silent
+  // with a spinner. Play starts it again where the playhead is.
+  it('starts a track that came to rest past where it first failed again from the playhead', () => {
+    const audio = playedTrack('/m/rewritten-recovery.flac')
+    fireEvent.playing(audio)
+    clock(audio, 57)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    clock(audio, 88)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    fireEvent.timeUpdate(audio)
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+    const placed = clock(audio, 88)
+    const given = sources(audio)
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect(given).toHaveLength(1)
+    expect(isRecoveryUrl(given[0])).toBe(false)
+    expect(placed).toEqual([88])
+  })
+
   it('plays and pauses a healthy track in place from the card', () => {
     const audio = playedTrack('/m/fine.flac')
     const given = sources(audio)
