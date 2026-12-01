@@ -1354,6 +1354,16 @@ describe('the beat grid in the draft', () => {
       expect(back.cues).toEqual(start.cues)
     })
 
+    it('brings a cue on the first beat back with the grid when a drag pushes that beat past the start of the track and returns, instead of leaving it stuck at 0:00 in the silence', () => {
+      const grid = { bpm: 145, anchorMs: 416 }
+      const start = onBeats(grid, [0, 64])
+      const to = (anchorMs: number) =>
+        ({ type: 'set-grid', grid: { ...grid, anchorMs }, gesture: 1 }) as const
+      const moved = run(start, ...[216, 16, -84, 216, 416].map(to))
+      expect(moved.grid).toEqual(grid)
+      expect(moved.cues.map((c) => c.ms)).toEqual(start.cues.map((c) => c.ms))
+    })
+
     it('a new gesture is its own step', () => {
       const start = onBeats(OPEN_UP, [0, 64])
       const back = run(start, step(10, 1), step(20, 2), { type: 'undo' })
@@ -1598,12 +1608,10 @@ describe('fitting the grid to the beats', () => {
   // 0 ms is a real position that reads as false: a cue on the first beat carried there must
   // stay carried, not fall back to the nearest fitted beat as if it had no beat to keep.
   it('carries a cue on the first beat to 0:00.000 when the fit moves the grid back there', () => {
-    const start = startDraft(
-      [{ id: 'a', ms: 300, kind: HOT_KINDS[0], color: null }],
-      'mine',
-      [],
-      { bpm: 120, anchorMs: 300 },
-    )
+    const start = startDraft([{ id: 'a', ms: 300, kind: HOT_KINDS[0], color: null }], 'mine', [], {
+      bpm: 120,
+      anchorMs: 300,
+    })
     const s = run(start, { type: 'fit-grid', grid: { bpm: 120, anchorMs: 0 }, beats })
     expect(s.cues[0].ms).toBe(0)
   })
