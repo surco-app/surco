@@ -4,7 +4,7 @@ vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import { beginNmlBatch, endNmlBatch, recordNmlPatch, redirectNmlPatch } from './nmlBatch'
-import { applyPatches, matchedEntryFacts, type NmlPatch } from './traktorNml'
+import { applyPatches, cuesWritten, matchedEntryFacts, type NmlPatch } from './traktorNml'
 import { playlistsNaming } from './traktorPlaylistModel'
 import { readTraktorTree } from './traktorPlaylists'
 import { checkTraktor, type TraktorExpect } from './verifyTraktor'
@@ -45,15 +45,17 @@ const elsewhere: Partial<NmlPatch> = {
   outputFile: 'Title.aiff',
 }
 
-// What the flush does: read which entry each patch matches, write, then check the result.
-function flush(original: string, patches: NmlPatch[]) {
+// What the flush does: read which entry each patch matches, write, judge what the write did
+// to the cues, then check the result. written stands for a write that went wrong.
+function flush(original: string, patches: NmlPatch[], written = applyPatches(original, patches)) {
   const { before, cues } = matchedEntryFacts(original, patches)
+  const kept = cuesWritten(written, patches, before, cues, BOOT)
   const list: TraktorExpect[] = patches.map((p, i) => ({
     patch: p,
     before: before[i],
-    cues: cues[i],
+    cuesKept: kept[i],
   }))
-  return { list, written: applyPatches(original, patches) }
+  return { list, written }
 }
 
 const stillOld = (format: string) => ({
@@ -183,56 +185,75 @@ describe('checkTraktor', () => {
     ])
   })
 
-  it('an entry left on the source whose cues moved is traktorCuesChanged', () => {
-    const { list } = flush(nml(withCue(entry('Title.mp3'), '10000')), [
-      patch({ file: 'Title.mp3', ...elsewhere }),
-    ])
-    expect(checkTraktor(nml(withCue(entry('Title.mp3'), '9949')), list, BOOT)).toEqual([
+  it('an entry left on the source whose cues the write moved is traktorCuesChanged', () => {
+    const { list, written } = flush(
+      nml(withCue(entry('Title.mp3'), '10000')),
+      [patch({ file: 'Title.mp3', ...elsewhere })],
+      nml(withCue(entry('Title.mp3'), '9949')),
+    )
+    expect(checkTraktor(written, list, BOOT)).toEqual([
       { place: 'traktor', state: 'mismatch', detail: { key: 'traktorCuesChanged' } },
     ])
   })
 
-  // Traktor rewrites the whole collection when it quits, in its own spelling: the same cues
-  // in another attribute order, closed on themselves, with the position written shorter.
-  it('the same cues as Traktor writes them back are traktorOk', () => {
+  // The check can come long after the write, on a Retry or once a queue applied: cues the DJ
+  // moved, deleted or set in Traktor since are the DJ's, and the write left them alone.
+  it('cues the DJ changed after a write that held them leave the entry traktorOk', () => {
     const { list } = flush(nml(withCue(entry('Title.mp3'), '10000')), [
       patch({ file: 'Title.mp3', ...elsewhere }),
     ])
+    expect(checkTraktor(nml(withCue(entry('Title.mp3'), '9949')), list, BOOT)[0]?.detail.key).toBe(
+      'traktorOk',
+    )
+    expect(checkTraktor(nml(entry('Title.mp3')), list, BOOT)[0]?.detail.key).toBe('traktorOk')
+  })
+
+  // The same cues in another spelling: another attribute order, closed on themselves, with the
+  // position written shorter.
+  it('the same cues in another spelling are traktorOk', () => {
     const rewritten = entry('Title.mp3').replace(
       '</LOCATION>',
       '</LOCATION><CUE_V2 HOTCUE="1" TYPE="0" START="10000" LEN="0" NAME="Drop" DISPL_ORDER="0" REPEATS="-1"/>',
     )
-    expect(checkTraktor(nml(rewritten), list, BOOT)[0]?.detail.key).toBe('traktorOk')
+    const { list, written } = flush(
+      nml(withCue(entry('Title.mp3'), '10000')),
+      [patch({ file: 'Title.mp3', ...elsewhere })],
+      nml(rewritten),
+    )
+    expect(checkTraktor(written, list, BOOT)[0]?.detail.key).toBe('traktorOk')
   })
 
-  // A grid Traktor adds once it analyses the track, or a cue the DJ sets before a retry, is
-  // not something the write did; only the cues that were there are held to their place.
-  it('a cue added after the write leaves the entry traktorOk', () => {
-    const { list } = flush(nml(withCue(entry('Title.mp3'), '10000')), [
-      patch({ file: 'Title.mp3', ...elsewhere }),
-    ])
+  // Only the cues that were there are held to their place.
+  it('a cue beside the ones the entry had leaves it traktorOk', () => {
     const analysed = withCue(entry('Title.mp3'), '10000').replace(
       '</ENTRY>',
       '<CUE_V2 NAME="AutoGrid" DISPL_ORDER="0" TYPE="4" START="31.5" LEN="0" REPEATS="-1" HOTCUE="-1"></CUE_V2></ENTRY>',
     )
-    expect(checkTraktor(nml(analysed), list, BOOT)[0]?.detail.key).toBe('traktorOk')
-  })
-
-  it('a cue that was there and is gone is traktorCuesChanged', () => {
-    const { list } = flush(nml(withCue(entry('Title.mp3'), '10000')), [
-      patch({ file: 'Title.mp3', ...elsewhere }),
-    ])
-    expect(checkTraktor(nml(entry('Title.mp3')), list, BOOT)[0]?.detail.key).toBe(
-      'traktorCuesChanged',
+    const { list, written } = flush(
+      nml(withCue(entry('Title.mp3'), '10000')),
+      [patch({ file: 'Title.mp3', ...elsewhere })],
+      nml(analysed),
     )
+    expect(checkTraktor(written, list, BOOT)[0]?.detail.key).toBe('traktorOk')
   })
 
-  it('one of two cues on the same spot gone is traktorCuesChanged', () => {
+  it('a cue the write lost is traktorCuesChanged', () => {
+    const { list, written } = flush(
+      nml(withCue(entry('Title.mp3'), '10000')),
+      [patch({ file: 'Title.mp3', ...elsewhere })],
+      nml(entry('Title.mp3')),
+    )
+    expect(checkTraktor(written, list, BOOT)[0]?.detail.key).toBe('traktorCuesChanged')
+  })
+
+  it('one of two cues on the same spot the write lost is traktorCuesChanged', () => {
     const twice = withCue(withCue(entry('Title.mp3'), '10000'), '10000')
-    const { list } = flush(nml(twice), [patch({ file: 'Title.mp3', ...elsewhere })])
-    expect(checkTraktor(nml(withCue(entry('Title.mp3'), '10000')), list, BOOT)[0]?.detail.key).toBe(
-      'traktorCuesChanged',
+    const { list, written } = flush(
+      nml(twice),
+      [patch({ file: 'Title.mp3', ...elsewhere })],
+      nml(withCue(entry('Title.mp3'), '10000')),
     )
+    expect(checkTraktor(written, list, BOOT)[0]?.detail.key).toBe('traktorCuesChanged')
   })
 
   // Reconverted in place under the same name (a trim, a quality change): the source entry IS
@@ -348,10 +369,12 @@ describe('checkTraktor', () => {
         const original = withLists([entry('Title.aiff')], [OLD], [OLD])
         const { before, cues, keys } = matchedEntryFacts(original, [patch()])
         const listed = playlistsNaming(original, keys)
+        const written = applyPatches(original, [patch()])
+        const [cuesKept] = cuesWritten(written, [patch()], before, cues, BOOT)
         const list: TraktorExpect[] = [
-          { patch: patch(), before: before[0], cues: cues[0], listed: listed[0] ?? undefined },
+          { patch: patch(), before: before[0], cuesKept, listed: listed[0] ?? undefined },
         ]
-        return { list, written: applyPatches(original, [patch()]) }
+        return { list, written }
       }
 
       it('every playlist still naming the entry it became is ok', () => {
@@ -402,7 +425,7 @@ describe('checkTraktor', () => {
   // "Apple Music only": the conversion is recorded on a temp, then Music files it in its own
   // folder, where Traktor cannot follow (it renames FILE only). By design the entry stays on
   // the source, whose audio did not change, with its cues as they were.
-  function landInMusic(collection: string) {
+  function landInMusic(collection: string, wrote?: string) {
     const temp = '/private/tmp/surco-x/Artist - Title.mp3'
     const media = '/Users/me/Music/Media/Music/Artist/Album/Artist - Title.mp3'
     beginNmlBatch()
@@ -426,7 +449,7 @@ describe('checkTraktor', () => {
       outputVolume: p.outputVolume || BOOT,
     }))
     expect(followed).toBe(false)
-    return flush(collection, patches)
+    return flush(collection, patches, wrote ?? applyPatches(collection, patches))
   }
 
   it('an entry left on the source by a conversion to Music is traktorOk', () => {
@@ -436,11 +459,17 @@ describe('checkTraktor', () => {
     ])
   })
 
-  it('an entry left on the source by a conversion to Music whose cues moved is traktorCuesChanged', () => {
-    const { list } = landInMusic(nml(withCue(entry('Title.flac'), '10000')))
-    expect(checkTraktor(nml(withCue(entry('Title.flac'), '9949')), list, BOOT)).toEqual([
+  it('an entry left on the source by a conversion to Music whose cues the write moved is traktorCuesChanged', () => {
+    const moved = nml(withCue(entry('Title.flac'), '9949'))
+    const { list, written } = landInMusic(nml(withCue(entry('Title.flac'), '10000')), moved)
+    expect(checkTraktor(written, list, BOOT)).toEqual([
       { place: 'traktor', state: 'mismatch', detail: { key: 'traktorCuesChanged' } },
     ])
+  })
+
+  it('an entry left on the source by a conversion to Music whose cues the DJ moved since is traktorOk', () => {
+    const { list } = landInMusic(nml(withCue(entry('Title.flac'), '10000')))
+    expect(checkTraktor(nml(withCue(entry('Title.flac'), '9949')), list, BOOT)[0]?.state).toBe('ok')
   })
 
   it('an entry left on the source by a conversion to Music that is gone is traktorMissing', () => {
@@ -471,10 +500,11 @@ describe('checkTraktor', () => {
     const original = nml(entry('Title.aiff'), entry('B.aiff'), entry('C.aiff'))
     const { before, cues } = matchedEntryFacts(original, [a, b, c])
     const written = applyPatches(original, [a])
+    const kept = cuesWritten(written, [a, b, c], before, cues, BOOT)
     expect(
       checkTraktor(
         written,
-        [a, b, c].map((p, i) => ({ patch: p, before: before[i], cues: cues[i] })),
+        [a, b, c].map((p, i) => ({ patch: p, before: before[i], cuesKept: kept[i] })),
         BOOT,
       ).map((r) => r?.detail.key ?? null),
     ).toEqual(['traktorOk', 'traktorStillOld', 'traktorOk'])
@@ -498,6 +528,8 @@ describe('a replace', () => {
   })
   const twoCues = withCue(withCue(entry('Song.mp3'), '1000'), '2000')
   const cuesOf = (block: string) => matchedEntryFacts(nml(block), [replace()]).cues[0]
+  const keptBy = (written: string, over: Partial<NmlPatch> = {}) =>
+    cuesWritten(written, [replace(over)], ['Song.mp3'], [cuesOf(twoCues)], BOOT)[0]
 
   // The entry followed the file, so the old one can go.
   it('an entry moved whole to the new file is traktorOk', () => {
@@ -514,11 +546,11 @@ describe('a replace', () => {
   })
 
   // The DJ would lose a hot cue they had set.
-  it('an entry moved without a cue it had is traktorCuesChanged', () => {
-    const cues = cuesOf(twoCues)
-    const list: TraktorExpect[] = [{ patch: replace(), before: 'Song.mp3', cues }]
-    const moved = withCue(entry('Song.aiff', 'Public', NEW_DIR), '1000')
-    expect(checkTraktor(nml(moved), list, BOOT)[0]?.detail.key).toBe('traktorCuesChanged')
+  it('an entry the write moved without a cue it had is traktorCuesChanged', () => {
+    const moved = nml(withCue(entry('Song.aiff', 'Public', NEW_DIR), '1000'))
+    const cuesKept = keptBy(moved)
+    const list: TraktorExpect[] = [{ patch: replace(), before: 'Song.mp3', cuesKept }]
+    expect(checkTraktor(moved, list, BOOT)[0]?.detail.key).toBe('traktorCuesChanged')
   })
 
   // The replacement kept the old file's own name, so old and new are the same place.
@@ -539,8 +571,8 @@ describe('a replace', () => {
     })
   })
 
-  const keyOf = (block: string, over: Partial<NmlPatch> = {}, cues?: string | null) =>
-    checkTraktor(nml(block), [{ patch: replace(over), before: 'Song.mp3', cues }], BOOT)[0]
+  const keyOf = (block: string, over: Partial<NmlPatch> = {}, cuesKept?: boolean | null) =>
+    checkTraktor(nml(block), [{ patch: replace(over), before: 'Song.mp3', cuesKept }], BOOT)[0]
   const moved = () => entry('Song.aiff', 'Public', NEW_DIR)
 
   // Two entries on the new file: retiring the old one could orphan either.
@@ -574,8 +606,7 @@ describe('a replace', () => {
 
   // With a cue shift the cues moved on purpose, so their positions are not compared here.
   it('a patch with a cueShift does not compare cue positions', () => {
-    const cues = cuesOf(twoCues)
     const shifted = { cueShift: { shiftMs: 50 } }
-    expect(keyOf(moved(), shifted, cues)?.detail.key).toBe('traktorOk')
+    expect(keyOf(moved(), shifted, keptBy(nml(moved()), shifted))?.detail.key).toBe('traktorOk')
   })
 })

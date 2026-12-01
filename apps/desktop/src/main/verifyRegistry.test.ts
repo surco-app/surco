@@ -583,9 +583,10 @@ describe('verify registry', () => {
     expect(registry.get('c')?.checks[1]).toEqual(unreadable('traktor', 'traktorUnreadable'))
   })
 
-  // An entry the write left on the source is judged by its cues, so the ones the write read
-  // have to reach the check, on the flush and on every re-read after it.
-  it('Traktor is judged against the cues the write read, again on a retry', async () => {
+  // What the write did to the cues of an entry it left on the source has to reach the check,
+  // on the flush and on every re-read after it: a re-read compares nothing against cues read
+  // long before, which the DJ may have changed in Traktor since.
+  it("Traktor keeps the write's word on its cues for a retry that only reads again", async () => {
     const { deps, registry } = setup()
     deps.readTraktor.mockResolvedValueOnce([mismatch('traktor', 'traktorCuesChanged')])
     const p: NmlPatch = { volume: 'HD', dir: '/:M/:', file: 'a.mp3' }
@@ -594,13 +595,13 @@ describe('verify registry', () => {
       ...written,
       traktor: {
         before: new Map([[traktorPatchKey(p), 'a.mp3']]),
-        cues: new Map([[traktorPatchKey(p), '<CUE_V2 START="10000"/>']]),
+        cuesKept: new Map([[traktorPatchKey(p), false]]),
       },
     })
 
     await registry.retry('a')
 
-    const expected = { patch: p, before: 'a.mp3', cues: '<CUE_V2 START="10000"/>' }
+    const expected = { patch: p, before: 'a.mp3', cuesKept: false }
     expect(deps.readTraktor.mock.calls.map((c) => c[0])).toEqual([[expected], [expected]])
   })
 

@@ -172,7 +172,7 @@ describe('syncCollection on the boot disk', () => {
             {
               patch: fromNas,
               before: result.before?.[0] ?? null,
-              cues: result.cues?.[0],
+              cuesKept: result.cuesKept?.[0],
             },
           ],
           'Macintosh HD',
@@ -237,6 +237,7 @@ describe('syncCollection on the boot disk', () => {
 
       const result = await syncCollection(nmlPath, [converted], session, 'Macintosh HD')
 
+      expect(result.cuesKept).toEqual([true])
       expect(
         checkTraktor(
           readFileSync(nmlPath, 'utf8'),
@@ -244,7 +245,7 @@ describe('syncCollection on the boot disk', () => {
             {
               patch: converted,
               before: result.before?.[0] ?? null,
-              cues: result.cues?.[0],
+              cuesKept: result.cuesKept?.[0],
             },
           ],
           'Macintosh HD',
@@ -304,7 +305,7 @@ describe('syncCollection on the boot disk', () => {
       matched: 0,
       reason: 'no-matches',
       before: [null],
-      cues: [null],
+      cuesKept: [null],
       lists: [null],
     })
   })

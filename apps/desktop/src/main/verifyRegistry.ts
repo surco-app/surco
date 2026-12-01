@@ -72,12 +72,12 @@ export const traktorPatchKey = (patch: NmlPatch) =>
 
 // What a collection write knew: the FILE of the entry each patch matched in the NML it wrote
 // over (matchedEntryFiles inside syncCollection), by traktorPatchKey, null where Traktor had
-// no entry, and that entry's cues as the same read found them; or 'failed' when nothing was
-// written.
+// no entry, and what the write did to that entry's cues (cuesWritten); or 'failed' when
+// nothing was written.
 export type TraktorWrite =
   | {
       before: Map<string, string | null>
-      cues?: Map<string, string | null>
+      cuesKept?: Map<string, boolean | null>
       lists?: Map<string, { id: string; name: string }[] | null>
       stayed?: string[]
     }
@@ -205,7 +205,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
   // The Traktor fact each track was last written with, kept for a later re-read. A track
   // with none was never written, and its re-read cannot say anything.
   const traktorBefore = new Map<string, string | null>()
-  const traktorCues = new Map<string, string | null>()
+  const traktorCues = new Map<string, boolean | null>()
   const traktorLists = new Map<string, { id: string; name: string }[]>()
   // Tracks whose repoint sits in a queue, by place: re-checked when that queue applies.
   const awaiting: Record<Place, Set<VerifyEntry>> = {
@@ -317,7 +317,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
       const key = traktorPatchKey(patch)
       if (result.before.has(key)) traktorBefore.set(e.trackId, result.before.get(key) ?? null)
       else traktorBefore.delete(e.trackId)
-      const cues = result.cues?.get(key)
+      const cues = result.cuesKept?.get(key)
       if (cues === undefined) traktorCues.delete(e.trackId)
       else traktorCues.set(e.trackId, cues)
       const lists = result.lists?.get(key)
@@ -345,7 +345,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
           expect: {
             patch,
             before,
-            cues: traktorCues.get(e.trackId),
+            cuesKept: traktorCues.get(e.trackId),
             ...(traktorLists.has(e.trackId) ? { listed: traktorLists.get(e.trackId) } : {}),
             ...(e.names ? { names: e.names } : {}),
             ...(e.playlists?.traktor ? { to: e.to, playlists: e.playlists.traktor } : {}),

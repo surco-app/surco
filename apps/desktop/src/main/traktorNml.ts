@@ -222,6 +222,65 @@ export function cuePlaces(cues: string): string[] {
   })
 }
 
+// Where a replace moved the entry: the file that took the replaced one's place, whose
+// volume may be empty for the boot disk.
+export function relocatedKey(patch: NmlPatch, bootVolume: string): string {
+  return locationKey(
+    patch.outputVolume || bootVolume,
+    patch.outputDir ?? '',
+    patch.outputFile ?? '',
+  )
+}
+
+// The entry whose cues the write was to leave exactly where they were: the one a replace moved
+// whole without a cueShift, or the one left on the source when the output went to another
+// folder (Music's own included, see redirectNmlPatch), whose audio did not change. null where
+// no cue is held: a rename, a shift that moves them on purpose, or a conversion in place under
+// the same name, which rewrote the source itself, cues included.
+function heldCuesKey(patch: NmlPatch, before: string, bootVolume: string): string | null {
+  if (patch.relocates) return patch.cueShift ? null : relocatedKey(patch, bootVolume)
+  if (patch.newFile || !patch.outputDir || !patch.outputFile) return null
+  const volume = patch.volume || bootVolume
+  const output = locationKey(patch.outputVolume || bootVolume, patch.outputDir, patch.outputFile)
+  if (output === locationKey(volume, patch.dir, patch.file)) return null
+  return locationKey(volume, patch.dir, before)
+}
+
+// What a write did to the cues it was to hold, judged on the collection it puts on disk
+// against the one it read: a later read finds the cues the DJ set, moved or deleted in
+// Traktor since, and cannot tell them from the write's. null where the write read no cues for
+// the patch; true where none are held or the entry is not where it should be, which the
+// check's own read reports.
+export function cuesWritten(
+  written: string,
+  patches: NmlPatch[],
+  before: (string | null)[],
+  cues: (string | null)[],
+  bootVolume: string,
+): (boolean | null)[] {
+  const last = new Map<string, NmlEntry>()
+  for (const e of findEntries(written)) last.set(locationKey(e.volume, e.dir, e.file), e)
+  return patches.map((patch, i) => {
+    const was = cues[i]
+    const file = before[i]
+    if (was == null || file == null) return null
+    const key = heldCuesKey(patch, file, bootVolume)
+    const entry = key === null ? undefined : last.get(key)
+    return entry ? cuesHeld(was, entryCues(written.slice(entry.start, entry.end))) : true
+  })
+}
+
+// Every cue the entry had before the write is still where it was after it. Only the cues that
+// were there are held to their place: one beside them is not a cue the DJ lost.
+function cuesHeld(before: string, now: string): boolean {
+  const left = cuePlaces(now)
+  return cuePlaces(before).every((cue) => {
+    const at = left.indexOf(cue)
+    if (at !== -1) left.splice(at, 1)
+    return at !== -1
+  })
+}
+
 // Traktor writes COVERARTID only on <INFO>, so the read is anchored there rather than
 // to a bare `COVERARTID="..."` search — anchoring to the element it actually lives on is
 // what makes taking the "first occurrence" correct instead of coincidental. Non-global:
