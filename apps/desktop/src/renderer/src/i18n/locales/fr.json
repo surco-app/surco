@@ -3747,7 +3747,8 @@
       "rekordbox": "rekordbox",
       "engine": "Engine DJ",
       "traktor": "Traktor",
-      "virtualdj": "VirtualDJ"
+      "virtualdj": "VirtualDJ",
+      "serato": "Serato"
     },
     "detail": {
       "pending": "En attente, s’applique à la fermeture de {{program}}",
@@ -3793,6 +3794,7 @@
       "rekordboxCuesLost_other": "rekordbox avait {{count}} cues et en a maintenant {{after}}",
       "rekordboxCuesChanged_one": "rekordbox avait {{count}} cue et en a maintenant {{after}}",
       "rekordboxCuesChanged_other": "rekordbox avait {{count}} cues et en a maintenant {{after}}",
+      "rekordboxCuesMisplaced": "Les cues de rekordbox n’ont pas suivi l’audio",
       "rekordboxAnalysisEmptied": "L’analyse de rekordbox a changé",
       "rekordboxAnalysisStale": "rekordbox a encore l’analyse de l’ancien fichier",
       "rekordboxPlaylistMissing": "Le morceau n’est pas dans la playlist {{playlist}} de rekordbox",
@@ -3830,7 +3832,11 @@
       "virtualdjMissing": "Le morceau n’est pas dans VirtualDJ",
       "virtualdjSizeDiffers": "VirtualDJ a une autre taille pour le nouveau fichier",
       "virtualdjPlaylistMissing": "Le morceau n’est pas dans la liste {{playlist}} de VirtualDJ",
-      "virtualdjUnreadable": "Impossible de vérifier VirtualDJ"
+      "virtualdjUnreadable": "Impossible de vérifier VirtualDJ",
+      "seratoOk": "Pointe vers le {{format}}",
+      "seratoStillOld": "Serato pointe toujours vers le {{format}}",
+      "seratoMissing": "Le morceau n’est pas dans Serato",
+      "seratoUnreadable": "Impossible de vérifier Serato"
     },
     "retry": "Réessayer",
     "sourceGoneKeptLine": "L’original n’est plus là, une copie est dans <0>{{panel}}</0>",

@@ -45,7 +45,12 @@ import type { TunedTaste } from '../shared/autoCue'
 import { trashLimits } from '../shared/backupPolicy'
 import { activeCueFlow } from '../shared/cueFlows'
 import { DJ_CUE_QUEUE_CHANGED, DJ_SYNC_ISSUE } from '../shared/djApi'
-import { type CueProgram, exportsUsbOn, type WritableProgram } from '../shared/djProgram'
+import {
+  type CueProgram,
+  type DjProgram,
+  exportsUsbOn,
+  type WritableProgram,
+} from '../shared/djProgram'
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
@@ -220,6 +225,7 @@ import {
 import { runProcessTrack } from './processTrack'
 import { createProgramQueue, type ProgramQueue, type ProgramQueueDeps } from './programQueue'
 import { getProvider } from './providers'
+import { readFollowingQueue } from './queuedMembership'
 import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
 import {
@@ -483,7 +489,7 @@ const rootLibraries = (): RootLibraries => ({
   virtualdj: virtualdjRoots(),
 })
 
-let endConversionBatch: ((sender: WebContents) => Promise<void>) | undefined
+let endConversionBatch: ((sender: WebContents) => Promise<boolean>) | undefined
 
 const sessions = {
   rekordbox: rekordboxSessionBackup,
@@ -601,6 +607,7 @@ const holdsInAnyLibrary = async (path: string, titles: string[]): Promise<boolea
     serial: serialLibraryFlush,
     isRunning: DJ_PROCESSES.serato.isRunning,
     onApplied: programQueues.serato.announceApplied,
+    onThrew: () => queueChecks.settled('serato', 'threw'),
   })
   return usedByAnyLibrary(path, titles, {
     traktorRead: traktorReadPath,
@@ -632,6 +639,12 @@ const pendingLibraryTargets = (): string[] => [
   ...rekordboxBatchTargets(),
   ...nmlBatchOutputs(),
 ]
+// While a repoint waits in its program's queue the library still lists the old file, so the
+// playlists field reads a converted track's membership through these moves.
+const queuedMovesOf = (program: DjProgram): Map<string, string> =>
+  program === 'traktor'
+    ? heldTraktorPaths(programQueues.traktor.queue.queuedRepoints(), bootVolumeName())
+    : new Map(programQueues[program].queue.queuedRepoints().map((r) => [r.from, r.to]))
 const programQueues = {
   rekordbox: createProgramQueue(
     {
@@ -650,6 +663,7 @@ const programQueues = {
         repoint: async (collectionPath, list) => {
           const results = await repointRekordbox(collectionPath, list, sessions, provisionalCues)
           leaveOutAndTell('rekordbox', queueLeftBehind(list, results))
+          verifyRegistry.rekordboxWritten(list, results)
           queueChecks.repointed('rekordbox', results)
           return results
         },
@@ -755,13 +769,16 @@ const programQueues = {
             seratoOpen: DJ_PROCESSES.serato.isRunning,
             sessionBackup: seratoSessionCopy,
           }),
-        repoint: (_library, list) =>
-          repointSerato(list, {
+        repoint: async (_library, list) => {
+          const results = await repointSerato(list, {
             roots: seratoRoots,
             backupDir: join(app.getPath('userData'), 'serato-backups'),
             seratoOpen: DJ_PROCESSES.serato.isRunning,
             sessionBackup: seratoSessionCopy,
-          }),
+          })
+          queueChecks.repointed('serato', results)
+          return results
+        },
         nodeStamps: async () => ({}),
         onChange: (state) => broadcast(DJ_CUE_QUEUE_CHANGED, { program: 'serato', value: state }),
         addsTracks: false,
@@ -896,6 +913,7 @@ const verifyRegistry = appVerifyRegistry({
     engine: engineLibraryPath,
     traktor: traktorWritePath,
     virtualdj: virtualdjRoots,
+    serato: seratoRoots,
   },
   realPath: (p) => realpathSync(p),
   bootVolume: () => bootVolumeName(),
@@ -928,6 +946,12 @@ const verifyRegistry = appVerifyRegistry({
       apply: () => programQueues.virtualdj.applyQuietly(),
       at: virtualdjLibrary,
       holds: virtualdjCueQueue.holdsRepoint,
+    },
+    serato: {
+      enqueue: seratoCueQueue.enqueue,
+      apply: () => programQueues.serato.applyQuietly(),
+      at: () => seratoRoots()[0]?.dir ?? '',
+      holds: seratoCueQueue.holdsRepoint,
     },
   },
 })
@@ -1668,7 +1692,10 @@ function registerIpc(): void {
   registerReplacedIpc(replacedStore)
   registerDjIpc({
     rekordbox: {
-      read: rekordboxRead(rekordboxCollectionNow, rekordboxCollectionPath, { allowMedia }),
+      read: readFollowingQueue(
+        rekordboxRead(rekordboxCollectionNow, rekordboxCollectionPath, { allowMedia }),
+        () => queuedMovesOf('rekordbox'),
+      ),
       edit: rekordboxEdit(rekordboxCollectionNow, {
         isRunning: DJ_PROCESSES.rekordbox.isRunning,
         queue: rekordboxQueue,
@@ -1694,10 +1721,13 @@ function registerIpc(): void {
       }),
     },
     engine: {
-      read: engineRead(() => getSettings().engineLibraryDir, {
-        artDir: () => join(app.getPath('userData'), 'engine-artwork'),
-        allowMedia,
-      }),
+      read: readFollowingQueue(
+        engineRead(() => getSettings().engineLibraryDir, {
+          artDir: () => join(app.getPath('userData'), 'engine-artwork'),
+          allowMedia,
+        }),
+        () => queuedMovesOf('engine'),
+      ),
       edit: engineEdit({
         libraryDir: engineLibraryPath,
         queue: engineCueQueue,
@@ -1719,7 +1749,10 @@ function registerIpc(): void {
       }),
     },
     traktor: {
-      read: traktorRead(traktorReadPath, { bootVolume: () => bootVolumeName(), allowMedia }),
+      read: readFollowingQueue(
+        traktorRead(traktorReadPath, { bootVolume: () => bootVolumeName(), allowMedia }),
+        () => queuedMovesOf('traktor'),
+      ),
       edit: traktorEdit({
         collection: traktorWritePath,
         queue: traktorCueQueue,
@@ -1743,7 +1776,9 @@ function registerIpc(): void {
       }),
     },
     serato: {
-      read: seratoRead({ roots: seratoRoots, allowMedia }),
+      read: readFollowingQueue(seratoRead({ roots: seratoRoots, allowMedia }), () =>
+        queuedMovesOf('serato'),
+      ),
       edit: seratoEdit({
         roots: seratoRoots,
         queue: seratoCueQueue,
@@ -1757,10 +1792,14 @@ function registerIpc(): void {
         isRunning: DJ_PROCESSES.serato.isRunning,
         onWaiting: seratoCueQueueWatch.poke,
         onReady: seratoCueQueueWatch.poke,
+        onSettled: (result) => queueChecks.settled('serato', result),
+        onDiscarded: () => queueChecks.discarded('serato'),
       }),
     },
     virtualdj: {
-      read: virtualdjRead({ roots: virtualdjRoots, allowMedia }),
+      read: readFollowingQueue(virtualdjRead({ roots: virtualdjRoots, allowMedia }), () =>
+        queuedMovesOf('virtualdj'),
+      ),
       edit: virtualdjEdit({
         roots: virtualdjRoots,
         queue: virtualdjCueQueue,
@@ -1776,6 +1815,8 @@ function registerIpc(): void {
         isRunning: DJ_PROCESSES.virtualdj.isRunning,
         onWaiting: virtualdjCueQueueWatch.poke,
         onReady: virtualdjCueQueueWatch.poke,
+        onSettled: (result) => queueChecks.settled('virtualdj', result),
+        onDiscarded: () => queueChecks.discarded('virtualdj'),
       }),
     },
   })
@@ -2034,6 +2075,7 @@ function registerIpc(): void {
             rekordbox: {
               enqueue: rekordboxQueue.enqueue,
               applyQuietly: () => applyRekordboxQueueQuietly(later),
+              witnessed: verifyRegistry.rekordboxWritten,
             },
             traktor: {
               enqueue: traktorCueQueue.enqueue,
@@ -2064,6 +2106,7 @@ function registerIpc(): void {
           .afterFlush(outcome, upTo)
           .catch((err) => log.warn(`verification after the batch failed: ${String(err)}`))
       }
+      return outcome.rekordbox !== 'later'
     })
   }
 

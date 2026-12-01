@@ -47,10 +47,9 @@ export interface Cell {
   settings?: Partial<Settings>
   sabotage?: SabotageId
   expectedKey?: VerifyDetailKey
+  // What the cell is known to break, with expectedKey naming how the self-check says so: the
+  // result is judged against exactly this set.
   expectBroken?: { invariant: InvariantName; why: string }[]
-  // A blind spot of the self-check this cell documents: it runs red until the self-check
-  // learns to see it, and the run expects that red so a cell turning green is noticed.
-  knownBlindSpot?: string
   edit?: { rename?: string; title?: string }
   core: boolean
 }
@@ -451,8 +450,18 @@ const KEYED: [keyof typeof SABOTAGE_BASE, VerifyDetailKey, string][] = [
   ['rekordbox', 'rekordboxMissing', 'la fila de rekordbox borrada'],
   ['rekordbox', 'rekordboxAmbiguous', 'la fila de rekordbox duplicada'],
   ['rekordbox', 'rekordboxSizeDiffers', 'un tamaño erróneo en la fila de rekordbox'],
-  ['rekordbox', 'rekordboxCuesLost', 'un cue de rekordbox borrado'],
+  ['rekordbox', 'rekordboxCuesLost', 'un cue de rekordbox borrado durante la escritura'],
+  [
+    'rekordbox',
+    'rekordboxCuesMisplaced',
+    'un cue de rekordbox movido 500 ms durante la escritura sin cambiar cuántos hay',
+  ],
   ['rekordbox', 'rekordboxAnalysisEmptied', 'el análisis de rekordbox vaciado'],
+  [
+    'rekordbox',
+    'rekordboxPlaylistMissing',
+    'un enlace de playlist de rekordbox borrado durante la escritura',
+  ],
   ['engine', 'engineStillOld', 'la pista de Engine devuelta a la ruta vieja'],
   ['engine', 'engineMissing', 'la pista de Engine borrada'],
   ['engine', 'engineSizeDiffers', 'un tamaño erróneo en la pista de Engine'],
@@ -460,30 +469,7 @@ const KEYED: [keyof typeof SABOTAGE_BASE, VerifyDetailKey, string][] = [
   ['traktor', 'traktorStillOld', 'la entrada de Traktor devuelta a la ruta vieja'],
   ['traktor', 'traktorMissing', 'la entrada de Traktor borrada'],
   ['traktor', 'traktorAmbiguous', 'la entrada de Traktor duplicada'],
-]
-
-const BLIND: [keyof typeof SABOTAGE_BASE, SabotageId, InvariantName, string, string][] = [
-  [
-    'rekordbox',
-    'blindRekordboxCueMoved',
-    'cues',
-    'un cue de rekordbox movido 500 ms sin cambiar cuántos hay',
-    'el verificador cuenta los cues de rekordbox y no mira dónde están',
-  ],
-  [
-    'rekordbox',
-    'blindRekordboxPlaylistLink',
-    'playlists',
-    'un enlace de playlist de rekordbox borrado',
-    'el verificador no mira las playlists de rekordbox',
-  ],
-  [
-    'traktor',
-    'blindTraktorPlaylistKey',
-    'playlists',
-    'la clave de una playlist de Traktor rota',
-    'el verificador no mira las playlists de Traktor',
-  ],
+  ['traktor', 'traktorPlaylistMissing', 'la clave de una playlist de Traktor rota'],
 ]
 
 const LAYER_S: Cell[] = [
@@ -495,16 +481,6 @@ const LAYER_S: Cell[] = [
       sabotage: key,
       expectedKey: key,
       core: CORE_SABOTAGES.has(key),
-    }),
-  ),
-  ...BLIND.map(([place, id, invariant, what, why]) =>
-    cell('S', {
-      ...SABOTAGE_BASE[place],
-      id: `S-${id}`,
-      name: `Punto ciego, ${what}`,
-      sabotage: id,
-      expectBroken: [{ invariant, why }],
-      knownBlindSpot: why,
     }),
   ),
 ]

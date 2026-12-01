@@ -4667,7 +4667,7 @@ describe('runProcessTrack — converting a library track to another format', () 
 })
 
 describe('runProcessTrack — checking what it wrote', () => {
-  const snapshot = { id: '7', cues: 3, analysisDataPath: '/a.DAT', analysed: 105 }
+  const snapshot = { id: '7', analysisDataPath: '/a.DAT', analysed: 105 }
   const engineSnapshot = { id: 9, quickCues: 'q', beatData: 'b', loops: 'l' }
   const meta = { title: 'Title', artist: 'Artist', album: 'Album' } as TrackMetadata
   const musicOk: PlaceCheck = {

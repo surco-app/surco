@@ -11,6 +11,7 @@ export function withRecordedRun(entry: VerifyEntry): VerifyEntry {
     engineShift: repoint?.engineShift,
     fromBytes: repoint?.fromBytes,
     reanalyse: repoint?.reanalyse,
+    snapToGrid: repoint?.snapToGrid,
     names: repoint?.names,
   }
 }

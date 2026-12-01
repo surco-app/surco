@@ -109,7 +109,9 @@ const SETTLE_TIMEOUT_MS = 15_000
 // pending repoint first lets a closed Serato release the file; an open Serato refuses the
 // write, the repoint stays queued, and the original stays too. A failing or slow apply must
 // not block or break the retire, so it is logged and abandoned and the original is simply kept.
-// It runs through the library flush chain like every other queue apply.
+// It runs through the library flush chain like every other queue apply. The tracks the
+// conversion held pending on Serato are settled by this apply, so its result is told even when
+// it lands after the wait gave up, and a throw is told as one.
 export async function settleSeratoRepoint(
   path: string,
   deps: {
@@ -117,22 +119,28 @@ export async function settleSeratoRepoint(
     serial: <T>(task: () => Promise<T>) => Promise<T>
     isRunning: () => Promise<boolean>
     onApplied: (result: QueueApply) => void
+    onThrew: () => void
   },
 ): Promise<void> {
   if (!deps.queue.holdsRepoint(path)) return
   let timer: ReturnType<typeof setTimeout> | undefined
+  const applying = deps
+    .serial(() => deps.queue.apply(async () => !(await deps.isRunning())))
+    .then(
+      (result) => deps.onApplied(result),
+      (err) => {
+        log.warn(`serato repoint failed before retiring ${path}: ${String(err)}`)
+        deps.onThrew()
+      },
+    )
+  const gaveUp = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      log.warn(`serato repoint gave up waiting before retiring ${path}`)
+      resolve()
+    }, SETTLE_TIMEOUT_MS)
+  })
   try {
-    const gaveUp = new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => {
-        log.warn(`serato repoint gave up waiting before retiring ${path}`)
-        resolve(undefined)
-      }, SETTLE_TIMEOUT_MS)
-    })
-    const applying = deps.serial(() => deps.queue.apply(async () => !(await deps.isRunning())))
-    const result = await Promise.race([applying, gaveUp])
-    if (result) deps.onApplied(result)
-  } catch (err) {
-    log.warn(`serato repoint failed before retiring ${path}: ${String(err)}`)
+    await Promise.race([applying, gaveUp])
   } finally {
     clearTimeout(timer)
   }

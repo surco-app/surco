@@ -21,7 +21,7 @@ vi.mock('../../main/virtualdjProcess', () => ({
 }))
 
 import { CELLS, groupsOf } from './cells'
-import { agreement, type CellOutcome, cellFailure, writeReport } from './report'
+import { type CellOutcome, cellFailure, writeReport } from './report'
 import { runGroup } from './run'
 
 // The whole matrix takes minutes, too long for every test run; `npm run matrix` runs it
@@ -50,15 +50,7 @@ describe.skipIf(!process.env.SURCO_MATRIX || process.platform !== 'darwin')(
           it(cell.name, () => {
             const outcome = byId.get(cell.id)
             if (!outcome) throw new Error(`sin resultado para ${cell.id}`)
-            // A known blind spot (cell.knownBlindSpot names it): the sabotage breaks the result
-            // and the self-check still says ok. Exactly that is expected, so the day the
-            // self-check sees it, or the sabotage stops breaking anything, this goes red.
-            if (cell.knownBlindSpot) {
-              expect(agreement(outcome), cellFailure(outcome) ?? '').toBe('falseOk')
-              const broken = outcome.broken.map((b) => b.invariant)
-              for (const { invariant } of cell.expectBroken ?? [])
-                expect(broken, cellFailure(outcome) ?? '').toContain(invariant)
-            } else expect(cellFailure(outcome)).toBeNull()
+            expect(cellFailure(outcome)).toBeNull()
           })
         }
       })

@@ -11,13 +11,13 @@ import {
   STREAMING_FILE_TYPE,
   sameFileOnDisk,
 } from './rekordboxDb'
+import type { RepointVerdict } from './rekordboxLibrary'
 import { formatOf } from './verifyFile'
 
 type RekordboxDb = InstanceType<typeof Database>
 
 export interface RekordboxSnapshot {
   id: string
-  cues: number
   analysisDataPath: string
   analysed: number
 }
@@ -40,6 +40,10 @@ export interface RekordboxExpect {
   samplesKept: boolean
   reanalysed?: boolean
   before: RekordboxBefore
+  // What the repoint's own write did to each row's cues and playlists, by row (the write's
+  // witnessed). Without it they are not judged: a later read cannot tell the write's doing
+  // from the DJ's.
+  witnessed?: Record<string, RepointVerdict>
   added: boolean
   size: number
   playlists?: RekordboxPlaylistTarget[]
@@ -81,8 +85,7 @@ const liveCues = (db: RekordboxDb, id: string) =>
     }
   ).n
 
-// The source's row as it is before anything writes, so the check can say the cues and the
-// grid survived.
+// The source's row as it is before anything writes, so the check can say the grid survived.
 export function snapshotRekordboxRow(
   db: RekordboxDb,
   from: string,
@@ -95,7 +98,6 @@ export function snapshotRekordboxRow(
       return 'ambiguous'
     const snaps = rows.map((row) => ({
       id: String(row.ID),
-      cues: liveCues(db, String(row.ID)),
       analysisDataPath: row.AnalysisDataPath ?? '',
       analysed: row.Analysed ?? 0,
     }))
@@ -191,10 +193,9 @@ function judgeRow(
 
   const cues = liveCues(db, id)
   if (!e.added && before) {
-    if (cues < before.cues)
-      return check('mismatch', 'rekordboxCuesLost', { before: before.cues, after: cues })
-    if (cues > before.cues)
-      return check('mismatch', 'rekordboxCuesChanged', { before: before.cues, after: cues })
+    const wrote = e.witnessed?.[id]
+    if (wrote && wrote !== 'ok')
+      return check('mismatch', wrote.key, 'params' in wrote ? wrote.params : undefined)
     // The 30/10 report: a conversion that kept the samples emptied rekordbox's analysis,
     // and rekordbox drew a new grid over audio that had not moved.
     if (

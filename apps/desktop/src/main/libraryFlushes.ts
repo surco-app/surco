@@ -50,7 +50,7 @@ import { endNmlBatch, nmlBatchOpen } from './nmlBatch'
 import { endRekordboxBatch, type RekordboxRepoint, rekordboxBatchOpen } from './rekordboxBatch'
 import { replaceRekordboxDuplicates } from './rekordboxDuplicates'
 import { type FlushResult, flushRekordboxSync, REKORDBOX_KEYS } from './rekordboxFlush'
-import { repointTracks } from './rekordboxLibrary'
+import { type RepointResult, repointTracks } from './rekordboxLibrary'
 import { findRekordboxCollection } from './rekordboxPath'
 import { isRekordboxRunning } from './rekordboxProcess'
 import type { ProvisionalList } from './rekordboxProvisional'
@@ -707,7 +707,12 @@ export interface ConversionFlusher<P extends WritableProgram> {
 }
 
 export type ConversionQueues = {
-  rekordbox: { enqueue: RekordboxQueue['enqueue']; applyQuietly: () => void }
+  rekordbox: {
+    enqueue: RekordboxQueue['enqueue']
+    applyQuietly: () => void
+    // Hears what the flush's own write did to the rows it moved, for the check.
+    witnessed?: (list: RekordboxRepoint[], results: RepointResult[]) => void
+  }
   traktor?: Parameters<typeof holdInQueue>[0]
   engine?: { enqueue: RekordboxQueue['enqueue']; applyQuietly: () => void }
   serato?: {
@@ -785,13 +790,19 @@ export async function flushConversionBatch(
   }
   const outcome: Partial<FlushOutcome> = {}
   for (const program of FLUSH_ORDER) await settle(outcome, program, flushers[program], run)
+  let seratoMoved: string[] = []
   if (queues.serato)
     try {
-      queueSeratoRun(queues.serato, run)
+      seratoMoved = queueSeratoRun(queues.serato, run)
     } catch (err) {
       log.warn(`serato: queueing the converted tracks failed: ${String(err)}`)
     }
-  return { ...(outcome as FlushOutcome), added, stayed }
+  return {
+    ...(outcome as FlushOutcome),
+    added,
+    stayed,
+    ...(seratoMoved.length > 0 ? { seratoMoved } : {}),
+  }
 }
 
 // The new files of the run's replacements whose entry did not move: the library never had
@@ -857,7 +868,11 @@ function virtualdjConversionFlusher(
   }
 }
 
-function queueSeratoRun(queue: NonNullable<ConversionQueues['serato']>, run: ConversionRun): void {
+// The new files whose move it queued, for the check to wait on.
+function queueSeratoRun(
+  queue: NonNullable<ConversionQueues['serato']>,
+  run: ConversionRun,
+): string[] {
   const { addToSerato, syncSerato } = getSettings()
   const named = syncSerato
     ? run.repoints.flatMap((r) => (r.names ? [{ path: r.to, fields: r.names }] : []))
@@ -889,10 +904,11 @@ function queueSeratoRun(queue: NonNullable<ConversionQueues['serato']>, run: Con
       ? seratoTagOps(named, roots, (path) => held(path) || moves.some((r) => r.to === path))
       : []),
   ]
-  if (ops.length + moves.length === 0) return
+  if (ops.length + moves.length === 0) return []
   if (moves.length > 0) queue.enqueue(ops, moves)
   else queue.enqueue(ops)
   queue.applyQuietly()
+  return moves.map((r) => r.to)
 }
 
 async function settle<P extends WritableProgram>(
@@ -1031,6 +1047,7 @@ function rekordboxConversionFlusher(
             endBatch: () => list,
             repointTracks: async (path, items) => {
               const results = await repointRekordbox(path, items, sessions, host.provisional)
+              queue.witnessed?.(items, results)
               moved.push(...writtenBy(items, results))
               return results
             },
@@ -1167,12 +1184,14 @@ function repointOutcome(
 export function traktorWrite(patches: NmlPatch[], result: SyncResult): TraktorWrite {
   const before = result.before
   if (!before) return 'failed'
-  const cues = result.cues
+  const { cuesKept, cuesUnmoved, lists } = result
   const keyed = <T>(values: T[]) =>
     new Map(patches.map((p, i) => [traktorPatchKey(p), values[i] ?? null]))
   return {
     before: keyed(before),
-    ...(cues ? { cues: keyed(cues) } : {}),
+    ...(cuesKept ? { cuesKept: keyed(cuesKept) } : {}),
+    ...(cuesUnmoved ? { cuesUnmoved: keyed(cuesUnmoved) } : {}),
+    ...(lists ? { lists: keyed(lists) } : {}),
     ...(result.stayed ? { stayed: result.stayed } : {}),
   }
 }

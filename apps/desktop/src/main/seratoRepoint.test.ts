@@ -271,7 +271,7 @@ describe('repointSerato', () => {
 describe('the Serato queue wiring', () => {
   it('hands the Serato queue its repoint, so a replacement queued while Serato is open applies once it closes', () =>
     expect(readFileSync(join(__dirname, 'index.ts'), 'utf-8')).toMatch(
-      /repoint: \(_library, list\) =>\s+repointSerato\(list,/,
+      /repoint: async \(_library, list\) => \{\s+const results = await repointSerato\(list,/,
     ))
 })
 
@@ -290,16 +290,21 @@ describe('settleSeratoRepoint', () => {
     return task()
   }
   const deps = (holds: boolean, running: boolean) => {
-    const apply = vi.fn(async (_ensureClosed: () => Promise<boolean>) => applied)
+    const apply = vi.fn(
+      async (_ensureClosed: () => Promise<boolean>): Promise<QueueApply> => applied,
+    )
     const onApplied = vi.fn()
+    const onThrew = vi.fn()
     return {
       apply,
       onApplied,
+      onThrew,
       deps: {
         queue: { holdsRepoint: () => holds, apply },
         serial,
         isRunning: async () => running,
         onApplied,
+        onThrew,
       },
     }
   }
@@ -352,6 +357,37 @@ describe('settleSeratoRepoint', () => {
       vi.useRealTimers()
     }
   })
+
+  // The tracks the conversion held on Serato are settled by the apply's result, so one that
+  // lands after the retire stopped waiting, or a throw, never leaves them pending for good.
+  it('still tells the result of an apply that lands after the retire stopped waiting', async () => {
+    vi.useFakeTimers()
+    try {
+      const t = deps(true, false)
+      let land: (r: QueueApply) => void = () => undefined
+      t.apply.mockReturnValue(new Promise<QueueApply>((resolve) => (land = resolve)))
+      const done = settleSeratoRepoint('/Users/dj/Music/A.mp3', t.deps)
+      await vi.advanceTimersByTimeAsync(20_000)
+      await done
+      expect(t.onApplied).not.toHaveBeenCalled()
+      land(applied)
+      await vi.waitFor(() => expect(t.onApplied).toHaveBeenCalledWith(applied))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('tells the check an apply that threw', async () => {
+    const t = deps(true, false)
+    t.apply.mockRejectedValue(new Error('disk'))
+    await settleSeratoRepoint('/Users/dj/Music/A.mp3', t.deps)
+    expect(t.onThrew).toHaveBeenCalledTimes(1)
+  })
+
+  it('hands the retire flow the Serato queue’s verdict, a throw included', () =>
+    expect(readFileSync(join(__dirname, 'index.ts'), 'utf-8')).toMatch(
+      /settleSeratoRepoint\(path, \{[^}]*onApplied: programQueues\.serato\.announceApplied,\s+onThrew: \(\) => queueChecks\.settled\('serato', 'threw'\),/,
+    ))
 })
 
 describe('retiring a replaced original', () => {

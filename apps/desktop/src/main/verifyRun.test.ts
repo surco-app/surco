@@ -43,6 +43,16 @@ describe('withRecordedRun', () => {
     })
   })
 
+  // A retry hands the move again from what the registry kept: the snap has to be in it.
+  it('hands the registry that the run settles the cues of another master on its grid', () => {
+    beginRekordboxBatch()
+    recordRekordboxRepoint({ from: '/m/a.mp3', to: '/m/b.aiff', replaced: true, snapToGrid: true })
+
+    expect(withRecordedRun({ source: '/m/a.mp3', to: '/m/b.aiff' } as VerifyEntry)).toMatchObject({
+      snapToGrid: true,
+    })
+  })
+
   // Without it the check reads the analysis the write emptied on purpose as data the DJ lost.
   it('hands the registry that the run has Engine analyse a replacement again', () => {
     beginRekordboxBatch()

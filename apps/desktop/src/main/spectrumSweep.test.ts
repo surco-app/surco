@@ -34,7 +34,8 @@ import { analyzeCutoff, analyzeShelf, buildSpectrum, probeAudio, probeDuration }
 //   SURCO_SWEEP_STABILITY=1 SURCO_SWEEP_OUT=~/surco-sweep.jsonl npm run sweep
 const root = process.env.SURCO_SWEEP_DIR
 const stability = process.env.SURCO_SWEEP_STABILITY
-const out = process.env.SURCO_SWEEP_OUT ?? join(homedir(), 'surco-sweep.jsonl')
+const out =
+  process.env.SURCO_SWEEP_OUT ?? join(process.env.SURCO_REAL_HOME ?? homedir(), 'surco-sweep.jsonl')
 const concurrency = Number(process.env.SURCO_SWEEP_CONCURRENCY ?? 4)
 const SHIFT_SEC = 1
 const EXTENSIONS = new Set(['.flac', '.aiff', '.aif', '.wav'])

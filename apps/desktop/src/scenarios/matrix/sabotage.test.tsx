@@ -31,7 +31,6 @@ import { music } from '../fakeMusic'
 import { CELLS } from './cells'
 import { engineSeededCues, type LibrarySet, type SeededTrack, traktorEntryOf } from './libraries'
 import { pcmSha1 } from './oracle'
-import { agreement } from './report'
 import { runGroup } from './run'
 import {
   BROKEN_KEY_SUFFIX,
@@ -161,9 +160,9 @@ const REREAD: Record<string, Reread> = {
     fileAttr(s.traktorEntries[t.traktorAudioId]),
   traktorMissing: (s, t) => traktorEntries(s, t) === 0,
   traktorAmbiguous: (s, t) => traktorEntries(s, t) === 2,
-  blindRekordboxCueMoved: (s, t) =>
+  rekordboxCuesMisplaced: (s, t) =>
     [...rekordboxCues(s, t)].sort((a, b) => a - b)[0] === SEEDED_CUES_MS[0] + MOVED_CUE_MS,
-  blindRekordboxPlaylistLink: (s, t) =>
+  rekordboxPlaylistMissing: (s, t) =>
     rekordboxRead(
       s,
       (db) =>
@@ -174,7 +173,7 @@ const REREAD: Record<string, Reread> = {
         ).n ===
         t.playlists.rekordbox.length - 1,
     ),
-  blindTraktorPlaylistKey: (s, t) =>
+  traktorPlaylistMissing: (s, t) =>
     nmlOf(s).includes(
       `KEY="${traktorKeyOf(traktorEntryOf(nmlOf(s), t.traktorAudioId))}${BROKEN_KEY_SUFFIX}"`,
     ),
@@ -189,10 +188,9 @@ describe('the sabotage catalogue', () => {
   })
 })
 
-// Each cell converts a track right, breaks the result after Surco wrote it and before the
-// self-check reads it, and asks both instruments to see it: the oracle always, the
-// self-check with the detail it names for that failure. The three blind spots are the
-// self-check's known gaps: it says ok over a broken result, and the test pins that.
+// Each cell converts a track right, breaks the result while or after Surco writes it and
+// before the self-check reads it, and asks both instruments to see it: the oracle always, the
+// self-check with the detail it names for that failure.
 describe.skipIf(process.platform !== 'darwin')('a result broken on purpose', () => {
   it.each(sabotaged.map((c) => [c.sabotage as string, c] as const))(
     '%s is seen by the oracle and lands where the self-check reads',
@@ -208,8 +206,7 @@ describe.skipIf(process.platform !== 'darwin')('a result broken on purpose', () 
       )
       expect(outcome.broken, id).not.toEqual([])
       expect(landed, `${id}: the library read after the batch is not the sabotaged one`).toBe(true)
-      if (cell.expectBroken) expect(agreement(outcome)).toBe('falseOk')
-      else expect(outcome.verdict?.checks.map((c) => c.detail.key)).toContain(cell.expectedKey)
+      expect(outcome.verdict?.checks.map((c) => c.detail.key)).toContain(cell.expectedKey)
     },
     120_000,
   )

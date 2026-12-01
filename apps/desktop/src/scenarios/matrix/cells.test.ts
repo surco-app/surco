@@ -101,25 +101,18 @@ describe('the results matrix cells', () => {
     }
   })
 
-  it('names a reachable detail key for every sabotage that is not a blind spot', () => {
+  // The self-check sees every sabotage the matrix makes: none is left a blind spot.
+  it('names a reachable detail key for every sabotage', () => {
     const sabotaged = layer('S')
     expect(sabotaged.every((cell) => cell.sabotage)).toBe(true)
     expect(CELLS.filter((cell) => cell.sabotage && cell.layer !== 'S')).toEqual([])
-    const blind = sabotaged.filter((cell) => cell.expectBroken)
-    const keyed = sabotaged.filter((cell) => !cell.expectBroken)
-    expect(blind).toHaveLength(3)
-    for (const cell of blind) {
-      expect(cell.expectedKey, cell.id).toBeUndefined()
-      expect(cell.expectBroken?.length, cell.id).toBeGreaterThan(0)
-    }
-    expect(sabotaged.filter((cell) => cell.knownBlindSpot)).toEqual(blind)
-    expect(CELLS.filter((cell) => cell.knownBlindSpot && cell.layer !== 'S')).toEqual([])
-    expect(keyed).toHaveLength(24)
-    for (const cell of keyed) {
+    expect(sabotaged.filter((cell) => cell.expectBroken)).toEqual([])
+    expect(sabotaged).toHaveLength(27)
+    for (const cell of sabotaged) {
       expect(VERIFY_DETAIL_KEYS, cell.id).toContain(cell.expectedKey)
       expect(cell.sabotage, cell.id).toBe(cell.expectedKey)
     }
-    expect(new Set(keyed.map((cell) => cell.expectedKey)).size).toBe(24)
+    expect(new Set(sabotaged.map((cell) => cell.expectedKey)).size).toBe(27)
     for (const cell of sabotaged.filter((c) => c.expectedKey?.startsWith('music')))
       expect(toMusic(cell.dest), cell.id).toBe(true)
   })

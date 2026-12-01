@@ -34,7 +34,9 @@ const execFileAsync = promisify(execFile)
 // Rows are appended to SURCO_BITS_SWEEP_OUT (default ~/surco-bits-sweep.jsonl) as they
 // land and a rerun skips what is already measured, so a stopped sweep resumes.
 const root = process.env.SURCO_BITS_SWEEP_DIR
-const out = process.env.SURCO_BITS_SWEEP_OUT ?? join(homedir(), 'surco-bits-sweep.jsonl')
+const out =
+  process.env.SURCO_BITS_SWEEP_OUT ??
+  join(process.env.SURCO_REAL_HOME ?? homedir(), 'surco-bits-sweep.jsonl')
 const concurrency = Number(process.env.SURCO_BITS_SWEEP_CONCURRENCY ?? 4)
 const EXTENSIONS = new Set(['.flac', '.aiff', '.aif', '.wav'])
 

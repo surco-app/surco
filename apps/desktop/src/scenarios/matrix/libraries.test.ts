@@ -20,7 +20,13 @@ import { bootVolumeName } from '../../main/traktorNmlLibrary'
 import { music } from '../fakeMusic'
 import { scenarioDir } from '../fixtures'
 import { CELLS, type Cell, type Programs } from './cells'
-import { buildLibraries, type LibrarySet, type SeededTrack, traktorEntryOf } from './libraries'
+import {
+  buildLibraries,
+  type LibrarySet,
+  type SeededTrack,
+  traktorEntryOf,
+  twinIdOf,
+} from './libraries'
 import {
   type Broken,
   type Expected,
@@ -909,6 +915,48 @@ describe('Synthetic libraries the matrix judges on its own', { timeout: 30_000 }
         'points',
         'rekordbox: la fila gemela sigue',
       )
+    })
+
+    // A twin row deleted, or kept on the right path with the old file's columns, breaks the same
+    // way the main row would: rekordbox plays it by those columns.
+    it('sees the twin row gone', () => {
+      const twins = buildLibraries(
+        scenarioDir('matrix-libraries-twin-gone'),
+        'rekordbox',
+        sources,
+        {
+          twinRows: true,
+        },
+      )
+      const t = twins.tracks[0]
+      const db = openRekordboxDb(twins.rekordboxDb as string)
+      db?.prepare(`UPDATE djmdContent SET rb_local_deleted = 1 WHERE ID = ?`).run(
+        twinIdOf(t.rekordboxId),
+      )
+      db?.close()
+      seen(
+        libraryInvariants(cellWith('rekordbox'), twins, t, untouched(t)),
+        'points',
+        'rekordbox: la fila gemela ya no está',
+      )
+    })
+
+    it('sees the twin row on the new file with the old file’s type and size', () => {
+      const twins = buildLibraries(
+        scenarioDir('matrix-libraries-twin-columns'),
+        'rekordbox',
+        sources,
+        { twinRows: true },
+      )
+      const t = twins.tracks[0]
+      const db = openRekordboxDb(twins.rekordboxDb as string)
+      db?.prepare(`UPDATE djmdContent SET FileType = 1, FileSize = 7 WHERE ID = ?`).run(
+        twinIdOf(t.rekordboxId),
+      )
+      db?.close()
+      const found = libraryInvariants(cellWith('rekordbox'), twins, t, untouched(t))
+      seen(found, 'points', 'rekordbox: la fila gemela FileType 1')
+      seen(found, 'points', 'rekordbox: la fila gemela FileSize 7')
     })
   })
 

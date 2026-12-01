@@ -44,6 +44,7 @@ import type { Verification } from '../shared/verification'
 import { FILE_TYPES, openRekordboxDb } from './rekordboxDb'
 import { repointTracks } from './rekordboxLibrary'
 import type { QueueApply } from './rekordboxQueue'
+import { buildTraktorTree, traktorCue } from './traktor4Fixture'
 import { applyPatches } from './traktorNml'
 import { nmlPatchOf, type QueuedNmlPatch } from './traktorPatchQueue'
 import {
@@ -58,6 +59,8 @@ import {
 import { createVerifyRegistry, type VerifyEntry, type VerifyRegistryDeps } from './verifyRegistry'
 import { virtualdjLibraryRoots } from './virtualdjLibrary'
 import { repointVirtualdjTracks } from './virtualdjTrackWrite'
+
+type Db = NonNullable<ReturnType<typeof openRekordboxDb>>
 
 function handlerFor(channel: string): (e: unknown, ...args: unknown[]) => Promise<unknown> {
   const call = vi.mocked(ipcMain.handle).mock.calls.findLast(([ch]) => ch === channel)
@@ -158,7 +161,7 @@ describe('library readers', () => {
     OPENED.length = 0
 
     const results = await readers.readRekordbox([
-      entry({ rekordbox: { id: '100', cues: 2, analysisDataPath: '', analysed: 0 } }),
+      entry({ rekordbox: { id: '100', analysisDataPath: '', analysed: 0 } }),
     ])
 
     expect(results).toEqual([
@@ -256,7 +259,7 @@ describe('library readers', () => {
 
     await readers.readRekordbox([
       entry({ rekordbox: 'absent', playlists: { rekordbox: house } }),
-      entry({ rekordbox: { id: '100', cues: 2, analysisDataPath: '', analysed: 0 } }),
+      entry({ rekordbox: { id: '100', analysisDataPath: '', analysed: 0 } }),
     ])
 
     expect(seen.map((e) => (e as { added: boolean }).added)).toEqual([true, false])
@@ -283,7 +286,7 @@ describe('library readers', () => {
         },
       },
     )
-    const row = { id: '100', cues: 2, analysisDataPath: '', analysed: 0 }
+    const row = { id: '100', analysisDataPath: '', analysed: 0 }
 
     await readers.readRekordbox([
       entry({ rekordbox: row, cueShiftMs: 0 }),
@@ -440,7 +443,11 @@ describe('snapshotLibraries', () => {
     const before = await snapshotLibraries(FROM, { rekordbox: path, engine: '' }, realPath)
 
     expect(before).toEqual({
-      rekordbox: { id: '100', cues: 2, analysisDataPath: '', analysed: 0 },
+      rekordbox: {
+        id: '100',
+        analysisDataPath: '',
+        analysed: 0,
+      },
     })
     expect(OPENED).toEqual([{ path, readonly: true, rawKey: true, closed: true }])
   })
@@ -469,6 +476,7 @@ describe('libraryRequeue', () => {
       holds,
     },
     virtualdj: { enqueue: vi.fn(), apply: vi.fn(), at: () => '', holds },
+    serato: { enqueue: vi.fn(), apply: vi.fn(), at: () => '', holds },
   })
 
   // The run's repoint still queued carries its tags, artwork, grid or stars: a bare move by
@@ -543,6 +551,30 @@ describe('libraryRequeue', () => {
     )
   })
 
+  // Another master of the track: without the snap the retried move leaves every cue near its
+  // beat but off it once rekordbox draws the new grid, and nothing says so.
+  it('hands rekordbox the move with the snap to the new grid another master owes its cues', () => {
+    const q = queues()
+
+    libraryRequeue(q)('rekordbox', entry({ cueShiftMs: 25, snapToGrid: true }))
+
+    expect(q.rekordbox.enqueue).toHaveBeenCalledWith(
+      [],
+      [{ from: FROM, to: TO, audio: { cueShiftMs: 25 }, snapToGrid: true }],
+    )
+  })
+
+  // VirtualDJ writes the names fixed in the review with the move: a retried move without them
+  // left the old title on the song, and VirtualDJ's check does not read names.
+  it('hands VirtualDJ the move with the names fixed in the review', () => {
+    const q = queues()
+    const names = { title: { from: 'Old', to: 'New' } }
+
+    libraryRequeue(q)('virtualdj', entry({ names }))
+
+    expect(q.virtualdj.enqueue).toHaveBeenCalledWith([], [{ from: FROM, to: TO, names }])
+  })
+
   it('hands Traktor the rename and its cue shift, without cue tree, grid or stars', () => {
     const q = queues()
     const patch = {
@@ -566,6 +598,19 @@ describe('libraryRequeue', () => {
       newFile: 'a.wav',
       cueShift: { shiftMs: 25, maxMs: 50 },
     })
+  })
+
+  // A title fixed in the review and a patch the queue dropped: moved without the name, the
+  // entry reads as holding the old one and no later retry finds it on the source to fix it.
+  it('hands Traktor the names fixed in the review with the move', () => {
+    const q = queues()
+    const tags = { title: { from: 'Old', to: 'New' } }
+    const patch = { volume: 'HD', dir: '/:M/:', file: 'a.aiff', newFile: 'a.wav', tags }
+
+    libraryRequeue(q)('traktor', entry({ traktorPatch: patch }))
+
+    const [, [queued]] = q.traktor.enqueue.mock.calls[0]
+    expect(queued.patch.tags).toEqual(tags)
   })
 
   // "Check again" after a replace the collection did not take yet: handed back as a plain
@@ -630,6 +675,56 @@ describe('libraryRequeue', () => {
       expect(applyPatches(once, [retry()], onDisk)).toBe(once)
     })
 
+    // The Retry the DJ clicks after a write that failed: what it writes has to be what the
+    // first write would have, cue for cue and in the playlist that names the entry.
+    it('a retry places the cues and the playlist key where the first write would have', () => {
+      const cue = (name: string, start: string, hot: number) =>
+        `<CUE_V2 NAME="${name}" DISPL_ORDER="0" TYPE="0" START="${start}" LEN="0.000000" REPEATS="-1" HOTCUE="${hot}"></CUE_V2>`
+      const collection =
+        '<NML VERSION="19"><COLLECTION ENTRIES="1"><ENTRY TITLE="Uno">' +
+        '<LOCATION DIR="/:Musica/:" FILE="uno.aiff" VOLUME="Macintosh HD"></LOCATION>' +
+        `${cue('Drop', '2000.000000', 1)}${cue('Break', '5000.000000', 2)}</ENTRY></COLLECTION>` +
+        '<PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="1"><NODE TYPE="PLAYLIST" NAME="Set">' +
+        '<PLAYLIST ENTRIES="1" TYPE="LIST" UUID="u1"><ENTRY><PRIMARYKEY TYPE="TRACK" KEY="Macintosh HD/:Musica/:uno.aiff"></PRIMARYKEY></ENTRY>' +
+        '</PLAYLIST></NODE></SUBNODES></NODE></PLAYLISTS></NML>'
+      const conversion = {
+        volume: 'Macintosh HD',
+        dir: '/:Musica/:',
+        file: 'uno.aiff',
+        newFile: 'uno.mp3',
+        cueTree: buildTraktorTree([
+          traktorCue('Drop', 0, 2051.18, 1),
+          traktorCue('Break', 0, 5051.18, 2),
+        ]),
+        cueShift: { shiftMs: -51.18 },
+        outputVolume: 'Macintosh HD',
+        outputDir: '/:Musica/:',
+        outputFile: 'uno.mp3',
+      }
+      const q = queues()
+      libraryRequeue(q)('traktor', entry({ traktorPatch: conversion }))
+      const [, [queued]] = q.traktor.enqueue.mock.calls[0]
+      const placed = (nml: string) => [
+        ...[...nml.matchAll(/HOTCUE="(\d+)"/g)].map((m) => m[1]),
+        ...[...nml.matchAll(/START="([^"]*)"/g)].map((m) => Number(m[1]).toFixed(3)),
+        ...[...nml.matchAll(/KEY="([^"]*)"/g)].map((m) => m[1]),
+        ...[...nml.matchAll(/FILE="([^"]*)"/g)].map((m) => m[1]),
+      ]
+
+      const first = applyPatches(collection, [conversion], onDisk)
+      const retried = applyPatches(collection, [nmlPatchOf(queued)], onDisk)
+
+      expect(placed(first)).toEqual([
+        '1',
+        '2',
+        '2051.180',
+        '5051.180',
+        'Macintosh HD/:Musica/:uno.mp3',
+        'uno.mp3',
+      ])
+      expect(placed(retried)).toEqual(placed(first))
+    })
+
     // Another entry already holds the new name: the old one cannot move, and its cues
     // describe the old file, which did not change. Retried again and again, they stay.
     it('a name another entry holds leaves the old entry and its cues alone', () => {
@@ -681,6 +776,230 @@ describe('libraryRequeue', () => {
 
       await apply()
       expect(rekordboxRow(path, '100')).toMatchObject({ fileType: 12, cuesMs: [1000, 2000] })
+    })
+  })
+})
+
+// The snapshot is taken as the job starts. What the DJ does in rekordbox while the repoint
+// waits for it to close, or before a Retry, is the DJ's work and never the write's: the check
+// may only call a cue lost, added or misplaced, or a playlist lost, when the write itself did
+// it, which only the write can tell, inside its own transaction.
+describe('a rekordbox check after the DJ worked in rekordbox', () => {
+  function setupLibrary(opts: { readable?: () => boolean } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-verifyipc-dj-'))
+    const from = join(dir, 'Title.aiff')
+    const to = join(dir, 'Title.wav')
+    writeFileSync(from, 'aiff')
+    writeFileSync(to, 'wav')
+    const path = makeRekordbox(join(dir, 'rekordbox'), [
+      {
+        id: '100',
+        path: from,
+        title: 'Title',
+        artist: 'Artist',
+        fileType: 12,
+        cuesMs: [1000, 2000],
+        playlists: ['77', '78'],
+      },
+    ])
+    sql(
+      path,
+      `INSERT INTO djmdPlaylist (ID, Seq, Name, Attribute, ParentID, rb_local_deleted)
+       VALUES ('77', 1, 'Warmup', 0, 'root', 0), ('78', 2, 'Peak', 0, 'root', 0)`,
+    )
+    const readers = libraryReaders(
+      {
+        rekordbox: () => (opts.readable?.() === false ? '' : path),
+        engine: () => '',
+        traktor: () => '',
+      },
+      { realPath, bootVolume: () => 'Macintosh HD' },
+    )
+    const registry = createVerifyRegistry({
+      emit: vi.fn<VerifyRegistryDeps['emit']>(),
+      ...readers,
+      readFile: vi.fn<VerifyRegistryDeps['readFile']>(),
+      readMusic: vi.fn<VerifyRegistryDeps['readMusic']>(),
+      requeue: vi.fn<VerifyRegistryDeps['requeue']>(() => true),
+      exists: vi.fn<VerifyRegistryDeps['exists']>(async () => true),
+    })
+    const register = async (over: Partial<VerifyEntry> = {}) => {
+      const before = await snapshotLibraries(from, { rekordbox: path, engine: '' }, realPath)
+      registry.register(
+        entry({
+          from,
+          source: from,
+          to,
+          rekordbox: before.rekordbox,
+          places: new Set(['rekordbox']),
+          ...over,
+        }),
+      )
+    }
+    const write = async (onWrite?: (db: Db) => void) => {
+      const list = [{ from, to, realPath, quiet: true, onWrite }]
+      registry.rekordboxWritten(list, await repointTracks(path, list))
+    }
+    const rekordboxOf = () => registry.get('a')?.checks.find((c) => c.place === 'rekordbox')
+    return { path, registry, register, write, rekordboxOf }
+  }
+
+  const sql = (path: string, statement: string) => {
+    const db = openRekordboxDb(path)
+    if (!db) throw new Error('fixture did not open')
+    db.prepare(statement).run()
+    db.close()
+  }
+  const MOVE_CUE = `UPDATE djmdCue SET InMsec = 1500 WHERE ID = '100-cue0'`
+  const ADD_CUE = `INSERT INTO djmdCue (ID, ContentID, InMsec, Kind, rb_local_deleted)
+                   VALUES ('100-cue9', '100', 3000, 0, 0)`
+  const DELETE_CUE = `DELETE FROM djmdCue WHERE ID = '100-cue1'`
+  const DROP_LINK = `DELETE FROM djmdSongPlaylist WHERE ID = '100-pl1'`
+  const moveCue = (path: string) => sql(path, MOVE_CUE)
+  const dropLink = (path: string) => sql(path, DROP_LINK)
+  const during = (statement: string) => (db: Db) => {
+    db.prepare(statement).run()
+  }
+  const outcome = (rekordbox: 'written' | 'queued') =>
+    ({ rekordbox, engine: 'off', traktor: 'off', virtualdj: 'off' }) as const
+
+  it('a cue the DJ moved while the repoint waited in the queue is no false alarm', async () => {
+    const t = setupLibrary()
+    await t.register()
+    await t.registry.afterFlush(outcome('queued'))
+    moveCue(t.path)
+    await t.write()
+    await t.registry.afterQueueApplied('rekordbox', 'written')
+    expect(t.rekordboxOf()?.state).toBe('ok')
+  })
+
+  it('a playlist the DJ took the track out of while the repoint waited is no false alarm', async () => {
+    const t = setupLibrary()
+    await t.register()
+    await t.registry.afterFlush(outcome('queued'))
+    dropLink(t.path)
+    await t.write()
+    await t.registry.afterQueueApplied('rekordbox', 'written')
+    expect(t.rekordboxOf()?.state).toBe('ok')
+  })
+
+  it('a cue the DJ moved while the playlists the job asked for waited is no false alarm', async () => {
+    const t = setupLibrary()
+    await t.register({ playlists: { rekordbox: [{ id: '77', name: 'Warmup' }] } })
+    await t.write()
+    await t.registry.afterFlush(outcome('written'))
+    moveCue(t.path)
+    await t.registry.afterTrackOps('rekordbox')
+    expect(t.rekordboxOf()?.state).toBe('ok')
+  })
+
+  it('cues rekordbox settled on its grid before a Retry are no false alarm', async () => {
+    let readable = false
+    const t = setupLibrary({ readable: () => readable })
+    await t.register()
+    await t.write()
+    await t.registry.afterFlush(outcome('written'))
+    expect(t.rekordboxOf()?.state).toBe('unreadable')
+    moveCue(t.path)
+    dropLink(t.path)
+    readable = true
+    await t.registry.retry('a')
+    expect(t.rekordboxOf()?.state).toBe('ok')
+  })
+
+  it.each([
+    ['added', ADD_CUE],
+    ['deleted', DELETE_CUE],
+  ])('a cue the DJ %s while the repoint waited in the queue is no false alarm', async (_, edit) => {
+    const t = setupLibrary()
+    await t.register()
+    await t.registry.afterFlush(outcome('queued'))
+    sql(t.path, edit)
+    await t.write()
+    await t.registry.afterQueueApplied('rekordbox', 'written')
+    expect(t.rekordboxOf()?.state).toBe('ok')
+  })
+
+  it.each([
+    ['moved', MOVE_CUE],
+    ['added', ADD_CUE],
+    ['deleted', DELETE_CUE],
+    ['took out of a playlist', DROP_LINK],
+  ])('a track the DJ %s before a Retry is no false alarm', async (_, edit) => {
+    let readable = false
+    const t = setupLibrary({ readable: () => readable })
+    await t.register()
+    await t.write()
+    await t.registry.afterFlush(outcome('written'))
+    sql(t.path, edit)
+    readable = true
+    await t.registry.retry('a')
+    expect(t.rekordboxOf()?.state).toBe('ok')
+  })
+
+  // Between the write and the flush's own check the DJ cannot reach rekordbox's rows, but
+  // the check no longer depends on that.
+  it('a cue moved after the write and before its check is no false alarm', async () => {
+    const t = setupLibrary()
+    await t.register()
+    await t.write()
+    moveCue(t.path)
+    await t.registry.afterFlush(outcome('written'))
+    expect(t.rekordboxOf()?.state).toBe('ok')
+  })
+
+  it('a cue the write itself moved is still caught', async () => {
+    const t = setupLibrary()
+    await t.register()
+    await t.write(during(MOVE_CUE))
+    await t.registry.afterFlush(outcome('written'))
+    expect(t.rekordboxOf()?.detail.key).toBe('rekordboxCuesMisplaced')
+  })
+
+  it('a cue the write itself lost is caught after the queue waited for rekordbox', async () => {
+    const t = setupLibrary()
+    await t.register()
+    await t.registry.afterFlush(outcome('queued'))
+    moveCue(t.path)
+    await t.write(during(DELETE_CUE))
+    await t.registry.afterQueueApplied('rekordbox', 'written')
+    expect(t.rekordboxOf()?.detail).toEqual({
+      key: 'rekordboxCuesLost',
+      params: { before: 2, after: 1 },
+    })
+  })
+
+  it('a cue the write itself moved is caught after the queue waited for rekordbox', async () => {
+    const t = setupLibrary()
+    await t.register()
+    await t.registry.afterFlush(outcome('queued'))
+    await t.write(during(`UPDATE djmdCue SET InMsec = InMsec + 500 WHERE ID = '100-cue1'`))
+    await t.registry.afterQueueApplied('rekordbox', 'written')
+    expect(t.rekordboxOf()?.detail.key).toBe('rekordboxCuesMisplaced')
+  })
+
+  it('what the write itself did is still said on a Retry that only reads again', async () => {
+    let readable = false
+    const t = setupLibrary({ readable: () => readable })
+    await t.register()
+    await t.write(during(DROP_LINK))
+    await t.registry.afterFlush(outcome('written'))
+    readable = true
+    await t.registry.retry('a')
+    expect(t.rekordboxOf()?.detail).toEqual({
+      key: 'rekordboxPlaylistMissing',
+      params: { playlist: 'Peak' },
+    })
+  })
+
+  it('a playlist link the write itself dropped is still caught', async () => {
+    const t = setupLibrary()
+    await t.register()
+    await t.write(during(DROP_LINK))
+    await t.registry.afterFlush(outcome('written'))
+    expect(t.rekordboxOf()?.detail).toEqual({
+      key: 'rekordboxPlaylistMissing',
+      params: { playlist: 'Peak' },
     })
   })
 })
@@ -772,6 +1091,7 @@ describe('queueVerification', () => {
       readRekordbox,
       readEngine: vi.fn<VerifyRegistryDeps['readEngine']>(),
       readTraktor: vi.fn<VerifyRegistryDeps['readTraktor']>(),
+      readSerato: vi.fn<VerifyRegistryDeps['readSerato']>(),
       readVirtualdj: vi.fn<VerifyRegistryDeps['readVirtualdj']>(),
       readFile: vi.fn<VerifyRegistryDeps['readFile']>(),
       readMusic: vi.fn<VerifyRegistryDeps['readMusic']>(),
@@ -862,6 +1182,7 @@ describe('appVerifyRegistry', () => {
         engine: { enqueue: vi.fn(), apply: vi.fn(), at: () => '', holds: () => false },
         traktor: { enqueue: vi.fn(), apply: vi.fn(), at: () => '', holds: () => false },
         virtualdj: { enqueue: vi.fn(), apply: vi.fn(), at: () => '', holds: () => false },
+        serato: { enqueue: vi.fn(), apply: vi.fn(), at: () => '', holds: () => false },
       },
       emit,
       readMusic: vi.fn<VerifyRegistryDeps['readMusic']>(),
@@ -872,7 +1193,11 @@ describe('appVerifyRegistry', () => {
       entry({
         to,
         places: new Set(['rekordbox']),
-        rekordbox: { id: '100', cues: 2, analysisDataPath: '', analysed: 0 },
+        rekordbox: {
+          id: '100',
+          analysisDataPath: '',
+          analysed: 0,
+        },
         size: statSync(to).size,
       } as Partial<VerifyEntry>),
     )

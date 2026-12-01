@@ -457,7 +457,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     ),
     libraryStamp: vi.fn(async (_askMusic: boolean): Promise<string | null> => 'unchanged'),
     beginConversionBatch: noop,
-    endConversionBatch: async () => {},
+    endConversionBatch: async () => true,
     cancelJob: noop,
     reportUnsavedCues: noop,
     exportCover: async () => null,

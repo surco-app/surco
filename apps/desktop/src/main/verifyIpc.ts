@@ -1,8 +1,7 @@
 import { access, readFile, stat } from 'node:fs/promises'
 import { ipcMain, type WebContents } from 'electron'
 import log from 'electron-log/main'
-import type { WritableProgram } from '../shared/djProgram'
-import type { Verification } from '../shared/verification'
+import type { Verification, VerifyProgram } from '../shared/verification'
 import { type EngineDb, openEngineDb } from './enginePlaylists'
 import type { EngineShift } from './engineRepoint'
 import { pathKey } from './libraryPathKey'
@@ -10,6 +9,7 @@ import type { LibraryRepointResult } from './libraryRepointFlush'
 import { type FindOptions, openRekordboxDb, rekordboxRawKey } from './rekordboxDb'
 import { COLLECTION_WIDE, type QueueApply } from './rekordboxQueue'
 import { stillWaiting } from './rekordboxQueueWatch'
+import type { SeratoLibraryRoot } from './seratoLibrary'
 import { queuedNmlPatch } from './traktorPatchQueue'
 import { checkEngine, type EngineBefore, snapshotEngineRow } from './verifyEngine'
 import { checkFile, fileReaders } from './verifyFile'
@@ -20,6 +20,7 @@ import {
   type VerifyRegistryDeps,
 } from './verifyRegistry'
 import { checkRekordbox, type RekordboxBefore, snapshotRekordboxRow } from './verifyRekordbox'
+import { checkSerato } from './verifySerato'
 import { checkTraktor } from './verifyTraktor'
 import { checkVirtualdj, snapshotVirtualdjSong, type VirtualdjBefore } from './verifyVirtualdj'
 import type { VirtualdjRoot } from './virtualdjLibrary'
@@ -124,9 +125,13 @@ export function libraryReaders(
     engine: () => string
     traktor: () => string
     virtualdj?: () => VirtualdjRoot[]
+    serato?: () => SeratoLibraryRoot[]
   },
   options: ReaderOptions,
-): Pick<VerifyRegistryDeps, 'readRekordbox' | 'readEngine' | 'readTraktor' | 'readVirtualdj'> {
+): Pick<
+  VerifyRegistryDeps,
+  'readRekordbox' | 'readEngine' | 'readTraktor' | 'readVirtualdj' | 'readSerato'
+> {
   const find: FindOptions = { realPath: options.realPath, quiet: true }
   const key = pathKey({ realPath: options.realPath })
   const openEngine = options.openEngine ?? openEngineDb
@@ -146,6 +151,7 @@ export function libraryReaders(
             samplesKept: e.samplesKept,
             reanalysed: e.cueShiftMs !== undefined,
             before: e.rekordbox ?? 'unreadable',
+            ...(e.rekordboxWitness ? { witnessed: e.rekordboxWitness } : {}),
             added: e.rekordbox === 'absent',
             size: size[i],
             ...(e.playlists?.rekordbox ? { playlists: e.playlists.rekordbox } : {}),
@@ -198,10 +204,18 @@ export function libraryReaders(
         })),
       )
     },
+    readSerato: async (list) => {
+      const roots = paths.serato?.() ?? []
+      if (roots.length === 0) return 'unreadable'
+      return checkSerato(
+        roots,
+        list.map((e) => ({ from: e.from, to: e.to })),
+      )
+    },
   }
 }
 
-type Library = WritableProgram
+type Library = VerifyProgram
 
 interface RequeueTarget<T> {
   enqueue: (ops: [], repoints: T[]) => void
@@ -211,11 +225,12 @@ interface RequeueTarget<T> {
   holds: (from: string) => boolean
 }
 
-// A retry hands a library still on the old file the move again, with the cue shift and the
-// re-analysis the first repoint carried: that one never touched the row, and both go with the
-// move in the same write. A row already moved is not found by the old path, so nothing shifts twice.
-// Tags, grid and stars are left out, so a repoint still queued for the source, which may
-// carry them, is left as it is and only applied. True when the library is not there to take
+// A retry hands a library still on the old file the move again, with the cue shift, the
+// re-analysis, the snap to another master's grid and the names fixed in the review that the
+// first repoint carried: that one never touched the row, and all of them go with the move in
+// the same write. A row already moved is not found by the old path, so nothing shifts twice.
+// The other tags, the grid and the stars are left out, so a repoint still queued for the
+// source, which may carry them, is left as it is and only applied. True when the library is not there to take
 // it now.
 type Move = {
   from: string
@@ -224,12 +239,15 @@ type Move = {
   engineShift?: EngineShift
   fromBytes?: number
   reanalyse?: true
+  snapToGrid?: true
+  names?: VerifyEntry['names']
 }
 export function libraryRequeue(queues: {
   rekordbox: RequeueTarget<Move>
   engine: RequeueTarget<Move>
   traktor: RequeueTarget<ReturnType<typeof queuedNmlPatch>>
   virtualdj: RequeueTarget<Move>
+  serato: RequeueTarget<Move>
 }): VerifyRegistryDeps['requeue'] {
   const move = (queue: RequeueTarget<Move>) => (e: VerifyEntry) => {
     if (!queue.holds(e.from))
@@ -243,6 +261,8 @@ export function libraryRequeue(queues: {
             ...(e.engineShift ? { engineShift: e.engineShift } : {}),
             ...(e.fromBytes === undefined ? {} : { fromBytes: e.fromBytes }),
             ...(e.reanalyse ? { reanalyse: true as const } : {}),
+            ...(e.snapToGrid ? { snapToGrid: true as const } : {}),
+            ...(e.names ? { names: e.names } : {}),
           },
         ],
       )
@@ -263,6 +283,8 @@ export function libraryRequeue(queues: {
           // patch that leaves it on the old file, however many times the DJ checks again.
           ...(p.relocates ? { relocates: true } : {}),
           ...(p.cueShift ? { cueShift: p.cueShift } : {}),
+          // Each name yields to one the DJ typed since (see replaceTags).
+          ...(p.tags ? { tags: p.tags } : {}),
           // Where the file is: an entry that cannot take the new name (another holds
           // it) keeps its cues, so a retry shifts them only along with the move.
           outputVolume: p.outputVolume,
@@ -272,6 +294,7 @@ export function libraryRequeue(queues: {
       if (queued && !queues.traktor.holds(queued.from)) queues.traktor.enqueue([], [queued])
     },
     virtualdj: move(queues.virtualdj),
+    serato: move(queues.serato),
   }
   return (place, e) => {
     handAgain[place](e)
@@ -337,9 +360,8 @@ export function appVerifyRegistry(o: AppVerifyOptions): ReturnType<typeof create
         () => true,
         () => false,
       ),
-    samePath: (a, b) => {
-      const key = pathKey({ realPath: o.realPath })
-      return key(a).normalize('NFC') === key(b).normalize('NFC')
-    },
+    // Built per path so the home music link is resolved as it stands now, not as it stood
+    // when the app started (a NAS mounted later).
+    pathKey: (path) => pathKey({ realPath: o.realPath })(path),
   })
 }
