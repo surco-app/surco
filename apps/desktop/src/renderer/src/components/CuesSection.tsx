@@ -971,10 +971,14 @@ function Editing({
   // kept, every row a DJ steps past in full screen showed them and the batch's Accept placed
   // them unseen. Changing them makes them the DJ's, kept like the ones the button asked for.
   // They are kept as found, with the grid they were found on: kept as carried, every frame of a
-  // drag would tell the whole app.
+  // drag would tell the whole app. A grid moved under them changes them too: the track is no
+  // longer untouched, so opened again it would get no new ones on its own.
   const cameOnTheirOwn = useRef<DropProposal[] | null>(null)
   useEffect(() => {
-    const asTheyCame = proposed === cameOnTheirOwn.current && proposals.length === proposed?.length
+    const asTheyCame =
+      proposed === cameOnTheirOwn.current &&
+      proposals.length === proposed?.length &&
+      sameGrid(proposedOn, state.grid)
     if (proposed && proposals.length > 0 && !asTheyCame)
       keepAutoMark(cue.contentId, {
         kind: 'proposed',
@@ -982,7 +986,7 @@ function Editing({
         grid: proposedOn,
       })
     else if (autoMarkOf(cue.contentId)?.kind === 'proposed') forgetAutoMark(cue.contentId)
-  }, [cue.contentId, proposed, proposals, carriedProposals, proposedOn])
+  }, [cue.contentId, proposed, proposals, carriedProposals, proposedOn, state.grid])
   const batchOf = useCallback(
     (list: number[]): DraftAction => ({
       type: 'batch',

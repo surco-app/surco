@@ -3237,6 +3237,55 @@ describe('CuesSection maximized grid', () => {
     })
   })
 
+  // Suggestions that came on their own were left out of the session while untouched, and once
+  // the grid was moved under them the track was no longer untouched either: opened again, the
+  // bar was gone with nothing to bring it back but asking anew.
+  describe('suggestions that came on their own after the DJ moved the grid by hand', () => {
+    const carriedChips = async () => {
+      await screen.findByTestId('cues-auto-review')
+      for (const ms of DROPS)
+        expect(screen.getByTestId(`cue-wave-suggestion-hit-${ms + 5}`)).toBeInTheDocument()
+      expect(screen.queryByTestId(`cue-wave-suggestion-hit-${DROPS[0]}`)).toBeNull()
+    }
+
+    it('are kept, as the button’s are, only from the hand move on', async () => {
+      await suggested({ cueGridMagnet: false })
+      expect(autoMarkOf('103')).toBeUndefined()
+      key('ArrowRight', { altKey: true })
+      expect(autoMarkOf('103')).toMatchObject({ kind: 'proposed' })
+    })
+
+    it('are back on the bar, carried, after folding and opening full screen again', async () => {
+      await suggested({ cueGridMagnet: false })
+      key('ArrowRight', { altKey: true })
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false'),
+      )
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
+      )
+      await carriedChips()
+    })
+
+    it('are back on the bar, carried, after stepping to another track and back', async () => {
+      const { rerender } = await suggested({ cueGridMagnet: false })
+      key('ArrowRight', { altKey: true })
+      rerender({ cue: { contentId: '104', path: '/m/h.wav', label: 'Other' } })
+      await waitFor(() => expect(screen.queryByTestId('cues-auto-review')).toBeNull())
+      rerender({ cue: { contentId: '103', path: '/m/g.wav', label: 'Gowan' } })
+      await carriedChips()
+    })
+
+    it('go back out of the session once the hand move is undone', async () => {
+      await suggested({ cueGridMagnet: false })
+      key('ArrowRight', { altKey: true })
+      key('z', { metaKey: true })
+      expect(autoMarkOf('103')).toBeUndefined()
+    })
+  })
+
   describe('in the middle of a grid drag', () => {
     const grab = () => {
       fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
