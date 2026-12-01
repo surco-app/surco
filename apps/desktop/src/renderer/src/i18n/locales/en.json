@@ -2697,6 +2697,8 @@
     "duplicatesReplaced_other": "{{count}} removed copies now point at the ones you kept",
     "musicRemovalWritten_one": "{{count}} deleted track taken out of the library",
     "musicRemovalWritten_other": "{{count}} deleted tracks taken out of the library",
+    "musicRemovalUnlisted_one": "{{count}} deleted track taken out of every playlist",
+    "musicRemovalUnlisted_other": "{{count}} deleted tracks taken out of every playlist",
     "duplicatesUnsettled": "Skipped: the collection holds this track more than once or on another disk, so it was left alone",
     "rekordboxSyncNothing": "None of these tracks are in the collection",
     "rekordboxSyncRunning": "Skipped: rekordbox was open",

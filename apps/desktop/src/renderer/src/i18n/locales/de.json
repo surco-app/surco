@@ -2697,6 +2697,8 @@
     "duplicatesReplaced_other": "{{count}} entfernte Kopien verweisen jetzt auf die behaltenen",
     "musicRemovalWritten_one": "{{count}} gelöschter Titel aus der Bibliothek genommen",
     "musicRemovalWritten_other": "{{count}} gelöschte Titel aus der Bibliothek genommen",
+    "musicRemovalUnlisted_one": "{{count}} gelöschter Track aus allen Playlists genommen",
+    "musicRemovalUnlisted_other": "{{count}} gelöschte Tracks aus allen Playlists genommen",
     "duplicatesUnsettled": "Übersprungen: Die Sammlung enthält diesen Track mehrfach oder auf einem anderen Laufwerk, daher wurde er nicht angerührt",
     "rekordboxSyncNothing": "Keiner dieser Tracks ist in der Sammlung",
     "rekordboxSyncRunning": "Übersprungen: rekordbox war geöffnet",

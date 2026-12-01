@@ -2697,6 +2697,8 @@
     "duplicatesReplaced_other": "{{count}} còpies tretes passen a les que es queden",
     "musicRemovalWritten_one": "{{count}} pista esborrada treta de la biblioteca",
     "musicRemovalWritten_other": "{{count}} pistes esborrades tretes de la biblioteca",
+    "musicRemovalUnlisted_one": "{{count}} pista esborrada treta de totes les playlists",
+    "musicRemovalUnlisted_other": "{{count}} pistes esborrades tretes de totes les playlists",
     "duplicatesUnsettled": "Omès: la col·lecció té aquesta pista més d'una vegada o en un altre disc, així que no s'ha tocat",
     "rekordboxSyncNothing": "Cap d'aquestes pistes no és a la col·lecció",
     "rekordboxSyncRunning": "Omès: rekordbox estava obert",

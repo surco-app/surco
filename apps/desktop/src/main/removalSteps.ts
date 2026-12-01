@@ -1,101 +1,98 @@
 import type { LibraryRemoveOutcome } from '../shared/types'
 import type { Activity } from './activity'
 import { toNmlLocation } from './ffmpeg'
+import type { LibraryRemoveReport } from './libraryRemoveReport'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import type { NmlLocation } from './traktorNml'
-import { logKeptOpen, TRAKTOR_SYNC_SKIP_KEYS } from './traktorSyncFlush'
+import { TRAKTOR_SYNC_SKIP_KEYS } from './traktorSyncFlush'
 
 export const REMOVAL_WRITTEN_KEY = 'activity.musicRemovalWritten'
+// rekordbox and Engine DJ keep the track's row, so their Activity row must not say it left.
+export const REMOVAL_UNLISTED_KEY = 'activity.musicRemovalUnlisted'
 
-const LANDED = new Set<LibraryRemoveOutcome>(['removed', 'unlisted'])
-
-function resultOf(outcome: LibraryRemoveOutcome, runningReason: string): LibraryRepointResult {
-  if (LANDED.has(outcome)) return { written: true }
-  if (outcome === 'none') return { written: false, reason: 'no-match' }
-  // The writer only reports why it refused as 'skipped' or 'failed'; the shared flush needs a
-  // reason to stop at, and an app left open is the one a skip almost always means.
-  return { written: false, reason: outcome === 'skipped' ? runningReason : 'write-failed' }
+// The writer's own reason goes through, so the shared flush can tell an app left open from a
+// failed backup, an ambiguous match or a write that failed, each with its own wording.
+function resultOf(report: LibraryRemoveReport, runningReason: string): LibraryRepointResult {
+  if (report.outcome === 'removed' || report.wrote) return { written: true }
+  if (report.outcome === 'none' || report.outcome === 'unlisted')
+    return { written: false, reason: 'no-match' }
+  return {
+    written: false,
+    reason: report.reason ?? (report.outcome === 'skipped' ? runningReason : 'write-failed'),
+  }
 }
 
-// The shared library flush owns the prompt to close the app and the Activity row; this keeps
-// what the writer said about each file. A flush that never ran the writer (the app left open,
-// the user declining, the collection missing) leaves every file skipped.
+// The shared library flush owns the Activity row and the dialog for an app left open; this keeps
+// what the writer said about each file. A flush that never ran the writer (the collection
+// missing) leaves every file skipped.
 export async function removalOutcomes(
   paths: string[],
   runningReason: string,
   flush: (
     run: (path: string, list: string[]) => Promise<LibraryRepointResult[]>,
   ) => Promise<unknown>,
-  write: (path: string, list: string[]) => Promise<LibraryRemoveOutcome[]>,
+  write: (path: string, list: string[]) => Promise<LibraryRemoveReport[]>,
 ): Promise<LibraryRemoveOutcome[]> {
   let outcomes: LibraryRemoveOutcome[] = paths.map(() => 'skipped')
   await flush(async (path, list) => {
-    outcomes = await write(path, list)
-    return outcomes.map((o) => resultOf(o, runningReason))
+    const reports = await write(path, list)
+    outcomes = reports.map((r) => r.outcome)
+    return reports.map((r) => resultOf(r, runningReason))
   })
   return outcomes
 }
 
+type TraktorRemoval = {
+  written: boolean
+  reason?: keyof typeof TRAKTOR_SYNC_SKIP_KEYS
+  outcomes: LibraryRemoveOutcome[]
+}
+
 export interface TraktorRemovalDeps {
   nmlPath: string
-  ensureTraktorClosed: () => Promise<boolean>
   showBlockedDialog: () => void
   track: Activity['track']
-  remove: (
-    nmlPath: string,
-    locs: NmlLocation[],
-  ) => Promise<{
-    written: boolean
-    reason?: keyof typeof TRAKTOR_SYNC_SKIP_KEYS
-    outcomes: LibraryRemoveOutcome[]
-  }>
+  // Asks to close Traktor only once the collection has something to change.
+  remove: (nmlPath: string, locs: NmlLocation[]) => Promise<TraktorRemoval>
 }
 
 export async function traktorRemovalStep(
   paths: string[],
   deps: TraktorRemovalDeps,
 ): Promise<LibraryRemoveOutcome[]> {
-  if (!(await deps.ensureTraktorClosed())) {
-    deps.showBlockedDialog()
-    await logKeptOpen(deps.track)
-    return paths.map(() => 'skipped')
-  }
   const result = await deps.track(
     'export',
     'activity.traktorSync',
     () => deps.remove(deps.nmlPath, paths.map(toNmlLocation)),
     {
-      summary: (r: Awaited<ReturnType<TraktorRemovalDeps['remove']>>) => {
+      summary: (r: TraktorRemoval) => {
         if (r.written)
           return {
             detailKey: REMOVAL_WRITTEN_KEY,
             detailParams: { count: r.outcomes.filter((o) => o === 'removed').length },
           }
+        if (!r.reason && r.outcomes.includes('failed'))
+          return { detailKey: 'activity.duplicatesUnsettled' }
         return { detailKey: TRAKTOR_SYNC_SKIP_KEYS[r.reason ?? 'no-matches'] }
       },
     },
   )
+  if (result.reason === 'traktor-running') deps.showBlockedDialog()
   return result.outcomes
 }
 
 export async function virtualdjRemovalStep(
   paths: string[],
   deps: {
-    ensureClosed: () => Promise<boolean>
     track: Activity['track']
+    // Asks to close VirtualDJ only once something has to be written.
     remove: (paths: string[]) => Promise<LibraryRemoveOutcome[]>
   },
 ): Promise<LibraryRemoveOutcome[]> {
-  if (!(await deps.ensureClosed())) {
-    await deps.track('export', 'activity.virtualdjSync', async () => undefined, {
-      summary: () => ({ detailKey: 'activity.virtualdjSyncRunning', status: 'warn' as const }),
-    })
-    return paths.map(() => 'skipped')
-  }
   return deps.track('export', 'activity.virtualdjSync', () => deps.remove(paths), {
     summary: (outcomes: LibraryRemoveOutcome[]) => {
-      const removed = outcomes.filter((o) => o === 'removed').length
-      if (removed > 0) return { detailKey: REMOVAL_WRITTEN_KEY, detailParams: { count: removed } }
+      const gone = outcomes.filter((o) => o === 'removed' || o === 'unlisted').length
+      if (gone > 0) return { detailKey: REMOVAL_WRITTEN_KEY, detailParams: { count: gone } }
       if (outcomes.includes('skipped'))
         return { detailKey: 'activity.virtualdjSyncRunning', status: 'warn' as const }
       if (outcomes.includes('failed'))

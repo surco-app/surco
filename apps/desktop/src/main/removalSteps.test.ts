@@ -1,25 +1,76 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LibraryRemoveOutcome } from '../shared/types'
-import { removalOutcomes, virtualdjRemovalStep } from './removalSteps'
+import type { LibraryRemoveReport } from './libraryRemoveReport'
+import { removalOutcomes, traktorRemovalStep, virtualdjRemovalStep } from './removalSteps'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
+const track = ((_kind: string, _step: string, run: () => Promise<unknown>) => run()) as never
+
+function summaryOf(run: (track: never) => Promise<unknown>) {
+  const rows: unknown[] = []
+  const tracked = (async (
+    _kind: string,
+    _step: string,
+    task: () => Promise<unknown>,
+    options: { summary: (r: unknown) => unknown },
+  ) => {
+    const result = await task()
+    rows.push(options.summary(result))
+    return result
+  }) as never
+  return { run: () => run(tracked), rows }
+}
+
 describe('removalOutcomes', () => {
-  it('tells the shared flush which files landed, were absent or were refused, so its Activity row counts only real removals', async () => {
+  async function resultsFor(reports: LibraryRemoveReport[]) {
     let results: unknown
     const outcomes = await removalOutcomes(
-      ['/a', '/b', '/c', '/d'],
+      reports.map((_, i) => `/p${i}`),
       'x-running',
       async (run) => {
-        results = await run('/db', ['/a', '/b', '/c', '/d'])
+        results = await run('/db', [])
       },
-      async () => ['unlisted', 'none', 'skipped', 'failed'],
+      async () => reports,
     )
-    expect(outcomes).toEqual(['unlisted', 'none', 'skipped', 'failed'])
+    return { outcomes, results }
+  }
+
+  it('counts as written only a file the writer changed, so an unlisted track in no playlist does not inflate the Activity count', async () => {
+    const { outcomes, results } = await resultsFor([
+      { outcome: 'unlisted', wrote: true },
+      { outcome: 'unlisted' },
+      { outcome: 'none' },
+    ])
+    expect(outcomes).toEqual(['unlisted', 'unlisted', 'none'])
     expect(results).toEqual([
       { written: true },
       { written: false, reason: 'no-match' },
+      { written: false, reason: 'no-match' },
+    ])
+  })
+
+  it('passes the writer reason through, so a declined close, a failed backup and an ambiguous match each get their own wording', async () => {
+    const { results } = await resultsFor([
+      { outcome: 'skipped', reason: 'x-running' },
+      { outcome: 'skipped', reason: 'backup-failed' },
+      { outcome: 'failed', reason: 'ambiguous' },
+      { outcome: 'skipped', reason: 'write-unknown' },
+      { outcome: 'failed', reason: 'write-failed' },
+    ])
+    expect(results).toEqual([
+      { written: false, reason: 'x-running' },
+      { written: false, reason: 'backup-failed' },
+      { written: false, reason: 'ambiguous' },
+      { written: false, reason: 'write-unknown' },
+      { written: false, reason: 'write-failed' },
+    ])
+  })
+
+  it('falls back to the running reason for a bare skip and to write-failed for a bare failure', async () => {
+    const { results } = await resultsFor([{ outcome: 'skipped' }, { outcome: 'failed' }])
+    expect(results).toEqual([
       { written: false, reason: 'x-running' },
       { written: false, reason: 'write-failed' },
     ])
@@ -36,27 +87,65 @@ describe('removalOutcomes', () => {
 })
 
 describe('virtualdjRemovalStep', () => {
-  const track = ((_kind: string, _step: string, run: () => Promise<unknown>) => run()) as never
-
-  it('does not write when VirtualDJ stays open', async () => {
-    const remove = vi.fn()
-    const outcomes = await virtualdjRemovalStep(['/a'], {
-      ensureClosed: async () => false,
-      track,
-      remove,
-    })
-    expect(outcomes).toEqual(['skipped'])
-    expect(remove).not.toHaveBeenCalled()
+  it('answers what the writer said per file and leaves the prompt to the writer', async () => {
+    const said: LibraryRemoveOutcome[] = ['removed', 'none']
+    const remove = vi.fn(async () => said)
+    expect(await virtualdjRemovalStep(['/a', '/b'], { track, remove })).toEqual(said)
+    expect(remove).toHaveBeenCalledWith(['/a', '/b'])
   })
 
-  it('answers what the writer said per file', async () => {
-    const said: LibraryRemoveOutcome[] = ['removed', 'none']
-    expect(
-      await virtualdjRemovalStep(['/a', '/b'], {
-        ensureClosed: async () => true,
-        track,
-        remove: async () => said,
+  it('counts a song only a list held as taken out too, and says VirtualDJ was open for a skip', async () => {
+    const counted = summaryOf((t) =>
+      virtualdjRemovalStep(['/a', '/b'], { track: t, remove: async () => ['removed', 'unlisted'] }),
+    )
+    await counted.run()
+    expect(counted.rows).toEqual([
+      { detailKey: 'activity.musicRemovalWritten', detailParams: { count: 2 } },
+    ])
+    const skipped = summaryOf((t) =>
+      virtualdjRemovalStep(['/a'], { track: t, remove: async () => ['skipped'] }),
+    )
+    await skipped.run()
+    expect(skipped.rows).toEqual([{ detailKey: 'activity.virtualdjSyncRunning', status: 'warn' }])
+  })
+})
+
+describe('traktorRemovalStep', () => {
+  const result = (over: object) => ({ written: false, outcomes: ['none'], ...over }) as never
+
+  it('shows the blocked dialog when the writer says Traktor was left open, and keeps the files', async () => {
+    const showBlockedDialog = vi.fn()
+    const outcomes = await traktorRemovalStep(['/m/a.mp3'], {
+      nmlPath: '/c.nml',
+      showBlockedDialog,
+      track,
+      remove: async () => result({ reason: 'traktor-running', outcomes: ['skipped'] }),
+    })
+    expect(outcomes).toEqual(['skipped'])
+    expect(showBlockedDialog).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows no dialog when nothing needed writing', async () => {
+    const showBlockedDialog = vi.fn()
+    await traktorRemovalStep(['/m/a.mp3'], {
+      nmlPath: '/c.nml',
+      showBlockedDialog,
+      track,
+      remove: async () => result({}),
+    })
+    expect(showBlockedDialog).not.toHaveBeenCalled()
+  })
+
+  it('says the collection holds the track twice when it failed with nothing written and no reason', async () => {
+    const said = summaryOf((t) =>
+      traktorRemovalStep(['/m/a.mp3'], {
+        nmlPath: '/c.nml',
+        showBlockedDialog: vi.fn(),
+        track: t,
+        remove: async () => result({ outcomes: ['failed'] }),
       }),
-    ).toEqual(said)
+    )
+    await said.run()
+    expect(said.rows).toEqual([{ detailKey: 'activity.duplicatesUnsettled' }])
   })
 })

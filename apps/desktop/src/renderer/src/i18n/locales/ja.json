@@ -2697,6 +2697,8 @@
     "duplicatesReplaced_other": "削除した {{count}} 件のコピーが、残したコピーを指すようになりました",
     "musicRemovalWritten_one": "削除した {{count}} 件のトラックをライブラリから外しました",
     "musicRemovalWritten_other": "削除した {{count}} 件のトラックをライブラリから外しました",
+    "musicRemovalUnlisted_one": "削除した {{count}} 件のトラックをすべてのプレイリストから外しました",
+    "musicRemovalUnlisted_other": "削除した {{count}} 件のトラックをすべてのプレイリストから外しました",
     "duplicatesUnsettled": "スキップ：コレクション内にこのトラックが複数あるか別のディスクにあるため、変更しませんでした",
     "rekordboxSyncNothing": "これらのトラックはコレクションにありません",
     "rekordboxSyncRunning": "スキップ：rekordbox が開いています",

@@ -33,7 +33,7 @@ import { isEngineDjRunning } from './engineProcess'
 import { engineBitrateKbps, engineRowFinder, repointEngineTracks } from './engineRepoint'
 import { ENGINE_KEYS, flushEngineSync } from './engineSyncFlush'
 import { updateEngineTags } from './engineTags'
-import { unlistEngineTracks } from './engineUnlist'
+import { unlistEngineReports } from './engineUnlist'
 import { probeAudio, probeDuration, probeProperties, toNmlLocation } from './ffmpeg'
 import {
   djLibraryFileUse,
@@ -60,9 +60,9 @@ import { libraryTrackOps, queueConversionRun, trackOpsFromRun } from './rekordbo
 import type { QueueOp } from './rekordboxQueueOps'
 import type { createSessionBackup } from './rekordboxSessionBackup'
 import { updateRekordboxTags } from './rekordboxTags'
-import { unlistRekordboxTracks } from './rekordboxUnlist'
+import { unlistRekordboxReports } from './rekordboxUnlist'
 import {
-  REMOVAL_WRITTEN_KEY,
+  REMOVAL_UNLISTED_KEY,
   removalOutcomes,
   traktorRemovalStep,
   virtualdjRemovalStep,
@@ -1492,8 +1492,8 @@ export function duplicateLibraryDeps(
 
 // A file thrown away from the Music tab: each library with its sync on takes the entry out,
 // through the same prompts, dialogs, session backups and Activity rows as the other flushes.
-// rekordbox and Engine DJ prompt to close the app whenever there is a file to hand them, even
-// one the unlist would find absent, because the shared flush asks before the writer runs.
+// The prompt to close the app is the writer's, asked only once it has something to write, so a
+// DJ who keeps rekordbox or Engine open is not asked about a track they never listed.
 export function removalLibraryDeps(
   host: LibraryHost,
   sessions: Sessions,
@@ -1502,7 +1502,7 @@ export function removalLibraryDeps(
   const rekordbox = rekordboxFlushDeps(host)
   const engine = engineFlushDeps(host)
   const traktor = traktorFlushDeps(host, sessions.traktor)
-  const keys = { written: REMOVAL_WRITTEN_KEY }
+  const keys = { written: REMOVAL_UNLISTED_KEY }
   const steps: { [P in WritableProgram]: RemovalStep | undefined } = {
     rekordbox:
       rekordbox.collectionPath || rekordbox.collectionMissing
@@ -1512,11 +1512,18 @@ export function removalLibraryDeps(
               REKORDBOX_KEYS.runningReason,
               (run) =>
                 flushLibraryRepoints(
-                  { ...rekordbox, endBatch: () => paths, labelOf: (p) => p, repointTracks: run },
+                  {
+                    ...rekordbox,
+                    ensureClosed: undefined,
+                    endBatch: () => paths,
+                    labelOf: (p) => p,
+                    repointTracks: run,
+                  },
                   { ...REKORDBOX_KEYS, ...keys },
                 ),
               (path, list) =>
-                unlistRekordboxTracks(path, list, {
+                unlistRekordboxReports(path, list, {
+                  ensureClosed: rekordbox.ensureClosed,
                   realPath: (p: string) => realpathSync(p),
                   sessionBackup: (db) => sessions.rekordbox.ensure(db),
                   held: host.rekordboxHeld,
@@ -1531,11 +1538,18 @@ export function removalLibraryDeps(
               ENGINE_KEYS.runningReason,
               (run) =>
                 flushLibraryRepoints(
-                  { ...engine, endBatch: () => paths, labelOf: (p) => p, repointTracks: run },
+                  {
+                    ...engine,
+                    ensureClosed: undefined,
+                    endBatch: () => paths,
+                    labelOf: (p) => p,
+                    repointTracks: run,
+                  },
                   { ...ENGINE_KEYS, ...keys },
                 ),
               (dir, list) =>
-                unlistEngineTracks(dir, list, {
+                unlistEngineReports(dir, list, {
+                  ensureClosed: engine.ensureClosed,
                   sessionBackup: (db) => sessions.engine.ensure(db),
                 }),
             )
@@ -1551,20 +1565,20 @@ export function removalLibraryDeps(
         ? (paths) =>
             traktorRemovalStep(paths, {
               nmlPath: traktor.traktorNmlPath,
-              ensureTraktorClosed: traktor.ensureTraktorClosed,
               showBlockedDialog: traktor.showBlockedDialog,
               track: traktor.track,
-              remove: (nmlPath, locs) => removeFromCollection(nmlPath, locs, sessions.traktor),
+              remove: (nmlPath, locs) =>
+                removeFromCollection(nmlPath, locs, sessions.traktor, traktor.ensureTraktorClosed),
             })
         : undefined,
     virtualdj:
       getSettings().syncVirtualdj && rootLibraries().virtualdj.length > 0
         ? (paths) =>
             virtualdjRemovalStep(paths, {
-              ensureClosed: () => host.ensureClosed('virtualdj'),
               track: activity.track.bind(activity),
               remove: (list) =>
                 removeVirtualdjSongs(list, {
+                  ensureClosed: () => host.ensureClosed('virtualdj'),
                   backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
                   roots: () => rootLibraries().virtualdj,
                   virtualdjOpen: isVirtualdjRunning,

@@ -2697,6 +2697,8 @@
     "duplicatesReplaced_other": "{{count}} copie tolte passano a quelle che restano",
     "musicRemovalWritten_one": "{{count}} brano eliminato tolto dalla libreria",
     "musicRemovalWritten_other": "{{count}} brani eliminati tolti dalla libreria",
+    "musicRemovalUnlisted_one": "{{count}} brano eliminato tolto da tutte le playlist",
+    "musicRemovalUnlisted_other": "{{count}} brani eliminati tolti da tutte le playlist",
     "duplicatesUnsettled": "Saltato. La collezione ha questo brano più di una volta o su un altro disco, quindi non è stata toccata",
     "rekordboxSyncNothing": "Nessuno di questi brani è nella collezione",
     "rekordboxSyncRunning": "Saltato, rekordbox era aperto",
