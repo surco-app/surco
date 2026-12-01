@@ -1,7 +1,8 @@
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { isRecoveryUrl, mediaRecoveryUrl, mediaUrl } from '../../../shared/media'
+import { isRecoveryUrl, mediaRecoveryUrl, mediaReloadUrl, mediaUrl } from '../../../shared/media'
 import { stopAuditionsOf } from '../lib/auditionHolds'
+import { EPISODE_MOVED_ON_SECONDS, reloadBudget } from '../lib/errorReloads'
 import { isWindows } from '../lib/platform'
 import type { TrackItem } from '../types'
 
@@ -234,14 +235,17 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
-    // One error episode of a track, from its first failure until it sounds again. Most
-    // failures of a track that was sounding are no damage: a WAV or AIFF rewritten so its
-    // range is refused, a FLAC whose tags were rewritten in place, a stream Windows cut for a
-    // save. So the first gets one plain reload at the playhead; a second, the recovery
+    // One error episode of a track, from its first failure until it has played on
+    // EPISODE_MOVED_ON_SECONDS past that spot (see errorReloads.ts for why not until it sounds
+    // again). Most failures of a track that was sounding are no damage: a WAV or AIFF rewritten
+    // so its range is refused, a FLAC whose tags were rewritten in place, a stream Windows cut
+    // for a save. So the first gets one plain reload at the playhead; a second, the recovery
     // transcode, resumed there too (a damaged rip pays that one brief retry); a third, rest.
-    // At most one reload and one recovery per episode: never a loop.
+    // At most one reload and one recovery per episode, and the budget caps them all: never a
+    // loop.
     let episode: { path: string; at: number; step: 'reloaded' | 'recovering' | 'rested' } | null =
       null
+    const budget = reloadBudget()
     let sounded = false
     // Whether the DJ has it playing, from the element's play and pause events. Not
     // `audio.paused`: Chromium reports a refused element as paused without a pause event,
@@ -249,7 +253,9 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     let wantsSound = false
     const onPlaying = (): void => {
       sounded = true
-      episode = null
+    }
+    const onTimeUpdate = (): void => {
+      if (episode && audio.currentTime >= episode.at + EPISODE_MOVED_ON_SECONDS) episode = null
     }
     const onPlay = (): void => {
       wantsSound = true
@@ -268,20 +274,26 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
       const current = episode?.path === path ? episode : null
       if (current?.step === 'rested') return
       const detail = audio.error?.message ?? 'unknown'
-      if (sounded && !isRecoveryUrl(audio.src)) {
+      const reload = !current && sounded && !isRecoveryUrl(audio.src)
+      const recover = !reload && current?.step !== 'recovering' && !isRecoveryUrl(audio.src)
+      sounded = false
+      const spent = (reload || recover) && !budget.spend()
+      if (reload && !spent) {
         episode = { path, at: audio.currentTime, step: 'reloaded' }
-        sounded = false
-        resume(mediaUrl(path), episode.at)
+        resume(mediaReloadUrl(path), episode.at)
         return
       }
-      sounded = false
-      if (current?.step !== 'recovering' && !isRecoveryUrl(audio.src)) {
+      if (recover && !spent) {
         episode = { path, at: current?.at ?? audio.currentTime, step: 'recovering' }
         window.api.logError(`playback: element rejected ${path} (${detail}), retrying repaired`)
         resume(mediaRecoveryUrl(path), episode.at)
         return
       }
-      window.api.logError(`playback: recovery stream for ${path} failed too (${detail})`)
+      window.api.logError(
+        spent
+          ? `playback: ${path} kept failing (${detail}), resting`
+          : `playback: recovery stream for ${path} failed too (${detail})`,
+      )
       episode = { path, at: current?.at ?? audio.currentTime, step: 'rested' }
       // At rest the card shows Play. A failed element is often already marked paused without
       // a pause event, so the event is sent by hand when pause() would send none.
@@ -293,12 +305,14 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
       sounded = false
     }
     audio.addEventListener('playing', onPlaying)
+    audio.addEventListener('timeupdate', onTimeUpdate)
     audio.addEventListener('play', onPlay)
     audio.addEventListener('pause', onPause)
     audio.addEventListener('loadstart', onLoadStart)
     audio.addEventListener('error', onError)
     return () => {
       audio.removeEventListener('playing', onPlaying)
+      audio.removeEventListener('timeupdate', onTimeUpdate)
       audio.removeEventListener('play', onPlay)
       audio.removeEventListener('pause', onPause)
       audio.removeEventListener('loadstart', onLoadStart)

@@ -3,6 +3,7 @@ import { act, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CuePlayButton } from '../components/CueDeck'
 import { stopAuditionsOf } from '../lib/auditionHolds'
+import { EPISODE_MOVED_ON_SECONDS, MAX_ERROR_RELOADS } from '../lib/errorReloads'
 import { type CueAudition, PLAY_SPINNER_DELAY_MS, useCueAudition } from './useCueAudition'
 
 // The code Chromium gives an element whose range request was refused.
@@ -31,6 +32,7 @@ class FakeAudio {
   error: { code: number } | null = null
   onseeking: (() => void) | null = null
   onseeked: (() => void) | null = null
+  ontimeupdate: (() => void) | null = null
   constructor(src: string) {
     this.src = src
     audios.push(this)
@@ -379,7 +381,7 @@ describe('useCueAudition', () => {
     expect(hook.result.current.playing).toBe(false)
   })
 
-  it('reloads again after the reloaded element has sounded', async () => {
+  it('reloads again once the reloaded element has played on past where it failed', async () => {
     const { hook } = await started()
     act(() => audios[0].onplaying?.())
     audios[0].error = { code: MEDIA_ERR_NETWORK }
@@ -388,10 +390,62 @@ describe('useCueAudition', () => {
       audios[1].onloadedmetadata?.()
     })
     act(() => audios[1].onplaying?.())
+    audios[1].currentTime = 64 + EPISODE_MOVED_ON_SECONDS
+    act(() => audios[1].ontimeupdate?.())
     audios[1].error = { code: MEDIA_ERR_NETWORK }
     act(() => audios[1].onerror?.())
     expect(audios).toHaveLength(3)
     expect(hook.result.current.playing).toBe(true)
+  })
+
+  // Fails the newest element, then lets the reloaded one (if any) load and sound at `at`.
+  async function failThenSound(at: number, code = 3) {
+    const failing = audios[audios.length - 1]
+    failing.error = { code }
+    act(() => failing.onerror?.())
+    const next = audios[audios.length - 1]
+    if (next === failing) return
+    await act(async () => {
+      next.onloadedmetadata?.()
+    })
+    next.currentTime = at
+    act(() => next.onplaying?.())
+    act(() => next.ontimeupdate?.())
+  }
+
+  // Chromium reads ahead, so an element reloaded just before a damaged spot sounds for an
+  // instant and fails again at nearly the same place. Measured in the app: about 4,500 new
+  // elements in 9 s, until the DJ pressed Pause. That instant of sound is no recovery: the
+  // editor reloads once and then rests on Play.
+  it('reloads once and then rests, however often a reloaded track sounds for an instant and fails again', async () => {
+    const { hook } = await started()
+    act(() => audios[0].onplaying?.())
+    audios[0].currentTime = 59
+    for (let i = 0; i < 50; i++) await failThenSound(59 + i * 0.01)
+    expect(audios).toHaveLength(2)
+    expect(hook.result.current.playing).toBe(false)
+    expect(hook.result.current.loading).toBe(false)
+  })
+
+  // The answer at the same URL came from Chromium's cache of the old file's blocks, the very
+  // bytes that had just failed, so the reload must fetch the file again.
+  it('reloads under a URL the element has not fetched before', async () => {
+    await started()
+    act(() => audios[0].onplaying?.())
+    audios[0].error = { code: 3 }
+    act(() => audios[0].onerror?.())
+    expect(audios[1].src).not.toBe(audios[0].src)
+    expect(audios[1].src).toContain('g.wav')
+  })
+
+  // A backstop under the episode rule: even failures far apart along the track, each one an
+  // episode of its own, reload it only a bounded number of times before it rests.
+  it('rests after a few reloads in a short while, wherever along the track they fail', async () => {
+    const { hook } = await started()
+    act(() => audios[0].onplaying?.())
+    for (let i = 0; i < 50; i++) await failThenSound(70 + i * (EPISODE_MOVED_ON_SECONDS + 1))
+    expect(audios).toHaveLength(1 + MAX_ERROR_RELOADS)
+    expect(hook.result.current.playing).toBe(false)
   })
 
   it('honours a jump asked before the metadata arrived', () => {
