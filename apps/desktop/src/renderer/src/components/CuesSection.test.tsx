@@ -11,6 +11,7 @@ const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32, CALLS_ONLY]
 import type React from 'react'
 import { cueChanges, validWantedSet, type WantedCue } from '../../../shared/cueRules'
 import type { DjProgram } from '../../../shared/djProgram'
+import { gridBeats } from '../../../shared/gridEdit'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, Settings, SurcoGrid, TrackCues } from '../../../shared/types'
 import '../i18n'
@@ -18,6 +19,7 @@ import { resetEditorSections } from '../hooks/useEditorSections'
 import { startDraft } from '../lib/cueDraft'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import { focusCue, keepDraft, resetCueSession } from '../lib/cueSession'
+import { withCutFirstBeat } from '../lib/cueWave'
 import { SettingsProvider } from '../lib/settingsContext'
 import { offerShortcutUndo, takeShortcutUndo } from '../lib/shortcutUndo'
 import { type ApiOverrides, installApi } from '../test/api'
@@ -357,6 +359,32 @@ describe('CuesSection', () => {
         .filter((r) => r.contentId !== '103')
         .map((r) => ({ contentId: r.contentId, cues: r.wanted, grid: gridOf(r.contentId) })),
     )
+  })
+
+  it('counts a track of Save all on the grid its kept draft moved, so its comment gets the count the DJ will hear', async () => {
+    const base = { bpm: 120, anchorMs: 0 }
+    const shifted = { bpm: 120, anchorMs: 250 }
+    for (const id of ['104', '105'])
+      keepDraft(
+        id,
+        `${id}|f0|null`,
+        startDraft([{ ms: bar(32), kind: 1, color: 1 }], 'mine', [], shifted, '', base),
+        { path: `/m/${id}.wav`, label: id, fingerprint: 'f0' },
+      )
+    const onSaved = vi.fn()
+    const { client } = setup(READ, null, undefined, liveCuesOfRead(), { onSaved })
+    client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
+    await ready()
+    saveAll()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2))
+    const moved = withCutFirstBeat(gridBeats(shifted, READ.durationMs))
+    const gridOf = new Map(
+      onSaved.mock.calls.flatMap(([saved]) =>
+        saved.map((x: { contentId: string; grid: unknown }) => [x.contentId, x.grid]),
+      ),
+    )
+    expect(gridOf.get('104')).toEqual(moved)
+    expect(gridOf.get('105')).toEqual(moved)
   })
 
   it('hands over no twin of another library, whose comment no row of the open list can take', async () => {
