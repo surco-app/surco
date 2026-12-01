@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { phraseCount, withPhraseCount } from '../../../shared/phraseCount'
 import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
+import { beatsOfDraft, type CueDraft } from './cueDraft'
 
 export interface PhrasedComment {
   id: string
@@ -36,6 +37,51 @@ export interface SavedCues {
   contentId: string
   cues: SaveCuesRequest['wanted']
   grid: TrackCues['grid']
+}
+
+// A track of a lot is counted on the grid its kept draft moved, as the open one is.
+const beatsOn = (draft: CueDraft | undefined, read: TrackCues) =>
+  draft ? beatsOfDraft(draft, read) : read.grid
+
+// The saved tracks whose read is at hand, counted at once, and the ones still to be read.
+export function savedCuesAtHand(
+  reqs: SaveCuesRequest[],
+  draftOf: (contentId: string) => CueDraft | undefined,
+  readOf: (contentId: string) => TrackCues | null | undefined,
+): { counted: SavedCues[]; unread: SaveCuesRequest[] } {
+  const counted: SavedCues[] = []
+  const unread: SaveCuesRequest[] = []
+  for (const r of reqs) {
+    const read = readOf(r.contentId)
+    if (read)
+      counted.push({
+        contentId: r.contentId,
+        cues: r.wanted,
+        grid: beatsOn(draftOf(r.contentId), read),
+      })
+    else unread.push(r)
+  }
+  return { counted, unread }
+}
+
+// One read after another, so a large lot does not flood the library. A grid that cannot be
+// read leaves that track out, not the whole lot.
+export async function handOverOnRead(
+  reqs: SaveCuesRequest[],
+  draftOf: (contentId: string) => CueDraft | undefined,
+  onSaved: (saved: SavedCues[]) => void,
+): Promise<void> {
+  const saved: SavedCues[] = []
+  for (const r of reqs) {
+    const read = await window.api.cues.trackCues(r.contentId).catch(() => null)
+    if (read)
+      saved.push({
+        contentId: r.contentId,
+        cues: r.wanted,
+        grid: beatsOn(draftOf(r.contentId), read),
+      })
+  }
+  if (saved.length > 0) onSaved(saved)
 }
 
 // What each comment becomes once its track's cues are saved. Counted on the cues and the

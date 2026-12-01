@@ -80,6 +80,7 @@ import type { CueActions } from '../lib/commands'
 import { dropsOnGrid, withoutCallInBar } from '../lib/cueAutoMark'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import {
+  beatsOfDraft,
   type CueDraft,
   type DraftAction,
   type DraftContext,
@@ -132,14 +133,14 @@ import {
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
-import { quantizePoints, withCutFirstBeat } from '../lib/cueWave'
+import { quantizePoints } from '../lib/cueWave'
 import { formatTime, signedMs } from '../lib/duration'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
-import type { SavedCues } from '../lib/phraseCountBatch'
+import { handOverOnRead, type SavedCues, savedCuesAtHand } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
@@ -531,31 +532,6 @@ function TwinRows({
 }
 
 const atMs = (ms: number): number => ms
-
-// One read after another, so a large lot does not flood the library. A grid that cannot be
-// read leaves that track out, not the whole lot.
-async function handOverOnRead(
-  reqs: { req: SaveCuesRequest; draft: CueDraft | undefined }[],
-  onSaved: (saved: SavedCues[]) => void,
-): Promise<void> {
-  const saved: SavedCues[] = []
-  for (const { req, draft } of reqs) {
-    const read = await window.api.cues.trackCues(req.contentId).catch(() => null)
-    if (read) saved.push({ contentId: req.contentId, cues: req.wanted, grid: beatsOn(draft, read) })
-  }
-  if (saved.length > 0) onSaved(saved)
-}
-
-// The cut first kick joins the beats cues are placed on, not only the ones drawn: a line the
-// DJ sees but cannot put a cue on sent the A to the second line every time.
-const beatsOfDraft = (draft: CueDraft, read: TrackCues) =>
-  withCutFirstBeat(
-    draft.grid && draftGridChanged(draft) ? gridBeats(draft.grid, read.durationMs) : read.grid,
-  )
-
-// A track of a lot is counted on the grid its kept draft moved, as the open one is.
-const beatsOn = (draft: CueDraft | undefined, read: TrackCues) =>
-  draft ? beatsOfDraft(draft, read) : read.grid
 
 function AtHead<T>({
   head,
@@ -1426,31 +1402,24 @@ function Editing({
     // the open track's library: a twin's comment belongs to no row of the open list. Cues
     // saved on Surco's own grid are left out: rekordbox moves them onto its beats once it
     // analyses.
-    const counted: SavedCues[] = []
-    const unread: { req: SaveCuesRequest; draft: CueDraft | undefined }[] = []
-    for (const r of onSaved ? reqs : []) {
-      if (r.provisional || programOf(r.contentId) !== programOf(cue.contentId)) continue
-      if (r.contentId === cue.contentId) {
-        counted.push({ contentId: r.contentId, cues: r.wanted, grid: beatsOfDraft(draft, read) })
-        continue
-      }
-      const cached = queryClient.getQueryData<TrackCues | null>(
-        trackCuesQuery(r.contentId).queryKey,
-      )
-      if (cached)
-        counted.push({
-          contentId: r.contentId,
-          cues: r.wanted,
-          grid: beatsOn(kept.get(r.contentId), cached),
-        })
-      else unread.push({ req: r, draft: kept.get(r.contentId) })
-    }
+    const draftOf = (contentId: string) =>
+      contentId === cue.contentId ? draft : kept.get(contentId)
+    const { counted, unread } = savedCuesAtHand(
+      onSaved
+        ? reqs.filter((r) => !r.provisional && programOf(r.contentId) === programOf(cue.contentId))
+        : [],
+      draftOf,
+      (contentId) =>
+        contentId === cue.contentId
+          ? read
+          : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
+    )
     if (counted.length > 0) onSaved?.(counted)
     await refreshQueued()
     // A track never opened is read only once the save is done, so neither the saving state
     // nor the step to the next track waits on the library for a count.
     if (onSaved && unread.length > 0)
-      handOverOnRead(unread, onSaved).catch((error) => window.api.logError(String(error)))
+      handOverOnRead(unread, draftOf, onSaved).catch((error) => window.api.logError(String(error)))
     return true
   }
   const save = async () => {
