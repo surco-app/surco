@@ -639,7 +639,8 @@ const pendingLibraryTargets = (): string[] => [
   ...rekordboxBatchTargets(),
   ...nmlBatchOutputs(),
 ]
-// Each program's queued repoints, old file to new.
+// While a repoint waits in its program's queue the library still lists the old file, so the
+// playlists field reads a converted track's membership through these moves.
 const queuedMovesOf = (program: DjProgram): Map<string, string> =>
   program === 'traktor'
     ? heldTraktorPaths(programQueues.traktor.queue.queuedRepoints(), bootVolumeName())

@@ -30,4 +30,30 @@ describe('membershipFollowingQueue', () => {
       [composed.normalize('NFC')]: ['77'],
     })
   })
+
+  // Converted twice with the program open, the second repoint starts from a file the library
+  // has never listed: only the first one's source holds the playlists.
+  it('follows a track converted twice back to the file the library still lists', async () => {
+    const membership = membershipFollowingQueue(
+      read,
+      () =>
+        new Map([
+          ['/m/a.wav', '/m/a.aiff'],
+          ['/m/a.aiff', '/m/a.flac'],
+        ]),
+    )
+    expect(await membership(['/m/a.flac'])).toEqual({ '/m/a.flac': ['77'] })
+  })
+
+  it('stops on moves that lead back to where they started', async () => {
+    const membership = membershipFollowingQueue(
+      read,
+      () =>
+        new Map([
+          ['/m/x.aiff', '/m/y.aiff'],
+          ['/m/y.aiff', '/m/x.aiff'],
+        ]),
+    )
+    expect(await membership(['/m/y.aiff'])).toEqual({})
+  })
 })
