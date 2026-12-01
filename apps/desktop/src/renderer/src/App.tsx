@@ -31,12 +31,7 @@ import { MATCHING_ID } from '../../shared/matching'
 import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
 import { emptyMetadata } from '../../shared/metadata'
-import {
-  type CommentMode,
-  isPhraseCount,
-  phraseCountIn,
-  phrasedComment,
-} from '../../shared/phraseCount'
+import { type CommentMode, phraseCountIn, phrasedComment } from '../../shared/phraseCount'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import type { ReplaceShift } from '../../shared/replaceShift'
 import {
@@ -3506,18 +3501,12 @@ export default function App(): React.JSX.Element {
       return recomposed
     },
   )
-  // Text typed over the comment still lets the batch's count reach the library, and stays a
-  // pending edit on the form. Another count in front means the form has moved on (the count
-  // after a cue save), and sending the batch's older one would write what the form no longer shows.
-  // A form left with nothing but a count shows that count, a lone number included: the count
-  // after a save with two CALLs left is one.
-  const sendablePhrasedComments = useStableCallback((comments: PhrasedComment[]) => {
+  // The count the form shows now, which the count after a cue save may have moved on from the
+  // batch's. Text typed over the comment holds no count, so the batch's still goes, and the
+  // text stays a pending edit on the form.
+  const currentPhrasedComments = useStableCallback((comments: PhrasedComment[]) => {
     const shown = new Map(tracksRef.current.map((t) => [t.id, t.meta.comment]))
-    return comments.filter((c) => {
-      const form = shown.get(c.id) ?? ''
-      const now = isPhraseCount(form) ? form.trim() : phraseCountIn(form)
-      return now === null || now === c.count
-    })
+    return comments.map((c) => ({ ...c, count: phraseCountIn(shown.get(c.id) ?? '') ?? c.count }))
   })
   const phrasedCommentsSaved = useStableCallback((comments: PhrasedComment[], toFile: boolean) => {
     if (!toFile) {
@@ -5393,7 +5382,7 @@ export default function App(): React.JSX.Element {
                               onCueRestoreComments={restorePhrasedComments}
                               onCueRecomposeComments={recomposePhrasedComments}
                               onCueCommentsSaved={phrasedCommentsSaved}
-                              onCueSendableComments={sendablePhrasedComments}
+                              onCueCurrentComments={currentPhrasedComments}
                               onCueSaveSettings={saveSettingsStable}
                               cueTargets={cueTargets}
                               cueGridCheckOf={cueGridCheckOf}

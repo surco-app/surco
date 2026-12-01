@@ -80,7 +80,7 @@ export function CuesBatchSection({
   onRestoreComments,
   onRecomposeComments,
   onCommentsSaved,
-  onSendableComments,
+  onCurrentComments,
   onSaveSettings,
   onSaved,
 }: {
@@ -97,7 +97,7 @@ export function CuesBatchSection({
   onRestoreComments: (comments: PhrasedComment[]) => void
   onRecomposeComments: (comments: PhrasedComment[], mode: CommentMode) => PhrasedComment[]
   onCommentsSaved: (comments: PhrasedComment[], toFile: boolean) => void
-  onSendableComments: (comments: PhrasedComment[]) => PhrasedComment[]
+  onCurrentComments: (comments: PhrasedComment[]) => PhrasedComment[]
   onSaveSettings: (patch: Partial<Settings>) => void
   onSaved?: (saved: SavedCues[]) => void
 }): React.JSX.Element {
@@ -142,11 +142,7 @@ export function CuesBatchSection({
     }
   }
   const saveComments = async () => {
-    // A track whose form moved on to another count since the phrases were put is left out,
-    // so rekordbox and the file never get a count the form no longer shows.
-    const sending = onSendableComments(unsavedComments)
-    setUnsavedComments(sending)
-    if (sending.length === 0) return
+    let sending = unsavedComments
     savingNow.current = true
     setBusy(true)
     try {
@@ -154,6 +150,9 @@ export function CuesBatchSection({
       const result = await window.api.dj
         .askToApply(['rekordbox'])
         .then(() => {
+          // Read once rekordbox may be written: the count after a cue save can land while the
+          // DJ closes it, and rekordbox and the file must get the count the form shows.
+          sending = onCurrentComments(unsavedComments)
           if (toFile) setProgress({ done: 0, total: sending.length })
           return window.api.cues.saveComments(
             sending.map(({ contentId, path, label, count }) => ({
