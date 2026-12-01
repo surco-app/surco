@@ -3747,6 +3747,8 @@
     "lastMonth": "ces 30 derniers jours",
     "weeklyHeading": "Nouvelles installations par semaine",
     "usageHeading": "Ordinateurs qui utilisent Surco",
+    "usageFigure_one": "ordinateur est passé à la {{version}}",
+    "usageFigure_other": "ordinateurs sont passés à la {{version}}",
     "usageLede": "Les ordinateurs passés à une même version, la plus téléchargée de chaque semaine. C’est un minimum, car ceux qui n’ouvrent pas Surco ces jours-là ne sont pas comptés.",
     "versionsHeading": "Dernières versions",
     "versionsLede": "Combien de Mac et de PC sont passés à chaque version et combien de nouvelles installations elle a apportées.",

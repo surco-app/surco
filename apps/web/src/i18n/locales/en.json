@@ -3745,6 +3745,8 @@
     "lastMonth": "in the last 30 days",
     "weeklyHeading": "New installs per week",
     "usageHeading": "Computers using Surco",
+    "usageFigure_one": "computer updated to {{version}}",
+    "usageFigure_other": "computers updated to {{version}}",
     "usageLede": "The computers that updated to the same version, the most downloaded one of each week. It is a minimum, because anyone who does not open Surco on those days is not counted.",
     "versionsHeading": "Latest versions",
     "versionsLede": "How many Macs and PCs updated to each version and how many new installs it brought.",

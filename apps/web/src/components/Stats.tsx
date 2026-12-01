@@ -69,8 +69,17 @@ export function useFormat() {
   }
 }
 
-function WeeklyBars({ weeks, label }: { weeks: Week[]; label: string }) {
+function WeeklyBars({
+  weeks,
+  label,
+  quiet = false,
+}: {
+  weeks: Week[]
+  label: string
+  quiet?: boolean
+}) {
   const format = useFormat()
+  const fills = quiet ? ['fill-faint', 'fill-faint/45'] : ['fill-blue', 'fill-blue/45']
   const H = 180
   const max = niceMax(Math.max(...weeks.map((w) => w.mac + w.windows)))
   const band = (W - LEFT - RIGHT) / weeks.length
@@ -106,7 +115,7 @@ function WeeklyBars({ weeks, label }: { weeks: Week[]; label: string }) {
             y={y(w.mac)}
             width={band * 0.7}
             height={y(0) - y(w.mac)}
-            className="fill-blue"
+            className={fills[0]}
           >
             <title>{format.number(w.mac)}</title>
           </rect>
@@ -115,7 +124,7 @@ function WeeklyBars({ weeks, label }: { weeks: Week[]; label: string }) {
             y={y(w.mac + w.windows)}
             width={band * 0.7}
             height={y(w.mac) - y(w.mac + w.windows)}
-            className="fill-blue/45"
+            className={fills[1]}
           >
             <title>{format.number(w.windows)}</title>
           </rect>
@@ -136,16 +145,17 @@ function WeeklyBars({ weeks, label }: { weeks: Week[]; label: string }) {
   )
 }
 
-function Legend() {
+function Legend({ quiet = false }: { quiet?: boolean }) {
   const { t } = useTranslation()
+  const dots = quiet ? ['bg-faint', 'bg-faint/45'] : ['bg-blue', 'bg-blue/45']
   return (
     <p className="mt-3 flex gap-5 text-xs text-muted">
       <span className="flex items-center gap-1.5">
-        <span className="h-2 w-2 rounded-full bg-blue" />
+        <span className={`h-2 w-2 rounded-full ${dots[0]}`} />
         {t('stats.mac')}
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="h-2 w-2 rounded-full bg-blue/45" />
+        <span className={`h-2 w-2 rounded-full ${dots[1]}`} />
         {t('stats.windows')}
       </span>
     </p>
@@ -158,6 +168,8 @@ export function StatsView({ stats }: { stats: Stats }) {
   const days = stats.days
   const latest = days[days.length - 1]
   const measuredSince = days.find((d) => !d.estimated)?.date ?? latest.date
+  const updated = stats.versions.find((v) => v.mac + v.windows > 0)
+  const updatedCount = updated ? updated.mac + updated.windows : 0
 
   return (
     <>
@@ -209,11 +221,28 @@ export function StatsView({ stats }: { stats: Stats }) {
 
       <section className="py-12" data-testid="stats-usage">
         <Kicker>{t('stats.usageHeading')}</Kicker>
+        {updated && (
+          <p className="mt-5 flex flex-wrap items-baseline gap-x-2">
+            <span
+              data-testid="stats-usage-latest"
+              className="text-3xl font-semibold tracking-tight tabular-nums"
+            >
+              {format.number(updatedCount)}
+            </span>
+            <span data-testid="stats-usage-label" className="text-sm text-muted">
+              {t('stats.usageFigure', { count: updatedCount, version: updated.version })}
+            </span>
+          </p>
+        )}
         <p className="mt-4 leading-relaxed text-muted">{t('stats.usageLede')}</p>
-        <div className="mt-8">
-          <WeeklyBars weeks={stats.usage} label={t('stats.usageHeading')} />
-        </div>
-        <Legend />
+        {stats.usage.length > 0 && (
+          <>
+            <div className="mt-8">
+              <WeeklyBars weeks={stats.usage} label={t('stats.usageHeading')} quiet />
+            </div>
+            <Legend quiet />
+          </>
+        )}
       </section>
 
       <section className="py-12" data-testid="stats-versions">

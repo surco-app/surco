@@ -174,6 +174,56 @@ describe('stats page', () => {
     expect(text(html, 'stats-version-installs-v1.16.0')).toBe('+9')
   })
 
+  it('states how many computers updated to the newest version that has updates, naming it, as a smaller second figure under the new installs', async () => {
+    const busy = {
+      ...stats,
+      versions: [
+        { version: 'v1.18.0', mac: 0, windows: 0, installs: 2 },
+        { version: 'v1.17.0', mac: 1100, windows: 200, installs: 4 },
+        { version: 'v1.16.0', mac: 3000, windows: 0, installs: 7 },
+      ],
+    }
+    const html = render(StatsView, { stats: busy })
+    expect(text(html, 'stats-usage-latest')).toBe('1.300')
+    expect(html).toContain('equipos se actualizaron a la v1.17.0')
+    expect(renderIn(await loadI18n('en'), StatsView, { stats: busy })).toContain(
+      'computers updated to v1.17.0',
+    )
+    expect(html.indexOf('data-testid="stats-total"')).toBeLessThan(
+      html.indexOf('data-testid="stats-usage-latest"'),
+    )
+    for (const lang of LANGUAGES) {
+      const translated = renderIn(await loadI18n(lang), StatsView, { stats: busy })
+      expect(text(translated, 'stats-usage-label'), lang).toContain('v1.17.0')
+      expect(translated, lang).not.toContain('{{')
+    }
+  })
+
+  it('reads singular when a single computer updated, so the figure never says 1 computers', async () => {
+    const one = { ...stats, versions: [{ version: 'v1.17.0', mac: 1, windows: 0, installs: 4 }] }
+    expect(render(StatsView, { stats: one })).toContain('equipo se actualizó a la v1.17.0')
+    expect(renderIn(await loadI18n('en'), StatsView, { stats: one })).toContain(
+      'computer updated to v1.17.0',
+    )
+  })
+
+  it('leaves the second figure and the chart out before any version has been updated to, instead of showing zero computers', () => {
+    const fresh = {
+      ...stats,
+      usage: [],
+      versions: [{ version: 'v1.17.0', mac: 0, windows: 0, installs: 4 }],
+    }
+    const html = render(StatsView, { stats: fresh })
+    expect(html).not.toContain('stats-usage-latest')
+    expect(html).not.toContain('NaN')
+    expect(html).toContain('data-testid="stats-usage"')
+    const usage = html.slice(
+      html.indexOf('data-testid="stats-usage"'),
+      html.indexOf('data-testid="stats-versions"'),
+    )
+    expect(usage).not.toContain('<svg')
+  })
+
   it('draws the computers updating each week as its own chart, apart from new installs', () => {
     expect(render(StatsView, { stats })).toContain('data-testid="stats-usage"')
   })

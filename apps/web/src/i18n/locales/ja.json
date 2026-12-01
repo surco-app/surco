@@ -3742,6 +3742,8 @@
     "lastMonth": "直近 30 日間",
     "weeklyHeading": "週ごとの新規インストール",
     "usageHeading": "Surco を使っているコンピュータ",
+    "usageFigure_one": "台のコンピュータが {{version}} にアップデート",
+    "usageFigure_other": "台のコンピュータが {{version}} にアップデート",
     "usageLede": "同じバージョンにアップデートしたコンピュータの数で、各週で最も多くダウンロードされたバージョンのものです。その期間に Surco を開かなかった人は含まれないため、最小値です。",
     "versionsHeading": "最近のバージョン",
     "versionsLede": "各バージョンにアップデートした Mac と PC の数と、新規インストール数です。",

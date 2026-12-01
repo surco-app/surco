@@ -3745,6 +3745,8 @@
     "lastMonth": "nos últimos 30 dias",
     "weeklyHeading": "Novas instalações por semana",
     "usageHeading": "Computadores que usam o Surco",
+    "usageFigure_one": "computador atualizou para a {{version}}",
+    "usageFigure_other": "computadores atualizaram para a {{version}}",
     "usageLede": "Os computadores que atualizaram para uma mesma versão, a mais baixada de cada semana. É um mínimo, porque quem não abre o Surco nesses dias não conta.",
     "versionsHeading": "Últimas versões",
     "versionsLede": "Quantos Macs e PCs atualizaram para cada versão e quantas instalações novas ela trouxe.",
