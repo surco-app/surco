@@ -13,6 +13,7 @@ import {
   keepLegacyFlow,
   MANUAL_CUE_FLOW,
   MIX_IN,
+  MIX_IN_3X64,
   MIX_IN_32,
   MY_FLOW,
   normalizeCueFlows,
@@ -69,7 +70,36 @@ describe('bundled flows', () => {
     ])
     expect(MIX_IN.markPoint).toBe(true)
     expect(CALLS_ONLY.rules).toEqual([])
-    expect(BUNDLED_FLOWS.map((f) => f.id)).toEqual(['mix-in', 'mix-in-32'])
+    expect(BUNDLED_FLOWS.map((f) => f.id)).toEqual(['mix-in', 'mix-in-32', 'mix-in-3x64'])
+  })
+
+  it('ships Mix in 64 ×3 last, the countdown the guide teaches: a blue, a green and a red hot cue with its CALL every 16 bars back from the point', () => {
+    expect(MIX_IN_3X64).toEqual({
+      id: 'mix-in-3x64',
+      name: '',
+      markPoint: true,
+      rules: [
+        {
+          from: 'drop',
+          direction: 'back',
+          bars: 16,
+          repeat: 3,
+          when: 'fits',
+          place: 'both',
+          color: { each: [1, 22, 42] },
+        },
+      ],
+    })
+  })
+
+  it('gives Mix in 64 ×3 to a DJ who installed before it shipped, after the Mix in pair and ahead of their own flows', () => {
+    const own: CueFlow = { ...MY_FLOW, name: 'Subidón' }
+    expect(normalizeCueFlows([MIX_IN, MIX_IN_32, own])).toEqual([
+      MIX_IN,
+      MIX_IN_32,
+      MIX_IN_3X64,
+      own,
+    ])
   })
 
   it('ships Mix in 32 right after it, the same cue 32 beats (8 bars) before the point', () => {
@@ -163,24 +193,29 @@ describe('phraseKindOf', () => {
 
 describe('normalizeCueFlows', () => {
   it('gives the bundled flow to a settings file written before flows existed', () => {
-    expect(normalizeCueFlows(undefined)).toEqual([MIX_IN, MIX_IN_32])
+    expect(normalizeCueFlows(undefined)).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64])
   })
 
   it('puts the default flow back when a synced file lost it, because the app falls back to it', () => {
     const mine: CueFlow = { id: 'x', name: 'Solo 64', markPoint: true, rules: [] }
-    expect(normalizeCueFlows([mine]).map((f) => f.id)).toEqual(['mix-in', 'mix-in-32', 'x'])
+    expect(normalizeCueFlows([mine]).map((f) => f.id)).toEqual([
+      'mix-in',
+      'mix-in-32',
+      'mix-in-3x64',
+      'x',
+    ])
   })
 
   it('lists the bundled flows first, as stored, and the flows of the DJ after them in their order', () => {
     const mine: CueFlow = { id: 'x', name: 'Subidón', markPoint: true, rules: [] }
     const edited: CueFlow = { ...MIX_IN_32, name: 'Corta' }
-    expect(normalizeCueFlows([mine, edited, MIX_IN])).toEqual([MIX_IN, edited, mine])
+    expect(normalizeCueFlows([mine, edited, MIX_IN])).toEqual([MIX_IN, edited, MIX_IN_3X64, mine])
   })
 
   it('keeps the Mi flujo and Solo CALL an earlier Surco stored, edits included, as flows of the DJ', () => {
     const edited: CueFlow = { ...MY_FLOW, rules: [{ ...MY_FLOW.rules[0], bars: 8 }] }
     const flows = normalizeCueFlows([MIX_IN, edited, ONE_AT_32, CALLS_ONLY])
-    expect(flows).toEqual([MIX_IN, MIX_IN_32, edited, ONE_AT_32, CALLS_ONLY])
+    expect(flows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, edited, ONE_AT_32, CALLS_ONLY])
   })
 
   it('drops a broken rule and keeps the good ones, so a hand-edited file never crashes the engine', () => {
@@ -436,7 +471,7 @@ describe('normalizeCueFlows', () => {
       MIX_IN,
       { id: MANUAL_CUE_FLOW, name: 'Mía', markPoint: true, rules: [] },
     ])
-    expect(flows.map((f) => f.id)).toEqual(['mix-in', 'mix-in-32'])
+    expect(flows.map((f) => f.id)).toEqual(['mix-in', 'mix-in-32', 'mix-in-3x64'])
   })
 })
 

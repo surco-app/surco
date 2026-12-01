@@ -775,9 +775,8 @@
     "lengthMismatch": "La durée diffère de ton fichier ({{length}})",
     "chooseAlbumHint": "Choisis un album dans la liste pour voir ses morceaux.",
     "noResults": "Aucun album ne correspond à ta recherche.",
-    "noResultsFromSource": "{{provider}} n’a rien pour cette recherche.",
+    "noResultsInCatalogs": "Rien dans {{providers}} pour cette recherche.",
     "formatFilter": "Affichage limité à : {{formats}}",
-    "providerFilter": "Filtrer les résultats par source",
     "providerFilterAll": "Toutes",
     "fitHint": "Double-clique pour ajuster la largeur aux résultats",
     "coverDrop": "Glisse ou clique pour ajouter la pochette",
@@ -3618,6 +3617,7 @@
     "builtIn": {
       "mix-in": "Mix in 64",
       "mix-in-32": "Mix in 32",
+      "mix-in-3x64": "Mix in 64 ×3",
       "mine": "Mon flux",
       "one-at-32": "Un cue à 32",
       "calls-only": "CALL seulement"

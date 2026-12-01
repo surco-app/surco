@@ -230,6 +230,7 @@ function renderEditor(
     customFields?: Settings['customFields']
     discogsToken?: string
     searchProviders?: Settings['searchProviders']
+    searchCatalogsOff?: Settings['searchProviders']
     outputDir?: string
     convertBesideOriginal?: boolean
     autoMatch?: boolean
@@ -315,6 +316,7 @@ function renderEditor(
         onCleanUp={onCleanUp}
         resultsFolded={props.resultsFolded ?? false}
         onFoldResults={onFoldResults}
+        onCatalogsOff={vi.fn()}
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         onShowLoudnessHelp={onShowLoudnessHelp}
@@ -372,6 +374,7 @@ function renderEditor(
     ...(props.editorSections ? { editorSections: props.editorSections } : {}),
     ...(props.discogsToken !== undefined ? { discogsToken: props.discogsToken } : {}),
     ...(props.searchProviders ? { searchProviders: props.searchProviders } : {}),
+    ...(props.searchCatalogsOff ? { searchCatalogsOff: props.searchCatalogsOff } : {}),
     ...(props.outputDir ? { outputDir: props.outputDir } : {}),
     ...(props.convertBesideOriginal ? { convertBesideOriginal: true } : {}),
     ...(props.autoMatch ? { autoMatch: true } : {}),
@@ -1874,6 +1877,7 @@ function MultiHarness() {
         filesOpen
         resultsFolded={false}
         onFoldResults={vi.fn()}
+        onCatalogsOff={vi.fn()}
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         selectedTracks={selectedTracks}
@@ -2285,6 +2289,7 @@ describe('Editor multi-select', () => {
           filesOpen
           resultsFolded={false}
           onFoldResults={vi.fn()}
+          onCatalogsOff={vi.fn()}
           onResultsResizeStart={vi.fn()}
           onResultsFit={vi.fn()}
           selectedTracks={[a, b]}
@@ -3602,6 +3607,7 @@ describe('Editor export control', () => {
           onAddToAppleMusic={vi.fn()}
           resultsFolded={false}
           onFoldResults={vi.fn()}
+          onCatalogsOff={vi.fn()}
           onResultsResizeStart={vi.fn()}
           onResultsFit={vi.fn()}
           onShowLoudnessHelp={vi.fn()}
@@ -3696,6 +3702,7 @@ describe('Editor export control', () => {
             filesOpen
             resultsFolded={false}
             onFoldResults={vi.fn()}
+            onCatalogsOff={vi.fn()}
             onResultsResizeStart={vi.fn()}
             onResultsFit={vi.fn()}
             onApplyMatches={vi.fn()}
@@ -4844,6 +4851,21 @@ describe('Editor Discogs apply', () => {
     expect(onFoldResults).toHaveBeenCalledWith(true)
   })
 
+  // A catalog left out from the column's menu stays out of the column's searches, while
+  // Settings still lists it, so it can be ticked back from the same menu.
+  it('searches only the catalogs the column menu leaves on', async () => {
+    withDiscogs()
+    renderEditor({ id: 'a' }, 'wav', {
+      searchProviders: ['discogs', 'bandcamp'],
+      searchCatalogsOff: ['bandcamp'],
+    })
+    await search()
+    const asked = vi.mocked(window.api.search).mock.calls.map((c) => c[1])
+    expect(asked).toEqual(['discogs'])
+    fireEvent.click(screen.getByTestId('discogs-query-scope'))
+    expect(screen.getByTestId('view-menu-bandcamp')).toHaveAttribute('aria-checked', 'false')
+  })
+
   it('shows only the strip while folded, and searches nothing behind it', async () => {
     withDiscogs()
     const { onFoldResults } = renderEditor({ id: 'a', query: 'some album' }, 'wav', {
@@ -5321,6 +5343,7 @@ describe('Editor Discogs apply', () => {
         onAddToAppleMusic={vi.fn()}
         resultsFolded={false}
         onFoldResults={vi.fn()}
+        onCatalogsOff={vi.fn()}
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         onShowLoudnessHelp={vi.fn()}
@@ -9317,6 +9340,7 @@ describe('the under-edit guard across a track switch', () => {
         onAddToAppleMusic={vi.fn()}
         resultsFolded={false}
         onFoldResults={vi.fn()}
+        onCatalogsOff={vi.fn()}
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         onShowLoudnessHelp={vi.fn()}
@@ -9522,6 +9546,7 @@ describe('Editor two buttons', () => {
           filesOpen
           resultsFolded={false}
           onFoldResults={vi.fn()}
+          onCatalogsOff={vi.fn()}
           onResultsResizeStart={vi.fn()}
           onResultsFit={vi.fn()}
           onApplyMatches={vi.fn()}

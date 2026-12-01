@@ -1037,7 +1037,7 @@
         "steps": [
           {
             "lead": "Wähle einen Ablauf.",
-            "text": "Zwei Abläufe sind schon fertig, Mix in 64 und Mix in 32, und unter Einstellungen › Cues lernt Surco deinen aus den Cues, die du schon hast."
+            "text": "Drei Abläufe sind schon fertig, Mix in 64, Mix in 32 und Mix in 64 ×3, und unter Einstellungen › Cues lernt Surco deinen aus den Cues, die du schon hast."
           },
           {
             "lead": "Klick auf den Drop.",
@@ -3332,7 +3332,7 @@
           {
             "tab": "Cues",
             "setting": "Einen CALL an deine Markierung setzen",
-            "note": "Gib deinem Ablauf einen Namen, etwa Subidón. Seine Regel zählt schon alle 16 Takte vom markierten Punkt zurück und setzt Hot Cue + CALL. Ändere „einmal“ in „3 Mal“ und wähle „eine Farbe pro Wiederholung“ mit Blau, Grün und Rot. Dieses Kästchen, standardmäßig angehakt, setzt den CALL am Punkt."
+            "note": "Der Ablauf dieser Anleitung ist als Mix in 64 ×3 schon fertig dabei. Für deinen eigenen legst du einen Ablauf an und gibst ihm einen Namen, etwa Subidón. Seine Regel zählt schon alle 16 Takte vom markierten Punkt zurück und setzt Hot Cue + CALL. Ändere „einmal“ in „3 Mal“ und wähle „eine Farbe pro Wiederholung“ mit Blau, Grün und Rot. Dieses Kästchen, standardmäßig angehakt, setzt den CALL am Punkt."
           },
           {
             "tab": "Cues",
@@ -3372,7 +3372,7 @@
           "Hat rekordbox den Track noch nicht analysiert, misst Surco Tempo und Raster selbst, und du kannst die Cues setzen, ohne rekordbox zu öffnen. Sobald rekordbox ihn analysiert, verschiebt Surco sie auf dessen Raster. Auto-Markieren funktioniert auch und erkennt den Taktanfang an den Wechseln im Bass.",
           "Wenn rekordbox schließt, ergänzt Surco nur Tracks, die rekordbox schon analysiert hat, mit einem CALL und ohne Hot Cues. Ein Track, der schon Hot Cues hat, bleibt also, wie er ist. Surco muss offen sein, wenn du rekordbox schließt.",
           "rekordbox nimmt höchstens 8 Hot Cues, A bis H. Passt einer nicht, sagt Surco es dir.",
-          "Reicht dir ein Cue, gibt es zwei fertige Abläufe. Mix in 64 setzt einen Hot Cue 16 Takte vor dem Punkt und Mix in 32 einen 8 Takte davor.",
+          "Es gibt drei fertige Abläufe. Mix in 64 setzt einen Hot Cue 16 Takte vor dem Punkt, Mix in 32 einen 8 Takte davor und Mix in 64 ×3 die drei aus dieser Anleitung.",
           "Die Cues werden in deiner rekordbox-Sammlung gespeichert, nicht in der Datei. Bevor Surco hineinschreibt, mach in rekordbox selbst eine Sicherung der Bibliothek. Surco macht auch eine.",
           "Hast du den Track gerade konvertiert und in rekordbox-Playlists geschickt, bringt dich das rekordbox-Symbol neben dem Ergebnis zu ihm in „Zuletzt hinzugefügt“, mit seinen Cues offen."
         ],

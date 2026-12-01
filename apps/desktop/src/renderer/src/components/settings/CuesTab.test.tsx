@@ -12,6 +12,7 @@ import {
   CALLS_ONLY,
   type CueFlow,
   MIX_IN,
+  MIX_IN_3X64,
   MIX_IN_32,
   MY_FLOW,
   ONE_AT_32,
@@ -550,7 +551,7 @@ describe('CuesTab', () => {
     expect(hoverTooltip(info)).toBe(why)
   })
 
-  it('gives a new DJ the two bundled flows, Mix in 64 marked as the default', async () => {
+  it('gives a new DJ the three bundled flows by name, Mix in 64 marked as the default', async () => {
     await i18n.changeLanguage('es')
     afterTest = () => i18n.changeLanguage('en')
     render(<Harness flows={BUNDLED_FLOWS} active="mix-in" />)
@@ -559,6 +560,7 @@ describe('CuesTab', () => {
     expect(screen.getByTestId('cue-flow-picker')).toHaveTextContent('Por defecto')
     openPicker()
     expect(screen.getByTestId('cue-flow-mix-in-32')).toHaveTextContent('Mix in 32')
+    expect(screen.getByTestId('cue-flow-mix-in-3x64')).toHaveTextContent('Mix in 64 ×3')
     expect(screen.queryByTestId('cue-flow-mine')).toBeNull()
     expect(screen.queryByTestId('cue-flow-calls-only')).toBeNull()
     expect(screen.getByTestId('cue-flow-mix-in')).toHaveTextContent('Por defecto')
@@ -1034,7 +1036,7 @@ describe('CuesTab', () => {
     fireEvent.click(screen.getByTestId('cue-rule-0-bars-option-8'))
     openMore()
     fireEvent.click(screen.getByTestId('cue-flow-restore'))
-    expect(last?.cueFlows).toEqual([MIX_IN, MIX_IN_32])
+    expect(last?.cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64])
     pick('mix-in-32')
     openMore()
     expect(screen.queryByTestId('cue-flow-delete')).toBeNull()
@@ -1044,7 +1046,7 @@ describe('CuesTab', () => {
     expect(last?.cueFlows[1].rules[0].bars).toBe(4)
     openMore()
     fireEvent.click(screen.getByTestId('cue-flow-restore'))
-    expect(last?.cueFlows).toEqual([MIX_IN, MIX_IN_32])
+    expect(last?.cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64])
   })
 
   it('treats the Mi flujo an earlier Surco kept as a flow of the DJ, deletable and with nothing to restore', () => {

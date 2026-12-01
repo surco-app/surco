@@ -775,9 +775,8 @@
     "lengthMismatch": "Length differs from your file ({{length}})",
     "chooseAlbumHint": "Choose an album from the list to see its tracks.",
     "noResults": "No albums matched your search.",
-    "noResultsFromSource": "{{provider}} has nothing for this search.",
+    "noResultsInCatalogs": "Nothing in {{providers}} for this search.",
     "formatFilter": "Showing only: {{formats}}",
-    "providerFilter": "Filter results by source",
     "providerFilterAll": "All",
     "fitHint": "Double-click to fit the width to the results",
     "coverDrop": "Drag or click to add artwork",
@@ -3618,6 +3617,7 @@
     "builtIn": {
       "mix-in": "Mix in 64",
       "mix-in-32": "Mix in 32",
+      "mix-in-3x64": "Mix in 64 ×3",
       "mine": "My flow",
       "one-at-32": "One cue at 32",
       "calls-only": "CALL only"

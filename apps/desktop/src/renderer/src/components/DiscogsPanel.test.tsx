@@ -21,8 +21,6 @@ function browser(overrides: Partial<DiscogsBrowser>): DiscogsBrowser {
     doSearch: vi.fn(),
     results: [],
     providerCounts: [{ provider: 'discogs', count: 0 }],
-    providerFilter: 'all',
-    setProviderFilter: vi.fn(),
     release: null,
     openKey: null,
     suggestedKey: null,
@@ -60,6 +58,9 @@ function panel(b: DiscogsBrowser, fileDurationSec?: number, discogsTokenMissing 
       selectTrack={vi.fn()}
       searchInputRef={createRef<HTMLInputElement>()}
       formatFilter={[]}
+      catalogsEnabled={['discogs']}
+      catalogsOff={[]}
+      onCatalogsOff={vi.fn()}
       width={315}
       onResizeStart={vi.fn()}
       onFit={vi.fn()}
@@ -88,6 +89,9 @@ describe('DiscogsPanel column width', () => {
         selectTrack={vi.fn()}
         searchInputRef={createRef<HTMLInputElement>()}
         formatFilter={[]}
+        catalogsEnabled={['discogs']}
+        catalogsOff={[]}
+        onCatalogsOff={vi.fn()}
         width={377}
         onResizeStart={onResizeStart}
         onFit={onFit}
@@ -394,6 +398,9 @@ describe('DiscogsPanel suggestion marks', () => {
         selectTrack={vi.fn()}
         searchInputRef={createRef<HTMLInputElement>()}
         formatFilter={[]}
+        catalogsEnabled={['discogs']}
+        catalogsOff={[]}
+        onCatalogsOff={vi.fn()}
         width={315}
         onResizeStart={vi.fn()}
         onFit={vi.fn()}
@@ -891,27 +898,6 @@ describe('DiscogsPanel while the pointer is over the results', () => {
   })
 })
 
-describe('DiscogsPanel empty source', () => {
-  // Filtering to a source with no answers said "No albums matched your search" while the
-  // other sources had plenty, which read as a failed search.
-  it('names the filtered source when only it came back empty', () => {
-    renderPanel(
-      browser({
-        query: 'x',
-        noResults: true,
-        providerFilter: 'bandcamp',
-        providerCounts: [
-          { provider: 'discogs', count: 4 },
-          { provider: 'bandcamp', count: 0 },
-        ],
-      }),
-    )
-    expect(screen.getByTestId('discogs-no-results')).toHaveTextContent(
-      'Bandcamp has nothing for this search.',
-    )
-  })
-})
-
 describe('DiscogsPanel compilation tracklist', () => {
   // On a compilation every track has its own artist, and the version that tells two
   // tracks apart ("Extended Mix") sits at the end of a title the column cuts. Without
@@ -1019,25 +1005,134 @@ describe('DiscogsPanel last applied album', () => {
   })
 })
 
-// Beside the track list's "All 4", the source menu said "All (5)": the same toolbar row
-// counted in two formats.
-describe('DiscogsPanel source menu count', () => {
-  it('counts the results the way the track list counts its tracks', () => {
-    renderPanel(
-      browser({
-        query: 'x',
-        results: [
-          { provider: 'discogs', id: 1, title: 'Album' },
-          { provider: 'musicbrainz', id: 2, title: 'Other' },
-        ],
-        providerCounts: [
-          { provider: 'discogs', count: 1 },
-          { provider: 'musicbrainz', count: 1 },
-        ],
-      }),
+describe('DiscogsPanel catalog menu', () => {
+  type Id = DiscogsBrowser['providerCounts'][number]['provider']
+  const all: Id[] = ['discogs', 'bandcamp', 'beatport']
+
+  function renderMenu(off: Id[] = [], over: Partial<DiscogsBrowser> = {}, enabled = all) {
+    const onCatalogsOff = vi.fn()
+    render(
+      <DiscogsPanel
+        browser={browser({
+          query: 'x',
+          results: [
+            { provider: 'discogs', id: 1, title: 'Album' },
+            { provider: 'beatport', id: 2, title: 'Other' },
+          ],
+          providerCounts: enabled
+            .filter((p) => !off.includes(p))
+            .map((provider) => ({ provider, count: provider === 'bandcamp' ? 0 : 1 })),
+          ...over,
+        })}
+        matchedTrack={undefined}
+        matchTier={undefined}
+        appliedTrack={undefined}
+        fileDurationSec={undefined}
+        discogsTokenMissing={false}
+        isMulti={false}
+        selectedTracks={undefined}
+        onApplyMatches={undefined}
+        selectTrack={vi.fn()}
+        searchInputRef={createRef<HTMLInputElement>()}
+        formatFilter={[]}
+        catalogsEnabled={enabled}
+        catalogsOff={off}
+        onCatalogsOff={onCatalogsOff}
+        width={315}
+        onResizeStart={vi.fn()}
+        onFit={vi.fn()}
+        onFold={vi.fn()}
+      />,
     )
-    expect(screen.getByTestId('provider-filter')).not.toHaveTextContent('(')
-    expect(screen.getByTestId('provider-filter-count')).toHaveTextContent('2')
+    fireEvent.click(screen.getByTestId('discogs-query-scope'))
+    return onCatalogsOff
+  }
+
+  // Which catalogs to ask changes from one search to the next; going to Settings for it
+  // every time was the slow part. The chip that names the catalogs is where it is changed.
+  it('opens from the catalogs chip with a mark on each catalog it searches', () => {
+    renderMenu(['bandcamp'])
+    expect(screen.getByTestId('view-menu-discogs')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('view-menu-bandcamp')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByTestId('view-menu-all')).toHaveAttribute('aria-checked', 'false')
+  })
+
+  // The menu replaced the source filter row, so it carries the counts that row showed.
+  it('counts what each catalog it searches brought back', () => {
+    renderMenu(['bandcamp'])
+    expect(screen.getByTestId('view-menu-discogs-count')).toHaveTextContent('1')
+    expect(screen.getByTestId('view-menu-all-count')).toHaveTextContent('2')
+    expect(screen.queryByTestId('view-menu-bandcamp-count')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('provider-filter')).not.toBeInTheDocument()
+  })
+
+  // Several catalogs are usually changed in one go; a menu that closed on every click
+  // would have to be opened once per catalog.
+  it('stays open while catalogs are turned on and off', () => {
+    const onCatalogsOff = renderMenu()
+    fireEvent.click(screen.getByTestId('view-menu-bandcamp'))
+    expect(onCatalogsOff).toHaveBeenCalledWith(['bandcamp'])
+    expect(screen.getByTestId('view-menu')).toBeInTheDocument()
+  })
+
+  it('keeps only the catalog picked with Option', () => {
+    const onCatalogsOff = renderMenu()
+    fireEvent.click(screen.getByTestId('view-menu-beatport'), { altKey: true })
+    expect(onCatalogsOff).toHaveBeenCalledWith(['discogs', 'bandcamp'])
+  })
+
+  it('turns every catalog back on from All', () => {
+    const onCatalogsOff = renderMenu(['discogs', 'bandcamp'])
+    fireEvent.click(screen.getByTestId('view-menu-all'))
+    expect(onCatalogsOff).toHaveBeenCalledWith([])
+  })
+
+  // The chip keeps its width whatever is picked, so the field never jumps; the colour and
+  // the label read out say that the search is narrowed and to what.
+  it('says which catalogs it searches when not all of them', () => {
+    renderMenu(['bandcamp'])
+    expect(screen.getByTestId('discogs-query-scope')).toHaveTextContent('Catalogs')
+    expect(screen.getByTestId('discogs-query-scope')).toHaveAccessibleName(
+      'Catalogs: Discogs, Beatport',
+    )
+  })
+
+  // A 0 before anything was asked reads as "nothing found" in a catalog that was never asked.
+  it('counts nothing before a search has answered', () => {
+    renderMenu([], { results: [] })
+    expect(screen.queryByTestId('view-menu-all-count')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('view-menu-discogs-count')).not.toBeInTheDocument()
+  })
+
+  it('counts nothing for a catalog still searching', () => {
+    renderMenu([], { pendingProviders: ['beatport'] })
+    expect(screen.getByTestId('view-menu-discogs-count')).toHaveTextContent('1')
+    expect(screen.queryByTestId('view-menu-beatport-count')).not.toBeInTheDocument()
+  })
+
+  // The narrowing outlives the track and the launch. Saying only "no matches" let the user
+  // conclude the album was in no catalog at all.
+  it('names the catalogs it searched when a narrowed search finds nothing', () => {
+    renderMenu(['bandcamp'], { results: [], noResults: true })
+    expect(screen.getByTestId('discogs-no-results')).toHaveTextContent(
+      'Nothing in Discogs, Beatport for this search.',
+    )
+  })
+
+  // Settings can turn off every catalog the menu had left on; the column then searches all
+  // of them, and the menu has to say so instead of showing nothing ticked.
+  it('ticks what is searched when the menu left nothing on', () => {
+    renderMenu(['discogs', 'bandcamp'], {}, ['discogs', 'bandcamp'])
+    expect(screen.getByTestId('view-menu-all')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('view-menu-discogs')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('discogs-query-scope')).toHaveAccessibleName('Catalogs')
+  })
+
+  // With one catalog there is nothing to choose, and a chip that opens a menu of one
+  // reads as broken.
+  it('is no button with a single catalog', () => {
+    renderPanel(browser({ query: 'x' }))
+    expect(screen.getByTestId('discogs-query-scope').tagName).toBe('SPAN')
   })
 })
 
@@ -1084,6 +1179,9 @@ describe('DiscogsPanel once a match is applied', () => {
         selectTrack={vi.fn()}
         searchInputRef={createRef<HTMLInputElement>()}
         formatFilter={[]}
+        catalogsEnabled={['discogs']}
+        catalogsOff={[]}
+        onCatalogsOff={vi.fn()}
         width={315}
         onResizeStart={vi.fn()}
         onFit={vi.fn()}

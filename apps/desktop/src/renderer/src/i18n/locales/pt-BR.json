@@ -775,9 +775,8 @@
     "lengthMismatch": "A duração é diferente do seu arquivo ({{length}})",
     "chooseAlbumHint": "Escolha um álbum da lista para ver as faixas dele.",
     "noResults": "Nenhum álbum corresponde à sua busca.",
-    "noResultsFromSource": "{{provider}} não tem nada para esta busca.",
+    "noResultsInCatalogs": "Nada em {{providers}} para esta busca.",
     "formatFilter": "Mostrando só: {{formats}}",
-    "providerFilter": "Filtrar resultados por fonte",
     "providerFilterAll": "Todas",
     "fitHint": "Clique duas vezes para ajustar a largura aos resultados",
     "coverDrop": "Arraste ou clique para adicionar a capa",
@@ -3618,6 +3617,7 @@
     "builtIn": {
       "mix-in": "Mix in 64",
       "mix-in-32": "Mix in 32",
+      "mix-in-3x64": "Mix in 64 ×3",
       "mine": "Meu fluxo",
       "one-at-32": "Um cue a 32",
       "calls-only": "Só CALL"

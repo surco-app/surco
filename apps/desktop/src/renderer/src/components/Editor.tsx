@@ -99,6 +99,7 @@ import {
   wantsAudibleSpans,
 } from '../lib/bestCopy'
 import { BULK_FIELDS, GENRE_TAGS, GROUPING_TAGS } from '../lib/bulkEdit'
+import { activeCatalogs } from '../lib/catalogScope'
 import type { CueActions } from '../lib/commands'
 import { configsDiffer } from '../lib/configsDiffer'
 import { copySentence } from '../lib/copySentence'
@@ -289,6 +290,7 @@ interface Props {
   onCleanUp?: (offer: CleanupOffer) => void
   resultsFolded: boolean
   onFoldResults: (folded: boolean) => void
+  onCatalogsOff: (off: SearchProviderId[]) => void
   onResultsResizeStart: (e: React.PointerEvent) => void
   onResultsFit: (deficit: number) => void
   // Opens the loudness-pills explainer. App owns the modal so it gates the global
@@ -437,6 +439,7 @@ export const Editor = memo(function Editor({
   onCleanUp,
   resultsFolded,
   onFoldResults,
+  onCatalogsOff,
   onResultsResizeStart,
   onResultsFit,
   onShowLoudnessHelp,
@@ -515,6 +518,7 @@ export const Editor = memo(function Editor({
     discogsFormats,
     discogsMaxResults,
     searchProviders,
+    searchCatalogsOff,
     searchIgnoreWords,
     searchByAlbumFirst,
     showSpectrum,
@@ -562,11 +566,15 @@ export const Editor = memo(function Editor({
     () => ({ titleFormat, ignoreWords: searchIgnoreWords }),
     [titleFormat, searchIgnoreWords],
   )
+  const catalogs = useMemo(
+    () => activeCatalogs(searchProviders, searchCatalogsOff),
+    [searchProviders, searchCatalogsOff],
+  )
   const browser = useDiscogsBrowser(
     item,
     tr,
     (query) => onChange({ query, queryTyped: true }),
-    searchProviders,
+    catalogs,
     discogsMaxResults,
     matchCleanup,
     searchByAlbumFirst,
@@ -2118,6 +2126,9 @@ export const Editor = memo(function Editor({
           selectTrack={selectTrack}
           searchInputRef={searchInputRef}
           formatFilter={discogsFormats}
+          catalogsEnabled={searchProviders}
+          catalogsOff={searchCatalogsOff}
+          onCatalogsOff={onCatalogsOff}
           width="var(--results-width)"
           onResizeStart={onResultsResizeStart}
           onFit={onResultsFit}

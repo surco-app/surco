@@ -3103,8 +3103,10 @@ Un flujo es una lista de reglas que, a partir de un punto, pone hot cues y CALL
 (`shared/cueFlows.ts`). **El punto lo marca el usuario** con un CALL que no está sobre una
 hot cue (`findDrops`, `shared/cueRules.ts:37`), o lo propone Auto marcar (abajo).
 
-**Flujos incluidos:** «Mix in 64», una hot cue 16 compases (64 golpes) antes del punto, y
-«Mix in 32», a 8 compases (`MIX_IN`, `MIX_IN_32`, `cueFlows.ts:124-145`). Cada regla elige
+**Flujos incluidos:** «Mix in 64», una hot cue 16 compases (64 golpes) antes del punto,
+«Mix in 32», a 8 compases, y «Mix in 64 ×3», tres hot cues con su CALL a 16, 32 y 48 compases,
+en azul, verde y rojo (`MIX_IN`, `MIX_IN_32`, `MIX_IN_3X64`, `shared/cueFlows.ts`). Los tres
+aparecen también en una instalación anterior, delante de los flujos propios. Cada regla elige
 desde dónde cuenta (el punto, el primer o último golpe, o cada intro, subida, bajada,
 estribillo u outro del análisis de frases de rekordbox), el sentido, la distancia en compases,
 cuántas veces repite, una condición (siempre, si cabe, si no hay otra cue en ese compás, si no

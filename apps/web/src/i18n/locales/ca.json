@@ -1035,7 +1035,7 @@
         "steps": [
           {
             "lead": "Tria un flux.",
-            "text": "N'hi ha dos de fets, Mix in 64 i Mix in 32, i a Configuració › Cues Surco aprèn el teu a partir dels cues que ja tens."
+            "text": "N'hi ha tres de fets, Mix in 64, Mix in 32 i Mix in 64 ×3, i a Configuració › Cues Surco aprèn el teu a partir dels cues que ja tens."
           },
           {
             "lead": "Fes clic on esclata la pista.",
@@ -3330,7 +3330,7 @@
           {
             "tab": "Cues",
             "setting": "Posar un CALL on marques",
-            "note": "Posa nom al teu flux, per exemple Pujada. La seva regla ja compta enrere des d'on marques cada 16 compassos i posa hot cue + CALL. Canvia «1 vegada» per «3 vegades» i tria «un color per repetició» amb blau, verd i vermell. Aquesta casella, que ve marcada, afegeix el CALL del punt."
+            "note": "El flux d'aquesta guia ja ve fet i es diu Mix in 64 ×3. Per fer el teu, crea un flux i posa-li nom, per exemple Pujada. La seva regla ja compta enrere des d'on marques cada 16 compassos i posa hot cue + CALL. Canvia «1 vegada» per «3 vegades» i tria «un color per repetició» amb blau, verd i vermell. Aquesta casella, que ve marcada, afegeix el CALL del punt."
           },
           {
             "tab": "Cues",
@@ -3370,7 +3370,7 @@
           "Si rekordbox encara no ha analitzat la pista, Surco en calcula el tempo i la graella ell mateix i pots posar els cues sense obrir rekordbox. Quan rekordbox l'analitzi, Surco els ajusta a la seva graella. Marcar automàticament també funciona, i dedueix on comença el compàs pels canvis del baix.",
           "En tancar rekordbox, Surco només completa pistes que rekordbox ja ha analitzat, amb algun CALL i cap hot cue, així que una pista que ja té hot cues es queda com està. Surco ha d'estar obert quan tanques rekordbox.",
           "rekordbox admet com a màxim 8 hot cues, de l'A a l'H. Si n'hi ha un que no hi cap, Surco t'ho diu.",
-          "Si en tens prou amb un cue, ja vénen dos fluxos fets. Mix in 64 posa un hot cue 16 compassos abans del punt, i Mix in 32, 8 compassos abans.",
+          "Ja vénen tres fluxos fets. Mix in 64 posa un hot cue 16 compassos abans del punt, Mix in 32 el posa 8 compassos abans i Mix in 64 ×3 posa els tres d'aquesta guia.",
           "Els cues es desen a la teva col·lecció de rekordbox, no al fitxer. Abans que Surco hi escrigui, fes la teva pròpia còpia de seguretat de la biblioteca des de rekordbox. Surco també fa la seva.",
           "Si acabes de convertir la pista i la vas enviar a playlists de rekordbox, la icona de rekordbox al costat del resultat t'hi porta, a «Afegides recentment», amb els cues oberts."
         ],

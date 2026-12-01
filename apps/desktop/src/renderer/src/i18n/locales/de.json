@@ -775,9 +775,8 @@
     "lengthMismatch": "Die Länge weicht von deiner Datei ab ({{length}})",
     "chooseAlbumHint": "Wähl ein Album aus der Liste, um seine Tracks zu sehen.",
     "noResults": "Keine Alben passen zu deiner Suche.",
-    "noResultsFromSource": "{{provider}} hat nichts für diese Suche.",
+    "noResultsInCatalogs": "Nichts in {{providers}} für diese Suche.",
     "formatFilter": "Nur: {{formats}}",
-    "providerFilter": "Ergebnisse nach Quelle filtern",
     "providerFilterAll": "Alle",
     "fitHint": "Doppelklick passt die Breite an die Ergebnisse an",
     "coverDrop": "Cover hierher ziehen oder klicken",
@@ -3618,6 +3617,7 @@
     "builtIn": {
       "mix-in": "Mix in 64",
       "mix-in-32": "Mix in 32",
+      "mix-in-3x64": "Mix in 64 ×3",
       "mine": "Mein Ablauf",
       "one-at-32": "Ein Cue bei 32",
       "calls-only": "Nur CALL"
