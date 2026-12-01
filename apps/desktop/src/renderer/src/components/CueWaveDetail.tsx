@@ -587,8 +587,16 @@ export function CueWaveDetail({
             if (onPlace && !e.altKey && !gridDrag.armed) return
             if ((e.target as HTMLElement).closest('[data-mark]') !== null) return
             const kick = gridDrag.kickAt(fromMs + ((e.clientX - rect.left) / rect.width) * span)
+            // Any beat, drawn or not: with only the bars drawn the nearest bar line could be up to
+            // two beats away, and moving it there would change which beat starts the bar.
             const line =
-              kick === null ? null : lineWithin(shownLines(), kick, Number.POSITIVE_INFINITY)
+              kick === null
+                ? null
+                : lineWithin(
+                    drawn.map((b) => b.ms),
+                    kick,
+                    Number.POSITIVE_INFINITY,
+                  )
             if (kick !== null && line !== null) gridDrag.onJump(line, kick - line)
           }}
           onMouseMove={(e) => {

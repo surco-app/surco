@@ -1376,6 +1376,14 @@ describe('CueWaveDetail double click on a kick', () => {
     expect(onJump).toHaveBeenCalledWith(bar(31), 40)
   })
 
+  // In bar view only the bar lines are drawn, and sending the nearest bar line to a kick on the
+  // second beat moved the grid by more than a beat and changed which beat starts the bar.
+  it('sends the nearest beat of the grid, drawn or not, so the grid never moves by half a beat or more', () => {
+    const { onJump, stage } = jumpSetup({ quantize: 'bar' }, () => bar(32) + 530)
+    doubleClick(stage, 204)
+    expect(onJump).toHaveBeenCalledWith(bar(32) + 500, 30)
+  })
+
   it('looks for the kick where the double click was', () => {
     const asked: number[] = []
     const { stage } = jumpSetup({}, (ms) => {
