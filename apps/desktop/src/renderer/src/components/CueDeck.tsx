@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Pause, Play, Plus, Trash2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Loader2, Pause, Play, Plus, Trash2, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,12 +21,78 @@ export interface DeckCue {
 const STEP =
   'press flex h-7 w-7 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg'
 
+// How long Play may go without sound before its spinner shows. A local file sounds within
+// ~10 ms, and a spinner flashing on every press would be noise; from a NAS the wait can
+// last seconds, and that is the one the spinner is for.
+export const PLAY_SPINNER_DELAY_MS = 150
+
+// The cue editor's Play/Pause, folded and maximized alike. While the track has been asked
+// for but not sounded yet it shows a spinner where the icon was, the icon kept in layout
+// (hidden) so the button never changes size. A press still toggles: it cancels the wait.
+export function CuePlayButton({
+  playing,
+  loading,
+  onClick,
+  className,
+}: {
+  playing: boolean
+  loading: boolean
+  onClick: () => void
+  className: string
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const [spinning, setSpinning] = useState(false)
+  useEffect(() => {
+    if (!loading) {
+      setSpinning(false)
+      return
+    }
+    const id = setTimeout(() => setSpinning(true), PLAY_SPINNER_DELAY_MS)
+    return () => clearTimeout(id)
+  }, [loading])
+  return (
+    <button
+      type="button"
+      data-testid="cues-play"
+      aria-label={playing ? tr('editor.cues.pause') : tr('editor.cues.play')}
+      aria-busy={spinning || undefined}
+      onClick={onClick}
+      className={`press relative flex shrink-0 items-center justify-center rounded-md text-fg ${className}`}
+    >
+      {spinning && (
+        <Loader2
+          data-testid="cues-play-spinner"
+          className="absolute inset-0 m-auto h-3.5 w-3.5 animate-spin text-fg-faint"
+          aria-hidden="true"
+        />
+      )}
+      <span
+        data-testid="cues-play-icon"
+        style={spinning ? { visibility: 'hidden' } : undefined}
+        className="flex"
+      >
+        {playing ? (
+          <Pause className="h-3.5 w-3.5" fill="currentColor" strokeWidth={0} aria-hidden="true" />
+        ) : (
+          <Play
+            className="h-3.5 w-3.5 translate-x-px"
+            fill="currentColor"
+            strokeWidth={0}
+            aria-hidden="true"
+          />
+        )}
+      </span>
+    </button>
+  )
+}
+
 export function CueDeck({
   cues,
   kinds = HOT_KINDS,
   selected,
   locked,
   playing,
+  loading,
   onPlay,
   onPad,
   onRecolour,
@@ -46,6 +112,7 @@ export function CueDeck({
   selected: string | null
   locked: string[]
   playing: boolean
+  loading: boolean
   onPlay: () => void
   onPad: (kind: number) => void
   // Absent where the library keeps no colour of its own (Traktor), so no palette opens.
@@ -85,24 +152,12 @@ export function CueDeck({
   }, [colouring, onDone])
   return (
     <div data-testid="cues-deck" className="mt-3 flex shrink-0 items-center gap-x-2">
-      <button
-        type="button"
-        data-testid="cues-play"
-        aria-label={playing ? tr('editor.cues.pause') : tr('editor.cues.play')}
+      <CuePlayButton
+        playing={playing}
+        loading={loading}
         onClick={onPlay}
-        className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg transition-colors hover:bg-[var(--color-line-strong)]"
-      >
-        {playing ? (
-          <Pause className="h-3.5 w-3.5" fill="currentColor" strokeWidth={0} aria-hidden="true" />
-        ) : (
-          <Play
-            className="h-3.5 w-3.5 translate-x-px"
-            fill="currentColor"
-            strokeWidth={0}
-            aria-hidden="true"
-          />
-        )}
-      </button>
+        className="h-7 w-7 transition-colors hover:bg-[var(--color-line-strong)]"
+      />
       <DeckDivider />
       <div className="flex items-center gap-1">
         {kinds.map((kind) => {

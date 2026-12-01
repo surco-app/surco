@@ -20,6 +20,8 @@ class FakeAudio {
   load = vi.fn<() => void>()
   removeAttribute = vi.fn<(name: string) => void>()
   onerror: (() => void) | null = null
+  onplaying: (() => void) | null = null
+  onwaiting: (() => void) | null = null
   constructor(src: string) {
     this.src = src
     audios.push(this)
@@ -245,6 +247,64 @@ describe('useCueAudition', () => {
     act(() => hook.result.current.seek(96000))
     act(() => audios[0].onloadedmetadata?.())
     expect(audios[0].currentTime).toBe(96)
+  })
+
+  // From a NAS the first sound can take seconds after Play. Showing Pause meanwhile told the
+  // DJ it was playing while nothing sounded; loading is what the button shows instead, and
+  // only the element itself knows when sound has really started.
+  describe('loading until the track sounds', () => {
+    it('is loading from the press until the element starts playing', async () => {
+      const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
+      expect(hook.result.current.loading).toBe(false)
+      act(() => hook.result.current.toggle(64000))
+      expect(hook.result.current.loading).toBe(true)
+      await act(async () => {
+        audios[0].onloadedmetadata?.()
+      })
+      expect(hook.result.current.loading).toBe(true)
+      act(() => audios[0].onplaying?.())
+      expect(hook.result.current.loading).toBe(false)
+      expect(hook.result.current.playing).toBe(true)
+    })
+
+    it('is loading again when the element stalls waiting for data mid-play', async () => {
+      const { hook } = await started()
+      act(() => audios[0].onplaying?.())
+      act(() => audios[0].onwaiting?.())
+      expect(hook.result.current.loading).toBe(true)
+      act(() => audios[0].onplaying?.())
+      expect(hook.result.current.loading).toBe(false)
+    })
+
+    it('stops loading on a pause, so a press that cancels never leaves a spinner behind', () => {
+      const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
+      act(() => hook.result.current.toggle(64000))
+      act(() => hook.result.current.toggle(0))
+      expect(hook.result.current.loading).toBe(false)
+      expect(hook.result.current.playing).toBe(false)
+    })
+
+    it('stops loading on stop', () => {
+      const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
+      act(() => hook.result.current.toggle(64000))
+      act(() => hook.result.current.stop())
+      expect(hook.result.current.loading).toBe(false)
+    })
+
+    it('stops loading when the element fails', () => {
+      const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
+      act(() => hook.result.current.toggle(64000))
+      act(() => audios[0].onerror?.())
+      expect(hook.result.current.loading).toBe(false)
+    })
+
+    it('ignores a stall while paused, since nobody asked for sound', async () => {
+      const { hook } = await started()
+      act(() => audios[0].onplaying?.())
+      act(() => hook.result.current.toggle(0))
+      act(() => audios[0].onwaiting?.())
+      expect(hook.result.current.loading).toBe(false)
+    })
   })
 
   describe('on a file rekordbox times ahead of the editor', () => {

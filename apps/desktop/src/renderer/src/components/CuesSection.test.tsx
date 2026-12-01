@@ -773,6 +773,22 @@ describe('CuesSection', () => {
     expect(screen.getByTestId('cues-menu-add-hot')).toHaveAttribute('aria-disabled', 'true')
   })
 
+  // The folded row's Play shows the track is coming while the file is still on its way (a NAS
+  // can take seconds), and a second press still cancels it.
+  it('turns the folded Play into a spinner while the track has not sounded yet', async () => {
+    setup()
+    await ready()
+    const play = within(screen.getByTestId('cues-folded-row')).getByTestId('cues-play')
+    fireEvent.click(play)
+    expect(screen.queryByTestId('cues-play-spinner')).toBeNull()
+    await waitFor(() => expect(play).toHaveAttribute('aria-busy', 'true'))
+    expect(within(play).getByTestId('cues-play-spinner')).toBeInTheDocument()
+    fireEvent.click(play)
+    expect(play).toHaveAccessibleName('Play')
+    expect(play).not.toHaveAttribute('aria-busy')
+    expect(screen.queryByTestId('cues-play-spinner')).toBeNull()
+  })
+
   it('puts the waves first and the row with a short Guardar under them while folded, the flow up in the header', async () => {
     setup()
     await ready()

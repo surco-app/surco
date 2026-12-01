@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import i18n from '../i18n'
 import { hoverTooltip } from '../test/tooltip'
-import { CueDeck, CueMoves } from './CueDeck'
+import { CueDeck, CueMoves, CuePlayButton, PLAY_SPINNER_DELAY_MS } from './CueDeck'
 
 function setup(over: Partial<React.ComponentProps<typeof CueDeck>> = {}) {
   const handlers = {
@@ -27,6 +27,7 @@ function setup(over: Partial<React.ComponentProps<typeof CueDeck>> = {}) {
       selected="a"
       locked={[]}
       playing={false}
+      loading={false}
       canRemoveMemory
       {...handlers}
       {...over}
@@ -162,6 +163,63 @@ describe('CueDeck', () => {
   it('says Pause while the track sounds', () => {
     setup({ playing: true })
     expect(screen.getByTestId('cues-play')).toHaveAccessibleName('Pause')
+  })
+
+  // From a NAS the first sound can take seconds after Play. The button shows the press was
+  // heard and the track is coming, instead of a Pause that claims it already sounds.
+  describe('while the track is coming', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('shows a spinner in place of the icon, keeping the button its size, once loading lasts', () => {
+      vi.useFakeTimers()
+      setup({ playing: true, loading: true })
+      act(() => {
+        vi.advanceTimersByTime(PLAY_SPINNER_DELAY_MS)
+      })
+      const play = screen.getByTestId('cues-play')
+      expect(play).toHaveAttribute('aria-busy', 'true')
+      expect(screen.getByTestId('cues-play-spinner')).toBeInTheDocument()
+      expect(screen.getByTestId('cues-play-icon')).toHaveStyle({ visibility: 'hidden' })
+    })
+
+    // A local file sounds within ~10 ms: a spinner flashing on every press would be noise.
+    it('shows nothing before the delay, so a quick start never flashes', () => {
+      vi.useFakeTimers()
+      setup({ playing: true, loading: true })
+      act(() => {
+        vi.advanceTimersByTime(PLAY_SPINNER_DELAY_MS - 1)
+      })
+      expect(screen.queryByTestId('cues-play-spinner')).toBeNull()
+      expect(screen.getByTestId('cues-play')).not.toHaveAttribute('aria-busy')
+      expect(screen.getByTestId('cues-play-icon')).not.toHaveStyle({ visibility: 'hidden' })
+    })
+
+    it('drops the spinner the moment the track sounds', () => {
+      vi.useFakeTimers()
+      const button = (loading: boolean) => (
+        <CuePlayButton playing loading={loading} onClick={vi.fn()} className="" />
+      )
+      const { rerender } = render(button(true))
+      act(() => {
+        vi.advanceTimersByTime(PLAY_SPINNER_DELAY_MS)
+      })
+      expect(screen.getByTestId('cues-play-spinner')).toBeInTheDocument()
+      rerender(button(false))
+      expect(screen.queryByTestId('cues-play-spinner')).toBeNull()
+      expect(screen.getByTestId('cues-play')).toHaveAccessibleName('Pause')
+    })
+
+    it('still cancels on a press while loading', () => {
+      vi.useFakeTimers()
+      const { onPlay } = setup({ playing: true, loading: true })
+      act(() => {
+        vi.advanceTimersByTime(PLAY_SPINNER_DELAY_MS)
+      })
+      fireEvent.click(screen.getByTestId('cues-play'))
+      expect(onPlay).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('picks the jump from a menu of 8, 16, 32 and 64 bars', () => {

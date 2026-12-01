@@ -4,6 +4,9 @@ import { holdForAudition } from '../lib/auditionHolds'
 
 export interface CueAudition {
   playing: boolean
+  // Play was asked for but the element is not sounding yet: still fetching (seconds from a
+  // NAS) or stalled waiting for data. Showing Pause meanwhile would be a lie.
+  loading: boolean
   toggle: (fromMs: number) => void
   seek: (ms: number) => void
   pause: () => void
@@ -30,6 +33,7 @@ export function useCueAudition(
   lead.current = leadMs
   const unhold = useRef<(() => void) | null>(null)
   const [playing, setPlaying] = useState(false)
+  const [loading, setLoading] = useState(false)
 
   const unfollow = useCallback((): void => {
     if (frame.current !== null) cancelAnimationFrame(frame.current)
@@ -48,11 +52,14 @@ export function useCueAudition(
       audio.onloadedmetadata = null
       audio.onended = null
       audio.onerror = null
+      audio.onplaying = null
+      audio.onwaiting = null
       audio.pause()
       audio.removeAttribute('src')
       audio.load()
     }
     setPlaying(false)
+    setLoading(false)
   }, [unfollow])
 
   const pause = useCallback((): void => {
@@ -60,6 +67,7 @@ export function useCueAudition(
     wanted.current = false
     audioRef.current?.pause()
     setPlaying(false)
+    setLoading(false)
   }, [unfollow])
 
   const follow = useCallback((audio: HTMLAudioElement): void => {
@@ -101,6 +109,12 @@ export function useCueAudition(
     }
     audio.onended = () => pause()
     audio.onerror = () => stop()
+    audio.onplaying = () => {
+      if (audioRef.current === audio) setLoading(false)
+    }
+    audio.onwaiting = () => {
+      if (audioRef.current === audio && wanted.current) setLoading(true)
+    }
     return audio
   }, [path, stop, pause, sound])
 
@@ -112,6 +126,7 @@ export function useCueAudition(
       wanted.current = true
       if (ready.current) sound(audio)
       setPlaying(true)
+      setLoading(true)
     },
     [load, sound],
   )
@@ -146,5 +161,5 @@ export function useCueAudition(
 
   useEffect(() => stop, [stop])
 
-  return { playing, toggle, seek, pause, stop }
+  return { playing, loading, toggle, seek, pause, stop }
 }

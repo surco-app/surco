@@ -7,8 +7,6 @@ import {
   Keyboard,
   Loader2,
   Minimize2,
-  Pause,
-  Play,
   Trash2,
   Undo2,
 } from 'lucide-react'
@@ -146,7 +144,7 @@ import { formatShortcut } from '../lib/shortcuts'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys } from '../lib/spaceClaim'
 import { replacedEntryOf, savedReviews } from '../lib/toReview'
-import { CueDeck, CueMoves } from './CueDeck'
+import { CueDeck, CueMoves, CuePlayButton } from './CueDeck'
 import { CueGridControls } from './CueGridControls'
 import { CueGridStrip } from './CueGridStrip'
 import { CueOffGridBar } from './CueOffGridBar'
@@ -1799,24 +1797,12 @@ function Editing({
       data-wrap="true"
       className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap text-xs"
     >
-      <button
-        type="button"
-        data-testid="cues-play"
-        aria-label={audition.playing ? tr('editor.cues.pause') : tr('editor.cues.play')}
+      <CuePlayButton
+        playing={audition.playing}
+        loading={audition.loading}
         onClick={() => audition.toggle(head.get())}
-        className="press flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg hover:bg-[var(--color-hover)]"
-      >
-        {audition.playing ? (
-          <Pause className="h-3.5 w-3.5" fill="currentColor" strokeWidth={0} aria-hidden="true" />
-        ) : (
-          <Play
-            className="h-3.5 w-3.5 translate-x-px"
-            fill="currentColor"
-            strokeWidth={0}
-            aria-hidden="true"
-          />
-        )}
-      </button>
+        className="h-6 w-6 hover:bg-[var(--color-hover)]"
+      />
       <CueZoom
         row
         bars={zoom}
@@ -2368,6 +2354,7 @@ function Editing({
                 selected={state.selected}
                 locked={state.locked}
                 playing={audition.playing}
+                loading={audition.loading}
                 onPlay={() => audition.toggle(head.get())}
                 onPad={pad}
                 onRecolour={
