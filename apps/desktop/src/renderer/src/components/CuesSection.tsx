@@ -635,11 +635,13 @@ function Editing({
   // A cue step is the DJ's newest action, so it takes ⌘Z away from an older Reviewed whose
   // card keeps its own Undo. Selecting or stepping back changes no cue.
   const gridJump = useRef<{ frame: number; stopped: boolean; target: DraftAction } | null>(null)
+  const [jumpTarget, setJumpTarget] = useState<DraftAction | null>(null)
   const stopGridJump = useCallback(() => {
     if (!gridJump.current) return
     gridJump.current.stopped = true
     cancelAnimationFrame(gridJump.current.frame)
     gridJump.current = null
+    setJumpTarget(null)
   }, [])
   const jumping = useRef(false)
   // Anything the DJ does besides the jump itself (a button, a key, undo, a cue) leaves the
@@ -652,7 +654,10 @@ function Editing({
     },
     [stopGridJump],
   )
-  useEffect(() => stopGridJump, [stopGridJump])
+  // Leaving the editor mid jump lands it on the kick the DJ asked for, as a save does, so the
+  // kept draft never holds a grid part way that a later Save all would write.
+  const landGridJump = useRef<() => void>(() => {})
+  useEffect(() => () => landGridJump.current(), [])
   // The cut first kick joins the beats cues are placed on, not only the ones drawn: a line the
   // DJ sees but cannot put a cue on sent the A to the second line every time.
   const grid = useMemo(
@@ -734,10 +739,10 @@ function Editing({
   const gridDragOn = maximized && gridOff === null && state.grid !== null
   useEffect(() => {
     if (gridDragOn) return
-    stopGridJump()
+    landGridJump.current()
     gridDragStart.current = null
     setDragArmed(false)
-  }, [gridDragOn, stopGridJump])
+  }, [gridDragOn])
   const gridDragOf = (grid: EditableGrid) => ({
     armed: dragArmed,
     kickNear:
@@ -770,6 +775,7 @@ function Editing({
       }
       const run = { frame: 0, stopped: false, target: movedBy(deltaMs) }
       gridJump.current = run
+      setJumpTarget(run.target)
       let spring = { x: 0, v: 0 }
       let last: number | null = null
       const tick = (at: number) => {
@@ -779,7 +785,7 @@ function Editing({
         spring = springStep(spring, deltaMs, dtS)
         const arrived = Math.abs(deltaMs - spring.x) < JUMP_MIN_MS && Math.abs(spring.v) < 1
         apply(arrived ? deltaMs : spring.x)
-        if (arrived) gridJump.current = null
+        if (arrived) stopGridJump()
         else run.frame = requestAnimationFrame(tick)
       }
       run.frame = requestAnimationFrame(tick)
@@ -1051,10 +1057,15 @@ function Editing({
     keepDraft(cue.contentId, draftKey, landed, ownTarget, ownBase)
     return landed
   }
+  landGridJump.current = finishGridJump
+  // While a jump runs the kept draft is the one it lands on, so the editor mounted anew on
+  // minimising or maximising starts from the kick and not from a grid part way.
   useEffect(() => {
-    if (unchanged) forgetDraft(cue.contentId)
+    if (jumpTarget)
+      keepDraft(cue.contentId, draftKey, reduceDraft(state, jumpTarget, ctx), ownTarget, ownBase)
+    else if (unchanged) forgetDraft(cue.contentId)
     else keepDraft(cue.contentId, draftKey, state, ownTarget, ownBase)
-  }, [cue.contentId, draftKey, state, unchanged, ownTarget, ownBase])
+  }, [cue.contentId, draftKey, state, unchanged, ownTarget, ownBase, jumpTarget, ctx])
   const pending = (c: DraftCue): boolean =>
     !inRekordbox.some(
       (r) => r.id === c.id && r.ms === c.ms && r.kind === c.kind && r.color === c.color,

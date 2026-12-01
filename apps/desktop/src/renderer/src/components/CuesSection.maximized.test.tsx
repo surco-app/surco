@@ -2753,6 +2753,17 @@ describe('CuesSection maximized grid', () => {
       expect(bars()).toEqual(before)
     })
 
+    it('keeps the grid where the DJ stopped it when the editor goes away after a press on the wave', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100 })
+      fireEvent.mouseUp(window)
+      const midway = bars()[0]
+      cleanup()
+      expect(((keptDrafts()[0].draft.grid?.anchorMs ?? 0) - midway) % 500).toBeCloseTo(0)
+    })
+
     it('stays where it is when a grid button is pressed', async () => {
       await opened()
       doubleClick()
@@ -2783,15 +2794,17 @@ describe('CuesSection maximized grid', () => {
       expect(bars()).toEqual(before)
     })
 
-    it('stops where it is when the grid becomes uneditable, and does not go on once it is editable again', async () => {
+    // The DJ asked for the kick; a grid left part way would be saved later by Save all as a
+    // grid nobody chose.
+    it('lands on the kick when the grid becomes uneditable mid jump, and does not move once it is editable again', async () => {
       const real = await vi.importActual<typeof import('../lib/gridGate')>('../lib/gridGate')
       const view = setup({ activeCueFlow: 'manual' }, READ, { cues: { gridFit: fitAt(46) } })
       await maximize()
       await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
       doubleClick()
       runFrames(3)
-      const midway = offset()
-      expect(midway).toBeGreaterThan(0)
+      expect(offset()).toBeGreaterThan(0)
+      expect(offset()).toBeLessThan(46)
       try {
         vi.mocked(gridGate).mockReturnValue('editor.cues.grid.varying')
         view.rerender({})
@@ -2799,8 +2812,9 @@ describe('CuesSection maximized grid', () => {
         vi.mocked(gridGate).mockImplementation(real.gridGate)
       }
       view.rerender({})
+      expect(offset()).toBe(46)
       settle()
-      expect(offset()).toBe(midway)
+      expect(offset()).toBe(46)
     })
 
     it('does not carry on over the editor of another track', async () => {
@@ -2816,11 +2830,11 @@ describe('CuesSection maximized grid', () => {
       expect(cancel).toHaveBeenCalled()
     })
 
-    it('leaves the grid where it was when the editor is minimized mid jump', async () => {
+    it('lands on the kick when the editor is minimized mid jump', async () => {
       await opened()
       doubleClick()
       runFrames(3)
-      const midway = offset()
+      expect(offset()).toBeLessThan(46)
       fireEvent.click(screen.getByTestId('section-maximize'))
       await waitFor(() =>
         expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false'),
@@ -2830,7 +2844,25 @@ describe('CuesSection maximized grid', () => {
       await waitFor(() =>
         expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
       )
-      expect(offset()).toBe(midway)
+      expect(offset()).toBe(46)
+    })
+
+    it('keeps the grid landed on the kick when the editor goes away mid jump, so a later Save all writes what the DJ asked for', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      expect(offset()).toBeLessThan(46)
+      cleanup()
+      expect(keptDrafts()[0].draft.grid).toMatchObject({ bpm: 120, anchorMs: 46 })
+    })
+
+    it('keeps nothing when the DJ discards the changes mid jump', async () => {
+      await opened()
+      doubleClick()
+      runFrames(3)
+      fireEvent.click(screen.getByTestId('cues-undo'))
+      settle()
+      expect(keptDrafts()).toEqual([])
     })
 
     it('stops its frame when the editor goes away', async () => {
