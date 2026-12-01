@@ -1006,9 +1006,10 @@ describe('DiscogsPanel last applied album', () => {
 })
 
 describe('DiscogsPanel catalog menu', () => {
-  const enabled = ['discogs', 'bandcamp', 'beatport'] as const
+  type Id = DiscogsBrowser['providerCounts'][number]['provider']
+  const all: Id[] = ['discogs', 'bandcamp', 'beatport']
 
-  function renderMenu(off: DiscogsBrowser['providerCounts'][number]['provider'][] = []) {
+  function renderMenu(off: Id[] = [], over: Partial<DiscogsBrowser> = {}, enabled = all) {
     const onCatalogsOff = vi.fn()
     render(
       <DiscogsPanel
@@ -1021,6 +1022,7 @@ describe('DiscogsPanel catalog menu', () => {
           providerCounts: enabled
             .filter((p) => !off.includes(p))
             .map((provider) => ({ provider, count: provider === 'bandcamp' ? 0 : 1 })),
+          ...over,
         })}
         matchedTrack={undefined}
         matchTier={undefined}
@@ -1033,7 +1035,7 @@ describe('DiscogsPanel catalog menu', () => {
         selectTrack={vi.fn()}
         searchInputRef={createRef<HTMLInputElement>()}
         formatFilter={[]}
-        catalogsEnabled={[...enabled]}
+        catalogsEnabled={enabled}
         catalogsOff={off}
         onCatalogsOff={onCatalogsOff}
         width={315}
@@ -1093,6 +1095,37 @@ describe('DiscogsPanel catalog menu', () => {
     expect(screen.getByTestId('discogs-query-scope')).toHaveAccessibleName(
       'Catalogs: Discogs, Beatport',
     )
+  })
+
+  // A 0 before anything was asked reads as "nothing found" in a catalog that was never asked.
+  it('counts nothing before a search has answered', () => {
+    renderMenu([], { results: [] })
+    expect(screen.queryByTestId('view-menu-all-count')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('view-menu-discogs-count')).not.toBeInTheDocument()
+  })
+
+  it('counts nothing for a catalog still searching', () => {
+    renderMenu([], { pendingProviders: ['beatport'] })
+    expect(screen.getByTestId('view-menu-discogs-count')).toHaveTextContent('1')
+    expect(screen.queryByTestId('view-menu-beatport-count')).not.toBeInTheDocument()
+  })
+
+  // The narrowing outlives the track and the launch. Saying only "no matches" let the user
+  // conclude the album was in no catalog at all.
+  it('names the catalogs it searched when a narrowed search finds nothing', () => {
+    renderMenu(['bandcamp'], { results: [], noResults: true })
+    expect(screen.getByTestId('discogs-no-results')).toHaveTextContent(
+      'Nothing in Discogs, Beatport for this search.',
+    )
+  })
+
+  // Settings can turn off every catalog the menu had left on; the column then searches all
+  // of them, and the menu has to say so instead of showing nothing ticked.
+  it('ticks what is searched when the menu left nothing on', () => {
+    renderMenu(['discogs', 'bandcamp'], {}, ['discogs', 'bandcamp'])
+    expect(screen.getByTestId('view-menu-all')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('view-menu-discogs')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('discogs-query-scope')).toHaveAccessibleName('Catalogs')
   })
 
   // With one catalog there is nothing to choose, and a chip that opens a menu of one

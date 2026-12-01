@@ -231,6 +231,75 @@ describe('useDiscogsBrowser', () => {
     expect(search).toHaveBeenCalledTimes(asked)
   })
 
+  // Turning a catalog off is turning its rows away, the best match included: left pinned
+  // and open, it could still be applied from a catalog the user just excluded.
+  it('lets go of the best match and the open row of a catalog turned off', async () => {
+    const bcResult = {
+      provider: 'bandcamp' as const,
+      id: 9,
+      title: 'BC Album',
+      releaseUrl: 'https://x.bc/a',
+    }
+    setApi({
+      search: vi.fn(async (_q: string, provider?: string) =>
+        provider === 'bandcamp' ? [bcResult] : [searchResult],
+      ),
+    })
+    const both: SearchProviderId[] = ['discogs', 'bandcamp']
+    const bandcampOnly: SearchProviderId[] = ['bandcamp']
+    const { result, rerender } = renderHook(
+      ({ providers }) =>
+        useDiscogsBrowser(
+          item({ query: 'some album', title: 'Track One' }),
+          tr,
+          undefined,
+          providers,
+        ),
+      { wrapper: wrapper(), initialProps: { providers: both } },
+    )
+    act(() => result.current.doSearch())
+    await waitFor(() => expect(result.current.suggestedKey).toBe('discogs:1'))
+    expect(result.current.openKey).toBe('discogs:1')
+
+    rerender({ providers: bandcampOnly })
+    expect(result.current.suggestedKey).toBeNull()
+    expect(result.current.openKey).toBeNull()
+    expect(result.current.results.map((r) => r.provider)).toEqual(['bandcamp'])
+  })
+
+  // Ticking a catalog back on is asking for its rows. Held behind the "more" button like a
+  // slow answer, the tick looked like it had done nothing.
+  it('brings the rows of a catalog ticked on straight into the list', async () => {
+    const bcResult = {
+      provider: 'bandcamp' as const,
+      id: 9,
+      title: 'BC Album',
+      releaseUrl: 'https://x.bc/a',
+    }
+    setApi({
+      search: vi.fn(async (_q: string, provider?: string) =>
+        provider === 'bandcamp' ? [bcResult] : [searchResult],
+      ),
+    })
+    const both: SearchProviderId[] = ['discogs', 'bandcamp']
+    const discogsOnly: SearchProviderId[] = ['discogs']
+    const { result, rerender } = renderHook(
+      ({ providers }) => useDiscogsBrowser(item({ query: 'some album' }), tr, undefined, providers),
+      { wrapper: wrapper(), initialProps: { providers: discogsOnly } },
+    )
+    act(() => result.current.doSearch())
+    await waitFor(() => expect(result.current.results).toHaveLength(1))
+
+    rerender({ providers: both })
+    await waitFor(() =>
+      expect(result.current.results.map((r) => r.provider).sort()).toEqual([
+        'bandcamp',
+        'discogs',
+      ]),
+    )
+    expect(result.current.held.count).toBe(0)
+  })
+
   // The search box's whole job: commit the query and surface the matching releases.
   it('returns the search results once a search is run', async () => {
     setApi()

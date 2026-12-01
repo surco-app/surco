@@ -775,6 +775,7 @@
     "lengthMismatch": "A duração é diferente do seu arquivo ({{length}})",
     "chooseAlbumHint": "Escolha um álbum da lista para ver as faixas dele.",
     "noResults": "Nenhum álbum corresponde à sua busca.",
+    "noResultsInCatalogs": "Nada em {{providers}} para esta busca.",
     "formatFilter": "Mostrando só: {{formats}}",
     "providerFilterAll": "Todas",
     "fitHint": "Clique duas vezes para ajustar a largura aos resultados",

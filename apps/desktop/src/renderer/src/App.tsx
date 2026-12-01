@@ -182,6 +182,7 @@ import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/an
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
 import { type AppError, type AppStore, createAppStore, useAppStore } from './lib/appStore'
 import { cleanupPatcher, planAutoClean } from './lib/autoClean'
+import { catalogsOffWithin } from './lib/catalogScope'
 import {
   acceptReviewOf,
   acceptReviewPatch,
@@ -1112,6 +1113,13 @@ export default function App(): React.JSX.Element {
   const saveCatalogsOff = useStableCallback((off: SearchProviderId[]): void =>
     saveSettings({ searchCatalogsOff: off }),
   )
+  const enabledCatalogs = settings?.searchProviders
+  const catalogsOff = settings?.searchCatalogsOff
+  useEffect(() => {
+    if (!enabledCatalogs || !catalogsOff) return
+    const kept = catalogsOffWithin(enabledCatalogs, catalogsOff)
+    if (kept) saveCatalogsOff(kept)
+  }, [enabledCatalogs, catalogsOff, saveCatalogsOff])
   const foldResults = useStableCallback((folded: boolean): void =>
     saveSettings({ foldedResults: { ...settings?.foldedResults, [resultsTab]: folded } }),
   )

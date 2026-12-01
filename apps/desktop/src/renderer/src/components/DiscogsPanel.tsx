@@ -22,7 +22,7 @@ import { Trans, useTranslation } from 'react-i18next'
 import type { ReleaseTrack, SearchProviderId, SearchResult } from '../../../shared/types'
 import type { DiscogsBrowser } from '../hooks/useDiscogsBrowser'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
-import { catalogsOffAfter } from '../lib/catalogScope'
+import { activeCatalogs, catalogsOffAfter } from '../lib/catalogScope'
 import { formatTime } from '../lib/duration'
 import { editorPlace } from '../lib/editorPlace'
 import { panelDurationMs, standardEasing } from '../lib/motion'
@@ -234,13 +234,18 @@ export const DiscogsPanel = memo(function DiscogsPanel({
 
   const providerTotal = providerCounts.reduce((n, p) => n + p.count, 0)
   const [catalogMenu, setCatalogMenu] = useState<{ x: number; y: number } | null>(null)
-  const catalogsOn = catalogsEnabled.filter((p) => !catalogsOff.includes(p))
+  const catalogsOn = activeCatalogs(catalogsEnabled, catalogsOff)
   const narrowedTo =
     catalogsOn.length < catalogsEnabled.length
       ? catalogsOn.map((p) => tr(`settings.provider.${p}`)).join(', ')
       : undefined
+  // A count is only shown once there is an answer to count: a 0 before the search, or while a
+  // catalog is still searching, reads as "nothing found" where nothing was asked yet.
+  const answeredSearch = liveResults.length > 0 || noResults
   const countOf = (p: SearchProviderId): number | undefined =>
-    providerCounts.find((c) => c.provider === p)?.count
+    answeredSearch && !pendingProviders.includes(p)
+      ? providerCounts.find((c) => c.provider === p)?.count
+      : undefined
   const pickCatalog = (picked: SearchProviderId | 'all', e: React.MouseEvent): void =>
     onCatalogsOff(catalogsOffAfter(catalogsEnabled, catalogsOff, picked, e.altKey))
 
@@ -669,7 +674,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                     id: 'all',
                     label: tr('editor.providerFilterAll'),
                     checked: narrowedTo === undefined,
-                    count: providerTotal,
+                    count: answeredSearch ? providerTotal : undefined,
                     onToggle: (e) => pickCatalog('all', e),
                   },
                   ...catalogsEnabled.map((p) => ({
@@ -701,7 +706,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             {busy && !loading
               ? tr('editor.searching')
               : noResults
-                ? tr('editor.noResults')
+                ? narrowedTo
+                  ? tr('editor.noResultsInCatalogs', { providers: narrowedTo })
+                  : tr('editor.noResults')
                 : results.length > 0
                   ? [
                       tr('editor.resultsCount', { count: results.length }),
@@ -809,7 +816,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               className="flex flex-col items-center justify-center gap-2 px-6 pt-12 text-center text-xs text-fg-dim"
             >
               <SearchX className="h-5 w-5 text-fg-faint" aria-hidden="true" />
-              {tr('editor.noResults')}
+              {narrowedTo
+                ? tr('editor.noResultsInCatalogs', { providers: narrowedTo })
+                : tr('editor.noResults')}
             </div>
           ) : listed.length === 0 ? (
             <p className="px-3 pt-3 text-xs text-fg-faint">{tr('editor.chooseAlbumHint')}</p>

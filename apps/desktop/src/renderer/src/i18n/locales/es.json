@@ -775,6 +775,7 @@
     "lengthMismatch": "La duración no coincide con tu archivo ({{length}})",
     "chooseAlbumHint": "Elige un álbum de la lista para ver sus pistas.",
     "noResults": "Ningún álbum coincide con tu búsqueda.",
+    "noResultsInCatalogs": "Nada en {{providers}} para esta búsqueda.",
     "formatFilter": "Mostrando solo: {{formats}}",
     "providerFilterAll": "Todos",
     "fitHint": "Doble clic para ajustar el ancho a los resultados",

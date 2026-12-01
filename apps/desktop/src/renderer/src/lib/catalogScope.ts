@@ -24,3 +24,12 @@ export function catalogsOffAfter(
   const next = [...off, picked]
   return enabled.every((p) => next.includes(p)) ? off : next
 }
+
+// The menu's list outlives Settings. A catalog Settings turns off is dropped from it, so
+// turning it on there again later searches it, as the newer choice.
+export function catalogsOffWithin(
+  enabled: SearchProviderId[],
+  off: SearchProviderId[],
+): SearchProviderId[] | null {
+  return off.every((p) => enabled.includes(p)) ? null : off.filter((p) => enabled.includes(p))
+}

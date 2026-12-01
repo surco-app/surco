@@ -75,6 +75,7 @@ function combineSearches(queries: UseQueryResult<SearchResult[]>[]) {
     queries.length > 0 && queries.every((q) => !q.isFetching && (q.isSuccess || q.isError))
   return {
     arrived: queries.flatMap((q) => (q.data ? [q.data] : [])),
+    answeredWith: queries.map((q) => q.data !== undefined),
     fetching: queries.map((q) => q.isFetching),
     answered: queries.filter((q) => !q.isFetching && (q.isSuccess || q.isError)).length,
     settled,
@@ -154,9 +155,8 @@ export function useDiscogsBrowser(
   tr: (key: string) => string,
   onQueryCommitted?: (query: string) => void,
   // The catalog sources to search: Settings' less what the column's menu leaves out. Results
-  // are merged and re-ranked, so
-  // order is irrelevant. Defaults to Discogs so callers that don't pass it (tests) behave
-  // as before.
+  // are merged and re-ranked, so order is irrelevant. Defaults to Discogs so callers that
+  // don't pass it (tests) behave as before.
   providers: SearchProviderId[] = DEFAULT_PROVIDERS,
   // How many ranked results to show, from Settings. The auto-match probe scans the full
   // set independently, so trimming the displayed list never costs a suggestion. Defaults
@@ -314,8 +314,17 @@ export function useDiscogsBrowser(
     })),
     combine: combineSearches,
   })
-  const { arrived, fetching, answered, settled, allFailed, firstError, errors, refetchAll } =
-    searchQueries
+  const {
+    arrived,
+    answeredWith,
+    fetching,
+    answered,
+    settled,
+    allFailed,
+    firstError,
+    errors,
+    refetchAll,
+  } = searchQueries
 
   // One run of the search: the term with everything else that keys it, plus a bump when the
   // same term is run again. The hold, the frozen order and the best-match slot reset per run.
@@ -342,12 +351,21 @@ export function useDiscogsBrowser(
   // is held apart rather than slid in among rows already being read; showHeld places it in
   // its ranked spot, after the best-ranked row above it, when the user asks for it.
   const [mergeAsked, setMergeAsked] = useState(0)
-  const shownOrder = useRef<{ run: string; keys: string[] | null; merged: number }>({
+  // `waitedFor` names the catalogs that had brought nothing yet when the list showed: only
+  // their rows are late. A catalog ticked on in the menu afterwards was asked for, so its
+  // rows go straight in.
+  const shownOrder = useRef<{
+    run: string
+    keys: string[] | null
+    merged: number
+    waitedFor: SearchProviderId[]
+  }>({
     run: '',
     keys: null,
     merged: 0,
+    waitedFor: [],
   })
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the arrived answers, the run, the reveal and the merge request are the triggers; the file's title/artist/album, the album-first setting and whether the user typed the term are read at rank time, like the probe, so editing a tag doesn't reshuffle the list.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the arrived answers, the run, the reveal and the merge request are the triggers; the file's title/artist/album, the album-first setting, whether the user typed the term and which catalogs had answered are read at rank time, like the probe, so editing a tag doesn't reshuffle the list.
   const { shown, late } = useMemo(() => {
     if (!revealed || arrived.length === 0) return { shown: EMPTY_RESULTS, late: EMPTY_RESULTS }
     const target = matchTargetOf(item, cleanup)
@@ -363,17 +381,24 @@ export function useDiscogsBrowser(
     const sameRun = shownOrder.current.run === runKey
     const before = sameRun ? shownOrder.current.keys : null
     let keys = before?.filter((k) => rankedKeys.includes(k)) ?? []
+    let waitedFor = sameRun ? shownOrder.current.waitedFor : []
     // Nothing on screen yet (the reveal, or a reveal that showed no rows) has nothing to
     // disturb: everything that answered goes in, in ranked order.
-    if (keys.length === 0) keys = [...rankedKeys]
-    else if (sameRun && mergeAsked !== shownOrder.current.merged) {
+    if (keys.length === 0) {
+      keys = [...rankedKeys]
+      waitedFor = sources.filter(
+        (p, i): p is SearchProviderId => p !== 'direct' && !answeredWith[i],
+      )
+    } else {
+      const mergeAll = mergeAsked !== shownOrder.current.merged
       for (const [i, k] of rankedKeys.entries()) {
         if (keys.includes(k)) continue
+        if (!mergeAll && waitedFor.includes(ranked[i].provider)) continue
         const above = rankedKeys.slice(0, i).findLast((x) => keys.includes(x))
         keys.splice(above === undefined ? 0 : keys.indexOf(above) + 1, 0, k)
       }
     }
-    shownOrder.current = { run: runKey, keys, merged: mergeAsked }
+    shownOrder.current = { run: runKey, keys, merged: mergeAsked, waitedFor }
     const byKey = new Map(ranked.map((r) => [resultKey(r), r]))
     const shownSet = new Set(keys)
     return {
@@ -382,6 +407,18 @@ export function useDiscogsBrowser(
     }
   }, [arrived, runKey, revealed, mergeAsked])
   const showHeld = useCallback(() => setMergeAsked((n) => n + 1), [])
+
+  // A catalog turned off in the menu takes its best match and its open row with it: left
+  // pinned and open, the user could apply a release from a catalog they just excluded.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the catalogs change; the open row and the pick are read as they stand then.
+  useEffect(() => {
+    if (directId !== null) return
+    if (openResult && !providers.includes(openResult.provider)) setOpenResult(null)
+    if (suggested && !providers.includes(suggested.provider)) {
+      setSuggested(null)
+      setSuggestedConfident(false)
+    }
+  }, [providers])
 
   // The release the probe or the sweep picked leads the list, open, wherever its source
   // ranked it and whenever it answered: it is the one the user came for.
@@ -608,8 +645,7 @@ export function useDiscogsBrowser(
   const busy = searching || autoProbing || releaseQuery.isFetching
   // A search that ran and settled with nothing to show — the searched-but-empty case, kept
   // distinct from the never-searched-yet idle state so the panel can say "no matches" instead
-  // of the "choose an album" hint. Also true when a provider filter empties an otherwise
-  // non-empty result set.
+  // of the "choose an album" hint.
   const noResults =
     settled && !failed && discogsWait === null && results.length === 0 && held.count === 0
   // A refused token or a rate limit is thrown by the main process, which has no

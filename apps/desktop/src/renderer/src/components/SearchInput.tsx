@@ -1,5 +1,6 @@
 import { ChevronsUpDown, Search, X } from 'lucide-react'
 import type React from 'react'
+import { useId } from 'react'
 import { Tooltip } from './Tooltip'
 
 interface Props {
@@ -47,12 +48,14 @@ export function SearchInput({
       aria-hidden="true"
     />
   )
+  const inputId = useId()
   const Frame = scope ? 'label' : 'div'
   return (
     <Frame
+      htmlFor={scope ? inputId : undefined}
       className={
         scope
-          ? `relative flex items-center rounded-lg bg-[var(--color-panel-2)]/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-accent)] ${className}`
+          ? `relative flex items-center rounded-lg bg-[var(--color-panel-2)]/60 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-[var(--color-accent)] ${className}`
           : `relative ${className}`
       }
     >
@@ -85,6 +88,7 @@ export function SearchInput({
       )}
       <input
         ref={inputRef}
+        id={inputId}
         data-testid={testid}
         value={value}
         onChange={(e) => onChange(e.target.value)}

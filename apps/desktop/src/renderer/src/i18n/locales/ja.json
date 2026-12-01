@@ -775,6 +775,7 @@
     "lengthMismatch": "ファイルと長さが異なります（{{length}}）",
     "chooseAlbumHint": "リストからアルバムを選択してトラックを表示",
     "noResults": "検索に一致するアルバムがありません。",
+    "noResultsInCatalogs": "{{providers}} にはこの検索の結果がありません。",
     "formatFilter": "表示中：{{formats}}",
     "providerFilterAll": "すべて",
     "fitHint": "ダブルクリックで幅を結果に合わせる",
