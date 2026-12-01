@@ -182,7 +182,6 @@ import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/an
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
 import { type AppError, type AppStore, createAppStore, useAppStore } from './lib/appStore'
 import { cleanupPatcher, planAutoClean } from './lib/autoClean'
-import { catalogsOffWithin } from './lib/catalogScope'
 import {
   acceptReviewOf,
   acceptReviewPatch,
@@ -195,6 +194,7 @@ import {
 } from './lib/autoMatch'
 import { baseName } from './lib/baseName'
 import { canProcessTrack, convertGate, leavesListAfterBatch } from './lib/batch'
+import { catalogsOffWithin } from './lib/catalogScope'
 import { railWidth } from './lib/columnLayout'
 import {
   buildCommands,
