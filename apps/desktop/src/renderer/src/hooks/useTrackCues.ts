@@ -138,7 +138,7 @@ export function useCueWaveFine(contentId: string, enabled: boolean): FineWave | 
     enabled,
     staleTime: Number.POSITIVE_INFINITY,
   })
-  if (!enabled) return null
+  if (!enabled) return data ?? null
   return isPending ? undefined : (data ?? null)
 }
 

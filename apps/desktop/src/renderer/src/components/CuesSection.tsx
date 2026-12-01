@@ -59,6 +59,7 @@ import { useAnalysisArrival } from '../hooks/useAnalysisArrival'
 import { type CueAudition, useCueAudition } from '../hooks/useCueAudition'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useReplacedTracks, useReviewReplaced } from '../hooks/useReplacedTracks'
+import { useSettled } from '../hooks/useSettled'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import {
   cueDropInputQuery,
@@ -133,6 +134,7 @@ import { recordCueEdits } from '../lib/cueTasteEdits'
 import { type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import { quantizePoints, withCutFirstBeat } from '../lib/cueWave'
 import { formatTime } from '../lib/duration'
+import { pendingShiftMs } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
@@ -307,6 +309,7 @@ function SavedMark(): React.JSX.Element {
 }
 
 const SAVED_FEEDBACK_MS = 2000
+const GRID_SETTLE_MS = 250
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
   saved: boolean
@@ -666,13 +669,15 @@ function Editing({
   })
   const gridOff = gate === null ? null : tr(gate)
   const fitting = useQuery({ ...gridFitQuery(cue.contentId), enabled: false }).isFetching
+  const settledBeats = useSettled(ctx.beats, GRID_SETTLE_MS)
+  const settledGrid = useSettled(state.grid, GRID_SETTLE_MS)
   const auditing = useQuery({
-    ...gridAuditQuery(cue.contentId, ctx.beats),
+    ...gridAuditQuery(cue.contentId, settledBeats),
     enabled: false,
   }).isFetching
   const fine = useCueWaveFine(cue.contentId, maximized && !fitting && !auditing)
   const measuring = gridOff === null && (!maximized || fine !== undefined)
-  const audit = useGridAudit(cue.contentId, ctx.beats, measuring && state.grid !== null)
+  const audit = useGridAudit(cue.contentId, settledBeats, measuring && state.grid !== null)
   const gridFit = useGridFit(
     cue.contentId,
     measuring && (state.grid === null || audit !== undefined),
@@ -2057,6 +2062,7 @@ function Editing({
                     tolerance={tolerance}
                     playheadMs={playheadMs}
                     pins={pins}
+                    shiftMs={pendingShiftMs(settledGrid, state.grid)}
                     onSeek={seekTo}
                   />
                 )}

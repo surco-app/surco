@@ -27,6 +27,7 @@ import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSect
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import type { Command, CueActions } from '../lib/commands'
 import { reduceDraft, startDraft } from '../lib/cueDraft'
+import { detailSourceOf } from '../lib/cueDetail'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import { autoMarkOf, keepDraft, resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
@@ -40,6 +41,11 @@ import { CuesSection } from './CuesSection'
 vi.mock('../lib/cueDraft', async (importOriginal) => {
   const real = await importOriginal<typeof import('../lib/cueDraft')>()
   return { ...real, reduceDraft: vi.fn(real.reduceDraft) }
+})
+
+vi.mock('../lib/cueDetail', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/cueDetail')>()
+  return { ...real, detailSourceOf: vi.fn(real.detailSourceOf) }
 })
 
 const dropProposals = vi.hoisted(() =>
@@ -2186,6 +2192,51 @@ describe('CuesSection maximized grid', () => {
       key('z', { metaKey: true })
       expect(bars()).toContain(30000)
       expect(screen.queryAllByTestId(/^cues-grid-pin-\d/)).toHaveLength(0)
+    })
+  })
+
+  describe('stepping the grid while it is measured', () => {
+    const FINE = { levels: new Uint8Array(64), perSecond: 150, startMs: 0 }
+    const stepped = async () => {
+      let measuring = false
+      const gridAudit = vi.fn<Api['cues']['gridAudit']>(() =>
+        measuring ? new Promise(() => {}) : Promise.resolve(null),
+      )
+      const waveFine = vi.fn<Api['cues']['waveFine']>(async () => FINE)
+      setup(null, READ, { cues: { waveFine, gridAudit, gridFit: fitAt(0) } })
+      await maximize()
+      await waitFor(() => expect(vi.mocked(detailSourceOf).mock.lastCall?.[0].fine).toBe(FINE))
+      await waitFor(() => expect(gridAudit).toHaveBeenCalled())
+      measuring = true
+      return gridAudit
+    }
+
+    // Each step used to swap the fine wave for rekordbox's and back while the audit ran,
+    // which showed as a flicker on the wave the DJ was lining the grid up against.
+    it('keeps the fine wave drawn while a grid step is being measured', async () => {
+      await stepped()
+      vi.mocked(detailSourceOf).mockClear()
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      await waitFor(() => expect(vi.mocked(detailSourceOf)).toHaveBeenCalled())
+      for (const [input] of vi.mocked(detailSourceOf).mock.calls) expect(input.fine).toBe(FINE)
+    })
+
+    it('measures the grid once after a burst of steps', async () => {
+      const gridAudit = await stepped()
+      const before = gridAudit.mock.calls.length
+      vi.useFakeTimers()
+      try {
+        for (let i = 0; i < 5; i++)
+          act(() => {
+            fireEvent.click(screen.getByTestId('cues-grid-right'))
+          })
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(300)
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(gridAudit.mock.calls.length - before).toBe(1)
     })
   })
 
