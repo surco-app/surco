@@ -1159,7 +1159,7 @@ describe('CuesSection', () => {
     const names = within(screen.getByTestId('cues-flow-listbox'))
       .getAllByRole('option')
       .map((o) => o.textContent)
-    expect(names).toEqual(['Mix in 64', 'Mix in 32', 'Mix in 3×64', 'Manual'])
+    expect(names).toEqual(['Mix in 64', 'Mix in 32', 'Mix in 64 ×3', 'Manual'])
   })
 
   it('lists two flows that share a name apart and picks the one chosen, since flows are told apart by id', async () => {
@@ -1193,7 +1193,7 @@ describe('CuesSection', () => {
     expect(names).toEqual([
       'Mix in 64',
       'Mix in 32',
-      'Mix in 3×64',
+      'Mix in 64 ×3',
       'My flow',
       'One cue at 32',
       'CALL only',

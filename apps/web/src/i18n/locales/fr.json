@@ -1037,7 +1037,7 @@
         "steps": [
           {
             "lead": "Choisis un flux.",
-            "text": "Trois sont fournis, Mix in 64, Mix in 32 et Mix in 3×64, et dans Réglages › Cues Surco apprend le tien à partir des cues que tu as déjà."
+            "text": "Trois sont fournis, Mix in 64, Mix in 32 et Mix in 64 ×3, et dans Réglages › Cues Surco apprend le tien à partir des cues que tu as déjà."
           },
           {
             "lead": "Clique là où le morceau décolle.",
@@ -3332,7 +3332,7 @@
           {
             "tab": "Cues",
             "setting": "Mettre un CALL là où tu marques",
-            "note": "Le flux de ce guide est fourni sous le nom Mix in 3×64. Pour faire le tien, crée un flux et donne-lui un nom, par exemple Subidón. Sa règle compte déjà à rebours depuis l’endroit où tu marques, toutes les 16 mesures, et place hot cue + CALL. Passe « une fois » à « 3 fois » et choisis « une couleur par répétition » avec bleu, vert et rouge. Cette case, cochée par défaut, ajoute le CALL au point."
+            "note": "Le flux de ce guide est fourni sous le nom Mix in 64 ×3. Pour faire le tien, crée un flux et donne-lui un nom, par exemple Subidón. Sa règle compte déjà à rebours depuis l’endroit où tu marques, toutes les 16 mesures, et place hot cue + CALL. Passe « une fois » à « 3 fois » et choisis « une couleur par répétition » avec bleu, vert et rouge. Cette case, cochée par défaut, ajoute le CALL au point."
           },
           {
             "tab": "Cues",
@@ -3372,7 +3372,7 @@
           "Si rekordbox n’a pas encore analysé le morceau, Surco mesure lui-même le tempo et la grille, et tu peux placer les cues sans ouvrir rekordbox. Une fois que rekordbox l’analyse, Surco les déplace sur sa grille. Le marquage auto fonctionne aussi, en déduisant où commence chaque mesure grâce aux changements de basse.",
           "À la fermeture de rekordbox, Surco ne complète que les morceaux déjà analysés par rekordbox, avec un CALL et sans hot cues, donc un morceau qui a déjà des hot cues reste tel quel. Surco doit être ouvert quand tu fermes rekordbox.",
           "rekordbox accepte au plus 8 hot cues, de A à H. Si l’un ne rentre pas, Surco te le dit.",
-          "Trois flux sont prêts à l’emploi. Mix in 64 place un hot cue 16 mesures avant le point, Mix in 32 le place 8 mesures avant et Mix in 3×64 place les trois de ce guide.",
+          "Trois flux sont prêts à l’emploi. Mix in 64 place un hot cue 16 mesures avant le point, Mix in 32 le place 8 mesures avant et Mix in 64 ×3 place les trois de ce guide.",
           "Les cues sont enregistrés dans ta collection rekordbox, pas dans le fichier. Avant que Surco y écrive, fais ta propre sauvegarde de la bibliothèque depuis rekordbox. Surco en fait une aussi.",
           "Si tu viens de convertir le morceau et de l’envoyer dans des playlists rekordbox, l’icône rekordbox à côté du résultat t’y amène dans « Ajoutées récemment » avec ses cues ouverts."
         ],
