@@ -22,6 +22,7 @@ class FakeAudio {
   onerror: (() => void) | null = null
   onplaying: (() => void) | null = null
   onwaiting: (() => void) | null = null
+  seeking = false
   constructor(src: string) {
     this.src = src
     audios.push(this)
@@ -340,6 +341,32 @@ describe('useCueAudition', () => {
       act(() => hook.result.current.toggle(64000))
       act(() => audios[0].onerror?.())
       expect(hook.result.current.loading).toBe(false)
+    })
+
+    // Scrubbing the wave while the track sounds sets currentTime again and again, and each
+    // one makes the element wait for its new spot. On a local file each wait lasts a few
+    // ms, but a chain of them ran past the spinner delay and Play turned into a spinner
+    // under the DJ's hand while the music kept playing.
+    it('stays not loading through a chain of seeks while the track sounds', async () => {
+      vi.useFakeTimers()
+      try {
+        const { hook } = await started()
+        act(() => audios[0].onplaying?.())
+        for (let i = 0; i < 20; i++) {
+          act(() => hook.result.current.seek(10000 + i * 500))
+          audios[0].seeking = true
+          act(() => audios[0].onwaiting?.())
+          act(() => {
+            vi.advanceTimersByTime(30)
+          })
+          expect(hook.result.current.loading).toBe(false)
+        }
+        audios[0].seeking = false
+        act(() => audios[0].onplaying?.())
+        expect(hook.result.current.loading).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('ignores a stall while paused, since nobody asked for sound', async () => {

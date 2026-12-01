@@ -117,8 +117,11 @@ export function useCueAudition(
     audio.onplaying = () => {
       if (audioRef.current === audio) setLoading(false)
     }
+    // A wait that comes with a seek is the element finding the new spot, a few ms on a
+    // local file; scrubbing the wave chains them, and counting them would turn Play into
+    // a spinner while the track keeps sounding.
     audio.onwaiting = () => {
-      if (audioRef.current === audio && wanted.current) setLoading(true)
+      if (audioRef.current === audio && wanted.current && !audio.seeking) setLoading(true)
     }
     return audio
   }, [path, stop, pause, sound])
