@@ -261,7 +261,12 @@ describe('the grid fix inside the Auto mark suggestions', () => {
   // position that reads as false: it must still be placed there, not dropped or moved.
   it('places a suggestion on the first beat at 0:00.000 when the fit moves the grid there', async () => {
     dropProposals.mockReturnValue([{ ms: 40, sure: true, quietBars: 8 }])
-    setup(ON_BEAT, '103', ON_BEAT, GRID.map((b) => ({ ...b, ms: b.ms + 40 })))
+    setup(
+      ON_BEAT,
+      '103',
+      ON_BEAT,
+      GRID.map((b) => ({ ...b, ms: b.ms + 40 })),
+    )
     await ready()
     await suggest()
     await waitFor(() => expect(toggle()).toBeInTheDocument())
@@ -310,6 +315,8 @@ describe('accepting from several tracks after the DJ moved the grid by hand', ()
 
   // The list's Accept placed the suggestions on the beats of the grid as rekordbox had it, while
   // the editor puts them on the grid the DJ moved: the same track came out two different ways.
+  // It mounts the editor twice and nudges the grid 60 times in each, 5 ms per click, to move it
+  // past half a beat; that takes about 6 s on its own, over the default limit.
   it('places the cues where the editor would have placed them', async () => {
     await movedByHand()
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
@@ -326,7 +333,7 @@ describe('accepting from several tracks after the DJ moved the grid by hand', ()
     await ready()
     await waitFor(() => expect(placed().length).toBeGreaterThan(0))
     expect(placed()).toEqual(inTheEditor)
-  })
+  }, 20_000)
 
   it('keeps the doubtful ones it leaves behind carried onto the moved grid', async () => {
     dropProposals.mockReturnValue([

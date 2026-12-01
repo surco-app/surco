@@ -7,13 +7,16 @@ interface Params {
   audioRef: React.RefObject<HTMLAudioElement | null>
   track: TrackItem | null
   moveSelection: (delta: number) => void
+  playPause: () => void
 }
 
 // Reports the playing track to the system media session, which macOS shows in Now Playing
-// and the media keys, AirPods and Watch control. Play and pause need no handler: Chromium
-// drives the <audio> element itself.
-export function useMediaSession({ audioRef, track, moveSelection }: Params): void {
+// and the media keys, AirPods and Watch control. Play and pause go through the player's own
+// Play/Pause rather than Chromium's, which only calls play() on the element and so did nothing
+// on a track at rest after failing.
+export function useMediaSession({ audioRef, track, moveSelection, playPause }: Params): void {
   const move = useLatest(moveSelection)
+  const toggle = useLatest(playPause)
   const playing = track !== null
 
   useEffect(() => {
@@ -34,6 +37,12 @@ export function useMediaSession({ audioRef, track, moveSelection }: Params): voi
     const session = navigator.mediaSession
     session.setActionHandler('nexttrack', () => move.current(1))
     session.setActionHandler('previoustrack', () => move.current(-1))
+    session.setActionHandler('play', () => {
+      if (audioRef.current?.paused) toggle.current()
+    })
+    session.setActionHandler('pause', () => {
+      if (audioRef.current && !audioRef.current.paused) toggle.current()
+    })
     session.setActionHandler('seekto', (details) => {
       const audio = audioRef.current
       if (audio && details.seekTime !== undefined) audio.currentTime = details.seekTime
@@ -42,6 +51,8 @@ export function useMediaSession({ audioRef, track, moveSelection }: Params): voi
       session.setActionHandler('nexttrack', null)
       session.setActionHandler('previoustrack', null)
       session.setActionHandler('seekto', null)
+      session.setActionHandler('play', null)
+      session.setActionHandler('pause', null)
     }
-  }, [playing, audioRef, move])
+  }, [playing, audioRef, move, toggle])
 }

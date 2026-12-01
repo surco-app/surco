@@ -1,9 +1,11 @@
 import {
+  ChevronDown,
   ChevronRight,
   ListFilter,
   Loader2,
   PanelLeftClose,
   SearchX,
+  SlidersHorizontal,
   Sparkles,
   TriangleAlert,
 } from 'lucide-react'
@@ -43,6 +45,7 @@ import { ResizeHandle } from './ResizeHandle'
 import { SearchInput } from './SearchInput'
 import { Tooltip } from './Tooltip'
 import { TopProgressBar } from './TopProgressBar'
+import { SEARCH_ROW } from './TrackListHeader'
 import { ViewMenu } from './ViewMenu'
 
 // How many result rows ramp in, and how far apart. Six covers roughly what the column shows
@@ -234,6 +237,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
 
   const providerTotal = providerCounts.reduce((n, p) => n + p.count, 0)
   const [catalogMenu, setCatalogMenu] = useState<{ x: number; y: number } | null>(null)
+  const [resultsScrolled, setResultsScrolled] = useState(false)
   const catalogsOn = activeCatalogs(catalogsEnabled, catalogsOff)
   const narrowedTo =
     catalogsOn.length < catalogsEnabled.length
@@ -248,6 +252,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
       : undefined
   const pickCatalog = (picked: SearchProviderId | 'all', e: React.MouseEvent): void =>
     onCatalogsOff(catalogsOffAfter(catalogsEnabled, catalogsOff, picked, e.altKey))
+  const catalogsLabel = narrowedTo
+    ? `${tr('editor.searchScope')}: ${narrowedTo}`
+    : tr('editor.searchScope')
 
   // Keyboard navigation through the results, so picking a release is keyboard-only once
   // ⌘2 lands focus here: ↑/↓ (and the j/k vim aliases, matching the track list) rove the
@@ -367,7 +374,6 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     const pressing = resultPressing(r)
     return (
       <Fragment key={rk}>
-        {best && <BestMatchLabel testid="best-match-label" label={tr('editor.bestMatch')} />}
         <div data-testid="result-card" data-key={rk} className="px-1.5 pt-0.5">
           {/* Result as a card, matching the track list's rows so both columns read as the
                       same component. The wide column earns the title a full two lines instead of a
@@ -388,7 +394,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               animationDelay: `${STAGGER_DELAYS_MS[i] ?? 0}ms`,
             }}
             data-entering={mountedKeys.has(rk) ? 'false' : 'true'}
-            className={`press ${mountedKeys.has(rk) ? '' : 'result-in'} ${freshKeys.has(rk) ? 'result-new' : ''} group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors compact:py-1 focus-visible:bg-[var(--color-accent-soft)] focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent)] focus-visible:outline-none ${
+            className={`press ${mountedKeys.has(rk) ? '' : 'result-in'} ${freshKeys.has(rk) ? 'result-new' : ''} group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors compact:py-1 is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
               // The open card takes no fill: the tracklist unfolding under it already
               // says which one is open, and the applied track keeps the column's only fill.
               expanded ? '' : 'hover:bg-[var(--color-hover)]/85'
@@ -422,7 +428,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                 </span>
                 {/* The suggestion is the track list's match sparkle, not a filled
                             chip: a signal, marked like the row's quality tick, with its
-                            "Suggested" label in the tooltip. Never a check — nothing is
+                            "Suggested" or "Best match" in the tooltip. Never a check — nothing is
                             applied until the user opens the release and picks a track. */}
                 {suggested && (
                   // role="img" with the word as its name: the tooltip only answers a
@@ -431,11 +437,15 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                   <span
                     data-testid="result-suggested"
                     role="img"
-                    aria-label={tr('editor.matchSuggested')}
+                    aria-label={tr(best ? 'editor.bestMatch' : 'editor.matchSuggested')}
                     className="group/dot relative flex shrink-0 text-[var(--color-accent)]"
                   >
                     <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    <Tooltip label={tr('editor.matchSuggested')} align="start" scope="dot" />
+                    <Tooltip
+                      label={tr(best ? 'editor.bestMatch' : 'editor.matchSuggested')}
+                      align="start"
+                      scope="dot"
+                    />
                   </span>
                 )}
                 {/* Curated, not raw: the first label only (Discogs' label[] also lists
@@ -514,7 +524,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                             t === appliedTrack || t === matchedTrack ? 'true' : undefined
                           }
                           onClick={() => applyTrack(t)}
-                          className={`flex w-full items-center gap-3 rounded-lg py-1.5 pr-3 pl-4 text-left focus-visible:bg-[var(--color-accent-soft)] focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent)] focus-visible:outline-none ${
+                          className={`flex w-full items-center gap-3 rounded-lg py-1.5 pr-3 pl-4 text-left focus-visible:bg-[var(--color-accent-soft)] focus-visible:shadow-none focus-visible:outline-none ${
                             // Same selection fill and rounded shape as the library row, so the
                             // applied track reads with equal weight in both columns (was a faint
                             // tint that looked second-class next to the filled library row).
@@ -608,8 +618,12 @@ export const DiscogsPanel = memo(function DiscogsPanel({
         style={{ width }}
         className="flex shrink-0 flex-col border-r border-[var(--color-line)]"
       >
-        <div className="relative border-b border-[var(--color-line)] pb-2">
-          {/* The divider fills as the catalogs answer, and slides while one catalog or the
+        <div
+          data-testid="matches-header"
+          data-scrolled={resultsScrolled}
+          className="scroll-edge relative z-10 bg-[var(--color-ink)] pb-2 compact:pb-0.5"
+        >
+          {/* The bar along the header's bottom edge fills as the catalogs answer, and slides while one catalog or the
               best match is still working. Opening a release is not a search. */}
           {busy && !loading && (
             <TopProgressBar
@@ -622,12 +636,12 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               }
             />
           )}
-          {/* Mirrors the track list's header (its search row + filter/sort row) so the two
+          {/* Mirrors the track list's header (its search row + toolbar row) so the two
               columns read as one toolbar side by side: same shared SearchInput chrome.
               Enter searches. */}
-          <div className="flex items-center gap-1.5 px-1.5 pt-2">
+          <div className={SEARCH_ROW}>
             <SearchInput
-              className="min-w-0 flex-1"
+              className="flex-1"
               testid="discogs-query"
               inputRef={searchInputRef}
               value={query}
@@ -648,20 +662,35 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               ariaLabel={tr('editor.searchPlaceholder')}
               placeholder={tr('editor.searchPlaceholder')}
               clearLabel={tr('editor.searchClear')}
-              scope={tr('editor.searchScope')}
-              scopeMenu={
-                catalogsEnabled.length > 1
-                  ? {
-                      expanded: catalogMenu !== null,
-                      narrowedTo,
-                      onOpen: (anchor) => {
-                        const r = anchor.getBoundingClientRect()
-                        setCatalogMenu({ x: r.left, y: r.bottom + 4 })
-                      },
-                    }
-                  : undefined
-              }
             />
+          </div>
+          <div className="flex items-center gap-0.5 px-1.5 pt-2 compact:pt-0.5">
+            {catalogsEnabled.length > 1 && (
+              <button
+                type="button"
+                data-testid="discogs-catalogs"
+                aria-haspopup="menu"
+                aria-expanded={catalogMenu !== null}
+                aria-label={catalogsLabel}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setCatalogMenu({ x: r.left, y: r.bottom + 4 })
+                }}
+                className="press relative flex h-8 compact:h-7 shrink-0 items-center gap-1 rounded-md pr-1 pl-1.5 text-fg-dim outline-none hover:bg-[var(--color-hover)] hover:text-fg aria-expanded:bg-[var(--color-hover)] aria-expanded:text-fg"
+              >
+                <span className="relative shrink-0">
+                  <ListFilter className="h-4 w-4" aria-hidden="true" />
+                  {narrowedTo && (
+                    <span
+                      data-testid="discogs-catalogs-dot"
+                      className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]"
+                    />
+                  )}
+                </span>
+                <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+                <Tooltip label={narrowedTo ?? tr('editor.searchScope')} />
+              </button>
+            )}
             {catalogMenu && (
               <ViewMenu
                 x={catalogMenu.x}
@@ -687,14 +716,37 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                 ]}
               />
             )}
+            {formatFilter.length > 0 && (
+              // A format filter is a Settings preference, not something to repeat as a line of
+              // text on every search: a discreet mark flags it's on (so a thin result list
+              // reads as the filter, not a broken search), names the formats on hover, and
+              // clicking jumps to where it's changed. Sliders, not a funnel: the funnel is the
+              // catalogs menu beside it, and this one opens Settings.
+              <button
+                type="button"
+                data-testid="discogs-format-filter"
+                onClick={() => onOpenSettings('search')}
+                aria-label={tr('editor.formatFilter', {
+                  formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
+                })}
+                className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-[var(--color-accent)] outline-none transition-colors hover:bg-[var(--color-hover)]"
+              >
+                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                <Tooltip
+                  label={tr('editor.formatFilter', {
+                    formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
+                  })}
+                />
+              </button>
+            )}
             <button
               type="button"
               data-testid="results-fold"
               onClick={onFold}
               aria-label={tr('editor.resultsFold')}
-              className="press relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg"
+              className="press relative ml-auto flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg"
             >
-              <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
               <Tooltip label={tr('editor.resultsFold')} />
             </button>
           </div>
@@ -761,30 +813,6 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               />
             </p>
           )}
-          {formatFilter.length > 0 && (
-            <div className="flex items-center gap-2 px-1.5 pt-2">
-              {/* A format filter is a Settings preference, not something to repeat as a line of
-                  text on every search: a discreet funnel flags it's on (so a thin result list
-                  reads as the filter, not a broken search), names the formats on hover, and
-                  clicking jumps to where it's changed. */}
-              <button
-                type="button"
-                data-testid="discogs-format-filter"
-                onClick={() => onOpenSettings('search')}
-                aria-label={tr('editor.formatFilter', {
-                  formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
-                })}
-                className="press relative ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--color-accent)] transition-colors hover:bg-[var(--color-line-strong)]"
-              >
-                <ListFilter className="h-3.5 w-3.5" aria-hidden="true" />
-                <Tooltip
-                  label={tr('editor.formatFilter', {
-                    formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
-                  })}
-                />
-              </button>
-            </div>
-          )}
         </div>
 
         {/* biome-ignore lint/a11y/noStaticElementInteractions: keyboard roving for the result/track buttons inside; they keep their own native Enter/Space activation and Tab order */}
@@ -794,11 +822,12 @@ export const DiscogsPanel = memo(function DiscogsPanel({
           onKeyDown={onResultsKeyDown}
           onPointerEnter={() => setPointerIn(true)}
           onPointerLeave={() => setPointerIn(false)}
+          onScroll={(e) => setResultsScrolled(e.currentTarget.scrollTop > 0)}
           className="min-h-0 flex-1 overflow-y-auto"
         >
           {pinned && (
             <>
-              <BestMatchLabel testid="last-applied-label" label={tr('editor.lastApplied')} />
+              <SectionLabel testid="last-applied-label" label={tr('editor.lastApplied')} />
               {renderCard(pinned, 0)}
             </>
           )}
@@ -1044,8 +1073,8 @@ function TrackSkeleton(): React.JSX.Element {
   )
 }
 
-// Heads the release the auto-match opens, at the top of the list where it always sits.
-function BestMatchLabel({ label, testid }: { label: string; testid?: string }): React.JSX.Element {
+// Heads the last applied album, pinned above the results.
+function SectionLabel({ label, testid }: { label: string; testid?: string }): React.JSX.Element {
   return (
     <p
       data-testid={testid}

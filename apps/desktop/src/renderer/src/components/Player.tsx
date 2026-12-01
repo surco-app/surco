@@ -35,6 +35,7 @@ export function LivePlayer({
   track,
   audioRef,
   onPlayPause,
+  onScrub,
   continuous,
   onToggleContinuous,
   showWaveform,
@@ -47,6 +48,8 @@ export function LivePlayer({
   audioRef: React.RefObject<HTMLAudioElement | null>
   // Play/Pause lives in usePlayer, which knows a track at rest has to be loaded again.
   onPlayPause: () => void
+  // Lives in usePlayer too: at rest the element ignores a seek and has to be loaded again.
+  onScrub: (seconds: number) => void
   continuous: boolean
   onToggleContinuous: () => void
   showWaveform: boolean
@@ -103,17 +106,6 @@ export function LivePlayer({
       audio.removeEventListener('playing', onReady)
     }
   }, [audioRef])
-
-  // Reads the live duration off the element rather than closing over state.
-  const onScrub = useCallback(
-    (seconds: number): void => {
-      const audio = audioRef.current
-      if (audio && Number.isFinite(audio.duration)) {
-        audio.currentTime = Math.min(Math.max(seconds, 0), audio.duration)
-      }
-    },
-    [audioRef],
-  )
 
   const clock = useCallback((): number => audioRef.current?.currentTime ?? 0, [audioRef])
 
