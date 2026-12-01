@@ -193,7 +193,7 @@ export function matchedEntryFacts(
   nml: string,
   patches: NmlPatch[],
   onDisk?: OnDisk,
-): { before: (string | null)[]; cues: (string | null)[] } {
+): { before: (string | null)[]; cues: (string | null)[]; keys: (string | null)[] } {
   const entries = findEntries(nml)
   const index = indexPatches(patches, entries, onDisk)
   const found = new Map<NmlPatch, NmlEntry>()
@@ -205,6 +205,8 @@ export function matchedEntryFacts(
   return {
     before: matched.map((entry) => entry?.file ?? null),
     cues: matched.map((entry) => (entry ? entryCues(nml.slice(entry.start, entry.end)) : null)),
+    // The key the playlists name each entry by (playlistsNaming).
+    keys: matched.map((entry) => (entry ? `${entry.volume}${entry.dir}${entry.file}` : null)),
   }
 }
 
@@ -212,11 +214,117 @@ export const entryCues = (block: string): string => (block.match(CUE_V2_RE) ?? [
 
 // Each cue as Traktor places it, whatever spelling the collection was written in: its type,
 // its slot, and its position and length to the thousandth of a millisecond.
-export function cuePlaces(cues: string): string[] {
+function cuePlaces(cues: string): string[] {
   return (cues.match(CUE_V2_RE) ?? []).map((cue) => {
     const open = cue.match(/<CUE_V2\b[^>]*?\/?>/)?.[0] ?? cue
     const ms = (name: string) => Number(attr(open, name) || '0').toFixed(3)
     return [attr(open, 'TYPE'), attr(open, 'HOTCUE') || '-1', ms('START'), ms('LEN')].join('|')
+  })
+}
+
+// Where a replace moved the entry: the file that took the replaced one's place, whose
+// volume may be empty for the boot disk.
+export function relocatedKey(patch: NmlPatch, bootVolume: string): string {
+  return locationKey(
+    patch.outputVolume || bootVolume,
+    patch.outputDir ?? '',
+    patch.outputFile ?? '',
+  )
+}
+
+// The entry whose cues the write was to leave exactly where they were: the one a replace moved
+// whole without a cueShift, or the one left on the source when the output went to another
+// folder (Music's own included, see redirectNmlPatch), whose audio did not change. null where
+// no cue is held: a rename, a shift that moves them on purpose, or a conversion in place under
+// the same name, which rewrote the source itself, cues included.
+function heldCuesKey(patch: NmlPatch, before: string, bootVolume: string): string | null {
+  if (patch.relocates) return patch.cueShift ? null : relocatedKey(patch, bootVolume)
+  if (patch.newFile || !patch.outputDir || !patch.outputFile) return null
+  const volume = patch.volume || bootVolume
+  const output = locationKey(patch.outputVolume || bootVolume, patch.outputDir, patch.outputFile)
+  if (output === locationKey(volume, patch.dir, patch.file)) return null
+  return locationKey(volume, patch.dir, before)
+}
+
+// What a write did to the cues it was to hold, judged on the collection it puts on disk
+// against the one it read: a later read finds the cues the DJ set, moved or deleted in
+// Traktor since, and cannot tell them from the write's. null where the write read no cues for
+// the patch; true where none are held or the entry is not where it should be, which the
+// check's own read reports.
+export function cuesWritten(
+  written: string,
+  patches: NmlPatch[],
+  before: (string | null)[],
+  cues: (string | null)[],
+  bootVolume: string,
+): (boolean | null)[] {
+  const keys = patches.map((patch, i) => {
+    const file = before[i]
+    return file == null || cues[i] == null ? null : heldCuesKey(patch, file, bootVolume)
+  })
+  // Every collection write comes through here, a tag sync or a rename included: the written
+  // collection is parsed again only when some entry holds cues to judge.
+  const last = new Map<string, NmlEntry>()
+  if (keys.some((key) => key !== null))
+    for (const e of findEntries(written)) last.set(locationKey(e.volume, e.dir, e.file), e)
+  return patches.map((_, i) => {
+    const was = cues[i]
+    if (was == null || before[i] == null) return null
+    const key = keys[i]
+    const entry = key === null ? undefined : last.get(key)
+    return entry ? cuesHeld(was, entryCues(written.slice(entry.start, entry.end))) : true
+  })
+}
+
+// Every cue the entry had before the write is still where it was after it. Only the cues that
+// were there are held to their place: one beside them is not a cue the DJ lost.
+function cuesHeld(before: string, now: string): boolean {
+  const left = cuePlaces(now)
+  return cuePlaces(before).every((cue) => {
+    const at = left.indexOf(cue)
+    if (at !== -1) left.splice(at, 1)
+    return at !== -1
+  })
+}
+
+// Whether the write moved an entry onto the converted file and left every cue it had exactly
+// where it was, for the check to hold against the shift the conversion owes them: the patch the
+// write was handed may have lost it on the way (a held patch, a retry), and an entry on an MP3
+// with its cues where they sat on the AIFF plays every one of them early. null where the write
+// did not move the entry or read no cues for it, and false where no cue could tell: a grid
+// follows its own phase and a cue at the start, as far as the collection's thousandths can
+// say, stays there under a head trim.
+export function cuesUnmoved(
+  written: string,
+  patches: NmlPatch[],
+  before: (string | null)[],
+  cues: (string | null)[],
+  bootVolume: string,
+): (boolean | null)[] {
+  const keys = patches.map((patch, i) => {
+    const file = before[i]
+    if (file == null || cues[i] == null) return null
+    const volume = patch.volume || bootVolume
+    const to = patch.relocates
+      ? relocatedKey(patch, bootVolume)
+      : patch.newFile && locationKey(volume, patch.dir, patch.newFile)
+    const from = locationKey(volume, patch.dir, file)
+    return to && to !== from ? { from, to } : null
+  })
+  if (keys.every((key) => key === null)) return keys.map(() => null)
+  const at = new Map<string, NmlEntry[]>()
+  for (const e of findEntries(written)) {
+    const k = locationKey(e.volume, e.dir, e.file)
+    at.set(k, [...(at.get(k) ?? []), e])
+  }
+  return keys.map((key, i) => {
+    const moved = key && !at.has(key.from) ? at.get(key.to) : undefined
+    const was = cues[i]
+    if (moved?.length !== 1 || was == null) return null
+    const telling = (was.match(CUE_V2_RE) ?? []).some(
+      (cue) => attr(cue, 'TYPE') !== '4' && Math.abs(Number(attr(cue, 'START'))) >= 0.0005,
+    )
+    return telling && cuesHeld(was, entryCues(written.slice(moved[0].start, moved[0].end)))
   })
 }
 
@@ -450,8 +558,10 @@ function replaceCues(
   // and the catch here). Removal below is unconditional, so treating [] the same as
   // "a tree with real cues to write" would wipe every hotcue the ENTRY already had
   // and insert nothing — an unreadable tree carries no information worth writing,
-  // so leave the block exactly as it is instead of erasing what Traktor already has.
-  if (markers.length === 0) return block
+  // so leave the block as it is instead of erasing what Traktor already has. The cues it has
+  // still sit on the source's audio, and move with the conversion's shift as they do for a
+  // file with no tree at all, one past the end of a trimmed file dropped.
+  if (markers.length === 0) return shift ? shiftEntryCues(block, shift, bpm) : block
   const tempo = gridBpmFor(block, bpm)
   // Traktor can re-analyse a track and keep the new grid in the collection alone, so the
   // file's marker may sit a fraction of a beat from the one Traktor plays from. With a
@@ -787,16 +897,27 @@ export function entryStates(
   patches: NmlPatch[],
   bootVolume: string,
 ): (string | undefined)[] {
+  return matchedEntries(nml, patches, bootVolume).map(
+    (entry) => entry && editableState(nml.slice(entry.start, entry.end)),
+  )
+}
+
+// The first entry each patch matches by its place or its name. The write also looks at the
+// disk (see indexPatches), which this does not.
+function matchedEntries(
+  nml: string,
+  patches: NmlPatch[],
+  bootVolume: string,
+): (NmlEntry | undefined)[] {
   const entries = findEntries(nml)
   const located = patches.map((p) => (p.volume ? p : { ...p, volume: bootVolume }))
   const index = indexPatches(located, entries)
-  const states = new Map<NmlPatch, string>()
+  const matched = new Map<NmlPatch, NmlEntry>()
   for (const entry of entries) {
     const patch = matchPatch(entry, index)
-    if (patch && !states.has(patch))
-      states.set(patch, editableState(nml.slice(entry.start, entry.end)))
+    if (patch && !matched.has(patch)) matched.set(patch, entry)
   }
-  return located.map((p) => states.get(p))
+  return located.map((p) => matched.get(p))
 }
 
 // A patch held while Traktor stayed open is written once it closes, and by then the DJ may
@@ -805,18 +926,39 @@ export function entryStates(
 // second time. An entry that no longer reads as it did when held gets only the move to the
 // converted file, which is what keeps it from showing as missing. Name fixes go in too:
 // each one already yields to a name the DJ edited (see editableState).
+//
+// The move still carries the conversion's cue shift while it is owed: every cue the entry
+// holds, the DJ's included, was set on the source's audio, and on the converted file without
+// the shift they all played 51 ms early after an MP3. An entry already where the move takes
+// it says the write went in, and the shift would go in twice. A move that changes no place (a
+// rewrite in place, a replace onto the very path it leaves) cannot say it either way, and the
+// cues stay as they are rather than risk a second shift.
 export function spareEditedEntries(
   nml: string,
   patches: NmlPatch[],
   states: (string | undefined)[],
   bootVolume: string,
 ): NmlPatch[] {
-  const now = entryStates(nml, patches, bootVolume)
+  const matched = matchedEntries(nml, patches, bootVolume)
+  let places: Set<string> | undefined
   return patches.map((patch, i) => {
     const held = states[i]
-    if (held === undefined || now[i] === undefined || now[i] === held) return patch
-    const { volume, dir, file, newFile, relocates, tags } = patch
+    const entry = matched[i]
+    if (held === undefined || entry === undefined) return patch
+    const block = nml.slice(entry.start, entry.end)
+    if (editableState(block) === held) return patch
+    const { volume, dir, file, newFile, relocates, tags, cueShift, bpm } = patch
     const { outputPath, outputVolume, outputDir, outputFile } = patch
+    const from = locationKey(volume || bootVolume, dir, file).toLowerCase()
+    const to = relocates
+      ? relocatedKey(patch, bootVolume).toLowerCase()
+      : newFile
+        ? locationKey(volume || bootVolume, dir, newFile).toLowerCase()
+        : from
+    places ??= new Set(
+      findEntries(nml).map((e) => locationKey(e.volume, e.dir, e.file).toLowerCase()),
+    )
+    const owed = to !== from && !places.has(to)
     return {
       volume,
       dir,
@@ -824,6 +966,7 @@ export function spareEditedEntries(
       newFile,
       relocates,
       tags,
+      ...(owed && cueShift ? { cueShift, bpm } : {}),
       outputPath,
       outputVolume,
       outputDir,

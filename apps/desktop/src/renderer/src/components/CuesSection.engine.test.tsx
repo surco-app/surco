@@ -141,6 +141,7 @@ describe('CuesSection on an Engine DJ track', () => {
       expect(autoMarkOf('engine:4')).toEqual({
         kind: 'proposed',
         proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
+        grid: expect.anything(),
       }),
     )
     expect(dropProposals).toHaveBeenCalledWith(input, null)

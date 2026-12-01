@@ -1365,6 +1365,8 @@
         "half": "½ Halb",
         "left": "Raster 5 ms nach links, mit ⇧ 1 ms (⌥←)",
         "right": "Raster 5 ms nach rechts, mit ⇧ 1 ms (⌥→)",
+        "drag": "Raster ziehen",
+        "magnet": "Am Kick einrasten",
         "widen": "Raster weiten, senkt die BPM",
         "narrow": "Raster verengen, erhöht die BPM",
         "downbeat": "Taktanfang auf den Abspielkopf",
@@ -3745,7 +3747,8 @@
       "rekordbox": "rekordbox",
       "engine": "Engine DJ",
       "traktor": "Traktor",
-      "virtualdj": "VirtualDJ"
+      "virtualdj": "VirtualDJ",
+      "serato": "Serato"
     },
     "detail": {
       "pending": "Ausstehend, wird beim Schließen von {{program}} übernommen",
@@ -3791,6 +3794,7 @@
       "rekordboxCuesLost_other": "rekordbox hatte {{count}} Cues und jetzt {{after}}",
       "rekordboxCuesChanged_one": "rekordbox hatte {{count}} Cue und jetzt {{after}}",
       "rekordboxCuesChanged_other": "rekordbox hatte {{count}} Cues und jetzt {{after}}",
+      "rekordboxCuesMisplaced": "Die Cues in rekordbox sind dem Audio nicht gefolgt",
       "rekordboxAnalysisEmptied": "Die Analyse in rekordbox hat sich geändert",
       "rekordboxAnalysisStale": "rekordbox hat noch die Analyse der alten Datei",
       "rekordboxPlaylistMissing": "Der Track fehlt in rekordbox in der Playlist {{playlist}}",
@@ -3828,7 +3832,11 @@
       "virtualdjMissing": "Der Track ist nicht in VirtualDJ",
       "virtualdjSizeDiffers": "VirtualDJ hat eine andere Größe für die neue Datei",
       "virtualdjPlaylistMissing": "Der Track fehlt in VirtualDJ in der Liste {{playlist}}",
-      "virtualdjUnreadable": "VirtualDJ konnte nicht geprüft werden"
+      "virtualdjUnreadable": "VirtualDJ konnte nicht geprüft werden",
+      "seratoOk": "Zeigt auf die {{format}}",
+      "seratoStillOld": "Serato zeigt noch auf die {{format}}",
+      "seratoMissing": "Der Track ist nicht in Serato",
+      "seratoUnreadable": "Serato konnte nicht geprüft werden"
     },
     "retry": "Erneut versuchen",
     "sourceGoneKeptLine": "Das Original ist weg, eine Kopie liegt in <0>{{panel}}</0>",

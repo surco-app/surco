@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
+import type { CueQuantize } from '../../../shared/cueQuantize'
 import type { GridFit } from '../../../shared/gridEdit'
 import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import { acceptAutoMarks } from '../lib/cueAutoMark'
 import { resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
@@ -80,7 +82,13 @@ beforeEach(() => {
   })
 })
 
-function setup(fit: GridFit, contentId = '103', heard: GridFit = fit, grid = GRID) {
+function setup(
+  fit: GridFit,
+  contentId = '103',
+  heard: GridFit = fit,
+  grid = GRID,
+  cueQuantize: CueQuantize = 'bar',
+) {
   const dropInput = vi.fn<Api['cues']['dropInput']>(async () => ({
     grid,
     phrases: [],
@@ -106,7 +114,7 @@ function setup(fit: GridFit, contentId = '103', heard: GridFit = fit, grid = GRI
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
+      <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', cueQuantize }}>
         <CuesSection
           cue={{ contentId, path: '/m/g.wav', label: 'Gowan' }}
           open
@@ -272,5 +280,65 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     const beatOf = (n: number) => 46 + n * (60000 / 121)
     for (const n of [256, 512])
       expect(placed().some((ms) => Math.abs(ms - beatOf(n)) < 1)).toBe(true)
+  })
+})
+
+describe('accepting from several tracks after the DJ moved the grid by hand', () => {
+  // Over half a beat with the cues on beats, so the nearest beat of the moved grid is not the beat
+  // the suggestion was found on.
+  const MOVED_MS = 300
+  const onBeats = () => setup(ON_BEAT, '103', ON_BEAT, GRID, 'beat')
+  const batch = (onlySure = false) =>
+    acceptAutoMarks(
+      new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+      [{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }],
+      { cueFlows: KEPT, activeCueFlow: 'mine', cueQuantize: 'beat', cueLettersByTime: true },
+      { onlySure },
+    )
+  const movedByHand = async () => {
+    onBeats()
+    await ready()
+    await suggest()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    const right = await screen.findByTestId('cues-grid-right')
+    for (let i = 0; i < MOVED_MS / 5; i++) fireEvent.click(right)
+  }
+  const leave = () => {
+    cleanup()
+    resetEditorSections()
+  }
+
+  // The list's Accept placed the suggestions on the beats of the grid as rekordbox had it, while
+  // the editor puts them on the grid the DJ moved: the same track came out two different ways.
+  it('places the cues where the editor would have placed them', async () => {
+    await movedByHand()
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    const inTheEditor = placed()
+    expect(inTheEditor).toEqual(expect.arrayContaining(DROPS.map((ms) => ms + MOVED_MS)))
+    leave()
+    resetCueSession()
+
+    await movedByHand()
+    leave()
+    await batch()
+    onBeats()
+    await ready()
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()).toEqual(inTheEditor)
+  })
+
+  it('keeps the doubtful ones it leaves behind carried onto the moved grid', async () => {
+    dropProposals.mockReturnValue([
+      { ms: DROPS[0], sure: true, quietBars: 8 },
+      { ms: DROPS[1], sure: false, quietBars: 1 },
+    ])
+    await movedByHand()
+    leave()
+    await batch(true)
+    onBeats()
+    await ready()
+    await screen.findByTestId(`cue-wave-suggestion-hit-${DROPS[1] + MOVED_MS}`)
+    expect(screen.queryByTestId(`cue-wave-suggestion-hit-${DROPS[1]}`)).toBeNull()
   })
 })

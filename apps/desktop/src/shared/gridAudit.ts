@@ -70,11 +70,13 @@ function steadyWindows(audit: GridAudit, kicks: number[]): GridAudit['windows'] 
     .flat()
 }
 
-export function checkOfAudit(audit: GridAudit, kicks: number[]): GridCheck {
+// shiftMs is how far the grid moved since the audit was taken: every kick is then that much
+// earlier relative to its line, which is how the offsets on screen read the moved grid too.
+export function checkOfAudit(audit: GridAudit, kicks: number[], shiftMs = 0): GridCheck {
   const steady = steadyWindows(audit, kicks)
   if (steady === null)
     return audit.heardPerMinute >= HEARD_PER_MINUTE ? { kind: 'tempo' } : { kind: 'unmeasured' }
-  const kept = steady.map((w) => w.offsetMs)
+  const kept = steady.map((w) => w.offsetMs - shiftMs)
   let sustainedMs = 0
   for (let i = 0; i + SUSTAINED_WINDOWS <= kept.length; i++) {
     const nearest = kept

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { DropProposal } from '../../../shared/autoCue'
+import type { EditableGrid } from '../../../shared/gridEdit'
 import { SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow } from '../../../shared/types'
 import { type CueDraft, type DraftCue, gridRequestOf, wantedOfDraft } from './cueDraft'
@@ -7,7 +8,8 @@ import type { GridReview } from './gridAdjust'
 import type { GridGateKey } from './gridGate'
 
 export type AutoMark =
-  | { kind: 'proposed'; proposals: DropProposal[] }
+  // grid is the one the editor found them on, so a grid moved by hand since carries them over.
+  | { kind: 'proposed'; proposals: DropProposal[]; grid?: EditableGrid | null }
   | { kind: 'none' }
   | { kind: 'marked' }
   | { kind: 'unanalysed' }
@@ -33,6 +35,10 @@ let marks: ReadonlyMap<string, AutoMark> = new Map()
 const answeredAutoMarks = new Set<string>()
 let adjusts: ReadonlyMap<string, GridAdjust> = new Map()
 const playheads = new Map<string, number>()
+// Fit the grid too as the DJ left it on a draft. The editor mounts anew on folding or opening
+// full screen, and pressed again there it would fit over a grid they moved by hand. It lives
+// as long as the draft: saved or discarded, the hand-moved grid is written or gone.
+const autoGridPressed = new Map<string, { draftKey: string; pressed: boolean }>()
 let focus: { contentId: string; ms: number } | null = null
 const listeners = new Set<() => void>()
 let unsaved: ReadonlySet<string> = new Set()
@@ -41,9 +47,29 @@ function notify(): void {
   for (const listener of listeners) listener()
 }
 
-function changed(): void {
-  unsaved = new Set(drafts.keys())
+// A moved grid is told once it has rested this long: a drag, a held button or a jump moves it
+// on every mouse move or frame, and every notice repaints the App and recounts the bad grid
+// filter over the whole list. The draft itself is kept at once, so nothing is lost meanwhile.
+const GRID_SETTLE_MS = 250
+let gridNotice: ReturnType<typeof setTimeout> | null = null
+
+function tell(): void {
+  if (gridNotice) clearTimeout(gridNotice)
+  gridNotice = null
   notify()
+}
+
+// The same set while the same tracks are unsaved, so the App and main hear nothing new.
+function changed(): void {
+  const same = unsaved.size === drafts.size && [...drafts.keys()].every((id) => unsaved.has(id))
+  if (same) return
+  unsaved = new Set(drafts.keys())
+  tell()
+}
+
+function gridMoved(): void {
+  if (gridNotice) clearTimeout(gridNotice)
+  gridNotice = setTimeout(tell, GRID_SETTLE_MS)
 }
 
 export function subscribeCueDrafts(listener: () => void): () => void {
@@ -82,7 +108,8 @@ export function keepDraft(
 ): void {
   const previous = drafts.get(contentId)
   drafts.set(contentId, { draftKey, value, target, base })
-  if (!previous || previous.value.grid !== value.grid) changed()
+  if (!previous) changed()
+  else if (previous.value.grid !== value.grid) gridMoved()
 }
 
 export function keepDrafts(
@@ -94,13 +121,16 @@ export function keepDrafts(
     base: QueuedCues | null
   }[],
 ): void {
+  let added = false
   let moved = false
   for (const { contentId, draftKey, value, target, base } of entries) {
     const previous = drafts.get(contentId)
     drafts.set(contentId, { draftKey, value, target, base })
-    if (!previous || previous.value.grid !== value.grid) moved = true
+    if (!previous) added = true
+    else if (previous.value.grid !== value.grid) moved = true
   }
-  if (moved) changed()
+  if (added) changed()
+  else if (moved) gridMoved()
 }
 
 export function keptOnSurcoGrid(contentId: string): boolean {
@@ -190,13 +220,26 @@ export function keptDrafts(): {
   }))
 }
 
+export function keptAutoGridPressed(contentId: string, draftKey: string): boolean | undefined {
+  const kept = autoGridPressed.get(contentId)
+  return kept?.draftKey === draftKey ? kept.pressed : undefined
+}
+
+export function keepAutoGridPressed(contentId: string, draftKey: string, pressed: boolean): void {
+  autoGridPressed.set(contentId, { draftKey, pressed })
+}
+
 export function forgetDraft(contentId: string): void {
+  autoGridPressed.delete(contentId)
   if (drafts.delete(contentId)) changed()
 }
 
 export function forgetDrafts(contentIds: string[]): void {
   let removed = false
-  for (const contentId of contentIds) if (drafts.delete(contentId)) removed = true
+  for (const contentId of contentIds) {
+    autoGridPressed.delete(contentId)
+    if (drafts.delete(contentId)) removed = true
+  }
   if (removed) changed()
 }
 
@@ -314,12 +357,14 @@ export function settleCueFocus(): void {
 
 export function resetCueSession(): void {
   drafts.clear()
+  autoGridPressed.clear()
   playheads.clear()
   focus = null
   marks = new Map()
   answeredAutoMarks.clear()
   adjusts = new Map()
-  changed()
+  unsaved = new Set()
+  tell()
 }
 
 export function useCueSessionFor(collection: string | undefined): void {

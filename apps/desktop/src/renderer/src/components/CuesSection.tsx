@@ -26,7 +26,7 @@ import { useTranslation } from 'react-i18next'
 import type { DropInput, DropProposal } from '../../../shared/autoCue'
 import { withBars } from '../../../shared/barPhase'
 import { activeCueFlow, DEFAULT_CUE_FLOW_ID, MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
-import { nearestBeatMs, offGridCues } from '../../../shared/cueGrid'
+import { offGridCues } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import { BEATS_PER_BAR, nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
@@ -34,7 +34,6 @@ import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { auditNear, checkOfAudit, needsGridFix } from '../../../shared/gridAudit'
 import {
   autoFitGrid,
-  carryOntoGrid,
   detectedBeatNear,
   type EditableGrid,
   editAt,
@@ -59,6 +58,7 @@ import { type CueAudition, useCueAudition } from '../hooks/useCueAudition'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useLatest } from '../hooks/useLatest'
 import { useReplacedTracks, useReviewReplaced } from '../hooks/useReplacedTracks'
+import { useSettled } from '../hooks/useSettled'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import {
   cueDropInputQuery,
@@ -79,7 +79,9 @@ import type { CueActions } from '../lib/commands'
 import { dropsOnGrid, withoutCallInBar } from '../lib/cueAutoMark'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import {
+  beatsOfDraft,
   type CueDraft,
+  carriedMs,
   type DraftAction,
   type DraftContext,
   type DraftCue,
@@ -119,6 +121,8 @@ import {
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
+  keepAutoGridPressed,
+  keptAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
   keepDraft,
@@ -133,13 +137,14 @@ import {
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
-import { quantizePoints, withCutFirstBeat } from '../lib/cueWave'
-import { formatTime } from '../lib/duration'
+import { quantizePoints } from '../lib/cueWave'
+import { formatTime, signedMs } from '../lib/duration'
+import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
-import type { SavedCues } from '../lib/phraseCountBatch'
+import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
@@ -315,6 +320,16 @@ const AUTO_MARK_SETTLE_MS = 400
 // The full-screen slot over the overview holds its height whatever bar shows in it, so a bar
 // arriving or leaving never moves the waves; a bar in it is never taller than this.
 const NOTICES_HEIGHT = '36px'
+const GRID_SETTLE_MS = 250
+// Below this a line is on its kick for any ear, and the jump has nothing to move or to undo.
+const JUMP_MIN_MS = 0.05
+// A frame that lasted longer (tab in the background, a stall) is stepped as 50 ms so the line
+// does not leap across the distance in one frame.
+const MAX_JUMP_FRAME_S = 0.05
+// A save waits for the hand-over of the one before it, whichever editor started it: the editor
+// mounted anew on folding or opening full screen knows nothing of a Save all still handing
+// over, and its own save handed over first, so the older counts landed after it.
+let handingOver: Promise<void> = Promise.resolve()
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
   saved: boolean
@@ -558,6 +573,7 @@ function Editing({
   audition,
   onJumpBars,
   onQuantize,
+  onGridMagnet,
   onFlow,
   onDiscard,
   onRestore,
@@ -583,6 +599,7 @@ function Editing({
   audition: CueAudition
   onJumpBars?: (bars: CueJumpBars) => void
   onQuantize?: (unit: CueQuantize) => void
+  onGridMagnet?: (on: boolean) => void
   onFlow?: (id: string) => void
   onDiscard: () => void
   onRestore: () => void
@@ -633,19 +650,31 @@ function Editing({
   )
   // A cue step is the DJ's newest action, so it takes ⌘Z away from an older Reviewed whose
   // card keeps its own Undo. Selecting or stepping back changes no cue.
-  const dispatch = useCallback((action: DraftAction) => {
-    if (action.type !== 'select' && action.type !== 'undo') takeShortcutUndo()
-    stepDraft(action)
+  const gridJump = useRef<{ frame: number; stopped: boolean; target: DraftAction } | null>(null)
+  const [jumpTarget, setJumpTarget] = useState<DraftAction | null>(null)
+  const stopGridJump = useCallback(() => {
+    if (!gridJump.current) return
+    gridJump.current.stopped = true
+    cancelAnimationFrame(gridJump.current.frame)
+    gridJump.current = null
+    setJumpTarget(null)
   }, [])
-  // The cut first kick joins the beats cues are placed on, not only the ones drawn: a line the
-  // DJ sees but cannot put a cue on sent the A to the second line every time.
-  const grid = useMemo(
-    () =>
-      withCutFirstBeat(
-        state.grid && draftGridChanged(state) ? gridBeats(state.grid, read.durationMs) : read.grid,
-      ),
-    [state, read],
+  const jumping = useRef(false)
+  // Anything the DJ does besides the jump itself (a button, a key, undo, a cue) leaves the
+  // grid where it is, so the animation never drags it back to the kick over their action.
+  const dispatch = useCallback(
+    (action: DraftAction) => {
+      if (!jumping.current) stopGridJump()
+      if (!['select', 'undo', 'cancel-grid-gesture'].includes(action.type)) takeShortcutUndo()
+      stepDraft(action)
+    },
+    [stopGridJump],
   )
+  // Leaving the editor mid jump lands it on the kick the DJ asked for, as a save does, so the
+  // kept draft never holds a grid part way that a later Save all would write.
+  const landGridJump = useRef<() => void>(() => {})
+  useEffect(() => () => landGridJump.current(), [])
+  const grid = useMemo(() => beatsOfDraft(state, read), [state, read])
   const ctx = useMemo(
     () => ({
       beats: grid.map((b) => b.ms),
@@ -674,31 +703,139 @@ function Editing({
     onSurcoGrid,
   })
   const gridOff = gate === null ? null : tr(gate)
-  const fitting = useQuery({ ...gridFitQuery(cue.contentId), enabled: false }).isFetching
+  const fitRead = useQuery({ ...gridFitQuery(cue.contentId), enabled: false })
+  const fitting = fitRead.isFetching
+  const noKicks = fitRead.status !== 'pending' && !fitting && !fitRead.data
+  const live = useMemo(() => ({ beats: ctx.beats, grid: state.grid }), [ctx.beats, state.grid])
+  const settledGrid = useSettled(live, GRID_SETTLE_MS)
+  const settledBeats = settledGrid.beats
   const auditing = useQuery({
-    ...gridAuditQuery(cue.contentId, ctx.beats),
+    ...gridAuditQuery(cue.contentId, settledBeats),
     enabled: false,
   }).isFetching
-  const fine = useCueWaveFine(cue.contentId, maximized && !fitting && !auditing)
+  const fine = useCueWaveFine(cue.contentId, maximized && !fitting && !auditing, maximized)
   const measuring = gridOff === null && (!maximized || fine !== undefined)
-  const audit = useGridAudit(cue.contentId, ctx.beats, measuring && state.grid !== null)
+  const { audit, stale: auditStale } = useGridAudit(
+    cue.contentId,
+    settledBeats,
+    measuring && state.grid !== null,
+  )
+  // The audit on screen stays the previous one until the new fetch lands, so the shift is
+  // measured from the grid that audit was taken on, not from the settled one.
+  const [auditGrid, setAuditGrid] = useState(settledGrid.grid)
+  if (audit && !auditStale && auditGrid !== settledGrid.grid) setAuditGrid(settledGrid.grid)
+  const shiftMs = pendingShiftMs(auditGrid, state.grid)
   const gridFit = useGridFit(
     cue.contentId,
     measuring && (state.grid === null || audit !== undefined),
   )
   const fitPending = gridOff === null && (fitting || (auditing && gridFit === null))
   const gridCheck = useMemo(
-    () => (audit ? checkOfAudit(audit, programBeats) : null),
-    [audit, programBeats],
+    () => (audit ? checkOfAudit(audit, programBeats, shiftMs) : null),
+    [audit, programBeats, shiftMs],
   )
   const offsetsAt = (ms: number) => {
     const here = audit && auditNear(audit, programBeats, ms)
     const end = audit && auditNear(audit, programBeats, read.durationMs)
-    return here && end ? { hereMs: here.gridMs, endMs: end.gridMs } : null
+    return here && end ? { hereMs: here.gridMs + shiftMs, endMs: end.gridMs + shiftMs } : null
   }
   const tolerance = settings.cueGridTolerance
   const needsFix = gridCheck !== null && needsGridFix(gridCheck, tolerance)
-  const setGrid = (next: EditableGrid) => dispatch({ type: 'set-grid', grid: next })
+  // Pressed, Accept fits the grid before placing the suggestions. A grid the DJ moved by hand is
+  // their call, so any hand move unpresses it and Accept no longer fits over their work.
+  const [gridPressed, setGridPressed] = useState(
+    () => keptAutoGridPressed(cue.contentId, draftKey) ?? true,
+  )
+  const setGrid = (next: EditableGrid, gesture?: number) => {
+    setGridPressed(false)
+    dispatch({ type: 'set-grid', grid: next, gesture })
+  }
+  const keyGesture = useRef<number | null>(null)
+  const [dragArmed, setDragArmed] = useState(false)
+  const gridDragStart = useRef<{
+    grid: EditableGrid
+    gesture: number
+    depth: number
+    pressed: boolean
+  } | null>(null)
+  const gridDragOn = maximized && gridOff === null && state.grid !== null
+  useEffect(() => {
+    if (gridDragOn) return
+    landGridJump.current()
+    gridDragStart.current = null
+    setDragArmed(false)
+  }, [gridDragOn])
+  const gridDragOf = (grid: EditableGrid) => ({
+    armed: dragArmed,
+    kickNear:
+      gridFit && settings.cueGridMagnet
+        ? (ms: number) => detectedBeatNear(gridFit, ms, programBeats)
+        : undefined,
+    // The jump goes to the kicks that were heard, with the magnet on or off.
+    kickAt: gridFit ? (ms: number) => detectedBeatNear(gridFit, ms, programBeats) : undefined,
+    onPress: stopGridJump,
+    onJump: (lineMs: number, deltaMs: number) => {
+      stopGridJump()
+      if (Math.abs(deltaMs) < JUMP_MIN_MS) return
+      setGridPressed(false)
+      const gesture = nextGridGesture()
+      const movedBy = (moved: number): DraftAction => ({
+        type: 'set-grid',
+        grid: editAt(grid, lineMs, (zone) => shiftGrid(zone, moved)) ?? grid,
+        gesture,
+      })
+      const apply = (moved: number) => {
+        jumping.current = true
+        try {
+          dispatch(movedBy(moved))
+        } finally {
+          jumping.current = false
+        }
+      }
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        apply(deltaMs)
+        return
+      }
+      const run = { frame: 0, stopped: false, target: movedBy(deltaMs) }
+      gridJump.current = run
+      setJumpTarget(run.target)
+      let spring = { x: 0, v: 0 }
+      let last: number | null = null
+      const tick = (at: number) => {
+        if (run.stopped) return
+        const dtS = last === null ? 1 / 60 : Math.min((at - last) / 1000, MAX_JUMP_FRAME_S)
+        last = at
+        spring = springStep(spring, deltaMs, dtS)
+        const arrived = Math.abs(deltaMs - spring.x) < JUMP_MIN_MS && Math.abs(spring.v) < 1
+        apply(arrived ? deltaMs : spring.x)
+        if (arrived) stopGridJump()
+        else run.frame = requestAnimationFrame(tick)
+      }
+      run.frame = requestAnimationFrame(tick)
+    },
+    // Every move is applied to the grid as it was when the drag began, so the line follows the
+    // mouse exactly and the rounding of one step never piles onto the next.
+    onMove: (lineMs: number, deltaMs: number) => {
+      const start = gridDragStart.current ?? {
+        grid,
+        gesture: nextGridGesture(),
+        depth: state.past.length,
+        pressed: gridPressed,
+      }
+      gridDragStart.current = start
+      setGrid(
+        editAt(start.grid, lineMs, (zone) => shiftGrid(zone, deltaMs)) ?? start.grid,
+        start.gesture,
+      )
+    },
+    onEnd: (cancelled: boolean) => {
+      const start = gridDragStart.current
+      gridDragStart.current = null
+      if (!cancelled || !start) return
+      dispatch({ type: 'cancel-grid-gesture', depth: start.depth })
+      setGridPressed(start.pressed)
+    },
+  })
   const [pinned, setPinned] = useState<{ grid: EditableGrid; pins: number[] } | null>(null)
   const pins = pinned && sameGrid(pinned.grid, state.grid) ? pinned.pins : []
   const pin = (exact: boolean) => {
@@ -719,6 +856,10 @@ function Editing({
       grid: next,
       beats: gridBeats(next, read.durationMs).map((b) => b.ms),
     })
+  const fitGridByHand = (next: EditableGrid) => {
+    setGridPressed(false)
+    fitGridTo(next)
+  }
   const [menu, setMenu] = useState<{ ms: number; x: number; y: number } | null>(null)
   const [markMenu, setMarkMenu] = useState<{
     key: string
@@ -783,6 +924,10 @@ function Editing({
     const kept = autoMarkOf(cue.contentId)
     return kept?.kind === 'proposed' ? kept.proposals : null
   })
+  const [proposedOn, setProposedOn] = useState<EditableGrid | null>(() => {
+    const kept = autoMarkOf(cue.contentId)
+    return kept?.kind === 'proposed' && kept.grid !== undefined ? kept.grid : state.grid
+  })
   const profileRead = useCueProfile()
   const taste = profileRead?.profile?.taste ?? null
   const [autoNote, setAutoNote] = useState<'none' | 'marked' | 'unanalysed' | null>(() => {
@@ -794,9 +939,22 @@ function Editing({
     () => (provisional ? withBars(grid, words ?? null) : grid),
     [provisional, grid, words],
   )
+  // The suggestions follow a grid moved by hand the way its cues do, so their chips and lines
+  // sit where the ghost shows the cues landing and Accept places them there. Worked out from the
+  // grid they were found on on each render, an undo or an Escape brings them back with the grid
+  // and a drag costs no update of its own.
+  const onDraftGrid = useCallback(
+    (p: DropProposal): DropProposal => {
+      const to = state.grid
+      if (!proposedOn || !to || sameGrid(proposedOn, to)) return p
+      return { ...p, ms: carriedMs(proposedOn, to, p.ms) }
+    },
+    [proposedOn, state.grid],
+  )
+  const carriedProposals = useMemo(() => (proposed ?? []).map(onDraftGrid), [proposed, onDraftGrid])
   const proposals = useMemo(
-    () => withoutCallInBar(proposed ?? [], state.cues, barGrid),
-    [proposed, state.cues, barGrid],
+    () => withoutCallInBar(carriedProposals, state.cues, barGrid),
+    [carriedProposals, state.cues, barGrid],
   )
   // While suggestions wait for an answer they are what the waves show: reviewing them moves the
   // pointer over the zoomed wave, and the preview of placing by hand there used to replace them.
@@ -810,13 +968,23 @@ function Editing({
   // Suggestions that came on their own stay out of the session while they are as they came:
   // kept, every row a DJ steps past in full screen showed them and the batch's Accept placed
   // them unseen. Changing them makes them the DJ's, kept like the ones the button asked for.
+  // They are kept as found, with the grid they were found on: kept as carried, every frame of a
+  // drag would tell the whole app. A grid moved under them changes them too: the track is no
+  // longer untouched, so opened again it would get no new ones on its own.
   const cameOnTheirOwn = useRef<DropProposal[] | null>(null)
   useEffect(() => {
-    const asTheyCame = proposed === cameOnTheirOwn.current && proposals.length === proposed?.length
-    if (proposals.length > 0 && !asTheyCame)
-      keepAutoMark(cue.contentId, { kind: 'proposed', proposals })
+    const asTheyCame =
+      proposed === cameOnTheirOwn.current &&
+      proposals.length === proposed?.length &&
+      sameGrid(proposedOn, state.grid)
+    if (proposed && proposals.length > 0 && !asTheyCame)
+      keepAutoMark(cue.contentId, {
+        kind: 'proposed',
+        proposals: proposed.filter((_, i) => proposals.includes(carriedProposals[i])),
+        grid: proposedOn,
+      })
     else if (autoMarkOf(cue.contentId)?.kind === 'proposed') forgetAutoMark(cue.contentId)
-  }, [cue.contentId, proposed, proposals])
+  }, [cue.contentId, proposed, proposals, carriedProposals, proposedOn, state.grid])
   const batchOf = useCallback(
     (list: number[]): DraftAction => ({
       type: 'batch',
@@ -842,6 +1010,7 @@ function Editing({
     setAutoNote(note)
     if (silent) cameOnTheirOwn.current = found
     setProposed(found)
+    setProposedOn(state.grid)
   }
   // The audio lands several renders after the read began: what it finds is snapped to the grid
   // the track has then, where Accept places it, never to the one the read began on.
@@ -931,53 +1100,59 @@ function Editing({
         if (untouched()) autoMark(true)
       }, AUTO_MARK_SETTLE_MS)
   })
-  const [gridPressed, setGridPressed] = useState(true)
   const gridOffered =
     proposals.length > 0 && needsFix && state.grid !== null && gridFit !== null && gridOff === null
   const [fitThenAccept, setFitThenAccept] = useState<{
     from: EditableGrid
     to: EditableGrid
     ms: number[]
+    fit: boolean
   } | null>(null)
   // mark-drop reads the beats of the grid the draft had when the render began, so the cues can
-  // only be placed once the fitted grid is what the draft holds. The suggestions are carried onto
-  // it the way the draft carries its cues, so none comes back that the DJ removed.
+  // only be placed once the fitted grid, or the one a jump landed on, is what the draft holds.
+  // The suggestions are carried onto it the way the draft carries its cues, so none comes back
+  // that the DJ removed: off the old beats only a fit snaps them, a jump leaves them where they are.
   useEffect(() => {
     if (!fitThenAccept || !sameGrid(state.grid, fitThenAccept.to)) return
-    const { from, to, ms } = fitThenAccept
-    const beats = gridBeats(to, read.durationMs).map((b) => b.ms)
+    const { from, to, ms, fit } = fitThenAccept
+    const beats = fit ? gridBeats(to, read.durationMs).map((b) => b.ms) : undefined
     setFitThenAccept(null)
-    dispatch(
-      batchOf(
-        ms.map((at) => carryOntoGrid(from, to, at, SAME_POSITION_MS) ?? nearestBeatMs(at, beats)),
-      ),
-    )
+    dispatch(batchOf(ms.map((at) => carriedMs(from, to, at, beats))))
     setProposed(null)
   })
   // Accepting is an answer too: undone, the track is empty again, yet the DJ has seen them.
+  // Mid drag it waits: Escape puts back the draft from before the drag, cues and all.
   const acceptProposals = () => {
-    if (fitThenAccept) return
+    if (fitThenAccept || gridDragStart.current) return
     keepAutoMarkAnswered(cue.contentId)
-    if (gridOffered && gridPressed && state.grid && gridFit) {
+    // Any step stops a jump where it is, so one in flight lands on its kick first, as a save
+    // does, and the suggestions go onto the grid the DJ asked for.
+    const landed = finishGridJump().grid
+    const ms = proposals.map((p) => p.ms)
+    if (gridOffered && gridPressed && state.grid && landed && gridFit) {
       const fitted = autoFitGrid(
-        state.grid,
+        landed,
         gridFit,
         head.get(),
         programBeats,
         rekordboxGrid,
         programGrid,
       )
-      if (!sameGrid(fitted, state.grid)) {
+      if (!sameGrid(fitted, landed)) {
         fitGridTo(fitted)
-        setFitThenAccept({ from: state.grid, to: fitted, ms: proposals.map((p) => p.ms) })
+        setFitThenAccept({ from: state.grid, to: fitted, ms, fit: true })
         return
       }
+    }
+    if (state.grid && landed && landed !== state.grid) {
+      setFitThenAccept({ from: state.grid, to: landed, ms, fit: false })
+      return
     }
     dispatch(acceptAll)
     setProposed(null)
   }
   const dropProposal = (ms: number) => {
-    setProposed((all) => (all ?? []).filter((p) => p.ms !== ms))
+    setProposed((all) => (all ?? []).filter((p) => onDraftGrid(p).ms !== ms))
     focusEditor()
   }
   // Taking the last one away with its ✕ answers them all, as Remove does.
@@ -1049,33 +1224,42 @@ function Editing({
     (await twinPlansOf(queryClient, drafts, settings, overwrite)).flatMap((p) =>
       p.status === 'planned' && savable(p.contentId) ? [p.request] : [],
     )
+  const ownTarget = useMemo(
+    () => ({
+      path: cue.path,
+      label: cue.label,
+      fingerprint: read.fingerprint,
+      ...(onSurcoGrid ? { provisional: true as const } : {}),
+    }),
+    [cue.path, cue.label, read.fingerprint, onSurcoGrid],
+  )
+  const ownBase = fresh ? queued : null
+  // A save mid jump would write the grid halfway to the kick, and the jump landing after it
+  // would mark the track unsaved again, so the jump lands at once and is kept before saving.
+  const finishGridJump = (): CueDraft => {
+    const run = gridJump.current
+    if (!run) return state
+    stopGridJump()
+    dispatch(run.target)
+    const landed = reduceDraft(state, run.target, ctx)
+    keepDraft(cue.contentId, draftKey, landed, ownTarget, ownBase)
+    return landed
+  }
+  landGridJump.current = finishGridJump
+  // While a jump runs the kept draft is the one it lands on, so the editor mounted anew on
+  // minimising or maximising starts from the kick and not from a grid part way.
   useEffect(() => {
-    if (unchanged) forgetDraft(cue.contentId)
-    else
-      keepDraft(
-        cue.contentId,
-        draftKey,
-        state,
-        {
-          path: cue.path,
-          label: cue.label,
-          fingerprint: read.fingerprint,
-          ...(onSurcoGrid ? { provisional: true as const } : {}),
-        },
-        fresh ? queued : null,
-      )
-  }, [
-    cue.contentId,
-    cue.path,
-    cue.label,
-    read.fingerprint,
-    draftKey,
-    state,
-    unchanged,
-    onSurcoGrid,
-    fresh,
-    queued,
-  ])
+    if (jumpTarget)
+      keepDraft(cue.contentId, draftKey, reduceDraft(state, jumpTarget, ctx), ownTarget, ownBase)
+    else if (unchanged) forgetDraft(cue.contentId)
+    else keepDraft(cue.contentId, draftKey, state, ownTarget, ownBase)
+    if (jumpTarget || !unchanged) keepAutoGridPressed(cue.contentId, draftKey, gridPressed)
+  }, [cue.contentId, draftKey, state, unchanged, ownTarget, ownBase, jumpTarget, ctx, gridPressed])
+  // Back as opened, the draft is forgotten and with it Fit the grid too as the DJ left it, so the
+  // editor mounted anew starts pressed: pressed again here, folding it does not change Return.
+  useEffect(() => {
+    if (unchanged) setGridPressed(true)
+  }, [unchanged])
   const pending = (c: DraftCue): boolean =>
     !inRekordbox.some(
       (r) => r.id === c.id && r.ms === c.ms && r.kind === c.kind && r.color === c.color,
@@ -1277,11 +1461,21 @@ function Editing({
       else dispatch({ type: 'undo' })
     } else if (key.type === 'redo') dispatch({ type: 'redo' })
     else if (key.type === 'save') {
-      if (!unchanged && !blocked && !saving) void saveWith(saveThen)
+      // A drag still under the mouse is not a grid the DJ has chosen yet.
+      if (!unchanged && !blocked && !saving && !gridDragStart.current) void saveWith(saveThen)
     } else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
     else if (key.type === 'pin') pin(key.exact)
-    else if (key.type === 'grid-shift' && state.grid && gridOff === null)
-      setGrid(editAt(state.grid, playheadMs, (zone) => shiftGrid(zone, key.ms)) ?? state.grid)
+    else if (key.type === 'grid-shift' && state.grid && gridOff === null) {
+      // The key's own repeats continue the press that started them, so a held ⌥← or ⌥→ is one
+      // undo step however long, and two taps however quick are two.
+      const gesture =
+        key.held && keyGesture.current !== null ? keyGesture.current : nextGridGesture()
+      keyGesture.current = gesture
+      setGrid(
+        editAt(state.grid, playheadMs, (zone) => shiftGrid(zone, key.ms)) ?? state.grid,
+        gesture,
+      )
+    }
   }
   const onKey = (e: React.KeyboardEvent) => {
     if (maximized) {
@@ -1338,6 +1532,20 @@ function Editing({
       document.removeEventListener('mousedown', onDown)
     }
   }, [colourOpen, focusEditor])
+  // Capture on body runs before the bubble listeners of the open menus, so it looks for an open
+  // popover itself and leaves that Escape to it. Only a trigger that says it is expanded counts:
+  // a list that is always on the page (the track list is a listbox) must never hold Escape back.
+  useEffect(() => {
+    if (!dragArmed || menuOpen || colourOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (document.querySelector('[aria-haspopup][aria-expanded="true"]')) return
+      e.stopPropagation()
+      setDragArmed(false)
+    }
+    document.body.addEventListener('keydown', onKey, true)
+    return () => document.body.removeEventListener('keydown', onKey, true)
+  }, [dragArmed, menuOpen, colourOpen])
   useEffect(() => {
     if (maximized) editorRef.current?.focus()
   }, [maximized])
@@ -1363,7 +1571,10 @@ function Editing({
   }))
   const [saveFailed, setSaveFailed] = useState(false)
   const { review } = useReviewReplaced()
-  const send = async (reqs: SaveCuesRequest[]): Promise<boolean> => {
+  // A save mid jump lands it first, so what follows the save takes the landed draft and not
+  // the one this render still holds.
+  const send = async (reqs: SaveCuesRequest[], draft: CueDraft): Promise<boolean> => {
+    await handingOver
     saveEcho.expectSave(reqs)
     const saved = await window.api.dj
       .askToApply(programsOfSave(reqs))
@@ -1382,8 +1593,8 @@ function Editing({
     void recordCueEdits(
       queryClient,
       reqs.flatMap(({ contentId }) => {
-        const draft = contentId === cue.contentId ? state : kept.get(contentId)
-        return draft ? [{ contentId, draft }] : []
+        const saved = contentId === cue.contentId ? draft : kept.get(contentId)
+        return saved ? [{ contentId, draft: saved }] : []
       }),
     )
     forgetDrafts(reqs.map((r) => r.contentId))
@@ -1399,33 +1610,48 @@ function Editing({
       review(path, programs).catch((error) => window.api.logError(String(error)))
     }
     // The open track on the grid its cues were placed on, which a grid moved here has not
-    // reached the cache yet; the rest of a lot on the grid last read for each. Cues saved on
-    // Surco's own grid are left out: rekordbox moves them onto its beats once it analyses.
-    const counted = reqs.flatMap((r) => {
-      if (r.provisional) return []
-      const beats =
-        r.contentId === cue.contentId
-          ? grid
-          : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(r.contentId).queryKey)?.grid
-      return beats ? [{ contentId: r.contentId, cues: r.wanted, grid: beats }] : []
-    })
-    if (counted.length > 0) onSaved?.(counted)
-    await refreshQueued()
+    // reached the cache yet; the rest of a lot on the grid last read for each, or read for one
+    // never opened. The save stays busy through those reads, so a second save cannot be
+    // overtaken by counts of these older cues. Only the open track's library: a twin's comment
+    // belongs to no row of the open list. Cues saved on Surco's own grid are left out:
+    // rekordbox moves them onto its beats once it analyses.
+    handingOver = (async () => {
+      await refreshQueued()
+      if (onSaved) {
+        const draftOf = (contentId: string) =>
+          contentId === cue.contentId ? draft : kept.get(contentId)
+        await handOverSavedCues(
+          reqs.filter((r) => !r.provisional && programOf(r.contentId) === programOf(cue.contentId)),
+          draftOf,
+          (contentId) =>
+            contentId === cue.contentId
+              ? read
+              : queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
+          onSaved,
+          () => true,
+        ).catch((error) => window.api.logError(String(error)))
+      }
+    })()
+    await handingOver
     return true
   }
   const save = async () => {
-    const saved = await send([
-      {
-        contentId: cue.contentId,
-        path: cue.path,
-        label: cue.label,
-        wanted,
-        fingerprint: read.fingerprint,
-        ...(onSurcoGrid ? { provisional: true as const } : {}),
-        ...gridRequestOf(state),
-      },
-      ...(flowMarked ? await twinRequests([own]) : []),
-    ])
+    const draft = finishGridJump()
+    const saved = await send(
+      [
+        {
+          contentId: cue.contentId,
+          path: cue.path,
+          label: cue.label,
+          wanted: wantedOfDraft(draft.cues),
+          fingerprint: read.fingerprint,
+          ...(onSurcoGrid ? { provisional: true as const } : {}),
+          ...gridRequestOf(draft),
+        },
+        ...(flowMarked ? await twinRequests([{ ...own, draft }]) : []),
+      ],
+      draft,
+    )
     if (saved) setProposed(null)
     return saved
   }
@@ -1461,14 +1687,15 @@ function Editing({
   const unsavedTracks = [...unsavedSet].filter(savable).length
   const [savingAll, setSavingAll] = useState(false)
   const saveAll = async () => {
+    const draft = finishGridJump()
     setSavingAll(true)
     try {
       await forgetStaleDrafts(queryClient)
       const mine = draftsToSave().filter((r) => savable(r.contentId))
-      await send([
-        ...mine,
-        ...(await twinRequests(keptDrafts().filter((d) => savable(d.contentId)))),
-      ])
+      await send(
+        [...mine, ...(await twinRequests(keptDrafts().filter((d) => savable(d.contentId))))],
+        draft,
+      )
     } finally {
       setSavingAll(false)
     }
@@ -1826,7 +2053,7 @@ function Editing({
       onClick={() =>
         state.grid &&
         gridFit &&
-        fitGridTo(
+        fitGridByHand(
           autoFitGrid(state.grid, gridFit, head.get(), programBeats, rekordboxGrid, programGrid),
         )
       }
@@ -1940,6 +2167,9 @@ function Editing({
           proposals={proposals}
           onAcceptProposal={acceptProposal}
           onDropProposal={removeProposal}
+          gridDrag={
+            maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined
+          }
         />
       )}
     </AtHead>
@@ -2228,6 +2458,7 @@ function Editing({
                     tolerance={tolerance}
                     playheadMs={playheadMs}
                     pins={pins}
+                    shiftMs={shiftMs}
                     onSeek={seekTo}
                   />
                 )}
@@ -2569,12 +2800,17 @@ function Editing({
                           needsFix={needsFix}
                           playheadMs={playheadMs}
                           onChange={setGrid}
-                          onFit={fitGridTo}
+                          onFit={fitGridByHand}
                           onDone={focusEditor}
                           zones={rekordboxGrid}
                           kicks={programBeats}
                           bars={programGrid}
                           onPin={pin}
+                          dragArmed={dragArmed}
+                          onDragArmed={setDragArmed}
+                          magnet={settings.cueGridMagnet}
+                          onMagnet={(on) => onGridMagnet?.(on)}
+                          magnetReason={noKicks ? tr('editor.cues.gridBatch.unmeasured') : null}
                         />
                       )}
                     </AtHead>
@@ -2593,11 +2829,6 @@ function Editing({
       )}
     </fieldset>
   )
-}
-
-const signedMs = (ms: number): string => {
-  const whole = Math.round(ms)
-  return `${whole > 0 ? '+' : whole < 0 ? '−' : ''}${Math.abs(whole)} ms`
 }
 
 function GridOffset({
@@ -2636,6 +2867,7 @@ export function CuesSection({
   track,
   onJumpBars,
   onQuantize,
+  onGridMagnet,
   onFlow,
   actionsRef,
   footer,
@@ -2650,6 +2882,7 @@ export function CuesSection({
   track?: CueTrackInfo
   onJumpBars?: (bars: CueJumpBars) => void
   onQuantize?: (unit: CueQuantize) => void
+  onGridMagnet?: (on: boolean) => void
   onFlow?: (id: string) => void
   actionsRef?: { current: CueActions | null }
   footer?: React.ReactNode
@@ -2787,6 +3020,7 @@ export function CuesSection({
         audition={audition}
         onJumpBars={onJumpBars}
         onQuantize={onQuantize}
+        onGridMagnet={onGridMagnet}
         onFlow={onFlow}
         actionsRef={actionsRef}
         saveThen={saveThen}

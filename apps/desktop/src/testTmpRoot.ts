@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import log from 'electron-log/main'
 import { afterAll } from 'vitest'
@@ -29,6 +29,16 @@ for (const name of readdirSync(runs)) {
 }
 const runDir = mkdtempSync(join(runs, 'run-'))
 process.env.TMPDIR = runDir
+// A test never sees the home folder of whoever runs it: code that looks a library up with no
+// path configured starts from there, and a cleanup aimed at `homedir()` once emptied a real
+// one. The tools that work on real libraries on purpose read SURCO_REAL_HOME instead.
+process.env.SURCO_REAL_HOME ??= homedir()
+const home = join(runDir, 'home')
+mkdirSync(home)
+process.env.HOME = home
+process.env.USERPROFILE = home
+if (process.env.APPDATA) process.env.APPDATA = join(home, 'AppData', 'Roaming')
+if (process.env.LOCALAPPDATA) process.env.LOCALAPPDATA = join(home, 'AppData', 'Local')
 log.transports.file.resolvePathFn = () => join(runDir, 'main.log')
 setLibraryBackupRoot(join(runDir, 'backups'))
 // Background work can still log once a file's tests are done; writing into the removed

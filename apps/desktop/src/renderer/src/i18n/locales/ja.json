@@ -1365,6 +1365,8 @@
         "half": "½ 半分",
         "left": "グリッドを左へ 5 ms、⇧で 1 ms (⌥←)",
         "right": "グリッドを右へ 5 ms、⇧で 1 ms (⌥→)",
+        "drag": "グリッドをドラッグ",
+        "magnet": "キックにスナップ",
         "widen": "グリッドを広げる（BPMを下げる）",
         "narrow": "グリッドを狭める（BPMを上げる）",
         "downbeat": "再生位置を小節の1拍目に",
@@ -3745,7 +3747,8 @@
       "rekordbox": "rekordbox",
       "engine": "Engine DJ",
       "traktor": "Traktor",
-      "virtualdj": "VirtualDJ"
+      "virtualdj": "VirtualDJ",
+      "serato": "Serato"
     },
     "detail": {
       "pending": "保留中、{{program}}の終了時に反映",
@@ -3791,6 +3794,7 @@
       "rekordboxCuesLost_other": "rekordboxのキューが{{count}}個から{{after}}個になりました",
       "rekordboxCuesChanged_one": "rekordboxのキューが{{count}}個から{{after}}個になりました",
       "rekordboxCuesChanged_other": "rekordboxのキューが{{count}}個から{{after}}個になりました",
+      "rekordboxCuesMisplaced": "rekordboxのキューが音声に合わせて動いていません",
       "rekordboxAnalysisEmptied": "rekordboxの解析が変わりました",
       "rekordboxAnalysisStale": "rekordboxに古いファイルの解析が残っています",
       "rekordboxPlaylistMissing": "トラックがrekordboxのプレイリスト{{playlist}}にありません",
@@ -3828,7 +3832,11 @@
       "virtualdjMissing": "トラックがVirtualDJにありません",
       "virtualdjSizeDiffers": "VirtualDJのサイズが新しいファイルと違います",
       "virtualdjPlaylistMissing": "トラックがVirtualDJのリスト{{playlist}}にありません",
-      "virtualdjUnreadable": "VirtualDJを確認できませんでした"
+      "virtualdjUnreadable": "VirtualDJを確認できませんでした",
+      "seratoOk": "{{format}}を参照",
+      "seratoStillOld": "Seratoはまだ{{format}}を参照しています",
+      "seratoMissing": "トラックがSeratoにありません",
+      "seratoUnreadable": "Seratoを確認できませんでした"
     },
     "retry": "再試行",
     "sourceGoneKeptLine": "オリジナルはもうありません。コピーは<0>{{panel}}</0>にあります",

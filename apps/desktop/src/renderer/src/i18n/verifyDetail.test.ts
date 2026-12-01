@@ -2,6 +2,7 @@ import i18next from 'i18next'
 import { describe, expect, it } from 'vitest'
 import {
   type CheckDetail,
+  PLACE_ORDER,
   VERIFY_DETAIL_KEYS,
   type VerifyDetailKey,
 } from '../../../shared/verification'
@@ -88,6 +89,7 @@ const SENT: Record<VerifyDetailKey, CheckDetail['params'][]> = {
     { before: 1, after: 4 },
     { before: 3, after: 8 },
   ],
+  rekordboxCuesMisplaced: [undefined],
   rekordboxAnalysisEmptied: [undefined],
   rekordboxAnalysisStale: [undefined],
   rekordboxPlaylistMissing: [{ playlist: 'Peak time' }],
@@ -121,6 +123,10 @@ const SENT: Record<VerifyDetailKey, CheckDetail['params'][]> = {
   virtualdjSizeDiffers: [undefined],
   virtualdjPlaylistMissing: [{ playlist: 'Sets' }],
   virtualdjUnreadable: [undefined],
+  seratoOk: [{ format: 'AIFF' }],
+  seratoStillOld: [{ format: 'MP3' }],
+  seratoMissing: [undefined],
+  seratoUnreadable: [undefined],
 }
 
 // The shield and the amber line print whatever key main judged with. A key with no string in
@@ -150,6 +156,13 @@ describe('verification details', () => {
       expect(unread).toEqual([])
     },
   )
+
+  // The shield and the footer name each place by verify.places; a place missing there prints
+  // the raw key next to its line.
+  it.each(LOCALES)('%s names every place the check can list', (_lng, locale) => {
+    const places = (locale.verify as { places: Record<string, unknown> }).places
+    expect(PLACE_ORDER.filter((place) => typeof places[place] !== 'string')).toEqual([])
+  })
 
   // A stale row left the cues, the grid or the loops behind: the line names which.
   it.each(LOCALES)('%s names what of a stale Engine DJ row did not follow', (lng, locale) => {

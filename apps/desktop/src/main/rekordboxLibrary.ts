@@ -53,11 +53,24 @@ export type RepointResult =
       // provisional list settles on the grid rekordbox draws once it has analysed the file,
       // and the ones that were off the old grid, which stay where the shift put them.
       settleOnGrid?: Record<string, { wanted: WantedCue[]; free?: string[] }>
+      // What this write did to each row's cues and playlists, by row. Absent when they did not
+      // read, and then nothing is judged of them.
+      witnessed?: Record<string, RepointVerdict>
     }
   | { written: false; reason: 'no-match' | 'output-missing' | 'unreadable' | 'occupied' }
   | { written: false; reason: 'rekordbox-running' | 'backup-failed' | 'write-failed' }
   | { written: false; reason: 'read-only' }
   | { written: false; reason: 'ambiguous'; ids: string[] }
+
+// Judged inside the write's own transaction, with rekordbox closed: nothing but the write can
+// have touched the row between the two reads. The check after a conversion can come hours
+// later, after the DJ moved cues or edited playlists, and a comparison made then cannot tell
+// the DJ's work from the write's.
+export type RepointVerdict =
+  | 'ok'
+  | { key: 'rekordboxCuesLost' | 'rekordboxCuesChanged'; params: { before: number; after: number } }
+  | { key: 'rekordboxCuesMisplaced' }
+  | { key: 'rekordboxPlaylistMissing'; params: { playlist: string } }
 
 export interface RepointOptions extends FindOptions, RepointBatchOptions {
   // The file the collection points at now, and the one it should point at instead.
@@ -67,8 +80,9 @@ export interface RepointOptions extends FindOptions, RepointBatchOptions {
   audio?: { cueShiftMs: number }
   snapToGrid?: true
   // Seam for the tests to force the failure that must never be simulated by damaging a
-  // real collection: a write that dies halfway. Runs right after this track's row changed.
-  onWrite?: () => void
+  // real collection: a write that dies halfway, or one that breaks a cue or a playlist link.
+  // Runs right after this track's row changed, inside the write's transaction.
+  onWrite?: (db: Db) => void
 }
 
 // What a whole run shares. Seams for the tests too: a backup that cannot be made defaults
@@ -101,6 +115,69 @@ export async function repointTrack(
 }
 
 type Repoint = Omit<RepointOptions, keyof RepointBatchOptions>
+
+type Db = NonNullable<ReturnType<typeof openRekordboxDb>>
+
+interface RowWitness {
+  cueMs: number[]
+  playlists: { id: string; name: string }[]
+}
+
+// rekordbox stores a cue to the millisecond, and the shift is taken to a fraction of one.
+const CUE_SAME_MS = 1
+
+// One read of every row at once, so a big run scans a collection without indexes twice and
+// not twice per row. A read that fails only costs the verdict, never the write.
+function witnessReads(db: Db): ((ids: string[]) => Map<string, RowWitness> | null) | null {
+  try {
+    const cues = db.prepare(
+      `SELECT ContentID AS row, InMsec FROM djmdCue
+        WHERE ContentID IN (SELECT value FROM json_each(?)) AND coalesce(rb_local_deleted, 0) = 0`,
+    )
+    const lists = db.prepare(
+      `SELECT DISTINCT s.ContentID AS row, p.ID AS id, p.Name AS name
+         FROM djmdSongPlaylist s JOIN djmdPlaylist p ON p.ID = s.PlaylistID
+        WHERE s.ContentID IN (SELECT value FROM json_each(?)) AND p.Attribute = 0
+          AND coalesce(s.rb_local_deleted, 0) = 0 AND coalesce(p.rb_local_deleted, 0) = 0`,
+    )
+    return (ids) => {
+      try {
+        const rows = new Map<string, RowWitness>(
+          ids.map((id) => [id, { cueMs: [], playlists: [] }]),
+        )
+        const json = JSON.stringify(ids)
+        for (const c of cues.all(json) as { row: unknown; InMsec: number }[])
+          rows.get(String(c.row))?.cueMs.push(c.InMsec)
+        for (const p of lists.all(json) as { row: unknown; id: unknown; name: string }[])
+          rows.get(String(p.row))?.playlists.push({ id: String(p.id), name: p.name })
+        return rows
+      } catch {
+        return null
+      }
+    }
+  } catch {
+    return null
+  }
+}
+
+const ascending = (a: number, b: number) => a - b
+
+// Every cue where the run's shifts put it, each clamped at the start as shiftCues clamps it
+// (a shift of 0 leaves the cue alone), and every playlist still holding the row.
+function judgeWrite(before: RowWitness, shifts: number[], after: RowWitness): RepointVerdict {
+  const counts = { before: before.cueMs.length, after: after.cueMs.length }
+  if (counts.after < counts.before) return { key: 'rekordboxCuesLost', params: counts }
+  if (counts.after > counts.before) return { key: 'rekordboxCuesChanged', params: counts }
+  const want = before.cueMs
+    .map((ms) => shifts.reduce((at, s) => (s === 0 ? at : Math.max(0, at + s)), ms))
+    .sort(ascending)
+  const now = [...after.cueMs].sort(ascending)
+  if (!want.every((ms, i) => Math.abs(ms - now[i]) <= CUE_SAME_MS))
+    return { key: 'rekordboxCuesMisplaced' }
+  const kept = new Set(after.playlists.map((p) => p.id))
+  const lost = before.playlists.find((p) => !kept.has(p.id))
+  return lost ? { key: 'rekordboxPlaylistMissing', params: { playlist: lost.name } } : 'ok'
+}
 
 // rekordbox's quantised cues sit 0 to 2 ms from their beat in real collections; a cue further
 // off than this was set there by the DJ on purpose (a pickup, an offbeat) and is not the grid's.
@@ -334,7 +411,13 @@ export async function repointTracks(
     const now = new Date()
     const stamp = rekordboxStamp(now)
     const onGrid = new Map<number, Record<string, { wanted: WantedCue[]; free?: string[] }>>()
+    const verdicts = new Map<string, RepointVerdict>()
     write.transaction(() => {
+      // Every row is read before the first write: no write of the run touches another row's
+      // cues or playlists, so this is each row as its own write found it.
+      const witness = witnessReads(write)
+      const before = witness?.([...new Set(writes.map((w) => w.id))])
+      const shifts = new Map<string, number[]>()
       // Read before the writes below empty the analysis: only a cue that sat on the old
       // master's grid is one to settle on the new one. Without that grid nothing settles.
       const onOldGrid = new Map<string, Set<string>>()
@@ -344,6 +427,7 @@ export async function repointTracks(
       }
       for (const w of writes) {
         const { to, meta, audio, onWrite } = repoints[w.index]
+        shifts.set(w.id, [...(shifts.get(w.id) ?? []), audio?.cueShiftMs ?? 0])
         update.run(
           rekordboxStoredPath(to),
           basename(to),
@@ -377,7 +461,12 @@ export async function repointTracks(
         }
         // Placed after the statement so a test can fail the write once the row has
         // really changed — the only state in which the rollback below is doing anything.
-        onWrite?.()
+        onWrite?.(write)
+      }
+      const after = before && witness?.([...before.keys()])
+      for (const [id, was] of before ?? []) {
+        const now = after?.get(id)
+        if (now) verdicts.set(id, judgeWrite(was, shifts.get(id) ?? [], now))
       }
       // Read once every write of the run is in, so a row moved twice hands back where its
       // cues ended. Loops go with them though they never move: the provisional list only
@@ -399,11 +488,15 @@ export async function repointTracks(
     for (const w of writes) {
       const ids = writes.filter((o) => o.index === w.index).map((o) => o.id)
       const settleOnGrid = onGrid.get(w.index)
+      const witnessed = ids.every((id) => verdicts.has(id))
+        ? Object.fromEntries(ids.map((id) => [id, verdicts.get(id) as RepointVerdict]))
+        : undefined
       results[w.index] ??= {
         written: true,
         id: w.id,
         ...(ids.length > 1 ? { ids } : {}),
         ...(settleOnGrid ? { settleOnGrid } : {}),
+        ...(witnessed ? { witnessed } : {}),
       }
     }
     return settle({ written: false, reason: 'no-match' })

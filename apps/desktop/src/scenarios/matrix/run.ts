@@ -133,7 +133,8 @@ function unreadableOnce(set: LibrarySet, cell: Cell): { sabotage: Sabotage; rest
     if (program === 'engine') return set.engineDir && engineDbPath(set.engineDir)
     if (program === 'traktor') return set.traktorNml
     if (program === 'virtualdj') return set.virtualdjDir && virtualdjDatabaseOf(set.virtualdjDir)
-    return undefined
+    if (program === 'music') return undefined
+    throw new Error(`scenario: a first ${program} read that fails is not modelled`)
   })
   const away = (file: string) => `${file}.lejos`
   let moved = false
@@ -268,6 +269,7 @@ export async function runFixture(
   const names = sources.map((s) => basename(s.path))
   const openUntil: number[] = []
   const retried: ('rerun-job' | 'rechecked')[] = []
+  const unreadableFirst: boolean[] = []
   try {
     if (first.state === 'open') programsOpen(true)
     await surco.drop(...sources.map((s) => s.path))
@@ -291,6 +293,10 @@ export async function runFixture(
       await surco.settled()
     }
     if (retry) {
+      for (const [i, s] of sources.entries())
+        unreadableFirst[i] = !!surco
+          .verification(rowName(surco, s.path, written[i]))
+          ?.checks.some((c) => c.state === 'unreadable')
       retry.restore()
       for (const [i, s] of sources.entries())
         retried[i] = await surco.retry(rowName(surco, s.path, written[i]))
@@ -343,6 +349,7 @@ export async function runFixture(
         statuses: surco.statuses(name),
         openUntil: openUntil[i],
         retry: retried[i],
+        unreadableFirst: unreadableFirst[i],
         broken: [
           ...fileInvariants(cell, witness, finalPath, source.coverSha1),
           ...libraryInvariants(cell, set, track, expected),

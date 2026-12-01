@@ -73,6 +73,7 @@ import { createSessionBackup } from '../main/rekordboxSessionBackup'
 import { applySeratoBatch } from '../main/seratoBatch'
 import { seratoLibraryRoots } from '../main/seratoLibrary'
 import { isSeratoRunning } from '../main/seratoProcess'
+import { repointSerato } from '../main/seratoRepoint'
 import { getSettings, recordConversion, recordStat, replaceSettings } from '../main/settings'
 import { registerShellIpc } from '../main/shellIpc'
 import { createSurcoTrash, type SurcoTrash } from '../main/surcoTrash'
@@ -157,7 +158,7 @@ import type {
   Settings,
   TrackMetadata,
 } from '../shared/types'
-import type { Verification } from '../shared/verification'
+import type { Verification, VerifyProgram } from '../shared/verification'
 import { ipcHandlers } from './electronFake'
 import '../renderer/src/i18n'
 
@@ -181,15 +182,23 @@ export interface DjAsk {
   close: (program: DjProgram) => void
 }
 
-// What a scenario does to a file or a library after Surco wrote it and before the self-check
-// reads it back, so the check has something real to catch.
+// What a scenario does to a file or a library while or after Surco writes it and before the
+// self-check reads it back, so the check has something real to catch.
 export interface Sabotage {
   afterConvert?: (finalPath: string) => void | Promise<void>
   beforeMusicCheck?: () => void | Promise<void>
+  // Right before the batch's libraries are written, for a sabotage that lands inside the write.
+  beforeLibraryWrite?: () => void | Promise<void>
   beforeLibraryCheck?: () => void | Promise<void>
 }
 
 type QueueChecks = ReturnType<typeof queueVerification>
+
+// The verify wiring of the boot running now, filled in once it is built.
+interface Checks {
+  current?: QueueChecks
+  rekordboxWritten?: ReturnType<typeof appVerifyRegistry>['rekordboxWritten']
+}
 
 type Library = WritableProgram
 
@@ -225,6 +234,12 @@ const pendingLibraryTargets = (): string[] =>
         ...nmlBatchOutputs(),
       ]
     : []
+
+// Main's queuedMovesOf (index.ts), over a boot's queues.
+export const queuedMovesIn = (queues: Queues, program: DjProgram): Map<string, string> =>
+  program === 'traktor'
+    ? heldTraktorPaths(queues.traktor.queuedRepoints(), bootVolumeName())
+    : new Map(queues[program].queuedRepoints().map((r) => [r.from, r.to]))
 
 // Main's libraryHoldsFile and musicHoldOf (index.ts), with Music asked only when the scenario
 // drives it: the same tag read, made only once Music can match it, and the same limiter.
@@ -707,7 +722,7 @@ function virtualdjQueueInMemory(checks: { current?: QueueChecks }): RekordboxQue
   })
 }
 
-function seratoQueueInMemory(): RekordboxQueue {
+function seratoQueueInMemory(checks: { current?: QueueChecks }): RekordboxQueue {
   return createRekordboxQueue({
     store: storeInMemory(),
     collection: () => join(app.getPath('home'), 'Music', '_Serato_'),
@@ -720,14 +735,37 @@ function seratoQueueInMemory(): RekordboxQueue {
         rewritten: followLibrariesSize,
         seratoOpen: isSeratoRunning,
       }),
-    repoint: async () => [],
+    repoint: async (_library, list) => {
+      const results = await repointSerato(list, {
+        roots: seratoRoots,
+        backupDir: join(app.getPath('userData'), 'serato-backups'),
+        seratoOpen: isSeratoRunning,
+      })
+      checks.current?.repointed('serato', results)
+      return results
+    },
     nodeStamps: async () => ({}),
     onChange: () => {},
     addsTracks: false,
   })
 }
 
-function rekordboxQueueInMemory(checks: { current?: QueueChecks }): RekordboxQueue {
+const applySerato = (queues: Queues): Promise<QueueApply> =>
+  serialLibraryFlush(() => queues.serato.apply(async () => !(await isSeratoRunning())))
+
+// Main's Serato apply for a retry's move (programQueues.serato.applyQuietly), which tells the
+// self-check how it went the way the writable programs' applies do.
+function applySeratoQuietly(queues: Queues, verify: VerifyWiring): void {
+  void tracked(
+    verify.inFlight,
+    applySerato(queues).then(
+      (result) => verify.checks.settled('serato', result),
+      () => verify.checks.settled('serato', 'threw'),
+    ),
+  )
+}
+
+function rekordboxQueueInMemory(checks: Checks): RekordboxQueue {
   return createRekordboxQueue({
     store: storeInMemory(),
     collection: rekordboxCollectionPath,
@@ -743,6 +781,7 @@ function rekordboxQueueInMemory(checks: { current?: QueueChecks }): RekordboxQue
       const results = await repointRekordbox(collectionPath, list, sessions, {
         add: () => {},
       })
+      checks.rekordboxWritten?.(list, results)
       checks.current?.repointed('rekordbox', results)
       return results
     },
@@ -815,11 +854,7 @@ async function applyOnClose(
   return result
 }
 
-function verifyWiring(
-  queues: Queues,
-  checks: { current?: QueueChecks },
-  withMusic: boolean,
-): VerifyWiring {
+function verifyWiring(queues: Queues, checks: Checks, withMusic: boolean): VerifyWiring {
   const statuses = new Map<string, Verification['status'][]>()
   const inFlight = new Set<Promise<unknown>>()
   const registry = appVerifyRegistry({
@@ -832,6 +867,7 @@ function verifyWiring(
       engine: libraryAt.engine,
       traktor: libraryAt.traktor,
       virtualdj: virtualdjRoots,
+      serato: seratoRoots,
     },
     realPath: (p) => realpathSync(p),
     bootVolume: () => bootVolumeName(),
@@ -866,6 +902,12 @@ function verifyWiring(
         at: libraryAt.virtualdj,
         holds: queues.virtualdj.holdsRepoint,
       },
+      serato: {
+        enqueue: queues.serato.enqueue,
+        apply: () => applySeratoQuietly(queues, verify),
+        at: () => seratoRoots()[0]?.dir ?? '',
+        holds: queues.serato.holdsRepoint,
+      },
     },
   })
   const wired = queueVerification({
@@ -875,11 +917,12 @@ function verifyWiring(
     afterTrackOps: (place) => tracked(inFlight, registry.afterTrackOps(place)),
   })
   checks.current = wired
+  checks.rekordboxWritten = registry.rekordboxWritten
   const verify: VerifyWiring = { registry, checks: wired, statuses, retries: new Map(), inFlight }
   return verify
 }
 
-type LaterApply = { place: Library; start: () => Promise<QueueApply> }
+type LaterApply = { place: VerifyProgram; start: () => Promise<QueueApply> }
 
 // The batch end in the app's order: the flush writes, the sabotage lands on what it wrote,
 // the libraries are read back for the tracks registered before this end, and only then do
@@ -897,6 +940,7 @@ async function judgedFlush(
     traktor: 'failed',
     virtualdj: 'failed',
   }
+  await sabotage?.beforeLibraryWrite?.()
   try {
     outcome = await flush()
   } finally {
@@ -1224,10 +1268,15 @@ function scenarioApi(
         if (verify) later.push({ place, start })
         else applies[place] = start()
       }
+      let wrote = true
       const flush = () =>
         serialLibraryFlush(() =>
           flushConversionBatch(libraryHost(errors), sessions, {
-            rekordbox: { enqueue: queues.rekordbox.enqueue, applyQuietly: applyLater('rekordbox') },
+            rekordbox: {
+              enqueue: queues.rekordbox.enqueue,
+              applyQuietly: applyLater('rekordbox'),
+              witnessed: verify?.registry.rekordboxWritten,
+            },
             traktor: {
               enqueue: queues.traktor.enqueue,
               state: queues.traktor.state,
@@ -1242,14 +1291,14 @@ function scenarioApi(
             serato: {
               enqueue: queues.serato.enqueue,
               applyQuietly: () => {
-                seratoApplies.push(
-                  serialLibraryFlush(() =>
-                    queues.serato.apply(async () => !(await isSeratoRunning())),
-                  ),
-                )
+                if (verify) later.push({ place: 'serato', start: () => applySerato(queues) })
+                else seratoApplies.push(applySerato(queues))
               },
               roots: seratoRoots,
             },
+          }).then((outcome) => {
+            wrote = outcome.rekordbox !== 'later'
+            return outcome
           }),
         )
       const flushed = verify
@@ -1260,7 +1309,7 @@ function scenarioApi(
             Promise.all([...Object.values(applies), ...seratoApplies]).then(() => {}),
           )
       flushes.push(flushed)
-      return flushed
+      return flushed.then(() => wrote)
     },
     processTrack: (job) =>
       processTrackInMain(job, reservations, options, errors, appleMusicSends, verify),
@@ -1422,13 +1471,13 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   const errors: string[] = []
   const sentToAppleMusic: string[] = []
   const flushes: Promise<void>[] = []
-  const checks: { current?: QueueChecks } = {}
+  const checks: Checks = {}
   const queues: Queues = {
     rekordbox: rekordboxQueueInMemory(checks),
     engine: engineQueueInMemory(checks),
     traktor: traktorQueueInMemory(checks),
     virtualdj: virtualdjQueueInMemory(checks),
-    serato: seratoQueueInMemory(),
+    serato: seratoQueueInMemory(checks),
   }
   engineQueueNow = queues.engine
   virtualdjQueueNow = queues.virtualdj

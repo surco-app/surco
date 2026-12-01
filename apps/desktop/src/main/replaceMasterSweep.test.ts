@@ -28,7 +28,9 @@ const execFileAsync = promisify(execFile)
 // Only audio is read. The summary goes to SURCO_MASTER_SWEEP_OUT (default
 // ~/surco-master-sweep.txt). It reads ~470 pairs from the NAS and takes about 30 minutes.
 const rowsFile = process.env.SURCO_MASTER_SWEEP_ROWS
-const out = process.env.SURCO_MASTER_SWEEP_OUT ?? join(homedir(), 'surco-master-sweep.txt')
+const out =
+  process.env.SURCO_MASTER_SWEEP_OUT ??
+  join(process.env.SURCO_REAL_HOME ?? homedir(), 'surco-master-sweep.txt')
 const CONCURRENCY = 4
 const EXACT_MIN_CORRELATION = 0.95
 const EXACT_AGREEMENT_MS = 2

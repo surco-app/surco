@@ -17,9 +17,10 @@ import {
   type StrongPart,
   type WantedCue,
 } from '../../../shared/cueRules'
-import { carryOntoGrid, type EditableGrid, sameGrid } from '../../../shared/gridEdit'
+import { carryOntoGrid, type EditableGrid, gridBeats, sameGrid } from '../../../shared/gridEdit'
 import { HOT_CUE_DEFAULT_INDEX } from '../../../shared/rekordboxCueColors'
-import type { SaveCuesRequest } from '../../../shared/types'
+import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
+import { withCutFirstBeat } from './cueWave'
 
 export interface DraftCue extends WantedCue {
   key: string
@@ -57,6 +58,7 @@ export interface CueDraft {
   baseGrid: EditableGrid | null
   startGrid: EditableGrid | null
   baseGridFingerprint: string
+  gridGesture?: number
 }
 
 export interface DraftContext {
@@ -87,7 +89,8 @@ export type DraftAction =
   | { type: 'batch'; actions: DraftAction[] }
   | { type: 'undo' }
   | { type: 'redo' }
-  | { type: 'set-grid'; grid: EditableGrid }
+  | { type: 'cancel-grid-gesture'; depth: number }
+  | { type: 'set-grid'; grid: EditableGrid; gesture?: number }
   | { type: 'snap-to-beat'; keys: string[] }
   | { type: 'fit-grid'; grid: EditableGrid; beats: number[] }
 
@@ -127,6 +130,13 @@ export function startDraft(
 export function draftGridChanged(state: CueDraft): boolean {
   return state.grid !== null && !sameGrid(state.grid, state.baseGrid)
 }
+
+// The cut first kick joins the beats cues are placed on, not only the ones drawn: a line the
+// DJ sees but cannot put a cue on sent the A to the second line every time.
+export const beatsOfDraft = (draft: CueDraft, read: TrackCues) =>
+  withCutFirstBeat(
+    draft.grid && draftGridChanged(draft) ? gridBeats(draft.grid, read.durationMs) : read.grid,
+  )
 
 export function draftGridEdited(state: CueDraft): boolean {
   return !sameGrid(state.grid, state.startGrid)
@@ -523,8 +533,26 @@ function inTrackOrder(cues: DraftCue[], locked: string[], kinds: number[]): Draf
   })
 }
 
+// A position on a beat of the old grid goes to the same beat of the new one. Off it, a fit puts
+// it on the nearest beat of the fitted grid, while a grid moved by hand leaves it where it was.
+export function carriedMs(
+  from: EditableGrid | null,
+  to: EditableGrid,
+  ms: number,
+  fitBeats?: number[],
+): number {
+  return (
+    (from && carryOntoGrid(from, to, ms, SAME_POSITION_MS)) ??
+    (fitBeats ? nearestBeatMs(ms, fitBeats) : ms)
+  )
+}
+
 export function reduceDraft(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft {
-  const next = step(state, action, ctx)
+  const stepped = step(state, action, ctx)
+  const next =
+    action.type !== 'set-grid' && stepped !== state && stepped.gridGesture !== undefined
+      ? { ...stepped, gridGesture: undefined }
+      : stepped
   if (!ctx.lettersByTime || next.cues === state.cues || !RELETTERED.includes(action.type))
     return next
   return { ...next, cues: inTrackOrder(next.cues, next.locked, kindsOf(ctx)) }
@@ -548,14 +576,31 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     const from = state.grid
     const moved = state.cues.map((c) => {
       if (state.locked.includes(c.key)) return c
-      const carried = from && carryOntoGrid(from, action.grid, c.ms, SAME_POSITION_MS)
-      const ms = carried ?? (action.type === 'fit-grid' ? nearestBeatMs(c.ms, action.beats) : c.ms)
+      const ms = carriedMs(
+        from,
+        action.grid,
+        c.ms,
+        action.type === 'fit-grid' ? action.beats : undefined,
+      )
       return ms === c.ms ? c : { ...c, ms }
     })
     const keys = moved.filter((c, i) => c !== state.cues[i]).map((c) => c.key)
+    const gesture = action.type === 'set-grid' ? action.gesture : undefined
+    const sameGesture = gesture !== undefined && gesture === state.gridGesture
+    const edited = [...state.edited, ...keys.filter((k) => !state.edited.includes(k))]
+    if (sameGesture) {
+      const stepped = commit(state, moved, { grid: action.grid, edited, gridGesture: gesture })
+      return { ...stepped, past: state.past, future: state.future }
+    }
     if (action.type === 'set-grid' && keys.length === 0)
-      return { ...state, grid: action.grid, past: [...state.past, snapshot(state)], future: [] }
-    return commit(state, moved, { grid: action.grid, edited: [...state.edited, ...keys] })
+      return {
+        ...state,
+        grid: action.grid,
+        gridGesture: gesture,
+        past: [...state.past, snapshot(state)],
+        future: [],
+      }
+    return commit(state, moved, { grid: action.grid, edited, gridGesture: gesture })
   }
   if (action.type === 'batch') {
     const next = action.actions.reduce((s, a) => reduceDraft(s, a, ctx), state)
@@ -569,6 +614,22 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
       ...restore(state, previous),
       past: state.past.slice(0, -1),
       future: [...state.future, snapshot(state)],
+    }
+  }
+  // depth is how many steps back there were when the gesture took its first step, so the
+  // snapshot there is the draft from before it, however many steps a cue key or a selection
+  // pressed mid-gesture split it into. Dropping them all with no redo leaves the draft as if
+  // the gesture never happened.
+  if (action.type === 'cancel-grid-gesture') {
+    const before = state.past[action.depth]
+    if (!before) return state
+    const back = restore(state, before)
+    return {
+      ...back,
+      selected: back.cues.some((c) => c.key === state.selected) ? state.selected : null,
+      past: state.past.slice(0, action.depth),
+      future: [],
+      gridGesture: undefined,
     }
   }
   if (action.type === 'redo') {

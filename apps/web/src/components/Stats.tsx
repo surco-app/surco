@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { fetchAllReleases } from '../lib/downloads'
 import {
   installsInLast,
@@ -69,8 +69,20 @@ export function useFormat() {
   }
 }
 
-function WeeklyBars({ weeks, label }: { weeks: Week[]; label: string }) {
+function WeeklyBars({
+  weeks,
+  label,
+  quiet = false,
+}: {
+  weeks: Week[]
+  label: string
+  quiet?: boolean
+}) {
+  const { t } = useTranslation()
   const format = useFormat()
+  const note = (n: number, partial?: true) =>
+    partial ? `${format.number(n)} · ${t('stats.partialWeekNote')}` : format.number(n)
+  const fills = quiet ? ['fill-faint', 'fill-faint/45'] : ['fill-blue', 'fill-blue/45']
   const H = 180
   const max = niceMax(Math.max(...weeks.map((w) => w.mac + w.windows)))
   const band = (W - LEFT - RIGHT) / weeks.length
@@ -100,24 +112,28 @@ function WeeklyBars({ weeks, label }: { weeks: Week[]; label: string }) {
         </g>
       ))}
       {weeks.map((w, i) => (
-        <g key={w.week}>
+        <g
+          key={w.week}
+          data-partial={w.partial ? 'true' : undefined}
+          opacity={w.partial ? 0.4 : undefined}
+        >
           <rect
             x={LEFT + i * band + band * 0.15}
             y={y(w.mac)}
             width={band * 0.7}
             height={y(0) - y(w.mac)}
-            className="fill-blue"
+            className={fills[0]}
           >
-            <title>{format.number(w.mac)}</title>
+            <title>{note(w.mac, w.partial)}</title>
           </rect>
           <rect
             x={LEFT + i * band + band * 0.15}
             y={y(w.mac + w.windows)}
             width={band * 0.7}
             height={y(w.mac) - y(w.mac + w.windows)}
-            className="fill-blue/45"
+            className={fills[1]}
           >
-            <title>{format.number(w.windows)}</title>
+            <title>{note(w.windows, w.partial)}</title>
           </rect>
         </g>
       ))}
@@ -136,30 +152,32 @@ function WeeklyBars({ weeks, label }: { weeks: Week[]; label: string }) {
   )
 }
 
-function Legend() {
+function Legend({ quiet = false, partial = false }: { quiet?: boolean; partial?: boolean }) {
   const { t } = useTranslation()
+  const dots = quiet ? ['bg-faint', 'bg-faint/45'] : ['bg-blue', 'bg-blue/45']
   return (
     <p className="mt-3 flex gap-5 text-xs text-muted">
       <span className="flex items-center gap-1.5">
-        <span className="h-2 w-2 rounded-full bg-blue" />
+        <span className={`h-2 w-2 rounded-full ${dots[0]}`} />
         {t('stats.mac')}
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="h-2 w-2 rounded-full bg-blue/45" />
+        <span className={`h-2 w-2 rounded-full ${dots[1]}`} />
         {t('stats.windows')}
       </span>
+      {partial && (
+        <span data-testid="stats-partial-legend" className="flex items-center gap-1.5">
+          <span
+            data-testid="stats-partial-swatch"
+            className="flex h-2.5 w-2 flex-col overflow-hidden rounded-[1px] opacity-40"
+          >
+            <span className={`flex-1 ${dots[1]}`} />
+            <span className={`flex-1 ${dots[0]}`} />
+          </span>
+          <span data-testid="stats-partial-legend-label">{t('stats.partialWeek')}</span>
+        </span>
+      )}
     </p>
-  )
-}
-
-function Figure({ value, label, testid }: { value: string; label: string; testid: string }) {
-  return (
-    <div className="grid gap-0.5 border-t border-line pt-3">
-      <span data-testid={testid} className="text-2xl font-semibold tabular-nums">
-        {value}
-      </span>
-      <span className="text-sm text-muted">{label}</span>
-    </div>
   )
 }
 
@@ -169,34 +187,42 @@ export function StatsView({ stats }: { stats: Stats }) {
   const days = stats.days
   const latest = days[days.length - 1]
   const measuredSince = days.find((d) => !d.estimated)?.date ?? latest.date
+  const weekly = weeklyInstalls(days)
+  const updated = stats.versions.find((v) => v.mac + v.windows > 0)
+  const updatedCount = updated ? updated.mac + updated.windows : 0
 
   return (
     <>
       <section className="py-10" data-testid="stats-totals">
         <Reveal eager>
-          <p className="text-6xl font-semibold tracking-tight tabular-nums sm:text-7xl">
-            <span data-testid="stats-total">{format.number(latest.mac + latest.windows)}</span>
-          </p>
-          <p data-testid="stats-total-label" className="mt-3 text-muted">
+          <p data-testid="stats-total-label" className="text-pretty text-muted">
             {t('stats.total')}
           </p>
-          <div className="mt-8 grid gap-4 sm:grid-cols-2">
-            <Figure value={format.number(latest.mac)} label={t('stats.mac')} testid="stats-mac" />
-            <Figure
-              value={format.number(latest.windows)}
-              label={t('stats.windows')}
-              testid="stats-windows"
-            />
-          </div>
+          <p className="mt-3 text-6xl font-semibold tracking-tight tabular-nums sm:text-7xl">
+            <span data-testid="stats-total">{format.number(latest.mac + latest.windows)}</span>
+          </p>
+          <p className="mt-4 text-sm text-muted">
+            <span data-testid="stats-mac" className="text-fg tabular-nums">
+              {format.number(latest.mac)}
+            </span>{' '}
+            {t('stats.mac')}
+            <span aria-hidden="true" className="mx-1.5 text-faint">
+              ·
+            </span>
+            <span data-testid="stats-windows" className="text-fg tabular-nums">
+              {format.number(latest.windows)}
+            </span>{' '}
+            {t('stats.windows')}
+          </p>
           <div className="mt-8 flex flex-wrap gap-x-8 gap-y-2 text-sm text-muted">
             <span>
-              <b className="text-xl font-semibold text-fg tabular-nums">
+              <b data-testid="stats-week" className="text-xl font-semibold text-fg tabular-nums">
                 +{format.number(installsInLast(days, 7))}
               </b>{' '}
               {t('stats.lastWeek')}
             </span>
             <span>
-              <b className="text-xl font-semibold text-fg tabular-nums">
+              <b data-testid="stats-month" className="text-xl font-semibold text-fg tabular-nums">
                 +{format.number(installsInLast(days, 30))}
               </b>{' '}
               {t('stats.lastMonth')}
@@ -208,18 +234,39 @@ export function StatsView({ stats }: { stats: Stats }) {
       <section className="py-12" data-testid="stats-weekly">
         <Kicker>{t('stats.weeklyHeading')}</Kicker>
         <div className="mt-8">
-          <WeeklyBars weeks={weeklyInstalls(days)} label={t('stats.weeklyHeading')} />
+          <WeeklyBars weeks={weekly} label={t('stats.weeklyHeading')} />
         </div>
-        <Legend />
+        <Legend partial={weekly.some((w) => w.partial)} />
       </section>
 
       <section className="py-12" data-testid="stats-usage">
         <Kicker>{t('stats.usageHeading')}</Kicker>
+        {updated && (
+          <p data-testid="stats-usage-figure" className="mt-5 text-sm text-muted">
+            <Trans
+              i18nKey="stats.usageFigure"
+              count={updatedCount}
+              values={{ total: format.number(updatedCount), version: updated.version }}
+              components={{
+                n: (
+                  <span
+                    data-testid="stats-usage-latest"
+                    className="text-3xl font-semibold tracking-tight text-fg tabular-nums"
+                  />
+                ),
+              }}
+            />
+          </p>
+        )}
         <p className="mt-4 leading-relaxed text-muted">{t('stats.usageLede')}</p>
-        <div className="mt-8">
-          <WeeklyBars weeks={stats.usage} label={t('stats.usageHeading')} />
-        </div>
-        <Legend />
+        {stats.usage.length > 0 && (
+          <>
+            <div className="mt-8">
+              <WeeklyBars weeks={stats.usage} label={t('stats.usageHeading')} quiet />
+            </div>
+            <Legend quiet />
+          </>
+        )}
       </section>
 
       <section className="py-12" data-testid="stats-versions">
@@ -296,16 +343,9 @@ export function StatsSkeleton() {
   return (
     <div data-testid="stats-loading" role="status" aria-label={t('stats.loading')}>
       <section className="py-10">
-        <Bone className="h-15 w-56 sm:h-18 sm:w-72" />
-        <Bone className="mt-3 h-6 w-80 max-w-full" />
-        <div className="mt-8 grid gap-4 sm:grid-cols-2">
-          {[0, 1].map((i) => (
-            <div key={i} className="grid gap-0.5 border-t border-line pt-3">
-              <Bone className="h-8 w-20" />
-              <Bone className="h-5 w-16" />
-            </div>
-          ))}
-        </div>
+        <Bone className="h-6 w-80 max-w-full" />
+        <Bone className="mt-3 h-15 w-56 sm:h-18 sm:w-72" />
+        <Bone className="mt-4 h-5 w-48" />
         <div className="mt-8 flex flex-col gap-2 sm:flex-row sm:gap-8">
           <Bone className="h-7 w-36" />
           <Bone className="h-7 w-36" />

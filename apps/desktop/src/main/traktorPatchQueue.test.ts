@@ -1,11 +1,11 @@
 // @vitest-environment node
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createRekordboxQueue } from './rekordboxQueue'
 import { buildTraktorTree, traktorCue } from './traktor4Fixture'
-import type { NmlPatch } from './traktorNml'
+import { applyPatches, type NmlPatch } from './traktorNml'
 import type { SyncResult } from './traktorNmlLibrary'
 import {
   discardedRelocations,
@@ -221,6 +221,77 @@ describe('the Traktor queue holding a run', () => {
     ])
     expect(make().isEmpty()).toBe(true)
   })
+
+  // An AIFF converted to MP3 in its folder while the collection could not be written: the
+  // patch waits, the DJ moves a cue in Traktor, and the write lands after a restart. Written
+  // as a bare move, every cue sat 51 ms early on the MP3, the one the DJ moved and the ones
+  // they never touched, and nothing said so.
+  describe('with cues on an entry the DJ edited while it waited', () => {
+    const cue = (name: string, start: string, hot: number) =>
+      `<CUE_V2 NAME="${name}" DISPL_ORDER="0" TYPE="0" START="${start}" LEN="0.000000" REPEATS="-1" HOTCUE="${hot}"></CUE_V2>`
+    const collection = (file: string, drop: string, brk: string) =>
+      '<NML VERSION="19"><COLLECTION ENTRIES="1"><ENTRY TITLE="Uno">' +
+      `<LOCATION DIR="/:Musica/:" FILE="${file}" VOLUME="Macintosh HD"></LOCATION>` +
+      `${cue('Drop', drop, 1)}${cue('Break', brk, 2)}</ENTRY></COLLECTION></NML>`
+    const converted = patch({
+      newFile: 'uno.mp3',
+      outputFile: 'uno.mp3',
+      cueTree: buildTraktorTree([
+        traktorCue('Drop', 0, 2051.18, 1),
+        traktorCue('Break', 0, 5051.18, 2),
+      ]),
+      cueShift: { shiftMs: -51.18 },
+    })
+    const heldThenRestarted = async (edit: (path: string) => void) => {
+      const path = join(mkdtempSync(join(tmpdir(), 'surco-tq-')), 'collection.nml')
+      writeFileSync(path, collection('uno.aiff', '2000.000000', '5000.000000'))
+      let text: string | null = null
+      const store = {
+        read: () => text,
+        write: (t: string) => {
+          text = t
+        },
+        setAside: () => {},
+      }
+      const write = async (nml: string, list: NmlPatch[]): Promise<SyncResult> => {
+        writeFileSync(
+          nml,
+          applyPatches(readFileSync(nml, 'utf8'), list, () => false),
+        )
+        return { written: true, matched: list.length }
+      }
+      const make = () =>
+        createRekordboxQueue<QueuedNmlPatch>({
+          store,
+          collection: () => path,
+          applyBatch: async () => ({ ok: true, wrote: false, outcomes: [] }),
+          repoint: (nml, list) => syncQueuedPatches(nml, list, write, 'Macintosh HD'),
+          nodeStamps: async () => ({}),
+          onChange: () => {},
+        })
+      await holdInQueue({ ...make(), applyQuietly: () => {} }, () => 'Macintosh HD').hold(
+        [converted],
+        path,
+      )
+      edit(path)
+      await make().apply(async () => true)
+      return readFileSync(path, 'utf8')
+    }
+
+    it('writes the cue tree and the shift it was held with when the DJ changed nothing', async () => {
+      const out = await heldThenRestarted(() => {})
+
+      expect(out).toBe(collection('uno.mp3', '2051.180000', '5051.180000'))
+    })
+
+    it('moves every cue by the conversion’s shift, the one the DJ moved included', async () => {
+      const out = await heldThenRestarted((path) =>
+        writeFileSync(path, collection('uno.aiff', '2500.000000', '5000.000000')),
+      )
+
+      expect(out).toBe(collection('uno.mp3', '2551.180000', '5051.180000'))
+    })
+  })
 })
 
 // A conversion and a name fix of the same file wait under the same source while Traktor
@@ -353,8 +424,9 @@ describe('a held patch and the DJ’s edits in Traktor', () => {
   })
 
   // A boot-disk path leaves the volume empty and Traktor names the disk. Matched without it,
-  // the entry was never noted, so a patch held while Traktor was open went in whole over the
-  // cue the DJ moved, and shifted the cues a second time.
+  // the entry was never noted, so a patch held while Traktor was open went in whole and put
+  // the file's cue back over the one the DJ moved. The move keeps the shift, which the
+  // moved cue needs as much as any other.
   it('leaves a cue the DJ moved on a boot-disk track while the patch waited', async () => {
     const path = join(mkdtempSync(join(tmpdir(), 'surco-tq-')), 'collection.nml')
     const write = (start: string) =>
@@ -371,7 +443,12 @@ describe('a held patch and the DJ’s edits in Traktor', () => {
       state: () => ({ tracks: 0, changes: 0, items: [] }),
       applyQuietly: vi.fn(),
     }
-    const onBoot = patch({ volume: '', outputVolume: '', cueShift: { shiftMs: 51 } })
+    const onBoot = patch({
+      volume: '',
+      outputVolume: '',
+      cueTree: buildTraktorTree([traktorCue('Drop', 0, 9949, 1)]),
+      cueShift: { shiftMs: 51 },
+    })
     await holdInQueue(queue, () => 'Macintosh HD').hold([onBoot], path)
     const [[, held]] = queue.enqueue.mock.calls as unknown as [[unknown, QueuedNmlPatch[]]]
     write('12000.000000')
@@ -384,7 +461,9 @@ describe('a held patch and the DJ’s edits in Traktor', () => {
 
     await syncQueuedPatches(path, held, sync, 'Macintosh HD')
 
-    expect(sync.mock.calls[0][1]).toEqual([patch({ volume: '', outputVolume: '' })])
+    expect(sync.mock.calls[0][1]).toEqual([
+      patch({ volume: '', outputVolume: '', cueShift: { shiftMs: 51 } }),
+    ])
   })
 
   // Patches held for one collection cannot be written to another, and wait in that

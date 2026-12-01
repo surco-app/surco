@@ -611,42 +611,51 @@ const msList = (values: number[]): string => values.map((v) => v.toFixed(0)).joi
 const sameSet = <T>(a: T[], b: T[]): boolean =>
   a.length === b.length && [...a].sort().every((v, i) => v === [...b].sort()[i])
 
+interface RekordboxRow {
+  ID: string
+  FolderPath: string
+  FileNameL: string
+  FileType: number
+  FileSize: number
+  AnalysisDataPath: string | null
+  Analysed: number | null
+}
+
+function rekordboxColumnsBroken(row: RekordboxRow, e: Expected, label: string): Found[] {
+  const found: Found[] = []
+  if (canonical(row.FolderPath) !== canonical(e.at.rekordbox))
+    found.push([
+      'points',
+      `${label} FolderPath '${row.FolderPath}', se esperaba '${e.at.rekordbox}'`,
+    ])
+  if (row.FileNameL.normalize('NFC') !== basename(e.at.rekordbox).normalize('NFC'))
+    found.push(['points', `${label} FileNameL '${row.FileNameL}'`])
+  const fileType = REKORDBOX_FILE_TYPE[extname(e.at.rekordbox).toLowerCase()]
+  if (row.FileType !== fileType)
+    found.push(['points', `${label} FileType ${row.FileType}, se esperaba ${fileType}`])
+  const size = sizeOf(e.at.rekordbox)
+  if (size !== null && row.FileSize !== size)
+    found.push(['points', `${label} FileSize ${row.FileSize}, el fichero mide ${size}`])
+  return found
+}
+
 function rekordboxBroken(dbPath: string, t: SeededTrack, e: Expected): Found[] {
   const db = openRekordboxDb(dbPath, { readonly: true })
   if (!db) return [['points', 'rekordbox: la biblioteca no se puede abrir']]
   try {
     const final = canonical(e.at.rekordbox)
     const found: Found[] = []
-    const row = db
-      .prepare(
-        `SELECT FolderPath, FileNameL, FileType, FileSize, AnalysisDataPath, Analysed
-         FROM djmdContent WHERE ID = ? AND rb_local_deleted = 0`,
-      )
-      .get(t.rekordboxId) as
-      | {
-          FolderPath: string
-          FileNameL: string
-          FileType: number
-          FileSize: number
-          AnalysisDataPath: string | null
-          Analysed: number | null
-        }
-      | undefined
+    const rowOf = (id: string) =>
+      db
+        .prepare(
+          `SELECT ID, FolderPath, FileNameL, FileType, FileSize, AnalysisDataPath, Analysed
+           FROM djmdContent WHERE ID = ? AND rb_local_deleted = 0`,
+        )
+        .get(id) as RekordboxRow | undefined
+    const row = rowOf(t.rekordboxId)
     if (!row) found.push(['points', `rekordbox: la fila ${t.rekordboxId} ya no está`])
     else {
-      if (canonical(row.FolderPath) !== final)
-        found.push([
-          'points',
-          `rekordbox: FolderPath '${row.FolderPath}', se esperaba '${e.at.rekordbox}'`,
-        ])
-      if (row.FileNameL.normalize('NFC') !== basename(e.at.rekordbox).normalize('NFC'))
-        found.push(['points', `rekordbox: FileNameL '${row.FileNameL}'`])
-      const fileType = REKORDBOX_FILE_TYPE[extname(e.at.rekordbox).toLowerCase()]
-      if (row.FileType !== fileType)
-        found.push(['points', `rekordbox: FileType ${row.FileType}, se esperaba ${fileType}`])
-      const size = sizeOf(e.at.rekordbox)
-      if (size !== null && row.FileSize !== size)
-        found.push(['points', `rekordbox: FileSize ${row.FileSize}, el fichero mide ${size}`])
+      found.push(...rekordboxColumnsBroken(row, e, 'rekordbox:'))
       const analysis = t.baseline?.rekordbox ?? {
         analysisDataPath: analysisDataPathOf(t.rekordboxId),
         analysed: SEEDED_ANALYSED,
@@ -687,11 +696,15 @@ function rekordboxBroken(dbPath: string, t: SeededTrack, e: Expected): Found[] {
       found.push(['playlists', `rekordbox: playlists ${lists.join(', ') || 'ninguna'}`])
     // A twin row (the same file reached through the Music link) is moved with its row since
     // 31/10 (Bamio): one left on the old path breaks once the original goes. It has to follow
-    // too, and it is that same file, not a second row for it.
-    const twin = live.find((r) => r.ID === twinIdOf(t.rekordboxId))
+    // too, with the columns rekordbox plays it by, and it is that same file, not a second row
+    // for it. One seeded and gone is broken as well: its playlists lose the track.
+    const twinId = t.rekordboxTwinId
+    const twin = twinId ? rowOf(twinId) : undefined
+    if (twinId && !twin) found.push(['points', 'rekordbox: la fila gemela ya no está'])
     if (twin && canonical(twin.FolderPath) !== final)
       found.push(['points', `rekordbox: la fila gemela sigue en '${twin.FolderPath}'`])
-    const atFinal = live.filter((r) => r !== twin && canonical(r.FolderPath) === final).length
+    else if (twin) found.push(...rekordboxColumnsBroken(twin, e, 'rekordbox: la fila gemela'))
+    const atFinal = live.filter((r) => r.ID !== twinId && canonical(r.FolderPath) === final).length
     if (atFinal !== 1)
       found.push(['unique', `rekordbox: ${atFinal} filas vivas para el fichero final`])
     return found

@@ -1365,6 +1365,8 @@
         "half": "½ Meitat",
         "left": "Moure la graella 5 ms a l'esquerra, amb ⇧ 1 ms (⌥←)",
         "right": "Moure la graella 5 ms a la dreta, amb ⇧ 1 ms (⌥→)",
+        "drag": "Arrossegar la graella",
+        "magnet": "Imant al cop",
         "widen": "Obrir la graella, baixa el BPM",
         "narrow": "Tancar la graella, puja el BPM",
         "downbeat": "L'1 del compàs al capçal",
@@ -3745,7 +3747,8 @@
       "rekordbox": "rekordbox",
       "engine": "Engine DJ",
       "traktor": "Traktor",
-      "virtualdj": "VirtualDJ"
+      "virtualdj": "VirtualDJ",
+      "serato": "Serato"
     },
     "detail": {
       "pending": "Pendent, s'aplica en tancar {{program}}",
@@ -3791,6 +3794,7 @@
       "rekordboxCuesLost_other": "rekordbox tenia {{count}} cues i ara {{after}}",
       "rekordboxCuesChanged_one": "rekordbox tenia {{count}} cue i ara {{after}}",
       "rekordboxCuesChanged_other": "rekordbox tenia {{count}} cues i ara {{after}}",
+      "rekordboxCuesMisplaced": "Els cues de rekordbox no han seguit l'àudio",
       "rekordboxAnalysisEmptied": "L'anàlisi de rekordbox ha canviat",
       "rekordboxAnalysisStale": "rekordbox encara té l'anàlisi del fitxer anterior",
       "rekordboxPlaylistMissing": "La pista no és a la playlist {{playlist}} de rekordbox",
@@ -3828,7 +3832,11 @@
       "virtualdjMissing": "La pista no és a VirtualDJ",
       "virtualdjSizeDiffers": "VirtualDJ té una altra mida per al fitxer nou",
       "virtualdjPlaylistMissing": "La pista no és a la llista {{playlist}} de VirtualDJ",
-      "virtualdjUnreadable": "No s'ha pogut comprovar VirtualDJ"
+      "virtualdjUnreadable": "No s'ha pogut comprovar VirtualDJ",
+      "seratoOk": "Apunta al {{format}}",
+      "seratoStillOld": "Serato continua en el {{format}}",
+      "seratoMissing": "La pista no és a Serato",
+      "seratoUnreadable": "No s'ha pogut comprovar Serato"
     },
     "retry": "Tornar-ho a provar",
     "sourceGoneKeptLine": "L'original ja no hi és, hi ha una còpia a <0>{{panel}}</0>",

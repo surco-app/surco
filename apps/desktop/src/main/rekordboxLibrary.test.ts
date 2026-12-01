@@ -1233,3 +1233,165 @@ describe('the technical columns of a moved row', () => {
     ).toEqual({ BitRate: 320, BitDepth: 16, SampleRate: 44100, Length: 280 })
   })
 })
+
+// The check after a conversion can run hours later, after the DJ moved cues or edited
+// playlists in rekordbox. Only the write itself, inside its own transaction, can tell what
+// it did to them, so it judges itself there and hands the verdict back.
+describe('a repoint that judges its own write', () => {
+  async function library() {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-rbw-witness-'))
+    const from = join(dir, 'Title.aiff')
+    const to = join(dir, 'Title.wav')
+    const later = join(dir, 'Title.mp3')
+    await writeFile(from, 'aiff')
+    await writeFile(to, 'wav')
+    await writeFile(later, 'mp3')
+    const path = makeRekordbox(join(dir, 'rekordbox'), [
+      {
+        id: '100',
+        path: from,
+        title: 'Title',
+        artist: 'Artist',
+        fileType: 12,
+        cuesMs: [1000, 2000],
+        playlists: ['77', '78'],
+      },
+    ])
+    run(
+      path,
+      `INSERT INTO djmdPlaylist (ID, Seq, Name, Attribute, ParentID, rb_local_deleted)
+       VALUES ('77', 1, 'Warmup', 0, 'root', 0), ('78', 2, 'Peak', 0, 'root', 0)`,
+    )
+    return { path, from, to, later }
+  }
+
+  function run(path: string, statement: string): void {
+    const db = openRekordboxDb(path)
+    if (!db) throw new Error('fixture did not open')
+    db.prepare(statement).run()
+    db.close()
+  }
+
+  type Db = NonNullable<ReturnType<typeof openRekordboxDb>>
+  const during = (statement: string) => (db: Db) => {
+    db.prepare(statement).run()
+  }
+
+  async function repointed(onWrite?: (db: Db) => void, cueShiftMs = 25) {
+    const t = await library()
+    const [result] = await repointTracks(
+      t.path,
+      [{ from: t.from, to: t.to, audio: { cueShiftMs }, onWrite }],
+      { backup: async () => {} },
+    )
+    return result
+  }
+
+  const verdict = (result: Awaited<ReturnType<typeof repointed>>) =>
+    result.written ? result.witnessed?.['100'] : result.reason
+
+  it('a write that shifts every cue and keeps every playlist is ok', async () => {
+    expect(verdict(await repointed())).toBe('ok')
+  })
+
+  it('a cue the write lost is rekordboxCuesLost with how many there were and are', async () => {
+    expect(verdict(await repointed(during(`DELETE FROM djmdCue WHERE ID = '100-cue0'`)))).toEqual({
+      key: 'rekordboxCuesLost',
+      params: { before: 2, after: 1 },
+    })
+  })
+
+  it('a cue the write added is rekordboxCuesChanged', async () => {
+    const extra = `INSERT INTO djmdCue (ID, ContentID, InMsec, Kind, rb_local_deleted)
+                   VALUES ('x', '100', 5, 0, 0)`
+    expect(verdict(await repointed(during(extra)))).toEqual({
+      key: 'rekordboxCuesChanged',
+      params: { before: 2, after: 3 },
+    })
+  })
+
+  it('a cue the write put anywhere but where the shift goes is rekordboxCuesMisplaced', async () => {
+    const moved = `UPDATE djmdCue SET InMsec = InMsec + 500 WHERE ID = '100-cue1'`
+    expect(verdict(await repointed(during(moved)))).toEqual({ key: 'rekordboxCuesMisplaced' })
+  })
+
+  it('a playlist link the write dropped is rekordboxPlaylistMissing naming the playlist', async () => {
+    const dropped = `DELETE FROM djmdSongPlaylist WHERE ID = '100-pl1'`
+    expect(verdict(await repointed(during(dropped)))).toEqual({
+      key: 'rekordboxPlaylistMissing',
+      params: { playlist: 'Peak' },
+    })
+  })
+
+  // What the DJ did before the write is what the write starts from, never its doing.
+  it('cues and playlists the DJ changed before the write are ok', async () => {
+    const t = await library()
+    run(t.path, `UPDATE djmdCue SET InMsec = 1500 WHERE ID = '100-cue0'`)
+    run(t.path, `DELETE FROM djmdSongPlaylist WHERE ID = '100-pl1'`)
+    run(
+      t.path,
+      `INSERT INTO djmdCue (ID, ContentID, InMsec, Kind, rb_local_deleted) VALUES ('x', '100', 5, 0, 0)`,
+    )
+    const [result] = await repointTracks(
+      t.path,
+      [{ from: t.from, to: t.to, audio: { cueShiftMs: 25 } }],
+      { backup: async () => {} },
+    )
+    expect(verdict(result)).toBe('ok')
+  })
+
+  // rekordbox hides a cue or a playlist link it marked deleted: the shift leaves such a cue
+  // where it was and rekordbox may purge such a link at any time. Neither is anything the DJ
+  // still has, so neither may turn a good write into a lost or misplaced cue or a missing list.
+  it('a cue and a playlist link rekordbox marked deleted take no part in the verdict', async () => {
+    const t = await library()
+    run(
+      t.path,
+      `INSERT INTO djmdCue (ID, ContentID, InMsec, Kind, rb_local_deleted) VALUES ('gone', '100', 3000, 0, 1)`,
+    )
+    run(
+      t.path,
+      `INSERT INTO djmdPlaylist (ID, Seq, Name, Attribute, ParentID, rb_local_deleted)
+       VALUES ('79', 3, 'Closing', 0, 'root', 0)`,
+    )
+    run(
+      t.path,
+      `INSERT INTO djmdSongPlaylist (ID, PlaylistID, ContentID, rb_local_deleted) VALUES ('gone', '79', '100', 1)`,
+    )
+    const purge = during(`DELETE FROM djmdSongPlaylist WHERE ID = 'gone'`)
+    const [result] = await repointTracks(
+      t.path,
+      [{ from: t.from, to: t.to, audio: { cueShiftMs: 25 }, onWrite: purge }],
+      { backup: async () => {} },
+    )
+    expect(verdict(result)).toBe('ok')
+  })
+
+  // A row moved twice in one run went through both shifts, each clamped at the start the way
+  // shiftCues clamps it: -1500 then +100 leaves a cue at 1000 ms on 100, not on 0.
+  it('a row the run moved twice is judged from where it started through both shifts', async () => {
+    const t = await library()
+    const results = await repointTracks(
+      t.path,
+      [
+        { from: t.from, to: t.to, audio: { cueShiftMs: -1500 } },
+        { from: t.to, to: t.later, audio: { cueShiftMs: 100 } },
+      ],
+      { backup: async () => {} },
+    )
+    expect(results.map(verdict)).toEqual(['ok', 'ok'])
+  })
+
+  // A collection whose cues or playlists do not read says nothing about them, and the write
+  // goes ahead: a verdict is never worth a conversion that did not reach rekordbox.
+  it('a collection whose cues and playlists cannot be read is written with no verdict', async () => {
+    const t = await library()
+    run(t.path, 'DROP TABLE djmdPlaylist')
+    const [result] = await repointTracks(
+      t.path,
+      [{ from: t.from, to: t.to, audio: { cueShiftMs: 25 } }],
+      { backup: async () => {} },
+    )
+    expect(result).toEqual({ written: true, id: '100' })
+  })
+})

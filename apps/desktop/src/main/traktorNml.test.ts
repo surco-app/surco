@@ -6,6 +6,7 @@ import {
   applyPatches,
   attr,
   cuesToXml,
+  cuesUnmoved,
   detachedOutputPaths,
   entryStates,
   escapeAttr,
@@ -1574,6 +1575,156 @@ describe('patches written after the DJ edited the entry', () => {
       once,
     )
   })
+
+  // A replace whose new file takes the very path of the one it replaces leaves the entry
+  // where it was: sitting on the source says nothing there, and a replay shifted it again.
+  it('does not shift the cues twice when a replace onto the same path is replayed', () => {
+    const samePath: NmlPatch = {
+      volume: 'Macintosh HD',
+      dir: '/:Musica/:',
+      file: 'uno.aiff',
+      relocates: true,
+      outputVolume: 'Macintosh HD',
+      outputDir: '/:Musica/:',
+      outputFile: 'uno.aiff',
+      cueShift: { shiftMs: -51 },
+    }
+    const held = entryWith('Mine', '153')
+    const states = entryStates(held, [samePath], 'Macintosh HD')
+    const once = applyPatches(held, spareEditedEntries(held, [samePath], states, 'Macintosh HD'))
+    expect(once).toContain('START="551')
+
+    expect(applyPatches(once, spareEditedEntries(once, [samePath], states, 'Macintosh HD'))).toBe(
+      once,
+    )
+  })
+
+  // Traktor may write the moved entry's name in another case than the patch asked for: it is
+  // on the converted file all the same, and a replay must not take it for one still to move.
+  it('does not shift the cues twice when the moved entry is spelt in another case', () => {
+    const shifted: NmlPatch = {
+      volume: 'Macintosh HD',
+      dir: '/:Musica/:',
+      file: 'uno.aiff',
+      newFile: 'uno.flac',
+      cueShift: { shiftMs: -51 },
+    }
+    const held = entryWith('Mine', '153')
+    const states = entryStates(held, [shifted], 'Macintosh HD')
+    const once = applyPatches(
+      held,
+      spareEditedEntries(held, [shifted], states, 'Macintosh HD'),
+    ).replace('FILE="uno.flac"', 'FILE="uno.FLAC"')
+    expect(once).toContain('START="551')
+
+    const again = applyPatches(once, spareEditedEntries(once, [shifted], states, 'Macintosh HD'))
+
+    expect(again).toContain('START="551')
+  })
+
+  // Traktor can spell the file another way than the disk does (uno.AIFF): the patch finds
+  // the entry by name all the same, and its cues are owed the shift like any other's.
+  it('shifts the cues of an edited entry the patch found under another spelling', () => {
+    const shifted: NmlPatch = {
+      volume: 'Macintosh HD',
+      dir: '/:Musica/:',
+      file: 'uno.aiff',
+      newFile: 'uno.mp3',
+      cueShift: { shiftMs: -51 },
+    }
+    const spelt = (nml: string) => nml.replace('FILE="uno.aiff"', 'FILE="uno.AIFF"')
+    const states = entryStates(spelt(entryWith('Mine', '153')), [shifted], 'Macintosh HD')
+    const edited = spelt(entryWith('Set at the gig', '153'))
+
+    const out = applyPatches(edited, spareEditedEntries(edited, [shifted], states, 'Macintosh HD'))
+
+    expect(out).toContain('FILE="uno.mp3"')
+    expect(out).toContain('START="551')
+  })
+
+  // Rewritten in place under the same name, the entry is still on the source after the
+  // write: where it sits cannot say the shift already went in, so a replay leaves it be.
+  it('does not shift the cues twice when a rewrite in place is replayed', () => {
+    const inPlace: NmlPatch = {
+      volume: 'Macintosh HD',
+      dir: '/:Musica/:',
+      file: 'uno.aiff',
+      cueShift: { shiftMs: -51 },
+    }
+    const held = entryWith('Mine', '153')
+    const states = entryStates(held, [inPlace], 'Macintosh HD')
+    const once = applyPatches(held, spareEditedEntries(held, [inPlace], states, 'Macintosh HD'))
+    expect(once).toContain('START="551')
+
+    expect(applyPatches(once, spareEditedEntries(once, [inPlace], states, 'Macintosh HD'))).toBe(
+      once,
+    )
+  })
+})
+
+// The converted file may carry a cue tree with nothing in it to read (empty, cut short, a
+// Traktor variant not known): the cues then live in the collection alone, set on the source's
+// audio, and the move to the converted file owes them the conversion's shift all the same.
+describe('a conversion whose file carries no readable cues', () => {
+  const nml =
+    '<NML VERSION="19"><COLLECTION ENTRIES="1">' +
+    '<ENTRY TITLE="Uno"><LOCATION DIR="/:Musica/:" FILE="uno.aiff" VOLUME="Macintosh HD"></LOCATION>' +
+    '<CUE_V2 NAME="Mine" DISPL_ORDER="0" TYPE="0" START="2000.000000" LEN="0" REPEATS="-1" HOTCUE="0"></CUE_V2>' +
+    '</ENTRY></COLLECTION></NML>'
+  const patch: NmlPatch = {
+    volume: 'Macintosh HD',
+    dir: '/:Musica/:',
+    file: 'uno.aiff',
+    newFile: 'uno.mp3',
+    cueTree: buildTraktorTree([]),
+    cueShift: { shiftMs: -51 },
+  }
+
+  it('shifts the cues the collection holds', () => {
+    const out = applyPatches(nml, [patch])
+
+    expect(out).toContain('FILE="uno.mp3"')
+    expect(out).toContain('START="2051.000000"')
+  })
+
+  it('keeps them untouched when the conversion moved nothing', () => {
+    const { cueShift: _, ...still } = patch
+
+    expect(applyPatches(nml, [still])).toContain('START="2000.000000"')
+  })
+})
+
+// A cue a hair after the start lands on the start under a head trim and is written as
+// 0.000000 either way: it cannot tell a shift that went in from one that did not, and read
+// as "left where it was" it turned a sound track red.
+describe('cues that cannot tell whether a shift went in', () => {
+  it('a lone cue under a thousandth of a millisecond says nothing', () => {
+    const cue = (start: string) =>
+      `<CUE_V2 NAME="A" DISPL_ORDER="0" TYPE="0" START="${start}" LEN="0.000000" REPEATS="-1" HOTCUE="0"></CUE_V2>`
+    const written =
+      '<NML VERSION="19"><COLLECTION ENTRIES="1">' +
+      '<ENTRY TITLE="Uno"><LOCATION DIR="/:Musica/:" FILE="uno.mp3" VOLUME="Macintosh HD"></LOCATION>' +
+      `${cue('0.000000')}</ENTRY></COLLECTION></NML>`
+    const patch: NmlPatch = {
+      volume: 'Macintosh HD',
+      dir: '/:Musica/:',
+      file: 'uno.aiff',
+      newFile: 'uno.mp3',
+    }
+
+    expect(cuesUnmoved(written, [patch], ['uno.aiff'], [cue('0.000400')], 'Macintosh HD')).toEqual([
+      false,
+    ])
+    expect(
+      cuesUnmoved(
+        written.replace('START="0.000000"', 'START="-0.000400"'),
+        [patch],
+        ['uno.aiff'],
+        [cue('-0.000400')],
+        'Macintosh HD',
+      ),
+    ).toEqual([false])
+  })
 })
 
 // A replace swaps the file a track lives in for a better one. Traktor identifies a track
@@ -1670,7 +1821,8 @@ describe('a replace moves the entry whole', () => {
   })
 
   // The DJ touches a cue while the replace waits for Traktor to close; the move still has to
-  // happen or the track shows as missing, but his edit must not be shifted or overwritten.
+  // happen or the track shows as missing. His edit is not overwritten, and it moves with the
+  // replace's shift: he set it on the replaced file's audio, like every other cue it holds.
   it('an entry edited while the replace waited still moves to the new file', () => {
     const patch = replace({ cueShift: { shiftMs: 120 } })
     const states = entryStates(NML_, [patch], 'Macintosh HD')
@@ -1679,7 +1831,7 @@ describe('a replace moves the entry whole', () => {
     const out = applyPatches(edited, spareEditedEntries(edited, [patch], states, 'Macintosh HD'))
 
     expect(locationOf(out, 'Song.aiff')).toContain('DIR="/:Music/:New/:"')
-    expect(out).toContain('START="12000.000000"')
+    expect(out).toContain('START="11880.000000"')
   })
 
   // Finder hands paths decomposed while the collection may spell the volume composed (or the

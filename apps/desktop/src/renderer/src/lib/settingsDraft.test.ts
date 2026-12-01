@@ -109,6 +109,7 @@ const settings: Settings = {
   cueGridTolerance: 10,
   cueLettersByTime: true,
   cuePhrasesShown: true,
+  cueGridMagnet: true,
   cuePhrasesAuto: false,
   cueAutoMarkOnOpen: true,
   cueFlowToRekordbox: true,

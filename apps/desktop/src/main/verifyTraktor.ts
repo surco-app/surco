@@ -3,20 +3,21 @@ import type { RekordboxPlaylistTarget, TagChange } from '../shared/types'
 import type { PlaceCheck, VerifyDetailKey } from '../shared/verification'
 import {
   attr,
-  cuePlaces,
-  entryCues,
   findEntries,
   locationKey,
   type NmlEntry,
   type NmlPatch,
+  relocatedKey,
+  SAME_CUE_MS,
 } from './traktorNml'
 import { type ModelNode, parsePlaylists } from './traktorPlaylistModel'
 import { traktorCollectionIndex } from './traktorPlaylists'
 import { formatOf } from './verifyFile'
 
 // before is the FILE of the entry the patch matched in the collection read ahead of the
-// write (matchedEntryFiles), null when Traktor had no entry for the track. cues are that
-// entry's cues as the same read found them (matchedEntryFacts).
+// write (matchedEntryFiles), null when Traktor had no entry for the track. cuesKept is what
+// the write did to that entry's cues (cuesWritten), null when it read none, and cuesUnmoved
+// whether it moved the entry onto the new file with every cue where it was (cuesUnmoved).
 export interface TraktorAddExpect {
   add: true
   to: string
@@ -26,10 +27,14 @@ export interface TraktorAddExpect {
 export interface TraktorExpect {
   patch: NmlPatch
   before: string | null
-  cues?: string | null
+  cuesKept?: boolean | null
+  cuesUnmoved?: boolean | null
   names?: NmlPatch['tags']
   to?: string
   playlists?: RekordboxPlaylistTarget[]
+  // The playlists naming the entry in the collection read before the write
+  // (playlistsNaming), each of which must name the entry it became.
+  listed?: { id: string; name: string }[]
 }
 
 const check = (
@@ -60,21 +65,42 @@ export function checkTraktor(
     atAnyCase.set(k.toLowerCase(), (atAnyCase.get(k.toLowerCase()) ?? 0) + 1)
     last.set(k, e)
   }
-  const cuesAt = (k: string) => {
-    const e = last.get(k)
-    return e && entryCues(nml.slice(e.start, e.end))
-  }
   const blockAt = (k: string) => {
     const e = last.get(k)
     return e && nml.slice(e.start, e.end)
   }
+  let naming: Map<string, Set<string>> | undefined
+  const keysIn = (id: string) => {
+    if (!naming) {
+      const lists = new Map<string, Set<string>>()
+      const walk = (node: ModelNode): void => {
+        if (node.kind === 'playlist')
+          lists.set(node.id, new Set(node.rows.map((r) => r.key.normalize('NFC'))))
+        node.children.forEach(walk)
+      }
+      const model = parsePlaylists(nml)
+      if (model) walk(model.root)
+      naming = lists
+    }
+    return naming.get(id)
+  }
+  // The DJ's own edit in the playlists field goes with the job and may take the track out of
+  // one on purpose: then the job's list rules, not the one read before the write.
+  const lostList = (e: TraktorExpect) => {
+    if (!e.listed?.length || e.playlists) return undefined
+    const now = last.get(entryKey(e, bootVolume))
+    const key = now && `${now.volume}${now.dir}${now.file}`.normalize('NFC')
+    return e.listed.find((l) => !key || !keysIn(l.id)?.has(key))
+  }
   return list.map((e) => {
     if ('add' in e) return inPlaylists(nml, e.to, e.playlists, bootVolume)
-    const result = judge(at, atAnyCase, cuesAt, e, bootVolume)
+    const result = judge(at, atAnyCase, e, bootVolume)
     if (result?.state !== 'ok' && result !== null) return result
     const names = e.names ?? e.patch.tags
     const stale = staleName(blockAt(entryKey(e, bootVolume)), names)
     if (stale !== null) return check('mismatch', 'traktorNameStale', { value: stale })
+    const lost = result?.state === 'ok' ? lostList(e) : undefined
+    if (lost) return check('mismatch', 'traktorPlaylistMissing', { playlist: lost.name })
     if (e.to && e.playlists?.length) return inPlaylists(nml, e.to, e.playlists, bootVolume)
     return result ?? (names && e.before !== null ? sameNameOk(e) : null)
   })
@@ -125,16 +151,6 @@ function entryKey(e: TraktorExpect, bootVolume: string): string {
   return locationKey(patch.volume || bootVolume, patch.dir, patch.newFile ?? before ?? patch.file)
 }
 
-// Where a replace moved the entry: the file that took the replaced one's place, whose
-// volume may be empty for the boot disk.
-function relocatedKey(patch: NmlPatch, bootVolume: string): string {
-  return locationKey(
-    patch.outputVolume || bootVolume,
-    patch.outputDir ?? '',
-    patch.outputFile ?? '',
-  )
-}
-
 function staleName(block: string | undefined, tags: NmlPatch['tags']): string | null {
   if (!block || !tags) return null
   for (const [field, change] of Object.entries(tags) as [keyof typeof NAME_SPOTS, TagChange][]) {
@@ -155,7 +171,6 @@ function sameNameOk(e: TraktorExpect): PlaceCheck {
 function judge(
   at: Map<string, number>,
   atAnyCase: Map<string, number>,
-  cuesAt: (key: string) => string | undefined,
   e: TraktorExpect,
   bootVolume: string,
 ): PlaceCheck | null {
@@ -175,28 +190,19 @@ function judge(
     }
     if (on > 1) return check('mismatch', 'traktorAmbiguous', { count: on })
     if (on === 0) return check('mismatch', 'traktorMissing')
-    // With a cueShift (a later phase) the cues moved on purpose, so their places are not
-    // compared here.
-    const now = cuesAt(newKey)
-    if (!patch.cueShift && e.cues != null && now !== undefined && !cuesHeld(e.cues, now)) {
-      return check('mismatch', 'traktorCuesChanged')
-    }
+    if (e.cuesKept === false || unshifted(e)) return check('mismatch', 'traktorCuesChanged')
     return check('ok', 'traktorOk', { format })
   }
-  // The output went to another folder (Music's own included, see redirectNmlPatch) and the
-  // entry stays on the source, whose audio did not change: the write was to leave its cues
-  // exactly as they were. A conversion in place under the same name rewrote the source
-  // itself, cues included, so there is nothing to hold.
+  // The output went to another folder and the entry stays on the source (heldCuesKey, traktorNml.ts).
   if (!patch.newFile) {
-    if (e.cues == null || !patch.outputDir || !patch.outputFile) return null
+    if (e.cuesKept == null || !patch.outputDir || !patch.outputFile) return null
     const output = locationKey(patch.outputVolume || bootVolume, patch.outputDir, patch.outputFile)
     if (output === locationKey(volume, patch.dir, patch.file)) return null
     const source = locationKey(volume, patch.dir, before)
     const count = at.get(source) ?? 0
     if (count > 1) return check('mismatch', 'traktorAmbiguous', { count })
-    const now = cuesAt(source)
-    if (now === undefined) return check('mismatch', 'traktorMissing')
-    if (!cuesHeld(e.cues, now)) return check('mismatch', 'traktorCuesChanged')
+    if (count === 0) return check('mismatch', 'traktorMissing')
+    if (e.cuesKept === false) return check('mismatch', 'traktorCuesChanged')
     return check('ok', 'traktorOk', { format: formatOf(extname(before)) })
   }
   // The old name in any casing: on a case-insensitive volume an entry spelled Title.AIFF is
@@ -210,17 +216,14 @@ function judge(
   // A rename that only recomposed or recased the name leaves one entry that is both the old
   // name and the new one.
   if (old > 0 && oldKey !== newKey.toLowerCase()) return stillOld
+  if (on === 1 && unshifted(e)) return check('mismatch', 'traktorCuesChanged')
   if (on === 1) return check('ok', 'traktorOk', { format: formatOf(extname(patch.newFile)) })
   return check('mismatch', 'traktorMissing')
 }
 
-// Every cue the entry had before the write is still where it was. A cue added since, a grid
-// Traktor analysed or one the DJ set before a retry, is not the write's doing.
-function cuesHeld(before: string, now: string): boolean {
-  const left = cuePlaces(now)
-  return cuePlaces(before).every((cue) => {
-    const at = left.indexOf(cue)
-    if (at !== -1) left.splice(at, 1)
-    return at !== -1
-  })
+// The conversion owed the cues a shift (its own patch says so, whatever the write was handed)
+// and the write moved the entry with every cue where it was. A shift unknown or too small to
+// tell is not judged.
+function unshifted(e: TraktorExpect): boolean {
+  return e.cuesUnmoved === true && Math.abs(e.patch.cueShift?.shiftMs ?? 0) >= SAME_CUE_MS
 }

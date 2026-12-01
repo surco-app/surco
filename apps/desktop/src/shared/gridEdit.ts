@@ -296,7 +296,19 @@ const median = (values: number[]): number => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
 }
 
-function steadyStretches(fit: GridFit): { ms: number; d: number }[] {
+// The magnet asks for the kick near the pointer on every mouse move, and sorting and cleaning
+// every measured stretch each time is the costly part, so it is done once per fit.
+const steadyOf = new WeakMap<GridFit, readonly Stretch[]>()
+
+function steadyStretches(fit: GridFit): readonly Stretch[] {
+  const kept = steadyOf.get(fit)
+  if (kept) return kept
+  const steady = measuredSteady(fit)
+  steadyOf.set(fit, steady)
+  return steady
+}
+
+function measuredSteady(fit: GridFit): Stretch[] {
   const period = periodOf(fit.bpm)
   const fine = fit.fine ?? []
   const reach = LONG_STRETCH_BEATS * period
@@ -367,7 +379,7 @@ function withoutExcursions(points: Stretch[]): Stretch[] {
 }
 
 function phaseNear(fit: GridFit, ms: number): number {
-  const near = steadyStretches(fit)
+  const near = [...steadyStretches(fit)]
     .sort((a, b) => Math.abs(a.ms - ms) - Math.abs(b.ms - ms))
     .slice(0, NEIGHBOUR_STRETCHES)
   if (near.length < MIN_NEIGHBOUR_STRETCHES) return fit.firstMs
@@ -457,7 +469,11 @@ const MIN_RUN_STRETCHES = 6
 
 type Stretch = { ms: number; d: number }
 
-function lineOf(points: Stretch[]): { at: (ms: number) => number; slope: number; sse: number } {
+function lineOf(points: readonly Stretch[]): {
+  at: (ms: number) => number
+  slope: number
+  sse: number
+} {
   const meanMs = points.reduce((sum, p) => sum + p.ms, 0) / points.length
   const meanD = points.reduce((sum, p) => sum + p.d, 0) / points.length
   let num = 0
@@ -471,7 +487,7 @@ function lineOf(points: Stretch[]): { at: (ms: number) => number; slope: number;
   return { at, slope, sse: points.reduce((sum, p) => sum + (p.d - at(p.ms)) ** 2, 0) }
 }
 
-function breaksAway(points: Stretch[]): boolean {
+function breaksAway(points: readonly Stretch[]): boolean {
   const { at } = lineOf(points)
   const sides = points.map((p) => {
     const off = p.d - at(p.ms)
@@ -483,7 +499,7 @@ function breaksAway(points: Stretch[]): boolean {
   )
 }
 
-function splitRuns(points: Stretch[]): Stretch[][] {
+function splitRuns(points: readonly Stretch[]): (readonly Stretch[])[] {
   if (points.length < 2 * MIN_RUN_STRETCHES || !breaksAway(points)) return [points]
   let best = 0
   let bestCost = Number.POSITIVE_INFINITY

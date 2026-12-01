@@ -216,20 +216,30 @@ export function useTrackProcessing({
   // of these whose encode is already in flight, since the flag above only stops
   // ones not yet started (see main/activeConversions.ts).
   const runningIdsRef = useRef<string[]>([])
-  const movedRef = useRef(false)
+  // Counted, not flagged: a close nested in an overlapping run writes nothing, so what was
+  // marked before it waits for the close that does write. A failed flush still re-reads, as
+  // it may have written part of the run.
+  const movedRef = useRef(0)
+  const movedReadRef = useRef(0)
   // An open playlist read before the flush writes the libraries still lists the old file, and
   // keeps it until the window regains focus.
-  const rereadMovedSources = (flushed: Promise<void>): void => {
-    if (!movedRef.current) return
-    movedRef.current = false
+  const rereadMovedSources = (flushed: Promise<boolean>): void => {
+    const upTo = movedRef.current
+    if (upTo === movedReadRef.current) return
     void flushed
-      .catch(() => {})
-      .then(() => queryClient.invalidateQueries({ queryKey: ['source-playlist'] }))
+      .catch(() => true)
+      .then((wrote) => {
+        if (!wrote || upTo <= movedReadRef.current) return
+        movedReadRef.current = upTo
+        queryClient.invalidateQueries({ queryKey: ['source-playlist'] })
+      })
   }
-  const wroteRef = useRef(false)
+  const wroteRef = useRef(0)
+  const wroteReadRef = useRef(0)
   // An in-place rewrite of the audio keeps every program's path and content id, so only
-  // this says the cue editor's reads of that file are stale.
-  const rewroteAudioRef = useRef(false)
+  // this says the cue editor's reads of that file are stale. Holds the wroteRef count it
+  // came with.
+  const rewroteAudioRef = useRef(0)
   // Main writes the libraries in the flush the batch's end starts, after the run: read before
   // it lands, Engine DJ's row was still on the old file and stayed so in the editor.
   // The copy a followed program already holds, for To review: every format change is reviewed
@@ -246,18 +256,19 @@ export function useTrackProcessing({
     }
     return undefined
   }
-  const rereadReachedCollections = (flushed: Promise<void>): void => {
-    if (!wroteRef.current) return
-    wroteRef.current = false
-    const rewroteAudio = rewroteAudioRef.current
-    rewroteAudioRef.current = false
+  const rereadReachedCollections = (flushed: Promise<boolean>): void => {
+    const upTo = wroteRef.current
+    if (upTo === wroteReadRef.current) return
     const reached = DJ_PROGRAMS.filter((program) => {
       const { sync, add } = DJ_REACH_SETTINGS[program]
       return settings?.[sync] || settings?.[add]
     })
     void flushed
-      .catch(() => {})
-      .then(() => {
+      .catch(() => true)
+      .then((wrote) => {
+        if (!wrote || upTo <= wroteReadRef.current) return
+        const rewroteAudio = rewroteAudioRef.current > wroteReadRef.current
+        wroteReadRef.current = upTo
         // The editor asked the new file's playlists before this flush wrote the library, and
         // that empty answer would stay cached for good and offer to add a listed track.
         for (const program of reached) {
@@ -619,11 +630,11 @@ export function useTrackProcessing({
         // showing the old output as "after". An in-place export additionally rewrote
         // the source, so its (possibly different, when renamed) path is evicted too.
         removeAnalysisQueries(queryClient, [result.outputPath])
-        wroteRef.current = true
-        if (result.inPlace && !result.tagsOnly) rewroteAudioRef.current = true
+        wroteRef.current += 1
+        if (result.inPlace && !result.tagsOnly) rewroteAudioRef.current = wroteRef.current
         if (result.replaceShift || (result.outputPath && result.outputPath !== track.inputPath))
           queryClient.invalidateQueries({ queryKey: REPLACED_QUERY })
-        if (result.outputPath && result.outputPath !== track.inputPath) movedRef.current = true
+        if (result.outputPath && result.outputPath !== track.inputPath) movedRef.current += 1
         // "Apple Music only" can move the row too: to the copy Music landed (exportedPatch).
         const movedTo = result.inPlace ? result.outputPath : result.musicLandedPath
         moved = !!movedTo && movedTo !== track.inputPath
@@ -788,7 +799,7 @@ export function useTrackProcessing({
           })
           restore()
           if (result.skipped) return 'skipped'
-          wroteRef.current = true
+          wroteRef.current += 1
           if (result.appleMusicFailed) onAppleMusicFailed?.(track.listLabel)
           if (result.engineDjError) {
             const message = mainErrorMessage(

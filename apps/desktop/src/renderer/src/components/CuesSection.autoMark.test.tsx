@@ -786,7 +786,11 @@ describe('Auto marcar on its own in full screen', () => {
     expect(autoMarkOf('103')).toBeUndefined()
     fireEvent.mouseEnter(screen.getByTestId(`cue-wave-suggestion-hit-${bar(128)}`))
     fireEvent.click(screen.getByTestId(`cue-wave-suggestion-drop-${bar(128)}`))
-    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64)) })
+    expect(autoMarkOf('103')).toEqual({
+      kind: 'proposed',
+      proposals: found(bar(64)),
+      grid: expect.anything(),
+    })
   })
 
   // A CALL in a suggestion's bar takes it off the bar too; the draft is kept then, and the
@@ -798,7 +802,11 @@ describe('Auto marcar on its own in full screen', () => {
     await waitFor(() => expect(reviewBar()).toBeInTheDocument())
     seekStrip(bar(128))
     fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'm' })
-    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64)) })
+    expect(autoMarkOf('103')).toEqual({
+      kind: 'proposed',
+      proposals: found(bar(64)),
+      grid: expect.anything(),
+    })
   })
 
   it('proposes again on its own when the DJ left the track without answering and comes back', async () => {
@@ -1008,10 +1016,18 @@ describe('pending proposals', () => {
     setup()
     await ready()
     await autoMark()
-    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64), bar(128)) })
+    expect(autoMarkOf('103')).toEqual({
+      kind: 'proposed',
+      proposals: found(bar(64), bar(128)),
+      grid: expect.anything(),
+    })
     seekStrip(bar(64))
     fireEvent.click(screen.getByTestId(`cue-proposal-accept-${bar(64)}`))
-    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(128)) })
+    expect(autoMarkOf('103')).toEqual({
+      kind: 'proposed',
+      proposals: found(bar(128)),
+      grid: expect.anything(),
+    })
   })
 
   it('leaves nothing pending once they are all accepted', async () => {

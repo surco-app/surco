@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ BrowserWindow: { fromWebContents: vi.fn(() => 'window') } }))
@@ -66,5 +68,42 @@ describe('waitingCueQueueSection', () => {
     register(queue(), { isRunning: vi.fn(async () => false), onReady })
     section.ready()
     expect(onReady).toHaveBeenCalled()
+  })
+
+  // A conversion held pending on this queue is checked once it applies by hand, and an apply
+  // that throws or a discarded queue never leaves it pending.
+  it('tells the verification how an apply by hand went', async () => {
+    const onSettled = vi.fn()
+    register(queue(), { isRunning: vi.fn(async () => false), onSettled })
+    await section.apply()
+    expect(onSettled).toHaveBeenCalledWith(APPLIED)
+  })
+
+  it('tells the verification an apply by hand threw', async () => {
+    const onSettled = vi.fn()
+    const q = queue()
+    q.apply.mockRejectedValueOnce(new Error('disk gone'))
+    register(q, { isRunning: vi.fn(async () => false), onSettled })
+    await expect(section.apply()).rejects.toThrow('disk gone')
+    expect(onSettled).toHaveBeenCalledWith('threw')
+  })
+
+  it('tells the verification the queue was discarded', async () => {
+    const onDiscarded = vi.fn()
+    const q = queue()
+    register(q, { isRunning: vi.fn(async () => false), onDiscarded })
+    await section.discard()
+    expect(q.discard).toHaveBeenCalled()
+    expect(onDiscarded).toHaveBeenCalled()
+  })
+
+  it('hands the Serato and VirtualDJ queues to the verification', () => {
+    const source = readFileSync(join(__dirname, 'index.ts'), 'utf-8')
+    for (const program of ['serato', 'virtualdj'])
+      expect(source).toMatch(
+        new RegExp(
+          `cueQueue: waitingCueQueueSection\\(${program}CueQueue, \\{[^}]*onSettled: \\(result\\) => queueChecks\\.settled\\('${program}', result\\),\\s+onDiscarded: \\(\\) => queueChecks\\.discarded\\('${program}'\\),`,
+        ),
+      )
   })
 })

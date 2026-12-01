@@ -172,7 +172,7 @@ describe('syncCollection on the boot disk', () => {
             {
               patch: fromNas,
               before: result.before?.[0] ?? null,
-              cues: result.cues?.[0],
+              cuesKept: result.cuesKept?.[0],
             },
           ],
           'Macintosh HD',
@@ -237,6 +237,7 @@ describe('syncCollection on the boot disk', () => {
 
       const result = await syncCollection(nmlPath, [converted], session, 'Macintosh HD')
 
+      expect(result.cuesKept).toEqual([true])
       expect(
         checkTraktor(
           readFileSync(nmlPath, 'utf8'),
@@ -244,7 +245,7 @@ describe('syncCollection on the boot disk', () => {
             {
               patch: converted,
               before: result.before?.[0] ?? null,
-              cues: result.cues?.[0],
+              cuesKept: result.cuesKept?.[0],
             },
           ],
           'Macintosh HD',
@@ -304,7 +305,9 @@ describe('syncCollection on the boot disk', () => {
       matched: 0,
       reason: 'no-matches',
       before: [null],
-      cues: [null],
+      cuesKept: [null],
+      cuesUnmoved: [null],
+      lists: [null],
     })
   })
 
@@ -347,6 +350,19 @@ describe('syncCollection', () => {
   // La copia de cada escritura se pisa en la siguiente: tras tres guardados ya no guarda la
   // colección del DJ. La de la sesión se toma antes de la primera escritura y no se toca
   // hasta la siguiente tanda, para poder volver a como estaba todo antes de empezar.
+  // The check holds this against the shift the conversion owed: a held or retried patch that
+  // lost it moved the entry with its cues where they sat on the old file.
+  it('says whether it moved an entry onto the new file with every cue where it was', async () => {
+    const cue =
+      '<CUE_V2 NAME="Drop" DISPL_ORDER="0" TYPE="0" START="2000.000000" LEN="0.000000" REPEATS="-1" HOTCUE="1"></CUE_V2>'
+    writeFileSync(nmlPath, NML.replace('</LOCATION>', `</LOCATION>${cue}`))
+    const shifted = { ...patch, file: 'uno.aiff', cueShift: { shiftMs: -51 } }
+
+    expect((await syncCollection(nmlPath, [patch], session)).cuesUnmoved).toEqual([true])
+    writeFileSync(nmlPath, NML.replace('</LOCATION>', `</LOCATION>${cue}`))
+    expect((await syncCollection(nmlPath, [shifted], session)).cuesUnmoved).toEqual([false])
+  })
+
   it('takes the dated copy through the session it is handed, so the Copias screen hears of it as it does for rekordbox and Engine', async () => {
     const take = vi.fn(async () => ({}) as never)
     await syncCollection(nmlPath, [patch], createSessionBackup({ take }))

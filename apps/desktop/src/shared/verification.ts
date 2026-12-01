@@ -1,6 +1,9 @@
 import { type WritableProgram, writableInOrder } from './djProgram'
 
-export type VerifyPlace = 'file' | 'appleMusic' | WritableProgram
+// Serato is read only for Surco's own writes but follows a replacement through its queue, so
+// the check waits for it there too.
+export type VerifyProgram = WritableProgram | 'serato'
+export type VerifyPlace = 'file' | 'appleMusic' | VerifyProgram
 export type CheckState = 'checking' | 'ok' | 'mismatch' | 'pending' | 'unreadable'
 
 // Every detail a check can come back with, each a string under `verify.detail.*` in every
@@ -40,6 +43,7 @@ export const VERIFY_DETAIL_KEYS = [
   'rekordboxSizeDiffers',
   'rekordboxCuesLost',
   'rekordboxCuesChanged',
+  'rekordboxCuesMisplaced',
   'rekordboxAnalysisEmptied',
   'rekordboxAnalysisStale',
   'rekordboxPlaylistMissing',
@@ -73,6 +77,10 @@ export const VERIFY_DETAIL_KEYS = [
   'virtualdjSizeDiffers',
   'virtualdjPlaylistMissing',
   'virtualdjUnreadable',
+  'seratoOk',
+  'seratoStillOld',
+  'seratoMissing',
+  'seratoUnreadable',
 ] as const
 
 export type VerifyDetailKey = (typeof VERIFY_DETAIL_KEYS)[number]
@@ -105,7 +113,7 @@ export interface Verification {
 
 export const PLACE_PROGRAMS = writableInOrder(['rekordbox', 'engine', 'traktor', 'virtualdj'])
 
-export const PLACE_ORDER: VerifyPlace[] = ['file', 'appleMusic', ...PLACE_PROGRAMS]
+export const PLACE_ORDER: VerifyPlace[] = ['file', 'appleMusic', ...PLACE_PROGRAMS, 'serato']
 
 export function verificationStatus(checks: PlaceCheck[]): Verification['status'] {
   if (checks.length === 0) return 'checking'

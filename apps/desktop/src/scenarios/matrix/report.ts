@@ -15,6 +15,8 @@ export interface CellOutcome {
   statuses: Verification['status'][]
   openUntil?: number
   retry?: 'rerun-job' | 'rechecked'
+  // Whether the verdict before Reintentar had a place it could not read.
+  unreadableFirst?: boolean
 }
 
 export type Agreement = 'green' | 'honestBug' | 'falseOk' | 'falseAlarm'
@@ -104,6 +106,8 @@ function gateFailure(o: CellOutcome): string | null {
     if (!whileOpen.includes('pending'))
       return `con el programa abierto nunca quedó pendiente (${seen})`
   }
+  if (o.cell.state === 'retry' && !o.unreadableFirst)
+    return `el primer veredicto no tuvo nada ilegible, Reintentar no se puso a prueba (${seen})`
   if (o.cell.state === 'retry' && o.retry !== 'rechecked')
     return `Reintentar respondió ${o.retry ?? 'nada'}, se esperaba rechecked`
   return null

@@ -268,7 +268,9 @@ describe('createProgramQueue', () => {
     expect(deps.processes.engine.isRunning).not.toHaveBeenCalled()
   })
 
-  it('writes Serato saves only once Serato is closed, without asking it to quit, and outside the library copy moments and checks', async () => {
+  // Serato has no library copy moment, being read only for the run, but the check waits for its
+  // queue to move a replacement, so it hears how each apply went.
+  it('writes Serato saves only once Serato is closed, without asking it to quit, outside the library copy moments, and tells the checks', async () => {
     const applyBatch = vi.fn<QueueDeps['applyBatch']>(async (_c, ops, ensureClosed) => {
       if (!(await ensureClosed())) return { ok: false, reason: 'cancelled' }
       return {
@@ -311,7 +313,10 @@ describe('createProgramQueue', () => {
       value: expect.objectContaining({ tracks: 1 }),
     })
     expect(deps.moments.begin).not.toHaveBeenCalled()
-    expect(deps.settled).not.toHaveBeenCalled()
+    expect(deps.settled).toHaveBeenLastCalledWith(
+      'serato',
+      expect.objectContaining({ status: 'applied' }),
+    )
     expect(deps.processes.engine.isRunning).not.toHaveBeenCalled()
     pq.watch.stop()
   })

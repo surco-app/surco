@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { homedir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 
 const { liveCacheDir } = vi.hoisted(() => {
@@ -15,13 +16,19 @@ import { createBeatportSession } from './beatportSession'
 const live = process.env.SURCO_BEATPORT_LIVE === '1'
 
 function keychainCredentials() {
-  const attrs = execFileSync('security', [
-    'find-generic-password',
-    '-s',
-    'surco-beatport',
-  ]).toString()
+  // The login keychain is found through the home folder, which a test run replaces.
+  const env = { ...process.env, HOME: process.env.SURCO_REAL_HOME ?? homedir() }
+  const attrs = execFileSync('security', ['find-generic-password', '-s', 'surco-beatport'], {
+    env,
+  }).toString()
   const username = attrs.match(/"acct"<blob>="([^"]*)"/)?.[1] ?? ''
-  const password = execFileSync('security', ['find-generic-password', '-s', 'surco-beatport', '-w'])
+  const password = execFileSync(
+    'security',
+    ['find-generic-password', '-s', 'surco-beatport', '-w'],
+    {
+      env,
+    },
+  )
     .toString()
     .trim()
   return { username, password }

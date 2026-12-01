@@ -1110,6 +1110,16 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
       })
     })
 
+    // The check waits on Serato for these files only: they are the ones its queue moves.
+    it('tells the check which new files Serato was asked to move, and none when it moves nothing', async () => {
+      await replacing({ syncSerato: true, addToSerato: false }, {}, async (serato) => {
+        expect((await flush(serato)).seratoMoved).toEqual(['/m/a.flac'])
+      })
+      await replacing({ syncSerato: false, addToSerato: false }, {}, async (serato) => {
+        expect((await flush(serato)).seratoMoved).toBeUndefined()
+      })
+    })
+
     it('repoints Serato with only Add to Serato on, since the old file is retired either way', async () => {
       await replacing({ syncSerato: false, addToSerato: true }, {}, async (serato) => {
         await flush(serato)
@@ -1708,7 +1718,7 @@ describe('flushConversionBatch outcome', () => {
       }
     }
 
-    it('hands back the entry each patch matched before the write and its cues, keyed like the queue', async () => {
+    it('hands back the entry each patch matched before the write and what it did to its cues, keyed like the queue', async () => {
       await withTraktor(async () => {
         const missing = { ...patch, file: 'b.aiff', newFile: 'b.flac' }
         beginNmlBatch()
@@ -1723,8 +1733,16 @@ describe('flushConversionBatch outcome', () => {
             [traktorPatchKey(patch), 'a.aiff'],
             [traktorPatchKey(missing), null],
           ]),
-          cues: new Map([
-            [traktorPatchKey(patch), ''],
+          cuesKept: new Map([
+            [traktorPatchKey(patch), true],
+            [traktorPatchKey(missing), null],
+          ]),
+          cuesUnmoved: new Map([
+            [traktorPatchKey(patch), false],
+            [traktorPatchKey(missing), null],
+          ]),
+          lists: new Map([
+            [traktorPatchKey(patch), []],
             [traktorPatchKey(missing), null],
           ]),
         })

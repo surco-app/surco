@@ -11,7 +11,14 @@ import {
   queuedCuesQuery,
   trackCuesQuery,
 } from '../hooks/useTrackCues'
-import { type DraftAction, reduceDraft, startDraft, wantedOfDraft } from './cueDraft'
+import {
+  beatsOfDraft,
+  carriedMs,
+  type DraftAction,
+  reduceDraft,
+  startDraft,
+  wantedOfDraft,
+} from './cueDraft'
 import { cueProgramOf } from './cuePrograms'
 import {
   type AutoMark,
@@ -127,7 +134,14 @@ async function acceptOne(
     : read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color }))
   const draftKey = cueDraftKey(target.contentId, read.fingerprint, queued)
   const manual = settings.activeCueFlow === MANUAL_CUE_FLOW
-  const grid = withCutFirstBeat(read.grid)
+  const kept =
+    keptDraftOn(target.contentId, read, queued) ??
+    startDraft(
+      baseline,
+      settings.activeCueFlow,
+      read.cues.filter((c) => c.loop).map((c) => c.id),
+    )
+  const grid = beatsOfDraft(kept, read)
   const ctx = {
     beats: grid.map((b) => b.ms),
     snapTo: quantizePoints(grid, settings.cueQuantize),
@@ -137,22 +151,20 @@ async function acceptOne(
     lettersByTime: settings.cueLettersByTime,
     slots: cueProgramOf(target.contentId).slots,
   }
-  const kept =
-    keptDraftOn(target.contentId, read, queued) ??
-    startDraft(
-      baseline,
-      settings.activeCueFlow,
-      read.cues.filter((c) => c.loop).map((c) => c.id),
-    )
   const flowed = manual
     ? kept
     : reduceDraft(kept, { type: 'use-flow', flowId: settings.activeCueFlow }, ctx)
-  const open = withoutCallInBar(taken, flowed.cues, grid)
+  // The suggestions follow a grid moved by hand since they were found, as the editor's do.
+  const from = mark.grid ?? kept.grid
+  const to = kept.grid
+  const carried = from && to ? taken.map((p) => ({ ...p, ms: carriedMs(from, to, p.ms) })) : taken
+  const open = withoutCallInBar(carried, flowed.cues, grid)
   const actions: DraftAction[] = open.map(({ ms }) =>
     manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms },
   )
   const accepted = reduceDraft(flowed, { type: 'batch', actions }, ctx)
-  if (left.length > 0) keepAutoMark(target.contentId, { kind: 'proposed', proposals: left })
+  if (left.length > 0)
+    keepAutoMark(target.contentId, { kind: 'proposed', proposals: left, grid: mark.grid })
   else forgetAutoMark(target.contentId)
   keepAutoMarkAnswered(target.contentId)
   if (JSON.stringify(wantedOfDraft(accepted.cues)) === JSON.stringify(baseline)) return false

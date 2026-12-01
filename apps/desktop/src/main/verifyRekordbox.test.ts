@@ -116,21 +116,14 @@ const checkOne = (path: string, e: RekordboxExpect) => checkRekordbox(readOnly(p
 describe('snapshotRekordboxRow', () => {
   // The "before" is the only way to say the cues and the grid survived: read it from the
   // source's row before anything writes.
-  it('reads the row id, its live cues and its analysis', () => {
+  it('reads the row id and its analysis', () => {
     const db = collection([{}])
     analyse(db, '100')
     expect(snapshot(db)).toEqual({
       id: '100',
-      cues: 13,
       analysisDataPath: '/PIONEER/USBANLZ/0a1/100/ANLZ0000.DAT',
       analysed: 105,
     })
-  })
-
-  it('a deleted cue does not count', () => {
-    const db = collection([{}])
-    write(db, `UPDATE djmdCue SET rb_local_deleted = 1 WHERE ID = '100-cue0'`)
-    expect(field(snapshot(db), 'cues')).toBe(12)
   })
 
   // Absent means rekordbox does not have the track, so there is nothing there to check.
@@ -141,8 +134,8 @@ describe('snapshotRekordboxRow', () => {
 
   it('two rows on the file are each read, so the check can follow both twins the repoint moves', () => {
     expect(snapshot(collection([{}, {}]))).toEqual([
-      { id: '100', cues: 13, analysisDataPath: '', analysed: 0 },
-      { id: '101', cues: 13, analysisDataPath: '', analysed: 0 },
+      { id: '100', analysisDataPath: '', analysed: 0 },
+      { id: '101', analysisDataPath: '', analysed: 0 },
     ])
   })
 
@@ -293,33 +286,109 @@ describe('checkRekordbox', () => {
     expect(checkOne(db, expectFor(before, { samplesKept: false }))[0].state).toBe('ok')
   })
 
-  it('one cue fewer is rekordboxCuesLost 13 to 12', () => {
+  // The cues and the playlists are judged by the repoint's own write (RepointResult.witnessed):
+  // the check reports what it said.
+  it('a cue the write lost is rekordboxCuesLost 13 to 12', () => {
     const db = collection([{}])
-    analyse(db, '100')
     const before = snapshot(db)
     repoint(db, '100')
     write(db, `DELETE FROM djmdCue WHERE ID = '100-cue5'`)
-    expect(checkOne(db, expectFor(before))[0]).toEqual({
+    const lost = { key: 'rekordboxCuesLost' as const, params: { before: 13, after: 12 } }
+    expect(checkOne(db, expectFor(before, { witnessed: { '100': lost } }))[0]).toEqual({
       place: 'rekordbox',
       state: 'mismatch',
-      detail: { key: 'rekordboxCuesLost', params: { before: 13, after: 12 } },
+      detail: lost,
     })
   })
 
-  it('a cue more than before is rekordboxCuesChanged', () => {
+  it('a cue the write added is rekordboxCuesChanged', () => {
     const db = collection([{}])
-    analyse(db, '100')
     const before = snapshot(db)
     repoint(db, '100')
+    const added = { key: 'rekordboxCuesChanged' as const, params: { before: 13, after: 14 } }
+    expect(checkOne(db, expectFor(before, { witnessed: { '100': added } }))[0].detail).toEqual(
+      added,
+    )
+  })
+
+  it('a cue the write misplaced is rekordboxCuesMisplaced', () => {
+    const db = collection([{}])
+    const before = snapshot(db)
+    repoint(db, '100')
+    expect(
+      checkOne(
+        db,
+        expectFor(before, { witnessed: { '100': { key: 'rekordboxCuesMisplaced' } } }),
+      )[0].detail,
+    ).toEqual({ key: 'rekordboxCuesMisplaced' })
+  })
+
+  it('a playlist link the write dropped is rekordboxPlaylistMissing naming that playlist', () => {
+    const db = collection([{}])
+    const before = snapshot(db)
+    repoint(db, '100')
+    const lost = { key: 'rekordboxPlaylistMissing' as const, params: { playlist: 'Peak' } }
+    expect(checkOne(db, expectFor(before, { witnessed: { '100': lost } }))[0].detail).toEqual(lost)
+  })
+
+  // Hours can pass between the write and this read: cues the DJ moved, added or deleted and
+  // playlists the track left since are the DJ's, and the write said it did no harm.
+  it('cues and playlist links that changed after a write that did no harm are ok', () => {
+    const db = collection([{ playlists: ['77'] }])
     write(
       db,
-      `INSERT INTO djmdCue (ID, ContentID, InMsec, Kind, rb_local_deleted) VALUES ('x', '100', 5, 0, 0)`,
+      `INSERT INTO djmdPlaylist (ID, Seq, Name, Attribute, ParentID, rb_local_deleted)
+       VALUES ('77', 1, 'Warmup', 0, 'root', 0)`,
     )
-    expect(checkOne(db, expectFor(before))[0].detail).toEqual({
-      key: 'rekordboxCuesChanged',
-      params: { before: 13, after: 14 },
+    const before = snapshot(db)
+    repoint(db, '100')
+    write(db, `DELETE FROM djmdCue WHERE ID = '100-cue5'`)
+    write(db, `UPDATE djmdCue SET InMsec = InMsec + 500 WHERE ID = '100-cue3'`)
+    write(db, `DELETE FROM djmdSongPlaylist WHERE ID = '100-pl0'`)
+    expect(checkOne(db, expectFor(before, { witnessed: { '100': 'ok' } }))[0]).toEqual({
+      place: 'rekordbox',
+      state: 'ok',
+      detail: { key: 'rekordboxOk', params: { format: 'WAV', cues: 12 } },
     })
   })
+
+  // A row the write could not tell about, or one it never moved, is not judged on them.
+  it('cues and playlist links with no word from the write are not judged', () => {
+    const db = collection([{}])
+    const before = snapshot(db)
+    repoint(db, '100')
+    write(db, `DELETE FROM djmdCue WHERE ID = '100-cue5'`)
+    expect(checkOne(db, expectFor(before))[0].state).toBe('ok')
+  })
+
+  it('cues the repoint itself shifted by a fraction of a millisecond check ok', async () => {
+    const db = collection([{}])
+    const before = snapshot(db)
+    const to = onDisk(join(MUSIC, 'Artist', 'Shifted.wav'), 4321)
+    const [result] = await repointTracks(
+      db,
+      [{ from: FROM, to, audio: { cueShiftMs: 25.06 }, ...find }],
+      { backup: async () => {} },
+    )
+    const [checked] = checkRekordbox(
+      readOnly(db),
+      [
+        {
+          from: FROM,
+          to,
+          samplesKept: false,
+          reanalysed: true,
+          before,
+          ...(result.written ? { witnessed: result.witnessed } : {}),
+          added: false,
+          size: 4321,
+        },
+      ],
+      find,
+    )
+    expect(result.written && result.witnessed).toEqual({ '100': 'ok' })
+    expect(checked.state).toBe('ok')
+  }, 30000)
 
   it("a FileSize that is not the file's is rekordboxSizeDiffers", () => {
     const db = collection([{}])
@@ -342,7 +411,6 @@ describe('checkRekordbox', () => {
     repoint(db, '101')
     const before: RekordboxSnapshot = {
       id: '100',
-      cues: 13,
       analysisDataPath: '/PIONEER/USBANLZ/0a1/100/ANLZ0000.DAT',
       analysed: 105,
     }
@@ -596,12 +664,14 @@ describe('checkRekordbox', () => {
     const before = snapshot(db)
     repoint(db, '100')
     repoint(db, '101')
-    write(db, `UPDATE djmdCue SET rb_local_deleted = 1 WHERE ID = '101-cue0'`)
-    expect(checkOne(db, expectFor(before))[0]).toEqual({
-      place: 'rekordbox',
-      state: 'mismatch',
-      detail: { key: 'rekordboxCuesLost', params: { before: 13, after: 12 } },
-    })
+    const lost = { key: 'rekordboxCuesLost' as const, params: { before: 13, after: 12 } }
+    expect(checkOne(db, expectFor(before, { witnessed: { '100': 'ok', '101': lost } }))[0]).toEqual(
+      {
+        place: 'rekordbox',
+        state: 'mismatch',
+        detail: { key: 'rekordboxCuesLost', params: { before: 13, after: 12 } },
+      },
+    )
   })
 
   it('a stranger on the new file does not stand in for a twin left on the old one', () => {
@@ -676,7 +746,17 @@ describe('the repoint and its check together', () => {
     )
     const [checked] = checkRekordbox(
       readOnly(db),
-      [{ from: first, to, samplesKept: false, before, added: false, size: 4321 }],
+      [
+        {
+          from: first,
+          to,
+          samplesKept: false,
+          before,
+          ...(result.written ? { witnessed: result.witnessed } : {}),
+          added: false,
+          size: 4321,
+        },
+      ],
       options,
     )
     return { db, result, checked, to }

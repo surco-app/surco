@@ -124,7 +124,7 @@ Cada una nombra el bug o la medida que la justifica:
 | `K05` MP3/AIFF/WAV con grouping | TIT1/GRP1 según formato; WAV solo TIT1 (da33c8d9c) |
 | `K06` track `3/12`, disco `1/2` | Se escribían 312 y 0 |
 | `K07` fila rekordbox con nombre NFD | `findTrackByPath` no la encuentra (pendiente conocido) |
-| `K08` dos filas rekordbox para el mismo fichero por `~/Music/Music` → NAS | Gemelas: no escribir y avisar (`rekordboxAmbiguous`) |
+| `K08` dos filas rekordbox para el mismo fichero por `~/Music/Music` → NAS | Desde el 31/10 (Bamio, b8976fdb7), si el disco prueba que es un solo fichero, las dos filas gemelas siguen al fichero nuevo |
 | `K09` MP3x→FLAC y MP3n→FLAC con cues | 0 ms con cabecera, 25,06 ms sin ella (cues-mp3-flac-xing-medido) |
 | `K10` `trim` + Reintentar | El reintento no desplaza los cues dos veces |
 | `K11` `overwrite` mismo formato (FLAC→FLAC) | El fichero es su propio origen; el digest debe tomarse antes del rename |

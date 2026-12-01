@@ -1345,6 +1345,30 @@ describe('cue flows', () => {
     expect(getSettings().cueLettersByTime).toBe(true)
   })
 
+  it('has the magnet on for a settings file from before the choice, so a dragged grid line finds the kick from the first time', () => {
+    writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
+    expect(getSettings().cueGridMagnet).toBe(true)
+  })
+
+  it('keeps the magnet off for a DJ who turned it off, and repairs a value that is not a boolean', () => {
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ cueGridMagnet: false }),
+    )
+    expect(getSettings().cueGridMagnet).toBe(false)
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ cueGridMagnet: 'no' }),
+    )
+    expect(getSettings().cueGridMagnet).toBe(true)
+  })
+
+  it('saves the magnet choice', () => {
+    writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
+    saveSettings({ cueGridMagnet: false })
+    expect(getSettings().cueGridMagnet).toBe(false)
+  })
+
   it('carries the letter order to another Mac with the flows', () => {
     writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
     const dir = mkdtempSync(join(tmpdir(), 'surco-sync-'))

@@ -67,7 +67,7 @@ const musicExpect: MusicExpect = {
   coverSet: false,
 }
 
-const snapshot = { id: '7', cues: 3, analysisDataPath: '/PIONEER/ANLZ0000.DAT', analysed: 105 }
+const snapshot = { id: '7', analysisDataPath: '/PIONEER/ANLZ0000.DAT', analysed: 105 }
 
 function entry(trackId: string, over: Partial<VerifyEntry> = {}): VerifyEntry {
   const places = over.places ?? new Set<VerifyPlace>(['file', 'rekordbox'])
@@ -104,13 +104,14 @@ const mocks = () => ({
   readVirtualdj: vi.fn<VerifyRegistryDeps['readVirtualdj']>(async (list) =>
     list.map(() => ok('virtualdj', 'virtualdjOk')),
   ),
+  readSerato: vi.fn<VerifyRegistryDeps['readSerato']>(async (list) =>
+    list.map(() => ok('serato', 'seratoOk')),
+  ),
   readFile: vi.fn<VerifyRegistryDeps['readFile']>(async () => ok('file', 'fileIdentical')),
   readMusic: vi.fn<VerifyRegistryDeps['readMusic']>(async () => ok('appleMusic', 'musicOne')),
   requeue: vi.fn<VerifyRegistryDeps['requeue']>(() => true),
   exists: vi.fn<VerifyRegistryDeps['exists']>(async () => true),
-  samePath: vi.fn<NonNullable<VerifyRegistryDeps['samePath']>>(
-    (a, b) => a.normalize('NFC') === b.normalize('NFC'),
-  ),
+  pathKey: vi.fn<NonNullable<VerifyRegistryDeps['pathKey']>>((p) => p.normalize('NFC')),
 })
 
 function setup(over: Partial<ReturnType<typeof mocks>> = {}) {
@@ -129,6 +130,76 @@ const stateOf = (v: Verification | undefined, place: VerifyPlace) =>
   v?.checks.find((c) => c.place === place)?.state
 
 describe('verify registry', () => {
+  // Serato follows a replacement only through its queue, applied once Serato is closed. Called
+  // checked before that, the conversion let the retire flow ask too early, find Serato still
+  // on the old file and keep the superseded original for good.
+  describe('Serato', () => {
+    const seratoOnly = () => entry('a', { places: new Set(['file']), rekordbox: undefined })
+    const flushed = { ...written, rekordbox: 'off', engine: 'off' } as const
+
+    // With Serato closed the queue applies on the next turn: saying it waits for Serato to
+    // close, even for a moment, would be untrue. Only an apply that finds Serato open says so.
+    it('checks a track whose move Serato queued, says pending only once Serato is found open, and reads Serato back once that queue applies', async () => {
+      const { deps, registry } = setup()
+      registry.register(seratoOnly())
+      await registry.afterFlush({ ...flushed, seratoMoved: ['/Music/a.wav'] })
+      expect(registry.get('a')?.status).toBe('checking')
+      expect(stateOf(registry.get('a'), 'serato')).toBe('checking')
+      await registry.afterQueueWaits('serato')
+      expect(registry.get('a')?.status).toBe('pending')
+      expect(stateOf(registry.get('a'), 'serato')).toBe('pending')
+      await registry.afterQueueApplied('serato', 'written')
+      expect(deps.readSerato.mock.calls.map((c) => c[0].map((e) => e.trackId))).toEqual([['a']])
+      expect(registry.get('a')).toEqual({
+        status: 'ok',
+        checks: [ok('file', 'fileIdentical'), ok('serato', 'seratoOk')],
+      })
+    })
+
+    it('never leaves a track pending on a Serato queue the DJ discarded', async () => {
+      const { deps, registry } = setup()
+      registry.register(seratoOnly())
+      await registry.afterFlush({ ...flushed, seratoMoved: ['/Music/a.wav'] })
+      await registry.afterQueueApplied('serato', 'failed')
+      expect(deps.readSerato).not.toHaveBeenCalled()
+      expect(stateOf(registry.get('a'), 'serato')).toBe('unreadable')
+      expect(registry.get('a')?.status).not.toBe('pending')
+    })
+
+    // The old entry's results are never sent, so reading Serato for it is wasted work, and it
+    // would stay held on the queue for as long as the registry lives.
+    it('lets go of a track converted again while its Serato move waited', async () => {
+      const { deps, registry } = setup()
+      registry.register(seratoOnly())
+      await registry.afterFlush({ ...flushed, seratoMoved: ['/Music/a.wav'] })
+      registry.register(seratoOnly())
+      await registry.afterQueueApplied('serato', 'written')
+      expect(deps.readSerato).not.toHaveBeenCalled()
+    })
+
+    it('leaves a track Serato does not move as it was, with no Serato line', async () => {
+      const { deps, registry } = setup()
+      registry.register(seratoOnly())
+      await registry.afterFlush(flushed)
+      expect(registry.get('a')).toEqual({ status: 'ok', checks: [ok('file', 'fileIdentical')] })
+      expect(deps.readSerato).not.toHaveBeenCalled()
+    })
+
+    it('hands Serato the move again on a retry when it is still on the old file', async () => {
+      const { deps, registry } = setup({
+        readSerato: vi.fn<VerifyRegistryDeps['readSerato']>(async (list) =>
+          list.map(() => mismatch('serato', 'seratoStillOld')),
+        ),
+      })
+      registry.register(seratoOnly())
+      await registry.afterFlush({ ...flushed, seratoMoved: ['/Music/a.wav'] })
+      await registry.afterQueueApplied('serato', 'written')
+      expect(stateOf(registry.get('a'), 'serato')).toBe('mismatch')
+      await registry.retry('a')
+      expect(deps.requeue).toHaveBeenCalledWith('serato', expect.objectContaining({ trackId: 'a' }))
+    })
+  })
+
   it('reads back a song added to VirtualDJ with no lists picked, once its queue added it', async () => {
     const { deps, registry } = setup()
     registry.register(
@@ -510,9 +581,10 @@ describe('verify registry', () => {
     expect(registry.get('c')?.checks[1]).toEqual(unreadable('traktor', 'traktorUnreadable'))
   })
 
-  // An entry the write left on the source is judged by its cues, so the ones the write read
-  // have to reach the check, on the flush and on every re-read after it.
-  it('Traktor is judged against the cues the write read, again on a retry', async () => {
+  // What the write did to the cues of an entry it left on the source has to reach the check,
+  // on the flush and on every re-read after it: a re-read compares nothing against cues read
+  // long before, which the DJ may have changed in Traktor since.
+  it("Traktor keeps the write's word on its cues for a retry that only reads again", async () => {
     const { deps, registry } = setup()
     deps.readTraktor.mockResolvedValueOnce([mismatch('traktor', 'traktorCuesChanged')])
     const p: NmlPatch = { volume: 'HD', dir: '/:M/:', file: 'a.mp3' }
@@ -521,14 +593,70 @@ describe('verify registry', () => {
       ...written,
       traktor: {
         before: new Map([[traktorPatchKey(p), 'a.mp3']]),
-        cues: new Map([[traktorPatchKey(p), '<CUE_V2 START="10000"/>']]),
+        cuesKept: new Map([[traktorPatchKey(p), false]]),
       },
     })
 
     await registry.retry('a')
 
-    const expected = { patch: p, before: 'a.mp3', cues: '<CUE_V2 START="10000"/>' }
+    const expected = { patch: p, before: 'a.mp3', cuesKept: false }
     expect(deps.readTraktor.mock.calls.map((c) => c[0])).toEqual([[expected], [expected]])
+  })
+
+  // Whether the write moved the entry with its cues where they were reaches the check with the
+  // conversion's own patch, which says what shift the cues were owed.
+  it("Traktor keeps the write's word on the cues it moved for a retry that only reads again", async () => {
+    const { deps, registry } = setup()
+    deps.readTraktor.mockResolvedValueOnce([mismatch('traktor', 'traktorCuesChanged')])
+    const p: NmlPatch = {
+      volume: 'HD',
+      dir: '/:M/:',
+      file: 'a.aiff',
+      newFile: 'a.mp3',
+      cueShift: { shiftMs: -51 },
+    }
+    registry.register(entry('a', { places: new Set(['file', 'traktor']), traktorPatch: p }))
+    await registry.afterFlush({
+      ...written,
+      traktor: {
+        before: new Map([[traktorPatchKey(p), 'a.aiff']]),
+        cuesUnmoved: new Map([[traktorPatchKey(p), true]]),
+      },
+    })
+
+    await registry.retry('a')
+
+    const expected = { patch: p, before: 'a.aiff', cuesUnmoved: true }
+    expect(deps.readTraktor.mock.calls.map((c) => c[0])).toEqual([[expected], [expected]])
+  })
+
+  // The playlists the write read stand for the collection just before that write. By a Retry
+  // the DJ may have deleted one in Traktor, and a deleted playlist no longer names the entry:
+  // only a new write reads them again.
+  it('Traktor holds a retry to the playlists the write read only when it writes again', async () => {
+    const { deps, registry } = setup()
+    deps.readTraktor.mockImplementation(async (list) =>
+      list.map((e) =>
+        'listed' in e && e.listed?.length
+          ? mismatch('traktor', 'traktorPlaylistMissing')
+          : libraryOk('traktor'),
+      ),
+    )
+    deps.readTraktor.mockResolvedValueOnce([unreadable('traktor', 'traktorUnreadable')])
+    const p: NmlPatch = { volume: 'HD', dir: '/:M/:', file: 'a.mp3' }
+    registry.register(entry('a', { places: new Set(['file', 'traktor']), traktorPatch: p }))
+    await registry.afterFlush({
+      ...written,
+      traktor: {
+        before: new Map([[traktorPatchKey(p), 'a.mp3']]),
+        lists: new Map([[traktorPatchKey(p), [{ id: 'L1', name: 'Peak time' }]]]),
+      },
+    })
+    expect(stateOf(registry.get('a'), 'traktor')).toBe('unreadable')
+
+    await registry.retry('a')
+
+    expect(stateOf(registry.get('a'), 'traktor')).toBe('ok')
   })
 
   it('a Traktor write that never happened is not read as if it had', async () => {
@@ -670,9 +798,7 @@ describe('verify registry', () => {
   // still the same file: the repoint would find the moved row by it.
   it('retry compares the paths as the libraries resolve them', async () => {
     const { deps, registry } = setup({
-      samePath: vi.fn<NonNullable<VerifyRegistryDeps['samePath']>>(
-        (a, b) => a.toLowerCase() === b.toLowerCase(),
-      ),
+      pathKey: vi.fn<NonNullable<VerifyRegistryDeps['pathKey']>>((p) => p.toLowerCase()),
     })
     deps.readRekordbox.mockResolvedValueOnce([mismatch('rekordbox', 'rekordboxStillOld')])
     registry.register(entry('a', { from: '/Music/A.WAV' }))
@@ -681,7 +807,35 @@ describe('verify registry', () => {
     await registry.retry('a')
 
     expect(deps.requeue).not.toHaveBeenCalled()
-    expect(deps.samePath).toHaveBeenCalledWith('/Music/A.WAV', '/Music/a.wav')
+    expect(deps.pathKey).toHaveBeenCalledWith('/Music/A.WAV')
+    expect(deps.pathKey).toHaveBeenCalledWith('/Music/a.wav')
+  })
+
+  // A flush or a queue apply hands over its whole batch at once, on the main process, and the
+  // app resolves each path on disk (an lstat per component on a NAS): comparing every
+  // repoint with every track would resolve N² times and freeze the app for seconds.
+  it('a rekordbox write over a batch resolves each path once and lands each verdict on its track', async () => {
+    const pathKey = vi.fn<NonNullable<VerifyRegistryDeps['pathKey']>>((p) =>
+      p.normalize('NFC').toLowerCase(),
+    )
+    const { deps, registry } = setup({ pathKey })
+    const ids = Array.from({ length: 40 }, (_, i) => `t${i}`)
+    for (const id of ids) registry.register(entry(id))
+    const list = ids.map((id) => ({ to: id === 't7' ? '/MUSIC/T7.WAV' : `/Music/${id}.wav` }))
+    const results = ids.map((id) => ({
+      written: true as const,
+      id,
+      witnessed: { [id]: { key: 'rekordboxCuesMisplaced' as const } },
+    }))
+
+    registry.rekordboxWritten(list, results)
+
+    expect(pathKey.mock.calls.length).toBeLessThanOrEqual(2 * ids.length)
+    await registry.afterFlush(written)
+    const judged = deps.readRekordbox.mock.calls.flatMap(([l]) => l)
+    expect(Object.fromEntries(judged.map((e) => [e.trackId, e.rekordboxWitness]))).toEqual(
+      Object.fromEntries(ids.map((id) => [id, { [id]: { key: 'rekordboxCuesMisplaced' } }])),
+    )
   })
 
   // A batch that began while the last one was still flushing: each flush judges only the
