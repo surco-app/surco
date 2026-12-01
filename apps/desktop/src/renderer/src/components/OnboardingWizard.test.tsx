@@ -17,7 +17,7 @@ const detected = vi.hoisted(() => {
   return found
 })
 
-import { SEARCH_PROVIDERS } from '../../../shared/defaults'
+import { DEFAULT_FIELDS, SEARCH_PROVIDERS } from '../../../shared/defaults'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../shared/editorSections'
 import { FORMAT_SETTINGS } from '../../../shared/outputFormats'
 import { DEFAULT_SESSION_WIZARD } from '../../../shared/sessionSettings'
@@ -256,8 +256,10 @@ describe('OnboardingWizard step focus', () => {
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
     fireEvent.click(screen.getByTestId('onboarding-next'))
     fireEvent.click(screen.getByTestId('onboarding-next'))
+    fireEvent.click(screen.getByTestId('onboarding-next'))
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 }))
     expect(document.activeElement).not.toHaveTextContent(i18n.t('onboarding.welcomeTitle'))
+    fireEvent.click(screen.getByTestId('onboarding-back'))
     fireEvent.click(screen.getByTestId('onboarding-back'))
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { level: 2, name: i18n.t('onboarding.welcomeTitle') }),
@@ -434,7 +436,7 @@ describe('OnboardingWizard destination', () => {
     const onFinish = vi.fn()
     render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
     // The detection resolves after mount, and it is what decides the wizard's length —
-    // clicking through before it lands would walk a four-step wizard off its end.
+    // clicking through before it lands would walk the shorter wizard off its end.
     expect(
       await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 })),
     ).toBeInTheDocument()
@@ -1275,7 +1277,8 @@ describe('OnboardingWizard second Mac', () => {
 })
 
 describe('OnboardingWizard grouping', () => {
-  const withField = { ...settings, visibleFields: ['title', 'genre', 'grouping'] }
+  const withField = { ...settings, visibleFields: DEFAULT_FIELDS }
+  const without = DEFAULT_FIELDS.filter((f) => f !== 'grouping')
 
   // A fresh install never asked whether the DJ sorts the music into groups, so the quick
   // buttons stayed empty until the DJ found them in Settings.
@@ -1290,7 +1293,7 @@ describe('OnboardingWizard grouping', () => {
     expect(onFinish).toHaveBeenCalledWith(
       expect.objectContaining({
         groupingPresets: ['Bases', 'Cantaditas'],
-        visibleFields: ['title', 'genre', 'grouping'],
+        visibleFields: DEFAULT_FIELDS,
       }),
     )
   })
@@ -1301,7 +1304,38 @@ describe('OnboardingWizard grouping', () => {
     render(<OnboardingWizard settings={withField} onFinish={onFinish} />)
     finishWizard()
     expect(onFinish).toHaveBeenCalledWith(
-      expect.objectContaining({ groupingPresets: [], visibleFields: ['title', 'genre'] }),
+      expect.objectContaining({ groupingPresets: [], visibleFields: without }),
+    )
+  })
+
+  // An empty answer only counts once the question was on screen. Skipping from the
+  // welcome is not saying "I do not group".
+  it('leaves the field in the form when the DJ skips before reaching the question', () => {
+    const onFinish = vi.fn()
+    render(<OnboardingWizard settings={withField} onFinish={onFinish} />)
+    next()
+    fireEvent.click(screen.getByTestId('onboarding-skip'))
+    expect(onFinish).toHaveBeenCalledWith(
+      expect.objectContaining({ visibleFields: DEFAULT_FIELDS }),
+    )
+  })
+
+  it('takes the field out when the DJ skips on the question itself', () => {
+    const onFinish = vi.fn()
+    render(<OnboardingWizard settings={withField} onFinish={onFinish} />)
+    goTo('grouping')
+    fireEvent.click(screen.getByTestId('onboarding-skip'))
+    expect(onFinish).toHaveBeenCalledWith(expect.objectContaining({ visibleFields: without }))
+  })
+
+  // The step is one text field. With the focus on the heading, what the DJ typed went
+  // nowhere and Enter moved on with an empty answer, which takes the field out.
+  it('lands the focus on the field so the DJ can type the groups straight away', () => {
+    render(<OnboardingWizard settings={withField} onFinish={() => {}} />)
+    goTo('grouping')
+    expect(document.activeElement).toBe(screen.getByTestId('onboarding-grouping'))
+    expect(screen.getByTestId('onboarding-grouping')).toHaveAccessibleName(
+      i18n.t('onboarding.groupingTitle'),
     )
   })
 
@@ -1310,16 +1344,19 @@ describe('OnboardingWizard grouping', () => {
   it('keeps the field out when the DJ software step also hides its playlist fields', async () => {
     const api = (window as unknown as { api: { rekordboxCollection: () => Promise<string> } }).api
     api.rekordboxCollection = async () => '/Users/dj/Library/Pioneer/rekordbox/master.db'
-    const onFinish = vi.fn()
-    render(
-      <OnboardingWizard
-        settings={{ ...withField, visibleFields: ['title', 'grouping', 'enginePlaylists'] }}
-        onFinish={onFinish}
-      />,
-    )
-    await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 }))
-    finishWizard()
-    api.rekordboxCollection = async () => ''
-    expect(onFinish).toHaveBeenCalledWith(expect.objectContaining({ visibleFields: ['title'] }))
+    try {
+      const onFinish = vi.fn()
+      render(
+        <OnboardingWizard
+          settings={{ ...withField, visibleFields: [...DEFAULT_FIELDS, 'enginePlaylists'] }}
+          onFinish={onFinish}
+        />,
+      )
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 }))
+      finishWizard()
+      expect(onFinish).toHaveBeenCalledWith(expect.objectContaining({ visibleFields: without }))
+    } finally {
+      api.rekordboxCollection = async () => ''
+    }
   })
 })

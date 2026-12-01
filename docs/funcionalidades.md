@@ -2055,8 +2055,10 @@ una copia, así que esa carpeta es donde viven las pistas.
 **Agrupación.** Después de los programas, el asistente pregunta «¿Agrupas tu música?» con un
 campo (`onboarding-grouping`). Lo que se escribe queda como botones rápidos de Agrupación. En
 una primera ejecución, dejarlo vacío quita el campo Agrupación del editor
-(`groupingFieldPatch`, `lib/onboarding.ts`); sigue en Ajustes. Al repetir el asistente solo
-cambia el campo si la respuesta cambió, y saltar en la primera pantalla no toca nada.
+(`groupingFieldPatch`, `lib/onboarding.ts`) y deja de ser obligatorio si lo era; sigue en
+Ajustes. Al repetir el asistente, o en un equipo que trae un formulario ya ordenado desde
+otro, solo cambia el campo si la respuesta cambió. Saltar antes de llegar a la pregunta no
+toca el campo. El foco entra en el campo, no en el título.
 
 **Primer Mac o no (v1.30.0).** Antes de la bienvenida, en una primera ejecución, el asistente
 pregunta «¿Es tu primer Mac con Surco?» (`onboarding.macTitle`, `OnboardingWizard.tsx:256`). Con

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUNDLED_FLOWS } from '../../../shared/cueFlows'
+import { DEFAULT_FIELDS } from '../../../shared/defaults'
 import { DEFAULT_EDITOR_SECTIONS, type EditorSectionId } from '../../../shared/editorSections'
 import { DEFAULT_SESSION_WIZARD } from '../../../shared/sessionSettings'
 import type { Settings } from '../../../shared/types'
@@ -636,43 +637,48 @@ describe('programChoicePatch', () => {
 })
 
 describe('groupingFieldPatch', () => {
+  const without = DEFAULT_FIELDS.filter((f) => f !== 'grouping')
   const firstRun = {
     hasSeenOnboarding: false,
     editorSections: DEFAULT_EDITOR_SECTIONS,
     groupingPresets: [],
-    visibleFields: ['title', 'genre', 'grouping', 'trackNumber'],
+    visibleFields: DEFAULT_FIELDS,
+    requiredFields: ['title', 'artist'],
   }
   const rerun = { ...firstRun, hasSeenOnboarding: true }
 
   // A DJ who sorts nothing into groups met an empty Grouping row on every track. The
   // wizard asks, and an empty answer takes the row out of the form.
   it('takes the grouping field out of the form for a new DJ who names no groups', () => {
-    expect(groupingFieldPatch([], firstRun).visibleFields).toEqual([
-      'title',
-      'genre',
-      'trackNumber',
-    ])
+    expect(groupingFieldPatch([], firstRun).visibleFields).toEqual(without)
+  })
+
+  // The playlist fields are added on their own when a DJ program is found, before the
+  // wizard is finished, so they do not make the form the DJ's own.
+  it('still counts as a new DJ when only playlist fields were added to the form', () => {
+    const found = { ...firstRun, visibleFields: [...DEFAULT_FIELDS, 'rekordboxPlaylists'] }
+    expect(groupingFieldPatch([], found).visibleFields).toEqual([...without, 'rekordboxPlaylists'])
   })
 
   it('keeps the grouping field for a new DJ who names groups', () => {
     expect(groupingFieldPatch(['Bases', 'Cantaditas'], firstRun).visibleFields).toEqual(
-      firstRun.visibleFields,
+      DEFAULT_FIELDS,
     )
   })
 
   // An existing DJ may use the field with no quick buttons at all. Running the wizard
   // again and leaving the question as it was must not take the field away.
   it('leaves the form alone on a re-run that leaves the question as it was', () => {
-    expect(groupingFieldPatch([], rerun).visibleFields).toEqual(rerun.visibleFields)
-    const hiddenWithGroups = {
-      ...rerun,
-      groupingPresets: ['Bases'],
-      visibleFields: ['title', 'genre'],
-    }
-    expect(groupingFieldPatch(['Bases'], hiddenWithGroups).visibleFields).toEqual([
-      'title',
-      'genre',
-    ])
+    expect(groupingFieldPatch([], rerun).visibleFields).toEqual(DEFAULT_FIELDS)
+    const hiddenWithGroups = { ...rerun, groupingPresets: ['Bases'], visibleFields: without }
+    expect(groupingFieldPatch(['Bases'], hiddenWithGroups).visibleFields).toEqual(without)
+  })
+
+  // The wizard has not run on a second Mac, yet the form that synced in is the DJ's own.
+  // Taking the field out there would take it out on the first Mac too.
+  it('leaves alone a form the DJ arranged elsewhere, on a machine where the wizard never ran', () => {
+    const synced = { ...firstRun, visibleFields: ['title', 'grouping', 'bpm'] }
+    expect(groupingFieldPatch([], synced).visibleFields).toEqual(['title', 'grouping', 'bpm'])
   })
 
   it('brings the field back next to the genre when a re-run names the first groups', () => {
@@ -687,6 +693,18 @@ describe('groupingFieldPatch', () => {
 
   it('takes the field out when a re-run empties the groups', () => {
     const grouped = { ...rerun, groupingPresets: ['Bases'] }
-    expect(groupingFieldPatch([], grouped).visibleFields).toEqual(['title', 'genre', 'trackNumber'])
+    expect(groupingFieldPatch([], grouped).visibleFields).toEqual(without)
+  })
+
+  // A required field with no row in the form holds every conversion back with nothing to
+  // fill, so a field that leaves the form stops being required, as it does in Settings.
+  it('stops requiring the grouping when it takes the field out', () => {
+    const required = {
+      ...rerun,
+      groupingPresets: ['Bases'],
+      requiredFields: ['title', 'grouping'],
+    }
+    expect(groupingFieldPatch([], required).requiredFields).toEqual(['title'])
+    expect(groupingFieldPatch(['Bases'], required).requiredFields).toEqual(['title', 'grouping'])
   })
 })
