@@ -15,6 +15,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isRecoveryUrl, mediaPathFromUrl } from '../../../shared/media'
 import type { TrackMetadata } from '../../../shared/types'
 import { holdForAudition } from '../lib/auditionHolds'
+import {
+  EPISODE_MOVED_ON_SECONDS,
+  ERROR_RELOAD_WINDOW_MS,
+  MAX_ERROR_RELOADS,
+} from '../lib/errorReloads'
 import type { TrackItem } from '../types'
 import { LISTENED_SECONDS, usePlayer } from './usePlayer'
 
@@ -575,16 +580,105 @@ describe('usePlayer decode-failure recovery', () => {
     expect(audio.play).toHaveBeenCalledTimes(3)
   })
 
-  // An episode ends when the track sounds again: a later failure gets its own reload.
-  it('starts a new episode only once the track has sounded again', () => {
+  // An episode ends once the track has played on well past where it failed: a later failure
+  // is another one and gets its own reload.
+  it('starts a new episode once the track has played on past where it failed', () => {
     const audio = playedTrack('/m/twice.flac')
     fireEvent.playing(audio)
     clock(audio, 10)
     failWith(audio, 3)
     fireEvent.playing(audio)
+    clock(audio, 10 + EPISODE_MOVED_ON_SECONDS)
+    fireEvent.timeUpdate(audio)
     failWith(audio, 3)
     expect(isRecoveryUrl(audio.src)).toBe(false)
     expect(audio.play).toHaveBeenCalledTimes(3)
+  })
+
+  // Every src the player hands the element, in order.
+  function sources(audio: HTMLAudioElement): string[] {
+    const given: string[] = []
+    let current = audio.src
+    Object.defineProperty(audio, 'src', {
+      get: () => current,
+      set: (src: string) => {
+        current = src
+        given.push(src)
+      },
+      configurable: true,
+    })
+    return given
+  }
+
+  // Chromium reads ahead, so an element reloaded just before a damaged spot (or before blocks
+  // of a FLAC rewritten under it that it still had cached) sounds for an instant and fails
+  // again at nearly the same place. Measured in the app: 385 reloads in 5.4 s and the recovery
+  // never ran; once 14,576 queued requests and the main process at 9.5 GB. That instant of
+  // sound is no recovery: the same episode goes on to the recovery transcode, then to rest.
+  it('reloads once, then recovers, then rests, however often a reloaded track sounds for an instant and fails again', () => {
+    const audio = playedTrack('/m/damaged.flac')
+    fireEvent.playing(audio)
+    const given = sources(audio)
+    const pauses: number[] = []
+    audio.addEventListener('pause', () => pauses.push(1))
+    for (let i = 0; i < 50; i++) {
+      clock(audio, 57.81 + i * 0.002)
+      failWith(audio, 3)
+      fireEvent.playing(audio)
+      fireEvent.timeUpdate(audio)
+    }
+    expect(given).toHaveLength(2)
+    expect(isRecoveryUrl(given[0])).toBe(false)
+    expect(isRecoveryUrl(given[1])).toBe(true)
+    expect(pauses).toHaveLength(1)
+  })
+
+  // The answer at the same URL came from Chromium's cache of the old file's blocks, the very
+  // bytes that had just failed, so the reload must fetch the file again.
+  it('reloads under a URL the element has not fetched before', () => {
+    const audio = playedTrack('/m/retagged-cached.flac')
+    const first = audio.src
+    fireEvent.playing(audio)
+    clock(audio, 61)
+    failWith(audio, 3)
+    expect(audio.src).not.toBe(first)
+    expect(mediaPathFromUrl(audio.src)).toBe('/m/retagged-cached.flac')
+    expect(isRecoveryUrl(audio.src)).toBe(false)
+  })
+
+  // A backstop under the episode rule: even failures far apart along the track, each one an
+  // episode of its own, reload a track only a bounded number of times before it rests.
+  it('rests after a few reloads in a short while, wherever along the track they fail', () => {
+    const audio = playedTrack('/m/failing-everywhere.flac')
+    fireEvent.playing(audio)
+    const given = sources(audio)
+    for (let i = 0; i < 50; i++) {
+      clock(audio, 10 + i * (EPISODE_MOVED_ON_SECONDS + 1))
+      fireEvent.timeUpdate(audio)
+      failWith(audio, 3)
+      fireEvent.playing(audio)
+    }
+    expect(given).toHaveLength(MAX_ERROR_RELOADS)
+  })
+
+  it('reloads again once the earlier reloads are a while ago', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const audio = playedTrack('/m/rare-failures.flac')
+    fireEvent.playing(audio)
+    const given = sources(audio)
+    for (let i = 0; i < MAX_ERROR_RELOADS; i++) {
+      clock(audio, 10 + i * (EPISODE_MOVED_ON_SECONDS + 1))
+      fireEvent.timeUpdate(audio)
+      failWith(audio, 3)
+      fireEvent.playing(audio)
+    }
+    now.mockReturnValue(1_000_000 + ERROR_RELOAD_WINDOW_MS)
+    clock(audio, 200)
+    fireEvent.timeUpdate(audio)
+    failWith(audio, 3)
+    expect(given).toHaveLength(MAX_ERROR_RELOADS + 1)
+    expect(isRecoveryUrl(audio.src)).toBe(false)
+    now.mockRestore()
   })
 
   // A refusal can land while the DJ has the track paused (a seek into a part not loaded):

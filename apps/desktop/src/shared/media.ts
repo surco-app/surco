@@ -30,6 +30,18 @@ export function mediaRecoveryUrl(path: string): string {
   return `${mediaUrl(path)}?${RECOVER}=1`
 }
 
+// The plain reload after an element failed on a track that was sounding. At the same URL
+// Chromium answered it from its cache of the old file's blocks (a FLAC rewritten under it),
+// the very bytes that had just failed, so each reload is a URL never fetched before. Main
+// reads only the path and the flags it knows, so the file is served exactly as at mediaUrl.
+const RELOAD = 'reload'
+let reloads = 0
+
+export function mediaReloadUrl(path: string): string {
+  reloads++
+  return `${mediaUrl(path)}?${RELOAD}=${Date.now()}.${reloads}`
+}
+
 export function isRecoveryUrl(url: string): boolean {
   return new URL(url).searchParams.has(RECOVER)
 }

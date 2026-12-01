@@ -4,6 +4,7 @@ import {
   mediaMimeType,
   mediaPathFromUrl,
   mediaRecoveryUrl,
+  mediaReloadUrl,
   mediaUrl,
   parseRange,
 } from './media'
@@ -41,6 +42,20 @@ describe('recovery url', () => {
     expect(isRecoveryUrl(mediaUrl('/m/a.flac'))).toBe(false)
     expect(isRecoveryUrl(mediaUrl('/m/a?recover=1.mp3'))).toBe(false)
     expect(mediaPathFromUrl(mediaRecoveryUrl('/m/a?b&c=d.mp3'))).toBe('/m/a?b&c=d.mp3')
+  })
+})
+
+describe('reload url', () => {
+  // Chromium answered a reload at the same URL from its cache of the old file's blocks, the
+  // very bytes that had just failed, and the player looped on them. Each reload is a URL it
+  // has never fetched, naming the same file, and is no recovery.
+  it('names the same file under a URL never fetched before, and is no recovery', () => {
+    const first = mediaReloadUrl('/m/retagged.flac')
+    const second = mediaReloadUrl('/m/retagged.flac')
+    expect(first).not.toBe(mediaUrl('/m/retagged.flac'))
+    expect(second).not.toBe(first)
+    expect(mediaPathFromUrl(first)).toBe('/m/retagged.flac')
+    expect(isRecoveryUrl(first)).toBe(false)
   })
 })
 

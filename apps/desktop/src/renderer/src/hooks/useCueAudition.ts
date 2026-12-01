@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { mediaUrl } from '../../../shared/media'
+import { mediaReloadUrl, mediaUrl } from '../../../shared/media'
 import { holdForAudition } from '../lib/auditionHolds'
+import { EPISODE_MOVED_ON_SECONDS, reloadBudget } from '../lib/errorReloads'
 
 export interface CueAudition {
   playing: boolean
@@ -46,6 +47,11 @@ export function useCueAudition(
   const waitTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const waitingFor = useRef<'sound' | 'seek' | null>(null)
   const restart = useRef<(fromMs: number) => void>(() => {})
+  // Where, in editor ms, the error episode in course began; null with none.
+  const failedAt = useRef<number | null>(null)
+  // The URL the next element loads from when an error reloads it (see mediaReloadUrl).
+  const reloadUrl = useRef<string | null>(null)
+  const budget = useRef(reloadBudget())
 
   const unfollow = useCallback((): void => {
     if (frame.current !== null) cancelAnimationFrame(frame.current)
@@ -89,6 +95,7 @@ export function useCueAudition(
       audio.onwaiting = null
       audio.onseeking = null
       audio.onseeked = null
+      audio.ontimeupdate = null
       audio.pause()
       audio.removeAttribute('src')
       audio.load()
@@ -145,7 +152,8 @@ export function useCueAudition(
 
   const load = useCallback((): HTMLAudioElement => {
     if (audioRef.current) return audioRef.current
-    const audio = new Audio(mediaUrl(path))
+    const audio = new Audio(reloadUrl.current ?? mediaUrl(path))
+    reloadUrl.current = null
     audio.preload = 'auto'
     audioRef.current = audio
     ready.current = false
@@ -160,13 +168,24 @@ export function useCueAudition(
     // Most failures of a sounding track are no damage: a WAV or AIFF rewritten so its range
     // is refused, a FLAC whose tags were rewritten in place, a stream Windows cut for a save.
     // A sounding track is reloaded once from where it was; a paused one stays paused and
-    // loads afresh on the next Play. A second failure before it sounds again (a damaged rip,
-    // a file deleted or moved away) brings the editor to rest on Play: it has no recovery.
+    // loads afresh on the next Play. A second failure before it has played on
+    // EPISODE_MOVED_ON_SECONDS past the first (a damaged rip, a file deleted or moved away)
+    // brings the editor to rest on Play: it has no recovery. The budget caps them all.
     audio.onerror = () => {
-      const resume = wanted.current && sounding.current
       const at = audio.currentTime * 1000 + lead.current
+      const resume =
+        wanted.current && sounding.current && failedAt.current === null && budget.current.spend()
       stop()
-      if (resume) restart.current(at)
+      if (!resume) return
+      failedAt.current = at
+      reloadUrl.current = mediaReloadUrl(path)
+      restart.current(at)
+    }
+    audio.ontimeupdate = () => {
+      const from = failedAt.current
+      if (from === null || audioRef.current !== audio) return
+      if (audio.currentTime * 1000 + lead.current >= from + EPISODE_MOVED_ON_SECONDS * 1000)
+        failedAt.current = null
     }
     audio.onplaying = () => {
       if (audioRef.current !== audio) return

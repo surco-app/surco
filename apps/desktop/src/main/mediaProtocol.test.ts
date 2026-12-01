@@ -13,7 +13,7 @@ vi.mock('electron', () => {
 })
 
 import { app } from 'electron'
-import { mediaPathFromUrl, mediaRecoveryUrl, mediaUrl } from '../shared/media'
+import { mediaPathFromUrl, mediaRecoveryUrl, mediaReloadUrl, mediaUrl } from '../shared/media'
 import { type AiffLayout, parseAiffFile, virtualWavSize } from './aiffWav'
 import { type MediaProtocolDeps, serveMedia } from './mediaProtocol'
 import type { PlayableSource } from './playback'
@@ -157,6 +157,26 @@ describe('serveMedia', () => {
     expect(deps.resolvePlayable).not.toHaveBeenCalled()
     expect(res.headers.get('Content-Type')).toBe('audio/wav')
     expect(await body(res)).toEqual(Buffer.alloc(40, 3))
+  })
+
+  // A reload after an error carries a query only so Chromium cannot answer it from its cache:
+  // main must serve it exactly as the plain URL, a signed source included.
+  it('serves a reload URL exactly as the plain one', async () => {
+    const wav = join(work, 'reloaded.wav')
+    writeFileSync(wav, bytes)
+    const { deps } = fakeDeps([track, wav])
+    deps.resolvePlayable.mockImplementation(async (path) =>
+      path === wav ? { kind: 'file', path, signature: 'fmt-a:44:1000' } : { kind: 'file', path },
+    )
+
+    for (const path of [track, wav]) {
+      const plain = await served(get(mediaUrl(path), { range: 'bytes=100-299' }), deps)
+      const reload = await served(get(mediaReloadUrl(path), { range: 'bytes=100-299' }), deps)
+      expect(reload.status).toBe(plain.status)
+      expect([...reload.headers]).toEqual([...plain.headers])
+      expect(await body(reload)).toEqual(await body(plain))
+    }
+    expect(deps.resolveRecovered).not.toHaveBeenCalled()
   })
 
   // Saving over a track first closes every stream holding it (Windows refuses to rename an
