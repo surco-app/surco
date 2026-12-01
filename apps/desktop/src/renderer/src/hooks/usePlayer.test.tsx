@@ -46,7 +46,7 @@ function track(id: string, inputPath: string): TrackItem {
 }
 
 function Harness({ tracks }: { tracks: TrackItem[] }): React.JSX.Element {
-  const { audioRef, togglePlay } = usePlayer({
+  const { audioRef, togglePlay, playPause } = usePlayer({
     tracks,
     selected: tracks[0] ?? null,
     selectedId: tracks[0]?.id ?? null,
@@ -56,6 +56,7 @@ function Harness({ tracks }: { tracks: TrackItem[] }): React.JSX.Element {
       {/* biome-ignore lint/a11y/useMediaCaption: silent test fixture */}
       <audio ref={audioRef} data-testid="audio" />
       <button type="button" data-testid="toggle" onClick={togglePlay} />
+      <button type="button" data-testid="play-pause" onClick={playPause} />
     </>
   )
 }
@@ -578,6 +579,49 @@ describe('usePlayer decode-failure recovery', () => {
     failWith(audio, MEDIA_ERR_NETWORK)
     expect(audio.src).toBe(recovery)
     expect(audio.play).toHaveBeenCalledTimes(3)
+  })
+
+  // A track at rest sits on an element that failed, which ignores play(): the card's Play did
+  // nothing in the app, and only a double click on the row (twice, the first closes the
+  // player) brought it back, and then from the start. Play on the card starts it again from
+  // where it came to rest, with a fresh episode, as a start the DJ asks for.
+  it('starts a rested track again from where it came to rest when the DJ presses Play', () => {
+    const audio = playedTrack('/m/back.flac')
+    fireEvent.playing(audio)
+    clock(audio, 42)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+    const placed = clock(audio, 42)
+    const given = sources(audio)
+    const plays = (audio.play as ReturnType<typeof vi.fn>).mock.calls.length
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect(given).toHaveLength(1)
+    expect(isRecoveryUrl(given[0])).toBe(false)
+    expect(mediaPathFromUrl(given[0])).toBe('/m/back.flac')
+    expect(placed).toEqual([42])
+    expect((audio.play as ReturnType<typeof vi.fn>).mock.calls.length).toBe(plays + 1)
+    fireEvent.playing(audio)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(given).toHaveLength(2)
+    expect(isRecoveryUrl(given[1])).toBe(false)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(given).toHaveLength(3)
+    expect(isRecoveryUrl(given[2])).toBe(true)
+  })
+
+  it('plays and pauses a healthy track in place from the card', () => {
+    const audio = playedTrack('/m/fine.flac')
+    const given = sources(audio)
+    Object.defineProperty(audio, 'paused', { value: false, configurable: true })
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect(audio.pause).toHaveBeenCalledOnce()
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+    const plays = (audio.play as ReturnType<typeof vi.fn>).mock.calls.length
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect((audio.play as ReturnType<typeof vi.fn>).mock.calls.length).toBe(plays + 1)
+    expect(given).toHaveLength(0)
   })
 
   // An episode ends once the track has played on well past where it failed: a later failure

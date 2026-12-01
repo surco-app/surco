@@ -35,6 +35,8 @@ export interface Player {
   // The track whose card the player shows: the playing one, or the selection fallback.
   playerTrack: TrackItem | null
   togglePlay: () => void
+  // The card's Play/Pause. On a track at rest it starts it again from where it stopped.
+  playPause: () => void
   // Nudge the playhead by ±seconds (the ←/→ shortcuts, live while the player is open).
   seek: (delta: number) => void
   // The double-click-a-row gesture: plays that track (opening the player), or stops it
@@ -367,6 +369,26 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     return { path, time: audio.currentTime }
   }, [])
 
+  // At rest the element is a failed one, and Chromium ignores play() on it: the card's Play
+  // did nothing at all. So Play there loads the track afresh at the spot where it stopped,
+  // and the DJ asking for it again earns it a fresh episode and budget, as any start does.
+  const playPause = useCallback((): void => {
+    const audio = audioRef.current
+    if (!audio) return
+    const path = playingPathRef.current
+    const rested = episodeRef.current
+    if (path && rested?.path === path && rested.step === 'rested') {
+      episodeRef.current = null
+      budgetRef.current.reset()
+      audio.src = mediaUrl(path)
+      audio.currentTime = rested.at
+      audio.play().catch(() => {})
+      return
+    }
+    if (audio.paused) audio.play().catch(() => {})
+    else audio.pause()
+  }, [])
+
   const seek = useCallback((delta: number): void => {
     const audio = audioRef.current
     if (!audio || !Number.isFinite(audio.duration)) return
@@ -403,6 +425,7 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     playerVisible,
     playerTrack,
     togglePlay,
+    playPause,
     seek,
     toggleTrack,
     closePlayer,

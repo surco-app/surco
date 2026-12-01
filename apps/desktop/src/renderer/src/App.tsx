@@ -2328,6 +2328,7 @@ export default function App(): React.JSX.Element {
     playerVisible,
     playerTrack,
     togglePlay,
+    playPause,
     seek,
     toggleTrack,
     closePlayer,
@@ -5299,6 +5300,7 @@ export default function App(): React.JSX.Element {
                       <LivePlayer
                         track={livePlayerTrack}
                         audioRef={audioRef}
+                        onPlayPause={playPause}
                         continuous={continuousPlayback}
                         onToggleContinuous={() =>
                           saveSettings({

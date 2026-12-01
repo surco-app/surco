@@ -34,6 +34,7 @@ const TWEEN_FALLBACK_MARGIN_MS = 50
 export function LivePlayer({
   track,
   audioRef,
+  onPlayPause,
   continuous,
   onToggleContinuous,
   showWaveform,
@@ -44,6 +45,8 @@ export function LivePlayer({
 }: {
   track: TrackItem
   audioRef: React.RefObject<HTMLAudioElement | null>
+  // Play/Pause lives in usePlayer, which knows a track at rest has to be loaded again.
+  onPlayPause: () => void
   continuous: boolean
   onToggleContinuous: () => void
   showWaveform: boolean
@@ -101,17 +104,6 @@ export function LivePlayer({
     }
   }, [audioRef])
 
-  // Memoized like onSetVolume below, and for the same reason now that Player is memo'd:
-  // a fresh function identity on every tick of the ~4Hz clock would defeat the memo and
-  // re-render the whole card — waveform included — 4 times a second for the length of a
-  // track. Both read the element through the ref, so neither closes over changing state.
-  const onToggle = useCallback((): void => {
-    const audio = audioRef.current
-    if (!audio) return
-    if (audio.paused) audio.play().catch(() => {})
-    else audio.pause()
-  }, [audioRef])
-
   // Reads the live duration off the element rather than closing over state.
   const onScrub = useCallback(
     (seconds: number): void => {
@@ -147,7 +139,7 @@ export function LivePlayer({
       duration={duration}
       continuous={continuous}
       volume={volume}
-      onToggle={onToggle}
+      onToggle={onPlayPause}
       onScrub={onScrub}
       clock={clock}
       onSetVolume={onSetVolume}
