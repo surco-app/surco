@@ -155,11 +155,24 @@ export function useSettings({
     void i18n.changeLanguage(resolveLocale(settings?.language ?? 'system'))
   }, [settings?.language])
 
+  const saveSeq = useRef(0)
+  const lastSaveOf = useRef(new Map<keyof Settings, number>())
+
   function saveSettings(patch: Partial<Settings>): void {
     // Apply the whole patch optimistically: on a slow config volume the disk round-trip
     // is visible lag, so a toggle or the theme would only respond once the write lands.
     // Started as special cases for theme and resultsWidth; every field the UI can flip
     // deserves the same click-frame answer. The resolved write reconciles below.
+    // Each write answers with the whole file as it stood after it. A later save of the same
+    // field may already be on screen by then (the catalogs menu stays open for several
+    // clicks), so an answer keeps the fields a newer save has touched.
+    const seq = ++saveSeq.current
+    const keys = Object.keys(patch) as (keyof Settings)[]
+    for (const key of keys) lastSaveOf.current.set(key, seq)
+    const newerHas = (key: keyof Settings): boolean => (lastSaveOf.current.get(key) ?? 0) > seq
+    const settle = (): void => {
+      for (const key of keys) if (!newerHas(key)) lastSaveOf.current.delete(key)
+    }
     let prev: Settings | null = null
     setSettings((s) => {
       if (!s) return s
@@ -168,7 +181,16 @@ export function useSettings({
     })
     window.api
       .saveSettings(patch)
-      .then(setSettings)
+      .then((saved) => {
+        const newer = [...lastSaveOf.current.keys()].filter(newerHas)
+        settle()
+        setSettings((s) => {
+          if (!s || newer.length === 0) return saved
+          const merged = { ...saved }
+          for (const key of newer) (merged as Record<keyof Settings, unknown>)[key] = s[key]
+          return merged
+        })
+      })
       .catch(() => {
         // The optimistic value never hit disk, so leaving it on screen would show a
         // choice the next launch quietly reverts. Roll back just the patched fields —
@@ -178,12 +200,13 @@ export function useSettings({
           setSettings((s) => {
             if (!s) return s
             const reverted = { ...s }
-            for (const key of Object.keys(patch) as (keyof Settings)[]) {
-              ;(reverted as Record<keyof Settings, unknown>)[key] = before[key]
+            for (const key of keys) {
+              if (!newerHas(key)) (reverted as Record<keyof Settings, unknown>)[key] = before[key]
             }
             return reverted
           })
         }
+        settle()
         latest.current.onSaveError()
       })
   }
