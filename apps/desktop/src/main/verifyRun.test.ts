@@ -12,6 +12,20 @@ afterEach(() => {
   endRekordboxBatch()
 })
 
+const META = {
+  title: 'New',
+  artist: 'A',
+  album: 'B',
+  albumArtist: 'A',
+  genre: 'House',
+  label: 'L',
+  remixer: '',
+  comment: '',
+  year: '2026',
+  trackNumber: '1',
+  discNumber: '1',
+}
+
 describe('withRecordedRun', () => {
   // The app and the scenario harness both hand the registry a conversion through this one
   // function: each built its own copy, and the harness copy dropped the names and sizes,
@@ -30,6 +44,7 @@ describe('withRecordedRun', () => {
       engineShift: { trimmedMs: 5 },
       fromBytes: 100,
       names: { title: { from: 'Old', to: 'New' } },
+      meta: META,
     })
 
     const entry = withRecordedRun({ source: '/m/a.mp3', to: '/m/b.mp3' } as VerifyEntry)
@@ -40,6 +55,7 @@ describe('withRecordedRun', () => {
       engineShift: { trimmedMs: 5 },
       fromBytes: 100,
       names: { title: { from: 'Old', to: 'New' } },
+      meta: META,
     })
   })
 

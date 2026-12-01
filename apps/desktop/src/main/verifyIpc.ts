@@ -229,8 +229,9 @@ interface RequeueTarget<T> {
 // re-analysis, the snap to another master's grid and the names fixed in the review that the
 // first repoint carried: that one never touched the row, and all of them go with the move in
 // the same write. A row already moved is not found by the old path, so nothing shifts twice.
-// The other tags, the grid and the stars are left out, so a repoint still queued for the
-// source, which may carry them, is left as it is and only applied. True when the library is not there to take
+// rekordbox takes the review's tags with the move too, as its check does not read them. The
+// grid and the stars are left out, so a repoint still queued for the source, which may carry
+// them, is left as it is and only applied. True when the library is not there to take
 // it now.
 type Move = {
   from: string
@@ -241,6 +242,7 @@ type Move = {
   reanalyse?: true
   snapToGrid?: true
   names?: VerifyEntry['names']
+  meta?: VerifyEntry['meta']
 }
 export function libraryRequeue(queues: {
   rekordbox: RequeueTarget<Move>
@@ -249,26 +251,29 @@ export function libraryRequeue(queues: {
   virtualdj: RequeueTarget<Move>
   serato: RequeueTarget<Move>
 }): VerifyRegistryDeps['requeue'] {
-  const move = (queue: RequeueTarget<Move>) => (e: VerifyEntry) => {
-    if (!queue.holds(e.from))
-      queue.enqueue(
-        [],
-        [
-          {
-            from: e.from,
-            to: e.to,
-            ...(e.cueShiftMs === undefined ? {} : { audio: { cueShiftMs: e.cueShiftMs } }),
-            ...(e.engineShift ? { engineShift: e.engineShift } : {}),
-            ...(e.fromBytes === undefined ? {} : { fromBytes: e.fromBytes }),
-            ...(e.reanalyse ? { reanalyse: true as const } : {}),
-            ...(e.snapToGrid ? { snapToGrid: true as const } : {}),
-            ...(e.names ? { names: e.names } : {}),
-          },
-        ],
-      )
-  }
+  const move =
+    (queue: RequeueTarget<Move>, withTags = false) =>
+    (e: VerifyEntry) => {
+      if (!queue.holds(e.from))
+        queue.enqueue(
+          [],
+          [
+            {
+              from: e.from,
+              to: e.to,
+              ...(e.cueShiftMs === undefined ? {} : { audio: { cueShiftMs: e.cueShiftMs } }),
+              ...(e.engineShift ? { engineShift: e.engineShift } : {}),
+              ...(e.fromBytes === undefined ? {} : { fromBytes: e.fromBytes }),
+              ...(e.reanalyse ? { reanalyse: true as const } : {}),
+              ...(e.snapToGrid ? { snapToGrid: true as const } : {}),
+              ...(e.names ? { names: e.names } : {}),
+              ...(withTags && e.meta ? { meta: e.meta } : {}),
+            },
+          ],
+        )
+    }
   const handAgain: Record<Library, (e: VerifyEntry) => void> = {
-    rekordbox: move(queues.rekordbox),
+    rekordbox: move(queues.rekordbox, true),
     engine: move(queues.engine),
     traktor: (e) => {
       const p = e.traktorPatch

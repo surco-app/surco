@@ -564,6 +564,32 @@ describe('libraryRequeue', () => {
     )
   })
 
+  // The tags of the review go into rekordbox with the move and nowhere else: its check does
+  // not read them, so a retried move without them left the row with the old label and year
+  // and nothing said so. The other programs take their names on their own.
+  it('hands rekordbox the tags the first move carried, and no other program', () => {
+    const q = queues()
+    const meta = {
+      title: 'New',
+      artist: 'A',
+      album: 'B',
+      albumArtist: 'A',
+      genre: 'House',
+      label: 'L',
+      remixer: '',
+      comment: '',
+      year: '2026',
+      trackNumber: '1',
+      discNumber: '1',
+    }
+
+    libraryRequeue(q)('rekordbox', entry({ meta }))
+    libraryRequeue(q)('engine', entry({ meta }))
+
+    expect(q.rekordbox.enqueue).toHaveBeenCalledWith([], [{ from: FROM, to: TO, meta }])
+    expect(q.engine.enqueue).toHaveBeenCalledWith([], [{ from: FROM, to: TO }])
+  })
+
   // VirtualDJ writes the names fixed in the review with the move: a retried move without them
   // left the old title on the song, and VirtualDJ's check does not read names.
   it('hands VirtualDJ the move with the names fixed in the review', () => {

@@ -13,6 +13,7 @@ import {
 import type { EngineShift } from './engineRepoint'
 import { settleHeldOriginal } from './originalKeeper'
 import type { RepointResult, RepointVerdict } from './rekordboxLibrary'
+import type { RekordboxMeta } from './rekordboxMetadata'
 import type { NmlPatch } from './traktorNml'
 import type { EngineBefore, EngineExpect } from './verifyEngine'
 import type { FileExpect } from './verifyFile'
@@ -62,6 +63,9 @@ export interface VerifyEntry {
   // Another master, whose cues rekordbox settles on the new grid, handed again with the repoint.
   snapToGrid?: true
   names?: EngineExpect['names']
+  // The tags the review left, as the move wrote them into rekordbox: its check does not read
+  // them, so a retried move has to carry them again.
+  meta?: RekordboxMeta
   // The original held under «Nunca» for this verdict (claimHeldOriginal).
   heldOriginal?: string
   verification: Verification
