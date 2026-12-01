@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { createRef } from 'react'
+import { cloneElement, createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import type { DiscogsBrowser } from '../hooks/useDiscogsBrowser'
@@ -758,26 +758,28 @@ describe('DiscogsPanel stable results', () => {
     }
   })
 
-  it('heads the best match at the top of the list', () => {
+  // A confident pick on top is the best match; the sparkle says so instead of a heading
+  // line that pushed the first result below the track list's first row.
+  it('names a confident suggestion on top the best match on its sparkle, with no heading line', () => {
     renderPanel(
       browser({ query: 'x', results: rows, suggestedKey: 'bandcamp:9', suggestedConfident: true }),
     )
-    const label = screen.getByTestId('best-match-label')
-    expect(label).toHaveTextContent('Best match')
-    expect(label.compareDocumentPosition(screen.getAllByTestId('result-card')[0])).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    )
+    const mark = screen.getByTestId('result-suggested')
+    expect(mark).toHaveAccessibleName('Best match')
+    expect(hoverTooltip(mark)).toBe('Best match')
+    expect(screen.queryByTestId('best-match-label')).toBeNull()
   })
 
   it('calls no unconfirmed suggestion the best match, so an unrelated release is not vouched for', () => {
     renderPanel(browser({ query: 'x', results: rows, suggestedKey: 'bandcamp:9' }))
-    expect(screen.queryByTestId('best-match-label')).toBeNull()
-    expect(screen.getByTestId('result-suggested')).toBeInTheDocument()
+    expect(screen.getByTestId('result-suggested')).toHaveAccessibleName('Suggested')
   })
 
-  it('heads nothing when the suggestion is not the first row', () => {
-    renderPanel(browser({ query: 'x', results: rows, suggestedKey: 'deezer:5' }))
-    expect(screen.queryByTestId('best-match-label')).toBeNull()
+  it('calls a suggestion that is not the first row only suggested', () => {
+    renderPanel(
+      browser({ query: 'x', results: rows, suggestedKey: 'deezer:5', suggestedConfident: true }),
+    )
+    expect(screen.getByTestId('result-suggested')).toHaveAccessibleName('Suggested')
   })
 
   // Late answers wait at the foot of the list, where "Still searching" stood: inserted
@@ -1044,7 +1046,7 @@ describe('DiscogsPanel catalog menu', () => {
         onFold={vi.fn()}
       />,
     )
-    fireEvent.click(screen.getByTestId('discogs-query-scope'))
+    fireEvent.click(screen.getByTestId('discogs-catalogs'))
     return onCatalogsOff
   }
 
@@ -1091,8 +1093,9 @@ describe('DiscogsPanel catalog menu', () => {
   // the label read out say that the search is narrowed and to what.
   it('says which catalogs it searches when not all of them', () => {
     renderMenu(['bandcamp'])
-    expect(screen.getByTestId('discogs-query-scope')).toHaveTextContent('Catalogs')
-    expect(screen.getByTestId('discogs-query-scope')).toHaveAccessibleName(
+    expect(screen.getByTestId('discogs-catalogs-dot')).toBeInTheDocument()
+    expect(hoverTooltip(screen.getByTestId('discogs-catalogs'))).toBe('Discogs, Beatport')
+    expect(screen.getByTestId('discogs-catalogs')).toHaveAccessibleName(
       'Catalogs: Discogs, Beatport',
     )
   })
@@ -1125,23 +1128,47 @@ describe('DiscogsPanel catalog menu', () => {
     renderMenu(['discogs', 'bandcamp'], {}, ['discogs', 'bandcamp'])
     expect(screen.getByTestId('view-menu-all')).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByTestId('view-menu-discogs')).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByTestId('discogs-query-scope')).toHaveAccessibleName('Catalogs')
+    expect(screen.getByTestId('discogs-catalogs')).toHaveAccessibleName('Catalogs')
   })
 
-  // With one catalog there is nothing to choose, and a chip that opens a menu of one
-  // reads as broken.
-  it('is no button with a single catalog', () => {
+  // With one catalog there is nothing to choose, and a menu of one reads as broken.
+  it('is not offered with a single catalog', () => {
     renderPanel(browser({ query: 'x' }))
-    expect(screen.getByTestId('discogs-query-scope').tagName).toBe('SPAN')
+    expect(screen.queryByTestId('discogs-catalogs')).not.toBeInTheDocument()
   })
 })
 
-describe('DiscogsPanel search scope', () => {
-  // The track list's search and this one sit side by side and look alike; with a query
-  // typed, only the scope tells that this field searches the catalogs.
-  it('names the catalogs in front of the query', () => {
-    renderPanel(browser({ query: 'DJ Roy', results: [] }))
-    expect(screen.getByTestId('discogs-query-scope')).toHaveTextContent('Catalogs')
+describe('DiscogsPanel toolbar', () => {
+  function renderToolbar() {
+    render(
+      cloneElement(panel(browser({ query: 'x' })), {
+        formatFilter: ['vinyl'],
+        catalogsEnabled: ['discogs', 'bandcamp'],
+      }),
+    )
+  }
+
+  // The column sits beside the track list and reads as one toolbar with it: the query gets
+  // the whole first row, as the track search does, and the controls go on the row below.
+  // Squeezed beside them, the query lost most of its width in a narrow column.
+  it('gives the query the whole row and puts the controls on the row below', () => {
+    renderToolbar()
+    const toolbar = screen.getByTestId('results-fold').parentElement as HTMLElement
+    expect(within(toolbar).getByTestId('discogs-catalogs')).toBeInTheDocument()
+    expect(within(toolbar).getByTestId('discogs-format-filter')).toBeInTheDocument()
+    expect(within(toolbar).queryByTestId('discogs-query')).not.toBeInTheDocument()
+  })
+
+  // The track list beside it has no divider under its header, only a fade once the list
+  // scrolls under it; a line on one column and not the other split the toolbar in two.
+  it('fades its edge only once the results scroll under it, like the track list', () => {
+    renderToolbar()
+    const header = screen.getByTestId('matches-header')
+    expect(header).toHaveAttribute('data-scrolled', 'false')
+    const results = screen.getByTestId('discogs-results')
+    results.scrollTop = 40
+    fireEvent.scroll(results)
+    expect(header).toHaveAttribute('data-scrolled', 'true')
   })
 })
 

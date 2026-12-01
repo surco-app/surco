@@ -999,6 +999,16 @@ button:hover > .process-fill {
    .is-primary block because its selectors are less specific: the two never meet on one element
    (library list and editor panel are siblings), but source order matching specificity order is
    what keeps that true if they ever nest. */
+/* The keyboard cursor on a result card takes the track list's selection fill, so every text
+   tone on it moves to the on-selection colour, in both themes: grey and accent text on the
+   navy or blue fill fell below legible contrast. */
+.is-cursor:focus-visible {
+  --color-fg: var(--color-on-row-selected);
+  --color-fg-muted: color-mix(in srgb, var(--color-on-row-selected) 92%, transparent);
+  --color-fg-dim: color-mix(in srgb, var(--color-on-row-selected) 88%, transparent);
+  --color-fg-faint: color-mix(in srgb, var(--color-on-row-selected) 85%, transparent);
+  --color-accent: var(--color-on-row-selected);
+}
 .is-applied .text-fg {
   color: var(--color-on-row-selected);
 }
