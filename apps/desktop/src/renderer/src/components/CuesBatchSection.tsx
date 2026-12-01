@@ -361,9 +361,11 @@ export function CuesBatchSection({
       // The selected tracks only, as the editor's own save does: a twin's comment belongs to
       // no row of the open list. Cues on Surco's own grid wait for rekordbox to analyse. The
       // batch's pending counts follow the saved cues whether or not the phrases are put after
-      // a save, but only a DJ who wants those pays a library read for a grid not at hand.
+      // a save. A grid not at hand is read for a DJ who wants those, or for a track the DJ put
+      // phrases on here; nobody else pays a library read.
       // The form is moved on with the new count first, so the phrases put after a save find
       // it already there, in either mode.
+      const pendingOn = new Set(unsavedNow.current.map((c) => c.contentId))
       const handOver = (saved: SavedCues[]) => {
         const recounted = recountedComments(unsavedNow.current, saved)
         if (recounted.length > 0) {
@@ -380,7 +382,7 @@ export function CuesBatchSection({
         (contentId) =>
           queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
         handOver,
-        !!onSaved,
+        (contentId) => !!onSaved || pendingOn.has(contentId),
       ).catch((error) => window.api.logError(String(error)))
       await queryClient.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
     } finally {
