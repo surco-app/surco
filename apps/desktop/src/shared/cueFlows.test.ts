@@ -73,7 +73,7 @@ describe('bundled flows', () => {
     expect(BUNDLED_FLOWS.map((f) => f.id)).toEqual(['mix-in', 'mix-in-32', 'mix-in-3x64'])
   })
 
-  it('ships Mix in 3×64 last, the countdown the guide teaches: a blue, a green and a red hot cue with its CALL every 16 bars back from the point', () => {
+  it('ships Mix in 64 ×3 last, the countdown the guide teaches: a blue, a green and a red hot cue with its CALL every 16 bars back from the point', () => {
     expect(MIX_IN_3X64).toEqual({
       id: 'mix-in-3x64',
       name: '',
@@ -92,7 +92,7 @@ describe('bundled flows', () => {
     })
   })
 
-  it('gives Mix in 3×64 to a DJ who installed before it shipped, after the Mix in pair and ahead of their own flows', () => {
+  it('gives Mix in 64 ×3 to a DJ who installed before it shipped, after the Mix in pair and ahead of their own flows', () => {
     const own: CueFlow = { ...MY_FLOW, name: 'Subidón' }
     expect(normalizeCueFlows([MIX_IN, MIX_IN_32, own])).toEqual([
       MIX_IN,

@@ -560,7 +560,7 @@ describe('CuesTab', () => {
     expect(screen.getByTestId('cue-flow-picker')).toHaveTextContent('Por defecto')
     openPicker()
     expect(screen.getByTestId('cue-flow-mix-in-32')).toHaveTextContent('Mix in 32')
-    expect(screen.getByTestId('cue-flow-mix-in-3x64')).toHaveTextContent('Mix in 3×64')
+    expect(screen.getByTestId('cue-flow-mix-in-3x64')).toHaveTextContent('Mix in 64 ×3')
     expect(screen.queryByTestId('cue-flow-mine')).toBeNull()
     expect(screen.queryByTestId('cue-flow-calls-only')).toBeNull()
     expect(screen.getByTestId('cue-flow-mix-in')).toHaveTextContent('Por defecto')
