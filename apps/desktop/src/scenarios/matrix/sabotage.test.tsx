@@ -188,8 +188,8 @@ describe('the sabotage catalogue', () => {
   })
 })
 
-// Each cell converts a track right, breaks the result after Surco wrote it and before the
-// self-check reads it, and asks both instruments to see it: the oracle always, the
+// Each cell converts a track right, breaks the result while or after Surco writes it and
+// before the self-check reads it, and asks both instruments to see it: the oracle always, the
 // self-check with the detail it names for that failure.
 describe.skipIf(process.platform !== 'darwin')('a result broken on purpose', () => {
   it.each(sabotaged.map((c) => [c.sabotage as string, c] as const))(

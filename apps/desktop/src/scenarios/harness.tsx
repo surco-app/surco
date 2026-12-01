@@ -182,11 +182,13 @@ export interface DjAsk {
   close: (program: DjProgram) => void
 }
 
-// What a scenario does to a file or a library after Surco wrote it and before the self-check
-// reads it back, so the check has something real to catch.
+// What a scenario does to a file or a library while or after Surco writes it and before the
+// self-check reads it back, so the check has something real to catch.
 export interface Sabotage {
   afterConvert?: (finalPath: string) => void | Promise<void>
   beforeMusicCheck?: () => void | Promise<void>
+  // Right before the batch's libraries are written, for a sabotage that lands inside the write.
+  beforeLibraryWrite?: () => void | Promise<void>
   beforeLibraryCheck?: () => void | Promise<void>
 }
 
@@ -934,6 +936,7 @@ async function judgedFlush(
     traktor: 'failed',
     virtualdj: 'failed',
   }
+  await sabotage?.beforeLibraryWrite?.()
   try {
     outcome = await flush()
   } finally {

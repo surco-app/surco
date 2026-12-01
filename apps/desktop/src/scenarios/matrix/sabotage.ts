@@ -92,6 +92,48 @@ const rekordbox = (set: LibrarySet, t: SeededTrack, edit: (db: RekordboxDb) => v
   },
 })
 
+const SABOTAGE_TRIGGER = 'surco_sabotage'
+
+// Breaks the row inside Surco's own write: a trigger on the repoint's move of the row runs in
+// that write's transaction, after it read the row and before it read it again. Dropped before
+// the check reads the collection, so only what the write did is left behind.
+const duringRekordboxWrite = (
+  set: LibrarySet,
+  t: SeededTrack,
+  edit: (db: RekordboxDb) => string,
+): Sabotage => {
+  const open = () => {
+    const db = set.rekordboxDb ? openRekordboxDb(set.rekordboxDb) : null
+    if (!db) throw new Error('scenario: no rekordbox collection to break')
+    return db
+  }
+  return {
+    beforeLibraryWrite: () => {
+      const db = open()
+      try {
+        db.exec(`CREATE TRIGGER ${SABOTAGE_TRIGGER} AFTER UPDATE OF FolderPath ON djmdContent
+          WHEN NEW.ID = '${t.rekordboxId}' AND NEW.FolderPath <> OLD.FolderPath
+          BEGIN ${edit(db)}; END`)
+      } finally {
+        db.close()
+      }
+    },
+    beforeLibraryCheck: () => {
+      const db = open()
+      try {
+        db.exec(`DROP TRIGGER IF EXISTS ${SABOTAGE_TRIGGER}`)
+        const row = db
+          .prepare('SELECT FolderPath FROM djmdContent WHERE ID = ?')
+          .get(t.rekordboxId) as { FolderPath: string } | undefined
+        if (row?.FolderPath.normalize('NFC') === t.path.normalize('NFC'))
+          throw unwritten('rekordbox')
+      } finally {
+        db.close()
+      }
+    },
+  }
+}
+
 const firstCueId = (db: RekordboxDb, t: SeededTrack): string =>
   (
     db
@@ -251,9 +293,7 @@ export const SABOTAGES: Record<SabotageId, (set: LibrarySet, track: SeededTrack)
       db.prepare('UPDATE djmdContent SET FileSize = FileSize + 1 WHERE ID = ?').run(t.rekordboxId),
     ),
   rekordboxCuesLost: (set, t) =>
-    rekordbox(set, t, (db) =>
-      db.prepare('DELETE FROM djmdCue WHERE ID = ?').run(firstCueId(db, t)),
-    ),
+    duringRekordboxWrite(set, t, (db) => `DELETE FROM djmdCue WHERE ID = '${firstCueId(db, t)}'`),
   rekordboxAnalysisEmptied: (set, t) =>
     rekordbox(set, t, (db) =>
       db.prepare(`UPDATE djmdContent SET AnalysisDataPath = '' WHERE ID = ?`).run(t.rekordboxId),
@@ -287,19 +327,20 @@ export const SABOTAGES: Record<SabotageId, (set: LibrarySet, track: SeededTrack)
     }),
 
   rekordboxCuesMisplaced: (set, t) =>
-    rekordbox(set, t, (db) =>
-      db
-        .prepare('UPDATE djmdCue SET InMsec = InMsec + ? WHERE ID = ?')
-        .run(MOVED_CUE_MS, firstCueId(db, t)),
+    duringRekordboxWrite(
+      set,
+      t,
+      (db) =>
+        `UPDATE djmdCue SET InMsec = InMsec + ${MOVED_CUE_MS} WHERE ID = '${firstCueId(db, t)}'`,
     ),
   rekordboxPlaylistMissing: (set, t) =>
-    rekordbox(set, t, (db) =>
-      db
-        .prepare(
-          `DELETE FROM djmdSongPlaylist WHERE ID = (SELECT ID FROM djmdSongPlaylist
-             WHERE ContentID = ? AND coalesce(rb_local_deleted, 0) = 0 ORDER BY ID LIMIT 1)`,
-        )
-        .run(t.rekordboxId),
+    duringRekordboxWrite(
+      set,
+      t,
+      () =>
+        `DELETE FROM djmdSongPlaylist WHERE ID = (SELECT ID FROM djmdSongPlaylist
+           WHERE ContentID = '${t.rekordboxId}' AND coalesce(rb_local_deleted, 0) = 0
+           ORDER BY ID LIMIT 1)`,
     ),
   traktorPlaylistMissing: (set, t) => traktor(set, t, (nml) => breakPlaylistKey(nml, t)),
 }
