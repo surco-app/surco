@@ -76,6 +76,12 @@ describe('PhraseCountRow', () => {
     expect(screen.getByTestId('phrase-count-done')).toBeInTheDocument()
   })
 
+  it('shows the check when the comment is exactly a two-CALL count, so a second click does not pile the track its own count', () => {
+    renderRow(read([0, 256].map(callAt)), '8')
+    expect(screen.getByTestId('phrase-count-done')).toBeInTheDocument()
+    expect(screen.getByTestId('phrase-count-apply')).toBeDisabled()
+  })
+
   it('shows no check while the count is still missing from the comment', () => {
     renderRow(read([0, 64, 320].map(callAt)), 'Vocal fuerte')
     expect(screen.queryByTestId('phrase-count-done')).not.toBeInTheDocument()
