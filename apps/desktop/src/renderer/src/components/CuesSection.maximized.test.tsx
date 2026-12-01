@@ -30,7 +30,13 @@ import { reduceDraft, startDraft } from '../lib/cueDraft'
 import { detailSourceOf } from '../lib/cueDetail'
 import { gridGate } from '../lib/gridGate'
 import { claimCueSave } from '../lib/cueSaveEcho'
-import { autoMarkOf, keepDraft, resetCueSession } from '../lib/cueSession'
+import {
+  autoMarkOf,
+  keepDraft,
+  keptDrafts,
+  resetCueSession,
+  subscribeCueDrafts,
+} from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys, runKeyClaim } from '../lib/spaceClaim'
@@ -2330,6 +2336,31 @@ describe('CuesSection maximized grid', () => {
       fireEvent.mouseUp(window)
       key('z', { metaKey: true })
       expect(bars()).toEqual(before)
+    })
+
+    it('tells the app about a dragged grid once it rests, not on every mouse move, and keeps the last grid all along', async () => {
+      setup()
+      await maximize()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 110 })
+      const told = vi.fn<() => void>()
+      const stop = subscribeCueDrafts(told)
+      for (let x = 111; x <= 140; x++) fireEvent.mouseMove(window, { clientX: x })
+      expect(told).not.toHaveBeenCalled()
+      expect(((keptDrafts()[0].draft.grid?.anchorMs ?? 0) - bars()[0]) % 2000).toBe(0)
+      fireEvent.mouseUp(window)
+      await waitFor(() => expect(told).toHaveBeenCalledTimes(1))
+      stop()
+    })
+
+    it('keeps the last dragged grid when the editor goes away mid drag', async () => {
+      setup()
+      await maximize()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      for (const x of [110, 120, 135]) fireEvent.mouseMove(window, { clientX: x })
+      const shown = bars()[0]
+      cleanup()
+      expect(((keptDrafts()[0].draft.grid?.anchorMs ?? 0) - shown) % 2000).toBe(0)
     })
 
     const dragged = async (settings: Partial<Settings> | null, fit = true) => {
