@@ -1599,6 +1599,72 @@ describe('patches written after the DJ edited the entry', () => {
     )
   })
 
+  // Nothing but the stars changed while a replace onto the same path waited: the cues are
+  // all where they were when it was held, so the shift is still owed to them.
+  it('shifts the cues of a replace onto the same path when only the stars changed', () => {
+    const samePath: NmlPatch = {
+      volume: 'Macintosh HD',
+      dir: '/:Musica/:',
+      file: 'uno.aiff',
+      relocates: true,
+      outputVolume: 'Macintosh HD',
+      outputDir: '/:Musica/:',
+      outputFile: 'uno.aiff',
+      cueShift: { shiftMs: -51 },
+    }
+    const states = entryStates(entryWith('Mine', '153'), [samePath], 'Macintosh HD')
+    const starred = entryWith('Mine', '204')
+
+    const out = applyPatches(
+      starred,
+      spareEditedEntries(starred, [samePath], states, 'Macintosh HD'),
+    )
+
+    expect(out).toContain('START="551')
+  })
+
+  // The same for a file rewritten in place under its own name, a silence trim for one.
+  it('shifts the cues of a rewrite in place when only the stars changed', () => {
+    const inPlace: NmlPatch = {
+      volume: 'Macintosh HD',
+      dir: '/:Musica/:',
+      file: 'uno.aiff',
+      cueShift: { shiftMs: -51 },
+    }
+    const states = entryStates(entryWith('Mine', '153'), [inPlace], 'Macintosh HD')
+    const starred = entryWith('Mine', '204')
+
+    const out = applyPatches(
+      starred,
+      spareEditedEntries(starred, [inPlace], states, 'Macintosh HD'),
+    )
+
+    expect(out).toContain('START="551')
+  })
+
+  // Traktor may write the moved entry's name in another case than the patch asked for: it is
+  // on the converted file all the same, and a replay must not take it for one still to move.
+  it('does not shift the cues twice when the moved entry is spelt in another case', () => {
+    const shifted: NmlPatch = {
+      volume: 'Macintosh HD',
+      dir: '/:Musica/:',
+      file: 'uno.aiff',
+      newFile: 'uno.flac',
+      cueShift: { shiftMs: -51 },
+    }
+    const held = entryWith('Mine', '153')
+    const states = entryStates(held, [shifted], 'Macintosh HD')
+    const once = applyPatches(
+      held,
+      spareEditedEntries(held, [shifted], states, 'Macintosh HD'),
+    ).replace('FILE="uno.flac"', 'FILE="uno.FLAC"')
+    expect(once).toContain('START="551')
+
+    const again = applyPatches(once, spareEditedEntries(once, [shifted], states, 'Macintosh HD'))
+
+    expect(again).toContain('START="551')
+  })
+
   // Traktor can spell the file another way than the disk does (uno.AIFF): the patch finds
   // the entry by name all the same, and its cues are owed the shift like any other's.
   it('shifts the cues of an edited entry the patch found under another spelling', () => {
@@ -1689,8 +1755,17 @@ describe('cues that cannot tell whether a shift went in', () => {
       newFile: 'uno.mp3',
     }
 
+    expect(cuesUnmoved(written, [patch], ['uno.aiff'], [cue('0.000400')], 'Macintosh HD')).toEqual([
+      false,
+    ])
     expect(
-      cuesUnmoved(written, [patch], ['uno.aiff'], [cue('0.000400')], 'Macintosh HD'),
+      cuesUnmoved(
+        written.replace('START="0.000000"', 'START="-0.000400"'),
+        [patch],
+        ['uno.aiff'],
+        [cue('-0.000400')],
+        'Macintosh HD',
+      ),
     ).toEqual([false])
   })
 })
