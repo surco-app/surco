@@ -157,7 +157,9 @@
   color: var(--color-accent);
 }
 
-:root[data-theme="light"] :is(.is-primary, .is-applied, .is-selected) {
+/* The keyboard cursor in the results column takes the track list's selection fill, so it
+   needs the same light-on-blue text while it sits on a row. */
+:root[data-theme="light"] :is(.is-primary, .is-applied, .is-selected, .is-cursor:focus-visible) {
   --color-fg: var(--color-on-row-selected);
   --color-fg-muted: var(--color-on-row-selected);
   --color-fg-dim: color-mix(in srgb, var(--color-on-row-selected) 92%, transparent);
