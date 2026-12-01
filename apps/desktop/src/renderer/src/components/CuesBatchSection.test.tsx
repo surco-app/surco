@@ -1167,7 +1167,7 @@ describe('Cues over several selected tracks', () => {
             onRestoreComments={vi.fn()}
             onRecomposeComments={vi.fn()}
             onCommentsSaved={vi.fn()}
-            onSendableComments={vi.fn()}
+            onSendableComments={vi.fn((comments: PhrasedComment[]) => comments)}
             onSaveSettings={vi.fn()}
           />
         </SettingsProvider>

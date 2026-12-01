@@ -3456,7 +3456,6 @@ export default function App(): React.JSX.Element {
   // By track id and on the comment as it is now: the save may land after the DJ moved to
   // another row, or after a search filled the comment while the program was being asked.
   const putPhrasesAfterSave = useStableCallback((saved: SavedCues[]) => {
-    if (!settings?.cuePhrasesShown || !settings.cuePhrasesAuto) return
     const comments = commentsAfterSave(
       saved,
       tracksRef.current.flatMap((t) => {
