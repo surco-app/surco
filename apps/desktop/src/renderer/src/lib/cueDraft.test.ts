@@ -1359,9 +1359,21 @@ describe('the beat grid in the draft', () => {
       const start = onBeats(grid, [0, 64])
       const to = (anchorMs: number) =>
         ({ type: 'set-grid', grid: { ...grid, anchorMs }, gesture: 1 }) as const
-      const moved = run(start, ...[216, 16, -84, 216, 416].map(to))
+      const out = run(start, ...[216, 16, -84].map(to))
+      expect(out.cues[0].ms).toBe(16)
+      const moved = run(out, ...[216, 416].map(to))
       expect(moved.grid).toEqual(grid)
       expect(moved.cues.map((c) => c.ms)).toEqual(start.cues.map((c) => c.ms))
+      expect(moved.edited).toEqual([])
+    })
+
+    it('keeps one gesture going when a cue is selected in the middle of it, since a selection changes nothing to undo', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const back = run(start, step(10, 1), { type: 'select', key: 'c0' }, step(20, 1), {
+        type: 'undo',
+      })
+      expect(back.grid).toEqual(start.grid)
+      expect(back.cues).toEqual(start.cues)
     })
 
     it('a new gesture is its own step', () => {

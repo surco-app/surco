@@ -550,7 +550,10 @@ export function carriedMs(
 export function reduceDraft(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft {
   const stepped = step(state, action, ctx)
   const next =
-    action.type !== 'set-grid' && stepped !== state && stepped.gridGesture !== undefined
+    action.type !== 'set-grid' &&
+    action.type !== 'select' &&
+    stepped !== state &&
+    stepped.gridGesture !== undefined
       ? { ...stepped, gridGesture: undefined }
       : stepped
   if (!ctx.lettersByTime || next.cues === state.cues || !RELETTERED.includes(action.type))
@@ -582,16 +585,24 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     const moved = state.cues.map((c) => {
       if (state.locked.includes(c.key)) return c
       const was = before?.cues.find((o) => o.key === c.key)
-      const ms = carriedMs(
-        before && was ? before.grid : state.grid,
-        action.grid,
-        was ? was.ms : c.ms,
-        action.type === 'fit-grid' ? action.beats : undefined,
-      )
+      // While its beat lies before the start the cue waits where the last step left it.
+      const ms =
+        before?.grid && was
+          ? (carryOntoGrid(before.grid, action.grid, was.ms, SAME_POSITION_MS) ?? c.ms)
+          : carriedMs(
+              state.grid,
+              action.grid,
+              c.ms,
+              action.type === 'fit-grid' ? action.beats : undefined,
+            )
       return ms === c.ms ? c : { ...c, ms }
     })
     const keys = moved.filter((c, i) => c !== state.cues[i]).map((c) => c.key)
-    const edited = [...state.edited, ...keys.filter((k) => !state.edited.includes(k))]
+    const since = before ?? state
+    const changed = before
+      ? moved.filter((c) => before.cues.find((o) => o.key === c.key)?.ms !== c.ms).map((c) => c.key)
+      : keys
+    const edited = [...since.edited, ...changed.filter((k) => !since.edited.includes(k))]
     if (sameGesture) {
       const stepped = commit(state, moved, { grid: action.grid, edited, gridGesture: gesture })
       return { ...stepped, past: state.past, future: state.future }
