@@ -1293,6 +1293,23 @@ describe('CueWaveDetail grid drag', () => {
       return view
     }
 
+    it('starts afresh after a drag cut off by the grid turning uneditable, with no label, loupe or grid cursor left from it', () => {
+      const kickNear = () => bar(28) + 12 * MS_PER_PX
+      const view = gridSetup(false, { source: fine }, kickNear)
+      fireEvent.mouseMove(view.stage, { clientX: 100, altKey: true })
+      fireEvent.mouseDown(view.stage, { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 112, clientY: 40 })
+      expect(screen.getByTestId('cue-grid-loupe')).toBeInTheDocument()
+      view.rerender({ gridDrag: undefined })
+      view.rerender({
+        gridDrag: { armed: false, onMove: view.onMove, onEnd: view.onEnd, kickNear },
+      })
+      expect(view.stage.style.cursor).not.toBe('ew-resize')
+      fireEvent.mouseDown(view.stage, { button: 0, clientX: 100, altKey: true })
+      expect(screen.queryByTestId('cue-detail-grid-delta')).toBeNull()
+      expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+    })
+
     it('looks for the kick once per mouse move for the magnet and the loupe together, since each lookup reads the whole fit', () => {
       const kickNear = vi.fn((_ms: number) => bar(28) + 12 * MS_PER_PX)
       const view = gridSetup(false, { source: fine, quantize: 'beat' }, kickNear)

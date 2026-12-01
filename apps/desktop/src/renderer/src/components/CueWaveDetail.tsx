@@ -324,7 +324,10 @@ export function CueWaveDetail({
   }, [gridGrab])
   const gridDragOff = gridDrag === undefined
   useEffect(() => {
-    if (gridDragOff) setGridGrab(null)
+    if (!gridDragOff) return
+    setGridGrab(null)
+    setGridMoved(null)
+    setNearLine(false)
   }, [gridDragOff])
   const [markDrag, setMarkDrag] = useState<{
     key: string
