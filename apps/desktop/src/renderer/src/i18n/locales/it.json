@@ -2265,6 +2265,7 @@
       },
       "lettersByTime": "Lettere in ordine di brano",
       "lettersByTimeHint": "La A è sempre il primo cue del brano. Disattivalo se per te ogni lettera è un pad fisso.",
+      "autoMarkOnOpen": "Suggerisci segni quando apri un brano senza cue",
       "phrases": {
         "title": "Frasi",
         "show": "Mostra sotto i cue",

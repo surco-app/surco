@@ -21,6 +21,7 @@ const synced: SyncedDraft = {
   cueLettersByTime: true,
   cuePhrasesShown: true,
   cuePhrasesAuto: false,
+  cueAutoMarkOnOpen: true,
   cueFlowToRekordbox: true,
   cueFlowToTraktor: true,
   cueFlowToEngine: true,

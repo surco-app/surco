@@ -2265,6 +2265,7 @@
       },
       "lettersByTime": "Buchstaben nach Position im Track",
       "lettersByTimeHint": "A ist immer der erste Cue im Track. Schalte es aus, wenn jeder Buchstabe für dich ein festes Pad ist.",
+      "autoMarkOnOpen": "Marken vorschlagen, wenn ein Track ohne Cues geöffnet wird",
       "phrases": {
         "title": "Phrasen",
         "show": "Unter den Cues anzeigen",

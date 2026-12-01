@@ -2265,6 +2265,7 @@
       },
       "lettersByTime": "Letras en orden de la pista",
       "lettersByTimeHint": "La A siempre es el primer cue de la pista. Apágalo si cada letra es un pad fijo para ti.",
+      "autoMarkOnOpen": "Sugerir marcas al abrir una pista sin cues",
       "phrases": {
         "title": "Frases",
         "show": "Mostrar bajo los cues",

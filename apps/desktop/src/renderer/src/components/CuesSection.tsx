@@ -878,6 +878,13 @@ function Editing({
     },
     [cue.contentId],
   )
+  // Turning it off while the wait is pending cancels the run. The track stays decided, so
+  // turning it on again does not make an opened track propose.
+  useEffect(() => {
+    if (settings.cueAutoMarkOnOpen || autoTimer.current === undefined) return
+    clearTimeout(autoTimer.current)
+    autoTimer.current = undefined
+  }, [settings.cueAutoMarkOnOpen])
   // Decided once per opening, as soon as what the suggestions depend on is known (the profile
   // they learn from, the wave to detect on), and recorded whether it runs or not: a track that
   // opened with cues or with kept suggestions is not untouched after an accept and an undo.
@@ -891,6 +898,7 @@ function Editing({
       return
     autoRan.current.add(cue.contentId)
     if (
+      !settings.cueAutoMarkOnOpen ||
       manual ||
       state.cues.length > 0 ||
       read.cues.length > 0 ||

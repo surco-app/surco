@@ -9,7 +9,7 @@ import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue
 import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import { TRAKTOR_CUE_COLOR } from '../../../shared/traktorContent'
-import type { TrackCues } from '../../../shared/types'
+import type { Settings, TrackCues } from '../../../shared/types'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import i18n from '../i18n'
 import { startDraft } from '../lib/cueDraft'
@@ -70,6 +70,7 @@ function setup(
   traktorNmlPath = '',
   path = '/m/e.wav',
   strict = false,
+  settings: Partial<Settings> = {},
 ) {
   const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
   installApi({
@@ -86,15 +87,20 @@ function setup(
     },
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const tree = (
+  const tree = (over: Partial<Settings> = settings) => (
     <QueryClientProvider client={client}>
-      <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine', traktorNmlPath }}>
+      <SettingsProvider
+        settings={{ cueFlows: KEPT, activeCueFlow: 'mine', traktorNmlPath, ...over }}
+      >
         <CuesSection cue={{ contentId, path, label: 'Tengo' }} open onToggle={vi.fn()} />
       </SettingsProvider>
     </QueryClientProvider>
   )
-  render(strict ? <StrictMode>{tree}</StrictMode> : tree)
-  return { saveRekordboxCues }
+  const { rerender } = render(strict ? <StrictMode>{tree()}</StrictMode> : tree())
+  return {
+    saveRekordboxCues,
+    rerenderWith: (over: Partial<Settings>) => rerender(tree(over)),
+  }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
@@ -233,6 +239,28 @@ describe('CuesSection on an Engine DJ track', () => {
     await new Promise((r) => setTimeout(r, 600))
     expect(screen.queryByTestId(`cue-wave-proposal-${bar(128)}`)).toBeNull()
     expect(screen.getByTestId(`cue-wave-proposal-${bar(64)}`)).toBeInTheDocument()
+  })
+
+  it('reads nothing when the DJ turns the suggestions on their own off while it waits', async () => {
+    const dropInput = vi.fn<Api['cues']['dropInput']>(async () => null)
+    const view = setup(READ, 'engine:4', dropInput)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await new Promise((r) => setTimeout(r, 100))
+    view.rerenderWith({ cueAutoMarkOnOpen: false })
+    await new Promise((r) => setTimeout(r, 500))
+    expect(dropInput).not.toHaveBeenCalled()
+  })
+
+  it('reads nothing at all for a DJ who has them off, until they press Auto mark', async () => {
+    const dropInput = vi.fn<Api['cues']['dropInput']>(async () => null)
+    setup(READ, 'engine:4', dropInput, {}, '', '/m/e.wav', false, { cueAutoMarkOnOpen: false })
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await new Promise((r) => setTimeout(r, 600))
+    expect(dropInput).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('cues-auto-mark'))
+    await waitFor(() => expect(dropInput).toHaveBeenCalledTimes(1))
   })
 
   it('reads nothing when the DJ leaves full screen while it waits', async () => {

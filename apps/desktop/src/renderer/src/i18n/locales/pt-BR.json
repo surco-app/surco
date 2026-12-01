@@ -2265,6 +2265,7 @@
       },
       "lettersByTime": "Letras na ordem da faixa",
       "lettersByTimeHint": "A é sempre o primeiro cue da faixa. Desligue se cada letra for um pad fixo para você.",
+      "autoMarkOnOpen": "Sugerir marcas ao abrir uma faixa sem cues",
       "phrases": {
         "title": "Frases",
         "show": "Mostrar abaixo dos cues",

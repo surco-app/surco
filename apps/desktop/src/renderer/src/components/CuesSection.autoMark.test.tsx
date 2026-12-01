@@ -515,6 +515,23 @@ describe('Auto marcar on its own in full screen', () => {
     expect(dropProposals).not.toHaveBeenCalled()
   })
 
+  it('brings nothing on its own for a DJ who turned it off, so Return keeps placing at the playhead', async () => {
+    setup({ settings: { cueAutoMarkOnOpen: false } })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    expect(reviewBar()).toBeNull()
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  it('still proposes with the Auto mark button when the suggestions on their own are off', async () => {
+    setup({ settings: { cueAutoMarkOnOpen: false } })
+    await ready()
+    await openFull()
+    await autoMark()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+  })
+
   it('proposes nothing while folded', async () => {
     setup()
     await ready()
