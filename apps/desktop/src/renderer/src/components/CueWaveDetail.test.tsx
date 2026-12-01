@@ -1018,10 +1018,64 @@ describe('CueWaveDetail grid drag', () => {
     document.addEventListener('keydown', elsewhere, true)
     fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
     fireEvent.mouseMove(window, { clientX: 120 })
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(document.body, { key: 'Escape' })
     document.removeEventListener('keydown', elsewhere, true)
     expect(onEnd).toHaveBeenCalledWith(true)
     expect(elsewhere).not.toHaveBeenCalled()
+  })
+
+  it('leaves an Escape pressed before the grid moved to everyone else, since nothing is being dragged yet', () => {
+    const { onEnd, stage } = gridSetup(true)
+    const elsewhere = vi.fn()
+    document.addEventListener('keydown', elsewhere, true)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 101 })
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    document.removeEventListener('keydown', elsewhere, true)
+    expect(elsewhere).toHaveBeenCalled()
+    expect(onEnd).not.toHaveBeenCalled()
+  })
+
+  it('ends the drag once when the wave goes away mid-drag, so the grid is never left half dragged', () => {
+    const { onEnd, stage, unmount } = gridSetup(true)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 120 })
+    unmount()
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    expect(onEnd).toHaveBeenCalledWith(false)
+  })
+
+  it('ends the drag once on release, not again when its listeners are removed', () => {
+    const { onEnd, stage, unmount } = gridSetup(true)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 120 })
+    fireEvent.mouseUp(window)
+    unmount()
+    expect(onEnd).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends the drag when the grid stops being editable mid-drag', () => {
+    const { rerender, onMove, stage } = gridSetup(true)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 120 })
+    rerender({ gridDrag: undefined })
+    fireEvent.mouseMove(window, { clientX: 140 })
+    expect(onMove).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('cue-detail-grid-delta')).toBeNull()
+  })
+
+  it('places a cue on a click without movement while the mode is armed, and moves the grid when dragged', () => {
+    const onPlace = vi.fn()
+    const { onMove, stage } = gridSetup(true, { onPlace })
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseUp(window)
+    expect(onPlace).toHaveBeenCalledTimes(1)
+    expect(onMove).not.toHaveBeenCalled()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100 })
+    fireEvent.mouseMove(window, { clientX: 130 })
+    fireEvent.mouseUp(window)
+    expect(onPlace).toHaveBeenCalledTimes(1)
+    expect(onMove).toHaveBeenCalled()
   })
 
   it('shows how far the grid has moved, with its sign, beside the pointer and out of the layout', () => {

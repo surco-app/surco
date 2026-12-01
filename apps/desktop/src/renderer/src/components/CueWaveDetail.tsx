@@ -237,11 +237,13 @@ export function CueWaveDetail({
     span: number
     left: number
     top: number
+    pick: number | null
   } | null>(null)
   const [gridMoved, setGridMoved] = useState<{ deltaMs: number; x: number; y: number } | null>(null)
   useEffect(() => {
     if (!gridGrab) return
     let started = false
+    let finished = false
     const move = (e: MouseEvent) => {
       if (!started && Math.abs(e.clientX - gridGrab.x0) <= DRAG_PX) return
       started = true
@@ -250,14 +252,18 @@ export function CueWaveDetail({
       setGridMoved({ deltaMs, x: e.clientX - gridGrab.left, y: e.clientY - gridGrab.top })
     }
     const finish = (cancelled: boolean) => {
+      finished = true
       if (started) latest.current.gridDrag?.onEnd(cancelled)
       setGridMoved(null)
       setGridGrab(null)
     }
-    const up = () => finish(false)
+    const up = () => {
+      if (!started && gridGrab.pick !== null) latest.current.onPlace?.(gridGrab.pick)
+      finish(false)
+    }
     const blur = () => finish(false)
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || !started) return
       e.stopImmediatePropagation()
       finish(true)
     }
@@ -270,8 +276,13 @@ export function CueWaveDetail({
       window.removeEventListener('mouseup', up)
       window.removeEventListener('blur', blur)
       window.removeEventListener('keydown', onKey, true)
+      if (!finished && started) latest.current.gridDrag?.onEnd(false)
     }
   }, [gridGrab])
+  const gridDragOff = gridDrag === undefined
+  useEffect(() => {
+    if (gridDragOff) setGridGrab(null)
+  }, [gridDragOff])
   const [markDrag, setMarkDrag] = useState<{
     key: string
     x0: number
@@ -521,6 +532,7 @@ export function CueWaveDetail({
                   span,
                   left: rect.left,
                   top: rect.top,
+                  pick: onPlace ? snapAt(e.clientX, rect) : null,
                 })
                 return
               }

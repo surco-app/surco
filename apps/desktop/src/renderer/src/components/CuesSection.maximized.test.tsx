@@ -28,6 +28,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import type { Command, CueActions } from '../lib/commands'
 import { reduceDraft, startDraft } from '../lib/cueDraft'
 import { detailSourceOf } from '../lib/cueDetail'
+import { gridGate } from '../lib/gridGate'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import { autoMarkOf, keepDraft, resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
@@ -41,6 +42,11 @@ import { CuesSection } from './CuesSection'
 vi.mock('../lib/cueDraft', async (importOriginal) => {
   const real = await importOriginal<typeof import('../lib/cueDraft')>()
   return { ...real, reduceDraft: vi.fn(real.reduceDraft) }
+})
+
+vi.mock('../lib/gridGate', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/gridGate')>()
+  return { ...real, gridGate: vi.fn(real.gridGate) }
 })
 
 vi.mock('../lib/cueDetail', async (importOriginal) => {
@@ -2333,9 +2339,89 @@ describe('CuesSection maximized grid', () => {
       fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
       fireEvent.mouseMove(window, { clientX: 135 })
       expect(bars()).not.toEqual(before)
-      fireEvent.keyDown(window, { key: 'Escape' })
+      fireEvent.keyDown(document.body, { key: 'Escape' })
       expect(bars()).toEqual(before)
       expect(editor()).toHaveAttribute('data-maximized', 'true')
+    })
+
+    it('cancels only the drag with Escape, leaving the mode armed and the editor open', async () => {
+      setup()
+      await maximize()
+      const button = screen.getByTestId('cues-grid-drag')
+      fireEvent.click(button)
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100 })
+      fireEvent.mouseMove(window, { clientX: 135 })
+      expect(bars()).not.toEqual(before)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(bars()).toEqual(before)
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      expect(editor()).toHaveAttribute('data-maximized', 'true')
+    })
+
+    it('lets an open BPM menu take its Escape first, and disarms the mode with the next one', async () => {
+      setup()
+      await maximize()
+      const button = screen.getByTestId('cues-grid-drag')
+      fireEvent.click(button)
+      fireEvent.click(screen.getByTestId('cues-grid-bpm'))
+      expect(screen.getByTestId('cues-grid-bpm-menu')).toBeInTheDocument()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(screen.queryByTestId('cues-grid-bpm-menu')).toBeNull()
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+      expect(editor()).toHaveAttribute('data-maximized', 'true')
+    })
+
+    it('still places a cue with a click that does not move while armed, since only a drag moves the grid', async () => {
+      setup()
+      await maximize()
+      seek(128000)
+      fireEvent.click(screen.getByTestId('cues-grid-drag'))
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 200 })
+      fireEvent.mouseUp(window, { clientX: 200 })
+      expect(screen.getByTestId('cue-wave-call-128000')).toBeInTheDocument()
+      expect(bars()).toEqual(before)
+    })
+
+    it('comes back disarmed after the grid was uneditable, so a button that is off never shows as pressed', async () => {
+      const real = await vi.importActual<typeof import('../lib/gridGate')>('../lib/gridGate')
+      const { rerender } = setup()
+      await maximize()
+      fireEvent.click(screen.getByTestId('cues-grid-drag'))
+      try {
+        vi.mocked(gridGate).mockReturnValue('editor.cues.grid.varying')
+        rerender({})
+        expect(screen.getByTestId('cues-grid-drag')).toBeDisabled()
+        expect(screen.getByTestId('cues-grid-drag')).toHaveAttribute('aria-pressed', 'false')
+      } finally {
+        vi.mocked(gridGate).mockImplementation(real.gridGate)
+      }
+      rerender({})
+      expect(screen.getByTestId('cues-grid-drag')).toBeEnabled()
+      expect(screen.getByTestId('cues-grid-drag')).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('starts the next drag from the grid as it is, not from where an interrupted one began', async () => {
+      const real = await vi.importActual<typeof import('../lib/gridGate')>('../lib/gridGate')
+      const { rerender } = setup()
+      await maximize()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 110 })
+      const first = bars()[0]
+      try {
+        vi.mocked(gridGate).mockReturnValue('editor.cues.grid.varying')
+        rerender({})
+      } finally {
+        vi.mocked(gridGate).mockImplementation(real.gridGate)
+      }
+      rerender({})
+      expect(bars()[0]).toBe(first)
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 105 })
+      expect(bars()[0]).toBe(first + 5 * 80)
     })
 
     it('drags only the tempo zone of the grabbed line, so the other tempo is left as the DJ made it', async () => {

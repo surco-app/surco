@@ -711,19 +711,12 @@ function Editing({
   const lastKeyShift = useRef<{ at: number; gesture: number } | null>(null)
   const [dragArmed, setDragArmed] = useState(false)
   const gridDragStart = useRef<{ grid: EditableGrid; gesture: number } | null>(null)
+  const gridDragOn = maximized && gridOff === null && state.grid !== null
   useEffect(() => {
-    if (!dragArmed) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.stopImmediatePropagation()
-      setDragArmed(false)
-    }
-    document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
-  }, [dragArmed])
-  useEffect(() => {
-    if (!maximized) setDragArmed(false)
-  }, [maximized])
+    if (gridDragOn) return
+    gridDragStart.current = null
+    setDragArmed(false)
+  }, [gridDragOn])
   const gridDragOf = (grid: EditableGrid) => ({
     armed: dragArmed,
     // Every move is applied to the grid as it was when the drag began, so the line follows the
@@ -1257,6 +1250,18 @@ function Editing({
       document.removeEventListener('mousedown', onDown)
     }
   }, [colourOpen, focusEditor])
+  // Capture on body runs after the BPM menu's own capture listener on document and before the
+  // bubble listeners of the open menus, so it only takes an Escape no menu is there to answer.
+  useEffect(() => {
+    if (!dragArmed || menuOpen || colourOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setDragArmed(false)
+    }
+    document.body.addEventListener('keydown', onKey, true)
+    return () => document.body.removeEventListener('keydown', onKey, true)
+  }, [dragArmed, menuOpen, colourOpen])
   useEffect(() => {
     if (maximized) editorRef.current?.focus()
   }, [maximized])
