@@ -2426,6 +2426,23 @@ describe('CuesSection maximized grid', () => {
       expect(button).toHaveAttribute('aria-pressed', 'false')
     })
 
+    it('disarms the mode with the first Escape although a list that is always on the page sits beside the editor', async () => {
+      const list = document.createElement('div')
+      list.setAttribute('role', 'listbox')
+      document.body.append(list)
+      try {
+        setup()
+        await maximize()
+        const button = screen.getByTestId('cues-grid-drag')
+        fireEvent.click(button)
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+        expect(button).toHaveAttribute('aria-pressed', 'false')
+        expect(editor()).toHaveAttribute('data-maximized', 'true')
+      } finally {
+        list.remove()
+      }
+    })
+
     it('lets the open key legend take its Escape first, and disarms the mode with the next one', async () => {
       setup()
       await maximize()

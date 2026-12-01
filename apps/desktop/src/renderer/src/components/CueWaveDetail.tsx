@@ -604,6 +604,7 @@ export function CueWaveDetail({
                   key={b.ms}
                   data-testid="cue-detail-beat"
                   data-grabbed={b.ms === grabbedLine ? 'true' : undefined}
+                  data-snapped={snapped ? 'true' : undefined}
                   aria-hidden="true"
                   style={{
                     left: pct(b.ms),

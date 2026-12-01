@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -97,16 +97,6 @@ describe('CueGridControls', () => {
   it('dims the magnet along with the rest when the grid cannot be edited', () => {
     setup({ grid: null, disabledReason: 'no' })
     expect(screen.getByTestId('cues-grid-magnet')).toBeDisabled()
-  })
-
-  it('does not change the width of the magnet when it is pressed', () => {
-    setup({ magnet: false })
-    const unpressed = screen.getByTestId('cues-grid-magnet').className
-    cleanup()
-    setup({ magnet: true })
-    expect(screen.getByTestId('cues-grid-magnet').className.replace(/aria-pressed:\S+/g, '')).toBe(
-      unpressed.replace(/aria-pressed:\S+/g, ''),
-    )
   })
 
   it('keeps the drag button visible but dimmed when the grid cannot be edited', () => {

@@ -1257,17 +1257,13 @@ function Editing({
     }
   }, [colourOpen, focusEditor])
   // Capture on body runs before the bubble listeners of the open menus, so it looks for an open
-  // popover itself (its trigger says so, or it is a menu or a list) and leaves that Escape to it.
+  // popover itself and leaves that Escape to it. Only a trigger that says it is expanded counts:
+  // a list that is always on the page (the track list is a listbox) must never hold Escape back.
   useEffect(() => {
     if (!dragArmed || menuOpen || colourOpen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      if (
-        document.querySelector(
-          '[aria-haspopup][aria-expanded="true"], [role="menu"], [role="listbox"]',
-        )
-      )
-        return
+      if (document.querySelector('[aria-haspopup][aria-expanded="true"]')) return
       e.stopPropagation()
       setDragArmed(false)
     }

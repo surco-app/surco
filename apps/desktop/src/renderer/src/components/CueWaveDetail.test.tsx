@@ -1104,7 +1104,7 @@ describe('CueWaveDetail grid drag', () => {
     expect(label).toHaveAttribute('data-snapped', 'true')
     expect(label).toHaveTextContent('+960 ms')
     for (const beat of screen.getAllByTestId('cue-detail-beat'))
-      expect(beat.className).toContain('--color-good')
+      expect(beat).toHaveAttribute('data-snapped', 'true')
     for (const first of screen.getAllByTestId('cue-detail-bar'))
       expect(first.style.backgroundColor).toBe('var(--color-danger)')
   })
@@ -1141,6 +1141,19 @@ describe('CueWaveDetail grid drag', () => {
     expect(screen.getByTestId('cue-detail-grid-delta')).not.toHaveAttribute('data-snapped')
     fireEvent.mouseMove(window, { clientX: 142, clientY: 40, shiftKey: true })
     expect(onMove).toHaveBeenLastCalledWith(bar(28), 10.5 * MS_PER_PX)
+  })
+
+  it('⇧ pressed while the line is snapped lets go of the kick and the line goes back to where the mouse is', () => {
+    const kick = bar(28) + 12 * MS_PER_PX
+    const { onMove, stage } = gridSetup(false, { quantize: 'beat' }, () => kick)
+    fireEvent.mouseDown(stage, { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 12 * MS_PER_PX)
+    fireEvent.mouseMove(window, { clientX: 110, clientY: 40, shiftKey: true })
+    expect(onMove).toHaveBeenLastCalledWith(bar(28), 10 * MS_PER_PX)
+    expect(screen.getByTestId('cue-detail-grid-delta')).not.toHaveAttribute('data-snapped')
+    for (const beat of screen.getAllByTestId('cue-detail-beat'))
+      expect(beat).not.toHaveAttribute('data-snapped')
   })
 
   it('pressing or releasing ⇧ in the middle of a drag never makes the line jump', () => {
