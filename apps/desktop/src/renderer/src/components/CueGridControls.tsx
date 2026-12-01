@@ -295,7 +295,7 @@ export function CueGridControls({
           aria-pressed={dragArmed}
           disabled={off}
           onClick={() => onDragArmed(!dragArmed)}
-          className={`${ICON} aria-pressed:bg-[var(--color-accent)] aria-pressed:text-[var(--color-on-accent)]`}
+          className={`${ICON} aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]`}
         >
           {!disabledReason && <Tooltip label={tr('editor.cues.grid.drag')} />}
           <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
@@ -315,7 +315,7 @@ export function CueGridControls({
           aria-pressed={magnet}
           disabled={off || magnetReason !== null}
           onClick={() => onMagnet(!magnet)}
-          className={`${ICON} aria-pressed:bg-[var(--color-accent)] aria-pressed:text-[var(--color-on-accent)]`}
+          className={`${ICON} aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]`}
         >
           {!disabledReason && <Tooltip label={magnetReason ?? tr('editor.cues.grid.magnet')} />}
           <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
