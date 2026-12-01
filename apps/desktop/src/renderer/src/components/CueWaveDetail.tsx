@@ -28,7 +28,7 @@ import {
 import { barLines, quantizePoints, withCutFirstBeat } from '../lib/cueWave'
 import { formatTime, signedMs } from '../lib/duration'
 import { grabbableLines, lineWithin, magnetDelta } from '../lib/gridDrag'
-import { CueGridLoupe, LOUPE_WIDTH_PX } from './CueGridLoupe'
+import { CueGridLoupe, LOUPE_HALF_SPAN_MS, LOUPE_WIDTH_PX } from './CueGridLoupe'
 import type { WaveCue } from './CueWave'
 import { Tooltip } from './Tooltip'
 
@@ -43,6 +43,7 @@ const MAGNET_PX = 7
 const FINE_FACTOR = 0.25
 const DELTA_LABEL_GAP_PX = 14
 const LOUPE_TOP_GAP_PX = 6
+const LOUPE_KICK_MARGIN_MS = 5
 const BAR_LINE_OPACITY = 0.8
 const BEAT_DRAG_OPACITY = 0.4
 const BEAT_LINE_OPACITY = 0.15
@@ -423,7 +424,15 @@ export function CueWaveDetail({
   const grabbedLine =
     grabbedMs === undefined ? null : lineWithin(shownLines(), grabbedMs, Number.POSITIVE_INFINITY)
   const snapped = gridMoved?.snapped === true
-  const loupeCentreMs = grabbedMs === undefined ? undefined : (gridMoved?.kick ?? grabbedMs)
+  // Past this the kick is near the edge of the box, so with the magnet released the loupe
+  // follows the line instead and the line never leaves it.
+  const kick = gridMoved?.kick ?? null
+  const loupeCentreMs =
+    grabbedMs === undefined
+      ? undefined
+      : kick !== null && Math.abs(kick - grabbedMs) <= LOUPE_HALF_SPAN_MS - LOUPE_KICK_MARGIN_MS
+        ? kick
+        : grabbedMs
   const loupeTone = gridGrab?.bar ? 'bar' : snapped ? 'snapped' : 'beat'
   const gridCursor = gridDrag !== undefined && (gridDrag.armed || gridGrab !== null || nearLine)
   const snapAt = (clientX: number, rect: DOMRect): number =>
@@ -943,6 +952,7 @@ export function CueWaveDetail({
                   centreMs={loupeCentreMs}
                   lineMs={grabbedMs}
                   tone={loupeTone}
+                  snapped={snapped}
                 />
               </div>
             )}

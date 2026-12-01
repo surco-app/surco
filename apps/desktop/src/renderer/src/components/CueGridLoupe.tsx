@@ -3,7 +3,9 @@ import { type DetailSource, paintWave, waveColumns } from '../lib/cueDetail'
 
 export const LOUPE_WIDTH_PX = 168
 const LOUPE_HEIGHT_PX = 104
-const LOUPE_HALF_SPAN_MS = 45
+export const LOUPE_HALF_SPAN_MS = 45
+// Under this the window is near silence, and scaling it up would draw the noise as a kick.
+const LOUPE_SCALE_FLOOR = 0.15
 const LOUPE_WAVE_SPAN = 0.8
 
 const LINE_COLOUR = {
@@ -17,11 +19,13 @@ export function CueGridLoupe({
   centreMs,
   lineMs,
   tone,
+  snapped,
 }: {
   source: DetailSource
   centreMs: number
   lineMs: number
   tone: 'bar' | 'snapped' | 'beat'
+  snapped: boolean
 }): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fromMs = centreMs - LOUPE_HALF_SPAN_MS
@@ -35,9 +39,11 @@ export function CueGridLoupe({
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.clearRect(0, 0, canvas.width, canvas.height)
     const style = getComputedStyle(canvas)
+    const columns = waveColumns(source, fromMs, centreMs + LOUPE_HALF_SPAN_MS, canvas.width)
+    const highest = Math.max(LOUPE_SCALE_FLOOR, ...columns.map((c) => c?.peak ?? 0))
     paintWave(
       g,
-      waveColumns(source, fromMs, centreMs + LOUPE_HALF_SPAN_MS, canvas.width),
+      columns.map((c) => (c ? { peak: c.peak / highest, body: c.body / highest } : null)),
       canvas.height,
       {
         peak: style.getPropertyValue('--color-fg-faint').trim(),
@@ -50,7 +56,15 @@ export function CueGridLoupe({
     <div
       data-testid="cue-grid-loupe"
       aria-hidden="true"
-      style={{ width: LOUPE_WIDTH_PX, height: LOUPE_HEIGHT_PX, pointerEvents: 'none' }}
+      data-snapped={snapped ? 'true' : undefined}
+      style={{
+        width: LOUPE_WIDTH_PX,
+        height: LOUPE_HEIGHT_PX,
+        pointerEvents: 'none',
+        borderWidth: 1,
+        borderStyle: 'solid',
+        borderColor: snapped ? 'var(--color-good)' : 'transparent',
+      }}
       className="grid-loupe relative overflow-hidden rounded-lg bg-[var(--color-panel)] shadow-[var(--shadow-float)]"
     >
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />

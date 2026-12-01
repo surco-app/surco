@@ -1328,21 +1328,49 @@ describe('CueWaveDetail grid drag', () => {
       }
     })
 
-    it('is centred on the kick the magnet finds, or on the line itself without one', () => {
-      const kick = bar(28) + 30 * MS_PER_PX
-      const first = drag({}, kick)
-      fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
-      const line = screen.getByTestId('cue-grid-loupe-line')
-      const offset = ((bar(28) + 10 * MS_PER_PX - (kick - 45)) / 90) * 100
-      expect(Number.parseFloat(line.style.left)).toBeCloseTo(offset, 5)
-      first.unmount()
+    it('is centred on the kick while the line is within 40 ms of it, even with the magnet released', () => {
+      const line = bar(28) + 2.5 * MS_PER_PX
+      const kick = line + 30
+      drag({}, kick)
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40, shiftKey: true })
+      const offset = ((line - (kick - 45)) / 90) * 100
+      expect(
+        Number.parseFloat(screen.getByTestId('cue-grid-loupe-line').style.left),
+      ).toBeCloseTo(offset, 5)
+    })
 
+    it('follows the line itself once the mouse has put it more than 40 ms from the kick, so the line never leaves the box', () => {
+      const kick = bar(28) + 2.5 * MS_PER_PX + 100
+      drag({}, kick)
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40, shiftKey: true })
+      expect(Number.parseFloat(screen.getByTestId('cue-grid-loupe-line').style.left)).toBeCloseTo(
+        50,
+        5,
+      )
+    })
+
+    it('is centred on the line itself without a kick', () => {
       drag({})
       fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
       expect(Number.parseFloat(screen.getByTestId('cue-grid-loupe-line').style.left)).toBeCloseTo(
         50,
         5,
       )
+    })
+
+    it('says the magnet holds a bar line on the box, since the red line cannot say it', () => {
+      const kick = bar(28) + 12 * MS_PER_PX
+      drag({ quantize: 'bar' }, kick)
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+      const box = screen.getByTestId('cue-grid-loupe')
+      expect(box).toHaveAttribute('data-snapped', 'true')
+      expect(screen.getByTestId('cue-grid-loupe-line')).toHaveAttribute('data-tone', 'bar')
+    })
+
+    it('has no snapped mark while the line is free', () => {
+      drag({}, bar(28) + 12 * MS_PER_PX)
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40, shiftKey: true })
+      expect(screen.getByTestId('cue-grid-loupe')).not.toHaveAttribute('data-snapped')
     })
 
     it('keeps the first beat of a bar red even when the magnet holds it', () => {
