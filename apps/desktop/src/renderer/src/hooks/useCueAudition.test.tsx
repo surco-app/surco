@@ -346,11 +346,33 @@ describe('useCueAudition', () => {
     expect(hook.result.current.playing).toBe(false)
   })
 
-  // A damaged rip fails to decode where it is damaged: reloading it would only fail again
-  // there. Any error but a refused range takes the path it always took.
-  it('stops on an error that is not a refused range, even while sounding', async () => {
+  // A FLAC whose tags were rewritten in place while it sounded fails its next read with a
+  // decode error, and so does a stream Windows cut for a save: neither is damage, and one
+  // reload from where it was plays on. A damaged rip, or a file deleted or moved away, fails
+  // that reload too, and the editor comes to rest on Play.
+  it('reloads a sounding track once on any error, and rests if the reload fails', async () => {
     const { hook } = await started()
     act(() => audios[0].onplaying?.())
+    audios[0].currentTime = 61
+    audios[0].error = { code: 3 }
+    act(() => audios[0].onerror?.())
+    expect(audios).toHaveLength(2)
+    expect(hook.result.current.playing).toBe(true)
+    await act(async () => {
+      audios[1].onloadedmetadata?.()
+    })
+    expect(audios[1].currentTime).toBe(61)
+    audios[1].error = { code: 4 }
+    act(() => audios[1].onerror?.())
+    expect(audios).toHaveLength(2)
+    expect(hook.result.current.playing).toBe(false)
+    expect(hook.result.current.loading).toBe(false)
+  })
+
+  it('rests on Play when an element fails while paused', async () => {
+    const { hook } = await started()
+    act(() => audios[0].onplaying?.())
+    act(() => hook.result.current.toggle(0))
     audios[0].error = { code: 3 }
     act(() => audios[0].onerror?.())
     expect(audios).toHaveLength(1)
