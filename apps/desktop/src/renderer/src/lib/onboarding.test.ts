@@ -7,6 +7,7 @@ import {
   type AudioIntent,
   buildOnboardingPatch,
   deriveEditorSections,
+  groupingFieldPatch,
   programChoicePatch,
   seedAudioIntents,
   shouldShowOnboarding,
@@ -631,5 +632,61 @@ describe('programChoicePatch', () => {
       'serato',
       'virtualdj',
     ])
+  })
+})
+
+describe('groupingFieldPatch', () => {
+  const firstRun = {
+    hasSeenOnboarding: false,
+    editorSections: DEFAULT_EDITOR_SECTIONS,
+    groupingPresets: [],
+    visibleFields: ['title', 'genre', 'grouping', 'trackNumber'],
+  }
+  const rerun = { ...firstRun, hasSeenOnboarding: true }
+
+  // A DJ who sorts nothing into groups met an empty Grouping row on every track. The
+  // wizard asks, and an empty answer takes the row out of the form.
+  it('takes the grouping field out of the form for a new DJ who names no groups', () => {
+    expect(groupingFieldPatch([], firstRun).visibleFields).toEqual([
+      'title',
+      'genre',
+      'trackNumber',
+    ])
+  })
+
+  it('keeps the grouping field for a new DJ who names groups', () => {
+    expect(groupingFieldPatch(['Bases', 'Cantaditas'], firstRun).visibleFields).toEqual(
+      firstRun.visibleFields,
+    )
+  })
+
+  // An existing DJ may use the field with no quick buttons at all. Running the wizard
+  // again and leaving the question as it was must not take the field away.
+  it('leaves the form alone on a re-run that leaves the question as it was', () => {
+    expect(groupingFieldPatch([], rerun).visibleFields).toEqual(rerun.visibleFields)
+    const hiddenWithGroups = {
+      ...rerun,
+      groupingPresets: ['Bases'],
+      visibleFields: ['title', 'genre'],
+    }
+    expect(groupingFieldPatch(['Bases'], hiddenWithGroups).visibleFields).toEqual([
+      'title',
+      'genre',
+    ])
+  })
+
+  it('brings the field back next to the genre when a re-run names the first groups', () => {
+    const hidden = { ...rerun, visibleFields: ['title', 'genre', 'trackNumber'] }
+    expect(groupingFieldPatch(['Bases'], hidden).visibleFields).toEqual([
+      'title',
+      'genre',
+      'grouping',
+      'trackNumber',
+    ])
+  })
+
+  it('takes the field out when a re-run empties the groups', () => {
+    const grouped = { ...rerun, groupingPresets: ['Bases'] }
+    expect(groupingFieldPatch([], grouped).visibleFields).toEqual(['title', 'genre', 'trackNumber'])
   })
 })

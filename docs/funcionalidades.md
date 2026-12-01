@@ -2052,6 +2052,12 @@ salida, dice «Los archivos se guardan en …» con un botón para cambiarla
 `~/Music/Surco` y los programas apuntando ahí. Los programas guardan la ruta del fichero, no
 una copia, así que esa carpeta es donde viven las pistas.
 
+**Agrupación.** Después de los programas, el asistente pregunta «¿Agrupas tu música?» con un
+campo (`onboarding-grouping`). Lo que se escribe queda como botones rápidos de Agrupación. En
+una primera ejecución, dejarlo vacío quita el campo Agrupación del editor
+(`groupingFieldPatch`, `lib/onboarding.ts`); sigue en Ajustes. Al repetir el asistente solo
+cambia el campo si la respuesta cambió, y saltar en la primera pantalla no toca nada.
+
 **Primer Mac o no (v1.30.0).** Antes de la bienvenida, en una primera ejecución, el asistente
 pregunta «¿Es tu primer Mac con Surco?» (`onboarding.macTitle`, `OnboardingWizard.tsx:256`). Con
 «Ya lo uso en otro Mac» se elige la carpeta de ajustes y, si tiene un `settings.json`

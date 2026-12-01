@@ -12,6 +12,7 @@ import {
   type AudioIntent,
   buildAdoptedPatch,
   buildOnboardingPatch,
+  groupingFieldPatch,
   programChoicePatch,
   seedAudioIntents,
   shouldShowOnboarding,
@@ -32,15 +33,17 @@ import { useFocusTrap } from './useFocusTrap'
 // The optional audio intents, in the order they're offered. Correct metadata is the
 // product's core, so it's shown as an always-on row above these rather than a choice.
 const AUDIO_INTENTS: AudioIntent[] = ['restore', 'level', 'quality']
-// Four steps only: what shapes the first import (search sources + auto-match, output
-// format + destination) plus the workflow question that tailors the editor to the DJ.
-// Naming, grouping/genre presets and the fields editor are power-user tuning that lives
-// in Settings — every extra question here delays the first drop of files.
-const AFTER_PROGRAMS = ['format', 'audio', 'search'] as const
+// Only what shapes the first import (search sources + auto-match, output format +
+// destination) plus the two questions that tailor the editor to the DJ: whether they
+// group their music, which decides if the grouping field is in the form at all, and what
+// they do with the audio. Naming, genre presets and the fields editor are power-user
+// tuning that lives in Settings — every extra question here delays the first drop of files.
+const AFTER_PROGRAMS = ['grouping', 'format', 'audio', 'search'] as const
 type Step = 'mac' | 'thisMac' | 'welcome' | 'djLibraries' | (typeof AFTER_PROGRAMS)[number]
 
 const STEP_TITLES: Record<Exclude<Step, 'mac' | 'thisMac' | 'welcome'>, string> = {
   djLibraries: 'onboarding.djLibrariesTitle',
+  grouping: 'onboarding.groupingTitle',
   format: 'onboarding.formatTitle',
   audio: 'onboarding.audioTitle',
   search: 'settings.searchProviders',
@@ -178,16 +181,19 @@ export function OnboardingWizard({
       return
     }
     const base = buildOnboardingPatch({ synced, local, audioIntents, seededIntents, settings })
+    const fields = groupingFieldPatch(base.groupingPresets ?? [], settings)
     onFinish(
       djLibraries.length > 0
         ? {
             ...base,
+            // The programs step filters the same list, so it starts from the one the
+            // grouping answer left rather than from the settings the wizard opened with.
             ...programChoicePatch(
               djLibraries.filter(reaches).map((l) => l.id),
-              settings,
+              { ...settings, ...fields },
             ),
           }
-        : base,
+        : { ...base, ...fields },
     )
   }
 
@@ -476,6 +482,26 @@ export function OnboardingWizard({
               </>
             )}
 
+            {STEPS[step] === 'grouping' && (
+              <>
+                <h2
+                  id="onboarding-step-title"
+                  tabIndex={-1}
+                  className="focus-visible:shadow-none mb-1 text-base font-semibold"
+                >
+                  {tr('onboarding.groupingTitle')}
+                </h2>
+                <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.groupingBody')}</p>
+                <input
+                  data-testid="onboarding-grouping"
+                  aria-labelledby="onboarding-step-title"
+                  value={synced.grouping}
+                  onChange={(e) => patch('grouping', e.target.value)}
+                  placeholder={tr('settings.groupingPlaceholder')}
+                  className="w-full rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+                />
+              </>
+            )}
             {STEPS[step] === 'format' && (
               <>
                 <h2

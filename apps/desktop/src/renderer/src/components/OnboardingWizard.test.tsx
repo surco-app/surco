@@ -172,6 +172,7 @@ const settings: Settings = {
 
 const STEP_MARK = {
   programs: 'onboarding-sync-none',
+  grouping: 'onboarding-grouping',
   format: 'onboarding-destination-folder',
   audio: 'onboarding-audio-intents',
   search: 'onboarding-search-providers',
@@ -206,6 +207,7 @@ describe('OnboardingWizard keyboard', () => {
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
     expect(screen.queryByTestId('onboarding-destination-folder')).toBeNull()
     const form = screen.getByTestId('onboarding-next').closest('form') as HTMLFormElement
+    fireEvent.submit(form)
     fireEvent.submit(form)
     fireEvent.submit(form)
     expect(screen.getByTestId('onboarding-destination-folder')).toBeInTheDocument()
@@ -390,7 +392,7 @@ describe('OnboardingWizard destination', () => {
       render(<OnboardingWizard settings={settings} onFinish={vi.fn()} />)
       await new Promise((r) => setTimeout(r, 0))
       expect(unhandled).not.toHaveBeenCalled()
-      expect(screen.getByText(i18n.t('onboarding.step', { current: 1, total: 5 }))).toBeVisible()
+      expect(screen.getByText(i18n.t('onboarding.step', { current: 1, total: 6 }))).toBeVisible()
     } finally {
       detected.engine = async () => false
       process.off('unhandledRejection', unhandled)
@@ -413,8 +415,8 @@ describe('OnboardingWizard destination', () => {
       fireEvent.click(screen.getByTestId('onboarding-next'))
       fireEvent.click(screen.getByTestId('onboarding-next'))
       await act(async () => land('/Users/dj/Library/Pioneer/rekordbox/master.db'))
-      expect(screen.getByText(i18n.t('onboarding.step', { current: 3, total: 5 }))).toBeVisible()
-      for (let i = 0; i < 2; i++) fireEvent.click(screen.getByTestId('onboarding-next'))
+      expect(screen.getByText(i18n.t('onboarding.step', { current: 3, total: 6 }))).toBeVisible()
+      for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTestId('onboarding-next'))
       fireEvent.click(screen.getByTestId('onboarding-next'))
       expect(onFinish).toHaveBeenCalledTimes(1)
     } finally {
@@ -434,12 +436,12 @@ describe('OnboardingWizard destination', () => {
     // The detection resolves after mount, and it is what decides the wizard's length —
     // clicking through before it lands would walk a four-step wizard off its end.
     expect(
-      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 })),
     ).toBeInTheDocument()
 
     next()
     next()
-    expect(screen.getByText(i18n.t('onboarding.step', { current: 3, total: 6 }))).toBeVisible()
+    expect(screen.getByText(i18n.t('onboarding.step', { current: 3, total: 7 }))).toBeVisible()
     expect(await screen.findByTestId('onboarding-sync-rekordbox')).toBeChecked()
     finishWizard()
     expect(onFinish).toHaveBeenCalledWith(
@@ -465,7 +467,7 @@ describe('OnboardingWizard destination', () => {
         />,
       )
       expect(
-        await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
+        await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 })),
       ).toBeInTheDocument()
       goTo('programs')
       const toggle = await screen.findByTestId('onboarding-sync-rekordbox')
@@ -486,7 +488,7 @@ describe('OnboardingWizard destination', () => {
         />,
       )
       expect(
-        await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+        await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
       ).toBeInTheDocument()
       goTo('programs')
       expect(await screen.findByTestId('onboarding-engine-library')).toBeInTheDocument()
@@ -508,7 +510,7 @@ describe('OnboardingWizard destination', () => {
       />,
     )
     expect(
-      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
     ).toBeInTheDocument()
     goTo('programs')
     const toggle = await screen.findByTestId('onboarding-sync-rekordbox')
@@ -535,7 +537,7 @@ describe('OnboardingWizard destination', () => {
       const onFinish = vi.fn()
       render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
       expect(
-        await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+        await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
       ).toBeInTheDocument()
       goTo('programs')
       expect(await screen.findByTestId('onboarding-sync-traktor')).toBeChecked()
@@ -571,7 +573,7 @@ describe('OnboardingWizard destination', () => {
         />,
       )
       expect(
-        await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+        await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
       ).toBeInTheDocument()
       goTo('programs')
       expect(await screen.findByTestId('onboarding-sync-traktor')).toBeChecked()
@@ -599,7 +601,7 @@ describe('OnboardingWizard destination', () => {
       const onFinish = vi.fn()
       render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
       expect(
-        await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+        await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
       ).toBeInTheDocument()
       goTo('programs')
       const toggle = await screen.findByTestId('onboarding-sync-engine')
@@ -623,7 +625,7 @@ describe('OnboardingWizard destination', () => {
   ) {
     render(<OnboardingWizard settings={wizardSettings} onFinish={onFinish} />)
     expect(
-      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
     ).toBeInTheDocument()
     goTo('programs')
   }
@@ -701,9 +703,9 @@ describe('OnboardingWizard destination', () => {
     ).api.rekordboxCollection = async () => ''
     render(<OnboardingWizard settings={settings} onFinish={vi.fn()} />)
 
-    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByTestId('onboarding-next'))
+    for (let i = 0; i < 5; i++) fireEvent.click(screen.getByTestId('onboarding-next'))
     expect(
-      await screen.findByText(i18n.t('onboarding.step', { current: 5, total: 5 })),
+      await screen.findByText(i18n.t('onboarding.step', { current: 6, total: 6 })),
     ).toBeInTheDocument()
     expect(screen.queryByTestId('onboarding-sync-rekordbox')).not.toBeInTheDocument()
   })
@@ -925,11 +927,12 @@ describe('OnboardingWizard format', () => {
 
 describe('OnboardingWizard length', () => {
   // Every extra question delays the first drop of files. The wizard asks only what shapes
-  // the first import — sources + token + auto-match, format + destination, and the audio
-  // workflow — and defers power-user tuning (naming, presets, fields) to Settings.
-  it('reaches Finish on the fifth screen, the first being the question about this Mac', () => {
+  // the first import — sources + token + auto-match, format + destination — plus the two
+  // questions that shape the editor, grouping and the audio workflow, and defers
+  // power-user tuning (naming, genre presets, fields) to Settings.
+  it('reaches Finish on the sixth screen, the first being the question about this Mac', () => {
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
-    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByTestId('onboarding-next'))
+    for (let i = 0; i < 5; i++) fireEvent.click(screen.getByTestId('onboarding-next'))
     expect(screen.getByTestId('onboarding-next')).toHaveTextContent(i18n.t('onboarding.finish'))
   })
 
@@ -940,10 +943,10 @@ describe('OnboardingWizard length', () => {
     next()
     next()
     const dots = screen.getByTestId('onboarding-step-dots')
-    expect(within(dots).getAllByTestId(/^onboarding-step-dot-\d+$/)).toHaveLength(5)
+    expect(within(dots).getAllByTestId(/^onboarding-step-dot-\d+$/)).toHaveLength(6)
     expect(screen.getByTestId('onboarding-step-dot-2')).toHaveAttribute('data-current')
     expect(screen.getByTestId('onboarding-step-dot-1')).not.toHaveAttribute('data-current')
-    expect(dots).toHaveTextContent(i18n.t('onboarding.step', { current: 3, total: 5 }))
+    expect(dots).toHaveTextContent(i18n.t('onboarding.step', { current: 3, total: 6 }))
   })
 })
 
@@ -969,7 +972,7 @@ describe('OnboardingWizard DJ software', () => {
     detected.serato = async () => true
     render(<OnboardingWizard settings={settings} onFinish={vi.fn()} />)
     expect(
-      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
     ).toBeInTheDocument()
     goTo('programs')
     expect(screen.getByTestId('onboarding-sync-rekordbox')).toBeChecked()
@@ -985,7 +988,7 @@ describe('OnboardingWizard DJ software', () => {
     const onFinish = vi.fn()
     render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
     expect(
-      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
     ).toBeInTheDocument()
     finishWizard()
     const patch = onFinish.mock.calls[0][0] as Partial<Settings>
@@ -997,7 +1000,7 @@ describe('OnboardingWizard DJ software', () => {
     const onFinish = vi.fn()
     render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
     expect(
-      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
     ).toBeInTheDocument()
     goTo('programs')
     expect(screen.getByTestId('onboarding-sync-virtualdj')).not.toBeChecked()
@@ -1018,7 +1021,7 @@ describe('OnboardingWizard DJ software', () => {
     const onFinish = vi.fn()
     render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
     expect(
-      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
     ).toBeInTheDocument()
     goTo('programs')
     fireEvent.click(screen.getByTestId('onboarding-sync-serato'))
@@ -1032,7 +1035,7 @@ describe('OnboardingWizard DJ software', () => {
     const onFinish = vi.fn()
     render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
     expect(
-      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
     ).toBeInTheDocument()
     goTo('programs')
     fireEvent.click(screen.getByTestId('onboarding-sync-virtualdj'))
@@ -1044,7 +1047,7 @@ describe('OnboardingWizard DJ software', () => {
     detected.virtualdj = async () => true
     render(<OnboardingWizard settings={settings} onFinish={vi.fn()} />)
     expect(
-      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
     ).toBeInTheDocument()
     goTo('programs')
     fireEvent.click(screen.getByTestId('onboarding-sync-virtualdj'))
@@ -1057,7 +1060,7 @@ describe('OnboardingWizard DJ software', () => {
     api.api.rekordboxCollection = async () => '/Users/dj/Library/Pioneer/rekordbox/master.db'
     render(<OnboardingWizard settings={settings} onFinish={vi.fn()} />)
     expect(
-      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 5 })),
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 })),
     ).toBeInTheDocument()
     goTo('programs')
     expect(screen.getByTestId('onboarding-sync-none')).not.toBeChecked()
@@ -1118,6 +1121,7 @@ describe('OnboardingWizard welcome', () => {
     next()
     const steps = within(screen.getByTestId('onboarding-steps')).getAllByRole('listitem')
     expect(steps.map((li) => li.textContent)).toEqual([
+      i18n.t('onboarding.groupingTitle'),
       i18n.t('onboarding.formatTitle'),
       i18n.t('onboarding.audioTitle'),
       i18n.t('settings.searchProviders'),
@@ -1129,10 +1133,10 @@ describe('OnboardingWizard welcome', () => {
   it('adds the DJ software step to the list when one was found', async () => {
     api.rekordboxCollection = async () => '/Users/dj/Library/Pioneer/rekordbox/master.db'
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
-    await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 6 }))
+    await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 }))
     next()
     const steps = within(screen.getByTestId('onboarding-steps')).getAllByRole('listitem')
-    expect(steps).toHaveLength(4)
+    expect(steps).toHaveLength(5)
     expect(steps[0]).toHaveTextContent(i18n.t('onboarding.djLibrariesTitle'))
   })
 })
@@ -1267,5 +1271,55 @@ describe('OnboardingWizard second Mac', () => {
       traktorNmlPath: adopted.traktorNmlPath,
       hasSeenOnboarding: true,
     })
+  })
+})
+
+describe('OnboardingWizard grouping', () => {
+  const withField = { ...settings, visibleFields: ['title', 'genre', 'grouping'] }
+
+  // A fresh install never asked whether the DJ sorts the music into groups, so the quick
+  // buttons stayed empty until the DJ found them in Settings.
+  it('saves the groups the DJ names as quick buttons and keeps the field', () => {
+    const onFinish = vi.fn()
+    render(<OnboardingWizard settings={withField} onFinish={onFinish} />)
+    goTo('grouping')
+    fireEvent.change(screen.getByTestId('onboarding-grouping'), {
+      target: { value: 'Bases, Cantaditas' },
+    })
+    finishWizard()
+    expect(onFinish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupingPresets: ['Bases', 'Cantaditas'],
+        visibleFields: ['title', 'genre', 'grouping'],
+      }),
+    )
+  })
+
+  // A DJ who does not group must not carry an empty Grouping row on every track.
+  it('takes the grouping field out of the form when the DJ names no groups', () => {
+    const onFinish = vi.fn()
+    render(<OnboardingWizard settings={withField} onFinish={onFinish} />)
+    finishWizard()
+    expect(onFinish).toHaveBeenCalledWith(
+      expect.objectContaining({ groupingPresets: [], visibleFields: ['title', 'genre'] }),
+    )
+  })
+
+  // The programs step rewrites the visible fields too, and it must not put the grouping
+  // field back from the settings the wizard opened with.
+  it('keeps the field out when the DJ software step also hides its playlist fields', async () => {
+    const api = (window as unknown as { api: { rekordboxCollection: () => Promise<string> } }).api
+    api.rekordboxCollection = async () => '/Users/dj/Library/Pioneer/rekordbox/master.db'
+    const onFinish = vi.fn()
+    render(
+      <OnboardingWizard
+        settings={{ ...withField, visibleFields: ['title', 'grouping', 'enginePlaylists'] }}
+        onFinish={onFinish}
+      />,
+    )
+    await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 }))
+    finishWizard()
+    api.rekordboxCollection = async () => ''
+    expect(onFinish).toHaveBeenCalledWith(expect.objectContaining({ visibleFields: ['title'] }))
   })
 })

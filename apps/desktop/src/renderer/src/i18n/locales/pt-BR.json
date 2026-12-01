@@ -2402,6 +2402,8 @@
     "formatBody": "Escolha para qual formato o Surco exporta suas faixas.",
     "audioTitle": "O que você faz com suas faixas?",
     "audioBody": "O Surco mostra só as seções do editor que seu fluxo precisa. Escolha o que se encaixa. Você pode mudar isso quando quiser em Ajustes.",
+    "groupingTitle": "Você agrupa suas músicas?",
+    "groupingBody": "Por exemplo em Bases e Vocais. Deixe vazio se você não agrupa.",
     "intent": {
       "metadata": "Acertar os metadados",
       "metadataBody": "Tags, capa e associação com Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music. Sempre ativo. É para isso que o Surco serve.",

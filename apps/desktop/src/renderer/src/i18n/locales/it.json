@@ -2402,6 +2402,8 @@
     "formatBody": "Scegli in quale formato Surco esporta i tuoi brani.",
     "audioTitle": "Cosa fai con i tuoi brani?",
     "audioBody": "Surco mostra solo le sezioni dell'editor che servono al tuo flusso di lavoro. Scegli quello che fa per te. Puoi cambiarlo quando vuoi in Impostazioni.",
+    "groupingTitle": "Raggruppi la tua musica?",
+    "groupingBody": "Per esempio in Basi e Cantati. Lascia vuoto se non raggruppi.",
     "intent": {
       "metadata": "Correggere i metadati",
       "metadataBody": "Tag, copertina e abbinamento con Discogs, Bandcamp, Deezer, Beatport, MusicBrainz e Apple Music. Sempre attivo, perché è lo scopo di Surco.",

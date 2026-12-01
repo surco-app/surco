@@ -172,6 +172,31 @@ export function buildAdoptedPatch(
   }
 }
 
+// The grouping field follows the answer to "do you group your music?": no groups, no row
+// in the form. A new DJ always gets the answer applied; a DJ who already has a layout
+// only when the answer changed, because they may use the field with no quick buttons.
+export function groupingFieldPatch(
+  groups: readonly string[],
+  settings: Pick<
+    Settings,
+    'hasSeenOnboarding' | 'editorSections' | 'groupingPresets' | 'visibleFields'
+  >,
+): Pick<Settings, 'visibleFields'> {
+  const { visibleFields } = settings
+  const grouped = groups.length > 0
+  const untouched = layoutConfigured(settings) && grouped === settings.groupingPresets.length > 0
+  if (untouched || grouped === visibleFields.includes('grouping')) return { visibleFields }
+  if (!grouped) return { visibleFields: visibleFields.filter((f) => f !== 'grouping') }
+  const afterGenre = visibleFields.indexOf('genre') + 1 || visibleFields.length
+  return {
+    visibleFields: [
+      ...visibleFields.slice(0, afterGenre),
+      'grouping',
+      ...visibleFields.slice(afterGenre),
+    ],
+  }
+}
+
 const PLAYLISTS_FIELD_OFFERED = {
   rekordbox: 'rekordboxPlaylistsFieldOffered',
   traktor: 'traktorPlaylistsFieldOffered',
