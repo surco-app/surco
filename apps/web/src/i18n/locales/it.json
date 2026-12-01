@@ -1273,7 +1273,6 @@
     "heroFree": "Gratis. macOS, Windows e Linux. Senza account.",
     "heroStatsTotal_one": "<n>{{total}}</n> nuova installazione",
     "heroStatsTotal_other": "<n>{{total}}</n> nuove installazioni",
-    "heroStatsWeek": "<n>{{count}}</n> in 7 giorni",
     "closeTitle": "Tutto questo, in una finestra.",
     "closeNote": "Niente cloud, niente limiti e nessuna registrazione. Si aggiorna da solo.",
     "closeDirect": "Download diretto",

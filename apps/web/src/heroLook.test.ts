@@ -73,7 +73,7 @@ describe('hero type and small print', () => {
     const box = pill.querySelector('[data-testid="hero-stats-pill"]')
     expect(classes(box)).toContain('border-line')
     expect(classes(box).some((c) => c.startsWith('bg-'))).toBe(false)
-    expect(classes(pill.querySelector('[data-testid="hero-stats-week"]'))).toContain('text-fg')
+    expect(classes(pill.querySelector('[data-testid="hero-stats-total"]'))).toContain('text-fg')
     expect(classes(pill.querySelector('[data-testid="hero-stats-link"]'))).toContain('text-fg')
     expect(box?.outerHTML).not.toMatch(/text-(blue|green|cyan)/)
   })

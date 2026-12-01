@@ -1275,7 +1275,6 @@
     "heroFree": "無料。macOS、Windows、Linux。アカウント不要。",
     "heroStatsTotal_one": "<n>{{total}}</n> 新規インストール",
     "heroStatsTotal_other": "<n>{{total}}</n> 新規インストール",
-    "heroStatsWeek": "7 日間で <n>{{count}}</n>",
     "closeTitle": "すべてを一つのウィンドウで。",
     "closeNote": "クラウドなし、制限なし、登録不要。自動で更新されます。",
     "closeDirect": "直接ダウンロード",

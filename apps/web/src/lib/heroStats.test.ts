@@ -34,17 +34,12 @@ describe('hero stats', () => {
     expect(text(render(stats), 'hero-stats-total')).toBe('1.299')
   })
 
-  it('counts the Mac and Windows installs of the last seven days, the page’s measure of new people', () => {
-    expect(text(render(stats), 'hero-stats-week')).toBe('+119')
-  })
-
-  // A quiet week would read as "nobody downloads this" right next to the download button.
-  it('leaves the weekly figure out when the week brought no installs', () => {
-    const flat = {
-      ...stats,
-      days: stats.days.map((d) => ({ ...d, mac: 371, windows: 928 })),
-    }
-    expect(render(flat)).not.toContain('hero-stats-week')
+  it('shows only the total and the stats link, like Nada’s pill, so the hero carries one figure and no weekly line or sparkline competes with the download', () => {
+    const html = render(stats)
+    expect(html).not.toContain('hero-stats-week')
+    expect(html).not.toContain('<svg')
+    expect(html).toContain('data-testid="hero-stats-total"')
+    expect(html).toContain('data-testid="hero-stats-link"')
   })
 
   it('calls the pill’s figure new installs, the same words as the stats page, so the two never seem to disagree', async () => {
