@@ -308,6 +308,7 @@ describe('syncCollection on the boot disk', () => {
       cuesKept: [null],
       cuesUnmoved: [null],
       lists: [null],
+      listsLost: [null],
     })
   })
 

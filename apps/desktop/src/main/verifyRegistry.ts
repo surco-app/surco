@@ -15,6 +15,7 @@ import { settleHeldOriginal } from './originalKeeper'
 import type { RepointResult, RepointVerdict } from './rekordboxLibrary'
 import type { RekordboxMeta } from './rekordboxMetadata'
 import type { NmlPatch } from './traktorNml'
+import type { LostList } from './traktorPlaylistModel'
 import type { EngineBefore, EngineExpect } from './verifyEngine'
 import type { FileExpect } from './verifyFile'
 import type { MusicExpect } from './verifyMusic'
@@ -86,6 +87,7 @@ export type TraktorWrite =
       cuesKept?: Map<string, boolean | null>
       cuesUnmoved?: Map<string, boolean | null>
       lists?: Map<string, { id: string; name: string }[] | null>
+      listsLost?: Map<string, LostList[] | null>
       stayed?: string[]
     }
   | 'failed'
@@ -216,6 +218,12 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
   const traktorCues = new Map<string, boolean | null>()
   const traktorUnmoved = new Map<string, boolean | null>()
   const traktorLists = new Map<string, { id: string; name: string }[]>()
+  // The playlists the Traktor writes of the track took its entry out of, as each write said of
+  // the collection it put on disk (listsLost). traktorLists serves the one read that follows
+  // a write; these stand for every later one, and a second write adds to them: read from a
+  // collection the first already damaged, it finds nothing more to lose and proves no repair.
+  // A track converted again is another job, judged by its own writes alone.
+  const traktorLost = new Map<string, LostList[]>()
   // Tracks whose repoint sits in a queue, by place: re-checked when that queue applies.
   const awaiting: Record<Place, Set<VerifyEntry>> = {
     rekordbox: new Set(),
@@ -335,6 +343,14 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
       const lists = result.lists?.get(key)
       if (lists) traktorLists.set(e.trackId, lists)
       else traktorLists.delete(e.trackId)
+      const lost = result.listsLost?.get(key) ?? []
+      const known = traktorLost.get(e.trackId) ?? []
+      // A playlist a later write made vanish is gone for good, whatever the first said of it.
+      if (lost.length > 0)
+        traktorLost.set(e.trackId, [
+          ...known.map((k) => lost.find((l) => l.id === k.id && l.gone) ?? k),
+          ...lost.filter((l) => !known.some((k) => k.id === l.id)),
+        ])
     }
   }
 
@@ -362,6 +378,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
               ? { cuesUnmoved: traktorUnmoved.get(e.trackId) }
               : {}),
             ...(traktorLists.has(e.trackId) ? { listed: traktorLists.get(e.trackId) } : {}),
+            ...(traktorLost.has(e.trackId) ? { lost: traktorLost.get(e.trackId) } : {}),
             ...(e.names ? { names: e.names } : {}),
             ...(e.playlists?.traktor ? { to: e.to, playlists: e.playlists.traktor } : {}),
           },
@@ -399,6 +416,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
             traktorCues.delete(id)
             traktorUnmoved.delete(id)
             traktorLists.delete(id)
+            traktorLost.delete(id)
           }
       const previous = entries.get(e.trackId)
       if (previous) {
@@ -414,6 +432,7 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
       traktorCues.delete(e.trackId)
       traktorUnmoved.delete(e.trackId)
       traktorLists.delete(e.trackId)
+      traktorLost.delete(e.trackId)
       registered += 1
       order.set(e, registered)
       for (const place of PLACE_PROGRAMS) unflushed[place].add(e)

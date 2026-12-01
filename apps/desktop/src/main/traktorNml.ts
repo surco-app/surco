@@ -294,6 +294,32 @@ function placesHeld(before: string[], now: string[]): boolean {
   })
 }
 
+// The key the playlists name each patch's entry by once written (see playlistsNaming). null
+// where there is none to give: the collection read had no entry, the written one does not
+// hold it where the patch was to leave it, or an entry still sits where it was, in which case
+// the one at the destination may be another track's that held the place already.
+export function writtenKeys(
+  written: string,
+  patches: NmlPatch[],
+  before: (string | null)[],
+  bootVolume: string,
+): (string | null)[] {
+  if (before.every((file) => file === null)) return before.map(() => null)
+  const at = new Map<string, NmlEntry>()
+  for (const e of findEntries(written)) at.set(locationKey(e.volume, e.dir, e.file), e)
+  return patches.map((patch, i) => {
+    const file = before[i]
+    if (file == null) return null
+    const volume = patch.volume || bootVolume
+    const from = locationKey(volume, patch.dir, file)
+    const to = patch.relocates
+      ? relocatedKey(patch, bootVolume)
+      : locationKey(volume, patch.dir, patch.newFile ?? file)
+    const entry = to !== from && at.has(from) ? undefined : at.get(to)
+    return entry ? `${entry.volume}${entry.dir}${entry.file}` : null
+  })
+}
+
 // Whether the write moved an entry onto the converted file and left every cue it had exactly
 // where it was, for the check to hold against the shift the conversion owes them: the patch the
 // write was handed may have lost it on the way (a held patch, a retry), and an entry on an MP3

@@ -235,3 +235,49 @@ export function playlistsNaming(
   if (model) walk(model.root)
   return keys.map((key) => (key === null ? null : (naming.get(key.normalize('NFC')) ?? [])))
 }
+
+// The entries each playlist names, by the playlist's id.
+export function playlistKeys(nml: string): Map<string, Set<string>> {
+  const keys = new Map<string, Set<string>>()
+  const walk = (node: ModelNode): void => {
+    if (node.kind === 'playlist')
+      keys.set(node.id, new Set(node.rows.map((r) => r.key.normalize('NFC'))))
+    node.children.forEach(walk)
+  }
+  const model = parsePlaylists(nml)
+  if (model) walk(model.root)
+  return keys
+}
+
+// A playlist a write took an entry out of. `gone` when the written collection does not hold
+// the playlist at all: no DJ deleted it between the two, so it stays lost until it is back.
+export interface LostList {
+  id: string
+  name: string
+  gone?: true
+}
+
+// The playlists that named an entry before a write and do not name the one it became in the
+// collection the write puts on disk, for each key given (the entry as it is now, see
+// writtenKeys). null where there is nothing to say: no playlists were read, or there is no
+// key to look for. A playlist with no id of its own is told by its place in the tree, which
+// the DJ changes by renaming it or a folder above: it is left out, since a later read could
+// take another playlist for it.
+export function listsLost(
+  written: string,
+  lists: ({ id: string; name: string }[] | null)[],
+  nowKeys: (string | null)[],
+): (LostList[] | null)[] {
+  if (lists.every((named) => !named?.length)) return lists.map((named) => (named ? [] : null))
+  const keys = playlistKeys(written)
+  return lists.map((named, i) => {
+    const now = nowKeys[i]?.normalize('NFC')
+    if (!named || now === undefined) return null
+    return named.flatMap((l): LostList[] => {
+      if (l.id.startsWith('folder:')) return []
+      const rows = keys.get(l.id)
+      if (!rows) return [{ ...l, gone: true }]
+      return rows.has(now) ? [] : [l]
+    })
+  })
+}

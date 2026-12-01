@@ -17,6 +17,7 @@ import {
   policyKeeper,
 } from './originalKeeper'
 import type { NmlPatch } from './traktorNml'
+import type { LostList } from './traktorPlaylistModel'
 import type { FileExpect } from './verifyFile'
 import type { MusicExpect } from './verifyMusic'
 import {
@@ -630,33 +631,114 @@ describe('verify registry', () => {
     expect(deps.readTraktor.mock.calls.map((c) => c[0])).toEqual([[expected], [expected]])
   })
 
-  // The playlists the write read stand for the collection just before that write. By a Retry
-  // the DJ may have deleted one in Traktor, and a deleted playlist no longer names the entry:
-  // only a new write reads them again.
-  it('Traktor holds a retry to the playlists the write read only when it writes again', async () => {
-    const { deps, registry } = setup()
-    deps.readTraktor.mockImplementation(async (list) =>
-      list.map((e) =>
-        'listed' in e && e.listed?.length
-          ? mismatch('traktor', 'traktorPlaylistMissing')
-          : libraryOk('traktor'),
-      ),
-    )
-    deps.readTraktor.mockResolvedValueOnce([unreadable('traktor', 'traktorUnreadable')])
+  // The playlists the write read are held to on the one read that follows it. For every read
+  // after that the write's own word stands on which of them it took the entry out of: the
+  // DJ's edits since cannot be told from a loss any other way. Before, a Retry kept nothing
+  // and read as sound a track the write had left out of a playlist.
+  describe('the playlists a Traktor write took the entry out of', () => {
     const p: NmlPatch = { volume: 'HD', dir: '/:M/:', file: 'a.mp3' }
-    registry.register(entry('a', { places: new Set(['file', 'traktor']), traktorPatch: p }))
-    await registry.afterFlush({
-      ...written,
-      traktor: {
-        before: new Map([[traktorPatchKey(p), 'a.mp3']]),
-        lists: new Map([[traktorPatchKey(p), [{ id: 'L1', name: 'Peak time' }]]]),
-      },
+    const peak = { id: 'L1', name: 'Peak time' }
+    const house = { id: 'L2', name: 'House' }
+    const wrote = (lost: LostList[]) => ({
+      before: new Map([[traktorPatchKey(p), 'a.mp3']]),
+      lists: new Map([[traktorPatchKey(p), [peak, house]]]),
+      listsLost: new Map([[traktorPatchKey(p), lost]]),
     })
-    expect(stateOf(registry.get('a'), 'traktor')).toBe('unreadable')
+    const flushed = async (first: 'unreadable' | 'read') => {
+      const { deps, registry } = setup()
+      let back = false
+      deps.readTraktor.mockImplementation(async (list) =>
+        list.map((e) =>
+          !back && (('listed' in e && e.listed?.length) || ('lost' in e && e.lost?.length))
+            ? mismatch('traktor', 'traktorPlaylistMissing')
+            : libraryOk('traktor'),
+        ),
+      )
+      if (first === 'unreadable')
+        deps.readTraktor.mockResolvedValueOnce([unreadable('traktor', 'traktorUnreadable')])
+      registry.register(entry('a', { places: new Set(['file', 'traktor']), traktorPatch: p }))
+      await registry.afterFlush({ ...written, traktor: wrote([peak]) })
+      return {
+        deps,
+        registry,
+        putBack: () => {
+          back = true
+        },
+      }
+    }
 
-    await registry.retry('a')
+    it('are held to on a retry after a first read that failed', async () => {
+      const { registry } = await flushed('unreadable')
+      expect(stateOf(registry.get('a'), 'traktor')).toBe('unreadable')
 
-    expect(stateOf(registry.get('a'), 'traktor')).toBe('ok')
+      await registry.retry('a')
+
+      expect(registry.get('a')?.checks[1]).toEqual(mismatch('traktor', 'traktorPlaylistMissing'))
+    })
+
+    it('are the only ones a retry that reads again is held to', async () => {
+      const { deps, registry } = await flushed('read')
+
+      await registry.retry('a')
+
+      expect(registry.get('a')?.checks[1]).toEqual(mismatch('traktor', 'traktorPlaylistMissing'))
+      expect(deps.readTraktor.mock.calls.map((c) => c[0][0])).toEqual([
+        { patch: p, before: 'a.mp3', listed: [peak, house], lost: [peak] },
+        { patch: p, before: 'a.mp3', lost: [peak] },
+      ])
+    })
+
+    it('read as sound once the DJ puts the track back', async () => {
+      const { registry, putBack } = await flushed('read')
+      putBack()
+
+      await registry.retry('a')
+
+      expect(stateOf(registry.get('a'), 'traktor')).toBe('ok')
+    })
+
+    // The entry reads as still on the old file (a collection restored from a backup), so a
+    // Retry hands the patch again and the queue writes it a second time.
+    const writtenAgain = async (
+      { deps, registry }: Awaited<ReturnType<typeof flushed>>,
+      lost: LostList[],
+    ) => {
+      deps.readTraktor.mockResolvedValueOnce([mismatch('traktor', 'traktorStillOld')])
+      await registry.retry('a')
+      await registry.retry('a')
+      await registry.afterQueueApplied('traktor', wrote(lost))
+      return deps.readTraktor.mock.calls.at(-1)?.[0][0]
+    }
+
+    // A second write reads a collection the first already damaged: it finds nothing more to
+    // lose, which proves no repair.
+    it('stay after a second write that lost none', async () => {
+      const t = await flushed('read')
+      const reads = t.deps.readTraktor.mock.calls.length
+
+      const last = await writtenAgain(t, [])
+
+      expect(t.deps.readTraktor.mock.calls.length).toBe(reads + 2)
+      expect(last).toMatchObject({ listed: [peak, house], lost: [peak] })
+    })
+
+    it('are gone for good once a later write made one vanish', async () => {
+      const last = await writtenAgain(await flushed('read'), [{ ...peak, gone: true }])
+
+      expect(last).toMatchObject({ lost: [{ ...peak, gone: true }] })
+    })
+
+    it('ask for nothing when the write lost none', async () => {
+      const { deps, registry } = setup()
+      registry.register(entry('a', { places: new Set(['file', 'traktor']), traktorPatch: p }))
+      await registry.afterFlush({ ...written, traktor: wrote([]) })
+
+      expect(deps.readTraktor.mock.calls[0][0][0]).toEqual({
+        patch: p,
+        before: 'a.mp3',
+        listed: [peak, house],
+      })
+    })
   })
 
   it('a Traktor write that never happened is not read as if it had', async () => {
