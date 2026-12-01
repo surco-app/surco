@@ -561,8 +561,10 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     const gesture = action.type === 'set-grid' ? action.gesture : undefined
     const sameGesture = gesture !== undefined && gesture === state.gridGesture
     const edited = [...state.edited, ...keys]
-    if (sameGesture)
-      return { ...state, notice: null, trimmed: [], cues: moved, grid: action.grid, edited }
+    if (sameGesture) {
+      const stepped = commit(state, moved, { grid: action.grid, edited, gridGesture: gesture })
+      return { ...stepped, past: state.past, future: state.future }
+    }
     if (action.type === 'set-grid' && keys.length === 0)
       return {
         ...state,

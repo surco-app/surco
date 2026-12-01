@@ -78,7 +78,7 @@ describe('CueWaveDetail', () => {
     expect(screen.queryAllByTestId('cue-detail-beat')).toHaveLength(0)
   })
 
-  it('draws every bar downbeat where the grid itself says beat 1 and not counted from its first beat, and leaves the CALL red to the CALLs alone', () => {
+  it('draws every bar downbeat where the grid itself says beat 1 and not counted from its first beat, and keeps the memory-cue red off the bars', () => {
     const probe = document.createElement('i')
     probe.style.color = MEMORY_CUE_COLOR
     const red = probe.style.color
@@ -112,12 +112,15 @@ describe('CueWaveDetail', () => {
   })
 
   it('draws the first beat of each bar in red, because the DJ reads where the 1 sits to know the grid is right', () => {
-    setup({ playheadMs: bar(33), quantize: 'beat' })
-    const lines = screen.getAllByTestId('cue-detail-bar')
-    expect(lines.length).toBeGreaterThan(10)
-    for (const line of lines) {
-      expect(line.dataset.first).toBe('true')
-      expect(line.style.backgroundColor).toBe('var(--color-danger)')
+    for (const compact of [false, true]) {
+      const view = setup({ playheadMs: bar(33), compact, quantize: 'beat' })
+      const lines = screen.getAllByTestId('cue-detail-bar')
+      expect(lines.length).toBeGreaterThan(10)
+      for (const line of lines) {
+        expect(line.dataset.first).toBe('true')
+        expect(line.style.backgroundColor).toBe('var(--color-danger)')
+      }
+      view.unmount()
     }
   })
 
