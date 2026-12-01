@@ -1,9 +1,11 @@
 import {
+  ChevronDown,
   ChevronRight,
   ListFilter,
   Loader2,
   PanelLeftClose,
   SearchX,
+  SlidersHorizontal,
   Sparkles,
   TriangleAlert,
 } from 'lucide-react'
@@ -43,6 +45,7 @@ import { ResizeHandle } from './ResizeHandle'
 import { SearchInput } from './SearchInput'
 import { Tooltip } from './Tooltip'
 import { TopProgressBar } from './TopProgressBar'
+import { SEARCH_ROW } from './TrackListHeader'
 import { ViewMenu } from './ViewMenu'
 
 // How many result rows ramp in, and how far apart. Six covers roughly what the column shows
@@ -248,6 +251,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
       : undefined
   const pickCatalog = (picked: SearchProviderId | 'all', e: React.MouseEvent): void =>
     onCatalogsOff(catalogsOffAfter(catalogsEnabled, catalogsOff, picked, e.altKey))
+  const catalogsLabel = narrowedTo
+    ? `${tr('editor.searchScope')}: ${narrowedTo}`
+    : tr('editor.searchScope')
 
   // Keyboard navigation through the results, so picking a release is keyboard-only once
   // ⌘2 lands focus here: ↑/↓ (and the j/k vim aliases, matching the track list) rove the
@@ -622,12 +628,12 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               }
             />
           )}
-          {/* Mirrors the track list's header (its search row + filter/sort row) so the two
+          {/* Mirrors the track list's header (its search row + toolbar row) so the two
               columns read as one toolbar side by side: same shared SearchInput chrome.
               Enter searches. */}
-          <div className="flex items-center gap-1.5 px-1.5 pt-2">
+          <div className={SEARCH_ROW}>
             <SearchInput
-              className="min-w-0 flex-1"
+              className="flex-1"
               testid="discogs-query"
               inputRef={searchInputRef}
               value={query}
@@ -648,20 +654,35 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               ariaLabel={tr('editor.searchPlaceholder')}
               placeholder={tr('editor.searchPlaceholder')}
               clearLabel={tr('editor.searchClear')}
-              scope={tr('editor.searchScope')}
-              scopeMenu={
-                catalogsEnabled.length > 1
-                  ? {
-                      expanded: catalogMenu !== null,
-                      narrowedTo,
-                      onOpen: (anchor) => {
-                        const r = anchor.getBoundingClientRect()
-                        setCatalogMenu({ x: r.left, y: r.bottom + 4 })
-                      },
-                    }
-                  : undefined
-              }
             />
+          </div>
+          <div className="flex items-center gap-0.5 px-1.5 pt-2 compact:pt-0.5">
+            {catalogsEnabled.length > 1 && (
+              <button
+                type="button"
+                data-testid="discogs-catalogs"
+                aria-haspopup="menu"
+                aria-expanded={catalogMenu !== null}
+                aria-label={catalogsLabel}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setCatalogMenu({ x: r.left, y: r.bottom + 4 })
+                }}
+                className="press relative flex h-8 compact:h-7 shrink-0 items-center gap-1 rounded-md pr-1 pl-1.5 text-fg-dim outline-none hover:bg-[var(--color-hover)] hover:text-fg aria-expanded:bg-[var(--color-hover)] aria-expanded:text-fg"
+              >
+                <span className="relative shrink-0">
+                  <ListFilter className="h-4 w-4" aria-hidden="true" />
+                  {narrowedTo && (
+                    <span
+                      data-testid="discogs-catalogs-dot"
+                      className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]"
+                    />
+                  )}
+                </span>
+                <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+                <Tooltip label={catalogsLabel} />
+              </button>
+            )}
             {catalogMenu && (
               <ViewMenu
                 x={catalogMenu.x}
@@ -689,10 +710,10 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             )}
             {formatFilter.length > 0 && (
               // A format filter is a Settings preference, not something to repeat as a line of
-              // text on every search: a discreet funnel flags it's on (so a thin result list
+              // text on every search: a discreet mark flags it's on (so a thin result list
               // reads as the filter, not a broken search), names the formats on hover, and
-              // clicking jumps to where it's changed. It sits in the search row because a
-              // row of its own opened a whole line for one icon.
+              // clicking jumps to where it's changed. Sliders, not a funnel: the funnel is the
+              // catalogs menu beside it, and this one opens Settings.
               <button
                 type="button"
                 data-testid="discogs-format-filter"
@@ -700,9 +721,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                 aria-label={tr('editor.formatFilter', {
                   formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
                 })}
-                className="press relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--color-accent)] outline-none transition-colors hover:bg-[var(--color-hover)]"
+                className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-[var(--color-accent)] outline-none transition-colors hover:bg-[var(--color-hover)]"
               >
-                <ListFilter className="h-3.5 w-3.5" aria-hidden="true" />
+                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
                 <Tooltip
                   label={tr('editor.formatFilter', {
                     formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
@@ -715,9 +736,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               data-testid="results-fold"
               onClick={onFold}
               aria-label={tr('editor.resultsFold')}
-              className="press relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg"
+              className="press relative ml-auto flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg"
             >
-              <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
               <Tooltip label={tr('editor.resultsFold')} />
             </button>
           </div>

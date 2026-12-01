@@ -1044,7 +1044,7 @@ describe('DiscogsPanel catalog menu', () => {
         onFold={vi.fn()}
       />,
     )
-    fireEvent.click(screen.getByTestId('discogs-query-scope'))
+    fireEvent.click(screen.getByTestId('discogs-catalogs'))
     return onCatalogsOff
   }
 
@@ -1091,8 +1091,9 @@ describe('DiscogsPanel catalog menu', () => {
   // the label read out say that the search is narrowed and to what.
   it('says which catalogs it searches when not all of them', () => {
     renderMenu(['bandcamp'])
-    expect(screen.getByTestId('discogs-query-scope')).toHaveTextContent('Catalogs')
-    expect(screen.getByTestId('discogs-query-scope')).toHaveAccessibleName(
+    expect(screen.getByTestId('discogs-catalogs-dot')).toBeInTheDocument()
+    expect(hoverTooltip(screen.getByTestId('discogs-catalogs'))).toBe('Catalogs: Discogs, Beatport')
+    expect(screen.getByTestId('discogs-catalogs')).toHaveAccessibleName(
       'Catalogs: Discogs, Beatport',
     )
   })
@@ -1125,32 +1126,45 @@ describe('DiscogsPanel catalog menu', () => {
     renderMenu(['discogs', 'bandcamp'], {}, ['discogs', 'bandcamp'])
     expect(screen.getByTestId('view-menu-all')).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByTestId('view-menu-discogs')).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByTestId('discogs-query-scope')).toHaveAccessibleName('Catalogs')
+    expect(screen.getByTestId('discogs-catalogs')).toHaveAccessibleName('Catalogs')
   })
 
-  // With one catalog there is nothing to choose, and a chip that opens a menu of one
-  // reads as broken.
-  it('is no button with a single catalog', () => {
+  // With one catalog there is nothing to choose, and a menu of one reads as broken.
+  it('is not offered with a single catalog', () => {
     renderPanel(browser({ query: 'x' }))
-    expect(screen.getByTestId('discogs-query-scope').tagName).toBe('SPAN')
+    expect(screen.queryByTestId('discogs-catalogs')).not.toBeInTheDocument()
   })
 })
 
-describe('DiscogsPanel search scope', () => {
-  // The track list's search and this one sit side by side and look alike; with a query
-  // typed, only the scope tells that this field searches the catalogs.
-  it('names the catalogs in front of the query', () => {
-    renderPanel(browser({ query: 'DJ Roy', results: [] }))
-    expect(screen.getByTestId('discogs-query-scope')).toHaveTextContent('Catalogs')
+describe('DiscogsPanel toolbar', () => {
+  function renderToolbar() {
+    render(
+      cloneElement(panel(browser({ query: 'x' })), {
+        formatFilter: ['vinyl'],
+        catalogsEnabled: ['discogs', 'bandcamp'],
+      }),
+    )
+  }
+
+  // The column sits beside the track list and reads as one toolbar with it: the query gets
+  // the whole first row, as the track search does, and the controls go on the row below.
+  // Squeezed beside them, the query lost most of its width in a narrow column.
+  it('gives the query the whole row and puts the controls on the row below', () => {
+    renderToolbar()
+    const toolbar = screen.getByTestId('results-fold').parentElement as HTMLElement
+    expect(within(toolbar).getByTestId('discogs-catalogs')).toBeInTheDocument()
+    expect(within(toolbar).getByTestId('discogs-format-filter')).toBeInTheDocument()
+    expect(within(toolbar).queryByTestId('discogs-query')).not.toBeInTheDocument()
   })
 
-  // The funnel only shows while a format filter is on; on a row of its own it opened a
-  // whole line for one icon and pushed the results down whenever the filter was set.
-  it('flags the format filter in the search row, not on a line of its own', () => {
-    render(cloneElement(panel(browser({ query: 'x' })), { formatFilter: ['vinyl'] }))
-    expect(screen.getByTestId('discogs-format-filter').parentElement).toBe(
-      screen.getByTestId('results-fold').parentElement,
-    )
+  // Catalogs and formats are two filters; with the same funnel for both, the format flag
+  // read as a second catalogs menu.
+  it('keeps the funnel for the catalogs and a different mark for the format filter', () => {
+    renderToolbar()
+    const catalogs = screen.getByTestId('discogs-catalogs').querySelector('svg')
+    const formats = screen.getByTestId('discogs-format-filter').querySelector('svg')
+    expect(catalogs?.getAttribute('class')).toContain('lucide-list-filter')
+    expect(formats?.getAttribute('class')).not.toContain('lucide-list-filter')
   })
 })
 
