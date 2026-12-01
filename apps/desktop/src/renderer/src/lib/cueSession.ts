@@ -30,7 +30,7 @@ const drafts = new Map<
   { draftKey: string; value: CueDraft; target: CueSaveTarget; base: QueuedCues | null }
 >()
 let marks: ReadonlyMap<string, AutoMark> = new Map()
-const removedAutoMarks = new Set<string>()
+const answeredAutoMarks = new Set<string>()
 let adjusts: ReadonlyMap<string, GridAdjust> = new Map()
 const playheads = new Map<string, number>()
 let focus: { contentId: string; ms: number } | null = null
@@ -228,12 +228,12 @@ export function forgetAutoMark(contentId: string): void {
 
 // Removing the suggestions forgets them, so a track opened again would get them on its own
 // without this: the DJ already said no, and only a press of Auto mark asks again.
-export function autoMarkRemoved(contentId: string): boolean {
-  return removedAutoMarks.has(contentId)
+export function autoMarkAnswered(contentId: string): boolean {
+  return answeredAutoMarks.has(contentId)
 }
 
-export function keepAutoMarkRemoved(contentId: string): void {
-  removedAutoMarks.add(contentId)
+export function keepAutoMarkAnswered(contentId: string): void {
+  answeredAutoMarks.add(contentId)
 }
 
 export function gridAdjusts(): ReadonlyMap<string, GridAdjust> {
@@ -316,7 +316,7 @@ export function resetCueSession(): void {
   playheads.clear()
   focus = null
   marks = new Map()
-  removedAutoMarks.clear()
+  answeredAutoMarks.clear()
   adjusts = new Map()
   changed()
 }

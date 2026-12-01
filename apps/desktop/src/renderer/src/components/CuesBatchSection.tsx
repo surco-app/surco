@@ -21,7 +21,7 @@ import {
   draftsToSave,
   forgetAutoMark,
   forgetDrafts,
-  keepAutoMarkRemoved,
+  keepAutoMarkAnswered,
   keptDrafts,
   useAutoMarks,
   useUnsavedCueTracks,
@@ -279,7 +279,7 @@ export function CuesBatchSection({
   }
   const discard = () => {
     for (const id of ids) {
-      if (marks.get(id)?.kind === 'proposed') keepAutoMarkRemoved(id)
+      if (marks.get(id)?.kind === 'proposed') keepAutoMarkAnswered(id)
       forgetAutoMark(id)
     }
   }

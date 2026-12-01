@@ -114,14 +114,14 @@ import { CUE_PROGRAMS, cueProgramOf, programsOfSave } from '../lib/cuePrograms'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import {
   autoMarkOf,
-  autoMarkRemoved,
+  autoMarkAnswered,
   cueDraftKey,
   draftsToSave,
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
   keepAutoMark,
-  keepAutoMarkRemoved,
+  keepAutoMarkAnswered,
   keepDraft,
   keepPlayhead,
   keptDraftOn,
@@ -880,7 +880,7 @@ function Editing({
       state.cues.length > 0 ||
       read.cues.length > 0 ||
       autoMarkOf(cue.contentId) !== undefined ||
-      autoMarkRemoved(cue.contentId)
+      autoMarkAnswered(cue.contentId)
     )
       return
     if (!readsAudio || provisional) autoMark(true)
@@ -938,7 +938,7 @@ function Editing({
   }
   // Taking the last one away with its ✕ answers them all, as Remove does.
   const removeProposal = (ms: number) => {
-    if (proposals.every((p) => p.ms === ms)) keepAutoMarkRemoved(cue.contentId)
+    if (proposals.every((p) => p.ms === ms)) keepAutoMarkAnswered(cue.contentId)
     dropProposal(ms)
   }
   const acceptProposal = (ms: number) => {
@@ -1714,7 +1714,7 @@ function Editing({
           data-testid="cues-auto-discard"
           aria-label={discardLabel}
           onClick={() => {
-            keepAutoMarkRemoved(cue.contentId)
+            keepAutoMarkAnswered(cue.contentId)
             setProposed(null)
             focusEditor()
           }}

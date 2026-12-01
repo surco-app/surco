@@ -13,7 +13,7 @@ import i18n from '../i18n'
 import { startDraft } from '../lib/cueDraft'
 import {
   autoMarkOf,
-  autoMarkRemoved,
+  autoMarkAnswered,
   cueDraftKey,
   keepAutoMark,
   keepDraft,
@@ -725,8 +725,8 @@ describe('Cues over several selected tracks', () => {
       }),
     )
     fireEvent.click(screen.getByTestId('cues-batch-discard'))
-    expect(autoMarkRemoved('103')).toBe(true)
-    expect(autoMarkRemoved('104')).toBe(false)
+    expect(autoMarkAnswered('103')).toBe(true)
+    expect(autoMarkAnswered('104')).toBe(false)
   })
 
   // Saving from here writes the selection's cues and nothing else: an unsaved draft on a
