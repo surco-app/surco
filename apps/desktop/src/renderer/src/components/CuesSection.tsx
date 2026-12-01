@@ -1403,6 +1403,7 @@ function Editing({
     // overtaken by counts of these older cues. Only the open track's library: a twin's comment
     // belongs to no row of the open list. Cues saved on Surco's own grid are left out:
     // rekordbox moves them onto its beats once it analyses.
+    await refreshQueued()
     if (onSaved) {
       const draftOf = (contentId: string) =>
         contentId === cue.contentId ? draft : kept.get(contentId)
@@ -1417,7 +1418,6 @@ function Editing({
         () => true,
       ).catch((error) => window.api.logError(String(error)))
     }
-    await refreshQueued()
     return true
   }
   const save = async () => {

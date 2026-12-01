@@ -423,6 +423,28 @@ describe('CuesSection', () => {
     expect(rekordboxTrackCues.mock.calls.filter(([id]) => id === twin)).toHaveLength(1)
   })
 
+  it('refreshes the queued cues before reading the grid of a track never opened, so the phrases row is current while the counts wait', async () => {
+    keepUnopened(['104'])
+    const { rekordboxTrackCues, client } = setup(READ, null, undefined, liveCuesOfRead(), {
+      onSaved: vi.fn(),
+    })
+    await ready()
+    let release = () => {}
+    rekordboxTrackCues.mockImplementation(async (id) =>
+      id === '104'
+        ? new Promise((resolve) => {
+            release = () => resolve({ ...READ, contentId: id })
+          })
+        : READ,
+    )
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    saveAll()
+    await waitFor(() => expect(rekordboxTrackCues).toHaveBeenCalledWith('104'))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['rekordbox-queued-cues'] })
+    await act(async () => release())
+  })
+
   it('keeps the save busy until the counts of a track never opened are handed over, so a second save cannot be overtaken by counts of older cues', async () => {
     keepUnopened(['104'])
     const onSaved = vi.fn()

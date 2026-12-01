@@ -5,7 +5,8 @@ import type { Api } from '../../../preload/api'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi } from '../test/api'
 import { beatsOfDraft, startDraft } from './cueDraft'
-import { commentsAfterSave, phraseCountsOf } from './phraseCountBatch'
+import { withCutFirstBeat } from './cueWave'
+import { commentsAfterSave, handOverSavedCues, phraseCountsOf } from './phraseCountBatch'
 
 const grid = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
 const calls = (...beats: number[]) =>
@@ -59,6 +60,20 @@ describe('one grid for every count', () => {
     )
     expect(counts.get('a')).toBe('2 (1)')
     expect(saved.get('a')).toBe('2 (1)')
+  })
+
+  it('hands a saved track with no kept draft over on the cut first beat too, so its count is on the beats the row counts on', async () => {
+    const onSaved = vi.fn()
+    await handOverSavedCues(
+      [{ contentId: '1', path: '/m/a.wav', label: 'a', fingerprint: 'f', wanted: cutCalls }],
+      () => undefined,
+      () => ({ ...read('1', cutCalls), grid: cutGrid }),
+      onSaved,
+      () => false,
+    )
+    expect(onSaved).toHaveBeenCalledWith([
+      { contentId: '1', cues: cutCalls, grid: withCutFirstBeat(cutGrid) },
+    ])
   })
 })
 

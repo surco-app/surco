@@ -351,6 +351,8 @@ const PLAYER_LEAVE_MS = 200
 const NOTICE_NAMES = 3
 const QUEUE_PILL_ORDER = CUE_PROGRAMS
 const inFiles = (t: TrackItem): boolean => !!t.inFiles
+const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
+  !!s?.cuePhrasesShown && !!s.cuePhrasesAuto
 
 const SEEN_SETTLE_MS = 250
 const SEEN_DWELL_MS = 300
@@ -3453,7 +3455,7 @@ export default function App(): React.JSX.Element {
   // The setting is read here too, not only where the editor gets this callback: a save
   // still reading grids hands over after the DJ may have turned the phrases off.
   const putPhrasesAfterSave = useStableCallback((saved: SavedCues[]) => {
-    if (!settings?.cuePhrasesShown || !settings.cuePhrasesAuto) return
+    if (!putsPhrasesAfterSave(settings)) return
     const comments = commentsAfterSave(
       saved,
       tracksRef.current.flatMap((t) => {
@@ -5369,9 +5371,7 @@ export default function App(): React.JSX.Element {
                               onCueGridMagnet={onCueGridMagnet}
                               onCueFlow={onCueFlow}
                               onCuesSaved={
-                                settings?.cuePhrasesShown && settings.cuePhrasesAuto
-                                  ? putPhrasesAfterSave
-                                  : undefined
+                                putsPhrasesAfterSave(settings) ? putPhrasesAfterSave : undefined
                               }
                               onCueAutoMarkAll={cuesMarkable ? autoMarkSelected : undefined}
                               onCuePhrasesAll={cuesMarkable ? putPhrasesInSelected : undefined}
