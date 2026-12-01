@@ -3,6 +3,7 @@ import { phraseCount, withPhraseCount } from '../../../shared/phraseCount'
 import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { beatsOfDraft, type CueDraft } from './cueDraft'
+import { withCutFirstBeat } from './cueWave'
 
 export interface PhrasedComment {
   id: string
@@ -27,7 +28,8 @@ export async function phraseCountsOf(
     const queued =
       client.getQueryData<QueuedCues | null>(queuedCuesQuery(contentId).queryKey) ??
       (await queuedCuesQuery(contentId).queryFn())
-    const count = phraseCount(queued?.wanted ?? read.cues, read.grid)
+    // On the beats cues are placed on, the cut first kick included, as a save counts them.
+    const count = phraseCount(queued?.wanted ?? read.cues, withCutFirstBeat(read.grid))
     if (count !== null) counts.set(id, count)
   }
   return counts

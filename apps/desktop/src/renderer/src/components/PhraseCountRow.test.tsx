@@ -82,6 +82,21 @@ describe('PhraseCountRow', () => {
     expect(screen.getByTestId('phrase-count-apply')).toBeDisabled()
   })
 
+  it('counts on the cut first beat as a save does, so the row never offers a count the save would replace', () => {
+    const cut = grid.map((b) => ({ ...b, ms: b.ms + BEAT }))
+    renderRow(
+      {
+        ...read([
+          { id: 'k0', ms: 0, kind: 0, color: null },
+          { id: 'k1', ms: cut[64].ms, kind: 0, color: null },
+        ]),
+        grid: cut,
+      },
+      '',
+    )
+    expect(screen.getByTestId('phrase-count-value')).toHaveTextContent('2 (1)')
+  })
+
   it('shows no check while the count is still missing from the comment', () => {
     renderRow(read([0, 64, 320].map(callAt)), 'Vocal fuerte')
     expect(screen.queryByTestId('phrase-count-done')).not.toBeInTheDocument()
