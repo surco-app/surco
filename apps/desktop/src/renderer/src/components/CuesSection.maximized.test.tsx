@@ -2145,6 +2145,18 @@ describe('CuesSection maximized grid', () => {
     expect(bars()).toContain(2004)
   })
 
+  it('undoes a held option and arrow burst in one step, as one press of the key is many repeats', async () => {
+    setup()
+    await maximize()
+    const before = bars()
+    key('ArrowRight', { altKey: true })
+    key('ArrowRight', { altKey: true })
+    key('ArrowRight', { altKey: true })
+    expect(bars()).toContain(2015)
+    key('z', { metaKey: true })
+    expect(bars()).toEqual(before)
+  })
+
   describe('pinning', () => {
     const pinned = async () => {
       setup(null, READ, { cues: { gridFit: fitAt(46) } })

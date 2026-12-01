@@ -134,7 +134,7 @@ import { recordCueEdits } from '../lib/cueTasteEdits'
 import { type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import { quantizePoints, withCutFirstBeat } from '../lib/cueWave'
 import { formatTime } from '../lib/duration'
-import { pendingShiftMs } from '../lib/gridDrag'
+import { nextGridGesture, pendingShiftMs } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
@@ -310,6 +310,8 @@ function SavedMark(): React.JSX.Element {
 
 const SAVED_FEEDBACK_MS = 2000
 const GRID_SETTLE_MS = 250
+// Above the OS key repeat interval, so a held ⌥← or ⌥→ is one gesture and two taps are two.
+const KEY_BURST_MS = 600
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
   saved: boolean
@@ -704,7 +706,9 @@ function Editing({
   }
   const tolerance = settings.cueGridTolerance
   const needsFix = gridCheck !== null && needsGridFix(gridCheck, tolerance)
-  const setGrid = (next: EditableGrid) => dispatch({ type: 'set-grid', grid: next })
+  const setGrid = (next: EditableGrid, gesture?: number) =>
+    dispatch({ type: 'set-grid', grid: next, gesture })
+  const lastKeyShift = useRef<{ at: number; gesture: number } | null>(null)
   const [pinned, setPinned] = useState<{ grid: EditableGrid; pins: number[] } | null>(null)
   const pins = pinned && sameGrid(pinned.grid, state.grid) ? pinned.pins : []
   const pin = (exact: boolean) => {
@@ -1160,8 +1164,16 @@ function Editing({
     } else if (key.type === 'redo') dispatch({ type: 'redo' })
     else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
     else if (key.type === 'pin') pin(key.exact)
-    else if (key.type === 'grid-shift' && state.grid && gridOff === null)
-      setGrid(editAt(state.grid, playheadMs, (zone) => shiftGrid(zone, key.ms)) ?? state.grid)
+    else if (key.type === 'grid-shift' && state.grid && gridOff === null) {
+      const now = Date.now()
+      const last = lastKeyShift.current
+      const gesture = last && now - last.at < KEY_BURST_MS ? last.gesture : nextGridGesture()
+      lastKeyShift.current = { at: now, gesture }
+      setGrid(
+        editAt(state.grid, playheadMs, (zone) => shiftGrid(zone, key.ms)) ?? state.grid,
+        gesture,
+      )
+    }
   }
   const onKey = (e: React.KeyboardEvent) => {
     if (maximized) {

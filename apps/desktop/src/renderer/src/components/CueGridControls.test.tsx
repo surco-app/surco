@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   downbeatAt,
   type EditableGrid,
@@ -20,7 +20,7 @@ beforeEach(async () => {
 })
 
 function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {}) {
-  const onChange = vi.fn<(grid: EditableGrid) => void>()
+  const onChange = vi.fn<(grid: EditableGrid, gesture?: number) => void>()
   const onDone = vi.fn<() => void>()
   const onFit = vi.fn<(grid: EditableGrid) => void>()
   render(
@@ -81,6 +81,39 @@ describe('CueGridControls', () => {
     expect(lastGrid(onChange)).toEqual({ bpm: 150, anchorMs: 45 })
     fireEvent.click(screen.getByTestId('cues-grid-right'), { shiftKey: true })
     expect(lastGrid(onChange)).toEqual({ bpm: 150, anchorMs: 47 })
+  })
+
+  it('steps one millisecond with shift held on the press', () => {
+    const onChange = setup()
+    fireEvent.mouseDown(screen.getByTestId('cues-grid-right'), { shiftKey: true })
+    fireEvent.mouseUp(screen.getByTestId('cues-grid-right'))
+    expect(lastGrid(onChange)).toEqual({ bpm: 150, anchorMs: 47 })
+  })
+
+  it('steps once for Enter on the button, as a keyboard click has no press', () => {
+    const onChange = setup()
+    fireEvent.click(screen.getByTestId('cues-grid-right'), { detail: 0 })
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
+  describe('holding a move button', () => {
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    it('keeps moving the grid as one gesture, and a second press is another, so each press is one undo', () => {
+      const onChange = setup()
+      const right = screen.getByTestId('cues-grid-right')
+      fireEvent.mouseDown(right)
+      act(() => vi.advanceTimersByTime(450))
+      fireEvent.mouseUp(right)
+      expect(onChange.mock.calls.length).toBeGreaterThan(2)
+      const gestures = onChange.mock.calls.map((call) => call[1])
+      expect(new Set(gestures).size).toBe(1)
+      expect(gestures[0]).toEqual(expect.any(Number))
+      fireEvent.mouseDown(right)
+      fireEvent.mouseUp(right)
+      expect(onChange.mock.calls.at(-1)?.[1]).not.toBe(gestures[0])
+    })
   })
 
   it('opens and closes the grid by a hundredth of a BPM keeping the beat under the playhead still', () => {

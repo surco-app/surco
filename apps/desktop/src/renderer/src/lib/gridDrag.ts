@@ -6,3 +6,17 @@ export function pendingShiftMs(settled: EditableGrid | null, live: EditableGrid 
   if (!settled || !live || settled.zones || live.zones || settled.bpm !== live.bpm) return 0
   return live.anchorMs - settled.anchorMs
 }
+
+export function repeatDelayMs(heldMs: number): number {
+  if (heldMs < 50) return 380
+  return heldMs < 1800 ? 70 : 32
+}
+
+let gestureCounter = 0
+
+// One counter for the buttons, the keys and the drags, so two gestures never share an id and
+// merge into one undo step.
+export function nextGridGesture(): number {
+  gestureCounter += 1
+  return gestureCounter
+}

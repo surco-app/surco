@@ -16,6 +16,8 @@ import {
   toggleAnchor,
   zoneAt,
 } from '../../../shared/gridEdit'
+import { useHoldRepeat } from '../hooks/useHoldRepeat'
+import { nextGridGesture } from '../lib/gridDrag'
 import { formatFixed } from '../lib/numberFormat'
 import { Tooltip } from './Tooltip'
 
@@ -105,7 +107,7 @@ export function CueGridControls({
   fit: GridFit | null
   needsFix: boolean
   playheadMs: number
-  onChange: (grid: EditableGrid) => void
+  onChange: (grid: EditableGrid, gesture?: number) => void
   onFit: (grid: EditableGrid) => void
   onDone?: () => void
   zones?: boolean
@@ -152,9 +154,24 @@ export function CueGridControls({
   const apply = (next: EditableGrid | null) => {
     if (next) onChange(next)
   }
-  const shift = (dir: 1 | -1) => (e: React.MouseEvent) => {
-    apply(inZone((zone) => shiftGrid(zone, dir * (e.shiftKey ? FINE_STEP_MS : STEP_MS))))
+  const gesture = useRef(0)
+  const stepBy = (dir: 1 | -1) => (shiftKey: boolean) => {
+    const next = inZone((zone) => shiftGrid(zone, dir * (shiftKey ? FINE_STEP_MS : STEP_MS)))
+    if (next) onChange(next, gesture.current)
   }
+  const holdLeft = useHoldRepeat(stepBy(-1))
+  const holdRight = useHoldRepeat(stepBy(1))
+  const holding = (hold: ReturnType<typeof useHoldRepeat>) => ({
+    ...hold,
+    onMouseDown: (e: React.MouseEvent) => {
+      gesture.current = nextGridGesture()
+      hold.onMouseDown(e)
+    },
+    onClick: (e: React.MouseEvent) => {
+      gesture.current = nextGridGesture()
+      hold.onClick(e)
+    },
+  })
   const toggleMenu = () => {
     if (menu) return closeMenu.current()
     setTyped(formatFixed(bpm, 2, i18n.language))
@@ -244,7 +261,7 @@ export function CueGridControls({
           data-testid="cues-grid-left"
           aria-label={tr('editor.cues.grid.left')}
           disabled={off}
-          onClick={shift(-1)}
+          {...holding(holdLeft)}
           className={ICON}
         >
           {!disabledReason && <Tooltip label={tr('editor.cues.grid.left')} />}
@@ -255,7 +272,7 @@ export function CueGridControls({
           data-testid="cues-grid-right"
           aria-label={tr('editor.cues.grid.right')}
           disabled={off}
-          onClick={shift(1)}
+          {...holding(holdRight)}
           className={ICON}
         >
           {!disabledReason && <Tooltip label={tr('editor.cues.grid.right')} />}
