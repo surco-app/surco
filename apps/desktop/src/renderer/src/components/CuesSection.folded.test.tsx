@@ -423,6 +423,7 @@ describe('CuesSection folded', () => {
     await ready()
     fireEvent.click(screen.getByTestId('cues-play'))
     await act(async () => audios[0].onloadedmetadata?.())
+    await act(async () => (audios[0] as { onplaying?: () => void }).onplaying?.())
     const shown = position()
     const before = vi.mocked(ghostOf).mock.calls.length
     for (const sec of [64.01, 64.05, 64.1, 64.15, 64.2]) {
@@ -444,6 +445,9 @@ describe('CuesSection folded', () => {
     await ready()
     fireEvent.click(screen.getByTestId('cues-play'))
     await act(async () => audios[0].onloadedmetadata?.())
+    // A real element says it sounds; without it Play counts as still waiting and the
+    // spinner state turns on after its delay, mid-test.
+    await act(async () => (audios[0] as { onplaying?: () => void }).onplaying?.())
     const shown = position()
     const before = vi.mocked(wantedOfDraft).mock.calls.length
     for (const sec of [64.01, 64.5, 65, 65.5, 66]) {
