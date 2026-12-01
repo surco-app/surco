@@ -1,9 +1,9 @@
 import type { ReadStream } from 'node:fs'
 
-// Every surco:// read stream currently open, keyed by the path the renderer asked
-// for — not by the file actually served. resolvePlayable can substitute a temp
-// transcode (AIFF, art-stripped FLAC), and the renderer only ever knows the original
-// path, so indexing by anything else would make a release request miss its stream.
+// Every surco:// read stream currently open on an original file (served as it is, or an
+// AIFF served as a WAV from its own bytes), keyed by the path the renderer asked for. A
+// stream of a temp (transcode, art-stripped FLAC, recovery WAV) is not registered: it does
+// not hold the original, so a save over the original has nothing to release there.
 const open = new Map<string, Set<ReadStream>>()
 
 export function trackMediaStream(requestedPath: string, stream: ReadStream): void {

@@ -148,21 +148,35 @@ describe('serveMedia', () => {
     expect(await body(res)).toEqual(Buffer.alloc(40, 3))
   })
 
-  // Saving over a track first closes every stream serving it (Windows refuses to rename an
-  // open file), and it looks them up by the path the renderer plays, not the transcode's.
-  it('registers each stream under the requested path', async () => {
+  // Saving over a track first closes every stream holding it (Windows refuses to rename an
+  // open file), looked up by the path the renderer plays.
+  it('registers each stream of the original file under the requested path', async () => {
+    const { deps, tracked } = fakeDeps([track])
+
+    await body(await serveMedia(get(mediaUrl(track)), deps))
+    await body(await serveMedia(get(mediaUrl(track), { range: 'bytes=0-4' }), deps))
+
+    expect(tracked.map((t) => t.path)).toEqual([track, track])
+    expect(tracked.map((t) => t.stream.path)).toEqual([track, track])
+  })
+
+  // A stream of a temp (an AIFF transcode, an art-stripped FLAC, the recovery WAV) does not
+  // hold the original, so a save over the original has no reason to cut it: the track would
+  // go silent for nothing.
+  it('does not register a stream that reads a temp instead of the original', async () => {
     const wav = join(work, 'other-playable.wav')
     writeFileSync(wav, Buffer.alloc(20))
     const aiff = join(work, 'other.aiff')
     writeFileSync(aiff, Buffer.alloc(20))
     const { deps, tracked } = fakeDeps([aiff])
     deps.resolvePlayable.mockResolvedValue({ kind: 'file', path: wav })
+    deps.resolveRecovered.mockResolvedValue({ kind: 'file', path: wav })
 
     await body(await serveMedia(get(mediaUrl(aiff)), deps))
     await body(await serveMedia(get(mediaUrl(aiff), { range: 'bytes=0-4' }), deps))
+    await body(await serveMedia(get(mediaRecoveryUrl(aiff)), deps))
 
-    expect(tracked.map((t) => t.path)).toEqual([aiff, aiff])
-    expect(tracked[0].stream.path).toBe(wav)
+    expect(tracked).toEqual([])
   })
 
   describe('an AIFF served as a WAV on the fly', () => {

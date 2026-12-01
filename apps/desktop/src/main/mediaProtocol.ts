@@ -64,9 +64,11 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
   const { start, end } = range ?? { start: 0, end: size - 1 }
   // An empty file has no byte range to read, and a read stream refuses end = -1.
   const { file, body } = size === 0 ? { file: null, body: Readable.from([]) } : open(start, end)
-  // The stream registered is the one holding the original's descriptor, which is what
-  // a release before an in-place export has to close.
-  if (file) deps.trackMediaStream(requested, file)
+  // Registered for release only when the stream holds the original file itself (served
+  // as it is, or an AIFF served as a WAV from its own bytes): that descriptor is what blocks
+  // a save over the original on Windows. A temp's stream (transcode, art-stripped re-mux,
+  // recovery WAV) never blocks it, and cutting it would only silence the track.
+  if (file && source.path === requested) deps.trackMediaStream(requested, file)
   const web = Readable.toWeb(body) as ReadableStream
   if (range) {
     return new Response(web, {
