@@ -111,9 +111,7 @@ const mocks = () => ({
   readMusic: vi.fn<VerifyRegistryDeps['readMusic']>(async () => ok('appleMusic', 'musicOne')),
   requeue: vi.fn<VerifyRegistryDeps['requeue']>(() => true),
   exists: vi.fn<VerifyRegistryDeps['exists']>(async () => true),
-  samePath: vi.fn<NonNullable<VerifyRegistryDeps['samePath']>>(
-    (a, b) => a.normalize('NFC') === b.normalize('NFC'),
-  ),
+  pathKey: vi.fn<NonNullable<VerifyRegistryDeps['pathKey']>>((p) => p.normalize('NFC')),
 })
 
 function setup(over: Partial<ReturnType<typeof mocks>> = {}) {
@@ -773,9 +771,7 @@ describe('verify registry', () => {
   // still the same file: the repoint would find the moved row by it.
   it('retry compares the paths as the libraries resolve them', async () => {
     const { deps, registry } = setup({
-      samePath: vi.fn<NonNullable<VerifyRegistryDeps['samePath']>>(
-        (a, b) => a.toLowerCase() === b.toLowerCase(),
-      ),
+      pathKey: vi.fn<NonNullable<VerifyRegistryDeps['pathKey']>>((p) => p.toLowerCase()),
     })
     deps.readRekordbox.mockResolvedValueOnce([mismatch('rekordbox', 'rekordboxStillOld')])
     registry.register(entry('a', { from: '/Music/A.WAV' }))
@@ -784,7 +780,35 @@ describe('verify registry', () => {
     await registry.retry('a')
 
     expect(deps.requeue).not.toHaveBeenCalled()
-    expect(deps.samePath).toHaveBeenCalledWith('/Music/A.WAV', '/Music/a.wav')
+    expect(deps.pathKey).toHaveBeenCalledWith('/Music/A.WAV')
+    expect(deps.pathKey).toHaveBeenCalledWith('/Music/a.wav')
+  })
+
+  // A flush or a queue apply hands over its whole batch at once, on the main process, and the
+  // app resolves each path on disk (an lstat per component on a NAS): comparing every
+  // repoint with every track would resolve N² times and freeze the app for seconds.
+  it('a rekordbox write over a batch resolves each path once and lands each verdict on its track', async () => {
+    const pathKey = vi.fn<NonNullable<VerifyRegistryDeps['pathKey']>>((p) =>
+      p.normalize('NFC').toLowerCase(),
+    )
+    const { deps, registry } = setup({ pathKey })
+    const ids = Array.from({ length: 40 }, (_, i) => `t${i}`)
+    for (const id of ids) registry.register(entry(id))
+    const list = ids.map((id) => ({ to: id === 't7' ? '/MUSIC/T7.WAV' : `/Music/${id}.wav` }))
+    const results = ids.map((id) => ({
+      written: true as const,
+      id,
+      witnessed: { [id]: { key: 'rekordboxCuesMisplaced' as const } },
+    }))
+
+    registry.rekordboxWritten(list, results)
+
+    expect(pathKey.mock.calls.length).toBeLessThanOrEqual(2 * ids.length)
+    await registry.afterFlush(written)
+    const judged = deps.readRekordbox.mock.calls.flatMap(([l]) => l)
+    expect(Object.fromEntries(judged.map((e) => [e.trackId, e.rekordboxWitness]))).toEqual(
+      Object.fromEntries(ids.map((id) => [id, { [id]: { key: 'rekordboxCuesMisplaced' } }])),
+    )
   })
 
   // A batch that began while the last one was still flushing: each flush judges only the

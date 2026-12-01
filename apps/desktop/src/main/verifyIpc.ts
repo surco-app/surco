@@ -353,9 +353,8 @@ export function appVerifyRegistry(o: AppVerifyOptions): ReturnType<typeof create
         () => true,
         () => false,
       ),
-    samePath: (a, b) => {
-      const key = pathKey({ realPath: o.realPath })
-      return key(a).normalize('NFC') === key(b).normalize('NFC')
-    },
+    // Built per path so the home music link is resolved as it stands now, not as it stood
+    // when the app started (a NAS mounted later).
+    pathKey: (path) => pathKey({ realPath: o.realPath })(path),
   })
 }

@@ -116,8 +116,9 @@ export interface VerifyRegistryDeps {
   // the library is back. One found open is told by the apply (afterQueueWaits).
   requeue: (place: Place, e: VerifyEntry) => boolean
   exists: (path: string) => Promise<boolean>
-  // Two spellings of one file as the libraries resolve them (links, case, composition).
-  samePath?: (a: string, b: string) => boolean
+  // One file's comparable spelling as the libraries resolve it (links, case, composition):
+  // two paths name the same file when their keys match.
+  pathKey?: (path: string) => string
 }
 
 const PROGRAM: Record<Place, string> = {
@@ -186,8 +187,8 @@ const stateOf = (e: VerifyEntry, place: VerifyPlace) =>
   e.verification.checks.find((c) => c.place === place)?.state
 
 export function createVerifyRegistry(deps: VerifyRegistryDeps) {
-  const samePath =
-    deps.samePath ?? ((a: string, b: string) => a.normalize('NFC') === b.normalize('NFC'))
+  const pathKey = deps.pathKey ?? ((p: string) => p.normalize('NFC'))
+  const samePath = (a: string, b: string) => pathKey(a) === pathKey(b)
   // A conversion written over its own path is found by the repoint on the row it already
   // moved, which would shift its cues again.
   const stillOld = (e: VerifyEntry, place: Place) =>
@@ -404,13 +405,18 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
 
     // A rekordbox write, from a flush or a queue apply, hands over what it did to the rows of
     // the tracks it moved. A write that could not tell clears what an earlier one said: it
-    // may have moved the cues again.
+    // may have moved the cues again. Each path is keyed once: the app resolves it on disk, and
+    // a batch is hundreds of tracks.
     rekordboxWritten(list: { to: string }[], results: RepointResult[]): void {
+      const byKey = new Map<string, VerifyEntry[]>()
+      for (const e of entries.values()) {
+        const key = pathKey(e.to)
+        byKey.set(key, [...(byKey.get(key) ?? []), e])
+      }
       list.forEach((repoint, i) => {
         const result = results[i]
         if (!result?.written) return
-        for (const e of entries.values())
-          if (samePath(e.to, repoint.to)) e.rekordboxWitness = result.witnessed
+        for (const e of byKey.get(pathKey(repoint.to)) ?? []) e.rekordboxWitness = result.witnessed
       })
     },
 
@@ -423,9 +429,11 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
       for (const [place, paths] of Object.entries(outcome.added ?? {}) as [
         'rekordbox' | 'traktor' | 'virtualdj',
         string[],
-      ][])
+      ][]) {
+        const keys = new Set(paths.map(pathKey))
         for (const e of entries.values())
-          if (paths.some((p) => samePath(p, e.to))) e.adds = { ...e.adds, [place]: true }
+          if (keys.has(pathKey(e.to))) e.adds = { ...e.adds, [place]: true }
+      }
       const mine = {} as Record<Library, VerifyEntry[]>
       for (const place of PLACE_PROGRAMS) {
         mine[place] =
@@ -474,8 +482,9 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
             ])
           }),
         )
+        const seratoMoved = new Set((outcome.seratoMoved ?? []).map(pathKey))
         for (const e of flushed)
-          if (outcome.seratoMoved?.some((path) => samePath(path, e.to))) {
+          if (seratoMoved.has(pathKey(e.to))) {
             e.places.add('serato')
             awaiting.serato.add(e)
             replace(e, checking('serato'), 'serato')
