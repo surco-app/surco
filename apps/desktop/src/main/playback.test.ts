@@ -309,6 +309,24 @@ describe('playback temps during a session', () => {
     expect(remove).toHaveBeenCalledWith('/tmp/play-0.wav')
   })
 
+  // A tag or cue save rewrites a track that plays from a transcode, and the next request
+  // transcodes the new version. Nothing serves the old one again (a request for it is
+  // refused), so it goes then, not at quit: rewriting the playing track over a long session
+  // left a full-size WAV per save in the temp folder, outside the count kept above.
+  it('deletes the transcode of a version the source no longer has', async () => {
+    cleanupPlaybackTemps(vi.fn())
+    const remove = vi.fn()
+    const version = vi.fn(async () => '1')
+    const d = deps({ remove, version })
+    await resolvePlayable('/saved.aiff', d)
+    version.mockResolvedValue('2')
+    await resolvePlayable('/saved.aiff', d)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(remove).toHaveBeenCalledWith('/tmp/play-0.wav')
+  })
+
   // An AIFF served on the fly has no temp file: forgetting its header must delete nothing,
   // least of all the user's own track.
   it('deletes nothing when it forgets an AIFF served on the fly', async () => {

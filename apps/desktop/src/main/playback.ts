@@ -125,6 +125,7 @@ async function cached(
   const out = resolve()
   cache.delete(key)
   cache.set(key, { version, out })
+  if (hit) discardTemp(hit.out, deps)
   evictLeastRecentlyPlayed(deps)
   // A failed transcode/re-mux must not be cached, or a transient ffmpeg error
   // would wedge the file as unplayable for the rest of the session.
@@ -134,8 +135,6 @@ async function cached(
   return out
 }
 
-// A removal that fails (Windows refuses to delete a file still being streamed) leaves the
-// temp recorded, so the quit sweep still gets it.
 function evictLeastRecentlyPlayed(deps: PlaybackDeps): void {
   while (cache.size > PLAYBACK_TEMPS_KEPT) {
     const [oldest, entry] = cache.entries().next().value as [
@@ -143,15 +142,23 @@ function evictLeastRecentlyPlayed(deps: PlaybackDeps): void {
       { out: Promise<PlayableSource> },
     ]
     cache.delete(oldest)
-    entry.out
-      .then(({ path }) => {
-        if (!tempFiles.has(path)) return
-        deps.remove(path)
-        tempFiles.delete(path)
-        record?.untrack(path)
-      })
-      .catch(() => {})
+    discardTemp(entry.out, deps)
   }
+}
+
+// Deletes the temp a cache entry no longer kept served from, if it made one: an AIFF served
+// on the fly or a source streamed untouched is the user's own file and is never removed.
+// A removal that fails (Windows refuses to delete a file still being streamed) leaves the
+// temp recorded, so the quit sweep still gets it.
+function discardTemp(out: Promise<PlayableSource>, deps: PlaybackDeps): void {
+  out
+    .then(({ path }) => {
+      if (!tempFiles.has(path)) return
+      deps.remove(path)
+      tempFiles.delete(path)
+      record?.untrack(path)
+    })
+    .catch(() => {})
 }
 
 // Returns what the surco:// handler should actually stream. Chromium's
