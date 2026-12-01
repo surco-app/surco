@@ -30,14 +30,11 @@ export interface PlaybackDeps {
   remove: (path: string) => void
 }
 
-// What a rewrite of the file changes: an in-place edit moves its mtime, almost always its size.
-export async function fileVersion(path: string): Promise<string> {
-  const { mtimeMs, size } = await stat(path)
-  return `${mtimeMs}:${size}`
-}
-
 const defaultDeps: PlaybackDeps = {
-  version: fileVersion,
+  version: async (p) => {
+    const { mtimeMs, size } = await stat(p)
+    return `${mtimeMs}:${size}`
+  },
   aiffLayout: parseAiffFile,
   wavSignature: wavSignatureFile,
   transcode: transcodeAiffToWav,

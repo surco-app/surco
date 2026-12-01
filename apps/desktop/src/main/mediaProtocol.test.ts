@@ -1,5 +1,5 @@
 import type { ReadStream } from 'node:fs'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +13,7 @@ vi.mock('electron', () => {
 })
 
 import { app } from 'electron'
-import { mediaRecoveryUrl, mediaUrl } from '../shared/media'
+import { mediaPathFromUrl, mediaRecoveryUrl, mediaUrl } from '../shared/media'
 import { type AiffLayout, parseAiffFile, virtualWavSize } from './aiffWav'
 import { type MediaProtocolDeps, serveMedia } from './mediaProtocol'
 import type { PlayableSource } from './playback'
@@ -38,22 +38,22 @@ const fakeDeps = (allowed: string[]) => {
     trackMediaStream: (path: string, stream: ReadStream) => {
       tracked.push({ path, stream })
     },
-    version: vi.fn(async (_path: string) => 'v1'),
   } satisfies MediaProtocolDeps
   return { deps, tracked }
 }
 
-// A playback's requests carry the version of the file it started on (see serveMedia).
-const at = (url: string, version: string): string => {
-  const u = new URL(url)
-  u.searchParams.set('v', version)
-  return u.toString()
-}
+const get = (url: string, headers: Record<string, string> = {}) => new Request(url, { headers })
 
-const get = (url: string, headers: Record<string, string> = {}, version: string | null = 'v1') =>
-  new Request(url.startsWith('surco://media/') && version !== null ? at(url, version) : url, {
-    headers,
-  })
+// A PCM source sends a playback's first request on to its versioned URL; this follows it,
+// as the element does.
+async function served(req: Request, deps: MediaProtocolDeps): Promise<Response> {
+  const res = await serveMedia(req, deps)
+  if (res.status !== 302) return res
+  return serveMedia(
+    new Request(res.headers.get('Location') as string, { headers: req.headers }),
+    deps,
+  )
+}
 
 const body = async (res: Response) => Buffer.from(await res.arrayBuffer())
 
@@ -64,7 +64,7 @@ describe('serveMedia', () => {
   it('refuses a path the renderer was never handed, before probing it', async () => {
     const { deps } = fakeDeps([])
 
-    const res = await serveMedia(get(mediaUrl(track)), deps)
+    const res = await served(get(mediaUrl(track)), deps)
 
     expect(res.status).toBe(403)
     expect(deps.resolvePlayable).not.toHaveBeenCalled()
@@ -76,7 +76,7 @@ describe('serveMedia', () => {
   it('answers a Range request with 206 and exactly the requested slice', async () => {
     const { deps } = fakeDeps([track])
 
-    const res = await serveMedia(get(mediaUrl(track), { range: 'bytes=100-299' }), deps)
+    const res = await served(get(mediaUrl(track), { range: 'bytes=100-299' }), deps)
 
     expect(res.status).toBe(206)
     expect(res.headers.get('Content-Range')).toBe('bytes 100-299/1000')
@@ -89,7 +89,7 @@ describe('serveMedia', () => {
   it('serves the suffix range the element uses to seek near the end', async () => {
     const { deps } = fakeDeps([track])
 
-    const res = await serveMedia(get(mediaUrl(track), { range: 'bytes=-10' }), deps)
+    const res = await served(get(mediaUrl(track), { range: 'bytes=-10' }), deps)
 
     expect(res.status).toBe(206)
     expect(res.headers.get('Content-Range')).toBe('bytes 990-999/1000')
@@ -100,7 +100,7 @@ describe('serveMedia', () => {
   it('serves the whole file with 200 and advertises ranges when none is asked', async () => {
     const { deps } = fakeDeps([track])
 
-    const res = await serveMedia(get(mediaUrl(track)), deps)
+    const res = await served(get(mediaUrl(track)), deps)
 
     expect(res.status).toBe(200)
     expect(res.headers.get('Content-Length')).toBe('1000')
@@ -116,7 +116,7 @@ describe('serveMedia', () => {
     writeFileSync(empty, Buffer.alloc(0))
     const { deps, tracked } = fakeDeps([empty])
 
-    const res = await serveMedia(get(mediaUrl(empty)), deps)
+    const res = await served(get(mediaUrl(empty)), deps)
 
     expect(res.status).toBe(200)
     expect(res.headers.get('Content-Length')).toBe('0')
@@ -135,7 +135,7 @@ describe('serveMedia', () => {
     const { deps } = fakeDeps([aiff])
     deps.resolvePlayable.mockResolvedValue({ kind: 'file', path: wav })
 
-    const res = await serveMedia(get(mediaUrl(aiff)), deps)
+    const res = await served(get(mediaUrl(aiff)), deps)
 
     expect(deps.resolvePlayable).toHaveBeenCalledWith(aiff)
     expect(res.headers.get('Content-Type')).toBe('audio/wav')
@@ -151,7 +151,7 @@ describe('serveMedia', () => {
     const { deps } = fakeDeps([track])
     deps.resolveRecovered.mockResolvedValue({ kind: 'file', path: repaired })
 
-    const res = await serveMedia(get(mediaRecoveryUrl(track)), deps)
+    const res = await served(get(mediaRecoveryUrl(track)), deps)
 
     expect(deps.resolveRecovered).toHaveBeenCalledWith(track)
     expect(deps.resolvePlayable).not.toHaveBeenCalled()
@@ -164,8 +164,8 @@ describe('serveMedia', () => {
   it('registers each stream of the original file under the requested path', async () => {
     const { deps, tracked } = fakeDeps([track])
 
-    await body(await serveMedia(get(mediaUrl(track)), deps))
-    await body(await serveMedia(get(mediaUrl(track), { range: 'bytes=0-4' }), deps))
+    await body(await served(get(mediaUrl(track)), deps))
+    await body(await served(get(mediaUrl(track), { range: 'bytes=0-4' }), deps))
 
     expect(tracked.map((t) => t.path)).toEqual([track, track])
     expect(tracked.map((t) => t.stream.path)).toEqual([track, track])
@@ -183,55 +183,96 @@ describe('serveMedia', () => {
     deps.resolvePlayable.mockResolvedValue({ kind: 'file', path: wav })
     deps.resolveRecovered.mockResolvedValue({ kind: 'file', path: wav })
 
-    await body(await serveMedia(get(mediaUrl(aiff)), deps))
-    await body(await serveMedia(get(mediaUrl(aiff), { range: 'bytes=0-4' }), deps))
-    await body(await serveMedia(get(mediaRecoveryUrl(aiff)), deps))
+    await body(await served(get(mediaUrl(aiff)), deps))
+    await body(await served(get(mediaUrl(aiff), { range: 'bytes=0-4' }), deps))
+    await body(await served(get(mediaRecoveryUrl(aiff)), deps))
 
     expect(tracked).toEqual([])
   })
 
-  // A track rewritten at the same path while it sounds (an in-place Update, a tag or cue
-  // save) can change its format: an element that started on the old file decodes with the
-  // old header. Every playback is tied to the version it began on: the first request is sent
-  // on to the current version's URL, and a request for a version that is gone is refused, so
-  // the element errors instead of decoding new bytes with an old header (full-scale noise).
-  describe('a file that changes while it plays', () => {
-    it('sends the first request of a playback on to the URL of the current version', async () => {
-      const { deps } = fakeDeps([track])
-
-      const res = await serveMedia(get(mediaUrl(track), {}, null), deps)
-
-      expect(res.status).toBe(302)
-      expect(res.headers.get('Location')).toBe(at(mediaUrl(track), 'v1'))
+  // Only PCM can turn into noise: a WAV, or an AIFF served as one, rewritten at the same path
+  // while it plays can change what the element decodes, and the element keeps decoding with
+  // the header it read first. Compressed formats decode their own frames, and a temp never
+  // changes: those are served exactly as before, with no redirect and no extra request.
+  describe('which sources are tied to what the element decodes', () => {
+    const wavPath = join(work, 'signed.wav')
+    writeFileSync(wavPath, Buffer.alloc(400, 1))
+    const signed = (signature: string): PlayableSource => ({
+      kind: 'file',
+      path: wavPath,
+      signature,
     })
 
-    it('keeps the recovery flag when it sends a recovery request on', async () => {
-      const { deps } = fakeDeps([track])
+    it.each([
+      ['an MP3', track],
+      ['a FLAC', join(work, 'plain.flac')],
+      ['an M4A', join(work, 'plain.m4a')],
+    ])('serves %s with no redirect and no version', async (_name, path) => {
+      writeFileSync(path, bytes)
+      const { deps } = fakeDeps([path])
 
-      const res = await serveMedia(get(mediaRecoveryUrl(track), {}, null), deps)
-
-      expect(res.headers.get('Location')).toBe(at(mediaRecoveryUrl(track), 'v1'))
-    })
-
-    it('refuses a range of a version that is gone, with no bytes and no stream', async () => {
-      const { deps, tracked } = fakeDeps([track])
-      deps.version.mockResolvedValue('v2')
-
-      const res = await serveMedia(get(mediaUrl(track), { range: 'bytes=100-' }), deps)
-
-      expect(res.status).toBeGreaterThanOrEqual(400)
-      expect((await body(res)).length).toBe(0)
-      expect(tracked).toEqual([])
-      expect(deps.resolvePlayable).not.toHaveBeenCalled()
-    })
-
-    it('serves the version the playback started on', async () => {
-      const { deps } = fakeDeps([track])
-
-      const res = await serveMedia(get(mediaUrl(track), { range: 'bytes=100-299' }), deps)
+      const res = await serveMedia(get(mediaUrl(path), { range: 'bytes=0-9' }), deps)
 
       expect(res.status).toBe(206)
-      expect(deps.version).toHaveBeenCalledWith(track)
+      expect(res.headers.get('Location')).toBeNull()
+    })
+
+    it('serves a temp transcode and a recovery WAV with no redirect', async () => {
+      const aiff = join(work, 'falls-back.aiff')
+      writeFileSync(aiff, Buffer.alloc(20))
+      const temp = join(work, 'falls-back-playable.wav')
+      writeFileSync(temp, Buffer.alloc(300, 7))
+      const { deps } = fakeDeps([aiff])
+      deps.resolvePlayable.mockResolvedValue({ kind: 'file', path: temp })
+      deps.resolveRecovered.mockResolvedValue({ kind: 'file', path: temp })
+
+      expect((await serveMedia(get(mediaUrl(aiff)), deps)).status).toBe(200)
+      expect((await serveMedia(get(mediaRecoveryUrl(aiff)), deps)).status).toBe(200)
+    })
+
+    it('sends the first request for a WAV on to the URL of what it decodes', async () => {
+      const { deps } = fakeDeps([wavPath])
+      deps.resolvePlayable.mockResolvedValue(signed('fmt-a:44:400'))
+
+      const res = await serveMedia(get(mediaUrl(wavPath)), deps)
+
+      expect(res.status).toBe(302)
+      expect(new URL(res.headers.get('Location') as string).searchParams.get('v')).toBe(
+        'fmt-a:44:400',
+      )
+      expect(mediaPathFromUrl(res.headers.get('Location') as string)).toBe(wavPath)
+    })
+
+    // A tag write that left the samples in place: same signature, so the element plays on.
+    it('serves a WAV whose signature is still the one the playback started on', async () => {
+      const { deps } = fakeDeps([wavPath])
+      deps.resolvePlayable.mockResolvedValue(signed('fmt-a:44:400'))
+      const first = await serveMedia(get(mediaUrl(wavPath)), deps)
+
+      const res = await serveMedia(
+        get(first.headers.get('Location') as string, { range: 'bytes=100-' }),
+        deps,
+      )
+
+      expect(res.status).toBe(206)
+    })
+
+    // A chunk before the samples grew: the element's offsets into the old file now land
+    // elsewhere in the new one, so even unchanged samples must be refused.
+    it('refuses a range of a WAV whose samples moved, with no bytes and no stream', async () => {
+      const { deps, tracked } = fakeDeps([wavPath])
+      deps.resolvePlayable.mockResolvedValue(signed('fmt-a:44:400'))
+      const first = await serveMedia(get(mediaUrl(wavPath)), deps)
+      deps.resolvePlayable.mockResolvedValue(signed('fmt-a:80:400'))
+
+      const res = await serveMedia(
+        get(first.headers.get('Location') as string, { range: 'bytes=100-' }),
+        deps,
+      )
+
+      expect(res.status).toBe(409)
+      expect((await body(res)).length).toBe(0)
+      expect(tracked).toEqual([])
     })
   })
 
@@ -264,12 +305,63 @@ describe('serveMedia', () => {
       return { deps, tracked, size: virtualWavSize(layout) }
     }
 
+    // A tag write moves the AIFF's samples (a bigger ID3 chunk before SSND) but the WAV served
+    // from them is the same, byte for byte: the playback goes on as if nothing happened.
+    it('keeps serving a playback whose AIFF only had its tags rewritten', async () => {
+      const { deps } = await onTheFly()
+      const first = await serveMedia(get(mediaUrl(aiff)), deps)
+      const layout = (await parseAiffFile(aiff)) as AiffLayout
+      const before = await body(
+        await serveMedia(
+          get(first.headers.get('Location') as string, { range: 'bytes=100-' }),
+          deps,
+        ),
+      )
+      const moved = join(work, 'onthefly-moved.aiff')
+      const id3 = Buffer.alloc(408)
+      id3.write('ID3 ', 0, 'latin1')
+      id3.writeUInt32BE(400, 4)
+      const bytes = readFileSync(aiff)
+      const form = Buffer.concat([bytes.subarray(0, 12), id3, bytes.subarray(12)])
+      form.writeUInt32BE(form.length - 8, 4)
+      writeFileSync(moved, form)
+      const shifted = (await parseAiffFile(moved)) as AiffLayout
+      expect(shifted.dataOffset).toBe(layout.dataOffset + 408)
+      deps.resolvePlayable.mockResolvedValue({ kind: 'aiffAsWav', path: moved, layout: shifted })
+
+      const res = await serveMedia(
+        get(first.headers.get('Location') as string, { range: 'bytes=100-' }),
+        deps,
+      )
+
+      expect(res.status).toBe(206)
+      expect(await body(res)).toEqual(before)
+    })
+
+    it('refuses a playback whose AIFF now decodes to another format', async () => {
+      const { deps } = await onTheFly()
+      const first = await serveMedia(get(mediaUrl(aiff)), deps)
+      const layout = (await parseAiffFile(aiff)) as AiffLayout
+      deps.resolvePlayable.mockResolvedValue({
+        kind: 'aiffAsWav',
+        path: aiff,
+        layout: { ...layout, bits: 24 },
+      })
+
+      const res = await serveMedia(
+        get(first.headers.get('Location') as string, { range: 'bytes=100-' }),
+        deps,
+      )
+
+      expect(res.status).toBe(409)
+    })
+
     // The element sizes the track, and computes its duration, from Content-Length: it must
     // describe the WAV it is given, not the AIFF on disk.
     it('serves the whole virtual WAV, sized and typed as a WAV', async () => {
       const { deps, size } = await onTheFly()
 
-      const res = await serveMedia(get(mediaUrl(aiff)), deps)
+      const res = await served(get(mediaUrl(aiff)), deps)
       const wav = await body(res)
 
       expect(res.status).toBe(200)
@@ -285,7 +377,7 @@ describe('serveMedia', () => {
     // range of it, whether it covers the header, starts mid-sample or ends at the last byte.
     it('answers ranges of the virtual WAV with 206 and exactly those bytes', async () => {
       const { deps, size } = await onTheFly()
-      const whole = await body(await serveMedia(get(mediaUrl(aiff)), deps))
+      const whole = await body(await served(get(mediaUrl(aiff)), deps))
 
       for (const [header, start, end] of [
         ['bytes=0-99', 0, 99],
@@ -294,7 +386,7 @@ describe('serveMedia', () => {
         ['bytes=5000-', 5000, size - 1],
         ['bytes=-3', size - 3, size - 1],
       ] as const) {
-        const res = await serveMedia(get(mediaUrl(aiff), { range: header }), deps)
+        const res = await served(get(mediaUrl(aiff), { range: header }), deps)
         expect(res.status).toBe(206)
         expect(res.headers.get('Content-Range')).toBe(`bytes ${start}-${end}/${size}`)
         expect(res.headers.get('Content-Length')).toBe(String(end - start + 1))
@@ -307,7 +399,7 @@ describe('serveMedia', () => {
     it('answers an unsatisfiable range as it does for a plain file', async () => {
       const { deps, size } = await onTheFly()
 
-      const res = await serveMedia(get(mediaUrl(aiff), { range: `bytes=${size + 10}-` }), deps)
+      const res = await served(get(mediaUrl(aiff), { range: `bytes=${size + 10}-` }), deps)
 
       expect(res.status).toBe(200)
       expect(res.headers.get('Content-Length')).toBe(String(size))
@@ -321,7 +413,7 @@ describe('serveMedia', () => {
     it('registers the stream that holds the AIFF and closes it when the body is cancelled', async () => {
       const { deps, tracked } = await onTheFly()
 
-      const res = await serveMedia(get(mediaUrl(aiff), { range: 'bytes=100-' }), deps)
+      const res = await served(get(mediaUrl(aiff), { range: 'bytes=100-' }), deps)
 
       expect(tracked).toHaveLength(1)
       expect(tracked[0].path).toBe(aiff)
@@ -350,7 +442,7 @@ describe('serveMedia', () => {
     it('serves the cached thumbnail as a PNG without consulting the allow-list', async () => {
       const { deps } = fakeDeps([])
 
-      const res = await serveMedia(get(traktorCoverUrl('012/ABCDEF')), deps)
+      const res = await served(get(traktorCoverUrl('012/ABCDEF')), deps)
 
       expect(res.status).toBe(200)
       expect(res.headers.get('Content-Type')).toBe('image/png')
@@ -360,7 +452,7 @@ describe('serveMedia', () => {
     it('answers 404 for an id the cache does not hold', async () => {
       const { deps } = fakeDeps([])
 
-      const res = await serveMedia(get(traktorCoverUrl('012/MISSING')), deps)
+      const res = await served(get(traktorCoverUrl('012/MISSING')), deps)
 
       expect(res.status).toBe(404)
     })
@@ -378,7 +470,7 @@ describe('serveMedia', () => {
       writeFileSync(join(store, id), jpeg)
       const { deps } = fakeDeps([])
 
-      const res = await serveMedia(get(`surco://cover/${id}`), deps)
+      const res = await served(get(`surco://cover/${id}`), deps)
 
       expect(res.status).toBe(200)
       expect(res.headers.get('Content-Type')).toBe('image/jpeg')
@@ -390,7 +482,7 @@ describe('serveMedia', () => {
     it('answers 404 when the thumbnail cannot be read', async () => {
       const { deps } = fakeDeps([])
 
-      const res = await serveMedia(get(`surco://cover/${'b'.repeat(40)}.jpg`), deps)
+      const res = await served(get(`surco://cover/${'b'.repeat(40)}.jpg`), deps)
 
       expect(res.status).toBe(404)
     })
