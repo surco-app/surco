@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { readdir as fsReaddir, rename as fsRename, unlink as fsUnlink } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { uniqueOutputPath } from './inplace'
+import { releaseMediaFile } from './mediaStreams'
 
 // Windows refuses to rename over a destination another process holds open, and the
 // holder is usually not the user's doing: an antivirus scanning the file Surco just
@@ -63,6 +64,12 @@ export async function renameWithRetry(
   { rename = fsRename, sleep = defaultSleep, onRetry, rescue }: RenameDeps = {},
 ): Promise<void> {
   for (let attempt = 0; ; attempt++) {
+    // Surco's own player and cue editor stream tracks straight from their files (an AIFF
+    // as a WAV built on the fly), and that descriptor alone makes Windows refuse a rename
+    // over the track. Closed here, before every attempt, so no writer can forget it and a
+    // range the element re-requested during a wait does not hold the file again. The
+    // element re-requests after the rename and plays on from the new file.
+    await releaseMediaFile(to)
     try {
       return await rename(from, to)
     } catch (err) {

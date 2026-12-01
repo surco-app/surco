@@ -1,5 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  createReadStream,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -27,6 +34,24 @@ vi.mock('./worker', async (importOriginal) => {
   return { ...actual, runInWorker: vi.fn(actual.runInWorker) }
 })
 
+const renames = vi.hoisted(() => ({
+  held: [] as { path: string; stream: { closed: boolean } }[],
+  landed: [] as { to: string; heldOpen: boolean }[],
+}))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...actual,
+    rename: async (from: string, to: string) => {
+      renames.landed.push({
+        to,
+        heldOpen: renames.held.some((h) => h.path === to && !h.stream.closed),
+      })
+      return actual.rename(from, to)
+    },
+  }
+})
+
 import {
   type SeratoCue,
   seratoArmored,
@@ -42,6 +67,7 @@ import {
   SERATO_WAV,
 } from '../shared/seratoMarkersFixture'
 import { encodeBase91 } from './base91'
+import { trackMediaStream } from './mediaStreams'
 import { configureBackupDiscarder, configureOriginalKeeper } from './originalKeeper'
 import { seratoLeadOfFile } from './seratoClock'
 import { seratoCueSource } from './seratoCueSource'
@@ -322,6 +348,19 @@ describe.each(FORMATS)('writing Serato cues into a $ext', (format) => {
     for (const kept of [FLIP, NAMED_LOOP, BPM_LOCKED])
       expect(after.indexOf(kept)).toBeGreaterThan(0)
     expect(readSeratoMarkers(file)?.loops).toEqual(loops)
+  }, 60000)
+
+  // The cue editor streams the track from its own file while the DJ saves, and on Windows
+  // a rename over a file Surco holds open fails as "file in use" after ~3 s.
+  it('closes the streams of the track being played before landing the cues', async () => {
+    const file = track(format)
+    configureOriginalKeeper(async () => ({ id: 'b1' }) as never)
+    const stream = createReadStream(file, { highWaterMark: 16 })
+    trackMediaStream(file, stream)
+    renames.held.push({ path: file, stream })
+    renames.landed.length = 0
+    expect(await writeSeratoCues(file, WANTED, await fingerprintOf(file))).toBe('written')
+    expect(renames.landed.filter((r) => r.to === file)).toEqual([{ to: file, heldOpen: false }])
   }, 60000)
 
   it('changes nothing when Serato saves the cues while the write is starting', async () => {

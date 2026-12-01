@@ -241,6 +241,22 @@ describe('useCueAudition', () => {
     expect(hook.result.current.playing).toBe(false)
   })
 
+  // Saving cues or a tag into the track closes the stream the editor was reading (Windows
+  // refuses to rewrite a file Surco holds open). An element that failed for it must not
+  // leave Play dead: the next press loads the rewritten file afresh.
+  it('plays a fresh element of the same track after the old one failed', async () => {
+    const { hook } = await started()
+    act(() => audios[0].onerror?.())
+    act(() => hook.result.current.toggle(30000))
+    expect(audios).toHaveLength(2)
+    expect(audios[1].src).toContain('g.wav')
+    await act(async () => {
+      audios[1].onloadedmetadata?.()
+    })
+    expect(audios[1].currentTime).toBe(30)
+    expect(hook.result.current.playing).toBe(true)
+  })
+
   it('honours a jump asked before the metadata arrived', () => {
     const hook = renderHook(() => useCueAudition('/m/g.wav', true, vi.fn()))
     act(() => hook.result.current.toggle(64000))

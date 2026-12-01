@@ -1,4 +1,8 @@
+import { createReadStream, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { trackMediaStream } from './mediaStreams'
 import {
   FILE_IN_USE_MARKER,
   isFileInUseError,
@@ -46,6 +50,40 @@ describe('isFileInUseError', () => {
 })
 
 describe('renameWithRetry', () => {
+  // The player and the cue editor stream a track straight from its own file (an AIFF is
+  // served as a WAV on the fly), and on Windows a rename over a file Surco itself holds
+  // open fails as "file in use" after ~3 s of retries. Every write that lands over a
+  // track closes Surco's own streams of it first, before each attempt, here where no
+  // caller can forget it.
+  it('closes the media streams serving the destination before every attempt', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-rename-release-'))
+    const track = join(dir, 'track.aiff')
+    const other = join(dir, 'other.aiff')
+    writeFileSync(track, Buffer.alloc(4096))
+    writeFileSync(other, Buffer.alloc(4096))
+    const held = createReadStream(track, { highWaterMark: 16 })
+    const untouched = createReadStream(other, { highWaterMark: 16 })
+    trackMediaStream(track, held)
+    trackMediaStream(other, untouched)
+    const reopened: ReturnType<typeof createReadStream>[] = []
+    const openAtAttempt: boolean[] = []
+    const rename = vi.fn(async () => {
+      openAtAttempt.push(held.closed === false || reopened.some((s) => !s.closed))
+      if (openAtAttempt.length === 1) {
+        const again = createReadStream(track, { highWaterMark: 16 })
+        trackMediaStream(track, again)
+        reopened.push(again)
+        throw inUse('EPERM')
+      }
+    })
+
+    await renameWithRetry('/tmp/x', track, { rename, sleep: async () => {} })
+
+    expect(openAtAttempt).toEqual([false, false])
+    expect(untouched.destroyed).toBe(false)
+    untouched.destroy()
+  })
+
   // The bug this exists for: a Windows antivirus (or indexer, or player) holds the
   // destination open for a few hundred ms right after it is written. The rename hit
   // that window, threw EPERM, and convertAudio's catch deleted the finished temp —

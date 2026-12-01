@@ -1,8 +1,16 @@
-import { mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import {
+  createReadStream,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { landOverTrashed } from './landOverTrashed'
+import { trackMediaStream } from './mediaStreams'
 
 function folder() {
   const dir = mkdtempSync(join(tmpdir(), 'surco-land-'))
@@ -70,5 +78,26 @@ describe('landOverTrashed', () => {
     expect(readFileSync(original, 'utf-8')).toBe('new')
     expect(readFileSync(join(trash, 'track.aiff'), 'utf-8')).toBe('original')
     expect(readdirSync(dir)).toEqual(['track.aiff'])
+  })
+
+  // Moving the original aside is a rename of the very file the player or the cue editor may
+  // be streaming, which Windows refuses while Surco holds it open.
+  it('closes the media streams of the original before moving it aside', async () => {
+    const { original, tmp } = folder()
+    const held = createReadStream(original, { highWaterMark: 1 })
+    trackMediaStream(original, held)
+    await new Promise((resolve) => held.once('open', resolve))
+    let openWhenLanding: boolean | null = null
+    await landOverTrashed(
+      original,
+      tmp,
+      original,
+      async () => {
+        openWhenLanding = !held.closed
+        renameSync(tmp, original)
+      },
+      async () => {},
+    )
+    expect(openWhenLanding).toBe(false)
   })
 })

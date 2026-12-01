@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  createReadStream,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
@@ -18,8 +26,27 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
+const renames = vi.hoisted(() => ({
+  held: [] as { path: string; stream: { closed: boolean } }[],
+  landed: [] as { to: string; heldOpen: boolean }[],
+}))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...actual,
+    rename: async (from: string, to: string) => {
+      renames.landed.push({
+        to,
+        heldOpen: renames.held.some((h) => h.path === to && !h.stream.closed),
+      })
+      return actual.rename(from, to)
+    },
+  }
+})
+
 import { encodeBase91 } from './base91'
 import { readGenreFrame } from './genreFrame'
+import { trackMediaStream } from './mediaStreams'
 import { prepareTagRewrite, rewriteCueTree, rewriteTagFields } from './musicFieldWrite'
 import { applyMusicFixes } from './musicReviewApply'
 import { configureBackupDiscarder, configureOriginalKeeper, policyKeeper } from './originalKeeper'
@@ -232,6 +259,38 @@ describe.each(FORMATS)('rewriting the artist of a $ext', ({ ext, codec }) => {
     expect(removed.every((line) => line.includes('Dj Lara'))).toBe(true)
     expect(added.length).toBeGreaterThan(0)
     expect(audioMd5(file)).toBe(md5)
+  }, 60000)
+})
+
+// The player and the cue editor stream a track from its own file, and on Windows a rename
+// over a file Surco holds open fails as "file in use". Each rewrite closes those streams
+// before it lands, whoever asked for it.
+describe('a rewrite of a track being played', () => {
+  function playing(file: string) {
+    const stream = createReadStream(file, { highWaterMark: 16 })
+    trackMediaStream(file, stream)
+    renames.held.push({ path: file, stream })
+    renames.landed.length = 0
+    return stream
+  }
+
+  const landedOver = (file: string) => renames.landed.filter((r) => r.to === file)
+
+  it('closes the streams before rewriting a field', async () => {
+    const file = make('aiff', ['-c:a', 'pcm_s16be'], 'Dj Lara')
+    const stream = playing(file)
+    await rewriteTagFields(file, [{ field: 'artist', from: 'Dj Lara', to: 'DJ Lara' }])
+    expect(landedOver(file)).toEqual([{ to: file, heldOpen: false }])
+    expect(stream.destroyed).toBe(true)
+  }, 60000)
+
+  it('closes the streams before the prepared rewrite lands', async () => {
+    const file = make('aiff', ['-c:a', 'pcm_s16be'], 'Dj Lara')
+    configureOriginalKeeper(vi.fn().mockResolvedValue({ id: 'b1' }))
+    const prepared = await prepareTagRewrite(file)
+    playing(file)
+    await prepared.write([{ field: 'artist', from: 'Dj Lara', to: 'DJ Lara' }])
+    expect(landedOver(file)).toEqual([{ to: file, heldOpen: false }])
   }, 60000)
 })
 
@@ -715,6 +774,17 @@ describe('rewriteCueTree', () => {
     },
     60000,
   )
+
+  it('closes the streams of a track being played before moving its cues', async () => {
+    const file = wavWithTree()
+    configureOriginalKeeper(async () => ({ id: 'b1' }) as never)
+    const stream = createReadStream(file, { highWaterMark: 16 })
+    trackMediaStream(file, stream)
+    renames.held.push({ path: file, stream })
+    renames.landed.length = 0
+    await rewriteCueTree(file, -51.18, [10000, 15000])
+    expect(renames.landed.filter((r) => r.to === file)).toEqual([{ to: file, heldOpen: false }])
+  }, 60000)
 
   it('refuses with a translatable key and keeps the tree when the backup was refused', async () => {
     const file = wavWithTree()
