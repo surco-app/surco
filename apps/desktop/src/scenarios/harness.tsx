@@ -194,6 +194,12 @@ export interface Sabotage {
 
 type QueueChecks = ReturnType<typeof queueVerification>
 
+// The verify wiring of the boot running now, filled in once it is built.
+interface Checks {
+  current?: QueueChecks
+  rekordboxWritten?: ReturnType<typeof appVerifyRegistry>['rekordboxWritten']
+}
+
 type Library = WritableProgram
 
 interface VerifyWiring {
@@ -759,7 +765,7 @@ function applySeratoQuietly(queues: Queues, verify: VerifyWiring): void {
   )
 }
 
-function rekordboxQueueInMemory(checks: { current?: QueueChecks }): RekordboxQueue {
+function rekordboxQueueInMemory(checks: Checks): RekordboxQueue {
   return createRekordboxQueue({
     store: storeInMemory(),
     collection: rekordboxCollectionPath,
@@ -775,6 +781,7 @@ function rekordboxQueueInMemory(checks: { current?: QueueChecks }): RekordboxQue
       const results = await repointRekordbox(collectionPath, list, sessions, {
         add: () => {},
       })
+      checks.rekordboxWritten?.(list, results)
       checks.current?.repointed('rekordbox', results)
       return results
     },
@@ -847,11 +854,7 @@ async function applyOnClose(
   return result
 }
 
-function verifyWiring(
-  queues: Queues,
-  checks: { current?: QueueChecks },
-  withMusic: boolean,
-): VerifyWiring {
+function verifyWiring(queues: Queues, checks: Checks, withMusic: boolean): VerifyWiring {
   const statuses = new Map<string, Verification['status'][]>()
   const inFlight = new Set<Promise<unknown>>()
   const registry = appVerifyRegistry({
@@ -914,6 +917,7 @@ function verifyWiring(
     afterTrackOps: (place) => tracked(inFlight, registry.afterTrackOps(place)),
   })
   checks.current = wired
+  checks.rekordboxWritten = registry.rekordboxWritten
   const verify: VerifyWiring = { registry, checks: wired, statuses, retries: new Map(), inFlight }
   return verify
 }
@@ -1268,7 +1272,11 @@ function scenarioApi(
       const flush = () =>
         serialLibraryFlush(() =>
           flushConversionBatch(libraryHost(errors), sessions, {
-            rekordbox: { enqueue: queues.rekordbox.enqueue, applyQuietly: applyLater('rekordbox') },
+            rekordbox: {
+              enqueue: queues.rekordbox.enqueue,
+              applyQuietly: applyLater('rekordbox'),
+              witnessed: verify?.registry.rekordboxWritten,
+            },
             traktor: {
               enqueue: queues.traktor.enqueue,
               state: queues.traktor.state,
@@ -1463,7 +1471,7 @@ export function bootMain(options: ScenarioOptions): MainBoot {
   const errors: string[] = []
   const sentToAppleMusic: string[] = []
   const flushes: Promise<void>[] = []
-  const checks: { current?: QueueChecks } = {}
+  const checks: Checks = {}
   const queues: Queues = {
     rekordbox: rekordboxQueueInMemory(checks),
     engine: engineQueueInMemory(checks),

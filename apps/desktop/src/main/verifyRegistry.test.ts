@@ -67,7 +67,7 @@ const musicExpect: MusicExpect = {
   coverSet: false,
 }
 
-const snapshot = { id: '7', cues: 3, analysisDataPath: '/PIONEER/ANLZ0000.DAT', analysed: 105 }
+const snapshot = { id: '7', analysisDataPath: '/PIONEER/ANLZ0000.DAT', analysed: 105 }
 
 function entry(trackId: string, over: Partial<VerifyEntry> = {}): VerifyEntry {
   const places = over.places ?? new Set<VerifyPlace>(['file', 'rekordbox'])

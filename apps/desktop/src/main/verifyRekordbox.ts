@@ -11,19 +11,13 @@ import {
   STREAMING_FILE_TYPE,
   sameFileOnDisk,
 } from './rekordboxDb'
+import type { RepointVerdict } from './rekordboxLibrary'
 import { formatOf } from './verifyFile'
 
 type RekordboxDb = InstanceType<typeof Database>
 
 export interface RekordboxSnapshot {
   id: string
-  cues: number
-  // Where each live cue was, so a cue moved without changing how many there are is seen.
-  // Absent from a snapshot taken before it was kept.
-  cueMs?: number[]
-  // The playlists the row was in, so one that lost the track is seen. Absent from a snapshot
-  // taken before it was kept.
-  playlists?: { id: string; name: string }[]
   analysisDataPath: string
   analysed: number
 }
@@ -45,9 +39,11 @@ export interface RekordboxExpect {
   to: string
   samplesKept: boolean
   reanalysed?: boolean
-  // How the repoint moved the cues in rekordbox's timeline (the repoint's audio).
-  cueShiftMs?: number
   before: RekordboxBefore
+  // What the repoint's own write did to each row's cues and playlists, by row (the write's
+  // witnessed). Without it they are not judged: a later read cannot tell the write's doing
+  // from the DJ's.
+  witnessed?: Record<string, RepointVerdict>
   added: boolean
   size: number
   playlists?: RekordboxPlaylistTarget[]
@@ -89,38 +85,7 @@ const liveCues = (db: RekordboxDb, id: string) =>
     }
   ).n
 
-const cueStarts = (db: RekordboxDb, id: string) =>
-  (
-    db.prepare(`SELECT InMsec FROM djmdCue WHERE ContentID = ? AND ${LIVE}`).all(id) as {
-      InMsec: number
-    }[]
-  )
-    .map((c) => c.InMsec)
-    .sort((a, b) => a - b)
-
-const playlistsOf = (db: RekordboxDb, id: string) =>
-  (
-    db
-      .prepare(
-        `SELECT DISTINCT p.ID AS id, p.Name AS name
-           FROM djmdSongPlaylist s JOIN djmdPlaylist p ON p.ID = s.PlaylistID
-          WHERE s.ContentID = ? AND p.Attribute = 0
-            AND coalesce(s.rb_local_deleted, 0) = 0 AND coalesce(p.rb_local_deleted, 0) = 0`,
-      )
-      .all(id) as { id: string; name: string }[]
-  ).map((p) => ({ id: String(p.id), name: p.name }))
-
-// rekordbox stores a cue to the millisecond, and the shift is taken to a fraction of one.
-const CUE_SAME_MS = 1
-
-// Every cue where the repoint's shift put it, clamped at the start as shiftCues does.
-function cuesWhereShifted(before: number[], shiftMs: number, now: number[]): boolean {
-  const want = before.map((ms) => Math.max(0, ms + shiftMs)).sort((a, b) => a - b)
-  return want.length === now.length && want.every((ms, i) => Math.abs(ms - now[i]) <= CUE_SAME_MS)
-}
-
-// The source's row as it is before anything writes, so the check can say the cues and the
-// grid survived.
+// The source's row as it is before anything writes, so the check can say the grid survived.
 export function snapshotRekordboxRow(
   db: RekordboxDb,
   from: string,
@@ -133,9 +98,6 @@ export function snapshotRekordboxRow(
       return 'ambiguous'
     const snaps = rows.map((row) => ({
       id: String(row.ID),
-      cues: liveCues(db, String(row.ID)),
-      cueMs: cueStarts(db, String(row.ID)),
-      playlists: playlistsOf(db, String(row.ID)),
       analysisDataPath: row.AnalysisDataPath ?? '',
       analysed: row.Analysed ?? 0,
     }))
@@ -231,12 +193,9 @@ function judgeRow(
 
   const cues = liveCues(db, id)
   if (!e.added && before) {
-    if (cues < before.cues)
-      return check('mismatch', 'rekordboxCuesLost', { before: before.cues, after: cues })
-    if (cues > before.cues)
-      return check('mismatch', 'rekordboxCuesChanged', { before: before.cues, after: cues })
-    if (before.cueMs && !cuesWhereShifted(before.cueMs, e.cueShiftMs ?? 0, cueStarts(db, id)))
-      return check('mismatch', 'rekordboxCuesMisplaced')
+    const wrote = e.witnessed?.[id]
+    if (wrote && wrote !== 'ok')
+      return check('mismatch', wrote.key, 'params' in wrote ? wrote.params : undefined)
     // The 30/10 report: a conversion that kept the samples emptied rekordbox's analysis,
     // and rekordbox drew a new grid over audio that had not moved.
     if (
@@ -257,10 +216,6 @@ function judgeRow(
     )
       return check('mismatch', 'rekordboxAnalysisStale')
   }
-  // The job's own playlists, when it carries them, are the DJ's edit and may leave one out on
-  // purpose; otherwise the repoint keeps the row in every playlist it was in.
-  const lost = !e.added && !e.playlists && before?.playlists?.find((t) => !holds(db, t, id))
-  if (lost) return check('mismatch', 'rekordboxPlaylistMissing', { playlist: lost.name })
   const ok = { format: formatOf(extname(e.to)), cues }
   if (!e.playlists?.length) return check('ok', 'rekordboxOk', ok)
   const missing = e.playlists.find((t) => !holds(db, t, id))

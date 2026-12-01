@@ -16,7 +16,8 @@ import type { NmlPatch } from './traktorNml'
 import type { EngineBefore, EngineExpect } from './verifyEngine'
 import type { FileExpect } from './verifyFile'
 import type { MusicExpect } from './verifyMusic'
-import type { RekordboxBefore, RekordboxSnapshot } from './verifyRekordbox'
+import type { RepointResult, RepointVerdict } from './rekordboxLibrary'
+import type { RekordboxBefore } from './verifyRekordbox'
 import type { TraktorAddExpect, TraktorExpect } from './verifyTraktor'
 import type { VirtualdjBefore } from './verifyVirtualdj'
 
@@ -38,6 +39,9 @@ export interface VerifyEntry {
   file: FileExpect
   music?: MusicExpect
   rekordbox?: RekordboxBefore
+  // What the last rekordbox write of the track did to each row's cues and playlists, by row
+  // (RepointResult.witnessed), kept for every later read of it.
+  rekordboxWitness?: Record<string, RepointVerdict>
   engine?: EngineBefore
   virtualdj?: VirtualdjBefore
   traktorPatch?: NmlPatch
@@ -181,19 +185,6 @@ function touches(e: VerifyEntry, place: Library): boolean {
 const stateOf = (e: VerifyEntry, place: VerifyPlace) =>
   e.verification.checks.find((c) => c.place === place)?.state
 
-const withoutDjWork = ({ cueMs: _cues, playlists: _lists, ...kept }: RekordboxSnapshot) => kept
-
-// The rekordbox snapshot is taken as the job starts and stands for the row just before the
-// flush writes it. A check after a queue that waited for rekordbox to close, or on a Retry,
-// reads a row the DJ may have worked on since: a cue moved by hand, a track taken out of a
-// playlist, cues saved from the cue editor after the repoint in the same apply, provisional
-// cues rekordbox settled on its grid. Where the cues sit and which playlists hold the row no
-// longer tell the write from the DJ there, so only the flush's own check judges them.
-function forgetDjWork(e: VerifyEntry): void {
-  if (Array.isArray(e.rekordbox)) e.rekordbox = e.rekordbox.map(withoutDjWork)
-  else if (typeof e.rekordbox === 'object') e.rekordbox = withoutDjWork(e.rekordbox)
-}
-
 export function createVerifyRegistry(deps: VerifyRegistryDeps) {
   const samePath =
     deps.samePath ?? ((a: string, b: string) => a.normalize('NFC') === b.normalize('NFC'))
@@ -286,7 +277,6 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
   // check holds the entry to them. A later read without a new write finds the DJ's edits in
   // Traktor since (a playlist deleted names nothing), so it does not judge them.
   const forgetLater = (place: Place, e: VerifyEntry) => {
-    if (place === 'rekordbox') forgetDjWork(e)
     if (place === 'traktor') traktorLists.delete(e.trackId)
   }
 
@@ -410,6 +400,18 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
       registered += 1
       order.set(e, registered)
       for (const place of PLACE_PROGRAMS) unflushed[place].add(e)
+    },
+
+    // A rekordbox write, from a flush or a queue apply, hands over what it did to the rows of
+    // the tracks it moved. A write that could not tell clears what an earlier one said: it
+    // may have moved the cues again.
+    rekordboxWritten(list: { to: string }[], results: RepointResult[]): void {
+      list.forEach((repoint, i) => {
+        const result = results[i]
+        if (!result?.written) return
+        for (const e of entries.values())
+          if (samePath(e.to, repoint.to)) e.rekordboxWitness = result.witnessed
+      })
     },
 
     // Where a batch ends: its flush judges the tracks registered up to here.

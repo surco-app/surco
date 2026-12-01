@@ -663,6 +663,7 @@ const programQueues = {
         repoint: async (collectionPath, list) => {
           const results = await repointRekordbox(collectionPath, list, sessions, provisionalCues)
           leaveOutAndTell('rekordbox', queueLeftBehind(list, results))
+          verifyRegistry.rekordboxWritten(list, results)
           queueChecks.repointed('rekordbox', results)
           return results
         },
@@ -2074,6 +2075,7 @@ function registerIpc(): void {
             rekordbox: {
               enqueue: rekordboxQueue.enqueue,
               applyQuietly: () => applyRekordboxQueueQuietly(later),
+              witnessed: verifyRegistry.rekordboxWritten,
             },
             traktor: {
               enqueue: traktorCueQueue.enqueue,

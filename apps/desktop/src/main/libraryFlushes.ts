@@ -50,7 +50,7 @@ import { endNmlBatch, nmlBatchOpen } from './nmlBatch'
 import { endRekordboxBatch, type RekordboxRepoint, rekordboxBatchOpen } from './rekordboxBatch'
 import { replaceRekordboxDuplicates } from './rekordboxDuplicates'
 import { type FlushResult, flushRekordboxSync, REKORDBOX_KEYS } from './rekordboxFlush'
-import { repointTracks } from './rekordboxLibrary'
+import { type RepointResult, repointTracks } from './rekordboxLibrary'
 import { findRekordboxCollection } from './rekordboxPath'
 import { isRekordboxRunning } from './rekordboxProcess'
 import type { ProvisionalList } from './rekordboxProvisional'
@@ -707,7 +707,12 @@ export interface ConversionFlusher<P extends WritableProgram> {
 }
 
 export type ConversionQueues = {
-  rekordbox: { enqueue: RekordboxQueue['enqueue']; applyQuietly: () => void }
+  rekordbox: {
+    enqueue: RekordboxQueue['enqueue']
+    applyQuietly: () => void
+    // Hears what the flush's own write did to the rows it moved, for the check.
+    witnessed?: (list: RekordboxRepoint[], results: RepointResult[]) => void
+  }
   traktor?: Parameters<typeof holdInQueue>[0]
   engine?: { enqueue: RekordboxQueue['enqueue']; applyQuietly: () => void }
   serato?: {
@@ -1042,6 +1047,7 @@ function rekordboxConversionFlusher(
             endBatch: () => list,
             repointTracks: async (path, items) => {
               const results = await repointRekordbox(path, items, sessions, host.provisional)
+              queue.witnessed?.(items, results)
               moved.push(...writtenBy(items, results))
               return results
             },
