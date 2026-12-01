@@ -80,9 +80,9 @@ beforeEach(() => {
   })
 })
 
-function setup(fit: GridFit, contentId = '103', heard: GridFit = fit) {
+function setup(fit: GridFit, contentId = '103', heard: GridFit = fit, grid = GRID) {
   const dropInput = vi.fn<Api['cues']['dropInput']>(async () => ({
-    grid: GRID,
+    grid,
     phrases: [],
     words: WORDS,
   }))
@@ -91,6 +91,7 @@ function setup(fit: GridFit, contentId = '103', heard: GridFit = fit) {
     cues: {
       trackCues: vi.fn<Api['cues']['trackCues']>(async () => ({
         ...READ,
+        grid,
         contentId,
         clockLeadMs: 0,
       })),
@@ -246,6 +247,19 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     expect(placed()).toEqual(expect.arrayContaining(DROPS.map((ms) => ms + 46)))
     expect(dropInput.mock.calls.length).toBe(reads)
     expect(dropProposals.mock.calls.length).toBe(proposed)
+  })
+
+  // A fit that moves the grid earlier carries a suggestion on the first beat to 0:00.000, a
+  // position that reads as false: it must still be placed there, not dropped or moved.
+  it('places a suggestion on the first beat at 0:00.000 when the fit moves the grid there', async () => {
+    dropProposals.mockReturnValue([{ ms: 40, sure: true, quietBars: 8 }])
+    setup(ON_BEAT, '103', ON_BEAT, GRID.map((b) => ({ ...b, ms: b.ms + 40 })))
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()).toEqual([0])
   })
 
   it('keeps each suggestion on the same beat of the song when the fit changes the tempo', async () => {

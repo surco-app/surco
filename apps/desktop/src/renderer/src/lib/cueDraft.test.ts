@@ -1485,6 +1485,19 @@ describe('fitting the grid to the beats', () => {
     expect(s.cues[0].ms).toBe(32300)
   })
 
+  // 0 ms is a real position that reads as false: a cue on the first beat carried there must
+  // stay carried, not fall back to the nearest fitted beat as if it had no beat to keep.
+  it('carries a cue on the first beat to 0:00.000 when the fit moves the grid back there', () => {
+    const start = startDraft(
+      [{ id: 'a', ms: 300, kind: HOT_KINDS[0], color: null }],
+      'mine',
+      [],
+      { bpm: 120, anchorMs: 300 },
+    )
+    const s = run(start, { type: 'fit-grid', grid: { bpm: 120, anchorMs: 0 }, beats })
+    expect(s.cues[0].ms).toBe(0)
+  })
+
   it('still puts a cue that was off the old grid on the nearest fitted beat', () => {
     const start = startDraft(
       [{ id: 'a', ms: 32180, kind: HOT_KINDS[0], color: null }],
