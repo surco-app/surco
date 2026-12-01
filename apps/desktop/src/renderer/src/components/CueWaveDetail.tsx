@@ -484,13 +484,14 @@ export function CueWaveDetail({
                 key={ms}
                 data-testid="cue-detail-bar"
                 data-ms={ms}
+                data-first="true"
                 aria-hidden="true"
                 style={{
                   left: pct(ms),
                   top: `${WAVE_MARK_LANE_PX}px`,
                   width: '1px',
                   transform: 'translateX(-50%)',
-                  backgroundColor: 'var(--color-fg-dim)',
+                  backgroundColor: 'var(--color-danger)',
                   opacity: BAR_LINE_OPACITY,
                 }}
                 className="absolute bottom-0"
