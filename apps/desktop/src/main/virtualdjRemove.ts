@@ -24,6 +24,16 @@ function removedSong(draft: VirtualdjDraft, roots: VirtualdjRoot[], path: string
 }
 
 export async function removeVirtualdjSongs(
+  requested: string[],
+  deps: VirtualdjCommitDeps,
+): Promise<LibraryRemoveOutcome[]> {
+  const paths = [...new Map(requested.map((p) => [virtualdjPathKey(p), p])).values()]
+  const outcomes = await removeUnique(paths, deps)
+  const byKey = new Map(paths.map((p, i) => [virtualdjPathKey(p), outcomes[i]]))
+  return requested.map((p) => byKey.get(virtualdjPathKey(p)) as LibraryRemoveOutcome)
+}
+
+async function removeUnique(
   paths: string[],
   deps: VirtualdjCommitDeps,
 ): Promise<LibraryRemoveOutcome[]> {
@@ -51,7 +61,8 @@ export async function removeVirtualdjSongs(
     const lists = await dropVirtualdjListRows(touched, deps)
     if (lists !== 'written' && lists !== 'nothing') {
       log.warn(`VirtualDJ lists kept the removed songs' rows: ${lists}`)
-      return outcomes.map((o) => (o === 'none' ? o : 'failed'))
+      const refused = lists === 'cancelled' && written === 'nothing' ? 'skipped' : 'failed'
+      return outcomes.map((o) => (o === 'none' ? o : refused))
     }
     return outcomes
   }

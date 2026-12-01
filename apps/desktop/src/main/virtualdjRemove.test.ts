@@ -1,8 +1,9 @@
-import { cpSync, mkdtempSync, readFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import * as libraryWrite from './virtualdjLibraryWrite'
+import * as listsWrite from './virtualdjListsWrite'
 import { readVirtualdjLibrary, virtualdjLibraryRoots, virtualdjPlaylist } from './virtualdjLibrary'
 import { removeVirtualdjSongs } from './virtualdjRemove'
 
@@ -94,10 +95,30 @@ describe('removeVirtualdjSongs', () => {
 
   it('reports failed when the database was written but the lists could not be, so the file is not thrown away', async () => {
     const lib = library()
-    lib.deps.virtualdjOpen
-      .mockImplementationOnce(async () => false)
-      .mockImplementationOnce(async () => false)
-      .mockImplementation(async () => true)
+    const drop = vi.spyOn(listsWrite, 'dropVirtualdjListRows').mockResolvedValue('write-unknown')
     expect(await removeVirtualdjSongs([WAV], lib.deps)).toEqual(['failed'])
+    drop.mockRestore()
+  })
+
+  it('skips a file only a list holds while VirtualDJ is open, since nothing was written', async () => {
+    const lib = library()
+    const file = join(lib.dir, 'MyLists', 'Surco prueba.vdjfolder')
+    const only = '/Music/ListOnly.mp3'
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8').replace(
+        '</VirtualFolder>',
+        `\t<song path="${only}" size="1" idx="9" />\r\n</VirtualFolder>`,
+      ),
+    )
+    const before = readFileSync(file, 'utf8')
+    lib.setOpen(true)
+    expect(await removeVirtualdjSongs([only], lib.deps)).toEqual(['skipped'])
+    expect(readFileSync(file, 'utf8')).toBe(before)
+  })
+
+  it('gives a path repeated in one call the same outcome every time', async () => {
+    const lib = library()
+    expect(await removeVirtualdjSongs([WAV, WAV], lib.deps)).toEqual(['removed', 'removed'])
   })
 })
