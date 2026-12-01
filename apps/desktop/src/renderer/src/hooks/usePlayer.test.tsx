@@ -456,7 +456,25 @@ describe('usePlayer decode-failure recovery', () => {
     audio.pause = vi.fn()
     audio.load = vi.fn()
     fireEvent.click(screen.getByTestId('toggle'))
+    // What the real element fires when play() is asked.
+    fireEvent.play(audio)
     return audio
+  }
+
+  // currentTime as the element would report it, and every position the player sets.
+  function clock(audio: HTMLAudioElement, at: number): number[] {
+    const placed: number[] = []
+    Object.defineProperty(audio, 'currentTime', {
+      get: () => at,
+      set: (t: number) => placed.push(t),
+      configurable: true,
+    })
+    return placed
+  }
+
+  const failWith = (audio: HTMLAudioElement, code: number) => {
+    Object.defineProperty(audio, 'error', { value: { code }, configurable: true })
+    fireEvent.error(audio)
   }
 
   it('retries a stream the element rejected through the recovery transcode', () => {
@@ -500,14 +518,73 @@ describe('usePlayer decode-failure recovery', () => {
     expect(audio.play).toHaveBeenCalledTimes(3)
   })
 
-  // A damaged rip fails to decode where it is damaged: reloading it would only fail again
-  // there, so anything but a refused range goes straight to the recovery transcode.
-  it('sends a decode error straight to the recovery transcode, even while sounding', () => {
+  // A FLAC whose tags were rewritten in place while it sounded fails its next read with
+  // a decode error; so does a stream Windows cut for a save. Neither is damage: one plain
+  // reload at the playhead plays on. A damaged rip pays that one brief retry, then recovers.
+  it('reloads a sounding track once at the playhead on any error, before the recovery transcode', () => {
+    const audio = playedTrack('/m/retagged.flac')
+    fireEvent.playing(audio)
+    const placed = clock(audio, 61)
+    failWith(audio, 3)
+    expect(isRecoveryUrl(audio.src)).toBe(false)
+    expect(mediaPathFromUrl(audio.src)).toBe('/m/retagged.flac')
+    expect(placed).toEqual([61])
+    expect(audio.play).toHaveBeenCalledTimes(2)
+  })
+
+  // Recovery re-encodes the whole file; the DJ was 61 s in, so that is where it goes on.
+  it('resumes the recovery transcode at the playhead, playing, when the reload fails too', () => {
     const audio = playedTrack('/m/damaged-mid.flac')
     fireEvent.playing(audio)
-    Object.defineProperty(audio, 'error', { value: { code: 3 }, configurable: true })
-    fireEvent.error(audio)
+    const placed = clock(audio, 61)
+    failWith(audio, 3)
+    failWith(audio, 3)
     expect(isRecoveryUrl(audio.src)).toBe(true)
+    expect(placed).toEqual([61, 61])
+    expect(audio.play).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps a paused track paused through the reload and the recovery', () => {
+    const audio = playedTrack('/m/paused-damaged.flac')
+    fireEvent.playing(audio)
+    fireEvent.pause(audio)
+    const placed = clock(audio, 30)
+    failWith(audio, 3)
+    failWith(audio, 3)
+    expect(isRecoveryUrl(audio.src)).toBe(true)
+    expect(placed).toEqual([30, 30])
+    expect(audio.play).toHaveBeenCalledTimes(1)
+  })
+
+  // A file deleted or moved away while it sounds fails the reload and the recovery too. The
+  // player must come to rest, showing Play, instead of sitting silent with Pause on it, and
+  // never loop.
+  it('comes to rest when the recovery fails too, and stays there', () => {
+    const audio = playedTrack('/m/gone.aiff')
+    fireEvent.playing(audio)
+    clock(audio, 20)
+    const pauses: number[] = []
+    audio.addEventListener('pause', () => pauses.push(1))
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    const recovery = audio.src
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(pauses).toHaveLength(1)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(audio.src).toBe(recovery)
+    expect(audio.play).toHaveBeenCalledTimes(3)
+  })
+
+  // An episode ends when the track sounds again: a later failure gets its own reload.
+  it('starts a new episode only once the track has sounded again', () => {
+    const audio = playedTrack('/m/twice.flac')
+    fireEvent.playing(audio)
+    clock(audio, 10)
+    failWith(audio, 3)
+    fireEvent.playing(audio)
+    failWith(audio, 3)
+    expect(isRecoveryUrl(audio.src)).toBe(false)
+    expect(audio.play).toHaveBeenCalledTimes(3)
   })
 
   // A refusal can land while the DJ has the track paused (a seek into a part not loaded):
@@ -545,10 +622,14 @@ describe('usePlayer decode-failure recovery', () => {
 
   it('gives up when the recovery stream fails too, instead of retrying forever', () => {
     const audio = playedTrack('/m/hopeless.flac')
+    const pauses: number[] = []
+    audio.addEventListener('pause', () => pauses.push(1))
+    fireEvent.error(audio)
     fireEvent.error(audio)
     fireEvent.error(audio)
     expect(isRecoveryUrl(audio.src)).toBe(true)
     expect(audio.play).toHaveBeenCalledTimes(2)
+    expect(pauses).toHaveLength(1)
   })
 })
 
