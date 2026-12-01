@@ -1340,6 +1340,59 @@ describe('the beat grid in the draft', () => {
     expect(moved.cues[0].ms).toBe(start.cues[0].ms)
   })
 
+  describe('a grid gesture', () => {
+    const step = (anchorMs: number, gesture?: number): DraftAction => ({
+      type: 'set-grid',
+      grid: { ...OPEN_UP, anchorMs },
+      gesture,
+    })
+
+    it('one grid gesture is one step back', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const back = run(start, step(10, 1), step(20, 1), step(30, 1), { type: 'undo' })
+      expect(back.grid).toEqual(start.grid)
+      expect(back.cues).toEqual(start.cues)
+    })
+
+    it('a new gesture is its own step', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const back = run(start, step(10, 1), step(20, 2), { type: 'undo' })
+      expect(back.grid).toEqual({ ...OPEN_UP, anchorMs: 10 })
+    })
+
+    it('an edit between two steps of the same id splits them', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const back = run(
+        start,
+        step(10, 1),
+        { type: 'add-call', ms: bar(7) },
+        step(20, 1),
+        { type: 'undo' },
+        { type: 'undo' },
+      )
+      expect(back.grid).not.toEqual(start.grid)
+    })
+
+    it('undo and redo end the gesture so the next step starts a new one', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const back = run(
+        start,
+        step(10, 1),
+        { type: 'undo' },
+        { type: 'redo' },
+        step(20, 1),
+        { type: 'undo' },
+      )
+      expect(back.grid).toEqual({ ...OPEN_UP, anchorMs: 10 })
+    })
+
+    it('set-grid without gesture keeps stepping one by one', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const back = run(start, step(10), step(20), { type: 'undo' })
+      expect(back.grid).toEqual({ ...OPEN_UP, anchorMs: 10 })
+    })
+  })
+
   it('takes the grid and the carried cues back in one undo', () => {
     const start = onBeats(OPEN_UP, [0, 64])
     const back = run(

@@ -57,6 +57,7 @@ export interface CueDraft {
   baseGrid: EditableGrid | null
   startGrid: EditableGrid | null
   baseGridFingerprint: string
+  gridGesture?: number
 }
 
 export interface DraftContext {
@@ -87,7 +88,7 @@ export type DraftAction =
   | { type: 'batch'; actions: DraftAction[] }
   | { type: 'undo' }
   | { type: 'redo' }
-  | { type: 'set-grid'; grid: EditableGrid }
+  | { type: 'set-grid'; grid: EditableGrid; gesture?: number }
   | { type: 'snap-to-beat'; keys: string[] }
   | { type: 'fit-grid'; grid: EditableGrid; beats: number[] }
 
@@ -524,7 +525,11 @@ function inTrackOrder(cues: DraftCue[], locked: string[], kinds: number[]): Draf
 }
 
 export function reduceDraft(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft {
-  const next = step(state, action, ctx)
+  const stepped = step(state, action, ctx)
+  const next =
+    action.type !== 'set-grid' && stepped !== state && stepped.gridGesture !== undefined
+      ? { ...stepped, gridGesture: undefined }
+      : stepped
   if (!ctx.lettersByTime || next.cues === state.cues || !RELETTERED.includes(action.type))
     return next
   return { ...next, cues: inTrackOrder(next.cues, next.locked, kindsOf(ctx)) }
@@ -553,9 +558,20 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
       return ms === c.ms ? c : { ...c, ms }
     })
     const keys = moved.filter((c, i) => c !== state.cues[i]).map((c) => c.key)
+    const gesture = action.type === 'set-grid' ? action.gesture : undefined
+    const sameGesture = gesture !== undefined && gesture === state.gridGesture
+    const edited = [...state.edited, ...keys]
+    if (sameGesture)
+      return { ...state, notice: null, trimmed: [], cues: moved, grid: action.grid, edited }
     if (action.type === 'set-grid' && keys.length === 0)
-      return { ...state, grid: action.grid, past: [...state.past, snapshot(state)], future: [] }
-    return commit(state, moved, { grid: action.grid, edited: [...state.edited, ...keys] })
+      return {
+        ...state,
+        grid: action.grid,
+        gridGesture: gesture,
+        past: [...state.past, snapshot(state)],
+        future: [],
+      }
+    return commit(state, moved, { grid: action.grid, edited, gridGesture: gesture })
   }
   if (action.type === 'batch') {
     const next = action.actions.reduce((s, a) => reduceDraft(s, a, ctx), state)
