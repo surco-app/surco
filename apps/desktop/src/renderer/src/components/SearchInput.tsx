@@ -1,5 +1,7 @@
-import { Search, X } from 'lucide-react'
+import { ChevronsUpDown, Search, X } from 'lucide-react'
 import type React from 'react'
+import { useId } from 'react'
+import { Tooltip } from './Tooltip'
 
 interface Props {
   value: string
@@ -14,6 +16,9 @@ interface Props {
   // Lets the caller stretch the field in a flex row (the Discogs column wants flex-1).
   className?: string
   scope?: string
+  // Turns the scope into a button that opens what the field searches, and says, when the
+  // search is narrowed, to what.
+  scopeMenu?: { onOpen: (anchor: HTMLElement) => void; expanded: boolean; narrowedTo?: string }
 }
 
 // The shared search field used by both the track-list filter and the Discogs box, so the
@@ -31,6 +36,7 @@ export function SearchInput({
   onKeyDown,
   className = '',
   scope,
+  scopeMenu,
 }: Props): React.JSX.Element {
   const iconPlace = scope
     ? 'h-3 w-3 shrink-0'
@@ -42,16 +48,33 @@ export function SearchInput({
       aria-hidden="true"
     />
   )
+  const inputId = useId()
   const Frame = scope ? 'label' : 'div'
   return (
     <Frame
+      htmlFor={scope ? inputId : undefined}
       className={
         scope
-          ? `relative flex items-center rounded-lg bg-[var(--color-panel-2)]/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-accent)] ${className}`
+          ? `relative flex items-center rounded-lg bg-[var(--color-panel-2)]/60 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-[var(--color-accent)] ${className}`
           : `relative ${className}`
       }
     >
-      {scope ? (
+      {scope && scopeMenu ? (
+        <button
+          type="button"
+          data-testid={`${testid}-scope`}
+          aria-haspopup="menu"
+          aria-expanded={scopeMenu.expanded}
+          aria-label={scopeMenu.narrowedTo ? `${scope}: ${scopeMenu.narrowedTo}` : scope}
+          onClick={(e) => scopeMenu.onOpen(e.currentTarget)}
+          className={`press relative ml-1 flex h-6 shrink-0 items-center gap-1 rounded-md bg-[var(--color-panel)] px-1.5 text-label font-medium transition-colors hover:text-fg ${scopeMenu.narrowedTo ? 'text-[var(--color-accent)]' : 'text-fg-dim'}`}
+        >
+          {icon}
+          {scope}
+          <ChevronsUpDown className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
+          {scopeMenu.narrowedTo && <Tooltip label={scopeMenu.narrowedTo} />}
+        </button>
+      ) : scope ? (
         <span
           data-testid={`${testid}-scope`}
           aria-hidden="true"
@@ -65,6 +88,7 @@ export function SearchInput({
       )}
       <input
         ref={inputRef}
+        id={inputId}
         data-testid={testid}
         value={value}
         onChange={(e) => onChange(e.target.value)}

@@ -89,6 +89,22 @@ describe('SearchInput', () => {
     expect(screen.getByTestId('track-search-scope')).toHaveTextContent('Catalogs')
   })
 
+  // The frame was a label, and the chip, the first control inside it, became what the label
+  // clicked: a click beside the query opened the catalogs instead of placing the caret.
+  it('leaves a click on the field to the query when the scope opens a menu', () => {
+    const onOpen = vi.fn()
+    renderInput({
+      value: 'DJ Roy',
+      scope: 'Catalogs',
+      scopeMenu: { onOpen, expanded: false },
+    })
+    const scope = screen.getByTestId('track-search-scope')
+    fireEvent.click(scope.parentElement as HTMLElement)
+    expect(onOpen).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Search tracks')).toBe(screen.getByTestId('track-search'))
+    expect(scope.closest('label')?.htmlFor).toBe(screen.getByTestId('track-search').id)
+  })
+
   it('shows no scope on a field that searches the list in front of it', () => {
     renderInput()
     expect(screen.queryByTestId('track-search-scope')).not.toBeInTheDocument()

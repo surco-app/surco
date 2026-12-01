@@ -52,6 +52,15 @@ const TARGETS = [
   { contentId: '104', path: '/m/b.wav', label: 'Summer Sky' },
 ]
 
+
+// Save shows up while the batch still reads the tracks, and stays disabled until it is done.
+// Under the load of the whole suite the click landed in that window and was lost.
+async function clickSave(): Promise<void> {
+  const save = await screen.findByTestId('cues-batch-save')
+  await waitFor(() => expect(save).toBeEnabled())
+  fireEvent.click(save)
+}
+
 afterEach(() => {
   cleanup()
   resetCueSession()
@@ -379,7 +388,7 @@ describe('Phrases over several selected tracks', () => {
     const { saveComments, onCommentsSaved, onRecomposeComments } = setup({}, TARGETS, {}, PHRASED)
     await putPhrases()
     act(() => keepTwoPhrases(true))
-    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await clickSave()
     await waitFor(() => expect(screen.queryByTestId('cues-batch-save')).toBeNull())
     expect(onRecomposeComments).toHaveBeenCalledExactlyOnceWith(
       [{ ...PHRASED[0], count: '2' }],
@@ -404,7 +413,7 @@ describe('Phrases over several selected tracks', () => {
     const { saveComments } = setup({}, TARGETS, {}, PHRASED, { onSaved })
     await putPhrases()
     act(() => keepTwoPhrases(false))
-    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await clickSave()
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
     await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
@@ -419,7 +428,7 @@ describe('Phrases over several selected tracks', () => {
     const { saveRekordboxCues, onRecomposeComments } = setup({}, TARGETS, {}, sameCount)
     await putPhrases()
     act(() => keepTwoPhrases(true))
-    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await clickSave()
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
     await act(() => new Promise((r) => setTimeout(r, 20)))
     expect(onRecomposeComments).not.toHaveBeenCalled()
@@ -437,7 +446,7 @@ describe('Phrases over several selected tracks', () => {
           release = () => resolve({ ...READ, contentId: id })
         }),
     )
-    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await clickSave()
     await waitFor(() => expect(window.api.cues.trackCues).toHaveBeenCalledWith('103'))
     changeSettings({ commentsReplace: true })
     await act(async () => release())
@@ -456,7 +465,7 @@ describe('Phrases over several selected tracks', () => {
         }),
     )
     const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
-    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await clickSave()
     await waitFor(() => expect(window.api.cues.trackCues).toHaveBeenCalledWith('103'))
     return { release: () => release(), invalidate }
   }
@@ -491,7 +500,7 @@ describe('Phrases over several selected tracks', () => {
           release = () => resolve({ ...READ, contentId: id })
         }),
     )
-    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await clickSave()
     await waitFor(() => expect(window.api.cues.trackCues).toHaveBeenCalledWith('103'))
     expect(screen.getByTestId('cues-batch-comments-save')).toBeDisabled()
     await act(async () => release())
@@ -519,7 +528,7 @@ describe('Phrases over several selected tracks', () => {
       )
     })
     const readsBefore = vi.mocked(window.api.cues.trackCues).mock.calls.length
-    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await clickSave()
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(onRecomposeComments).toHaveBeenCalledTimes(1))
     const reads = vi
@@ -1401,7 +1410,7 @@ describe('Clearing the cues of several selected tracks', () => {
   it('keeps the tracks it saved from proposing on their own', async () => {
     const { saveRekordboxCues } = setup({}, TARGETS, CUES)
     fireEvent.click(screen.getByTestId('cues-batch-clear'))
-    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await clickSave()
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
     await waitFor(() => expect(autoMarkAnswered('103')).toBe(true))
     expect(autoMarkAnswered('104')).toBe(true)
@@ -1532,7 +1541,7 @@ describe('Clearing the cues of several selected tracks', () => {
     const { saveRekordboxCues } = setup({ '/m/a.wav': { traktor: T1 } }, [TARGETS[0]], CUES)
     fireEvent.click(screen.getByTestId('cues-batch-clear'))
     await screen.findByTestId('cues-batch-cleared')
-    fireEvent.click(await screen.findByTestId('cues-batch-save'))
+    await clickSave()
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
     const reqs = saveRekordboxCues.mock.calls[0][0]
     expect(reqs.map((r) => r.contentId)).toEqual(['103'])

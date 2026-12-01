@@ -197,6 +197,9 @@ export interface Settings {
   // Which catalog sources the editor search queries. Discogs is the default; Bandcamp is
   // opt-in. Order is irrelevant — results are merged and re-ranked by match relevance.
   searchProviders: SearchProviderId[]
+  // The enabled catalogs the results column's own menu leaves out of its searches for now.
+  // Auto-match keeps searching all of searchProviders.
+  searchCatalogsOff?: SearchProviderId[]
   // Junk phrases (rip-crew stamps, pool watermarks) stripped from titles and queries
   // before searching and scoring — no release ever carries them, so left in they sink
   // both. User-curated in Settings → Sources, edited as comma-separated text.

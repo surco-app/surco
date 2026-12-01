@@ -685,7 +685,7 @@ export function TrackContextMenu({
                       aria-checked={item.checked}
                       tabIndex={-1}
                       data-testid={`track-menu-view-${item.id}`}
-                      onClick={() => run(item.onToggle)}
+                      onClick={(e) => run(() => item.onToggle(e))}
                       className="flex w-full items-center gap-2 rounded py-1.5 pr-3 pl-2 text-left text-sm text-fg hover:bg-[var(--color-hover)]"
                     >
                       <Check

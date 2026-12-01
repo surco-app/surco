@@ -22,6 +22,7 @@ import { Trans, useTranslation } from 'react-i18next'
 import type { ReleaseTrack, SearchProviderId, SearchResult } from '../../../shared/types'
 import type { DiscogsBrowser } from '../hooks/useDiscogsBrowser'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
+import { activeCatalogs, catalogsOffAfter } from '../lib/catalogScope'
 import { formatTime } from '../lib/duration'
 import { editorPlace } from '../lib/editorPlace'
 import { panelDurationMs, standardEasing } from '../lib/motion'
@@ -40,9 +41,9 @@ import type { TrackItem } from '../types'
 import { AlbumMatchRows } from './AlbumMatchRows'
 import { ResizeHandle } from './ResizeHandle'
 import { SearchInput } from './SearchInput'
-import { Select } from './Select'
 import { Tooltip } from './Tooltip'
 import { TopProgressBar } from './TopProgressBar'
+import { ViewMenu } from './ViewMenu'
 
 // How many result rows ramp in, and how far apart. Six covers roughly what the column shows
 // before the fold, which is the whole point: the stagger exists to make a resolved search
@@ -81,6 +82,11 @@ interface Props {
   // The release formats search is restricted to (Settings → Sources). Empty = no filter.
   // Shown as a hint so a thinned or empty result set reads as the filter at work.
   formatFilter: string[]
+  // The catalogs Settings turns on, and the ones this column's own menu leaves out of the
+  // search for now.
+  catalogsEnabled: SearchProviderId[]
+  catalogsOff: SearchProviderId[]
+  onCatalogsOff: (off: SearchProviderId[]) => void
   width: number | string
   onResizeStart: (e: React.PointerEvent) => void
   onFit: (deficit: number) => void
@@ -109,6 +115,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   selectTrack,
   searchInputRef,
   formatFilter,
+  catalogsEnabled,
+  catalogsOff,
+  onCatalogsOff,
   width,
   onResizeStart,
   onFit,
@@ -122,8 +131,6 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     doSearch,
     results: liveResults,
     providerCounts,
-    providerFilter,
-    setProviderFilter,
     release,
     openKey: liveOpenKey,
     suggestedKey: liveSuggestedKey,
@@ -225,11 +232,22 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     onFit(contentDeficit(rows))
   }, [onFit])
 
-  // The source filter is keyed to the enabled catalogs, not to which ones a given search
-  // happened to return: showing it whenever two sources are configured (and there's a
-  // result set to filter) keeps it from flickering in and out between searches.
   const providerTotal = providerCounts.reduce((n, p) => n + p.count, 0)
-  const showProviderFilter = providerCounts.length > 1 && providerTotal > 0
+  const [catalogMenu, setCatalogMenu] = useState<{ x: number; y: number } | null>(null)
+  const catalogsOn = activeCatalogs(catalogsEnabled, catalogsOff)
+  const narrowedTo =
+    catalogsOn.length < catalogsEnabled.length
+      ? catalogsOn.map((p) => tr(`settings.provider.${p}`)).join(', ')
+      : undefined
+  // A count is only shown once there is an answer to count: a 0 before the search, or while a
+  // catalog is still searching, reads as "nothing found" where nothing was asked yet.
+  const answeredSearch = liveResults.length > 0 || noResults
+  const countOf = (p: SearchProviderId): number | undefined =>
+    answeredSearch && !pendingProviders.includes(p)
+      ? providerCounts.find((c) => c.provider === p)?.count
+      : undefined
+  const pickCatalog = (picked: SearchProviderId | 'all', e: React.MouseEvent): void =>
+    onCatalogsOff(catalogsOffAfter(catalogsEnabled, catalogsOff, picked, e.altKey))
 
   // Keyboard navigation through the results, so picking a release is keyboard-only once
   // ⌘2 lands focus here: ↑/↓ (and the j/k vim aliases, matching the track list) rove the
@@ -631,7 +649,44 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               placeholder={tr('editor.searchPlaceholder')}
               clearLabel={tr('editor.searchClear')}
               scope={tr('editor.searchScope')}
+              scopeMenu={
+                catalogsEnabled.length > 1
+                  ? {
+                      expanded: catalogMenu !== null,
+                      narrowedTo,
+                      onOpen: (anchor) => {
+                        const r = anchor.getBoundingClientRect()
+                        setCatalogMenu({ x: r.left, y: r.bottom + 4 })
+                      },
+                    }
+                  : undefined
+              }
             />
+            {catalogMenu && (
+              <ViewMenu
+                x={catalogMenu.x}
+                y={catalogMenu.y}
+                label={tr('editor.searchScope')}
+                stayOpen
+                onClose={() => setCatalogMenu(null)}
+                items={[
+                  {
+                    id: 'all',
+                    label: tr('editor.providerFilterAll'),
+                    checked: narrowedTo === undefined,
+                    count: answeredSearch ? providerTotal : undefined,
+                    onToggle: (e) => pickCatalog('all', e),
+                  },
+                  ...catalogsEnabled.map((p) => ({
+                    id: p,
+                    label: tr(`settings.provider.${p}`),
+                    checked: catalogsOn.includes(p),
+                    count: catalogsOn.includes(p) ? countOf(p) : undefined,
+                    onToggle: (e: React.MouseEvent) => pickCatalog(p, e),
+                  })),
+                ]}
+              />
+            )}
             <button
               type="button"
               data-testid="results-fold"
@@ -651,7 +706,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             {busy && !loading
               ? tr('editor.searching')
               : noResults
-                ? tr('editor.noResults')
+                ? narrowedTo
+                  ? tr('editor.noResultsInCatalogs', { providers: narrowedTo })
+                  : tr('editor.noResults')
                 : results.length > 0
                   ? [
                       tr('editor.resultsCount', { count: results.length }),
@@ -704,51 +761,28 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               />
             </p>
           )}
-          {(showProviderFilter || formatFilter.length > 0) && (
+          {formatFilter.length > 0 && (
             <div className="flex items-center gap-2 px-1.5 pt-2">
-              {showProviderFilter && (
-                <Select
-                  testid="provider-filter"
-                  bare
-                  label={tr('editor.providerFilter')}
-                  value={providerFilter}
-                  onChange={(v) => setProviderFilter(v as typeof providerFilter)}
-                  options={[
-                    {
-                      value: 'all',
-                      label: tr('editor.providerFilterAll'),
-                      count: providerTotal,
-                    },
-                    ...providerCounts.map((p) => ({
-                      value: p.provider,
-                      label: tr(`settings.provider.${p.provider}`),
-                      count: p.count,
-                    })),
-                  ]}
-                />
-              )}
-              {formatFilter.length > 0 && (
-                // A format filter is a Settings preference, not something to repeat as a
-                // line of text on every search — a discreet funnel flags it's on (so a thin
-                // result list reads as the filter, not a broken search), names the formats on
-                // hover, and clicking jumps to where it's changed.
-                <button
-                  type="button"
-                  data-testid="discogs-format-filter"
-                  onClick={() => onOpenSettings('search')}
-                  aria-label={tr('editor.formatFilter', {
+              {/* A format filter is a Settings preference, not something to repeat as a line of
+                  text on every search: a discreet funnel flags it's on (so a thin result list
+                  reads as the filter, not a broken search), names the formats on hover, and
+                  clicking jumps to where it's changed. */}
+              <button
+                type="button"
+                data-testid="discogs-format-filter"
+                onClick={() => onOpenSettings('search')}
+                aria-label={tr('editor.formatFilter', {
+                  formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
+                })}
+                className="press relative ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--color-accent)] transition-colors hover:bg-[var(--color-line-strong)]"
+              >
+                <ListFilter className="h-3.5 w-3.5" aria-hidden="true" />
+                <Tooltip
+                  label={tr('editor.formatFilter', {
                     formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
                   })}
-                  className="press relative ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--color-accent)] transition-colors hover:bg-[var(--color-line-strong)]"
-                >
-                  <ListFilter className="h-3.5 w-3.5" aria-hidden="true" />
-                  <Tooltip
-                    label={tr('editor.formatFilter', {
-                      formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
-                    })}
-                  />
-                </button>
-              )}
+                />
+              </button>
             </div>
           )}
         </div>
@@ -782,10 +816,8 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               className="flex flex-col items-center justify-center gap-2 px-6 pt-12 text-center text-xs text-fg-dim"
             >
               <SearchX className="h-5 w-5 text-fg-faint" aria-hidden="true" />
-              {providerFilter !== 'all' && providerTotal > 0
-                ? tr('editor.noResultsFromSource', {
-                    provider: tr(`settings.provider.${providerFilter}`),
-                  })
+              {narrowedTo
+                ? tr('editor.noResultsInCatalogs', { providers: narrowedTo })
                 : tr('editor.noResults')}
             </div>
           ) : listed.length === 0 ? (

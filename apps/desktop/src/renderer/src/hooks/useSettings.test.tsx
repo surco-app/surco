@@ -145,6 +145,36 @@ describe('useSettings optimistic saves', () => {
     expect(result.current.settings?.continuousPlayback).toBe(true)
   })
 
+  // The catalogs menu stays open for several clicks in a row. The first write answered with
+  // what disk held before the second click, and that answer brought back, for a moment, the
+  // catalog the second click had just left out.
+  it('keeps a newer change on screen when an older write answers', async () => {
+    const initial = settings({ searchCatalogsOff: [] })
+    const answers: ((s: Settings) => void)[] = []
+    const getSettings = vi.fn().mockResolvedValue(initial)
+    const saveSettings = vi.fn(
+      () =>
+        new Promise<Settings>((r) => {
+          answers.push(r)
+        }),
+    )
+    // biome-ignore lint/suspicious/noExplicitAny: minimal bridge stub for the hook under test
+    ;(window as any).api = { getSettings, saveSettings }
+    const noop = (): void => {}
+    const { result } = renderHook(() =>
+      useSettings({ settingsOpen: false, onFirstLoad: noop, onLoadError: noop, onSaveError: noop }),
+    )
+    await waitFor(() => expect(result.current.settings).toEqual(initial))
+
+    act(() => result.current.saveSettings({ searchCatalogsOff: ['bandcamp'] }))
+    act(() => result.current.saveSettings({ searchCatalogsOff: ['bandcamp', 'deezer'] }))
+    await act(async () => answers[0](settings({ searchCatalogsOff: ['bandcamp'] })))
+    expect(result.current.settings?.searchCatalogsOff).toEqual(['bandcamp', 'deezer'])
+
+    await act(async () => answers[1](settings({ searchCatalogsOff: ['bandcamp', 'deezer'] })))
+    expect(result.current.settings?.searchCatalogsOff).toEqual(['bandcamp', 'deezer'])
+  })
+
   // The flip side of optimism: a failed write used to leave the optimistic value on
   // screen with only a toast, so the UI showed a choice the next launch would quietly
   // revert. The patched fields roll back to their pre-save values — and only those, so
