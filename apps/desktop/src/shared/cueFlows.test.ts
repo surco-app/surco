@@ -13,6 +13,7 @@ import {
   keepLegacyFlow,
   MANUAL_CUE_FLOW,
   MIX_IN,
+  MIX_IN_3X64,
   MIX_IN_32,
   MY_FLOW,
   normalizeCueFlows,
@@ -23,7 +24,6 @@ import {
   type RepeatWhen,
   repeatWhenOf,
   restoreDefaultFlow,
-  MIX_IN_3X64,
   withRepeatWhen,
 } from './cueFlows'
 

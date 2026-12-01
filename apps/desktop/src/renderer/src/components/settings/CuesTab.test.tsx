@@ -12,8 +12,8 @@ import {
   CALLS_ONLY,
   type CueFlow,
   MIX_IN,
-  MIX_IN_32,
   MIX_IN_3X64,
+  MIX_IN_32,
   MY_FLOW,
   ONE_AT_32,
 } from '../../../../shared/cueFlows'
@@ -551,7 +551,7 @@ describe('CuesTab', () => {
     expect(hoverTooltip(info)).toBe(why)
   })
 
-  it('gives a new DJ the two bundled flows, Mix in 64 marked as the default', async () => {
+  it('gives a new DJ the three bundled flows by name, Mix in 64 marked as the default', async () => {
     await i18n.changeLanguage('es')
     afterTest = () => i18n.changeLanguage('en')
     render(<Harness flows={BUNDLED_FLOWS} active="mix-in" />)
@@ -560,6 +560,7 @@ describe('CuesTab', () => {
     expect(screen.getByTestId('cue-flow-picker')).toHaveTextContent('Por defecto')
     openPicker()
     expect(screen.getByTestId('cue-flow-mix-in-32')).toHaveTextContent('Mix in 32')
+    expect(screen.getByTestId('cue-flow-mix-in-3x64')).toHaveTextContent('Mix in 3×64')
     expect(screen.queryByTestId('cue-flow-mine')).toBeNull()
     expect(screen.queryByTestId('cue-flow-calls-only')).toBeNull()
     expect(screen.getByTestId('cue-flow-mix-in')).toHaveTextContent('Por defecto')

@@ -3330,7 +3330,7 @@
           {
             "tab": "Cues",
             "setting": "Put a CALL where you mark",
-            "note": "Give your flow a name, say Subidón. Its rule already counts back from where you mark every 16 bars and places hot cue + CALL. Change “Once” to “3 times” and pick “a colour per repeat” with blue, green and red. This box, ticked by default, adds the CALL at the point."
+            "note": "The flow of this guide comes ready-made as Mix in 3×64. To make your own, create a flow and give it a name, say Subidón. Its rule already counts back from where you mark every 16 bars and places hot cue + CALL. Change “Once” to “3 times” and pick “a colour per repeat” with blue, green and red. This box, ticked by default, adds the CALL at the point."
           },
           {
             "tab": "Cues",
@@ -3370,7 +3370,7 @@
           "If rekordbox hasn't analyzed the track yet, Surco measures the tempo and the grid itself and you can set the cues without opening rekordbox. Once rekordbox analyzes it, Surco moves them onto its grid. Auto mark works too, working out where each bar starts from the changes in the bass.",
           "When rekordbox closes, Surco only completes tracks rekordbox has already analyzed, with a CALL and no hot cues, so a track that already has hot cues stays as it is. Surco has to be open when you close rekordbox.",
           "rekordbox takes at most 8 hot cues, A to H. If one doesn't fit, Surco tells you.",
-          "If one cue is enough, two flows come ready-made. Mix in 64 places a hot cue 16 bars before the point and Mix in 32, 8 bars before. Mix in 3×64 comes ready-made too and places the three cues of this guide, 16, 32 and 48 bars before.",
+          "Three flows come ready-made. Mix in 64 places a hot cue 16 bars before the point, Mix in 32 places it 8 bars before and Mix in 3×64 places the three of this guide.",
           "The cues are saved to your rekordbox collection, not to the file. Before Surco writes to it, make your own backup of the library from rekordbox. Surco makes one too.",
           "If you just converted the track and sent it to rekordbox playlists, the rekordbox icon next to the result takes you to it in “Recently added” with its cues open."
         ],

@@ -3330,7 +3330,7 @@
           {
             "tab": "Cues",
             "setting": "Colocar um CALL onde você marca",
-            "note": "Dê um nome ao seu fluxo, por exemplo Subidón. A regra dele já conta para trás a partir de onde você marca a cada 16 compassos e coloca hot cue + CALL. Mude “uma vez” para “3 vezes” e escolha “uma cor por repetição” com azul, verde e vermelho. Esta caixa, marcada por padrão, adiciona o CALL no ponto."
+            "note": "O fluxo deste guia já vem pronto e se chama Mix in 3×64. Para fazer o seu, crie um fluxo e dê um nome a ele, por exemplo Subidón. A regra dele já conta para trás a partir de onde você marca a cada 16 compassos e coloca hot cue + CALL. Mude “uma vez” para “3 vezes” e escolha “uma cor por repetição” com azul, verde e vermelho. Esta caixa, marcada por padrão, adiciona o CALL no ponto."
           },
           {
             "tab": "Cues",
@@ -3370,7 +3370,7 @@
           "Se o rekordbox ainda não analisou a faixa, o Surco mede o tempo e a grade por conta própria e você pode colocar os cues sem abrir o rekordbox. Quando o rekordbox a analisar, o Surco os passa para a grade dele. O Marcar automático também funciona, deduzindo onde começa cada compasso pelas mudanças do grave.",
           "Quando o rekordbox fecha, o Surco só completa faixas que o rekordbox já analisou, com um CALL e sem hot cues, então uma faixa que já tem hot cues fica como está. O Surco precisa estar aberto quando você fecha o rekordbox.",
           "O rekordbox aceita no máximo 8 hot cues, de A a H. Se algum não couber, o Surco avisa.",
-          "Se um cue basta, dois fluxos já vêm prontos. Mix in 64 coloca um hot cue 16 compassos antes do ponto, e Mix in 32, 8 compassos antes. Mix in 3×64 também já vem pronto e coloca os três cues deste guia, 16, 32 e 48 compassos antes.",
+          "Três fluxos já vêm prontos. Mix in 64 coloca um hot cue 16 compassos antes do ponto, Mix in 32 coloca 8 compassos antes e Mix in 3×64 coloca os três deste guia.",
           "Os cues são salvos na sua coleção do rekordbox, não no arquivo. Antes que o Surco grave nela, faça você mesmo um backup da biblioteca pelo rekordbox. O Surco também faz um.",
           "Se você acabou de converter a faixa e a mandou para playlists do rekordbox, o ícone do rekordbox ao lado do resultado leva você até ela em “Adicionadas recentemente” com os cues abertos."
         ],
