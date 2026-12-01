@@ -51,10 +51,11 @@ const indent = (depth: number): number => Math.min(depth, 4) * 18 + Math.max(dep
 export function flattenPlaylists(
   nodes: SourceNode[],
   folders: string[] = [],
-): { node: SourceNode; folders: string[] }[] {
+  folderIds: string[] = [],
+): { node: SourceNode; folders: string[]; folderIds: string[] }[] {
   return nodes.flatMap((n) => [
-    ...(n.kind === 'folder' ? [] : [{ node: n, folders }]),
-    ...flattenPlaylists(n.children ?? [], [...folders, n.name]),
+    ...(n.kind === 'folder' ? [] : [{ node: n, folders, folderIds }]),
+    ...flattenPlaylists(n.children ?? [], [...folders, n.name], [...folderIds, n.id]),
   ])
 }
 

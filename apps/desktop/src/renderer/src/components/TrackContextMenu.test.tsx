@@ -219,27 +219,185 @@ describe('TrackContextMenu playlist actions', () => {
     }
   }
 
-  it('wraps a very long folder path in the playlist submenu instead of truncating', () => {
+  it('wraps a very long folder name in the playlist submenu instead of truncating', () => {
     const long = { id: 'l', name: 'Deep', kind: 'playlist' as const, count: 1 }
+    const folder = 'F'.repeat(120)
     renderMenu({
-      playlist: playlist({ targets: [{ node: long, folders: ['F'.repeat(120)] }] }),
+      playlist: playlist({ targets: [{ node: long, folders: [folder] }] }),
     })
     fireEvent.click(screen.getByTestId('track-menu-add-to'))
-    const label = screen.getByTestId('track-menu-playlist-l-label')
+    const label = screen.getByTestId(`track-menu-folder-${folder}-label`)
     expect(label).toHaveAttribute('data-wrap', 'true')
     expect(screen.getByTestId('track-menu-remove-from-label')).toHaveAttribute('data-wrap', 'false')
   })
 
-  // The same "Todas" or "Fijas" sits under several folders in the measured collection;
-  // the folder path is what tells the targets apart.
-  it('offers the other playlists with their folders and adds to the one picked', () => {
+  // A collection with a folder of forty dated playlists listed them all in one column,
+  // each repeating the folder's name: the folder is one row and its playlists open from it.
+  it('keeps a folder as one row and adds to the playlist picked inside it', () => {
     const p = playlist()
     const props = renderMenu({ playlist: p })
     fireEvent.click(screen.getByTestId('track-menu-add-to'))
-    expect(screen.getByTestId('track-menu-playlist-f')).toHaveTextContent('COMBOS › Factory')
+    expect(screen.getByTestId('track-menu-playlist-h')).toHaveTextContent('House')
+    expect(screen.queryByTestId('track-menu-playlist-f')).toBeNull()
+    expect(screen.getByTestId('track-menu-folder-COMBOS')).toHaveTextContent('COMBOS ›')
+    fireEvent.pointerEnter(screen.getByTestId('track-menu-folder-COMBOS'))
+    expect(screen.getByTestId('track-menu-playlist-f')).toHaveTextContent(/^Factory$/)
     fireEvent.click(screen.getByTestId('track-menu-playlist-f'))
     expect(p.onAddTo).toHaveBeenCalledWith(FACTORY)
     expect(props.onClose).toHaveBeenCalled()
+  })
+
+  // Once the pointer is among a folder's playlists nothing else says which folder they
+  // belong to: the row that opened them stays marked as open, and so does the one above it.
+  it('marks the rows whose submenus are open', () => {
+    renderMenu({ playlist: playlist() })
+    const addTo = screen.getByTestId('track-menu-add-to')
+    expect(addTo).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(addTo)
+    expect(addTo).toHaveAttribute('aria-expanded', 'true')
+    const folder = screen.getByTestId('track-menu-folder-COMBOS')
+    expect(folder).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(folder)
+    expect(folder).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByTestId('track-menu-playlist-h')).not.toHaveAttribute('aria-expanded')
+  })
+
+  // The pointer opens a folder by resting on it, and the hand clicks it all the same.
+  it('keeps a folder open when the row the pointer opened is clicked', () => {
+    renderMenu({ playlist: playlist() })
+    fireEvent.pointerEnter(screen.getByTestId('track-menu-add-to'))
+    fireEvent.click(screen.getByTestId('track-menu-add-to'))
+    fireEvent.pointerEnter(screen.getByTestId('track-menu-folder-COMBOS'))
+    fireEvent.click(screen.getByTestId('track-menu-folder-COMBOS'))
+    expect(screen.getByTestId('track-menu-playlist-f')).toBeInTheDocument()
+  })
+
+  // Two folders named "2026" under one parent each hold a "Todas": merged into one row
+  // the track could go to the wrong one.
+  it('keeps two folders with one name apart by their ids', () => {
+    const a = { id: 'a', name: 'Todas', kind: 'playlist' as const, count: 1 }
+    const b = { id: 'b', name: 'Todas', kind: 'playlist' as const, count: 1 }
+    renderMenu({
+      playlist: playlist({
+        targets: [
+          { node: a, folders: ['2026'], folderIds: ['x'] },
+          { node: b, folders: ['2026'], folderIds: ['y'] },
+        ],
+      }),
+    })
+    fireEvent.click(screen.getByTestId('track-menu-add-to'))
+    fireEvent.click(screen.getByTestId('track-menu-folder-y'))
+    expect(screen.getByTestId('track-menu-playlist-b')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-playlist-a')).toBeNull()
+    expect(screen.getByRole('menu', { name: '2026' })).toBeInTheDocument()
+  })
+
+  // Focus on a playlist whose folder closes would fall on nothing: no arrows, no Escape.
+  it('hands the focus back to the folder when its playlists close under the keyboard', () => {
+    vi.useFakeTimers()
+    try {
+      const props = renderMenu({ playlist: playlist() })
+      fireEvent.click(screen.getByTestId('track-menu-add-to'))
+      fireEvent.click(screen.getByTestId('track-menu-folder-COMBOS'))
+      screen.getByTestId('track-menu-playlist-f').focus()
+      fireEvent.pointerEnter(screen.getByTestId('track-menu-playlist-h'))
+      act(() => vi.advanceTimersByTime(400))
+      expect(screen.queryByTestId('track-menu-playlist-f')).toBeNull()
+      expect(screen.getByTestId('track-menu-folder-COMBOS')).toHaveFocus()
+      fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+      expect(props.onClose).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('lists a folder once however many playlists it holds', () => {
+    const other = { id: 'o', name: 'Other', kind: 'playlist' as const, count: 1 }
+    renderMenu({
+      playlist: playlist({
+        targets: [
+          { node: FACTORY, folders: ['COMBOS'] },
+          { node: other, folders: ['COMBOS'] },
+        ],
+      }),
+    })
+    fireEvent.click(screen.getByTestId('track-menu-add-to'))
+    expect(screen.getAllByTestId('track-menu-folder-COMBOS')).toHaveLength(1)
+    fireEvent.click(screen.getByTestId('track-menu-folder-COMBOS'))
+    expect(screen.getByTestId('track-menu-playlist-f')).toBeInTheDocument()
+    expect(screen.getByTestId('track-menu-playlist-o')).toBeInTheDocument()
+  })
+
+  // The same "Todas" or "Fijas" sits under several folders in the measured collection;
+  // the folder it opens from is what tells the targets apart.
+  it('tells two playlists with one name apart by the folder each opens from', () => {
+    const a = { id: 'a', name: 'Todas', kind: 'playlist' as const, count: 1 }
+    const b = { id: 'b', name: 'Todas', kind: 'playlist' as const, count: 1 }
+    renderMenu({
+      playlist: playlist({
+        targets: [
+          { node: a, folders: ['COMBOS'] },
+          { node: b, folders: ['BOLOS'] },
+        ],
+      }),
+    })
+    fireEvent.click(screen.getByTestId('track-menu-add-to'))
+    fireEvent.click(screen.getByTestId('track-menu-folder-BOLOS'))
+    expect(screen.getByTestId('track-menu-playlist-b')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-playlist-a')).toBeNull()
+  })
+
+  it('names a playlist left without a name as the tree does, instead of an empty row', () => {
+    const blank = { id: 'b', name: ' ', kind: 'playlist' as const, count: 1 }
+    renderMenu({ playlist: playlist({ targets: [{ node: blank, folders: [] }] }) })
+    fireEvent.click(screen.getByTestId('track-menu-add-to'))
+    expect(screen.getByTestId('track-menu-playlist-b')).toHaveTextContent(
+      i18n.t('sources.tree.unnamed'),
+    )
+  })
+
+  it('opens a folder inside a folder one level at a time', () => {
+    const p = playlist({ targets: [{ node: FACTORY, folders: ['COMBOS', '2026'] }] })
+    renderMenu({ playlist: p })
+    fireEvent.click(screen.getByTestId('track-menu-add-to'))
+    fireEvent.click(screen.getByTestId('track-menu-folder-COMBOS'))
+    expect(screen.queryByTestId('track-menu-playlist-f')).toBeNull()
+    fireEvent.click(screen.getByTestId('track-menu-folder-COMBOS/2026'))
+    fireEvent.click(screen.getByTestId('track-menu-playlist-f'))
+    expect(p.onAddTo).toHaveBeenCalledWith(FACTORY)
+  })
+
+  // On the way from a folder to its playlists the pointer cuts across the rows below it:
+  // those must not close the folder, or swap it for another, before the pointer arrives.
+  it('keeps a folder open while the pointer crosses other rows on its way in', () => {
+    vi.useFakeTimers()
+    try {
+      renderMenu({
+        playlist: playlist({
+          targets: [
+            { node: FACTORY, folders: ['COMBOS'] },
+            { node: HOUSE, folders: ['BOLOS'] },
+            { node: { id: 'r', name: 'Root', kind: 'playlist' as const, count: 1 }, folders: [] },
+          ],
+        }),
+      })
+      fireEvent.click(screen.getByTestId('track-menu-add-to'))
+      fireEvent.pointerEnter(screen.getByTestId('track-menu-folder-COMBOS'))
+      fireEvent.pointerEnter(screen.getByTestId('track-menu-folder-BOLOS'))
+      fireEvent.pointerEnter(screen.getByTestId('track-menu-playlist-r'))
+      fireEvent.pointerEnter(screen.getByTestId('track-menu-folder-items-COMBOS'))
+      act(() => vi.advanceTimersByTime(400))
+      expect(screen.getByTestId('track-menu-playlist-f')).toBeInTheDocument()
+      fireEvent.pointerEnter(screen.getByTestId('track-menu-folder-BOLOS'))
+      act(() => vi.advanceTimersByTime(400))
+      expect(screen.queryByTestId('track-menu-playlist-f')).toBeNull()
+      expect(screen.getByTestId('track-menu-playlist-h')).toBeInTheDocument()
+      fireEvent.pointerEnter(screen.getByTestId('track-menu-playlist-r'))
+      act(() => vi.advanceTimersByTime(400))
+      expect(screen.queryByTestId('track-menu-playlist-h')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('disables inserting a separator when the collection has none, and says why', () => {
@@ -411,6 +569,119 @@ describe('TrackContextMenu starting a session from the track', () => {
       .map((el) => el.getAttribute('data-testid'))
       .filter((id) => id !== 'track-menu-backdrop')
     expect(ids.indexOf('track-menu-start-session')).toBe(ids.indexOf('track-menu-startover') + 1)
+  })
+})
+
+// A folder's playlists hang beside its row in a list that scrolls, where a box of its own
+// would be cut at the list's edge: it is fixed to the window and placed from the row.
+describe('TrackContextMenu folder placement', () => {
+  const playlist = {
+    targets: [
+      { node: { id: 'f', name: 'Factory', kind: 'playlist' as const, count: 3 }, folders: ['A'] },
+    ],
+    openName: null,
+    canInsertSeparator: true,
+    onAddTo: vi.fn(),
+    onInsertSeparator: vi.fn(),
+    onRemove: vi.fn(),
+  }
+  const size = { width: window.innerWidth, height: window.innerHeight }
+
+  // The list is 220 wide around a row its scrollbar leaves at 201. `listFlipped` is a list
+  // that found no room on the menu's right and reports where it went once it turned left.
+  function openAt(
+    row: { top: number; left: number },
+    box: { width: number; height: number },
+    listFlipped = false,
+  ) {
+    Object.assign(window, { innerWidth: 1200, innerHeight: 882 })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.dataset.testid === 'track-menu-playlists')
+        return new DOMRect(
+          listFlipped && this.dataset.side === 'right' ? 1100 : row.left - 5,
+          0,
+          220,
+          300,
+        )
+      if (this.dataset.testid === 'track-menu-folder-A')
+        return new DOMRect(row.left, row.top, 201, 32)
+      if (this.dataset.testid === 'track-menu-folder-items-A')
+        return new DOMRect(0, 0, box.width, box.height)
+      return new DOMRect(0, 0, 0, 0)
+    })
+    renderMenu({ playlist })
+    fireEvent.click(screen.getByTestId('track-menu-add-to'))
+    fireEvent.click(screen.getByTestId('track-menu-folder-A'))
+    const sub = screen.getByTestId('track-menu-folder-items-A')
+    const top = Number.parseFloat(sub.style.top)
+    const left = Number.parseFloat(sub.style.left)
+    const maxHeight = Number.parseFloat(sub.style.maxHeight)
+    return { sub, top, left, bottom: top + Math.min(box.height, maxHeight) }
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    Object.assign(window, { innerWidth: size.width, innerHeight: size.height })
+  })
+
+  it('opens beside its row, clear of the list it hangs from', () => {
+    const { top, left } = openAt({ top: 300, left: 400 }, { width: 220, height: 200 })
+    expect(left).toBeGreaterThanOrEqual(395 + 220)
+    expect(Math.abs(top - 300)).toBeLessThanOrEqual(8)
+  })
+
+  it('moves up to end inside the window from a row low in the list', () => {
+    const { top, bottom } = openAt({ top: 800, left: 400 }, { width: 220, height: 420 })
+    expect(bottom).toBeLessThanOrEqual(882)
+    expect(top).toBeGreaterThanOrEqual(0)
+  })
+
+  it('scrolls inside a window-high box when the folder is taller than the window', () => {
+    const { top, bottom } = openAt({ top: 300, left: 400 }, { width: 220, height: 1500 })
+    expect(top).toBeGreaterThanOrEqual(0)
+    expect(bottom).toBeLessThanOrEqual(882)
+  })
+
+  it('stays whole inside the window where neither side has room', () => {
+    Object.assign(window, { innerWidth: 1200 })
+    const { left } = openAt({ top: 300, left: 505 }, { width: 600, height: 200 })
+    expect(left).toBeGreaterThanOrEqual(0)
+    expect(left + 600).toBeLessThanOrEqual(1200)
+  })
+
+  it('finds its place again when the window is resized', () => {
+    const { sub } = openAt({ top: 800, left: 400 }, { width: 220, height: 200 })
+    Object.assign(window, { innerHeight: 500 })
+    fireEvent(window, new Event('resize'))
+    expect(Number.parseFloat(sub.style.top) + 200).toBeLessThanOrEqual(500)
+  })
+
+  it('opens on the left of its row when the right edge has no room', () => {
+    const { left } = openAt({ top: 300, left: 900 }, { width: 220, height: 200 })
+    expect(left + 220).toBeLessThanOrEqual(895)
+  })
+
+  // The list itself opened on the menu's left: a folder opening rightwards from it would
+  // land on top of the menu the pointer came from.
+  it('keeps going left when the list it hangs from opened on the left', () => {
+    const { left } = openAt({ top: 300, left: 700 }, { width: 220, height: 200 }, true)
+    expect(left + 220).toBeLessThanOrEqual(695)
+  })
+
+  it('follows its row when the list scrolls under it', () => {
+    const { sub } = openAt({ top: 300, left: 400 }, { width: 220, height: 200 })
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.dataset.testid === 'track-menu-playlists') return new DOMRect(395, 0, 220, 300)
+      if (this.dataset.testid === 'track-menu-folder-A') return new DOMRect(400, 200, 201, 32)
+      if (this.dataset.testid === 'track-menu-folder-items-A') return new DOMRect(0, 0, 220, 200)
+      return new DOMRect(0, 0, 0, 0)
+    })
+    fireEvent.scroll(screen.getByTestId('track-menu-playlists'))
+    expect(Math.abs(Number.parseFloat(sub.style.top) - 200)).toBeLessThanOrEqual(8)
   })
 })
 
