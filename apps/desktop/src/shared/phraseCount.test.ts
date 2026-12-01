@@ -122,6 +122,26 @@ describe('withPhraseCount', () => {
   it('leaves a comment that only starts with a number alone, since that number is the DJ’s own note', () => {
     expect(withPhraseCount('128 BPM vocal', '2 - 8')).toBe('2 - 8 · 128 BPM vocal')
   })
+
+  it('keeps a comment that is only a number, since an energy rating or a BPM is the DJ’s and a count never stands alone without its separator', () => {
+    expect(withPhraseCount('7', '6 - 2')).toBe('6 - 2 · 7')
+    expect(withPhraseCount('128', '6 - 2')).toBe('6 - 2 · 128')
+  })
+
+  it('keeps a lone number behind blank space too, as rekordbox can hold it, so trimming does not turn the DJ’s note into an old count', () => {
+    expect(withPhraseCount(' 7 ', '6 - 2')).toBe('6 - 2 ·  7 ')
+    expect(withPhraseCount('128\t', '6 - 2')).toBe('6 - 2 · 128\t')
+  })
+
+  it('still replaces a lone-number count it wrote before when its separator follows, so a two-CALL count does not pile up', () => {
+    expect(withPhraseCount('7 · Peak', '6 - 2')).toBe('6 - 2 · Peak')
+    expect(withPhraseCount('7 ·', '6 - 2')).toBe('6 - 2')
+  })
+
+  it('still replaces a count with stretches or spare beats standing alone, since no DJ note looks like that', () => {
+    expect(withPhraseCount('2 - 8', '6 - 2')).toBe('6 - 2')
+    expect(withPhraseCount('2 (4)', '6 - 2')).toBe('6 - 2')
+  })
 })
 
 describe('phrasedComment', () => {
@@ -132,6 +152,16 @@ describe('phrasedComment', () => {
     expect(phrasedComment('1 - 4 \u00b7 Remix vinilo 2019', '2 - 8', 'prepend')).toBe(
       '2 - 8 \u00b7 Remix vinilo 2019',
     )
+  })
+
+  it('keeps a lone number through the prepend mode every save uses, so no save wipes the DJ’s rating', () => {
+    expect(phrasedComment('7', '6 - 2', 'prepend')).toBe('6 - 2 · 7')
+    expect(phrasedComment('7 · Peak', '6 - 2', 'prepend')).toBe('6 - 2 · Peak')
+    expect(phrasedComment('2 (4)', '6 - 2', 'prepend')).toBe('6 - 2')
+  })
+
+  it('still replaces a lone number on replace, since that mode asks for the count alone', () => {
+    expect(phrasedComment('7', '6 - 2', 'replace')).toBe('6 - 2')
   })
 
   it('replaces the whole comment with the count when asked, as Enrique wants', () => {
