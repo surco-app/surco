@@ -122,6 +122,8 @@ import {
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
+  keepAutoGridPressed,
+  keptAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
   keepDraft,
@@ -745,7 +747,9 @@ function Editing({
   const needsFix = gridCheck !== null && needsGridFix(gridCheck, tolerance)
   // Pressed, Accept fits the grid before placing the suggestions. A grid the DJ moved by hand is
   // their call, so any hand move unpresses it and Accept no longer fits over their work.
-  const [gridPressed, setGridPressed] = useState(true)
+  const [gridPressed, setGridPressed] = useState(
+    () => keptAutoGridPressed(cue.contentId, draftKey) ?? true,
+  )
   const setGrid = (next: EditableGrid, gesture?: number) => {
     setGridPressed(false)
     dispatch({ type: 'set-grid', grid: next, gesture })
@@ -1248,7 +1252,8 @@ function Editing({
       keepDraft(cue.contentId, draftKey, reduceDraft(state, jumpTarget, ctx), ownTarget, ownBase)
     else if (unchanged) forgetDraft(cue.contentId)
     else keepDraft(cue.contentId, draftKey, state, ownTarget, ownBase)
-  }, [cue.contentId, draftKey, state, unchanged, ownTarget, ownBase, jumpTarget, ctx])
+    if (jumpTarget || !unchanged) keepAutoGridPressed(cue.contentId, draftKey, gridPressed)
+  }, [cue.contentId, draftKey, state, unchanged, ownTarget, ownBase, jumpTarget, ctx, gridPressed])
   const pending = (c: DraftCue): boolean =>
     !inRekordbox.some(
       (r) => r.id === c.id && r.ms === c.ms && r.kind === c.kind && r.color === c.color,

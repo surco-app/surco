@@ -2174,6 +2174,13 @@ describe('CuesSection maximized grid', () => {
     if (drops.length > 0) await screen.findByTestId('cues-auto-review')
     return { ...view, save }
   }
+  // Asked for with the button, the suggestions are kept in the session, unlike the ones that
+  // came on their own, so they are still on the bar after the editor mounts anew.
+  const askFor = async (drops = DROPS) => {
+    dropProposals.mockReturnValueOnce(drops.map((ms) => ({ ms, sure: true, quietBars: 8 })))
+    fireEvent.click(screen.getByTestId('cues-auto-mark'))
+    await screen.findByTestId('cues-auto-review')
+  }
 
   it('moves the drawn grid with the grid row and carries the cues on its beats along', async () => {
     setup({ cueLettersByTime: false })
@@ -3130,6 +3137,50 @@ describe('CuesSection maximized grid', () => {
       expect(toggle()).toHaveAttribute('aria-pressed', 'true')
     })
 
+    const askedFor = async () => {
+      await suggested({ cueGridMagnet: false }, fitAt(46, 121), [])
+      await askFor()
+      await waitFor(() => expect(toggle()).toHaveAttribute('aria-pressed', 'true'))
+    }
+    const foldAndOpen = async () => {
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() => expect(editor()).toHaveAttribute('data-maximized', 'false'))
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() => expect(editor()).toHaveAttribute('data-maximized', 'true'))
+      await waitFor(() => expect(toggle()).toBeInTheDocument())
+    }
+
+    // Leaving full screen mounts the editor anew: pressed again, the next Return fitted the grid
+    // over the hand work the draft still holds.
+    it('stays unpressed when the editor is folded and opened again after a hand move', async () => {
+      await askedFor()
+      key('ArrowRight', { altKey: true })
+      const moved = bars()
+      await foldAndOpen()
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+      key('Enter')
+      expect(placed().length).toBeGreaterThan(0)
+      expect(bars()).toEqual(moved)
+    })
+
+    it('stays pressed again across folding when the DJ pressed it back on', async () => {
+      await askedFor()
+      key('ArrowRight', { altKey: true })
+      fireEvent.click(toggle())
+      await foldAndOpen()
+      expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    // Saved or discarded, the hand-moved grid is written or gone: nothing of it is left to keep.
+    it('starts pressed again once the draft is discarded', async () => {
+      await askedFor()
+      key('ArrowRight', { altKey: true })
+      fireEvent.click(screen.getByTestId('cues-undo'))
+      await waitFor(() => expect(toggle()).toBeInTheDocument())
+      await foldAndOpen()
+      expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    })
+
     it('fits again when the DJ presses it after a hand move', async () => {
       await offered()
       key('ArrowRight', { altKey: true })
@@ -3190,13 +3241,6 @@ describe('CuesSection maximized grid', () => {
   // millisecond after a hand move showed its chip and line apart from the cues it would place.
   describe('suggestions after the grid moved by hand', () => {
     const chip = (ms: number) => screen.queryByTestId(`cue-wave-suggestion-hit-${ms}`)
-    // Asked for with the button, the suggestions are kept in the session, unlike the ones that
-    // came on their own.
-    const askFor = async (drops = DROPS) => {
-      dropProposals.mockReturnValueOnce(drops.map((ms) => ({ ms, sure: true, quietBars: 8 })))
-      fireEvent.click(screen.getByTestId('cues-auto-mark'))
-      await screen.findByTestId('cues-auto-review')
-    }
 
     it('follow the grid onto the same beat, where their ghost already is', async () => {
       await suggested()
