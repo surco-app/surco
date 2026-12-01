@@ -61,6 +61,7 @@ function setup(
   targets = TARGETS,
   cues: Record<string, TrackCues['cues']> = {},
   phrased: PhrasedComment[] = [],
+  props: Partial<Parameters<typeof CuesBatchSection>[0]> = {},
 ) {
   const calls: string[] = []
   const askToApply = vi.fn<Api['dj']['askToApply']>(async () => {
@@ -132,6 +133,7 @@ function setup(
           onCommentsSaved={onCommentsSaved}
           onSendableComments={onSendableComments}
           onSaveSettings={onSaveSettings}
+          {...props}
         />
       </SettingsProvider>
     </QueryClientProvider>
@@ -893,6 +895,92 @@ describe('Cues over several selected tracks', () => {
     await waitFor(() => expect(calls).toEqual(['askToApply', 'save']))
     expect(askToApply).toHaveBeenCalledOnce()
     expect([...askToApply.mock.calls[0][0]].sort()).toEqual(['engine', 'rekordbox', 'traktor'])
+  })
+
+  it('hands over what the batch saved in its own library, so the automatic phrases reach these tracks too', async () => {
+    const T1 = 'traktor:M/:m/:a.wav'
+    const onSaved = vi.fn()
+    const { saveRekordboxCues } = setup({ '/m/a.wav': { traktor: T1 } }, TARGETS, {}, [], {
+      onSaved,
+    })
+    act(() => {
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [bar(64)].map((ms) => ({ ms, sure: true, quietBars: 8 })),
+      })
+      keepAutoMark('104', {
+        kind: 'proposed',
+        proposals: [bar(96)].map((ms) => ({ ms, sure: true, quietBars: 8 })),
+      })
+    })
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await screen.findByTestId('cues-batch-twin-traktor')
+    fireEvent.click(screen.getByTestId('cues-batch-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    const reqs = saveRekordboxCues.mock.calls[0][0]
+    expect(reqs.map((r) => r.contentId)).toContain(T1)
+    await waitFor(() =>
+      expect(
+        onSaved.mock.calls
+          .flatMap(([saved]) => saved.map((x: { contentId: string }) => x.contentId))
+          .sort(),
+      ).toEqual(['103', '104']),
+    )
+    expect(onSaved.mock.calls.flatMap(([saved]) => saved)).toEqual(
+      expect.arrayContaining(
+        reqs
+          .filter((r) => r.contentId !== T1)
+          .map((r) => ({ contentId: r.contentId, cues: r.wanted, grid: READ.grid })),
+      ),
+    )
+  })
+
+  const keepHotCueDrafts = () => {
+    for (const { contentId, path, label } of TARGETS)
+      keepDraft(
+        contentId,
+        cueDraftKey(contentId, 'f0', null),
+        startDraft([{ ms: bar(8), kind: 1, color: 1 }], 'mine'),
+        { path, label, fingerprint: 'f0' },
+      )
+  }
+
+  it('finishes the batch save before reading a grid it lacks, so the section is free again without waiting on the library', async () => {
+    keepHotCueDrafts()
+    const onSaved = vi.fn()
+    const { saveRekordboxCues } = setup({}, TARGETS, {}, [], { onSaved })
+    const pending = new Map<string, () => void>()
+    vi.mocked(window.api.cues.trackCues).mockImplementation(
+      (id) => new Promise((resolve) => pending.set(id, () => resolve({ ...READ, contentId: id }))),
+    )
+    await waitFor(() => expect(screen.getByTestId('cues-batch-save')).toBeEnabled())
+    const readsBefore = vi.mocked(window.api.cues.trackCues).mock.calls.length
+    fireEvent.click(screen.getByTestId('cues-batch-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(vi.mocked(window.api.cues.trackCues).mock.calls.length).toBeGreaterThan(readsBefore),
+    )
+    await waitFor(() => expect(screen.getByTestId('cues-batch-clear')).toBeEnabled())
+    expect(onSaved).not.toHaveBeenCalled()
+    for (let i = 0; i < 2; i++) {
+      const [id] = vi.mocked(window.api.cues.trackCues).mock.calls.at(-1) ?? []
+      await act(async () => pending.get(id as string)?.())
+    }
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    expect(onSaved.mock.calls[0][0].map((x: { contentId: string }) => x.contentId)).toEqual(
+      saveRekordboxCues.mock.calls[0][0].map((r) => r.contentId),
+    )
+  })
+
+  it('reads no grid after the batch save when nobody asked for the phrases, so a DJ who does not use them pays nothing', async () => {
+    keepHotCueDrafts()
+    const { saveRekordboxCues } = setup()
+    await waitFor(() => expect(screen.getByTestId('cues-batch-save')).toBeEnabled())
+    const readsBefore = vi.mocked(window.api.cues.trackCues).mock.calls.length
+    fireEvent.click(screen.getByTestId('cues-batch-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(vi.mocked(window.api.cues.trackCues).mock.calls.length).toBe(readsBefore)
   })
 
   it('adjusts the grids of the selection from the same panel that marks its cues', () => {

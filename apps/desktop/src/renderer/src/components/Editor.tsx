@@ -2312,6 +2312,7 @@ export const Editor = memo(function Editor({
                               onCueSendableComments?.(comments) ?? comments
                             }
                             onSaveSettings={(patch) => onCueSaveSettings?.(patch)}
+                            onSaved={onCuesSaved}
                           />
                         )
                       if (isMulti) return singleTrackOnly(id, tr('editor.cues.title'))

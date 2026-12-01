@@ -5849,6 +5849,56 @@ describe('App source playlists', () => {
       expect(saveComments.mock.calls[0][0].map((c) => c.contentId)).toEqual(['c-l1', 'c-l2'])
     })
 
+    it('puts the automatic phrases after a cue save from the several-tracks section, as Save all in the editor does', async () => {
+      await openFactory({
+        readTags: vi.fn(async (path: string) => ({
+          title: TITLES[path],
+          artist: 'DJ',
+          comment: 'Vocal fuerte',
+        })),
+        cues: {
+          ...stubApi().cues,
+          trackCues: analysed,
+          liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+            Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
+          ),
+          save: vi.fn(async () => {}),
+        },
+        onCueProfileChanged: () => () => {},
+        getSettings: vi
+          .fn()
+          .mockResolvedValue(
+            settings({ visibleFields: ['title', 'comment'], cuePhrasesAuto: true }),
+          ),
+      })
+      const twoCalls = startDraft(
+        [
+          { ms: 0, kind: 0, color: null },
+          { ms: 64000, kind: 0, color: null },
+        ],
+        'mine',
+      )
+      act(() => {
+        keepDraft('c-l1', 'c-l1|f0|null', twoCalls, {
+          path: '/m/a.wav',
+          label: 'Alpha',
+          fingerprint: 'f0',
+        })
+        keepDraft('c-l2', 'c-l2|f0|null', twoCalls, {
+          path: '/m/b.wav',
+          label: 'Bravo',
+          fingerprint: 'f0',
+        })
+      })
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[0])
+      fireEvent.click(rows[1], { metaKey: true })
+      fireEvent.click(await screen.findByTestId('cues-batch-save'))
+      await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledOnce())
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      await waitFor(() => expect(commentOf().value).toBe(withPhraseCount('Vocal fuerte', '4')))
+    })
+
     const phraseAgain = async () => {
       fireEvent.click(screen.getByTestId('cues-batch-phrases'))
       await waitFor(() => expect(screen.getByTestId('cues-batch-phrases')).toBeEnabled())
