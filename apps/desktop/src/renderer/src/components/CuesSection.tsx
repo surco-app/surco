@@ -809,10 +809,16 @@ function Editing({
         : null,
     [placing, hoverMs, proposals.length, state, ctx],
   )
+  // Suggestions that came on their own stay out of the session while they are as they came:
+  // kept, every row a DJ steps past in full screen showed them and the batch's Accept placed
+  // them unseen. Changing them makes them the DJ's, kept like the ones the button asked for.
+  const cameOnTheirOwn = useRef<DropProposal[] | null>(null)
   useEffect(() => {
-    if (proposals.length > 0) keepAutoMark(cue.contentId, { kind: 'proposed', proposals })
+    const asTheyCame = proposed === cameOnTheirOwn.current && proposals.length === proposed?.length
+    if (proposals.length > 0 && !asTheyCame)
+      keepAutoMark(cue.contentId, { kind: 'proposed', proposals })
     else if (autoMarkOf(cue.contentId)?.kind === 'proposed') forgetAutoMark(cue.contentId)
-  }, [cue.contentId, proposals])
+  }, [cue.contentId, proposed, proposals])
   const batchOf = useCallback(
     (list: number[]): DraftAction => ({
       type: 'batch',
@@ -836,6 +842,7 @@ function Editing({
           : null
     if (note) keepAutoMark(cue.contentId, { kind: note })
     setAutoNote(note)
+    if (silent) cameOnTheirOwn.current = found
     setProposed(found)
   }
   // The audio lands several renders after the read began: what it finds is snapped to the grid

@@ -776,6 +776,43 @@ describe('Auto marcar on its own in full screen', () => {
     expect(dropProposals.mock.calls[0][1]).toEqual(taste)
   })
 
+  // Kept, they badged every row a DJ stepped past in full screen and entered the batch's Accept,
+  // which placed cues nobody had looked at. They are the DJ's to keep once they change them.
+  it('keeps nothing for the list or the batch until the DJ changes the suggestions that came on their own', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    expect(autoMarkOf('103')).toBeUndefined()
+    fireEvent.mouseEnter(screen.getByTestId(`cue-wave-suggestion-hit-${bar(128)}`))
+    fireEvent.click(screen.getByTestId(`cue-wave-suggestion-drop-${bar(128)}`))
+    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64)) })
+  })
+
+  // A CALL in a suggestion's bar takes it off the bar too; the draft is kept then, and the
+  // track will not propose on its own again, so what is left must be kept with it.
+  it('keeps what is left of the suggestions that came on their own once the DJ marks in the bar of one', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    seekStrip(bar(128))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'm' })
+    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64)) })
+  })
+
+  it('proposes again on its own when the DJ left the track without answering and comes back', async () => {
+    const { changeTrack } = setup()
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    changeTrack({ contentId: '104', path: '/m/h.wav', label: 'Other' })
+    await waitFor(() => expect(dropProposals).toHaveBeenCalledTimes(2))
+    changeTrack({ contentId: '103', path: '/m/g.wav', label: 'Gowan' })
+    await waitFor(() => expect(dropProposals).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(proposals()).toHaveLength(2))
+  })
+
   it('says nothing and keeps nothing when it finds nothing, so the button still answers', async () => {
     dropProposals.mockReturnValue(found())
     setup()
