@@ -73,9 +73,15 @@ describe('CueWaveDetail', () => {
     }
   })
 
-  it('draws no beat ticks when quantizing to the bar, where every cue sits on a bar line', () => {
-    setup()
-    expect(screen.queryAllByTestId('cue-detail-beat')).toHaveLength(0)
+  it('draws the beat lines in white over the wave when quantizing to the bar too, so the three beats between two red downbeats can still be counted against the kicks', () => {
+    const { container } = setup()
+    const ticks = screen.getAllByTestId('cue-detail-beat')
+    expect(ticks).toHaveLength(48)
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement
+    for (const tick of ticks) {
+      expect(tick.style.backgroundColor).toBe('var(--color-fg-dim)')
+      expect(canvas.compareDocumentPosition(tick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
   })
 
   it('draws every bar downbeat where the grid itself says beat 1 and not counted from its first beat, and keeps the memory-cue red off the bars', () => {

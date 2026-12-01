@@ -46,7 +46,7 @@ const LOUPE_TOP_GAP_PX = 6
 const LOUPE_KICK_MARGIN_MS = 5
 const BAR_LINE_OPACITY = 0.8
 const BEAT_DRAG_OPACITY = 0.4
-const BEAT_LINE_OPACITY = 0.15
+const BEAT_LINE_OPACITY = 0.4
 const ZOOM_BUTTON =
   'press flex h-6 w-6 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg disabled:pointer-events-none disabled:opacity-40'
 
@@ -668,32 +668,7 @@ export function CueWaveDetail({
           }}
           className="relative w-full shrink-0 select-none overflow-hidden"
         >
-          {quantize === 'beat' &&
-            drawn
-              .filter((b) => b.beat !== 1 && b.ms >= fromMs && b.ms <= toMs)
-              .map((b) => (
-                <span
-                  key={b.ms}
-                  data-testid="cue-detail-beat"
-                  data-grabbed={b.ms === grabbedLine ? 'true' : undefined}
-                  data-snapped={snapped ? 'true' : undefined}
-                  aria-hidden="true"
-                  style={{
-                    left: pct(b.ms),
-                    top: `${WAVE_MARK_LANE_PX}px`,
-                    width: b.ms === grabbedLine ? '2px' : '1px',
-                    backgroundColor: gridGrab
-                      ? snapped
-                        ? 'var(--color-good)'
-                        : 'var(--color-accent)'
-                      : 'var(--color-fg-dim)',
-                    opacity:
-                      b.ms === grabbedLine ? 1 : gridGrab ? BEAT_DRAG_OPACITY : BEAT_LINE_OPACITY,
-                    ...(b.ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
-                  }}
-                  className="absolute bottom-0"
-                />
-              ))}
+          {/* Lines go over the wave: under it the opaque columns hid them, the red read as dark maroon. */}
           <canvas
             ref={canvasRef}
             style={{
@@ -702,7 +677,31 @@ export function CueWaveDetail({
             }}
             className="absolute"
           />
-          {/* Over the wave: under it the opaque columns hid the red and it read as dark maroon. */}
+          {drawn
+            .filter((b) => b.beat !== 1 && b.ms >= fromMs && b.ms <= toMs)
+            .map((b) => (
+              <span
+                key={b.ms}
+                data-testid="cue-detail-beat"
+                data-grabbed={b.ms === grabbedLine ? 'true' : undefined}
+                data-snapped={snapped ? 'true' : undefined}
+                aria-hidden="true"
+                style={{
+                  left: pct(b.ms),
+                  top: `${WAVE_MARK_LANE_PX}px`,
+                  width: b.ms === grabbedLine ? '2px' : '1px',
+                  backgroundColor: gridGrab
+                    ? snapped
+                      ? 'var(--color-good)'
+                      : 'var(--color-accent)'
+                    : 'var(--color-fg-dim)',
+                  opacity:
+                    b.ms === grabbedLine ? 1 : gridGrab ? BEAT_DRAG_OPACITY : BEAT_LINE_OPACITY,
+                  ...(b.ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
+                }}
+                className="absolute bottom-0"
+              />
+            ))}
           {lines
             .filter((ms) => ms >= fromMs && ms <= toMs)
             .map((ms) => (
