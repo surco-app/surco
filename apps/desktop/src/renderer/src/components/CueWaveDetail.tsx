@@ -29,6 +29,7 @@ import { barLines, quantizePoints, withCutFirstBeat } from '../lib/cueWave'
 import { formatTime } from '../lib/duration'
 import { lineWithin, magnetDelta } from '../lib/gridDrag'
 import { signedMs } from './CueGridStrip'
+import { CueGridLoupe, LOUPE_WIDTH_PX } from './CueGridLoupe'
 import type { WaveCue } from './CueWave'
 import { Tooltip } from './Tooltip'
 
@@ -42,6 +43,7 @@ const GRAB_PX = 6
 const MAGNET_PX = 7
 const FINE_FACTOR = 0.25
 const DELTA_LABEL_GAP_PX = 14
+const LOUPE_TOP_GAP_PX = 6
 const BAR_LINE_OPACITY = 0.4
 const ZOOM_BUTTON =
   'press flex h-6 w-6 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg disabled:pointer-events-none disabled:opacity-40'
@@ -241,6 +243,7 @@ export function CueWaveDetail({
     left: number
     top: number
     pick: number | null
+    bar: boolean
   } | null>(null)
   const [gridMoved, setGridMoved] = useState<{
     deltaMs: number
@@ -395,6 +398,9 @@ export function CueWaveDetail({
   const grabbedLine =
     grabbedMs === undefined ? null : lineWithin(shownLines(), grabbedMs, Number.POSITIVE_INFINITY)
   const snapped = gridMoved?.snapped === true
+  const loupeCentreMs =
+    grabbedMs === undefined ? undefined : (gridDrag?.kickNear?.(grabbedMs) ?? grabbedMs)
+  const loupeTone = gridGrab?.bar ? 'bar' : snapped ? 'snapped' : 'beat'
   const [nearLine, setNearLine] = useState(false)
   const gridCursor = gridDrag !== undefined && (gridDrag.armed || gridGrab !== null || nearLine)
   const snapAt = (clientX: number, rect: DOMRect): number =>
@@ -558,6 +564,8 @@ export function CueWaveDetail({
                   left: rect.left,
                   top: rect.top,
                   pick: onPlace ? snapAt(e.clientX, rect) : null,
+                  // Decided at the grab: once the grid follows the pointer the line no longer matches an unmoved bar.
+                  bar: lines.includes(line),
                 })
                 return
               }
@@ -858,6 +866,34 @@ export function CueWaveDetail({
               {signedMs(gridMoved.deltaMs)}
             </span>
           )}
+          {gridMoved !== null &&
+            gridGrab !== null &&
+            grabbedMs !== undefined &&
+            loupeCentreMs !== undefined &&
+            source !== null &&
+            'fine' in source && (
+              <div
+                style={{
+                  left: Math.min(
+                    Math.max(
+                      ((grabbedMs - fromMs) / span) * gridGrab.width - LOUPE_WIDTH_PX / 2,
+                      0,
+                    ),
+                    Math.max(gridGrab.width - LOUPE_WIDTH_PX, 0),
+                  ),
+                  top: WAVE_MARK_LANE_PX + LOUPE_TOP_GAP_PX,
+                  pointerEvents: 'none',
+                }}
+                className="absolute z-20"
+              >
+                <CueGridLoupe
+                  source={source}
+                  centreMs={loupeCentreMs}
+                  lineMs={grabbedMs}
+                  tone={loupeTone}
+                />
+              </div>
+            )}
           {dragAt !== null && (
             <span
               data-testid="cue-detail-drag-ghost"

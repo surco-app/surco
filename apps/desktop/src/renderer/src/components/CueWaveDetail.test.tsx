@@ -1167,6 +1167,107 @@ describe('CueWaveDetail grid drag', () => {
     expect(onMove).toHaveBeenLastCalledWith(bar(28), 40 * MS_PER_PX)
   })
 
+  describe('loupe', () => {
+    const fine = { fine: { levels: new Uint8Array(4000).fill(200), perSecond: 1000, startMs: 0 } }
+    const drag = (over: Partial<React.ComponentProps<typeof CueWaveDetail>>, kick?: number) => {
+      const view = gridSetup(
+        false,
+        { source: fine, ...over },
+        kick === undefined ? undefined : () => kick,
+      )
+      fireEvent.mouseDown(view.stage, { button: 0, clientX: 100, altKey: true })
+      return view
+    }
+
+    it('shows the attack magnified while the grid is dragged', () => {
+      drag({})
+      expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+      fireEvent.mouseMove(window, { clientX: 102, clientY: 40 })
+      expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+      expect(screen.getByTestId('cue-grid-loupe')).toBeInTheDocument()
+      fireEvent.mouseUp(window)
+      expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+    })
+
+    it('goes away on cancel and on losing the window', () => {
+      const cancelled = gridSetup(true, { source: fine })
+      fireEvent.mouseDown(cancelled.stage, { button: 0, clientX: 100 })
+      fireEvent.mouseMove(window, { clientX: 120, clientY: 40 })
+      expect(screen.getByTestId('cue-grid-loupe')).toBeInTheDocument()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+      fireEvent.mouseDown(cancelled.stage, { button: 0, clientX: 100 })
+      fireEvent.mouseMove(window, { clientX: 120, clientY: 40 })
+      fireEvent.blur(window)
+      expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+    })
+
+    it('is not shown without the fine wave, since the other waves have no attack to magnify', () => {
+      for (const source of [null, { words: new Uint16Array(100) }]) {
+        const view = drag({ source })
+        fireEvent.mouseMove(window, { clientX: 120, clientY: 40 })
+        expect(screen.queryByTestId('cue-grid-loupe')).toBeNull()
+        fireEvent.mouseUp(window)
+        view.unmount()
+      }
+    })
+
+    it('is centred on the kick the magnet finds, or on the line itself without one', () => {
+      const kick = bar(28) + 30 * MS_PER_PX
+      const first = drag({}, kick)
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+      const line = screen.getByTestId('cue-grid-loupe-line')
+      const offset = ((bar(28) + 10 * MS_PER_PX - (kick - 45)) / 90) * 100
+      expect(Number.parseFloat(line.style.left)).toBeCloseTo(offset, 5)
+      first.unmount()
+
+      drag({})
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+      expect(Number.parseFloat(screen.getByTestId('cue-grid-loupe-line').style.left)).toBeCloseTo(
+        50,
+        5,
+      )
+    })
+
+    it('keeps the first beat of a bar red even when the magnet holds it', () => {
+      const kick = bar(28) + 12 * MS_PER_PX
+      drag({ quantize: 'beat' }, kick)
+      fireEvent.mouseMove(window, { clientX: 110, clientY: 40 })
+      expect(screen.getByTestId('cue-detail-grid-delta')).toHaveAttribute('data-snapped', 'true')
+      expect(screen.getByTestId('cue-grid-loupe-line')).toHaveAttribute('data-tone', 'bar')
+    })
+
+    it('tells a snapped beat from a plain one', () => {
+      const grabBeat = (kick?: number) => {
+        const view = gridSetup(
+          false,
+          { source: fine, quantize: 'beat' },
+          kick === undefined ? undefined : () => kick,
+        )
+        fireEvent.mouseDown(view.stage, { button: 0, clientX: 206 })
+        fireEvent.mouseMove(window, { clientX: 216, clientY: 40 })
+        const tone = screen.getByTestId('cue-grid-loupe-line').getAttribute('data-tone')
+        fireEvent.mouseUp(window)
+        view.unmount()
+        return tone
+      }
+      expect(grabBeat()).toBe('beat')
+      expect(grabBeat(bar(32) + 500 + 14 * MS_PER_PX)).toBe('snapped')
+    })
+
+    it('stays inside the stage near either edge and never takes pointer events', () => {
+      drag({})
+      fireEvent.mouseMove(window, { clientX: 100 + 3, clientY: 40 })
+      fireEvent.mouseMove(window, { clientX: 10, clientY: 40 })
+      const slot = screen.getByTestId('cue-grid-loupe').parentElement as HTMLElement
+      const left = Number.parseFloat(slot.style.left)
+      expect(left).toBeGreaterThanOrEqual(0)
+      expect(left + 168).toBeLessThanOrEqual(400)
+      expect(slot.style.pointerEvents).toBe('none')
+    })
+  })
+
   it('keeps the first beat of every bar red while a line is grabbed, and marks the grabbed one', () => {
     const { stage } = gridSetup()
     fireEvent.mouseDown(stage, { button: 0, clientX: 203 })
