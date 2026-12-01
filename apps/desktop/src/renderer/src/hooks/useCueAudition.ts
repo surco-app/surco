@@ -20,6 +20,9 @@ export interface CueAudition {
 // spinner is for.
 export const PLAY_SPINNER_DELAY_MS = 150
 
+// MediaError.MEDIA_ERR_NETWORK: what an element reports when a range it asked for is refused.
+const MEDIA_ERR_NETWORK = 2
+
 const elementSec = (ms: number, leadMs: number): number => Math.max(0, ms - leadMs) / 1000
 
 export function useCueAudition(
@@ -157,12 +160,14 @@ export function useCueAudition(
       if (wanted.current) sound(audio)
     }
     audio.onended = () => pause()
-    // A sounding track rewritten at the same path (an in-place Update, a tag or cue save) is
-    // refused to this element, which started on the old file, so it errors rather than
-    // decode new bytes with the old header. It is reloaded once from where it was, onto the
-    // rewritten file; a second failure before it sounds again is a real one and stops.
+    // A WAV or AIFF rewritten at the same path so that what this element decodes changed has
+    // its next range refused (a network error), rather than decoded with the old header. A
+    // sounding track is reloaded once from where it was, onto the rewritten file; a paused
+    // one stays paused and loads afresh on the next Play. Any other error (a damaged rip
+    // fails again where it is damaged), or a second refusal before it sounds again, stops.
     audio.onerror = () => {
-      const resume = wanted.current && sounding.current
+      const refused = audio.error?.code === MEDIA_ERR_NETWORK
+      const resume = refused && wanted.current && sounding.current
       const at = audio.currentTime * 1000 + lead.current
       stop()
       if (resume) restart.current(at)

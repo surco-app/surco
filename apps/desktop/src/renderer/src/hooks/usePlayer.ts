@@ -22,6 +22,9 @@ export const LISTENED_SECONDS = 5
 // not time heard (the element reports about four times a second while it plays).
 const MAX_HEARD_STEP = 1
 
+// MediaError.MEDIA_ERR_NETWORK: what the element reports when a range it asked for is refused.
+const MEDIA_ERR_NETWORK = 2
+
 // The selection has to rest this long before its playable is warmed, so arrowing
 // through a crate doesn't fire a transcode per row it passes.
 const PREWARM_SETTLE_MS = 400
@@ -234,11 +237,11 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
-    // A track rewritten at the same path while it sounds (an in-place Update, a tag or cue
-    // save) is refused to the element that started on the old file, so it errors rather than
-    // decode new bytes with the old header. No damage there: the file is reloaded once from
-    // where it was, and only a failure before it sounds again goes on to the recovery
-    // transcode below.
+    // A WAV or AIFF rewritten at the same path so that what the element decodes changed has
+    // its next range refused (a network error), rather than decoded with the old header. No
+    // damage there: the file is reloaded once from where it was, playing or paused as it
+    // was. Any other error (a damaged rip fails again where it is damaged), or a second
+    // refusal before it sounds again, goes on to the recovery transcode below.
     let sounded = false
     const onPlaying = (): void => {
       sounded = true
@@ -246,12 +249,13 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     const onError = (): void => {
       const path = playingPathRef.current
       if (!path || !audio.src) return
-      if (sounded && !isRecoveryUrl(audio.src)) {
+      if (audio.error?.code === MEDIA_ERR_NETWORK && sounded && !isRecoveryUrl(audio.src)) {
         const at = audio.currentTime
+        const paused = audio.paused
         sounded = false
         audio.src = mediaUrl(path)
         audio.currentTime = at
-        audio.play().catch(() => {})
+        if (!paused) audio.play().catch(() => {})
         return
       }
       sounded = false

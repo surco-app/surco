@@ -5,6 +5,9 @@ import { CuePlayButton } from '../components/CueDeck'
 import { stopAuditionsOf } from '../lib/auditionHolds'
 import { type CueAudition, PLAY_SPINNER_DELAY_MS, useCueAudition } from './useCueAudition'
 
+// The code Chromium gives an element whose range request was refused.
+const MEDIA_ERR_NETWORK = 2
+
 const play = vi.fn<() => Promise<void>>()
 
 const audios: FakeAudio[] = []
@@ -25,6 +28,7 @@ class FakeAudio {
   onwaiting: (() => void) | null = null
   seeking = false
   paused = false
+  error: { code: number } | null = null
   onseeking: (() => void) | null = null
   onseeked: (() => void) | null = null
   constructor(src: string) {
@@ -318,15 +322,16 @@ describe('useCueAudition', () => {
     expect(hook.result.current.playing).toBe(true)
   })
 
-  // A track rewritten at the same path while it sounds (an in-place Update, a tag or cue
-  // save) is refused to the element that started on the old file, so it errors instead of
-  // decoding the new bytes with the old header. The editor reloads it once, from where it
-  // was, and the DJ keeps listening to the rewritten file. A second failure in a row is a
-  // real one: it stops there.
-  it('reloads a sounding track once where it was when its element fails, then stops on a second failure', async () => {
+  // A WAV or AIFF rewritten at the same path while it sounds, so that what the element
+  // decodes changed, has its next range refused: the element errors with a network error
+  // instead of decoding the new bytes with the old header. The editor reloads it once, from
+  // where it was, and the DJ keeps listening to the rewritten file. A second failure before
+  // it sounds again is a real one: it stops there.
+  it('reloads a sounding track once where it was when a range is refused, then stops on a second failure', async () => {
     const { hook } = await started()
     act(() => audios[0].onplaying?.())
     audios[0].currentTime = 42
+    audios[0].error = { code: MEDIA_ERR_NETWORK }
     act(() => audios[0].onerror?.())
     expect(audios).toHaveLength(2)
     expect(audios[1].src).toContain('g.wav')
@@ -335,19 +340,33 @@ describe('useCueAudition', () => {
       audios[1].onloadedmetadata?.()
     })
     expect(audios[1].currentTime).toBe(42)
+    audios[1].error = { code: MEDIA_ERR_NETWORK }
     act(() => audios[1].onerror?.())
     expect(audios).toHaveLength(2)
+    expect(hook.result.current.playing).toBe(false)
+  })
+
+  // A damaged rip fails to decode where it is damaged: reloading it would only fail again
+  // there. Any error but a refused range takes the path it always took.
+  it('stops on an error that is not a refused range, even while sounding', async () => {
+    const { hook } = await started()
+    act(() => audios[0].onplaying?.())
+    audios[0].error = { code: 3 }
+    act(() => audios[0].onerror?.())
+    expect(audios).toHaveLength(1)
     expect(hook.result.current.playing).toBe(false)
   })
 
   it('reloads again after the reloaded element has sounded', async () => {
     const { hook } = await started()
     act(() => audios[0].onplaying?.())
+    audios[0].error = { code: MEDIA_ERR_NETWORK }
     act(() => audios[0].onerror?.())
     await act(async () => {
       audios[1].onloadedmetadata?.()
     })
     act(() => audios[1].onplaying?.())
+    audios[1].error = { code: MEDIA_ERR_NETWORK }
     act(() => audios[1].onerror?.())
     expect(audios).toHaveLength(3)
     expect(hook.result.current.playing).toBe(true)

@@ -445,6 +445,9 @@ describe('usePlayer releaseFile off Windows', () => {
 // element with a MediaError while every other player sails past the bad frames. The
 // element's error event is the only signal there is; without a retry through the
 // recovery transcode the card just sits silent at 0:00 with no hint of why.
+// The code Chromium gives an element whose range request was refused.
+const MEDIA_ERR_NETWORK = 2
+
 describe('usePlayer decode-failure recovery', () => {
   function playedTrack(inputPath: string): HTMLAudioElement {
     render(<Harness tracks={[track('a', inputPath)]} />)
@@ -473,6 +476,11 @@ describe('usePlayer decode-failure recovery', () => {
   it('reloads a track that was sounding once from where it was before trying the recovery transcode', () => {
     const audio = playedTrack('/m/rewritten.aiff')
     fireEvent.playing(audio)
+    Object.defineProperty(audio, 'paused', { value: false, configurable: true })
+    Object.defineProperty(audio, 'error', {
+      value: { code: MEDIA_ERR_NETWORK },
+      configurable: true,
+    })
     const placed: number[] = []
     Object.defineProperty(audio, 'currentTime', {
       get: () => 42,
@@ -487,6 +495,39 @@ describe('usePlayer decode-failure recovery', () => {
     fireEvent.error(audio)
     expect(isRecoveryUrl(audio.src)).toBe(true)
     expect(audio.play).toHaveBeenCalledTimes(3)
+  })
+
+  // A damaged rip fails to decode where it is damaged: reloading it would only fail again
+  // there, so anything but a refused range goes straight to the recovery transcode.
+  it('sends a decode error straight to the recovery transcode, even while sounding', () => {
+    const audio = playedTrack('/m/damaged-mid.flac')
+    fireEvent.playing(audio)
+    Object.defineProperty(audio, 'error', { value: { code: 3 }, configurable: true })
+    fireEvent.error(audio)
+    expect(isRecoveryUrl(audio.src)).toBe(true)
+  })
+
+  // A refusal can land while the DJ has the track paused (a seek into a part not loaded):
+  // the reload keeps it paused, where it was, instead of starting to sound by itself.
+  it('reloads a paused track paused, from where it was', () => {
+    const audio = playedTrack('/m/paused.aiff')
+    fireEvent.playing(audio)
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+    Object.defineProperty(audio, 'error', {
+      value: { code: MEDIA_ERR_NETWORK },
+      configurable: true,
+    })
+    const placed: number[] = []
+    Object.defineProperty(audio, 'currentTime', {
+      get: () => 30,
+      set: (t: number) => placed.push(t),
+      configurable: true,
+    })
+    const playsBefore = (audio.play as ReturnType<typeof vi.fn>).mock.calls.length
+    fireEvent.error(audio)
+    expect(isRecoveryUrl(audio.src)).toBe(false)
+    expect(placed).toEqual([30])
+    expect((audio.play as ReturnType<typeof vi.fn>).mock.calls.length).toBe(playsBefore)
   })
 
   it('sends a new source that fails before it sounds straight to the recovery transcode', () => {
