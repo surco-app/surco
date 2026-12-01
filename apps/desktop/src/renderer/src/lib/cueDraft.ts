@@ -88,6 +88,7 @@ export type DraftAction =
   | { type: 'batch'; actions: DraftAction[] }
   | { type: 'undo' }
   | { type: 'redo' }
+  | { type: 'cancel-grid-gesture'; gesture: number }
   | { type: 'set-grid'; grid: EditableGrid; gesture?: number }
   | { type: 'snap-to-beat'; keys: string[] }
   | { type: 'fit-grid'; grid: EditableGrid; beats: number[] }
@@ -587,6 +588,18 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
       ...restore(state, previous),
       past: state.past.slice(0, -1),
       future: [...state.future, snapshot(state)],
+    }
+  }
+  // The last step back is the one the gesture's first step took, since its later steps took
+  // none. Dropping it with no redo leaves the draft as if the gesture never happened.
+  if (action.type === 'cancel-grid-gesture') {
+    const before = state.past[state.past.length - 1]
+    if (state.gridGesture !== action.gesture || !before) return state
+    return {
+      ...restore(state, before),
+      selected: state.selected,
+      past: state.past.slice(0, -1),
+      future: [],
     }
   }
   if (action.type === 'redo') {

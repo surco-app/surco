@@ -649,7 +649,7 @@ function Editing({
   const dispatch = useCallback(
     (action: DraftAction) => {
       if (!jumping.current) stopGridJump()
-      if (action.type !== 'select' && action.type !== 'undo') takeShortcutUndo()
+      if (!['select', 'undo', 'cancel-grid-gesture'].includes(action.type)) takeShortcutUndo()
       stepDraft(action)
     },
     [stopGridJump],
@@ -792,9 +792,9 @@ function Editing({
       )
     },
     onEnd: (cancelled: boolean) => {
-      const moved = gridDragStart.current !== null
+      const start = gridDragStart.current
       gridDragStart.current = null
-      if (cancelled && moved) dispatch({ type: 'undo' })
+      if (cancelled && start) dispatch({ type: 'cancel-grid-gesture', gesture: start.gesture })
     },
   })
   const [pinned, setPinned] = useState<{ grid: EditableGrid; pins: number[] } | null>(null)

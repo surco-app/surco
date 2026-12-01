@@ -1395,6 +1395,24 @@ describe('the beat grid in the draft', () => {
       expect(back.grid).toEqual({ ...OPEN_UP, anchorMs: 10 })
     })
 
+    it('cancelling the open gesture puts the draft back as it was before it, history included, and leaves nothing to redo', () => {
+      const start = run(onBeats(OPEN_UP, [0, 64]), step(5))
+      const cancel = { type: 'cancel-grid-gesture', gesture: 1 } as const
+      const cancelled = run(start, step(10, 1), step(20, 1), step(30, 1), cancel)
+      expect(cancelled).toEqual(start)
+      expect(run(cancelled, { type: 'redo' })).toEqual(start)
+    })
+
+    it('cancelling a gesture that is no longer the open one changes nothing', () => {
+      const start = onBeats(OPEN_UP, [0, 64])
+      const call = { type: 'add-call', ms: bar(7) } as const
+      const before = run(start, step(10, 1), call)
+      const cancel = { type: 'cancel-grid-gesture', gesture: 1 } as const
+      expect(run(before, cancel)).toBe(before)
+      const other = run(start, step(10, 2))
+      expect(run(other, cancel)).toBe(other)
+    })
+
     it('set-grid without gesture keeps stepping one by one', () => {
       const start = onBeats(OPEN_UP, [0, 64])
       const back = run(start, step(10), step(20), { type: 'undo' })

@@ -2414,6 +2414,20 @@ describe('CuesSection maximized grid', () => {
       expect(editor()).toHaveAttribute('data-maximized', 'true')
     })
 
+    it('leaves nothing to redo after Escape cancels a drag, so ⌘⇧Z never brings the cancelled move back', async () => {
+      setup()
+      await maximize()
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      const before = bars()
+      fireEvent.mouseDown(stage(), { button: 0, clientX: 100, altKey: true })
+      fireEvent.mouseMove(window, { clientX: 135 })
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      key('z', { metaKey: true, shiftKey: true })
+      expect(bars()).toEqual(before)
+      key('z', { metaKey: true })
+      expect(bars()).toContain(2000)
+    })
+
     it('cancels only the drag with Escape, leaving the mode armed and the editor open', async () => {
       setup()
       await maximize()
