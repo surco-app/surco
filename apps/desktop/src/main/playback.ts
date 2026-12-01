@@ -6,19 +6,23 @@ import { type AiffLayout, parseAiffFile } from './aiffWav'
 import { stripFlacPicture, transcodeAiffToWav } from './ffmpeg'
 import { flacHasUnreadablePicture } from './flac'
 import { tmpName } from './tmp'
+import { wavSignatureFile } from './wavHeader'
 
 const AIFF = /\.aiff?$/i
 const FLAC = /\.flac$/i
+const WAV = /\.wav$/i
 
 // What the surco:// handler streams for a track: a file on disk (the original or a temp
-// transcode/re-mux), or an AIFF served as a virtual WAV computed from its own bytes.
+// transcode/re-mux), or an AIFF served as a virtual WAV computed from its own bytes. A WAV
+// carries the signature of what an element decodes from it (see wavHeader.ts).
 export type PlayableSource =
-  | { kind: 'file'; path: string }
+  | { kind: 'file'; path: string; signature?: string }
   | { kind: 'aiffAsWav'; path: string; layout: AiffLayout }
 
 export interface PlaybackDeps {
   version: (path: string) => Promise<string>
   aiffLayout: (path: string) => Promise<AiffLayout | null>
+  wavSignature: (path: string) => Promise<string | null>
   transcode: (input: string, output: string) => Promise<void>
   stripPicture: (input: string, output: string) => Promise<void>
   hasUnreadablePicture: (input: string) => Promise<boolean>
@@ -35,6 +39,7 @@ export async function fileVersion(path: string): Promise<string> {
 const defaultDeps: PlaybackDeps = {
   version: fileVersion,
   aiffLayout: parseAiffFile,
+  wavSignature: wavSignatureFile,
   transcode: transcodeAiffToWav,
   stripPicture: stripFlacPicture,
   hasUnreadablePicture: flacHasUnreadablePicture,
@@ -172,6 +177,14 @@ export async function resolvePlayable(
       const out = trackedTempPath(deps, 'wav')
       await deps.transcode(filePath, out)
       return { kind: 'file', path: out }
+    })
+  }
+  if (WAV.test(filePath)) {
+    return cached(filePath, filePath, deps, async () => {
+      const signature = await deps.wavSignature(filePath)
+      return signature
+        ? { kind: 'file', path: filePath, signature }
+        : { kind: 'file', path: filePath }
     })
   }
   if (FLAC.test(filePath)) {

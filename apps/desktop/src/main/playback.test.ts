@@ -31,6 +31,7 @@ function deps(over: Record<string, unknown> = {}) {
   return {
     version: vi.fn(async () => '1'),
     aiffLayout: vi.fn(async (): Promise<AiffLayout | null> => null),
+    wavSignature: vi.fn(async (): Promise<string | null> => null),
     transcode: vi.fn(async () => {}),
     stripPicture: vi.fn(async () => {}),
     hasUnreadablePicture: vi.fn(async () => false),
@@ -48,6 +49,35 @@ describe('resolvePlayable', () => {
     expect(await resolvePlayable('/song.mp3', d)).toEqual(file('/song.mp3'))
     // no transcode for a format the <audio> element can already play
     expect(d.transcode).not.toHaveBeenCalled()
+  })
+
+  // A WAV rewritten under a playing element (a tag save) is only a problem when what the
+  // element decodes changed: its format or where its samples sit. The signature says that,
+  // read from the header once per version of the file, not per range.
+  it('gives a WAV the signature of its decoded format, read once per version of the file', async () => {
+    const version = vi.fn(async () => '1:100')
+    const wavSignature = vi.fn(async () => 'fmt:44:4000')
+    const d = deps({ version, wavSignature })
+    expect(await resolvePlayable('/sig.wav', d)).toEqual({
+      kind: 'file',
+      path: '/sig.wav',
+      signature: 'fmt:44:4000',
+    })
+    await resolvePlayable('/sig.wav', d)
+    expect(wavSignature).toHaveBeenCalledTimes(1)
+    version.mockResolvedValue('2:100')
+    await resolvePlayable('/sig.wav', d)
+    expect(wavSignature).toHaveBeenCalledTimes(2)
+  })
+
+  // Compressed formats decode by themselves and never turn into noise: they are served as
+  // before this branch, with no stat and no header read.
+  it('serves MP3 and M4A untouched, with no stat and no header read', async () => {
+    const d = deps()
+    expect(await resolvePlayable('/plain.mp3', d)).toEqual(file('/plain.mp3'))
+    expect(await resolvePlayable('/plain.m4a', d)).toEqual(file('/plain.m4a'))
+    expect(d.version).not.toHaveBeenCalled()
+    expect(d.wavSignature).not.toHaveBeenCalled()
   })
 
   // Each test uses a distinct source path because the module-level cache (which
