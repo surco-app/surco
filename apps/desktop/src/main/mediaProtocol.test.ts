@@ -12,7 +12,10 @@ vi.mock('electron', () => {
   return { app: { getPath: () => dir }, nativeImage: {} }
 })
 
+vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
+
 import { app } from 'electron'
+import log from 'electron-log/main'
 import { mediaPathFromUrl, mediaRecoveryUrl, mediaReloadUrl, mediaUrl } from '../shared/media'
 import { type AiffLayout, parseAiffFile, virtualWavSize } from './aiffWav'
 import { type MediaProtocolDeps, serveMedia } from './mediaProtocol'
@@ -270,6 +273,24 @@ describe('serveMedia', () => {
 
       expect(res.status).toBeGreaterThanOrEqual(500)
       expect((await body(res)).length).toBe(0)
+    })
+
+    // The element only learns that the request failed; why (ffmpeg's stderr on a recovery,
+    // EBUSY, a header that would not parse) must reach the log or nobody can ever tell. A
+    // track deleted or moved is no mystery and would only add noise.
+    it('logs why a track could not be served, except a file that is simply gone', async () => {
+      const { deps } = fakeDeps([track, join(work, 'gone-quietly.mp3')])
+      deps.resolveRecovered.mockRejectedValue(new Error('ffmpeg exited 1: Invalid data found'))
+      vi.mocked(log.warn).mockClear()
+
+      await serveMedia(get(mediaUrl(join(work, 'gone-quietly.mp3'))), deps)
+      expect(log.warn).not.toHaveBeenCalled()
+      await serveMedia(get(mediaRecoveryUrl(track)), deps)
+      expect(log.warn).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(log.warn).mock.calls[0].join(' ')).toContain(
+        'ffmpeg exited 1: Invalid data found',
+      )
+      expect(vi.mocked(log.warn).mock.calls[0].join(' ')).toContain(track)
     })
 
     it('refuses a stranger path with no bytes', async () => {

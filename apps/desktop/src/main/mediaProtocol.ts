@@ -2,6 +2,7 @@ import type { ReadStream } from 'node:fs'
 import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
+import log from 'electron-log/main'
 import { isRecoveryUrl, mediaMimeType, mediaPathFromUrl, parseRange } from '../shared/media'
 import { type AiffLayout, virtualWavSize, wavRangeStream } from './aiffWav'
 import { coverThumbPathOf } from './coverThumbs'
@@ -61,9 +62,11 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
     await deps.mediaWriteSettled(requested)
     return await serveTrack(req, requested, deps)
   } catch (e) {
-    return new Response(null, {
-      status: (e as NodeJS.ErrnoException | null)?.code === 'ENOENT' ? 404 : 500,
-    })
+    // The element only learns that the request failed. Why (ffmpeg's stderr on a recovery,
+    // EBUSY, a header that would not parse) is kept in the log; a file simply gone is not.
+    const gone = (e as NodeJS.ErrnoException | null)?.code === 'ENOENT'
+    if (!gone) log.warn(`media: serving ${requested} failed`, String(e))
+    return new Response(null, { status: gone ? 404 : 500 })
   }
 }
 
