@@ -194,9 +194,26 @@ describe('stats page', () => {
     )
     for (const lang of LANGUAGES) {
       const translated = renderIn(await loadI18n(lang), StatsView, { stats: busy })
-      expect(text(translated, 'stats-usage-label'), lang).toContain('v1.17.0')
+      const figure = translated.slice(
+        translated.indexOf('data-testid="stats-usage-figure"'),
+        translated.indexOf('</p>', translated.indexOf('data-testid="stats-usage-figure"')),
+      )
+      expect(figure, lang).toContain('v1.17.0')
       expect(translated, lang).not.toContain('{{')
     }
+  })
+
+  it('keeps the number and its words in one sentence that each language spaces itself, so Japanese reads 1,300台 with no gap', async () => {
+    const busy = {
+      ...stats,
+      versions: [{ version: 'v1.17.0', mac: 1100, windows: 200, installs: 4 }],
+    }
+    expect(renderIn(await loadI18n('ja'), StatsView, { stats: busy })).toMatch(
+      /data-testid="stats-usage-latest"[^>]*>1,300<\/span>台のコンピュータが v1\.17\.0/,
+    )
+    expect(render(StatsView, { stats: busy })).toMatch(
+      /data-testid="stats-usage-latest"[^>]*>1\.300<\/span> equipos se actualizaron a la v1\.17\.0/,
+    )
   })
 
   it('reads singular when a single computer updated, so the figure never says 1 computers', async () => {

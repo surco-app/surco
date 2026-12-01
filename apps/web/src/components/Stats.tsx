@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { fetchAllReleases } from '../lib/downloads'
 import {
   installsInLast,
@@ -236,16 +236,20 @@ export function StatsView({ stats }: { stats: Stats }) {
       <section className="py-12" data-testid="stats-usage">
         <Kicker>{t('stats.usageHeading')}</Kicker>
         {updated && (
-          <p className="mt-5 flex flex-wrap items-baseline gap-x-2">
-            <span
-              data-testid="stats-usage-latest"
-              className="text-3xl font-semibold tracking-tight tabular-nums"
-            >
-              {format.number(updatedCount)}
-            </span>
-            <span data-testid="stats-usage-label" className="text-sm text-muted">
-              {t('stats.usageFigure', { count: updatedCount, version: updated.version })}
-            </span>
+          <p data-testid="stats-usage-figure" className="mt-5 text-sm text-muted">
+            <Trans
+              i18nKey="stats.usageFigure"
+              count={updatedCount}
+              values={{ total: format.number(updatedCount), version: updated.version }}
+              components={{
+                n: (
+                  <span
+                    data-testid="stats-usage-latest"
+                    className="text-3xl font-semibold tracking-tight text-fg tabular-nums"
+                  />
+                ),
+              }}
+            />
           </p>
         )}
         <p className="mt-4 leading-relaxed text-muted">{t('stats.usageLede')}</p>
