@@ -1159,7 +1159,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'library',
       title: tr(musicTab ? 'trackList.context.delete' : 'commands.remove'),
       hint: hintFor('remove'),
-      enabled: !!selected,
+      enabled: musicTab ? selectedTracksCount > 0 || !!selected : !!selected,
       run: () => {
         if (musicTab) askTrashSelected()
         else if (selected) removeTrack(selected.id)

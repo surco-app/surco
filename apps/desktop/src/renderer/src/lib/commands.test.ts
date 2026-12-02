@@ -1338,6 +1338,16 @@ describe('buildCommands in the Apple Music tab', () => {
     expect(askTrashSelected).toHaveBeenCalledTimes(2)
   })
 
+  // A selection made with ⌘-click can have no focused row: Delete acts on the selection there,
+  // like the shortcut, so it is offered as soon as anything is selected.
+  it('enables Delete for a selection with no focused row, and remove only with one elsewhere', () => {
+    expect(
+      commandById(makeDeps({ musicTab: true, selectedTracksCount: 2 }), 'remove').enabled,
+    ).toBe(true)
+    expect(commandById(makeDeps({ musicTab: true }), 'remove').enabled).toBe(false)
+    expect(commandById(makeDeps({ selectedTracksCount: 2 }), 'remove').enabled).toBe(false)
+  })
+
   it('lists both in the palette in any other tab', () => {
     const ids = filterCommands(buildCommands(makeDeps({ selected: track() })), '').map((c) => c.id)
     expect(ids).toEqual(expect.arrayContaining(['remove', 'trash-selected']))
