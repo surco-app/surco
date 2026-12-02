@@ -186,6 +186,19 @@ describe('unlistEngineReports', () => {
     expect(await walk(lib.dbPath, 1)).toEqual([1, 3])
   })
 
+  // Two spellings the first pass told apart can still land on one Track row, and a second
+  // delete of the same playlist entry would fail the whole batch.
+  it('takes a track out once when two spellings of its file reach the same row', async () => {
+    const lib = await library([[1, 2, 3]])
+    const linked = '/links/Cafe\u0301/b.aiff'
+    const realPath = (p: string) => (p === linked.normalize('NFC') ? lib.file('b') : p)
+    expect(await unlistOutcomes(lib.dir, [linked, lib.file('b')], { realPath })).toEqual([
+      'unlisted',
+      'unlisted',
+    ])
+    expect(await walk(lib.dbPath, 1)).toEqual([1, 3])
+  })
+
   it('reports a track the library does not have as none, without asking whether Engine is open', async () => {
     const lib = await library([[1, 2]])
     vi.mocked(isEngineDjRunning).mockResolvedValue(true)

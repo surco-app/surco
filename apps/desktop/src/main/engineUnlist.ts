@@ -68,7 +68,8 @@ async function unlistUnique(
     const key = pathKey(options)
     const rowsOf = engineRowFinder(libraryDir, stored)
     const outcomes: LibraryRemoveReport[] = []
-    const entityIds: number[] = []
+    // Two spellings can reach the same row, and a second delete of one entry would fail.
+    const entityIds = new Set<number>()
     const pending: number[] = []
     for (const [index, path] of paths.entries()) {
       const rows = rowsOf(path, key)
@@ -83,7 +84,7 @@ async function unlistUnique(
           ])[0]?.values ?? []
         ).map(([id]) => Number(id))
         if (entities.length === 0) continue
-        entityIds.push(...entities)
+        for (const id of entities) entityIds.add(id)
         pending.push(index)
       }
     }
