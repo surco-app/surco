@@ -481,8 +481,13 @@ describe('TrackList', () => {
   // separate tooltips that could both show as the pointer crossed between the stacked
   // lines. Title and artist now carry the same tooltip, each copy scoped to its text — not
   // the flex-1 layout slot, which stretches past a short title and used to fire the tooltip
-  // across the empty tail. Hovering either the frozen label or the artist reveals both.
-  it('reveals the label and artist by hovering either the title or the artist', () => {
+  // across the empty tail. Like Finder, the name is only repeated when the row cannot read
+  // it whole: with everything visible the tooltip would just echo the row.
+  it('names the row on hover only when its title or artist is cut', () => {
+    const cut = (el: HTMLElement) => {
+      Object.defineProperty(el, 'scrollWidth', { value: 300, configurable: true })
+      Object.defineProperty(el, 'clientWidth', { value: 100, configurable: true })
+    }
     renderList([
       track({
         id: 'a',
@@ -490,14 +495,10 @@ describe('TrackList', () => {
         meta: { title: 'Edited Title', artist: 'Boards of Canada' },
       }),
     ])
-    const titleTrigger = screen.getByText('Frozen Name')
-    fireEvent.focusIn(titleTrigger)
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Frozen Name · Boards of Canada')
-    fireEvent.focusOut(titleTrigger)
-
-    const artistTrigger = screen.getByTestId('track-artist')
-    fireEvent.focusIn(artistTrigger)
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Frozen Name · Boards of Canada')
+    expect(hoverTooltip(screen.getByTestId('track-title'))).toBeNull()
+    cut(screen.getByTestId('track-artist'))
+    expect(hoverTooltip(screen.getByTestId('track-title'))).toBe('Frozen Name · Boards of Canada')
+    expect(hoverTooltip(screen.getByTestId('track-artist'))).toBe('Frozen Name · Boards of Canada')
   })
 
   it('drags a row out to external apps using its source file and cover', () => {
@@ -1205,7 +1206,9 @@ describe('TrackList', () => {
 
   // Return is the keyboard double click, and it sounds the focused row even when it isn't the editor's track.
   it('plays the focused row on Enter without touching the selection', () => {
-    const { onActivate, onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a'])
+    const { onActivate, onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', [
+      'a',
+    ])
     const row = screen.getAllByTestId('track-row')[1]
     const notPrevented = fireEvent.keyDown(row, { key: 'Enter' })
     if (notPrevented) fireEvent.click(row)
@@ -1215,7 +1218,9 @@ describe('TrackList', () => {
 
   // Holding Return fires keydown repeatedly, and each activation toggles play, so it would start and stop the row over and over.
   it('ignores a held Enter so the row does not start and stop repeatedly', () => {
-    const { onActivate, onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a'])
+    const { onActivate, onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', [
+      'a',
+    ])
     const row = screen.getAllByTestId('track-row')[1]
     const notPrevented = fireEvent.keyDown(row, { key: 'Enter', repeat: true })
     if (notPrevented) fireEvent.click(row)

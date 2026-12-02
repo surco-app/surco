@@ -58,6 +58,7 @@ import {
   setDraggedRows,
 } from '../lib/reorderDrag'
 import { rowDisplay } from '../lib/rowDisplay'
+import { rowTextCut } from '../lib/rowTextCut'
 import type { ClickMods } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
 import { useAppSettings } from '../lib/settingsContext'
@@ -637,6 +638,7 @@ const TrackRow = memo(function TrackRow({
     : ''
   const shown = rowDisplay(t)
   const titleFit = useMiddleTruncatedTitle(shown.title)
+  const textRef = useRef<HTMLSpanElement>(null)
   const waveHandoff = useSkeletonHandoff(showWaves && shown.waiting, showWaves && !shown.waiting)
   const { keyNotation, density } = useAppSettings()
   const key = t.meta.key ? keyIn(t.meta.key, keyNotation) : ''
@@ -893,12 +895,14 @@ const TrackRow = memo(function TrackRow({
             )}
           </span>
           {/* The row tooltip (frozen listLabel — not the editable meta.title — so it matches
-              what the row shows) is scoped to the text itself, not this flex-1 layout slot:
+              what the row shows) only appears when the title or artist is cut, as in Finder,
+              where the name is repeated just when it cannot be read whole. It is scoped to the text itself, not this flex-1 layout slot:
               anchored to the slot, it fired across the whole empty tail to the right of a
               short title. The title and the artist each carry their own copy, each width-fit to
               its words, so hovering the gap beside the text, or the wave under it, raises
               nothing. */}
           <span
+            ref={textRef}
             data-fit
             className={`relative ml-0.5 flex min-w-0 flex-1 flex-col justify-between ${rowTextHeight(showWaves)}`}
           >
@@ -914,7 +918,7 @@ const TrackRow = memo(function TrackRow({
                     dir="auto"
                     className={ROW_TITLE}
                   >
-                    <Tooltip label={rowTooltip(t, tr)} />
+                    <Tooltip label={rowTooltip(t, tr)} showIf={() => rowTextCut(textRef.current)} />
                     {titleFit.text === shown.title ? (
                       shown.title
                     ) : (
@@ -940,7 +944,7 @@ const TrackRow = memo(function TrackRow({
                     dir="auto"
                     className="relative block w-fit max-w-full truncate"
                   >
-                    <Tooltip label={rowTooltip(t, tr)} />
+                    <Tooltip label={rowTooltip(t, tr)} showIf={() => rowTextCut(textRef.current)} />
                     {shown.artist || tr('trackList.noArtist')}
                   </span>
                 </span>
