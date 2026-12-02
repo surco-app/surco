@@ -100,8 +100,9 @@ interface Props {
   onRemove: (id: string, onRemoved?: () => void) => void
   // The swipe's removal: that one row, never the selection around it. Outside the Music tab
   // it goes without asking, the way Mail's swipe deletes one message; ⌫ and the menu keep
-  // onRemove and its confirm.
-  onSwipeRemove: (id: string) => void
+  // onRemove and its confirm. Without it the list has no swipe at all: a DJ program's playlist
+  // is not ours to take tracks out of.
+  onSwipeRemove?: (id: string) => void
   // In the Music tab a row is its Music entry: the swipe is the Delete that asks first.
   musicTab?: boolean
   // Applies the row's pending review-tier suggestion — the mouse half of the
@@ -359,7 +360,7 @@ interface RowProps {
   position?: number
   onSelect: (id: string, mods: ClickMods) => void
   onActivate: (track: TrackItem) => void
-  onSwipeRemove: (id: string) => void
+  onSwipeRemove?: (id: string) => void
   musicTab: boolean
   // The row has decided to go and starts its exit: the list starts swallowing the swipe's
   // tail now, not when the track is let go, since the row below rises into it.
@@ -530,7 +531,7 @@ const TrackRow = memo(function TrackRow({
   // A timer, not transitionend, lets the track go once the exit is over, as in ToastStack:
   // jsdom never fires transition events and a cut-short transition would leave the row hung.
   const startRemove = (): void => {
-    if (removingRef.current) return
+    if (removingRef.current || !onSwipeRemove) return
     // The Music tab's Delete asks first and a cancel keeps the row, so the row slides back and
     // hands its track over instead of leaving before the answer.
     if (musicTab) {
@@ -710,7 +711,7 @@ const TrackRow = memo(function TrackRow({
             : undefined
         }
         draggable
-        onWheel={onSwipeWheel}
+        onWheel={onSwipeRemove ? onSwipeWheel : undefined}
         onMouseLeave={closeSwipe}
         onDragStart={(e) => {
           // Hand the OS the untouched source file(s) so the row can be dropped onto Spek,
@@ -1656,7 +1657,7 @@ export const TrackList = memo(function TrackList({
   const startSwipeRemove = useStableCallback((): void => waitOutSwipeTail())
   const removeBySwipe = useStableCallback((id: string): void => {
     waitOutSwipeTail()
-    onSwipeRemove(id)
+    onSwipeRemove?.(id)
   })
   // The rows are real DOM (content-visibility, not windowing), but a screen reader still
   // benefits from an explicit "row 12 of 500" as filters shrink the set. Written straight
@@ -1750,7 +1751,7 @@ export const TrackList = memo(function TrackList({
         position={positions?.[i]}
         onSelect={onSelect}
         onActivate={onActivate}
-        onSwipeRemove={removeBySwipe}
+        onSwipeRemove={onSwipeRemove ? removeBySwipe : undefined}
         musicTab={musicTab}
         onSwipeRemoveStart={startSwipeRemove}
         onAcceptReview={onAcceptReview}

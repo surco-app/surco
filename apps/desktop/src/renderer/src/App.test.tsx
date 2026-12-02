@@ -5754,6 +5754,18 @@ describe('App source playlists', () => {
     await screen.findByTestId('track-separator-s1')
   }
 
+  it('keeps the rows of a DJ playlist under a two-finger swipe', async () => {
+    await openFactory()
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300)
+    for (let i = 0; i < 7; i++) fireEvent.wheel(rowWrapper(0), { deltaX: 80 })
+    width.mockRestore()
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 400))
+    })
+    expect(screen.getAllByTestId('track-row')).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: i18n.t('trackList.remove') })).toBeNull()
+  })
+
   describe('Matching in the editor', () => {
     const withPreview = (path: string, contentId: string) => ({
       path,

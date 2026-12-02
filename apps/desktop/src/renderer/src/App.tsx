@@ -5458,7 +5458,7 @@ export default function App(): React.JSX.Element {
                               onSelect={onSelectTrack}
                               onActivate={toggleTrack}
                               onRemove={removeFromList}
-                              onSwipeRemove={removeOne}
+                              onSwipeRemove={sourceProgram === null ? removeOne : undefined}
                               musicTab={browser.source === 'appleMusic'}
                               onAcceptReview={acceptReviewRow}
                               onPrefetch={handlePrefetch}

@@ -145,6 +145,7 @@ function renderList(
     positions,
     replacedShifts,
     musicTab,
+    swipe = true,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -166,6 +167,7 @@ function renderList(
     positions?: readonly (number | undefined)[]
     replacedShifts?: ReadonlyMap<string, ReplaceShift>
     musicTab?: boolean
+    swipe?: boolean
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -191,7 +193,7 @@ function renderList(
       onSelect={onSelect}
       onActivate={onActivate}
       onRemove={onRemove}
-      onSwipeRemove={onSwipeRemove}
+      onSwipeRemove={swipe ? onSwipeRemove : undefined}
       onAcceptReview={onAcceptReview}
       onPrefetch={onPrefetch}
       duplicateRankById={duplicateRankById}
@@ -1633,6 +1635,13 @@ describe('TrackList swipe to remove', () => {
 
   it('keeps the duration and the format in place when the pointer is on the row', () => {
     renderList([track({ id: 'a', inputPath: '/music/a.flac', duration: 200 })])
+    expect(screen.queryByRole('button', { name: i18n.t('trackList.remove') })).toBeNull()
+  })
+
+  it('does nothing on a swipe where the list cannot remove by swiping', () => {
+    renderList([track({ id: 'a' })], null, [], { swipe: false })
+    swipe(400)
+    expect(screen.getByTestId('track-row').style.transform).toBe('')
     expect(screen.queryByRole('button', { name: i18n.t('trackList.remove') })).toBeNull()
   })
 
