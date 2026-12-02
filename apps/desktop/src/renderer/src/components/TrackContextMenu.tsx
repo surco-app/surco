@@ -317,11 +317,11 @@ function PlaylistItems({
 // Right-click menu for a track or a selection, in four groups: play and convert first, then
 // the tag and playlist work, the file utilities, and the destructive actions last. Over a
 // selection every item stays where it is and the ones that act on a single track grey out,
-// so the menu reads the same whatever is picked. Reveal/open talk
-// to the OS directly through window.api; the list-level actions (search, copy, remove,
-// trash) are delegated to App so the trash flow can route through its confirm dialog and
-// the copies can confirm with a toast. Labels switch on platform because the OS file
-// manager and recycle location differ between macOS and Windows.
+// so the menu reads the same whatever is picked. Reveal/open talk to the OS directly through
+// window.api; the list-level actions (search, copy, remove, trash) are delegated to App so
+// the trash flow can route through its confirm dialog and the copies can confirm with a
+// toast. Labels switch on platform because the OS file manager and recycle location differ
+// between macOS and Windows.
 export function TrackContextMenu({
   track,
   x,

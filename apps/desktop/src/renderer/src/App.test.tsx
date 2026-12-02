@@ -18952,7 +18952,12 @@ describe('App row menu', () => {
     expect(processTrack.mock.calls[0][0].inputPath).toBe('/music/kick.wav')
   })
 
-  it('plays the right-clicked row from its menu', async () => {
+  // jsdom never starts the audio, so whether it sounds is set on the element by hand.
+  function soundingIs(sounding: boolean): void {
+    vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockReturnValue(!sounding)
+  }
+
+  it('plays the right-clicked row from its menu, and names Pause while it sounds', async () => {
     setApi()
     await renderApp()
     const rows = await addTwoTracks()
@@ -18960,7 +18965,93 @@ describe('App row menu', () => {
     fireEvent.contextMenu(rows[1])
     fireEvent.click(await screen.findByTestId('track-menu-play'))
     expect(await screen.findByTestId('player')).toBeInTheDocument()
+    soundingIs(true)
+    try {
+      fireEvent.contextMenu(rows[1])
+      expect(await screen.findByTestId('track-menu-play')).toHaveTextContent('Pause')
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
+  // A track loaded in the player but paused is not playing: the menu offers to play it.
+  it('names Play on the loaded track while its audio is paused', async () => {
+    setApi()
+    await renderApp()
+    const rows = await addTwoTracks()
     fireEvent.contextMenu(rows[1])
-    expect(await screen.findByTestId('track-menu-play')).toHaveTextContent('Pause')
+    fireEvent.click(await screen.findByTestId('track-menu-play'))
+    expect(await screen.findByTestId('player')).toBeInTheDocument()
+    soundingIs(false)
+    try {
+      fireEvent.contextMenu(rows[1])
+      expect(await screen.findByTestId('track-menu-play')).toHaveTextContent(/^Play$/)
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
+  // With a copy of the track in Apple Music the editor's button updates that copy, so the
+  // menu's Convert must write the tags into the copy too and leave the original as it is.
+  it('runs the library action on the copy instead of converting the original', async () => {
+    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.aiff', inPlace: false })
+    setApi({
+      platform: 'darwin',
+      getSettings: vi.fn().mockResolvedValue(settings({ addToAppleMusic: true })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'My Song', artist: 'Artist' }),
+      loadAppleMusicLibrary: vi
+        .fn()
+        .mockResolvedValue([
+          { title: 'My Song', artist: 'Artist', persistentId: '0123456789ABCDEF' },
+        ]),
+      appleMusicEntryLocation: vi.fn().mockResolvedValue('/music/old/my-song.aiff'),
+      appleMusicEntryMeta: vi.fn<Api['appleMusicEntryMeta']>().mockResolvedValue(null),
+      fileExists: vi.fn().mockResolvedValue(true),
+      readCoverFull: vi.fn<Api['readCoverFull']>().mockResolvedValue(null),
+      properties: vi.fn().mockResolvedValue({
+        container: 'wav',
+        codec: 'pcm_s16le',
+        sampleRateHz: 44100,
+        bitDepth: 16,
+        channels: 2,
+        bitrateKbps: 1411,
+        sizeBytes: 9_000_000,
+        createdMs: null,
+        modifiedMs: null,
+        tagFormats: [],
+      }),
+      loudness: vi.fn().mockResolvedValue({
+        integratedLufs: -12.2,
+        truePeakDb: -0.5,
+        lra: 6,
+        channelBalanceDb: null,
+        dcOffset: null,
+        crestDb: 13.2,
+        noiseFloorDb: null,
+        peakCount: 2,
+      }),
+      fingerprint: vi.fn(async (path: string) => path),
+      comparePair: vi
+        .fn()
+        .mockResolvedValue({ correlation: 0.9956, residualDb: -20.5, gainDb: -2.2 }),
+      processTrack,
+    })
+    await renderApp()
+    const rows = await addOneTrack()
+    fireEvent.click(rows[0])
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/), {
+      timeout: 3000,
+    })
+    await screen.findByTestId('library-row')
+    fireEvent.contextMenu(rows[0])
+    const convert = await screen.findByTestId('track-menu-convert')
+    expect(convert).toHaveTextContent(/^Update$/)
+    fireEvent.click(convert)
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
+    expect(processTrack.mock.calls[0][0]).toMatchObject({
+      inputPath: '/music/old/my-song.aiff',
+      tagsInPlace: true,
+    })
   })
 })

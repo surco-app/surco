@@ -4393,7 +4393,9 @@ export default function App(): React.JSX.Element {
           y={menu.y}
           onClose={close}
           onPlay={toggleTrack}
-          playing={playerVisible && playerTrack?.id === menu.track.id}
+          playing={
+            playerVisible && playerTrack?.id === menu.track.id && audioRef.current?.paused === false
+          }
           convertLabel={editorConvertLabelRef.current || tr('commands.processCurrent')}
           canConvert={targets.length > 1 ? canProcessAll : canProcessSelected}
           onConvert={() => convertFromMenu(menu.track)}
