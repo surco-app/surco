@@ -1020,6 +1020,19 @@ describe('ExportButton library copy', () => {
     expect(screen.getByTestId('process-format-aiff')).toHaveAttribute('aria-checked', 'false')
   })
 
+  // Both halves are one control: a body dimmed while the copy is compared next to a vivid
+  // format half read as two buttons in two states. The menu still opens, since a pick is kept.
+  it('dims the format half with the body while the copy is still being compared', () => {
+    render(
+      <ExportButton {...baseProps} incomplete={false} libraryCopy={{ ...offer, held: true }} />,
+    )
+    expect(screen.getByTestId('process-btn')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('process-format-fill')).not.toHaveAttribute('data-on')
+    const toggle = screen.getByTestId('process-format-toggle')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  })
+
   // A body that ignores its press has to say why, as the missing-tags case does.
   it('says the copy is still being compared on the held body', () => {
     render(
