@@ -1,10 +1,30 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ResizeHandle } from './ResizeHandle'
 
-afterEach(cleanup)
+const setPointerCapture = vi.fn()
+
+beforeEach(() => {
+  setPointerCapture.mockClear()
+  Element.prototype.setPointerCapture = setPointerCapture
+  vi.stubGlobal(
+    'PointerEvent',
+    class extends MouseEvent {
+      pointerId: number
+      constructor(type: string, init: MouseEventInit & { pointerId?: number } = {}) {
+        super(type, init)
+        this.pointerId = init.pointerId ?? 0
+      }
+    },
+  )
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 // A tooltip advertises a gesture. When the panel has nothing to fit to (an empty list),
 // the caller drops the title so the divider never promises a double-click that can't do
@@ -54,4 +74,24 @@ describe('ResizeHandle', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('Fit to content')
     vi.useRealTimers()
   })
+
+  // Without capture the pointer leaves the divider as soon as it outruns it, and the rows
+  // it crosses light up, show their hand cursor and prepare their tooltips mid-drag.
+  it('captures the pointer on press so the drag stays on the divider', () => {
+    render(<ResizeHandle onPointerDown={vi.fn()} />)
+    fireEvent.pointerDown(screen.getByRole('separator'), { pointerId: 7 })
+    expect(setPointerCapture).toHaveBeenCalledWith(7)
+  })
+
+  it.each(['lostPointerCapture', 'pointerCancel'] as const)(
+    'ends the drag highlight on %s, even though no pointerup arrives',
+    (name) => {
+      render(<ResizeHandle onPointerDown={vi.fn()} />)
+      const handle = screen.getByRole('separator')
+      fireEvent.pointerDown(handle)
+      expect(handle).toHaveAttribute('data-resizing', 'true')
+      fireEvent[name](handle)
+      expect(handle).not.toHaveAttribute('data-resizing')
+    },
+  )
 })

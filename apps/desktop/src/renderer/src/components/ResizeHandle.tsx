@@ -28,12 +28,18 @@ export function ResizeHandle({
     <div
       role="separator"
       aria-orientation="vertical"
+      data-resizing={resizing || undefined}
       onPointerDown={(e) => {
+        // Captured, the pointer and its col-resize cursor stay on the divider while
+        // it outruns it; otherwise the rows' button cursor and hover win mid-drag.
+        e.currentTarget.setPointerCapture(e.pointerId)
         setResizing(true)
         onPointerDown(e)
       }}
+      onLostPointerCapture={() => setResizing(false)}
+      onPointerCancel={() => setResizing(false)}
       onDoubleClick={onDoubleClick}
-      className="relative z-10 w-px shrink-0 cursor-col-resize bg-[var(--color-line)] transition-colors hover:bg-[var(--color-accent)]"
+      className="relative z-10 w-px shrink-0 cursor-col-resize bg-[var(--color-line)] transition-colors hover:bg-[var(--color-accent)] data-[resizing]:bg-[var(--color-accent)]"
     >
       <div className="absolute inset-y-0 -left-1 -right-1" />
       {title && !resizing && <Tooltip label={title} />}

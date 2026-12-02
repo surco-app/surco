@@ -2488,6 +2488,7 @@ describe('App column widths', () => {
     const at = (event: Event, clientX: number): Event =>
       Object.defineProperty(event, 'clientX', { value: clientX })
     const divider = screen.getAllByRole('separator')[0]
+    Element.prototype.setPointerCapture = vi.fn()
     fireEvent(divider, at(createEvent.pointerDown(divider), 350))
     fireEvent(window, at(createEvent.pointerMove(window), 400))
     fireEvent(window, at(createEvent.pointerUp(window), 400))
@@ -12677,6 +12678,7 @@ describe('App editor prop stability', () => {
       const at = (event: Event, clientX: number): Event =>
         Object.defineProperty(event, 'clientX', { value: clientX })
       const before = editorRenders.count
+      Element.prototype.setPointerCapture = vi.fn()
       fireEvent(border, at(createEvent.pointerDown(border), 700))
       fireEvent(window, at(createEvent.pointerMove(window), 640))
       act(() => {

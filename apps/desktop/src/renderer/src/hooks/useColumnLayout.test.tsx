@@ -14,7 +14,7 @@ function pointerDown(clientX: number): React.PointerEvent {
   return { clientX, preventDefault: () => {} } as unknown as React.PointerEvent
 }
 
-function pointer(type: 'pointermove' | 'pointerup', clientX: number): void {
+function pointer(type: 'pointermove' | 'pointerup' | 'pointercancel', clientX: number): void {
   const event = new Event(type) as Event & { clientX: number }
   Object.defineProperty(event, 'clientX', { value: clientX })
   window.dispatchEvent(event)
@@ -89,6 +89,14 @@ describe('useColumnLayout', () => {
     act(() => pointer('pointermove', 340))
     act(() => pointer('pointerup', 340))
     expect(onCommit.mock.calls[0][0]).toEqual({ results: 0.3, list: 367 / 1362 })
+  })
+
+  it('ends the drag when the system cancels the pointer, so the col-resize cursor never sticks', () => {
+    const { result } = setup()
+    act(() => result.current.startResize('list', pointerDown(300)))
+    expect(document.body.style.cursor).toBe('col-resize')
+    act(() => pointer('pointercancel', 300))
+    expect(document.body.style.cursor).toBe('')
   })
 
   it('commits nothing for a click on the divider that moves nothing', () => {
