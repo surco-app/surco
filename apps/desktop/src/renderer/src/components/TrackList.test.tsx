@@ -2026,15 +2026,24 @@ describe('TrackList keyboard selection', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
-  // Plain Space plays the track, so toggling one row in or out of a multi-selection from
-  // the keyboard needs its own chord: ⌘Space / Ctrl+Space, the file-manager convention.
-  it('toggles the focused row in or out of the selection with Cmd/Ctrl+Space', () => {
+  // ⌘Space is Spotlight on the Mac, so there the skipping selection goes on ⇧Space, which
+  // Finder already uses to extend. With the focus on the row, the ⇧ no longer falls to play.
+  it('toggles the focused row in or out of the selection with Shift+Space on the Mac', () => {
     const { onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a')
     const rows = screen.getAllByTestId('track-row')
-    fireEvent.keyDown(rows[1], { key: ' ', metaKey: true })
+    expect(fireEvent.keyDown(rows[1], { key: ' ', shiftKey: true })).toBe(false)
     expect(onSelect).toHaveBeenCalledWith('b', { meta: true })
+    fireEvent.keyDown(rows[1], { key: ' ', metaKey: true })
+    expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps Ctrl+Space for it on Windows and Linux', () => {
+    api.platform = 'win32'
+    const { onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a')
+    const rows = screen.getAllByTestId('track-row')
     fireEvent.keyDown(rows[1], { key: ' ', ctrlKey: true })
-    expect(onSelect).toHaveBeenCalledTimes(2)
+    expect(onSelect).toHaveBeenCalledWith('b', { meta: true })
+    expect(fireEvent.keyDown(rows[1], { key: ' ', shiftKey: true })).toBe(true)
   })
 })
 

@@ -787,9 +787,13 @@ const TrackRow = memo(function TrackRow({
               onExtendKey(t.id, e.key === 'ArrowDown' ? 1 : -1)
               return
             }
-            // Plain Space plays, so ⌘Space / Ctrl+Space toggles the focused row in or out of
-            // the selection without dropping the rest, like a ⌘-click.
-            if (e.key === ' ' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+            // Plain Space plays, so a modified Space toggles the focused row in or out of the
+            // selection without dropping the rest, like a ⌘-click. ⌘Space is Spotlight on the
+            // Mac, so there it is ⇧Space, which Finder already uses to extend; elsewhere Ctrl+Space.
+            const toggleChord = isMacOS()
+              ? e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey
+              : e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+            if (e.key === ' ' && toggleChord) {
               e.preventDefault()
               onSelect(t.id, { meta: true })
               return
