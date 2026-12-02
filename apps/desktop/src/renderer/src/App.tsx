@@ -1933,12 +1933,6 @@ export default function App(): React.JSX.Element {
     // set without threading visibleTracks (declared below) into the function's closure.
     const visible = visibleTracksRef.current
     if (visible.length === 0) return
-    // Toggle: with every visible row already selected, a second press clears the selection
-    // rather than re-selecting the same set — one control both selects all and deselects all.
-    if (selectedIds.length === visible.length && visible.every((t) => selectedIds.includes(t.id))) {
-      setSelection({ ids: [], anchor: null })
-      return
-    }
     // Adding to the selection keeps the anchor, as a Cmd-click does: the track open in the
     // editor holds a Discogs search that jumping to the first row would throw away.
     const keepsAnchor = visible.some((t) => t.id === selection.anchor)

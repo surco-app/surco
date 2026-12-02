@@ -10946,7 +10946,7 @@ describe('App multi-select convert', () => {
     await renderApp()
     await addTwoTracks()
     runMenu('select-all')
-    runMenu('select-all')
+    fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByTestId('field-title')).toBeNull())
     runMenu('process-all')
     const cancel = await screen.findByTestId('batch-run-cancel')
@@ -13438,19 +13438,16 @@ describe('App filter selection', () => {
 })
 
 describe('App select all', () => {
-  // One control, two jobs: select-all selects every track, and pressing it again once they
-  // are all selected clears the selection instead of pointlessly re-selecting the same set.
-  it('toggles between selecting every track and clearing the selection', async () => {
+  // Cmd+A is always "everything you see"; deselecting is Escape. A second Cmd+A that emptied
+  // the selection undid the work of whoever pressed it just in case.
+  it('keeps every track selected on a second select-all, and Escape clears it', async () => {
     await renderApp()
     await addTwoTracks()
     runMenu('select-all')
-    let rows = screen.getAllByTestId('track-row')
-    expect(rows[0]).toHaveAttribute('aria-selected', 'true')
-    expect(rows[1]).toHaveAttribute('aria-selected', 'true')
     runMenu('select-all')
-    rows = screen.getAllByTestId('track-row')
-    expect(rows[0]).toHaveAttribute('aria-selected', 'false')
-    expect(rows[1]).toHaveAttribute('aria-selected', 'false')
+    for (const row of screen.getAllByTestId('track-row')) expect(row).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    for (const row of screen.getAllByTestId('track-row')) expect(row).toHaveAttribute('aria-selected', 'false')
   })
 
   // The track open in the editor carries a Discogs search; select-all jumping the editor to
