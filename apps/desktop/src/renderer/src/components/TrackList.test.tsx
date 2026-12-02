@@ -518,18 +518,24 @@ describe('TrackList', () => {
   // In the 32 px compact box the number badge covers half of the centred note, so the
   // two glyphs read as a smudge; the number already fills the box and says "no cover".
   it('drops the empty cover note in compact density when the row shows its number', () => {
-    renderList([track({ id: 'a' })], null, [], { positions: [3] })
+    renderList([track({ id: 'a' })], null, [], { positions: [3], showWaves: false })
     expect(screen.getByTestId('track-cover-placeholder-note')).toHaveClass('compact:hidden')
   })
 
   it('keeps the empty cover note in compact density when the row shows no number', () => {
-    renderList([track({ id: 'a' })])
+    renderList([track({ id: 'a' })], null, [], { showWaves: false })
+    expect(screen.getByTestId('track-cover-placeholder-note')).not.toHaveClass('compact:hidden')
+  })
+
+  it('keeps the empty cover note with waves, where the 48 px compact box holds both glyphs', () => {
+    renderList([track({ id: 'a' })], null, [], { positions: [3], showWaves: true })
     expect(screen.getByTestId('track-cover-placeholder-note')).not.toHaveClass('compact:hidden')
   })
 
   it('keeps the empty cover note while converting, when the number is not drawn', () => {
     renderList([track({ id: 'a', status: 'processing', stage: 'converting' })], null, [], {
       positions: [3],
+      showWaves: false,
     })
     expect(screen.getByTestId('track-cover-placeholder-note')).not.toHaveClass('compact:hidden')
   })
