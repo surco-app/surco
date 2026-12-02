@@ -587,6 +587,8 @@
     "rename": "Dateinamen erstellen…",
     "shortcuts": "Tastenkürzel…",
     "selectAll": "Alles auswählen",
+    "moveUp": "Nach oben verschieben",
+    "moveDown": "Nach unten verschieben",
     "trackMenu": "Track-Menü öffnen",
     "fillAll": "Aus dem Dateinamen füllen, ganze Liste",
     "deriveTags": "Aus dem Dateinamen füllen, ausgewählte Tracks",

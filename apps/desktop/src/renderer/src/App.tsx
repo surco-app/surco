@@ -254,13 +254,14 @@ import {
   type SavedCues,
 } from './lib/phraseCountBatch'
 import { isMacOS } from './lib/platform'
-import { reopenedPlaylist } from './lib/playlistEdits'
+import { reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blocksOf,
   blocksWith,
   distinctById,
   listScopeFlags,
   openPlaylistEditsOf,
+  orderKeysOf,
   type PlaylistScope,
   playlistMembership,
   playlistPositions,
@@ -4318,6 +4319,19 @@ export default function App(): React.JSX.Element {
       reorderEnabled ? { onMove: moveInRekordbox, onRemoveSeparator: removeSeparator } : undefined,
     [reorderEnabled, moveInRekordbox, removeSeparator],
   )
+  // The keyboard twin of a drag: the same lines the list counts, the same keys it moves and
+  // the same write, so ⌥⌘↑/↓ lands where dropping the rows one line over would.
+  const moveSelectedRows = useStableCallback((dir: -1 | 1): void => {
+    if (!reorder) return
+    const order = orderKeysOf(
+      rowKeys(visibleRows),
+      shownSeparators,
+      playlistScope?.trailingSeparators,
+    )
+    const moving = order.filter((k) => selectedIdSet.has(k))
+    const before = stepBefore(order, new Set(moving), dir)
+    if (before !== undefined) reorder.onMove(moving, before)
+  })
   const tellReorderBlocked = useStableCallback((): void => {
     pushToast(store, {
       key: 'reorder-hint',
@@ -4717,6 +4731,7 @@ export default function App(): React.JSX.Element {
       openUsbExport: usbAvailable ? () => openUsbExport() : undefined,
       openSessionWizard: sessionProgram ? () => openSessionAt('root') : undefined,
       selectAll,
+      moveRows: reorder ? moveSelectedRows : null,
       askFillAll: onFillAll,
       moveSelection,
       stepTrackInField,

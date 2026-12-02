@@ -29,6 +29,23 @@ export function moveBefore<T>(
   return [...rest.slice(0, at), ...moved, ...rest.slice(at)]
 }
 
+// The drop target that moves `moving` one line up or down, so ⌥⌘↑/↓ writes what a drag
+// would: null for the end, undefined when the block already sits at that edge. Down lands
+// before the line two past the block's last one, skipping lines of the block itself.
+export function stepBefore(
+  order: readonly string[],
+  moving: ReadonlySet<string>,
+  dir: -1 | 1,
+): string | null | undefined {
+  if (dir === -1) {
+    const i = order.findIndex((k) => moving.has(k))
+    return i <= 0 ? undefined : order[i - 1]
+  }
+  const j = order.findLastIndex((k) => moving.has(k))
+  if (j === -1 || j === order.length - 1) return undefined
+  return order.slice(j + 2).find((k) => !moving.has(k)) ?? null
+}
+
 // The playlist as it will read once a move is written.
 export function movedEntries(
   entries: SourcePlaylistEntry[],

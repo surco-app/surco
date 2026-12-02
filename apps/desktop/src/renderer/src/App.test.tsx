@@ -6746,6 +6746,65 @@ describe('App source playlists', () => {
     )
   })
 
+  // The keyboard twin of the drag: one press moves the selection one line, and writes to
+  // rekordbox exactly what dropping it there would.
+  it('moves the selected row one place up with Opt+Cmd+Up, writing where a drag would', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({ platform: 'darwin', dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+    fireEvent.click(screen.getAllByTestId('track-row')[2])
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        { kind: 'move', playlistId: 'f', linkIds: ['l3'], beforeLinkId: 'l2' },
+        'Factory',
+      ),
+    )
+  })
+
+  // Windows has no ⌥⌘, and Ctrl+Alt is AltGr there. A row passes a separator one press at a
+  // time, as it would by dragging it just below.
+  it('moves the selected row one place down with Alt+Shift+Down on Windows', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({ platform: 'win32', dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.keyDown(window, { key: 'ArrowDown', altKey: true, shiftKey: true })
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        { kind: 'move', playlistId: 'f', linkIds: ['l1'], beforeLinkId: 'l2' },
+        'Factory',
+      ),
+    )
+  })
+
+  // A press at the top has nowhere to go, and a write that changes nothing still rewrites
+  // the DJ's library.
+  it('writes nothing when the first row is moved up with Opt+Cmd+Up', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({ platform: 'darwin', dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+    await act(async () => {})
+    expect(edit).not.toHaveBeenCalled()
+  })
+
+  // Surco's own list has no order of its own to keep, so the keys there do nothing and the
+  // palette shows them off rather than offering a move that never happens.
+  it("leaves Surco's own list as it is under Opt+Cmd+Down", async () => {
+    setApi({ platform: 'darwin' })
+    await renderApp()
+    await addTwoTracks()
+    const names = () => screen.getAllByTestId('track-title').map((t) => t.textContent)
+    const before = names()
+    fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true })
+    await act(async () => {})
+    expect(names()).toEqual(before)
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    fireEvent.change(await screen.findByTestId('palette-input'), {
+      target: { value: 'Move Down' },
+    })
+    expect(screen.getByTestId('palette-item')).toHaveAttribute('aria-disabled', 'true')
+  })
+
   // Sorted by artist, a drop between two rows means nothing in the playlist's own order.
   // The reason is told when a drop is tried, not pinned above every sorted list: a DJ who
   // sorts to look, not to reorder, never needs it.

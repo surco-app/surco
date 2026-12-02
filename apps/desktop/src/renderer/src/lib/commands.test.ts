@@ -67,6 +67,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     pickFiles: () => {},
     openListReview: vi.fn(),
     selectAll: () => {},
+    moveRows: null,
     askFillAll: () => {},
     moveSelection: () => {},
     stepTrackInField: () => {},

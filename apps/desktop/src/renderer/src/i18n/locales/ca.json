@@ -587,6 +587,8 @@
     "rename": "Generar el nom del fitxer…",
     "shortcuts": "Dreceres de teclat…",
     "selectAll": "Seleccionar-ho tot",
+    "moveUp": "Puja una posició",
+    "moveDown": "Baixa una posició",
     "trackMenu": "Obrir el menú de la pista",
     "fillAll": "Omplir des del nom del fitxer, tota la llista",
     "deriveTags": "Omplir des del nom del fitxer, pistes seleccionades",

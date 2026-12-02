@@ -85,6 +85,17 @@ export function rowKeys(tracks: readonly { id: string }[]): string[] {
   })
 }
 
+export function orderKeysOf(
+  keys: readonly string[],
+  separatorBefore?: ReadonlyMap<string, readonly string[]>,
+  trailing?: readonly string[],
+): string[] {
+  return [
+    ...keys.flatMap((key) => [...(separatorBefore?.get(key) ?? []), key]),
+    ...(trailing ?? []),
+  ]
+}
+
 export function playlistPositions(
   all: readonly { id: string }[],
   shown: readonly { id: string }[],

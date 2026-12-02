@@ -587,6 +587,8 @@
     "rename": "Composer le nom du fichier…",
     "shortcuts": "Raccourcis clavier…",
     "selectAll": "Tout sélectionner",
+    "moveUp": "Monter d’un cran",
+    "moveDown": "Descendre d’un cran",
     "trackMenu": "Ouvrir le menu du morceau",
     "fillAll": "Remplir depuis le nom du fichier, toute la liste",
     "deriveTags": "Remplir depuis le nom du fichier, morceaux sélectionnés",

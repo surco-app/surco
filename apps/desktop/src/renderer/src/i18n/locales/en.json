@@ -587,6 +587,8 @@
     "rename": "Build file name…",
     "shortcuts": "Keyboard shortcuts…",
     "selectAll": "Select all",
+    "moveUp": "Move Up",
+    "moveDown": "Move Down",
     "trackMenu": "Open the track menu",
     "fillAll": "Fill from file name, whole list",
     "deriveTags": "Fill from file name, selected tracks",

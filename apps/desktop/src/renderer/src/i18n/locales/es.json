@@ -587,6 +587,8 @@
     "rename": "Generar nombre del archivo…",
     "shortcuts": "Atajos de teclado…",
     "selectAll": "Seleccionar todo",
+    "moveUp": "Subir un puesto",
+    "moveDown": "Bajar un puesto",
     "trackMenu": "Abrir el menú de la pista",
     "fillAll": "Rellenar desde el nombre del archivo, toda la lista",
     "deriveTags": "Rellenar desde el nombre del archivo, pistas seleccionadas",

@@ -44,6 +44,21 @@ export const SHORTCUT_DEFAULTS: ShortcutDef[] = [
   { id: 'prev', chord: ['up'] },
   { id: 'next-in-field', chord: ['alt', 'down'], liveWhileTyping: true },
   { id: 'prev-in-field', chord: ['alt', 'up'], liveWhileTyping: true },
+  // Off the Mac ⌥⌘ would be Ctrl+Alt, which is AltGr, and Ctrl+↑/↓ already steps tracks, so
+  // Windows takes Alt+Shift+↑/↓, the keys Spotify moves tracks with there. Guarded while
+  // typing, where ⌥⌘↑/↓ and Alt+Shift+↑/↓ move or select text.
+  {
+    id: 'move-up',
+    chord: ['mod', 'alt', 'up'],
+    winChord: ['alt', 'shift', 'up'],
+    suppressWhileTyping: true,
+  },
+  {
+    id: 'move-down',
+    chord: ['mod', 'alt', 'down'],
+    winChord: ['alt', 'shift', 'down'],
+    suppressWhileTyping: true,
+  },
   { id: 'seek-back', chord: ['left'] },
   { id: 'seek-forward', chord: ['right'] },
   { id: 'search', chord: ['mod', 'f'] },

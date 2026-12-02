@@ -255,6 +255,9 @@ export interface CommandDeps {
   openUsbExport?: () => void
   openSessionWizard?: () => void
   selectAll: () => void
+  // Moves the selection one line in the open playlist, as a drag would; null where the list
+  // has no order of its own to change.
+  moveRows: ((dir: -1 | 1) => void) | null
   askFillAll: () => void
   moveSelection: (delta: number) => void
   stepTrackInField: (delta: 1 | -1) => void
@@ -444,6 +447,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     openUsbExport,
     openSessionWizard,
     selectAll,
+    moveRows,
     askFillAll,
     moveSelection,
     stepTrackInField,
@@ -664,6 +668,22 @@ export function buildCommands(deps: CommandDeps): Command[] {
       hint: hintFor('select-all'),
       enabled: tracks.length > 0,
       run: selectAll,
+    },
+    {
+      id: 'move-up',
+      group: 'library',
+      title: tr('commands.moveUp'),
+      hint: hintFor('move-up'),
+      enabled: moveRows !== null && selectedTracksCount > 0,
+      run: () => moveRows?.(-1),
+    },
+    {
+      id: 'move-down',
+      group: 'library',
+      title: tr('commands.moveDown'),
+      hint: hintFor('move-down'),
+      enabled: moveRows !== null && selectedTracksCount > 0,
+      run: () => moveRows?.(1),
     },
     {
       id: 'fill-all',

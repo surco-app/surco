@@ -257,6 +257,19 @@ describe('sidebar shortcut', () => {
     expect(matchChord(win, ['mod', 'h'], true)).toBe('find-replace')
   })
 
+  // Windows takes Alt+Shift+↑/↓, Spotify's move keys there: Ctrl+Alt is AltGr and Ctrl+↑/↓
+  // already steps tracks. Never while typing, where the arrows move the caret.
+  it('moves the selection with ⌥⌘↑/↓ on the Mac and Alt+Shift+↑/↓ on Windows', () => {
+    const mac = resolveBindings({}, true)
+    expect(matchChord(mac, ['mod', 'alt', 'up'], false)).toBe('move-up')
+    expect(matchChord(mac, ['mod', 'alt', 'down'], false)).toBe('move-down')
+    expect(matchChord(mac, ['mod', 'alt', 'down'], true)).toBeNull()
+    const win = resolveBindings({}, false)
+    expect(matchChord(win, ['alt', 'shift', 'up'], false)).toBe('move-up')
+    expect(matchChord(win, ['alt', 'shift', 'down'], false)).toBe('move-down')
+    expect(matchChord(win, ['alt', 'shift', 'up'], true)).toBeNull()
+  })
+
   it('never binds Ctrl+Alt on Windows, because AltGr arrives as Ctrl+Alt and typing ś or đ would fire it', () => {
     const withAltGr = [...resolveBindings({}, false)]
       .filter(([, chord]) => chord.includes('mod') && chord.includes('alt'))

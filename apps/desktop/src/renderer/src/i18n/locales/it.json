@@ -587,6 +587,8 @@
     "rename": "Genera nome del file…",
     "shortcuts": "Scorciatoie da tastiera…",
     "selectAll": "Seleziona tutto",
+    "moveUp": "Sposta su",
+    "moveDown": "Sposta giù",
     "trackMenu": "Apri il menu del brano",
     "fillAll": "Compila dal nome del file, tutto l'elenco",
     "deriveTags": "Compila dal nome del file, brani selezionati",

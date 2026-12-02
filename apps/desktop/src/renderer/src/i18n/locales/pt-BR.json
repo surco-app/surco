@@ -587,6 +587,8 @@
     "rename": "Gerar nome do arquivo…",
     "shortcuts": "Atalhos de teclado…",
     "selectAll": "Selecionar tudo",
+    "moveUp": "Mover para cima",
+    "moveDown": "Mover para baixo",
     "trackMenu": "Abrir o menu da faixa",
     "fillAll": "Preencher a partir do nome do arquivo, lista inteira",
     "deriveTags": "Preencher a partir do nome do arquivo, faixas selecionadas",

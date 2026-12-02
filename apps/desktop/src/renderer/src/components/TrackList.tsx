@@ -47,7 +47,7 @@ import { coastDistance, releaseVelocity, type TrailPoint } from '../lib/momentum
 import { prefersReducedMotion } from '../lib/motion'
 import { isMacOS } from '../lib/platform'
 import { moveBefore } from '../lib/playlistEdits'
-import { rowKeys } from '../lib/playlistView'
+import { orderKeysOf, rowKeys } from '../lib/playlistView'
 import { STAGE_PROGRESS } from '../lib/progress'
 import {
   clearDraggedRows,
@@ -1465,10 +1465,7 @@ export const TrackList = memo(function TrackList({
   const [dropBefore, setDropBefore] = useState<string | null | undefined>(undefined)
   const keys = useMemo(() => rowKeys(tracks), [tracks])
   const orderKeys = useMemo(
-    () => [
-      ...keys.flatMap((key) => [...(separatorBefore?.get(key) ?? []), key]),
-      ...(trailingSeparators ?? []),
-    ],
+    () => orderKeysOf(keys, separatorBefore, trailingSeparators),
     [keys, separatorBefore, trailingSeparators],
   )
   const edgeScroll = useRef<{ step: number; frame: number | null }>({ step: 0, frame: null })

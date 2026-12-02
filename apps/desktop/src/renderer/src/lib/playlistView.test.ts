@@ -14,6 +14,7 @@ import {
   listScopeFlags,
   type OpenPlaylistEditsContext,
   openPlaylistEditsOf,
+  orderKeysOf,
   playlistMembership,
   playlistPositions,
   playlistView,
@@ -325,6 +326,17 @@ describe('rowKeys', () => {
   it('keys each repeat of a track apart, so React and the separators can tell the rows apart', () => {
     expect(rowKeys(['a', 'c', 'c', 'c'].map((id) => ({ id })))).toEqual(['a', 'c', 'c~1', 'c~2'])
   })
+})
+
+// The playlist's lines as a drop and ⌥⌘↑/↓ count them, separators included.
+describe('orderKeysOf', () => {
+  it('puts each separator before its row and the trailing ones last', () =>
+    expect(orderKeysOf(['a', 'b'], new Map([['b', ['s1']]]), ['s2'])).toEqual([
+      'a',
+      's1',
+      'b',
+      's2',
+    ]))
 })
 
 // The number on a row is where the track sits in the playlist, the one a DJ reads off
