@@ -794,7 +794,7 @@
         "steps": [
           {
             "lead": "Busque.",
-            "text": "Digite o nome do release ou cole um release id do Discogs, e aperte “Buscar” ou a tecla /."
+            "text": "Digite o nome do release ou cole um release id do Discogs, e aperte Enter."
           },
           {
             "lead": "Escolha a prensagem.",

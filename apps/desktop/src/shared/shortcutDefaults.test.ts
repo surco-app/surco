@@ -268,6 +268,18 @@ describe('sidebar shortcut', () => {
     expect(findConflicts(resolveBindings({}, false))).toEqual([])
   })
 
+  // ⌘F was find & replace's own key until search took it. Whoever recorded it again on
+  // purpose would now have both commands on ⌘F and find & replace would win it, so that
+  // saved key is dropped and find & replace goes back to its default.
+  it('drops a saved ⌘F for find & replace, which search owns now', () => {
+    for (const mac of [true, false]) {
+      const b = resolveBindings({ 'find-replace': ['mod', 'f'] }, mac)
+      expect(b.get('find-replace')).toEqual(mac ? ['mod', 'alt', 'f'] : ['mod', 'h'])
+      expect(matchChord(b, ['mod', 'f'], false)).toBe('search')
+      expect(findConflicts(b)).toEqual([])
+    }
+  })
+
   it('lets the saved override beat the default on both platforms', () => {
     for (const mac of [true, false]) {
       const b = resolveBindings({ 'toggle-sidebar': ['mod', 'shift', 'j'] }, mac)

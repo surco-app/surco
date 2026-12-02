@@ -794,7 +794,7 @@
         "steps": [
           {
             "lead": "Search.",
-            "text": "Type the release name or paste a Discogs release id, and press “Search” or the / key."
+            "text": "Type the release name or paste a Discogs release id, and press Enter."
           },
           {
             "lead": "Pick the pressing.",

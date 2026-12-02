@@ -794,7 +794,7 @@
         "steps": [
           {
             "lead": "Cerca.",
-            "text": "Scrivi il nome del disco o incolla un ID di release di Discogs, e premi «Cerca» o il tasto /."
+            "text": "Scrivi il nome del disco o incolla un ID di release di Discogs, e premi Invio."
           },
           {
             "lead": "Scegli l'edizione.",

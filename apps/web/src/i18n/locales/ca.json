@@ -794,7 +794,7 @@
         "steps": [
           {
             "lead": "Cerca.",
-            "text": "Escriu el nom del disc o enganxa un ID de release de Discogs, i prem «Cercar» o la tecla /."
+            "text": "Escriu el nom del disc o enganxa un ID de release de Discogs, i prem Retorn."
           },
           {
             "lead": "Tria l'edició.",
