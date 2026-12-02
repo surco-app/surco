@@ -42,3 +42,27 @@ export function formatShortcut(keys: string[], mac: boolean): string {
   )
   return parts.join(mac ? '' : '+')
 }
+
+// Text written once for every platform, like the changelog, names chords with the Mac
+// glyphs. Off mac each chord is spelled out as formatShortcut would, and a lone modifier
+// (⌥ with a click, ⌘+wheel) keeps its own name. A '+' right after the modifiers is the
+// key itself (⌘+ zooms in) unless a word follows it, and a period or comma after them
+// ends the sentence rather than naming a key. ⌘ and ⌃ are both Ctrl off the Mac, so a
+// sentence naming ⌃ is about the Mac keys themselves and stays as written. ⌘Q is Alt+F4
+// on Windows, where Electron's quit role has no accelerator.
+const GLYPH_TOKEN: Record<string, string> = { '⌘': 'mod', '⌥': 'alt', '⇧': 'shift' }
+const GLYPH_KEY: Record<string, string> = { '⏎': 'enter', '↩': 'enter', '⌫': 'backspace' }
+const TOKEN_ORDER = ['mod', 'alt', 'shift']
+
+export function shortcutsInText(text: string, platform: string): string {
+  if (platform === 'darwin' || text.includes('⌃')) return text
+  return text.replace(
+    /([⌥⇧⌘]+)([A-Z0-9⏎↩⌫←→↑↓[\]=-]|\+(?!\p{L}))?/gu,
+    (_, glyphs: string, key?: string) => {
+      if (platform === 'win32' && glyphs === '⌘' && key === 'Q') return 'Alt+F4'
+      const held = new Set([...glyphs].map((g) => GLYPH_TOKEN[g]))
+      const tokens = TOKEN_ORDER.filter((t) => held.has(t))
+      return formatShortcut(key ? [...tokens, GLYPH_KEY[key] ?? key] : tokens, false)
+    },
+  )
+}
