@@ -94,6 +94,13 @@ export function removeEverywhere(
           }
         }
       }
+      // Music already lost these entries, so the Music tab drops their rows even where the
+      // file stays.
+      for (const index of unmusiced) {
+        const result = results[index]
+        if (result.where === 'kept' || result.where === 'failed')
+          results[index] = { ...result, musicGone: true }
+      }
     }
 
     return allFiles.map((file) => results[files.findIndex((f) => f.path === file.path)])

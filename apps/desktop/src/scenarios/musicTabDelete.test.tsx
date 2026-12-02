@@ -170,6 +170,12 @@ describe.skipIf(process.platform !== 'darwin')(
       expect(music.entry(entry)).toBeUndefined()
     })
 
+    it('drops the row from the Music tab, since Music no longer has the entry', async () => {
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0), {
+        timeout: 10_000,
+      })
+    })
+
     it('keeps the file rekordbox still lists out of the Trash', () => {
       expect(osTrash.slice(trashedBefore)).toEqual([])
       expect(existsSync(file)).toBe(true)

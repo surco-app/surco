@@ -1595,6 +1595,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         reportTrashFailure: (fileName) => errors.push(`trash failed: ${fileName}`),
         offerTrashUndo: () => {},
         onOldMusicCopyRemoved: () => {},
+        onMusicEntriesRemoved: () => {},
         reportOldCopyRemoveFailure: () => errors.push('old Apple Music copy not removed'),
         tracksRef: library.tracksRef,
       })

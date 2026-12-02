@@ -131,6 +131,8 @@ describe('removeEverywhere', () => {
     expect(d.holds).toHaveBeenCalledWith(['/a'])
   })
 
+  // The entry already left Music, so the Music tab must drop its row even though the file
+  // stays: rekordbox and Engine keep their row, and the daily case lands here.
   it('asks the holds once for the files that got that far and keeps the listed ones', async () => {
     const d = deps({
       holds: vi.fn(
@@ -139,7 +141,10 @@ describe('removeEverywhere', () => {
       ),
     })
     const results = await removeEverywhere([file('/a'), file('/b')], d)
-    expect(results).toEqual([{ where: 'kept', held: 'listed' }, { where: 'trash' }])
+    expect(results).toEqual([
+      { where: 'kept', held: 'listed', musicGone: true },
+      { where: 'trash' },
+    ])
     expect(d.holds).toHaveBeenCalledTimes(1)
     expect(d.trash).toHaveBeenCalledTimes(1)
   })
@@ -179,7 +184,7 @@ describe('removeEverywhere', () => {
       }),
     })
     expect(await removeEverywhere([file('/a'), file('/b')], d)).toEqual([
-      { where: 'failed' },
+      { where: 'failed', musicGone: true },
       { where: 'trash' },
     ])
     expect(d.warn).toHaveBeenCalled()
@@ -193,8 +198,8 @@ describe('removeEverywhere', () => {
     })
     const results = await removeEverywhere([file('/a'), file('/b')], d)
     expect(results).toEqual([
-      { where: 'kept', held: 'unverified' },
-      { where: 'kept', held: 'unverified' },
+      { where: 'kept', held: 'unverified', musicGone: true },
+      { where: 'kept', held: 'unverified', musicGone: true },
     ])
     expect(d.warn).toHaveBeenCalled()
     expect(d.trash).not.toHaveBeenCalled()
@@ -204,8 +209,8 @@ describe('removeEverywhere', () => {
     const d = deps({ holds: vi.fn(async (): Promise<TrashHold[]> => [false]) })
     const results = await removeEverywhere([file('/a'), file('/b')], d)
     expect(results).toEqual([
-      { where: 'kept', held: 'unverified' },
-      { where: 'kept', held: 'unverified' },
+      { where: 'kept', held: 'unverified', musicGone: true },
+      { where: 'kept', held: 'unverified', musicGone: true },
     ])
     expect(d.trash).not.toHaveBeenCalled()
   })

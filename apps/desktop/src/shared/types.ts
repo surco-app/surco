@@ -1493,8 +1493,10 @@ export type TrashHold = LibraryHold | 'music'
 // does not wait on.
 export type TrashOutcome =
   | { where: 'trash' | 'surco' | 'deleted'; id?: string }
-  | { where: 'kept'; held: Exclude<TrashHold, false> }
-  | { where: 'failed' }
+  // musicGone: the Music tab removal already took the entry out of Music before the file
+  // stayed or failed, so its row no longer stands for anything in Music.
+  | { where: 'kept'; held: Exclude<TrashHold, false>; musicGone?: true }
+  | { where: 'failed'; musicGone?: true }
 
 export interface ProcessResult {
   outputPath: string

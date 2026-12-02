@@ -27,6 +27,7 @@ function setup(
   allTracks: TrackItem[],
   extra: {
     onOldMusicCopyRemoved?: ReturnType<typeof vi.fn<() => void>>
+    onMusicEntriesRemoved?: ReturnType<typeof vi.fn<() => void>>
     reportOldCopyRemoveFailure?: ReturnType<typeof vi.fn<(mismatch: boolean) => void>>
     updateTrack?: ReturnType<typeof vi.fn<(id: string, patch: Partial<TrackItem>) => void>>
     removeTracks?: ReturnType<typeof vi.fn<(ids: string[], everywhere?: boolean) => void>>
@@ -56,6 +57,7 @@ function setup(
       reportTrashFailure: extra.reportTrashFailure ?? vi.fn(),
       offerTrashUndo: extra.offerTrashUndo ?? vi.fn(),
       onOldMusicCopyRemoved: extra.onOldMusicCopyRemoved ?? vi.fn(),
+      onMusicEntriesRemoved: extra.onMusicEntriesRemoved ?? vi.fn(),
       reportOldCopyRemoveFailure: extra.reportOldCopyRemoveFailure ?? vi.fn(),
       tracksRef: { current: allTracks },
     }),
@@ -1540,6 +1542,68 @@ describe('useConfirmFlows a Music tab row', () => {
     opened[0].onConfirm()
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([], true))
     expect(notify).toHaveBeenCalledWith('“Artist - m.wav” stays. A DJ program uses it.')
+  })
+
+  // rekordbox and Engine keep their row, so the daily case ends here: the entry left Music and
+  // the file stays. A row left in the Music tab would stand for a track Music no longer has.
+  it('drops a Music row whose entry left Music though its file stays, and says why it stays', async () => {
+    installApi({
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      trashFiles: vi.fn<Api['trashFiles']>(async (files) =>
+        files.map(() => ({
+          where: 'kept' as const,
+          held: 'listed' as const,
+          musicGone: true as const,
+        })),
+      ),
+    })
+    const m = musicRow('m')
+    const notify = vi.fn()
+    const onMusicEntriesRemoved = vi.fn()
+    const { flows, opened, removeTracks } = setup([m], { notify, onMusicEntriesRemoved })
+    await flows.askTrash([m], { musicTab: true })
+    opened[0].onConfirm()
+    await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['m'], true))
+    expect(notify).toHaveBeenCalledWith('“Artist - m.wav” stays. A DJ program uses it.')
+    expect(onMusicEntriesRemoved).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a Music row whose entry left Music before its trash failed, and reports the failure', async () => {
+    installApi({
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      trashFiles: vi.fn<Api['trashFiles']>(async (files) =>
+        files.map(() => ({ where: 'failed' as const, musicGone: true as const })),
+      ),
+    })
+    const m = musicRow('m')
+    const reportTrashFailure = vi.fn()
+    const { flows, opened, removeTracks } = setup([m], { reportTrashFailure })
+    await flows.askTrash([m], { musicTab: true })
+    opened[0].onConfirm()
+    await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['m'], true))
+    expect(reportTrashFailure).toHaveBeenCalledWith('Artist - m.wav')
+  })
+
+  it('refreshes the library membership once a Music row went, and not for loose files alone', async () => {
+    installApi({
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      trashHolds: vi.fn(async (paths: string[]) => paths.map(() => false as const)),
+      trashFiles: vi.fn<Api['trashFiles']>(async (files) =>
+        files.map(() => ({ where: 'trash' as const })),
+      ),
+    })
+    const m = musicRow('m')
+    const a = track('a')
+    const onMusicEntriesRemoved = vi.fn()
+    const first = setup([m], { onMusicEntriesRemoved })
+    await first.flows.askTrash([m], { musicTab: true })
+    first.opened[0].onConfirm()
+    await waitFor(() => expect(onMusicEntriesRemoved).toHaveBeenCalledTimes(1))
+    const loose = vi.fn()
+    const second = setup([a], { onMusicEntriesRemoved: loose, settings: keepsCopies })
+    await second.flows.askTrash([a], { musicTab: true })
+    await waitFor(() => expect(second.removeTracks).toHaveBeenCalledWith(['a'], true))
+    expect(loose).not.toHaveBeenCalled()
   })
 
   it('offers no Undo for a Music row kept in Backups, while a loose row beside it keeps its own', async () => {

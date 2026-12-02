@@ -2258,6 +2258,9 @@ export default function App(): React.JSX.Element {
         testid: 'old-copy-removed',
       })
     },
+    onMusicEntriesRemoved: () => {
+      void queryClient.invalidateQueries({ queryKey: ['library-membership'] })
+    },
     reportOldCopyRemoveFailure,
     tracksRef,
   })

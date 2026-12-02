@@ -198,6 +198,9 @@ interface Params {
   // Fired once the superseded Apple Music copy is gone (deleted, or already missing),
   // so App can refresh the library snapshot and confirm the outcome.
   onOldMusicCopyRemoved: () => void
+  // Fired once a Music tab delete took at least one entry out of Music, so App refreshes the
+  // library snapshot the rows' marks come from.
+  onMusicEntriesRemoved: () => void
   // Same fail-loud contract as reportTrashFailure, for the Apple Music removal. The
   // flag distinguishes the delete script REFUSING because the live track no longer
   // matches the confirmed label (nothing was deleted; the snapshot needs a refresh)
@@ -357,6 +360,7 @@ export function useConfirmFlows({
   reportTrashFailure,
   offerTrashUndo,
   onOldMusicCopyRemoved,
+  onMusicEntriesRemoved,
   reportOldCopyRemoveFailure,
   tracksRef,
 }: Params): ConfirmFlows {
@@ -448,15 +452,23 @@ export function useConfirmFlows({
       // The rows leave together once every file has settled, so a cover the selection
       // shared is freed against the rows that remain (see App's onRemove).
       void trashed.then((results) => {
+        let musicLeft = false
         const gone = targets.flatMap((track, i) => {
           const result = results[i]
+          if (
+            musicEntryOf(track, musicTab) &&
+            ((result.where !== 'kept' && result.where !== 'failed') || result.musicGone)
+          )
+            musicLeft = true
+          // A row whose entry already left Music goes even where its file stays: in the Music
+          // tab it would stand for a track Music no longer has.
           if (result.where === 'kept') {
             held.push({ name: track.fileName, held: result.held })
-            return []
+            return result.musicGone ? [{ track, backupId: undefined }] : []
           }
           if (result.where === 'failed') {
             reportTrashFailure(track.fileName)
-            return []
+            return result.musicGone ? [{ track, backupId: undefined }] : []
           }
           // Undo would bring a Music tab file back without its Music and DJ library entries.
           const undoable = result.where === 'surco' && !musicEntryOf(track, musicTab)
@@ -473,6 +485,7 @@ export function useConfirmFlows({
           gone.map(({ track }) => track.id),
           true,
         )
+        if (musicLeft) onMusicEntriesRemoved()
       })
     }
     const recoverable = keeps.every(
