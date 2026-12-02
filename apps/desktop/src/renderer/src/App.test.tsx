@@ -18849,6 +18849,19 @@ describe('App from the search to the list', () => {
     )
   })
 
+  // «Quitar» in the list's own menu takes the same rows as ⌘⌫: the shown one leaves and the
+  // track the search hides stays.
+  it('never removes a selected track the search hides from the list menu', async () => {
+    const kick = await searchHidingTheSelection()
+    fireEvent.click(kick, { metaKey: true })
+    fireEvent.click(screen.getByTestId('list-actions-more'))
+    fireEvent.click(await screen.findByTestId('remove-selected'))
+
+    expect(await screen.findByText(/track(s)? removed from the list/)).toHaveTextContent(
+      '1 track removed from the list',
+    )
+  })
+
   // The menu speaks for the rows it acts on: with the hidden one left out that is one row,
   // so it offers what a single row's menu offers.
   it('opens the menu of a single row when the other selected track is hidden by the search', async () => {

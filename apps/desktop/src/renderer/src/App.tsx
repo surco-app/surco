@@ -3088,7 +3088,7 @@ export default function App(): React.JSX.Element {
     }),
   )
   const onRemoveSelected = useStableCallback(() =>
-    removeTargets(editScope(selectedTracks, selected)),
+    removeTargets(shownOnly(editScope(selectedTracks, selected))),
   )
   const onOpenPalette = useStableCallback(overlays.openPalette)
   const onOpenStats = useStableCallback(() => openSettings('stats'))
