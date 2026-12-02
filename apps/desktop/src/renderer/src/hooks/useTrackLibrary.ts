@@ -1429,9 +1429,13 @@ export function useTrackLibrary({
   // past the end of the list as it is now (rows added or moved meanwhile) puts the row last.
   const restoreTracks = useStableCallback((rows: TrackItem[], positions?: number[]): void => {
     const { paths, inFiles } = crateByPath()
-    const placed = rows
-      .map((t, i) => ({ row: t, at: positions?.[i] ?? Number.MAX_SAFE_INTEGER }))
+    const given = rows.map((t, i) => ({ row: t, at: positions?.[i] ?? Number.MAX_SAFE_INTEGER }))
+    // A row of the gesture that is back already does not go in again. Positions count the
+    // gesture's earlier rows, so each one left out moves the ones after it up by one.
+    const skipped = given.filter(({ row }) => paths.has(row.inputPath)).map(({ at }) => at)
+    const placed = given
       .filter(({ row }) => !paths.has(row.inputPath))
+      .map(({ row, at }) => ({ row, at: at - skipped.filter((s) => s < at).length }))
       .sort((a, b) => a.at - b.at)
       .map(({ row, at }) => ({ row: heldRows.current.get(row.id) ?? row, at }))
     const back = placed.map(({ row }) => row)

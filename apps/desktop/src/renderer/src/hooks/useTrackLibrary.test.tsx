@@ -2837,6 +2837,24 @@ describe('useTrackLibrary queued reads and earlier renders', () => {
     expect(result.current.tracks.map((t) => t.inputPath)).toEqual(names.map((n) => `/m/${n}.wav`))
   })
 
+  // A row of the gesture that is back already (added again meanwhile) is not put back, so it
+  // no longer stands before the others: the ones after it move up by one to keep their place.
+  it('keeps the relative place of a row whose companion in the removal came back another way', async () => {
+    const { result } = setupWithTracks()
+    const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+    await act(() => result.current.addPaths(names.map((n) => `/m/${n}.wav`)))
+    const all = [...result.current.tracksRef.current]
+    const removed = [all[4], all[5]]
+
+    act(() => result.current.removeTracks(removed.map((t) => t.id)))
+    await act(() => result.current.addPaths(['/m/e.wav']))
+    act(() => result.current.restoreTracks(removed, [4, 5]))
+
+    expect(result.current.tracks.map((t) => t.inputPath)).toEqual(
+      ['a', 'b', 'c', 'd', 'f', 'g', 'h', 'e'].map((n) => `/m/${n}.wav`),
+    )
+  })
+
   it('puts a row at the end when the list got shorter than its position', async () => {
     const { result } = setupWithTracks()
     const names = ['a', 'b', 'c', 'd', 'e']
