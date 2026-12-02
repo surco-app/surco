@@ -174,12 +174,14 @@ describe('unlistRekordboxReports', () => {
   })
 
   // A held queue means an earlier write's fate is unknown, so the collection may not be what
-  // Surco reads and master.db.surco-backup must stay the good copy.
-  it('skips the whole run while the rekordbox queue is held', async () => {
-    expect(await unlistOutcomes(dbPath, [TRACK, ALONE], { held: () => true })).toEqual([
-      'skipped',
-      'skipped',
-    ])
+  // Surco reads and master.db.surco-backup must stay the good copy. A file that needs no
+  // write still answers, so a held queue does not keep it out of the trash.
+  it('skips only the files that need a write while the rekordbox queue is held', async () => {
+    expect(
+      await unlistOutcomes(dbPath, [TRACK, ALONE, join(dir, 'nowhere.aiff')], {
+        held: () => true,
+      }),
+    ).toEqual(['skipped', 'unlisted', 'none'])
     expect(counter()).toBe(100)
     await noBackup()
   })

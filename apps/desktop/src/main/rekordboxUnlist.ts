@@ -42,7 +42,6 @@ async function unlistUnique(
 ): Promise<LibraryRemoveReport[]> {
   const all = (outcome: LibraryRemoveOutcome, reason: string): LibraryRemoveReport[] =>
     paths.map(() => ({ outcome, reason }))
-  if (options.held?.()) return all('skipped', 'write-unknown')
   const db = openRekordboxDb(collectionPath, { readonly: true })
   if (!db) return all('failed', 'unreadable')
   const outcomes: LibraryRemoveReport[] = []
@@ -68,7 +67,11 @@ async function unlistUnique(
     db.close()
   }
   if (pending.length === 0) return outcomes
-  const reason = await writeUnlists(collectionPath, contentIds, options)
+  // A held queue means an earlier write's fate is unknown, so nothing is written over it; the
+  // read above still answers the files that need no write.
+  const reason = options.held?.()
+    ? 'write-unknown'
+    : await writeUnlists(collectionPath, contentIds, options)
   for (const index of pending)
     outcomes[index] = reason
       ? { outcome: SKIPPED.has(reason) ? 'skipped' : 'failed', reason }
