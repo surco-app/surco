@@ -96,8 +96,9 @@ interface Props {
   // Double-clicking a row plays it: opens the floating player straight on that track.
   onActivate: (track: TrackItem) => void
   onRemove: (id: string, onRemoved?: () => void) => void
-  // The swipe's removal: that one row, never the selection around it, and without asking,
-  // the way Mail's swipe deletes one message. ⌫ and the menu keep onRemove and its confirm.
+  // The swipe's removal: that one row, never the selection around it. Outside the Music tab
+  // it goes without asking, the way Mail's swipe deletes one message; ⌫ and the menu keep
+  // onRemove and its confirm.
   onSwipeRemove: (id: string) => void
   // In the Music tab a row is its Music entry: the swipe is the Delete that asks first.
   musicTab?: boolean
