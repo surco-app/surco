@@ -73,6 +73,7 @@
   "virtualdjQuitMessage": "VirtualDJ és obert",
   "virtualdjQuitDetailRestore": "Surco no tanca VirtualDJ per tu. Tanca'l tu per restaurar la seva biblioteca i no el tornis a obrir fins que Surco acabi de restaurar.",
   "virtualdjQuitDetailDuplicates": "Surco no tanca VirtualDJ per tu. Tanca'l tu perquè les còpies que has tret passin a les que et quedes, i no el tornis a obrir fins que Surco acabi.",
+  "virtualdjQuitDetailRemoval": "Surco no tanca VirtualDJ per tu. Tanca'l tu perquè les pistes que esborres surtin de la seva biblioteca, i no el tornis a obrir fins que Surco acabi.",
   "virtualdjQuitConfirm": "Ja l'he tancat",
   "virtualdjQuitCancel": "Cancel·lar",
   "applyLater": "Aplicar quan es tanqui",

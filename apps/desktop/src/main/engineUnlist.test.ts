@@ -286,7 +286,7 @@ describe('unlistEngineTracks with a way to ask for Engine DJ to close', () => {
     expect(ensureClosed).toHaveBeenCalledTimes(1)
   })
 
-  it('leaves an open Engine alone when no prompt is needed because it asks nothing', async () => {
+  it('still answers none or unlisted with Engine open when no way to ask is given, since nothing needs writing', async () => {
     const lib = await library([[1, 2]])
     vi.mocked(isEngineDjRunning).mockResolvedValue(true)
     expect(

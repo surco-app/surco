@@ -99,7 +99,8 @@ async function unlistUnique(
     }
     if (pending.length === 0) return outcomes
 
-    // The DJ keeps Engine open all day, so it only matters when there is something to write.
+    // The prompt came before the read; this is the last guard before the swap, which also
+    // catches a WAL left by a crashed session.
     const closed = await assertEngineClosed(dbPath).then(
       () => true,
       () => false,

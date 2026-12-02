@@ -76,7 +76,7 @@ export interface TraktorRemovalDeps {
   nmlPath: string
   showBlockedDialog: () => void
   track: Activity['track']
-  // Asks to close Traktor only once the collection has something to change.
+  // Asks to close Traktor before it reads the collection, and only when Traktor is running.
   remove: (nmlPath: string, locs: NmlLocation[]) => Promise<TraktorRemoval>
 }
 
@@ -115,7 +115,7 @@ export async function virtualdjRemovalStep(
   paths: string[],
   deps: {
     track: Activity['track']
-    // Asks to close VirtualDJ only once something has to be written.
+    // Asks to close VirtualDJ before it reads the database, and only when VirtualDJ is running.
     remove: (paths: string[]) => Promise<LibraryRemoveOutcome[]>
   },
 ): Promise<LibraryRemoveOutcome[]> {

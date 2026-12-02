@@ -11,13 +11,13 @@ import { isVirtualdjRunning, waitForVirtualdjExit } from './virtualdjProcess'
 
 type MenuKey = Parameters<ReturnType<typeof createMenuT>>[0]
 
-export type QuitReason = 'convert' | 'usb' | 'restore' | 'duplicates'
+export type QuitReason = 'convert' | 'usb' | 'restore' | 'duplicates' | 'removal'
 
 export const QUIT_REASONS = {
   rekordbox: ['convert', 'usb', 'restore'],
   traktor: ['convert', 'restore'],
   engine: ['convert', 'usb', 'restore'],
-  virtualdj: ['convert', 'restore', 'duplicates'],
+  virtualdj: ['convert', 'restore', 'duplicates', 'removal'],
 } as const satisfies { [P in WritableProgram]: readonly ['convert', ...QuitReason[]] }
 
 export type ReasonOf<P extends WritableProgram> = (typeof QUIT_REASONS)[P][number]
@@ -89,6 +89,7 @@ export const QUIT_TEXT: { [P in WritableProgram]: QuitText<P> } = {
       convert: null,
       restore: 'virtualdjQuitDetailRestore',
       duplicates: 'virtualdjQuitDetailDuplicates',
+      removal: 'virtualdjQuitDetailRemoval',
     },
   },
 }

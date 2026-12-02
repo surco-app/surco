@@ -1103,7 +1103,7 @@ describe('removalLibraryDeps', () => {
     await withLibraries(everything, found, async () => {
       expect(await stepsOf(ask).virtualdj?.(['/m/a.mp3'])).toEqual(['removed'])
     })
-    expect(closing).toHaveBeenCalledWith('virtualdj')
+    expect(closing).toHaveBeenCalledWith('virtualdj', 'removal')
     const [paths, deps] = REMOVALS.removeVirtualdjSongs.mock.lastCall as unknown as [
       string[],
       { backupDir: string; roots: () => unknown; sessionBackup: () => Promise<void> },
@@ -1156,7 +1156,7 @@ describe('removalLibraryDeps', () => {
     expect(ask.ensureRekordboxClosed).not.toHaveBeenCalled()
     expect(ask.ensureTraktorClosed).toHaveBeenCalledTimes(1)
     expect(ask.ensureEngineDjClosed).toHaveBeenCalledTimes(1)
-    expect(closing).toHaveBeenCalledWith('virtualdj')
+    expect(closing).toHaveBeenCalledWith('virtualdj', 'removal')
     expect(events).toEqual([])
   })
 })

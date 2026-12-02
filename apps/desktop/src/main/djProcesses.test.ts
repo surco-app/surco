@@ -173,7 +173,7 @@ describe('createEnsureClosed', () => {
       rekordbox: ['convert', 'usb', 'restore'],
       traktor: ['convert', 'restore'],
       engine: ['convert', 'usb', 'restore'],
-      virtualdj: ['convert', 'restore', 'duplicates'],
+      virtualdj: ['convert', 'restore', 'duplicates', 'removal'],
     })
   })
 
@@ -248,6 +248,7 @@ describe('reasonOfDetail', () => {
     ['traktor', 'traktorQuitDetailRestore', 'restore'],
     ['virtualdj', 'virtualdjQuitDetailRestore', 'restore'],
     ['virtualdj', 'virtualdjQuitDetailDuplicates', 'duplicates'],
+    ['virtualdj', 'virtualdjQuitDetailRemoval', 'removal'],
   ] as const)(
     'keeps the words a %s caller passes by asking for the reason behind %s',
     (program, key, reason) => {

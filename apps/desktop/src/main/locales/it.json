@@ -73,6 +73,7 @@
   "virtualdjQuitMessage": "VirtualDJ è aperto",
   "virtualdjQuitDetailRestore": "Surco non chiude VirtualDJ al posto tuo. Chiudilo tu per ripristinare la sua libreria e non riaprirlo finché Surco non ha finito il ripristino.",
   "virtualdjQuitDetailDuplicates": "Surco non chiude VirtualDJ al posto tuo. Chiudilo tu perché le copie che hai rimosso passino a quelle che tieni, e non riaprirlo finché Surco non ha finito.",
+  "virtualdjQuitDetailRemoval": "Surco non chiude VirtualDJ al posto tuo. Chiudilo tu perché i brani eliminati escano dalla sua libreria, e non riaprirlo finché Surco non ha finito.",
   "virtualdjQuitConfirm": "L'ho già chiuso",
   "virtualdjQuitCancel": "Annulla",
   "applyLater": "Applica alla chiusura",

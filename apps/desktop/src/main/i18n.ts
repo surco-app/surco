@@ -86,6 +86,7 @@ interface MenuStrings {
   virtualdjQuitMessage: string
   virtualdjQuitDetailRestore: string
   virtualdjQuitDetailDuplicates: string
+  virtualdjQuitDetailRemoval: string
   virtualdjQuitConfirm: string
   virtualdjQuitCancel: string
   applyLater: string
@@ -222,6 +223,8 @@ const strings: Record<MenuLang, MenuStrings> = {
       'Surco no cierra VirtualDJ por ti. Ciérralo tú para restaurar su biblioteca y no lo vuelvas a abrir hasta que Surco termine de restaurar.',
     virtualdjQuitDetailDuplicates:
       'Surco no cierra VirtualDJ por ti. Ciérralo tú para que las copias que quitaste pasen a las que te quedas, y no lo vuelvas a abrir hasta que Surco termine.',
+    virtualdjQuitDetailRemoval:
+      'Surco no cierra VirtualDJ por ti. Ciérralo tú para que las pistas que borras salgan de su biblioteca, y no lo vuelvas a abrir hasta que Surco termine.',
     virtualdjQuitConfirm: 'Ya lo he cerrado',
     virtualdjQuitCancel: 'Cancelar',
     applyLater: 'Aplicar al cerrarlo',
@@ -362,6 +365,8 @@ const strings: Record<MenuLang, MenuStrings> = {
       'Surco does not close VirtualDJ for you. Close it yourself to restore its library, and keep it closed until Surco finishes restoring.',
     virtualdjQuitDetailDuplicates:
       'Surco does not close VirtualDJ for you. Close it yourself so the copies you removed move to the ones you kept, and keep it closed until Surco finishes.',
+    virtualdjQuitDetailRemoval:
+      'Surco does not close VirtualDJ for you. Close it yourself so the tracks you delete leave its library, and keep it closed until Surco finishes.',
     virtualdjQuitConfirm: 'I closed it',
     virtualdjQuitCancel: 'Cancel',
     applyLater: 'Apply when it closes',
@@ -503,6 +508,8 @@ const strings: Record<MenuLang, MenuStrings> = {
       'Surco schließt VirtualDJ nicht für dich. Schließe es selbst, um seine Bibliothek wiederherzustellen, und lass es geschlossen, bis Surco mit dem Wiederherstellen fertig ist.',
     virtualdjQuitDetailDuplicates:
       'Surco schließt VirtualDJ nicht für dich. Schließe es selbst, damit die entfernten Kopien auf die behaltenen wechseln, und lass es geschlossen, bis Surco fertig ist.',
+    virtualdjQuitDetailRemoval:
+      'Surco schließt VirtualDJ nicht für dich. Schließe es selbst, damit die gelöschten Tracks aus seiner Bibliothek verschwinden, und lass es geschlossen, bis Surco fertig ist.',
     virtualdjQuitConfirm: 'Ich habe es geschlossen',
     virtualdjQuitCancel: 'Abbrechen',
     applyLater: 'Beim Schließen anwenden',
@@ -646,6 +653,8 @@ const strings: Record<MenuLang, MenuStrings> = {
       'Surco ne ferme pas VirtualDJ à ta place. Ferme-le toi-même pour restaurer sa bibliothèque, et ne le rouvre pas avant que Surco ait fini de restaurer.',
     virtualdjQuitDetailDuplicates:
       'Surco ne ferme pas VirtualDJ à ta place. Ferme-le toi-même pour que les copies retirées passent à celles que tu gardes, et ne le rouvre pas avant que Surco ait fini.',
+    virtualdjQuitDetailRemoval:
+      'Surco ne ferme pas VirtualDJ à ta place. Ferme-le toi-même pour que les morceaux supprimés quittent sa bibliothèque, et ne le rouvre pas avant que Surco ait fini.',
     virtualdjQuitConfirm: 'Je l’ai fermé',
     virtualdjQuitCancel: 'Annuler',
     applyLater: 'Appliquer à la fermeture',
@@ -787,6 +796,8 @@ const strings: Record<MenuLang, MenuStrings> = {
       'O Surco não fecha o VirtualDJ por você. Feche-o você mesmo para restaurar a biblioteca dele e não o abra de novo até o Surco terminar de restaurar.',
     virtualdjQuitDetailDuplicates:
       'O Surco não fecha o VirtualDJ por você. Feche-o você mesmo para que as cópias removidas passem para as que você manteve e não o abra de novo até o Surco terminar.',
+    virtualdjQuitDetailRemoval:
+      'O Surco não fecha o VirtualDJ por você. Feche-o você mesmo para que as faixas apagadas saiam da biblioteca dele e não o abra de novo até o Surco terminar.',
     virtualdjQuitConfirm: 'Já fechei',
     virtualdjQuitCancel: 'Cancelar',
     applyLater: 'Aplicar ao fechar',

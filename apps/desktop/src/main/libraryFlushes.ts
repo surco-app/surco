@@ -1581,7 +1581,7 @@ export function removalLibraryDeps(
               track: activity.track.bind(activity),
               remove: (list) =>
                 removeVirtualdjSongs(list, {
-                  ensureClosed: () => host.ensureClosed('virtualdj'),
+                  ensureClosed: () => host.ensureClosed('virtualdj', 'removal'),
                   backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
                   roots: () => rootLibraries().virtualdj,
                   virtualdjOpen: isVirtualdjRunning,
