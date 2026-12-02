@@ -312,9 +312,11 @@ export async function removeFromCollection(
     reason,
     outcomes: locs.map((): LibraryRemoveOutcome => 'skipped'),
   })
-  // With a way to ask, the prompt waits until the patched collection differs, so a DJ who keeps
-  // Traktor open is not asked about a track the collection never had.
-  if (!ensureClosed && (await isTraktorRunning())) return skipped('traktor-running')
+  // Traktor holds the collection in memory and saves it on quit, so the prompt comes before the
+  // read: a read taken while it runs may be stale, and a patch built from it would overwrite
+  // what Traktor saves on closing. The asker answers true at once when Traktor is not running.
+  const closed = ensureClosed ? await ensureClosed() : !(await isTraktorRunning())
+  if (!closed) return skipped('traktor-running')
   let original: string
   try {
     original = await readFile(nmlPath, 'utf8')
@@ -329,13 +331,6 @@ export async function removeFromCollection(
     return result.outcome
   })
   if (patched === original) return { written: false, outcomes }
-  if (ensureClosed && !(await ensureClosed())) {
-    return {
-      written: false,
-      reason: 'traktor-running',
-      outcomes: outcomes.map((o) => (o === 'removed' ? 'skipped' : o)),
-    }
-  }
   const failure = await writeCollection(nmlPath, patched, session)
   if (!failure) return { written: true, outcomes }
   const lost = failure === 'write-failed' ? 'failed' : 'skipped'

@@ -1125,14 +1125,39 @@ describe('removalLibraryDeps', () => {
     })
   })
 
-  it('does not ask for VirtualDJ before the writer, so a song it never held leaves an open VirtualDJ alone', async () => {
-    REMOVALS.removeVirtualdjSongs.mockResolvedValueOnce(['none'])
-    const ask = host()
+  it('asks Traktor, Engine DJ and VirtualDJ to close before reading even for an absent track, then leaves no row, while rekordbox is not asked', async () => {
+    const events: ActivityEvent[] = []
+    const off = activity.subscribe((e) => events.push(e))
+    const ask = host({
+      ensureRekordboxClosed: vi.fn(async () => true),
+      ensureTraktorClosed: vi.fn(async () => true),
+      ensureEngineDjClosed: vi.fn(async () => true),
+    })
     const closing = vi.spyOn(ask, 'ensureClosed')
     await withLibraries(everything, found, async () => {
-      expect(await stepsOf(ask).virtualdj?.(['/m/a.mp3'])).toEqual(['none'])
+      REMOVALS.unlistRekordboxReports.mockResolvedValueOnce([{ outcome: 'none' }])
+      REMOVALS.unlistEngineReports.mockImplementationOnce(async (_d, paths, options) => {
+        await options?.ensureClosed?.()
+        return paths.map(() => ({ outcome: 'none' }))
+      })
+      REMOVALS.removeFromCollection.mockImplementationOnce(async (_n, locs, _s, ensureClosed) => {
+        await ensureClosed?.()
+        return { written: false, outcomes: locs.map(() => 'none') } as never
+      })
+      REMOVALS.removeVirtualdjSongs.mockImplementationOnce(async (paths, options) => {
+        await (options as { ensureClosed?: () => Promise<boolean> }).ensureClosed?.()
+        return paths.map(() => 'none')
+      })
+      const steps = stepsOf(ask)
+      for (const program of ['rekordbox', 'engine', 'traktor', 'virtualdj'] as const)
+        expect(await steps[program]?.(['/m/a.mp3'])).toEqual(['none'])
     })
-    expect(closing).not.toHaveBeenCalled()
+    off()
+    expect(ask.ensureRekordboxClosed).not.toHaveBeenCalled()
+    expect(ask.ensureTraktorClosed).toHaveBeenCalledTimes(1)
+    expect(ask.ensureEngineDjClosed).toHaveBeenCalledTimes(1)
+    expect(closing).toHaveBeenCalledWith('virtualdj')
+    expect(events).toEqual([])
   })
 })
 

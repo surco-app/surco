@@ -124,14 +124,25 @@ describe('removeVirtualdjSongs', () => {
 })
 
 describe('removeVirtualdjSongs with a way to ask for VirtualDJ to close', () => {
-  it('never asks for a song VirtualDJ never held, so an open VirtualDJ is left alone', async () => {
+  it('asks before reading the database, even for a song it never held, since a running VirtualDJ may hold unsaved songs', async () => {
     const lib = library()
-    lib.setOpen(true)
-    const ensureClosed = vi.fn(async () => true)
-    expect(await removeVirtualdjSongs(['/Music/Other.mp3'], { ...lib.deps, ensureClosed })).toEqual(
-      ['none'],
-    )
-    expect(ensureClosed).not.toHaveBeenCalled()
+    const order: string[] = []
+    const ensureClosed = vi.fn(async () => {
+      order.push('ask')
+      return true
+    })
+    const roots = lib.deps.roots
+    const deps = {
+      ...lib.deps,
+      roots: () => {
+        order.push('read')
+        return roots()
+      },
+      ensureClosed,
+    }
+    expect(await removeVirtualdjSongs(['/Music/Other.mp3'], deps)).toEqual(['none'])
+    expect(ensureClosed).toHaveBeenCalledTimes(1)
+    expect(order[0]).toBe('ask')
   })
 
   it('asks once when something has to be written, then writes', async () => {

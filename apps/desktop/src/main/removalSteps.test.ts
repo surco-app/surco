@@ -209,4 +209,31 @@ describe('Activity rows for a library that never had the deleted track', () => {
     }))
     expect(quiet).toHaveBeenCalledTimes(3)
   })
+
+  it('still leaves an error row when the writer throws', async () => {
+    const quiet = vi.fn(async (_k: string, _l: string, run: () => Promise<unknown>) => run())
+    await expect(
+      virtualdjRemovalStep(['/a'], {
+        track: quiet as never,
+        remove: async () => {
+          throw new Error('disk gone')
+        },
+      }),
+    ).rejects.toThrow('disk gone')
+    expect(quiet).toHaveBeenCalledTimes(1)
+  })
+
+  it('marks the declined Traktor row as a warning', async () => {
+    const said = summaryOf((t) =>
+      traktorRemovalStep(['/a'], {
+        nmlPath: '/c.nml',
+        showBlockedDialog: vi.fn(),
+        track: t,
+        remove: async () =>
+          ({ written: false, reason: 'traktor-running', outcomes: ['skipped'] }) as never,
+      }),
+    )
+    await said.run()
+    expect(said.rows).toEqual([{ detailKey: 'activity.traktorSyncTraktorRunning', status: 'warn' }])
+  })
 })

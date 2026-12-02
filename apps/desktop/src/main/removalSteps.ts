@@ -12,10 +12,16 @@ export const REMOVAL_UNLISTED_KEY = 'activity.musicRemovalUnlisted'
 
 // A library that never had the deleted track has nothing to tell: saying so for every Music tab
 // delete is noise, so the row is only opened once the result is known to be worth one. The
-// cost is that a row for a real write appears when it ends, not while the writer runs.
+// cost is that a row for a real write appears when it ends, not while the writer runs. A
+// writer that throws still leaves its error row.
 function quietTrack(track: Activity['track'], quiet: (value: never) => boolean): Activity['track'] {
   return async (kind, labelKey, task, opts) => {
-    const value = await task()
+    let value: Awaited<ReturnType<typeof task>>
+    try {
+      value = await task()
+    } catch (error) {
+      return track(kind, labelKey, () => Promise.reject(error), opts)
+    }
     if (quiet(value as never)) return value
     return track(kind, labelKey, async () => value, opts)
   }
@@ -95,6 +101,8 @@ export async function traktorRemovalStep(
           }
         if (!r.reason && r.outcomes.includes('failed'))
           return { detailKey: 'activity.duplicatesUnsettled' }
+        if (r.reason === 'traktor-running')
+          return { detailKey: TRAKTOR_SYNC_SKIP_KEYS[r.reason], status: 'warn' as const }
         return { detailKey: TRAKTOR_SYNC_SKIP_KEYS[r.reason ?? 'no-matches'] }
       },
     },

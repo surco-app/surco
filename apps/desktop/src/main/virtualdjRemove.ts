@@ -24,26 +24,16 @@ function removedSong(draft: VirtualdjDraft, roots: VirtualdjRoot[], path: string
 }
 
 export interface VirtualdjRemoveDeps extends VirtualdjCommitDeps {
-  // Asked the first time something has to be written, so a DJ who keeps VirtualDJ open is not
-  // prompted for a song it never held.
+  // Asked before the database is read, because a running VirtualDJ may hold songs it has not
+  // saved yet. It answers true at once when VirtualDJ is not running.
   ensureClosed?: () => Promise<boolean>
 }
 
 export async function removeVirtualdjSongs(
   requested: string[],
-  options: VirtualdjRemoveDeps,
+  deps: VirtualdjRemoveDeps,
 ): Promise<LibraryRemoveOutcome[]> {
-  let asked = false
-  const deps: VirtualdjCommitDeps = {
-    ...options,
-    virtualdjOpen: async () => {
-      if (options.ensureClosed && !asked) {
-        asked = true
-        return !(await options.ensureClosed())
-      }
-      return options.virtualdjOpen()
-    },
-  }
+  if (deps.ensureClosed && !(await deps.ensureClosed())) return requested.map(() => 'skipped')
   const paths = [...new Map(requested.map((p) => [virtualdjPathKey(p), p])).values()]
   const outcomes = await removeUnique(paths, deps)
   const byKey = new Map(paths.map((p, i) => [virtualdjPathKey(p), outcomes[i]]))

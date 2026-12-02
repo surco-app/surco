@@ -21,8 +21,8 @@ import type { LibraryRemoveReport } from './libraryRemoveReport'
 const SKIPPED = new Set(['engine-running', 'backup-failed'])
 
 export interface EngineUnlistOptions extends EngineDuplicateOptions {
-  // Asked only once there is something to write, so a DJ who keeps Engine open all day is not
-  // prompted for a track it never listed. Engine's own open-file guard still runs after it.
+  // Asked before the library is read, because Engine's newest rows sit in a WAL the read does
+  // not see and a close folds them in. It answers true at once when Engine is not running.
   ensureClosed?: () => Promise<boolean>
 }
 
@@ -55,6 +55,8 @@ async function unlistUnique(
   options: EngineUnlistOptions,
 ): Promise<LibraryRemoveReport[]> {
   const dbPath = join(libraryDir, 'Database2', 'm.db')
+  if (options.ensureClosed && !(await options.ensureClosed()))
+    return paths.map(() => ({ outcome: 'skipped', reason: 'engine-running' }))
 
   let db: Database | undefined
   let uuid: string
@@ -98,12 +100,10 @@ async function unlistUnique(
     if (pending.length === 0) return outcomes
 
     // The DJ keeps Engine open all day, so it only matters when there is something to write.
-    const closed =
-      (!options.ensureClosed || (await options.ensureClosed())) &&
-      (await assertEngineClosed(dbPath).then(
-        () => true,
-        () => false,
-      ))
+    const closed = await assertEngineClosed(dbPath).then(
+      () => true,
+      () => false,
+    )
     const reason = closed
       ? await writeEngineChange(db, dbPath, options, () => {
           for (const id of entityIds) deletePlaylistEntity(db, id)

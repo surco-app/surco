@@ -954,12 +954,28 @@ describe('removeFromCollection', () => {
     expect(readFileSync(nmlPath, 'utf8')).toBe(NML)
   })
 
-  it('never asks for Traktor to close when no file is in the collection, so an open Traktor is left alone', async () => {
-    vi.mocked(isTraktorRunning).mockResolvedValue(true)
+  it('asks for Traktor to close before reading, even for a file the collection lacks, since a read while it runs may be stale', async () => {
     const ensureClosed = vi.fn(async () => true)
     const result = await removeFromCollection(nmlPath, [absent], session, ensureClosed)
     expect(result).toEqual({ written: false, outcomes: ['none'] })
-    expect(ensureClosed).not.toHaveBeenCalled()
+    expect(ensureClosed).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes from a read taken after the close, so what Traktor saved on quitting is not overwritten', async () => {
+    const saved = NML.replace(
+      '</COLLECTION>',
+      '<ENTRY TITLE="New"><LOCATION DIR="/:M/:" FILE="new.aiff" VOLUME="HD"></LOCATION></ENTRY></COLLECTION>',
+    )
+    const ensureClosed = vi.fn(async () => {
+      writeFileSync(nmlPath, saved)
+      return true
+    })
+    const added = { volume: 'HD', dir: '/:M/:', file: 'new.aiff' }
+    const result = await removeFromCollection(nmlPath, [added], session, ensureClosed)
+    expect(result).toEqual({ written: true, outcomes: ['removed'] })
+    const out = readFileSync(nmlPath, 'utf8')
+    expect(out).not.toContain('new.aiff')
+    expect(out).toContain('old.aiff')
   })
 
   it('asks once when the collection has to change, and writes after the answer', async () => {
@@ -979,7 +995,7 @@ describe('removeFromCollection', () => {
     expect(result).toEqual({
       written: false,
       reason: 'traktor-running',
-      outcomes: ['skipped', 'none'],
+      outcomes: ['skipped', 'skipped'],
     })
     expect(readFileSync(nmlPath, 'utf8')).toBe(NML)
     expect(existsSync(backupOf(nmlPath, 'backup'))).toBe(false)

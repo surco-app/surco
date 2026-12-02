@@ -272,16 +272,26 @@ describe('unlistEngineTracks', () => {
 })
 
 describe('unlistEngineTracks with a way to ask for Engine DJ to close', () => {
-  it('never asks for a file the library lacks or lists nowhere, so an open Engine is left alone', async () => {
+  it('asks before reading even for files it will not write, since the newest rows may sit in a WAL the read does not see', async () => {
     const lib = await library([[1, 2]])
-    vi.mocked(isEngineDjRunning).mockResolvedValue(true)
-    const ensureClosed = vi.fn(async () => true)
+    const ensureClosed = vi.fn(async () => {
+      await writeFile(lib.dbPath, 'not a database')
+      return true
+    })
     expect(
-      await unlistEngineTracks(lib.dir, [join(lib.dir, '..', 'music', 'zzz.aiff'), lib.file('f')], {
+      await unlistEngineTracks(lib.dir, [join(lib.dir, '..', 'music', 'zzz.aiff')], {
         ensureClosed,
       }),
+    ).toEqual(['failed'])
+    expect(ensureClosed).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves an open Engine alone when no prompt is needed because it asks nothing', async () => {
+    const lib = await library([[1, 2]])
+    vi.mocked(isEngineDjRunning).mockResolvedValue(true)
+    expect(
+      await unlistEngineTracks(lib.dir, [join(lib.dir, '..', 'music', 'zzz.aiff'), lib.file('f')]),
     ).toEqual(['none', 'unlisted'])
-    expect(ensureClosed).not.toHaveBeenCalled()
   })
 
   it('asks once when a file needs writing and writes after the answer', async () => {
