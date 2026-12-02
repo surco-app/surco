@@ -19,6 +19,7 @@ vi.mock('../lib/changelog', () => ({
             items: [
               { text: 'Popup de novedades tras actualizar.', in: '0.33.0' },
               { text: 'Arreglo del análisis a 48 kHz.', in: '0.33.1' },
+              { text: 'Deshaz con ⇧⌘Z o arrastra con ⌥.', in: '0.33.1' },
             ],
           },
           {
@@ -86,5 +87,21 @@ describe('WhatsNewModal', () => {
 
     expect(await screen.findByText('Novedades y avisos')).toBeInTheDocument()
     expect(screen.queryByText('News and notices')).toBeNull()
+  })
+
+  // The changelog is written once, with the Mac glyphs, and the same items reach Windows
+  // and Linux, where ⌘ is not on the keyboard: the popup must name the keys they press.
+  it('names the shortcuts with Ctrl, Alt and Shift off the Mac', async () => {
+    Object.assign(window.api, { platform: 'win32' })
+    render(<WhatsNewModal lastSeen="0.31.0" onClose={vi.fn()} />)
+    expect(
+      await screen.findByText('Deshaz con Ctrl+Shift+Z o arrastra con Alt.'),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps the Mac glyphs on a Mac', async () => {
+    Object.assign(window.api, { platform: 'darwin' })
+    render(<WhatsNewModal lastSeen="0.31.0" onClose={vi.fn()} />)
+    expect(await screen.findByText('Deshaz con ⇧⌘Z o arrastra con ⌥.')).toBeInTheDocument()
   })
 })

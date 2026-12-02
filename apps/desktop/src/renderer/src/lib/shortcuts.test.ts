@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatShortcut } from './shortcuts'
+import { formatShortcut, shortcutsInText } from './shortcuts'
 
 describe('formatShortcut', () => {
   it('writes a function key in capitals on both platforms', () => {
@@ -57,5 +57,34 @@ describe('formatShortcut', () => {
       expect(formatShortcut(['alt', 'e'], false)).toBe('Alt+E')
       expect(formatShortcut(['mod', 'alt', 'e'], false)).toBe('Ctrl+Alt+E')
     })
+  })
+})
+
+describe('shortcutsInText', () => {
+  // Text written once for every platform (the changelog) uses the Mac glyphs, which read
+  // as gibberish on Windows and Linux, so each chord is spelled out as the keys they press.
+  it('spells the Mac chords in a sentence out with Ctrl, Alt and Shift off mac', () => {
+    expect(shortcutsInText('⌘S guarda y ⇧⌘Z rehace.', false)).toBe(
+      'Ctrl+S guarda y Ctrl+Shift+Z rehace.',
+    )
+    expect(shortcutsInText('⌘⏎ convierte, ⌥E asigna y ⌘] avanza.', false)).toBe(
+      'Ctrl+Enter convierte, Alt+E asigna y Ctrl+] avanza.',
+    )
+    expect(shortcutsInText('con ⌘C/⌘V, ⌘+ agranda, ⌘← vuelve y (⌘K).', false)).toBe(
+      'con Ctrl+C/Ctrl+V, Ctrl++ agranda, Ctrl+← vuelve y (Ctrl+K).',
+    )
+  })
+
+  it('names a modifier pressed alone, as with a click or the wheel', () => {
+    expect(shortcutsInText('Arrástrala con ⌥ o usa ⌘+wheel.', false)).toBe(
+      'Arrástrala con Alt o usa Ctrl+wheel.',
+    )
+    expect(shortcutsInText('Arrastra con ⌥. Con ⌘, también.', false)).toBe(
+      'Arrastra con Alt. Con Ctrl, también.',
+    )
+  })
+
+  it('leaves the text as written on mac', () => {
+    expect(shortcutsInText('⇧⌘Z y ⌥', true)).toBe('⇧⌘Z y ⌥')
   })
 })

@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { baseLocale } from '../i18n/locale'
 import { changelogReleases } from '../lib/changelog'
+import { isMacOS } from '../lib/platform'
+import { shortcutsInText } from '../lib/shortcuts'
 import { type ChangelogRelease, selectWhatsNew } from '../lib/whatsNew'
 import { ModalShell } from './ModalShell'
 
@@ -33,6 +35,7 @@ export function WhatsNewModal({ lastSeen, onClose }: Props): React.JSX.Element {
       live = false
     }
   }, [locale])
+  const mac = isMacOS()
   const releases =
     selectWhatsNew(
       history,
@@ -59,13 +62,13 @@ export function WhatsNewModal({ lastSeen, onClose }: Props): React.JSX.Element {
               <span className="rounded-full border border-[var(--color-line)] px-2 py-0.5 font-mono text-xs text-[var(--color-accent)] tabular-nums">
                 v{release.version}
               </span>
-              <h3 className="text-sm font-medium">{release.title}</h3>
+              <h3 className="text-sm font-medium">{shortcutsInText(release.title, mac)}</h3>
             </div>
             <ul className="mt-2.5 space-y-2">
               {release.items.map((item) => (
                 <li key={item} className="flex gap-2.5 text-sm leading-relaxed text-fg-muted">
                   <span className="mt-2 h-1 w-1 flex-none rounded-full bg-[var(--color-accent)]" />
-                  <span>{item}</span>
+                  <span>{shortcutsInText(item, mac)}</span>
                 </li>
               ))}
             </ul>
