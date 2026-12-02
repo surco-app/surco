@@ -4407,6 +4407,40 @@ describe('App source rail', () => {
         expect(count).toHaveTextContent('1 track')
         expect(count).not.toHaveTextContent('2 tracks')
       })
+
+      it('speaks the count of the list it switches to when the same search stays active', async () => {
+        setApi({
+          pickFiles: vi.fn().mockResolvedValue(['/music/alpha-one.wav', '/music/beta.wav']),
+          dj: djReads({
+            rekordbox: {
+              available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+              tree: vi
+                .fn<ProgramReads['tree']>()
+                .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 1 }]),
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockResolvedValue([{ path: '/m/a.wav', separator: false, meta: {} }]),
+            },
+          }),
+        })
+        await renderApp()
+        fireEvent.click(await screen.findByTestId('add-files'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+        fireEvent.click(await screen.findByTestId('source-node-f'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+        const count = screen.getByTestId('list-result-count')
+        await waitFor(() => expect(count).toHaveTextContent('0 tracks'))
+        fireEvent.click(screen.getByTestId('source-rail-tracks'))
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+        await waitFor(() => expect(count).toHaveTextContent('1 track'))
+
+        fireEvent.click(screen.getByTestId('source-rail-rekordbox'))
+
+        await waitFor(() => expect(count).toHaveTextContent('0 tracks'))
+        expect(screen.getByTestId('track-search')).toHaveValue('alpha')
+      })
     })
 
     // The rows land a moment after the entries: saying the files are missing in that gap

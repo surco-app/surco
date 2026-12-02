@@ -2819,7 +2819,7 @@ export default function App(): React.JSX.Element {
   visibleTracksRef.current = visibleTracks
   // The count is spoken when what the user searches or filters changes, with the number at
   // that moment: loads and analysis moving it afterwards must not interrupt the reader.
-  const searchedKey = `${filterKey}|${deferredSearch.trim()}`
+  const searchedKey = `${browser.source}|${openPlaylistId}|${filterKey}|${deferredSearch.trim()}`
   const resultsNow = useRef({ count: 0, narrowed: false })
   resultsNow.current = {
     count: visibleTracks.length,
