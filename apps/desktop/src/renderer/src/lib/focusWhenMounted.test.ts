@@ -31,6 +31,35 @@ describe('focusWhenMounted', () => {
     expect(el).toHaveProperty('ownerDocument.activeElement', el)
   })
 
+  // The DJ went back to the search, or clicked somewhere else, while the row was coming: the
+  // focus they chose stays where they put it.
+  it('leaves the focus alone once it moved while the row was on its way', () => {
+    const rows = new Map<string, HTMLButtonElement>()
+    const field = row()
+    focusWhenMounted(rows, 't1')
+    vi.advanceTimersToNextFrame()
+    field.focus()
+    const el = row()
+    rows.set('t1', el)
+    vi.advanceTimersToNextFrame()
+    expect(document.activeElement).toBe(field)
+  })
+
+  // Scrolling far unmounts the row that had the focus, which drops it to the body. That is
+  // the list moving, not the DJ choosing somewhere else.
+  it('still focuses the row when the one that had the focus was scrolled out and unmounted', () => {
+    const rows = new Map<string, HTMLButtonElement>()
+    const first = row()
+    first.focus()
+    focusWhenMounted(rows, 't999')
+    vi.advanceTimersToNextFrame()
+    first.remove()
+    const el = row()
+    rows.set('t999', el)
+    vi.advanceTimersToNextFrame()
+    expect(document.activeElement).toBe(el)
+  })
+
   it('gives up after its frames when the row never mounts', () => {
     const rows = new Map<string, HTMLButtonElement>()
     focusWhenMounted(rows, 't1', 3)
