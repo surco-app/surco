@@ -774,7 +774,6 @@
     "matchSuggested": "Suggerito",
     "lengthMismatch": "La durata non corrisponde al tuo file ({{length}})",
     "chooseAlbumHint": "Scegli un album dall'elenco per vederne i brani.",
-    "noResults": "Nessun album corrisponde alla ricerca.",
     "noResultsInCatalogs": "Niente in {{providers}} per questa ricerca.",
     "formatFilter": "Solo {{formats}}",
     "providerFilterAll": "Tutte",

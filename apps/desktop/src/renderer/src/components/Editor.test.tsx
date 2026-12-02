@@ -230,7 +230,6 @@ function renderEditor(
     customFields?: Settings['customFields']
     discogsToken?: string
     searchProviders?: Settings['searchProviders']
-    searchCatalogsOff?: Settings['searchProviders']
     outputDir?: string
     convertBesideOriginal?: boolean
     autoMatch?: boolean
@@ -264,6 +263,8 @@ function renderEditor(
   onExportCollection: ReturnType<typeof vi.fn>
   onRecordUndo: ReturnType<typeof vi.fn>
   onFoldResults: ReturnType<typeof vi.fn>
+  onDiscogsFormats: ReturnType<typeof vi.fn>
+  onSearchProviders: ReturnType<typeof vi.fn>
   changeSettings: (next: Partial<Settings>) => void
   setFilesOpen: (filesOpen: boolean) => void
   rerenderItem: (next: typeof over) => void
@@ -274,6 +275,8 @@ function renderEditor(
   const onLibraryCopyAction = vi.fn()
   const onLibraryRunChange = vi.fn()
   const onFoldResults = vi.fn()
+  const onDiscogsFormats = vi.fn()
+  const onSearchProviders = vi.fn()
   const onRecordUndo = vi.fn()
   const onChange = vi.fn()
   const onDeriveTags = vi.fn()
@@ -316,7 +319,8 @@ function renderEditor(
         onCleanUp={onCleanUp}
         resultsFolded={props.resultsFolded ?? false}
         onFoldResults={onFoldResults}
-        onCatalogsOff={vi.fn()}
+        onSearchProviders={onSearchProviders}
+        onDiscogsFormats={onDiscogsFormats}
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         onShowLoudnessHelp={onShowLoudnessHelp}
@@ -374,7 +378,6 @@ function renderEditor(
     ...(props.editorSections ? { editorSections: props.editorSections } : {}),
     ...(props.discogsToken !== undefined ? { discogsToken: props.discogsToken } : {}),
     ...(props.searchProviders ? { searchProviders: props.searchProviders } : {}),
-    ...(props.searchCatalogsOff ? { searchCatalogsOff: props.searchCatalogsOff } : {}),
     ...(props.outputDir ? { outputDir: props.outputDir } : {}),
     ...(props.convertBesideOriginal ? { convertBesideOriginal: true } : {}),
     ...(props.autoMatch ? { autoMatch: true } : {}),
@@ -402,6 +405,8 @@ function renderEditor(
     onPasteMeta,
     onRecordUndo,
     onFoldResults,
+    onDiscogsFormats,
+    onSearchProviders,
     changeSettings,
     setFilesOpen: (filesOpen: boolean) => rerenderUi(ui(filesOpen)),
     rerenderItem: (next: typeof over) => rerenderUi(ui(props.filesOpen ?? true, next)),
@@ -1877,7 +1882,8 @@ function MultiHarness() {
         filesOpen
         resultsFolded={false}
         onFoldResults={vi.fn()}
-        onCatalogsOff={vi.fn()}
+        onSearchProviders={vi.fn()}
+        onDiscogsFormats={vi.fn()}
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         selectedTracks={selectedTracks}
@@ -2289,7 +2295,8 @@ describe('Editor multi-select', () => {
           filesOpen
           resultsFolded={false}
           onFoldResults={vi.fn()}
-          onCatalogsOff={vi.fn()}
+          onSearchProviders={vi.fn()}
+          onDiscogsFormats={vi.fn()}
           onResultsResizeStart={vi.fn()}
           onResultsFit={vi.fn()}
           selectedTracks={[a, b]}
@@ -3607,7 +3614,8 @@ describe('Editor export control', () => {
           onAddToAppleMusic={vi.fn()}
           resultsFolded={false}
           onFoldResults={vi.fn()}
-          onCatalogsOff={vi.fn()}
+          onSearchProviders={vi.fn()}
+          onDiscogsFormats={vi.fn()}
           onResultsResizeStart={vi.fn()}
           onResultsFit={vi.fn()}
           onShowLoudnessHelp={vi.fn()}
@@ -3702,7 +3710,8 @@ describe('Editor export control', () => {
             filesOpen
             resultsFolded={false}
             onFoldResults={vi.fn()}
-            onCatalogsOff={vi.fn()}
+            onSearchProviders={vi.fn()}
+            onDiscogsFormats={vi.fn()}
             onResultsResizeStart={vi.fn()}
             onResultsFit={vi.fn()}
             onApplyMatches={vi.fn()}
@@ -4851,19 +4860,16 @@ describe('Editor Discogs apply', () => {
     expect(onFoldResults).toHaveBeenCalledWith(true)
   })
 
-  // A catalog left out from the column's menu stays out of the column's searches, while
-  // Settings still lists it, so it can be ticked back from the same menu.
-  it('searches only the catalogs the column menu leaves on', async () => {
+  // The column's menu and Settings are one setting: a catalog turned on in the menu is the
+  // catalog Settings shows on, and the auto-match asks it too.
+  it('saves a catalog turned on in the menu to the setting Settings shows', async () => {
     withDiscogs()
-    renderEditor({ id: 'a' }, 'wav', {
+    const { onSearchProviders } = renderEditor({ id: 'a' }, 'wav', {
       searchProviders: ['discogs', 'bandcamp'],
-      searchCatalogsOff: ['bandcamp'],
     })
-    await search()
-    const asked = vi.mocked(window.api.search).mock.calls.map((c) => c[1])
-    expect(asked).toEqual(['discogs'])
     fireEvent.click(screen.getByTestId('discogs-catalogs'))
-    expect(screen.getByTestId('view-menu-bandcamp')).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(screen.getByTestId('view-menu-deezer'))
+    expect(onSearchProviders).toHaveBeenCalledWith(['discogs', 'bandcamp', 'deezer'])
   })
 
   it('shows only the strip while folded, and searches nothing behind it', async () => {
@@ -5343,7 +5349,8 @@ describe('Editor Discogs apply', () => {
         onAddToAppleMusic={vi.fn()}
         resultsFolded={false}
         onFoldResults={vi.fn()}
-        onCatalogsOff={vi.fn()}
+        onSearchProviders={vi.fn()}
+        onDiscogsFormats={vi.fn()}
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         onShowLoudnessHelp={vi.fn()}
@@ -8865,31 +8872,24 @@ describe('Editor insert from field', () => {
   })
 })
 
-describe('Editor Discogs format filter hint', () => {
-  // When a format filter is active (Settings → Sources), the Discogs column flags it with a
-  // discreet funnel icon, so a thinned or empty result list reads as the filter at work
-  // rather than a broken search — without a line of text repeating a setting the user chose.
-  it('flags an active format filter with the funnel control, naming the formats on hover', async () => {
+describe('Editor Discogs format filter', () => {
+  // A thinned or empty result list has to read as the filter at work rather than a broken
+  // search, without a line of text repeating a setting the user chose: the control carries
+  // a dot and names the formats on hover.
+  it('names the formats it shows on hover', async () => {
     renderEditor({ id: 'a' }, 'wav', { discogsFormats: ['Vinyl', 'CD'] })
-    const filter = screen.getByTestId('discogs-format-filter')
-    expect(filter).toBeInTheDocument()
-    // The formats live in the themed tooltip, surfaced on hover, not as always-on text.
-    const tip = await hoverForTooltip(filter)
+    const tip = await hoverForTooltip(screen.getByTestId('discogs-format-filter'))
     expect(tip).toHaveTextContent('Vinyl')
     expect(tip).toHaveTextContent('CD')
   })
 
-  // The filter is a Settings preference, so the control takes the user to where it's
-  // changed rather than clearing it from under them.
-  it('opens Settings → Sources when the filter control is clicked', () => {
-    const { onOpenSettings } = renderEditor({ id: 'a' }, 'wav', { discogsFormats: ['Vinyl'] })
+  // The formats change from one search to the next; a trip to Settings each time was the
+  // slow part. The menu saves the same setting Settings shows, so both always agree.
+  it('saves a format picked in its menu to the setting Settings shows', () => {
+    const { onDiscogsFormats } = renderEditor({ id: 'a' }, 'wav', { discogsFormats: ['Vinyl'] })
     fireEvent.click(screen.getByTestId('discogs-format-filter'))
-    expect(onOpenSettings).toHaveBeenCalledWith('search')
-  })
-
-  it('shows no format control when no filter is set', () => {
-    renderEditor({ id: 'a' }, 'wav', { discogsFormats: [] })
-    expect(screen.queryByTestId('discogs-format-filter')).toBeNull()
+    fireEvent.click(screen.getByTestId('view-menu-CD'))
+    expect(onDiscogsFormats).toHaveBeenCalledWith(['Vinyl', 'CD'])
   })
 })
 
@@ -9340,7 +9340,8 @@ describe('the under-edit guard across a track switch', () => {
         onAddToAppleMusic={vi.fn()}
         resultsFolded={false}
         onFoldResults={vi.fn()}
-        onCatalogsOff={vi.fn()}
+        onSearchProviders={vi.fn()}
+        onDiscogsFormats={vi.fn()}
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         onShowLoudnessHelp={vi.fn()}
@@ -9546,7 +9547,8 @@ describe('Editor two buttons', () => {
           filesOpen
           resultsFolded={false}
           onFoldResults={vi.fn()}
-          onCatalogsOff={vi.fn()}
+          onSearchProviders={vi.fn()}
+          onDiscogsFormats={vi.fn()}
           onResultsResizeStart={vi.fn()}
           onResultsFit={vi.fn()}
           onApplyMatches={vi.fn()}

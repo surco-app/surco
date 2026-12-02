@@ -194,7 +194,6 @@ import {
 } from './lib/autoMatch'
 import { baseName } from './lib/baseName'
 import { canProcessTrack, convertGate, leavesListAfterBatch } from './lib/batch'
-import { catalogsOffWithin } from './lib/catalogScope'
 import { railWidth } from './lib/columnLayout'
 import {
   buildCommands,
@@ -1110,16 +1109,12 @@ export default function App(): React.JSX.Element {
     traktorNmlPath,
     checksTraktorCollection,
   } = openProgramOf({ browser, settings })
-  const saveCatalogsOff = useStableCallback((off: SearchProviderId[]): void =>
-    saveSettings({ searchCatalogsOff: off }),
+  const saveSearchProviders = useStableCallback((on: SearchProviderId[]): void =>
+    saveSettings({ searchProviders: on }),
   )
-  const enabledCatalogs = settings?.searchProviders
-  const catalogsOff = settings?.searchCatalogsOff
-  useEffect(() => {
-    if (!enabledCatalogs || !catalogsOff) return
-    const kept = catalogsOffWithin(enabledCatalogs, catalogsOff)
-    if (kept) saveCatalogsOff(kept)
-  }, [enabledCatalogs, catalogsOff, saveCatalogsOff])
+  const saveDiscogsFormats = useStableCallback((formats: string[]): void =>
+    saveSettings({ discogsFormats: formats }),
+  )
   const foldResults = useStableCallback((folded: boolean): void =>
     saveSettings({ foldedResults: { ...settings?.foldedResults, [resultsTab]: folded } }),
   )
@@ -5444,7 +5439,8 @@ export default function App(): React.JSX.Element {
                               onCleanUp={onCleanUp}
                               resultsFolded={resultsFolded}
                               onFoldResults={foldResults}
-                              onCatalogsOff={saveCatalogsOff}
+                              onSearchProviders={saveSearchProviders}
+                              onDiscogsFormats={saveDiscogsFormats}
                               onResultsResizeStart={onResultsResizeStart}
                               onResultsFit={onResultsFit}
                               onShowLoudnessHelp={onShowLoudnessHelp}

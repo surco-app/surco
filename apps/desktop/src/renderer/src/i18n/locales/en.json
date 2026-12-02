@@ -774,7 +774,6 @@
     "matchSuggested": "Suggested",
     "lengthMismatch": "Length differs from your file ({{length}})",
     "chooseAlbumHint": "Choose an album from the list to see its tracks.",
-    "noResults": "No albums matched your search.",
     "noResultsInCatalogs": "Nothing in {{providers}} for this search.",
     "formatFilter": "Showing only: {{formats}}",
     "providerFilterAll": "All",

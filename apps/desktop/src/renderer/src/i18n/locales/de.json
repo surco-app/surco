@@ -774,7 +774,6 @@
     "matchSuggested": "Vorgeschlagen",
     "lengthMismatch": "Die Länge weicht von deiner Datei ab ({{length}})",
     "chooseAlbumHint": "Wähl ein Album aus der Liste, um seine Tracks zu sehen.",
-    "noResults": "Keine Alben passen zu deiner Suche.",
     "noResultsInCatalogs": "Nichts in {{providers}} für diese Suche.",
     "formatFilter": "Nur: {{formats}}",
     "providerFilterAll": "Alle",
