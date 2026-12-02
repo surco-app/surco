@@ -1,4 +1,4 @@
-import { autoMatchAvailable } from '../../../shared/autoMatch'
+import { autoMatchAvailable, autoMatchProviders } from '../../../shared/autoMatch'
 import type { BackupPolicy } from '../../../shared/backupPolicy'
 import type { CueGridTolerance } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
@@ -80,6 +80,7 @@ export interface SyncedDraft extends Record<DjAddKey | DjSyncKey, boolean> {
   discogsFormats: string[]
   discogsMaxResults: number
   searchProviders: Settings['searchProviders']
+  autoMatchProviders: Settings['searchProviders']
   searchIgnoreWords: string
   searchByAlbumFirst: boolean
   autoCleanSpacing: boolean
@@ -136,6 +137,7 @@ export function pickSynced(s: Settings): SyncedDraft {
     discogsFormats: s.discogsFormats,
     discogsMaxResults: s.discogsMaxResults,
     searchProviders: s.searchProviders,
+    autoMatchProviders: autoMatchProviders(s),
     searchIgnoreWords: s.searchIgnoreWords.join(', '),
     searchByAlbumFirst: s.searchByAlbumFirst,
     autoCleanSpacing: s.autoCleanSpacing,
@@ -262,6 +264,7 @@ export function buildSettingsPatch(synced: SyncedDraft, local: LocalDraft): Part
       autoMatch &&
       autoMatchAvailable({
         searchProviders: synced.searchProviders,
+        autoMatchProviders: synced.autoMatchProviders,
         discogsToken: token,
         beatportUsername,
       }),

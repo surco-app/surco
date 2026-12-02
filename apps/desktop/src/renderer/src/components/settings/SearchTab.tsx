@@ -42,7 +42,10 @@ export function SearchTab({
       <SettingsSection first eyebrow={tr('settings.searchProviders')} searchId="searchProviders">
         <SearchProvidersControl
           value={synced.searchProviders}
-          onChange={(value) => patch('searchProviders', value)}
+          onChange={(value) => {
+            patch('searchProviders', value)
+            patch('autoMatchProviders', value)
+          }}
           testid="settings-search-providers"
           testidPrefix="settings-provider"
           details={{

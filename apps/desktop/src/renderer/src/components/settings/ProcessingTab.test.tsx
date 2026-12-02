@@ -89,6 +89,7 @@ const synced: SyncedDraft = {
   discogsFormats: [],
   discogsMaxResults: 10,
   searchProviders: ['discogs'],
+  autoMatchProviders: ['discogs'],
   searchIgnoreWords: '',
   searchByAlbumFirst: false,
   autoCleanSpacing: false,

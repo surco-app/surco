@@ -272,7 +272,10 @@ describe('buildOnboardingPatch', () => {
   // Bandcamp needs no token, so a Bandcamp-only setup can persist auto-match on.
   it('enables auto-match for a Bandcamp-only setup without a token', () => {
     const patch = buildOnboardingPatch(
-      drafts({ synced: { searchProviders: ['bandcamp'] }, local: { token: '', autoMatch: true } }),
+      drafts({
+        synced: { searchProviders: ['bandcamp'], autoMatchProviders: ['bandcamp'] },
+        local: { token: '', autoMatch: true },
+      }),
     )
     expect(patch.autoMatch).toBe(true)
     expect(patch.searchProviders).toEqual(['bandcamp'])

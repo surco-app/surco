@@ -21,10 +21,11 @@ import {
   useState,
 } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { DISCOGS_FORMATS } from '../../../shared/defaults'
 import type { ReleaseTrack, SearchProviderId, SearchResult } from '../../../shared/types'
 import type { DiscogsBrowser } from '../hooks/useDiscogsBrowser'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
-import { activeCatalogs, catalogsOffAfter } from '../lib/catalogScope'
+import { catalogsAfter } from '../lib/catalogScope'
 import { formatTime } from '../lib/duration'
 import { editorPlace } from '../lib/editorPlace'
 import { panelDurationMs, standardEasing } from '../lib/motion'
@@ -83,13 +84,14 @@ interface Props {
   selectTrack: (track: ReleaseTrack) => void
   searchInputRef: React.RefObject<HTMLInputElement | null>
   // The release formats search is restricted to (Settings → Sources). Empty = no filter.
-  // Shown as a hint so a thinned or empty result set reads as the filter at work.
+  // Its menu here writes the same setting, so the two never disagree.
   formatFilter: string[]
-  // The catalogs Settings turns on, and the ones this column's own menu leaves out of the
-  // search for now.
+  onFormatFilter: (formats: string[]) => void
+  // The catalogs searched (Settings → Search). The column's menu writes the same setting.
   catalogsEnabled: SearchProviderId[]
-  catalogsOff: SearchProviderId[]
-  onCatalogsOff: (off: SearchProviderId[]) => void
+  // The catalogs its menu lists: all of them, but Beatport only with an account.
+  catalogsOffered: readonly SearchProviderId[]
+  onCatalogs: (on: SearchProviderId[]) => void
   width: number | string
   onResizeStart: (e: React.PointerEvent) => void
   onFit: (deficit: number) => void
@@ -119,8 +121,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   searchInputRef,
   formatFilter,
   catalogsEnabled,
-  catalogsOff,
-  onCatalogsOff,
+  catalogsOffered,
+  onCatalogs,
+  onFormatFilter,
   width,
   onResizeStart,
   onFit,
@@ -237,12 +240,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
 
   const providerTotal = providerCounts.reduce((n, p) => n + p.count, 0)
   const [catalogMenu, setCatalogMenu] = useState<{ x: number; y: number } | null>(null)
+  const [formatMenu, setFormatMenu] = useState<{ x: number; y: number } | null>(null)
   const [resultsScrolled, setResultsScrolled] = useState(false)
-  const catalogsOn = activeCatalogs(catalogsEnabled, catalogsOff)
-  const narrowedTo =
-    catalogsOn.length < catalogsEnabled.length
-      ? catalogsOn.map((p) => tr(`settings.provider.${p}`)).join(', ')
-      : undefined
+  const catalogsNamed = catalogsEnabled.map((p) => tr(`settings.provider.${p}`)).join(', ')
   // A count is only shown once there is an answer to count: a 0 before the search, or while a
   // catalog is still searching, reads as "nothing found" where nothing was asked yet.
   const answeredSearch = liveResults.length > 0 || noResults
@@ -250,11 +250,31 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     answeredSearch && !pendingProviders.includes(p)
       ? providerCounts.find((c) => c.provider === p)?.count
       : undefined
-  const pickCatalog = (picked: SearchProviderId | 'all', e: React.MouseEvent): void =>
-    onCatalogsOff(catalogsOffAfter(catalogsEnabled, catalogsOff, picked, e.altKey))
-  const catalogsLabel = narrowedTo
-    ? `${tr('editor.searchScope')}: ${narrowedTo}`
+  const pickCatalog = (picked: SearchProviderId | 'all', e: React.MouseEvent): void => {
+    const next = catalogsAfter(catalogsEnabled, picked, e.altKey, catalogsOffered)
+    if (next !== catalogsEnabled) onCatalogs(next)
+  }
+  // Only these two catalogs know a release's format, so with neither on the filter does nothing.
+  const formatsKnown = catalogsEnabled.some((p) => p === 'discogs' || p === 'musicbrainz')
+  const formatsShown =
+    formatFilter.length > 0
+      ? formatFilter.map((f) => tr(`settings.format.${f}`)).join(', ')
+      : undefined
+  const pickFormat = (picked: string, e: React.MouseEvent): void =>
+    onFormatFilter(
+      e.altKey
+        ? [picked]
+        : formatFilter.includes(picked)
+          ? formatFilter.filter((f) => f !== picked)
+          : [...formatFilter, picked],
+    )
+  const catalogsLabel = catalogsNamed
+    ? `${tr('editor.searchScope')}: ${catalogsNamed}`
     : tr('editor.searchScope')
+  // Settings can leave every catalog off; there is then nowhere to name.
+  const noResultsText = catalogsNamed
+    ? tr('editor.noResultsInCatalogs', { providers: catalogsNamed })
+    : tr('editor.noResults')
 
   // Keyboard navigation through the results, so picking a release is keyboard-only once
   // ⌘2 lands focus here: ↑/↓ (and the j/k vim aliases, matching the track list) rove the
@@ -665,32 +685,24 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             />
           </div>
           <div className="flex items-center gap-0.5 px-1.5 pt-2 compact:pt-0.5">
-            {catalogsEnabled.length > 1 && (
-              <button
-                type="button"
-                data-testid="discogs-catalogs"
-                aria-haspopup="menu"
-                aria-expanded={catalogMenu !== null}
-                aria-label={catalogsLabel}
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect()
-                  setCatalogMenu({ x: r.left, y: r.bottom + 4 })
-                }}
-                className="press relative flex h-8 compact:h-7 shrink-0 items-center gap-1 rounded-md pr-1 pl-1.5 text-fg-dim outline-none hover:bg-[var(--color-hover)] hover:text-fg aria-expanded:bg-[var(--color-hover)] aria-expanded:text-fg"
-              >
-                <span className="relative shrink-0">
-                  <ListFilter className="h-4 w-4" aria-hidden="true" />
-                  {narrowedTo && (
-                    <span
-                      data-testid="discogs-catalogs-dot"
-                      className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]"
-                    />
-                  )}
-                </span>
-                <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
-                <Tooltip label={narrowedTo ?? tr('editor.searchScope')} />
-              </button>
-            )}
+            {/* No dot here, unlike the formats: a catalog left off is the usual state
+                (Beatport needs an account), so a dot would be on for nearly everyone. */}
+            <button
+              type="button"
+              data-testid="discogs-catalogs"
+              aria-haspopup="menu"
+              aria-expanded={catalogMenu !== null}
+              aria-label={catalogsLabel}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setCatalogMenu({ x: r.left, y: r.bottom + 4 })
+              }}
+              className="press relative flex h-8 compact:h-7 shrink-0 items-center gap-1 rounded-md pr-1 pl-1.5 text-fg-dim outline-none hover:bg-[var(--color-hover)] hover:text-fg aria-expanded:bg-[var(--color-hover)] aria-expanded:text-fg"
+            >
+              <ListFilter className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+              <Tooltip label={catalogsNamed || tr('editor.searchScope')} />
+            </button>
             {catalogMenu && (
               <ViewMenu
                 x={catalogMenu.x}
@@ -702,42 +714,75 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                   {
                     id: 'all',
                     label: tr('editor.providerFilterAll'),
-                    checked: narrowedTo === undefined,
+                    checked: catalogsOffered.every((p) => catalogsEnabled.includes(p)),
                     count: answeredSearch ? providerTotal : undefined,
                     onToggle: (e) => pickCatalog('all', e),
                   },
-                  ...catalogsEnabled.map((p) => ({
+                  ...catalogsOffered.map((p) => ({
                     id: p,
                     label: tr(`settings.provider.${p}`),
-                    checked: catalogsOn.includes(p),
-                    count: catalogsOn.includes(p) ? countOf(p) : undefined,
+                    checked: catalogsEnabled.includes(p),
+                    count: catalogsEnabled.includes(p) ? countOf(p) : undefined,
                     onToggle: (e: React.MouseEvent) => pickCatalog(p, e),
                   })),
                 ]}
               />
             )}
-            {formatFilter.length > 0 && (
-              // A format filter is a Settings preference, not something to repeat as a line of
-              // text on every search: a discreet mark flags it's on (so a thin result list
-              // reads as the filter, not a broken search), names the formats on hover, and
-              // clicking jumps to where it's changed. Sliders, not a funnel: the funnel is the
-              // catalogs menu beside it, and this one opens Settings.
+            {formatsKnown && (
+              // Sliders, not a funnel: the funnel is the catalogs menu beside it. Narrowed, it
+              // carries a dot, so a thin result list reads as the filter at work, not a broken
+              // search; the formats are named on hover.
               <button
                 type="button"
                 data-testid="discogs-format-filter"
-                onClick={() => onOpenSettings('search')}
-                aria-label={tr('editor.formatFilter', {
-                  formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
-                })}
-                className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-[var(--color-accent)] outline-none transition-colors hover:bg-[var(--color-hover)]"
+                aria-haspopup="menu"
+                aria-expanded={formatMenu !== null}
+                aria-label={
+                  formatsShown
+                    ? tr('editor.formatFilter', { formats: formatsShown })
+                    : tr('settings.discogsFormats')
+                }
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setFormatMenu({ x: r.left, y: r.bottom + 4 })
+                }}
+                className="press relative flex h-8 compact:h-7 shrink-0 items-center gap-1 rounded-md pr-1 pl-1.5 text-fg-dim outline-none hover:bg-[var(--color-hover)] hover:text-fg aria-expanded:bg-[var(--color-hover)] aria-expanded:text-fg"
               >
-                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-                <Tooltip
-                  label={tr('editor.formatFilter', {
-                    formats: formatFilter.map((f) => tr(`settings.format.${f}`)).join(', '),
-                  })}
-                />
+                <span className="relative shrink-0">
+                  <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                  {formatsShown && (
+                    <span
+                      data-testid="discogs-format-filter-dot"
+                      className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]"
+                    />
+                  )}
+                </span>
+                <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+                <Tooltip label={formatsShown ?? tr('settings.discogsFormats')} />
               </button>
+            )}
+            {formatMenu && (
+              <ViewMenu
+                x={formatMenu.x}
+                y={formatMenu.y}
+                label={tr('settings.discogsFormats')}
+                stayOpen
+                onClose={() => setFormatMenu(null)}
+                items={[
+                  {
+                    id: 'all',
+                    label: tr('editor.providerFilterAll'),
+                    checked: formatFilter.length === 0,
+                    onToggle: () => onFormatFilter([]),
+                  },
+                  ...DISCOGS_FORMATS.map((f) => ({
+                    id: f,
+                    label: tr(`settings.format.${f}`),
+                    checked: formatFilter.includes(f),
+                    onToggle: (e: React.MouseEvent) => pickFormat(f, e),
+                  })),
+                ]}
+              />
             )}
             <button
               type="button"
@@ -758,9 +803,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             {busy && !loading
               ? tr('editor.searching')
               : noResults
-                ? narrowedTo
-                  ? tr('editor.noResultsInCatalogs', { providers: narrowedTo })
-                  : tr('editor.noResults')
+                ? noResultsText
                 : results.length > 0
                   ? [
                       tr('editor.resultsCount', { count: results.length }),
@@ -845,9 +888,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               className="flex flex-col items-center justify-center gap-2 px-6 pt-12 text-center text-xs text-fg-dim"
             >
               <SearchX className="h-5 w-5 text-fg-faint" aria-hidden="true" />
-              {narrowedTo
-                ? tr('editor.noResultsInCatalogs', { providers: narrowedTo })
-                : tr('editor.noResults')}
+              {noResultsText}
             </div>
           ) : listed.length === 0 ? (
             <p className="px-3 pt-3 text-xs text-fg-faint">{tr('editor.chooseAlbumHint')}</p>

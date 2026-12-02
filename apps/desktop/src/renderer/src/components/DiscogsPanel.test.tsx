@@ -59,8 +59,9 @@ function panel(b: DiscogsBrowser, fileDurationSec?: number, discogsTokenMissing 
       searchInputRef={createRef<HTMLInputElement>()}
       formatFilter={[]}
       catalogsEnabled={['discogs']}
-      catalogsOff={[]}
-      onCatalogsOff={vi.fn()}
+      catalogsOffered={['discogs', 'bandcamp', 'deezer', 'beatport', 'musicbrainz', 'itunes']}
+      onCatalogs={vi.fn()}
+      onFormatFilter={vi.fn()}
       width={315}
       onResizeStart={vi.fn()}
       onFit={vi.fn()}
@@ -90,8 +91,9 @@ describe('DiscogsPanel column width', () => {
         searchInputRef={createRef<HTMLInputElement>()}
         formatFilter={[]}
         catalogsEnabled={['discogs']}
-        catalogsOff={[]}
-        onCatalogsOff={vi.fn()}
+        catalogsOffered={['discogs', 'bandcamp', 'deezer', 'beatport', 'musicbrainz', 'itunes']}
+        onCatalogs={vi.fn()}
+        onFormatFilter={vi.fn()}
         width={377}
         onResizeStart={onResizeStart}
         onFit={onFit}
@@ -214,11 +216,14 @@ describe('DiscogsPanel empty states', () => {
   // Before this split, an empty result set always showed the "choose an album" hint, so a
   // search that genuinely matched nothing looked identical to never having searched — the
   // user got no signal their query came up dry. The no-results placeholder is what tells
-  // them the search ran and found nothing.
+  // them the search ran and found nothing, and where it looked: saying only "no matches" let
+  // the user conclude the album was in no catalog at all.
   it('shows the no-results placeholder when a search settled with zero rows', () => {
     renderPanel(browser({ query: 'zzz no such album', noResults: true }))
 
-    expect(screen.getByTestId('discogs-no-results')).toHaveTextContent(/no albums matched/i)
+    expect(screen.getByTestId('discogs-no-results')).toHaveTextContent(
+      'Nothing in Discogs for this search.',
+    )
     expect(screen.queryByText(/choose an album/i)).not.toBeInTheDocument()
   })
 
@@ -260,7 +265,9 @@ describe('DiscogsPanel search announcements', () => {
 
   it('says a search came up empty', () => {
     renderPanel(browser({ query: 'zzz', noResults: true }))
-    expect(screen.getByTestId('discogs-status')).toHaveTextContent(/no albums matched/i)
+    expect(screen.getByTestId('discogs-status')).toHaveTextContent(
+      'Nothing in Discogs for this search.',
+    )
   })
 
   it('does not call opening a release a search', () => {
@@ -399,8 +406,9 @@ describe('DiscogsPanel suggestion marks', () => {
         searchInputRef={createRef<HTMLInputElement>()}
         formatFilter={[]}
         catalogsEnabled={['discogs']}
-        catalogsOff={[]}
-        onCatalogsOff={vi.fn()}
+        catalogsOffered={['discogs', 'bandcamp', 'deezer', 'beatport', 'musicbrainz', 'itunes']}
+        onCatalogs={vi.fn()}
+        onFormatFilter={vi.fn()}
         width={315}
         onResizeStart={vi.fn()}
         onFit={vi.fn()}
@@ -1009,91 +1017,93 @@ describe('DiscogsPanel last applied album', () => {
 
 describe('DiscogsPanel catalog menu', () => {
   type Id = DiscogsBrowser['providerCounts'][number]['provider']
-  const all: Id[] = ['discogs', 'bandcamp', 'beatport']
 
-  function renderMenu(off: Id[] = [], over: Partial<DiscogsBrowser> = {}, enabled = all) {
-    const onCatalogsOff = vi.fn()
+  function renderMenu(on: Id[] = ['discogs', 'beatport'], over: Partial<DiscogsBrowser> = {}) {
+    const onCatalogs = vi.fn()
     render(
-      <DiscogsPanel
-        browser={browser({
-          query: 'x',
-          results: [
-            { provider: 'discogs', id: 1, title: 'Album' },
-            { provider: 'beatport', id: 2, title: 'Other' },
-          ],
-          providerCounts: enabled
-            .filter((p) => !off.includes(p))
-            .map((provider) => ({ provider, count: provider === 'bandcamp' ? 0 : 1 })),
-          ...over,
-        })}
-        matchedTrack={undefined}
-        matchTier={undefined}
-        appliedTrack={undefined}
-        fileDurationSec={undefined}
-        discogsTokenMissing={false}
-        isMulti={false}
-        selectedTracks={undefined}
-        onApplyMatches={undefined}
-        selectTrack={vi.fn()}
-        searchInputRef={createRef<HTMLInputElement>()}
-        formatFilter={[]}
-        catalogsEnabled={enabled}
-        catalogsOff={off}
-        onCatalogsOff={onCatalogsOff}
-        width={315}
-        onResizeStart={vi.fn()}
-        onFit={vi.fn()}
-        onFold={vi.fn()}
-      />,
+      cloneElement(
+        panel(
+          browser({
+            query: 'x',
+            results: [
+              { provider: 'discogs', id: 1, title: 'Album' },
+              { provider: 'beatport', id: 2, title: 'Other' },
+            ],
+            providerCounts: on.map((provider) => ({ provider, count: 1 })),
+            ...over,
+          }),
+        ),
+        { catalogsEnabled: on, onCatalogs },
+      ),
     )
     fireEvent.click(screen.getByTestId('discogs-catalogs'))
-    return onCatalogsOff
+    return onCatalogs
   }
 
   // Which catalogs to ask changes from one search to the next; going to Settings for it
-  // every time was the slow part. The chip that names the catalogs is where it is changed.
-  it('opens from the catalogs chip with a mark on each catalog it searches', () => {
-    renderMenu(['bandcamp'])
+  // every time was the slow part. Every catalog is listed, so one turned off in Settings can
+  // be turned on from here too.
+  it('lists every catalog with a mark on each one it searches', () => {
+    renderMenu()
     expect(screen.getByTestId('view-menu-discogs')).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByTestId('view-menu-bandcamp')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByTestId('view-menu-itunes')).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByTestId('view-menu-all')).toHaveAttribute('aria-checked', 'false')
   })
 
   // The menu replaced the source filter row, so it carries the counts that row showed.
   it('counts what each catalog it searches brought back', () => {
-    renderMenu(['bandcamp'])
+    renderMenu()
     expect(screen.getByTestId('view-menu-discogs-count')).toHaveTextContent('1')
     expect(screen.getByTestId('view-menu-all-count')).toHaveTextContent('2')
     expect(screen.queryByTestId('view-menu-bandcamp-count')).not.toBeInTheDocument()
     expect(screen.queryByTestId('provider-filter')).not.toBeInTheDocument()
   })
 
-  // Several catalogs are usually changed in one go; a menu that closed on every click
-  // would have to be opened once per catalog.
-  it('stays open while catalogs are turned on and off', () => {
-    const onCatalogsOff = renderMenu()
+  // The menu writes the same setting Settings shows, so the two never disagree. Several
+  // catalogs are usually changed in one go; a menu that closed on every click would have to
+  // be opened once per catalog.
+  it('turns a catalog on in the setting Settings shows and stays open', () => {
+    const onCatalogs = renderMenu()
     fireEvent.click(screen.getByTestId('view-menu-bandcamp'))
-    expect(onCatalogsOff).toHaveBeenCalledWith(['bandcamp'])
+    expect(onCatalogs).toHaveBeenCalledWith(['discogs', 'beatport', 'bandcamp'])
     expect(screen.getByTestId('view-menu')).toBeInTheDocument()
   })
 
+  it('turns a catalog off', () => {
+    const onCatalogs = renderMenu()
+    fireEvent.click(screen.getByTestId('view-menu-beatport'))
+    expect(onCatalogs).toHaveBeenCalledWith(['discogs'])
+  })
+
+  // A search with no catalog to ask could only ever come back empty.
+  it('never turns off the last catalog', () => {
+    const onCatalogs = renderMenu(['discogs'])
+    fireEvent.click(screen.getByTestId('view-menu-discogs'))
+    expect(onCatalogs).not.toHaveBeenCalled()
+  })
+
   it('keeps only the catalog picked with Option', () => {
-    const onCatalogsOff = renderMenu()
-    fireEvent.click(screen.getByTestId('view-menu-beatport'), { altKey: true })
-    expect(onCatalogsOff).toHaveBeenCalledWith(['discogs', 'bandcamp'])
+    const onCatalogs = renderMenu()
+    fireEvent.click(screen.getByTestId('view-menu-deezer'), { altKey: true })
+    expect(onCatalogs).toHaveBeenCalledWith(['deezer'])
   })
 
-  it('turns every catalog back on from All', () => {
-    const onCatalogsOff = renderMenu(['discogs', 'bandcamp'])
+  it('turns every catalog on from All', () => {
+    const onCatalogs = renderMenu()
     fireEvent.click(screen.getByTestId('view-menu-all'))
-    expect(onCatalogsOff).toHaveBeenCalledWith([])
+    expect(onCatalogs).toHaveBeenCalledWith([
+      'discogs',
+      'bandcamp',
+      'deezer',
+      'beatport',
+      'musicbrainz',
+      'itunes',
+    ])
   })
 
-  // The chip keeps its width whatever is picked, so the field never jumps; the colour and
-  // the label read out say that the search is narrowed and to what.
-  it('says which catalogs it searches when not all of them', () => {
-    renderMenu(['bandcamp'])
-    expect(screen.getByTestId('discogs-catalogs-dot')).toBeInTheDocument()
+  it('names the catalogs it searches on hover and when read out', () => {
+    renderMenu()
     expect(hoverTooltip(screen.getByTestId('discogs-catalogs'))).toBe('Discogs, Beatport')
     expect(screen.getByTestId('discogs-catalogs')).toHaveAccessibleName(
       'Catalogs: Discogs, Beatport',
@@ -1102,39 +1112,119 @@ describe('DiscogsPanel catalog menu', () => {
 
   // A 0 before anything was asked reads as "nothing found" in a catalog that was never asked.
   it('counts nothing before a search has answered', () => {
-    renderMenu([], { results: [] })
+    renderMenu(undefined, { results: [] })
     expect(screen.queryByTestId('view-menu-all-count')).not.toBeInTheDocument()
     expect(screen.queryByTestId('view-menu-discogs-count')).not.toBeInTheDocument()
   })
 
   it('counts nothing for a catalog still searching', () => {
-    renderMenu([], { pendingProviders: ['beatport'] })
+    renderMenu(undefined, { pendingProviders: ['beatport'] })
     expect(screen.getByTestId('view-menu-discogs-count')).toHaveTextContent('1')
     expect(screen.queryByTestId('view-menu-beatport-count')).not.toBeInTheDocument()
   })
 
-  // The narrowing outlives the track and the launch. Saying only "no matches" let the user
+  // The choice outlives the track and the launch. Saying only "no matches" let the user
   // conclude the album was in no catalog at all.
   it('names the catalogs it searched when a narrowed search finds nothing', () => {
-    renderMenu(['bandcamp'], { results: [], noResults: true })
+    renderMenu(undefined, { results: [], noResults: true })
     expect(screen.getByTestId('discogs-no-results')).toHaveTextContent(
       'Nothing in Discogs, Beatport for this search.',
     )
   })
 
-  // Settings can turn off every catalog the menu had left on; the column then searches all
-  // of them, and the menu has to say so instead of showing nothing ticked.
-  it('ticks what is searched when the menu left nothing on', () => {
-    renderMenu(['discogs', 'bandcamp'], {}, ['discogs', 'bandcamp'])
-    expect(screen.getByTestId('view-menu-all')).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByTestId('view-menu-discogs')).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByTestId('discogs-catalogs')).toHaveAccessibleName('Catalogs')
+  // Without a Beatport account every search would list Beatport as failed.
+  it('lists only the catalogs it is given, and All turns those on', () => {
+    const onCatalogs = vi.fn()
+    render(
+      cloneElement(panel(browser({ query: 'x' })), {
+        catalogsEnabled: ['discogs'],
+        catalogsOffered: ['discogs', 'bandcamp'],
+        onCatalogs,
+      }),
+    )
+    fireEvent.click(screen.getByTestId('discogs-catalogs'))
+    expect(screen.queryByTestId('view-menu-beatport')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('view-menu-all'))
+    expect(onCatalogs).toHaveBeenCalledWith(['discogs', 'bandcamp'])
   })
 
-  // With one catalog there is nothing to choose, and a menu of one reads as broken.
-  it('is not offered with a single catalog', () => {
+  // With one catalog on, the menu is still the way to turn the others on.
+  it('is offered with a single catalog on', () => {
     renderPanel(browser({ query: 'x' }))
-    expect(screen.queryByTestId('discogs-catalogs')).not.toBeInTheDocument()
+    expect(screen.getByTestId('discogs-catalogs')).toBeInTheDocument()
+  })
+})
+
+describe('DiscogsPanel format menu', () => {
+  function renderFormats(formatFilter: string[], catalogsEnabled = ['discogs', 'bandcamp']) {
+    const onFormatFilter = vi.fn()
+    render(
+      cloneElement(panel(browser({ query: 'x' })), {
+        formatFilter,
+        catalogsEnabled,
+        onFormatFilter,
+      }),
+    )
+    return onFormatFilter
+  }
+
+  // Which formats to see changes from one search to the next, like the catalogs; going to
+  // Settings for it every time was the slow part. The menu writes the same setting, so
+  // Settings shows what was picked here.
+  it('opens a menu with a mark on each format it shows', () => {
+    renderFormats(['Vinyl'])
+    fireEvent.click(screen.getByTestId('discogs-format-filter'))
+    expect(screen.getByTestId('view-menu-Vinyl')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('view-menu-CD')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByTestId('view-menu-all')).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('adds a format to the ones it shows and stays open for the next', () => {
+    const onFormatFilter = renderFormats(['Vinyl'])
+    fireEvent.click(screen.getByTestId('discogs-format-filter'))
+    fireEvent.click(screen.getByTestId('view-menu-CD'))
+    expect(onFormatFilter).toHaveBeenCalledWith(['Vinyl', 'CD'])
+    expect(screen.getByTestId('view-menu')).toBeInTheDocument()
+  })
+
+  // Unlike the catalogs, no format is not an empty search: it is the filter off, every
+  // format shown, the same as All.
+  it('shows every format again when the last one is unticked', () => {
+    const onFormatFilter = renderFormats(['Vinyl'])
+    fireEvent.click(screen.getByTestId('discogs-format-filter'))
+    fireEvent.click(screen.getByTestId('view-menu-Vinyl'))
+    expect(onFormatFilter).toHaveBeenCalledWith([])
+  })
+
+  it('shows every format again from All', () => {
+    const onFormatFilter = renderFormats(['Vinyl', 'CD'])
+    fireEvent.click(screen.getByTestId('discogs-format-filter'))
+    fireEvent.click(screen.getByTestId('view-menu-all'))
+    expect(onFormatFilter).toHaveBeenCalledWith([])
+  })
+
+  it('keeps only the format picked with Option, as the catalogs menu does', () => {
+    const onFormatFilter = renderFormats(['Vinyl'])
+    fireEvent.click(screen.getByTestId('discogs-format-filter'))
+    fireEvent.click(screen.getByTestId('view-menu-File'), { altKey: true })
+    expect(onFormatFilter).toHaveBeenCalledWith(['File'])
+  })
+
+  // With no filter set the control used to be gone, so the only way to start one was Settings.
+  it('is offered with no filter set, marked as narrowed only once one is', () => {
+    renderFormats([])
+    expect(screen.getByTestId('discogs-format-filter')).toBeInTheDocument()
+    expect(screen.queryByTestId('discogs-format-filter-dot')).not.toBeInTheDocument()
+    cleanup()
+    renderFormats(['Vinyl'])
+    expect(screen.getByTestId('discogs-format-filter-dot')).toBeInTheDocument()
+  })
+
+  // Only Discogs and MusicBrainz know a release's format; with neither on, the filter does
+  // nothing, and a control that does nothing reads as broken.
+  it('is not offered when no catalog on knows formats', () => {
+    renderFormats([], ['bandcamp', 'beatport'])
+    expect(screen.queryByTestId('discogs-format-filter')).not.toBeInTheDocument()
   })
 })
 
@@ -1207,8 +1297,9 @@ describe('DiscogsPanel once a match is applied', () => {
         searchInputRef={createRef<HTMLInputElement>()}
         formatFilter={[]}
         catalogsEnabled={['discogs']}
-        catalogsOff={[]}
-        onCatalogsOff={vi.fn()}
+        catalogsOffered={['discogs', 'bandcamp', 'deezer', 'beatport', 'musicbrainz', 'itunes']}
+        onCatalogs={vi.fn()}
+        onFormatFilter={vi.fn()}
         width={315}
         onResizeStart={vi.fn()}
         onFit={vi.fn()}

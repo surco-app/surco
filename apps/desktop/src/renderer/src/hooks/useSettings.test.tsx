@@ -145,11 +145,11 @@ describe('useSettings optimistic saves', () => {
     expect(result.current.settings?.continuousPlayback).toBe(true)
   })
 
-  // The catalogs menu stays open for several clicks in a row. The first write answered with
-  // what disk held before the second click, and that answer brought back, for a moment, the
-  // catalog the second click had just left out.
+  // The catalogs and formats menus stay open for several clicks in a row. The first write
+  // answered with what disk held before the second click, and that answer took back, for a
+  // moment, what the second click had just changed.
   it('keeps a newer change on screen when an older write answers', async () => {
-    const initial = settings({ searchCatalogsOff: [] })
+    const initial = settings({ discogsFormats: [] })
     const answers: ((s: Settings) => void)[] = []
     const getSettings = vi.fn().mockResolvedValue(initial)
     const saveSettings = vi.fn(
@@ -166,13 +166,13 @@ describe('useSettings optimistic saves', () => {
     )
     await waitFor(() => expect(result.current.settings).toEqual(initial))
 
-    act(() => result.current.saveSettings({ searchCatalogsOff: ['bandcamp'] }))
-    act(() => result.current.saveSettings({ searchCatalogsOff: ['bandcamp', 'deezer'] }))
-    await act(async () => answers[0](settings({ searchCatalogsOff: ['bandcamp'] })))
-    expect(result.current.settings?.searchCatalogsOff).toEqual(['bandcamp', 'deezer'])
+    act(() => result.current.saveSettings({ discogsFormats: ['Vinyl'] }))
+    act(() => result.current.saveSettings({ discogsFormats: ['Vinyl', 'CD'] }))
+    await act(async () => answers[0](settings({ discogsFormats: ['Vinyl'] })))
+    expect(result.current.settings?.discogsFormats).toEqual(['Vinyl', 'CD'])
 
-    await act(async () => answers[1](settings({ searchCatalogsOff: ['bandcamp', 'deezer'] })))
-    expect(result.current.settings?.searchCatalogsOff).toEqual(['bandcamp', 'deezer'])
+    await act(async () => answers[1](settings({ discogsFormats: ['Vinyl', 'CD'] })))
+    expect(result.current.settings?.discogsFormats).toEqual(['Vinyl', 'CD'])
   })
 
   // The flip side of optimism: a failed write used to leave the optimistic value on

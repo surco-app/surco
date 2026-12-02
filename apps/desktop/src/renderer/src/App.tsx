@@ -12,7 +12,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
-import { autoMatchAvailable } from '../../shared/autoMatch'
+import { autoMatchAvailable, autoMatchProviders } from '../../shared/autoMatch'
 import { trashLimits } from '../../shared/backupPolicy'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import type { CueJumpBars } from '../../shared/cueJump'
@@ -195,7 +195,6 @@ import {
 } from './lib/autoMatch'
 import { baseName } from './lib/baseName'
 import { canProcessTrack, convertGate, leavesListAfterBatch } from './lib/batch'
-import { catalogsOffWithin } from './lib/catalogScope'
 import { railWidth } from './lib/columnLayout'
 import {
   buildCommands,
@@ -1111,16 +1110,17 @@ export default function App(): React.JSX.Element {
     traktorNmlPath,
     checksTraktorCollection,
   } = openProgramOf({ browser, settings })
-  const saveCatalogsOff = useStableCallback((off: SearchProviderId[]): void =>
-    saveSettings({ searchCatalogsOff: off }),
+  // The column's menu leaves auto-match on the list it had, frozen here the first time the
+  // two part (see Settings.autoMatchProviders).
+  const saveSearchProviders = useStableCallback((on: SearchProviderId[]): void =>
+    saveSettings({
+      searchProviders: on,
+      ...(settings ? { autoMatchProviders: autoMatchProviders(settings) } : {}),
+    }),
   )
-  const enabledCatalogs = settings?.searchProviders
-  const catalogsOff = settings?.searchCatalogsOff
-  useEffect(() => {
-    if (!enabledCatalogs || !catalogsOff) return
-    const kept = catalogsOffWithin(enabledCatalogs, catalogsOff)
-    if (kept) saveCatalogsOff(kept)
-  }, [enabledCatalogs, catalogsOff, saveCatalogsOff])
+  const saveDiscogsFormats = useStableCallback((formats: string[]): void =>
+    saveSettings({ discogsFormats: formats }),
+  )
   const foldResults = useStableCallback((folded: boolean): void =>
     saveSettings({ foldedResults: { ...settings?.foldedResults, [resultsTab]: folded } }),
   )
@@ -1825,7 +1825,7 @@ export default function App(): React.JSX.Element {
   // the selection rests on a row, enqueue it just like an import would. Already-matched
   // tracks are filtered out downstream, so revisiting one never re-probes. Debounced so
   // arrowing through a crate doesn't fire a Discogs probe per row.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the exact settings fields autoMatchAvailable reads (autoMatch/discogsToken/searchProviders), not settings' identity — depending on the whole object would re-run the debounce on unrelated settings changes; tracksRef is read fresh.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the exact settings fields autoMatchAvailable reads (autoMatch/discogsToken/auto-match's providers), not settings' identity — depending on the whole object would re-run the debounce on unrelated settings changes; tracksRef is read fresh.
   useEffect(() => {
     if (
       browser.source !== null ||
@@ -1844,6 +1844,7 @@ export default function App(): React.JSX.Element {
     selectedId,
     settings?.autoMatch,
     settings?.discogsToken,
+    settings?.autoMatchProviders,
     settings?.searchProviders,
     enqueueAutoMatch,
     tracksRef,
@@ -5468,7 +5469,8 @@ export default function App(): React.JSX.Element {
                               onCleanUp={onCleanUp}
                               resultsFolded={resultsFolded}
                               onFoldResults={foldResults}
-                              onCatalogsOff={saveCatalogsOff}
+                              onSearchProviders={saveSearchProviders}
+                              onDiscogsFormats={saveDiscogsFormats}
                               onResultsResizeStart={onResultsResizeStart}
                               onResultsFit={onResultsFit}
                               onShowLoudnessHelp={onShowLoudnessHelp}

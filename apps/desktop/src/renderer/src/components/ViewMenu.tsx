@@ -101,17 +101,17 @@ export function ViewMenu({
               if (!stayOpen) onClose()
               item.onToggle(e)
             }}
-            className="flex w-full items-center gap-2 rounded py-1.5 pr-3 pl-2 text-left text-sm text-fg hover:bg-[var(--color-hover)]"
+            className="flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-left text-xs text-fg hover:bg-[var(--color-hover)]"
           >
             <Check
               aria-hidden="true"
-              className={`h-3.5 w-3.5 shrink-0 ${item.checked ? '' : 'invisible'}`}
+              className={`size-3 shrink-0 ${item.checked ? '' : 'invisible'}`}
             />
             {item.label}
             {item.count !== undefined && (
               <span
                 data-testid={`view-menu-${item.id}-count`}
-                className="ml-auto pl-4 text-xs tabular-nums text-fg-faint"
+                className="ml-auto pl-4 tabular-nums text-fg-dim"
               >
                 {item.count}
               </span>

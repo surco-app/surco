@@ -65,6 +65,7 @@ import { DEFAULT_FIELDS, DEFAULT_REQUIRED_FIELDS, requiredFieldsOf } from './fie
 // `?? fallback` per prop at every consumer (the 17-prop wall App used to pass Editor).
 interface ResolvedSettings extends Record<DjAddKey | DjSyncKey, boolean> {
   discogsToken: string
+  beatportConnected: boolean
   // Whether the background sweep auto-matches on import. The editor reads it so opening a
   // track only auto-applies a confident match when the user left auto-match on — off means
   // no metadata is written without a deliberate click.
@@ -100,7 +101,6 @@ interface ResolvedSettings extends Record<DjAddKey | DjSyncKey, boolean> {
   discogsFormats: string[]
   discogsMaxResults: number
   searchProviders: SearchProviderId[]
-  searchCatalogsOff: SearchProviderId[]
   searchIgnoreWords: string[]
   searchByAlbumFirst: boolean
   showSpectrum: boolean
@@ -144,6 +144,7 @@ interface ResolvedSettings extends Record<DjAddKey | DjSyncKey, boolean> {
 // the settings identity, so consumers' memoization only breaks when settings change.
 const DEFAULTS: ResolvedSettings = {
   discogsToken: '',
+  beatportConnected: false,
   autoMatch: false,
   outputFormat: 'aiff',
   keepMp3Sources: true,
@@ -182,7 +183,6 @@ const DEFAULTS: ResolvedSettings = {
   discogsFormats: [],
   discogsMaxResults: DEFAULT_DISCOGS_MAX_RESULTS,
   searchProviders: ['discogs'],
-  searchCatalogsOff: [],
   searchIgnoreWords: ['vinyl', 'rip'],
   searchByAlbumFirst: false,
   showSpectrum: true,
@@ -225,6 +225,7 @@ function resolveSettings(settings: Partial<Settings> | null): ResolvedSettings {
   const activeCueFlow = settings.activeCueFlow ?? DEFAULTS.activeCueFlow
   return {
     discogsToken: settings.discogsToken ?? DEFAULTS.discogsToken,
+    beatportConnected: !!settings.beatportUsername,
     autoMatch: settings.autoMatch ?? DEFAULTS.autoMatch,
     outputFormat: settings.outputFormat ?? DEFAULTS.outputFormat,
     keepMp3Sources: settings.keepMp3Sources ?? DEFAULTS.keepMp3Sources,
@@ -263,7 +264,6 @@ function resolveSettings(settings: Partial<Settings> | null): ResolvedSettings {
     discogsFormats: settings.discogsFormats ?? DEFAULTS.discogsFormats,
     discogsMaxResults: settings.discogsMaxResults ?? DEFAULTS.discogsMaxResults,
     searchProviders: settings.searchProviders ?? DEFAULTS.searchProviders,
-    searchCatalogsOff: settings.searchCatalogsOff ?? DEFAULTS.searchCatalogsOff,
     searchIgnoreWords: settings.searchIgnoreWords ?? DEFAULTS.searchIgnoreWords,
     searchByAlbumFirst: settings.searchByAlbumFirst ?? DEFAULTS.searchByAlbumFirst,
     showSpectrum: settings.showSpectrum ?? DEFAULTS.showSpectrum,
