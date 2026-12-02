@@ -62,10 +62,36 @@ describe('CueWaveDetail', () => {
     expect(screen.getByTestId('cue-detail-playhead').style.left).toBe('')
   })
 
+  it('marks a beat at rest with a short notch at the top and the bottom only, so the wave between them stays clean', () => {
+    setup({ bars: 8 })
+    for (const beat of screen.getAllByTestId('cue-detail-beat')) {
+      expect(beat.style.backgroundColor).toBe('')
+      const notches = within(beat).getAllByTestId('cue-detail-notch')
+      expect(notches).toHaveLength(2)
+      for (const notch of notches) expect(notch.style.backgroundColor).toBe('var(--color-fg-dim)')
+    }
+  })
+
+  it('leaves the beats out once they would be closer than 8 px, and keeps a bar line only every 4 bars once bars would be closer than 10 px, so a far zoom never turns the wave into a curtain', () => {
+    setup({ bars: 64 })
+    expect(screen.queryAllByTestId('cue-detail-beat')).toHaveLength(0)
+    const bars = screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
+    expect(bars.length).toBeGreaterThan(10)
+    for (const ms of bars) expect((ms / 2000) % 4).toBe(0)
+  })
+
+  it('draws the bar lines red across the wave at 0.9', () => {
+    setup({ bars: 8 })
+    for (const line of screen.getAllByTestId('cue-detail-bar')) {
+      expect(line.style.backgroundColor).toBe('var(--color-danger)')
+      expect(line.style.opacity).toBe('0.9')
+    }
+  })
+
   it('draws a faint tick on every beat between the bar lines when quantizing to the beat, so a cue on a beat sits on the grid', () => {
-    setup({ quantize: 'beat' })
+    setup({ quantize: 'beat', bars: 8 })
     const ticks = screen.getAllByTestId('cue-detail-beat')
-    expect(ticks).toHaveLength(48)
+    expect(ticks).toHaveLength(24)
     const bars = new Set(screen.getAllByTestId('cue-detail-bar').map((b) => b.style.left))
     for (const tick of ticks) {
       expect(bars.has(tick.style.left)).toBe(false)
@@ -73,13 +99,13 @@ describe('CueWaveDetail', () => {
     }
   })
 
-  it('draws the beat lines in white over the wave when quantizing to the bar too, so the three beats between two red downbeats can still be counted against the kicks', () => {
-    const { container } = setup()
+  it('draws the beat notches over the wave when quantizing to the bar too, so the three beats between two red downbeats can still be counted against the kicks', () => {
+    const { container } = setup({ bars: 8 })
     const ticks = screen.getAllByTestId('cue-detail-beat')
-    expect(ticks).toHaveLength(48)
+    expect(ticks).toHaveLength(24)
     const canvas = container.querySelector('canvas') as HTMLCanvasElement
     for (const tick of ticks) {
-      expect(tick.style.backgroundColor).toBe('var(--color-fg)')
+      expect(within(tick).getAllByTestId('cue-detail-notch')).toHaveLength(2)
       expect(canvas.compareDocumentPosition(tick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
   })
@@ -99,13 +125,11 @@ describe('CueWaveDetail', () => {
       const downbeats = shifted.filter((b) => b.beat === 1).map((b) => b.ms)
       for (const line of lines) {
         expect(downbeats).toContain(Number(line.dataset.ms))
-        expect(line.style.opacity).toBe('1')
+        expect(line.style.opacity).toBe('0.9')
         expect(line.style.width).toBe('1px')
         expect(line.childElementCount).toBe(0)
       }
       expect(new Set(lines.map((l) => (Number(l.dataset.ms) / 500) % 4))).toEqual(new Set([2]))
-      const ticks = screen.getAllByTestId('cue-detail-beat')
-      for (const tick of ticks) expect(tick.style.backgroundColor).toBe('var(--color-fg)')
       const tinted = [...view.container.querySelectorAll<HTMLElement>('*')].filter((el) =>
         [el.style.backgroundColor, el.style.borderTopColor, el.style.borderBottomColor].includes(
           red,
@@ -1560,10 +1584,8 @@ describe('CueWaveDetail grid drag', () => {
   })
 
   it('draws the beat lines in the accent while dragging, and the grabbed beat thicker', () => {
-    const { stage } = gridSetup(true, { quantize: 'beat' })
-    expect(screen.getAllByTestId('cue-detail-beat')[0].style.backgroundColor).toBe(
-      'var(--color-fg)',
-    )
+    const { stage } = gridSetup(true, { quantize: 'beat', bars: 8 })
+    expect(screen.getAllByTestId('cue-detail-beat')[0].style.backgroundColor).toBe('')
     fireEvent.mouseDown(stage, { button: 0, clientX: 112 })
     fireEvent.mouseMove(window, { clientX: 113 })
     const beats = screen.getAllByTestId('cue-detail-beat')
