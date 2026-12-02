@@ -4369,7 +4369,7 @@ export default function App(): React.JSX.Element {
           canPasteMeta={copiedMeta !== null}
           onRemove={removeFromList}
           removeLabel={removeLabel}
-          multi={menuTargets(menu.track.id).length > 1}
+          multi={shownOnly(menuTargets(menu.track.id)).length > 1}
           onTrash={onTrashRow}
           musicTab={browser.source === 'appleMusic'}
           onInfo={overlays.openInfo}

@@ -18704,6 +18704,15 @@ describe('App from the search to the list', () => {
     expect(trashFiles.mock.calls[0][0].map((f) => f.path)).toEqual(['/music/kick.wav'])
   })
 
+  // The menu speaks for the rows it acts on: with the hidden one left out that is one row,
+  // so it offers what a single row's menu offers.
+  it('opens the menu of a single row when the other selected track is hidden by the search', async () => {
+    const kick = await searchHidingTheSelection()
+    fireEvent.click(kick, { metaKey: true })
+    fireEvent.contextMenu(kick)
+    expect(screen.getByTestId('track-menu-info')).toBeInTheDocument()
+  })
+
   // ⌘⌫ acts on the selection, and a hidden one is a track the DJ cannot see leaving.
   it('leaves the list alone on ⌘⌫ while the search hides the selected track', async () => {
     await searchHidingTheSelection()
