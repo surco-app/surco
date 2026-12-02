@@ -265,7 +265,7 @@ export function ExportButton({
   const faceBlocked = swapsFace && !!shownBlocked
   // The better-copy warning, on the tone and the dot alike, only while Replace can be pressed.
   const warnTone = !!warnLabel && !liveStage && !faceBlocked
-  const toggleDimmed = swapsFace && softBlocked && !faceBlocked
+  const toggleDimmed = swapsFace && (softBlocked || libraryHeld) && !faceBlocked
   // The fill is decorative, and a button flattens any role nested in it, so how far the
   // export has come is spoken as part of the button's name instead of a progressbar.
   const progressText = liveStage
