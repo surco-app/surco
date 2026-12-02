@@ -1701,6 +1701,23 @@ describe('useConfirmFlows a Music tab row', () => {
     })
   })
 
+  // The click deletes for good on a disk with no Trash under «Never», and a dialog that kept
+  // quiet about it is how a file was lost on 15/09.
+  it('says a Music row on a disk with no Trash under Never is deleted for good', async () => {
+    const m = musicRow('m', { inputPath: '/Volumes/NAS/m.wav' })
+    const a = track('a', { inputPath: '/Volumes/NAS/a.wav' })
+    installApi({
+      keepsTrash: vi.fn().mockResolvedValue(false),
+      trashHolds: vi.fn(async (paths: string[]) => paths.map(() => 'listed' as const)),
+    })
+    const { flows, opened } = setup([m, a], { settings: { backupPolicy: 'never' } as Settings })
+    await flows.askTrash([m, a], { musicTab: true })
+    expect(opened[0].title).toBe('Delete the track?')
+    expect(opened[0].message).toBe(
+      'This disk has no Trash and copies of originals are set to Never, so “Artist - m.wav” will be deleted for good. You won’t be able to get it back. “Artist - a.wav” stays. A DJ program uses it.',
+    )
+  })
+
   it('keeps today’s copy for a call from the Music tab with no Music row', async () => {
     installApi({ keepsTrash: vi.fn().mockResolvedValue(true) })
     const a = track('a')

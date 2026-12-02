@@ -498,18 +498,25 @@ export function useConfirmFlows({
     }
     // Neither the Trash nor Backups gives the Music and DJ entries back, so a call that takes
     // them promises no way back: the title names the tracks and the button says Delete.
+    const copy = trashCopy(keeps, isWin, settings)
     if (deletesEntries) {
       asked = true
+      // A file deleted for good is still named, as every dialog that confirms one must.
+      const permanent = keeps.some((keep) => confirmsPermanent(keep, settings))
       openConfirm({
         title: tr('confirm.deleteTracksTitle', { count }),
-        message: keptLine(keptAhead),
+        message: [
+          permanent ? tr(copy.message, { count, name: targets[0].fileName }) : '',
+          keptLine(keptAhead),
+        ]
+          .filter(Boolean)
+          .join(' '),
         confirmLabel: tr('trackList.context.delete'),
         destructive: true,
         onConfirm: moveToTrash,
       })
       return
     }
-    const copy = trashCopy(keeps, isWin, settings)
     asked = true
     openConfirm({
       title: tr(copy.title, { count }),
