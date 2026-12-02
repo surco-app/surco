@@ -15679,6 +15679,25 @@ describe('App paste metadata onto a selection', () => {
     expect(screen.getByTestId('paste-meta-btn')).toHaveAttribute('aria-disabled', 'true')
   })
 
+  // The editor's paste acts on the same rows as the list menu's: a selected track the search
+  // hides is out of sight, so it keeps its own tags.
+  it('leaves a selected track the search hides out of the editor paste', async () => {
+    const rows = await setup()
+    fireEvent.click(rows[1])
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'charlie' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getAllByTestId('track-row')[0], { metaKey: true })
+    openMore()
+    fireEvent.click(screen.getByTestId('paste-meta-btn'))
+    expect(await screen.findByText('Metadata pasted')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+
+    const all = screen.getAllByTestId('track-row')
+    expect(await open(all[2], 'field-artist')).toBe('DJ Lara')
+    expect(await open(all[1], 'field-artist')).toBe('Old B')
+  })
+
   it('offers the paste in the list menu when several rows are selected', async () => {
     const rows = await setup()
     fireEvent.click(rows[1])
