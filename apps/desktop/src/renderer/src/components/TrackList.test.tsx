@@ -1078,6 +1078,21 @@ describe('TrackList', () => {
     expect(onRemove).not.toHaveBeenCalled()
   })
 
+  // Chromium turns Enter on a focused button into a click with no modifiers, which the row
+  // reads as a plain select and collapses the whole multi-selection to one track. jsdom
+  // doesn't synthesise that click, so it is replayed here when the keydown isn't prevented.
+  it('keeps a multi-selection when Enter is pressed on a row of it', () => {
+    const { onSelect } = renderList(
+      [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c' }), track({ id: 'd' })],
+      'b',
+      ['a', 'b', 'c', 'd'],
+    )
+    const row = screen.getAllByTestId('track-row')[1]
+    const notPrevented = fireEvent.keyDown(row, { key: 'Enter' })
+    if (notPrevented) fireEvent.click(row)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
   // The context menu otherwise only opens with a right click; Shift+F10 is its only
   // other door, and four of its actions (copy/paste metadata, start over, copy path)
   // have no other path at all.
