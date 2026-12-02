@@ -279,7 +279,7 @@
           {
             "t": "La griglia, al suo posto",
             "s": "Correggi la griglia di un brano a mano o con Auto, e il filtro «Griglia sbagliata» ti dice quali.",
-            "d": "Con la sezione dei cue ingrandita sposti la griglia, cambi il BPM, metti il primo tempo sulla testina o premi «Auto», che la allinea ai beat, e vedi quanto devia qui e alla fine del brano. «Fissa» (G) la blocca sul beat più vicino alla testina, o proprio sulla testina con ⇧. Un secondo punto lontano dal primo conta i beat tra i due e ricava il BPM esatto, e in rekordbox un terzo apre un tratto con il suo tempo. Sei controlli sotto la forma d'onda dell'intero brano ti dicono se resta sulla cassa per tutto il pezzo, e premendone uno la testina va su quel beat. Auto dà la stessa risposta da qualsiasi punto del brano e prende la cassa dalla griglia analizzata dal tuo programma, quindi non la sposta mai di mezzo tempo sul controtempo. Viene salvata in rekordbox, Traktor ed Engine DJ, e in rekordbox anche a tratti con il loro tempo. Il filtro «Griglia sbagliata» trova i brani la cui griglia non cade sui beat. In Traktor ed Engine DJ, per ora, per WAV, AIFF e FLAC, e in Traktor anche per gli MP3 creati con iTunes. Surco blocca la griglia che salva, e salva anche sopra una griglia già bloccata nel programma. Con più brani selezionati, «Regola» sistema in una volta quelli con la griglia fuori posto, e «Adatta la griglia» c'è anche nell'editor dei cue piccolo."
+            "d": "Con la sezione dei cue ingrandita sposti la griglia, cambi il BPM, metti il primo tempo sulla testina o premi «Auto», che la allinea ai beat, e vedi quanto devia qui e alla fine del brano. Puoi anche trascinarla sulla forma d'onda con ⌥, e con «Calamita sul colpo» si aggancia alla cassa. «Fissa» (G) la blocca sul beat più vicino alla testina, o proprio sulla testina con ⇧. Un secondo punto lontano dal primo conta i beat tra i due e ricava il BPM esatto, e in rekordbox un terzo apre un tratto con il suo tempo. Sei controlli sotto la forma d'onda dell'intero brano ti dicono se resta sulla cassa per tutto il pezzo, e premendone uno la testina va su quel beat. Auto dà la stessa risposta da qualsiasi punto del brano e prende la cassa dalla griglia analizzata dal tuo programma, quindi non la sposta mai di mezzo tempo sul controtempo. Viene salvata in rekordbox, Traktor ed Engine DJ, e in rekordbox anche a tratti con il loro tempo. Il filtro «Griglia sbagliata» trova i brani la cui griglia non cade sui beat. In Traktor ed Engine DJ, per ora, per WAV, AIFF e FLAC, e in Traktor anche per gli MP3 creati con iTunes. Surco blocca la griglia che salva, e salva anche sopra una griglia già bloccata nel programma. Con più brani selezionati, «Regola» sistema in una volta quelli con la griglia fuori posto, e «Adatta la griglia» c'è anche nell'editor dei cue piccolo."
           },
           {
             "t": "La tua collezione di rekordbox",
@@ -1039,7 +1039,7 @@
           },
           {
             "lead": "Fai clic dove parte il brano.",
-            "text": "Il flusso mette il resto contando all'indietro. Se non vuoi cercare quel punto, Segna in automatico te lo propone e lo accetti con Invio."
+            "text": "Il flusso mette il resto contando all'indietro. Quando apri un brano senza cue, Segna in automatico ti propone quel punto da solo e lo accetti con Invio."
           },
           {
             "lead": "Salva.",

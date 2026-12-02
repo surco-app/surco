@@ -279,7 +279,7 @@
           {
             "t": "La rejilla, en su sitio",
             "s": "Corrige la rejilla de una pista a mano o con Auto, y el filtro «Rejilla mal» te dice cuáles.",
-            "d": "Con la sección de cues maximizada mueves la rejilla, cambias el BPM, pones el primer tiempo en el cabezal o das a «Auto», que la cuadra con los golpes, y ves cuánto se desvía aquí y al final de la pista. «Clavar» (G) la fija en el golpe más cercano al cabezal, o justo en el cabezal con ⇧. Un segundo clavo lejos del primero cuenta los golpes entre los dos y saca el BPM exacto, y en rekordbox un tercero abre un tramo con su propio tempo. Seis comprobaciones bajo la onda de toda la pista te dicen si sigue sobre el bombo a lo largo del tema, y al pulsar una el cabezal va a ese golpe. Auto da la misma respuesta desde cualquier punto de la pista y toma el bombo de la rejilla que analizó tu programa, así que nunca la corre medio tiempo hacia el contratiempo. Se guarda en rekordbox, Traktor y Engine DJ, y en rekordbox también por tramos con su propio tempo. El filtro «Rejilla mal» saca las pistas cuya rejilla no cae en los golpes. En Traktor y Engine DJ, de momento, para WAV, AIFF y FLAC, y en Traktor también para los MP3 creados con iTunes. Surco deja bloqueada la rejilla que guarda, y también guarda sobre una que ya estuviera bloqueada en el programa. Con varias pistas seleccionadas, «Ajustar» arregla de una vez las que tienen la rejilla fuera, y «Ajustar rejilla» también está en el editor de cues pequeño."
+            "d": "Con la sección de cues maximizada mueves la rejilla, cambias el BPM, pones el primer tiempo en el cabezal o das a «Auto», que la cuadra con los golpes, y ves cuánto se desvía aquí y al final de la pista. También la arrastras sobre la onda con ⌥, y con «Imán al golpe» se pega al bombo. «Clavar» (G) la fija en el golpe más cercano al cabezal, o justo en el cabezal con ⇧. Un segundo clavo lejos del primero cuenta los golpes entre los dos y saca el BPM exacto, y en rekordbox un tercero abre un tramo con su propio tempo. Seis comprobaciones bajo la onda de toda la pista te dicen si sigue sobre el bombo a lo largo del tema, y al pulsar una el cabezal va a ese golpe. Auto da la misma respuesta desde cualquier punto de la pista y toma el bombo de la rejilla que analizó tu programa, así que nunca la corre medio tiempo hacia el contratiempo. Se guarda en rekordbox, Traktor y Engine DJ, y en rekordbox también por tramos con su propio tempo. El filtro «Rejilla mal» saca las pistas cuya rejilla no cae en los golpes. En Traktor y Engine DJ, de momento, para WAV, AIFF y FLAC, y en Traktor también para los MP3 creados con iTunes. Surco deja bloqueada la rejilla que guarda, y también guarda sobre una que ya estuviera bloqueada en el programa. Con varias pistas seleccionadas, «Ajustar» arregla de una vez las que tienen la rejilla fuera, y «Ajustar rejilla» también está en el editor de cues pequeño."
           },
           {
             "t": "Tu colección de rekordbox",
@@ -1039,7 +1039,7 @@
           },
           {
             "lead": "Haz clic donde rompe la pista.",
-            "text": "El flujo pone el resto contando hacia atrás. Si no quieres buscar ese punto, Auto marcar te lo propone y lo aceptas con Intro."
+            "text": "El flujo pone el resto contando hacia atrás. En una pista sin cues, Auto marcar te lo propone y lo aceptas con Intro."
           },
           {
             "lead": "Guarda.",

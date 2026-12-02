@@ -279,7 +279,7 @@
           {
             "t": "La graella, al seu lloc",
             "s": "Corregeix la graella d'una pista a mà o amb Auto, i el filtre «Graella malament» et diu quines.",
-            "d": "Amb la secció de cues maximitzada mous la graella, canvies el BPM, poses el primer temps al capçal o prems «Auto», que la quadra amb els cops, i veus quant es desvia aquí i al final de la pista. «Clavar» (G) la fixa al cop més proper al capçal, o just al capçal amb ⇧. Un segon clau lluny del primer compta els cops entre tots dos i en treu el BPM exacte, i a rekordbox un tercer obre un tram amb el seu propi tempo. Sis comprovacions sota l'ona de tota la pista et diuen si continua sobre el bombo al llarg del tema, i si en prems una el capçal va a aquell cop. Auto dona la mateixa resposta des de qualsevol punt de la pista i pren el bombo de la graella que va analitzar el teu programa, així que mai no la desplaça mig temps cap al contratemps. Es desa a rekordbox, Traktor i Engine DJ, i a rekordbox també per trams amb el seu propi tempo. El filtre «Graella malament» treu les pistes amb la graella fora dels cops. A Traktor i Engine DJ, de moment, per a WAV, AIFF i FLAC, i a Traktor també per als MP3 creats amb iTunes. Surco deixa bloquejada la graella que desa, i també desa sobre una que ja estigués bloquejada al programa. Amb diverses pistes seleccionades, «Ajustar» arregla d'una vegada les que tenen la graella desplaçada, i «Ajustar la graella» també és a l'editor de cues petit."
+            "d": "Amb la secció de cues maximitzada mous la graella, canvies el BPM, poses el primer temps al capçal o prems «Auto», que la quadra amb els cops, i veus quant es desvia aquí i al final de la pista. També l'arrossegues sobre l'ona amb ⌥, i amb «Imant al cop» s'enganxa al bombo. «Clavar» (G) la fixa al cop més proper al capçal, o just al capçal amb ⇧. Un segon clau lluny del primer compta els cops entre tots dos i en treu el BPM exacte, i a rekordbox un tercer obre un tram amb el seu propi tempo. Sis comprovacions sota l'ona de tota la pista et diuen si continua sobre el bombo al llarg del tema, i si en prems una el capçal va a aquell cop. Auto dona la mateixa resposta des de qualsevol punt de la pista i pren el bombo de la graella que va analitzar el teu programa, així que mai no la desplaça mig temps cap al contratemps. Es desa a rekordbox, Traktor i Engine DJ, i a rekordbox també per trams amb el seu propi tempo. El filtre «Graella malament» treu les pistes amb la graella fora dels cops. A Traktor i Engine DJ, de moment, per a WAV, AIFF i FLAC, i a Traktor també per als MP3 creats amb iTunes. Surco deixa bloquejada la graella que desa, i també desa sobre una que ja estigués bloquejada al programa. Amb diverses pistes seleccionades, «Ajustar» arregla d'una vegada les que tenen la graella desplaçada, i «Ajustar la graella» també és a l'editor de cues petit."
           },
           {
             "t": "La teva col·lecció de rekordbox",
@@ -1039,7 +1039,7 @@
           },
           {
             "lead": "Fes clic on esclata la pista.",
-            "text": "El flux posa la resta comptant enrere. Si no vols buscar aquest punt, «Marcar automàticament» te'l proposa i l'acceptes amb Retorn."
+            "text": "El flux posa la resta comptant enrere. En obrir una pista sense cues, «Marcar automàticament» et proposa aquest punt sol i l'acceptes amb Retorn."
           },
           {
             "lead": "Desa.",
