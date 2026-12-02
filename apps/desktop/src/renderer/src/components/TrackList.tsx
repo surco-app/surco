@@ -792,10 +792,11 @@ const TrackRow = memo(function TrackRow({
               return
             }
             // The browser turns a bare Enter on a button into a modifier-less click, which
-            // would collapse a multi-selection to this row. ⌘Enter and ⇧⌘Enter are the
-            // global process chords and are left alone.
+            // would collapse a multi-selection to this row, so Return plays it instead, like
+            // a double click. ⌘Enter and ⇧⌘Enter are the global process chords and are left alone.
             if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
               e.preventDefault()
+              onActivate(t)
               return
             }
             // Bare key only: ⌘⌫ belongs to the global remove command, and the list is a

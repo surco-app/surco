@@ -1198,6 +1198,16 @@ describe('TrackList', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
+  // Return is the keyboard double click, and it sounds the focused row even when it isn't the editor's track.
+  it('plays the focused row on Enter without touching the selection', () => {
+    const { onActivate, onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a'])
+    const row = screen.getAllByTestId('track-row')[1]
+    const notPrevented = fireEvent.keyDown(row, { key: 'Enter' })
+    if (notPrevented) fireEvent.click(row)
+    expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
   // The global ⌘Enter (process) skips events already prevented, so the row must not
   // prevent it or processing would stop working with the focus on a row.
   it('leaves ⌘Enter on a row unprevented for the global process shortcut', () => {
