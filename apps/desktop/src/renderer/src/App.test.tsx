@@ -18518,6 +18518,8 @@ describe('App title format over a selection', () => {
 // still be one keystroke away: ↓ or Return from the field, Tab, Ctrl+1 and F6 all land on
 // its tab stop, which then sits on the first row the search shows.
 describe('App from the search to the list', () => {
+  afterEach(() => vi.restoreAllMocks())
+
   async function searchHidingTheSelection(): Promise<HTMLElement> {
     setApi({ pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']) })
     await renderApp()
@@ -18581,6 +18583,35 @@ describe('App from the search to the list', () => {
     kick.blur()
     fireEvent.keyDown(document.body, { key: 'F6' })
     expect(kick).toHaveFocus()
+  })
+
+  // A long list only mounts the rows near the viewport. A selection the search still shows
+  // is seen even when its rows are scrolled out of that window, so it stays as it is.
+  it('keeps a selection the search still shows when its rows are not mounted', async () => {
+    const tall = function (this: HTMLElement) {
+      return this.dataset.testid === 'track-list-scroll' ? 600 : 0
+    }
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(tall)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(tall)
+    setApi({
+      pickFiles: vi
+        .fn()
+        .mockResolvedValue(Array.from({ length: 600 }, (_, i) => `/music/track-${i}.wav`)),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row').length).toBeGreaterThan(1))
+    runMenu('select-all')
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'track' } })
+    await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue('track'))
+    const mounted = screen.getAllByTestId('track-row')
+    expect(mounted.length).toBeLessThan(600)
+    expect(mounted.every((r) => r.getAttribute('aria-selected') === 'true')).toBe(true)
+    screen.getByTestId('track-search').focus()
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
+    expect(
+      screen.getAllByTestId('track-row').every((r) => r.getAttribute('aria-selected') === 'true'),
+    ).toBe(true)
   })
 
   // ⌘⌫ acts on the selection, and a hidden one is a track the DJ cannot see leaving.

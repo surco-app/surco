@@ -4544,14 +4544,26 @@ export default function App(): React.JSX.Element {
   // stop, matches = the first Discogs result (or its search box), editor = the title field.
   const focusList = (): void =>
     document.querySelector<HTMLElement>('[data-testid="track-row"][tabindex="0"]')?.focus()
-  // ↓ or Return from the search land on the same tab stop, which sits on another row when the
-  // search hid the selection. That row takes the selection too, so ⌫ and ⌘⌫ never act on
-  // two different tracks: the focused one and the hidden one.
+  // ↓ or Return from the search land on the selection while the search still shows it, even
+  // scrolled out of a long list's mounted window. When the search hid it they land on the tab
+  // stop, and that row takes the selection too, so ⌫ and ⌘⌫ never act on two different
+  // tracks: the focused one and the hidden one.
   const focusListFromSearch = (): void => {
+    const anchor = selected?.id
+    if (anchor && visibleTracksRef.current.some((t) => t.id === anchor)) {
+      const mounted = rowEls.current.get(anchor)
+      if (mounted) {
+        mounted.focus()
+        return
+      }
+      revealRowRef.current?.(anchor)
+      requestAnimationFrame(() => rowEls.current.get(anchor)?.focus({ preventScroll: true }))
+      return
+    }
     const row = document.querySelector<HTMLButtonElement>('[data-testid="track-row"][tabindex="0"]')
     if (!row) return
     const id = [...rowEls.current].find(([, el]) => el === row)?.[0]
-    if (id && id !== selected?.id) onSelectTrack(id, {})
+    if (id) onSelectTrack(id, {})
     row.focus()
   }
   const focusMatches = (): void => {
