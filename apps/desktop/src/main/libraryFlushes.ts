@@ -1636,14 +1636,15 @@ export function removalLibraryDeps(
       : traktor.traktorNmlPath
         ? askedFirst(traktor.ensureTraktorClosed, isTraktorRunning, traktorRun)
         : undefined,
-    virtualdj:
-      getSettings().syncVirtualdj && rootLibraries().virtualdj.length > 0
-        ? askedFirst(
+    virtualdj: !getSettings().syncVirtualdj
+      ? undefined
+      : rootLibraries().virtualdj.length === 0
+        ? notReady(async () => {})
+        : askedFirst(
             () => host.ensureClosed('virtualdj', 'removal'),
             isVirtualdjRunning,
             virtualdjRun,
-          )
-        : undefined,
+          ),
   }
   const libraries: Partial<Record<WritableProgram, RemovalStep>> = {}
   for (const program of WRITABLE_PROGRAMS) if (steps[program]) libraries[program] = steps[program]

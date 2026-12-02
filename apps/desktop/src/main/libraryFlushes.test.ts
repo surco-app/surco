@@ -892,7 +892,6 @@ describe('removalLibraryDeps', () => {
   it('gives a step only to the libraries whose sync is on and that were found, so the others are never asked', async () => {
     await withLibraries(everything, found, async () => {
       expect(Object.keys(stepsOf()).sort()).toEqual(['engine', 'rekordbox', 'traktor', 'virtualdj'])
-      expect(Object.keys(stepsOf(host(), [])).sort()).toEqual(['engine', 'rekordbox', 'traktor'])
     })
     await withLibraries(
       { ...everything, syncRekordbox: false, syncEngineDj: false, syncTraktor: false },
@@ -917,6 +916,26 @@ describe('removalLibraryDeps', () => {
     off()
     expect(events.map((e) => e.detailKey)).toContain('activity.traktorSyncCollectionMissing')
     expect(REMOVALS.removeFromCollection).not.toHaveBeenCalled()
+  })
+
+  // With its sync on and no database found, VirtualDJ cannot say whether it lists the file, so
+  // the trash notice must say Surco couldn't check rather than let the file go.
+  it('is not ready when VirtualDJ sync is on and no VirtualDJ database is found, and never runs the writer', async () => {
+    REMOVALS.removeVirtualdjSongs.mockClear()
+    const ask = host()
+    const closing = vi.spyOn(ask, 'ensureClosed')
+    await withLibraries(everything, found, async () => {
+      expect(await stepsOf(ask, []).virtualdj?.ready(['/m/a.mp3'])).toBe(false)
+    })
+    expect(closing).not.toHaveBeenCalled()
+    expect(REMOVALS.removeVirtualdjSongs).not.toHaveBeenCalled()
+  })
+
+  it('gives VirtualDJ no step when its sync is off, found or not', async () => {
+    await withLibraries({ ...everything, syncVirtualdj: false }, found, async () => {
+      expect(stepsOf(host(), []).virtualdj).toBeUndefined()
+      expect(stepsOf().virtualdj).toBeUndefined()
+    })
   })
 
   it.each(['rekordbox', 'engine'] as const)(
