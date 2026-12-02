@@ -14,6 +14,8 @@ Hoy, al borrar una pista desde el tab de Music, Surco la saca de todas las lista
 - Elige una pista que no te importe perder. Que no esté en ninguna lista (el script se niega si lo está).
 - Cierra Engine DJ del todo.
 - Ten a mano la carpeta de la biblioteca (la que contiene `Database2`) y la ruta exacta del fichero.
+- La copia de seguridad se guarda junto a la base de datos, en la misma carpeta que `m.db`, con `.antes-de-medir-` y la fecha en el nombre. No la borres hasta haber restaurado.
+- Entre la prueba y la restauración no hagas nada en Engine DJ, ni importar, ni editar, ni crear listas. La restauración devuelve la base de datos tal como estaba antes de la prueba y descarta todo lo que hayas hecho entretanto.
 
 ## Pasos
 
