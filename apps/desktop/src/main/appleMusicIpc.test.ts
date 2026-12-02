@@ -54,8 +54,9 @@ vi.mock('./appleMusicLibraryCache', () => ({
   saveLibraryCache: vi.fn(),
 }))
 const loadPlaylistCache = vi.fn()
+const derivedPlaylistCache = vi.fn()
 vi.mock('./appleMusicPlaylistCache', () => ({
-  derivedPlaylistCache: vi.fn(),
+  derivedPlaylistCache: (...args: unknown[]) => derivedPlaylistCache(...args),
   loadPlaylistCache: (...args: unknown[]) => loadPlaylistCache(...args),
   loadPlaylistListCache: vi.fn(),
   savePlaylistCache: vi.fn(),
@@ -443,6 +444,7 @@ describe('granting a Music playlist’s files', () => {
     readAppleMusicPlaylist.mockReset()
     readLibraryPlaylist.mockReset()
     loadPlaylistCache.mockReset()
+    derivedPlaylistCache.mockReset()
     vi.stubGlobal('process', { ...process, platform: 'darwin' })
     const { registerAppleMusicIpc } = await import('./appleMusicIpc')
     registerAppleMusicIpc({ allowMedia })
@@ -458,6 +460,13 @@ describe('granting a Music playlist’s files', () => {
     ['applemusic:playlistTracks', () => readAppleMusicPlaylist.mockResolvedValue(tracks)],
     ['applemusic:libraryPlaylistTracks', () => readLibraryPlaylist.mockResolvedValue(tracks)],
     ['applemusic:playlistCached', () => loadPlaylistCache.mockReturnValue(tracks)],
+    [
+      'applemusic:playlistCached',
+      () => {
+        loadPlaylistCache.mockReturnValue(null)
+        derivedPlaylistCache.mockReturnValue(tracks)
+      },
+    ],
   ])('%s grants every file it answers with', async (channel, answer) => {
     answer()
     await handlers.get(channel)?.({}, 'P1')
