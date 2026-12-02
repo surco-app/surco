@@ -15,7 +15,8 @@ export function rowTextHeight(waves: boolean): string {
   return waves ? 'h-16 compact:h-[52px]' : 'h-10 compact:h-9'
 }
 
-// The track list's gap-0.5 between rows.
+// Kept by hand in step with the listbox's gap class, which has no pixel value to read; a
+// test reads the class back and fails if the two drift apart.
 export const ROW_GAP_PX = 2
 
 // A row's height plus the 2 px gap under it, for the rows the browser hasn't laid out yet:
