@@ -2552,6 +2552,8 @@
   },
   "confirm": {
     "fillNone": "None of the file names match a known pattern, so there is nothing to fill.",
+    "deleteTracksTitle_one": "Delete the track?",
+    "deleteTracksTitle_other": "Delete {{count}} tracks?",
     "trashTitle_one": "Move file to Trash?",
     "trashTitle_other": "Move {{count}} files to Trash?",
     "trashTitleWin_one": "Move file to the Recycle Bin?",

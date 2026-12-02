@@ -2552,6 +2552,8 @@
   },
   "confirm": {
     "fillNone": "Nenhum nome segue um padrão conhecido, então não há nada para preencher.",
+    "deleteTracksTitle_one": "Excluir a faixa?",
+    "deleteTracksTitle_other": "Excluir {{count}} faixas?",
     "trashTitle_one": "Mover o arquivo para a Lixeira?",
     "trashTitle_other": "Mover {{count}} arquivos para a Lixeira?",
     "trashTitleWin_one": "Mover o arquivo para a Lixeira?",

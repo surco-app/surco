@@ -145,3 +145,11 @@ describe('ConfirmDialog do not ask again', () => {
     expect(onClose).toHaveBeenCalled()
   })
 })
+
+// A dialog whose title says everything leaves no empty paragraph under it.
+describe('ConfirmDialog with no message', () => {
+  it('leaves the message out', () => {
+    renderDialog({ message: '' })
+    expect(screen.queryByTestId('confirm-message')).toBeNull()
+  })
+})

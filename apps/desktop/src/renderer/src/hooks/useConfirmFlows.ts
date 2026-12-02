@@ -208,7 +208,7 @@ interface Params {
 }
 
 interface ConfirmFlows {
-  askTrash: (targets: TrackItem[], alwaysAsk?: boolean) => Promise<void>
+  askTrash: (targets: TrackItem[], options?: TrashOptions) => Promise<void>
   // The post-convert "clean up": the original, the files a replacement superseded and the
   // old Apple Music copy, offered together in one dialog that lists each. Async because the
   // wording depends on whether each file's volume keeps a Trash, which only the main
@@ -329,10 +329,18 @@ function confirmsPermanent(keepsTrash: boolean, settings: Settings | null): bool
   return !keepsTrash && settings?.backupPolicy === 'never'
 }
 
-// A row loaded from the Music tab, named by its entry so main takes it out of Music and the DJ
-// libraries along with the file. A row Surco only added to Music stays a loose file here.
-function musicEntryOf(track: TrackItem): MusicEntryRef | undefined {
-  return track.fromAppleMusic && track.musicPersistentId
+// alwaysAsk opens the dialog even for files Undo brings back. musicTab says the call comes from
+// the Apple Music tab, the only place where deleting a row means deleting its Music entry.
+export interface TrashOptions {
+  alwaysAsk?: boolean
+  musicTab?: boolean
+}
+
+// A row of the Music tab, named by its entry so main takes it out of Music and the DJ libraries
+// along with the file. Only the tab decides: the same marks are stamped on any loaded row whose
+// path Music plays (a loose file, a DJ library row), and there the Trash stays a Trash.
+function musicEntryOf(track: TrackItem, musicTab: boolean): MusicEntryRef | undefined {
+  return musicTab && track.fromAppleMusic && track.musicPersistentId
     ? { persistentId: track.musicPersistentId }
     : undefined
 }
@@ -402,11 +410,14 @@ export function useConfirmFlows({
       .catch(() => files.map((): TrashOutcome => ({ where: 'failed' })))
   }
 
-  async function askTrash(selected: TrackItem[], alwaysAsk = false): Promise<void> {
+  async function askTrash(
+    selected: TrackItem[],
+    { alwaysAsk = false, musicTab = false }: TrashOptions = {},
+  ): Promise<void> {
     if (selected.length === 0) return
     // A Music tab row is not held back ahead: main takes its entry out of Music and the DJ
     // libraries before trashing it, and keeps the file only if one of them refuses.
-    const loose = selected.filter((t) => !musicEntryOf(t))
+    const loose = selected.filter((t) => !musicEntryOf(t, musicTab))
     const holds = loose.length > 0 ? await trashHolds(loose.map((t) => t.inputPath)) : []
     const keptAhead: Kept[] = loose.flatMap((t, i) => {
       const held = holds[i]
@@ -426,7 +437,7 @@ export function useConfirmFlows({
       const held: Kept[] = asked ? [] : [...keptAhead]
       const trashed = trashAll(
         targets.map((track, i) => {
-          const music = musicEntryOf(track)
+          const music = musicEntryOf(track, musicTab)
           return {
             path: track.inputPath,
             permanentConfirmed: confirmsPermanent(keeps[i], settings),
@@ -448,7 +459,7 @@ export function useConfirmFlows({
             return []
           }
           // Undo would bring a Music tab file back without its Music and DJ library entries.
-          const undoable = result.where === 'surco' && !musicEntryOf(track)
+          const undoable = result.where === 'surco' && !musicEntryOf(track, musicTab)
           return [{ track, backupId: undoable ? result.id : undefined }]
         })
         reportKept(held)
@@ -467,8 +478,22 @@ export function useConfirmFlows({
     const recoverable = keeps.every(
       (keep) => keep || (settings !== null && settings.backupPolicy !== 'never'),
     )
-    if (!alwaysAsk && recoverable && !targets.some((t) => musicEntryOf(t))) {
+    const deletesEntries = targets.some((t) => musicEntryOf(t, musicTab))
+    if (!alwaysAsk && recoverable && !deletesEntries) {
       moveToTrash()
+      return
+    }
+    // Neither the Trash nor Backups gives the Music and DJ entries back, so a call that takes
+    // them promises no way back: the title names the tracks and the button says Delete.
+    if (deletesEntries) {
+      asked = true
+      openConfirm({
+        title: tr('confirm.deleteTracksTitle', { count }),
+        message: keptLine(keptAhead),
+        confirmLabel: tr('trackList.context.delete'),
+        destructive: true,
+        onConfirm: moveToTrash,
+      })
       return
     }
     const copy = trashCopy(keeps, isWin, settings)

@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { emptyMetadata } from '../../../shared/metadata'
 import type { Settings } from '../../../shared/types'
+import i18n from '../i18n'
 import { installApi, oneByOne, type TrashOne } from '../test/api'
 import type { TrackItem } from '../types'
-import '../i18n'
 import { useConfirmFlows } from './useConfirmFlows'
 import type { ConfirmModal } from './useOverlays'
 
@@ -101,7 +101,7 @@ describe('useConfirmFlows move to Trash', () => {
     installApi({ keepsTrash: vi.fn().mockResolvedValue(false) })
     const a = track('a', { inputPath: '/Volumes/NAS/a.wav' })
     const { flows, opened } = setup([a])
-    await flows.askTrash([a], true)
+    await flows.askTrash([a], { alwaysAsk: true })
     expect(opened[0].title).toBe('Move file to Backups › Music files?')
     expect(opened[0].message).toBe(
       'This disk has no Trash, so “Artist - a.wav” is kept in Backups › Music files and removed from the list. You can restore it from there.',
@@ -113,7 +113,7 @@ describe('useConfirmFlows move to Trash', () => {
     installApi({ platform: 'win32', keepsTrash: vi.fn().mockResolvedValue(false) })
     const a = track('a')
     const { flows, opened } = setup([a])
-    await flows.askTrash([a], true)
+    await flows.askTrash([a], { alwaysAsk: true })
     expect(opened[0].title).toBe('Move file to Backups › Music files?')
     expect(opened[0].confirmLabel).toBe('Move to Backups › Music files')
     expect(`${opened[0].title} ${opened[0].message}`).not.toContain('Recycle Bin')
@@ -124,7 +124,7 @@ describe('useConfirmFlows move to Trash', () => {
     const a = track('a')
     const b = track('b', { inputPath: '/Volumes/NAS/b.wav' })
     const { flows, opened } = setup([a, b])
-    await flows.askTrash([a, b], true)
+    await flows.askTrash([a, b], { alwaysAsk: true })
     expect(opened[0].title).toBe('Move 2 files to the Trash or Backups › Music files?')
     expect(opened[0].message).toBe(
       'This removes 2 files from the list. Those on a disk with no Trash are kept in Backups › Music files and the rest go to the Trash. You can restore them from there.',
@@ -208,7 +208,7 @@ describe('useConfirmFlows move to Trash', () => {
     const a = track('a')
     const b = track('b')
     const { flows, opened, removeTracks } = setup([a, b])
-    await flows.askTrash([a, b], true)
+    await flows.askTrash([a, b], { alwaysAsk: true })
     expect(opened[0].title).toBe('Move 2 files to Trash?')
     expect(trashFile).not.toHaveBeenCalled()
     opened[0].onConfirm()
@@ -1410,7 +1410,7 @@ describe('useConfirmFlows a file a program still uses', () => {
     })
     const [a, b, c] = ['a', 'b', 'c'].map((id) => track(id))
     const { flows, opened, removeTracks } = setup([a, b, c])
-    await flows.askTrash([a, b, c], true)
+    await flows.askTrash([a, b, c], { alwaysAsk: true })
     expect(opened[0].title).toBe('Move 2 files to Trash?')
     expect(opened[0].message).toContain('“Artist - a.wav” stays. A DJ program uses it.')
     opened[0].onConfirm()
@@ -1503,7 +1503,7 @@ describe('useConfirmFlows a Music tab row', () => {
     installApi({ trashFiles, trashHolds, keepsTrash: vi.fn().mockResolvedValue(true) })
     const m = musicRow('m')
     const { flows, opened, removeTracks } = setup([m], { settings: keepsCopies })
-    await flows.askTrash([m])
+    await flows.askTrash([m], { musicTab: true })
     expect(trashHolds).not.toHaveBeenCalled()
     expect(opened).toHaveLength(1)
     expect(trashFiles).not.toHaveBeenCalled()
@@ -1521,7 +1521,7 @@ describe('useConfirmFlows a Music tab row', () => {
     installApi({ trashFiles, keepsTrash: vi.fn().mockResolvedValue(true) })
     const a = track('a', { musicPersistentId: 'PID-a' })
     const { flows, opened } = setup([a], { settings: keepsCopies })
-    await flows.askTrash([a])
+    await flows.askTrash([a], { musicTab: true })
     expect(opened).toHaveLength(0)
     expect(trashFiles).toHaveBeenCalledWith([{ path: '/a.wav', permanentConfirmed: false }])
   })
@@ -1536,7 +1536,7 @@ describe('useConfirmFlows a Music tab row', () => {
     const m = musicRow('m')
     const notify = vi.fn()
     const { flows, opened, removeTracks } = setup([m], { notify })
-    await flows.askTrash([m])
+    await flows.askTrash([m], { musicTab: true })
     opened[0].onConfirm()
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([], true))
     expect(notify).toHaveBeenCalledWith('“Artist - m.wav” stays. A DJ program uses it.')
@@ -1555,10 +1555,12 @@ describe('useConfirmFlows a Music tab row', () => {
       settings: keepsCopies,
       offerTrashUndo,
     })
-    await flows.askTrash([m, a])
+    await flows.askTrash([m, a], { musicTab: true })
     expect(trashHolds).toHaveBeenCalledWith(['/Volumes/NAS/a.wav'])
     expect(opened).toHaveLength(1)
-    expect(opened[0].title).toBe('Move 2 files to Backups › Music files?')
+    expect(opened[0].title).toBe('Delete 2 tracks?')
+    expect(opened[0].confirmLabel).toBe('Delete')
+    expect(opened[0].message).toBe('')
     opened[0].onConfirm()
     expect(trashFiles).toHaveBeenCalledWith([
       {
@@ -1586,12 +1588,83 @@ describe('useConfirmFlows a Music tab row', () => {
     const m = musicRow('m')
     const a = track('a')
     const { flows, opened } = setup([m, a])
-    await flows.askTrash([m, a])
-    expect(opened[0].title).toBe('Move file to Trash?')
-    expect(opened[0].message).toContain('“Artist - a.wav” stays. A DJ program uses it.')
+    await flows.askTrash([m, a], { musicTab: true })
+    expect(opened[0].title).toBe('Delete the track?')
+    expect(opened[0].message).toBe('“Artist - a.wav” stays. A DJ program uses it.')
     opened[0].onConfirm()
     expect(trashFiles).toHaveBeenCalledWith([
       { path: '/m.wav', permanentConfirmed: false, music: { persistentId: 'PID-m' } },
     ])
+  })
+
+  // The call says it comes from the Music tab: the marks alone are not enough, since a loose
+  // file or a DJ row whose path Music also plays carries them too, and there the Trash
+  // must stay a Trash with its Undo.
+  it('sends a row marked from Music as a loose file outside the Music tab, Undo included', async () => {
+    const trashFiles = vi.fn<Api['trashFiles']>(async (files) =>
+      files.map(({ path }) => ({ where: 'surco' as const, id: `backup-${path}` })),
+    )
+    const trashHolds = vi.fn(async (paths: string[]) => paths.map(() => false as const))
+    installApi({ trashFiles, trashHolds, keepsTrash: vi.fn().mockResolvedValue(false) })
+    const m = musicRow('m', { inputPath: '/Volumes/NAS/m.wav' })
+    const offerTrashUndo = vi.fn()
+    const { flows, opened } = setup([m], { settings: keepsCopies, offerTrashUndo })
+    await flows.askTrash([m])
+    expect(trashHolds).toHaveBeenCalledWith(['/Volumes/NAS/m.wav'])
+    expect(opened).toHaveLength(0)
+    expect(trashFiles).toHaveBeenCalledWith([
+      { path: '/Volumes/NAS/m.wav', permanentConfirmed: false },
+    ])
+    await waitFor(() =>
+      expect(offerTrashUndo).toHaveBeenCalledWith([
+        { track: m, backupId: 'backup-/Volumes/NAS/m.wav' },
+      ]),
+    )
+  })
+
+  // Neither the Trash nor Backups gets the Music and DJ entries back, so the dialog promises
+  // no way back: it names the tracks and its button says what it does.
+  it('asks to delete the tracks with no word about a way back', async () => {
+    installApi({ keepsTrash: vi.fn().mockResolvedValue(true) })
+    const m = musicRow('m')
+    const { flows, opened } = setup([m], { settings: keepsCopies })
+    await flows.askTrash([m], { musicTab: true })
+    expect(opened[0]).toMatchObject({
+      title: 'Delete the track?',
+      message: '',
+      confirmLabel: 'Delete',
+      destructive: true,
+    })
+  })
+
+  it('keeps today’s copy for a call from the Music tab with no Music row', async () => {
+    installApi({ keepsTrash: vi.fn().mockResolvedValue(true) })
+    const a = track('a')
+    const { flows, opened } = setup([a])
+    await flows.askTrash([a], { alwaysAsk: true, musicTab: true })
+    expect(opened[0].title).toBe('Move file to Trash?')
+    expect(opened[0].confirmLabel).toBe(i18n.t('confirm.trashConfirm'))
+  })
+
+  it('drops the Music row that went and keeps the one a program holds, saying why', async () => {
+    installApi({
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      trashFiles: vi.fn<Api['trashFiles']>(async (files) =>
+        files.map(({ path }) =>
+          path === '/m.wav'
+            ? { where: 'trash' as const }
+            : { where: 'kept' as const, held: 'listed' as const },
+        ),
+      ),
+    })
+    const m = musicRow('m')
+    const n = musicRow('n')
+    const notify = vi.fn()
+    const { flows, opened, removeTracks } = setup([m, n], { notify })
+    await flows.askTrash([m, n], { musicTab: true })
+    expect(opened[0].title).toBe('Delete 2 tracks?')
+    opened[0].onConfirm()
+    await waitFor(() => expect(removeTracks).toHaveBeenCalledWith(['m'], true))
+    expect(notify).toHaveBeenCalledWith('“Artist - n.wav” stays. A DJ program uses it.')
   })
 })

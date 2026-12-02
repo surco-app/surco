@@ -2552,6 +2552,8 @@
   },
   "confirm": {
     "fillNone": "Aucun nom de fichier ne correspond à un motif connu, donc il n’y a rien à remplir.",
+    "deleteTracksTitle_one": "Supprimer le morceau ?",
+    "deleteTracksTitle_other": "Supprimer {{count}} morceaux ?",
     "trashTitle_one": "Mettre le fichier à la corbeille ?",
     "trashTitle_other": "Mettre {{count}} fichiers à la corbeille ?",
     "trashTitleWin_one": "Mettre le fichier à la corbeille ?",

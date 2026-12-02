@@ -2552,6 +2552,8 @@
   },
   "confirm": {
     "fillNone": "Ningún nombre encaja con un patrón conocido, así que no hay nada que rellenar.",
+    "deleteTracksTitle_one": "¿Eliminar la pista?",
+    "deleteTracksTitle_other": "¿Eliminar {{count}} pistas?",
     "trashTitle_one": "¿Mover el archivo a la papelera?",
     "trashTitle_other": "¿Mover {{count}} archivos a la papelera?",
     "trashTitleWin_one": "¿Mover el archivo a la papelera de reciclaje?",

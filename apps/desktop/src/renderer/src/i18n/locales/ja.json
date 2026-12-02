@@ -2552,6 +2552,8 @@
   },
   "confirm": {
     "fillNone": "ファイル名が既知のパターンに一致しないため、入力できる項目がありません。",
+    "deleteTracksTitle_one": "曲を削除しますか？",
+    "deleteTracksTitle_other": "{{count}} 曲を削除しますか？",
     "trashTitle_one": "ファイルをゴミ箱に移動しますか？",
     "trashTitle_other": "{{count}} 件のファイルをゴミ箱に移動しますか？",
     "trashTitleWin_one": "ファイルをごみ箱に移動しますか？",

@@ -2552,6 +2552,8 @@
   },
   "confirm": {
     "fillNone": "Cap nom no encaixa amb un patró conegut, així que no hi ha res per omplir.",
+    "deleteTracksTitle_one": "Vols eliminar la pista?",
+    "deleteTracksTitle_other": "Vols eliminar {{count}} pistes?",
     "trashTitle_one": "Vols moure el fitxer a la paperera?",
     "trashTitle_other": "Vols moure {{count}} fitxers a la paperera?",
     "trashTitleWin_one": "Vols moure el fitxer a la paperera de reciclatge?",

@@ -1889,7 +1889,7 @@ export default function App(): React.JSX.Element {
   })
 
   const onTrashRow = useStableCallback((track: TrackItem): void => {
-    askTrash(menuTargets(track.id))
+    askTrash(menuTargets(track.id), { musicTab: browser.source === 'appleMusic' })
   })
 
   function selectAll(): void {
@@ -2944,13 +2944,16 @@ export default function App(): React.JSX.Element {
   const onClearAll = useStableCallback(() => emptyTracks(visibleTracksRef.current))
   // The one-click "trash the fakes": collect the flagged rips out of the visible rows and route
   // them through the same trash flow as the right-click menu, so a filter narrows what
-  // it deletes and a failure per file is still surfaced.
+  // it deletes and a failure per file is still surfaced. A sweep never takes Music or DJ entries
+  // with it, even in the Music tab: it trashes files, and each one keeps its Trash or Undo.
   const onTrashSuspects = useStableCallback(() =>
-    askTrash(suspectTracks(visibleTracksRef.current), true),
+    askTrash(suspectTracks(visibleTracksRef.current), { alwaysAsk: true }),
   )
   // The toolbar/palette "Move the selection to Trash": the same flow as the
   // context menu, over the multi-selection or the single selected row.
-  const onTrashSelected = useStableCallback(() => askTrash(editScope(selectedTracks, selected)))
+  const onTrashSelected = useStableCallback(() =>
+    askTrash(editScope(selectedTracks, selected), { musicTab: browser.source === 'appleMusic' }),
+  )
   const onRemoveSelected = useStableCallback(() =>
     removeTargets(editScope(selectedTracks, selected)),
   )

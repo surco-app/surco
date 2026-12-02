@@ -2552,6 +2552,8 @@
   },
   "confirm": {
     "fillNone": "Kein Dateiname passt zu einem bekannten Muster, es gibt also nichts zu füllen.",
+    "deleteTracksTitle_one": "Track löschen?",
+    "deleteTracksTitle_other": "{{count}} Tracks löschen?",
     "trashTitle_one": "Datei in den Papierkorb legen?",
     "trashTitle_other": "{{count}} Dateien in den Papierkorb legen?",
     "trashTitleWin_one": "Datei in den Papierkorb verschieben?",
