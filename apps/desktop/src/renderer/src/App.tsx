@@ -1900,7 +1900,8 @@ export default function App(): React.JSX.Element {
 
   // In the Music tab a row is its Music entry, so ⌫ and the swipe are the one Delete its menu
   // offers: taking the row off Surco's list alone would leave the entry and the file behind.
-  // A selected track the search hides is out of sight, so a remove never takes it along.
+  // A selected track the search hides is out of sight, so a remove or a trash never takes it
+  // along.
   const shownOnly = (targets: TrackItem[]): TrackItem[] => {
     const shown = new Set(visibleTracksRef.current.map((t) => t.id))
     return targets.filter((t) => shown.has(t.id))
@@ -1918,7 +1919,7 @@ export default function App(): React.JSX.Element {
   })
 
   const onTrashRow = useStableCallback((track: TrackItem): void => {
-    askTrash(menuTargets(track.id), { musicTab: browser.source === 'appleMusic' })
+    askTrash(shownOnly(menuTargets(track.id)), { musicTab: browser.source === 'appleMusic' })
   })
 
   function selectAll(): void {

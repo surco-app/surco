@@ -18687,6 +18687,23 @@ describe('App from the search to the list', () => {
     )
   })
 
+  // Move to Trash is the row menu's action over the same selection: the track the search
+  // hides stays out of it, as it does for remove.
+  it('never sends a selected track the search hides to the Trash from the row menu', async () => {
+    const trashFiles = vi.fn<Api['trashFiles']>(async (files) =>
+      files.map(() => ({ where: 'trash' as const })),
+    )
+    const kick = await searchHidingTheSelection()
+    window.api.trashFiles = trashFiles
+    fireEvent.click(kick, { metaKey: true })
+    fireEvent.contextMenu(kick)
+    fireEvent.click(screen.getByTestId('track-menu-trash'))
+    const ok = screen.queryByTestId('confirm-ok')
+    if (ok) fireEvent.click(ok)
+    await waitFor(() => expect(trashFiles).toHaveBeenCalledTimes(1))
+    expect(trashFiles.mock.calls[0][0].map((f) => f.path)).toEqual(['/music/kick.wav'])
+  })
+
   // ⌘⌫ acts on the selection, and a hidden one is a track the DJ cannot see leaving.
   it('leaves the list alone on ⌘⌫ while the search hides the selected track', async () => {
     await searchHidingTheSelection()
