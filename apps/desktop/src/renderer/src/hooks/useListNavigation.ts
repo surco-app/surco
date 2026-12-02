@@ -68,7 +68,7 @@ export function useListNavigation({
   revealRowRef,
 }: Params): ListNavigation {
   // Select the row at `next`, follow it with DOM focus, and page the scroll pane to keep
-  // it in view. `delta` is the travel direction (sign) so paging eases toward the row from
+  // it in view. `delta` is the travel direction (sign) so paging lands the row at
   // the right edge. Shared by step (arrows/j-k), jump (Home/End) and page (PageUp/Down).
   function selectIndex(next: number, delta: number): void {
     if (next === -1) return
@@ -101,8 +101,8 @@ export function useListNavigation({
       rowStep: rowStepOf(row),
       scrollTop: container.scrollTop,
     })
-    // Ease into the new page rather than snapping, so the eye can follow the jump.
-    if (top !== null) container.scrollTo({ top, behavior: scrollBehavior() })
+    // A held key repeats faster than a glide can finish, so the page jumps at once.
+    if (top !== null) container.scrollTo({ top, behavior: 'instant' })
   }
 
   function moveSelection(delta: number): void {
