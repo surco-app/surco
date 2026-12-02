@@ -1920,6 +1920,20 @@ describe('TrackList keyboard selection', () => {
     expect(onSelect).toHaveBeenLastCalledWith('a', { shift: true })
   })
 
+  // The same track can sit twice in a playlist. Shift+↑ must step over the copy of the
+  // focused row exactly as Shift+↓ does, or the range gets stuck on the repeated track.
+  it('steps over a repeated track in both directions with Shift and the arrows', () => {
+    const { onSelect } = renderList(
+      [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'b' }), track({ id: 'c' })],
+      'a',
+    )
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.keyDown(rows[1], { key: 'ArrowDown', shiftKey: true })
+    expect(onSelect).toHaveBeenLastCalledWith('c', { shift: true })
+    fireEvent.keyDown(rows[2], { key: 'ArrowUp', shiftKey: true })
+    expect(onSelect).toHaveBeenLastCalledWith('a', { shift: true })
+  })
+
   // The global handler maps ↓ to "next" and would move the selection a second time,
   // collapsing the range the row just extended.
   it('claims the Shift-arrow press so the global next/prev does not also run', () => {

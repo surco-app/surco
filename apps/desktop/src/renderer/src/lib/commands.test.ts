@@ -1168,6 +1168,35 @@ describe('buildCommands clear-the-list gate', () => {
   })
 })
 
+describe('buildCommands navigation with one track', () => {
+  // With a single visible track and nothing selected, ↓ must still select it: the commands
+  // used to need two rows, which left the lone track unreachable from the keyboard.
+  it.each([
+    'prev',
+    'next',
+    'prev-in-field',
+    'next-in-field',
+    'list-top',
+    'list-bottom',
+    'list-page-up',
+    'list-page-down',
+  ])('enables %s when one track is visible', (id) => {
+    const deps = makeDeps({ visibleTracks: [track()] })
+    expect(commandById(deps, id).enabled).toBe(true)
+  })
+
+  it('disables the navigation when nothing is visible', () => {
+    const deps = makeDeps({ visibleTracks: [] })
+    expect(commandById(deps, 'next').enabled).toBe(false)
+  })
+
+  it('runs next through moveSelection', () => {
+    const moveSelection = vi.fn()
+    commandById(makeDeps({ visibleTracks: [track()], moveSelection }), 'next').run()
+    expect(moveSelection).toHaveBeenCalledWith(1)
+  })
+})
+
 describe('buildCommands bulk scope', () => {
   // The palette's Convert-all and Auto-match must act on the shared bulk scope (a
   // deliberate multi-selection when there is one, else the visible rows) — the same

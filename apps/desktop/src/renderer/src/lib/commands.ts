@@ -745,7 +745,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.prev'),
       hint: hintFor('prev'),
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => moveSelection(-1),
     },
     {
@@ -753,7 +753,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.next'),
       hint: hintFor('next'),
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => moveSelection(1),
     },
     {
@@ -761,7 +761,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.prevInField'),
       hint: hintFor('prev-in-field'),
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => stepTrackInField(-1),
     },
     {
@@ -769,7 +769,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.nextInField'),
       hint: hintFor('next-in-field'),
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => stepTrackInField(1),
     },
     {
@@ -779,7 +779,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.listTop'),
       hint: '↖',
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => jumpSelection('first'),
     },
     {
@@ -787,7 +787,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.listBottom'),
       hint: '↘',
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => jumpSelection('last'),
     },
     {
@@ -795,7 +795,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.listPageUp'),
       hint: '⇞',
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => pageSelection(-1),
     },
     {
@@ -803,7 +803,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.listPageDown'),
       hint: '⇟',
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => pageSelection(1),
     },
     {

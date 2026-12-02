@@ -1404,10 +1404,12 @@ export const TrackList = memo(function TrackList({
   })
   // The moving end of a keyboard range is the focused row, not the anchor: the anchor stays
   // the editor's track (as with a Shift-click), and the focus hops to the new end so the
-  // next Shift+↑/↓ keeps growing or shrinking the same range.
+  // next Shift+↑/↓ keeps growing or shrinking the same range. A track repeated in a playlist
+  // is stepped over in both directions, so the range never stalls on its own copy.
   const extendViaKeyboard = useStableCallback((id: string, delta: 1 | -1): void => {
     const i = tracks.findIndex((t) => t.id === id)
-    const to = delta === 1 ? tracks.slice(i + 1).find((t) => t.id !== id) : tracks[i - 1]
+    const beyond = delta === 1 ? tracks.slice(i + 1) : tracks.slice(0, Math.max(i, 0)).reverse()
+    const to = beyond.find((t) => t.id !== id)
     if (!to) return
     onSelect(to.id, { shift: true })
     rowRegistry?.current?.get(to.id)?.focus()
