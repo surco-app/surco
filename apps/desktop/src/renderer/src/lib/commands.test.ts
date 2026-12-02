@@ -1323,6 +1323,32 @@ describe('buildCommands inside a DJ playlist', () => {
   })
 })
 
+// A search can hide the selected track. ⌘⌫ would then remove a row the DJ cannot see, maybe
+// from a DJ playlist that has no undo, so the command waits until the track is shown again.
+describe('remove with the selected track hidden', () => {
+  it('is disabled and does nothing while the selected track is not among the shown rows', () => {
+    const removeTrack = vi.fn()
+    const askTrashSelected = vi.fn()
+    const hidden = track({ id: 'hidden' })
+    for (const musicTab of [false, true]) {
+      const commands = buildCommands(
+        makeDeps({
+          musicTab,
+          selected: hidden,
+          selectedTracksCount: 1,
+          visibleTracks: [track({ id: 'shown' })],
+          removeTrack,
+          askTrashSelected,
+        }),
+      )
+      expect(commands.find((c) => c.id === 'remove')?.enabled).toBe(false)
+      runCommand(commands, 'remove')
+    }
+    expect(removeTrack).not.toHaveBeenCalled()
+    expect(askTrashSelected).not.toHaveBeenCalled()
+  })
+})
+
 // In the Apple Music tab a row is the Music entry: removing it only from Surco's list would
 // leave the entry behind, so the keyboard and the palette offer the same one Delete as the
 // row's menu, with its dialog. The clear stays a list action there too: sent to Delete it

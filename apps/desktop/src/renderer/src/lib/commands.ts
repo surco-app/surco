@@ -1163,7 +1163,11 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'library',
       title: musicTab ? tr('trackList.context.delete') : (removeLabel ?? tr('commands.remove')),
       hint: hintFor('remove'),
-      enabled: musicTab ? selectedTracksCount > 0 || !!selected : !!selected,
+      // A search can hide the selected track; ⌘⌫ then waits rather than remove a row the DJ
+      // cannot see, maybe from a DJ playlist that has no undo.
+      enabled:
+        !(selected && !visibleTracks.some((t) => t.id === selected.id)) &&
+        (musicTab ? selectedTracksCount > 0 || !!selected : !!selected),
       run: () => {
         if (musicTab) askTrashSelected()
         else if (selected) removeTrack(selected.id)

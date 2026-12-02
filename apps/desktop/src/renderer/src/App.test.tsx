@@ -18512,6 +18512,15 @@ describe('App from the search to the list', () => {
     expect(kick).toHaveFocus()
   })
 
+  // ⌘⌫ acts on the selection, and a hidden one is a track the DJ cannot see leaving.
+  it('leaves the list alone on ⌘⌫ while the search hides the selected track', async () => {
+    await searchHidingTheSelection()
+    screen.getByTestId('track-search').blur()
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+  })
+
   it('gives the tab stop back to the selected track when the search is cleared', async () => {
     await searchHidingTheSelection()
     fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
