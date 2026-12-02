@@ -198,6 +198,13 @@ export function registerAppleMusicIpc(
   const musicReads = createConcurrencyLimiter(1)
   let listing: Promise<AppleMusicPlaylist[]> | null = null
   let waitingPlaylist: AbortController | null = null
+  // The rows paint as soon as a playlist read answers, before the disk check that also
+  // grants their files, so the read grants them itself, as every DJ program's read does:
+  // a Delete in that gap was refused as a file Surco never opened.
+  const granted = <T extends { paths: string[] } | null | undefined>(tracks: T): T => {
+    for (const path of tracks?.paths ?? []) deps.allowMedia?.(path)
+    return tracks
+  }
 
   ipcMain.handle('applemusic:playlists', () => {
     if (process.platform !== 'darwin') return []
@@ -255,7 +262,7 @@ export function registerAppleMusicIpc(
               return musicReads.run(
                 () => {
                   if (waitingPlaylist === turn) waitingPlaylist = null
-                  return readAppleMusicPlaylist(persistentId, from, to)
+                  return readAppleMusicPlaylist(persistentId, from, to).then(granted)
                 },
                 'high',
                 turn.signal,
@@ -280,7 +287,7 @@ export function registerAppleMusicIpc(
           .track('applemusic', 'activity.appleMusicPlaylistTracks', async () => {
             const tracks = await readLibraryPlaylist(persistentId)
             savePlaylistCache(persistentId, tracks)
-            return tracks
+            return granted(tracks)
           })
           .catch((err: unknown) => {
             log.warn('library database read failed, asking Music', err)
@@ -307,7 +314,7 @@ export function registerAppleMusicIpc(
   // The playlist as last read whole, to show while it is read again. A plain file read.
   ipcMain.handle('applemusic:playlistCached', (_e, persistentId: string) =>
     process.platform === 'darwin'
-      ? (loadPlaylistCache(persistentId) ?? derivedPlaylistCache(persistentId))
+      ? granted(loadPlaylistCache(persistentId) ?? derivedPlaylistCache(persistentId))
       : null,
   )
 

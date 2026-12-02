@@ -53,6 +53,15 @@ vi.mock('./appleMusicLibraryCache', () => ({
   loadLibraryCache: vi.fn(),
   saveLibraryCache: vi.fn(),
 }))
+const loadPlaylistCache = vi.fn()
+vi.mock('./appleMusicPlaylistCache', () => ({
+  derivedPlaylistCache: vi.fn(),
+  loadPlaylistCache: (...args: unknown[]) => loadPlaylistCache(...args),
+  loadPlaylistListCache: vi.fn(),
+  savePlaylistCache: vi.fn(),
+  savePlaylistListCache: vi.fn(),
+  savePlaylistMembers: vi.fn(),
+}))
 vi.mock('./cover', () => ({ hasCoverSource: () => false, prepareProcessedCover: vi.fn() }))
 vi.mock('./i18n', () => ({ createMenuT: () => (k: string) => k }))
 vi.mock('./settings', () => ({ getSettings: () => ({}) }))
@@ -70,11 +79,13 @@ vi.mock('./appleMusicArtwork', () => ({
   keptArtwork: (...args: unknown[]) => keptArtwork(...(args as [])),
 }))
 const readAppleMusicPlaylist = vi.fn()
+const readLibraryPlaylist = vi.fn()
 const dumpAppleMusicPlaylists = vi.fn()
 vi.mock('./appleMusicPlaylists', () => ({
   dumpAppleMusicPlaylists: (...args: unknown[]) => dumpAppleMusicPlaylists(...args),
   readAppleMusicEntry: vi.fn(),
   readAppleMusicPlaylist: (...args: unknown[]) => readAppleMusicPlaylist(...args),
+  readLibraryPlaylist: (...args: unknown[]) => readLibraryPlaylist(...args),
   readPlaylistMembers: vi.fn().mockResolvedValue({}),
 }))
 
@@ -414,6 +425,44 @@ describe('applemusic:playlistTracks', () => {
     expect(out).toEqual(tracks)
     expect(readMeta).not.toHaveBeenCalled()
     expect(fetchAppleMusicArtwork).not.toHaveBeenCalled()
+  })
+})
+
+describe('granting a Music playlist’s files', () => {
+  const tracks = {
+    paths: ['/m/a.wav', '/m/b.wav'],
+    persistentIds: { '/m/a.wav': 'PA', '/m/b.wav': 'PB' },
+    meta: {},
+    missing: 0,
+  }
+  const allowMedia = vi.fn()
+
+  beforeEach(async () => {
+    handlers.clear()
+    allowMedia.mockReset()
+    readAppleMusicPlaylist.mockReset()
+    readLibraryPlaylist.mockReset()
+    loadPlaylistCache.mockReset()
+    vi.stubGlobal('process', { ...process, platform: 'darwin' })
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc({ allowMedia })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  // The rows paint as soon as a read answers, while the disk check that also grants them
+  // runs later: a Delete in that gap was refused as a path Surco never opened.
+  it.each([
+    ['applemusic:playlistTracks', () => readAppleMusicPlaylist.mockResolvedValue(tracks)],
+    ['applemusic:libraryPlaylistTracks', () => readLibraryPlaylist.mockResolvedValue(tracks)],
+    ['applemusic:playlistCached', () => loadPlaylistCache.mockReturnValue(tracks)],
+  ])('%s grants every file it answers with', async (channel, answer) => {
+    answer()
+    await handlers.get(channel)?.({}, 'P1')
+    expect(allowMedia).toHaveBeenCalledWith('/m/a.wav')
+    expect(allowMedia).toHaveBeenCalledWith('/m/b.wav')
   })
 })
 
