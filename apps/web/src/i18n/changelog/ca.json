@@ -17,7 +17,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "En obrir una pista sense cues, «Marcar automàticament» et porta les propostes sense demanar-les. Les que treus no tornen, i ho pots apagar a Configuració amb «Suggerir marques en obrir una pista sense cues».",
+        "text": "En obrir una pista sense cues a l’editor de cues a pantalla completa, «Marcar automàticament» et porta les propostes sense demanar-les. Ho pots apagar a Configuració amb «Suggerir marques en obrir una pista sense cues».",
         "in": "1.47.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "A la pestanya d’Apple Music, «Eliminar» et pregunta abans i després treu la pista de Music i de les playlists dels teus programes DJ i envia el fitxer a la paperera.",
+        "text": "A la pestanya d’Apple Music, «Eliminar» et pregunta abans i després treu la pista de Music i de les playlists dels teus programes DJ, excepte Serato, i envia el fitxer a la paperera.",
         "in": "1.47.0"
       },
       {

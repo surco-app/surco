@@ -17,7 +17,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "When a track without cues opens, “Auto mark” brings its suggestions without asking. The ones you remove don’t come back, and you can turn it off in Settings with “Suggest marks when a track without cues opens”.",
+        "text": "When a track without cues opens in the full-screen cue editor, “Auto mark” brings its suggestions without asking. You can turn it off in Settings with “Suggest marks when a track without cues opens”.",
         "in": "1.47.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "In the Apple Music tab, “Delete” asks first, then takes the track out of Music and your DJ programs’ playlists and sends the file to the Trash.",
+        "text": "In the Apple Music tab, “Delete” asks first, then takes the track out of Music and your DJ programs’ playlists, except Serato, and sends the file to the Trash.",
         "in": "1.47.0"
       },
       {

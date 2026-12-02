@@ -17,7 +17,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "Öffnest du einen Track ohne Cues, bringt „Auto-Markieren“ seine Vorschläge von selbst. Was du entfernst, kommt nicht wieder, und in den Einstellungen schaltest du es mit „Marken vorschlagen, wenn ein Track ohne Cues geöffnet wird“ ab.",
+        "text": "Öffnest du einen Track ohne Cues im Cue-Editor im Vollbild, bringt „Auto-Markieren“ seine Vorschläge von selbst. In den Einstellungen schaltest du es mit „Marken vorschlagen, wenn ein Track ohne Cues geöffnet wird“ ab.",
         "in": "1.47.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "Im Apple-Music-Tab fragt „Löschen“ erst nach, nimmt den Track dann aus Music und den Playlists deiner DJ-Programme und legt die Datei in den Papierkorb.",
+        "text": "Im Apple-Music-Tab fragt „Löschen“ erst nach, nimmt den Track dann aus Music und den Playlists deiner DJ-Programme außer Serato und legt die Datei in den Papierkorb.",
         "in": "1.47.0"
       },
       {

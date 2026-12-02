@@ -17,7 +17,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "Ao abrir uma faixa sem cues, “Marcar automático” traz as sugestões sem você pedir. As que você tira não voltam, e dá para desligar em Ajustes com “Sugerir marcas ao abrir uma faixa sem cues”.",
+        "text": "Ao abrir uma faixa sem cues no editor de cues em tela cheia, “Marcar automático” traz as sugestões sem você pedir. Dá para desligar em Ajustes com “Sugerir marcas ao abrir uma faixa sem cues”.",
         "in": "1.47.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "Na aba do Apple Music, “Excluir” pergunta antes, depois tira a faixa do Music e das playlists dos seus programas de DJ e manda o arquivo para a lixeira.",
+        "text": "Na aba do Apple Music, “Excluir” pergunta antes, depois tira a faixa do Music e das playlists dos seus programas de DJ, menos o Serato, e manda o arquivo para a lixeira.",
         "in": "1.47.0"
       },
       {

@@ -17,7 +17,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "Quando apri un brano senza cue, «Auto marca» porta i suoi suggerimenti da solo. Quelli che togli non tornano, e puoi spegnerlo in Impostazioni con «Suggerisci segni quando apri un brano senza cue».",
+        "text": "Quando apri un brano senza cue nell’editor dei cue a schermo intero, «Auto marca» porta i suoi suggerimenti da solo. Puoi spegnerlo in Impostazioni con «Suggerisci segni quando apri un brano senza cue».",
         "in": "1.47.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "Nella scheda di Apple Music, «Elimina» chiede prima, poi toglie il brano da Music e dalle playlist dei tuoi programmi DJ e manda il file nel cestino.",
+        "text": "Nella scheda di Apple Music, «Elimina» chiede prima, poi toglie il brano da Music e dalle playlist dei tuoi programmi DJ, tranne Serato, e manda il file nel cestino.",
         "in": "1.47.0"
       },
       {

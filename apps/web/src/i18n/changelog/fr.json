@@ -17,7 +17,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "Quand tu ouvres un morceau sans cues, « Marquage auto » apporte ses suggestions tout seul. Celles que tu retires ne reviennent pas, et tu peux le couper dans Réglages avec « Suggérer des marques à l’ouverture d’un morceau sans cues ».",
+        "text": "Quand tu ouvres un morceau sans cues dans l’éditeur de cues en plein écran, « Marquage auto » apporte ses suggestions tout seul. Tu peux le couper dans Réglages avec « Suggérer des marques à l’ouverture d’un morceau sans cues ».",
         "in": "1.47.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "Dans l’onglet Apple Music, « Supprimer » demande d’abord, puis retire le morceau de Music et des playlists de tes logiciels DJ et met le fichier à la corbeille.",
+        "text": "Dans l’onglet Apple Music, « Supprimer » demande d’abord, puis retire le morceau de Music et des playlists de tes logiciels DJ, sauf Serato, et met le fichier à la corbeille.",
         "in": "1.47.0"
       },
       {

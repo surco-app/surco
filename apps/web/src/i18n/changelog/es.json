@@ -17,7 +17,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "Al abrir una pista sin cues, «Auto marcar» te trae sus propuestas sin pedirlas. Las que quitas no vuelven, y puedes apagarlo en Ajustes con «Sugerir marcas al abrir una pista sin cues».",
+        "text": "Al abrir una pista sin cues en el editor de cues a pantalla completa, «Auto marcar» te trae sus propuestas sin pedirlas. Puedes apagarlo en Ajustes con «Sugerir marcas al abrir una pista sin cues».",
         "in": "1.47.0"
       },
       {
@@ -37,7 +37,7 @@
         "in": "1.47.0"
       },
       {
-        "text": "En la pestaña de Apple Music, «Eliminar» te pregunta antes y luego saca la pista de Music y de las playlists de tus programas DJ y manda el archivo a la papelera.",
+        "text": "En la pestaña de Apple Music, «Eliminar» te pregunta antes y luego saca la pista de Music y de las playlists de tus programas DJ, salvo Serato, y manda el archivo a la papelera.",
         "in": "1.47.0"
       },
       {
