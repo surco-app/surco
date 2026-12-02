@@ -73,6 +73,31 @@ const base: Props = {
 }
 
 describe('usePruneSelection', () => {
+  // ↑/↓ change the selection on every key, and App's body is the costliest render in Surco:
+  // with nothing to prune the hook must not ask for a second pass.
+  it('adds no render when the selection moves among shown rows', () => {
+    let renders = 0
+    const hook = renderHook(
+      (p: Props) => {
+        renders++
+        usePruneSelection({
+          filterSelection: p.filterSelection,
+          deferredSearch: p.deferredSearch,
+          source: p.source,
+          playlistIds: p.playlistIds,
+          visibleTracks: rows(p.visible),
+          selection: p.selection,
+          selectedId: p.selection.anchor,
+          setSelectionState: () => {},
+        })
+      },
+      { initialProps: base },
+    )
+    renders = 0
+    hook.rerender({ ...base, selection: { ids: ['c'], anchor: 'c' } })
+    expect(renders).toBe(1)
+  })
+
   // A search that hid the whole selection keeps it; once the DJ ⌘-clicks a shown row into it,
   // the hidden one leaves, so no action on the selection reaches a track out of sight.
   it('drops the hidden tracks once the selection takes in a shown one', () => {

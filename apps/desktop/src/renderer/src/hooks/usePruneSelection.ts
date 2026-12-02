@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { PlaylistSource } from '../../../shared/types'
 import { pruneToVisible, reanchorToVisible, type Selection } from '../lib/selection'
 import type { FilterSelection } from '../lib/triage'
@@ -47,20 +47,29 @@ export function usePruneSelection({
     deferredSearch,
     source,
     playlistIds,
-    selection,
   })
+  // The selection changes on every ↑/↓, so it is tracked in a ref: a state key would cost
+  // App a second render per key even when nothing is pruned.
+  const seenSelection = useRef(selection)
+  const selectionMoved = seenSelection.current !== selection
+  seenSelection.current = selection
   if (
     prunedFor.filterSelection !== filterSelection ||
     prunedFor.deferredSearch !== deferredSearch ||
     prunedFor.source !== source ||
-    prunedFor.playlistIds !== playlistIds ||
-    prunedFor.selection !== selection
+    prunedFor.playlistIds !== playlistIds
   ) {
-    setPrunedFor({ filterSelection, deferredSearch, source, playlistIds, selection })
+    setPrunedFor({ filterSelection, deferredSearch, source, playlistIds })
     const ids = visibleTracks.map((t) => t.id)
     const next =
       pruneToVisible(ids, selection) ??
       (prunedFor.filterSelection !== filterSelection ? reanchorToVisible(ids, selectedId) : null)
+    if (next) setSelectionState(next)
+  } else if (selectionMoved) {
+    const next = pruneToVisible(
+      visibleTracks.map((t) => t.id),
+      selection,
+    )
     if (next) setSelectionState(next)
   }
 }
