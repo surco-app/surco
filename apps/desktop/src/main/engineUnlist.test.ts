@@ -8,11 +8,12 @@ import { ENGINE_3_SCHEMA } from './engine3Fixture'
 import { isEngineDjRunning } from './engineProcess'
 import { unlistEngineReports } from './engineUnlist'
 
+import { backupOf } from './libraryBackups'
+import { renameWithRetry } from './renameRetry'
+
 async function unlistOutcomes(...args: Parameters<typeof unlistEngineReports>) {
   return (await unlistEngineReports(...args)).map((r) => r.outcome)
 }
-import { backupOf } from './libraryBackups'
-import { renameWithRetry } from './renameRetry'
 
 vi.mock('./engineProcess', () => ({ isEngineDjRunning: vi.fn(async () => false) }))
 vi.mock('./renameRetry', async (importOriginal) => {

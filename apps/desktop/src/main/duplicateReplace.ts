@@ -29,7 +29,6 @@ type Library = WritableProgram
 type LibraryStep = (pairs: DuplicatePair[]) => Promise<LibraryReplaceOutcome[]>
 
 export interface ReplaceDuplicatesDeps {
-  // Only the libraries whose sync is on.
   libraries: Partial<Record<Library, LibraryStep>>
   usedByLibrary: (path: string) => Promise<boolean>
   // Says where the file went: the system Trash, or Surco's own on a disk without one.
