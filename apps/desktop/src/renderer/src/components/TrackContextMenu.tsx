@@ -487,14 +487,12 @@ export function TrackContextMenu({
         className="absolute min-w-[210px] max-w-[320px] rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
       >
         {multi && canPasteMeta && (
-          <>
-            <MenuItem
-              onHover={leaveSub}
-              testid="track-menu-paste-meta"
-              label={tr('trackList.context.pasteMeta')}
-              onClick={() => run(() => onPasteMeta(track))}
-            />
-          </>
+          <MenuItem
+            onHover={leaveSub}
+            testid="track-menu-paste-meta"
+            label={tr('trackList.context.pasteMeta')}
+            onClick={() => run(() => onPasteMeta(track))}
+          />
         )}
         {dividerBefore(1) && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
         {!multi && (
@@ -717,14 +715,12 @@ export function TrackContextMenu({
         )}
         {dividerBefore(5) && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
         {!multi && hasBackup && onOpenBackup && (
-          <>
-            <MenuItem
-              onHover={leaveSub}
-              testid="track-menu-backup"
-              label={tr('trackList.context.backup')}
-              onClick={() => run(() => onOpenBackup(track))}
-            />
-          </>
+          <MenuItem
+            onHover={leaveSub}
+            testid="track-menu-backup"
+            label={tr('trackList.context.backup')}
+            onClick={() => run(() => onOpenBackup(track))}
+          />
         )}
         {dividerBefore(6) && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
         {!musicTab && !(playlist && playlist.openName !== null) && (
