@@ -12415,6 +12415,20 @@ describe('App keyboard navigation', () => {
     expect(rows[1]).toHaveFocus()
   })
 
+  // A lone track used to be unreachable from the keyboard: the navigation commands needed
+  // two visible rows, so ↓ with nothing selected did nothing.
+  it('selects the only track on ArrowDown when nothing is selected', async () => {
+    setApi({ pickFiles: vi.fn<Api['pickFiles']>().mockResolvedValue(['/m/a.wav']) })
+    await renderApp()
+    const [row] = await addOneTrack()
+    fireEvent.click(row, { metaKey: true })
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'false'))
+
+    fireEvent.keyDown(window, { key: 'ArrowDown', cancelable: true })
+
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'))
+  })
+
   // After Shift+↓ the user is at the bottom of the range; a plain ↓ must continue from there,
   // like Finder and Music, not jump back to the row under where the range started.
   it('moves a plain ArrowDown on from the focused end of a Shift-extended range', async () => {
