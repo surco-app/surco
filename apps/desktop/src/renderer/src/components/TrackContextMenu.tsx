@@ -472,13 +472,14 @@ export function TrackContextMenu({
         onContextMenu={(e) => {
           e.preventDefault()
           // The backdrop covers the list, so a right click on another row lands here and the
-          // gesture was spent on closing. Handing it on to whatever lies underneath moves the
-          // menu to that row in one click, as in Finder.
-          const under = document
+          // gesture was spent on closing. Handing it on to the row underneath moves the menu
+          // there in one click, as in Finder. Anywhere else it only closes, like a left click.
+          const row = document
             .elementsFromPoint(e.clientX, e.clientY)
             .find((el) => !rootRef.current?.contains(el))
+            ?.closest('[data-track-row]')
           onClose()
-          under?.dispatchEvent(
+          row?.dispatchEvent(
             new MouseEvent('contextmenu', {
               bubbles: true,
               cancelable: true,

@@ -1445,6 +1445,40 @@ describe('TrackList menu on another row', () => {
     fireEvent.keyDown(screen.getByTestId('track-menu'), { key: 'Escape' })
     expect(rows[1]).toHaveFocus()
   })
+
+  // Only another row takes the menu over. A right click that falls on the rail, the tree or
+  // the waveform while the menu is open just closes it, as clicking outside does.
+  it('only closes the menu when the right click lands outside the rows', () => {
+    const { onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })])
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0], { clientX: 5, clientY: 5 })
+    onSelect.mockClear()
+    const outside = document.createElement('div')
+    const outsideMenu = vi.fn()
+    outside.addEventListener('contextmenu', outsideMenu)
+    document.body.appendChild(outside)
+    const backdrop = screen.getByTestId('track-menu-backdrop')
+    document.elementsFromPoint = vi.fn(() => [backdrop, outside])
+    fireEvent.contextMenu(backdrop, { clientX: 500, clientY: 5 })
+    expect(screen.queryByTestId('track-menu')).toBeNull()
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(outsideMenu).not.toHaveBeenCalled()
+    outside.remove()
+  })
+
+  // Moving the menu to a row already in the selection must keep the whole selection, so its
+  // actions still reach every selected track, as a first right click on that row does.
+  it('keeps a multi-selection when the menu moves to a row inside it', () => {
+    const { onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a', 'b'])
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.contextMenu(rows[0], { clientX: 5, clientY: 5 })
+    const backdrop = screen.getByTestId('track-menu-backdrop')
+    document.elementsFromPoint = vi.fn(() => [backdrop, rows[1]])
+    fireEvent.contextMenu(backdrop, { clientX: 5, clientY: 60 })
+    expect(screen.getAllByTestId('track-menu')).toHaveLength(1)
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(rows[0]).toHaveAttribute('aria-selected', 'true')
+    expect(rows[1]).toHaveAttribute('aria-selected', 'true')
+  })
 })
 
 describe('TrackList format pill', () => {

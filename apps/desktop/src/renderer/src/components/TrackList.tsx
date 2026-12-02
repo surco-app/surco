@@ -735,6 +735,7 @@ const TrackRow = memo(function TrackRow({
           }}
           data-testid="track-row"
           data-list-row
+          data-track-row
           data-outside-filter={outsideFilter || undefined}
           style={
             swipe > 0
