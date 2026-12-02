@@ -513,17 +513,35 @@ export function buildRelinkScript(persistentId: string, path: string): string {
 // of the job.
 // With `location` (the list review, which found the entry by its file) the live entry must
 // also still point at that file: the kept copy often carries the very same label.
+// With no label, the file alone decides: the Music tab removes the entry of the file it
+// threw away, and a title shared with the copy that stays says nothing about which is which.
 export function buildDeleteScript(
   persistentId: string,
   expectedLabel: string,
   location?: string,
+): string
+export function buildDeleteScript(
+  persistentId: string,
+  expectedLabel: null,
+  location: string,
+): string
+export function buildDeleteScript(
+  persistentId: string,
+  expectedLabel: string | null,
+  location?: string,
 ): string {
+  if (expectedLabel === null && location === undefined)
+    throw new Error('A delete with no label needs the file location')
   return [
     'tell application "Music"',
     `  set theMatches to (every track of library playlist 1 whose persistent ID is ${appleScriptString(persistentId)})`,
     '  if (count of theMatches) is 0 then return "missing"',
     '  set theTrack to item 1 of theMatches',
-    `  if (artist of theTrack) & " - " & (name of theTrack) is not ${appleScriptString(expectedLabel)} then return "mismatch"`,
+    ...(expectedLabel === null
+      ? []
+      : [
+          `  if (artist of theTrack) & " - " & (name of theTrack) is not ${appleScriptString(expectedLabel)} then return "mismatch"`,
+        ]),
     '  set loc to ""',
     '  try',
     '    set loc to POSIX path of (get location of theTrack)',
@@ -1599,8 +1617,20 @@ export async function deleteFromAppleMusic(
   persistentId: string,
   expectedLabel: string,
   location?: string,
+): Promise<string | null>
+export async function deleteFromAppleMusic(
+  persistentId: string,
+  expectedLabel: null,
+  location: string,
+): Promise<string | null>
+export async function deleteFromAppleMusic(
+  persistentId: string,
+  expectedLabel: string | null,
+  location?: string,
 ): Promise<string | null> {
-  const stdout = await runOsascript(buildDeleteScript(persistentId, expectedLabel, location))
+  const stdout = await runOsascript(
+    buildDeleteScript(persistentId, expectedLabel as string, location),
+  )
   const result = stdout.trim()
   if (result === 'missing') return null
   if (result === 'mismatch') throw new Error('applemusic-delete-mismatch')

@@ -21,6 +21,11 @@ vi.mock('electron-log/main', () => ({
   },
 }))
 
+// duplicateReplace pulls ffmpeg and the settings, which need a real Electron app.
+vi.mock('./duplicateReplace', () => ({
+  LIBRARY_ORDER: ['traktor', 'rekordbox', 'engine', 'virtualdj'],
+}))
+
 let keepsTrash = true
 vi.mock('./trashSupport', () => ({ volumeKeepsTrash: () => keepsTrash }))
 
@@ -28,6 +33,7 @@ import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ipcMain } from 'electron'
+import type { LibraryRemoveOutcome } from '../shared/types'
 import { setLibraryBackupRoot } from './libraryBackups'
 import type { MediaAccess } from './mediaAccess'
 import { configureBackupStore, configureOriginalKeeper } from './originalKeeper'
@@ -396,5 +402,120 @@ describe('files:sameFile', () => {
     writeFileSync(a, 'x')
     registerShellIpc(fakeMediaAccess([]), unused, free)
     expect(await handlerFor('files:sameFile')({}, a, a)).toBe(false)
+  })
+})
+
+// A file thrown away from the Music tab leaves the DJ libraries and Music before the trash, so
+// no program is left pointing at it. Loose files in the same call keep today's path, Undo
+// included, since Undo brings back the file but not the entries.
+describe('registerShellIpc — a file from the Music tab', () => {
+  function setup() {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-shell-tab-'))
+    const [tabFile, other, loose] = ['tab.mp3', 'other.mp3', 'loose.mp3'].map((name) => {
+      const file = join(dir, name)
+      writeFileSync(file, 'audio')
+      return file
+    }) as [string, string, string]
+    const order: string[] = []
+    const libraryHolds = vi.fn(async () => false as const)
+    const step = vi.fn(async (paths: string[]): Promise<LibraryRemoveOutcome[]> => {
+      order.push('library')
+      return paths.map(() => 'removed')
+    })
+    const deleteMusic = vi.fn(async (_pid: string, _location: string) => {
+      order.push('music')
+      return null
+    })
+    const musicHolds = vi.fn(async (paths: string[]) => paths.map(() => false))
+    const removal = {
+      steps: vi.fn(() => ({ traktor: step })),
+      deleteMusic,
+      serial: <T>(task: () => Promise<T>) => task(),
+    }
+    return { tabFile, other, loose, order, libraryHolds, step, deleteMusic, musicHolds, removal }
+  }
+
+  const ref = { persistentId: 'PID' }
+
+  it('takes the file through the libraries and its Music entry, then the trash, without a look first', async () => {
+    const s = setup()
+    registerShellIpc(
+      fakeMediaAccess([s.tabFile]),
+      unused,
+      s.libraryHolds,
+      s.musicHolds,
+      s.removal as never,
+    )
+    const result = await handlerFor('shell:trash')({}, [
+      { path: s.tabFile, permanentConfirmed: false, music: ref },
+    ])
+    expect(result).toEqual([{ where: 'trash' }])
+    expect(s.order).toEqual(['library', 'music'])
+    expect(s.deleteMusic).toHaveBeenCalledWith('PID', s.tabFile)
+    expect(s.libraryHolds).toHaveBeenCalledTimes(1)
+    expect(trashItem).toHaveBeenCalledWith(s.tabFile)
+  })
+
+  it('keeps the loose files of the same call on today path and answers in input order', async () => {
+    const s = setup()
+    registerShellIpc(
+      fakeMediaAccess([s.tabFile, s.loose, s.other]),
+      unused,
+      async (path) => (path === s.other ? 'listed' : false),
+      s.musicHolds,
+      s.removal as never,
+    )
+    const result = await handlerFor('shell:trash')({}, [
+      { path: s.loose, permanentConfirmed: false },
+      { path: s.tabFile, permanentConfirmed: false, music: ref },
+      { path: s.other, permanentConfirmed: false },
+    ])
+    expect(result).toEqual([
+      { where: 'trash' },
+      { where: 'trash' },
+      { where: 'kept', held: 'listed' },
+    ])
+    expect(s.deleteMusic).toHaveBeenCalledTimes(1)
+    expect(s.step).toHaveBeenCalledWith([s.tabFile])
+  })
+
+  it('does not touch a Music file the app never handed out', async () => {
+    const s = setup()
+    registerShellIpc(fakeMediaAccess([]), unused, s.libraryHolds, s.musicHolds, s.removal as never)
+    const result = await handlerFor('shell:trash')({}, [
+      { path: s.tabFile, permanentConfirmed: false, music: ref },
+    ])
+    expect(result).toEqual([{ where: 'failed' }])
+    expect(s.step).not.toHaveBeenCalled()
+    expect(s.deleteMusic).not.toHaveBeenCalled()
+    expect(trashItem).not.toHaveBeenCalled()
+  })
+
+  it('leaves the file and its Music entry when a library could not be written', async () => {
+    const s = setup()
+    s.step.mockResolvedValueOnce(['skipped'])
+    registerShellIpc(
+      fakeMediaAccess([s.tabFile]),
+      unused,
+      s.libraryHolds,
+      s.musicHolds,
+      s.removal as never,
+    )
+    const result = await handlerFor('shell:trash')({}, [
+      { path: s.tabFile, permanentConfirmed: false, music: ref },
+    ])
+    expect(result).toEqual([{ where: 'kept', held: 'listed' }])
+    expect(s.deleteMusic).not.toHaveBeenCalled()
+    expect(trashItem).not.toHaveBeenCalled()
+  })
+
+  it('follows today path for a Music file when there is no removal (Windows)', async () => {
+    const s = setup()
+    registerShellIpc(fakeMediaAccess([s.tabFile]), unused, s.libraryHolds, s.musicHolds)
+    const result = await handlerFor('shell:trash')({}, [
+      { path: s.tabFile, permanentConfirmed: false, music: ref },
+    ])
+    expect(result).toEqual([{ where: 'trash' }])
+    expect(trashItem).toHaveBeenCalledWith(s.tabFile)
   })
 })

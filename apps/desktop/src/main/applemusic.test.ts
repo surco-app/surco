@@ -470,6 +470,21 @@ describe('buildDeleteScript', () => {
     expect(script.indexOf('return "mismatch"')).toBeLessThan(script.indexOf('delete theTrack'))
   })
 
+  // The tab of Music names the entry by its file: its label can be stale or shared with the
+  // copy that stays, so only the file decides.
+  it('with no label deletes by the file alone, never comparing the title', () => {
+    const script = buildDeleteScript('ABCD1234ABCD1234', null, '/a/b.mp3')
+    expect(script).not.toContain('artist of theTrack')
+    expect(script).toContain('if loc is not "/a/b.mp3" then return "mismatch"')
+    expect(script.indexOf('if loc is not')).toBeLessThan(script.indexOf('delete theTrack'))
+  })
+
+  it('refuses a null label without a location', () => {
+    expect(() =>
+      (buildDeleteScript as (...args: unknown[]) => string)('ABCD1234ABCD1234', null),
+    ).toThrow()
+  })
+
   // The list review found the entry by its file, and that lookup can pair an ID with the
   // wrong track if the library changes in between: the kept copy often carries the same label.
   it('deletes only an entry that still points at the file the list review removes', () => {

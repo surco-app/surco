@@ -1,14 +1,16 @@
 import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
-import { clipboard, ipcMain, shell } from 'electron'
+import { clipboard, ipcMain, shell, type WebContents } from 'electron'
 import log from 'electron-log/main'
 import { errorWithKey } from '../shared/errorKeys'
-import type { LibraryHold, TrashHold, TrashOutcome } from '../shared/types'
+import type { WritableProgram } from '../shared/djProgram'
+import type { LibraryHold, MusicEntryRef, TrashHold, TrashOutcome } from '../shared/types'
 import { isSameFile } from './inplace'
 import { libraryBackupRoot } from './libraryBackups'
 import type { MediaAccess } from './mediaAccess'
 import { currentBackupPolicy } from './originalKeeper'
 import { trashAsConfirmed } from './recoverableTrash'
+import { type RemovalStep, type RemoveEverywhereDeps, removeEverywhere } from './removeEverywhere'
 import { isRegularFile, retireSuperseded } from './retireSuperseded'
 import { volumeKeepsTrash } from './trashSupport'
 
@@ -24,6 +26,11 @@ function answeredInTime<T>(answer: Promise<T>, ms: number): Promise<T> {
   return Promise.race([answer, late]).finally(() => clearTimeout(timer))
 }
 
+function musicRefOf(value: unknown): MusicEntryRef | undefined {
+  const id = (value as { persistentId?: unknown } | null | undefined)?.persistentId
+  return typeof id === 'string' && id !== '' ? { persistentId: id } : undefined
+}
+
 // The OS pass-throughs (reveal/open/trash + plain clipboard text), split out of
 // index.ts's registerIpc by domain. shell:open/trash/reveal take a
 // renderer-supplied path straight into an OS call — a compromised renderer could
@@ -37,6 +44,14 @@ export function registerShellIpc(
   libraryHolds: (path: string) => Promise<LibraryHold>,
   // Which of these files Apple Music plays, in one lookup for all of them.
   musicHolds: (paths: string[]) => Promise<boolean[]> = async (paths) => paths.map(() => false),
+  // Absent outside macOS, where no Music tab exists and every file takes the plain path. The
+  // steps are built per call because the libraries ask the window that sent it to close
+  // their program.
+  removal?: {
+    steps: (sender: WebContents) => Partial<Record<WritableProgram, RemovalStep>>
+    deleteMusic: RemoveEverywhereDeps['deleteMusic']
+    serial: RemoveEverywhereDeps['serial']
+  },
 ): void {
   // What keeps each file from the trash, asked for the whole selection at once: the DJ
   // libraries for every file, then Music once for the files no DJ program holds, so one names
@@ -75,26 +90,55 @@ export function registerShellIpc(
   // cannot be read or that Apple Music plays: trashed, the program would point at nothing.
   // Asked here, whatever the renderer or an earlier look believed about it. Each file answers
   // apart, so the rest of the selection goes when one fails.
-  ipcMain.handle('shell:trash', async (_e, files: unknown): Promise<TrashOutcome[]> => {
+  ipcMain.handle('shell:trash', async (e, files: unknown): Promise<TrashOutcome[]> => {
     const asked = (Array.isArray(files) ? files : []).map((file) => ({
       path:
         typeof file?.path === 'string' && mediaAccess.isAllowed(file.path) ? file.path : undefined,
       permanentConfirmed: file?.permanentConfirmed === true,
+      music: musicRefOf(file?.music),
     }))
-    const holds = await holdsOf(asked.map(({ path }) => path))
-    return Promise.all(
-      asked.map(async ({ path, permanentConfirmed }, i): Promise<TrashOutcome> => {
-        const held = holds[i]
-        if (path === undefined) return { where: 'failed' }
-        if (held) return { where: 'kept', held }
-        try {
-          return await trashAsConfirmed(path, { permanentConfirmed })
-        } catch (err) {
-          log.warn('Trash failed', path, err instanceof Error ? err.message : String(err))
-          return { where: 'failed' }
-        }
+    const trashOne = async (path: string, permanentConfirmed: boolean): Promise<TrashOutcome> => {
+      try {
+        return await trashAsConfirmed(path, { permanentConfirmed })
+      } catch (err) {
+        log.warn('Trash failed', path, err instanceof Error ? err.message : String(err))
+        return { where: 'failed' }
+      }
+    }
+    const results: TrashOutcome[] = asked.map(() => ({ where: 'failed' }))
+    const throughMusic = (item: (typeof asked)[number]) =>
+      removal !== undefined && item.path !== undefined && item.music !== undefined
+    const plain = asked.flatMap((item, index) => (throughMusic(item) ? [] : [index]))
+    const holds = await holdsOf(plain.map((index) => asked[index].path))
+    await Promise.all(
+      plain.map(async (index, at) => {
+        const { path, permanentConfirmed } = asked[index]
+        const held = holds[at]
+        if (path === undefined) return
+        results[index] = held ? { where: 'kept', held } : await trashOne(path, permanentConfirmed)
       }),
     )
+    const routed = asked.flatMap((item, index) => (throughMusic(item) ? [index] : []))
+    if (removal && routed.length > 0) {
+      const outcomes = await removeEverywhere(
+        routed.map((index) => ({
+          path: asked[index].path as string,
+          permanentConfirmed: asked[index].permanentConfirmed,
+          music: asked[index].music as MusicEntryRef,
+        })),
+        {
+          libraries: removal.steps(e.sender),
+          deleteMusic: removal.deleteMusic,
+          holds: (paths) => holdsOf(paths),
+          trash: trashOne,
+          serial: removal.serial,
+          warn: (message, error) =>
+            log.warn(message, error instanceof Error ? error.message : String(error)),
+        },
+      )
+      for (const [at, index] of routed.entries()) results[index] = outcomes[at]
+    }
+    return results
   })
   // What a trash or a clean-up would keep, asked once for the whole selection before it, so
   // the dialog counts only what goes.

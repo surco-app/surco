@@ -186,6 +186,7 @@ import {
   rekordboxCollectionPath,
   rekordboxFlushDeps,
   repointEngineQueued,
+  removalLibraryDeps,
   repointRekordbox,
   SYNC_BLOCKED_KEY,
   SYNC_ISSUE_PROGRAMS,
@@ -2675,6 +2676,19 @@ function registerIpc(): void {
         musicPathKey,
       )
     },
+    process.platform === 'darwin'
+      ? {
+          steps: (sender) =>
+            removalLibraryDeps(
+              hostFor(BrowserWindow.fromWebContents(sender), sender),
+              sessions,
+              rootLibraries,
+            ),
+          deleteMusic: (persistentId, location) =>
+            appleMusicLimiter.run(() => deleteFromAppleMusic(persistentId, null, location)),
+          serial: serialLibraryFlush,
+        }
+      : undefined,
   )
   registerCopiesIpc(
     {

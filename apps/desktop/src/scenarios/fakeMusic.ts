@@ -514,7 +514,7 @@ export function appleMusicModule(real: AppleMusic): AppleMusic {
     deleteFromAppleMusic: async (persistentId, expectedLabel, location) => {
       const entry = live(persistentId)
       if (!entry) return null
-      if (!sameIgnoringCase(label(entry), expectedLabel))
+      if (expectedLabel !== null && !sameIgnoringCase(label(entry), expectedLabel))
         throw new Error('applemusic-delete-mismatch')
       const loc = fileOf(entry)
       if (location !== undefined && !same(loc, location))
