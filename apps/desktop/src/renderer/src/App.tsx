@@ -2885,10 +2885,11 @@ export default function App(): React.JSX.Element {
   const [announcedResults, setAnnouncedResults] = useState<{
     count: number
     narrowed: boolean
+    key: string
   } | null>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: searchedKey is the trigger; the count is read from the ref on purpose
+  // The count is read from the ref on purpose: only a new key announces.
   useEffect(() => {
-    setAnnouncedResults(resultsNow.current)
+    setAnnouncedResults({ ...resultsNow.current, key: searchedKey })
   }, [searchedKey])
   const outsideFilterIds = useMemo(
     () => outsideFilter(visibleTracks, filterSelection, filterFacts),
@@ -5356,9 +5357,14 @@ export default function App(): React.JSX.Element {
                               />
                             )}
                           <p data-testid="list-result-count" aria-live="polite" className="sr-only">
-                            {announcedResults?.narrowed
-                              ? tr('pasteTracklist.count', { count: announcedResults.count })
-                              : ''}
+                            {/* The region stays and its words are a new node per answer: a
+                                screen reader speaks a live region only when it changes, and
+                                another search with the same count is still a new answer. */}
+                            {announcedResults?.narrowed && (
+                              <span key={announcedResults.key}>
+                                {tr('pasteTracklist.count', { count: announcedResults.count })}
+                              </span>
+                            )}
                           </p>
                           {visibleTracks.length === 0 ? (
                             filesAway ? (

@@ -4391,6 +4391,16 @@ describe('App source rail', () => {
         return count
       }
 
+      // A screen reader only speaks a live region when its content changes. Another search
+      // with the same number of results is still a new answer, so its words are new nodes.
+      it('speaks the count again when another search gives the same number', async () => {
+        const count = await searchedAlpha()
+        const before = count.firstChild
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'one' } })
+        await waitFor(() => expect(count.firstChild).not.toBe(before))
+        expect(count).toHaveTextContent('1 track')
+      })
+
       it('says the real number, in the singular for one track', async () => {
         const count = await searchedAlpha()
         expect(count).not.toHaveTextContent('1 tracks')
