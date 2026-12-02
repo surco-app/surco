@@ -92,27 +92,46 @@ describe('removalOutcomes', () => {
 })
 
 describe('virtualdjRemovalStep', () => {
+  const reports = (...outcomes: LibraryRemoveOutcome[]): LibraryRemoveReport[] =>
+    outcomes.map((outcome) => ({ outcome }))
+
   it('answers what the writer said per file and leaves the prompt to the writer', async () => {
-    const said: LibraryRemoveOutcome[] = ['removed', 'none']
-    const remove = vi.fn(async () => said)
-    expect(await virtualdjRemovalStep(['/a', '/b'], { track, remove })).toEqual(said)
+    const remove = vi.fn(async () => reports('removed', 'none'))
+    expect(await virtualdjRemovalStep(['/a', '/b'], { track, remove })).toEqual(['removed', 'none'])
     expect(remove).toHaveBeenCalledWith(['/a', '/b'])
   })
 
-  it('counts a song only a list held as taken out too, and says VirtualDJ was open for a skip', async () => {
+  it('counts a song only a list held as taken out too', async () => {
     const counted = summaryOf((t) =>
-      virtualdjRemovalStep(['/a', '/b'], { track: t, remove: async () => ['removed', 'unlisted'] }),
+      virtualdjRemovalStep(['/a', '/b'], {
+        track: t,
+        remove: async () => reports('removed', 'unlisted'),
+      }),
     )
     await counted.run()
     expect(counted.rows).toEqual([
       { detailKey: 'activity.musicRemovalWritten', detailParams: { count: 2 } },
     ])
-    const skipped = summaryOf((t) =>
-      virtualdjRemovalStep(['/a'], { track: t, remove: async () => ['skipped'] }),
-    )
-    await skipped.run()
-    expect(skipped.rows).toEqual([{ detailKey: 'activity.virtualdjSyncRunning', status: 'warn' }])
   })
+
+  // Only an app left open may read as one: a failed backup, an unreadable database or a list
+  // the write could not reach each say what really happened.
+  it.each([
+    ['skipped', 'virtualdj-running', 'activity.virtualdjSyncRunning'],
+    ['skipped', 'backup-failed', 'activity.virtualdjSyncBackupFailed'],
+    ['skipped', 'unreadable', 'activity.virtualdjSyncUnreadable'],
+    ['skipped', 'write-failed', 'activity.virtualdjSyncWriteFailed'],
+    ['failed', 'lists-failed', 'activity.virtualdjSyncListsFailed'],
+  ] as const)(
+    'words a %s file with reason %s as its own row',
+    async (outcome, reason, detailKey) => {
+      const said = summaryOf((t) =>
+        virtualdjRemovalStep(['/a'], { track: t, remove: async () => [{ outcome, reason }] }),
+      )
+      await said.run()
+      expect(said.rows).toEqual([{ detailKey, status: 'warn' }])
+    },
+  )
 })
 
 describe('traktorRemovalStep', () => {
@@ -187,7 +206,10 @@ describe('Activity rows for a library that never had the deleted track', () => {
   it('opens no VirtualDJ row when every song was absent, and one for a removal or a refusal', async () => {
     const quiet = spy()
     const run = (outcomes: LibraryRemoveOutcome[]) =>
-      virtualdjRemovalStep(['/a'], { track: quiet as never, remove: async () => outcomes })
+      virtualdjRemovalStep(['/a'], {
+        track: quiet as never,
+        remove: async () => outcomes.map((outcome) => ({ outcome })),
+      })
     await run(['none'])
     expect(quiet).not.toHaveBeenCalled()
     await run(['removed'])

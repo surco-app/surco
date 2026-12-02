@@ -83,8 +83,11 @@ const REMOVALS = vi.hoisted(() => {
           ? paths.map(() => ({ outcome: 'unlisted', wrote: true }))
           : paths.map(() => ({ outcome: 'skipped', reason: 'engine-running' })),
     ),
-    removeVirtualdjSongs: vi.fn(async (paths: string[], options: Asks) =>
-      (await asked(options)) ? paths.map(() => 'removed') : paths.map(() => 'skipped'),
+    removeVirtualdjSongs: vi.fn(
+      async (paths: string[], options: Asks): Promise<Report[]> =>
+        (await asked(options))
+          ? paths.map(() => ({ outcome: 'removed' }))
+          : paths.map(() => ({ outcome: 'skipped', reason: 'virtualdj-running' })),
     ),
   }
 })
@@ -1039,7 +1042,7 @@ describe('removalLibraryDeps', () => {
         written: false,
         outcomes: ['none'],
       } as never)
-      REMOVALS.removeVirtualdjSongs.mockResolvedValueOnce(['none'])
+      REMOVALS.removeVirtualdjSongs.mockResolvedValueOnce([{ outcome: 'none' }])
       const steps = stepsOf(ask)
       for (const program of ['rekordbox', 'engine', 'traktor', 'virtualdj'] as const)
         expect(await steps[program]?.(['/m/a.mp3'])).toEqual(['none'])
@@ -1146,7 +1149,7 @@ describe('removalLibraryDeps', () => {
       })
       REMOVALS.removeVirtualdjSongs.mockImplementationOnce(async (paths, options) => {
         await (options as { ensureClosed?: () => Promise<boolean> }).ensureClosed?.()
-        return paths.map(() => 'none')
+        return paths.map(() => ({ outcome: 'none' }))
       })
       const steps = stepsOf(ask)
       for (const program of ['rekordbox', 'engine', 'traktor', 'virtualdj'] as const)

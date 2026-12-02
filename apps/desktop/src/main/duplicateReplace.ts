@@ -148,7 +148,7 @@ export async function traktorDuplicateStep(
   return result.outcomes
 }
 
-const VIRTUALDJ_SKIP_KEYS: Record<string, string> = {
+export const VIRTUALDJ_SKIP_KEYS: Record<string, string> = {
   'virtualdj-running': 'activity.virtualdjSyncRunning',
   'backup-failed': 'activity.virtualdjSyncBackupFailed',
 }

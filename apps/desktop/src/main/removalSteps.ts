@@ -3,6 +3,7 @@ import type { Activity } from './activity'
 import { toNmlLocation } from './ffmpeg'
 import type { LibraryRemoveReport } from './libraryRemoveReport'
 import type { FlushResult, LibraryRepointResult } from './libraryRepointFlush'
+import { VIRTUALDJ_SKIP_KEYS } from './duplicateReplace'
 import type { NmlLocation } from './traktorNml'
 import { TRAKTOR_SYNC_SKIP_KEYS } from './traktorSyncFlush'
 
@@ -111,26 +112,37 @@ export async function traktorRemovalStep(
   return result.outcomes
 }
 
+const VIRTUALDJ_REMOVAL_KEYS: Record<string, string> = {
+  ...VIRTUALDJ_SKIP_KEYS,
+  unreadable: 'activity.virtualdjSyncUnreadable',
+  'write-failed': 'activity.virtualdjSyncWriteFailed',
+  'lists-failed': 'activity.virtualdjSyncListsFailed',
+}
+
 export async function virtualdjRemovalStep(
   paths: string[],
   deps: {
     track: Activity['track']
     // Asks to close VirtualDJ before it reads the database, and only when VirtualDJ is running.
-    remove: (paths: string[]) => Promise<LibraryRemoveOutcome[]>
+    remove: (paths: string[]) => Promise<LibraryRemoveReport[]>
   },
 ): Promise<LibraryRemoveOutcome[]> {
-  const track = quietTrack(deps.track, (outcomes: LibraryRemoveOutcome[]) =>
-    outcomes.every((o) => o === 'none'),
+  const track = quietTrack(deps.track, (reports: LibraryRemoveReport[]) =>
+    reports.every((r) => r.outcome === 'none'),
   )
-  return track('export', 'activity.virtualdjSync', () => deps.remove(paths), {
-    summary: (outcomes: LibraryRemoveOutcome[]) => {
-      const gone = outcomes.filter((o) => o === 'removed' || o === 'unlisted').length
+  const reports = await track('export', 'activity.virtualdjSync', () => deps.remove(paths), {
+    summary: (reports: LibraryRemoveReport[]) => {
+      const gone = reports.filter((r) => r.outcome === 'removed' || r.outcome === 'unlisted').length
       if (gone > 0) return { detailKey: REMOVAL_WRITTEN_KEY, detailParams: { count: gone } }
-      if (outcomes.includes('skipped'))
-        return { detailKey: 'activity.virtualdjSyncRunning', status: 'warn' as const }
-      if (outcomes.includes('failed'))
-        return { detailKey: 'activity.virtualdjSyncBackupFailed', status: 'warn' as const }
+      const refused = reports.find((r) => r.outcome === 'skipped' || r.outcome === 'failed')
+      if (refused)
+        return {
+          detailKey:
+            VIRTUALDJ_REMOVAL_KEYS[refused.reason ?? ''] ?? VIRTUALDJ_REMOVAL_KEYS['write-failed'],
+          status: 'warn' as const,
+        }
       return { detailKey: 'activity.virtualdjSyncNothing' }
     },
   })
+  return reports.map((r) => r.outcome)
 }
