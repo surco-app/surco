@@ -1912,7 +1912,13 @@ export default function App(): React.JSX.Element {
       setSelection({ ids: [], anchor: null })
       return
     }
-    setSelection({ ids: visible.map((t) => t.id), anchor: visible[0].id })
+    // Adding to the selection keeps the anchor, as a Cmd-click does: the track open in the
+    // editor holds a Discogs search that jumping to the first row would throw away.
+    const keepsAnchor = visible.some((t) => t.id === selection.anchor)
+    setSelection({
+      ids: visible.map((t) => t.id),
+      anchor: keepsAnchor ? selection.anchor : visible[0].id,
+    })
   }
 
   // A mismatch means the script refused to delete: the live Music track no longer

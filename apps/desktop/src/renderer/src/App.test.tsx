@@ -13039,6 +13039,22 @@ describe('App select all', () => {
     expect(rows[1]).toHaveAttribute('aria-selected', 'false')
   })
 
+  // The track open in the editor carries a Discogs search; select-all jumping the editor to
+  // the first row threw that search away. Adding to the selection keeps the anchor, as a
+  // Cmd-click does.
+  it('keeps the track open in the editor when selecting every track', async () => {
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1])
+    expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-current', 'true')
+    runMenu('select-all')
+    const after = screen.getAllByTestId('track-row')
+    expect(after[0]).toHaveAttribute('aria-selected', 'true')
+    expect(after[1]).toHaveAttribute('aria-selected', 'true')
+    expect(after[1]).toHaveAttribute('aria-current', 'true')
+    expect(after[0]).not.toHaveAttribute('aria-current')
+  })
+
   // The bug a DJ hit: filter to one format (MP3), press Select All expecting only those, then
   // convert — and the hidden FLAC/WAV rows convert too. Select All must honour the active
   // filter and select only the visible rows, never the ones the filter is hiding. Two MP3s so
