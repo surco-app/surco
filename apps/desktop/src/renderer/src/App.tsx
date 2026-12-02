@@ -5151,6 +5151,7 @@ export default function App(): React.JSX.Element {
                             showSidebar={showSidebar}
                             onToggleSidebar={toggleSidebar}
                             onOpenLocation={() => setSidebarPeek(true)}
+                            onFocusList={focusList}
                             location={
                               showSidebar
                                 ? undefined

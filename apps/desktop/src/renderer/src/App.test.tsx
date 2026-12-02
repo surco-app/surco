@@ -18210,3 +18210,48 @@ describe('App title format over a selection', () => {
     expect(await titles()).toEqual(['(1) Alpha', 'Bravo'])
   })
 })
+
+// A search can hide the selected track, and the selection stays on purpose. The list must
+// still be one keystroke away: ↓ or Return from the field, Tab, Ctrl+1 and F6 all land on
+// its tab stop, which then sits on the first row the search shows.
+describe('App from the search to the list', () => {
+  async function searchHidingTheSelection(): Promise<HTMLElement> {
+    setApi({ pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1])
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'kick' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    return screen.getAllByTestId('track-row')[0]
+  }
+
+  it('leaves the first shown row as the one tab stop while the selected track is hidden', async () => {
+    const kick = await searchHidingTheSelection()
+    expect(kick).toHaveAttribute('tabindex', '0')
+  })
+
+  it('moves the focus from the search to the first shown row with ↓', async () => {
+    const kick = await searchHidingTheSelection()
+    screen.getByTestId('track-search').focus()
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
+    expect(kick).toHaveFocus()
+    expect(kick).toHaveAttribute('aria-selected', 'false')
+  })
+
+  it('reaches the list with Ctrl+1 and F6 while the selected track is hidden', async () => {
+    const kick = await searchHidingTheSelection()
+    screen.getByTestId('track-search').focus()
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: '1', ctrlKey: true })
+    expect(kick).toHaveFocus()
+    kick.blur()
+    fireEvent.keyDown(document.body, { key: 'F6' })
+    expect(kick).toHaveFocus()
+  })
+
+  it('gives the tab stop back to the selected track when the search is cleared', async () => {
+    await searchHidingTheSelection()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getAllByTestId('track-row').map((r) => r.tabIndex)).toEqual([-1, 0])
+  })
+})

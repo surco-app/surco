@@ -1035,6 +1035,37 @@ describe('TrackList', () => {
     expect(rows[1]).toHaveAttribute('tabindex', '-1')
   })
 
+  // A search can hide the selected track and the selection is kept on purpose; the list
+  // still has to be reachable by Tab, ⌘1 and F6, which all land on the one tab stop.
+  it('moves the tab stop to the first shown row while the selected track is hidden', () => {
+    renderList([track({ id: 'a' }), track({ id: 'b' })], 'z')
+    const rows = screen.getAllByTestId('track-row')
+    expect(rows.map((r) => r.tabIndex)).toEqual([0, -1])
+  })
+
+  it('gives the tab stop back to the selected track once it is shown again', () => {
+    const list = (tracks: TrackItem[]) => (
+      <TrackList
+        tracks={tracks}
+        selectedId="b"
+        selectedIds={new Set(['b'])}
+        outputFormat="aiff"
+        bindings={bindings}
+        onSelect={vi.fn()}
+        onActivate={vi.fn()}
+        onRemove={vi.fn()}
+        onSwipeRemove={vi.fn()}
+        onAcceptReview={vi.fn()}
+        onPrefetch={vi.fn()}
+        renderMenu={() => null}
+      />
+    )
+    const { rerender } = render(list([track({ id: 'a' })]))
+    rerender(list([track({ id: 'a' }), track({ id: 'b' })]))
+    const rows = screen.getAllByTestId('track-row')
+    expect(rows.map((r) => r.tabIndex)).toEqual([-1, 0])
+  })
+
   // Plain ⌫/Supr on a focused row is the keyboard ✕ — the list is a no-typing surface,
   // so the bare key is unambiguous there (the global ⌘⌫ chord stays for everywhere
   // else). Removal deselects, which would strand the keyboard: selection and focus
@@ -2827,7 +2858,10 @@ describe('TrackList past a few hundred rows', () => {
 
   function renderScrolled(
     tracks: TrackItem[],
-    extra: { separatorBefore?: ReadonlyMap<string, readonly string[]> } = {},
+    extra: {
+      separatorBefore?: ReadonlyMap<string, readonly string[]>
+      selectedId?: string
+    } = {},
   ) {
     const scrollRootRef = { current: null as HTMLDivElement | null }
     const revealRowRef = { current: null as ((id: string) => void) | null }
@@ -2852,8 +2886,8 @@ describe('TrackList past a few hundred rows', () => {
       >
         <TrackList
           tracks={tracks}
-          selectedId={null}
-          selectedIds={new Set()}
+          selectedId={extra.selectedId ?? null}
+          selectedIds={new Set(extra.selectedId ? [extra.selectedId] : [])}
           outputFormat="aiff"
           bindings={bindings}
           onSelect={vi.fn()}
@@ -2926,6 +2960,29 @@ describe('TrackList past a few hundred rows', () => {
     expect(
       wrapperOf('s1').compareDocumentPosition(wrapperOf('t500')) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+  })
+
+  // Only mounted rows exist to take Tab, so a stop left on a row scrolled out of the window
+  // (the selected one, or the first of the list) would leave the list unreachable.
+  it('keeps the tab stop on a mounted row when the selected one is scrolled away', () => {
+    const { scrollTo } = renderScrolled(many(1000), { selectedId: 't0' })
+    scrollTo(500 * ROW_PX)
+    const stops = screen.getAllByTestId('track-row').filter((r) => r.tabIndex === 0)
+    expect(stops).toHaveLength(1)
+  })
+
+  it('keeps the tab stop on a mounted row with nothing selected after scrolling', () => {
+    const { scrollTo } = renderScrolled(many(1000))
+    scrollTo(500 * ROW_PX)
+    const stops = screen.getAllByTestId('track-row').filter((r) => r.tabIndex === 0)
+    expect(stops).toHaveLength(1)
+  })
+
+  it('leaves the tab stop on the selected row while it is mounted', () => {
+    const { scrollTo } = renderScrolled(many(1000), { selectedId: 't495' })
+    scrollTo(500 * ROW_PX)
+    const row = within(screen.getByTestId('track-drag-t495')).getByTestId('track-row')
+    expect(row).toHaveAttribute('tabindex', '0')
   })
 
   it('brings a row that is not mounted into view, so the keyboard can reach any track', () => {

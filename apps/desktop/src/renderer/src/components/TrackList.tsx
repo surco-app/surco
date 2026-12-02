@@ -1676,6 +1676,13 @@ export const TrackList = memo(function TrackList({
       option.setAttribute('aria-posinset', String(at + 1))
     })
   }, [tracks, mountedRange])
+  // The selection owns the single tab stop when its row is on screen. A search can hide it
+  // (the selection is kept on purpose) and a long list only mounts the rows near the viewport,
+  // so otherwise the first row there takes the stop: without one, Tab, ⌘1 and F6 can't reach
+  // the list.
+  const reachable = windowed ? windowed.map((item) => item.index) : tracks.map((_, i) => i)
+  const tabStop =
+    reachable.find((i) => tracks[i].id === selectedId && keys[i] === selectedId) ?? reachable[0]
   const rowFor = (t: TrackItem, i: number): React.JSX.Element => (
     <Fragment key={keys[i]}>
       {separatorBefore?.get(keys[i])?.map(separatorLine)}
@@ -1686,9 +1693,7 @@ export const TrackList = memo(function TrackList({
         bindings={bindings}
         selected={selectedIds.has(t.id)}
         primary={t.id === selectedId}
-        // The selection owns the single tab stop; with nothing selected the first row
-        // holds it so the list stays reachable by Tab.
-        tabbable={(t.id === selectedId && keys[i] === t.id) || (selectedId === null && i === 0)}
+        tabbable={i === tabStop}
         deferPaint={!virtual && tracks.length >= DEFER_PAINT_MIN_ROWS}
         outputFormat={outputFormat}
         showWaves={showWaves}
