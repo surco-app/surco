@@ -22,6 +22,7 @@ import {
   entryForFile,
   fileExists,
   musicRecentSince,
+  parseNetworkMounts,
   parsePlaylistDump,
   parsePlaylistMembers,
   parsePlaylistTracks,
@@ -62,15 +63,36 @@ describe('readLibraryPlaylist', () => {
     const OTHER = '0123456789ABCDEF'
     const row = (pid: string) => ['', pid, '', '0', '', '0', '0', '0', '0', 'computed', 'M1']
     locations = {
-      [PID]: { path: '/m/Media.localized/Music/A/x/old.wav', modified: 'M1' },
-      [OTHER]: { path: '/m/Media.localized/Music/B/y/other.wav', modified: 'M1' },
+      [PID]: { path: '/Volumes/m/Media.localized/Music/A/x/old.wav', modified: 'M1' },
+      [OTHER]: { path: '/Volumes/m/Media.localized/Music/B/y/other.wav', modified: 'M1' },
     }
     access.mockClear()
     await readLibraryPlaylist(
       'PLAYLIST',
       vi.fn(async () => `2${GS}${row(PID).join(US)}${RS}${row(OTHER).join(US)}`),
+      undefined,
+      async () => ['/Volumes/m'],
     )
     expect(access).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('parseNetworkMounts', () => {
+  // A NAS can be mounted anywhere and an external disk sits under /Volumes like a share: only
+  // the file system tells which checks go over the network.
+  it('keeps the network shares and leaves the disks of this Mac out', () => {
+    const out = [
+      '/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)',
+      '//GUEST:@MyCloud._smb._tcp.local/Public on /Volumes/Public (smbfs, nodev, nosuid, noowners, mounted by dj)',
+      '/dev/disk5s1 on /Volumes/SSD (apfs, local, nodev, nosuid, journaled)',
+      'nas:/music on /Users/dj/nas (nfs, nodev, nosuid)',
+      'afp_x@nas on /Volumes/Old Share (afpfs, nodev)',
+    ].join('\n')
+    expect(parseNetworkMounts(out)).toEqual([
+      '/Volumes/Public',
+      '/Users/dj/nas',
+      '/Volumes/Old Share',
+    ])
   })
 })
 

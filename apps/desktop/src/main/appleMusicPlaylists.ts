@@ -3,6 +3,7 @@
 // crate anyone picks to work on, and the smart playlists Music ships with ("Recently
 // Added", "Top 25 Most Played") are queries, not selections.
 
+import { execFile } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { RECENTLY_ADDED_ID } from '../shared/recentlyAdded'
 import type {
@@ -395,6 +396,14 @@ export function buildLocationsScript(persistentIds: string[]): string {
 // file cached under the folder resolved again. The folder is Music's own (up to
 // Media.localized), or else a volume or home folder, coarse on purpose so files scattered
 // across many folders still cost a handful of checks, not one each.
+//
+// One file only stands for its folder on a network share, where each check goes over the
+// network. On a disk of this Mac, an external one included, every kept file is checked, at a
+// fraction of a millisecond each: a folder there can hold tracks Music kept in place next to
+// ones it moved to a NAS (02/12, the sample fell on a kept one and 270 of 275 rows were hidden
+// as files missing from disk). Music is still asked about one gone file per folder, so files
+// deleted in Finder cost one question on each open, not one each; when that one has moved,
+// the gone files of the folder are resolved again, not the ones still there.
 function mediaRoot(path: string): string {
   const at = path.indexOf('/Media.localized/')
   if (at >= 0) return path.slice(0, at + '/Media.localized/'.length)
@@ -416,10 +425,28 @@ export const fileExists = (path: string): Promise<boolean> =>
       .finally(() => clearTimeout(timer))
   })
 
+const NETWORK_FILESYSTEMS = new Set(['smbfs', 'afpfs', 'nfs', 'webdav'])
+
+export function parseNetworkMounts(stdout: string): string[] {
+  return stdout.split('\n').flatMap((line) => {
+    const m = / on (.+) \(([^,)]+)/.exec(line)
+    return m && NETWORK_FILESYSTEMS.has(m[2]) ? [m[1]] : []
+  })
+}
+
+// Without the list of mounts, every mounted volume is taken as a share, the cheaper mistake.
+export const networkMounts = (): Promise<string[]> =>
+  new Promise((resolve) => {
+    execFile('/sbin/mount', (err, stdout) =>
+      resolve(err ? ['/Volumes'] : parseNetworkMounts(stdout)),
+    )
+  })
+
 export async function readLibraryPlaylist(
   persistentId: string,
   run: typeof runOsascript = runOsascript,
   exists: (path: string) => Promise<boolean> = fileExists,
+  mounts: () => Promise<string[]> = networkMounts,
 ): Promise<AppleMusicPlaylistTracks> {
   const stdout = await run(buildLibraryPlaylistScript(persistentId), {
     maxBuffer: 64 * 1024 * 1024,
@@ -434,33 +461,44 @@ export async function readLibraryPlaylist(
     .map((row) => row.split(US))
   let known = loadTrackLocations()
   const modifiedOf = new Map(rows.map((f) => [f[1], f[10] ?? '']))
-  const sampleOf = new Map<string, string>()
+  const shares = await mounts()
+  const onShare = (path: string) => shares.some((m) => path.startsWith(`${m}/`))
+  const checked: string[] = []
+  const sampled = new Set<string>()
   for (const [pid, modified] of modifiedOf) {
     const kept = known[pid]
-    if (kept?.path && kept.modified === modified && !sampleOf.has(mediaRoot(kept.path)))
-      sampleOf.set(mediaRoot(kept.path), pid)
+    if (!kept?.path || kept.modified !== modified) continue
+    const root = mediaRoot(kept.path)
+    if (!onShare(kept.path)) checked.push(pid)
+    else if (!sampled.has(root)) {
+      sampled.add(root)
+      checked.push(pid)
+    }
   }
-  const gone: string[] = []
-  await Promise.all(
-    [...sampleOf.values()].map(async (pid) => {
-      if (!(await exists(known[pid].path))) gone.push(pid)
-    }),
-  )
+  const there = await Promise.all(checked.map((pid) => exists(known[pid].path)))
+  const gone = new Set(checked.filter((_, i) => !there[i]))
+  const probeOf = new Map<string, string>()
+  for (const pid of gone) {
+    const root = mediaRoot(known[pid].path)
+    if (!probeOf.has(root)) probeOf.set(root, pid)
+  }
   const movedRoots = new Set<string>()
-  if (gone.length > 0) {
-    const answer = await run(buildLocationsScript(gone), {
+  if (probeOf.size > 0) {
+    const probes = new Set(probeOf.values())
+    const answer = await run(buildLocationsScript([...probes]), {
       maxBuffer: 64 * 1024 * 1024,
       language: 'JavaScript',
     })
     for (const row of answer.replace(/\n$/, '').split(RS)) {
       const [pid, path] = row.split(US)
-      if (pid && path && gone.includes(pid) && path !== known[pid].path)
+      if (pid && path && probes.has(pid) && path !== known[pid].path)
         movedRoots.add(mediaRoot(known[pid].path))
     }
   }
   const stale = [...modifiedOf].filter(
     ([pid, modified]) =>
-      known[pid]?.modified !== modified || movedRoots.has(mediaRoot(known[pid].path)),
+      known[pid]?.modified !== modified ||
+      (movedRoots.has(mediaRoot(known[pid].path)) && (gone.has(pid) || onShare(known[pid].path))),
   )
   if (stale.length > 0) {
     const forgetsBefore = new Map(stale.map(([pid]) => [pid, trackLocationForgets(pid)]))
