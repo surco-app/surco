@@ -3233,12 +3233,13 @@ export default function App(): React.JSX.Element {
     if (selected) onCopyMeta(selected)
   })
   const onPasteSelectedMeta = useStableCallback(() => {
-    // The editor shows its track even when the search hides it, so a lone hidden one is
-    // still in sight and still takes the paste.
-    const targets = shownOnly(editScope(selectedTracks, selected))
-    const one = targets.length === 1 ? targets[0] : selected
+    // The editor stays on the selection when the search hides all of it, so the paste then
+    // goes to every row the editor shows and counts.
+    const scope = editScope(selectedTracks, selected)
+    const shown = shownOnly(scope)
+    const targets = shown.length > 0 ? shown : scope
     if (targets.length > 1) onPasteMetaAll(targets.map((t) => t.id))
-    else if (one) onPasteMeta(one)
+    else if (targets.length === 1) onPasteMeta(targets[0])
   })
   const onPasteMetaMenu = useStableCallback((track: TrackItem) => {
     const targets = menuTargets(track.id)

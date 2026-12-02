@@ -15731,6 +15731,23 @@ describe('App paste metadata onto a selection', () => {
     expect(await open(all[1], 'field-artist')).toBe('Old B')
   })
 
+  // A search that hides the whole selection leaves the editor on it, counting every row,
+  // so its paste dresses each of them rather than only the anchor.
+  it('pastes onto every selected track when the search hides them all', async () => {
+    await setup()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    openMore()
+    fireEvent.click(screen.getByTestId('paste-meta-btn'))
+    expect(await screen.findByText('Metadata pasted')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+
+    const all = screen.getAllByTestId('track-row')
+    expect(await open(all[1], 'field-artist')).toBe('DJ Lara')
+    expect(await open(all[2], 'field-artist')).toBe('DJ Lara')
+  })
+
   it('offers the paste in the list menu when several rows are selected', async () => {
     const rows = await setup()
     fireEvent.click(rows[1])
