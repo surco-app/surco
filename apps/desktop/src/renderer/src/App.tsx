@@ -25,6 +25,7 @@ import {
   type LibraryProgram,
   PROGRAM_CAN,
   programOf,
+  WRITABLE_PROGRAMS,
 } from '../../shared/djProgram'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
 import { MATCHING_ID } from '../../shared/matching'
@@ -2263,8 +2264,17 @@ export default function App(): React.JSX.Element {
         testid: 'old-copy-removed',
       })
     },
+    // The Music tab's tree counts and open playlist, and the DJ tabs a removal wrote, were
+    // read before it; the renderer is not told which DJ libraries wrote, so every one a
+    // removal can write is read again, as after any other library write.
     onMusicEntriesRemoved: () => {
       void queryClient.invalidateQueries({ queryKey: ['library-membership'] })
+      void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
+      void queryClient.invalidateQueries({ queryKey: ['source-playlist'] })
+      for (const program of WRITABLE_PROGRAMS)
+        void queryClient.invalidateQueries({
+          queryKey: [SOURCE_PROGRAMS[program].membershipKey],
+        })
     },
     reportOldCopyRemoveFailure,
     tracksRef,

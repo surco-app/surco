@@ -4758,6 +4758,28 @@ describe('App source playlists', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
   })
 
+  // The Music tab's tree counts and the open playlist were read before the delete, and kept
+  // naming the gone track until the window lost and regained focus.
+  it('reads the Music tab tree and its playlist again once a delete took an entry out of Music', async () => {
+    openMusicEntries()
+    await showMusicEntries()
+    const trees = vi.mocked(window.api.loadAppleMusicPlaylists).mock.calls.length
+    const lists = vi.mocked(window.api.loadAppleMusicPlaylistTracks).mock.calls.length
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getByTestId('track-menu-delete'))
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() =>
+      expect(vi.mocked(window.api.loadAppleMusicPlaylists).mock.calls.length).toBeGreaterThan(
+        trees,
+      ),
+    )
+    await waitFor(() =>
+      expect(vi.mocked(window.api.loadAppleMusicPlaylistTracks).mock.calls.length).toBeGreaterThan(
+        lists,
+      ),
+    )
+  })
+
   it('sends the remove command to the same Delete in the Music tab', async () => {
     const { trashFiles } = openMusicEntries()
     await showMusicEntries()
