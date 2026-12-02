@@ -104,9 +104,11 @@ describe.skipIf(process.platform !== 'darwin')(
       })
     }, 120_000)
 
-    afterAll(() => {
+    // The delete reads the Music tab's playlist again; its rows land after the checks above.
+    afterAll(async () => {
+      await surco.settled()
       surco.close()
-    })
+    }, 60_000)
 
     it('takes the entry out of the Traktor collection and its playlist', () => {
       const after = readFileSync(nml, 'utf8')
@@ -157,9 +159,11 @@ describe.skipIf(process.platform !== 'darwin')(
       await screen.findByText(/stays\. A DJ program uses it\./, {}, { timeout: 60_000 })
     }, 120_000)
 
-    afterAll(() => {
+    // The delete reads the Music tab's playlist again; its rows land after the checks above.
+    afterAll(async () => {
+      await surco.settled()
       surco.close()
-    })
+    }, 60_000)
 
     it('takes the track out of its rekordbox playlist and keeps its row', () => {
       expect(rekordboxRow(db, '900001').playlists).toEqual([])

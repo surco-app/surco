@@ -17,7 +17,14 @@ import {
 import type { Api } from '../preload/api'
 import { createQueryClient } from '../renderer/src/lib/queryClient'
 import type { Release } from '../shared/types'
-import { bootMain, closeMain, invokeMain, listen, type ScenarioOptions } from './harness'
+import {
+  bootMain,
+  closeMain,
+  invokeMain,
+  listen,
+  mainSettled,
+  type ScenarioOptions,
+} from './harness'
 
 // The whole app, not its hooks: <App/> rendered over the same real main the hook-level
 // harness drives, so a scenario clicks the UI and nothing between the editor and the
@@ -33,6 +40,9 @@ export interface AppScenario {
   // jsdom lays nothing out, so no row ever intersects the list; this reports every row the
   // list observes as on screen, the way scrolling through it would.
   showRows: () => void
+  // Waits for every read the app still has in flight, its queries and the files they open
+  // as rows, so nothing lands after the scenario's window is gone.
+  settled: () => Promise<void>
   errors: string[]
   close: () => void
 }
@@ -167,7 +177,18 @@ export async function openApp(
   })
   const openFiles: { current?: (paths: string[]) => void } = {}
   const menu: { current?: (id: string) => void } = {}
-  const shell = { ...shellApi(errors, openFiles, menu), ...catalogApi(catalog) }
+  const expanding = new Set<Promise<unknown>>()
+  const shell = {
+    ...shellApi(errors, openFiles, menu),
+    ...catalogApi(catalog),
+    expandPaths: (...args: Parameters<Api['expandPaths']>) => {
+      const call = api.expandPaths(...args)
+      expanding.add(call)
+      const done = () => expanding.delete(call)
+      call.then(done, done)
+      return call
+    },
+  }
   ;(window as unknown as { api: Api }).api = new Proxy(api, {
     get(target, key) {
       if (key in shell) return shell[key as keyof typeof shell]
@@ -177,11 +198,12 @@ export async function openApp(
   stubBrowser()
   const { default: App } = await import('../renderer/src/App')
   await (await import('../renderer/src/lib/lazyChunk')).preloadLazy()
+  const queryClient = createQueryClient()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   act(() =>
     root.render(
-      <QueryClientProvider client={createQueryClient()}>
+      <QueryClientProvider client={queryClient}>
         <App />
       </QueryClientProvider>,
     ),
@@ -238,6 +260,20 @@ export async function openApp(
       )
     },
     showRows,
+    // A query that settles opens its rows on the next render, so the app counts as quiet
+    // only once two looks in a row find nothing reading.
+    settled: async () => {
+      let quiet = 0
+      await waitFor(
+        async () => {
+          await mainSettled()
+          const reading = queryClient.isFetching() > 0 || expanding.size > 0
+          quiet = reading ? 0 : quiet + 1
+          if (quiet < 2) throw new Error('scenario: the app is still reading')
+        },
+        { timeout: 30_000 },
+      )
+    },
     errors,
     close: () => {
       closeMain()
