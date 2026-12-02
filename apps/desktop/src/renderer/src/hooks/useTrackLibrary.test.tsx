@@ -2837,14 +2837,20 @@ describe('useTrackLibrary queued reads and earlier renders', () => {
     expect(result.current.tracks.map((t) => t.inputPath)).toEqual(names.map((n) => `/m/${n}.wav`))
   })
 
-  it('clamps a position to the list as it is now', async () => {
+  it('puts a row at the end when the list got shorter than its position', async () => {
     const { result } = setupWithTracks()
-    await act(() => result.current.addPaths(['/m/a.wav', '/m/b.wav', '/m/c.wav']))
+    const names = ['a', 'b', 'c', 'd', 'e']
+    await act(() => result.current.addPaths(names.map((n) => `/m/${n}.wav`)))
     const all = [...result.current.tracksRef.current]
 
-    act(() => result.current.removeTracks([all[2].id, all[1].id]))
-    act(() => result.current.restoreTracks([all[2]], [9]))
+    act(() => result.current.removeTracks([all[3].id]))
+    act(() => result.current.removeTracks([all[0].id, all[2].id]))
+    act(() => result.current.restoreTracks([all[3]], [3]))
 
-    expect(result.current.tracks.map((t) => t.inputPath)).toEqual(['/m/a.wav', '/m/c.wav'])
+    expect(result.current.tracks.map((t) => t.inputPath)).toEqual([
+      '/m/b.wav',
+      '/m/e.wav',
+      '/m/d.wav',
+    ])
   })
 })

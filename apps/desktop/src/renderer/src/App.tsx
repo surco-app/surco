@@ -2091,7 +2091,10 @@ export default function App(): React.JSX.Element {
     const standing = tracksRef.current
     pending.batches.push({
       rows: targets,
-      positions: targets.map((t) => standing.findIndex((s) => s.id === t.id)),
+      positions: targets.map((t) => {
+        const at = standing.findIndex((s) => s.id === t.id)
+        return at === -1 ? Number.MAX_SAFE_INTEGER : at
+      }),
     })
     pending.targets.push(...targets)
     pending.covers.push(...targets.map((t) => t.coverUrl))
@@ -2168,10 +2171,17 @@ export default function App(): React.JSX.Element {
       )
       dropHeldTracks(pending.targets.filter((t) => gone.has(t.inputPath)).map((t) => t.id))
       pending.targets = pending.targets.filter((t) => !gone.has(t.inputPath))
-      pending.batches = pending.batches.map(({ rows, positions }) => ({
-        rows: rows.filter((t) => !gone.has(t.inputPath)),
-        positions: positions.filter((_, i) => !gone.has(rows[i].inputPath)),
-      }))
+      // Positions inside a gesture count the rows of that same gesture standing before them,
+      // so each one that is dropped moves the later ones up by one.
+      pending.batches = pending.batches.map(({ rows, positions }) => {
+        const goneAt = positions.filter((_, i) => gone.has(rows[i].inputPath))
+        return {
+          rows: rows.filter((t) => !gone.has(t.inputPath)),
+          positions: positions
+            .filter((_, i) => !gone.has(rows[i].inputPath))
+            .map((at) => at - goneAt.filter((g) => g < at).length),
+        }
+      })
     }
     removeTracks(ids, everywhere)
   })

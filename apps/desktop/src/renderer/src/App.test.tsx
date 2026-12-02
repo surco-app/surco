@@ -5252,6 +5252,60 @@ describe('App source playlists', () => {
     expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
   })
 
+  // One gesture took B and D out of Tracks. B then goes to the Trash from a playlist that
+  // lists it; Undo brings back only D, and D's place is counted without the B that is gone.
+  it('puts the rest of a removal back in place after one of its rows was trashed', async () => {
+    const paths = ['a', 'b', 'c', 'd', 'e'].map((n) => `/m/${n}.wav`)
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
+    setApi({
+      pickFiles: vi.fn<Api['pickFiles']>().mockResolvedValue(paths),
+      readTags: vi.fn(async (path: string) => ({ title: path.slice(3, 4), artist: 'DJ' })),
+      trashFiles: oneByOne(trashFile),
+      dj: djReads({
+        rekordbox: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 1 }]),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path: '/m/b.wav', separator: false, meta: {} }]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(5))
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[1])
+    fireEvent.click(rows[3], { metaKey: true })
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-f'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.contextMenu(screen.getByTestId('track-row'))
+    fireEvent.click(screen.getByTestId('track-menu-trash'))
+    await waitFor(() => expect(trashFile).toHaveBeenCalledWith('/m/b.wav', false))
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+
+    const removal = screen
+      .getAllByTestId('app-notice')
+      .find((card) => card.textContent?.includes('removed from the list'))
+    if (!removal) throw new Error('no removal toast')
+    fireEvent.click(within(removal).getByTestId('app-notice-action'))
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
+    expect(screen.getAllByTestId('track-title').map((t) => t.textContent)).toEqual([
+      'a',
+      'c',
+      'd',
+      'e',
+    ])
+  })
+
   // A file rekordbox still lists but the disk no longer has is a row that silently vanishes
   // from the playlist; the notice is what tells the user the gap is not Surco losing it.
   it('counts a playlist file that is gone from disk in the missing-file notice', async () => {

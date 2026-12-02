@@ -1425,8 +1425,8 @@ export function useTrackLibrary({
     [refreshChangedTrack, removeTracks],
   )
 
-  // positions[i] is where rows[i] stood when it left. They go back smallest first, each one
-  // clamped to the list as it is now, because rows added or moved meanwhile shift the rest.
+  // positions[i] is where rows[i] stood when it left. They go back smallest first. A position
+  // past the end of the list as it is now (rows added or moved meanwhile) puts the row last.
   const restoreTracks = useStableCallback((rows: TrackItem[], positions?: number[]): void => {
     const { paths, inFiles } = crateByPath()
     const placed = rows
@@ -1443,7 +1443,7 @@ export function useTrackLibrary({
     )
     const restore = (list: TrackItem[]): TrackItem[] => {
       const next = list.map((t) => (rejoin.has(t.inputPath) ? { ...t, inFiles: true } : t))
-      for (const { row, at } of placed) next.splice(Math.min(at, next.length), 0, row)
+      for (const { row, at } of placed) next.splice(at, 0, row)
       return next
     }
     tracksRef.current = restore(tracksRef.current)
