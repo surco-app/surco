@@ -1663,7 +1663,14 @@ function registerIpc(): void {
     getProvider(provider).getRelease(ref, priority),
   )
 
+  const djLibrariesHold = (path: string) =>
+    librariesHolding(path, {
+      traktorRead: traktorReadPath,
+      rootLibraries,
+      pending: pendingLibraryTargets,
+    })
   registerAppleMusicIpc({
+    libraryHolds: djLibrariesHold,
     trackTmp: tmpManifest.track,
     untrackTmp: tmpManifest.untrack,
     followLibrarySize,
@@ -2658,12 +2665,7 @@ function registerIpc(): void {
   registerShellIpc(
     mediaAccess,
     holdsInAnyLibrary,
-    (path) =>
-      librariesHolding(path, {
-        traktorRead: traktorReadPath,
-        rootLibraries,
-        pending: pendingLibraryTargets,
-      }),
+    djLibrariesHold,
     async (paths) => {
       if (process.platform !== 'darwin') return paths.map(() => false)
       return musicListsFiles(

@@ -7,6 +7,7 @@ import type {
   AppleMusicAddJob,
   AppleMusicPlaylist,
   AppleMusicUpdateJob,
+  LibraryHold,
   MusicFieldFix,
   ReviewWriteField,
   TrackMetadata,
@@ -73,6 +74,7 @@ export function registerAppleMusicIpc(
     untrackTmp?: (path: string) => void
     followLibrarySize?: Rewritten
     allowMedia?: (path: string) => void
+    libraryHolds?: (path: string) => Promise<LibraryHold>
   } = {},
 ): void {
   // The whole-library snapshot the renderer matches the crate against to flag which
@@ -462,12 +464,20 @@ export function registerAppleMusicIpc(
         async () => {
           const location = await deleteFromAppleMusic(persistentId, track)
           if (location === null) return { outcome: 'missing' as const }
-          const trashed = location
-            ? await trashRecoverably(location).then(
-                () => true,
-                () => false,
+          // Only DJ libraries are asked: Music's own entry was just deleted. A check that
+          // fails counts as 'unverified', since a file a library may still list must stay.
+          const held = location
+            ? await (deps.libraryHolds?.(location) ?? Promise.resolve<LibraryHold>(false)).catch(
+                (): LibraryHold => 'unverified',
               )
             : false
+          const trashed =
+            location && !held
+              ? await trashRecoverably(location).then(
+                  () => true,
+                  () => false,
+                )
+              : false
           // The trashed path travels back so the renderer can mark any loaded row
           // whose source file this was (Music referencing the user's own file). A file
           // that stayed on disk is not reported, or its row would show as trashed.

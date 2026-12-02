@@ -133,14 +133,17 @@ describe('applemusic:add logging', () => {
 
 describe('applemusic:delete', () => {
   const original = process.platform
+  const libraryHolds = vi.fn()
 
   beforeEach(async () => {
     handlers.clear()
     trashRecoverably.mockReset()
     deleteFromAppleMusic.mockReset()
+    libraryHolds.mockReset()
+    libraryHolds.mockResolvedValue(false)
     Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
     const { registerAppleMusicIpc } = await import('./appleMusicIpc')
-    registerAppleMusicIpc()
+    registerAppleMusicIpc({ libraryHolds })
   })
 
   afterEach(() => {
@@ -160,6 +163,24 @@ describe('applemusic:delete', () => {
     deleteFromAppleMusic.mockResolvedValue('/Volumes/Public/a.aiff')
     trashRecoverably.mockRejectedValue(new Error('No recoverable trash'))
     expect(await run()).toEqual({ outcome: 'deleted', location: undefined })
+  })
+
+  it.each(['listed', 'unverified'] as const)(
+    'keeps the file out of the trash when a DJ library holds it (%s), so no library is left with a dead entry',
+    async (hold) => {
+      deleteFromAppleMusic.mockResolvedValue('/Volumes/Public/a.aiff')
+      libraryHolds.mockResolvedValue(hold)
+      expect(await run()).toEqual({ outcome: 'deleted', location: undefined })
+      expect(libraryHolds).toHaveBeenCalledWith('/Volumes/Public/a.aiff')
+      expect(trashRecoverably).not.toHaveBeenCalled()
+    },
+  )
+
+  it('keeps the file when the library check itself fails, because not knowing is not permission to trash', async () => {
+    deleteFromAppleMusic.mockResolvedValue('/Volumes/Public/a.aiff')
+    libraryHolds.mockRejectedValue(new Error('collection unreadable'))
+    expect(await run()).toEqual({ outcome: 'deleted', location: undefined })
+    expect(trashRecoverably).not.toHaveBeenCalled()
   })
 })
 
