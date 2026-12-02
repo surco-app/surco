@@ -4348,8 +4348,6 @@ describe('App source rail', () => {
       expect(screen.queryByTestId('source-playlist-away')).not.toBeInTheDocument()
     })
 
-    // The rows land a moment after the entries: saying the files are missing in that gap
-    // would be a false alarm on every playlist opened.
     it('announces how many tracks a search leaves, and nothing without one', async () => {
       rekordboxWithFactory({
         dj: djReads({
@@ -4370,6 +4368,9 @@ describe('App source rail', () => {
       expect(count).toHaveAttribute('aria-live', 'polite')
       expect(count).toBeEmptyDOMElement()
 
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: '   ' } })
+      expect(count).toBeEmptyDOMElement()
+
       fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'zz' } })
       await waitFor(() => expect(count).toHaveTextContent('0 tracks'))
 
@@ -4377,6 +4378,39 @@ describe('App source rail', () => {
       await waitFor(() => expect(count).toBeEmptyDOMElement())
     })
 
+    describe('in the working list', () => {
+      const searchedAlpha = async (): Promise<HTMLElement> => {
+        setApi({
+          pickFiles: vi.fn().mockResolvedValue(['/music/alpha-one.wav', '/music/beta.wav']),
+        })
+        await renderApp()
+        fireEvent.click(await screen.findByTestId('add-files'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+        const count = screen.getByTestId('list-result-count')
+        await waitFor(() => expect(count).toHaveTextContent('1 track'))
+        return count
+      }
+
+      it('says the real number, in the singular for one track', async () => {
+        const count = await searchedAlpha()
+        expect(count).not.toHaveTextContent('1 tracks')
+      })
+
+      it('keeps what it said when a track that matches arrives, so the reader is not interrupted', async () => {
+        const count = await searchedAlpha()
+        vi.mocked(window.api.pickFiles).mockResolvedValue(['/music/alpha-two.wav'])
+
+        fireEvent.click(screen.getByTestId('add-files'))
+
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        expect(count).toHaveTextContent('1 track')
+        expect(count).not.toHaveTextContent('2 tracks')
+      })
+    })
+
+    // The rows land a moment after the entries: saying the files are missing in that gap
+    // would be a false alarm on every playlist opened.
     it('never says the files are missing before the disk has answered', async () => {
       rekordboxWithFactory({
         expandPaths: vi.fn((paths: string[]) =>

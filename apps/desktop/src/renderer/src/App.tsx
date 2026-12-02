@@ -2817,6 +2817,22 @@ export default function App(): React.JSX.Element {
   // so a range spans the rows the user actually sees — not the import order, which would
   // sweep in tracks hidden by the active filter, sort or search.
   visibleTracksRef.current = visibleTracks
+  // The count is spoken when what the user searches or filters changes, with the number at
+  // that moment: loads and analysis moving it afterwards must not interrupt the reader.
+  const searchedKey = `${filterKey}|${deferredSearch.trim()}`
+  const resultsNow = useRef({ count: 0, narrowed: false })
+  resultsNow.current = {
+    count: visibleTracks.length,
+    narrowed: deferredSearch.trim() !== '' || filterActive,
+  }
+  const [announcedResults, setAnnouncedResults] = useState<{
+    count: number
+    narrowed: boolean
+  } | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: searchedKey is the trigger; the count is read from the ref on purpose
+  useEffect(() => {
+    setAnnouncedResults(resultsNow.current)
+  }, [searchedKey])
   const outsideFilterIds = useMemo(
     () => outsideFilter(visibleTracks, filterSelection, filterFacts),
     [visibleTracks, filterSelection, filterFacts],
@@ -5257,11 +5273,9 @@ export default function App(): React.JSX.Element {
                                 onDismiss={dismissSuggestion}
                               />
                             )}
-                          {/* Filtering happens in the field above the list, so the count is spoken as
-                              it changes; empty without a search or filter, where nothing narrowed. */}
                           <p data-testid="list-result-count" aria-live="polite" className="sr-only">
-                            {search || filterActive
-                              ? tr('pasteTracklist.count', { count: visibleTracks.length })
+                            {announcedResults?.narrowed
+                              ? tr('pasteTracklist.count', { count: announcedResults.count })
                               : ''}
                           </p>
                           {visibleTracks.length === 0 ? (
