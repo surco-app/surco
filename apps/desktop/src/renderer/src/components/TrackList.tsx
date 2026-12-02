@@ -67,9 +67,11 @@ import { CleanSpark } from './CleanSpark'
 import {
   COVER_SIZE,
   CoverPlaceholder,
+  estimatedRowPx,
   listRowClass,
   PILL_TEXT,
   ROW_DETAIL,
+  ROW_GAP_PX,
   ROW_TITLE,
   ROW_TRAILING,
   ROW_WAVE_HEIGHT,
@@ -173,7 +175,6 @@ export type MenuState = {
 const DEFER_PAINT_MIN_ROWS = 150
 
 const VIRTUALIZE_MIN_ROWS = 500
-const ESTIMATED_ROW_PX = 82
 
 // Two-finger swipe to remove, the way Mail deletes. A trackpad sends the swipe as wheel
 // events with deltaX and keeps sending momentum after the fingers lift. Once the row has
@@ -614,7 +615,7 @@ const TrackRow = memo(function TrackRow({
   const shown = rowDisplay(t)
   const titleFit = useMiddleTruncatedTitle(shown.title)
   const waveHandoff = useSkeletonHandoff(showWaves && shown.waiting, showWaves && !shown.waiting)
-  const { keyNotation } = useAppSettings()
+  const { keyNotation, density } = useAppSettings()
   const key = t.meta.key ? keyIn(t.meta.key, keyNotation) : ''
   const unanalyzed = unanalysedIn(t)
   // Shared by each mark's hover tooltip and its sr-only twin, so what a screen reader
@@ -677,10 +678,15 @@ const TrackRow = memo(function TrackRow({
         // min-h-0 lets the slot's grid row actually shrink; overflow-hidden only while
         // collapsing, so it never clips the row the rest of its life.
         className={`group relative min-h-0 ${removing ? 'overflow-hidden' : ''} ${
-          deferPaint
-            ? '[content-visibility:auto] [contain-intrinsic-size:auto_80px] compact:[contain-intrinsic-size:auto_56px]'
-            : ''
+          deferPaint ? '[content-visibility:auto]' : ''
         }`}
+        style={
+          deferPaint
+            ? {
+                containIntrinsicSize: `auto ${estimatedRowPx(showWaves, density === 'compact') - ROW_GAP_PX}px`,
+              }
+            : undefined
+        }
         draggable
         onWheel={onSwipeWheel}
         onMouseLeave={closeSwipe}
@@ -1628,12 +1634,14 @@ export const TrackList = memo(function TrackList({
   const listRef = useRef<HTMLDivElement>(null)
   const windowRef = useRef<HTMLDivElement>(null)
   const virtual = !!scrollRootRef && tracks.length >= VIRTUALIZE_MIN_ROWS
+  const { density } = useAppSettings()
+  const rowPx = estimatedRowPx(showWaves, density === 'compact')
   const [scrollMargin, setScrollMargin] = useState(0)
   const virtualizer = useVirtualizer({
     count: virtual ? tracks.length : 0,
     enabled: virtual,
     getScrollElement: () => scrollRootRef?.current ?? null,
-    estimateSize: () => ESTIMATED_ROW_PX,
+    estimateSize: () => rowPx,
     getItemKey: (i) => keys[i] ?? i,
     overscan: 8,
     scrollMargin,

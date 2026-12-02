@@ -44,6 +44,7 @@ import type { SessionWizardSettings } from '../../../shared/sessionTypes'
 import type {
   CustomField,
   DeclickConfig,
+  Density,
   FormatSetting,
   KeyNotation,
   MetaTextKey,
@@ -107,6 +108,8 @@ interface ResolvedSettings extends Record<DjAddKey | DjSyncKey, boolean> {
   showLoudness: boolean
   showEditorHints: boolean
   keyNotation: KeyNotation
+  // The track list sizes the rows it hasn't laid out yet by it.
+  density: Density
   normalize: NormalizeConfig
   declick: DeclickConfig
   // Always complete and form-first, whatever an older settings.json stored.
@@ -189,6 +192,7 @@ const DEFAULTS: ResolvedSettings = {
   showLoudness: true,
   showEditorHints: true,
   keyNotation: 'camelot',
+  density: 'normal',
   normalize: { mode: 'none', targetLufs: -14, truePeakDb: -1, peakDb: -1 },
   declick: DEFAULT_DECLICK,
   editorSections: DEFAULT_EDITOR_SECTIONS,
@@ -270,6 +274,7 @@ function resolveSettings(settings: Partial<Settings> | null): ResolvedSettings {
     showLoudness: settings.showLoudness ?? DEFAULTS.showLoudness,
     showEditorHints: settings.showEditorHints ?? DEFAULTS.showEditorHints,
     keyNotation: settings.keyNotation ?? DEFAULTS.keyNotation,
+    density: settings.density ?? DEFAULTS.density,
     normalize: settings.normalize ?? DEFAULTS.normalize,
     declick: normalizeDeclick(settings.declick),
     editorSections: normalizeEditorSections(settings.editorSections),

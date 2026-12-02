@@ -15,6 +15,17 @@ export function rowTextHeight(waves: boolean): string {
   return waves ? 'h-16 compact:h-[52px]' : 'h-10 compact:h-9'
 }
 
+// The track list's gap-0.5 between rows.
+export const ROW_GAP_PX = 2
+
+// A row's height plus the 2 px gap under it, for the rows the browser hasn't laid out yet:
+// rowTextHeight plus rowBox's padding (a row with waves is never tight). The test rebuilds
+// these from those classes, so a change there that leaves this behind fails it.
+export function estimatedRowPx(waves: boolean, compact: boolean): number {
+  if (waves) return compact ? 62 : 82
+  return compact ? 42 : 58
+}
+
 export const ROW_WAVE_HEIGHT = 'h-5 compact:h-[15px]'
 
 export function listRowClass(primary: boolean, selected: boolean, tight = false): string {
