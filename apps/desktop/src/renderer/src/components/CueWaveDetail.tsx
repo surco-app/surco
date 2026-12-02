@@ -39,6 +39,7 @@ const WAVE_SPAN = 0.8
 const STRIP_WINDOWS = 3
 const DRAG_PX = 3
 const SWIPE_SETTLE_MS = 200
+const MOMENTUM_STEPS = 4
 const GRAB_PX = 6
 const MAGNET_PX = 7
 const FINE_FACTOR = 0.25
@@ -452,7 +453,7 @@ export function CueWaveDetail({
     const stage = stageRef.current
     if (!stage) return
     let pending = 0
-    let swipe = { carry: 0, at: Number.NEGATIVE_INFINITY }
+    let swipe = { carry: 0, at: Number.NEGATIVE_INFINITY, last: 0, shrinking: 0, coasting: false }
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
@@ -466,8 +467,17 @@ export function CueWaveDetail({
       if (!going && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
       e.preventDefault()
       if (grabbing.current) return
-      if (!going) swipe = { carry: 0, at: e.timeStamp }
+      if (!going) swipe = { carry: 0, at: e.timeStamp, last: 0, shrinking: 0, coasting: false }
       swipe.at = e.timeStamp
+      // Once the fingers lift the trackpad keeps sending the swipe as momentum, each step a
+      // little smaller than the one before. The DJ swipes to land on a beat, so after a run of
+      // shrinking steps the rest is ignored, until the fingers push again.
+      const size = Math.abs(e.deltaX)
+      swipe.shrinking = size > 0 && size < swipe.last ? swipe.shrinking + 1 : 0
+      if (size > swipe.last) swipe.coasting = false
+      else if (swipe.shrinking >= MOMENTUM_STEPS) swipe.coasting = true
+      swipe.last = size
+      if (swipe.coasting) return
       const { span, beats, playheadMs } = latest.current
       const deltaMs = (e.deltaX / stage.getBoundingClientRect().width) * span
       // The swipe keeps what it has not yet moved, so the small steps of a slow swipe add up, and

@@ -921,6 +921,27 @@ describe('CueWaveDetail', () => {
     }
   })
 
+  it('stops the playhead when the fingers lift, ignoring the momentum the trackpad keeps sending, since the DJ swipes to land on a beat', () => {
+    const { onScrub, stage } = following({ bars: 64 })
+    for (const deltaX of [6, 6, 6]) fireEvent.wheel(stage, { deltaX })
+    const lifted = onScrub.mock.calls.length
+    expect(lifted).toBeGreaterThan(0)
+    for (const deltaX of [5.4, 4.8, 4.3, 3.8, 3.4, 3, 2.7, 2.4, 2.1, 1.9, 1.7])
+      expect(fireEvent.wheel(stage, { deltaX })).toBe(false)
+    expect(onScrub.mock.calls.length - lifted).toBeLessThanOrEqual(4)
+    const coasted = onScrub.mock.calls.length
+    for (const deltaX of [1.5, 1.3, 1.1]) fireEvent.wheel(stage, { deltaX })
+    expect(onScrub.mock.calls.length).toBe(coasted)
+  })
+
+  it('follows the fingers again when they push during the momentum', () => {
+    const { onScrub, stage } = following({ bars: 64 })
+    for (const deltaX of [6, 5.4, 4.8, 4.3, 3.8, 3.4, 3]) fireEvent.wheel(stage, { deltaX })
+    const coasting = onScrub.mock.calls.length
+    for (const deltaX of [8, 8, 8]) fireEvent.wheel(stage, { deltaX })
+    expect(onScrub.mock.calls.length).toBeGreaterThan(coasting)
+  })
+
   it('turns straight round at the end of the track, without a stretch of swipe back that moves nothing', () => {
     const { onScrub, stage } = following({ playheadMs: 399000 })
     fireEvent.wheel(stage, { deltaX: 300 })
