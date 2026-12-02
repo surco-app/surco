@@ -1884,7 +1884,7 @@ export default function App(): React.JSX.Element {
   // In the Music tab a row is its Music entry, so ⌫ and the swipe are the one Delete its menu
   // offers: taking the row off Surco's list alone would leave the entry and the file behind.
   const removeFromList = useStableCallback((id: string, onRemoved?: () => void): void => {
-    if (browser.source === 'appleMusic') askTrash(menuTargets(id), { musicTab: true })
+    if (browser.source === 'appleMusic') askTrash(menuTargets(id), { musicTab: true, onRemoved })
     else removeTargets(menuTargets(id), onRemoved)
   })
 

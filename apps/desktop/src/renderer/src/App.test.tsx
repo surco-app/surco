@@ -4808,6 +4808,20 @@ describe('App source playlists', () => {
     )
   })
 
+  // ⌫ ⌫ ⌫ walks down the list like Finder's delete, so once a confirmed Delete takes the row
+  // the selection and the keyboard focus land on the next row, as they do outside the tab.
+  it('moves the selection and focus to the next row once a ⌫ Delete in the Music tab took the row', async () => {
+    openMusicEntries()
+    await showMusicEntries()
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.keyDown(rows[0], { key: 'Backspace' })
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')[0]).toHaveFocus())
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('keeps a swiped Music tab row in place when its Delete is cancelled', async () => {
     const { trashFiles } = openMusicEntries()
     await showMusicEntries()

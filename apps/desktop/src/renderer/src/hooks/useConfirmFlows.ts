@@ -337,6 +337,8 @@ function confirmsPermanent(keepsTrash: boolean, settings: Settings | null): bool
 export interface TrashOptions {
   alwaysAsk?: boolean
   musicTab?: boolean
+  // Runs once the rows have left, so ⌫ can move the selection on only after a confirmed delete.
+  onRemoved?: () => void
 }
 
 // A row of the Music tab, named by its entry so main takes it out of Music and the DJ libraries
@@ -416,7 +418,7 @@ export function useConfirmFlows({
 
   async function askTrash(
     selected: TrackItem[],
-    { alwaysAsk = false, musicTab = false }: TrashOptions = {},
+    { alwaysAsk = false, musicTab = false, onRemoved }: TrashOptions = {},
   ): Promise<void> {
     if (selected.length === 0) return
     // A Music tab row is not held back ahead: main takes its entry out of Music and the DJ
@@ -485,6 +487,7 @@ export function useConfirmFlows({
           gone.map(({ track }) => track.id),
           true,
         )
+        if (gone.length > 0) onRemoved?.()
         if (musicLeft) onMusicEntriesRemoved()
       })
     }
