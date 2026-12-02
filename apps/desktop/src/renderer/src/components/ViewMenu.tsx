@@ -101,7 +101,7 @@ export function ViewMenu({
               if (!stayOpen) onClose()
               item.onToggle(e)
             }}
-            className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-xs text-fg hover:bg-[var(--color-hover)]"
+            className="flex w-full items-center gap-2 whitespace-nowrap rounded px-2 py-1.5 text-left text-xs text-fg hover:bg-[var(--color-hover)]"
           >
             <Check
               aria-hidden="true"
