@@ -60,6 +60,21 @@ describe('focusWhenMounted', () => {
     expect(document.activeElement).toBe(el)
   })
 
+  // PageDown pressed again, or End then Home, before the first row mounts: the newest call
+  // is the selection, so the focus lands on its row and the older call steps aside.
+  it('lets the newest call win when two are waiting for their rows', () => {
+    const rows = new Map<string, HTMLButtonElement>()
+    focusWhenMounted(rows, 't1')
+    focusWhenMounted(rows, 't2')
+    const t1 = row()
+    const t2 = row()
+    rows.set('t1', t1)
+    rows.set('t2', t2)
+    vi.advanceTimersToNextFrame()
+    vi.advanceTimersToNextFrame()
+    expect(document.activeElement).toBe(t2)
+  })
+
   it('gives up after its frames when the row never mounts', () => {
     const rows = new Map<string, HTMLButtonElement>()
     focusWhenMounted(rows, 't1', 3)
