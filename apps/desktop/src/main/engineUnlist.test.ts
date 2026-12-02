@@ -6,7 +6,11 @@ import initSqlJs, { type SqlJsStatic } from 'sql.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ENGINE_3_SCHEMA } from './engine3Fixture'
 import { isEngineDjRunning } from './engineProcess'
-import { unlistEngineReports, unlistEngineTracks } from './engineUnlist'
+import { unlistEngineReports } from './engineUnlist'
+
+async function unlistOutcomes(...args: Parameters<typeof unlistEngineReports>) {
+  return (await unlistEngineReports(...args)).map((r) => r.outcome)
+}
 import { backupOf } from './libraryBackups'
 import { renameWithRetry } from './renameRetry'
 
@@ -104,16 +108,16 @@ async function walk(dbPath: string, list: number): Promise<number[]> {
 
 beforeEach(() => vi.mocked(isEngineDjRunning).mockResolvedValue(false))
 
-describe('unlistEngineTracks', () => {
+describe('unlistEngineReports', () => {
   it('takes a track from the middle of a list and links its neighbours', async () => {
     const lib = await library([[1, 2, 3]])
-    expect(await unlistEngineTracks(lib.dir, [lib.file('b')])).toEqual(['unlisted'])
+    expect(await unlistOutcomes(lib.dir, [lib.file('b')])).toEqual(['unlisted'])
     expect(await walk(lib.dbPath, 1)).toEqual([1, 3])
   })
 
   it('keeps the Track row and its performance data, so the history that names its id stays valid', async () => {
     const lib = await library([[1, 2, 3]])
-    await unlistEngineTracks(lib.dir, [lib.file('b')])
+    await unlistOutcomes(lib.dir, [lib.file('b')])
     expect(await rows(lib.dbPath, `SELECT id FROM Track ORDER BY id`)).toHaveLength(6)
     expect(
       await rows(lib.dbPath, `SELECT quickCues FROM PerformanceData WHERE trackId = 2`),
@@ -122,19 +126,19 @@ describe('unlistEngineTracks', () => {
 
   it('relinks when the track heads a list', async () => {
     const lib = await library([[2, 1, 3]])
-    await unlistEngineTracks(lib.dir, [lib.file('b')])
+    await unlistOutcomes(lib.dir, [lib.file('b')])
     expect(await walk(lib.dbPath, 1)).toEqual([1, 3])
   })
 
   it('ends the list at the previous track when the track was last', async () => {
     const lib = await library([[1, 3, 2]])
-    await unlistEngineTracks(lib.dir, [lib.file('b')])
+    await unlistOutcomes(lib.dir, [lib.file('b')])
     expect(await walk(lib.dbPath, 1)).toEqual([1, 3])
   })
 
   it('leaves an empty list when the track was the only one', async () => {
     const lib = await library([[2]])
-    expect(await unlistEngineTracks(lib.dir, [lib.file('b')])).toEqual(['unlisted'])
+    expect(await unlistOutcomes(lib.dir, [lib.file('b')])).toEqual(['unlisted'])
     expect(await walk(lib.dbPath, 1)).toEqual([])
   })
 
@@ -144,7 +148,7 @@ describe('unlistEngineTracks', () => {
       [2, 4],
       [5, 6],
     ])
-    await unlistEngineTracks(lib.dir, [lib.file('b')])
+    await unlistOutcomes(lib.dir, [lib.file('b')])
     expect(await walk(lib.dbPath, 1)).toEqual([1, 3])
     expect(await walk(lib.dbPath, 2)).toEqual([4])
     expect(await walk(lib.dbPath, 3)).toEqual([5, 6])
@@ -152,13 +156,13 @@ describe('unlistEngineTracks', () => {
 
   it('keeps the chain when two requested tracks are neighbours in one list', async () => {
     const lib = await library([[1, 2, 3, 4]])
-    await unlistEngineTracks(lib.dir, [lib.file('b'), lib.file('c')])
+    await unlistOutcomes(lib.dir, [lib.file('b'), lib.file('c')])
     expect(await walk(lib.dbPath, 1)).toEqual([1, 4])
   })
 
   it('keeps the chain when the neighbours are requested in the opposite order', async () => {
     const lib = await library([[1, 2, 3, 4]])
-    await unlistEngineTracks(lib.dir, [lib.file('c'), lib.file('b')])
+    await unlistOutcomes(lib.dir, [lib.file('c'), lib.file('b')])
     expect(await walk(lib.dbPath, 1)).toEqual([1, 4])
   })
 
@@ -168,13 +172,13 @@ describe('unlistEngineTracks', () => {
     db.run('DROP TRIGGER trigger_before_delete_PlaylistEntity')
     await writeFile(lib.dbPath, db.export())
     db.close()
-    await unlistEngineTracks(lib.dir, [lib.file('b'), lib.file('d'), lib.file('c')])
+    await unlistOutcomes(lib.dir, [lib.file('b'), lib.file('d'), lib.file('c')])
     expect(await walk(lib.dbPath, 1)).toEqual([1, 5])
   })
 
   it('answers every copy of a path given twice with the same outcome', async () => {
     const lib = await library([[1, 2, 3]])
-    expect(await unlistEngineTracks(lib.dir, [lib.file('b'), lib.file('b')])).toEqual([
+    expect(await unlistOutcomes(lib.dir, [lib.file('b'), lib.file('b')])).toEqual([
       'unlisted',
       'unlisted',
     ])
@@ -184,7 +188,7 @@ describe('unlistEngineTracks', () => {
   it('reports a track the library does not have as none, without asking whether Engine is open', async () => {
     const lib = await library([[1, 2]])
     vi.mocked(isEngineDjRunning).mockResolvedValue(true)
-    expect(await unlistEngineTracks(lib.dir, [join(lib.dir, '..', 'music', 'zzz.aiff')])).toEqual([
+    expect(await unlistOutcomes(lib.dir, [join(lib.dir, '..', 'music', 'zzz.aiff')])).toEqual([
       'none',
     ])
     await expect(access(backupOf(lib.dbPath, 'backup'))).rejects.toThrow()
@@ -194,7 +198,7 @@ describe('unlistEngineTracks', () => {
     const lib = await library([[1, 2]])
     vi.mocked(isEngineDjRunning).mockResolvedValue(true)
     const before = await readFile(lib.dbPath)
-    expect(await unlistEngineTracks(lib.dir, [lib.file('f')])).toEqual(['unlisted'])
+    expect(await unlistOutcomes(lib.dir, [lib.file('f')])).toEqual(['unlisted'])
     expect(await readFile(lib.dbPath)).toEqual(before)
     await expect(access(backupOf(lib.dbPath, 'backup'))).rejects.toThrow()
   })
@@ -202,7 +206,7 @@ describe('unlistEngineTracks', () => {
   it('skips while Engine DJ is open and writes nothing', async () => {
     const lib = await library([[1, 2, 3]])
     vi.mocked(isEngineDjRunning).mockResolvedValue(true)
-    expect(await unlistEngineTracks(lib.dir, [lib.file('b')])).toEqual(['skipped'])
+    expect(await unlistOutcomes(lib.dir, [lib.file('b')])).toEqual(['skipped'])
     expect(await walk(lib.dbPath, 1)).toEqual([1, 2, 3])
     await expect(access(backupOf(lib.dbPath, 'backup'))).rejects.toThrow()
   })
@@ -210,7 +214,7 @@ describe('unlistEngineTracks', () => {
   it('skips when Engine DJ opens after the rows were read', async () => {
     const lib = await library([[1, 2, 3]])
     vi.mocked(isEngineDjRunning).mockResolvedValueOnce(false).mockResolvedValue(true)
-    expect(await unlistEngineTracks(lib.dir, [lib.file('b')])).toEqual(['skipped'])
+    expect(await unlistOutcomes(lib.dir, [lib.file('b')])).toEqual(['skipped'])
     expect(await walk(lib.dbPath, 1)).toEqual([1, 2, 3])
   })
 
@@ -219,14 +223,14 @@ describe('unlistEngineTracks', () => {
     const sessionBackup = vi.fn(async () => {
       await expect(access(backupOf(lib.dbPath, 'backup'))).rejects.toThrow()
     })
-    await unlistEngineTracks(lib.dir, [lib.file('b')], { sessionBackup })
+    await unlistOutcomes(lib.dir, [lib.file('b')], { sessionBackup })
     expect(sessionBackup).toHaveBeenCalledWith(lib.dbPath)
     expect(await walk(backupOf(lib.dbPath, 'backup'), 1)).toEqual([1, 2, 3])
   })
 
   it('skips and writes nothing when the session backup fails', async () => {
     const lib = await library([[1, 2, 3]])
-    const outcomes = await unlistEngineTracks(lib.dir, [lib.file('b')], {
+    const outcomes = await unlistOutcomes(lib.dir, [lib.file('b')], {
       sessionBackup: async () => Promise.reject(new Error('disk full')),
     })
     expect(outcomes).toEqual(['skipped'])
@@ -236,7 +240,7 @@ describe('unlistEngineTracks', () => {
   it('writes through a temporary file and fails, leaving the library as it was, when the swap fails', async () => {
     const lib = await library([[1, 2, 3]])
     vi.mocked(renameWithRetry).mockRejectedValueOnce(new Error('EPERM'))
-    expect(await unlistEngineTracks(lib.dir, [lib.file('b')])).toEqual(['failed'])
+    expect(await unlistOutcomes(lib.dir, [lib.file('b')])).toEqual(['failed'])
     expect(vi.mocked(renameWithRetry)).toHaveBeenCalledWith(`${lib.dbPath}.surco-tmp`, lib.dbPath)
     expect(await walk(lib.dbPath, 1)).toEqual([1, 2, 3])
     expect(await readdir(join(lib.dir, 'Database2'))).not.toContain('m.db.surco-tmp')
@@ -250,7 +254,7 @@ describe('unlistEngineTracks', () => {
     )
     await writeFile(lib.dbPath, db.export())
     db.close()
-    expect(await unlistEngineTracks(lib.dir, [lib.file('b'), lib.file('c')])).toEqual([
+    expect(await unlistOutcomes(lib.dir, [lib.file('b'), lib.file('c')])).toEqual([
       'failed',
       'unlisted',
     ])
@@ -260,18 +264,18 @@ describe('unlistEngineTracks', () => {
   it('fails when the library cannot be read', async () => {
     const lib = await library([[1, 2, 3]])
     await writeFile(lib.dbPath, 'not a database')
-    expect(await unlistEngineTracks(lib.dir, [lib.file('b')])).toEqual(['failed'])
+    expect(await unlistOutcomes(lib.dir, [lib.file('b')])).toEqual(['failed'])
   })
 
   it('replaces a read-only backup left by an earlier write', async () => {
     const lib = await library([[1, 2, 3]])
-    await unlistEngineTracks(lib.dir, [lib.file('a')])
+    await unlistOutcomes(lib.dir, [lib.file('a')])
     await chmod(backupOf(lib.dbPath, 'backup'), 0o444)
-    expect(await unlistEngineTracks(lib.dir, [lib.file('b')])).toEqual(['unlisted'])
+    expect(await unlistOutcomes(lib.dir, [lib.file('b')])).toEqual(['unlisted'])
   })
 })
 
-describe('unlistEngineTracks with a way to ask for Engine DJ to close', () => {
+describe('unlistEngineReports with a way to ask for Engine DJ to close', () => {
   it('asks before reading even for files it will not write, since the newest rows may sit in a WAL the read does not see', async () => {
     const lib = await library([[1, 2]])
     const ensureClosed = vi.fn(async () => {
@@ -279,7 +283,7 @@ describe('unlistEngineTracks with a way to ask for Engine DJ to close', () => {
       return true
     })
     expect(
-      await unlistEngineTracks(lib.dir, [join(lib.dir, '..', 'music', 'zzz.aiff')], {
+      await unlistOutcomes(lib.dir, [join(lib.dir, '..', 'music', 'zzz.aiff')], {
         ensureClosed,
       }),
     ).toEqual(['failed'])
@@ -290,16 +294,16 @@ describe('unlistEngineTracks with a way to ask for Engine DJ to close', () => {
     const lib = await library([[1, 2]])
     vi.mocked(isEngineDjRunning).mockResolvedValue(true)
     expect(
-      await unlistEngineTracks(lib.dir, [join(lib.dir, '..', 'music', 'zzz.aiff'), lib.file('f')]),
+      await unlistOutcomes(lib.dir, [join(lib.dir, '..', 'music', 'zzz.aiff'), lib.file('f')]),
     ).toEqual(['none', 'unlisted'])
   })
 
   it('asks once when a file needs writing and writes after the answer', async () => {
     const lib = await library([[1, 2, 3]])
     const ensureClosed = vi.fn(async () => true)
-    expect(
-      await unlistEngineTracks(lib.dir, [lib.file('b'), lib.file('c')], { ensureClosed }),
-    ).toEqual(['unlisted', 'unlisted'])
+    expect(await unlistOutcomes(lib.dir, [lib.file('b'), lib.file('c')], { ensureClosed })).toEqual(
+      ['unlisted', 'unlisted'],
+    )
     expect(ensureClosed).toHaveBeenCalledTimes(1)
     expect(await walk(lib.dbPath, 1)).toEqual([1])
   })

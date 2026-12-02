@@ -23,15 +23,6 @@ export interface UnlistOptions extends ReplaceOptions {
   ensureClosed?: () => Promise<boolean>
 }
 
-export async function unlistRekordboxTracks(
-  collectionPath: string,
-  requested: string[],
-  options: UnlistOptions = {},
-): Promise<LibraryRemoveOutcome[]> {
-  const reports = await unlistRekordboxReports(collectionPath, requested, options)
-  return reports.map((r) => r.outcome)
-}
-
 export async function unlistRekordboxReports(
   collectionPath: string,
   requested: string[],

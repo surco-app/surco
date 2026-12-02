@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import log from 'electron-log/main'
 import type { Database } from 'sql.js'
-import type { LibraryRemoveOutcome } from '../shared/types'
 import { loadSqlJs } from './engine'
 import {
   deletePlaylistEntity,
@@ -24,15 +23,6 @@ export interface EngineUnlistOptions extends EngineDuplicateOptions {
   // Asked before the library is read, because Engine's newest rows sit in a WAL the read does
   // not see and a close folds them in. It answers true at once when Engine is not running.
   ensureClosed?: () => Promise<boolean>
-}
-
-export async function unlistEngineTracks(
-  libraryDir: string,
-  requested: string[],
-  options: EngineUnlistOptions = {},
-): Promise<LibraryRemoveOutcome[]> {
-  const reports = await unlistEngineReports(libraryDir, requested, options)
-  return reports.map((r) => r.outcome)
 }
 
 export function unlistEngineReports(

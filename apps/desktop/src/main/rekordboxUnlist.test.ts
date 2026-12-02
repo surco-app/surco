@@ -4,7 +4,11 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openRekordboxDb } from './rekordboxDb'
 import { makeDuplicatesDb, OLD, openEncrypted } from './rekordboxDuplicatesFixture'
-import { unlistRekordboxReports, unlistRekordboxTracks } from './rekordboxUnlist'
+import { unlistRekordboxReports } from './rekordboxUnlist'
+
+async function unlistOutcomes(...args: Parameters<typeof unlistRekordboxReports>) {
+  return (await unlistRekordboxReports(...args)).map((r) => r.outcome)
+}
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
@@ -74,13 +78,13 @@ beforeEach(async () => {
   addContent('Z', ALONE, 'alone.aiff')
 })
 
-describe('unlistRekordboxTracks', () => {
+describe('unlistRekordboxReports', () => {
   // The file is going to the trash: an entry left in a set would point at a file that is gone.
   // The row and its cues stay, since nothing measured that rekordbox takes a deleted row well.
   it('takes the track out of every playlist and keeps its row and cues', async () => {
     const rows = contents()
     const before = cues()
-    expect(await unlistRekordboxTracks(dbPath, [TRACK])).toEqual(['unlisted'])
+    expect(await unlistOutcomes(dbPath, [TRACK])).toEqual(['unlisted'])
     expect(
       entries()
         .filter((e) => !e.rb_local_deleted)
@@ -92,7 +96,7 @@ describe('unlistRekordboxTracks', () => {
 
   // rekordbox numbers each playlist 1..n with no gaps, and the DJ's set order must hold.
   it('closes the gap each entry leaves so every playlist stays numbered 1..n', async () => {
-    await unlistRekordboxTracks(dbPath, [TRACK])
+    await unlistOutcomes(dbPath, [TRACK])
     expect(entry('e2')).toMatchObject({ PlaylistID: 'p1', ContentID: 'X', TrackNo: 1 })
     expect(entry('e4')).toMatchObject({ PlaylistID: 'p2', ContentID: 'X', TrackNo: 1 })
     expect(entry('e6')).toMatchObject({ PlaylistID: 'p2', ContentID: 'Y', TrackNo: 2 })
@@ -100,7 +104,7 @@ describe('unlistRekordboxTracks', () => {
 
   // rekordbox stamps one operation with one usn and moves its counter once.
   it('stamps every row it touches with one new usn and moves the counter once', async () => {
-    await unlistRekordboxTracks(dbPath, [TRACK])
+    await unlistOutcomes(dbPath, [TRACK])
     expect(counter()).toBe(101)
     expect(entry('e2')).toMatchObject({ rb_local_usn: 101 })
     expect(entry('e6')).toMatchObject({ rb_local_usn: 101 })
@@ -109,19 +113,19 @@ describe('unlistRekordboxTracks', () => {
   })
 
   it('leaves an entry rekordbox already deleted as it was', async () => {
-    await unlistRekordboxTracks(dbPath, [TRACK])
+    await unlistOutcomes(dbPath, [TRACK])
     expect(entry('e7')).toMatchObject({ ContentID: 'A', rb_local_deleted: 1, rb_local_usn: 7 })
   })
 
   // Nothing to take out means nothing to back up or write either.
   it('says unlisted without writing for a track in no playlist', async () => {
-    expect(await unlistRekordboxTracks(dbPath, [ALONE])).toEqual(['unlisted'])
+    expect(await unlistOutcomes(dbPath, [ALONE])).toEqual(['unlisted'])
     expect(counter()).toBe(100)
     await noBackup()
   })
 
   it('says none for a file the collection does not have', async () => {
-    expect(await unlistRekordboxTracks(dbPath, [join(dir, 'missing.aiff')])).toEqual(['none'])
+    expect(await unlistOutcomes(dbPath, [join(dir, 'missing.aiff')])).toEqual(['none'])
     expect(counter()).toBe(100)
   })
 
@@ -129,13 +133,13 @@ describe('unlistRekordboxTracks', () => {
   // the wrong track's playlists.
   it('fails a file two rows point at and leaves both alone', async () => {
     addContent('A2', TRACK, 'from.aiff')
-    expect(await unlistRekordboxTracks(dbPath, [TRACK])).toEqual(['failed'])
+    expect(await unlistOutcomes(dbPath, [TRACK])).toEqual(['failed'])
     expect(entry('e1')).toMatchObject({ ContentID: 'A', TrackNo: 1 })
     expect(counter()).toBe(100)
   })
 
   it('gives a path asked for twice one outcome and writes it once', async () => {
-    expect(await unlistRekordboxTracks(dbPath, [TRACK, ALONE, TRACK])).toEqual([
+    expect(await unlistOutcomes(dbPath, [TRACK, ALONE, TRACK])).toEqual([
       'unlisted',
       'unlisted',
       'unlisted',
@@ -147,7 +151,7 @@ describe('unlistRekordboxTracks', () => {
   // rekordbox open would overwrite the change from memory; the app may try again later.
   it('skips while rekordbox is open and writes nothing', async () => {
     vi.mocked(isRekordboxRunning).mockResolvedValue(true)
-    expect(await unlistRekordboxTracks(dbPath, [TRACK])).toEqual(['skipped'])
+    expect(await unlistOutcomes(dbPath, [TRACK])).toEqual(['skipped'])
     expect(entry('e1')).toMatchObject({ ContentID: 'A', TrackNo: 1 })
     expect(counter()).toBe(100)
     await noBackup()
@@ -156,7 +160,7 @@ describe('unlistRekordboxTracks', () => {
   // Reading is safe with rekordbox open, so a file it does not hold is not blocked by it.
   it('still says none or unlisted while rekordbox is open when nothing needs writing', async () => {
     vi.mocked(isRekordboxRunning).mockResolvedValue(true)
-    expect(await unlistRekordboxTracks(dbPath, [join(dir, 'missing.aiff'), ALONE])).toEqual([
+    expect(await unlistOutcomes(dbPath, [join(dir, 'missing.aiff'), ALONE])).toEqual([
       'none',
       'unlisted',
     ])
@@ -164,7 +168,7 @@ describe('unlistRekordboxTracks', () => {
 
   it('skips when rekordbox opened between the read and the write', async () => {
     vi.mocked(isRekordboxRunning).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
-    expect(await unlistRekordboxTracks(dbPath, [TRACK])).toEqual(['skipped'])
+    expect(await unlistOutcomes(dbPath, [TRACK])).toEqual(['skipped'])
     expect(entries()).toHaveLength(6)
     expect(counter()).toBe(100)
   })
@@ -172,7 +176,7 @@ describe('unlistRekordboxTracks', () => {
   // A held queue means an earlier write's fate is unknown, so the collection may not be what
   // Surco reads and master.db.surco-backup must stay the good copy.
   it('skips the whole run while the rekordbox queue is held', async () => {
-    expect(await unlistRekordboxTracks(dbPath, [TRACK, ALONE], { held: () => true })).toEqual([
+    expect(await unlistOutcomes(dbPath, [TRACK, ALONE], { held: () => true })).toEqual([
       'skipped',
       'skipped',
     ])
@@ -184,7 +188,7 @@ describe('unlistRekordboxTracks', () => {
     const sessionBackup = vi.fn(async () => {
       await noBackup()
     })
-    await unlistRekordboxTracks(dbPath, [TRACK], { sessionBackup })
+    await unlistOutcomes(dbPath, [TRACK], { sessionBackup })
     expect(sessionBackup).toHaveBeenCalledWith(dbPath)
     const live = dbPath
     dbPath = backupOf(live, 'backup')
@@ -195,7 +199,7 @@ describe('unlistRekordboxTracks', () => {
   })
 
   it('skips and writes nothing when the session backup cannot be made', async () => {
-    const results = await unlistRekordboxTracks(dbPath, [TRACK], {
+    const results = await unlistOutcomes(dbPath, [TRACK], {
       sessionBackup: vi.fn(async () => Promise.reject(new Error('disk full'))),
     })
     expect(results).toEqual(['skipped'])
@@ -218,7 +222,7 @@ describe('unlistRekordboxTracks', () => {
       `<MASTER_PLAYLIST Version="1.0.0" AutomaticSync="0" Rekordbox_Version="7.2.2">\r\n<PRODUCT Name="rekordbox" Version="7.2.2" Company="AlphaTheta"/>\r\n<PLAYLISTS>\r\n${['3E9', '3EA', '3EB'].map(node).join('\r\n')}\r\n</PLAYLISTS>\r\n</MASTER_PLAYLIST>\r\n`,
     )
 
-    await unlistRekordboxTracks(dbPath, [TRACK])
+    await unlistOutcomes(dbPath, [TRACK])
 
     const stamps = nodeTimestamps(await readFile(xmlPath, 'utf8'))
     expect(stamps['1001']).toBeGreaterThan(1000)
@@ -234,7 +238,7 @@ describe('unlistRekordboxTracks', () => {
     addEntry('q3', 'p9', 'A', 3)
     addEntry('q4', 'p9', 'X', 4)
     addEntry('q5', 'p9', 'Y', 5)
-    expect(await unlistRekordboxTracks(dbPath, [TRACK, ALONE])).toEqual(['unlisted', 'unlisted'])
+    expect(await unlistOutcomes(dbPath, [TRACK, ALONE])).toEqual(['unlisted', 'unlisted'])
     const p9 = entries().filter((e) => e.PlaylistID === 'p9')
     expect(p9.map((e) => [e.ID, e.TrackNo])).toEqual([
       ['q4', 1],
@@ -247,7 +251,7 @@ describe('unlistRekordboxTracks', () => {
     addEntry('n1', 'p8', 'X', 1)
     addEntry('n2', 'p8', 'A', null)
     addEntry('n3', 'p8', 'Y', 2)
-    expect(await unlistRekordboxTracks(dbPath, [TRACK])).toEqual(['unlisted'])
+    expect(await unlistOutcomes(dbPath, [TRACK])).toEqual(['unlisted'])
     expect(entries().map((e) => e.ID)).not.toContain('n2')
     expect(entry('n1')).toMatchObject({ TrackNo: 1, rb_local_usn: 7, updated_at: OLD })
     expect(entry('n3')).toMatchObject({ TrackNo: 2, rb_local_usn: 7, updated_at: OLD })
@@ -256,7 +260,7 @@ describe('unlistRekordboxTracks', () => {
   // A read-only collection will not take the write on a retry either, so the file must stay.
   it('fails when the collection file is read-only and leaves it as it was', async () => {
     await chmod(dbPath, 0o444)
-    const results = await unlistRekordboxTracks(dbPath, [TRACK])
+    const results = await unlistOutcomes(dbPath, [TRACK])
     await chmod(dbPath, 0o644)
     expect(results).toEqual(['failed'])
     expect(entry('e1')).toMatchObject({ ContentID: 'A', TrackNo: 1 })
@@ -264,23 +268,23 @@ describe('unlistRekordboxTracks', () => {
   })
 
   it('fails when the collection cannot be read', async () => {
-    expect(await unlistRekordboxTracks(join(dir, 'nowhere.db'), [TRACK])).toEqual(['failed'])
+    expect(await unlistOutcomes(join(dir, 'nowhere.db'), [TRACK])).toEqual(['failed'])
   })
 })
 
-describe('unlistRekordboxTracks with a way to ask for rekordbox to close', () => {
+describe('unlistRekordboxReports with a way to ask for rekordbox to close', () => {
   it('never asks for a file the collection lacks or lists nowhere, so an open rekordbox is left alone', async () => {
     vi.mocked(isRekordboxRunning).mockResolvedValue(true)
     const ensureClosed = vi.fn(async () => true)
     expect(
-      await unlistRekordboxTracks(dbPath, [join(dir, 'missing.aiff'), ALONE], { ensureClosed }),
+      await unlistOutcomes(dbPath, [join(dir, 'missing.aiff'), ALONE], { ensureClosed }),
     ).toEqual(['none', 'unlisted'])
     expect(ensureClosed).not.toHaveBeenCalled()
   })
 
   it('asks once when a file needs writing and writes after the answer, whatever the process check says first', async () => {
     const ensureClosed = vi.fn(async () => true)
-    expect(await unlistRekordboxTracks(dbPath, [TRACK, ALONE], { ensureClosed })).toEqual([
+    expect(await unlistOutcomes(dbPath, [TRACK, ALONE], { ensureClosed })).toEqual([
       'unlisted',
       'unlisted',
     ])
