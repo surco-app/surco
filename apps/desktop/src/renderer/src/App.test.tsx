@@ -12511,38 +12511,41 @@ describe('App keyboard navigation', () => {
   // the tag undo and must not resurrect rows whose hold is gone.
   it('leaves a removed row out with ⌘Z once its notice is closed', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    setApi({
-      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
-    })
-    await renderApp()
-    fireEvent.click(await screen.findByTestId('add-files'))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
-    fireEvent.click(screen.getAllByTestId('track-row')[1])
-    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
-    await waitFor(() =>
-      expect(
-        screen
-          .queryAllByTestId('app-notice')
-          .some((n) => n.textContent?.includes('removed from the list')),
-      ).toBe(true),
-    )
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(7000)
-    })
-    await waitFor(() =>
-      expect(
-        screen
-          .queryAllByTestId('app-notice')
-          .some((n) => n.textContent?.includes('removed from the list')),
-      ).toBe(false),
-    )
+    try {
+      setApi({
+        pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      await waitFor(() =>
+        expect(
+          screen
+            .queryAllByTestId('app-notice')
+            .some((n) => n.textContent?.includes('removed from the list')),
+        ).toBe(true),
+      )
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(7000)
+      })
+      await waitFor(() =>
+        expect(
+          screen
+            .queryAllByTestId('app-notice')
+            .some((n) => n.textContent?.includes('removed from the list')),
+        ).toBe(false),
+      )
 
-    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
-    await act(async () => {})
-    vi.useRealTimers()
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await act(async () => {})
 
-    expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+      expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // Auditioning a crate one by one, the DJ wants to see how far along they are: the
