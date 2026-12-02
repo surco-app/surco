@@ -3385,6 +3385,23 @@ describe('TrackList title of a versioned track', () => {
     expect(screen.getByTestId('track-title-fit')).toHaveTextContent(/… 2026\]$/)
   })
 
+  it('names the row on hover when the title is cut in the middle, though its box holds it', () => {
+    renderList([
+      track({
+        id: 'a',
+        listLabel: 'Pray (W.I.P. In The Church Mix)',
+        meta: { title: 'Pray (W.I.P. In The Church Mix)', artist: 'B' },
+      }),
+    ])
+    act(() => {
+      for (const o of observed) o.fire()
+    })
+    expect(screen.getByTestId('track-title-fit')).toBeInTheDocument()
+    expect(hoverTooltip(screen.getByTestId('track-title'))).toBe(
+      'Pray (W.I.P. In The Church Mix) · B',
+    )
+  })
+
   it('shows the whole title when it fits', () => {
     renderList([track({ id: 'a', meta: { title: 'Pray (Edit)' } })])
     act(() => {

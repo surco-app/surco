@@ -896,11 +896,11 @@ const TrackRow = memo(function TrackRow({
           </span>
           {/* The row tooltip (frozen listLabel — not the editable meta.title — so it matches
               what the row shows) only appears when the title or artist is cut, as in Finder,
-              where the name is repeated just when it cannot be read whole. It is scoped to the text itself, not this flex-1 layout slot:
-              anchored to the slot, it fired across the whole empty tail to the right of a
-              short title. The title and the artist each carry their own copy, each width-fit to
-              its words, so hovering the gap beside the text, or the wave under it, raises
-              nothing. */}
+              where the name is repeated just when it cannot be read whole. It is scoped to the
+              text itself, not this flex-1 layout slot: anchored to the slot, it fired across
+              the whole empty tail to the right of a short title. The title and the artist each
+              carry their own copy, each width-fit to its words, so hovering the gap beside the
+              text, or the wave under it, raises nothing. */}
           <span
             ref={textRef}
             data-fit
