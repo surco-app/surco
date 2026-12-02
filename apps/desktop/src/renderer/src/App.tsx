@@ -182,7 +182,6 @@ import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/an
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
 import { type AppError, type AppStore, createAppStore, useAppStore } from './lib/appStore'
 import { cleanupPatcher, planAutoClean } from './lib/autoClean'
-import { catalogsOffWithin } from './lib/catalogScope'
 import {
   acceptReviewOf,
   acceptReviewPatch,
@@ -195,6 +194,7 @@ import {
 } from './lib/autoMatch'
 import { baseName } from './lib/baseName'
 import { canProcessTrack, convertGate, leavesListAfterBatch } from './lib/batch'
+import { catalogsOffWithin } from './lib/catalogScope'
 import { railWidth } from './lib/columnLayout'
 import {
   buildCommands,
@@ -1880,12 +1880,17 @@ export default function App(): React.JSX.Element {
       : tracks.filter((t) => t.id === id),
   )
 
+  // In the Music tab a row is its Music entry, so ⌫ and the swipe are the one Delete its menu
+  // offers: taking the row off Surco's list alone would leave the entry and the file behind.
   const removeFromList = useStableCallback((id: string, onRemoved?: () => void): void => {
-    removeTargets(menuTargets(id), onRemoved)
+    if (browser.source === 'appleMusic') askTrash(menuTargets(id), { musicTab: true })
+    else removeTargets(menuTargets(id), onRemoved)
   })
 
   const removeOne = useStableCallback((id: string): void => {
-    removeTargets(tracks.filter((t) => t.id === id))
+    const targets = tracks.filter((t) => t.id === id)
+    if (browser.source === 'appleMusic') askTrash(targets, { musicTab: true })
+    else removeTargets(targets)
   })
 
   const onTrashRow = useStableCallback((track: TrackItem): void => {
@@ -5265,6 +5270,7 @@ export default function App(): React.JSX.Element {
                               onActivate={toggleTrack}
                               onRemove={removeFromList}
                               onSwipeRemove={removeOne}
+                              musicTab={browser.source === 'appleMusic'}
                               onAcceptReview={acceptReviewRow}
                               onPrefetch={handlePrefetch}
                               renderMenu={renderTrackMenu}

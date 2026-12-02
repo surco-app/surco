@@ -99,6 +99,8 @@ interface Props {
   // The swipe's removal: that one row, never the selection around it, and without asking,
   // the way Mail's swipe deletes one message. ⌫ and the menu keep onRemove and its confirm.
   onSwipeRemove: (id: string) => void
+  // In the Music tab a row is its Music entry: the swipe is the Delete that asks first.
+  musicTab?: boolean
   // Applies the row's pending review-tier suggestion — the mouse half of the
   // accept-review command. The sweep stored the release for one-action acceptance
   // (useAutoMatch: "shortcut or click"), but the click never existed: the amber
@@ -356,6 +358,7 @@ interface RowProps {
   onSelect: (id: string, mods: ClickMods) => void
   onActivate: (track: TrackItem) => void
   onSwipeRemove: (id: string) => void
+  musicTab: boolean
   // The row has decided to go and starts its exit: the list starts swallowing the swipe's
   // tail now, not when the track is let go, since the row below rises into it.
   onSwipeRemoveStart: () => void
@@ -412,6 +415,7 @@ const TrackRow = memo(function TrackRow({
   onSelect,
   onActivate,
   onSwipeRemove,
+  musicTab,
   onSwipeRemoveStart,
   onAcceptReview,
   onRemoveKey,
@@ -503,6 +507,14 @@ const TrackRow = memo(function TrackRow({
   // jsdom never fires transition events and a cut-short transition would leave the row hung.
   const startRemove = (): void => {
     if (removingRef.current) return
+    // The Music tab's Delete asks first and a cancel keeps the row, so the row slides back and
+    // hands its track over instead of leaving before the answer.
+    if (musicTab) {
+      onSwipeRemoveStart()
+      closeSwipe()
+      onSwipeRemove(t.id)
+      return
+    }
     removingRef.current = true
     onSwipeRemoveStart()
     if (prefersReducedMotion()) {
@@ -1287,8 +1299,9 @@ const TrackRow = memo(function TrackRow({
           </button>
         )}
         {/* What the swipe uncovers, in the strip the row slid out of. Grey, not Mail's red:
-            it takes the track off the list and leaves the file alone. Not a Tab stop, like
-            play: ⌫/Supr on the row is the keyboard's way to the same thing. */}
+            outside the Music tab it takes the track off the list and leaves the file alone,
+            and in it the Delete still asks first. Not a Tab stop, like play: ⌫/Supr on the
+            row is the keyboard's way to the same thing. */}
         {swipe > 0 && (
           <button
             type="button"
@@ -1304,7 +1317,7 @@ const TrackRow = memo(function TrackRow({
             className="absolute inset-y-1 right-0 flex flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg bg-[var(--color-swipe-action)] transition-[width,scale] duration-200 ease-standard motion-safe:active:scale-[0.97] text-label font-semibold whitespace-nowrap text-[var(--color-on-swipe-action)]"
           >
             <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            {tr('trackList.remove')}
+            {tr(musicTab ? 'trackList.context.delete' : 'trackList.remove')}
           </button>
         )}
       </div>
@@ -1329,6 +1342,7 @@ export const TrackList = memo(function TrackList({
   onActivate,
   onRemove,
   onSwipeRemove,
+  musicTab = false,
   onAcceptReview,
   onPrefetch,
   renderMenu,
@@ -1674,6 +1688,7 @@ export const TrackList = memo(function TrackList({
         onSelect={onSelect}
         onActivate={onActivate}
         onSwipeRemove={removeBySwipe}
+        musicTab={musicTab}
         onSwipeRemoveStart={startSwipeRemove}
         onAcceptReview={onAcceptReview}
         onRemoveKey={removeViaKeyboard}

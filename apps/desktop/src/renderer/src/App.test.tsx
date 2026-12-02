@@ -4771,6 +4771,47 @@ describe('App source playlists', () => {
     )
   })
 
+  // In the Music tab a row is its Music entry, so ⌫ and the swipe can only mean the one Delete
+  // the menu offers: taking the row off Surco's list alone would leave the entry and the file,
+  // and the DJ would think the track was gone.
+  it('sends a bare ⌫ on a Music tab row to the same Delete, dialog first', async () => {
+    const { trashFiles } = openMusicEntries()
+    await showMusicEntries()
+    fireEvent.keyDown(screen.getAllByTestId('track-row')[0], { key: 'Backspace' })
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() =>
+      expect(trashFiles).toHaveBeenCalledWith([
+        { path: '/m/a.wav', permanentConfirmed: false, music: { persistentId: 'PID-A' } },
+      ]),
+    )
+  })
+
+  it('keeps a swiped Music tab row in place when its Delete is cancelled', async () => {
+    const { trashFiles } = openMusicEntries()
+    await showMusicEntries()
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.wheel(rows[1].parentElement as HTMLElement, { deltaX: 400 })
+    fireEvent.click(await screen.findByTestId('confirm-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('confirm-cancel')).not.toBeInTheDocument())
+    expect(trashFiles).not.toHaveBeenCalled()
+    expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+    expect(rows[1].closest('[data-removing]')).toBeNull()
+  })
+
+  it('sends a swipe on a Music tab row to the same Delete, dialog first', async () => {
+    const { trashFiles } = openMusicEntries()
+    await showMusicEntries()
+    fireEvent.wheel(screen.getAllByTestId('track-row')[1].parentElement as HTMLElement, {
+      deltaX: 400,
+    })
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() =>
+      expect(trashFiles).toHaveBeenCalledWith([
+        { path: '/m/b.wav', permanentConfirmed: false, music: { persistentId: 'PID-B' } },
+      ]),
+    )
+  })
+
   // Clear empties Surco's list and nothing else: sent to Delete it would throw away every
   // track of the visible library, from Music, the DJ programs and the disk.
   it('clears the Music tab list without touching a file, Music or a DJ library', async () => {

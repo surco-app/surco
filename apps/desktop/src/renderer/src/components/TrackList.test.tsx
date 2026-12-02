@@ -117,6 +117,7 @@ function renderList(
     scrollRootRef,
     positions,
     replacedShifts,
+    musicTab,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -136,6 +137,7 @@ function renderList(
     scrollRootRef?: { current: HTMLElement | null }
     positions?: readonly (number | undefined)[]
     replacedShifts?: ReadonlyMap<string, ReplaceShift>
+    musicTab?: boolean
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -176,6 +178,7 @@ function renderList(
       autoMarkById={autoMarkById}
       playedPaths={playedPaths}
       showWaves={showWaves}
+      musicTab={musicTab}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -1536,6 +1539,22 @@ describe('TrackList swipe to remove', () => {
     const { onSwipeRemove } = renderList([track({ id: 'a' })])
     swipe(400)
     expect(onSwipeRemove).toHaveBeenCalledWith('a')
+  })
+
+  // In the Music tab the swipe is the Delete that asks first, and a cancel keeps the row: the
+  // row hands its track over at once and slides back instead of leaving before the answer.
+  it('hands the track over at once and slides back in the Music tab, naming the action Delete', () => {
+    const { onSwipeRemove } = renderList([track({ id: 'a' })], null, [], { musicTab: true })
+    swipe(70)
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('trackList.context.delete') }))
+    expect(onSwipeRemove).toHaveBeenCalledWith('a')
+    expect(screen.getByTestId('track-row').closest('[data-removing]')).toBeNull()
+    expect(screen.queryByRole('button', { name: i18n.t('trackList.context.delete') })).toBeNull()
+
+    act(() => vi.advanceTimersByTime(500))
+    swipe(400)
+    expect(onSwipeRemove).toHaveBeenCalledTimes(2)
+    expect(screen.getByTestId('track-row').closest('[data-removing]')).toBeNull()
   })
 
   const drag = (steps: number, deltaX: number, everyMs: number) => {
