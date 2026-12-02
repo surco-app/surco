@@ -601,6 +601,39 @@ describe('trackPlaylists', () => {
   })
 })
 
+describe('a playlist marked for Cloud Library Sync', () => {
+  // rekordbox stores -128 instead of 0 on a playlist the user syncs to the cloud (the user's
+  // Acapellas, 02/12) and treats it as any other: the track field must show it ticked and
+  // tick or untick it like the rest.
+  const CLOUD: PlaylistFixture = {
+    content: [{ ID: '500', FolderPath: '/m/a.wav', FileType: 11, Title: 'A', Length: 200 }],
+    keys: [],
+    playlists: [{ ID: '20', Name: 'Acapellas', Attribute: -128, ParentID: 'root', Seq: 1 }],
+    links: [{ PlaylistID: '20', ContentID: '500', TrackNo: 1 }],
+  }
+
+  it('counts among the playlists that hold the track', async () => {
+    db.close()
+    db = await openFixture(CLOUD)
+    expect(trackPlaylists(db, '500')).toEqual(['20'])
+  })
+
+  it('takes added and removed tracks like a plain playlist', async () => {
+    db.close()
+    db = await openFixture({
+      ...CLOUD,
+      content: [
+        ...CLOUD.content,
+        { ID: '501', FolderPath: '/m/b.wav', FileType: 11, Title: 'B', Length: 200 },
+      ],
+    })
+    expect(editProblem(db, { kind: 'remove', playlistId: '20', linkIds: [] })).toBeNull()
+    expect(addToPlaylist(db, '20', ['501'], ctx)).toEqual({ added: 1, already: 0 })
+    expect(removeTrackFromPlaylist(db, '20', '500', ctx)).toBe(1)
+    expect(contents('20')).toEqual(['501'])
+  })
+})
+
 describe('removeTrackFromPlaylist', () => {
   it('removes every link of the entry and renumbers the rest', () => {
     expect(removeTrackFromPlaylist(db, '2000', '102', ctx)).toBe(2)

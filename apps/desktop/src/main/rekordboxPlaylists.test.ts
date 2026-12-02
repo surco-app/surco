@@ -22,7 +22,8 @@ import { writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 
 // Shapes measured on a real 2067-track collection (15/10): folders nested two deep whose
 // playlists repeat names ("Todas" under CANTADITAS › 90s and BASES › 90s), one blank
-// separator MP3 linked hundreds of times, and a −128 cloud-sync trial playlist.
+// separator MP3 linked hundreds of times, and a playlist marked −128 for Cloud Library
+// Sync (the user's Acapellas, 02/12), which rekordbox lists like any other.
 const SEP = {
   ID: 'sep',
   FolderPath: '/Users/dj/Music/PioneerDJ/Blank Audio/_.mp3',
@@ -85,13 +86,7 @@ beforeAll(async () => {
       { ID: 'cant90', Name: '90s', Attribute: 1, ParentID: 'cant', Seq: 1 },
       { ID: 'cant90todas', Name: 'Todas', Attribute: 0, ParentID: 'cant90', Seq: 1 },
       { ID: 'house', Name: 'House', Attribute: 0, ParentID: 'root', Seq: 3 },
-      {
-        ID: 'trial',
-        Name: 'Trial playlist - Cloud Library Sync',
-        Attribute: -128,
-        ParentID: 'root',
-        Seq: 4,
-      },
+      { ID: 'acapellas', Name: 'Acapellas', Attribute: -128, ParentID: 'root', Seq: 4 },
       { ID: 'old', Name: 'Borrada', Attribute: 0, ParentID: 'root', Seq: 5, deleted: true },
     ],
     links: [
@@ -106,6 +101,7 @@ beforeAll(async () => {
       { PlaylistID: 'house', ContentID: 'c1', TrackNo: 1 },
       { PlaylistID: 'house', ContentID: 'c2', TrackNo: 2 },
       { PlaylistID: 'house', ContentID: 'c1', TrackNo: 3 },
+      { PlaylistID: 'acapellas', ContentID: 'c2', TrackNo: 1 },
     ],
   })
   const opened = openRekordboxDb(path, { readonly: true })
@@ -118,7 +114,7 @@ afterAll(() => db.close())
 describe('readRekordboxTree', () => {
   it('nests folders and orders siblings by Seq, as rekordbox shows them', () => {
     const tree = readRekordboxTree(db)
-    expect(tree.map((n) => n.name)).toEqual(['CANTADITAS', 'COMBOS', 'House'])
+    expect(tree.map((n) => n.name)).toEqual(['CANTADITAS', 'COMBOS', 'House', 'Acapellas'])
     const combos = tree[1]
     expect(combos.kind).toBe('folder')
     expect(combos.children?.map((n) => n.name)).toEqual(['90s', 'Factory'])
@@ -147,10 +143,17 @@ describe('readRekordboxTree', () => {
     expect(nineties?.count).toBe(1)
   })
 
-  it('leaves out the cloud-sync trial row and deleted playlists, which rekordbox does not list', () => {
-    const names = readRekordboxTree(db).map((n) => n.name)
-    expect(names).not.toContain('Trial playlist - Cloud Library Sync')
-    expect(names).not.toContain('Borrada')
+  it('lists a playlist marked for Cloud Library Sync, since rekordbox shows it with its tracks', () => {
+    expect(readRekordboxTree(db)[3]).toEqual({
+      id: 'acapellas',
+      name: 'Acapellas',
+      kind: 'playlist',
+      count: 1,
+    })
+  })
+
+  it('leaves out deleted playlists, which rekordbox does not list', () => {
+    expect(readRekordboxTree(db).map((n) => n.name)).not.toContain('Borrada')
   })
 })
 

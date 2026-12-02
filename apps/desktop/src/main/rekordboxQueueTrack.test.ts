@@ -375,6 +375,25 @@ describe('track operations', () => {
     expect(result.ok && result.outcomes.map((o) => o.applied)).toEqual([true, true])
   })
 
+  // rekordbox marks a playlist synced through Cloud Library Sync -128 (the user's
+  // Acapellas, 02/12): a name typed to match it is that playlist, not a second one beside it.
+  it('links into a root playlist marked for Cloud Library Sync when its name is typed', async () => {
+    const path = await collection({
+      playlists: [
+        ...ORGANISE_FIXTURE.playlists,
+        { ID: '5000', Name: 'Acapellas', Attribute: -128, ParentID: 'root', Seq: 4 },
+      ],
+    })
+    const file = await newFile('Bam Bam.wav')
+    await applyRekordboxBatch(
+      path,
+      [op({ path: file, facts: facts(file), wanted: [{ name: 'Acapellas' }] })],
+      deps(),
+    )
+    expect(named(path, 'Acapellas').map((r) => r.ID)).toEqual(['5000'])
+    expect(contentsOf(path, '5000')).toHaveLength(1)
+  })
+
   it('writes nothing for an operation discarded while rekordbox was being closed', async () => {
     const path = await collection()
     const file = await newFile('Bam Bam.wav')

@@ -12,6 +12,7 @@ import {
   sameFileOnDisk,
 } from './rekordboxDb'
 import type { RepointVerdict } from './rekordboxLibrary'
+import { IS_PLAYLIST } from './rekordboxPlaylists'
 import { formatOf } from './verifyFile'
 
 type RekordboxDb = InstanceType<typeof Database>
@@ -230,7 +231,7 @@ function holds(db: RekordboxDb, target: RekordboxPlaylistTarget, contentId: stri
     db
       .prepare(
         `SELECT 1 FROM djmdSongPlaylist s JOIN djmdPlaylist p ON p.ID = s.PlaylistID
-          WHERE ${where} AND s.ContentID = ? AND p.Attribute = 0
+          WHERE ${where} AND s.ContentID = ? AND ${IS_PLAYLIST}
             AND coalesce(s.rb_local_deleted, 0) = 0 AND coalesce(p.rb_local_deleted, 0) = 0
           LIMIT 1`,
       )

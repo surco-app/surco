@@ -564,6 +564,16 @@ describe('checkRekordbox', () => {
       )
     })
 
+    // rekordbox marks a playlist synced through Cloud Library Sync -128 (the user's
+    // Acapellas, 02/12); a track written into it is in it, not a mismatch to chase.
+    it('a playlist marked for Cloud Library Sync holds the track like any other', () => {
+      const db = added({ playlists: ['p1', 'p2'] })
+      write(db, `UPDATE djmdPlaylist SET Attribute = -128 WHERE ID = 'p2'`)
+      expect(checkOne(db, expectFor('absent', { added: true, playlists: asked }))[0].state).toBe(
+        'ok',
+      )
+    })
+
     it('a playlist rekordbox deleted does not count as holding the track', () => {
       const db = added({ playlists: ['p1', 'p2'] })
       write(db, `UPDATE djmdPlaylist SET rb_local_deleted = 1 WHERE ID = 'p2'`)

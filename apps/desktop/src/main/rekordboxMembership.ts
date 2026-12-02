@@ -5,6 +5,7 @@ import {
   type TrackFinder,
   trackFinder,
 } from './rekordboxDb'
+import { IS_PLAYLIST } from './rekordboxPlaylists'
 
 type Db = NonNullable<ReturnType<typeof openRekordboxDb>>
 
@@ -21,7 +22,7 @@ export function membershipSnapshot(db: Db): MembershipSnapshot {
       `SELECT DISTINCT s.ContentID AS contentId, p.ID AS playlistId
          FROM djmdSongPlaylist s JOIN djmdPlaylist p ON p.ID = s.PlaylistID
         WHERE coalesce(s.rb_local_deleted, 0) = 0
-          AND coalesce(p.rb_local_deleted, 0) = 0 AND p.Attribute = 0`,
+          AND coalesce(p.rb_local_deleted, 0) = 0 AND ${IS_PLAYLIST}`,
     )
     .all() as { contentId: string; playlistId: string }[]
   for (const link of links) {

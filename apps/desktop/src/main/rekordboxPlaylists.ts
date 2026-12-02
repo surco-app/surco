@@ -42,6 +42,10 @@ interface PlaylistRow {
 }
 
 export const SMART = 4
+// rekordbox stores -128 instead of 0 on a playlist synced through Cloud Library Sync (the
+// user's Acapellas, measured 02/12) and lists it, with its tracks, like any other.
+export const CLOUD_SYNCED = -128
+export const IS_PLAYLIST = `p.Attribute IN (0, ${CLOUD_SYNCED})`
 const SMART_ROWS = `coalesce(c.rb_local_deleted, 0) = 0 AND c.FileType <> ${STREAMING_FILE_TYPE}`
 
 export function smartPlaylistContent(
@@ -69,7 +73,7 @@ export function readRekordboxTree(db: RekordboxDb, now: Date = new Date()): Sour
               (SELECT count(DISTINCT c.ID) FROM djmdSongPlaylist s JOIN djmdContent c ON c.ID = s.ContentID
                 WHERE s.PlaylistID = p.ID AND ${LIVE_LINK} AND NOT ${IS_SEPARATOR}) AS n
          FROM djmdPlaylist p
-        WHERE coalesce(p.rb_local_deleted, 0) = 0 AND p.Attribute IN (0, 1, ${SMART})
+        WHERE coalesce(p.rb_local_deleted, 0) = 0 AND p.Attribute IN (0, 1, ${SMART}, ${CLOUD_SYNCED})
         ORDER BY p.Seq`,
     )
     .all() as PlaylistRow[]
