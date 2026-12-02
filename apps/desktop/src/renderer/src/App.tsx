@@ -1899,11 +1899,14 @@ export default function App(): React.JSX.Element {
     const shown = new Set(visibleTracksRef.current.map((t) => t.id))
     return targets.filter((t) => shown.has(t.id))
   }
-  const menuTargets = useStableCallback((id: string): TrackItem[] =>
-    selectedIds.includes(id) && selectedIds.length > 1
-      ? shownOnly(tracks.filter((t) => selectedIdSet.has(t.id)))
-      : tracks.filter((t) => t.id === id),
-  )
+  // A menu left open while the search hides the whole selection still has the row it was
+  // opened on, so its action takes that row rather than nothing.
+  const menuTargets = useStableCallback((id: string): TrackItem[] => {
+    const own = tracks.filter((t) => t.id === id)
+    if (!selectedIds.includes(id) || selectedIds.length <= 1) return own
+    const shown = shownOnly(tracks.filter((t) => selectedIdSet.has(t.id)))
+    return shown.length > 0 ? shown : own
+  })
 
   // In the Music tab a row is its Music entry, so ⌫ and the swipe are the one Delete its menu
   // offers: taking the row off Surco's list alone would leave the entry and the file behind.

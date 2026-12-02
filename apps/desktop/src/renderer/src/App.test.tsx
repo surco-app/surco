@@ -18788,6 +18788,34 @@ describe('App from the search to the list', () => {
     expect(trashFiles.mock.calls[0][0].map((f) => f.path)).toEqual(['/music/kick.wav'])
   })
 
+  // The menu stays open while the DJ types a search that hides every selected row: its
+  // action still has the row it was opened on, rather than nothing at all.
+  it('acts on the row the menu was opened on once the search hides the whole selection', async () => {
+    setApi({
+      pickFiles: vi
+        .fn()
+        .mockResolvedValue(['/music/kick.wav', '/music/snare.wav', '/music/hat.wav']),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { shiftKey: true })
+    fireEvent.contextMenu(rows[0])
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'hat' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    fireEvent.click(screen.getByTestId('track-menu-remove'))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId('track-row').map((r) => r.textContent?.includes('kick')),
+      ).toEqual([false, false]),
+    )
+  })
+
   // The menu speaks for the rows it acts on: with the hidden one left out that is one row,
   // so it offers what a single row's menu offers.
   it('opens the menu of a single row when the other selected track is hidden by the search', async () => {
