@@ -406,6 +406,12 @@ const MENU_OVER_PANELS = new Set([
   'toggle-language',
 ])
 
+interface ListRemoval {
+  targets: TrackItem[]
+  covers: (string | undefined)[]
+  batches: { rows: TrackItem[]; positions: number[] }[]
+}
+
 export default function App(): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // Screen readers pick their voice from the document language, and index.html can only
@@ -851,11 +857,10 @@ export default function App(): React.JSX.Element {
   // render, runs it.
   const matchingPathPairs = useMatchingPathPairs()
   const listUndoCovers = useRef<(string | undefined)[][]>([])
-  const listRemoval = useRef<{
-    targets: TrackItem[]
-    covers: (string | undefined)[]
-    batches: { rows: TrackItem[]; positions: number[] }[]
-  } | null>(null)
+  const listRemoval = useRef<ListRemoval | null>(null)
+  // The clear after a batch keeps its own removal: the DJ did not make it, so neither their ⌘Z
+  // nor their notice takes it in, and its own notice keeps an Undo that works.
+  const listCleared = useRef<ListRemoval | null>(null)
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
@@ -2088,11 +2093,12 @@ export default function App(): React.JSX.Element {
   })
 
   const removeWithUndo = useStableCallback(
-    (targets: TrackItem[], remove: () => void, offerShortcut: boolean = true) => {
+    (targets: TrackItem[], remove: () => void, automatic: boolean = false) => {
       if (targets.length === 0) return
-      const pending = listRemoval.current ?? { targets: [], covers: [], batches: [] }
-      if (!listRemoval.current) {
-        listRemoval.current = pending
+      const slot = automatic ? listCleared : listRemoval
+      const pending = slot.current ?? { targets: [], covers: [], batches: [] }
+      if (!slot.current) {
+        slot.current = pending
         listUndoCovers.current.push(pending.covers)
       }
       const standing = tracksRef.current
@@ -2109,7 +2115,7 @@ export default function App(): React.JSX.Element {
       remove()
       const release = () => {
         withdrawShortcutUndo()
-        listRemoval.current = null
+        if (slot.current === pending) slot.current = null
         dropHeldTracks(pending.targets.map((t) => t.id))
         listUndoCovers.current = listUndoCovers.current.filter((held) => held !== pending.covers)
         revokeDisplacedCovers(pending.covers, [
@@ -2133,13 +2139,13 @@ export default function App(): React.JSX.Element {
         tr('notices.removedFromList', { count: pending.targets.length }),
         undo,
         release,
-        'list-removed',
-        offerShortcut,
+        automatic ? 'list-cleared' : 'list-removed',
+        !automatic,
       )
       // reportUndo takes ⌘Z away from older offers, so this one is made after it. ⌘Z does what
       // the notice's Undo button does while the notice is up. A clear the DJ did not ask for
       // leaves ⌘Z on their own last step.
-      const withdrawShortcutUndo = offerShortcut
+      const withdrawShortcutUndo = !automatic
         ? offerShortcutUndo(() => {
             dismiss()
             undo()
@@ -2174,14 +2180,14 @@ export default function App(): React.JSX.Element {
     // The DJ did not ask for this removal, so ⌘Z stays on their last edit; the notice's Undo
     // still brings the tracks back.
     const leaving = converted.filter(leavesListAfterBatch)
-    removeWithUndo(leaving, () => removeTracks(leaving.map((t) => t.id)), false)
+    removeWithUndo(leaving, () => removeTracks(leaving.map((t) => t.id)), true)
   })
   useEffect(() => {
     if (tracks.length > 0) clearChecked()
   }, [tracks, clearChecked])
   const removeTrashed = useStableCallback((ids: string[], everywhere?: boolean) => {
-    const pending = listRemoval.current
-    if (pending) {
+    for (const pending of [listRemoval.current, listCleared.current]) {
+      if (!pending) continue
       const gone = new Set(
         tracksRef.current.filter((t) => ids.includes(t.id)).map((t) => t.inputPath),
       )

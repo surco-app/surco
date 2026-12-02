@@ -11217,13 +11217,16 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
   })
 
-  // Nor does it take ⌘Z away from what the DJ did just before: a track they removed by hand
-  // a moment earlier still comes back with ⌘Z.
-  it('leaves ⌘Z on a removal the DJ made just before the automatic clear', async () => {
+  // Nor does it take ⌘Z away from what the DJ did just before, or fold into it: ⌘Z brings
+  // back only the track removed by hand, and the clear's own notice brings back its tracks.
+  it('keeps the removal the DJ made and the automatic clear apart, each with its own undo', async () => {
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
       pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
-      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      readTags: vi.fn(async (path: string) => ({
+        title: { '/music/a.wav': 'Alpha', '/music/b.wav': 'Bravo' }[path] ?? 'Charlie',
+        artist: 'DJ',
+      })),
       processTrack: vi.fn().mockResolvedValue({
         outputPath: '/out/x',
         inPlace: false,
@@ -11233,13 +11236,26 @@ describe('App multi-select convert', () => {
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
-    fireEvent.keyDown(screen.getAllByTestId('track-row')[2], { key: 'Backspace' })
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     runMenu('process-all')
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+    const cleared = await waitFor(() => {
+      const card = screen
+        .getAllByTestId('app-notice')
+        .find((c) => c.textContent?.includes(i18n.t('notices.removedFromList', { count: 2 })))
+      expect(card).toBeDefined()
+      return card as HTMLElement
+    })
 
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+    expect(screen.getByTestId('track-row')).toHaveTextContent('Alpha')
 
+    fireEvent.click(within(cleared).getByTestId('app-notice-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
   })
 
