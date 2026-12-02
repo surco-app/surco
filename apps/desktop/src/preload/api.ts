@@ -46,6 +46,7 @@ import type {
   LiveCues,
   LoudnessResult,
   MetaRead,
+  MusicEntryRef,
   MusicFieldFix,
   MusicFileLookup,
   MusicFixOutcome,
@@ -388,7 +389,9 @@ export interface Api {
   // of it; one outcome per file, in order. `permanentConfirmed`: the dialog said this file is
   // deleted for good and the user agreed. 'kept': a DJ program or Apple Music uses the file,
   // or a library could not be read, so it stayed.
-  trashFiles: (files: { path: string; permanentConfirmed: boolean }[]) => Promise<TrashOutcome[]>
+  trashFiles: (
+    files: { path: string; permanentConfirmed: boolean; music?: MusicEntryRef }[],
+  ) => Promise<TrashOutcome[]>
   // What the trash would keep of these files and why, Apple Music asked once for all of them.
   trashHolds: (paths: string[]) => Promise<TrashHold[]>
   // Whether deleting this file can be described to the user as recoverable. Asked of the

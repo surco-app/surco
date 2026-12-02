@@ -18,6 +18,7 @@ import type {
   ListFixRequest,
   ListRemoval,
   LoudnessResult,
+  MusicEntryRef,
   MusicFieldFix,
   MusicFileLookup,
   MusicFixProgress,
@@ -305,8 +306,9 @@ const api: Api = {
     ipcRenderer.invoke('library:pathAliases', paths),
   reveal: (path: string) => ipcRenderer.invoke('shell:reveal', path),
   openFile: (path: string): Promise<string> => ipcRenderer.invoke('shell:open', path),
-  trashFiles: (files: { path: string; permanentConfirmed: boolean }[]): Promise<TrashOutcome[]> =>
-    ipcRenderer.invoke('shell:trash', files),
+  trashFiles: (
+    files: { path: string; permanentConfirmed: boolean; music?: MusicEntryRef }[],
+  ): Promise<TrashOutcome[]> => ipcRenderer.invoke('shell:trash', files),
   trashHolds: (paths: string[]): Promise<TrashHold[]> =>
     ipcRenderer.invoke('shell:trashHolds', paths),
   keepsTrash: (path: string): Promise<boolean> => ipcRenderer.invoke('shell:keepsTrash', path),

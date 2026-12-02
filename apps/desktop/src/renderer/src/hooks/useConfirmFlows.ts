@@ -13,6 +13,7 @@ import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
   DeclickConfig,
   FormatSetting,
+  MusicEntryRef,
   NormalizeConfig,
   OutputFormat,
   Settings,
@@ -328,6 +329,14 @@ function confirmsPermanent(keepsTrash: boolean, settings: Settings | null): bool
   return !keepsTrash && settings?.backupPolicy === 'never'
 }
 
+// A row loaded from the Music tab, named by its entry so main takes it out of Music and the DJ
+// libraries along with the file. A row Surco only added to Music stays a loose file here.
+function musicEntryOf(track: TrackItem): MusicEntryRef | undefined {
+  return track.fromAppleMusic && track.musicPersistentId
+    ? { persistentId: track.musicPersistentId }
+    : undefined
+}
+
 export function useConfirmFlows({
   settings,
   removeTracks,
@@ -386,7 +395,7 @@ export function useConfirmFlows({
   // A call that fails as a whole fails every file: a silent failure here reads as "the file
   // is in the trash" when it isn't.
   async function trashAll(
-    files: { path: string; permanentConfirmed: boolean }[],
+    files: { path: string; permanentConfirmed: boolean; music?: MusicEntryRef }[],
   ): Promise<TrashOutcome[]> {
     return window.api
       .trashFiles(files)
@@ -395,12 +404,16 @@ export function useConfirmFlows({
 
   async function askTrash(selected: TrackItem[], alwaysAsk = false): Promise<void> {
     if (selected.length === 0) return
-    const holds = await trashHolds(selected.map((t) => t.inputPath))
-    const keptAhead: Kept[] = selected.flatMap((t, i) => {
+    // A Music tab row is not held back ahead: main takes its entry out of Music and the DJ
+    // libraries before trashing it, and keeps the file only if one of them refuses.
+    const loose = selected.filter((t) => !musicEntryOf(t))
+    const holds = loose.length > 0 ? await trashHolds(loose.map((t) => t.inputPath)) : []
+    const keptAhead: Kept[] = loose.flatMap((t, i) => {
       const held = holds[i]
       return held ? [{ name: t.fileName, held }] : []
     })
-    const targets = selected.filter((_, i) => !holds[i])
+    const heldAhead = new Set(loose.filter((_, i) => holds[i]))
+    const targets = selected.filter((t) => !heldAhead.has(t))
     if (targets.length === 0) {
       reportKept(keptAhead)
       return
@@ -412,10 +425,14 @@ export function useConfirmFlows({
     const moveToTrash = (): void => {
       const held: Kept[] = asked ? [] : [...keptAhead]
       const trashed = trashAll(
-        targets.map((track, i) => ({
-          path: track.inputPath,
-          permanentConfirmed: confirmsPermanent(keeps[i], settings),
-        })),
+        targets.map((track, i) => {
+          const music = musicEntryOf(track)
+          return {
+            path: track.inputPath,
+            permanentConfirmed: confirmsPermanent(keeps[i], settings),
+            ...(music ? { music } : {}),
+          }
+        }),
       )
       // The rows leave together once every file has settled, so a cover the selection
       // shared is freed against the rows that remain (see App's onRemove).
@@ -430,7 +447,9 @@ export function useConfirmFlows({
             reportTrashFailure(track.fileName)
             return []
           }
-          return [{ track, backupId: result.where === 'surco' ? result.id : undefined }]
+          // Undo would bring a Music tab file back without its Music and DJ library entries.
+          const undoable = result.where === 'surco' && !musicEntryOf(track)
+          return [{ track, backupId: undoable ? result.id : undefined }]
         })
         reportKept(held)
         const kept = gone.flatMap(({ track, backupId }) =>
@@ -448,7 +467,7 @@ export function useConfirmFlows({
     const recoverable = keeps.every(
       (keep) => keep || (settings !== null && settings.backupPolicy !== 'never'),
     )
-    if (!alwaysAsk && recoverable) {
+    if (!alwaysAsk && recoverable && !targets.some((t) => musicEntryOf(t))) {
       moveToTrash()
       return
     }
