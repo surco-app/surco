@@ -816,6 +816,9 @@ const TrackRow = memo(function TrackRow({
           onDoubleClick={() => onActivate(t)}
           onContextMenu={(e) => {
             e.preventDefault()
+            // The menu hands the focus back to its row once it closes, and a right click
+            // made while another menu was open must give it this row, not that one's.
+            e.currentTarget.focus({ preventScroll: true })
             // Make the right-clicked row the editor's track unless it's already part of
             // the current selection, so the menu's single-track actions are unambiguous.
             if (!selected) onSelect(t.id, {})
@@ -1838,7 +1841,13 @@ export const TrackList = memo(function TrackList({
         )}
         {trailingSeparators?.map(separatorLine)}
       </div>
-      {menu && renderMenu(menu, closeMenu)}
+      {/* Keyed by row and place so a menu moved to another row mounts afresh: its own
+          position, the playlist submenu shut and the focus on its first item. */}
+      {menu && (
+        <Fragment key={`${menu.rowKey}@${menu.x},${menu.y}`}>
+          {renderMenu(menu, closeMenu)}
+        </Fragment>
+      )}
     </>
   )
 })

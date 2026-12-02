@@ -357,6 +357,7 @@ export function TrackContextMenu({
   musicTab,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y })
   const isWin = isWindows()
@@ -409,11 +410,17 @@ export function TrackContextMenu({
   }, [openSub])
 
   // The menu can be opened from the keyboard (Shift+F10 / the context-menu key), so move
-  // focus to the first item on open and hand it back to the opener once it closes.
+  // focus to the first item on open and hand it back to the opener once it closes. Only
+  // when the focus went down with the menu: a right click on another row has already
+  // focused that row, and pulling it back to the old one would leave the new menu's
+  // Escape landing on the wrong row.
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
     menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
-    return () => opener?.focus?.()
+    return () => {
+      const now = document.activeElement
+      if (!now || now === document.body) opener?.focus?.()
+    }
   }, [])
 
   // The open menu owns its keys: each handled press stops propagating so the
@@ -456,7 +463,7 @@ export function TrackContextMenu({
   }
 
   return (
-    <div className="fixed inset-0 z-50">
+    <div ref={rootRef} className="fixed inset-0 z-50">
       <button
         type="button"
         data-testid="track-menu-backdrop"
@@ -464,7 +471,21 @@ export function TrackContextMenu({
         onClick={onClose}
         onContextMenu={(e) => {
           e.preventDefault()
+          // The backdrop covers the list, so a right click on another row lands here and the
+          // gesture was spent on closing. Handing it on to whatever lies underneath moves the
+          // menu to that row in one click, as in Finder.
+          const under = document
+            .elementsFromPoint(e.clientX, e.clientY)
+            .find((el) => !rootRef.current?.contains(el))
           onClose()
+          under?.dispatchEvent(
+            new MouseEvent('contextmenu', {
+              bubbles: true,
+              cancelable: true,
+              clientX: e.clientX,
+              clientY: e.clientY,
+            }),
+          )
         }}
         className="absolute inset-0"
       />

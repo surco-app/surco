@@ -1412,6 +1412,41 @@ describe('TrackList context menu', () => {
   })
 })
 
+// The menu's backdrop covers the list, so a right click on another row lands on it. One
+// gesture has to move the menu there, as in Finder, not spend itself on closing the old one.
+describe('TrackList menu on another row', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'elementsFromPoint')
+  })
+
+  function reopenOnSecondRow() {
+    const handlers = renderList([track({ id: 'a' }), track({ id: 'b' })])
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.contextMenu(rows[0], { clientX: 5, clientY: 5 })
+    const backdrop = screen.getByTestId('track-menu-backdrop')
+    document.elementsFromPoint = vi.fn(() => [backdrop, rows[1]])
+    fireEvent.contextMenu(backdrop, { clientX: 5, clientY: 60 })
+    return { ...handlers, rows }
+  }
+
+  it('opens the menu on the row right-clicked while another menu is open', () => {
+    const { onSelect, onCopyPath } = reopenOnSecondRow()
+    expect(screen.getAllByTestId('track-menu')).toHaveLength(1)
+    expect(onSelect).toHaveBeenLastCalledWith('b', {})
+    fireEvent.click(screen.getByTestId('track-menu-copy'))
+    expect(onCopyPath).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
+  })
+
+  // The new menu starts afresh like one opened from scratch, so the arrows work from its
+  // first item, and Escape lands on the row it belongs to, not the one it left.
+  it('hands the focus back to the new row when that menu closes', () => {
+    const { rows } = reopenOnSecondRow()
+    expect(screen.getByTestId('track-menu-play')).toHaveFocus()
+    fireEvent.keyDown(screen.getByTestId('track-menu'), { key: 'Escape' })
+    expect(rows[1]).toHaveFocus()
+  })
+})
+
 describe('TrackList format pill', () => {
   // A mixed crate (vinyl rips in WAV next to bought MP3s) reads faster when each
   // row says its source format, so the user can spot what still needs converting.
