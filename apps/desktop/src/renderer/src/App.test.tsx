@@ -12617,6 +12617,57 @@ describe('App keyboard navigation', () => {
     await waitFor(() => expect(removal()).toBeUndefined())
   })
 
+  // Quitar de Surco touches Surco's own list, which is in import order: the track has to come
+  // back where it stood, with the button or with ⌘Z.
+  describe('putting removed rows back in their place', () => {
+    const files = ['/music/a.wav', '/music/b.wav', '/music/c.wav', '/music/d.wav', '/music/e.wav']
+    const order = () => screen.getAllByTestId('track-title').map((t) => t.textContent)
+    const open = async () => {
+      setApi({ pickFiles: vi.fn().mockResolvedValue(files) })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(5))
+      return order()
+    }
+    const removeSelected = async (left: number) => {
+      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(left))
+    }
+
+    it('puts a multi-selection back with ⌘Z', async () => {
+      const before = await open()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[1])
+      fireEvent.click(rows[3], { metaKey: true })
+      await removeSelected(3)
+
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(5))
+      expect(order()).toEqual(before)
+    })
+
+    it('puts removals made in separate gestures back with the notice button', async () => {
+      const before = await open()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      await removeSelected(4)
+      fireEvent.click(screen.getAllByTestId('track-row')[2])
+      await removeSelected(3)
+
+      const notice = await waitFor(() => {
+        const found = screen
+          .getAllByTestId('app-notice')
+          .find((n) => n.textContent?.includes(i18n.t('notices.removedFromList', { count: 2 })))
+        if (!found) throw new Error('no notice')
+        return found
+      })
+      fireEvent.click(within(notice).getByRole('button'))
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(5))
+      expect(order()).toEqual(before)
+    })
+  })
+
   // Once the notice is closed the tracks are released for good; a ⌘Z afterwards belongs to
   // the tag undo and must not resurrect rows whose hold is gone.
   it('leaves a removed row out with ⌘Z once its notice is closed', async () => {

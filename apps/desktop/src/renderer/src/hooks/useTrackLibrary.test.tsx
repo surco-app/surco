@@ -2822,4 +2822,29 @@ describe('useTrackLibrary queued reads and earlier renders', () => {
     expect(result.current.importProgress).not.toBeNull()
     expect(queuedRendersCrate.deref()).toBeUndefined()
   })
+  // Undo has to give the DJ the list they had: in import order, a track that came back at
+  // the end is a track that has to be hunted for.
+  it('restores rows to the positions they stood at, whatever the order they are given in', async () => {
+    const { result } = setupWithTracks()
+    const names = ['a', 'b', 'c', 'd', 'e']
+    await act(() => result.current.addPaths(names.map((n) => `/m/${n}.wav`)))
+    const all = [...result.current.tracksRef.current]
+    const removed = [all[3], all[1]]
+
+    act(() => result.current.removeTracks(removed.map((t) => t.id)))
+    act(() => result.current.restoreTracks(removed, [3, 1]))
+
+    expect(result.current.tracks.map((t) => t.inputPath)).toEqual(names.map((n) => `/m/${n}.wav`))
+  })
+
+  it('clamps a position to the list as it is now', async () => {
+    const { result } = setupWithTracks()
+    await act(() => result.current.addPaths(['/m/a.wav', '/m/b.wav', '/m/c.wav']))
+    const all = [...result.current.tracksRef.current]
+
+    act(() => result.current.removeTracks([all[2].id, all[1].id]))
+    act(() => result.current.restoreTracks([all[2]], [9]))
+
+    expect(result.current.tracks.map((t) => t.inputPath)).toEqual(['/m/a.wav', '/m/c.wav'])
+  })
 })

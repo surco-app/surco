@@ -845,7 +845,11 @@ export default function App(): React.JSX.Element {
   // render, runs it.
   const matchingPathPairs = useMatchingPathPairs()
   const listUndoCovers = useRef<(string | undefined)[][]>([])
-  const listRemoval = useRef<{ targets: TrackItem[]; covers: (string | undefined)[] } | null>(null)
+  const listRemoval = useRef<{
+    targets: TrackItem[]
+    covers: (string | undefined)[]
+    batches: { rows: TrackItem[]; positions: number[] }[]
+  } | null>(null)
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
@@ -2079,11 +2083,16 @@ export default function App(): React.JSX.Element {
 
   const removeWithUndo = useStableCallback((targets: TrackItem[], remove: () => void) => {
     if (targets.length === 0) return
-    const pending = listRemoval.current ?? { targets: [], covers: [] }
+    const pending = listRemoval.current ?? { targets: [], covers: [], batches: [] }
     if (!listRemoval.current) {
       listRemoval.current = pending
       listUndoCovers.current.push(pending.covers)
     }
+    const standing = tracksRef.current
+    pending.batches.push({
+      rows: targets,
+      positions: targets.map((t) => standing.findIndex((s) => s.id === t.id)),
+    })
     pending.targets.push(...targets)
     pending.covers.push(...targets.map((t) => t.coverUrl))
     holdTracks(targets)
@@ -2100,7 +2109,9 @@ export default function App(): React.JSX.Element {
     }
     const undo = () => {
       unforgetAnalysisTracks(pending.targets.map((t) => t.id))
-      restoreTracks(pending.targets)
+      // Each removal went back to its place in the list as it stood after the earlier ones, so
+      // they come back newest first.
+      for (const { rows, positions } of pending.batches.toReversed()) restoreTracks(rows, positions)
       void seedCachedAnalyses(
         queryClient,
         pending.targets.map((t) => t.inputPath),
@@ -2157,6 +2168,10 @@ export default function App(): React.JSX.Element {
       )
       dropHeldTracks(pending.targets.filter((t) => gone.has(t.inputPath)).map((t) => t.id))
       pending.targets = pending.targets.filter((t) => !gone.has(t.inputPath))
+      pending.batches = pending.batches.map(({ rows, positions }) => ({
+        rows: rows.filter((t) => !gone.has(t.inputPath)),
+        positions: positions.filter((_, i) => !gone.has(rows[i].inputPath)),
+      }))
     }
     removeTracks(ids, everywhere)
   })
