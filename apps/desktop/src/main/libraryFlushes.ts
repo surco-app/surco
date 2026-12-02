@@ -1511,6 +1511,7 @@ export function removalLibraryDeps(
             removalOutcomes(
               paths,
               REKORDBOX_KEYS.runningReason,
+              rekordbox.collectionMissing ? 'unverified' : 'skipped',
               (run) =>
                 flushLibraryRepoints(
                   {
@@ -1541,6 +1542,7 @@ export function removalLibraryDeps(
             removalOutcomes(
               paths,
               ENGINE_KEYS.runningReason,
+              engine.collectionMissing ? 'unverified' : 'skipped',
               (run) =>
                 flushLibraryRepoints(
                   {
@@ -1568,7 +1570,7 @@ export function removalLibraryDeps(
           await traktor.track('export', 'activity.traktorSync', async () => ({}), {
             summary: () => ({ detailKey: 'activity.traktorSyncCollectionMissing' }),
           })
-          return paths.map(() => 'skipped' as const)
+          return paths.map(() => 'unverified' as const)
         }
       : traktor.traktorNmlPath
         ? (paths) =>

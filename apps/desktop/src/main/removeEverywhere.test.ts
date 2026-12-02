@@ -101,6 +101,12 @@ describe('removeEverywhere', () => {
     },
   )
 
+  it('keeps a file a library could not check as unverified, not as listed', async () => {
+    const d = deps({ libraries: { traktor: step('unverified') } })
+    expect(await removeEverywhere([file('/a')], d)).toEqual([{ where: 'kept', held: 'unverified' }])
+    expect(d.deleteMusic).not.toHaveBeenCalled()
+  })
+
   it('counts a step that throws as failed for all its files and warns', async () => {
     const d = deps({
       libraries: {

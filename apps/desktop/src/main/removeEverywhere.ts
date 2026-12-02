@@ -73,6 +73,8 @@ export function removeEverywhere(
           `library:removeEverywhere ${library} answered for the wrong number of files`,
           outcomes,
         )
+      for (const [at, index] of alive.entries())
+        if (outcomes[at] === 'unverified') results[index] = { where: 'kept', held: 'unverified' }
       alive = alive.filter((_, at) => LETS_THROUGH.has(outcomes[at]))
     }
 

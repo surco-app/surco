@@ -896,7 +896,9 @@ describe('removalLibraryDeps', () => {
     )
   })
 
-  it('reports every file skipped and says why in Activity when the Traktor collection is missing', async () => {
+  // A collection that is not there cannot say whether it lists the file, so the trash notice
+  // must say Surco couldn't check, not that a DJ program uses it.
+  it('reports every file unverified and says why in Activity when the Traktor collection is missing', async () => {
     REMOVALS.removeFromCollection.mockClear()
     const events: ActivityEvent[] = []
     const off = activity.subscribe((e) => events.push(e))
@@ -904,13 +906,29 @@ describe('removalLibraryDeps', () => {
       everything,
       { ...found, traktor: { enabled: true, found: false } },
       async () => {
-        expect(await stepsOf().traktor?.(['/m/a.mp3', '/m/b.mp3'])).toEqual(['skipped', 'skipped'])
+        expect(await stepsOf().traktor?.(['/m/a.mp3', '/m/b.mp3'])).toEqual([
+          'unverified',
+          'unverified',
+        ])
       },
     )
     off()
     expect(events.map((e) => e.detailKey)).toContain('activity.traktorSyncCollectionMissing')
     expect(REMOVALS.removeFromCollection).not.toHaveBeenCalled()
   })
+
+  it.each(['rekordbox', 'engine'] as const)(
+    'reports every file unverified when the %s collection is missing',
+    async (program) => {
+      await withLibraries(
+        everything,
+        { ...found, [program]: { enabled: true, found: false } },
+        async () => {
+          expect(await stepsOf()[program]?.(['/m/a.mp3'])).toEqual(['unverified'])
+        },
+      )
+    },
+  )
 
   it('keeps every file when Traktor is open and the user does not close it, with the dialog and the Activity row', async () => {
     const closed = host({ ensureTraktorClosed: vi.fn(async () => false) })

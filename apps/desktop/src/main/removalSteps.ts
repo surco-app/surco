@@ -48,17 +48,18 @@ function resultOf(report: LibraryRemoveReport, runningReason: string): LibraryRe
 }
 
 // The shared library flush owns the Activity row and the dialog for an app left open; this keeps
-// what the writer said about each file. A flush that never ran the writer (the collection
-// missing) leaves every file skipped.
+// what the writer said about each file. A flush that never ran the writer leaves every file
+// as `unrun` says: unverified for a collection that is missing, skipped otherwise.
 export async function removalOutcomes(
   paths: string[],
   runningReason: string,
+  unrun: LibraryRemoveOutcome,
   flush: (
     run: (path: string, list: string[]) => Promise<LibraryRepointResult[]>,
   ) => Promise<unknown>,
   write: (path: string, list: string[]) => Promise<LibraryRemoveReport[]>,
 ): Promise<LibraryRemoveOutcome[]> {
-  let outcomes: LibraryRemoveOutcome[] = paths.map(() => 'skipped')
+  let outcomes: LibraryRemoveOutcome[] = paths.map(() => unrun)
   await flush(async (path, list) => {
     const reports = await write(path, list)
     outcomes = reports.map((r) => r.outcome)

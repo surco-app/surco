@@ -34,6 +34,7 @@ describe('removalOutcomes', () => {
     const outcomes = await removalOutcomes(
       reports.map((_, i) => `/p${i}`),
       'x-running',
+      'skipped',
       async (run) => {
         results = await run('/db', [])
       },
@@ -81,14 +82,16 @@ describe('removalOutcomes', () => {
     ])
   })
 
-  it('leaves every file skipped when the flush never ran the writer, so none is trashed with a live entry', async () => {
-    const write = vi.fn()
-    expect(await removalOutcomes(['/a', '/b'], 'x-running', async () => undefined, write)).toEqual([
-      'skipped',
-      'skipped',
-    ])
-    expect(write).not.toHaveBeenCalled()
-  })
+  it.each(['skipped', 'unverified'] as const)(
+    'leaves every file %s when the flush never ran the writer, so none is trashed with a live entry',
+    async (unrun) => {
+      const write = vi.fn()
+      expect(
+        await removalOutcomes(['/a', '/b'], 'x-running', unrun, async () => undefined, write),
+      ).toEqual([unrun, unrun])
+      expect(write).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('virtualdjRemovalStep', () => {
