@@ -99,6 +99,23 @@ describe('useColumnLayout', () => {
     expect(document.body.style.cursor).toBe('')
   })
 
+  // The divider holds the pointer captured for the drag. When the capture goes without a
+  // pointerup (the window loses focus, the divider unmounts) the drag must end with it, or
+  // the columns keep following a pointer the DJ already let go of.
+  it('ends the drag when the divider loses the pointer capture without a pointerup', () => {
+    const { result, onCommit } = setup()
+    const before = result.current.widths.list
+    act(() => result.current.startResize('list', pointerDown(300)))
+    act(() => {
+      document.body.dispatchEvent(new Event('lostpointercapture', { bubbles: true }))
+    })
+    expect(document.body.style.cursor).toBe('')
+    act(() => pointer('pointermove', 400))
+    flushFrames()
+    expect(result.current.widths.list).toBe(before)
+    expect(onCommit).not.toHaveBeenCalled()
+  })
+
   it('commits nothing for a click on the divider that moves nothing', () => {
     const { result, onCommit } = setup()
     act(() => result.current.startResize('list', pointerDown(300)))
