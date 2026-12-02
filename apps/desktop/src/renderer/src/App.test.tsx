@@ -14444,7 +14444,7 @@ describe('App metadata undo', () => {
     await renderApp()
     await addTwoTracks()
 
-    fireEvent.keyDown(window, { key: 'f', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'h', ctrlKey: true })
     fireEvent.change(await screen.findByTestId('find-replace-find'), { target: { value: 'Deep' } })
     fireEvent.change(screen.getByTestId('find-replace-replace'), { target: { value: 'Dub' } })
     fireEvent.click(screen.getByTestId('find-replace-apply'))
@@ -14461,6 +14461,19 @@ describe('App metadata undo', () => {
     expect(screen.getByText('Metadata restored on 2 tracks')).toBeInTheDocument()
   })
 
+  // ⌘F is where every Mac app puts its search, so it reaches the list search even while
+  // the cursor sits in a metadata field.
+  it('focuses the track search on ⌘F, also from a metadata field', async () => {
+    await renderApp()
+    await addTwoTracks()
+    const title = await screen.findByTestId('field-title')
+    title.focus()
+
+    fireEvent.keyDown(title, { key: 'f', ctrlKey: true })
+
+    expect(screen.getByTestId('track-search')).toHaveFocus()
+  })
+
   // The same field typed across a selection is one step too: every selected track gets its
   // own value back with one ⌘Z however many pauses the typing had, the sweep under it stays
   // until the next ⌘Z, and ⇧⌘Z puts it back.
@@ -14470,7 +14483,7 @@ describe('App metadata undo', () => {
     })
     await renderApp()
     const rows = await addTwoTracks()
-    fireEvent.keyDown(window, { key: 'f', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'h', ctrlKey: true })
     fireEvent.change(await screen.findByTestId('find-replace-find'), { target: { value: 'Deep' } })
     fireEvent.change(screen.getByTestId('find-replace-replace'), { target: { value: 'Dub' } })
     fireEvent.click(screen.getByTestId('find-replace-apply'))

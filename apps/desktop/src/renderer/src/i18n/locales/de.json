@@ -1692,7 +1692,7 @@
       "conflict": "Zwei Befehle teilen sich ein Kürzel. Lös den Konflikt, um zu speichern.",
       "conflictWith": "Gleiche Tasten wie {{command}}. Ändere eines, um zu speichern.",
       "conflictElsewhere": "Zwei Befehle teilen sich ein Kürzel. Behebe es unter Kürzel, um zu speichern.",
-      "fixedNav": "Immer aktiv (nicht änderbar): ↑↓ oder j / k bewegen sich durch die Trackliste und die Suchergebnisse, Pos1 / Ende springen an die Enden und Bild ↑ / Bild ↓ blättern seitenweise.",
+      "fixedNav": "Immer aktiv (nicht änderbar): ↑↓ oder j / k bewegen sich durch die Trackliste und die Suchergebnisse, Pos1 / Ende springen an die Enden und Bild ↑ / Bild ↓ blättern seitenweise. / führt ebenfalls zur Suche in der Liste.",
       "groupTrim": "Stille-Editor",
       "groupTrimHint": "Solange der Schnittbereich geöffnet ist",
       "groupTrackList": "Trackliste",

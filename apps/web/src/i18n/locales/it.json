@@ -1207,7 +1207,7 @@
           }
         ],
         "points": [
-          "⌘F cerca e sostituisce in tutti i brani, e ti dice quanti ne toccherà prima di farlo.",
+          "⌥⌘F cerca e sostituisce in tutti i brani, e ti dice quanti ne toccherà prima di farlo.",
           "Esporta la configurazione in un file, oppure punta la sua cartella su iCloud Drive o Dropbox per condividerla tra più Mac.",
           "Niente passa da un server di Surco. Nessun account, nessun cloud, nessuna telemetria."
         ],
@@ -3037,7 +3037,7 @@
           },
           {
             "title": "Apri «Trova e sostituisci»",
-            "text": "Con ⌘F, o Ctrl+F su Windows."
+            "text": "Con ⌥⌘F, o Ctrl+H su Windows."
           },
           {
             "title": "Scrivi cosa cercare e con cosa sostituirlo",

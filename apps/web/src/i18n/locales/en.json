@@ -1207,7 +1207,7 @@
           }
         ],
         "points": [
-          "⌘F finds and replaces across every track, and tells you how many it will touch first.",
+          "⌥⌘F finds and replaces across every track, and tells you how many it will touch first.",
           "Export your configuration to a file, or point its folder at iCloud Drive or Dropbox to share it across Macs.",
           "Nothing goes through a Surco server. No account, no cloud, no telemetry."
         ],
@@ -3037,7 +3037,7 @@
           },
           {
             "title": "Open “Find & Replace”",
-            "text": "With ⌘F, or Ctrl+F on Windows."
+            "text": "With ⌥⌘F, or Ctrl+H on Windows."
           },
           {
             "title": "Type what to find and what to change it to",

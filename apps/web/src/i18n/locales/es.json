@@ -1207,7 +1207,7 @@
           }
         ],
         "points": [
-          "⌘F busca y reemplaza en todas las pistas, y te dice cuántas tocará antes de hacerlo.",
+          "⌥⌘F busca y reemplaza en todas las pistas, y te dice cuántas tocará antes de hacerlo.",
           "Exporta tu configuración a un archivo, o apunta su carpeta a iCloud Drive o Dropbox para compartirla entre varios Mac.",
           "Nada pasa por un servidor de Surco. No hay cuenta, ni nube, ni telemetría."
         ],
@@ -3037,7 +3037,7 @@
           },
           {
             "title": "Abre «Buscar y reemplazar»",
-            "text": "Con ⌘F, o Ctrl+F en Windows."
+            "text": "Con ⌥⌘F, o Ctrl+H en Windows."
           },
           {
             "title": "Escribe qué buscar y por qué cambiarlo",

@@ -239,7 +239,7 @@ export interface CommandDeps {
   editorConvertLabelRef: { readonly current: string }
   // The editor's library copy action (Update or Replace), null while its body only converts.
   editorLibraryRunRef: { readonly current: ((onStarted?: () => void) => void) | null }
-  // The sidebar's track-filter field — the `/` shortcut focuses this.
+  // The sidebar's track-filter field — ⌘F focuses this.
   trackSearchRef: { readonly current: HTMLInputElement | null }
   pickFiles: () => void
   // Opens the Apple Music playlist picker. Undefined off macOS, where the command is

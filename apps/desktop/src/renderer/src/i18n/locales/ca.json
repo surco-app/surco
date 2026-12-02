@@ -1692,7 +1692,7 @@
       "conflict": "Dues ordres comparteixen una drecera. Resol-ho per poder desar.",
       "conflictWith": "Les mateixes tecles que {{command}}. Canvia'n una per poder desar.",
       "conflictElsewhere": "Hi ha dues ordres amb la mateixa drecera. Revisa-ho a Dreceres per poder desar.",
-      "fixedNav": "Sempre actives (no es poden reassignar). ↑↓ o j / k recorren la llista de pistes i els resultats de la cerca, Inici / Fi van als extrems i Re Pàg / Av Pàg salten de pàgina.",
+      "fixedNav": "Sempre actives (no es poden reassignar). ↑↓ o j / k recorren la llista de pistes i els resultats de la cerca, Inici / Fi van als extrems i Re Pàg / Av Pàg salten de pàgina. / també porta al cercador de la llista.",
       "groupTrim": "Editor de silencis",
       "groupTrimHint": "Amb la secció de retall oberta",
       "groupTrackList": "Llista de pistes",

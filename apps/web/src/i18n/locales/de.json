@@ -1209,7 +1209,7 @@
           }
         ],
         "points": [
-          "⌘F sucht und ersetzt in allen Tracks und sagt dir vorher, wie viele es betrifft.",
+          "⌥⌘F sucht und ersetzt in allen Tracks und sagt dir vorher, wie viele es betrifft.",
           "Exportiere deine Konfiguration in eine Datei oder leg ihren Ordner in iCloud Drive oder Dropbox, um sie zwischen Macs zu teilen.",
           "Nichts läuft über einen Surco-Server. Kein Konto, keine Cloud, keine Telemetrie."
         ],
@@ -3039,7 +3039,7 @@
           },
           {
             "title": "Öffne „Suchen & Ersetzen“",
-            "text": "Mit ⌘F, oder Strg+F unter Windows."
+            "text": "Mit ⌥⌘F, oder Strg+H unter Windows."
           },
           {
             "title": "Gib ein, was gesucht und wodurch es ersetzt wird",

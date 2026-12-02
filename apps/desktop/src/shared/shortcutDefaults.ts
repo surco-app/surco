@@ -29,7 +29,9 @@ export const SHORTCUT_DEFAULTS: ShortcutDef[] = [
   { id: 'process-current', chord: ['mod', 'enter'] },
   { id: 'process-all', chord: ['mod', 'shift', 'enter'] },
   { id: 'add', chord: ['mod', 'o'] },
-  { id: 'find-replace', chord: ['mod', 'f'] },
+  // Ctrl+Alt is AltGr off the Mac (AltGr+F types [ in Hungarian), so Windows takes the
+  // Ctrl+H its own editors use for replace.
+  { id: 'find-replace', chord: ['mod', 'alt', 'f'], winChord: ['mod', 'h'] },
   { id: 'rename', chord: ['mod', 'shift', 'r'] },
   { id: 'reveal', chord: ['mod', 'r'] },
   { id: 'info', chord: ['mod', 'i'] },
@@ -44,7 +46,7 @@ export const SHORTCUT_DEFAULTS: ShortcutDef[] = [
   { id: 'prev-in-field', chord: ['alt', 'up'], liveWhileTyping: true },
   { id: 'seek-back', chord: ['left'] },
   { id: 'seek-forward', chord: ['right'] },
-  { id: 'search', chord: ['/'] },
+  { id: 'search', chord: ['mod', 'f'] },
   // List-wide toolbar actions. select-all keeps the typing guard so ⌘A still selects
   // text inside a field; the rest are mod-combos that stay live while editing, matching
   // rename (⌘⇧R) and the other toolbar shortcuts.

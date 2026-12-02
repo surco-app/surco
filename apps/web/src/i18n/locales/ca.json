@@ -1207,7 +1207,7 @@
           }
         ],
         "points": [
-          "⌘F cerca i substitueix a totes les pistes, i et diu quantes en tocarà abans de fer-ho.",
+          "⌥⌘F cerca i substitueix a totes les pistes, i et diu quantes en tocarà abans de fer-ho.",
           "Exporta la configuració a un fitxer, o apunta'n la carpeta a iCloud Drive o Dropbox per compartir-la entre diversos Mac.",
           "Res no passa per cap servidor de Surco. No hi ha compte, ni núvol, ni telemetria."
         ],
@@ -3037,7 +3037,7 @@
           },
           {
             "title": "Obre «Cercar i reemplaçar»",
-            "text": "Amb ⌘F, o Ctrl+F al Windows."
+            "text": "Amb ⌥⌘F, o Ctrl+H al Windows."
           },
           {
             "title": "Escriu què vols cercar i per què ho vols canviar",

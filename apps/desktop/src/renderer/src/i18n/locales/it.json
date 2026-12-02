@@ -1692,7 +1692,7 @@
       "conflict": "Due comandi hanno la stessa scorciatoia. Risolvi il conflitto per salvare.",
       "conflictWith": "Stessi tasti di {{command}}. Cambiane uno per salvare.",
       "conflictElsewhere": "Due comandi hanno la stessa scorciatoia. Controlla in Scorciatoie per salvare.",
-      "fixedNav": "Sempre attive (non riassegnabili). ↑↓ o j / k scorrono l'elenco dei brani e i risultati della ricerca, Inizio / Fine vanno agli estremi e Pag su / Pag giù saltano di una pagina.",
+      "fixedNav": "Sempre attive (non riassegnabili). ↑↓ o j / k scorrono l'elenco dei brani e i risultati della ricerca, Inizio / Fine vanno agli estremi e Pag su / Pag giù saltano di una pagina. / porta anche alla ricerca nell'elenco.",
       "groupTrim": "Editor dei silenzi",
       "groupTrimHint": "Con la sezione del taglio aperta",
       "groupTrackList": "Elenco dei brani",
