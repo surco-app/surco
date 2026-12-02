@@ -45,8 +45,8 @@ const FINE_FACTOR = 0.25
 const DELTA_LABEL_GAP_PX = 14
 const LOUPE_TOP_GAP_PX = 6
 const LOUPE_KICK_MARGIN_MS = 5
-const BAR_LINE_OPACITY = 0.8
-const BEAT_LINE_OPACITY = 0.4
+const BAR_LINE_OPACITY = 1
+const BEAT_LINE_OPACITY = 0.6
 const ZOOM_BUTTON =
   'press flex h-6 w-6 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg disabled:pointer-events-none disabled:opacity-40'
 
@@ -720,7 +720,7 @@ export function CueWaveDetail({
                     ? snapped
                       ? 'var(--color-good)'
                       : 'var(--color-accent)'
-                    : 'var(--color-fg-dim)',
+                    : 'var(--color-fg)',
                   opacity: b.ms === grabbedLine ? 1 : BEAT_LINE_OPACITY,
                   ...(b.ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
                 }}
@@ -744,7 +744,7 @@ export function CueWaveDetail({
                   // A 1 px line centred by half a pixel straddled two device pixels at half intensity each.
                   ...(ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
                   backgroundColor: 'var(--color-danger)',
-                  opacity: ms === grabbedLine ? 1 : BAR_LINE_OPACITY,
+                  opacity: BAR_LINE_OPACITY,
                 }}
                 className="absolute bottom-0"
               />

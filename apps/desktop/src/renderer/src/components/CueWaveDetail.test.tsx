@@ -79,7 +79,7 @@ describe('CueWaveDetail', () => {
     expect(ticks).toHaveLength(48)
     const canvas = container.querySelector('canvas') as HTMLCanvasElement
     for (const tick of ticks) {
-      expect(tick.style.backgroundColor).toBe('var(--color-fg-dim)')
+      expect(tick.style.backgroundColor).toBe('var(--color-fg)')
       expect(canvas.compareDocumentPosition(tick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
   })
@@ -99,14 +99,13 @@ describe('CueWaveDetail', () => {
       const downbeats = shifted.filter((b) => b.beat === 1).map((b) => b.ms)
       for (const line of lines) {
         expect(downbeats).toContain(Number(line.dataset.ms))
-        expect(Number(line.style.opacity)).toBeGreaterThanOrEqual(0.7)
-        expect(Number(line.style.opacity)).toBeLessThanOrEqual(0.9)
+        expect(line.style.opacity).toBe('1')
         expect(line.style.width).toBe('1px')
         expect(line.childElementCount).toBe(0)
       }
       expect(new Set(lines.map((l) => (Number(l.dataset.ms) / 500) % 4))).toEqual(new Set([2]))
       const ticks = screen.getAllByTestId('cue-detail-beat')
-      for (const tick of ticks) expect(tick.style.backgroundColor).toBe('var(--color-fg-dim)')
+      for (const tick of ticks) expect(tick.style.backgroundColor).toBe('var(--color-fg)')
       const tinted = [...view.container.querySelectorAll<HTMLElement>('*')].filter((el) =>
         [el.style.backgroundColor, el.style.borderTopColor, el.style.borderBottomColor].includes(
           red,
@@ -1563,7 +1562,7 @@ describe('CueWaveDetail grid drag', () => {
   it('draws the beat lines in the accent while dragging, and the grabbed beat thicker', () => {
     const { stage } = gridSetup(true, { quantize: 'beat' })
     expect(screen.getAllByTestId('cue-detail-beat')[0].style.backgroundColor).toBe(
-      'var(--color-fg-dim)',
+      'var(--color-fg)',
     )
     fireEvent.mouseDown(stage, { button: 0, clientX: 112 })
     fireEvent.mouseMove(window, { clientX: 113 })
