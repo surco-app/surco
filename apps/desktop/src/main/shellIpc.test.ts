@@ -509,6 +509,48 @@ describe('registerShellIpc — a file from the Music tab', () => {
     expect(trashItem).not.toHaveBeenCalled()
   })
 
+  it('builds the steps before trashing anything and fails only the routed files when that throws', async () => {
+    const s = setup()
+    s.removal.steps.mockImplementation(() => {
+      throw new Error('no host')
+    })
+    registerShellIpc(
+      fakeMediaAccess([s.tabFile, s.loose]),
+      unused,
+      s.libraryHolds,
+      s.musicHolds,
+      s.removal as never,
+    )
+    const result = await handlerFor('shell:trash')({}, [
+      { path: s.loose, permanentConfirmed: false },
+      { path: s.tabFile, permanentConfirmed: false, music: ref },
+    ])
+    expect(result).toEqual([{ where: 'trash' }, { where: 'failed' }])
+    expect(s.deleteMusic).not.toHaveBeenCalled()
+    expect(trashItem).not.toHaveBeenCalledWith(s.tabFile)
+  })
+
+  it('routes every copy of a path through its Music entry when only one copy names it', async () => {
+    const s = setup()
+    trashItem.mockImplementation(async () => {
+      s.order.push('trash')
+    })
+    registerShellIpc(
+      fakeMediaAccess([s.tabFile]),
+      unused,
+      s.libraryHolds,
+      s.musicHolds,
+      s.removal as never,
+    )
+    const result = await handlerFor('shell:trash')({}, [
+      { path: s.tabFile, permanentConfirmed: false },
+      { path: s.tabFile, permanentConfirmed: false, music: ref },
+    ])
+    expect(result).toEqual([{ where: 'trash' }, { where: 'trash' }])
+    expect(s.order).toEqual(['library', 'music', 'trash'])
+    expect(s.deleteMusic).toHaveBeenCalledTimes(1)
+  })
+
   it('follows today path for a Music file when there is no removal (Windows)', async () => {
     const s = setup()
     registerShellIpc(fakeMediaAccess([s.tabFile]), unused, s.libraryHolds, s.musicHolds)

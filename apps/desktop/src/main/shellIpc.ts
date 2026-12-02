@@ -106,8 +106,23 @@ export function registerShellIpc(
       }
     }
     const results: TrashOutcome[] = asked.map(() => ({ where: 'failed' }))
+    // A path sent twice, once with its Music entry, goes through Music in every copy: the
+    // plain copy would otherwise trash the file while its entry is still alive.
+    const musicOf = new Map<string, MusicEntryRef>()
+    if (removal)
+      for (const { path, music } of asked)
+        if (path !== undefined && music !== undefined && !musicOf.has(path))
+          musicOf.set(path, music)
     const throughMusic = (item: (typeof asked)[number]) =>
-      removal !== undefined && item.path !== undefined && item.music !== undefined
+      item.path !== undefined && musicOf.has(item.path)
+    let steps: ReturnType<NonNullable<typeof removal>['steps']> | undefined
+    if (removal && musicOf.size > 0) {
+      try {
+        steps = removal.steps(e.sender)
+      } catch (err) {
+        log.warn('Library removal steps failed', err instanceof Error ? err.message : String(err))
+      }
+    }
     const plain = asked.flatMap((item, index) => (throughMusic(item) ? [] : [index]))
     const holds = await holdsOf(plain.map((index) => asked[index].path))
     await Promise.all(
@@ -119,15 +134,15 @@ export function registerShellIpc(
       }),
     )
     const routed = asked.flatMap((item, index) => (throughMusic(item) ? [index] : []))
-    if (removal && routed.length > 0) {
+    if (removal && steps && routed.length > 0) {
       const outcomes = await removeEverywhere(
         routed.map((index) => ({
           path: asked[index].path as string,
           permanentConfirmed: asked[index].permanentConfirmed,
-          music: asked[index].music as MusicEntryRef,
+          music: musicOf.get(asked[index].path as string) as MusicEntryRef,
         })),
         {
-          libraries: removal.steps(e.sender),
+          libraries: steps,
           deleteMusic: removal.deleteMusic,
           holds: (paths) => holdsOf(paths),
           trash: trashOne,
