@@ -515,22 +515,36 @@ export function TrackListHeader({
                     )}
                     {exportTools.map(listTool)}
                     <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
-                    <MenuAction
-                      testid="remove-selected"
-                      icon={ListMinus}
-                      label={removeLabel ?? tr('trackList.context.remove')}
-                      hint={hintFor('remove')}
-                      disabled={!selectedId && selectedIds.length === 0}
-                      onClick={() => run(onRemoveSelected)}
-                    />
-                    <MenuAction
-                      testid="trash-selected"
-                      icon={Trash2}
-                      label={tr('header.menu.trash')}
-                      danger
-                      disabled={!selectedId && selectedIds.length === 0}
-                      onClick={() => run(onTrashSelected)}
-                    />
+                    {tab === 'appleMusic' ? (
+                      <MenuAction
+                        testid="delete-selected"
+                        icon={Trash2}
+                        label={tr('trackList.context.delete')}
+                        hint={hintFor('remove')}
+                        danger
+                        disabled={!selectedId && selectedIds.length === 0}
+                        onClick={() => run(onTrashSelected)}
+                      />
+                    ) : (
+                      <>
+                        <MenuAction
+                          testid="remove-selected"
+                          icon={ListMinus}
+                          label={removeLabel ?? tr('trackList.context.remove')}
+                          hint={hintFor('remove')}
+                          disabled={!selectedId && selectedIds.length === 0}
+                          onClick={() => run(onRemoveSelected)}
+                        />
+                        <MenuAction
+                          testid="trash-selected"
+                          icon={Trash2}
+                          label={tr('header.menu.trash')}
+                          danger
+                          disabled={!selectedId && selectedIds.length === 0}
+                          onClick={() => run(onTrashSelected)}
+                        />
+                      </>
+                    )}
                     <MenuAction
                       testid="clear-all"
                       icon={ListX}

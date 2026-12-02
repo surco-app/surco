@@ -1322,6 +1322,27 @@ describe('buildCommands in the Apple Music tab', () => {
     expect(askTrashSelected).toHaveBeenCalledTimes(1)
   })
 
+  // Two palette entries that both delete would read as two different actions: the palette
+  // lists Delete once, and trash-selected keeps only its shortcut there.
+  it('lists Delete once in the palette while the trash shortcut still reaches it', () => {
+    const askTrashSelected = vi.fn()
+    const commands = buildCommands(
+      makeDeps({ musicTab: true, askTrashSelected, selected: track() }),
+    )
+    const deleting = filterCommands(commands, '').filter((c) =>
+      ['remove', 'trash-selected'].includes(c.id),
+    )
+    expect(deleting.map((c) => [c.id, c.title])).toEqual([['remove', 'trackList.context.delete']])
+    deleting[0].run()
+    runCommand(commands, 'trash-selected')
+    expect(askTrashSelected).toHaveBeenCalledTimes(2)
+  })
+
+  it('lists both in the palette in any other tab', () => {
+    const ids = filterCommands(buildCommands(makeDeps({ selected: track() })), '').map((c) => c.id)
+    expect(ids).toEqual(expect.arrayContaining(['remove', 'trash-selected']))
+  })
+
   it('keeps the clear a list action that never reaches the Delete flow', () => {
     const askTrashSelected = vi.fn()
     const askClearAll = vi.fn()

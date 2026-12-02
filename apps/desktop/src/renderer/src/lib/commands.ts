@@ -52,6 +52,8 @@ export interface Command {
   // Which palette section the command lists under. Required on purpose: a new
   // command without a group would silently render ungrouped.
   group: CommandGroup
+  // Reached only by its shortcut: another palette entry already does the same.
+  hidden?: boolean
   run: () => void
 }
 
@@ -74,9 +76,10 @@ export function filterCommands(
   query: string,
   usage: Record<string, number> = {},
 ): Command[] {
+  const listed = commands.filter((c) => !c.hidden)
   const q = fold(query.trim())
-  if (!q) return commands
-  const matches = commands.filter((c) => fold(`${c.title} ${c.keywords ?? ''}`).includes(q))
+  if (!q) return listed
+  const matches = listed.filter((c) => fold(`${c.title} ${c.keywords ?? ''}`).includes(q))
   return matches
     .map((c, i) => ({ c, i }))
     .sort((a, b) => (usage[b.c.id] ?? 0) - (usage[a.c.id] ?? 0) || a.i - b.i)
@@ -1027,6 +1030,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       title: tr('commands.trashSelected'),
       hint: hintFor('trash-selected'),
       enabled: selectedTracksCount > 0 || !!selected,
+      hidden: musicTab,
       run: askTrashSelected,
     },
     {

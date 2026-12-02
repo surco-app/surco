@@ -667,3 +667,28 @@ describe('TrackListHeader menu placement', () => {
     expect(1280 - right - 420).toBeGreaterThanOrEqual(8)
   })
 })
+
+// In the Apple Music tab a row is its Music entry, so the list menu offers the same one Delete
+// as the row's own menu: no list-only removal that leaves the entry, no Trash that leaves Music
+// pointing at nothing.
+describe('TrackListHeader in the Apple Music tab', () => {
+  it('offers one Delete for the selection instead of remove and trash', () => {
+    const handlers = renderHeader({ tab: 'appleMusic' })
+    openMenu()
+    expect(screen.queryByTestId('remove-selected')).toBeNull()
+    expect(screen.queryByTestId('trash-selected')).toBeNull()
+    const del = screen.getByTestId('delete-selected')
+    expect(del).toHaveTextContent(i18n.t('trackList.context.delete'))
+    fireEvent.click(del)
+    expect(handlers.onTrashSelected).toHaveBeenCalledTimes(1)
+    expect(handlers.onRemoveSelected).not.toHaveBeenCalled()
+  })
+
+  it('keeps remove and trash apart in any other tab', () => {
+    renderHeader({ tab: 'rekordbox' })
+    openMenu()
+    expect(screen.getByTestId('remove-selected')).toBeInTheDocument()
+    expect(screen.getByTestId('trash-selected')).toBeInTheDocument()
+    expect(screen.queryByTestId('delete-selected')).toBeNull()
+  })
+})
