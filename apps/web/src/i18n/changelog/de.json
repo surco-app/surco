@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.47",
+    "date": "December 2, 2026",
+    "title": "Das Raster, von Hand",
+    "items": [
+      {
+        "text": "Verschieb das Raster im Cue-Editor von Hand. Zieh es mit ⌥ oder mit „Raster ziehen“, und mit „Am Kick einrasten“ bleibt es an der Kick hängen. Ein Doppelklick schickt die nächste Linie auf den Schlag.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Der erste Schlag jedes Takts erscheint rot über der Wellenform, die übrigen Schläge als kurze Striche.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Mit zwei Fingern auf dem Trackpad bewegst du dich auf der Wellenform des Cue-Editors durch den Track.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Öffnest du einen Track ohne Cues, bringt „Auto-Markieren“ seine Vorschläge von selbst. Was du entfernst, kommt nicht wieder, und in den Einstellungen schaltest du es mit „Marken vorschlagen, wenn ein Track ohne Cues geöffnet wird“ ab.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "⌘S speichert die Cues des Tracks direkt im Editor.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "In Einstellungen, Cues legt „Phrasen“ fest, ob die Phrasenzahl unter den Cues erscheint und ob sie beim Speichern der Cues in den Kommentar kommt.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Ein neuer mitgelieferter Ablauf, „Mix in 64 ×3“. Es ist der Countdown aus drei farbigen Hot Cues, den die Anleitung zeigt.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "AIFF-Dateien spielen sofort, ohne aufs Konvertieren zu warten. Klick auf die Wellenform, um irgendwo zu starten, und die Medientasten starten einen gestoppten Track wieder.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Im Apple-Music-Tab fragt „Löschen“ erst nach, nimmt den Track dann aus Music und den Playlists deiner DJ-Programme und legt die Datei in den Papierkorb.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Im Menü „Kataloge“ der Ergebnisspalte wählst du, wo gesucht wird, und siehst, wie viele Ergebnisse jeder Katalog bringt.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "„Zu Playlist hinzufügen“ zeigt deine Playlist-Ordner als Untermenüs statt einer langen Liste.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Der Einrichtungsassistent fragt „Gruppierst du deine Musik?“. Wenn nicht, bleibt das Gruppierungsfeld weg.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "rekordbox-Playlists, die du mit Cloud Library Sync abgleichst, erscheinen wieder. Hast du deine Apple-Music-Mediathek verschoben, gelten ihre Tracks nicht mehr als Dateien, die fehlen.",
+        "in": "1.47.0"
+      }
+    ]
+  },
+  {
     "version": "1.46",
     "date": "November 30, 2026",
     "title": "Deine Bibliothekstracks bleiben, wo sie sind",

@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.47",
+    "date": "December 2, 2026",
+    "title": "La griglia, a mano",
+    "items": [
+      {
+        "text": "Sposta la griglia a mano nell’editor dei cue. Trascinala con ⌥ o con «Trascina la griglia», e con «Calamita sul colpo» si aggancia alla cassa. Un doppio clic porta sul colpo la linea più vicina.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Il primo tempo di ogni battuta appare in rosso sulla forma d’onda, e gli altri tempi come tacche corte.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Con due dita sul trackpad scorri il brano sulla forma d’onda dell’editor dei cue.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Quando apri un brano senza cue, «Auto marca» porta i suoi suggerimenti da solo. Quelli che togli non tornano, e puoi spegnerlo in Impostazioni con «Suggerisci segni quando apri un brano senza cue».",
+        "in": "1.47.0"
+      },
+      {
+        "text": "⌘S salva i cue del brano dall’editor.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "In Impostazioni, Cue, «Frasi» decide se il conteggio delle frasi appare sotto i cue e se va nel commento quando salvi i cue.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Un nuovo flusso incluso, «Mix in 64 ×3». È il conto alla rovescia di tre hot cue colorati che insegna la guida.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Gli AIFF suonano subito, senza aspettare la conversione. Clicca sulla forma d’onda per partire dove vuoi, e i tasti multimediali fanno ripartire un brano fermo.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Nella scheda di Apple Music, «Elimina» chiede prima, poi toglie il brano da Music e dalle playlist dei tuoi programmi DJ e manda il file nel cestino.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Scegli in quali cataloghi cerca la colonna dei risultati dal suo menu «Cataloghi», che dice quanti risultati porta ognuno.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "«Aggiungi alla playlist» mostra le tue cartelle di playlist come sottomenu, invece di un lungo elenco.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "L’assistente iniziale chiede «Raggruppi la tua musica?». Se non raggruppi, il campo del raggruppamento non compare.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Le playlist di rekordbox che sincronizzi con Cloud Library Sync tornano a comparire. Se hai spostato la libreria di Apple Music, i suoi brani non risultano più senza file.",
+        "in": "1.47.0"
+      }
+    ]
+  },
+  {
     "version": "1.46",
     "date": "November 30, 2026",
     "title": "I brani della tua libreria restano dove sono",

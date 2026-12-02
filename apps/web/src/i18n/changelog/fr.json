@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.47",
+    "date": "December 2, 2026",
+    "title": "La grille, à la main",
+    "items": [
+      {
+        "text": "Déplace la grille à la main dans l’éditeur de cues. Fais-la glisser avec ⌥ ou avec « Faire glisser la grille », et « Aimanter sur le kick » la colle au kick. Un double clic amène la ligne la plus proche sur le temps.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Le premier temps de chaque mesure apparaît en rouge sur la forme d’onde, et les autres temps en traits courts.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Avec deux doigts sur le trackpad, tu parcours le morceau sur la forme d’onde de l’éditeur de cues.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Quand tu ouvres un morceau sans cues, « Marquage auto » apporte ses suggestions tout seul. Celles que tu retires ne reviennent pas, et tu peux le couper dans Réglages avec « Suggérer des marques à l’ouverture d’un morceau sans cues ».",
+        "in": "1.47.0"
+      },
+      {
+        "text": "⌘S enregistre les cues du morceau depuis l’éditeur.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Dans Réglages, Cues, « Phrases » décide si le nombre de phrases s’affiche sous les cues et s’il va dans le commentaire quand tu enregistres les cues.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Un nouveau flux fourni, « Mix in 64 ×3 ». C’est le compte à rebours de trois hot cues en couleur que montre le guide.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Les AIFF se lisent tout de suite, sans attendre leur conversion. Clique sur la forme d’onde pour démarrer où tu veux, et les touches multimédia relancent un morceau arrêté.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Dans l’onglet Apple Music, « Supprimer » demande d’abord, puis retire le morceau de Music et des playlists de tes logiciels DJ et met le fichier à la corbeille.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Tu choisis dans quels catalogues cherche la colonne de résultats depuis son menu « Catalogues », qui indique combien de résultats chacun apporte.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "« Ajouter à une playlist » montre tes dossiers de playlists en sous-menus au lieu d’une longue liste.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "L’assistant de démarrage demande « Regroupes-tu ta musique ? ». Si ce n’est pas le cas, le champ de regroupement disparaît.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Les playlists rekordbox que tu synchronises avec Cloud Library Sync réapparaissent. Si tu as déplacé ta bibliothèque Apple Music, ses morceaux ne passent plus pour des fichiers manquants.",
+        "in": "1.47.0"
+      }
+    ]
+  },
+  {
     "version": "1.46",
     "date": "November 30, 2026",
     "title": "Les morceaux de ta bibliothèque restent à leur place",

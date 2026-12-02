@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.47",
+    "date": "December 2, 2026",
+    "title": "A grade, à mão",
+    "items": [
+      {
+        "text": "Mova a grade à mão no editor de cues. Arraste com ⌥ ou com “Arrastar a grade”, e “Ímã na batida” gruda ela no bumbo. Um clique duplo leva a linha mais próxima até a batida.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "O primeiro tempo de cada compasso aparece em vermelho sobre a onda, e os outros tempos como marcas curtas.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Com dois dedos no trackpad você percorre a faixa sobre a onda do editor de cues.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Ao abrir uma faixa sem cues, “Marcar automático” traz as sugestões sem você pedir. As que você tira não voltam, e dá para desligar em Ajustes com “Sugerir marcas ao abrir uma faixa sem cues”.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "⌘S salva os cues da faixa direto no editor.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Em Ajustes, Cues, “Frases” decide se a contagem de frases aparece abaixo dos cues e se vai para o comentário ao salvar os cues.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Um novo fluxo incluído, “Mix in 64 ×3”. É a contagem regressiva de três hot cues coloridos que o guia ensina.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Os AIFF tocam na hora, sem esperar a conversão. Clique na onda para começar onde quiser, e as teclas de mídia voltam a tocar uma faixa parada.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Na aba do Apple Music, “Excluir” pergunta antes, depois tira a faixa do Music e das playlists dos seus programas de DJ e manda o arquivo para a lixeira.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Você escolhe em quais catálogos a coluna de resultados busca pelo menu “Catálogos”, que mostra quantos resultados cada um traz.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "“Adicionar à playlist” mostra suas pastas de playlists como submenus, em vez de uma lista longa.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "O assistente inicial pergunta “Você agrupa suas músicas?”. Se não agrupa, o campo de agrupamento some.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "As playlists do rekordbox que você sincroniza com o Cloud Library Sync voltam a aparecer. Se você mudou de lugar a biblioteca do Apple Music, as faixas dela não aparecem mais como sem arquivo.",
+        "in": "1.47.0"
+      }
+    ]
+  },
+  {
     "version": "1.46",
     "date": "November 30, 2026",
     "title": "As faixas da sua biblioteca ficam onde estão",

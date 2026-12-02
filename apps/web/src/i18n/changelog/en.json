@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.47",
+    "date": "December 2, 2026",
+    "title": "The grid, by hand",
+    "items": [
+      {
+        "text": "Move the grid by hand in the cue editor. Drag it with ⌥ or with “Drag the grid”, and “Snap to the kick” sticks it to the kick. A double click sends the nearest line to the beat.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "The first beat of each bar shows in red over the wave, and the other beats as short marks.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Two fingers on the trackpad move you through the track on the cue editor’s wave.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "When a track without cues opens, “Auto mark” brings its suggestions without asking. The ones you remove don’t come back, and you can turn it off in Settings with “Suggest marks when a track without cues opens”.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "⌘S saves the track’s cues from the editor.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "In Settings, Cues, “Phrases” decides whether the phrase count shows under the cues and whether it goes into the comment when you save cues.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "A new bundled flow, “Mix in 64 ×3”. It is the countdown of three coloured hot cues the guide teaches.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "AIFF files play straight away, without waiting to be converted. Click the wave to start wherever you like, and the media keys start a stopped track again.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "In the Apple Music tab, “Delete” asks first, then takes the track out of Music and your DJ programs’ playlists and sends the file to the Trash.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Choose which catalogs the results column searches from its “Catalogs” menu, which says how many results each one brings.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "“Add to playlist” shows your playlist folders as submenus instead of one long list.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "The setup wizard asks “Do you group your music?”. If you don’t, the grouping field stays out of the way.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "rekordbox playlists you sync with Cloud Library Sync show up again. If you moved your Apple Music library, its tracks no longer show as missing their file.",
+        "in": "1.47.0"
+      }
+    ]
+  },
+  {
     "version": "1.46",
     "date": "November 30, 2026",
     "title": "Your library tracks stay where they are",

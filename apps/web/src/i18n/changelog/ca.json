@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.47",
+    "date": "December 2, 2026",
+    "title": "La graella, a mà",
+    "items": [
+      {
+        "text": "Mou la graella a mà a l’editor de cues. Arrossega-la amb ⌥ o amb «Arrossegar la graella», i amb «Imant al cop» s’enganxa al bombo. Un doble clic porta al cop la línia més propera.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "El primer temps de cada compàs es veu en vermell sobre l’ona, i la resta de temps com a marques curtes.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Amb dos dits al trackpad recorres la pista sobre l’ona de l’editor de cues.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "En obrir una pista sense cues, «Marcar automàticament» et porta les propostes sense demanar-les. Les que treus no tornen, i ho pots apagar a Configuració amb «Suggerir marques en obrir una pista sense cues».",
+        "in": "1.47.0"
+      },
+      {
+        "text": "⌘S desa els cues de la pista des de l’editor.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "A Configuració, Cues, «Frases» decideix si el compte de frases surt sota els cues i si es posa al comentari en desar els cues.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Nou flux de sèrie, «Mix in 64 ×3». És el compte enrere de tres hot cues de colors que ensenya la guia.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Els AIFF sonen al moment, sense esperar que es converteixin. Fes clic a l’ona per començar on vulguis, i les tecles multimèdia tornen a engegar una pista aturada.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "A la pestanya d’Apple Music, «Eliminar» et pregunta abans i després treu la pista de Music i de les playlists dels teus programes DJ i envia el fitxer a la paperera.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Tries en quins catàlegs cerca la columna de resultats des del seu menú «Catàlegs», que diu quants resultats porta cadascun.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "«Afegir a una playlist» mostra les teves carpetes de playlists com a submenús, en lloc d’una llista llarga.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "L’assistent d’inici pregunta «Agrupes la teva música?». Si no agrupes, el camp d’agrupació no apareix.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Les playlists de rekordbox que sincronitzes amb Cloud Library Sync tornen a aparèixer. Si has canviat de lloc la teva biblioteca d’Apple Music, les seves pistes ja no surten com a sense fitxer.",
+        "in": "1.47.0"
+      }
+    ]
+  },
+  {
     "version": "1.46",
     "date": "November 30, 2026",
     "title": "Les pistes de la teva biblioteca es queden on són",

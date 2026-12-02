@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.47",
+    "date": "2 de diciembre de 2026",
+    "title": "La rejilla, a mano",
+    "items": [
+      {
+        "text": "Mueve la rejilla a mano en el editor de cues. Arrástrala con ⌥ o con «Arrastrar la rejilla», y con «Imán al golpe» se pega al bombo. Un doble clic lleva al golpe la línea más cercana.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "El primer tiempo de cada compás se ve en rojo sobre la onda, y el resto de tiempos como marcas cortas.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Con dos dedos en el trackpad recorres la pista sobre la onda del editor de cues.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Al abrir una pista sin cues, «Auto marcar» te trae sus propuestas sin pedirlas. Las que quitas no vuelven, y puedes apagarlo en Ajustes con «Sugerir marcas al abrir una pista sin cues».",
+        "in": "1.47.0"
+      },
+      {
+        "text": "⌘S guarda los cues de la pista desde el editor.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "En Ajustes, Cues, «Frases» decide si el conteo de frases sale bajo los cues y si se pone en el comentario al guardar los cues.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Nuevo flujo de serie, «Mix in 64 ×3». Es la cuenta atrás de tres hot cues de colores que enseña la guía.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Los AIFF suenan al momento, sin esperar a que se conviertan. Haz clic en la onda para empezar donde quieras, y las teclas multimedia vuelven a arrancar una pista parada.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "En la pestaña de Apple Music, «Eliminar» te pregunta antes y luego saca la pista de Music y de las playlists de tus programas DJ y manda el archivo a la papelera.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Eliges en qué catálogos busca la columna de resultados desde su menú «Catálogos», que dice cuántos resultados trae cada uno.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "«Añadir a playlist» muestra tus carpetas de playlists como submenús, en vez de una lista larga.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "El asistente de inicio pregunta «¿Agrupas tu música?». Si no agrupas, el campo de agrupación no aparece.",
+        "in": "1.47.0"
+      },
+      {
+        "text": "Las playlists de rekordbox que sincronizas con Cloud Library Sync vuelven a aparecer. Si cambiaste de sitio tu biblioteca de Apple Music, sus pistas ya no salen como sin archivo.",
+        "in": "1.47.0"
+      }
+    ]
+  },
+  {
     "version": "1.46",
     "date": "30 de noviembre de 2026",
     "title": "Las pistas de tu biblioteca se quedan donde están",
