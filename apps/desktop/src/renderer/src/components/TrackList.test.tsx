@@ -263,6 +263,11 @@ describe('TrackList', () => {
     expect(screen.getAllByTestId('track-row')).toHaveLength(3)
   })
 
+  it('marks each row as a list row so it shows the arrow cursor', () => {
+    renderList([track({ id: 'a' })])
+    expect(screen.getByTestId('track-row')).toHaveAttribute('data-list-row')
+  })
+
   // A DJ splits a set inside one playlist with blank separator tracks; drawing the break
   // where it falls keeps the sections the DJ built readable in Surco's list. The dashed line
   // says it alone, so it carries no word.

@@ -123,6 +123,11 @@ describe('DiscogsPanel column width', () => {
     fireEvent.doubleClick(screen.getByRole('separator'))
     expect(onFit).toHaveBeenCalledWith(60)
   })
+
+  it('marks each result as a list row so it shows the arrow cursor', () => {
+    renderSized()
+    expect(screen.getByTestId('discogs-result')).toHaveAttribute('data-list-row')
+  })
 })
 
 describe('DiscogsPanel result entrance', () => {

@@ -732,6 +732,7 @@ const TrackRow = memo(function TrackRow({
             else rowRegistry.current.delete(t.id)
           }}
           data-testid="track-row"
+          data-list-row
           data-outside-filter={outsideFilter || undefined}
           style={
             swipe > 0

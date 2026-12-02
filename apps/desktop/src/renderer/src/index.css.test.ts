@@ -1173,3 +1173,11 @@ describe('resting field fill', () => {
     })
   }
 })
+
+describe('list row cursor', () => {
+  it('draws the arrow over list rows, as Finder and Music do, while buttons keep the hand', () => {
+    const pointer = css.indexOf('button:not(:disabled)')
+    const rows = css.search(/button\[data-list-row\]\s*\{\s*cursor:\s*default;?\s*\}/)
+    expect(rows).toBeGreaterThan(pointer)
+  })
+})
