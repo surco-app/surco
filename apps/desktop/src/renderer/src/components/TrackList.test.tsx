@@ -1035,7 +1035,7 @@ describe('TrackList', () => {
   // hover ▶ over the cover is the discoverable path — it must activate the same track.
   it('activates a track for playback from the hover play overlay', () => {
     const { onActivate } = renderList([track({ id: 'a' }), track({ id: 'b' })])
-    fireEvent.click(screen.getAllByRole('button', { name: 'Play' })[1])
+    fireEvent.click(screen.getAllByTestId('track-play')[1])
     expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
   })
 
@@ -1590,7 +1590,7 @@ describe('TrackList quality badge', () => {
 describe('TrackList hover overlays', () => {
   it('keeps play out of the Tab order on every row', () => {
     renderList([track({ id: 'a' }), track({ id: 'b' })], 'a')
-    const overlays = screen.getAllByRole('button', { name: i18n.t('player.play') })
+    const overlays = screen.getAllByTestId('track-play')
     expect(overlays).toHaveLength(2)
     for (const button of overlays) expect(button).toHaveAttribute('tabindex', '-1')
   })
@@ -2038,6 +2038,22 @@ describe('TrackList review spark', () => {
     const spark = screen.getByTestId('track-match-review')
     expect(row).not.toContainElement(spark)
     expect(row.parentElement).toContainElement(spark)
+  })
+})
+
+describe('TrackList row controls out of the screen reader and the Tab order', () => {
+  // The ▶ only repeats what Space and double-click already do, and the spark's action is a
+  // keyboard command: left in the Tab order each row would break the list's single stop.
+  it('hides the cover play button from assistive tech and from Tab', () => {
+    renderList([track({ id: 'a' })])
+    const play = screen.getByTestId('track-play')
+    expect(play).toHaveAttribute('aria-hidden', 'true')
+    expect(play).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('keeps the accept-review spark out of the Tab order but clickable', () => {
+    renderList([track({ id: 'a', matchReview: true, matchConfidence: 0.7 })])
+    expect(screen.getByTestId('track-match-review')).toHaveAttribute('tabindex', '-1')
   })
 })
 

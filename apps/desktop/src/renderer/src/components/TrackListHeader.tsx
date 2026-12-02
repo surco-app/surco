@@ -440,7 +440,7 @@ export function TrackListHeader({
               data-testid="add-files"
               onClick={onAdd}
               aria-label={tr('header.add')}
-              className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg"
+              className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none hover:bg-[var(--color-hover)] hover:text-fg"
             >
               <FilePlus className="h-4 w-4" aria-hidden="true" />
               <Tooltip label={tr('header.add')} hint={hintFor('add')} />
@@ -457,7 +457,7 @@ export function TrackListHeader({
                 aria-label={tr('header.moreActions')}
                 aria-haspopup="menu"
                 aria-expanded={open}
-                className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-expanded:bg-[var(--color-hover)] aria-expanded:text-fg"
+                className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none hover:bg-[var(--color-hover)] hover:text-fg aria-expanded:bg-[var(--color-hover)] aria-expanded:text-fg"
               >
                 <Ellipsis className="h-4 w-4" aria-hidden="true" />
                 <Tooltip label={tr('header.moreActions')} />

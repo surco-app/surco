@@ -5257,6 +5257,13 @@ export default function App(): React.JSX.Element {
                                 onDismiss={dismissSuggestion}
                               />
                             )}
+                          {/* Filtering happens in the field above the list, so the count is spoken as
+                              it changes; empty without a search or filter, where nothing narrowed. */}
+                          <p data-testid="list-result-count" aria-live="polite" className="sr-only">
+                            {search || filterActive
+                              ? tr('pasteTracklist.count', { count: visibleTracks.length })
+                              : ''}
+                          </p>
                           {visibleTracks.length === 0 ? (
                             filesAway ? (
                               // Every track of the playlist is gone, as when its NAS or drive

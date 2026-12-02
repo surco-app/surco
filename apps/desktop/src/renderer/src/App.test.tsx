@@ -4350,6 +4350,33 @@ describe('App source rail', () => {
 
     // The rows land a moment after the entries: saying the files are missing in that gap
     // would be a false alarm on every playlist opened.
+    it('announces how many tracks a search leaves, and nothing without one', async () => {
+      rekordboxWithFactory({
+        dj: djReads({
+          rekordbox: {
+            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+              { path: '/m/a.wav', separator: false, meta: {} },
+              { path: '/m/b.wav', separator: false, meta: {} },
+            ]),
+          },
+        }),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+
+      const count = screen.getByTestId('list-result-count')
+      expect(count).toHaveAttribute('aria-live', 'polite')
+      expect(count).toBeEmptyDOMElement()
+
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'zz' } })
+      await waitFor(() => expect(count).toHaveTextContent('0 tracks'))
+
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+      await waitFor(() => expect(count).toBeEmptyDOMElement())
+    })
+
     it('never says the files are missing before the disk has answered', async () => {
       rekordboxWithFactory({
         expandPaths: vi.fn((paths: string[]) =>

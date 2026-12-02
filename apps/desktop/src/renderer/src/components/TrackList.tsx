@@ -1304,6 +1304,7 @@ const TrackRow = memo(function TrackRow({
             data-testid="track-match-review"
             data-confidence="review"
             aria-label={tr('commands.acceptReview')}
+            tabIndex={-1}
             onClick={() => onAcceptReview(t.id)}
             className={`group/dot press absolute right-[58px] top-[23px] flex h-6 w-6 ${showWaves ? 'compact:top-[19px]' : 'compact:top-[17px]'} items-center justify-center text-warn`}
           >
@@ -1318,12 +1319,15 @@ const TrackRow = memo(function TrackRow({
         {/* A ▶ overlay over the cover makes play discoverable — double-click and Space are
             the only other ways in, and neither shows itself. A sibling of the row button
             (not a child) so it stays a valid nested-button-free control, like Remove.
-            Not a Tab stop: it is invisible until hovered, and the row itself already
-            answers Space. Gone while the row is swiped aside, since the cover moved. */}
+            Not a Tab stop and hidden from screen readers: it is invisible until hovered, and
+            the row itself already answers Space. Gone while the row is swiped aside, since
+            the cover moved. */}
         {swipe === 0 && (
           <button
             type="button"
             aria-label={tr('player.play')}
+            data-testid="track-play"
+            aria-hidden="true"
             tabIndex={-1}
             onClick={() => onActivate(t)}
             // No backdrop-blur here: with one of these per row, Chromium promotes every
