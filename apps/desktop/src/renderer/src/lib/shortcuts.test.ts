@@ -64,27 +64,48 @@ describe('shortcutsInText', () => {
   // Text written once for every platform (the changelog) uses the Mac glyphs, which read
   // as gibberish on Windows and Linux, so each chord is spelled out as the keys they press.
   it('spells the Mac chords in a sentence out with Ctrl, Alt and Shift off mac', () => {
-    expect(shortcutsInText('⌘S guarda y ⇧⌘Z rehace.', false)).toBe(
+    expect(shortcutsInText('⌘S guarda y ⇧⌘Z rehace.', 'win32')).toBe(
       'Ctrl+S guarda y Ctrl+Shift+Z rehace.',
     )
-    expect(shortcutsInText('⌘⏎ convierte, ⌥E asigna y ⌘] avanza.', false)).toBe(
+    expect(shortcutsInText('⌘⏎ convierte, ⌥E asigna y ⌘] avanza.', 'linux')).toBe(
       'Ctrl+Enter convierte, Alt+E asigna y Ctrl+] avanza.',
     )
-    expect(shortcutsInText('con ⌘C/⌘V, ⌘+ agranda, ⌘← vuelve y (⌘K).', false)).toBe(
+    expect(shortcutsInText('con ⌘C/⌘V, ⌘+ agranda, ⌘← vuelve y (⌘K).', 'win32')).toBe(
       'con Ctrl+C/Ctrl+V, Ctrl++ agranda, Ctrl+← vuelve y (Ctrl+K).',
     )
   })
 
   it('names a modifier pressed alone, as with a click or the wheel', () => {
-    expect(shortcutsInText('Arrástrala con ⌥ o usa ⌘+wheel.', false)).toBe(
+    expect(shortcutsInText('Arrástrala con ⌥ o usa ⌘+wheel.', 'win32')).toBe(
       'Arrástrala con Alt o usa Ctrl+wheel.',
     )
-    expect(shortcutsInText('Arrastra con ⌥. Con ⌘, también.', false)).toBe(
+    expect(shortcutsInText('Arrastra con ⌥. Con ⌘, también.', 'win32')).toBe(
       'Arrastra con Alt. Con Ctrl, también.',
     )
   })
 
+  // The Japanese changelog writes the wheel in kana, and a '+' joining ⌘ to any word must
+  // stay a joiner, not become the key, or the reader is told to press Ctrl and +.
+  it('joins a modifier to a word in any script', () => {
+    expect(shortcutsInText('（または ⌘+ホイール）', 'win32')).toBe('（または Ctrl+ホイール）')
+    expect(shortcutsInText('⌘+Élan', 'win32')).toBe('Ctrl+Élan')
+  })
+
+  // Electron's quit role has no accelerator on Windows, where a window closes with Alt+F4;
+  // Linux keeps Ctrl+Q. Telling a Windows user to press Ctrl+Q would do nothing.
+  it('names the way to quit that each system has', () => {
+    expect(shortcutsInText('Un ⌘Q o un clic en la X', 'win32')).toBe('Un Alt+F4 o un clic en la X')
+    expect(shortcutsInText('Un ⌘Q o un clic en la X', 'linux')).toBe('Un Ctrl+Q o un clic en la X')
+  })
+
+  // ⌘ and ⌃ are both Ctrl off the Mac, so a sentence that sets ⌃ apart from ⌘ (the Control
+  // key that recording a shortcut used to ignore) would contradict itself once translated.
+  it('leaves a sentence that names the Mac Control key as written', () => {
+    const text = 'asignar ⌥E o ⌃E no pasaba nada: Surco solo entendía ⌘ y Mayús'
+    expect(shortcutsInText(text, 'win32')).toBe(text)
+  })
+
   it('leaves the text as written on mac', () => {
-    expect(shortcutsInText('⇧⌘Z y ⌥', true)).toBe('⇧⌘Z y ⌥')
+    expect(shortcutsInText('⇧⌘Z y ⌥', 'darwin')).toBe('⇧⌘Z y ⌥')
   })
 })
