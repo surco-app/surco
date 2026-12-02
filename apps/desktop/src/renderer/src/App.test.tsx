@@ -11145,6 +11145,39 @@ describe('App multi-select convert', () => {
     )
   })
 
+  // The DJ did not ask for this removal, so ⌘Z still undoes their last edit instead of
+  // bringing back tracks they had just finished with. The notice keeps its Undo button.
+  it('leaves the automatic clear out of ⌘Z and keeps its Undo in the notice', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      processTrack: vi.fn().mockResolvedValue({
+        outputPath: '/out/x',
+        inPlace: false,
+        verification: { status: 'ok', checks: [] },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    runMenu('process-all')
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+    const removed = i18n.t('notices.removedFromList', { count: 2 })
+    const notice = await waitFor(() => {
+      const card = screen.getAllByTestId('app-notice').find((c) => c.textContent?.includes(removed))
+      expect(card).toBeDefined()
+      return card as HTMLElement
+    })
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
+
+    fireEvent.click(within(notice).getByTestId('app-notice-action'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+  })
+
   // A check still running has not said anything yet: the track waits in the list for its
   // answer and only leaves once the answer is good.
   it('waits for a running check before clearing its track', async () => {

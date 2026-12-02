@@ -2081,59 +2081,64 @@ export default function App(): React.JSX.Element {
     return tracksRef.current.find((t) => t.id === id)
   })
 
-  const removeWithUndo = useStableCallback((targets: TrackItem[], remove: () => void) => {
-    if (targets.length === 0) return
-    const pending = listRemoval.current ?? { targets: [], covers: [], batches: [] }
-    if (!listRemoval.current) {
-      listRemoval.current = pending
-      listUndoCovers.current.push(pending.covers)
-    }
-    const standing = tracksRef.current
-    pending.batches.push({
-      rows: targets,
-      positions: targets.map((t) => {
-        const at = standing.findIndex((s) => s.id === t.id)
-        return at === -1 ? Number.MAX_SAFE_INTEGER : at
-      }),
-    })
-    pending.targets.push(...targets)
-    pending.covers.push(...targets.map((t) => t.coverUrl))
-    holdTracks(targets)
-    remove()
-    const release = () => {
-      withdrawShortcutUndo()
-      listRemoval.current = null
-      dropHeldTracks(pending.targets.map((t) => t.id))
-      listUndoCovers.current = listUndoCovers.current.filter((held) => held !== pending.covers)
-      revokeDisplacedCovers(pending.covers, [
-        ...tracksRef.current.map((t) => t.coverUrl),
-        ...heldCovers(),
-      ])
-    }
-    const undo = () => {
-      unforgetAnalysisTracks(pending.targets.map((t) => t.id))
-      // Each removal went back to its place in the list as it stood after the earlier ones, so
-      // they come back newest first.
-      for (const { rows, positions } of pending.batches.toReversed()) restoreTracks(rows, positions)
-      void seedCachedAnalyses(
-        queryClient,
-        pending.targets.map((t) => t.inputPath),
+  const removeWithUndo = useStableCallback(
+    (targets: TrackItem[], remove: () => void, offerShortcut = true) => {
+      if (targets.length === 0) return
+      const pending = listRemoval.current ?? { targets: [], covers: [], batches: [] }
+      if (!listRemoval.current) {
+        listRemoval.current = pending
+        listUndoCovers.current.push(pending.covers)
+      }
+      const standing = tracksRef.current
+      pending.batches.push({
+        rows: targets,
+        positions: targets.map((t) => {
+          const at = standing.findIndex((s) => s.id === t.id)
+          return at === -1 ? Number.MAX_SAFE_INTEGER : at
+        }),
+      })
+      pending.targets.push(...targets)
+      pending.covers.push(...targets.map((t) => t.coverUrl))
+      holdTracks(targets)
+      remove()
+      const release = () => {
+        withdrawShortcutUndo()
+        listRemoval.current = null
+        dropHeldTracks(pending.targets.map((t) => t.id))
+        listUndoCovers.current = listUndoCovers.current.filter((held) => held !== pending.covers)
+        revokeDisplacedCovers(pending.covers, [
+          ...tracksRef.current.map((t) => t.coverUrl),
+          ...heldCovers(),
+        ])
+      }
+      const undo = () => {
+        unforgetAnalysisTracks(pending.targets.map((t) => t.id))
+        // Each removal went back to its place in the list as it stood after the earlier ones, so
+        // they come back newest first.
+        for (const { rows, positions } of pending.batches.toReversed())
+          restoreTracks(rows, positions)
+        void seedCachedAnalyses(
+          queryClient,
+          pending.targets.map((t) => t.inputPath),
+        )
+        release()
+      }
+      const dismiss = toastReporter.reportUndo(
+        tr('notices.removedFromList', { count: pending.targets.length }),
+        undo,
+        release,
+        'list-removed',
       )
-      release()
-    }
-    const dismiss = toastReporter.reportUndo(
-      tr('notices.removedFromList', { count: pending.targets.length }),
-      undo,
-      release,
-      'list-removed',
-    )
-    // reportUndo takes ⌘Z away from older offers, so this one is made after it. ⌘Z does what
-    // the notice's Undo button does while the notice is up.
-    const withdrawShortcutUndo = offerShortcutUndo(() => {
-      dismiss()
-      undo()
-    })
-  })
+      // reportUndo takes ⌘Z away from older offers, so this one is made after it. ⌘Z does what
+      // the notice's Undo button does while the notice is up.
+      const withdrawShortcutUndo = offerShortcut
+        ? offerShortcutUndo(() => {
+            dismiss()
+            undo()
+          })
+        : () => {}
+    },
+  )
   // Emptying every row starts over — clearTracks also drops the folder watcher. Emptying just
   // the filtered-visible subset removes those rows and keeps watching, so the hidden FLAC/WAV
   // tracks survive the click.
@@ -2158,7 +2163,10 @@ export default function App(): React.JSX.Element {
     const converted = tracksRef.current.filter((t) => waiting.has(t.id))
     if (converted.some((t) => t.verification?.status === 'checking')) return
     waiting.clear()
-    dropFromList(converted.filter(leavesListAfterBatch))
+    // The DJ did not ask for this removal, so ⌘Z stays on their last edit; the notice's Undo
+    // still brings the tracks back.
+    const leaving = converted.filter(leavesListAfterBatch)
+    removeWithUndo(leaving, () => removeTracks(leaving.map((t) => t.id)), false)
   })
   useEffect(() => {
     if (tracks.length > 0) clearChecked()
