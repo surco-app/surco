@@ -504,10 +504,16 @@ export default function App(): React.JSX.Element {
           duration: 5000,
           testid: 'rekordbox-edit-notice',
         }),
-      reportUndo: (message: string, onUndo: () => void, onSettle?: () => void, key?: string) => {
+      reportUndo: (
+        message: string,
+        onUndo: () => void,
+        onSettle?: () => void,
+        key?: string,
+        takesShortcut = true,
+      ) => {
         // ⌘Z means the newest notice: a newer one takes the shortcut away from an older
         // Reviewed, whose card keeps its own Undo button.
-        takeShortcutUndo()
+        if (takesShortcut) takeShortcutUndo()
         const id = pushToast(store, {
           key,
           tone: 'neutral',
@@ -2082,7 +2088,7 @@ export default function App(): React.JSX.Element {
   })
 
   const removeWithUndo = useStableCallback(
-    (targets: TrackItem[], remove: () => void, offerShortcut = true) => {
+    (targets: TrackItem[], remove: () => void, offerShortcut: boolean = true) => {
       if (targets.length === 0) return
       const pending = listRemoval.current ?? { targets: [], covers: [], batches: [] }
       if (!listRemoval.current) {
@@ -2128,9 +2134,11 @@ export default function App(): React.JSX.Element {
         undo,
         release,
         'list-removed',
+        offerShortcut,
       )
       // reportUndo takes ⌘Z away from older offers, so this one is made after it. ⌘Z does what
-      // the notice's Undo button does while the notice is up.
+      // the notice's Undo button does while the notice is up. A clear the DJ did not ask for
+      // leaves ⌘Z on their own last step.
       const withdrawShortcutUndo = offerShortcut
         ? offerShortcutUndo(() => {
             dismiss()

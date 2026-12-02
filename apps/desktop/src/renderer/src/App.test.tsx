@@ -11217,6 +11217,32 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
   })
 
+  // Nor does it take ⌘Z away from what the DJ did just before: a track they removed by hand
+  // a moment earlier still comes back with ⌘Z.
+  it('leaves ⌘Z on a removal the DJ made just before the automatic clear', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      processTrack: vi.fn().mockResolvedValue({
+        outputPath: '/out/x',
+        inPlace: false,
+        verification: { status: 'ok', checks: [] },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    fireEvent.keyDown(screen.getAllByTestId('track-row')[2], { key: 'Backspace' })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    runMenu('process-all')
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+  })
+
   // A check still running has not said anything yet: the track waits in the list for its
   // answer and only leaves once the answer is good.
   it('waits for a running check before clearing its track', async () => {
