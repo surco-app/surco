@@ -8,7 +8,7 @@ import { hexId } from './rekordboxMasterXml'
 // encrypted like the real one. The column names come from a live rekordbox 7 collection;
 // the shapes worth reproducing are the ones measured there: nested folders whose children
 // repeat names, one blank separator file linked many times, a streaming row, soft-deleted
-// rows, the −128 cloud-sync trial playlist, link IDs that are UUID-like strings, and the
+// rows, a playlist marked −128 for Cloud Library Sync, link IDs that are UUID-like strings, and the
 // change counter every write moves on.
 export interface FixtureContent {
   ID: string
