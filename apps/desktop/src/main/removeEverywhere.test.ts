@@ -42,7 +42,7 @@ function deps(over: Partial<RemoveEverywhereDeps> = {}): RemoveEverywhereDeps {
 }
 
 describe('removeEverywhere', () => {
-  it('walks the libraries in order, then Music, then the holds, then the trash', async () => {
+  it('walks the libraries that only unlist, then those that delete whole entries, then Music, the holds and the trash', async () => {
     const calls: string[] = []
     await removeEverywhere(
       [file('/a')],
@@ -68,9 +68,9 @@ describe('removeEverywhere', () => {
       }),
     )
     expect(calls).toEqual([
-      'traktor',
       'rekordbox',
       'engine',
+      'traktor',
       'virtualdj',
       'deleteMusic',
       'holds',
@@ -108,12 +108,30 @@ describe('removeEverywhere', () => {
       'ready rekordbox',
       'ready engine',
       'ready virtualdj',
-      'traktor',
       'rekordbox',
       'engine',
+      'traktor',
       'virtualdj',
     ])
   })
+
+  // rekordbox asks to close only once it has something to write, and a held queue refuses
+  // then too: a refusal there must come before Traktor or VirtualDJ deleted the whole entry.
+  it.each(['rekordbox', 'engine'] as const)(
+    'deletes no whole entry when %s refuses while writing, and keeps every file unverified',
+    async (unlister) => {
+      const traktor = step('removed')
+      const virtualdj = step('removed')
+      const d = deps({ libraries: { traktor, virtualdj, [unlister]: step('skipped') } })
+      expect(await removeEverywhere([file('/a'), file('/b')], d)).toEqual([
+        { where: 'kept', held: 'unverified' },
+        { where: 'kept', held: 'unverified' },
+      ])
+      expect(traktor.run).not.toHaveBeenCalled()
+      expect(virtualdj.run).not.toHaveBeenCalled()
+      expect(d.deleteMusic).not.toHaveBeenCalled()
+    },
+  )
 
   it.each([
     ['VirtualDJ stays open', 'virtualdj'],
@@ -177,17 +195,17 @@ describe('removeEverywhere', () => {
     async (bad) => {
       const d = deps({
         libraries: {
-          traktor: stepOf(async (paths: string[]) =>
-            paths.map((p): LibraryRemoveOutcome => (p === '/a' ? bad : 'removed')),
-          ),
           rekordbox: stepOf(async (paths: string[]) =>
-            paths.map((): LibraryRemoveOutcome => 'none'),
+            paths.map((p): LibraryRemoveOutcome => (p === '/a' ? bad : 'unlisted')),
+          ),
+          traktor: stepOf(async (paths: string[]) =>
+            paths.map((): LibraryRemoveOutcome => 'removed'),
           ),
         },
       })
       const results = await removeEverywhere([file('/a'), file('/b')], d)
       expect(results).toEqual([{ where: 'kept', held: 'unverified' }, { where: 'trash' }])
-      expect(d.libraries.rekordbox?.run).toHaveBeenCalledWith(['/b'])
+      expect(d.libraries.traktor?.run).toHaveBeenCalledWith(['/b'])
       expect(d.deleteMusic).toHaveBeenCalledTimes(1)
       expect(d.deleteMusic).toHaveBeenCalledWith('id-/b', '/b')
       expect(d.trash).toHaveBeenCalledTimes(1)

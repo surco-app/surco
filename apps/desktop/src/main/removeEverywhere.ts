@@ -1,4 +1,4 @@
-import type { WritableProgram } from '../shared/djProgram'
+import { type WritableProgram, writableInOrder } from '../shared/djProgram'
 import type { LibraryRemoveOutcome, MusicEntryRef, TrashHold, TrashOutcome } from '../shared/types'
 import { LIBRARY_ORDER } from './duplicateReplace'
 
@@ -40,6 +40,11 @@ export function entryStillAt(entry: { label: string; path: string }, location: s
   if (entry.label === '') return true
   return entry.path !== '' && entry.path.normalize('NFC') === location.normalize('NFC')
 }
+// rekordbox and Engine DJ only take the file out of playlists, and rekordbox can still refuse
+// while writing (its prompt comes only then, and a held queue refuses too). Running them
+// before Traktor and VirtualDJ, which delete the whole entry with its cues, means such a
+// refusal stops the file before any entry is gone.
+const RUN_ORDER = writableInOrder(['rekordbox', 'engine', 'traktor', 'virtualdj'])
 const LETS_THROUGH = new Set<LibraryRemoveOutcome>(['removed', 'unlisted', 'none'])
 
 // Order per file: DJ libraries, then Music, then the trash. A library that could not write
@@ -78,7 +83,7 @@ export function removeEverywhere(
       break
     }
 
-    for (const library of LIBRARY_ORDER) {
+    for (const library of RUN_ORDER) {
       const step = deps.libraries[library]
       if (!step || alive.length === 0) continue
       const paths = alive.map((index) => files[index].path)
