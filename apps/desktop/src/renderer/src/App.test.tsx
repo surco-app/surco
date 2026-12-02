@@ -18462,12 +18462,44 @@ describe('App from the search to the list', () => {
     expect(kick).toHaveAttribute('tabindex', '0')
   })
 
-  it('moves the focus from the search to the first shown row with ↓', async () => {
+  // The row that takes the focus takes the selection too: otherwise ⌫ would act on the
+  // focused row and ⌘⌫ on the hidden selection, two different tracks behind one list.
+  it('moves the focus and the selection from the search to the first shown row with ↓', async () => {
     const kick = await searchHidingTheSelection()
     screen.getByTestId('track-search').focus()
     fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
     expect(kick).toHaveFocus()
-    expect(kick).toHaveAttribute('aria-selected', 'false')
+    expect(kick).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('selects the first shown row with Return too', async () => {
+    const kick = await searchHidingTheSelection()
+    screen.getByTestId('track-search').focus()
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'Enter' })
+    expect(kick).toHaveFocus()
+    expect(kick).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('keeps a selection of several rows when the search still shows it', async () => {
+    setApi({
+      pickFiles: vi
+        .fn()
+        .mockResolvedValue(['/music/kick.wav', '/music/kick-two.wav', '/music/hat.wav']),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { shiftKey: true })
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'kick' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    screen.getByTestId('track-search').focus()
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
+    expect(screen.getAllByTestId('track-row').map((r) => r.getAttribute('aria-selected'))).toEqual([
+      'true',
+      'true',
+    ])
   })
 
   it('reaches the list with Ctrl+1 and F6 while the selected track is hidden', async () => {

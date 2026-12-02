@@ -4533,6 +4533,16 @@ export default function App(): React.JSX.Element {
   // stop, matches = the first Discogs result (or its search box), editor = the title field.
   const focusList = (): void =>
     document.querySelector<HTMLElement>('[data-testid="track-row"][tabindex="0"]')?.focus()
+  // ↓ or Return from the search land on the same tab stop, which sits on another row when the
+  // search hid the selection. That row takes the selection too, so ⌫ and ⌘⌫ never act on
+  // two different tracks: the focused one and the hidden one.
+  const focusListFromSearch = (): void => {
+    const row = document.querySelector<HTMLButtonElement>('[data-testid="track-row"][tabindex="0"]')
+    if (!row) return
+    const id = [...rowEls.current].find(([, el]) => el === row)?.[0]
+    if (id && id !== selected?.id) onSelectTrack(id, {})
+    row.focus()
+  }
   const focusMatches = (): void => {
     if (resultsFolded) {
       foldResults(false)
@@ -5199,7 +5209,7 @@ export default function App(): React.JSX.Element {
                             showSidebar={showSidebar}
                             onToggleSidebar={toggleSidebar}
                             onOpenLocation={() => setSidebarPeek(true)}
-                            onFocusList={focusList}
+                            onFocusList={focusListFromSearch}
                             location={
                               showSidebar
                                 ? undefined
