@@ -5967,14 +5967,14 @@ describe('App source playlists', () => {
       )
     })
 
-    it('drops the one-track items from the menu of a multi-selection, like copying a single path', async () => {
+    it('greys out the one-track items in the menu of a multi-selection, like copying a single path', async () => {
       await openFactory(matchingReads)
       fireEvent.click(rowTitled('Alpha'))
       fireEvent.click(rowTitled('Bravo'), { metaKey: true })
       fireEvent.contextMenu(rowTitled('Bravo'))
       await screen.findByTestId('track-menu-add-to')
-      expect(screen.queryByTestId('track-menu-copy')).not.toBeInTheDocument()
-      expect(screen.queryByTestId('track-menu-info')).not.toBeInTheDocument()
+      expect(screen.getByTestId('track-menu-copy')).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.getByTestId('track-menu-info')).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('offers no unpairing on a track that is not a partner of the chosen one', async () => {
@@ -18885,7 +18885,7 @@ describe('App from the search to the list', () => {
     const kick = await searchHidingTheSelection()
     fireEvent.click(kick, { metaKey: true })
     fireEvent.contextMenu(kick)
-    expect(screen.getByTestId('track-menu-info')).toBeInTheDocument()
+    expect(screen.getByTestId('track-menu-info')).not.toHaveAttribute('aria-disabled')
   })
 
   // ⌘⌫ acts on the selection, and a hidden one is a track the DJ cannot see leaving.
@@ -18902,5 +18902,65 @@ describe('App from the search to the list', () => {
     fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     expect(screen.getAllByTestId('track-row').map((r) => r.tabIndex)).toEqual([-1, 0])
+  })
+})
+
+// The row menu's Play and Convert are the double click and the editor's button, reached from
+// where a Finder user looks first; they act on the rows the menu speaks for.
+describe('App row menu', () => {
+  const tagged = vi.fn(async (path: string) => ({
+    title: path.includes('kick') ? 'Kick' : 'Snare',
+    artist: 'A',
+  }))
+
+  it('converts the visible selection from the row menu, with the verb the button shows', async () => {
+    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.aiff', inPlace: false })
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']),
+      readTags: tagged,
+      processTrack,
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.contextMenu(rows[1])
+    const convert = await screen.findByTestId('track-menu-convert')
+    expect(convert).toHaveTextContent(screen.getByTestId('process-btn').textContent ?? '')
+    fireEvent.click(convert)
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+  })
+
+  it('converts only the clicked row when the search hides the rest of the selection', async () => {
+    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.aiff', inPlace: false })
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']),
+      readTags: tagged,
+      processTrack,
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'kick' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByTestId('track-menu-convert'))
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    expect(processTrack).toHaveBeenCalledTimes(1)
+    expect(processTrack.mock.calls[0][0].inputPath).toBe('/music/kick.wav')
+  })
+
+  it('plays the right-clicked row from its menu', async () => {
+    setApi()
+    await renderApp()
+    const rows = await addTwoTracks()
+    expect(screen.queryByTestId('player')).toBeNull()
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-play'))
+    expect(await screen.findByTestId('player')).toBeInTheDocument()
+    fireEvent.contextMenu(rows[1])
+    expect(await screen.findByTestId('track-menu-play')).toHaveTextContent('Pause')
   })
 })

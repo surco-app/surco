@@ -3388,6 +3388,33 @@ export default function App(): React.JSX.Element {
   const onLibraryRunChange = useStableCallback((run: ((onStarted?: () => void) => void) | null) => {
     editorLibraryRunRef.current = run
   })
+  // The row menu's convert is the editor's button for the rows the menu acts on, without the
+  // step to the next track that ⌘⏎ takes. A right-click outside the selection opens that row
+  // in the editor, so one target is always the editor's track and its library action holds.
+  const convertFromMenu = useStableCallback((track: TrackItem) => {
+    const targets = menuTargets(track.id)
+    if (targets.length > 1) {
+      askConvertAll(
+        targets,
+        editorFormatRef.current ?? undefined,
+        editorNormalizeRef.current ?? undefined,
+        editorDestinationPickRef.current ?? undefined,
+        editorDeclickRef.current ?? undefined,
+      )
+      return
+    }
+    if (editorLibraryRunRef.current) {
+      editorLibraryRunRef.current()
+      return
+    }
+    convertSelected(
+      track.id,
+      editorFormatRef.current ?? undefined,
+      editorNormalizeRef.current ?? undefined,
+      editorDestinationRef.current ?? undefined,
+      editorDeclickRef.current ?? undefined,
+    )
+  })
   const onCueStepTrack = useStableCallback(() => moveSelection(1))
   const onCueQuantize = useStableCallback((cueQuantize: CueQuantize) =>
     saveSettings({ cueQuantize }),
@@ -4365,6 +4392,11 @@ export default function App(): React.JSX.Element {
           x={menu.x}
           y={menu.y}
           onClose={close}
+          onPlay={toggleTrack}
+          playing={playerVisible && playerTrack?.id === menu.track.id}
+          convertLabel={editorConvertLabelRef.current || tr('commands.processCurrent')}
+          canConvert={targets.length > 1 ? canProcessAll : canProcessSelected}
+          onConvert={() => convertFromMenu(menu.track)}
           onSearch={onSearchTrack}
           onSearchWeb={searchTrackWeb}
           onStartOver={startOverTrack}
@@ -4399,26 +4431,6 @@ export default function App(): React.JSX.Element {
           hasBackup={backupAtByPath.has(menu.track.inputPath)}
           onOpenBackup={onOpenBackup}
           playlist={trackMenuPlaylist(menu.track)}
-          view={[
-            {
-              id: 'sidebar',
-              label: tr('view.sidebar'),
-              checked: showSidebar,
-              onToggle: toggleSidebar,
-            },
-            {
-              id: 'list-waves',
-              label: tr('view.listWaves'),
-              checked: showListWaves,
-              onToggle: toggleListWaves,
-            },
-            {
-              id: 'list-positions',
-              label: tr('view.listPositions'),
-              checked: showListPositions,
-              onToggle: toggleListPositions,
-            },
-          ]}
         />
       )
     },

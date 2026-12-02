@@ -3920,7 +3920,6 @@
     }
   },
   "view": {
-    "submenu": "Ansicht",
     "menu": "Listenansicht",
     "listWaves": "Wellenformen zeigen",
     "listPositions": "Nummern zeigen",

@@ -215,6 +215,10 @@ function renderList(
           x={menu.x}
           y={menu.y}
           onClose={close}
+          onPlay={onActivate}
+          convertLabel="Convert"
+          canConvert
+          onConvert={vi.fn()}
           onSearch={onSearch}
           onSearchWeb={onSearchWeb}
           onStartOver={onStartOver}

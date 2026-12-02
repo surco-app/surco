@@ -3920,7 +3920,6 @@
     }
   },
   "view": {
-    "submenu": "Vista",
     "menu": "Vista dell'elenco",
     "listWaves": "Mostra forme d'onda",
     "listPositions": "Mostra numeri",

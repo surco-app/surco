@@ -40,34 +40,85 @@ function renderMenu(over: Record<string, unknown> = {}) {
     onRemove: vi.fn(),
     onTrash: vi.fn(),
     onInfo: vi.fn(),
+    onPlay: vi.fn(),
+    convertLabel: 'Convert',
+    canConvert: true,
+    onConvert: vi.fn(),
     ...over,
   }
   render(<TrackContextMenu {...props} />)
   return props
 }
 
+const shownIds = () =>
+  screen
+    .getAllByRole('menuitem')
+    .map((el) => el.getAttribute('data-testid'))
+    .filter((id) => id !== 'track-menu-backdrop')
+
 describe('TrackContextMenu order', () => {
-  // Items are ordered by workflow priority: metadata work (the app's core loop) first,
-  // file utilities second, destructive actions last — not by how the OS groups file ops.
-  it('lists metadata actions first, file utilities second, destructive actions last', () => {
+  // What a DJ does most with a row, play it and convert it, comes first; then the tag work,
+  // the file utilities, and the destructive actions last, each group behind its divider.
+  it('opens with play and the convert verb, then the work, the file and the removal groups', () => {
     renderMenu({ canPasteMeta: true })
-    const ids = screen
-      .getAllByRole('menuitem')
-      .map((el) => el.getAttribute('data-testid'))
-      .filter((id) => id !== 'track-menu-backdrop')
-    expect(ids).toEqual([
+    expect(shownIds()).toEqual([
+      'track-menu-play',
+      'track-menu-convert',
       'track-menu-search',
       'track-menu-search-web',
       'track-menu-copy-meta',
       'track-menu-paste-meta',
       'track-menu-startover',
-      'track-menu-info',
       'track-menu-reveal',
       'track-menu-open',
       'track-menu-copy',
+      'track-menu-info',
       'track-menu-remove',
       'track-menu-trash',
     ])
+    expect(screen.getAllByRole('separator')).toHaveLength(3)
+  })
+
+  it('offers no View submenu', () => {
+    renderMenu()
+    expect(screen.queryByTestId('track-menu-view')).toBeNull()
+  })
+})
+
+// The same gesture as a double click on the row, from the place a Finder user looks first.
+describe('TrackContextMenu play', () => {
+  it('plays the right-clicked track and closes', () => {
+    const props = renderMenu()
+    expect(screen.getByTestId('track-menu-play')).toHaveTextContent(i18n.t('player.play'))
+    fireEvent.click(screen.getByTestId('track-menu-play'))
+    expect(props.onPlay).toHaveBeenCalledWith(track)
+    expect(props.onClose).toHaveBeenCalled()
+  })
+
+  // The double click on the playing row stops it, so the menu names what it will do.
+  it('says Pause on the track that is playing', () => {
+    renderMenu({ playing: true })
+    expect(screen.getByTestId('track-menu-play')).toHaveTextContent(i18n.t('player.pause'))
+  })
+})
+
+// The menu's convert is the editor's button, so it says what that button says (Convert,
+// Update, Replace…) and never promises a different action than the one that runs.
+describe('TrackContextMenu convert', () => {
+  it('runs the convert verb under the label the button shows', () => {
+    const props = renderMenu({ convertLabel: 'Update' })
+    expect(screen.getByTestId('track-menu-convert')).toHaveTextContent(/^Update$/)
+    fireEvent.click(screen.getByTestId('track-menu-convert'))
+    expect(props.onConvert).toHaveBeenCalledTimes(1)
+    expect(props.onClose).toHaveBeenCalled()
+  })
+
+  it('greys out the verb when the convert button cannot run', () => {
+    const props = renderMenu({ canConvert: false })
+    expect(screen.getByTestId('track-menu-convert')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('track-menu-convert'))
+    expect(props.onConvert).not.toHaveBeenCalled()
+    expect(props.onClose).not.toHaveBeenCalled()
   })
 })
 
@@ -87,7 +138,7 @@ describe('TrackContextMenu keyboard', () => {
   // focus must move into it or a keyboard user is stranded with no way to pick an item.
   it('focuses the first item on open', () => {
     renderMenu()
-    expect(screen.getByTestId('track-menu-search')).toHaveFocus()
+    expect(screen.getByTestId('track-menu-play')).toHaveFocus()
   })
 
   // The open menu owns its keys. Any that leak to the window-level shortcut handler
@@ -110,9 +161,9 @@ describe('TrackContextMenu keyboard', () => {
     renderMenu()
     const menu = screen.getByTestId('track-menu')
     fireEvent.keyDown(menu, { key: 'ArrowDown' })
-    expect(screen.getByTestId('track-menu-search-web')).toHaveFocus()
+    expect(screen.getByTestId('track-menu-convert')).toHaveFocus()
     fireEvent.keyDown(menu, { key: 'ArrowUp' })
-    expect(screen.getByTestId('track-menu-search')).toHaveFocus()
+    expect(screen.getByTestId('track-menu-play')).toHaveFocus()
     fireEvent.keyDown(menu, { key: 'ArrowUp' })
     expect(screen.getByTestId('track-menu-trash')).toHaveFocus()
   })
@@ -145,7 +196,7 @@ describe('TrackContextMenu keyboard', () => {
   it('names the menu and exposes its dividers as separators', () => {
     renderMenu()
     expect(screen.getByRole('menu')).toHaveAccessibleName(i18n.t('common.trackActions'))
-    expect(screen.getAllByRole('separator')).toHaveLength(2)
+    expect(screen.getAllByRole('separator')).toHaveLength(3)
   })
 
   it('returns focus to the element that opened it when it closes', () => {
@@ -427,7 +478,7 @@ describe('TrackContextMenu playlist actions', () => {
     expect(p.onInsertSeparator).not.toHaveBeenCalled()
     expect(props.onClose).not.toHaveBeenCalled()
     fireEvent.keyDown(menu, { key: 'ArrowDown' })
-    expect(screen.getByTestId('track-menu-info')).toHaveFocus()
+    expect(screen.getByTestId('track-menu-reveal')).toHaveFocus()
     fireEvent.keyDown(menu, { key: 'ArrowUp' })
     expect(item).toHaveFocus()
   })
@@ -685,51 +736,38 @@ describe('TrackContextMenu folder placement', () => {
   })
 })
 
-// Right-clicking a track is where people look first; the view choices sit one step away
-// there, under their own submenu, so the track's own actions keep the menu.
-describe('TrackContextMenu view submenu', () => {
-  it('opens the view choices with their ticks and toggles the one picked', () => {
-    const onToggle = vi.fn()
-    const { onClose } = renderMenu({
-      view: [
-        { id: 'sidebar', label: 'Show Sidebar', checked: false, onToggle: vi.fn() },
-        { id: 'list-waves', label: 'Show Waveforms', checked: true, onToggle },
-      ],
-    })
-    fireEvent.click(screen.getByRole('menuitem', { name: `${i18n.t('view.submenu')} ›` }))
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Show Sidebar' })).toHaveAttribute(
-      'aria-checked',
-      'false',
-    )
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Show Waveforms' }))
-    expect(onToggle).toHaveBeenCalledTimes(1)
-    expect(onClose).toHaveBeenCalled()
-  })
-})
-
 // A submenu that waits for a click reads as broken on a Mac: it opens under the pointer,
 // and a pointer cutting across another item on its way in must not snap it shut.
 describe('TrackContextMenu submenus on hover', () => {
-  const view = [{ id: 'list-waves', label: 'Show Waveforms', checked: true, onToggle: vi.fn() }]
+  const playlist = {
+    targets: [
+      { node: { id: 'h', name: 'House', kind: 'playlist' as const, count: 2 }, folders: [] },
+    ],
+    openName: null,
+    canInsertSeparator: true,
+    onAddTo: vi.fn(),
+    onInsertSeparator: vi.fn(),
+    onRemove: vi.fn(),
+  }
 
-  it('opens the view submenu as soon as the pointer rests on its item', () => {
-    renderMenu({ view })
-    fireEvent.pointerEnter(screen.getByTestId('track-menu-view'))
-    expect(screen.getByTestId('track-menu-view-items')).toBeInTheDocument()
+  it('opens the playlists as soon as the pointer rests on their item', () => {
+    renderMenu({ playlist })
+    fireEvent.pointerEnter(screen.getByTestId('track-menu-add-to'))
+    expect(screen.getByTestId('track-menu-playlists')).toBeInTheDocument()
   })
 
   it('closes it a beat after the pointer moves to another item, unless it reaches the submenu', () => {
     vi.useFakeTimers()
     try {
-      renderMenu({ view })
-      fireEvent.pointerEnter(screen.getByTestId('track-menu-view'))
+      renderMenu({ playlist })
+      fireEvent.pointerEnter(screen.getByTestId('track-menu-add-to'))
       fireEvent.pointerEnter(screen.getByTestId('track-menu-trash'))
-      fireEvent.pointerEnter(screen.getByTestId('track-menu-view-items'))
+      fireEvent.pointerEnter(screen.getByTestId('track-menu-playlists'))
       act(() => vi.advanceTimersByTime(400))
-      expect(screen.getByTestId('track-menu-view-items')).toBeInTheDocument()
+      expect(screen.getByTestId('track-menu-playlists')).toBeInTheDocument()
       fireEvent.pointerEnter(screen.getByTestId('track-menu-trash'))
       act(() => vi.advanceTimersByTime(400))
-      expect(screen.queryByTestId('track-menu-view-items')).toBeNull()
+      expect(screen.queryByTestId('track-menu-playlists')).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -776,7 +814,6 @@ describe('TrackContextMenu with several tracks selected', () => {
     onUnmatch: vi.fn(),
     hasBackup: true,
     onOpenBackup: vi.fn(),
-    view: [{ id: 'waves', label: 'Waves', checked: true, onToggle: vi.fn() }],
     playlist: {
       targets: [],
       openName: 'Factory',
@@ -787,85 +824,91 @@ describe('TrackContextMenu with several tracks selected', () => {
       onRemove: vi.fn(),
     },
   }
-  const shownIds = () =>
-    screen
-      .getAllByRole('menuitem')
-      .map((el) => el.getAttribute('data-testid'))
-      .filter((id) => id !== 'track-menu-backdrop')
-
-  it('keeps only what acts on the whole selection, because a one-track item would touch just the clicked row', () => {
-    renderMenu({ ...everything, canPasteMeta: false, multi: true })
-    expect(shownIds()).toEqual([
-      'track-menu-unmatch',
-      'track-menu-add-to',
-      'track-menu-view',
-      'track-menu-remove-from',
-      'track-menu-trash',
-    ])
-  })
-
-  it('offers pasting the copied tags onto the whole selection, since it has Undo', () => {
-    renderMenu({ canPasteMeta: true, multi: true })
-    expect(shownIds()).toEqual(['track-menu-paste-meta', 'track-menu-remove', 'track-menu-trash'])
-  })
-
-  // Pasting stamps tags on every selected row; a divider keeps it apart from the
-  // matching and playlist groups below, as every other group in the menu is.
-  it('separates the paste from the next group over a selection', () => {
-    renderMenu({ ...everything, canPasteMeta: true, multi: true })
-    expect(screen.getByTestId('track-menu-paste-meta').nextElementSibling).toBe(
-      screen.getAllByRole('separator')[0],
-    )
-  })
-
-  it('separates the paste from the playlists when no matching item follows it', () => {
-    renderMenu({ ...everything, canPasteMeta: true, onUnmatch: undefined, multi: true })
-    expect(screen.getByTestId('track-menu-paste-meta').nextElementSibling).toBe(
-      screen.getAllByRole('separator')[0],
-    )
-  })
-
-  it('keeps merging blocks, because it joins every selected block and not just the clicked row', () => {
-    renderMenu({ ...everything, canPasteMeta: false, onMergeMatch: vi.fn(), multi: true })
-    expect(shownIds()).toEqual([
-      'track-menu-unmatch',
-      'track-menu-merge-match',
-      'track-menu-add-to',
-      'track-menu-view',
-      'track-menu-remove-from',
-      'track-menu-trash',
-    ])
-  })
-
-  it('opens on an item, not on a divider left over from the hidden groups', () => {
-    renderMenu({ ...everything, canPasteMeta: false, onUnmatch: undefined, multi: true })
-    const first = screen.getByTestId('track-menu').firstElementChild
-    expect(first?.tagName).not.toBe('HR')
-    expect(first).toContainElement(screen.getByTestId('track-menu-add-to'))
-  })
+  const singleIds = [
+    'track-menu-play',
+    'track-menu-convert',
+    'track-menu-search',
+    'track-menu-search-web',
+    'track-menu-copy-meta',
+    'track-menu-paste-meta',
+    'track-menu-startover',
+    'track-menu-add-to',
+    'track-menu-insert-separator',
+    'track-menu-remove-separator',
+    'track-menu-start-session',
+    'track-menu-unmatch',
+    'track-menu-reveal',
+    'track-menu-open',
+    'track-menu-copy',
+    'track-menu-info',
+    'track-menu-backup',
+    'track-menu-remove-from',
+    'track-menu-trash',
+  ]
 
   it('keeps every item for a single track', () => {
     renderMenu(everything)
-    expect(shownIds()).toEqual([
+    expect(shownIds()).toEqual(singleIds)
+    for (const id of singleIds) expect(screen.getByTestId(id)).not.toHaveAttribute('aria-disabled')
+  })
+
+  // A menu whose items come and go with the selection has to be read again every time; the
+  // items stay where they are and the ones that would touch only the clicked row grey out.
+  it('keeps the same entries over a selection and greys out the ones that act on one track', () => {
+    renderMenu({ ...everything, multi: true })
+    expect(shownIds()).toEqual(singleIds)
+    for (const id of [
+      'track-menu-play',
       'track-menu-search',
       'track-menu-search-web',
       'track-menu-copy-meta',
-      'track-menu-paste-meta',
       'track-menu-startover',
       'track-menu-start-session',
-      'track-menu-unmatch',
-      'track-menu-add-to',
       'track-menu-insert-separator',
       'track-menu-remove-separator',
-      'track-menu-info',
       'track-menu-reveal',
       'track-menu-open',
       'track-menu-copy',
-      'track-menu-view',
+      'track-menu-info',
       'track-menu-backup',
+    ])
+      expect(screen.getByTestId(id)).toHaveAttribute('aria-disabled', 'true')
+    for (const id of [
+      'track-menu-convert',
+      'track-menu-paste-meta',
+      'track-menu-add-to',
+      'track-menu-unmatch',
       'track-menu-remove-from',
       'track-menu-trash',
     ])
+      expect(screen.getByTestId(id)).not.toHaveAttribute('aria-disabled')
+  })
+
+  // Over a selection the reason is the selection itself, so the collection's hint would
+  // name the wrong one.
+  it('gives no collection hint for the separator over a selection', () => {
+    renderMenu({
+      ...everything,
+      playlist: { ...everything.playlist, canInsertSeparator: false },
+      multi: true,
+    })
+    expect(screen.getByTestId('track-menu-insert-separator')).not.toHaveTextContent(
+      'Your collection has no separator to copy',
+    )
+  })
+
+  it('never runs a greyed-out item over a selection', () => {
+    const props = renderMenu({ ...everything, multi: true })
+    fireEvent.click(screen.getByTestId('track-menu-search'))
+    fireEvent.click(screen.getByTestId('track-menu-play'))
+    expect(props.onSearch).not.toHaveBeenCalled()
+    expect(props.onPlay).not.toHaveBeenCalled()
+    expect(props.onClose).not.toHaveBeenCalled()
+  })
+
+  it('keeps merging blocks, because it joins every selected block and not just the clicked row', () => {
+    renderMenu({ ...everything, onMergeMatch: vi.fn(), multi: true })
+    expect(screen.getByTestId('track-menu-merge-match')).not.toHaveAttribute('aria-disabled')
   })
 })
 
@@ -904,12 +947,9 @@ describe('TrackContextMenu dividers', () => {
   const menuChildren = () => Array.from(screen.getByTestId('track-menu').children)
 
   it('never opens with a divider over a selection with nothing to paste or match', () => {
-    renderMenu({
-      multi: true,
-      view: [{ id: 'waves', label: 'Waves', checked: true, onToggle: vi.fn() }],
-    })
+    renderMenu({ multi: true })
     expect(isDivider(menuChildren()[0])).toBe(false)
-    expect(screen.getAllByRole('separator')).toHaveLength(1)
+    expect(screen.getAllByRole('separator')).toHaveLength(3)
   })
 
   // A divider that opens, closes or doubles up a menu marks a group that is not there, so
@@ -924,45 +964,40 @@ describe('TrackContextMenu dividers', () => {
       onRemoveSeparatorAbove,
       onRemove: vi.fn(),
     })
-    const view = [{ id: 'waves', label: 'Waves', checked: true, onToggle: vi.fn() }]
     let combinations = 0
     for (const multi of [false, true])
       for (const canPasteMeta of [false, true])
         for (const matching of [{}, { onMatch: vi.fn() }, { onUnmatch: vi.fn() }])
           for (const pl of [undefined, playlist(null), playlist('Factory', vi.fn())])
-            for (const withView of [false, true])
-              for (const backup of [false, true])
-                for (const musicTab of [false, true]) {
-                  renderMenu({
-                    multi,
-                    canPasteMeta,
-                    ...matching,
-                    playlist: pl,
-                    view: withView ? view : undefined,
-                    hasBackup: backup,
-                    onOpenBackup: backup ? vi.fn() : undefined,
-                    musicTab,
-                  })
-                  const children = menuChildren()
-                  const label = JSON.stringify({
-                    multi,
-                    canPasteMeta,
-                    matching: Object.keys(matching),
-                    playlist: pl?.openName,
-                    withView,
-                    backup,
-                    musicTab,
-                  })
-                  expect(isDivider(children[0]), `first ${label}`).toBe(false)
-                  expect(isDivider(children[children.length - 1]), `last ${label}`).toBe(false)
-                  children.forEach((el, i) => {
-                    expect(isDivider(el) && isDivider(children[i - 1]), `double ${label}`).toBe(
-                      false,
-                    )
-                  })
-                  combinations += 1
-                  cleanup()
-                }
-    expect(combinations).toBe(2 * 2 * 3 * 3 * 2 * 2 * 2)
+            for (const backup of [false, true])
+              for (const musicTab of [false, true]) {
+                renderMenu({
+                  multi,
+                  canPasteMeta,
+                  ...matching,
+                  playlist: pl,
+                  hasBackup: backup,
+                  onOpenBackup: backup ? vi.fn() : undefined,
+                  musicTab,
+                })
+                const children = menuChildren()
+                const label = JSON.stringify({
+                  multi,
+                  canPasteMeta,
+                  matching: Object.keys(matching),
+                  playlist: pl?.openName,
+                  backup,
+                  musicTab,
+                })
+                expect(isDivider(children[0]), `first ${label}`).toBe(false)
+                expect(isDivider(children[children.length - 1]), `last ${label}`).toBe(false)
+                children.forEach((el, i) => {
+                  expect(isDivider(el) && isDivider(children[i - 1]), `double ${label}`).toBe(false)
+                })
+                expect(screen.getAllByRole('separator'), `count ${label}`).toHaveLength(3)
+                combinations += 1
+                cleanup()
+              }
+    expect(combinations).toBe(2 * 2 * 3 * 3 * 2 * 2)
   })
 })

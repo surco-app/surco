@@ -3920,7 +3920,6 @@
     }
   },
   "view": {
-    "submenu": "Visualització",
     "menu": "Visualització de la llista",
     "listWaves": "Mostrar les ones",
     "listPositions": "Mostrar els números",

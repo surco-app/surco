@@ -3920,7 +3920,6 @@
     }
   },
   "view": {
-    "submenu": "表示",
     "menu": "リストの表示",
     "listWaves": "波形を表示",
     "listPositions": "番号を表示",
