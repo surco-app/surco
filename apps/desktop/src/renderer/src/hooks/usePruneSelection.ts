@@ -27,6 +27,8 @@ interface PruneSelectionInputs {
 // A search hides rows too, and an action on the selection must not reach them. Only the
 // hidden extras of a selection go: when no selected row is left on screen the selection
 // stays, so typing does not jump the editor from track to track on every keystroke.
+// A selection the search hid whole can then take in a shown row (⌘-click, ⇧-click): the
+// hidden ones leave right then, so every action on the selection sees only shown rows.
 // The search stays across sources, so a switch narrows the selection kept for the new
 // source the same way. Keyed on its rows too: a playlist still loading shows none (nothing
 // is pruned then) and its arrival is when its own rows are on screen to prune against.
@@ -45,14 +47,16 @@ export function usePruneSelection({
     deferredSearch,
     source,
     playlistIds,
+    selection,
   })
   if (
     prunedFor.filterSelection !== filterSelection ||
     prunedFor.deferredSearch !== deferredSearch ||
     prunedFor.source !== source ||
-    prunedFor.playlistIds !== playlistIds
+    prunedFor.playlistIds !== playlistIds ||
+    prunedFor.selection !== selection
   ) {
-    setPrunedFor({ filterSelection, deferredSearch, source, playlistIds })
+    setPrunedFor({ filterSelection, deferredSearch, source, playlistIds, selection })
     const ids = visibleTracks.map((t) => t.id)
     const next =
       pruneToVisible(ids, selection) ??

@@ -73,6 +73,20 @@ const base: Props = {
 }
 
 describe('usePruneSelection', () => {
+  // A search that hid the whole selection keeps it; once the DJ ⌘-clicks a shown row into it,
+  // the hidden one leaves, so no action on the selection reaches a track out of sight.
+  it('drops the hidden tracks once the selection takes in a shown one', () => {
+    const hidden = {
+      ...base,
+      deferredSearch: 'c',
+      visible: ['c'],
+      selection: { ids: ['a'], anchor: 'a' },
+    }
+    const { rerender, setSelectionState } = setup(hidden)
+    rerender({ ...hidden, selection: { ids: ['a', 'c'], anchor: 'a' } })
+    expect(setSelectionState).toHaveBeenCalledWith({ ids: ['c'], anchor: 'c' })
+  })
+
   it('leaves the selection alone while nothing that hides rows changed, so a re-render never moves it', () => {
     const { rerender, setSelectionState } = setup(base)
     rerender({ ...base, visible: ['a'] })
