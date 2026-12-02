@@ -47,9 +47,11 @@ export function CoverPlaceholder({
   testid,
   round = false,
   size = 'small',
+  noteYieldsInCompact = false,
 }: {
   testid: string
   round?: boolean
+  noteYieldsInCompact?: boolean
   size?: 'small' | 'medium' | 'large'
 }): React.JSX.Element {
   return (
@@ -60,7 +62,8 @@ export function CoverPlaceholder({
       }`}
     >
       <Music
-        className={`${size === 'small' ? 'h-3.5 w-3.5' : 'h-5 w-5'} text-fg-faint`}
+        data-testid={`${testid}-note`}
+        className={`${size === 'small' ? 'h-3.5 w-3.5' : 'h-5 w-5'} text-fg-faint ${noteYieldsInCompact ? 'compact:hidden' : ''}`}
         aria-hidden="true"
       />
     </span>

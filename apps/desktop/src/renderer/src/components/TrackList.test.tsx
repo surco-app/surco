@@ -515,6 +515,25 @@ describe('TrackList', () => {
     expect(screen.getByTestId('track-cover-placeholder')).toBeInTheDocument()
   })
 
+  // In the 32 px compact box the number badge covers half of the centred note, so the
+  // two glyphs read as a smudge; the number already fills the box and says "no cover".
+  it('drops the empty cover note in compact density when the row shows its number', () => {
+    renderList([track({ id: 'a' })], null, [], { positions: [3] })
+    expect(screen.getByTestId('track-cover-placeholder-note')).toHaveClass('compact:hidden')
+  })
+
+  it('keeps the empty cover note in compact density when the row shows no number', () => {
+    renderList([track({ id: 'a' })])
+    expect(screen.getByTestId('track-cover-placeholder-note')).not.toHaveClass('compact:hidden')
+  })
+
+  it('keeps the empty cover note while converting, when the number is not drawn', () => {
+    renderList([track({ id: 'a', status: 'processing', stage: 'converting' })], null, [], {
+      positions: [3],
+    })
+    expect(screen.getByTestId('track-cover-placeholder-note')).not.toHaveClass('compact:hidden')
+  })
+
   // The row is a view of the file on disk, so it shows the cover embedded in the file —
   // never the one the user dropped into the editor form. coverUrl is the live/edited
   // field (the form and a release match write it); the row reads embeddedCover, the art

@@ -839,6 +839,7 @@ const TrackRow = memo(function TrackRow({
                 testid="track-cover-placeholder"
                 round={converting}
                 size={showWaves ? 'large' : 'medium'}
+                noteYieldsInCompact={!converting && position !== undefined}
               />
             )}
             {!converting && position !== undefined && (
