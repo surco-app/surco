@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  grabbableLines,
   lineWithin,
   magnetDelta,
   nextGridGesture,
@@ -136,34 +135,5 @@ describe('springStep', () => {
     let s = { x: 0, v: 0 }
     for (let i = 0; i < 18; i += 1) s = springStep(s, 100, 1 / 60)
     expect(s.x).toBeGreaterThan(50)
-  })
-})
-
-describe('grabbableLines', () => {
-  const bars = [0, 2000, 4000, 6000]
-  const beats = [0, 500, 1000, 1500, 2000, 2500, 3000]
-
-  it('takes the beat lines when they are at least 40 px apart, since they are what the DJ reads', () => {
-    expect(grabbableLines([beats, bars], 0.08)).toEqual(beats)
-  })
-
-  it('falls back to the bar lines when the beats are closer than 40 px, so a grab never takes most of the wave', () => {
-    expect(grabbableLines([beats, bars], 0.05)).toEqual(bars)
-  })
-
-  it('grabs nothing when even the bar lines are closer than 40 px', () => {
-    expect(grabbableLines([beats, bars], 0.01)).toEqual([])
-  })
-
-  it('accepts exactly 40 px', () => {
-    expect(grabbableLines([bars], 0.02)).toEqual(bars)
-  })
-
-  it('grabs a lone line, which has no neighbour to crowd it', () => {
-    expect(grabbableLines([[1000]], 0.001)).toEqual([1000])
-  })
-
-  it('has nothing to grab without lines', () => {
-    expect(grabbableLines([[], []], 1)).toEqual([])
   })
 })
