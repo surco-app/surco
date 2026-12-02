@@ -1,4 +1,5 @@
 import type { RefObject } from 'react'
+import { focusWhenMounted } from '../lib/focusWhenMounted'
 import { jumpIndex, moveIndex, pageSize } from '../lib/keymap'
 import { scrollBehavior } from '../lib/motion'
 import { pageScrollTop } from '../lib/scroll'
@@ -80,7 +81,7 @@ export function useListNavigation({
     const row = rowEls.current.get(id)
     if (!row) {
       revealRowRef?.current?.(id)
-      requestAnimationFrame(() => rowEls.current.get(id)?.focus({ preventScroll: true }))
+      focusWhenMounted(rowEls.current, id)
       return
     }
     row.focus({ preventScroll: true })

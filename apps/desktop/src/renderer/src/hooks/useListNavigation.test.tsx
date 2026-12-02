@@ -7,7 +7,7 @@ import { useListNavigation } from './useListNavigation'
 
 const tracks = Array.from({ length: 1000 }, (_, i) => ({ id: `t${i}` }) as TrackItem)
 
-function setup(selectedId: string | null, selectedMounted = true) {
+function setup(selectedId: string | null, selectedMounted = true, mountAfterFrames = 0) {
   const rowEls = { current: new Map<string, HTMLButtonElement>() }
   const mounted = (id: string) => {
     const el = document.createElement('button')
@@ -18,7 +18,11 @@ function setup(selectedId: string | null, selectedMounted = true) {
   mounted('t0')
   if (selectedId && selectedMounted) mounted(selectedId)
   const revealRow = vi.fn((id: string) => {
-    mounted(id)
+    const after = (frames: number): void => {
+      if (frames === 0) mounted(id)
+      else requestAnimationFrame(() => after(frames - 1))
+    }
+    after(mountAfterFrames)
   })
   const setSelection = vi.fn()
   const { result } = renderHook(() =>
@@ -46,6 +50,13 @@ describe('useListNavigation on a list that mounts only the rows on screen', () =
     act(() => result.current.jumpSelection('last'))
     expect(setSelection).toHaveBeenCalledWith({ ids: ['t999'], anchor: 't999' })
     expect(revealRow).toHaveBeenCalledWith('t999')
+    await waitFor(() => expect(rowEls.current.get('t999')).toHaveFocus())
+  })
+
+  // A long list can take a few frames to scroll to the row and mount it.
+  it('focuses the last row on End when it mounts a few frames after the reveal', async () => {
+    const { result, rowEls } = setup('t0', true, 3)
+    act(() => result.current.jumpSelection('last'))
     await waitFor(() => expect(rowEls.current.get('t999')).toHaveFocus())
   })
 
