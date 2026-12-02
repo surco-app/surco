@@ -7041,6 +7041,31 @@ describe('App source playlists', () => {
     )
   })
 
+  // The DJ's playlist has no undo in Surco: a selected row the search hides is out of sight,
+  // so removing from the menu takes only the shown one out of the playlist.
+  it('takes only the shown selected row out of the playlist from the row menu', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+    fireEvent.click(
+      screen
+        .getAllByTestId('track-row')
+        .find((r) => r.textContent?.includes('Bravo')) as HTMLElement,
+    )
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Alpha' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    const alpha = screen.getByTestId('track-row')
+    fireEvent.click(alpha, { metaKey: true })
+    fireEvent.contextMenu(alpha)
+    fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+    const ok = screen.queryByTestId('confirm-ok')
+    if (ok) fireEvent.click(ok)
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+    expect(edit).toHaveBeenCalledWith(
+      { kind: 'remove', playlistId: 'f', linkIds: ['l1'] },
+      'Factory',
+    )
+  })
+
   it('says the change waits and re-reads the playlist when rekordbox stays open', async () => {
     const load = vi.fn<ProgramReads['playlist']>().mockResolvedValue(FACTORY_ENTRIES)
     const edit = vi

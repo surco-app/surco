@@ -1893,22 +1893,22 @@ export default function App(): React.JSX.Element {
   // which change on every keystroke and every progress tick, so a plain useCallback
   // gives removeFromList a fresh identity that often — breaking TrackRow's memo (it
   // relies on a stable onRemove) and re-rendering every row on every edit.
+  // A selected track the search hides is out of sight, so no action from the row or its menu
+  // takes it along: remove, trash, the playlist's own remove and the rest act on what is shown.
+  const shownOnly = (targets: TrackItem[]): TrackItem[] => {
+    const shown = new Set(visibleTracksRef.current.map((t) => t.id))
+    return targets.filter((t) => shown.has(t.id))
+  }
   const menuTargets = useStableCallback((id: string): TrackItem[] =>
     selectedIds.includes(id) && selectedIds.length > 1
-      ? tracks.filter((t) => selectedIdSet.has(t.id))
+      ? shownOnly(tracks.filter((t) => selectedIdSet.has(t.id)))
       : tracks.filter((t) => t.id === id),
   )
 
   // In the Music tab a row is its Music entry, so ⌫ and the swipe are the one Delete its menu
   // offers: taking the row off Surco's list alone would leave the entry and the file behind.
-  // A selected track the search hides is out of sight, so a remove or a trash never takes it
-  // along.
-  const shownOnly = (targets: TrackItem[]): TrackItem[] => {
-    const shown = new Set(visibleTracksRef.current.map((t) => t.id))
-    return targets.filter((t) => shown.has(t.id))
-  }
   const removeFromList = useStableCallback((id: string, onRemoved?: () => void): void => {
-    const targets = shownOnly(menuTargets(id))
+    const targets = menuTargets(id)
     if (browser.source === 'appleMusic') askTrash(targets, { musicTab: true, onRemoved })
     else removeTargets(targets, onRemoved)
   })
@@ -1920,7 +1920,7 @@ export default function App(): React.JSX.Element {
   })
 
   const onTrashRow = useStableCallback((track: TrackItem): void => {
-    askTrash(shownOnly(menuTargets(track.id)), { musicTab: browser.source === 'appleMusic' })
+    askTrash(menuTargets(track.id), { musicTab: browser.source === 'appleMusic' })
   })
 
   function selectAll(): void {
@@ -4382,7 +4382,7 @@ export default function App(): React.JSX.Element {
           canPasteMeta={copiedMeta !== null}
           onRemove={removeFromList}
           removeLabel={removeLabel}
-          multi={shownOnly(menuTargets(menu.track.id)).length > 1}
+          multi={menuTargets(menu.track.id).length > 1}
           onTrash={onTrashRow}
           musicTab={browser.source === 'appleMusic'}
           onInfo={overlays.openInfo}
