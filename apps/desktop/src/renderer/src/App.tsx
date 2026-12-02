@@ -4322,7 +4322,6 @@ export default function App(): React.JSX.Element {
   // The keyboard twin of a drag: the same lines the list counts, the same keys it moves and
   // the same write, so ⌥⌘↑/↓ lands where dropping the rows one line over would.
   const moveSelectedRows = useStableCallback((dir: -1 | 1): void => {
-    if (!reorder) return
     const order = orderKeysOf(
       rowKeys(visibleRows),
       shownSeparators,
@@ -4330,7 +4329,7 @@ export default function App(): React.JSX.Element {
     )
     const moving = order.filter((k) => selectedIdSet.has(k))
     const before = stepBefore(order, new Set(moving), dir)
-    if (before !== undefined) reorder.onMove(moving, before)
+    if (before !== undefined) moveInRekordbox(moving, before)
   })
   const tellReorderBlocked = useStableCallback((): void => {
     pushToast(store, {

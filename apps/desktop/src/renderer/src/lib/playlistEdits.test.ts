@@ -64,6 +64,10 @@ describe('stepBefore', () => {
     expect(stepBefore(order, new Set(['c']), 1)).toBeUndefined())
   it('moves a block of rows together', () =>
     expect(stepBefore(order, new Set(['b', 'c']), -1)).toBe('s1'))
+  it('gathers rows apart into one block above the line before the first, as a drop does', () =>
+    expect(stepBefore(['a', 'b', 'c', 'd'], new Set(['b', 'd']), -1)).toBe('a'))
+  it('does not move rows apart up when the first of them is already at the top', () =>
+    expect(stepBefore(['a', 'b', 'c'], new Set(['a', 'c']), -1)).toBeUndefined())
 })
 
 describe('movedEntries', () => {

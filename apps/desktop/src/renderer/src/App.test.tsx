@@ -6776,6 +6776,52 @@ describe('App source playlists', () => {
     )
   })
 
+  // Holding the key queues a write per repeat. The re-read after the first write still has
+  // the order from before the second, and landing it over the list sent the row back a step
+  // and made the next press write from the wrong place.
+  it('keeps every step of a held Opt+Cmd+Up while the earlier writes come back', async () => {
+    const answers: (() => void)[] = []
+    const edit = vi.fn<ProgramReads['editPlaylist']>(
+      () =>
+        new Promise((resolve) => {
+          answers.push(() => resolve({ applied: true }))
+        }),
+    )
+    const load = vi
+      .fn<ProgramReads['playlist']>()
+      .mockResolvedValueOnce(FACTORY_ENTRIES)
+      .mockResolvedValue([
+        FACTORY_ENTRIES[0],
+        FACTORY_ENTRIES[1],
+        FACTORY_ENTRIES[3],
+        FACTORY_ENTRIES[2],
+      ])
+    await openFactory({
+      platform: 'darwin',
+      dj: djReads({ rekordbox: { playlist: load, editPlaylist: edit } }),
+    })
+    fireEvent.click(screen.getAllByTestId('track-row')[2])
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true, repeat: true })
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+    expect(edit).toHaveBeenLastCalledWith(
+      { kind: 'move', playlistId: 'f', linkIds: ['l3'], beforeLinkId: 's1' },
+      'Factory',
+    )
+    await act(async () => answers[0]())
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true, repeat: true })
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(3))
+    expect(edit).toHaveBeenLastCalledWith(
+      { kind: 'move', playlistId: 'f', linkIds: ['l3'], beforeLinkId: 'l1' },
+      'Factory',
+    )
+    await act(async () => {
+      for (const answer of answers.slice(1)) answer()
+    })
+  })
+
   // A press at the top has nowhere to go, and a write that changes nothing still rewrites
   // the DJ's library.
   it('writes nothing when the first row is moved up with Opt+Cmd+Up', async () => {
@@ -13515,9 +13561,11 @@ describe('App select all', () => {
     await addTwoTracks()
     runMenu('select-all')
     runMenu('select-all')
-    for (const row of screen.getAllByTestId('track-row')) expect(row).toHaveAttribute('aria-selected', 'true')
+    for (const row of screen.getAllByTestId('track-row'))
+      expect(row).toHaveAttribute('aria-selected', 'true')
     fireEvent.keyDown(window, { key: 'Escape' })
-    for (const row of screen.getAllByTestId('track-row')) expect(row).toHaveAttribute('aria-selected', 'false')
+    for (const row of screen.getAllByTestId('track-row'))
+      expect(row).toHaveAttribute('aria-selected', 'false')
   })
 
   // The track open in the editor carries a Discogs search; select-all jumping the editor to
