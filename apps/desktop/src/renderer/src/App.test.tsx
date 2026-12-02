@@ -18717,6 +18717,24 @@ describe('App from the search to the list', () => {
     )
   })
 
+  // The hidden anchor must not hold ⌘⌫ back: the shown track the DJ added is in sight, so
+  // it leaves, and only the hidden one stays.
+  it('removes the shown selected track with ⌘⌫ while the search hides the anchor', async () => {
+    const kick = await searchHidingTheSelection()
+    fireEvent.click(kick, { metaKey: true })
+    screen.getByTestId('track-search').blur()
+
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId('track-row').map((r) => r.textContent?.includes('snare')),
+      ).toEqual([true]),
+    )
+  })
+
   // Move to Trash is the row menu's action over the same selection: the track the search
   // hides stays out of it, as it does for remove.
   it('never sends a selected track the search hides to the Trash from the row menu', async () => {
@@ -18728,6 +18746,23 @@ describe('App from the search to the list', () => {
     fireEvent.click(kick, { metaKey: true })
     fireEvent.contextMenu(kick)
     fireEvent.click(screen.getByTestId('track-menu-trash'))
+    const ok = screen.queryByTestId('confirm-ok')
+    if (ok) fireEvent.click(ok)
+    await waitFor(() => expect(trashFiles).toHaveBeenCalledTimes(1))
+    expect(trashFiles.mock.calls[0][0].map((f) => f.path)).toEqual(['/music/kick.wav'])
+  })
+
+  // ⌘⌫ in the Music tab and the list's own menu send the selection to the Trash through one
+  // action, and the track the search hides stays out of it there too.
+  it('never sends a selected track the search hides to the Trash from the list menu', async () => {
+    const trashFiles = vi.fn<Api['trashFiles']>(async (files) =>
+      files.map(() => ({ where: 'trash' as const })),
+    )
+    const kick = await searchHidingTheSelection()
+    window.api.trashFiles = trashFiles
+    fireEvent.click(kick, { metaKey: true })
+    fireEvent.click(screen.getByTestId('list-actions-more'))
+    fireEvent.click(await screen.findByTestId('trash-selected'))
     const ok = screen.queryByTestId('confirm-ok')
     if (ok) fireEvent.click(ok)
     await waitFor(() => expect(trashFiles).toHaveBeenCalledTimes(1))

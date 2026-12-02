@@ -214,6 +214,8 @@ export interface CommandDeps {
   visibleTracks: TrackItem[]
   selected: TrackItem | null
   selectedTracksCount: number
+  // Every selected track remove would take is hidden by the search (or nothing is selected).
+  selectionHidden: boolean
   settings: Settings | null
   analysis: { done: number; total: number } | null
   matching: { done: number; total: number } | null
@@ -397,7 +399,8 @@ export function commandGroups(): Map<string, string> {
         key === 'titleFormatSet' ||
         key === 'playerVisible' ||
         key === 'batching' ||
-        key === 'musicTab'
+        key === 'musicTab' ||
+        key === 'selectionHidden'
       )
         return false
       if (key === 'selectedTracksCount' || key === 'autoMatchable') return 0
@@ -416,6 +419,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     visibleTracks,
     selected,
     selectedTracksCount,
+    selectionHidden,
     settings,
     analysis,
     matching,
@@ -1163,11 +1167,9 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'library',
       title: musicTab ? tr('trackList.context.delete') : (removeLabel ?? tr('commands.remove')),
       hint: hintFor('remove'),
-      // A search can hide the selected track; ⌘⌫ then waits rather than remove a row the DJ
-      // cannot see, maybe from a DJ playlist that has no undo.
-      enabled:
-        !(selected && !visibleTracks.some((t) => t.id === selected.id)) &&
-        (musicTab ? selectedTracksCount > 0 || !!selected : !!selected),
+      // A search can hide selected tracks, and remove leaves those out: a row the DJ cannot
+      // see may be in a DJ playlist that has no undo. With all of them hidden, ⌘⌫ waits.
+      enabled: !selectionHidden && (musicTab ? selectedTracksCount > 0 || !!selected : !!selected),
       run: () => {
         if (musicTab) askTrashSelected()
         else if (selected) removeTrack(selected.id)

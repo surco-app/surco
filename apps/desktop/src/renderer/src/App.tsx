@@ -3080,7 +3080,9 @@ export default function App(): React.JSX.Element {
   // The toolbar/palette "Move the selection to Trash": the same flow as the
   // context menu, over the multi-selection or the single selected row.
   const onTrashSelected = useStableCallback(() =>
-    askTrash(editScope(selectedTracks, selected), { musicTab: browser.source === 'appleMusic' }),
+    askTrash(shownOnly(editScope(selectedTracks, selected)), {
+      musicTab: browser.source === 'appleMusic',
+    }),
   )
   const onRemoveSelected = useStableCallback(() =>
     removeTargets(editScope(selectedTracks, selected)),
@@ -4667,6 +4669,7 @@ export default function App(): React.JSX.Element {
       visibleTracks,
       selected,
       selectedTracksCount: selectedTracks.length,
+      selectionHidden: shownOnly(editScope(selectedTracks, selected)).length === 0,
       settings,
       analysis,
       matching,

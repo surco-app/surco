@@ -46,6 +46,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     visibleTracks: [],
     selected: null,
     selectedTracksCount: 0,
+    selectionHidden: false,
     settings: { outputFormat: 'aiff', searchProviders: ['discogs'], discogsToken: '' } as Settings,
     analysis: null,
     matching: null,
@@ -1323,10 +1324,10 @@ describe('buildCommands inside a DJ playlist', () => {
   })
 })
 
-// A search can hide the selected track. ⌘⌫ would then remove a row the DJ cannot see, maybe
-// from a DJ playlist that has no undo, so the command waits until the track is shown again.
-describe('remove with the selected track hidden', () => {
-  it('is disabled and does nothing while the selected track is not among the shown rows', () => {
+// A search can hide every selected track. ⌘⌫ would then remove rows the DJ cannot see, maybe
+// from a DJ playlist that has no undo, so the command waits until one is shown again.
+describe('remove with the selected tracks hidden', () => {
+  it('is disabled and does nothing while none of the selected tracks is among the shown rows', () => {
     const removeTrack = vi.fn()
     const askTrashSelected = vi.fn()
     const hidden = track({ id: 'hidden' })
@@ -1336,7 +1337,7 @@ describe('remove with the selected track hidden', () => {
           musicTab,
           selected: hidden,
           selectedTracksCount: 1,
-          visibleTracks: [track({ id: 'shown' })],
+          selectionHidden: true,
           removeTrack,
           askTrashSelected,
         }),
