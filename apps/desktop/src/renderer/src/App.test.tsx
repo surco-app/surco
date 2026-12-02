@@ -18656,6 +18656,27 @@ describe('App from the search to the list', () => {
     ).toBe(true)
   })
 
+  // A search hides the selected track and the DJ adds a shown one with ⌘-click. The hidden
+  // track is not in sight, so neither ⌘⌫ nor ⌫ takes it with the shown one.
+  it.each([
+    ['⌘⌫', () => fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })],
+    ['⌫', () => fireEvent.keyDown(screen.getByTestId('track-row'), { key: 'Backspace' })],
+  ])('never removes a selected track the search hides with %s', async (_, press) => {
+    const kick = await searchHidingTheSelection()
+    fireEvent.click(kick, { metaKey: true })
+    expect(kick).toHaveAttribute('aria-selected', 'true')
+
+    press()
+    await new Promise((r) => setTimeout(r, 50))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-row').some((r) => r.textContent?.includes('snare'))).toBe(
+        true,
+      ),
+    )
+  })
+
   // ⌘⌫ acts on the selection, and a hidden one is a track the DJ cannot see leaving.
   it('leaves the list alone on ⌘⌫ while the search hides the selected track', async () => {
     await searchHidingTheSelection()

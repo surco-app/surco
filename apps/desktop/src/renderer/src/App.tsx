@@ -1899,9 +1899,15 @@ export default function App(): React.JSX.Element {
 
   // In the Music tab a row is its Music entry, so ⌫ and the swipe are the one Delete its menu
   // offers: taking the row off Surco's list alone would leave the entry and the file behind.
+  // A selected track the search hides is out of sight, so a remove never takes it along.
+  const shownOnly = (targets: TrackItem[]): TrackItem[] => {
+    const shown = new Set(visibleTracksRef.current.map((t) => t.id))
+    return targets.filter((t) => shown.has(t.id))
+  }
   const removeFromList = useStableCallback((id: string, onRemoved?: () => void): void => {
-    if (browser.source === 'appleMusic') askTrash(menuTargets(id), { musicTab: true, onRemoved })
-    else removeTargets(menuTargets(id), onRemoved)
+    const targets = shownOnly(menuTargets(id))
+    if (browser.source === 'appleMusic') askTrash(targets, { musicTab: true, onRemoved })
+    else removeTargets(targets, onRemoved)
   })
 
   const removeOne = useStableCallback((id: string): void => {
@@ -4609,9 +4615,11 @@ export default function App(): React.JSX.Element {
     else focusEditor()
   }
   const removeAndStep = (id: string): void => {
-    const targets = selectedIds.includes(id)
-      ? editScope(selectedTracks, selected)
-      : tracks.filter((t) => t.id === id)
+    const targets = shownOnly(
+      selectedIds.includes(id)
+        ? editScope(selectedTracks, selected)
+        : tracks.filter((t) => t.id === id),
+    )
     const doomed = new Set(targets.map((t) => t.id))
     const last = visibleTracks.findLastIndex((t) => doomed.has(t.id))
     const first = visibleTracks.findIndex((t) => doomed.has(t.id))
