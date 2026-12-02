@@ -12480,6 +12480,71 @@ describe('App keyboard navigation', () => {
     expect(rows[3]).toHaveAttribute('aria-selected', 'true')
   })
 
+  // The notice says «1 pista quitada · Deshacer»; ⌘Z has to take back that removal, not an
+  // older tag edit the DJ is no longer looking at.
+  it('brings the removed row back with ⌘Z while the removal notice is up', async () => {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    const titles = () => screen.getAllByTestId('track-title').map((t) => t.textContent)
+    const before = titles()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    const removal = () =>
+      screen
+        .queryAllByTestId('app-notice')
+        .find((n) => n.textContent?.includes('removed from the list'))
+    await waitFor(() => expect(removal()).toBeDefined())
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    expect(titles().sort()).toEqual(before.sort())
+    await waitFor(() => expect(removal()).toBeUndefined())
+  })
+
+  // Once the notice is closed the tracks are released for good; a ⌘Z afterwards belongs to
+  // the tag undo and must not resurrect rows whose hold is gone.
+  it('leaves a removed row out with ⌘Z once its notice is closed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    await waitFor(() =>
+      expect(
+        screen
+          .queryAllByTestId('app-notice')
+          .some((n) => n.textContent?.includes('removed from the list')),
+      ).toBe(true),
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7000)
+    })
+    await waitFor(() =>
+      expect(
+        screen
+          .queryAllByTestId('app-notice')
+          .some((n) => n.textContent?.includes('removed from the list')),
+      ).toBe(false),
+    )
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await act(async () => {})
+    vi.useRealTimers()
+
+    expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+  })
+
   // Auditioning a crate one by one, the DJ wants to see how far along they are: the
   // x/total counter follows the arrow keys.
   it('shows the selected track position and follows navigation', async () => {
@@ -14326,6 +14391,8 @@ describe('App metadata undo', () => {
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
       expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:shared')
 
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
       await waitFor(() =>

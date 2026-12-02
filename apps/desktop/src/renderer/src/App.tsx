@@ -304,7 +304,7 @@ import { hasStagedEdits } from './lib/sessionEdits'
 import { libraryPhases, libraryRoles } from './lib/sessionTree'
 import { SettingsProvider } from './lib/settingsContext'
 import { formatShortcut } from './lib/shortcuts'
-import { hasShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
+import { hasShortcutUndo, offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import {
   canEdit,
   openProgramOf,
@@ -2083,6 +2083,7 @@ export default function App(): React.JSX.Element {
     holdTracks(targets)
     remove()
     const release = () => {
+      withdrawShortcutUndo()
       listRemoval.current = null
       dropHeldTracks(pending.targets.map((t) => t.id))
       listUndoCovers.current = listUndoCovers.current.filter((held) => held !== pending.covers)
@@ -2091,20 +2092,27 @@ export default function App(): React.JSX.Element {
         ...heldCovers(),
       ])
     }
-    toastReporter.reportUndo(
+    const undo = () => {
+      unforgetAnalysisTracks(pending.targets.map((t) => t.id))
+      restoreTracks(pending.targets)
+      void seedCachedAnalyses(
+        queryClient,
+        pending.targets.map((t) => t.inputPath),
+      )
+      release()
+    }
+    const dismiss = toastReporter.reportUndo(
       tr('notices.removedFromList', { count: pending.targets.length }),
-      () => {
-        unforgetAnalysisTracks(pending.targets.map((t) => t.id))
-        restoreTracks(pending.targets)
-        void seedCachedAnalyses(
-          queryClient,
-          pending.targets.map((t) => t.inputPath),
-        )
-        release()
-      },
+      undo,
       release,
       'list-removed',
     )
+    // reportUndo takes ⌘Z away from older offers, so this one is made after it. ⌘Z does what
+    // the notice's Undo button does while the notice is up.
+    const withdrawShortcutUndo = offerShortcutUndo(() => {
+      dismiss()
+      undo()
+    })
   })
   // Emptying every row starts over — clearTracks also drops the folder watcher. Emptying just
   // the filtered-visible subset removes those rows and keeps watching, so the hidden FLAC/WAV
