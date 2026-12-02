@@ -184,10 +184,11 @@ describe('a library read after Music moved its media folder', () => {
   const GS = '\u001d'
   const A = 'AAAAAAAAAAAAAAA1'
   const B = 'BBBBBBBBBBBBBBB2'
-  const OLD = '/Users/dj/Music/Music/Media.localized/'
+  const OLD = '/Volumes/Old/Music/Music/Media.localized/'
   const NEW = '/Volumes/Public/Music/Music/Media.localized/'
   const row = (pid: string) => ['', pid, '', '0', '', '0', '0', '0', '0', 'computed', 'M'].join(US)
   const listing = `2${GS}${row(A)}${RS}${row(B)}`
+  const shares = async () => ['/Volumes/Old', '/Volumes/Public']
 
   // Moving the library to a NAS rewrites every location without touching a modified date: the
   // cached files were all gone and the playlist said 273 of 275 tracks had no file on disk.
@@ -202,10 +203,64 @@ describe('a library read after Music moved its media folder', () => {
         : listing,
     )
 
-    const result = await readLibraryPlaylist('PLAYLIST', run, async () => false)
+    const result = await readLibraryPlaylist('PLAYLIST', run, async () => false, shares)
 
     expect(result.paths).toEqual([`${NEW}Music/X/a.wav`, `${NEW}Music/Y/b.wav`])
     expect(loadTrackLocations()[A]?.path).toBe(`${NEW}Music/X/a.wav`)
+  })
+
+  // Music moved 270 of the 275 tracks added lately to the NAS and left two at home (02/12): the
+  // sample fell on one of those two, the folder passed as unmoved and the list showed 5 rows.
+  // An external disk mounts under /Volumes like a NAS and can hold the same mix.
+  it.each([
+    ['home', '/Users/dj/Music/Music/Media.localized/'],
+    ['external disk', '/Volumes/SSD/Music/Media.localized/'],
+  ])(
+    'resolves again a moved file whose %s folder still holds tracks Music keeps there',
+    async (_, HOME) => {
+      saveTrackLocations({
+        [A]: { path: `${HOME}Music/X/a.wav`, modified: 'M' },
+        [B]: { path: `${HOME}Music/Y/b.wav`, modified: 'M' },
+      })
+      const scripts: string[] = []
+      const run = vi.fn(async (script: string) => {
+        scripts.push(script)
+        return script.includes('location.path')
+          ? `${A}${US}${HOME}Music/X/a.wav${RS}${B}${US}${NEW}Music/Y/b.wav`
+          : listing
+      })
+
+      const result = await readLibraryPlaylist(
+        'PLAYLIST',
+        run,
+        async (path) => path === `${HOME}Music/X/a.wav`,
+        shares,
+      )
+
+      expect(result.paths).toEqual([`${HOME}Music/X/a.wav`, `${NEW}Music/Y/b.wav`])
+      expect(scripts.slice(1).join()).not.toContain(A)
+    },
+  )
+
+  // A deleted file leaves Music pointing at the same path on every open: asking about each one
+  // would add a read of every dead file to each open of the playlist.
+  it('asks Music about one missing file per folder on this Mac', async () => {
+    const HOME = '/Users/dj/Music/Music/Media.localized/'
+    saveTrackLocations({
+      [A]: { path: `${HOME}Music/X/a.wav`, modified: 'M' },
+      [B]: { path: `${HOME}Music/Y/b.wav`, modified: 'M' },
+    })
+    const scripts: string[] = []
+    const run = vi.fn(async (script: string) => {
+      scripts.push(script)
+      return script.includes('location.path') ? `${A}${US}${HOME}Music/X/a.wav` : listing
+    })
+
+    await readLibraryPlaylist('PLAYLIST', run, async () => false, shares)
+
+    expect(scripts).toHaveLength(2)
+    expect(scripts[1]).toContain(A)
+    expect(scripts[1]).not.toContain(B)
   })
 
   // Checking every file cost 9 to 18 s on a NAS over wifi; one file tells for its whole folder.
@@ -217,7 +272,7 @@ describe('a library read after Music moved its media folder', () => {
     const run = vi.fn(async () => listing)
     const exists = vi.fn(async () => true)
 
-    const result = await readLibraryPlaylist('PLAYLIST', run, exists)
+    const result = await readLibraryPlaylist('PLAYLIST', run, exists, shares)
 
     expect(exists).toHaveBeenCalledTimes(1)
     expect(run).toHaveBeenCalledTimes(1)
@@ -238,7 +293,12 @@ describe('a library read after Music moved its media folder', () => {
       return script.includes('location.path') ? `${A}${US}${OLD}Music/X/a2.wav` : listing
     })
 
-    await readLibraryPlaylist('PLAYLIST', run, async (path) => path === `${OLD}Music/Y/b.wav`)
+    await readLibraryPlaylist(
+      'PLAYLIST',
+      run,
+      async (path) => path === `${OLD}Music/Y/b.wav`,
+      shares,
+    )
 
     expect(scripts[1]).toContain(A)
     expect(scripts[1]).not.toContain(B)
@@ -257,7 +317,7 @@ describe('a library read after Music moved its media folder', () => {
       return script.includes('location.path') ? `${A}${US}${OLD}Music/X/a.wav` : listing
     })
 
-    const result = await readLibraryPlaylist('PLAYLIST', run, async () => false)
+    const result = await readLibraryPlaylist('PLAYLIST', run, async () => false, shares)
 
     expect(scripts).toHaveLength(2)
     expect(scripts[1]).not.toContain(B)
@@ -273,7 +333,7 @@ describe('a library read after Music moved its media folder', () => {
     })
     const exists = vi.fn(async () => true)
 
-    await readLibraryPlaylist('PLAYLIST', async () => listing, exists)
+    await readLibraryPlaylist('PLAYLIST', async () => listing, exists, shares)
 
     expect(exists).toHaveBeenCalledTimes(1)
   })
