@@ -72,8 +72,6 @@ const openMenu = (): HTMLElement => {
   return screen.getByRole('menu')
 }
 
-// Files added from a library view land in Tracks, not in the playlist on screen, so the
-// list there must not offer them; the Tracks tab keeps its button.
 // A search narrows the list to what the DJ is after; the next thing they want is that row,
 // so the keys that finish typing take them there instead of reaching for the mouse or
 // tabbing through the field's clear button.
@@ -87,8 +85,15 @@ describe('TrackListHeader search keys', () => {
 
   it('takes the focus to the list on Return while the search has text', () => {
     const { onFocusList } = renderHeader({ search: 'fuego' })
-    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'Enter' })
+    const handled = fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'Enter' })
     expect(onFocusList).toHaveBeenCalledTimes(1)
+    expect(handled).toBe(false)
+  })
+
+  it('leaves the Return that confirms an input method composition in the field', () => {
+    const { onFocusList } = renderHeader({ search: 'fuego' })
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'Enter', isComposing: true })
+    expect(onFocusList).not.toHaveBeenCalled()
   })
 
   it('stays in the field when the search finds nothing', () => {
@@ -111,6 +116,8 @@ describe('TrackListHeader search keys', () => {
   })
 })
 
+// Files added from a library view land in Tracks, not in the playlist on screen, so the
+// list there must not offer them; the Tracks tab keeps its button.
 describe('TrackListHeader add files', () => {
   it('offers to add files only in Tracks, not beside a library playlist', () => {
     renderHeader({ tab: 'rekordbox' })

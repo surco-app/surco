@@ -329,6 +329,8 @@ export function TrackListHeader({
             // list's tab stop rather than tabbing through the field's clear button.
             const bare = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
             if (bare && (e.key === 'ArrowDown' || e.key === 'Enter')) {
+              // The Return that confirms an input method composition belongs to the field.
+              if (e.nativeEvent.isComposing) return
               if (!search || visibleTracks.length === 0) return
               e.preventDefault()
               onFocusList()

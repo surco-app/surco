@@ -1679,10 +1679,13 @@ export const TrackList = memo(function TrackList({
   // The selection owns the single tab stop when its row is on screen. A search can hide it
   // (the selection is kept on purpose) and a long list only mounts the rows near the viewport,
   // so otherwise the first row there takes the stop: without one, Tab, ⌘1 and F6 can't reach
-  // the list.
+  // the list. In a long list that is the first row in view, since the rows mounted above it
+  // are overscan and focusing one would scroll the list away from where the DJ is looking.
   const reachable = windowed ? windowed.map((item) => item.index) : tracks.map((_, i) => i)
+  const firstInView =
+    windowed?.find((item) => item.start >= (virtualizer.scrollOffset ?? 0))?.index ?? reachable[0]
   const tabStop =
-    reachable.find((i) => tracks[i].id === selectedId && keys[i] === selectedId) ?? reachable[0]
+    reachable.find((i) => tracks[i].id === selectedId && keys[i] === selectedId) ?? firstInView
   const rowFor = (t: TrackItem, i: number): React.JSX.Element => (
     <Fragment key={keys[i]}>
       {separatorBefore?.get(keys[i])?.map(separatorLine)}

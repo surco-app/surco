@@ -2978,6 +2978,22 @@ describe('TrackList past a few hundred rows', () => {
     expect(stops).toHaveLength(1)
   })
 
+  // The rows mounted above the viewport are overscan: a stop there would make Tab, ⌘1 and F6
+  // scroll the list back up instead of landing where the DJ is looking.
+  it('puts the fallback tab stop on the first row in view, not on one mounted above it', () => {
+    const { scrollTo } = renderScrolled(many(1000))
+    scrollTo(500 * ROW_PX)
+    const top = (el: Element) =>
+      Number((el as HTMLElement).style.transform.match(/translateY\((-?[\d.]+)px\)/)?.[1])
+    const mounted = [...document.querySelectorAll('[data-index]')]
+    const at = mounted.findIndex(
+      (el) => within(el as HTMLElement).getByTestId('track-row').tabIndex === 0,
+    )
+    expect(at).toBeGreaterThan(0)
+    expect(top(mounted[at])).toBeGreaterThanOrEqual(500 * ROW_PX)
+    expect(top(mounted[at - 1])).toBeLessThan(500 * ROW_PX)
+  })
+
   it('leaves the tab stop on the selected row while it is mounted', () => {
     const { scrollTo } = renderScrolled(many(1000), { selectedId: 't495' })
     scrollTo(500 * ROW_PX)
