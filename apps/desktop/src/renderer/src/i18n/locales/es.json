@@ -2618,7 +2618,7 @@
     "cleanUpMessageMixedPermanent_other": "Tu archivo convertido se queda donde está. Lo que está en un disco con papelera va a ella. Lo demás se borra para siempre porque las copias de los originales están en «Nunca», y no podrás recuperarlo.",
     "removeFromPlaylistTitle_one": "¿Quitar esta pista de «{{name}}»?",
     "removeFromPlaylistTitle_other": "¿Quitar {{count}} pistas de «{{name}}»?",
-    "removeFromPlaylistMessage": "Se quitan de la playlist en rekordbox. Los archivos y el resto de la colección no cambian.",
+    "removeFromPlaylistMessage": "Se quitan de la playlist en {{program}}. Los archivos y el resto de la colección no cambian.",
     "removeFromMatchingMessage": "Se deshacen sus parejas de matching. Los archivos no cambian.",
     "removeFromPlaylistConfirm": "Quitar",
     "trashKeptListed_one": "«{{name}}» se queda. Lo usa un programa de DJ.",

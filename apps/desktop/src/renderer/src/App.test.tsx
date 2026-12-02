@@ -7109,6 +7109,39 @@ describe('App source playlists', () => {
     expect(rows[1]).toHaveFocus()
   })
 
+  // The question names the program whose playlist loses the rows: a DJ in Traktor read
+  // «rekordbox» there and could not tell which collection was about to change.
+  it('names the open program in the question before removing several rows from its playlist', async () => {
+    setApi({
+      readTags: vi.fn(async (path: string) => ({ title: TITLES[path], artist: 'DJ' })),
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 2 }]),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([linked('/m/a.wav', 'l1'), linked('/m/b.wav', 'l2')]),
+          editPlaylist: vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true }),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId('source-node-f'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+
+    expect(
+      await screen.findByText(/^They are removed from the playlist in Traktor\./),
+    ).toBeInTheDocument()
+  })
+
   // Removing from the DJ's real playlist has no undo in Surco: one row goes in one click
   // like the list's own remove, several ask first and name the playlist they leave.
   it('asks before removing several rows from the rekordbox playlist', async () => {

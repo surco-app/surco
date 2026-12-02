@@ -4264,7 +4264,7 @@ export default function App(): React.JSX.Element {
   // remove does, and several ask first, naming the playlist they leave.
   const removeFromPlaylist = (targets: TrackItem[], onRemoved?: () => void): void => {
     const playlist = removablePlaylist
-    if (!playlist) return
+    if (!playlist || !sourceProgram) return
     const remove = () => {
       removeFromRekordbox(targets.flatMap((t) => playlistScope?.linksOf.get(t.id) ?? []))
       onRemoved?.()
@@ -4275,7 +4275,7 @@ export default function App(): React.JSX.Element {
     }
     overlays.openConfirm({
       title: tr('confirm.removeFromPlaylistTitle', { count: targets.length, name: playlist.name }),
-      message: tr('confirm.removeFromPlaylistMessage'),
+      message: tr('confirm.removeFromPlaylistMessage', { program: LIBRARY_NAME[sourceProgram] }),
       confirmLabel: tr('confirm.removeFromPlaylistConfirm'),
       destructive: true,
       onConfirm: remove,

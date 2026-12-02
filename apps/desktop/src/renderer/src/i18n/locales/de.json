@@ -2618,7 +2618,7 @@
     "cleanUpMessageMixedPermanent_other": "Deine konvertierte Datei bleibt, wo sie ist. Was auf einem Laufwerk mit Papierkorb liegt, kommt dorthin. Der Rest wird endgültig gelöscht, weil die Kopien der Originale auf „Nie“ stehen, und du kannst ihn nicht wiederherstellen.",
     "removeFromPlaylistTitle_one": "Diesen Track aus „{{name}}“ entfernen?",
     "removeFromPlaylistTitle_other": "{{count}} Tracks aus „{{name}}“ entfernen?",
-    "removeFromPlaylistMessage": "Sie werden in rekordbox aus der Playlist entfernt. Die Dateien und der Rest der Sammlung bleiben unverändert.",
+    "removeFromPlaylistMessage": "Sie werden in {{program}} aus der Playlist entfernt. Die Dateien und der Rest der Sammlung bleiben unverändert.",
     "removeFromMatchingMessage": "Ihre Matching-Paare werden aufgelöst. Die Dateien bleiben unverändert.",
     "removeFromPlaylistConfirm": "Entfernen",
     "trashKeptListed_one": "„{{name}}“ bleibt. Ein DJ-Programm nutzt die Datei.",
