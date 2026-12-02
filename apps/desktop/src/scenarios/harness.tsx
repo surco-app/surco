@@ -38,6 +38,7 @@ import {
   librariesHolding,
   librariesKeepingOriginal,
   rekordboxCollectionPath,
+  removalLibraryDeps,
   repointEngineQueued,
   repointRekordbox,
   SYNC_BLOCKED_KEY,
@@ -1229,6 +1230,11 @@ function scenarioApi(
       loadAppleMusicPlaylists: () => invokeMain('applemusic:playlists'),
       loadAppleMusicPlaylistTracks: (pid, from, to) =>
         invokeMain('applemusic:playlistTracks', pid, from, to),
+      // The fake Music has no library database, and main's reader would open the real one in
+      // ~/Music: answered as unreadable, the tab asks Music, as it does when the read fails.
+      loadAppleMusicLibraryPlaylistTracks: async () => null,
+      loadAppleMusicPlaylistsCached: () => invokeMain('applemusic:playlistsCached'),
+      loadAppleMusicPlaylistCached: (pid) => invokeMain('applemusic:playlistCached', pid),
       appleMusicArtwork: (pids) => invokeMain('applemusic:artwork', pids),
       addToAppleMusic: (job) => invokeMain('applemusic:add', job),
       updateAppleMusic: (job) => invokeMain('applemusic:update', job),
@@ -1444,6 +1450,14 @@ export function bootMain(options: ScenarioOptions): MainBoot {
           ),
         )
       },
+      drivesMusic(options) && process.platform === 'darwin'
+        ? {
+            steps: () => removalLibraryDeps(libraryHost(errors), sessions, rootLibraries),
+            deleteMusic: (persistentId, location) =>
+              appleMusic.deleteFromAppleMusic(persistentId, null, location),
+            serial: serialLibraryFlush,
+          }
+        : undefined,
     )
     if (drivesMusic(options)) registerAppleMusicIpc({ followLibrarySize: followEngineSize })
     registerListReviewIpc(
