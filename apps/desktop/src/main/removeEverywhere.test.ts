@@ -171,7 +171,9 @@ describe('removeEverywhere', () => {
   })
 
   it.each(['skipped', 'failed'] as const)(
-    'keeps a file whose library %s and lets the others reach the trash',
+    // A library that refused never said whether it lists the file, so the trash notice must
+    // say Surco couldn't check, not that a DJ program uses it.
+    'keeps a file whose library %s as unverified and lets the others reach the trash',
     async (bad) => {
       const d = deps({
         libraries: {
@@ -184,7 +186,7 @@ describe('removeEverywhere', () => {
         },
       })
       const results = await removeEverywhere([file('/a'), file('/b')], d)
-      expect(results).toEqual([{ where: 'kept', held: 'listed' }, { where: 'trash' }])
+      expect(results).toEqual([{ where: 'kept', held: 'unverified' }, { where: 'trash' }])
       expect(d.libraries.rekordbox?.run).toHaveBeenCalledWith(['/b'])
       expect(d.deleteMusic).toHaveBeenCalledTimes(1)
       expect(d.deleteMusic).toHaveBeenCalledWith('id-/b', '/b')
@@ -208,8 +210,8 @@ describe('removeEverywhere', () => {
     })
     const results = await removeEverywhere([file('/a'), file('/b')], d)
     expect(results).toEqual([
-      { where: 'kept', held: 'listed' },
-      { where: 'kept', held: 'listed' },
+      { where: 'kept', held: 'unverified' },
+      { where: 'kept', held: 'unverified' },
     ])
     expect(d.warn).toHaveBeenCalled()
     expect(d.deleteMusic).not.toHaveBeenCalled()
@@ -321,7 +323,7 @@ describe('removeEverywhere', () => {
   it('warns when a library step answers for a different number of files', async () => {
     const d = deps({ libraries: { traktor: stepOf(async () => ['removed' as const]) } })
     const results = await removeEverywhere([file('/a'), file('/b')], d)
-    expect(results[1]).toEqual({ where: 'kept', held: 'listed' })
+    expect(results[1]).toEqual({ where: 'kept', held: 'unverified' })
     expect(d.warn).toHaveBeenCalled()
   })
 

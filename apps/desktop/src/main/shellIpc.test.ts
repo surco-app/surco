@@ -507,7 +507,7 @@ describe('registerShellIpc — a file from the Music tab', () => {
     const result = await handlerFor('shell:trash')({}, [
       { path: s.tabFile, permanentConfirmed: false, music: ref },
     ])
-    expect(result).toEqual([{ where: 'kept', held: 'listed' }])
+    expect(result).toEqual([{ where: 'kept', held: 'unverified' }])
     expect(s.deleteMusic).not.toHaveBeenCalled()
     expect(trashItem).not.toHaveBeenCalled()
   })

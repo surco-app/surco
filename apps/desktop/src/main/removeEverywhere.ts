@@ -29,7 +29,8 @@ interface RemovalFile {
   music: MusicEntryRef
 }
 
-const KEPT: TrashOutcome = { where: 'kept', held: 'listed' }
+// A library that refused or could not check never said whether it lists the file, so the
+// trash notice says Surco couldn't check, not that a DJ program uses it.
 const UNVERIFIED: TrashOutcome = { where: 'kept', held: 'unverified' }
 
 // The answer the Music delete script would give before deleting: an entry Music no longer has
@@ -53,7 +54,7 @@ export function removeEverywhere(
     const files = allFiles.filter(
       (file, index) => allFiles.findIndex((other) => other.path === file.path) === index,
     )
-    const results: TrashOutcome[] = files.map(() => KEPT)
+    const results: TrashOutcome[] = files.map(() => UNVERIFIED)
     let alive: number[] = []
     for (const [index, { path, music }] of files.entries()) {
       const there = await deps.checkMusic(music.persistentId, path).catch((error) => {
@@ -93,8 +94,6 @@ export function removeEverywhere(
           `library:removeEverywhere ${library} answered for the wrong number of files`,
           outcomes,
         )
-      for (const [at, index] of alive.entries())
-        if (outcomes[at] === 'unverified') results[index] = UNVERIFIED
       alive = alive.filter((_, at) => LETS_THROUGH.has(outcomes[at]))
     }
 
