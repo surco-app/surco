@@ -2852,7 +2852,10 @@ export default function App(): React.JSX.Element {
   visibleTracksRef.current = visibleTracks
   // The count is spoken when what the user searches or filters changes, with the number at
   // that moment: loads and analysis moving it afterwards must not interrupt the reader.
-  const searchedKey = `${browser.source}|${openPlaylistId}|${filterKey}|${deferredSearch.trim()}`
+  // The open playlist's rows land after its entries; announced before them, the count would
+  // stay at the empty list's. Re-reads of a playlist already shown keep it checked.
+  const rowsLoaded = showingPlaylist === null || checkedPlaylist === showingPlaylist
+  const searchedKey = `${browser.source}|${openPlaylistId}|${rowsLoaded}|${filterKey}|${deferredSearch.trim()}`
   const resultsNow = useRef({ count: 0, narrowed: false })
   resultsNow.current = {
     count: visibleTracks.length,

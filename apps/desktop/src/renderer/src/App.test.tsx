@@ -4440,6 +4440,46 @@ describe('App source rail', () => {
         await waitFor(() => expect(count).toHaveTextContent('0 tracks'))
         expect(screen.getByTestId('track-search')).toHaveValue('alpha')
       })
+
+      // A filter can meet a playlist before its rows have arrived. The count said then is the
+      // empty one, so the arrival is announced again rather than leaving "0 tracks".
+      it('speaks the count again once the rows of the playlist it filters have arrived', async () => {
+        setApi({
+          dj: djReads({
+            rekordbox: {
+              available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+              tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+                { id: 'f', name: 'Factory', kind: 'playlist', count: 2 },
+                { id: 'g', name: 'Garage', kind: 'playlist', count: 2 },
+              ]),
+              playlist: vi.fn<ProgramReads['playlist']>().mockImplementation(async (id) =>
+                id === 'f'
+                  ? [
+                      { path: '/m/a.wav', separator: false, meta: {} },
+                      { path: '/m/b.mp3', separator: false, meta: {} },
+                    ]
+                  : [
+                      { path: '/late/x.mp3', separator: false, meta: {} },
+                      { path: '/late/y.mp3', separator: false, meta: {} },
+                    ],
+              ),
+            },
+          }),
+        })
+        await renderApp()
+        fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+        fireEvent.click(await screen.findByTestId('source-node-f'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+        fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+        fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+        const count = () => screen.getByTestId('list-result-count')
+        await waitFor(() => expect(count()).toHaveTextContent('1 track'))
+        fireEvent.click(screen.getByTestId('source-node-g'))
+
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        await waitFor(() => expect(count()).toHaveTextContent('2 tracks'))
+      })
     })
 
     // The rows land a moment after the entries: saying the files are missing in that gap
