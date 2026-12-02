@@ -1004,7 +1004,9 @@ describe('removalLibraryDeps', () => {
     ).toEqual({ count: 1 })
   })
 
-  it('names a failed backup and an ambiguous match with their own wording instead of "rekordbox is open"', async () => {
+  // The repoint notice says rekordbox still points at the old file, which a removal never
+  // asked about: the file stays and the trash already says a DJ program uses it.
+  it('names a failed backup with its own wording instead of "rekordbox is open", and raises no repoint notice for an ambiguous match', async () => {
     const events: ActivityEvent[] = []
     const off = activity.subscribe((e) => events.push(e))
     const ask = host({ ensureRekordboxClosed: vi.fn(async () => true) })
@@ -1025,7 +1027,18 @@ describe('removalLibraryDeps', () => {
     off()
     expect(ask.showBlockedDialog).not.toHaveBeenCalled()
     expect(events.map((e) => e.detailKey)).toContain('activity.rekordboxSyncBackupFailed')
-    expect(ask.reportIssue).toHaveBeenCalledWith('rekordbox', { ambiguous: ['/m/a.mp3'] })
+    expect(ask.reportIssue).not.toHaveBeenCalled()
+  })
+
+  it('raises no repoint notice when an Engine DJ removal meets an ambiguous match', async () => {
+    const ask = host({ ensureEngineDjClosed: vi.fn(async () => true) })
+    await withLibraries(everything, found, async () => {
+      REMOVALS.unlistEngineReports.mockResolvedValueOnce([
+        { outcome: 'failed', reason: 'ambiguous' },
+      ])
+      expect(await stepsOf(ask).engine?.(['/m/a.mp3'])).toEqual(['failed'])
+    })
+    expect(ask.reportIssue).not.toHaveBeenCalled()
   })
 
   it('writes no Activity row for a program that never had the deleted track, and keeps the row for a write', async () => {

@@ -1516,6 +1516,9 @@ export function removalLibraryDeps(
                   {
                     ...rekordbox,
                     ensureClosed: undefined,
+                    // Its notice says rekordbox still points at the old file, which a removal never
+                    // asked: the file stays, and the trash already says a DJ program uses it.
+                    reportIssue: undefined,
                     track: quietWhenAbsent(rekordbox.track),
                     endBatch: () => paths,
                     labelOf: (p) => p,
@@ -1543,6 +1546,9 @@ export function removalLibraryDeps(
                   {
                     ...engine,
                     ensureClosed: undefined,
+                    // Its notice says Engine DJ still points at the old file, which a removal never
+                    // asked: the file stays, and the trash already says a DJ program uses it.
+                    reportIssue: undefined,
                     track: quietWhenAbsent(engine.track),
                     endBatch: () => paths,
                     labelOf: (p) => p,
