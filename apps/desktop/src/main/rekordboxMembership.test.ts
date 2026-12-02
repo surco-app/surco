@@ -59,4 +59,18 @@ describe('readMembership', () => {
     expect(read['/Volumes/Public/Music/PLAY THIS SONG.wav'].sort()).toEqual(['2000', '3000'])
     db.close()
   })
+
+  it('counts a playlist marked for Cloud Library Sync, so the field shows it ticked', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbmember-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      content: [{ ID: '500', FolderPath: '/m/a.wav', FileType: 11, Title: 'A', Length: 200 }],
+      keys: [],
+      playlists: [{ ID: '20', Name: 'Acapellas', Attribute: -128, ParentID: 'root', Seq: 1 }],
+      links: [{ PlaylistID: '20', ContentID: '500', TrackNo: 1 }],
+    })
+    const db = openRekordboxDb(path, { readonly: true })
+    if (!db) throw new Error('did not open')
+    expect(readMembership(db, ['/m/a.wav'], {})).toEqual({ '/m/a.wav': ['20'] })
+    db.close()
+  })
 })

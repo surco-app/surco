@@ -8,7 +8,7 @@ import {
   type TrackFinder,
   trackFinder,
 } from './rekordboxDb'
-import { IS_SEPARATOR, SMART } from './rekordboxPlaylists'
+import { CLOUD_SYNCED, IS_PLAYLIST, IS_SEPARATOR, SMART } from './rekordboxPlaylists'
 import { rekordboxStamp, takeLocalUsn, unusedRowId } from './rekordboxRows'
 
 // The organising edits, each on a collection already opened read-write and inside the
@@ -59,7 +59,8 @@ export function nodeAttribute(db: Db, id: string): number | null {
       `SELECT Attribute FROM djmdPlaylist WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
     )
     .get(id) as { Attribute: number } | undefined
-  return row ? row.Attribute : null
+  if (!row) return null
+  return row.Attribute === CLOUD_SYNCED ? 0 : row.Attribute
 }
 
 function requirePlaylist(db: Db, id: string): void {
@@ -475,7 +476,7 @@ export function trackPlaylists(db: Db, contentId: string): string[] {
       .prepare(
         `SELECT DISTINCT p.ID FROM djmdSongPlaylist s JOIN djmdPlaylist p ON p.ID = s.PlaylistID
           WHERE s.ContentID = ? AND coalesce(s.rb_local_deleted, 0) = 0
-            AND coalesce(p.rb_local_deleted, 0) = 0 AND p.Attribute = 0`,
+            AND coalesce(p.rb_local_deleted, 0) = 0 AND ${IS_PLAYLIST}`,
       )
       .all(contentId) as { ID: string }[]
   ).map((r) => String(r.ID))

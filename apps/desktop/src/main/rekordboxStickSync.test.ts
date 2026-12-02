@@ -177,6 +177,20 @@ describe('syncedPlaylists', () => {
     )
     expect(syncedPlaylists(odd)).toEqual(['3965545314'])
   })
+
+  // rekordbox mirrors the master attribute in its playlist XML: the user's Acapellas, a
+  // Cloud Library Sync playlist, sits there as Attribute="-128" (02/12). A stick that has it
+  // ticked must keep it ticked.
+  it('lists a ticked playlist marked for Cloud Library Sync', () => {
+    const synced = REKORDBOX_SYNC.replace(
+      '  </Playlists>',
+      [
+        '    <NODE Id="DAB281C4" ParentId="0" Attribute="-128" Lib_Type="0" Dev_ID="9" Timestamp="0" CheckType="1"/>',
+        '  </Playlists>',
+      ].join('\r\n'),
+    )
+    expect(syncedPlaylists(synced)).toEqual(['3965545314', '3669131716'])
+  })
 })
 
 describe('readMasterIdentity', () => {

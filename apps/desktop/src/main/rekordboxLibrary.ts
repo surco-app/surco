@@ -25,6 +25,7 @@ import {
   trackFinder,
 } from './rekordboxDb'
 import { applyRekordboxMeta, type RekordboxMeta } from './rekordboxMetadata'
+import { IS_PLAYLIST } from './rekordboxPlaylists'
 import { isRekordboxRunning } from './rekordboxProcess'
 import { rekordboxStamp, takeLocalUsn } from './rekordboxRows'
 import { foldWal, restoreCollection, writeBackup } from './rekordboxSessionBackup'
@@ -137,7 +138,7 @@ function witnessReads(db: Db): ((ids: string[]) => Map<string, RowWitness> | nul
     const lists = db.prepare(
       `SELECT DISTINCT s.ContentID AS row, p.ID AS id, p.Name AS name
          FROM djmdSongPlaylist s JOIN djmdPlaylist p ON p.ID = s.PlaylistID
-        WHERE s.ContentID IN (SELECT value FROM json_each(?)) AND p.Attribute = 0
+        WHERE s.ContentID IN (SELECT value FROM json_each(?)) AND ${IS_PLAYLIST}
           AND coalesce(s.rb_local_deleted, 0) = 0 AND coalesce(p.rb_local_deleted, 0) = 0`,
     )
     return (ids) => {

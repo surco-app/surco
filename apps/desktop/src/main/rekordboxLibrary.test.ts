@@ -1323,6 +1323,30 @@ describe('a repoint that judges its own write', () => {
     })
   })
 
+  // rekordbox marks a playlist synced through Cloud Library Sync -128 (the user's
+  // Acapellas, 02/12): losing the track from it is as real a loss as from any other.
+  it('a link the write dropped from a playlist marked for Cloud Library Sync is rekordboxPlaylistMissing', async () => {
+    const synced = `UPDATE djmdPlaylist SET Attribute = -128 WHERE ID = '78'`
+    const t = await library()
+    run(t.path, synced)
+    const [result] = await repointTracks(
+      t.path,
+      [
+        {
+          from: t.from,
+          to: t.to,
+          audio: { cueShiftMs: 25 },
+          onWrite: during(`DELETE FROM djmdSongPlaylist WHERE ID = '100-pl1'`),
+        },
+      ],
+      { backup: async () => {} },
+    )
+    expect(verdict(result)).toEqual({
+      key: 'rekordboxPlaylistMissing',
+      params: { playlist: 'Peak' },
+    })
+  })
+
   // What the DJ did before the write is what the write starts from, never its doing.
   it('cues and playlists the DJ changed before the write are ok', async () => {
     const t = await library()

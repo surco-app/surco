@@ -64,6 +64,7 @@ import {
   resolveTracks,
   trackPlaylists,
 } from './rekordboxPlaylistEdit'
+import { IS_PLAYLIST } from './rekordboxPlaylists'
 import { isRekordboxRunning } from './rekordboxProcess'
 import {
   type BatchResult,
@@ -471,8 +472,8 @@ function writeEdit(db: Db, draft: XmlDraft, planned: Planned, now: Date): OpOutc
 function liveRootPlaylist(db: Db, name: string): string | undefined {
   const row = db
     .prepare(
-      `SELECT ID FROM djmdPlaylist WHERE Name = ? AND ParentID = 'root' AND Attribute = 0
-        AND coalesce(rb_local_deleted, 0) = 0 ORDER BY Seq LIMIT 1`,
+      `SELECT p.ID FROM djmdPlaylist p WHERE p.Name = ? AND p.ParentID = 'root' AND ${IS_PLAYLIST}
+        AND coalesce(p.rb_local_deleted, 0) = 0 ORDER BY p.Seq LIMIT 1`,
     )
     .get(name) as { ID: string } | undefined
   return row?.ID
