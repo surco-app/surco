@@ -1660,7 +1660,8 @@ export const TrackList = memo(function TrackList({
   const windowRef = useRef<HTMLDivElement>(null)
   const virtual = !!scrollRootRef && tracks.length >= VIRTUALIZE_MIN_ROWS
   const { density } = useAppSettings()
-  const rowPx = estimatedRowPx(showWaves, density === 'compact')
+  const compact = density === 'compact'
+  const rowPx = estimatedRowPx(showWaves, compact)
   const [scrollMargin, setScrollMargin] = useState(0)
   const virtualizer = useVirtualizer({
     count: virtual ? tracks.length : 0,
@@ -1676,6 +1677,13 @@ export const TrackList = memo(function TrackList({
   useEffect(() => {
     if (virtual) remeasure()
   }, [virtual])
+  // Waves and density change every row's height at once. The sizes the virtualizer measured
+  // before would stay in its cache for the rows scrolled out of the window, so the scrollbar
+  // would keep counting them at their old height until each one came back into view.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: showWaves and compact are the re-run triggers; the effect only tells the virtualizer to forget its sizes.
+  useEffect(() => {
+    if (virtual) virtualizer.measure()
+  }, [virtual, virtualizer, showWaves, compact])
   useLayoutEffect(() => {
     const root = scrollRootRef?.current
     const top = windowRef.current

@@ -35,7 +35,7 @@ import * as triage from '../lib/triage'
 import { fakeDataTransfer, installDragEvent } from '../test/drag'
 import { hoverTooltip } from '../test/tooltip'
 import type { TrackItem } from '../types'
-import { estimatedRowPx, rowBox, rowTextHeight } from './ListRow'
+import { estimatedRowPx, ROW_GAP_PX, rowBox, rowTextHeight } from './ListRow'
 import { TrackContextMenu } from './TrackContextMenu'
 import { TrackList } from './TrackList'
 
@@ -66,7 +66,7 @@ function drag(from: string, onto: string, above: boolean) {
 
 // jsdom lays nothing out, so a row's height is built here the way the browser builds it: from
 // the classes the row wears, Tailwind's 4 px spacing step or an arbitrary [Npx].
-function classPx(classes: string, utility: 'h' | 'py', compact: boolean): number {
+function classPx(classes: string, utility: 'gap' | 'h' | 'py', compact: boolean): number {
   const tokens = classes.split(' ')
   const value = (variant: string) =>
     tokens.find((c) => c.startsWith(`${variant}${utility}-`))?.slice(`${variant}${utility}-`.length)
@@ -74,8 +74,6 @@ function classPx(classes: string, utility: 'h' | 'py', compact: boolean): number
   const arbitrary = v.match(/^\[(\d+)px\]$/)
   return arbitrary ? Number(arbitrary[1]) : Number(v) * 4
 }
-// The list's gap-0.5 between rows.
-const ROW_GAP_PX = 2
 // A row with waves is not tight (rowBox(!showWaves), as listRowClass is called).
 function rowPxFromClasses(waves: boolean, compact: boolean): number {
   return (
@@ -2969,7 +2967,7 @@ describe('TrackList past a few hundred rows', () => {
     const scrollRootRef = { current: null as HTMLDivElement | null }
     const revealRowRef = { current: null as ((id: string) => void) | null }
     const rowRegistry = { current: new Map<string, HTMLButtonElement>() }
-    render(
+    const ui = (showWaves: boolean | undefined) => (
       <div
         data-testid="scroller"
         ref={(el) => {
@@ -3004,22 +3002,23 @@ describe('TrackList past a few hundred rows', () => {
           rowRegistry={rowRegistry}
           revealRowRef={revealRowRef}
           separatorBefore={extra.separatorBefore}
-          showWaves={extra.showWaves}
+          showWaves={showWaves}
         />
-      </div>,
-      {
-        wrapper: ({ children }) => (
-          <SettingsProvider settings={{ density: extra.density }}>{children}</SettingsProvider>
-        ),
-      },
+      </div>
     )
+    const { rerender } = render(ui(extra.showWaves), {
+      wrapper: ({ children }) => (
+        <SettingsProvider settings={{ density: extra.density }}>{children}</SettingsProvider>
+      ),
+    })
     const scroller = screen.getByTestId('scroller')
     const scrollTo = (top: number) =>
       act(() => {
         scroller.scrollTop = top
         fireEvent.scroll(scroller)
       })
-    return { scroller, scrollTo, revealRowRef, rowRegistry }
+    const showWaves = (waves: boolean) => rerender(ui(waves))
+    return { scroller, scrollTo, revealRowRef, rowRegistry, showWaves }
   }
 
   it('mounts only the rows around the viewport, since 8,250 mounted rows scrolled at 13 fps', () => {
@@ -3039,6 +3038,66 @@ describe('TrackList past a few hundred rows', () => {
       expect(screen.getByTestId('track-list-window').style.height).toBe(`${1000 * rowPx}px`)
     },
   )
+
+  // Every row changes height at once. The list remembers the rows it measured off the
+  // estimate (those holding a separator, 24 px taller: its 22 plus the gap), and the ones
+  // scrolled out of the window are not measured again until they come back, so the
+  // scrollbar kept counting them at their height from before the switch.
+  it('sizes the whole list again when the waves are turned off', () => {
+    const observed = new Set<Element>()
+    let report: ResizeObserverCallback = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          report = cb
+        }
+        observe(el: Element) {
+          observed.add(el)
+        }
+        unobserve(el: Element) {
+          observed.delete(el)
+        }
+        disconnect() {}
+      },
+    )
+    const resize = () =>
+      act(() =>
+        report(
+          [...observed].map(
+            (target) =>
+              ({
+                target,
+                borderBoxSize: [
+                  {
+                    blockSize:
+                      rowPx + (target.querySelector('[data-testid^="track-separator-"]') ? 24 : 0),
+                    inlineSize: 0,
+                  },
+                ],
+              }) as never,
+          ),
+          {} as ResizeObserver,
+        ),
+      )
+    try {
+      const tracks = many(1000)
+      rowPx = rowPxFromClasses(true, false)
+      const { showWaves, scrollTo } = renderScrolled(tracks, {
+        showWaves: true,
+        separatorBefore: new Map(tracks.slice(495, 506).map((t) => [t.id, [`s-${t.id}`]])),
+      })
+      scrollTo(500 * rowPx)
+      resize()
+      scrollTo(0)
+      rowPx = rowPxFromClasses(false, false)
+      showWaves(false)
+      resize()
+      expect(screen.getByTestId('track-list-window').style.height).toBe(`${1000 * rowPx}px`)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 
   it('keeps every row of a smaller list mounted, the way it always scrolled smoothly', () => {
     renderScrolled(many(300))
@@ -3135,6 +3194,13 @@ describe('TrackList past a few hundred rows', () => {
 })
 
 describe('TrackList row size estimates', () => {
+  // The estimates count this gap under every row; tied to the one the list paints, so a
+  // change to it can't leave them behind.
+  it('leaves between rows the gap the estimates count', () => {
+    renderList([track({ id: 'a' })])
+    expect(classPx(screen.getByRole('listbox').className, 'gap', false)).toBe(ROW_GAP_PX)
+  })
+
   // The estimate stands in for rows the browser hasn't laid out; read off the same classes
   // the row wears, so a change to the row's padding or text height can't leave it behind.
   it.each(ROW_SIZES)(
