@@ -110,7 +110,6 @@ describe('DiscogsPanel column width', () => {
 
   it('hands the drag of its divider to the layout, which saves it as a share', () => {
     const { onResizeStart } = renderSized()
-    Element.prototype.setPointerCapture = vi.fn()
     fireEvent.pointerDown(screen.getByRole('separator'))
     expect(onResizeStart).toHaveBeenCalledTimes(1)
   })

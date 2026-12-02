@@ -4,11 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ResizeHandle } from './ResizeHandle'
 
-const setPointerCapture = vi.fn()
-
 beforeEach(() => {
-  setPointerCapture.mockClear()
-  Element.prototype.setPointerCapture = setPointerCapture
   vi.stubGlobal(
     'PointerEvent',
     class extends MouseEvent {
@@ -24,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 // A tooltip advertises a gesture. When the panel has nothing to fit to (an empty list),
@@ -78,6 +75,7 @@ describe('ResizeHandle', () => {
   // Without capture the pointer leaves the divider as soon as it outruns it, and the rows
   // it crosses light up, show their hand cursor and prepare their tooltips mid-drag.
   it('captures the pointer on press so the drag stays on the divider', () => {
+    const setPointerCapture = vi.spyOn(Element.prototype, 'setPointerCapture')
     render(<ResizeHandle onPointerDown={vi.fn()} />)
     fireEvent.pointerDown(screen.getByRole('separator'), { pointerId: 7 })
     expect(setPointerCapture).toHaveBeenCalledWith(7)

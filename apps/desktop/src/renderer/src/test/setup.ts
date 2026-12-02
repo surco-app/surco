@@ -21,6 +21,10 @@ if (typeof navigator !== 'undefined' && !('mediaSession' in navigator)) {
   ;(globalThis as unknown as { MediaMetadata: unknown }).MediaMetadata = class {}
 }
 
+// jsdom has no pointer capture, which the column dividers take on press. An inert stand-in
+// set once here, so no test has to patch the prototype and leave it patched for the next.
+if (typeof Element !== 'undefined') Element.prototype.setPointerCapture ??= () => {}
+
 // Vitest's jsdom environment only copies window properties it already knows the
 // name of onto the test global, and its allowlist predates Node's own (broken
 // without --localstorage-file) global `localStorage`. That Node global shadows
