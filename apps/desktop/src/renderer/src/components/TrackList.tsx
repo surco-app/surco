@@ -398,6 +398,27 @@ interface RowProps {
   matched: boolean
   replaced?: ReplaceShift
   note?: GridNote
+  // Where a reorder drop would land on this row's edge, while a drag hovers.
+  insertion?: 'top' | 'bottom'
+}
+
+// Laid over the edge of the row or separator it points at, never in the flow between them:
+// a line taking 2 px of its own pushed every row below it down mid-drag, the one under the
+// pointer included, so where it promised the drop would land moved as it appeared. Inside
+// the row's own box, since content-visibility clips whatever reaches past it.
+function InsertionLine({
+  edge,
+  inset = 'inset-x-2',
+}: {
+  edge: 'top' | 'bottom'
+  inset?: string
+}): React.JSX.Element {
+  return (
+    <div
+      data-testid="reorder-line"
+      className={`pointer-events-none absolute z-10 ${inset} ${edge === 'top' ? 'top-0' : 'bottom-0'} h-0.5 rounded-full bg-[var(--color-accent)]`}
+    />
+  )
 }
 
 // Memoized so a progress event — which replaces only the updated track's object
@@ -439,6 +460,7 @@ const TrackRow = memo(function TrackRow({
   outsideFilter,
   played,
   note,
+  insertion,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const quality = trackQuality(t)
@@ -1335,6 +1357,7 @@ const TrackRow = memo(function TrackRow({
             {tr(musicTab ? 'trackList.context.delete' : 'trackList.remove')}
           </button>
         )}
+        {insertion && <InsertionLine edge={insertion} />}
       </div>
     </div>
   )
@@ -1514,13 +1537,14 @@ export const TrackList = memo(function TrackList({
     const next = moveBefore(orderKeys, (k) => k, new Set(moved), target)
     if (next && next.join('\n') !== orderKeys.join('\n')) reorder.onMove(moved, target)
   }
-  const insertionLine = (
-    <div data-testid="reorder-line" className="mx-2 h-0.5 rounded-full bg-[var(--color-accent)]" />
-  )
-  const separatorLine = (key: string): React.JSX.Element => (
-    <Fragment key={key}>
-      {dropBefore === key && insertionLine}
+  const lastKey = trailingSeparators?.at(-1) ?? keys.at(-1)
+  const insertionAt = (key: string): 'top' | 'bottom' | undefined =>
+    dropBefore === key ? 'top' : dropBefore === null && key === lastKey ? 'bottom' : undefined
+  const separatorLine = (key: string): React.JSX.Element => {
+    const insertion = insertionAt(key)
+    return (
       <div
+        key={key}
         data-testid={`track-separator-${key}`}
         data-reorder-key={key}
         aria-hidden="true"
@@ -1550,9 +1574,10 @@ export const TrackList = memo(function TrackList({
             <Tooltip label={tr('sources.reorder.removeSeparator')} />
           </button>
         )}
+        {insertion && <InsertionLine edge={insertion} inset="-inset-x-2" />}
       </div>
-    </Fragment>
-  )
+    )
+  }
   // Reads the live selection at drag time through a ref, so the handler stays stable and
   // the memoized rows don't all re-render whenever the selection changes.
   const dragState = useRef({ tracks, selectedIds })
@@ -1698,7 +1723,6 @@ export const TrackList = memo(function TrackList({
   const rowFor = (t: TrackItem, i: number): React.JSX.Element => (
     <Fragment key={keys[i]}>
       {separatorBefore?.get(keys[i])?.map(separatorLine)}
-      {dropBefore === keys[i] && insertionLine}
       <TrackRow
         track={t}
         rowKey={keys[i]}
@@ -1735,6 +1759,7 @@ export const TrackList = memo(function TrackList({
         outsideFilter={outsideFilter?.has(t.id) ?? false}
         played={playedPaths?.has(t.inputPath) ?? false}
         note={noteOf?.(t)}
+        insertion={insertionAt(keys[i])}
       />
     </Fragment>
   )
@@ -1785,7 +1810,6 @@ export const TrackList = memo(function TrackList({
           tracks.map(rowFor)
         )}
         {trailingSeparators?.map(separatorLine)}
-        {dropBefore === null && insertionLine}
       </div>
       {menu && renderMenu(menu, closeMenu)}
     </>

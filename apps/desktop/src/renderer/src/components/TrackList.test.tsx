@@ -2655,6 +2655,50 @@ describe('TrackList reorder', () => {
   })
 
   // Moving between rows crosses child elements, each firing a leave; the line stays.
+  // The line lies over the edge of the row it points at instead of taking room between
+  // rows: room of its own pushed every row below it down mid-drag, the row under the
+  // pointer included, so the place the line promised moved as it appeared.
+  it('shows the insertion line without adding anything between the rows', () => {
+    renderList(abc(), null, [], { reorder: reorderSpy() })
+    const list = screen.getByRole('listbox')
+    const before = [...list.children]
+    const dt = fakeDataTransfer()
+    fireEvent.dragStart(wrapperOf('c'), { dataTransfer: dt })
+    fireEvent.dragOver(wrapperOf('a'), { dataTransfer: dt, clientY: -1 })
+    expect([...list.children]).toEqual(before)
+    expect(wrapperOf('a')).toContainElement(screen.getByTestId('reorder-line'))
+  })
+
+  it('draws the line for a drop at the end inside the last row', () => {
+    renderList(abc(), null, [], { reorder: reorderSpy() })
+    const list = screen.getByRole('listbox')
+    const before = [...list.children]
+    const dt = fakeDataTransfer()
+    fireEvent.dragStart(wrapperOf('a'), { dataTransfer: dt })
+    fireEvent.dragOver(wrapperOf('c'), { dataTransfer: dt, clientY: 1 })
+    expect([...list.children]).toEqual(before)
+    expect(wrapperOf('c')).toContainElement(screen.getByTestId('reorder-line'))
+  })
+
+  it('draws the line over a separator the drop lands before', () => {
+    renderList(abc(), null, [], {
+      reorder: reorderSpy(),
+      separatorBefore: new Map([['b', ['s1']]]),
+    })
+    const dt = fakeDataTransfer()
+    fireEvent.dragStart(wrapperOf('c'), { dataTransfer: dt })
+    fireEvent.dragOver(wrapperOf('s1'), { dataTransfer: dt, clientY: -1 })
+    expect(wrapperOf('s1')).toContainElement(screen.getByTestId('reorder-line'))
+  })
+
+  it('draws the line for a drop at the end inside the last separator when one closes the list', () => {
+    renderList(abc(), null, [], { reorder: reorderSpy(), trailingSeparators: ['s9'] })
+    const dt = fakeDataTransfer()
+    fireEvent.dragStart(wrapperOf('a'), { dataTransfer: dt })
+    fireEvent.dragOver(wrapperOf('s9'), { dataTransfer: dt, clientY: 1 })
+    expect(wrapperOf('s9')).toContainElement(screen.getByTestId('reorder-line'))
+  })
+
   it('keeps the insertion line while the drag moves between rows', () => {
     renderList(abc(), null, [], { reorder: reorderSpy() })
     const dt = fakeDataTransfer()
