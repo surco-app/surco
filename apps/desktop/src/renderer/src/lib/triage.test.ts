@@ -17,6 +17,7 @@ import {
   fitFilterToTab,
   formatBuckets,
   holdOrder,
+  initialSortDir,
   libraryOffered,
   matchesFilter,
   matchesSearch,
@@ -1551,4 +1552,23 @@ describe('the Auto mark filters', () => {
   it('counts nothing without marks', () => {
     expect(qualityCounts(tracks).autoMarkProposed).toBe(0)
   })
+})
+
+describe('initialSortDir', () => {
+  it.each(['dateAdded', 'rating', 'bpm', 'quality', 'loudness'] as const)(
+    'starts %s from the top, where the newest, best rated, fastest, best and loudest are',
+    (sort) => expect(initialSortDir(sort)).toBe('desc'),
+  )
+
+  it.each([
+    'import',
+    'name',
+    'artist',
+    'album',
+    'duration',
+    'format',
+    'trackNumber',
+    'key',
+    'year',
+  ] as const)('starts %s ascending', (sort) => expect(initialSortDir(sort)).toBe('asc'))
 })

@@ -331,6 +331,7 @@ import {
   fitFilterToTab,
   formatBuckets,
   holdOrder,
+  initialSortDir,
   matchesFilter,
   outsideFilter,
   qualityCounts,
@@ -639,10 +640,10 @@ export default function App(): React.JSX.Element {
   // pass below keys off the deferred value so typing in a large crate never blocks paint.
   const deferredSearch = useDeferredValue(search)
   const pickedSort = useAppStore(store, (s) => s.sortBy)
-  // Picking a sort key resets to ascending, so a freshly-chosen column reads top-down
-  // rather than inheriting the previous column's reversed direction.
+  // Picking a sort key resets the direction to that field's natural one, so a freshly-chosen
+  // column shows what you look for first rather than inheriting the previous column's.
   const setSortBy = useCallback(
-    (v: TrackSort) => store.setState({ sortBy: v, sortDir: 'asc' }),
+    (v: TrackSort) => store.setState({ sortBy: v, sortDir: initialSortDir(v) }),
     [store],
   )
   const sortDir = useAppStore(store, (s) => s.sortDir)

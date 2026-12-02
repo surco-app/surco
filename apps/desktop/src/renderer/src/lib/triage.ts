@@ -492,6 +492,20 @@ export type TrackSort =
 // there; every other mode flips between ascending and descending.
 export type SortDir = 'asc' | 'desc'
 
+const DESCENDING_FIRST: ReadonlySet<TrackSort> = new Set([
+  'dateAdded',
+  'rating',
+  'bpm',
+  'quality',
+  'loudness',
+])
+
+// What you look for in these fields sits at the top of a descending list: the newest, the
+// best rated, the fastest, the best and the loudest. Every other field reads top-down.
+export function initialSortDir(sort: TrackSort): SortDir {
+  return DESCENDING_FIRST.has(sort) ? 'desc' : 'asc'
+}
+
 // One shared collator instead of per-comparison localeCompare: the sort re-runs on
 // every list-affecting render (each editor keystroke while a sort is active), and
 // localeCompare re-creates the collation tables on every call.

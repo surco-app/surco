@@ -13234,6 +13234,17 @@ describe('App sort direction', () => {
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('starts BPM descending and Name ascending when picked', async () => {
+    await renderApp()
+    await addTwoTracks()
+    fireEvent.click(screen.getByTestId('track-sort'))
+    fireEvent.click(screen.getByTestId('track-sort-option-bpm'))
+    expect(screen.getByTestId('track-sort-direction')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('track-sort'))
+    fireEvent.click(screen.getByTestId('track-sort-option-name'))
+    expect(screen.getByTestId('track-sort-direction')).toHaveAttribute('aria-pressed', 'false')
+  })
+
   // A toggle speaks its state through aria-pressed, so its name must hold still: with the
   // label swapping too, a screen reader heard "Ascending order, not pressed", which
   // reads as the opposite of the order on screen.
