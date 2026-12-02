@@ -220,6 +220,7 @@ import { createDragDepth } from './lib/dragDepth'
 import { onFeedbackRequested } from './lib/feedback'
 import { missingRequiredOf, requiredFieldsOf } from './lib/fields'
 import { fillMeasuredPatches } from './lib/fillMeasured'
+import { focusWhenMounted } from './lib/focusWhenMounted'
 import { gridNote } from './lib/gridNote'
 import { pushImportNotice } from './lib/importNotices'
 import { mainErrorMessage } from './lib/ipcError'
@@ -4577,7 +4578,7 @@ export default function App(): React.JSX.Element {
         return
       }
       revealRowRef.current?.(anchor)
-      requestAnimationFrame(() => rowEls.current.get(anchor)?.focus({ preventScroll: true }))
+      focusWhenMounted(rowEls.current, anchor)
       return
     }
     const row = document.querySelector<HTMLButtonElement>('[data-testid="track-row"][tabindex="0"]')
