@@ -4641,6 +4641,7 @@ export default function App(): React.JSX.Element {
       enqueueAutoMatch: autoMatchTracks,
       addTrackToAppleMusic,
       removeTrack: removeAndStep,
+      removeLabel,
       musicTab: browser.source === 'appleMusic',
       reveal: window.api.reveal,
       askClearAll: onClearAll,

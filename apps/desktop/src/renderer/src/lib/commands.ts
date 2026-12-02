@@ -293,6 +293,9 @@ export interface CommandDeps {
   enqueueAutoMatch: (candidates: TrackItem[]) => void
   addTrackToAppleMusic: (id: string) => unknown
   removeTrack: (id: string) => void
+  // The row menu's own remove label inside a DJ playlist ("Remove from <name>"), undefined
+  // where the remove drops the row from Surco's list.
+  removeLabel?: string
   // The Apple Music tab, where a row is its Music entry and removing it means Delete.
   musicTab: boolean
   // Opens the converted file in the OS file manager. Injected so the registry doesn't
@@ -458,6 +461,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     enqueueAutoMatch,
     addTrackToAppleMusic,
     removeTrack,
+    removeLabel,
     musicTab,
     reveal,
     askClearAll,
@@ -1157,7 +1161,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     {
       id: 'remove',
       group: 'library',
-      title: tr(musicTab ? 'trackList.context.delete' : 'commands.remove'),
+      title: musicTab ? tr('trackList.context.delete') : (removeLabel ?? tr('commands.remove')),
       hint: hintFor('remove'),
       enabled: musicTab ? selectedTracksCount > 0 || !!selected : !!selected,
       run: () => {

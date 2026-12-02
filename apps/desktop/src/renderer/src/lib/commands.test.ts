@@ -1311,6 +1311,18 @@ describe('fill-measured', () => {
   })
 })
 
+// Inside a DJ program's playlist the remove drops the row from that playlist, not from Surco,
+// so the palette names it as the row's menu does.
+describe('buildCommands inside a DJ playlist', () => {
+  it("names the DJ playlist the row leaves, as the row's menu does, instead of Surco", () => {
+    const remove = commandById(
+      makeDeps({ selected: track(), removeLabel: 'Quitar de Warm up' }),
+      'remove',
+    )
+    expect(remove.title).toBe('Quitar de Warm up')
+  })
+})
+
 // In the Apple Music tab a row is the Music entry: removing it only from Surco's list would
 // leave the entry behind, so the keyboard and the palette offer the same one Delete as the
 // row's menu, with its dialog. The clear stays a list action there too: sent to Delete it
