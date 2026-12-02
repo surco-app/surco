@@ -55,6 +55,7 @@
   "engineQuitDetail": "Surco deve chiuderlo per scrivere nella sua libreria. Engine DJ verrà chiuso in modo sicuro. Puoi riaprirlo quando la conversione è finita.",
   "engineQuitDetailUsb": "Surco deve chiuderlo per esportare le tue playlist su USB. Engine DJ verrà chiuso in modo sicuro e puoi riaprirlo quando l'esportazione su USB è finita.",
   "engineQuitDetailRestore": "Surco deve chiuderlo per ripristinare la tua libreria. Engine DJ verrà chiuso in modo sicuro. Non riaprirlo finché Surco non ha finito il ripristino.",
+  "engineQuitDetailRemoval": "Surco deve chiuderlo per togliere dalle sue playlist i brani che elimini. Engine DJ verrà chiuso in modo sicuro. Puoi riaprirlo quando Surco ha finito.",
   "engineQuitConfirm": "Chiudi Engine DJ",
   "engineQuitCancel": "Annulla",
   "engineOpenError": "Chiudi Engine DJ prima di convertire. Ha la libreria aperta.",

@@ -172,7 +172,7 @@ describe('createEnsureClosed', () => {
     expect(QUIT_REASONS).toEqual({
       rekordbox: ['convert', 'usb', 'restore'],
       traktor: ['convert', 'restore'],
-      engine: ['convert', 'usb', 'restore'],
+      engine: ['convert', 'usb', 'restore', 'removal'],
       virtualdj: ['convert', 'restore', 'duplicates', 'removal'],
     })
   })
@@ -249,6 +249,7 @@ describe('reasonOfDetail', () => {
     ['virtualdj', 'virtualdjQuitDetailRestore', 'restore'],
     ['virtualdj', 'virtualdjQuitDetailDuplicates', 'duplicates'],
     ['virtualdj', 'virtualdjQuitDetailRemoval', 'removal'],
+    ['engine', 'engineQuitDetailRemoval', 'removal'],
   ] as const)(
     'keeps the words a %s caller passes by asking for the reason behind %s',
     (program, key, reason) => {

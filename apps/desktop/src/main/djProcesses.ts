@@ -16,7 +16,7 @@ export type QuitReason = 'convert' | 'usb' | 'restore' | 'duplicates' | 'removal
 export const QUIT_REASONS = {
   rekordbox: ['convert', 'usb', 'restore'],
   traktor: ['convert', 'restore'],
-  engine: ['convert', 'usb', 'restore'],
+  engine: ['convert', 'usb', 'restore', 'removal'],
   virtualdj: ['convert', 'restore', 'duplicates', 'removal'],
 } as const satisfies { [P in WritableProgram]: readonly ['convert', ...QuitReason[]] }
 
@@ -79,6 +79,7 @@ export const QUIT_TEXT: { [P in WritableProgram]: QuitText<P> } = {
       convert: 'engineQuitDetail',
       usb: 'engineQuitDetailUsb',
       restore: 'engineQuitDetailRestore',
+      removal: 'engineQuitDetailRemoval',
     },
   },
   virtualdj: {

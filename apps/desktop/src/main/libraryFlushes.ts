@@ -1558,7 +1558,7 @@ export function removalLibraryDeps(
                 ),
               (dir, list) =>
                 unlistEngineReports(dir, list, {
-                  ensureClosed: engine.ensureClosed,
+                  ensureClosed: () => host.ensureClosed('engine', 'removal'),
                   sessionBackup: (db) => sessions.engine.ensure(db),
                 }),
             )

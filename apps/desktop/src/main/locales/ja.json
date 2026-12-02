@@ -55,6 +55,7 @@
   "engineQuitDetail": "ライブラリに書き込むには、Surco が Engine DJ を閉じる必要があります。Engine DJ は安全に終了します。変換が完了したら再度開いてください。",
   "engineQuitDetailUsb": "プレイリストを USB ドライブにエクスポートするには、Surco が Engine DJ を閉じる必要があります。Engine DJ は安全に終了します。USB ドライブへのエクスポートが完了したら再度開いてください。",
   "engineQuitDetailRestore": "ライブラリを復元するには、Surco が Engine DJ を閉じる必要があります。Engine DJ は安全に終了します。Surco が復元を終えるまで開かないでください。",
+  "engineQuitDetailRemoval": "削除したトラックをプレイリストから外すには、Surco が Engine DJ を閉じる必要があります。Engine DJ は安全に終了します。Surco が終わったら再度開いてください。",
   "engineQuitConfirm": "Engine DJ を閉じる",
   "engineQuitCancel": "キャンセル",
   "engineOpenError": "変換前に Engine DJ を閉じてください。ライブラリが開いたままです。",

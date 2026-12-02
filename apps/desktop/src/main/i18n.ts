@@ -68,6 +68,7 @@ interface MenuStrings {
   engineQuitDetail: string
   engineQuitDetailUsb: string
   engineQuitDetailRestore: string
+  engineQuitDetailRemoval: string
   engineQuitConfirm: string
   engineQuitCancel: string
   engineOpenError: string
@@ -198,6 +199,8 @@ const strings: Record<MenuLang, MenuStrings> = {
       'Surco necesita cerrarlo para exportar tus playlists al USB. Engine DJ se cerrará de forma segura y puedes volver a abrirlo cuando termine la exportación al USB.',
     engineQuitDetailRestore:
       'Surco necesita cerrarlo para restaurar tu biblioteca. Engine DJ se cerrará de forma segura; no lo vuelvas a abrir hasta que Surco termine de restaurar.',
+    engineQuitDetailRemoval:
+      'Surco necesita cerrarlo para sacar de sus playlists las pistas que borras. Engine DJ se cerrará de forma segura. Puedes volver a abrirlo cuando Surco termine.',
     engineQuitConfirm: 'Cerrar Engine DJ',
     engineQuitCancel: 'Cancelar',
     engineOpenError: 'Cierra Engine DJ antes de convertir: tiene la biblioteca abierta.',
@@ -340,6 +343,8 @@ const strings: Record<MenuLang, MenuStrings> = {
       'Surco needs to close it to export your playlists to the USB drive. Engine DJ will quit safely and you can reopen it once the export to the USB drive finishes.',
     engineQuitDetailRestore:
       'Surco needs to close it to restore your library. Engine DJ will quit safely; keep it closed until Surco finishes restoring.',
+    engineQuitDetailRemoval:
+      'Surco needs to close it to take the tracks you delete out of its playlists. Engine DJ will quit safely. Reopen it once Surco finishes.',
     engineQuitConfirm: 'Close Engine DJ',
     engineQuitCancel: 'Cancel',
     engineOpenError: 'Close Engine DJ before converting: it has the library open.',
@@ -483,6 +488,8 @@ const strings: Record<MenuLang, MenuStrings> = {
       'Surco muss es schließen, um deine Playlists auf den USB-Stick zu exportieren. Engine DJ wird sicher beendet und du kannst es wieder öffnen, sobald der Export auf den USB-Stick fertig ist.',
     engineQuitDetailRestore:
       'Surco muss es schließen, um deine Bibliothek wiederherzustellen. Engine DJ wird sicher beendet; lass es geschlossen, bis Surco mit dem Wiederherstellen fertig ist.',
+    engineQuitDetailRemoval:
+      'Surco muss es schließen, um die gelöschten Tracks aus seinen Playlists zu nehmen. Engine DJ wird sicher beendet. Du kannst es wieder öffnen, wenn Surco fertig ist.',
     engineQuitConfirm: 'Engine DJ schließen',
     engineQuitCancel: 'Abbrechen',
     engineOpenError: 'Schließ Engine DJ vor dem Konvertieren: Es hat die Bibliothek geöffnet.',
@@ -627,6 +634,8 @@ const strings: Record<MenuLang, MenuStrings> = {
       "Surco doit le fermer pour exporter tes playlists sur la clé USB. Engine DJ sera fermé proprement et tu pourras le rouvrir une fois l'export sur la clé USB terminé.",
     engineQuitDetailRestore:
       'Surco doit le fermer pour restaurer ta bibliothèque. Engine DJ sera fermé proprement ; ne le rouvre pas avant que Surco ait fini la restauration.',
+    engineQuitDetailRemoval:
+      'Surco doit le fermer pour retirer de ses playlists les morceaux que tu supprimes. Engine DJ sera fermé proprement. Tu pourras le rouvrir quand Surco aura fini.',
     engineQuitConfirm: 'Fermer Engine DJ',
     engineQuitCancel: 'Annuler',
     engineOpenError: 'Ferme Engine DJ avant de convertir : sa bibliothèque est ouverte.',
@@ -771,6 +780,8 @@ const strings: Record<MenuLang, MenuStrings> = {
       'O Surco precisa fechá-lo para exportar as suas playlists para o pendrive USB. O Engine DJ será fechado com segurança e você pode reabri-lo quando a exportação para o USB terminar.',
     engineQuitDetailRestore:
       'O Surco precisa fechá-lo para restaurar sua biblioteca. O Engine DJ será fechado com segurança; não o abra de novo até o Surco terminar de restaurar.',
+    engineQuitDetailRemoval:
+      'O Surco precisa fechá-lo para tirar das playlists dele as faixas que você apaga. O Engine DJ será fechado com segurança. Você pode reabri-lo quando o Surco terminar.',
     engineQuitConfirm: 'Fechar o Engine DJ',
     engineQuitCancel: 'Cancelar',
     engineOpenError: 'Feche o Engine DJ antes de converter: ele está com a biblioteca aberta.',

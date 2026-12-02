@@ -55,6 +55,7 @@
   "engineQuitDetail": "Surco l'ha de tancar per escriure a la seva biblioteca. Engine DJ es tancarà de manera segura. Pots tornar a obrir-lo quan acabi la conversió.",
   "engineQuitDetailUsb": "Surco l'ha de tancar per exportar les teves playlists a l'USB. Engine DJ es tancarà de manera segura i pots tornar a obrir-lo quan acabi l'exportació a l'USB.",
   "engineQuitDetailRestore": "Surco l'ha de tancar per restaurar la teva biblioteca. Engine DJ es tancarà de manera segura. No el tornis a obrir fins que Surco acabi de restaurar.",
+  "engineQuitDetailRemoval": "Surco l'ha de tancar per treure de les seves playlists les pistes que esborres. Engine DJ es tancarà de manera segura. Pots tornar a obrir-lo quan Surco acabi.",
   "engineQuitConfirm": "Tancar Engine DJ",
   "engineQuitCancel": "Cancel·lar",
   "engineOpenError": "Tanca Engine DJ abans de convertir, perquè té la biblioteca oberta.",

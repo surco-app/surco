@@ -1173,6 +1173,7 @@ describe('removalLibraryDeps', () => {
     expect(ask.ensureTraktorClosed).toHaveBeenCalledTimes(1)
     expect(ask.ensureEngineDjClosed).toHaveBeenCalledTimes(1)
     expect(closing).toHaveBeenCalledWith('virtualdj', 'removal')
+    expect(closing).toHaveBeenCalledWith('engine', 'removal')
     expect(events).toEqual([])
   })
 })
