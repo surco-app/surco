@@ -262,6 +262,26 @@ export function CueWaveDetail({
     y: number
   } | null>(null)
   const [altHeld, setAltHeld] = useState(false)
+  const overStage = useRef(false)
+  // ⌥ alone decides whether a press takes the grid, so the cursor and the cue ghost follow the
+  // key as it goes down or up, with the mouse still, through a drag and through a swipe.
+  useEffect(() => {
+    const onAlt = (e: KeyboardEvent) => {
+      if (e.key !== 'Alt') return
+      const down = e.type === 'keydown'
+      setAltHeld(down)
+      if (down && overStage.current) latest.current.onHover?.(null)
+    }
+    const blur = () => setAltHeld(false)
+    window.addEventListener('keydown', onAlt)
+    window.addEventListener('keyup', onAlt)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', onAlt)
+      window.removeEventListener('keyup', onAlt)
+      window.removeEventListener('blur', blur)
+    }
+  }, [])
   useEffect(() => {
     if (!gridGrab) return
     let started = false
@@ -302,7 +322,6 @@ export function CueWaveDetail({
       if (started) latest.current.gridDrag?.onEnd(cancelled)
       setGridMoved(null)
       setGridGrab(null)
-      setAltHeld(false)
     }
     const up = () => finish(false)
     const blur = () => finish(false)
@@ -328,7 +347,6 @@ export function CueWaveDetail({
     if (!gridDragOff) return
     setGridGrab(null)
     setGridMoved(null)
-    setAltHeld(false)
   }, [gridDragOff])
   const [markDrag, setMarkDrag] = useState<{
     key: string
@@ -478,7 +496,6 @@ export function CueWaveDetail({
       }
       swipe.carry = raw - ms
       latest.current.onHover?.(null)
-      setAltHeld(false)
       latest.current.onScrub(ms)
     }
     stage.addEventListener('wheel', onWheel, { passive: false })
@@ -671,6 +688,7 @@ export function CueWaveDetail({
           onMouseMove={(e) => {
             const rect = stageRef.current?.getBoundingClientRect()
             if (!rect || rect.width <= 0) return
+            overStage.current = true
             if (gridDrag && !gridGrab) {
               setAltHeld(e.altKey)
             }
@@ -683,7 +701,7 @@ export function CueWaveDetail({
             onHover?.(snapAt(e.clientX, rect))
           }}
           onMouseLeave={() => {
-            setAltHeld(false)
+            overStage.current = false
             onHover?.(null)
           }}
           onContextMenu={(e) => {

@@ -1408,6 +1408,7 @@ describe('CueWaveDetail grid drag', () => {
       fireEvent.mouseMove(window, { clientX: 112, clientY: 40 })
       expect(screen.getByTestId('cue-grid-loupe')).toBeInTheDocument()
       view.rerender({ gridDrag: undefined })
+      fireEvent.keyUp(window, { key: 'Alt' })
       view.rerender({
         gridDrag: { armed: false, onMove: view.onMove, onEnd: view.onEnd, kickNear },
       })
@@ -1579,13 +1580,36 @@ describe('CueWaveDetail grid drag', () => {
     expect(stage.style.cursor).toBe('ew-resize')
   })
 
-  it('drops the grid cursor when a drag ends, since the line it was near has moved away', () => {
+  // ⌥ is the only way to take the grid without the mode, so the cursor follows the key itself:
+  // pressed or let go with the mouse still, held through a drag, and kept through a swipe.
+  it('keeps the grid cursor while ⌥ stays down after a drag ends, and drops it when ⌥ is let go', () => {
     const { stage } = gridSetup()
     fireEvent.mouseMove(stage, { clientX: 204, altKey: true })
     fireEvent.mouseDown(stage, { button: 0, clientX: 204, altKey: true })
     fireEvent.mouseMove(window, { clientX: 300 })
     fireEvent.mouseUp(window)
+    expect(stage.style.cursor).toBe('ew-resize')
+    fireEvent.keyUp(window, { key: 'Alt' })
     expect(stage.style.cursor).toBe('grab')
+  })
+
+  it('turns the cursor into the grid one when ⌥ is pressed with the mouse still, and hides the cue ghost', () => {
+    const onHover = vi.fn()
+    const { stage } = gridSetup(false, { onPlace: vi.fn(), onHover })
+    fireEvent.mouseMove(stage, { clientX: 204 })
+    onHover.mockClear()
+    fireEvent.keyDown(window, { key: 'Alt' })
+    expect(stage.style.cursor).toBe('ew-resize')
+    expect(onHover).toHaveBeenLastCalledWith(null)
+    fireEvent.keyUp(window, { key: 'Alt' })
+    expect(stage.style.cursor).toBe('crosshair')
+  })
+
+  it('keeps the grid cursor through a trackpad swipe while ⌥ is down', () => {
+    const { stage } = gridSetup()
+    fireEvent.keyDown(window, { key: 'Alt' })
+    fireEvent.wheel(stage, { deltaX: 40, deltaY: 0 })
+    expect(stage.style.cursor).toBe('ew-resize')
   })
 
   it('shows the grid cursor everywhere while the mode is armed', () => {
