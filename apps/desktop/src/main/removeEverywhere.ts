@@ -5,7 +5,6 @@ import { LIBRARY_ORDER } from './duplicateReplace'
 export type RemovalStep = (paths: string[]) => Promise<LibraryRemoveOutcome[]>
 
 export interface RemoveEverywhereDeps {
-  // Only the libraries whose sync is on.
   libraries: Partial<Record<WritableProgram, RemovalStep>>
   // Read only: whether the Music entry still names this file, asked before any library is
   // written so a Music delete that would refuse never leaves the DJ libraries changed alone.
