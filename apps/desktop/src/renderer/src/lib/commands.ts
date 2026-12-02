@@ -290,6 +290,8 @@ export interface CommandDeps {
   enqueueAutoMatch: (candidates: TrackItem[]) => void
   addTrackToAppleMusic: (id: string) => unknown
   removeTrack: (id: string) => void
+  // The Apple Music tab, where a row is its Music entry and removing it means Delete.
+  musicTab: boolean
   // Opens the converted file in the OS file manager. Injected so the registry doesn't
   // call window.api.reveal directly.
   reveal: (path: string) => void
@@ -385,7 +387,13 @@ export function commandGroups(): Map<string, string> {
       )
         return []
       if (String(key).endsWith('Ref')) return { current: null }
-      if (key === 'titleFormatSet' || key === 'playerVisible' || key === 'batching') return false
+      if (
+        key === 'titleFormatSet' ||
+        key === 'playerVisible' ||
+        key === 'batching' ||
+        key === 'musicTab'
+      )
+        return false
       if (key === 'selectedTracksCount' || key === 'autoMatchable') return 0
       return () => undefined
     },
@@ -447,6 +455,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     enqueueAutoMatch,
     addTrackToAppleMusic,
     removeTrack,
+    musicTab,
     reveal,
     askClearAll,
     bulkTracks,
@@ -1144,10 +1153,13 @@ export function buildCommands(deps: CommandDeps): Command[] {
     {
       id: 'remove',
       group: 'library',
-      title: tr('commands.remove'),
+      title: tr(musicTab ? 'trackList.context.delete' : 'commands.remove'),
       hint: hintFor('remove'),
       enabled: !!selected,
-      run: () => selected && removeTrack(selected.id),
+      run: () => {
+        if (musicTab) askTrashSelected()
+        else if (selected) removeTrack(selected.id)
+      },
     },
     {
       id: 'remove-all',

@@ -54,6 +54,9 @@ interface Props {
   onOpenBackup?: (track: TrackItem) => void
   playlist?: TrackPlaylistMenu
   view?: ViewMenuItem[]
+  // The Apple Music tab, where the row is its Music entry: one Delete takes it out of Music and
+  // the DJ libraries with its file, so neither Remove from Surco nor the Trash is offered.
+  musicTab?: boolean
 }
 
 // Where the playlist submenu sits against its row: shifted up by top (px, never down) and
@@ -341,6 +344,7 @@ export function TrackContextMenu({
   onOpenBackup,
   playlist,
   view,
+  musicTab,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const menuRef = useRef<HTMLDivElement>(null)
@@ -712,7 +716,7 @@ export function TrackContextMenu({
             <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
           </>
         )}
-        {!(playlist && playlist.openName !== null) && (
+        {!musicTab && !(playlist && playlist.openName !== null) && (
           <MenuItem
             onHover={leaveSub}
             testid="track-menu-remove"
@@ -729,13 +733,23 @@ export function TrackContextMenu({
             onClick={() => run(playlist.onRemove)}
           />
         )}
-        <MenuItem
-          onHover={leaveSub}
-          testid="track-menu-trash"
-          danger
-          label={tr(isWin ? 'trackList.context.trashWin' : 'trackList.context.trash')}
-          onClick={() => run(() => onTrash(track))}
-        />
+        {musicTab ? (
+          <MenuItem
+            onHover={leaveSub}
+            testid="track-menu-delete"
+            danger
+            label={tr('trackList.context.delete')}
+            onClick={() => run(() => onTrash(track))}
+          />
+        ) : (
+          <MenuItem
+            onHover={leaveSub}
+            testid="track-menu-trash"
+            danger
+            label={tr(isWin ? 'trackList.context.trashWin' : 'trackList.context.trash')}
+            onClick={() => run(() => onTrash(track))}
+          />
+        )}
       </div>
     </div>
   )

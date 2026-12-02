@@ -868,3 +868,33 @@ describe('TrackContextMenu with several tracks selected', () => {
     ])
   })
 })
+
+// In the Apple Music tab the row is its Music entry: removing it only from Surco's list left the
+// entry, and the Trash left Music pointing at nothing. One Delete takes it out of Music and the
+// DJ libraries along with the file, for one row and for a selection alike.
+describe('TrackContextMenu in the Apple Music tab', () => {
+  it('offers one Delete instead of removing the row and trashing the file', () => {
+    const props = renderMenu({ musicTab: true })
+    expect(screen.queryByTestId('track-menu-remove')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-trash')).not.toBeInTheDocument()
+    const del = screen.getByTestId('track-menu-delete')
+    expect(del).toHaveTextContent(i18n.t('trackList.context.delete'))
+    fireEvent.click(del)
+    expect(props.onTrash).toHaveBeenCalledWith(track)
+    expect(props.onRemove).not.toHaveBeenCalled()
+  })
+
+  it('offers the same Delete for a selection', () => {
+    renderMenu({ musicTab: true, multi: true })
+    expect(screen.getByTestId('track-menu-delete')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-remove')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-trash')).not.toBeInTheDocument()
+  })
+
+  it('keeps remove and trash apart in any other tab', () => {
+    renderMenu()
+    expect(screen.getByTestId('track-menu-remove')).toBeInTheDocument()
+    expect(screen.getByTestId('track-menu-trash')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-delete')).not.toBeInTheDocument()
+  })
+})

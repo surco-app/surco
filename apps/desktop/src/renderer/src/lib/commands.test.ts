@@ -41,6 +41,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     tr: (k) => k,
     hintFor: () => '',
     platform: 'darwin',
+    musicTab: false,
     tracks: [],
     visibleTracks: [],
     selected: null,
@@ -1278,5 +1279,63 @@ describe('fill-measured', () => {
     expect(command.title).toBe('commands.fillMeasured')
     command.run()
     expect(fillMeasured).toHaveBeenCalledOnce()
+  })
+})
+
+// In the Apple Music tab a row is the Music entry: removing it only from Surco's list would
+// leave the entry behind, so the keyboard and the palette offer the same one Delete as the
+// row's menu, with its dialog. The clear stays a list action there too: sent to Delete it
+// would throw away the whole visible library.
+describe('buildCommands in the Apple Music tab', () => {
+  it('sends remove to the Delete flow over the selection instead of dropping the row', () => {
+    const askTrashSelected = vi.fn()
+    const removeTrack = vi.fn()
+    const remove = commandById(
+      makeDeps({ musicTab: true, askTrashSelected, removeTrack, selected: track() }),
+      'remove',
+    )
+    expect(remove.title).toBe('trackList.context.delete')
+    remove.run()
+    expect(askTrashSelected).toHaveBeenCalledTimes(1)
+    expect(removeTrack).not.toHaveBeenCalled()
+  })
+
+  it('keeps remove dropping only the row in any other tab', () => {
+    const askTrashSelected = vi.fn()
+    const removeTrack = vi.fn()
+    const remove = commandById(
+      makeDeps({ musicTab: false, askTrashSelected, removeTrack, selected: track() }),
+      'remove',
+    )
+    expect(remove.title).toBe('commands.remove')
+    remove.run()
+    expect(removeTrack).toHaveBeenCalledWith('t1')
+    expect(askTrashSelected).not.toHaveBeenCalled()
+  })
+
+  it('sends trash-selected to the same Delete flow', () => {
+    const askTrashSelected = vi.fn()
+    commandById(
+      makeDeps({ musicTab: true, askTrashSelected, selected: track() }),
+      'trash-selected',
+    ).run()
+    expect(askTrashSelected).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the clear a list action that never reaches the Delete flow', () => {
+    const askTrashSelected = vi.fn()
+    const askClearAll = vi.fn()
+    commandById(
+      makeDeps({
+        musicTab: true,
+        askTrashSelected,
+        askClearAll,
+        tracks: [track()],
+        visibleTracks: [track()],
+      }),
+      'remove-all',
+    ).run()
+    expect(askClearAll).toHaveBeenCalledTimes(1)
+    expect(askTrashSelected).not.toHaveBeenCalled()
   })
 })

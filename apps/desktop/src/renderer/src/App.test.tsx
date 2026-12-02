@@ -4702,6 +4702,88 @@ describe('App source playlists', () => {
     })
   }
 
+  function openMusicEntries(): {
+    trashFiles: Mock<Api['trashFiles']>
+    trashHolds: Mock<Api['trashHolds']>
+    deleteAppleMusic: Mock<Api['deleteAppleMusic']>
+  } {
+    const trashFiles = vi.fn<Api['trashFiles']>(async (files) =>
+      files.map(() => ({ where: 'trash' as const })),
+    )
+    const trashHolds = vi.fn<Api['trashHolds']>(async (paths) => paths.map(() => false as const))
+    const deleteAppleMusic = vi.fn<Api['deleteAppleMusic']>()
+    setApi({
+      platform: 'darwin',
+      readTags: vi.fn(async (path: string) => ({ title: path, artist: 'DJ' })),
+      keepsTrash: vi.fn().mockResolvedValue(true),
+      trashFiles,
+      trashHolds,
+      deleteAppleMusic,
+      loadAppleMusicPlaylists: vi
+        .fn<Api['loadAppleMusicPlaylists']>()
+        .mockResolvedValue([{ persistentId: 'p1', name: 'Friday', count: 2 }]),
+      loadAppleMusicPlaylistTracks: vi.fn<Api['loadAppleMusicPlaylistTracks']>().mockResolvedValue({
+        paths: ['/m/a.wav', '/m/b.wav'],
+        persistentIds: { '/m/a.wav': 'PID-A', '/m/b.wav': 'PID-B' },
+        meta: {},
+        missing: 0,
+      }),
+    })
+    return { trashFiles, trashHolds, deleteAppleMusic }
+  }
+
+  async function showMusicEntries(): Promise<void> {
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-appleMusic'))
+    fireEvent.click(await screen.findByTestId('source-node-p1'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+  }
+
+  // A Music tab row is its Music entry: its menu offers one Delete that asks first, even for a
+  // file the Trash would keep, and names the entry so main takes it out of Music and the DJ
+  // libraries along with the file.
+  it('deletes a Music tab row with its Music entry once the dialog is confirmed', async () => {
+    const { trashFiles } = openMusicEntries()
+    await showMusicEntries()
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    expect(screen.queryByTestId('track-menu-remove')).toBeNull()
+    expect(screen.queryByTestId('track-menu-trash')).toBeNull()
+    fireEvent.click(screen.getByTestId('track-menu-delete'))
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() =>
+      expect(trashFiles).toHaveBeenCalledWith([
+        { path: '/m/a.wav', permanentConfirmed: false, music: { persistentId: 'PID-A' } },
+      ]),
+    )
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+  })
+
+  it('sends the remove command to the same Delete in the Music tab', async () => {
+    const { trashFiles } = openMusicEntries()
+    await showMusicEntries()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    runMenu('remove')
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() =>
+      expect(trashFiles).toHaveBeenCalledWith([
+        { path: '/m/b.wav', permanentConfirmed: false, music: { persistentId: 'PID-B' } },
+      ]),
+    )
+  })
+
+  // Clear empties Surco's list and nothing else: sent to Delete it would throw away every
+  // track of the visible library, from Music, the DJ programs and the disk.
+  it('clears the Music tab list without touching a file, Music or a DJ library', async () => {
+    const { trashFiles, trashHolds, deleteAppleMusic } = openMusicEntries()
+    await showMusicEntries()
+    runMenu('remove-all')
+    await act(async () => {})
+    expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
+    expect(trashFiles).not.toHaveBeenCalled()
+    expect(trashHolds).not.toHaveBeenCalled()
+    expect(deleteAppleMusic).not.toHaveBeenCalled()
+  })
+
   // Files chosen or dropped from a library view land in Tracks, not in the playlist on
   // screen, so the panel beside a library playlist must not offer them; it says what to do
   // there instead.
@@ -12093,8 +12175,9 @@ describe('App command palette list-wide actions', () => {
     fireEvent.click(await screen.findByTestId('source-rail-appleMusic'))
     fireEvent.click(await screen.findByTestId('source-node-p1'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
-    fireEvent.contextMenu(screen.getByTestId('track-row'))
-    fireEvent.click(await screen.findByTestId('track-menu-remove'))
+    fireEvent.click(screen.getByTestId('track-row'))
+    fireEvent.click(screen.getByTestId('list-actions-more'))
+    fireEvent.click(await screen.findByTestId('remove-selected'))
     await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
 
     fireEvent.click(await screen.findByTestId('app-notice-action'))

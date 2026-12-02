@@ -745,6 +745,7 @@
       "copyMeta": "Copia tutti i metadati",
       "pasteMeta": "Incolla i metadati",
       "remove": "Rimuovi da Surco",
+      "delete": "Elimina",
       "trash": "Sposta nel cestino",
       "trashWin": "Sposta nel Cestino"
     },

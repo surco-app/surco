@@ -745,6 +745,7 @@
       "copyMeta": "Copy all metadata",
       "pasteMeta": "Paste metadata",
       "remove": "Remove from Surco",
+      "delete": "Delete",
       "trash": "Move to Trash",
       "trashWin": "Move to Recycle Bin"
     },

@@ -4253,6 +4253,7 @@ export default function App(): React.JSX.Element {
           removeLabel={removeLabel}
           multi={menuTargets(menu.track.id).length > 1}
           onTrash={onTrashRow}
+          musicTab={browser.source === 'appleMusic'}
           onInfo={overlays.openInfo}
           hasBackup={backupAtByPath.has(menu.track.inputPath)}
           onOpenBackup={onOpenBackup}
@@ -4554,6 +4555,7 @@ export default function App(): React.JSX.Element {
       enqueueAutoMatch: autoMatchTracks,
       addTrackToAppleMusic,
       removeTrack: removeAndStep,
+      musicTab: browser.source === 'appleMusic',
       reveal: window.api.reveal,
       askClearAll: onClearAll,
       bulkTracks,
