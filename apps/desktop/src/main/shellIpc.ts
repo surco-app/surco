@@ -49,6 +49,7 @@ export function registerShellIpc(
   // their program.
   removal?: {
     steps: (sender: WebContents) => Partial<Record<WritableProgram, RemovalStep>>
+    checkMusic: RemoveEverywhereDeps['checkMusic']
     deleteMusic: RemoveEverywhereDeps['deleteMusic']
     serial: RemoveEverywhereDeps['serial']
   },
@@ -143,6 +144,7 @@ export function registerShellIpc(
         })),
         {
           libraries: steps,
+          checkMusic: removal.checkMusic,
           deleteMusic: removal.deleteMusic,
           holds: (paths) => holdsOf(paths),
           trash: trashOne,

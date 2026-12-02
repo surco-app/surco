@@ -254,6 +254,7 @@ import { adjustProvisional, createProvisionalList } from './rekordboxProvisional
 import { fileStore } from './rekordboxQueue'
 import { rekordboxQueueSection } from './rekordboxQueueIpc'
 import { createSessionBackup } from './rekordboxSessionBackup'
+import { entryStillAt } from './removeEverywhere'
 import { statBumpOf, windowSnapshotOf } from './rendererInput'
 import { registerReplacedIpc } from './replacedIpc'
 import {
@@ -2685,6 +2686,11 @@ function registerIpc(): void {
               hostFor(BrowserWindow.fromWebContents(sender), sender),
               sessions,
               rootLibraries,
+            ),
+          checkMusic: async (persistentId, location) =>
+            entryStillAt(
+              await appleMusicLimiter.run(() => appleMusicEntry(persistentId)),
+              location,
             ),
           deleteMusic: (persistentId, location) =>
             appleMusicLimiter.run(() => deleteFromAppleMusic(persistentId, null, location)),

@@ -4,7 +4,12 @@ import type { LibraryRemoveOutcome, TrashHold, TrashOutcome } from '../shared/ty
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
-import { type RemoveEverywhereDeps, type RemovalStep, removeEverywhere } from './removeEverywhere'
+import {
+  entryStillAt,
+  type RemovalStep,
+  type RemoveEverywhereDeps,
+  removeEverywhere,
+} from './removeEverywhere'
 
 const file = (path: string, permanentConfirmed = false) => ({
   path,
@@ -21,6 +26,7 @@ const step = (outcome: LibraryRemoveOutcome, calls?: string[], name = ''): Remov
 function deps(over: Partial<RemoveEverywhereDeps> = {}): RemoveEverywhereDeps {
   return {
     libraries: {},
+    checkMusic: vi.fn(async () => true),
     deleteMusic: vi.fn().mockResolvedValue('removed'),
     holds: vi.fn(async (paths: string[]) => paths.map((): TrashHold => false)),
     trash: vi.fn(async (): Promise<TrashOutcome> => ({ where: 'trash' })),
@@ -228,5 +234,69 @@ describe('removeEverywhere', () => {
     expect(d.deleteMusic).toHaveBeenCalledTimes(1)
     expect(d.trash).toHaveBeenCalledTimes(1)
     expect(results).toEqual([{ where: 'trash' }, { where: 'trash' }])
+  })
+
+  // Music is checked before any DJ library is written: a Music delete that refused only after
+  // Traktor or VirtualDJ lost the entry left the file in Music and gone from the DJ library.
+  it('touches nothing for a file whose Music entry no longer points at it, and lets the others go', async () => {
+    const traktor = step('removed')
+    const d = deps({
+      libraries: { traktor },
+      checkMusic: vi.fn(async (_id: string, location: string) => location !== '/a'),
+    })
+    const results = await removeEverywhere([file('/a'), file('/b')], d)
+    expect(results).toEqual([{ where: 'failed' }, { where: 'trash' }])
+    expect(d.checkMusic).toHaveBeenCalledWith('id-/a', '/a')
+    expect(traktor).toHaveBeenCalledWith(['/b'])
+    expect(d.deleteMusic).toHaveBeenCalledTimes(1)
+    expect(d.trash).toHaveBeenCalledTimes(1)
+  })
+
+  it('touches nothing for a file whose Music check fails, and warns', async () => {
+    const traktor = step('removed')
+    const d = deps({
+      libraries: { traktor },
+      checkMusic: vi.fn(async () => {
+        throw new Error('Music did not answer')
+      }),
+    })
+    expect(await removeEverywhere([file('/a')], d)).toEqual([{ where: 'failed' }])
+    expect(traktor).not.toHaveBeenCalled()
+    expect(d.deleteMusic).not.toHaveBeenCalled()
+    expect(d.warn).toHaveBeenCalled()
+  })
+
+  it('checks Music before the first library step', async () => {
+    const calls: string[] = []
+    await removeEverywhere(
+      [file('/a')],
+      deps({
+        libraries: { traktor: step('removed', calls, 'traktor') },
+        checkMusic: vi.fn(async () => {
+          calls.push('checkMusic')
+          return true
+        }),
+      }),
+    )
+    expect(calls).toEqual(['checkMusic', 'traktor'])
+  })
+})
+
+// The same answer the Music delete script gives: an entry already gone lets the file through
+// (the delete then finds it missing), and one at another file stops it.
+describe('entryStillAt', () => {
+  it('accepts an entry at the file and one Music no longer has', () => {
+    expect(entryStillAt({ label: 'A - T', path: '/m/a.aiff' }, '/m/a.aiff')).toBe(true)
+    expect(entryStillAt({ label: '', path: '' }, '/m/a.aiff')).toBe(true)
+  })
+
+  it('refuses an entry at another file or with no file', () => {
+    expect(entryStillAt({ label: 'A - T', path: '/m/b.aiff' }, '/m/a.aiff')).toBe(false)
+    expect(entryStillAt({ label: 'A - T', path: '' }, '/m/a.aiff')).toBe(false)
+  })
+
+  it('reads accents the same whichever way they are composed', () => {
+    const nfd = '/m/Cafe\u0301.aiff'
+    expect(entryStillAt({ label: 'A - T', path: nfd.normalize('NFC') }, nfd)).toBe(true)
   })
 })

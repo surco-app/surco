@@ -71,6 +71,7 @@ import { isRekordboxRunning } from '../main/rekordboxProcess'
 import { createRekordboxQueue, type QueueApply, type RekordboxQueue } from '../main/rekordboxQueue'
 import { stillWaiting } from '../main/rekordboxQueueWatch'
 import { createSessionBackup } from '../main/rekordboxSessionBackup'
+import { entryStillAt } from '../main/removeEverywhere'
 import { applySeratoBatch } from '../main/seratoBatch'
 import { seratoLibraryRoots } from '../main/seratoLibrary'
 import { isSeratoRunning } from '../main/seratoProcess'
@@ -1453,6 +1454,8 @@ export function bootMain(options: ScenarioOptions): MainBoot {
       drivesMusic(options) && process.platform === 'darwin'
         ? {
             steps: () => removalLibraryDeps(libraryHost(errors), sessions, rootLibraries),
+            checkMusic: async (persistentId, location) =>
+              entryStillAt(await appleMusic.appleMusicEntry(persistentId), location),
             deleteMusic: (persistentId, location) =>
               appleMusic.deleteFromAppleMusic(persistentId, null, location),
             serial: serialLibraryFlush,

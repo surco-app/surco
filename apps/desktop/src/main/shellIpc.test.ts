@@ -427,8 +427,10 @@ describe('registerShellIpc — a file from the Music tab', () => {
       return null
     })
     const musicHolds = vi.fn(async (paths: string[]) => paths.map(() => false))
+    const checkMusic = vi.fn(async (_pid: string, _location: string) => true)
     const removal = {
       steps: vi.fn(() => ({ traktor: step })),
+      checkMusic,
       deleteMusic,
       serial: <T>(task: () => Promise<T>) => task(),
     }
@@ -451,6 +453,7 @@ describe('registerShellIpc — a file from the Music tab', () => {
     ])
     expect(result).toEqual([{ where: 'trash' }])
     expect(s.order).toEqual(['library', 'music'])
+    expect(s.removal.checkMusic).toHaveBeenCalledWith('PID', s.tabFile)
     expect(s.deleteMusic).toHaveBeenCalledWith('PID', s.tabFile)
     expect(s.libraryHolds).toHaveBeenCalledTimes(1)
     expect(trashItem).toHaveBeenCalledWith(s.tabFile)

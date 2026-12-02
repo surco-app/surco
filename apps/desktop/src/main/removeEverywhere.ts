@@ -7,6 +7,9 @@ export type RemovalStep = (paths: string[]) => Promise<LibraryRemoveOutcome[]>
 export interface RemoveEverywhereDeps {
   // Only the libraries whose sync is on.
   libraries: Partial<Record<WritableProgram, RemovalStep>>
+  // Read only: whether the Music entry still names this file, asked before any library is
+  // written so a Music delete that would refuse never leaves the DJ libraries changed alone.
+  checkMusic: (persistentId: string, location: string) => Promise<boolean>
   deleteMusic: (persistentId: string, location: string) => Promise<string | null>
   holds: (paths: string[]) => Promise<TrashHold[]>
   trash: (path: string, permanentConfirmed: boolean) => Promise<TrashOutcome>
@@ -21,6 +24,14 @@ interface RemovalFile {
 }
 
 const KEPT: TrashOutcome = { where: 'kept', held: 'listed' }
+
+// The answer the Music delete script would give before deleting: an entry Music no longer has
+// lets the file through, and one at another file, or at none, stops it. Accents compare
+// however they are composed, as the script's own string comparison does.
+export function entryStillAt(entry: { label: string; path: string }, location: string): boolean {
+  if (entry.label === '') return true
+  return entry.path !== '' && entry.path.normalize('NFC') === location.normalize('NFC')
+}
 const LETS_THROUGH = new Set<LibraryRemoveOutcome>(['removed', 'unlisted', 'none'])
 
 // Order per file: DJ libraries, then Music, then the trash. A library that could not write
@@ -36,7 +47,15 @@ export function removeEverywhere(
       (file, index) => allFiles.findIndex((other) => other.path === file.path) === index,
     )
     const results: TrashOutcome[] = files.map(() => KEPT)
-    let alive = files.map((_, index) => index)
+    let alive: number[] = []
+    for (const [index, { path, music }] of files.entries()) {
+      const there = await deps.checkMusic(music.persistentId, path).catch((error) => {
+        deps.warn('library:removeEverywhere Music check failed', error)
+        return false
+      })
+      if (there) alive.push(index)
+      else results[index] = { where: 'failed' }
+    }
 
     for (const library of LIBRARY_ORDER) {
       const step = deps.libraries[library]
