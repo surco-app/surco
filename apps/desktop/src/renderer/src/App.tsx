@@ -4507,21 +4507,23 @@ export default function App(): React.JSX.Element {
     else focusEditor()
   }
   const removeAndStep = (id: string): void => {
-    const i = visibleTracks.findIndex((t) => t.id === id)
+    const targets = selectedIds.includes(id)
+      ? editScope(selectedTracks, selected)
+      : tracks.filter((t) => t.id === id)
+    const doomed = new Set(targets.map((t) => t.id))
+    const last = visibleTracks.findLastIndex((t) => doomed.has(t.id))
+    const first = visibleTracks.findIndex((t) => doomed.has(t.id))
     const neighbor =
-      visibleTracks.slice(i + 1).find((t) => t.id !== id) ??
+      visibleTracks.slice(last + 1).find((t) => !doomed.has(t.id)) ??
       visibleTracks
-        .slice(0, Math.max(i, 0))
+        .slice(0, Math.max(first, 0))
         .reverse()
-        .find((t) => t.id !== id)
-    removeTargets(
-      tracks.filter((t) => t.id === id),
-      () => {
-        if (!neighbor) return
-        onSelectTrack(neighbor.id, {})
-        requestAnimationFrame(() => rowEls.current.get(neighbor.id)?.focus())
-      },
-    )
+        .find((t) => !doomed.has(t.id))
+    removeTargets(targets, () => {
+      if (!neighbor) return
+      onSelectTrack(neighbor.id, {})
+      requestAnimationFrame(() => rowEls.current.get(neighbor.id)?.focus())
+    })
   }
 
   // The command registry is data, rebuilt from the current state each time it's read.

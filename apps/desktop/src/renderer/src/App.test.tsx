@@ -12458,6 +12458,28 @@ describe('App keyboard navigation', () => {
     await waitFor(() => expect(rows[2]).toHaveAttribute('aria-selected', 'true'))
   })
 
+  // ⌫ on a row, the list menu and «Quitar de Surco» all take the whole selection; the shortcut
+  // used to take only the editor's track, so three selected rows left two behind.
+  it('removes the whole selection with the remove shortcut and steps to the next row', async () => {
+    setApi({
+      pickFiles: vi
+        .fn()
+        .mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav', '/music/d.wav']),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[2], { shiftKey: true })
+
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    await waitFor(() => expect(rows[3]).toHaveFocus())
+    expect(rows[3]).toHaveAttribute('aria-selected', 'true')
+  })
+
   // Auditioning a crate one by one, the DJ wants to see how far along they are: the
   // x/total counter follows the arrow keys.
   it('shows the selected track position and follows navigation', async () => {
