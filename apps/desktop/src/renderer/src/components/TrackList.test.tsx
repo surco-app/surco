@@ -1093,6 +1093,14 @@ describe('TrackList', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
+  // The global ⌘Enter (process) skips events already prevented, so the row must not
+  // prevent it or processing would stop working with the focus on a row.
+  it('leaves ⌘Enter on a row unprevented for the global process shortcut', () => {
+    renderList([track({ id: 'a' })], 'a')
+    const row = screen.getAllByTestId('track-row')[0]
+    expect(fireEvent.keyDown(row, { key: 'Enter', metaKey: true })).toBe(true)
+  })
+
   // The context menu otherwise only opens with a right click; Shift+F10 is its only
   // other door, and four of its actions (copy/paste metadata, start over, copy path)
   // have no other path at all.
