@@ -39,14 +39,20 @@ const WAVE_SPAN = 0.8
 const STRIP_WINDOWS = 3
 const DRAG_PX = 3
 const SWIPE_SETTLE_MS = 200
+const MOMENTUM_STEPS = 4
 const GRAB_PX = 6
 const MAGNET_PX = 7
 const FINE_FACTOR = 0.25
 const DELTA_LABEL_GAP_PX = 14
 const LOUPE_TOP_GAP_PX = 6
 const LOUPE_KICK_MARGIN_MS = 5
-const BAR_LINE_OPACITY = 1
+const BAR_LINE_OPACITY = 0.9
 const BEAT_LINE_OPACITY = 0.6
+const NOTCH_PX = 7
+const NOTCH_OPACITY = 0.75
+const MIN_BEAT_GAP_PX = 8
+const MIN_BAR_GAP_PX = 10
+const PHRASE_BARS = 4
 const ZOOM_BUTTON =
   'press flex h-6 w-6 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg disabled:pointer-events-none disabled:opacity-40'
 
@@ -447,7 +453,7 @@ export function CueWaveDetail({
     const stage = stageRef.current
     if (!stage) return
     let pending = 0
-    let swipe = { carry: 0, at: Number.NEGATIVE_INFINITY }
+    let swipe = { carry: 0, at: Number.NEGATIVE_INFINITY, last: 0, shrinking: 0, coasting: false }
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
@@ -461,8 +467,17 @@ export function CueWaveDetail({
       if (!going && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
       e.preventDefault()
       if (grabbing.current) return
-      if (!going) swipe = { carry: 0, at: e.timeStamp }
+      if (!going) swipe = { carry: 0, at: e.timeStamp, last: 0, shrinking: 0, coasting: false }
       swipe.at = e.timeStamp
+      // Once the fingers lift the trackpad keeps sending the swipe as momentum, each step a
+      // little smaller than the one before. The DJ swipes to land on a beat, so after a run of
+      // shrinking steps the rest is ignored, until the fingers push again.
+      const size = Math.abs(e.deltaX)
+      swipe.shrinking = size > 0 && size < swipe.last ? swipe.shrinking + 1 : 0
+      if (size > swipe.last) swipe.coasting = false
+      else if (swipe.shrinking >= MOMENTUM_STEPS) swipe.coasting = true
+      swipe.last = size
+      if (swipe.coasting) return
       const { span, beats, playheadMs } = latest.current
       const deltaMs = (e.deltaX / stage.getBoundingClientRect().width) * span
       // The swipe keeps what it has not yet moved, so the small steps of a slow swipe add up, and
@@ -567,13 +582,25 @@ export function CueWaveDetail({
     canvas.style.left = `${((drawn.fromMs - fromMs) / span) * 100}%`
     canvas.style.width = `${((drawn.toMs - drawn.fromMs) / span) * 100}%`
   }
+  const [stageWidth, setStageWidth] = useState(0)
+  useLayoutEffect(() => {
+    setStageWidth(stageRef.current?.getBoundingClientRect().width ?? 0)
+  }, [])
+  // Lines closer than this read as a curtain over the wave instead of a grid: a far zoom keeps
+  // the beats out, then keeps only the bar that opens each phrase.
+  const beatGapPx = stageWidth > 0 ? stageWidth / (bars * 4) : Number.POSITIVE_INFINITY
+  const beatsShown = beatGapPx >= MIN_BEAT_GAP_PX || gridGrab !== null
+  const barEvery = beatGapPx * 4 >= MIN_BAR_GAP_PX ? 1 : PHRASE_BARS
   const syncLatest = useRef(sync)
   syncLatest.current = sync
   useLayoutEffect(() => syncLatest.current(false))
   useEffect(() => {
     const stage = stageRef.current
     if (!stage || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(([entry]) => syncLatest.current(true, entry.contentRect))
+    const observer = new ResizeObserver(([entry]) => {
+      setStageWidth(entry.contentRect.width)
+      syncLatest.current(true, entry.contentRect)
+    })
     observer.observe(stage)
     return () => observer.disconnect()
   }, [])
@@ -703,32 +730,55 @@ export function CueWaveDetail({
             }}
             className="absolute"
           />
-          {drawn
-            .filter((b) => b.beat !== 1 && b.ms >= fromMs && b.ms <= toMs)
-            .map((b) => (
-              <span
-                key={b.ms}
-                data-testid="cue-detail-beat"
-                data-grabbed={b.ms === grabbedLine ? 'true' : undefined}
-                data-snapped={snapped ? 'true' : undefined}
-                aria-hidden="true"
-                style={{
-                  left: pct(b.ms),
-                  top: `${WAVE_MARK_LANE_PX}px`,
-                  width: b.ms === grabbedLine ? '2px' : '1px',
-                  backgroundColor: gridGrab
-                    ? snapped
-                      ? 'var(--color-good)'
-                      : 'var(--color-accent)'
-                    : 'var(--color-fg)',
-                  opacity: b.ms === grabbedLine ? 1 : BEAT_LINE_OPACITY,
-                  ...(b.ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
-                }}
-                className="absolute bottom-0"
-              />
-            ))}
+          {beatsShown &&
+            drawn
+              .filter((b) => b.beat !== 1 && b.ms >= fromMs && b.ms <= toMs)
+              .map((b) => {
+                const whole = gridGrab !== null || b.ms === grabbedLine
+                return (
+                  <span
+                    key={b.ms}
+                    data-testid="cue-detail-beat"
+                    data-grabbed={b.ms === grabbedLine ? 'true' : undefined}
+                    data-snapped={snapped ? 'true' : undefined}
+                    aria-hidden="true"
+                    style={{
+                      left: pct(b.ms),
+                      top: `${WAVE_MARK_LANE_PX}px`,
+                      width: b.ms === grabbedLine ? '2px' : '1px',
+                      ...(whole
+                        ? {
+                            backgroundColor: snapped ? 'var(--color-good)' : 'var(--color-accent)',
+                            opacity: b.ms === grabbedLine ? 1 : BEAT_LINE_OPACITY,
+                          }
+                        : {}),
+                      ...(b.ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
+                    }}
+                    className="absolute bottom-0"
+                  >
+                    {!whole &&
+                      (['top', 'bottom'] as const).map((end) => (
+                        <span
+                          key={end}
+                          data-testid="cue-detail-notch"
+                          style={{
+                            position: 'absolute',
+                            left: 0,
+                            [end]: 0,
+                            width: '1px',
+                            height: `${NOTCH_PX}px`,
+                            backgroundColor: 'var(--color-fg-dim)',
+                            opacity: NOTCH_OPACITY,
+                          }}
+                        />
+                      ))}
+                  </span>
+                )
+              })}
           {lines
-            .filter((ms) => ms >= fromMs && ms <= toMs)
+            .filter(
+              (ms, i) => ms >= fromMs && ms <= toMs && (i % barEvery === 0 || ms === grabbedLine),
+            )
             .map((ms) => (
               <span
                 key={ms}
