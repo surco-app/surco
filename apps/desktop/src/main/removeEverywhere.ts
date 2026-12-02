@@ -2,7 +2,14 @@ import type { WritableProgram } from '../shared/djProgram'
 import type { LibraryRemoveOutcome, MusicEntryRef, TrashHold, TrashOutcome } from '../shared/types'
 import { LIBRARY_ORDER } from './duplicateReplace'
 
-export type RemovalStep = (paths: string[]) => Promise<LibraryRemoveOutcome[]>
+export interface RemovalStep {
+  // Settles what could refuse the whole batch before any library writes: the prompt to close
+  // a program that must close before it is read, and whether its collection is there. A
+  // library that is not ready keeps every library from writing, so no file is left gone from
+  // one DJ library while its Music entry and the others stay.
+  ready: (paths: string[]) => Promise<boolean>
+  run: (paths: string[]) => Promise<LibraryRemoveOutcome[]>
+}
 
 export interface RemoveEverywhereDeps {
   libraries: Partial<Record<WritableProgram, RemovalStep>>
@@ -23,6 +30,7 @@ interface RemovalFile {
 }
 
 const KEPT: TrashOutcome = { where: 'kept', held: 'listed' }
+const UNVERIFIED: TrashOutcome = { where: 'kept', held: 'unverified' }
 
 // The answer the Music delete script would give before deleting: an entry Music no longer has
 // lets the file through, and one at another file, or at none, stops it. Accents compare
@@ -59,10 +67,23 @@ export function removeEverywhere(
     for (const library of LIBRARY_ORDER) {
       const step = deps.libraries[library]
       if (!step || alive.length === 0) continue
+      const ready = await step.ready(alive.map((index) => files[index].path)).catch((error) => {
+        deps.warn(`library:removeEverywhere ${library} readiness failed`, error)
+        return false
+      })
+      if (ready) continue
+      for (const index of alive) results[index] = UNVERIFIED
+      alive = []
+      break
+    }
+
+    for (const library of LIBRARY_ORDER) {
+      const step = deps.libraries[library]
+      if (!step || alive.length === 0) continue
       const paths = alive.map((index) => files[index].path)
       let outcomes: LibraryRemoveOutcome[]
       try {
-        outcomes = await step(paths)
+        outcomes = await step.run(paths)
       } catch (error) {
         deps.warn(`library:removeEverywhere ${library} failed`, error)
         outcomes = paths.map(() => 'failed')
@@ -73,7 +94,7 @@ export function removeEverywhere(
           outcomes,
         )
       for (const [at, index] of alive.entries())
-        if (outcomes[at] === 'unverified') results[index] = { where: 'kept', held: 'unverified' }
+        if (outcomes[at] === 'unverified') results[index] = UNVERIFIED
       alive = alive.filter((_, at) => LETS_THROUGH.has(outcomes[at]))
     }
 
@@ -98,7 +119,7 @@ export function removeEverywhere(
       if (!holds || holds.length !== unmusiced.length) {
         if (holds)
           deps.warn('library:removeEverywhere holds answered for the wrong number of files', holds)
-        for (const index of unmusiced) results[index] = { where: 'kept', held: 'unverified' }
+        for (const index of unmusiced) results[index] = UNVERIFIED
       } else {
         for (const [at, index] of unmusiced.entries()) {
           const hold = holds[at]

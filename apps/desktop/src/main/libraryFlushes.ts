@@ -1491,10 +1491,41 @@ export function duplicateLibraryDeps(
   }
 }
 
+// A library that cannot take the batch at all: what it runs only leaves its Activity row, and
+// the batch stops before any library writes.
+function notReady(tell: (paths: string[]) => Promise<unknown>): RemovalStep {
+  return {
+    ready: async (paths) => {
+      await tell(paths)
+      return false
+    },
+    run: async (paths) => paths.map(() => 'unverified'),
+  }
+}
+
+// The prompt comes before any library writes. A decline runs the writer with a no that asks
+// nothing, so its own Activity row and dialog say why; once the prompt is settled the writer
+// keeps its guard by checking the process without asking again.
+function askedFirst(
+  ask: () => Promise<boolean>,
+  isRunning: () => Promise<boolean>,
+  runWith: (ensureClosed: () => Promise<boolean>) => RemovalStep['run'],
+): RemovalStep {
+  return {
+    ready: async (paths) => {
+      if (await ask()) return true
+      await runWith(async () => false)(paths)
+      return false
+    },
+    run: runWith(closedWithoutAsking(isRunning)),
+  }
+}
+
 // A file thrown away from the Music tab: each library with its sync on takes the entry out,
 // through the same prompts, dialogs, session backups and Activity rows as the other flushes.
-// The prompt to close the app is the writer's, asked only once it has something to write, so a
-// DJ who keeps rekordbox or Engine open is not asked about a track they never listed.
+// Traktor, Engine DJ and VirtualDJ ask to close before their collection is read, because what
+// is on disk can be stale while the program is open. Only rekordbox asks once it has something
+// to write, so a DJ who keeps it open is not asked about a track they never listed.
 export function removalLibraryDeps(
   host: LibraryHost,
   sessions: Sessions,
@@ -1504,99 +1535,114 @@ export function removalLibraryDeps(
   const engine = engineFlushDeps(host)
   const traktor = traktorFlushDeps(host, sessions.traktor)
   const keys = { written: REMOVAL_UNLISTED_KEY }
+  const rekordboxRun: RemovalStep['run'] = (paths) =>
+    removalOutcomes(
+      paths,
+      REKORDBOX_KEYS.runningReason,
+      rekordbox.collectionMissing ? 'unverified' : 'skipped',
+      (run) =>
+        flushLibraryRepoints(
+          {
+            ...rekordbox,
+            ensureClosed: undefined,
+            // Its notice says rekordbox still points at the old file, which a removal never
+            // asked: the file stays, and the trash already says a DJ program uses it.
+            reportIssue: undefined,
+            track: quietWhenAbsent(rekordbox.track),
+            endBatch: () => paths,
+            labelOf: (p) => p,
+            repointTracks: run,
+          },
+          { ...REKORDBOX_KEYS, ...keys },
+        ),
+      (path, list) =>
+        unlistRekordboxReports(path, list, {
+          ensureClosed: rekordbox.ensureClosed,
+          realPath: (p: string) => realpathSync(p),
+          sessionBackup: (db) => sessions.rekordbox.ensure(db),
+          held: host.rekordboxHeld,
+        }),
+    )
+  const engineRun =
+    (ensureClosed: () => Promise<boolean>): RemovalStep['run'] =>
+    (paths) =>
+      removalOutcomes(
+        paths,
+        ENGINE_KEYS.runningReason,
+        engine.collectionMissing ? 'unverified' : 'skipped',
+        (run) =>
+          flushLibraryRepoints(
+            {
+              ...engine,
+              ensureClosed: undefined,
+              // Its notice says Engine DJ still points at the old file, which a removal never
+              // asked: the file stays, and the trash already says a DJ program uses it.
+              reportIssue: undefined,
+              track: quietWhenAbsent(engine.track),
+              endBatch: () => paths,
+              labelOf: (p) => p,
+              repointTracks: run,
+            },
+            { ...ENGINE_KEYS, ...keys },
+          ),
+        (dir, list) =>
+          unlistEngineReports(dir, list, {
+            ensureClosed,
+            sessionBackup: (db) => sessions.engine.ensure(db),
+          }),
+      )
+  const traktorRun =
+    (ensureClosed: () => Promise<boolean>): RemovalStep['run'] =>
+    (paths) =>
+      traktorRemovalStep(paths, {
+        nmlPath: traktor.traktorNmlPath,
+        showBlockedDialog: traktor.showBlockedDialog,
+        track: traktor.track,
+        remove: (nmlPath, locs) =>
+          removeFromCollection(nmlPath, locs, sessions.traktor, ensureClosed),
+      })
+  const virtualdjRun =
+    (ensureClosed: () => Promise<boolean>): RemovalStep['run'] =>
+    (paths) =>
+      virtualdjRemovalStep(paths, {
+        track: activity.track.bind(activity),
+        remove: (list) =>
+          removeVirtualdjSongs(list, {
+            ensureClosed,
+            backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
+            roots: () => rootLibraries().virtualdj,
+            virtualdjOpen: isVirtualdjRunning,
+            sessionBackup: () =>
+              sessions.virtualdj.ensure(virtualdjCopyKey(rootLibraries().virtualdj)),
+          }),
+      })
   const steps: { [P in WritableProgram]: RemovalStep | undefined } = {
-    rekordbox:
-      rekordbox.collectionPath || rekordbox.collectionMissing
-        ? (paths) =>
-            removalOutcomes(
-              paths,
-              REKORDBOX_KEYS.runningReason,
-              rekordbox.collectionMissing ? 'unverified' : 'skipped',
-              (run) =>
-                flushLibraryRepoints(
-                  {
-                    ...rekordbox,
-                    ensureClosed: undefined,
-                    // Its notice says rekordbox still points at the old file, which a removal never
-                    // asked: the file stays, and the trash already says a DJ program uses it.
-                    reportIssue: undefined,
-                    track: quietWhenAbsent(rekordbox.track),
-                    endBatch: () => paths,
-                    labelOf: (p) => p,
-                    repointTracks: run,
-                  },
-                  { ...REKORDBOX_KEYS, ...keys },
-                ),
-              (path, list) =>
-                unlistRekordboxReports(path, list, {
-                  ensureClosed: rekordbox.ensureClosed,
-                  realPath: (p: string) => realpathSync(p),
-                  sessionBackup: (db) => sessions.rekordbox.ensure(db),
-                  held: host.rekordboxHeld,
-                }),
-            )
+    rekordbox: rekordbox.collectionMissing
+      ? notReady(rekordboxRun)
+      : rekordbox.collectionPath
+        ? { ready: async () => true, run: rekordboxRun }
         : undefined,
-    engine:
-      engine.collectionPath || engine.collectionMissing
-        ? (paths) =>
-            removalOutcomes(
-              paths,
-              ENGINE_KEYS.runningReason,
-              engine.collectionMissing ? 'unverified' : 'skipped',
-              (run) =>
-                flushLibraryRepoints(
-                  {
-                    ...engine,
-                    ensureClosed: undefined,
-                    // Its notice says Engine DJ still points at the old file, which a removal never
-                    // asked: the file stays, and the trash already says a DJ program uses it.
-                    reportIssue: undefined,
-                    track: quietWhenAbsent(engine.track),
-                    endBatch: () => paths,
-                    labelOf: (p) => p,
-                    repointTracks: run,
-                  },
-                  { ...ENGINE_KEYS, ...keys },
-                ),
-              (dir, list) =>
-                unlistEngineReports(dir, list, {
-                  ensureClosed: () => host.ensureClosed('engine', 'removal'),
-                  sessionBackup: (db) => sessions.engine.ensure(db),
-                }),
-            )
+    engine: engine.collectionMissing
+      ? notReady(engineRun(async () => true))
+      : engine.collectionPath
+        ? askedFirst(() => host.ensureClosed('engine', 'removal'), isEngineDjRunning, engineRun)
         : undefined,
     traktor: traktor.collectionMissing
-      ? async (paths) => {
-          await traktor.track('export', 'activity.traktorSync', async () => ({}), {
+      ? notReady(() =>
+          traktor.track('export', 'activity.traktorSync', async () => ({}), {
             summary: () => ({ detailKey: 'activity.traktorSyncCollectionMissing' }),
-          })
-          return paths.map(() => 'unverified' as const)
-        }
+          }),
+        )
       : traktor.traktorNmlPath
-        ? (paths) =>
-            traktorRemovalStep(paths, {
-              nmlPath: traktor.traktorNmlPath,
-              showBlockedDialog: traktor.showBlockedDialog,
-              track: traktor.track,
-              remove: (nmlPath, locs) =>
-                removeFromCollection(nmlPath, locs, sessions.traktor, traktor.ensureTraktorClosed),
-            })
+        ? askedFirst(traktor.ensureTraktorClosed, isTraktorRunning, traktorRun)
         : undefined,
     virtualdj:
       getSettings().syncVirtualdj && rootLibraries().virtualdj.length > 0
-        ? (paths) =>
-            virtualdjRemovalStep(paths, {
-              track: activity.track.bind(activity),
-              remove: (list) =>
-                removeVirtualdjSongs(list, {
-                  ensureClosed: () => host.ensureClosed('virtualdj', 'removal'),
-                  backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
-                  roots: () => rootLibraries().virtualdj,
-                  virtualdjOpen: isVirtualdjRunning,
-                  sessionBackup: () =>
-                    sessions.virtualdj.ensure(virtualdjCopyKey(rootLibraries().virtualdj)),
-                }),
-            })
+        ? askedFirst(
+            () => host.ensureClosed('virtualdj', 'removal'),
+            isVirtualdjRunning,
+            virtualdjRun,
+          )
         : undefined,
   }
   const libraries: Partial<Record<WritableProgram, RemovalStep>> = {}

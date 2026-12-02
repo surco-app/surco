@@ -17,8 +17,13 @@ const file = (path: string, permanentConfirmed = false) => ({
   music: { persistentId: `id-${path}` },
 })
 
-const step = (outcome: LibraryRemoveOutcome, calls?: string[], name = ''): RemovalStep =>
-  vi.fn(async (paths: string[]) => {
+const stepOf = (
+  run: (paths: string[]) => Promise<LibraryRemoveOutcome[]>,
+  ready: (paths: string[]) => Promise<boolean> = async () => true,
+) => ({ ready: vi.fn(ready), run: vi.fn(run) }) satisfies RemovalStep
+
+const step = (outcome: LibraryRemoveOutcome, calls?: string[], name = '') =>
+  stepOf(async (paths: string[]) => {
     calls?.push(name)
     return paths.map(() => outcome)
   })
@@ -73,10 +78,96 @@ describe('removeEverywhere', () => {
     ])
   })
 
+  // Every library settles whether it can take the batch before any of them writes: Traktor
+  // took the whole entry, cues included, and then VirtualDJ stayed open, so the file and its
+  // Music entry stayed while Traktor had lost the track.
+  it('asks every library whether it is ready before the first one writes', async () => {
+    const calls: string[] = []
+    const ready = (name: string) => async () => {
+      calls.push(`ready ${name}`)
+      return true
+    }
+    const named = (name: string) =>
+      stepOf(async (paths) => {
+        calls.push(name)
+        return paths.map((): LibraryRemoveOutcome => 'removed')
+      }, ready(name))
+    await removeEverywhere(
+      [file('/a')],
+      deps({
+        libraries: {
+          virtualdj: named('virtualdj'),
+          engine: named('engine'),
+          rekordbox: named('rekordbox'),
+          traktor: named('traktor'),
+        },
+      }),
+    )
+    expect(calls).toEqual([
+      'ready traktor',
+      'ready rekordbox',
+      'ready engine',
+      'ready virtualdj',
+      'traktor',
+      'rekordbox',
+      'engine',
+      'virtualdj',
+    ])
+  })
+
+  it.each([
+    ['VirtualDJ stays open', 'virtualdj'],
+    ['the Engine DJ library is missing', 'engine'],
+  ] as const)('writes no library and keeps every file unverified when %s', async (_why, late) => {
+    const traktor = step('removed')
+    const refusing = stepOf(
+      async (paths) => paths.map((): LibraryRemoveOutcome => 'removed'),
+      async () => false,
+    )
+    const d = deps({ libraries: { traktor, [late]: refusing } })
+    expect(await removeEverywhere([file('/a'), file('/b')], d)).toEqual([
+      { where: 'kept', held: 'unverified' },
+      { where: 'kept', held: 'unverified' },
+    ])
+    expect(traktor.ready).toHaveBeenCalledWith(['/a', '/b'])
+    expect(traktor.run).not.toHaveBeenCalled()
+    expect(refusing.run).not.toHaveBeenCalled()
+    expect(d.deleteMusic).not.toHaveBeenCalled()
+    expect(d.trash).not.toHaveBeenCalled()
+  })
+
+  it('asks no further library once one is not ready', async () => {
+    const traktor = stepOf(
+      async (paths) => paths.map((): LibraryRemoveOutcome => 'removed'),
+      async () => false,
+    )
+    const virtualdj = step('removed')
+    await removeEverywhere([file('/a')], deps({ libraries: { traktor, virtualdj } }))
+    expect(virtualdj.ready).not.toHaveBeenCalled()
+  })
+
+  it('counts a readiness check that throws as not ready, and warns', async () => {
+    const traktor = step('removed')
+    const d = deps({
+      libraries: {
+        traktor,
+        engine: stepOf(
+          async (paths) => paths.map((): LibraryRemoveOutcome => 'removed'),
+          async () => {
+            throw new Error('boom')
+          },
+        ),
+      },
+    })
+    expect(await removeEverywhere([file('/a')], d)).toEqual([{ where: 'kept', held: 'unverified' }])
+    expect(traktor.run).not.toHaveBeenCalled()
+    expect(d.warn).toHaveBeenCalled()
+  })
+
   it('only calls the libraries that are present', async () => {
     const traktor = step('none')
     await removeEverywhere([file('/a')], deps({ libraries: { traktor } }))
-    expect(traktor).toHaveBeenCalledWith(['/a'])
+    expect(traktor.run).toHaveBeenCalledWith(['/a'])
   })
 
   it.each(['skipped', 'failed'] as const)(
@@ -84,17 +175,17 @@ describe('removeEverywhere', () => {
     async (bad) => {
       const d = deps({
         libraries: {
-          traktor: vi.fn(async (paths: string[]) =>
+          traktor: stepOf(async (paths: string[]) =>
             paths.map((p): LibraryRemoveOutcome => (p === '/a' ? bad : 'removed')),
           ),
-          rekordbox: vi.fn(async (paths: string[]) =>
+          rekordbox: stepOf(async (paths: string[]) =>
             paths.map((): LibraryRemoveOutcome => 'none'),
           ),
         },
       })
       const results = await removeEverywhere([file('/a'), file('/b')], d)
       expect(results).toEqual([{ where: 'kept', held: 'listed' }, { where: 'trash' }])
-      expect(d.libraries.rekordbox).toHaveBeenCalledWith(['/b'])
+      expect(d.libraries.rekordbox?.run).toHaveBeenCalledWith(['/b'])
       expect(d.deleteMusic).toHaveBeenCalledTimes(1)
       expect(d.deleteMusic).toHaveBeenCalledWith('id-/b', '/b')
       expect(d.trash).toHaveBeenCalledTimes(1)
@@ -110,7 +201,7 @@ describe('removeEverywhere', () => {
   it('counts a step that throws as failed for all its files and warns', async () => {
     const d = deps({
       libraries: {
-        traktor: vi.fn(async () => {
+        traktor: stepOf(async () => {
           throw new Error('boom')
         }),
       },
@@ -228,7 +319,7 @@ describe('removeEverywhere', () => {
   })
 
   it('warns when a library step answers for a different number of files', async () => {
-    const d = deps({ libraries: { traktor: vi.fn(async () => ['removed' as const]) } })
+    const d = deps({ libraries: { traktor: stepOf(async () => ['removed' as const]) } })
     const results = await removeEverywhere([file('/a'), file('/b')], d)
     expect(results[1]).toEqual({ where: 'kept', held: 'listed' })
     expect(d.warn).toHaveBeenCalled()
@@ -253,7 +344,7 @@ describe('removeEverywhere', () => {
     const results = await removeEverywhere([file('/a'), file('/b')], d)
     expect(results).toEqual([{ where: 'failed' }, { where: 'trash' }])
     expect(d.checkMusic).toHaveBeenCalledWith('id-/a', '/a')
-    expect(traktor).toHaveBeenCalledWith(['/b'])
+    expect(traktor.run).toHaveBeenCalledWith(['/b'])
     expect(d.deleteMusic).toHaveBeenCalledTimes(1)
     expect(d.trash).toHaveBeenCalledTimes(1)
   })
@@ -267,7 +358,8 @@ describe('removeEverywhere', () => {
       }),
     })
     expect(await removeEverywhere([file('/a')], d)).toEqual([{ where: 'failed' }])
-    expect(traktor).not.toHaveBeenCalled()
+    expect(traktor.ready).not.toHaveBeenCalled()
+    expect(traktor.run).not.toHaveBeenCalled()
     expect(d.deleteMusic).not.toHaveBeenCalled()
     expect(d.warn).toHaveBeenCalled()
   })

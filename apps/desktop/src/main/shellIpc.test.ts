@@ -429,7 +429,7 @@ describe('registerShellIpc — a file from the Music tab', () => {
     const musicHolds = vi.fn(async (paths: string[]) => paths.map(() => false))
     const checkMusic = vi.fn(async (_pid: string, _location: string) => true)
     const removal = {
-      steps: vi.fn(() => ({ traktor: step })),
+      steps: vi.fn(() => ({ traktor: { ready: async () => true, run: step } })),
       checkMusic,
       deleteMusic,
       serial: <T>(task: () => Promise<T>) => task(),

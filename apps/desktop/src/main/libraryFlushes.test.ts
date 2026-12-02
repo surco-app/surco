@@ -149,6 +149,11 @@ const ENGINE_PROCESS = vi.hoisted(() => ({ isEngineDjRunning: vi.fn(async () => 
 vi.mock('./engineProcess', () => ENGINE_PROCESS)
 const TRAKTOR_PROCESS = vi.hoisted(() => ({ isTraktorRunning: vi.fn(async () => false) }))
 vi.mock('./traktorProcess', () => TRAKTOR_PROCESS)
+const VIRTUALDJ_PROCESS = vi.hoisted(() => ({ isVirtualdjRunning: vi.fn(async () => false) }))
+vi.mock('./virtualdjProcess', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./virtualdjProcess')>()),
+  isVirtualdjRunning: VIRTUALDJ_PROCESS.isVirtualdjRunning,
+}))
 const REKORDBOX_PROCESS = vi.hoisted(() => ({ isRekordboxRunning: vi.fn(async () => true) }))
 vi.mock('./rekordboxProcess', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./rekordboxProcess')>()),
@@ -898,7 +903,7 @@ describe('removalLibraryDeps', () => {
 
   // A collection that is not there cannot say whether it lists the file, so the trash notice
   // must say Surco couldn't check, not that a DJ program uses it.
-  it('reports every file unverified and says why in Activity when the Traktor collection is missing', async () => {
+  it('is not ready and says why in Activity when the Traktor collection is missing', async () => {
     REMOVALS.removeFromCollection.mockClear()
     const events: ActivityEvent[] = []
     const off = activity.subscribe((e) => events.push(e))
@@ -906,10 +911,7 @@ describe('removalLibraryDeps', () => {
       everything,
       { ...found, traktor: { enabled: true, found: false } },
       async () => {
-        expect(await stepsOf().traktor?.(['/m/a.mp3', '/m/b.mp3'])).toEqual([
-          'unverified',
-          'unverified',
-        ])
+        expect(await stepsOf().traktor?.ready(['/m/a.mp3', '/m/b.mp3'])).toBe(false)
       },
     )
     off()
@@ -918,35 +920,38 @@ describe('removalLibraryDeps', () => {
   })
 
   it.each(['rekordbox', 'engine'] as const)(
-    'reports every file unverified when the %s collection is missing',
+    'is not ready when the %s collection is missing',
     async (program) => {
       await withLibraries(
         everything,
         { ...found, [program]: { enabled: true, found: false } },
         async () => {
-          expect(await stepsOf()[program]?.(['/m/a.mp3'])).toEqual(['unverified'])
+          expect(await stepsOf()[program]?.ready(['/m/a.mp3'])).toBe(false)
         },
       )
     },
   )
 
-  it('keeps every file when Traktor is open and the user does not close it, with the dialog and the Activity row', async () => {
+  it('is not ready when Traktor is open and the user does not close it, with the dialog and the Activity row', async () => {
     const closed = host({ ensureTraktorClosed: vi.fn(async () => false) })
     const events: ActivityEvent[] = []
     const off = activity.subscribe((e) => events.push(e))
     await withLibraries(everything, found, async () => {
-      expect(await stepsOf(closed).traktor?.(['/m/a.mp3'])).toEqual(['skipped'])
+      expect(await stepsOf(closed).traktor?.ready(['/m/a.mp3'])).toBe(false)
     })
     off()
     expect(closed.showBlockedDialog).toHaveBeenCalledWith('traktor')
     expect(events.map((e) => e.detailKey)).toContain('activity.traktorSyncTraktorRunning')
   })
 
-  it('removes the entries from the Traktor collection with the Traktor session, handing the writer the prompt', async () => {
+  it('asks to close Traktor when ready, then removes the entries with the Traktor session without asking again', async () => {
     REMOVALS.removeFromCollection.mockClear()
     const ask = host()
     await withLibraries(everything, found, async () => {
-      expect(await stepsOf(ask).traktor?.(['/m/a.mp3'])).toEqual(['removed'])
+      const step = stepsOf(ask).traktor
+      expect(await step?.ready(['/m/a.mp3'])).toBe(true)
+      expect(REMOVALS.removeFromCollection).not.toHaveBeenCalled()
+      expect(await step?.run(['/m/a.mp3'])).toEqual(['removed'])
     })
     const [nml, locs, session] = REMOVALS.removeFromCollection.mock.calls[0]
     expect(nml).toBe('/c/collection.nml')
@@ -955,12 +960,30 @@ describe('removalLibraryDeps', () => {
     expect(ask.ensureTraktorClosed).toHaveBeenCalledTimes(1)
   })
 
+  // Between the prompt and the write the DJ can open Traktor again; the writer still checks.
+  it('keeps the writer from writing a Traktor opened again after the prompt', async () => {
+    const ask = host()
+    await withLibraries(everything, found, async () => {
+      const step = stepsOf(ask).traktor
+      await step?.ready(['/m/a.mp3'])
+      TRAKTOR_PROCESS.isTraktorRunning.mockResolvedValue(true)
+      try {
+        expect(await step?.run(['/m/a.mp3'])).toEqual(['skipped'])
+      } finally {
+        TRAKTOR_PROCESS.isTraktorRunning.mockResolvedValue(false)
+      }
+    })
+    expect(ask.ensureTraktorClosed).toHaveBeenCalledTimes(1)
+  })
+
   it('does not ask to close rekordbox by itself, leaving that to the writer once a file needs writing', async () => {
     REMOVALS.unlistRekordboxReports.mockClear()
     REMOVALS.unlistRekordboxReports.mockResolvedValueOnce([{ outcome: 'none' }])
     const ask = host({ ensureRekordboxClosed: vi.fn(async () => false) })
     await withLibraries(everything, found, async () => {
-      expect(await stepsOf(ask).rekordbox?.(['/m/a.mp3'])).toEqual(['none'])
+      const step = stepsOf(ask).rekordbox
+      expect(await step?.ready(['/m/a.mp3'])).toBe(true)
+      expect(await step?.run(['/m/a.mp3'])).toEqual(['none'])
     })
     expect(ask.ensureRekordboxClosed).not.toHaveBeenCalled()
     expect(ask.showBlockedDialog).not.toHaveBeenCalled()
@@ -969,7 +992,7 @@ describe('removalLibraryDeps', () => {
   it('keeps the files and shows the blocked dialog when the user declines closing rekordbox at the writer', async () => {
     const declined = host({ ensureRekordboxClosed: vi.fn(async () => false) })
     await withLibraries(everything, found, async () => {
-      expect(await stepsOf(declined).rekordbox?.(['/m/a.mp3', '/m/b.mp3'])).toEqual([
+      expect(await stepsOf(declined).rekordbox?.run(['/m/a.mp3', '/m/b.mp3'])).toEqual([
         'skipped',
         'skipped',
       ])
@@ -986,7 +1009,7 @@ describe('removalLibraryDeps', () => {
     ])
     const open = host({ ensureRekordboxClosed: vi.fn(async () => true) })
     await withLibraries(everything, found, async () => {
-      expect(await stepsOf(open).rekordbox?.(['/m/a.mp3', '/m/b.mp3'])).toEqual([
+      expect(await stepsOf(open).rekordbox?.run(['/m/a.mp3', '/m/b.mp3'])).toEqual([
         'unlisted',
         'none',
       ])
@@ -1011,7 +1034,7 @@ describe('removalLibraryDeps', () => {
     const events: ActivityEvent[] = []
     const off = activity.subscribe((e) => events.push(e))
     await withLibraries(everything, found, async () => {
-      await stepsOf(host({ ensureRekordboxClosed: vi.fn(async () => true) })).rekordbox?.([
+      await stepsOf(host({ ensureRekordboxClosed: vi.fn(async () => true) })).rekordbox?.run([
         '/m/a.mp3',
         '/m/b.mp3',
       ])
@@ -1032,12 +1055,12 @@ describe('removalLibraryDeps', () => {
       REMOVALS.unlistRekordboxReports.mockResolvedValueOnce([
         { outcome: 'skipped', reason: 'backup-failed' },
       ])
-      expect(await stepsOf(ask).rekordbox?.(['/m/a.mp3'])).toEqual(['skipped'])
+      expect(await stepsOf(ask).rekordbox?.run(['/m/a.mp3'])).toEqual(['skipped'])
       REMOVALS.unlistRekordboxReports.mockResolvedValueOnce([
         { outcome: 'failed', reason: 'ambiguous' },
         { outcome: 'unlisted', wrote: true },
       ])
-      expect(await stepsOf(ask).rekordbox?.(['/m/a.mp3', '/m/b.mp3'])).toEqual([
+      expect(await stepsOf(ask).rekordbox?.run(['/m/a.mp3', '/m/b.mp3'])).toEqual([
         'failed',
         'unlisted',
       ])
@@ -1054,7 +1077,7 @@ describe('removalLibraryDeps', () => {
       REMOVALS.unlistEngineReports.mockResolvedValueOnce([
         { outcome: 'failed', reason: 'ambiguous' },
       ])
-      expect(await stepsOf(ask).engine?.(['/m/a.mp3'])).toEqual(['failed'])
+      expect(await stepsOf(ask).engine?.run(['/m/a.mp3'])).toEqual(['failed'])
     })
     expect(ask.reportIssue).not.toHaveBeenCalled()
   })
@@ -1076,13 +1099,13 @@ describe('removalLibraryDeps', () => {
       REMOVALS.removeVirtualdjSongs.mockResolvedValueOnce([{ outcome: 'none' }])
       const steps = stepsOf(ask)
       for (const program of ['rekordbox', 'engine', 'traktor', 'virtualdj'] as const)
-        expect(await steps[program]?.(['/m/a.mp3'])).toEqual(['none'])
+        expect(await steps[program]?.run(['/m/a.mp3'])).toEqual(['none'])
     })
     expect(events).toEqual([])
     await withLibraries(everything, found, async () => {
       const steps = stepsOf(ask)
       for (const program of ['rekordbox', 'engine', 'traktor', 'virtualdj'] as const)
-        await steps[program]?.(['/m/a.mp3'])
+        await steps[program]?.run(['/m/a.mp3'])
     })
     off()
     const rows = new Set(events.map((e) => e.labelKey))
@@ -1101,15 +1124,18 @@ describe('removalLibraryDeps', () => {
       { outcome: 'failed', reason: 'write-failed' },
     ])
     await withLibraries(everything, found, async () => {
-      expect(await stepsOf().engine?.(['/m/a.mp3'])).toEqual(['failed'])
+      expect(await stepsOf().engine?.run(['/m/a.mp3'])).toEqual(['failed'])
     })
   })
 
-  it('hands Engine DJ its session backup and its own prompt, without asking up front', async () => {
+  it('asks to close Engine DJ when ready, then hands the writer its session backup and a check that asks nothing', async () => {
     REMOVALS.unlistEngineReports.mockClear()
     const ask = host()
     await withLibraries(everything, found, async () => {
-      expect(await stepsOf(ask).engine?.(['/m/a.mp3'])).toEqual(['unlisted'])
+      const step = stepsOf(ask).engine
+      expect(await step?.ready(['/m/a.mp3'])).toBe(true)
+      expect(REMOVALS.unlistEngineReports).not.toHaveBeenCalled()
+      expect(await step?.run(['/m/a.mp3'])).toEqual(['unlisted'])
     })
     const [dir, , options] = REMOVALS.unlistEngineReports.mock.calls[0] as unknown as [
       string,
@@ -1122,21 +1148,25 @@ describe('removalLibraryDeps', () => {
     expect(ask.ensureEngineDjClosed).toHaveBeenCalledTimes(1)
   })
 
-  it('shows the Engine DJ blocked dialog when the user declines closing it at the writer', async () => {
+  it('is not ready and shows the Engine DJ blocked dialog when the user declines closing it', async () => {
     const declined = host({ ensureEngineDjClosed: vi.fn(async () => false) })
     await withLibraries(everything, found, async () => {
-      expect(await stepsOf(declined).engine?.(['/m/a.mp3'])).toEqual(['skipped'])
+      expect(await stepsOf(declined).engine?.ready(['/m/a.mp3'])).toBe(false)
     })
     expect(declined.showBlockedDialog).toHaveBeenCalledWith('engine')
   })
 
-  it('removes from VirtualDJ with its own copies folder and session backup, handing the writer a prompt with no duplicates text', async () => {
+  it('asks to close VirtualDJ with no duplicates text when ready, then removes with its own copies folder and session backup', async () => {
     REMOVALS.removeVirtualdjSongs.mockClear()
     const ask = host()
     const closing = vi.spyOn(ask, 'ensureClosed')
     await withLibraries(everything, found, async () => {
-      expect(await stepsOf(ask).virtualdj?.(['/m/a.mp3'])).toEqual(['removed'])
+      const step = stepsOf(ask).virtualdj
+      expect(await step?.ready(['/m/a.mp3'])).toBe(true)
+      expect(REMOVALS.removeVirtualdjSongs).not.toHaveBeenCalled()
+      expect(await step?.run(['/m/a.mp3'])).toEqual(['removed'])
     })
+    expect(closing).toHaveBeenCalledTimes(1)
     expect(closing).toHaveBeenCalledWith('virtualdj', 'removal')
     const [paths, deps] = REMOVALS.removeVirtualdjSongs.mock.lastCall as unknown as [
       string[],
@@ -1151,15 +1181,19 @@ describe('removalLibraryDeps', () => {
     )
   })
 
-  it('keeps every file when the user does not close VirtualDJ at the writer', async () => {
+  it('is not ready and says why in Activity when the user does not close VirtualDJ', async () => {
     const ask = host()
     vi.spyOn(ask, 'ensureClosed').mockResolvedValue(false)
+    const events: ActivityEvent[] = []
+    const off = activity.subscribe((e) => events.push(e))
     await withLibraries(everything, found, async () => {
-      expect(await stepsOf(ask).virtualdj?.(['/m/a.mp3'])).toEqual(['skipped'])
+      expect(await stepsOf(ask).virtualdj?.ready(['/m/a.mp3'])).toBe(false)
     })
+    off()
+    expect(events.map((e) => e.detailKey)).toContain('activity.virtualdjSyncRunning')
   })
 
-  it('asks Traktor, Engine DJ and VirtualDJ to close before reading even for an absent track, then leaves no row, while rekordbox is not asked', async () => {
+  it('asks Traktor, Engine DJ and VirtualDJ to close when ready even for an absent track, then leaves no row, while rekordbox is not asked', async () => {
     const events: ActivityEvent[] = []
     const off = activity.subscribe((e) => events.push(e))
     const ask = host({
@@ -1170,21 +1204,17 @@ describe('removalLibraryDeps', () => {
     const closing = vi.spyOn(ask, 'ensureClosed')
     await withLibraries(everything, found, async () => {
       REMOVALS.unlistRekordboxReports.mockResolvedValueOnce([{ outcome: 'none' }])
-      REMOVALS.unlistEngineReports.mockImplementationOnce(async (_d, paths, options) => {
-        await options?.ensureClosed?.()
-        return paths.map(() => ({ outcome: 'none' }))
-      })
-      REMOVALS.removeFromCollection.mockImplementationOnce(async (_n, locs, _s, ensureClosed) => {
-        await ensureClosed?.()
-        return { written: false, outcomes: locs.map(() => 'none') } as never
-      })
-      REMOVALS.removeVirtualdjSongs.mockImplementationOnce(async (paths, options) => {
-        await (options as { ensureClosed?: () => Promise<boolean> }).ensureClosed?.()
-        return paths.map(() => ({ outcome: 'none' }))
-      })
+      REMOVALS.unlistEngineReports.mockResolvedValueOnce([{ outcome: 'none' }])
+      REMOVALS.removeFromCollection.mockResolvedValueOnce({
+        written: false,
+        outcomes: ['none'],
+      } as never)
+      REMOVALS.removeVirtualdjSongs.mockResolvedValueOnce([{ outcome: 'none' }])
       const steps = stepsOf(ask)
       for (const program of ['rekordbox', 'engine', 'traktor', 'virtualdj'] as const)
-        expect(await steps[program]?.(['/m/a.mp3'])).toEqual(['none'])
+        expect(await steps[program]?.ready(['/m/a.mp3'])).toBe(true)
+      for (const program of ['rekordbox', 'engine', 'traktor', 'virtualdj'] as const)
+        expect(await steps[program]?.run(['/m/a.mp3'])).toEqual(['none'])
     })
     off()
     expect(ask.ensureRekordboxClosed).not.toHaveBeenCalled()

@@ -78,7 +78,8 @@ export interface TraktorRemovalDeps {
   nmlPath: string
   showBlockedDialog: () => void
   track: Activity['track']
-  // Asks to close Traktor before it reads the collection, and only when Traktor is running.
+  // The writer checks Traktor is closed before it reads the collection; the prompt itself
+  // was settled before any library wrote.
   remove: (nmlPath: string, locs: NmlLocation[]) => Promise<TraktorRemoval>
 }
 
@@ -124,7 +125,8 @@ export async function virtualdjRemovalStep(
   paths: string[],
   deps: {
     track: Activity['track']
-    // Asks to close VirtualDJ before it reads the database, and only when VirtualDJ is running.
+    // The writer checks VirtualDJ is closed before it reads the database; the prompt itself
+    // was settled before any library wrote.
     remove: (paths: string[]) => Promise<LibraryRemoveReport[]>
   },
 ): Promise<LibraryRemoveOutcome[]> {
