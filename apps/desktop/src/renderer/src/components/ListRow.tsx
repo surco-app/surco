@@ -15,6 +15,18 @@ export function rowTextHeight(waves: boolean): string {
   return waves ? 'h-16 compact:h-[52px]' : 'h-10 compact:h-9'
 }
 
+// The list paints this gap between rows and the size estimates count it under each row, so
+// both read it from here and cannot drift apart.
+export const ROW_GAP_PX = 2
+
+// A row's height plus the 2 px gap under it, for the rows the browser hasn't laid out yet:
+// rowTextHeight plus rowBox's padding (a row with waves is never tight). The test rebuilds
+// these from those classes, so a change there that leaves this behind fails it.
+export function estimatedRowPx(waves: boolean, compact: boolean): number {
+  if (waves) return compact ? 62 : 82
+  return compact ? 42 : 58
+}
+
 export const ROW_WAVE_HEIGHT = 'h-5 compact:h-[15px]'
 
 export function listRowClass(primary: boolean, selected: boolean, tight = false): string {
@@ -47,9 +59,11 @@ export function CoverPlaceholder({
   testid,
   round = false,
   size = 'small',
+  hideNote = false,
 }: {
   testid: string
   round?: boolean
+  hideNote?: boolean
   size?: 'small' | 'medium' | 'large'
 }): React.JSX.Element {
   return (
@@ -59,10 +73,13 @@ export function CoverPlaceholder({
         round ? 'rounded-full' : 'rounded-md'
       }`}
     >
-      <Music
-        className={`${size === 'small' ? 'h-3.5 w-3.5' : 'h-5 w-5'} text-fg-faint`}
-        aria-hidden="true"
-      />
+      {!hideNote && (
+        <Music
+          data-testid={`${testid}-note`}
+          className={`${size === 'small' ? 'h-3.5 w-3.5' : 'h-5 w-5'} text-fg-faint`}
+          aria-hidden="true"
+        />
+      )}
     </span>
   )
 }

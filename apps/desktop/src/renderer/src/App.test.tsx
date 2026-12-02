@@ -4347,6 +4347,151 @@ describe('App source rail', () => {
       expect(screen.queryByTestId('source-playlist-away')).not.toBeInTheDocument()
     })
 
+    it('announces how many tracks a search leaves, and nothing without one', async () => {
+      rekordboxWithFactory({
+        dj: djReads({
+          rekordbox: {
+            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+              { path: '/m/a.wav', separator: false, meta: {} },
+              { path: '/m/b.wav', separator: false, meta: {} },
+            ]),
+          },
+        }),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+
+      const count = screen.getByTestId('list-result-count')
+      expect(count).toHaveAttribute('aria-live', 'polite')
+      expect(count).toBeEmptyDOMElement()
+
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: '   ' } })
+      expect(count).toBeEmptyDOMElement()
+
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'zz' } })
+      await waitFor(() => expect(count).toHaveTextContent('0 tracks'))
+
+      fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+      await waitFor(() => expect(count).toBeEmptyDOMElement())
+    })
+
+    describe('in the working list', () => {
+      const searchedAlpha = async (): Promise<HTMLElement> => {
+        setApi({
+          pickFiles: vi.fn().mockResolvedValue(['/music/alpha-one.wav', '/music/beta.wav']),
+        })
+        await renderApp()
+        fireEvent.click(await screen.findByTestId('add-files'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+        const count = screen.getByTestId('list-result-count')
+        await waitFor(() => expect(count).toHaveTextContent('1 track'))
+        return count
+      }
+
+      // A screen reader only speaks a live region when its content changes. Another search
+      // with the same number of results is still a new answer, so its words are new nodes.
+      it('speaks the count again when another search gives the same number', async () => {
+        const count = await searchedAlpha()
+        const before = count.firstChild
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'one' } })
+        await waitFor(() => expect(count.firstChild).not.toBe(before))
+        expect(count).toHaveTextContent('1 track')
+      })
+
+      it('says the real number, in the singular for one track', async () => {
+        const count = await searchedAlpha()
+        expect(count).not.toHaveTextContent('1 tracks')
+      })
+
+      it('keeps what it said when a track that matches arrives, so the reader is not interrupted', async () => {
+        const count = await searchedAlpha()
+        vi.mocked(window.api.pickFiles).mockResolvedValue(['/music/alpha-two.wav'])
+
+        fireEvent.click(screen.getByTestId('add-files'))
+
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        expect(count).toHaveTextContent('1 track')
+        expect(count).not.toHaveTextContent('2 tracks')
+      })
+
+      it('speaks the count of the list it switches to when the same search stays active', async () => {
+        setApi({
+          pickFiles: vi.fn().mockResolvedValue(['/music/alpha-one.wav', '/music/beta.wav']),
+          dj: djReads({
+            rekordbox: {
+              available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+              tree: vi
+                .fn<ProgramReads['tree']>()
+                .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 1 }]),
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockResolvedValue([{ path: '/m/a.wav', separator: false, meta: {} }]),
+            },
+          }),
+        })
+        await renderApp()
+        fireEvent.click(await screen.findByTestId('add-files'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+        fireEvent.click(await screen.findByTestId('source-node-f'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+        const count = screen.getByTestId('list-result-count')
+        await waitFor(() => expect(count).toHaveTextContent('0 tracks'))
+        fireEvent.click(screen.getByTestId('source-rail-tracks'))
+        fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+        await waitFor(() => expect(count).toHaveTextContent('1 track'))
+
+        fireEvent.click(screen.getByTestId('source-rail-rekordbox'))
+
+        await waitFor(() => expect(count).toHaveTextContent('0 tracks'))
+        expect(screen.getByTestId('track-search')).toHaveValue('alpha')
+      })
+
+      // A filter can meet a playlist before its rows have arrived. The count said then is the
+      // empty one, so the arrival is announced again rather than leaving "0 tracks".
+      it('speaks the count again once the rows of the playlist it filters have arrived', async () => {
+        setApi({
+          dj: djReads({
+            rekordbox: {
+              available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+              tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+                { id: 'f', name: 'Factory', kind: 'playlist', count: 2 },
+                { id: 'g', name: 'Garage', kind: 'playlist', count: 2 },
+              ]),
+              playlist: vi.fn<ProgramReads['playlist']>().mockImplementation(async (id) =>
+                id === 'f'
+                  ? [
+                      { path: '/m/a.wav', separator: false, meta: {} },
+                      { path: '/m/b.mp3', separator: false, meta: {} },
+                    ]
+                  : [
+                      { path: '/late/x.mp3', separator: false, meta: {} },
+                      { path: '/late/y.mp3', separator: false, meta: {} },
+                    ],
+              ),
+            },
+          }),
+        })
+        await renderApp()
+        fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+        fireEvent.click(await screen.findByTestId('source-node-f'))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+        fireEvent.click(screen.getByTestId('quality-filter-section-format'))
+        fireEvent.click(screen.getByTestId('quality-filter-ext:MP3'))
+        const count = () => screen.getByTestId('list-result-count')
+        await waitFor(() => expect(count()).toHaveTextContent('1 track'))
+        fireEvent.click(screen.getByTestId('source-node-g'))
+
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        await waitFor(() => expect(count()).toHaveTextContent('2 tracks'))
+      })
+    })
+
     // The rows land a moment after the entries: saying the files are missing in that gap
     // would be a false alarm on every playlist opened.
     it('never says the files are missing before the disk has answered', async () => {
@@ -5154,6 +5299,60 @@ describe('App source playlists', () => {
     fireEvent.click(screen.getByTestId('source-rail-tracks'))
     await act(async () => {})
     expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
+  })
+
+  // One gesture took B and D out of Tracks. B then goes to the Trash from a playlist that
+  // lists it; Undo brings back only D, and D's place is counted without the B that is gone.
+  it('puts the rest of a removal back in place after one of its rows was trashed', async () => {
+    const paths = ['a', 'b', 'c', 'd', 'e'].map((n) => `/m/${n}.wav`)
+    const trashFile = vi.fn<TrashOne>().mockResolvedValue({ where: 'trash' })
+    setApi({
+      pickFiles: vi.fn<Api['pickFiles']>().mockResolvedValue(paths),
+      readTags: vi.fn(async (path: string) => ({ title: path.slice(3, 4), artist: 'DJ' })),
+      trashFiles: oneByOne(trashFile),
+      dj: djReads({
+        rekordbox: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 1 }]),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path: '/m/b.wav', separator: false, meta: {} }]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(5))
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[1])
+    fireEvent.click(rows[3], { metaKey: true })
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-f'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.contextMenu(screen.getByTestId('track-row'))
+    fireEvent.click(screen.getByTestId('track-menu-trash'))
+    await waitFor(() => expect(trashFile).toHaveBeenCalledWith('/m/b.wav', false))
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+
+    const removal = screen
+      .getAllByTestId('app-notice')
+      .find((card) => card.textContent?.includes('removed from the list'))
+    if (!removal) throw new Error('no removal toast')
+    fireEvent.click(within(removal).getByTestId('app-notice-action'))
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
+    expect(screen.getAllByTestId('track-title').map((t) => t.textContent)).toEqual([
+      'a',
+      'c',
+      'd',
+      'e',
+    ])
   })
 
   // A file rekordbox still lists but the disk no longer has is a row that silently vanishes
@@ -6842,6 +7041,31 @@ describe('App source playlists', () => {
     )
   })
 
+  // The DJ's playlist has no undo in Surco: a selected row the search hides is out of sight,
+  // so removing from the menu takes only the shown one out of the playlist.
+  it('takes only the shown selected row out of the playlist from the row menu', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+    fireEvent.click(
+      screen
+        .getAllByTestId('track-row')
+        .find((r) => r.textContent?.includes('Bravo')) as HTMLElement,
+    )
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Alpha' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    const alpha = screen.getByTestId('track-row')
+    fireEvent.click(alpha, { metaKey: true })
+    fireEvent.contextMenu(alpha)
+    fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+    const ok = screen.queryByTestId('confirm-ok')
+    if (ok) fireEvent.click(ok)
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+    expect(edit).toHaveBeenCalledWith(
+      { kind: 'remove', playlistId: 'f', linkIds: ['l1'] },
+      'Factory',
+    )
+  })
+
   it('says the change waits and re-reads the playlist when rekordbox stays open', async () => {
     const load = vi.fn<ProgramReads['playlist']>().mockResolvedValue(FACTORY_ENTRIES)
     const edit = vi
@@ -6883,6 +7107,39 @@ describe('App source playlists', () => {
     expect(rows[1]).toHaveAttribute('aria-selected', 'true')
     expect(rows[2]).toHaveAttribute('aria-selected', 'false')
     expect(rows[1]).toHaveFocus()
+  })
+
+  // The question names the program whose playlist loses the rows: a DJ in Traktor read
+  // «rekordbox» there and could not tell which collection was about to change.
+  it('names the open program in the question before removing several rows from its playlist', async () => {
+    setApi({
+      readTags: vi.fn(async (path: string) => ({ title: TITLES[path], artist: 'DJ' })),
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 2 }]),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([linked('/m/a.wav', 'l1'), linked('/m/b.wav', 'l2')]),
+          editPlaylist: vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true }),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId('source-node-f'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-remove-from'))
+
+    expect(
+      await screen.findByText(/^They are removed from the playlist in Traktor\./),
+    ).toBeInTheDocument()
   })
 
   // Removing from the DJ's real playlist has no undo in Surco: one row goes in one click
@@ -10995,6 +11252,86 @@ describe('App multi-select convert', () => {
     )
   })
 
+  // The DJ did not ask for this removal, so ⌘Z still undoes their last edit instead of
+  // bringing back tracks they had just finished with. The notice keeps its Undo button.
+  it('leaves the automatic clear out of ⌘Z and keeps its Undo in the notice', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      processTrack: vi.fn().mockResolvedValue({
+        outputPath: '/out/x',
+        inPlace: false,
+        verification: { status: 'ok', checks: [] },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    runMenu('process-all')
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+    const removed = i18n.t('notices.removedFromList', { count: 2 })
+    const notice = await waitFor(() => {
+      const card = screen.getAllByTestId('app-notice').find((c) => c.textContent?.includes(removed))
+      expect(card).toBeDefined()
+      return card as HTMLElement
+    })
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
+
+    fireEvent.click(within(notice).getByTestId('app-notice-action'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+  })
+
+  // Nor does it take ⌘Z away from what the DJ did just before, or fold into it: ⌘Z brings
+  // back only the track removed by hand, and the clear's own notice brings back its tracks.
+  it('keeps the removal the DJ made and the automatic clear apart, each with its own undo', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ clearListAfterConvert: true })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+      readTags: vi.fn(async (path: string) => ({
+        title: { '/music/a.wav': 'Alpha', '/music/b.wav': 'Bravo' }[path] ?? 'Charlie',
+        artist: 'DJ',
+      })),
+      processTrack: vi.fn().mockResolvedValue({
+        outputPath: '/out/x',
+        inPlace: false,
+        verification: { status: 'ok', checks: [] },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    runMenu('process-all')
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+    const cleared = await waitFor(() => {
+      const card = screen
+        .getAllByTestId('app-notice')
+        .find((c) => c.textContent?.includes(i18n.t('notices.removedFromList', { count: 2 })))
+      expect(card).toBeDefined()
+      return card as HTMLElement
+    })
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+    expect(screen.getByTestId('track-row')).toHaveTextContent('Alpha')
+
+    fireEvent.click(within(cleared).getByTestId('app-notice-action'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    expect(
+      screen
+        .getAllByTestId('track-row')
+        .map((r) => r.textContent?.match(/Alpha|Bravo|Charlie/)?.[0]),
+    ).toEqual(['Alpha', 'Bravo', 'Charlie'])
+  })
+
   // A check still running has not said anything yet: the track waits in the list for its
   // answer and only leaves once the answer is good.
   it('waits for a running check before clearing its track', async () => {
@@ -12415,6 +12752,20 @@ describe('App keyboard navigation', () => {
     expect(rows[1]).toHaveFocus()
   })
 
+  // A lone track used to be unreachable from the keyboard: the navigation commands needed
+  // two visible rows, so ↓ with nothing selected did nothing.
+  it('selects the only track on ArrowDown when nothing is selected', async () => {
+    setApi({ pickFiles: vi.fn<Api['pickFiles']>().mockResolvedValue(['/m/a.wav']) })
+    await renderApp()
+    const [row] = await addOneTrack()
+    fireEvent.click(row, { metaKey: true })
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'false'))
+
+    fireEvent.keyDown(window, { key: 'ArrowDown', cancelable: true })
+
+    await waitFor(() => expect(row).toHaveAttribute('aria-selected', 'true'))
+  })
+
   // After Shift+↓ the user is at the bottom of the range; a plain ↓ must continue from there,
   // like Finder and Music, not jump back to the row under where the range started.
   it('moves a plain ArrowDown on from the focused end of a Shift-extended range', async () => {
@@ -12456,6 +12807,147 @@ describe('App keyboard navigation', () => {
     expect(rows[1]).toHaveAttribute('aria-selected', 'true')
     fireEvent.keyDown(window, { key: 'ArrowDown', cancelable: true })
     await waitFor(() => expect(rows[2]).toHaveAttribute('aria-selected', 'true'))
+  })
+
+  // ⌫ on a row, the list menu and «Quitar de Surco» all take the whole selection; the shortcut
+  // used to take only the editor's track, so three selected rows left two behind.
+  it('removes the whole selection with the remove shortcut and steps to the next row', async () => {
+    setApi({
+      pickFiles: vi
+        .fn()
+        .mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav', '/music/d.wav']),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(4))
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[2], { shiftKey: true })
+
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    await waitFor(() => expect(rows[3]).toHaveFocus())
+    expect(rows[3]).toHaveAttribute('aria-selected', 'true')
+  })
+
+  // The notice says «1 pista quitada · Deshacer»; ⌘Z has to take back that removal, not an
+  // older tag edit the DJ is no longer looking at.
+  it('brings the removed row back with ⌘Z while the removal notice is up', async () => {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    const titles = () => screen.getAllByTestId('track-title').map((t) => t.textContent)
+    const before = titles()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    const removal = () =>
+      screen
+        .queryAllByTestId('app-notice')
+        .find((n) => n.textContent?.includes('removed from the list'))
+    await waitFor(() => expect(removal()).toBeDefined())
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    expect(titles().sort()).toEqual(before.sort())
+    await waitFor(() => expect(removal()).toBeUndefined())
+  })
+
+  // Quitar de Surco touches Surco's own list, which is in import order: the track has to come
+  // back where it stood, with the button or with ⌘Z.
+  describe('putting removed rows back in their place', () => {
+    const files = ['/music/a.wav', '/music/b.wav', '/music/c.wav', '/music/d.wav', '/music/e.wav']
+    const order = () => screen.getAllByTestId('track-title').map((t) => t.textContent)
+    const open = async () => {
+      setApi({ pickFiles: vi.fn().mockResolvedValue(files) })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(5))
+      return order()
+    }
+    const removeSelected = async (left: number) => {
+      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(left))
+    }
+
+    it('puts a multi-selection back with ⌘Z', async () => {
+      const before = await open()
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[1])
+      fireEvent.click(rows[3], { metaKey: true })
+      await removeSelected(3)
+
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(5))
+      expect(order()).toEqual(before)
+    })
+
+    it('puts removals made in separate gestures back with the notice button', async () => {
+      const before = await open()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      await removeSelected(4)
+      fireEvent.click(screen.getAllByTestId('track-row')[2])
+      await removeSelected(3)
+
+      const notice = await waitFor(() => {
+        const found = screen
+          .getAllByTestId('app-notice')
+          .find((n) => n.textContent?.includes(i18n.t('notices.removedFromList', { count: 2 })))
+        if (!found) throw new Error('no notice')
+        return found
+      })
+      fireEvent.click(within(notice).getByRole('button'))
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(5))
+      expect(order()).toEqual(before)
+    })
+  })
+
+  // Once the notice is closed the tracks are released for good; a ⌘Z afterwards belongs to
+  // the tag undo and must not resurrect rows whose hold is gone.
+  it('leaves a removed row out with ⌘Z once its notice is closed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      setApi({
+        pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav', '/music/c.wav']),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      await waitFor(() =>
+        expect(
+          screen
+            .queryAllByTestId('app-notice')
+            .some((n) => n.textContent?.includes('removed from the list')),
+        ).toBe(true),
+      )
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(7000)
+      })
+      await waitFor(() =>
+        expect(
+          screen
+            .queryAllByTestId('app-notice')
+            .some((n) => n.textContent?.includes('removed from the list')),
+        ).toBe(false),
+      )
+
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await act(async () => {})
+
+      expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // Auditioning a crate one by one, the DJ wants to see how far along they are: the
@@ -12947,6 +13439,22 @@ describe('App select all', () => {
     rows = screen.getAllByTestId('track-row')
     expect(rows[0]).toHaveAttribute('aria-selected', 'false')
     expect(rows[1]).toHaveAttribute('aria-selected', 'false')
+  })
+
+  // The track open in the editor carries a Discogs search; select-all jumping the editor to
+  // the first row threw that search away. Adding to the selection keeps the anchor, as a
+  // Cmd-click does.
+  it('keeps the track open in the editor when selecting every track', async () => {
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1])
+    expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-current', 'true')
+    runMenu('select-all')
+    const after = screen.getAllByTestId('track-row')
+    expect(after[0]).toHaveAttribute('aria-selected', 'true')
+    expect(after[1]).toHaveAttribute('aria-selected', 'true')
+    expect(after[1]).toHaveAttribute('aria-current', 'true')
+    expect(after[0]).not.toHaveAttribute('aria-current')
   })
 
   // The bug a DJ hit: filter to one format (MP3), press Select All expecting only those, then
@@ -14304,6 +14812,8 @@ describe('App metadata undo', () => {
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
       expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:shared')
 
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
       await waitFor(() =>
@@ -15200,6 +15710,42 @@ describe('App paste metadata onto a selection', () => {
     await setup(false)
     openMore()
     expect(screen.getByTestId('paste-meta-btn')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  // The editor's paste acts on the same rows as the list menu's: a selected track the search
+  // hides is out of sight, so it keeps its own tags.
+  it('leaves a selected track the search hides out of the editor paste', async () => {
+    const rows = await setup()
+    fireEvent.click(rows[1])
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'charlie' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.click(screen.getAllByTestId('track-row')[0], { metaKey: true })
+    openMore()
+    fireEvent.click(screen.getByTestId('paste-meta-btn'))
+    expect(await screen.findByText('Metadata pasted')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+
+    const all = screen.getAllByTestId('track-row')
+    expect(await open(all[2], 'field-artist')).toBe('DJ Lara')
+    expect(await open(all[1], 'field-artist')).toBe('Old B')
+  })
+
+  // A search that hides the whole selection leaves the editor on it, counting every row,
+  // so its paste dresses each of them rather than only the anchor.
+  it('pastes onto every selected track when the search hides them all', async () => {
+    await setup()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'alpha' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    openMore()
+    fireEvent.click(screen.getByTestId('paste-meta-btn'))
+    expect(await screen.findByText('Metadata pasted')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+
+    const all = screen.getAllByTestId('track-row')
+    expect(await open(all[1], 'field-artist')).toBe('DJ Lara')
+    expect(await open(all[2], 'field-artist')).toBe('DJ Lara')
   })
 
   it('offers the paste in the list menu when several rows are selected', async () => {
@@ -18116,5 +18662,245 @@ describe('App title format over a selection', () => {
       await screen.findByText(i18n.t('notices.titleFormattedPartial', { count: 1, skipped: 1 })),
     ).toBeInTheDocument()
     expect(await titles()).toEqual(['(1) Alpha', 'Bravo'])
+  })
+})
+
+// A search can hide the selected track, and the selection stays on purpose. The list must
+// still be one keystroke away: ↓ or Return from the field, Tab, Ctrl+1 and F6 all land on
+// its tab stop, which then sits on the first row the search shows.
+describe('App from the search to the list', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  async function searchHidingTheSelection(): Promise<HTMLElement> {
+    setApi({ pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1])
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'kick' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    return screen.getAllByTestId('track-row')[0]
+  }
+
+  it('leaves the first shown row as the one tab stop while the selected track is hidden', async () => {
+    const kick = await searchHidingTheSelection()
+    expect(kick).toHaveAttribute('tabindex', '0')
+  })
+
+  // The row that takes the focus takes the selection too: otherwise ⌫ would act on the
+  // focused row and ⌘⌫ on the hidden selection, two different tracks behind one list.
+  it('moves the focus and the selection from the search to the first shown row with ↓', async () => {
+    const kick = await searchHidingTheSelection()
+    screen.getByTestId('track-search').focus()
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
+    expect(kick).toHaveFocus()
+    expect(kick).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('selects the first shown row with Return too', async () => {
+    const kick = await searchHidingTheSelection()
+    screen.getByTestId('track-search').focus()
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'Enter' })
+    expect(kick).toHaveFocus()
+    expect(kick).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('keeps a selection of several rows when the search still shows it', async () => {
+    setApi({
+      pickFiles: vi
+        .fn()
+        .mockResolvedValue(['/music/kick.wav', '/music/kick-two.wav', '/music/hat.wav']),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { shiftKey: true })
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'kick' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    screen.getByTestId('track-search').focus()
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
+    expect(screen.getAllByTestId('track-row').map((r) => r.getAttribute('aria-selected'))).toEqual([
+      'true',
+      'true',
+    ])
+  })
+
+  it('reaches the list with Ctrl+1 and F6 while the selected track is hidden', async () => {
+    const kick = await searchHidingTheSelection()
+    screen.getByTestId('track-search').focus()
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: '1', ctrlKey: true })
+    expect(kick).toHaveFocus()
+    kick.blur()
+    fireEvent.keyDown(document.body, { key: 'F6' })
+    expect(kick).toHaveFocus()
+  })
+
+  // A long list only mounts the rows near the viewport. A selection the search still shows
+  // is seen even when its rows are scrolled out of that window, so it stays as it is.
+  it('keeps a selection the search still shows when its rows are not mounted', async () => {
+    const tall = function (this: HTMLElement) {
+      return this.dataset.testid === 'track-list-scroll' ? 600 : 0
+    }
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(tall)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(tall)
+    setApi({
+      pickFiles: vi
+        .fn()
+        .mockResolvedValue(Array.from({ length: 600 }, (_, i) => `/music/track-${i}.wav`)),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row').length).toBeGreaterThan(1))
+    runMenu('select-all')
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'track' } })
+    await waitFor(() => expect(screen.getByTestId('track-search')).toHaveValue('track'))
+    const mounted = screen.getAllByTestId('track-row')
+    expect(mounted.length).toBeLessThan(600)
+    expect(mounted.every((r) => r.getAttribute('aria-selected') === 'true')).toBe(true)
+    screen.getByTestId('track-search').focus()
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
+    expect(
+      screen.getAllByTestId('track-row').every((r) => r.getAttribute('aria-selected') === 'true'),
+    ).toBe(true)
+  })
+
+  // A search hides the selected track and the DJ adds a shown one with ⌘-click. The hidden
+  // track is not in sight, so neither ⌘⌫ nor ⌫ takes it with the shown one.
+  it.each([
+    ['⌘⌫', () => fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })],
+    ['⌫', () => fireEvent.keyDown(screen.getByTestId('track-row'), { key: 'Backspace' })],
+  ])('never removes a selected track the search hides with %s', async (_, press) => {
+    const kick = await searchHidingTheSelection()
+    fireEvent.click(kick, { metaKey: true })
+    expect(kick).toHaveAttribute('aria-selected', 'true')
+
+    press()
+    await new Promise((r) => setTimeout(r, 50))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-row').some((r) => r.textContent?.includes('snare'))).toBe(
+        true,
+      ),
+    )
+  })
+
+  // The hidden anchor must not hold ⌘⌫ back: the shown track the DJ added is in sight, so
+  // it leaves, and only the hidden one stays.
+  it('removes the shown selected track with ⌘⌫ while the search hides the anchor', async () => {
+    const kick = await searchHidingTheSelection()
+    fireEvent.click(kick, { metaKey: true })
+    screen.getByTestId('track-search').blur()
+
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId('track-row').map((r) => r.textContent?.includes('snare')),
+      ).toEqual([true]),
+    )
+  })
+
+  // Move to Trash is the row menu's action over the same selection: the track the search
+  // hides stays out of it, as it does for remove.
+  it('never sends a selected track the search hides to the Trash from the row menu', async () => {
+    const trashFiles = vi.fn<Api['trashFiles']>(async (files) =>
+      files.map(() => ({ where: 'trash' as const })),
+    )
+    const kick = await searchHidingTheSelection()
+    window.api.trashFiles = trashFiles
+    fireEvent.click(kick, { metaKey: true })
+    fireEvent.contextMenu(kick)
+    fireEvent.click(screen.getByTestId('track-menu-trash'))
+    const ok = screen.queryByTestId('confirm-ok')
+    if (ok) fireEvent.click(ok)
+    await waitFor(() => expect(trashFiles).toHaveBeenCalledTimes(1))
+    expect(trashFiles.mock.calls[0][0].map((f) => f.path)).toEqual(['/music/kick.wav'])
+  })
+
+  // ⌘⌫ in the Music tab and the list's own menu send the selection to the Trash through one
+  // action, and the track the search hides stays out of it there too.
+  it('never sends a selected track the search hides to the Trash from the list menu', async () => {
+    const trashFiles = vi.fn<Api['trashFiles']>(async (files) =>
+      files.map(() => ({ where: 'trash' as const })),
+    )
+    const kick = await searchHidingTheSelection()
+    window.api.trashFiles = trashFiles
+    fireEvent.click(kick, { metaKey: true })
+    fireEvent.click(screen.getByTestId('list-actions-more'))
+    fireEvent.click(await screen.findByTestId('trash-selected'))
+    const ok = screen.queryByTestId('confirm-ok')
+    if (ok) fireEvent.click(ok)
+    await waitFor(() => expect(trashFiles).toHaveBeenCalledTimes(1))
+    expect(trashFiles.mock.calls[0][0].map((f) => f.path)).toEqual(['/music/kick.wav'])
+  })
+
+  // The menu stays open while the DJ types a search that hides every selected row: its
+  // action still has the row it was opened on, rather than nothing at all.
+  it('acts on the row the menu was opened on once the search hides the whole selection', async () => {
+    setApi({
+      pickFiles: vi
+        .fn()
+        .mockResolvedValue(['/music/kick.wav', '/music/snare.wav', '/music/hat.wav']),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { shiftKey: true })
+    fireEvent.contextMenu(rows[0])
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'hat' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+
+    fireEvent.click(screen.getByTestId('track-menu-remove'))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId('track-row').map((r) => r.textContent?.includes('kick')),
+      ).toEqual([false, false]),
+    )
+  })
+
+  // «Quitar» in the list's own menu takes the same rows as ⌘⌫: the shown one leaves and the
+  // track the search hides stays.
+  it('never removes a selected track the search hides from the list menu', async () => {
+    const kick = await searchHidingTheSelection()
+    fireEvent.click(kick, { metaKey: true })
+    fireEvent.click(screen.getByTestId('list-actions-more'))
+    fireEvent.click(await screen.findByTestId('remove-selected'))
+
+    expect(await screen.findByText(/track(s)? removed from the list/)).toHaveTextContent(
+      '1 track removed from the list',
+    )
+  })
+
+  // The menu speaks for the rows it acts on: with the hidden one left out that is one row,
+  // so it offers what a single row's menu offers.
+  it('opens the menu of a single row when the other selected track is hidden by the search', async () => {
+    const kick = await searchHidingTheSelection()
+    fireEvent.click(kick, { metaKey: true })
+    fireEvent.contextMenu(kick)
+    expect(screen.getByTestId('track-menu-info')).toBeInTheDocument()
+  })
+
+  // ⌘⌫ acts on the selection, and a hidden one is a track the DJ cannot see leaving.
+  it('leaves the list alone on ⌘⌫ while the search hides the selected track', async () => {
+    await searchHidingTheSelection()
+    screen.getByTestId('track-search').blur()
+    fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+  })
+
+  it('gives the tab stop back to the selected track when the search is cleared', async () => {
+    await searchHidingTheSelection()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getAllByTestId('track-row').map((r) => r.tabIndex)).toEqual([-1, 0])
   })
 })

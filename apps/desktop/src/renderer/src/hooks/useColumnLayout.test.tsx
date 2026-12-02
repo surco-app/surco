@@ -14,7 +14,7 @@ function pointerDown(clientX: number): React.PointerEvent {
   return { clientX, preventDefault: () => {} } as unknown as React.PointerEvent
 }
 
-function pointer(type: 'pointermove' | 'pointerup', clientX: number): void {
+function pointer(type: 'pointermove' | 'pointerup' | 'pointercancel', clientX: number): void {
   const event = new Event(type) as Event & { clientX: number }
   Object.defineProperty(event, 'clientX', { value: clientX })
   window.dispatchEvent(event)
@@ -89,6 +89,31 @@ describe('useColumnLayout', () => {
     act(() => pointer('pointermove', 340))
     act(() => pointer('pointerup', 340))
     expect(onCommit.mock.calls[0][0]).toEqual({ results: 0.3, list: 367 / 1362 })
+  })
+
+  it('ends the drag when the system cancels the pointer, so the col-resize cursor never sticks', () => {
+    const { result } = setup()
+    act(() => result.current.startResize('list', pointerDown(300)))
+    expect(document.body.style.cursor).toBe('col-resize')
+    act(() => pointer('pointercancel', 300))
+    expect(document.body.style.cursor).toBe('')
+  })
+
+  // The divider holds the pointer captured for the drag. When the capture goes without a
+  // pointerup (the window loses focus, the divider unmounts) the drag must end with it, or
+  // the columns keep following a pointer the DJ already let go of.
+  it('ends the drag when the divider loses the pointer capture without a pointerup', () => {
+    const { result, onCommit } = setup()
+    const before = result.current.widths.list
+    act(() => result.current.startResize('list', pointerDown(300)))
+    act(() => {
+      document.body.dispatchEvent(new Event('lostpointercapture', { bubbles: true }))
+    })
+    expect(document.body.style.cursor).toBe('')
+    act(() => pointer('pointermove', 400))
+    flushFrames()
+    expect(result.current.widths.list).toBe(before)
+    expect(onCommit).not.toHaveBeenCalled()
   })
 
   it('commits nothing for a click on the divider that moves nothing', () => {

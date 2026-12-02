@@ -67,9 +67,11 @@ import { CleanSpark } from './CleanSpark'
 import {
   COVER_SIZE,
   CoverPlaceholder,
+  estimatedRowPx,
   listRowClass,
   PILL_TEXT,
   ROW_DETAIL,
+  ROW_GAP_PX,
   ROW_TITLE,
   ROW_TRAILING,
   ROW_WAVE_HEIGHT,
@@ -173,7 +175,6 @@ export type MenuState = {
 const DEFER_PAINT_MIN_ROWS = 150
 
 const VIRTUALIZE_MIN_ROWS = 500
-const ESTIMATED_ROW_PX = 82
 
 // Two-finger swipe to remove, the way Mail deletes. A trackpad sends the swipe as wheel
 // events with deltaX and keeps sending momentum after the fingers lift. Once the row has
@@ -397,6 +398,27 @@ interface RowProps {
   matched: boolean
   replaced?: ReplaceShift
   note?: GridNote
+  // Where a reorder drop would land on this row's edge, while a drag hovers.
+  insertion?: 'top' | 'bottom'
+}
+
+// Laid over the edge of the row or separator it points at, never in the flow between them:
+// a line taking 2 px of its own pushed every row below it down mid-drag, the one under the
+// pointer included, so where it promised the drop would land moved as it appeared. Inside
+// the row's own box, since content-visibility clips whatever reaches past it.
+function InsertionLine({
+  edge,
+  inset = 'inset-x-2',
+}: {
+  edge: 'top' | 'bottom'
+  inset?: string
+}): React.JSX.Element {
+  return (
+    <div
+      data-testid="reorder-line"
+      className={`pointer-events-none absolute z-10 ${inset} ${edge === 'top' ? 'top-0' : 'bottom-0'} h-0.5 rounded-full bg-[var(--color-accent)]`}
+    />
+  )
 }
 
 // Memoized so a progress event — which replaces only the updated track's object
@@ -438,6 +460,7 @@ const TrackRow = memo(function TrackRow({
   outsideFilter,
   played,
   note,
+  insertion,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const quality = trackQuality(t)
@@ -614,7 +637,7 @@ const TrackRow = memo(function TrackRow({
   const shown = rowDisplay(t)
   const titleFit = useMiddleTruncatedTitle(shown.title)
   const waveHandoff = useSkeletonHandoff(showWaves && shown.waiting, showWaves && !shown.waiting)
-  const { keyNotation } = useAppSettings()
+  const { keyNotation, density } = useAppSettings()
   const key = t.meta.key ? keyIn(t.meta.key, keyNotation) : ''
   const unanalyzed = unanalysedIn(t)
   // Shared by each mark's hover tooltip and its sr-only twin, so what a screen reader
@@ -677,10 +700,15 @@ const TrackRow = memo(function TrackRow({
         // min-h-0 lets the slot's grid row actually shrink; overflow-hidden only while
         // collapsing, so it never clips the row the rest of its life.
         className={`group relative min-h-0 ${removing ? 'overflow-hidden' : ''} ${
-          deferPaint
-            ? '[content-visibility:auto] [contain-intrinsic-size:auto_80px] compact:[contain-intrinsic-size:auto_56px]'
-            : ''
+          deferPaint ? '[content-visibility:auto]' : ''
         }`}
+        style={
+          deferPaint
+            ? {
+                containIntrinsicSize: `auto ${estimatedRowPx(showWaves, density === 'compact') - ROW_GAP_PX}px`,
+              }
+            : undefined
+        }
         draggable
         onWheel={onSwipeWheel}
         onMouseLeave={closeSwipe}
@@ -762,6 +790,13 @@ const TrackRow = memo(function TrackRow({
               onSelect(t.id, { meta: true })
               return
             }
+            // The browser turns a bare Enter on a button into a modifier-less click, which
+            // would collapse a multi-selection to this row. ⌘Enter and ⇧⌘Enter are the
+            // global process chords and are left alone.
+            if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+              e.preventDefault()
+              return
+            }
             // Bare key only: ⌘⌫ belongs to the global remove command, and the list is a
             // no-typing surface so plain ⌫/Supr is unambiguous here.
             if (e.key !== 'Backspace' && e.key !== 'Delete') return
@@ -832,6 +867,9 @@ const TrackRow = memo(function TrackRow({
                 testid="track-cover-placeholder"
                 round={converting}
                 size={showWaves ? 'large' : 'medium'}
+                hideNote={
+                  density === 'compact' && !converting && position !== undefined && !showWaves
+                }
               />
             )}
             {!converting && position !== undefined && (
@@ -1268,6 +1306,7 @@ const TrackRow = memo(function TrackRow({
             data-testid="track-match-review"
             data-confidence="review"
             aria-label={tr('commands.acceptReview')}
+            tabIndex={-1}
             onClick={() => onAcceptReview(t.id)}
             className={`group/dot press absolute right-[58px] top-[23px] flex h-6 w-6 ${showWaves ? 'compact:top-[19px]' : 'compact:top-[17px]'} items-center justify-center text-warn`}
           >
@@ -1282,12 +1321,15 @@ const TrackRow = memo(function TrackRow({
         {/* A ▶ overlay over the cover makes play discoverable — double-click and Space are
             the only other ways in, and neither shows itself. A sibling of the row button
             (not a child) so it stays a valid nested-button-free control, like Remove.
-            Not a Tab stop: it is invisible until hovered, and the row itself already
-            answers Space. Gone while the row is swiped aside, since the cover moved. */}
+            Not a Tab stop and hidden from screen readers: it is invisible until hovered, and
+            the row itself already answers Space. Gone while the row is swiped aside, since
+            the cover moved. */}
         {swipe === 0 && (
           <button
             type="button"
             aria-label={tr('player.play')}
+            data-testid="track-play"
+            aria-hidden="true"
             tabIndex={-1}
             onClick={() => onActivate(t)}
             // No backdrop-blur here: with one of these per row, Chromium promotes every
@@ -1321,6 +1363,7 @@ const TrackRow = memo(function TrackRow({
             {tr(musicTab ? 'trackList.context.delete' : 'trackList.remove')}
           </button>
         )}
+        {insertion && <InsertionLine edge={insertion} />}
       </div>
     </div>
   )
@@ -1500,13 +1543,14 @@ export const TrackList = memo(function TrackList({
     const next = moveBefore(orderKeys, (k) => k, new Set(moved), target)
     if (next && next.join('\n') !== orderKeys.join('\n')) reorder.onMove(moved, target)
   }
-  const insertionLine = (
-    <div data-testid="reorder-line" className="mx-2 h-0.5 rounded-full bg-[var(--color-accent)]" />
-  )
-  const separatorLine = (key: string): React.JSX.Element => (
-    <Fragment key={key}>
-      {dropBefore === key && insertionLine}
+  const lastKey = trailingSeparators?.at(-1) ?? keys.at(-1)
+  const insertionAt = (key: string): 'top' | 'bottom' | undefined =>
+    dropBefore === key ? 'top' : dropBefore === null && key === lastKey ? 'bottom' : undefined
+  const separatorLine = (key: string): React.JSX.Element => {
+    const insertion = insertionAt(key)
+    return (
       <div
+        key={key}
         data-testid={`track-separator-${key}`}
         data-reorder-key={key}
         aria-hidden="true"
@@ -1536,9 +1580,10 @@ export const TrackList = memo(function TrackList({
             <Tooltip label={tr('sources.reorder.removeSeparator')} />
           </button>
         )}
+        {insertion && <InsertionLine edge={insertion} inset="-inset-x-2" />}
       </div>
-    </Fragment>
-  )
+    )
+  }
   // Reads the live selection at drag time through a ref, so the handler stays stable and
   // the memoized rows don't all re-render whenever the selection changes.
   const dragState = useRef({ tracks, selectedIds })
@@ -1620,12 +1665,15 @@ export const TrackList = memo(function TrackList({
   const listRef = useRef<HTMLDivElement>(null)
   const windowRef = useRef<HTMLDivElement>(null)
   const virtual = !!scrollRootRef && tracks.length >= VIRTUALIZE_MIN_ROWS
+  const { density } = useAppSettings()
+  const compact = density === 'compact'
+  const rowPx = estimatedRowPx(showWaves, compact)
   const [scrollMargin, setScrollMargin] = useState(0)
   const virtualizer = useVirtualizer({
     count: virtual ? tracks.length : 0,
     enabled: virtual,
     getScrollElement: () => scrollRootRef?.current ?? null,
-    estimateSize: () => ESTIMATED_ROW_PX,
+    estimateSize: () => rowPx,
     getItemKey: (i) => keys[i] ?? i,
     overscan: 8,
     scrollMargin,
@@ -1635,6 +1683,13 @@ export const TrackList = memo(function TrackList({
   useEffect(() => {
     if (virtual) remeasure()
   }, [virtual])
+  // Waves and density change every row's height at once. The sizes the virtualizer measured
+  // before would stay in its cache for the rows scrolled out of the window, so the scrollbar
+  // would keep counting them at their old height until each one came back into view.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: showWaves and compact are the re-run triggers; the effect only tells the virtualizer to forget its sizes.
+  useEffect(() => {
+    if (virtual) virtualizer.measure()
+  }, [virtual, virtualizer, showWaves, compact])
   useLayoutEffect(() => {
     const root = scrollRootRef?.current
     const top = windowRef.current
@@ -1669,19 +1724,26 @@ export const TrackList = memo(function TrackList({
       option.setAttribute('aria-posinset', String(at + 1))
     })
   }, [tracks, mountedRange])
+  // The selection owns the single tab stop when its row is on screen. A search can hide it
+  // (the selection is kept on purpose) and a long list only mounts the rows near the viewport,
+  // so otherwise the first row there takes the stop: without one, Tab, ⌘1 and F6 can't reach
+  // the list. In a long list that is the first row in view, since the rows mounted above it
+  // are overscan and focusing one would scroll the list away from where the DJ is looking.
+  const reachable = windowed ? windowed.map((item) => item.index) : tracks.map((_, i) => i)
+  const firstInView =
+    windowed?.find((item) => item.start >= (virtualizer.scrollOffset ?? 0))?.index ?? reachable[0]
+  const tabStop =
+    reachable.find((i) => tracks[i].id === selectedId && keys[i] === selectedId) ?? firstInView
   const rowFor = (t: TrackItem, i: number): React.JSX.Element => (
     <Fragment key={keys[i]}>
       {separatorBefore?.get(keys[i])?.map(separatorLine)}
-      {dropBefore === keys[i] && insertionLine}
       <TrackRow
         track={t}
         rowKey={keys[i]}
         bindings={bindings}
         selected={selectedIds.has(t.id)}
         primary={t.id === selectedId}
-        // The selection owns the single tab stop; with nothing selected the first row
-        // holds it so the list stays reachable by Tab.
-        tabbable={(t.id === selectedId && keys[i] === t.id) || (selectedId === null && i === 0)}
+        tabbable={i === tabStop}
         deferPaint={!virtual && tracks.length >= DEFER_PAINT_MIN_ROWS}
         outputFormat={outputFormat}
         showWaves={showWaves}
@@ -1711,6 +1773,7 @@ export const TrackList = memo(function TrackList({
         outsideFilter={outsideFilter?.has(t.id) ?? false}
         played={playedPaths?.has(t.inputPath) ?? false}
         note={noteOf?.(t)}
+        insertion={insertionAt(keys[i])}
       />
     </Fragment>
   )
@@ -1721,7 +1784,8 @@ export const TrackList = memo(function TrackList({
         role="listbox"
         aria-label={tr('trackList.label')}
         aria-multiselectable="true"
-        className="flex flex-col gap-0.5 p-2"
+        className="flex flex-col p-2"
+        style={{ gap: ROW_GAP_PX }}
         onDragOver={onReorderOver}
         onDrop={onReorderDrop}
         onDragLeave={(e) => {
@@ -1749,8 +1813,12 @@ export const TrackList = memo(function TrackList({
                   key={keys[item.index]}
                   data-index={item.index}
                   ref={virtualizer.measureElement}
-                  className="absolute top-0 left-0 flex w-full flex-col gap-0.5 pb-0.5"
-                  style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
+                  className="absolute top-0 left-0 flex w-full flex-col"
+                  style={{
+                    gap: ROW_GAP_PX,
+                    paddingBottom: ROW_GAP_PX,
+                    transform: `translateY(${item.start - scrollMargin}px)`,
+                  }}
                 >
                   {rowFor(t, item.index)}
                 </div>
@@ -1761,7 +1829,6 @@ export const TrackList = memo(function TrackList({
           tracks.map(rowFor)
         )}
         {trailingSeparators?.map(separatorLine)}
-        {dropBefore === null && insertionLine}
       </div>
       {menu && renderMenu(menu, closeMenu)}
     </>

@@ -1,10 +1,20 @@
 import type { RefObject } from 'react'
+import { focusWhenMounted } from '../lib/focusWhenMounted'
 import { jumpIndex, moveIndex, pageSize } from '../lib/keymap'
 import { scrollBehavior } from '../lib/motion'
 import { pageScrollTop } from '../lib/scroll'
 import type { Selection } from '../lib/selection'
 import type { TrackItem } from '../types'
 import { useStableCallback } from './useStableCallback'
+
+// A row's height plus the gap the list leaves under it, read off the list so a change to its
+// gap can't leave paging behind (a long, windowed list pads each row by the same 2 px).
+// "normal" (no gap) reads as NaN, hence the 0.
+function rowStepOf(row: HTMLElement): number {
+  const list = row.closest('[role="listbox"]')
+  const gap = list ? Number.parseFloat(getComputedStyle(list).rowGap) || 0 : 0
+  return row.getBoundingClientRect().height + gap
+}
 
 interface Params {
   // The on-screen order (after the quality filter and search) the keyboard steps through.
@@ -71,7 +81,7 @@ export function useListNavigation({
     const row = rowEls.current.get(id)
     if (!row) {
       revealRowRef?.current?.(id)
-      requestAnimationFrame(() => rowEls.current.get(id)?.focus({ preventScroll: true }))
+      focusWhenMounted(rowEls.current, id)
       return
     }
     row.focus({ preventScroll: true })
@@ -88,7 +98,7 @@ export function useListNavigation({
       headerH: header?.offsetHeight ?? 0,
       // The floating player reserves the list's bottom 128px (pb-32 above).
       footerH: playerVisible && playerTrack ? 128 : 0,
-      rowStep: rRect.height + 4, // row height + the gap-1 between rows
+      rowStep: rowStepOf(row),
       scrollTop: container.scrollTop,
     })
     // Ease into the new page rather than snapping, so the eye can follow the jump.
@@ -117,7 +127,7 @@ export function useListNavigation({
     const sample =
       rowEls.current.get(selectedId ?? visibleTracks[0]?.id ?? '') ??
       rowEls.current.values().next().value
-    const rowStep = sample ? sample.getBoundingClientRect().height + 4 : 0
+    const rowStep = sample ? rowStepOf(sample) : 0
     const viewport = listScrollRef.current?.clientHeight ?? 0
     moveSelection(dir * pageSize(viewport, rowStep))
   }

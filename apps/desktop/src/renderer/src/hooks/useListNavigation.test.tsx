@@ -7,7 +7,7 @@ import { useListNavigation } from './useListNavigation'
 
 const tracks = Array.from({ length: 1000 }, (_, i) => ({ id: `t${i}` }) as TrackItem)
 
-function setup(selectedId: string | null, selectedMounted = true) {
+function setup(selectedId: string | null, selectedMounted = true, mountAfterFrames = 0) {
   const rowEls = { current: new Map<string, HTMLButtonElement>() }
   const mounted = (id: string) => {
     const el = document.createElement('button')
@@ -18,7 +18,11 @@ function setup(selectedId: string | null, selectedMounted = true) {
   mounted('t0')
   if (selectedId && selectedMounted) mounted(selectedId)
   const revealRow = vi.fn((id: string) => {
-    mounted(id)
+    const after = (frames: number): void => {
+      if (frames === 0) mounted(id)
+      else requestAnimationFrame(() => after(frames - 1))
+    }
+    after(mountAfterFrames)
   })
   const setSelection = vi.fn()
   const { result } = renderHook(() =>
@@ -46,6 +50,13 @@ describe('useListNavigation on a list that mounts only the rows on screen', () =
     act(() => result.current.jumpSelection('last'))
     expect(setSelection).toHaveBeenCalledWith({ ids: ['t999'], anchor: 't999' })
     expect(revealRow).toHaveBeenCalledWith('t999')
+    await waitFor(() => expect(rowEls.current.get('t999')).toHaveFocus())
+  })
+
+  // A long list can take a few frames to scroll to the row and mount it.
+  it('focuses the last row on End when it mounts a few frames after the reveal', async () => {
+    const { result, rowEls } = setup('t0', true, 3)
+    act(() => result.current.jumpSelection('last'))
     await waitFor(() => expect(rowEls.current.get('t999')).toHaveFocus())
   })
 
@@ -152,10 +163,14 @@ describe('useListNavigation across renders', () => {
 describe('useListNavigation paging', () => {
   function pageSetup(selectedId: string | null, rowHeight: number, viewport: number) {
     const rowEls = { current: new Map<string, HTMLButtonElement>() }
+    const list = document.createElement('div')
+    list.setAttribute('role', 'listbox')
+    list.style.rowGap = '2px'
+    document.body.append(list)
     for (const t of tracks.slice(0, 60)) {
       const el = document.createElement('button')
       el.getBoundingClientRect = () => new DOMRect(0, 0, 300, rowHeight)
-      document.body.append(el)
+      list.append(el)
       rowEls.current.set(t.id, el)
     }
     const container = document.createElement('div')
@@ -180,7 +195,7 @@ describe('useListNavigation paging', () => {
   }
 
   // Page Down must land one screen further minus a row of overlap, measured from the real
-  // row height: 400 px of pane over 36 px rows plus the 4 px gap fit 10 rows, so the DJ
+  // row height: 400 px of pane over 36 px rows plus the 2 px gap fit 10 rows, so the DJ
   // keeps the last row of the old page in sight and moves 9.
   it('moves Page Down by the rows that fit on screen, keeping one row of overlap', () => {
     const { result, setSelection } = pageSetup('t10', 36, 400)
@@ -195,8 +210,17 @@ describe('useListNavigation paging', () => {
   })
 
   // Compact density halves the row; a guessed constant would page past rows the DJ never saw.
+  // 400 px over 16 px rows plus the 2 px gap fit 22.
   it('pages further when the rows are shorter, because more of them fit', () => {
     const { result, setSelection } = pageSetup('t0', 16, 400)
+    act(() => result.current.pageSelection(1))
+    expect(setSelection).toHaveBeenLastCalledWith({ ids: ['t21'], anchor: 't21' })
+  })
+
+  // The gap between rows is the list's own (gap-0.5, 2 px); counting a wider one made each
+  // page fall a row short once enough rows fit: 400 px over 38 px rows plus 2 fit 10, not 9.
+  it('counts the gap the list really leaves between rows', () => {
+    const { result, setSelection } = pageSetup('t10', 38, 400)
     act(() => result.current.pageSelection(1))
     expect(setSelection).toHaveBeenLastCalledWith({ ids: ['t19'], anchor: 't19' })
   })

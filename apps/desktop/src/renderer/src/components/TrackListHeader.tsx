@@ -109,6 +109,7 @@ interface Props {
   onToggleSidebar: () => void
   location?: string
   onOpenLocation: () => void
+  onFocusList: () => void
 }
 
 const LIST_COMMAND_ICONS: [string, LucideIcon][] = [
@@ -234,6 +235,7 @@ export function TrackListHeader({
   onToggleSidebar,
   location,
   onOpenLocation,
+  onFocusList,
   viewAction,
   listAction,
 }: Props): React.JSX.Element {
@@ -323,6 +325,17 @@ export function TrackListHeader({
           onChange={setSearch}
           onClear={() => setSearch('')}
           onKeyDown={(e) => {
+            // ↓ and Return finish a search: the DJ typed to find a row, so they land on the
+            // list's tab stop rather than tabbing through the field's clear button.
+            const bare = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+            if (bare && (e.key === 'ArrowDown' || e.key === 'Enter')) {
+              // The Return that confirms an input method composition belongs to the field.
+              if (e.nativeEvent.isComposing) return
+              if (!search || visibleTracks.length === 0) return
+              e.preventDefault()
+              onFocusList()
+              return
+            }
             // Escape clears a running filter, then a second press (or one on an
             // empty field) drops focus back to the list — a quick way out of a search.
             if (e.key !== 'Escape') return
@@ -427,7 +440,7 @@ export function TrackListHeader({
               data-testid="add-files"
               onClick={onAdd}
               aria-label={tr('header.add')}
-              className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg"
+              className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none hover:bg-[var(--color-hover)] hover:text-fg"
             >
               <FilePlus className="h-4 w-4" aria-hidden="true" />
               <Tooltip label={tr('header.add')} hint={hintFor('add')} />
@@ -444,7 +457,7 @@ export function TrackListHeader({
                 aria-label={tr('header.moreActions')}
                 aria-haspopup="menu"
                 aria-expanded={open}
-                className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-expanded:bg-[var(--color-hover)] aria-expanded:text-fg"
+                className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none hover:bg-[var(--color-hover)] hover:text-fg aria-expanded:bg-[var(--color-hover)] aria-expanded:text-fg"
               >
                 <Ellipsis className="h-4 w-4" aria-hidden="true" />
                 <Tooltip label={tr('header.moreActions')} />

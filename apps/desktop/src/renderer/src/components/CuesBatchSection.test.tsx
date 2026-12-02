@@ -380,6 +380,14 @@ describe('Phrases over several selected tracks', () => {
       { path: '/m/a.wav', label: 'Maniac', fingerprint: 'f0' },
     )
   }
+  // The batch save hands the new counts over before it lets go of the section: the cue save
+  // button leaves and onSaved fires while the comments button is still disabled for a render.
+  // A click in that render does nothing, so the test waits for the button the DJ would press.
+  const clickSaveComments = async () => {
+    const save = screen.getByTestId('cues-batch-comments-save')
+    await waitFor(() => expect(save).toBeEnabled())
+    fireEvent.click(save)
+  }
   const sentCounts = (saveComments: {
     mock: { calls: [{ contentId: string; count: string }[], boolean][] }
   }) => saveComments.mock.calls[0][0].map((c) => [c.contentId, c.count])
@@ -394,7 +402,7 @@ describe('Phrases over several selected tracks', () => {
       [{ ...PHRASED[0], count: '2' }],
       'prepend',
     )
-    fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
+    await clickSaveComments()
     await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
     expect(sentCounts(saveComments)).toEqual([
       ['103', '2'],
@@ -415,7 +423,7 @@ describe('Phrases over several selected tracks', () => {
     act(() => keepTwoPhrases(false))
     await clickSave()
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    fireEvent.click(screen.getByTestId('cues-batch-comments-save'))
+    await clickSaveComments()
     await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
     expect(sentCounts(saveComments)).toEqual([
       ['103', '2'],

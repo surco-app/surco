@@ -46,6 +46,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     visibleTracks: [],
     selected: null,
     selectedTracksCount: 0,
+    selectionHidden: false,
     settings: { outputFormat: 'aiff', searchProviders: ['discogs'], discogsToken: '' } as Settings,
     analysis: null,
     matching: null,
@@ -1168,6 +1169,35 @@ describe('buildCommands clear-the-list gate', () => {
   })
 })
 
+describe('buildCommands navigation with one track', () => {
+  // With a single visible track and nothing selected, ↓ must still select it: the commands
+  // used to need two rows, which left the lone track unreachable from the keyboard.
+  it.each([
+    'prev',
+    'next',
+    'prev-in-field',
+    'next-in-field',
+    'list-top',
+    'list-bottom',
+    'list-page-up',
+    'list-page-down',
+  ])('enables %s when one track is visible', (id) => {
+    const deps = makeDeps({ visibleTracks: [track()] })
+    expect(commandById(deps, id).enabled).toBe(true)
+  })
+
+  it('disables the navigation when nothing is visible', () => {
+    const deps = makeDeps({ visibleTracks: [] })
+    expect(commandById(deps, 'next').enabled).toBe(false)
+  })
+
+  it('runs next through moveSelection', () => {
+    const moveSelection = vi.fn()
+    commandById(makeDeps({ visibleTracks: [track()], moveSelection }), 'next').run()
+    expect(moveSelection).toHaveBeenCalledWith(1)
+  })
+})
+
 describe('buildCommands bulk scope', () => {
   // The palette's Convert-all and Auto-match must act on the shared bulk scope (a
   // deliberate multi-selection when there is one, else the visible rows) — the same
@@ -1279,6 +1309,44 @@ describe('fill-measured', () => {
     expect(command.title).toBe('commands.fillMeasured')
     command.run()
     expect(fillMeasured).toHaveBeenCalledOnce()
+  })
+})
+
+// Inside a DJ program's playlist the remove drops the row from that playlist, not from Surco,
+// so the palette names it as the row's menu does.
+describe('buildCommands inside a DJ playlist', () => {
+  it("names the DJ playlist the row leaves, as the row's menu does, instead of Surco", () => {
+    const remove = commandById(
+      makeDeps({ selected: track(), removeLabel: 'Quitar de Warm up' }),
+      'remove',
+    )
+    expect(remove.title).toBe('Quitar de Warm up')
+  })
+})
+
+// A search can hide every selected track. ⌘⌫ would then remove rows the DJ cannot see, maybe
+// from a DJ playlist that has no undo, so the command waits until one is shown again.
+describe('remove with the selected tracks hidden', () => {
+  it('is disabled and does nothing while none of the selected tracks is among the shown rows', () => {
+    const removeTrack = vi.fn()
+    const askTrashSelected = vi.fn()
+    const hidden = track({ id: 'hidden' })
+    for (const musicTab of [false, true]) {
+      const commands = buildCommands(
+        makeDeps({
+          musicTab,
+          selected: hidden,
+          selectedTracksCount: 1,
+          selectionHidden: true,
+          removeTrack,
+          askTrashSelected,
+        }),
+      )
+      expect(commands.find((c) => c.id === 'remove')?.enabled).toBe(false)
+      runCommand(commands, 'remove')
+    }
+    expect(removeTrack).not.toHaveBeenCalled()
+    expect(askTrashSelected).not.toHaveBeenCalled()
   })
 })
 

@@ -82,6 +82,8 @@ export function useColumnLayout({ hasTree, saved, onCommit, railWidth }: Params)
       if (frame) cancelAnimationFrame(frame)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', cleanup)
+      window.removeEventListener('pointercancel', cleanup)
+      window.removeEventListener('lostpointercapture', cleanup)
       document.body.style.cursor = ''
       endDrag.current = null
       setDraft(null)
@@ -92,6 +94,10 @@ export function useColumnLayout({ hasTree, saved, onCommit, railWidth }: Params)
     document.body.style.cursor = 'col-resize'
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', cleanup)
+    window.addEventListener('pointercancel', cleanup)
+    // The divider captures the pointer for the drag. Losing that capture without a pointerup
+    // (focus taken away, the divider unmounted) means the drag is over too.
+    window.addEventListener('lostpointercapture', cleanup)
   })
 
   const fit = useStableCallback((column: ResizableColumn, deficit: number): void => {

@@ -175,7 +175,7 @@ interface TrackLibrary {
   holdTracks: (rows: TrackItem[]) => void
   heldTrack: (id: string) => TrackItem | undefined
   dropHeldTracks: (ids: string[]) => void
-  restoreTracks: (rows: TrackItem[]) => void
+  restoreTracks: (rows: TrackItem[], positions?: number[]) => void
   prioritizeReads: (ids: string[]) => void
   openSourcePlaylist: (
     entries: SourcePlaylistEntry[],
@@ -1425,21 +1425,31 @@ export function useTrackLibrary({
     [refreshChangedTrack, removeTracks],
   )
 
-  const restoreTracks = useStableCallback((rows: TrackItem[]): void => {
+  // positions[i] is where rows[i] stood when it left. They go back smallest first. A position
+  // past the end of the list as it is now (rows added or moved meanwhile) puts the row last.
+  const restoreTracks = useStableCallback((rows: TrackItem[], positions?: number[]): void => {
     const { paths, inFiles } = crateByPath()
-    const back = rows
-      .filter((t) => !paths.has(t.inputPath))
-      .map((t) => heldRows.current.get(t.id) ?? t)
+    const given = rows.map((t, i) => ({ row: t, at: positions?.[i] ?? Number.MAX_SAFE_INTEGER }))
+    // A row of the gesture that is back already does not go in again. Positions count the
+    // gesture's earlier rows, so each one left out moves the ones after it up by one.
+    const skipped = given.filter(({ row }) => paths.has(row.inputPath)).map(({ at }) => at)
+    const placed = given
+      .filter(({ row }) => !paths.has(row.inputPath))
+      .map(({ row, at }) => ({ row, at: at - skipped.filter((s) => s < at).length }))
+      .sort((a, b) => a.at - b.at)
+      .map(({ row, at }) => ({ row: heldRows.current.get(row.id) ?? row, at }))
+    const back = placed.map(({ row }) => row)
     for (const t of rows) heldRows.current.delete(t.id)
     const rejoin = new Set(
       rows
         .filter((t) => t.inFiles && paths.has(t.inputPath) && !inFiles.has(t.inputPath))
         .map((t) => t.inputPath),
     )
-    const restore = (list: TrackItem[]): TrackItem[] => [
-      ...list.map((t) => (rejoin.has(t.inputPath) ? { ...t, inFiles: true } : t)),
-      ...back,
-    ]
+    const restore = (list: TrackItem[]): TrackItem[] => {
+      const next = list.map((t) => (rejoin.has(t.inputPath) ? { ...t, inFiles: true } : t))
+      for (const { row, at } of placed) next.splice(at, 0, row)
+      return next
+    }
     tracksRef.current = restore(tracksRef.current)
     setTracks(restore)
     for (const t of back) if (t.loadingMeta) void loadTrackMeta(t)

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { PlaylistSource } from '../../../shared/types'
 import { pruneToVisible, reanchorToVisible, type Selection } from '../lib/selection'
 import type { FilterSelection } from '../lib/triage'
@@ -27,6 +27,8 @@ interface PruneSelectionInputs {
 // A search hides rows too, and an action on the selection must not reach them. Only the
 // hidden extras of a selection go: when no selected row is left on screen the selection
 // stays, so typing does not jump the editor from track to track on every keystroke.
+// A selection the search hid whole can then take in a shown row (⌘-click, ⇧-click): the
+// hidden ones leave right then, so every action on the selection sees only shown rows.
 // The search stays across sources, so a switch narrows the selection kept for the new
 // source the same way. Keyed on its rows too: a playlist still loading shows none (nothing
 // is pruned then) and its arrival is when its own rows are on screen to prune against.
@@ -46,6 +48,11 @@ export function usePruneSelection({
     source,
     playlistIds,
   })
+  // The selection changes on every ↑/↓, so it is tracked in a ref: a state key would cost
+  // App a second render per key even when nothing is pruned.
+  const seenSelection = useRef(selection)
+  const selectionMoved = seenSelection.current !== selection
+  seenSelection.current = selection
   if (
     prunedFor.filterSelection !== filterSelection ||
     prunedFor.deferredSearch !== deferredSearch ||
@@ -57,6 +64,12 @@ export function usePruneSelection({
     const next =
       pruneToVisible(ids, selection) ??
       (prunedFor.filterSelection !== filterSelection ? reanchorToVisible(ids, selectedId) : null)
+    if (next) setSelectionState(next)
+  } else if (selectionMoved) {
+    const next = pruneToVisible(
+      visibleTracks.map((t) => t.id),
+      selection,
+    )
     if (next) setSelectionState(next)
   }
 }

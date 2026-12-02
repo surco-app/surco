@@ -22,7 +22,7 @@ import type { Api } from '../../../preload/api'
 import type { ReplaceShift } from '../../../shared/replaceShift'
 import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { Chord } from '../../../shared/shortcuts'
-import type { KeyNotation, TrackMetadata } from '../../../shared/types'
+import type { Density, KeyNotation, TrackMetadata } from '../../../shared/types'
 import type { Verification } from '../../../shared/verification'
 import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
@@ -35,6 +35,7 @@ import * as triage from '../lib/triage'
 import { fakeDataTransfer, installDragEvent } from '../test/drag'
 import { hoverTooltip } from '../test/tooltip'
 import type { TrackItem } from '../types'
+import { estimatedRowPx, ROW_GAP_PX, rowBox, rowTextHeight } from './ListRow'
 import { TrackContextMenu } from './TrackContextMenu'
 import { TrackList } from './TrackList'
 
@@ -62,6 +63,31 @@ function drag(from: string, onto: string, above: boolean) {
   fireEvent.drop(wrapperOf(onto), { dataTransfer: dt })
   return dt
 }
+
+// jsdom lays nothing out, so a row's height is built here the way the browser builds it: from
+// the classes the row wears, Tailwind's 4 px spacing step or an arbitrary [Npx].
+function classPx(classes: string, utility: 'h' | 'py', compact: boolean): number {
+  const tokens = classes.split(' ')
+  const value = (variant: string) =>
+    tokens.find((c) => c.startsWith(`${variant}${utility}-`))?.slice(`${variant}${utility}-`.length)
+  const v = (compact && value('compact:')) || value('') || ''
+  const arbitrary = v.match(/^\[(\d+)px\]$/)
+  return arbitrary ? Number(arbitrary[1]) : Number(v) * 4
+}
+// A row with waves is not tight (rowBox(!showWaves), as listRowClass is called).
+function rowPxFromClasses(waves: boolean, compact: boolean): number {
+  return (
+    classPx(rowTextHeight(waves), 'h', compact) +
+    2 * classPx(rowBox(!waves), 'py', compact) +
+    ROW_GAP_PX
+  )
+}
+const ROW_SIZES = [
+  { waves: true, compact: false },
+  { waves: true, compact: true },
+  { waves: false, compact: false },
+  { waves: false, compact: true },
+]
 
 // A full TrackItem so the list renders exactly as it does in the app; callers
 // override only the fields the assertion cares about.
@@ -113,6 +139,7 @@ function renderList(
     autoMarkById,
     playedPaths,
     keyNotation,
+    density,
     showWaves,
     scrollRootRef,
     positions,
@@ -133,6 +160,7 @@ function renderList(
     autoMarkById?: ReadonlyMap<string, AutoMark>
     playedPaths?: ReadonlySet<string>
     keyNotation?: KeyNotation
+    density?: Density
     showWaves?: boolean
     scrollRootRef?: { current: HTMLElement | null }
     positions?: readonly (number | undefined)[]
@@ -200,9 +228,9 @@ function renderList(
         />
       )}
     />,
-    keyNotation && {
+    (keyNotation || density) && {
       wrapper: ({ children }) => (
-        <SettingsProvider settings={{ keyNotation }}>{children}</SettingsProvider>
+        <SettingsProvider settings={{ keyNotation, density }}>{children}</SettingsProvider>
       ),
     },
   )
@@ -513,6 +541,46 @@ describe('TrackList', () => {
     renderList([track({ id: 'a' })])
     expect(screen.queryByTestId('track-cover')).toBeNull()
     expect(screen.getByTestId('track-cover-placeholder')).toBeInTheDocument()
+  })
+
+  // In the 32 px compact box the number badge covers half of the centred note, so the
+  // two glyphs read as a smudge; the number already fills the box and says "no cover".
+  it('drops the empty cover note in compact density when the row shows its number', () => {
+    renderList([track({ id: 'a' })], null, [], {
+      positions: [3],
+      showWaves: false,
+      density: 'compact',
+    })
+    expect(screen.getByTestId('track-cover-placeholder')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-cover-placeholder-note')).toBeNull()
+  })
+
+  it('keeps the empty cover note with the number in normal density, where the box holds both', () => {
+    renderList([track({ id: 'a' })], null, [], { positions: [3], showWaves: false })
+    expect(screen.getByTestId('track-cover-placeholder-note')).toBeInTheDocument()
+  })
+
+  it('keeps the empty cover note in compact density when the row shows no number', () => {
+    renderList([track({ id: 'a' })], null, [], { showWaves: false, density: 'compact' })
+    expect(screen.getByTestId('track-cover-placeholder-note')).toBeInTheDocument()
+  })
+
+  it('keeps the empty cover note with waves, where the 48 px compact box holds both glyphs', () => {
+    renderList([track({ id: 'a' })], null, [], {
+      positions: [3],
+      showWaves: true,
+      density: 'compact',
+    })
+    expect(screen.getByTestId('track-cover-placeholder-note')).toBeInTheDocument()
+  })
+
+  it('keeps the empty cover note while converting, when the number is not drawn', () => {
+    renderList([track({ id: 'a', status: 'processing', stage: 'converting' })], null, [], {
+      positions: [3],
+      showWaves: false,
+      density: 'compact',
+    })
+    expect(screen.getByTestId('track-cover-placeholder-note')).toBeInTheDocument()
   })
 
   // The row is a view of the file on disk, so it shows the cover embedded in the file —
@@ -982,7 +1050,7 @@ describe('TrackList', () => {
   // hover ▶ over the cover is the discoverable path — it must activate the same track.
   it('activates a track for playback from the hover play overlay', () => {
     const { onActivate } = renderList([track({ id: 'a' }), track({ id: 'b' })])
-    fireEvent.click(screen.getAllByRole('button', { name: 'Play' })[1])
+    fireEvent.click(screen.getAllByTestId('track-play')[1])
     expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
   })
 
@@ -1035,6 +1103,37 @@ describe('TrackList', () => {
     expect(rows[1]).toHaveAttribute('tabindex', '-1')
   })
 
+  // A search can hide the selected track and the selection is kept on purpose; the list
+  // still has to be reachable by Tab, ⌘1 and F6, which all land on the one tab stop.
+  it('moves the tab stop to the first shown row while the selected track is hidden', () => {
+    renderList([track({ id: 'a' }), track({ id: 'b' })], 'z')
+    const rows = screen.getAllByTestId('track-row')
+    expect(rows.map((r) => r.tabIndex)).toEqual([0, -1])
+  })
+
+  it('gives the tab stop back to the selected track once it is shown again', () => {
+    const list = (tracks: TrackItem[]) => (
+      <TrackList
+        tracks={tracks}
+        selectedId="b"
+        selectedIds={new Set(['b'])}
+        outputFormat="aiff"
+        bindings={bindings}
+        onSelect={vi.fn()}
+        onActivate={vi.fn()}
+        onRemove={vi.fn()}
+        onSwipeRemove={vi.fn()}
+        onAcceptReview={vi.fn()}
+        onPrefetch={vi.fn()}
+        renderMenu={() => null}
+      />
+    )
+    const { rerender } = render(list([track({ id: 'a' })]))
+    rerender(list([track({ id: 'a' }), track({ id: 'b' })]))
+    const rows = screen.getAllByTestId('track-row')
+    expect(rows.map((r) => r.tabIndex)).toEqual([-1, 0])
+  })
+
   // Plain ⌫/Supr on a focused row is the keyboard ✕ — the list is a no-typing surface,
   // so the bare key is unambiguous there (the global ⌘⌫ chord stays for everywhere
   // else). Removal deselects, which would strand the keyboard: selection and focus
@@ -1076,6 +1175,29 @@ describe('TrackList', () => {
     const { onRemove } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a')
     fireEvent.keyDown(screen.getAllByTestId('track-row')[0], { key: 'Backspace', metaKey: true })
     expect(onRemove).not.toHaveBeenCalled()
+  })
+
+  // Chromium turns Enter on a focused button into a click with no modifiers, which the row
+  // reads as a plain select and collapses the whole multi-selection to one track. jsdom
+  // doesn't synthesise that click, so it is replayed here when the keydown isn't prevented.
+  it('keeps a multi-selection when Enter is pressed on a row of it', () => {
+    const { onSelect } = renderList(
+      [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c' }), track({ id: 'd' })],
+      'b',
+      ['a', 'b', 'c', 'd'],
+    )
+    const row = screen.getAllByTestId('track-row')[1]
+    const notPrevented = fireEvent.keyDown(row, { key: 'Enter' })
+    if (notPrevented) fireEvent.click(row)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  // The global ⌘Enter (process) skips events already prevented, so the row must not
+  // prevent it or processing would stop working with the focus on a row.
+  it('leaves ⌘Enter on a row unprevented for the global process shortcut', () => {
+    renderList([track({ id: 'a' })], 'a')
+    const row = screen.getAllByTestId('track-row')[0]
+    expect(fireEvent.keyDown(row, { key: 'Enter', metaKey: true })).toBe(true)
   })
 
   // The context menu otherwise only opens with a right click; Shift+F10 is its only
@@ -1483,7 +1605,7 @@ describe('TrackList quality badge', () => {
 describe('TrackList hover overlays', () => {
   it('keeps play out of the Tab order on every row', () => {
     renderList([track({ id: 'a' }), track({ id: 'b' })], 'a')
-    const overlays = screen.getAllByRole('button', { name: i18n.t('player.play') })
+    const overlays = screen.getAllByTestId('track-play')
     expect(overlays).toHaveLength(2)
     for (const button of overlays) expect(button).toHaveAttribute('tabindex', '-1')
   })
@@ -1931,6 +2053,22 @@ describe('TrackList review spark', () => {
     const spark = screen.getByTestId('track-match-review')
     expect(row).not.toContainElement(spark)
     expect(row.parentElement).toContainElement(spark)
+  })
+})
+
+describe('TrackList row controls out of the screen reader and the Tab order', () => {
+  // The ▶ only repeats what Space and double-click already do, and the spark's action is a
+  // keyboard command: left in the Tab order each row would break the list's single stop.
+  it('hides the cover play button from assistive tech and from Tab', () => {
+    renderList([track({ id: 'a' })])
+    const play = screen.getByTestId('track-play')
+    expect(play).toHaveAttribute('aria-hidden', 'true')
+    expect(play).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('keeps the accept-review spark out of the Tab order but clickable', () => {
+    renderList([track({ id: 'a', matchReview: true, matchConfidence: 0.7 })])
+    expect(screen.getByTestId('track-match-review')).toHaveAttribute('tabindex', '-1')
   })
 })
 
@@ -2546,6 +2684,50 @@ describe('TrackList reorder', () => {
   })
 
   // Moving between rows crosses child elements, each firing a leave; the line stays.
+  // The line lies over the edge of the row it points at instead of taking room between
+  // rows: room of its own pushed every row below it down mid-drag, the row under the
+  // pointer included, so the place the line promised moved as it appeared.
+  it('shows the insertion line without adding anything between the rows', () => {
+    renderList(abc(), null, [], { reorder: reorderSpy() })
+    const list = screen.getByRole('listbox')
+    const before = [...list.children]
+    const dt = fakeDataTransfer()
+    fireEvent.dragStart(wrapperOf('c'), { dataTransfer: dt })
+    fireEvent.dragOver(wrapperOf('a'), { dataTransfer: dt, clientY: -1 })
+    expect([...list.children]).toEqual(before)
+    expect(wrapperOf('a')).toContainElement(screen.getByTestId('reorder-line'))
+  })
+
+  it('draws the line for a drop at the end inside the last row', () => {
+    renderList(abc(), null, [], { reorder: reorderSpy() })
+    const list = screen.getByRole('listbox')
+    const before = [...list.children]
+    const dt = fakeDataTransfer()
+    fireEvent.dragStart(wrapperOf('a'), { dataTransfer: dt })
+    fireEvent.dragOver(wrapperOf('c'), { dataTransfer: dt, clientY: 1 })
+    expect([...list.children]).toEqual(before)
+    expect(wrapperOf('c')).toContainElement(screen.getByTestId('reorder-line'))
+  })
+
+  it('draws the line over a separator the drop lands before', () => {
+    renderList(abc(), null, [], {
+      reorder: reorderSpy(),
+      separatorBefore: new Map([['b', ['s1']]]),
+    })
+    const dt = fakeDataTransfer()
+    fireEvent.dragStart(wrapperOf('c'), { dataTransfer: dt })
+    fireEvent.dragOver(wrapperOf('s1'), { dataTransfer: dt, clientY: -1 })
+    expect(wrapperOf('s1')).toContainElement(screen.getByTestId('reorder-line'))
+  })
+
+  it('draws the line for a drop at the end inside the last separator when one closes the list', () => {
+    renderList(abc(), null, [], { reorder: reorderSpy(), trailingSeparators: ['s9'] })
+    const dt = fakeDataTransfer()
+    fireEvent.dragStart(wrapperOf('a'), { dataTransfer: dt })
+    fireEvent.dragOver(wrapperOf('s9'), { dataTransfer: dt, clientY: 1 })
+    expect(wrapperOf('s9')).toContainElement(screen.getByTestId('reorder-line'))
+  })
+
   it('keeps the insertion line while the drag moves between rows', () => {
     renderList(abc(), null, [], { reorder: reorderSpy() })
     const dt = fakeDataTransfer()
@@ -2781,7 +2963,9 @@ describe('TrackList past a few hundred rows', () => {
   const many = (n: number) => Array.from({ length: n }, (_, i) => track({ id: `t${i}` }))
   const realOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
   const realRect = Element.prototype.getBoundingClientRect
+  let rowPx = ROW_PX
   beforeEach(() => {
+    rowPx = ROW_PX
     Element.prototype.getBoundingClientRect = function (this: Element) {
       const rect = realRect.call(this)
       if ((this as HTMLElement).dataset?.testid !== 'track-list-window') return rect
@@ -2792,7 +2976,7 @@ describe('TrackList past a few hundred rows', () => {
       configurable: true,
       get(this: HTMLElement) {
         if (this.dataset.testid === 'scroller') return VIEW_PX
-        return this.hasAttribute('data-index') ? ROW_PX : 0
+        return this.hasAttribute('data-index') ? rowPx : 0
       },
     })
   })
@@ -2804,12 +2988,17 @@ describe('TrackList past a few hundred rows', () => {
 
   function renderScrolled(
     tracks: TrackItem[],
-    extra: { separatorBefore?: ReadonlyMap<string, readonly string[]> } = {},
+    extra: {
+      separatorBefore?: ReadonlyMap<string, readonly string[]>
+      selectedId?: string
+      showWaves?: boolean
+      density?: Density
+    } = {},
   ) {
     const scrollRootRef = { current: null as HTMLDivElement | null }
     const revealRowRef = { current: null as ((id: string) => void) | null }
     const rowRegistry = { current: new Map<string, HTMLButtonElement>() }
-    render(
+    const ui = (showWaves: boolean | undefined) => (
       <div
         data-testid="scroller"
         ref={(el) => {
@@ -2829,8 +3018,8 @@ describe('TrackList past a few hundred rows', () => {
       >
         <TrackList
           tracks={tracks}
-          selectedId={null}
-          selectedIds={new Set()}
+          selectedId={extra.selectedId ?? null}
+          selectedIds={new Set(extra.selectedId ? [extra.selectedId] : [])}
           outputFormat="aiff"
           bindings={bindings}
           onSelect={vi.fn()}
@@ -2844,16 +3033,23 @@ describe('TrackList past a few hundred rows', () => {
           rowRegistry={rowRegistry}
           revealRowRef={revealRowRef}
           separatorBefore={extra.separatorBefore}
+          showWaves={showWaves}
         />
-      </div>,
+      </div>
     )
+    const { rerender } = render(ui(extra.showWaves), {
+      wrapper: ({ children }) => (
+        <SettingsProvider settings={{ density: extra.density }}>{children}</SettingsProvider>
+      ),
+    })
     const scroller = screen.getByTestId('scroller')
     const scrollTo = (top: number) =>
       act(() => {
         scroller.scrollTop = top
         fireEvent.scroll(scroller)
       })
-    return { scroller, scrollTo, revealRowRef, rowRegistry }
+    const showWaves = (waves: boolean) => rerender(ui(waves))
+    return { scroller, scrollTo, revealRowRef, rowRegistry, showWaves }
   }
 
   it('mounts only the rows around the viewport, since 8,250 mounted rows scrolled at 13 fps', () => {
@@ -2861,6 +3057,77 @@ describe('TrackList past a few hundred rows', () => {
     const mounted = screen.getAllByTestId('track-row').length
     expect(mounted).toBeGreaterThan(0)
     expect(mounted).toBeLessThan(40)
+  })
+
+  // The rows not mounted yet count at the estimate, so a wrong one makes the scrollbar lie
+  // about the list's length and jump as the real rows mount over it.
+  it.each(ROW_SIZES)(
+    'sizes the whole list as rows really measure (waves $waves, compact $compact)',
+    ({ waves, compact }) => {
+      rowPx = rowPxFromClasses(waves, compact)
+      renderScrolled(many(1000), { showWaves: waves, density: compact ? 'compact' : 'normal' })
+      expect(screen.getByTestId('track-list-window').style.height).toBe(`${1000 * rowPx}px`)
+    },
+  )
+
+  // Every row changes height at once. The list remembers the rows it measured off the
+  // estimate (those holding a separator, 24 px taller: its 22 plus the gap), and the ones
+  // scrolled out of the window are not measured again until they come back, so the
+  // scrollbar kept counting them at their height from before the switch.
+  it('sizes the whole list again when the waves are turned off', () => {
+    const observed = new Set<Element>()
+    let report: ResizeObserverCallback = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          report = cb
+        }
+        observe(el: Element) {
+          observed.add(el)
+        }
+        unobserve(el: Element) {
+          observed.delete(el)
+        }
+        disconnect() {}
+      },
+    )
+    const resize = () =>
+      act(() =>
+        report(
+          [...observed].map(
+            (target) =>
+              ({
+                target,
+                borderBoxSize: [
+                  {
+                    blockSize:
+                      rowPx + (target.querySelector('[data-testid^="track-separator-"]') ? 24 : 0),
+                    inlineSize: 0,
+                  },
+                ],
+              }) as never,
+          ),
+          {} as ResizeObserver,
+        ),
+      )
+    try {
+      const tracks = many(1000)
+      rowPx = rowPxFromClasses(true, false)
+      const { showWaves, scrollTo } = renderScrolled(tracks, {
+        showWaves: true,
+        separatorBefore: new Map(tracks.slice(495, 506).map((t) => [t.id, [`s-${t.id}`]])),
+      })
+      scrollTo(500 * rowPx)
+      resize()
+      scrollTo(0)
+      rowPx = rowPxFromClasses(false, false)
+      showWaves(false)
+      resize()
+      expect(screen.getByTestId('track-list-window').style.height).toBe(`${1000 * rowPx}px`)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('keeps every row of a smaller list mounted, the way it always scrolled smoothly', () => {
@@ -2905,6 +3172,45 @@ describe('TrackList past a few hundred rows', () => {
     ).toBeTruthy()
   })
 
+  // Only mounted rows exist to take Tab, so a stop left on a row scrolled out of the window
+  // (the selected one, or the first of the list) would leave the list unreachable.
+  it('keeps the tab stop on a mounted row when the selected one is scrolled away', () => {
+    const { scrollTo } = renderScrolled(many(1000), { selectedId: 't0' })
+    scrollTo(500 * ROW_PX)
+    const stops = screen.getAllByTestId('track-row').filter((r) => r.tabIndex === 0)
+    expect(stops).toHaveLength(1)
+  })
+
+  it('keeps the tab stop on a mounted row with nothing selected after scrolling', () => {
+    const { scrollTo } = renderScrolled(many(1000))
+    scrollTo(500 * ROW_PX)
+    const stops = screen.getAllByTestId('track-row').filter((r) => r.tabIndex === 0)
+    expect(stops).toHaveLength(1)
+  })
+
+  // The rows mounted above the viewport are overscan: a stop there would make Tab, ⌘1 and F6
+  // scroll the list back up instead of landing where the DJ is looking.
+  it('puts the fallback tab stop on the first row in view, not on one mounted above it', () => {
+    const { scrollTo } = renderScrolled(many(1000))
+    scrollTo(500 * ROW_PX)
+    const top = (el: Element) =>
+      Number((el as HTMLElement).style.transform.match(/translateY\((-?[\d.]+)px\)/)?.[1])
+    const mounted = [...document.querySelectorAll('[data-index]')]
+    const at = mounted.findIndex(
+      (el) => within(el as HTMLElement).getByTestId('track-row').tabIndex === 0,
+    )
+    expect(at).toBeGreaterThan(0)
+    expect(top(mounted[at])).toBeGreaterThanOrEqual(500 * ROW_PX)
+    expect(top(mounted[at - 1])).toBeLessThan(500 * ROW_PX)
+  })
+
+  it('leaves the tab stop on the selected row while it is mounted', () => {
+    const { scrollTo } = renderScrolled(many(1000), { selectedId: 't495' })
+    scrollTo(500 * ROW_PX)
+    const row = within(screen.getByTestId('track-drag-t495')).getByTestId('track-row')
+    expect(row).toHaveAttribute('tabindex', '0')
+  })
+
   it('brings a row that is not mounted into view, so the keyboard can reach any track', () => {
     const { revealRowRef, rowRegistry } = renderScrolled(many(1000))
     expect(rowRegistry.current.has('t900')).toBe(false)
@@ -2916,6 +3222,30 @@ describe('TrackList past a few hundred rows', () => {
     const { revealRowRef } = renderScrolled(many(300))
     expect(revealRowRef.current).toBeNull()
   })
+})
+
+describe('TrackList row size estimates', () => {
+  // The estimate stands in for rows the browser hasn't laid out; read off the same classes
+  // the row wears, so a change to the row's padding or text height can't leave it behind.
+  it.each(ROW_SIZES)(
+    'estimates a row as tall as its classes make it (waves $waves, compact $compact)',
+    ({ waves, compact }) => {
+      expect(estimatedRowPx(waves, compact)).toBe(rowPxFromClasses(waves, compact))
+    },
+  )
+
+  // Past 150 rows the ones off screen skip layout and take this size for the scrollbar; a
+  // wrong one makes it jump as they scroll in. The gap between rows is not part of the row.
+  it.each(ROW_SIZES)(
+    'reserves for a row not laid out yet the height it will have (waves $waves, compact $compact)',
+    ({ waves, compact }) => {
+      const tracks = Array.from({ length: 200 }, (_, i) => track({ id: `t${i}` }))
+      renderList(tracks, null, [], { showWaves: waves, density: compact ? 'compact' : 'normal' })
+      expect(wrapperOf('t0').style.getPropertyValue('contain-intrinsic-size')).toBe(
+        `auto ${rowPxFromClasses(waves, compact) - ROW_GAP_PX}px`,
+      )
+    },
+  )
 })
 
 describe('TrackList row notes', () => {

@@ -220,6 +220,7 @@ import { createDragDepth } from './lib/dragDepth'
 import { onFeedbackRequested } from './lib/feedback'
 import { missingRequiredOf, requiredFieldsOf } from './lib/fields'
 import { fillMeasuredPatches } from './lib/fillMeasured'
+import { focusWhenMounted } from './lib/focusWhenMounted'
 import { gridNote } from './lib/gridNote'
 import { pushImportNotice } from './lib/importNotices'
 import { mainErrorMessage } from './lib/ipcError'
@@ -304,7 +305,7 @@ import { hasStagedEdits } from './lib/sessionEdits'
 import { libraryPhases, libraryRoles } from './lib/sessionTree'
 import { SettingsProvider } from './lib/settingsContext'
 import { formatShortcut } from './lib/shortcuts'
-import { hasShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
+import { hasShortcutUndo, offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import {
   canEdit,
   openProgramOf,
@@ -406,6 +407,12 @@ const MENU_OVER_PANELS = new Set([
   'toggle-language',
 ])
 
+interface ListRemoval {
+  targets: TrackItem[]
+  covers: (string | undefined)[]
+  batches: { rows: TrackItem[]; positions: number[]; seq: number }[]
+}
+
 export default function App(): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // Screen readers pick their voice from the document language, and index.html can only
@@ -504,10 +511,16 @@ export default function App(): React.JSX.Element {
           duration: 5000,
           testid: 'rekordbox-edit-notice',
         }),
-      reportUndo: (message: string, onUndo: () => void, onSettle?: () => void, key?: string) => {
+      reportUndo: (
+        message: string,
+        onUndo: () => void,
+        onSettle?: () => void,
+        key?: string,
+        takesShortcut = true,
+      ) => {
         // ⌘Z means the newest notice: a newer one takes the shortcut away from an older
         // Reviewed, whose card keeps its own Undo button.
-        takeShortcutUndo()
+        if (takesShortcut) takeShortcutUndo()
         const id = pushToast(store, {
           key,
           tone: 'neutral',
@@ -845,7 +858,11 @@ export default function App(): React.JSX.Element {
   // render, runs it.
   const matchingPathPairs = useMatchingPathPairs()
   const listUndoCovers = useRef<(string | undefined)[][]>([])
-  const listRemoval = useRef<{ targets: TrackItem[]; covers: (string | undefined)[] } | null>(null)
+  const listRemoval = useRef<ListRemoval | null>(null)
+  // The clear after a batch keeps its own removal: the DJ did not make it, so neither their ⌘Z
+  // nor their notice takes it in, and its own notice keeps an Undo that works.
+  const listCleared = useRef<ListRemoval | null>(null)
+  const removalSeq = useRef(0)
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
@@ -1876,17 +1893,27 @@ export default function App(): React.JSX.Element {
   // which change on every keystroke and every progress tick, so a plain useCallback
   // gives removeFromList a fresh identity that often — breaking TrackRow's memo (it
   // relies on a stable onRemove) and re-rendering every row on every edit.
-  const menuTargets = useStableCallback((id: string): TrackItem[] =>
-    selectedIds.includes(id) && selectedIds.length > 1
-      ? tracks.filter((t) => selectedIdSet.has(t.id))
-      : tracks.filter((t) => t.id === id),
-  )
+  // A selected track the search hides is out of sight, so no action from the row or its menu
+  // takes it along: remove, trash, the playlist's own remove and the rest act on what is shown.
+  const shownOnly = (targets: TrackItem[]): TrackItem[] => {
+    const shown = new Set(visibleTracksRef.current.map((t) => t.id))
+    return targets.filter((t) => shown.has(t.id))
+  }
+  // A menu left open while the search hides the whole selection still has the row it was
+  // opened on, so its action takes that row rather than nothing.
+  const menuTargets = useStableCallback((id: string): TrackItem[] => {
+    const own = tracks.filter((t) => t.id === id)
+    if (!selectedIds.includes(id) || selectedIds.length <= 1) return own
+    const shown = shownOnly(tracks.filter((t) => selectedIdSet.has(t.id)))
+    return shown.length > 0 ? shown : own
+  })
 
   // In the Music tab a row is its Music entry, so ⌫ and the swipe are the one Delete its menu
   // offers: taking the row off Surco's list alone would leave the entry and the file behind.
   const removeFromList = useStableCallback((id: string, onRemoved?: () => void): void => {
-    if (browser.source === 'appleMusic') askTrash(menuTargets(id), { musicTab: true, onRemoved })
-    else removeTargets(menuTargets(id), onRemoved)
+    const targets = menuTargets(id)
+    if (browser.source === 'appleMusic') askTrash(targets, { musicTab: true, onRemoved })
+    else removeTargets(targets, onRemoved)
   })
 
   const removeOne = useStableCallback((id: string): void => {
@@ -1912,7 +1939,13 @@ export default function App(): React.JSX.Element {
       setSelection({ ids: [], anchor: null })
       return
     }
-    setSelection({ ids: visible.map((t) => t.id), anchor: visible[0].id })
+    // Adding to the selection keeps the anchor, as a Cmd-click does: the track open in the
+    // editor holds a Discogs search that jumping to the first row would throw away.
+    const keepsAnchor = visible.some((t) => t.id === selection.anchor)
+    setSelection({
+      ids: visible.map((t) => t.id),
+      anchor: keepsAnchor ? selection.anchor : visible[0].id,
+    })
   }
 
   // A mismatch means the script refused to delete: the live Music track no longer
@@ -2071,41 +2104,78 @@ export default function App(): React.JSX.Element {
     return tracksRef.current.find((t) => t.id === id)
   })
 
-  const removeWithUndo = useStableCallback((targets: TrackItem[], remove: () => void) => {
-    if (targets.length === 0) return
-    const pending = listRemoval.current ?? { targets: [], covers: [] }
-    if (!listRemoval.current) {
-      listRemoval.current = pending
-      listUndoCovers.current.push(pending.covers)
-    }
-    pending.targets.push(...targets)
-    pending.covers.push(...targets.map((t) => t.coverUrl))
-    holdTracks(targets)
-    remove()
-    const release = () => {
-      listRemoval.current = null
-      dropHeldTracks(pending.targets.map((t) => t.id))
-      listUndoCovers.current = listUndoCovers.current.filter((held) => held !== pending.covers)
-      revokeDisplacedCovers(pending.covers, [
-        ...tracksRef.current.map((t) => t.coverUrl),
-        ...heldCovers(),
-      ])
-    }
-    toastReporter.reportUndo(
-      tr('notices.removedFromList', { count: pending.targets.length }),
-      () => {
+  const removeWithUndo = useStableCallback(
+    (targets: TrackItem[], remove: () => void, automatic: boolean = false) => {
+      if (targets.length === 0) return
+      const slot = automatic ? listCleared : listRemoval
+      const pending = slot.current ?? { targets: [], covers: [], batches: [] }
+      if (!slot.current) {
+        slot.current = pending
+        listUndoCovers.current.push(pending.covers)
+      }
+      const standing = tracksRef.current
+      pending.batches.push({
+        rows: targets,
+        positions: targets.map((t) => {
+          const at = standing.findIndex((s) => s.id === t.id)
+          return at === -1 ? Number.MAX_SAFE_INTEGER : at
+        }),
+        seq: ++removalSeq.current,
+      })
+      pending.targets.push(...targets)
+      pending.covers.push(...targets.map((t) => t.coverUrl))
+      holdTracks(targets)
+      remove()
+      const release = () => {
+        withdrawShortcutUndo()
+        if (slot.current === pending) slot.current = null
+        dropHeldTracks(pending.targets.map((t) => t.id))
+        listUndoCovers.current = listUndoCovers.current.filter((held) => held !== pending.covers)
+        revokeDisplacedCovers(pending.covers, [
+          ...tracksRef.current.map((t) => t.coverUrl),
+          ...heldCovers(),
+        ])
+      }
+      const undo = () => {
         unforgetAnalysisTracks(pending.targets.map((t) => t.id))
-        restoreTracks(pending.targets)
+        // Each removal went back to its place in the list as it stood after the earlier ones, so
+        // they come back newest first.
+        for (const { rows, positions, seq } of pending.batches.toReversed()) {
+          restoreTracks(rows, positions)
+          // The other removal still waiting counted its positions without these rows if it
+          // came after them: each one back before its place moves that place down by one.
+          const other = slot === listRemoval ? listCleared.current : listRemoval.current
+          for (const later of other?.batches ?? []) {
+            if (later.seq < seq) continue
+            later.positions = later.positions.map((at) =>
+              positions.toSorted((a, b) => a - b).reduce((p, q) => (q <= p ? p + 1 : p), at),
+            )
+          }
+        }
         void seedCachedAnalyses(
           queryClient,
           pending.targets.map((t) => t.inputPath),
         )
         release()
-      },
-      release,
-      'list-removed',
-    )
-  })
+      }
+      const dismiss = toastReporter.reportUndo(
+        tr('notices.removedFromList', { count: pending.targets.length }),
+        undo,
+        release,
+        automatic ? 'list-cleared' : 'list-removed',
+        !automatic,
+      )
+      // reportUndo takes ⌘Z away from older offers, so this one is made after it. ⌘Z does what
+      // the notice's Undo button does while the notice is up. A clear the DJ did not ask for
+      // leaves ⌘Z on their own last step.
+      const withdrawShortcutUndo = !automatic
+        ? offerShortcutUndo(() => {
+            dismiss()
+            undo()
+          })
+        : () => {}
+    },
+  )
   // Emptying every row starts over — clearTracks also drops the folder watcher. Emptying just
   // the filtered-visible subset removes those rows and keeps watching, so the hidden FLAC/WAV
   // tracks survive the click.
@@ -2130,19 +2200,34 @@ export default function App(): React.JSX.Element {
     const converted = tracksRef.current.filter((t) => waiting.has(t.id))
     if (converted.some((t) => t.verification?.status === 'checking')) return
     waiting.clear()
-    dropFromList(converted.filter(leavesListAfterBatch))
+    // The DJ did not ask for this removal, so ⌘Z stays on their last edit; the notice's Undo
+    // still brings the tracks back.
+    const leaving = converted.filter(leavesListAfterBatch)
+    removeWithUndo(leaving, () => removeTracks(leaving.map((t) => t.id)), true)
   })
   useEffect(() => {
     if (tracks.length > 0) clearChecked()
   }, [tracks, clearChecked])
   const removeTrashed = useStableCallback((ids: string[], everywhere?: boolean) => {
-    const pending = listRemoval.current
-    if (pending) {
+    for (const pending of [listRemoval.current, listCleared.current]) {
+      if (!pending) continue
       const gone = new Set(
         tracksRef.current.filter((t) => ids.includes(t.id)).map((t) => t.inputPath),
       )
       dropHeldTracks(pending.targets.filter((t) => gone.has(t.inputPath)).map((t) => t.id))
       pending.targets = pending.targets.filter((t) => !gone.has(t.inputPath))
+      // Positions inside a gesture count the rows of that same gesture standing before them,
+      // so each one that is dropped moves the later ones up by one.
+      pending.batches = pending.batches.map(({ rows, positions, seq }) => {
+        const goneAt = positions.filter((_, i) => gone.has(rows[i].inputPath))
+        return {
+          seq,
+          rows: rows.filter((t) => !gone.has(t.inputPath)),
+          positions: positions
+            .filter((_, i) => !gone.has(rows[i].inputPath))
+            .map((at) => at - goneAt.filter((g) => g < at).length),
+        }
+      })
     }
     removeTracks(ids, everywhere)
   })
@@ -2803,6 +2888,26 @@ export default function App(): React.JSX.Element {
   // so a range spans the rows the user actually sees — not the import order, which would
   // sweep in tracks hidden by the active filter, sort or search.
   visibleTracksRef.current = visibleTracks
+  // The count is spoken when what the user searches or filters changes, with the number at
+  // that moment: loads and analysis moving it afterwards must not interrupt the reader.
+  // The open playlist's rows land after its entries; announced before them, the count would
+  // stay at the empty list's. Re-reads of a playlist already shown keep it checked.
+  const rowsLoaded = showingPlaylist === null || checkedPlaylist === showingPlaylist
+  const searchedKey = `${browser.source}|${openPlaylistId}|${rowsLoaded}|${filterKey}|${deferredSearch.trim()}`
+  const resultsNow = useRef({ count: 0, narrowed: false })
+  resultsNow.current = {
+    count: visibleTracks.length,
+    narrowed: deferredSearch.trim() !== '' || filterActive,
+  }
+  const [announcedResults, setAnnouncedResults] = useState<{
+    count: number
+    narrowed: boolean
+    key: string
+  } | null>(null)
+  // The count is read from the ref on purpose: only a new key announces.
+  useEffect(() => {
+    setAnnouncedResults({ ...resultsNow.current, key: searchedKey })
+  }, [searchedKey])
   const outsideFilterIds = useMemo(
     () => outsideFilter(visibleTracks, filterSelection, filterFacts),
     [visibleTracks, filterSelection, filterFacts],
@@ -2978,10 +3083,12 @@ export default function App(): React.JSX.Element {
   // The toolbar/palette "Move the selection to Trash": the same flow as the
   // context menu, over the multi-selection or the single selected row.
   const onTrashSelected = useStableCallback(() =>
-    askTrash(editScope(selectedTracks, selected), { musicTab: browser.source === 'appleMusic' }),
+    askTrash(shownOnly(editScope(selectedTracks, selected)), {
+      musicTab: browser.source === 'appleMusic',
+    }),
   )
   const onRemoveSelected = useStableCallback(() =>
-    removeTargets(editScope(selectedTracks, selected)),
+    removeTargets(shownOnly(editScope(selectedTracks, selected))),
   )
   const onOpenPalette = useStableCallback(overlays.openPalette)
   const onOpenStats = useStableCallback(() => openSettings('stats'))
@@ -3126,8 +3233,13 @@ export default function App(): React.JSX.Element {
     if (selected) onCopyMeta(selected)
   })
   const onPasteSelectedMeta = useStableCallback(() => {
-    if (selectedIds.length > 1) onPasteMetaAll(selectedIds)
-    else if (selected) onPasteMeta(selected)
+    // The editor stays on the selection when the search hides all of it, so the paste then
+    // goes to every row the editor shows and counts.
+    const scope = editScope(selectedTracks, selected)
+    const shown = shownOnly(scope)
+    const targets = shown.length > 0 ? shown : scope
+    if (targets.length > 1) onPasteMetaAll(targets.map((t) => t.id))
+    else if (targets.length === 1) onPasteMeta(targets[0])
   })
   const onPasteMetaMenu = useStableCallback((track: TrackItem) => {
     const targets = menuTargets(track.id)
@@ -4153,7 +4265,7 @@ export default function App(): React.JSX.Element {
   // remove does, and several ask first, naming the playlist they leave.
   const removeFromPlaylist = (targets: TrackItem[], onRemoved?: () => void): void => {
     const playlist = removablePlaylist
-    if (!playlist) return
+    if (!playlist || !sourceProgram) return
     const remove = () => {
       removeFromRekordbox(targets.flatMap((t) => playlistScope?.linksOf.get(t.id) ?? []))
       onRemoved?.()
@@ -4164,7 +4276,7 @@ export default function App(): React.JSX.Element {
     }
     overlays.openConfirm({
       title: tr('confirm.removeFromPlaylistTitle', { count: targets.length, name: playlist.name }),
-      message: tr('confirm.removeFromPlaylistMessage'),
+      message: tr('confirm.removeFromPlaylistMessage', { program: LIBRARY_NAME[sourceProgram] }),
       confirmLabel: tr('confirm.removeFromPlaylistConfirm'),
       destructive: true,
       onConfirm: remove,
@@ -4478,6 +4590,28 @@ export default function App(): React.JSX.Element {
   // stop, matches = the first Discogs result (or its search box), editor = the title field.
   const focusList = (): void =>
     document.querySelector<HTMLElement>('[data-testid="track-row"][tabindex="0"]')?.focus()
+  // ↓ or Return from the search land on the selection while the search still shows it, even
+  // scrolled out of a long list's mounted window. When the search hid it they land on the tab
+  // stop, and that row takes the selection too, so ⌫ and ⌘⌫ never act on two different
+  // tracks: the focused one and the hidden one.
+  const focusListFromSearch = (): void => {
+    const anchor = selected?.id
+    if (anchor && visibleTracksRef.current.some((t) => t.id === anchor)) {
+      const mounted = rowEls.current.get(anchor)
+      if (mounted) {
+        mounted.focus()
+        return
+      }
+      revealRowRef.current?.(anchor)
+      focusWhenMounted(rowEls.current, anchor)
+      return
+    }
+    const row = document.querySelector<HTMLButtonElement>('[data-testid="track-row"][tabindex="0"]')
+    if (!row) return
+    const id = [...rowEls.current].find(([, el]) => el === row)?.[0]
+    if (id) onSelectTrack(id, {})
+    row.focus()
+  }
   const focusMatches = (): void => {
     if (resultsFolded) {
       foldResults(false)
@@ -4507,21 +4641,25 @@ export default function App(): React.JSX.Element {
     else focusEditor()
   }
   const removeAndStep = (id: string): void => {
-    const i = visibleTracks.findIndex((t) => t.id === id)
-    const neighbor =
-      visibleTracks.slice(i + 1).find((t) => t.id !== id) ??
-      visibleTracks
-        .slice(0, Math.max(i, 0))
-        .reverse()
-        .find((t) => t.id !== id)
-    removeTargets(
-      tracks.filter((t) => t.id === id),
-      () => {
-        if (!neighbor) return
-        onSelectTrack(neighbor.id, {})
-        requestAnimationFrame(() => rowEls.current.get(neighbor.id)?.focus())
-      },
+    const targets = shownOnly(
+      selectedIds.includes(id)
+        ? editScope(selectedTracks, selected)
+        : tracks.filter((t) => t.id === id),
     )
+    const doomed = new Set(targets.map((t) => t.id))
+    const last = visibleTracks.findLastIndex((t) => doomed.has(t.id))
+    const first = visibleTracks.findIndex((t) => doomed.has(t.id))
+    const neighbor =
+      visibleTracks.slice(last + 1).find((t) => !doomed.has(t.id)) ??
+      visibleTracks
+        .slice(0, Math.max(first, 0))
+        .reverse()
+        .find((t) => !doomed.has(t.id))
+    removeTargets(targets, () => {
+      if (!neighbor) return
+      onSelectTrack(neighbor.id, {})
+      requestAnimationFrame(() => rowEls.current.get(neighbor.id)?.focus())
+    })
   }
 
   // The command registry is data, rebuilt from the current state each time it's read.
@@ -4539,6 +4677,7 @@ export default function App(): React.JSX.Element {
       visibleTracks,
       selected,
       selectedTracksCount: selectedTracks.length,
+      selectionHidden: shownOnly(editScope(selectedTracks, selected)).length === 0,
       settings,
       analysis,
       matching,
@@ -4584,6 +4723,7 @@ export default function App(): React.JSX.Element {
       enqueueAutoMatch: autoMatchTracks,
       addTrackToAppleMusic,
       removeTrack: removeAndStep,
+      removeLabel,
       musicTab: browser.source === 'appleMusic',
       reveal: window.api.reveal,
       askClearAll: onClearAll,
@@ -5141,6 +5281,7 @@ export default function App(): React.JSX.Element {
                             showSidebar={showSidebar}
                             onToggleSidebar={toggleSidebar}
                             onOpenLocation={() => setSidebarPeek(true)}
+                            onFocusList={focusListFromSearch}
                             location={
                               showSidebar
                                 ? undefined
@@ -5240,6 +5381,16 @@ export default function App(): React.JSX.Element {
                                 onDismiss={dismissSuggestion}
                               />
                             )}
+                          <p data-testid="list-result-count" aria-live="polite" className="sr-only">
+                            {/* The region stays and its words are a new node per answer: a
+                                screen reader speaks a live region only when it changes, and
+                                another search with the same count is still a new answer. */}
+                            {announcedResults?.narrowed && (
+                              <span key={announcedResults.key}>
+                                {tr('pasteTracklist.count', { count: announcedResults.count })}
+                              </span>
+                            )}
+                          </p>
                           {visibleTracks.length === 0 ? (
                             filesAway ? (
                               // Every track of the playlist is gone, as when its NAS or drive

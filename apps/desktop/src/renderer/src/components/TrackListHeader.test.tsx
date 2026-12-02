@@ -28,6 +28,7 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
     onTogglePositions: vi.fn(),
     onToggleSidebar: vi.fn(),
     onOpenLocation: vi.fn(),
+    onFocusList: vi.fn(),
   }
   render(
     <TrackListHeader
@@ -70,6 +71,50 @@ const openMenu = (): HTMLElement => {
   fireEvent.click(screen.getByTestId('list-actions-more'))
   return screen.getByRole('menu')
 }
+
+// A search narrows the list to what the DJ is after; the next thing they want is that row,
+// so the keys that finish typing take them there instead of reaching for the mouse or
+// tabbing through the field's clear button.
+describe('TrackListHeader search keys', () => {
+  it('takes the focus to the list on ↓ while the search has text', () => {
+    const { onFocusList } = renderHeader({ search: 'fuego' })
+    const handled = fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
+    expect(onFocusList).toHaveBeenCalledTimes(1)
+    expect(handled).toBe(false)
+  })
+
+  it('takes the focus to the list on Return while the search has text', () => {
+    const { onFocusList } = renderHeader({ search: 'fuego' })
+    const handled = fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'Enter' })
+    expect(onFocusList).toHaveBeenCalledTimes(1)
+    expect(handled).toBe(false)
+  })
+
+  it('leaves the Return that confirms an input method composition in the field', () => {
+    const { onFocusList } = renderHeader({ search: 'fuego' })
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'Enter', isComposing: true })
+    expect(onFocusList).not.toHaveBeenCalled()
+  })
+
+  it('stays in the field when the search finds nothing', () => {
+    const { onFocusList } = renderHeader({ search: 'zz', visibleTracks: [] })
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'Enter' })
+    expect(onFocusList).not.toHaveBeenCalled()
+  })
+
+  it('stays in the field with an empty search', () => {
+    const { onFocusList } = renderHeader()
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
+    expect(onFocusList).not.toHaveBeenCalled()
+  })
+
+  it('leaves ⌘Return to the global process shortcut', () => {
+    const { onFocusList } = renderHeader({ search: 'fuego' })
+    fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'Enter', metaKey: true })
+    expect(onFocusList).not.toHaveBeenCalled()
+  })
+})
 
 // Files added from a library view land in Tracks, not in the playlist on screen, so the
 // list there must not offer them; the Tracks tab keeps its button.

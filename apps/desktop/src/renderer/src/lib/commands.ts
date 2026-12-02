@@ -214,6 +214,8 @@ export interface CommandDeps {
   visibleTracks: TrackItem[]
   selected: TrackItem | null
   selectedTracksCount: number
+  // Every selected track remove would take is hidden by the search (or nothing is selected).
+  selectionHidden: boolean
   settings: Settings | null
   analysis: { done: number; total: number } | null
   matching: { done: number; total: number } | null
@@ -293,6 +295,9 @@ export interface CommandDeps {
   enqueueAutoMatch: (candidates: TrackItem[]) => void
   addTrackToAppleMusic: (id: string) => unknown
   removeTrack: (id: string) => void
+  // The row menu's own remove label inside a DJ playlist ("Remove from <name>"), undefined
+  // where the remove drops the row from Surco's list.
+  removeLabel?: string
   // The Apple Music tab, where a row is its Music entry and removing it means Delete.
   musicTab: boolean
   // Opens the converted file in the OS file manager. Injected so the registry doesn't
@@ -394,7 +399,8 @@ export function commandGroups(): Map<string, string> {
         key === 'titleFormatSet' ||
         key === 'playerVisible' ||
         key === 'batching' ||
-        key === 'musicTab'
+        key === 'musicTab' ||
+        key === 'selectionHidden'
       )
         return false
       if (key === 'selectedTracksCount' || key === 'autoMatchable') return 0
@@ -413,6 +419,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     visibleTracks,
     selected,
     selectedTracksCount,
+    selectionHidden,
     settings,
     analysis,
     matching,
@@ -458,6 +465,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     enqueueAutoMatch,
     addTrackToAppleMusic,
     removeTrack,
+    removeLabel,
     musicTab,
     reveal,
     askClearAll,
@@ -745,7 +753,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.prev'),
       hint: hintFor('prev'),
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => moveSelection(-1),
     },
     {
@@ -753,7 +761,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.next'),
       hint: hintFor('next'),
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => moveSelection(1),
     },
     {
@@ -761,7 +769,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.prevInField'),
       hint: hintFor('prev-in-field'),
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => stepTrackInField(-1),
     },
     {
@@ -769,7 +777,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.nextInField'),
       hint: hintFor('next-in-field'),
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => stepTrackInField(1),
     },
     {
@@ -779,7 +787,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.listTop'),
       hint: '↖',
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => jumpSelection('first'),
     },
     {
@@ -787,7 +795,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.listBottom'),
       hint: '↘',
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => jumpSelection('last'),
     },
     {
@@ -795,7 +803,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.listPageUp'),
       hint: '⇞',
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => pageSelection(-1),
     },
     {
@@ -803,7 +811,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
       group: 'navigate',
       title: tr('commands.listPageDown'),
       hint: '⇟',
-      enabled: visibleTracks.length > 1,
+      enabled: visibleTracks.length > 0,
       run: () => pageSelection(1),
     },
     {
@@ -1157,9 +1165,11 @@ export function buildCommands(deps: CommandDeps): Command[] {
     {
       id: 'remove',
       group: 'library',
-      title: tr(musicTab ? 'trackList.context.delete' : 'commands.remove'),
+      title: musicTab ? tr('trackList.context.delete') : (removeLabel ?? tr('commands.remove')),
       hint: hintFor('remove'),
-      enabled: musicTab ? selectedTracksCount > 0 || !!selected : !!selected,
+      // A search can hide selected tracks, and remove leaves those out: a row the DJ cannot
+      // see may be in a DJ playlist that has no undo. With all of them hidden, ⌘⌫ waits.
+      enabled: !selectionHidden && (musicTab ? selectedTracksCount > 0 || !!selected : !!selected),
       run: () => {
         if (musicTab) askTrashSelected()
         else if (selected) removeTrack(selected.id)

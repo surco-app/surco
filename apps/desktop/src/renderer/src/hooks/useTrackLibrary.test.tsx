@@ -2822,4 +2822,53 @@ describe('useTrackLibrary queued reads and earlier renders', () => {
     expect(result.current.importProgress).not.toBeNull()
     expect(queuedRendersCrate.deref()).toBeUndefined()
   })
+  // Undo has to give the DJ the list they had: in import order, a track that came back at
+  // the end is a track that has to be hunted for.
+  it('restores rows to the positions they stood at, whatever the order they are given in', async () => {
+    const { result } = setupWithTracks()
+    const names = ['a', 'b', 'c', 'd', 'e']
+    await act(() => result.current.addPaths(names.map((n) => `/m/${n}.wav`)))
+    const all = [...result.current.tracksRef.current]
+    const removed = [all[3], all[1]]
+
+    act(() => result.current.removeTracks(removed.map((t) => t.id)))
+    act(() => result.current.restoreTracks(removed, [3, 1]))
+
+    expect(result.current.tracks.map((t) => t.inputPath)).toEqual(names.map((n) => `/m/${n}.wav`))
+  })
+
+  // A row of the gesture that is back already (added again meanwhile) is not put back, so it
+  // no longer stands before the others: the ones after it move up by one to keep their place.
+  it('keeps the relative place of a row whose companion in the removal came back another way', async () => {
+    const { result } = setupWithTracks()
+    const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+    await act(() => result.current.addPaths(names.map((n) => `/m/${n}.wav`)))
+    const all = [...result.current.tracksRef.current]
+    const removed = [all[4], all[5]]
+
+    act(() => result.current.removeTracks(removed.map((t) => t.id)))
+    await act(() => result.current.addPaths(['/m/e.wav']))
+    act(() => result.current.restoreTracks(removed, [4, 5]))
+
+    expect(result.current.tracks.map((t) => t.inputPath)).toEqual(
+      ['a', 'b', 'c', 'd', 'f', 'g', 'h', 'e'].map((n) => `/m/${n}.wav`),
+    )
+  })
+
+  it('puts a row at the end when the list got shorter than its position', async () => {
+    const { result } = setupWithTracks()
+    const names = ['a', 'b', 'c', 'd', 'e']
+    await act(() => result.current.addPaths(names.map((n) => `/m/${n}.wav`)))
+    const all = [...result.current.tracksRef.current]
+
+    act(() => result.current.removeTracks([all[3].id]))
+    act(() => result.current.removeTracks([all[0].id, all[2].id]))
+    act(() => result.current.restoreTracks([all[3]], [3]))
+
+    expect(result.current.tracks.map((t) => t.inputPath)).toEqual([
+      '/m/b.wav',
+      '/m/e.wav',
+      '/m/d.wav',
+    ])
+  })
 })
