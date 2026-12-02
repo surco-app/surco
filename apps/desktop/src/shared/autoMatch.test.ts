@@ -45,3 +45,28 @@ describe('usableProviders', () => {
     ).toEqual(['deezer', 'beatport'])
   })
 })
+
+describe('auto-match sources', () => {
+  // Narrowing one search in the results column must not turn auto-match off (Discogs ticked
+  // there without a token) nor re-probe the library: auto-match reads its own list once the
+  // column has parted the two.
+  it('reads its own list over the search list once the two differ', () => {
+    expect(
+      autoMatchAvailable({
+        searchProviders: ['discogs', 'bandcamp'],
+        autoMatchProviders: ['bandcamp'],
+        discogsToken: '',
+      }),
+    ).toBe(true)
+    expect(
+      usableProviders({ searchProviders: ['discogs'], autoMatchProviders: ['deezer'] }),
+    ).toEqual(['deezer'])
+  })
+
+  it('searches the search list while it has no list of its own', () => {
+    expect(usableProviders({ searchProviders: ['discogs', 'deezer'] })).toEqual([
+      'discogs',
+      'deezer',
+    ])
+  })
+})

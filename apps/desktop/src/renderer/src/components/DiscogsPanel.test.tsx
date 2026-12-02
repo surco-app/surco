@@ -59,6 +59,7 @@ function panel(b: DiscogsBrowser, fileDurationSec?: number, discogsTokenMissing 
       searchInputRef={createRef<HTMLInputElement>()}
       formatFilter={[]}
       catalogsEnabled={['discogs']}
+      catalogsOffered={['discogs', 'bandcamp', 'deezer', 'beatport', 'musicbrainz', 'itunes']}
       onCatalogs={vi.fn()}
       onFormatFilter={vi.fn()}
       width={315}
@@ -90,6 +91,7 @@ describe('DiscogsPanel column width', () => {
         searchInputRef={createRef<HTMLInputElement>()}
         formatFilter={[]}
         catalogsEnabled={['discogs']}
+        catalogsOffered={['discogs', 'bandcamp', 'deezer', 'beatport', 'musicbrainz', 'itunes']}
         onCatalogs={vi.fn()}
         onFormatFilter={vi.fn()}
         width={377}
@@ -404,6 +406,7 @@ describe('DiscogsPanel suggestion marks', () => {
         searchInputRef={createRef<HTMLInputElement>()}
         formatFilter={[]}
         catalogsEnabled={['discogs']}
+        catalogsOffered={['discogs', 'bandcamp', 'deezer', 'beatport', 'musicbrainz', 'itunes']}
         onCatalogs={vi.fn()}
         onFormatFilter={vi.fn()}
         width={315}
@@ -1129,6 +1132,22 @@ describe('DiscogsPanel catalog menu', () => {
     )
   })
 
+  // Without a Beatport account every search would list Beatport as failed.
+  it('lists only the catalogs it is given, and All turns those on', () => {
+    const onCatalogs = vi.fn()
+    render(
+      cloneElement(panel(browser({ query: 'x' })), {
+        catalogsEnabled: ['discogs'],
+        catalogsOffered: ['discogs', 'bandcamp'],
+        onCatalogs,
+      }),
+    )
+    fireEvent.click(screen.getByTestId('discogs-catalogs'))
+    expect(screen.queryByTestId('view-menu-beatport')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('view-menu-all'))
+    expect(onCatalogs).toHaveBeenCalledWith(['discogs', 'bandcamp'])
+  })
+
   // With one catalog on, the menu is still the way to turn the others on.
   it('is offered with a single catalog on', () => {
     renderPanel(browser({ query: 'x' }))
@@ -1166,6 +1185,15 @@ describe('DiscogsPanel format menu', () => {
     fireEvent.click(screen.getByTestId('view-menu-CD'))
     expect(onFormatFilter).toHaveBeenCalledWith(['Vinyl', 'CD'])
     expect(screen.getByTestId('view-menu')).toBeInTheDocument()
+  })
+
+  // Unlike the catalogs, no format is not an empty search: it is the filter off, every
+  // format shown, the same as All.
+  it('shows every format again when the last one is unticked', () => {
+    const onFormatFilter = renderFormats(['Vinyl'])
+    fireEvent.click(screen.getByTestId('discogs-format-filter'))
+    fireEvent.click(screen.getByTestId('view-menu-Vinyl'))
+    expect(onFormatFilter).toHaveBeenCalledWith([])
   })
 
   it('shows every format again from All', () => {
@@ -1269,6 +1297,7 @@ describe('DiscogsPanel once a match is applied', () => {
         searchInputRef={createRef<HTMLInputElement>()}
         formatFilter={[]}
         catalogsEnabled={['discogs']}
+        catalogsOffered={['discogs', 'bandcamp', 'deezer', 'beatport', 'musicbrainz', 'itunes']}
         onCatalogs={vi.fn()}
         onFormatFilter={vi.fn()}
         width={315}

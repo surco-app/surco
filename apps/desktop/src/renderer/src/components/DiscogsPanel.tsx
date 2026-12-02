@@ -21,7 +21,7 @@ import {
   useState,
 } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { DISCOGS_FORMATS, SEARCH_PROVIDERS } from '../../../shared/defaults'
+import { DISCOGS_FORMATS } from '../../../shared/defaults'
 import type { ReleaseTrack, SearchProviderId, SearchResult } from '../../../shared/types'
 import type { DiscogsBrowser } from '../hooks/useDiscogsBrowser'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
@@ -89,6 +89,8 @@ interface Props {
   onFormatFilter: (formats: string[]) => void
   // The catalogs searched (Settings → Search). The column's menu writes the same setting.
   catalogsEnabled: SearchProviderId[]
+  // The catalogs its menu lists: all of them, but Beatport only with an account.
+  catalogsOffered: readonly SearchProviderId[]
   onCatalogs: (on: SearchProviderId[]) => void
   width: number | string
   onResizeStart: (e: React.PointerEvent) => void
@@ -119,6 +121,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   searchInputRef,
   formatFilter,
   catalogsEnabled,
+  catalogsOffered,
   onCatalogs,
   onFormatFilter,
   width,
@@ -248,7 +251,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
       ? providerCounts.find((c) => c.provider === p)?.count
       : undefined
   const pickCatalog = (picked: SearchProviderId | 'all', e: React.MouseEvent): void => {
-    const next = catalogsAfter(catalogsEnabled, picked, e.altKey)
+    const next = catalogsAfter(catalogsEnabled, picked, e.altKey, catalogsOffered)
     if (next !== catalogsEnabled) onCatalogs(next)
   }
   // Only these two catalogs know a release's format, so with neither on the filter does nothing.
@@ -265,7 +268,13 @@ export const DiscogsPanel = memo(function DiscogsPanel({
           ? formatFilter.filter((f) => f !== picked)
           : [...formatFilter, picked],
     )
-  const catalogsLabel = `${tr('editor.searchScope')}: ${catalogsNamed}`
+  const catalogsLabel = catalogsNamed
+    ? `${tr('editor.searchScope')}: ${catalogsNamed}`
+    : tr('editor.searchScope')
+  // Settings can leave every catalog off; there is then nowhere to name.
+  const noResultsText = catalogsNamed
+    ? tr('editor.noResultsInCatalogs', { providers: catalogsNamed })
+    : tr('editor.noResults')
 
   // Keyboard navigation through the results, so picking a release is keyboard-only once
   // ⌘2 lands focus here: ↑/↓ (and the j/k vim aliases, matching the track list) rove the
@@ -692,7 +701,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             >
               <ListFilter className="h-4 w-4 shrink-0" aria-hidden="true" />
               <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
-              <Tooltip label={catalogsNamed} />
+              <Tooltip label={catalogsNamed || tr('editor.searchScope')} />
             </button>
             {catalogMenu && (
               <ViewMenu
@@ -705,11 +714,11 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                   {
                     id: 'all',
                     label: tr('editor.providerFilterAll'),
-                    checked: catalogsEnabled.length === SEARCH_PROVIDERS.length,
+                    checked: catalogsOffered.every((p) => catalogsEnabled.includes(p)),
                     count: answeredSearch ? providerTotal : undefined,
                     onToggle: (e) => pickCatalog('all', e),
                   },
-                  ...SEARCH_PROVIDERS.map((p) => ({
+                  ...catalogsOffered.map((p) => ({
                     id: p,
                     label: tr(`settings.provider.${p}`),
                     checked: catalogsEnabled.includes(p),
@@ -721,8 +730,8 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             )}
             {formatsKnown && (
               // Sliders, not a funnel: the funnel is the catalogs menu beside it. Narrowed, it
-              // carries the same dot as the catalogs, so a thin result list reads as the
-              // filter at work, not a broken search; the formats are named on hover.
+              // carries a dot, so a thin result list reads as the filter at work, not a broken
+              // search; the formats are named on hover.
               <button
                 type="button"
                 data-testid="discogs-format-filter"
@@ -794,7 +803,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             {busy && !loading
               ? tr('editor.searching')
               : noResults
-                ? tr('editor.noResultsInCatalogs', { providers: catalogsNamed })
+                ? noResultsText
                 : results.length > 0
                   ? [
                       tr('editor.resultsCount', { count: results.length }),
@@ -879,7 +888,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               className="flex flex-col items-center justify-center gap-2 px-6 pt-12 text-center text-xs text-fg-dim"
             >
               <SearchX className="h-5 w-5 text-fg-faint" aria-hidden="true" />
-              {tr('editor.noResultsInCatalogs', { providers: catalogsNamed })}
+              {noResultsText}
             </div>
           ) : listed.length === 0 ? (
             <p className="px-3 pt-3 text-xs text-fg-faint">{tr('editor.chooseAlbumHint')}</p>

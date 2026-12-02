@@ -528,6 +528,18 @@ describe('SettingsModal auto-match', () => {
     )
   })
 
+  // The results column's menu changes only the search list, so auto-match keeps its own;
+  // Settings is where the two are set together again.
+  it('sets the sources auto-match searches along with the search sources', () => {
+    const onSave = vi.fn()
+    openSearch(onSave)
+    fireEvent.click(screen.getByTestId('settings-provider-bandcamp'))
+    fireEvent.click(screen.getByTestId('settings-close'))
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ autoMatchProviders: ['discogs', 'bandcamp'] }),
+    )
+  })
+
   // The token and auto-match only act on Discogs results, so they're disabled (and
   // flagged) when Discogs isn't a chosen source — no inert, confusing controls.
   it('disables the Discogs-only settings when Discogs is not a search source', () => {

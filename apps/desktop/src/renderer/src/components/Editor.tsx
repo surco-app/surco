@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import { effectiveMeta, fieldValue, isCustomTag } from '../../../shared/customFields'
+import { SEARCH_PROVIDERS } from '../../../shared/defaults'
 import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
 import { EDITOR_SECTION_GROUP } from '../../../shared/editorSections'
 import { formatMatchesInput, resolveJobFormat } from '../../../shared/format'
@@ -494,6 +495,7 @@ export const Editor = memo(function Editor({
   const appSettings = useAppSettings()
   const {
     discogsToken,
+    beatportConnected,
     autoMatch,
     outputFormat,
     addToAppleMusic,
@@ -2123,6 +2125,9 @@ export const Editor = memo(function Editor({
           searchInputRef={searchInputRef}
           formatFilter={discogsFormats}
           catalogsEnabled={searchProviders}
+          catalogsOffered={
+            beatportConnected ? SEARCH_PROVIDERS : SEARCH_PROVIDERS.filter((p) => p !== 'beatport')
+          }
           onCatalogs={onSearchProviders}
           onFormatFilter={onDiscogsFormats}
           width="var(--results-width)"

@@ -449,7 +449,10 @@ export function OnboardingWizard({
                 <p className="mb-4 text-sm text-fg-dim">{tr('onboarding.searchProvidersIntro')}</p>
                 <SearchProvidersControl
                   value={synced.searchProviders}
-                  onChange={(value) => patch('searchProviders', value)}
+                  onChange={(value) => {
+                    patch('searchProviders', value)
+                    patch('autoMatchProviders', value)
+                  }}
                   testid="onboarding-search-providers"
                   testidPrefix="onboarding-provider"
                   details={{}}
