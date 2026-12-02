@@ -898,3 +898,71 @@ describe('TrackContextMenu in the Apple Music tab', () => {
     expect(screen.queryByTestId('track-menu-delete')).not.toBeInTheDocument()
   })
 })
+
+describe('TrackContextMenu dividers', () => {
+  const isDivider = (el: Element | null | undefined) => el?.tagName === 'HR'
+  const menuChildren = () => Array.from(screen.getByTestId('track-menu').children)
+
+  it('never opens with a divider over a selection with nothing to paste or match', () => {
+    renderMenu({
+      multi: true,
+      view: [{ id: 'waves', label: 'Waves', checked: true, onToggle: vi.fn() }],
+    })
+    expect(isDivider(menuChildren()[0])).toBe(false)
+    expect(screen.getAllByRole('separator')).toHaveLength(1)
+  })
+
+  // A divider that opens, closes or doubles up a menu marks a group that is not there, so
+  // every mix of visible groups is checked and not just the ones the screens happen to reach.
+  it('puts dividers only between groups, whichever groups are shown', () => {
+    const playlist = (openName: string | null, onRemoveSeparatorAbove?: () => void) => ({
+      targets: [],
+      openName,
+      canInsertSeparator: true,
+      onAddTo: vi.fn(),
+      onInsertSeparator: vi.fn(),
+      onRemoveSeparatorAbove,
+      onRemove: vi.fn(),
+    })
+    const view = [{ id: 'waves', label: 'Waves', checked: true, onToggle: vi.fn() }]
+    let combinations = 0
+    for (const multi of [false, true])
+      for (const canPasteMeta of [false, true])
+        for (const matching of [{}, { onMatch: vi.fn() }, { onUnmatch: vi.fn() }])
+          for (const pl of [undefined, playlist(null), playlist('Factory', vi.fn())])
+            for (const withView of [false, true])
+              for (const backup of [false, true])
+                for (const musicTab of [false, true]) {
+                  renderMenu({
+                    multi,
+                    canPasteMeta,
+                    ...matching,
+                    playlist: pl,
+                    view: withView ? view : undefined,
+                    hasBackup: backup,
+                    onOpenBackup: backup ? vi.fn() : undefined,
+                    musicTab,
+                  })
+                  const children = menuChildren()
+                  const label = JSON.stringify({
+                    multi,
+                    canPasteMeta,
+                    matching: Object.keys(matching),
+                    playlist: pl?.openName,
+                    withView,
+                    backup,
+                    musicTab,
+                  })
+                  expect(isDivider(children[0]), `first ${label}`).toBe(false)
+                  expect(isDivider(children[children.length - 1]), `last ${label}`).toBe(false)
+                  children.forEach((el, i) => {
+                    expect(isDivider(el) && isDivider(children[i - 1]), `double ${label}`).toBe(
+                      false,
+                    )
+                  })
+                  combinations += 1
+                  cleanup()
+                }
+    expect(combinations).toBe(2 * 2 * 3 * 3 * 2 * 2 * 2)
+  })
+})

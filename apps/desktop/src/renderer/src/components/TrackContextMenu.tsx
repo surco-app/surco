@@ -440,6 +440,24 @@ export function TrackContextMenu({
     items[next].focus()
   }
 
+  const hasMatchItems = Boolean(
+    onMatch || onUnmatch || onReverseMatch || onLeaveMatch || onMergeMatch,
+  )
+  const groupShown = [
+    Boolean(multi && canPasteMeta),
+    !multi || hasMatchItems,
+    Boolean(playlist),
+    !multi,
+    Boolean(view),
+    Boolean(!multi && hasBackup && onOpenBackup),
+    true,
+  ]
+  // A divider opens a group only when a group above it is shown, so the menu never starts
+  // with one, ends with one or doubles one, whichever groups are hidden.
+  function dividerBefore(group: number): boolean {
+    return groupShown[group] && groupShown.slice(0, group).some(Boolean)
+  }
+
   function run(action: () => void): void {
     action()
     onClose()
@@ -476,14 +494,9 @@ export function TrackContextMenu({
               label={tr('trackList.context.pasteMeta')}
               onClick={() => run(() => onPasteMeta(track))}
             />
-            {(onMatch ||
-              onUnmatch ||
-              onReverseMatch ||
-              onLeaveMatch ||
-              onMergeMatch ||
-              playlist) && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
           </>
         )}
+        {dividerBefore(1) && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
         {!multi && (
           <>
             <MenuItem
@@ -572,9 +585,7 @@ export function TrackContextMenu({
         )}
         {playlist && (
           <>
-            {(!multi || onUnmatch || onMergeMatch) && (
-              <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
-            )}
+            {dividerBefore(2) && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
             <div className="relative">
               <MenuItem
                 testid="track-menu-add-to"
@@ -630,7 +641,7 @@ export function TrackContextMenu({
         )}
         {!multi && (
           <>
-            <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
+            {dividerBefore(3) && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
             <MenuItem
               onHover={leaveSub}
               testid="track-menu-info"
@@ -659,7 +670,7 @@ export function TrackContextMenu({
         )}
         {view && (
           <>
-            <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
+            {dividerBefore(4) && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
             <div className="relative">
               <MenuItem
                 testid="track-menu-view"
@@ -704,7 +715,7 @@ export function TrackContextMenu({
             </div>
           </>
         )}
-        <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
+        {dividerBefore(5) && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
         {!multi && hasBackup && onOpenBackup && (
           <>
             <MenuItem
@@ -713,9 +724,9 @@ export function TrackContextMenu({
               label={tr('trackList.context.backup')}
               onClick={() => run(() => onOpenBackup(track))}
             />
-            <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
           </>
         )}
+        {dividerBefore(6) && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
         {!musicTab && !(playlist && playlist.openName !== null) && (
           <MenuItem
             onHover={leaveSub}
