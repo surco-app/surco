@@ -410,7 +410,7 @@ const MENU_OVER_PANELS = new Set([
 interface ListRemoval {
   targets: TrackItem[]
   covers: (string | undefined)[]
-  batches: { rows: TrackItem[]; positions: number[] }[]
+  batches: { rows: TrackItem[]; positions: number[]; seq: number }[]
 }
 
 export default function App(): React.JSX.Element {
@@ -862,6 +862,7 @@ export default function App(): React.JSX.Element {
   // The clear after a batch keeps its own removal: the DJ did not make it, so neither their ⌘Z
   // nor their notice takes it in, and its own notice keeps an Undo that works.
   const listCleared = useRef<ListRemoval | null>(null)
+  const removalSeq = useRef(0)
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
@@ -2116,6 +2117,7 @@ export default function App(): React.JSX.Element {
           const at = standing.findIndex((s) => s.id === t.id)
           return at === -1 ? Number.MAX_SAFE_INTEGER : at
         }),
+        seq: ++removalSeq.current,
       })
       pending.targets.push(...targets)
       pending.covers.push(...targets.map((t) => t.coverUrl))
@@ -2135,8 +2137,18 @@ export default function App(): React.JSX.Element {
         unforgetAnalysisTracks(pending.targets.map((t) => t.id))
         // Each removal went back to its place in the list as it stood after the earlier ones, so
         // they come back newest first.
-        for (const { rows, positions } of pending.batches.toReversed())
+        for (const { rows, positions, seq } of pending.batches.toReversed()) {
           restoreTracks(rows, positions)
+          // The other removal still waiting counted its positions without these rows if it
+          // came after them: each one back before its place moves that place down by one.
+          const other = slot === listRemoval ? listCleared.current : listRemoval.current
+          for (const later of other?.batches ?? []) {
+            if (later.seq < seq) continue
+            later.positions = later.positions.map((at) =>
+              positions.toSorted((a, b) => a - b).reduce((p, q) => (q <= p ? p + 1 : p), at),
+            )
+          }
+        }
         void seedCachedAnalyses(
           queryClient,
           pending.targets.map((t) => t.inputPath),
@@ -2203,9 +2215,10 @@ export default function App(): React.JSX.Element {
       pending.targets = pending.targets.filter((t) => !gone.has(t.inputPath))
       // Positions inside a gesture count the rows of that same gesture standing before them,
       // so each one that is dropped moves the later ones up by one.
-      pending.batches = pending.batches.map(({ rows, positions }) => {
+      pending.batches = pending.batches.map(({ rows, positions, seq }) => {
         const goneAt = positions.filter((_, i) => gone.has(rows[i].inputPath))
         return {
+          seq,
           rows: rows.filter((t) => !gone.has(t.inputPath)),
           positions: positions
             .filter((_, i) => !gone.has(rows[i].inputPath))

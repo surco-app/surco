@@ -11267,6 +11267,11 @@ describe('App multi-select convert', () => {
 
     fireEvent.click(within(cleared).getByTestId('app-notice-action'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    expect(
+      screen
+        .getAllByTestId('track-row')
+        .map((r) => r.textContent?.match(/Alpha|Bravo|Charlie/)?.[0]),
+    ).toEqual(['Alpha', 'Bravo', 'Charlie'])
   })
 
   // A check still running has not said anything yet: the track waits in the list for its
