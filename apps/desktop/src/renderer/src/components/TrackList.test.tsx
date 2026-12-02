@@ -66,7 +66,7 @@ function drag(from: string, onto: string, above: boolean) {
 
 // jsdom lays nothing out, so a row's height is built here the way the browser builds it: from
 // the classes the row wears, Tailwind's 4 px spacing step or an arbitrary [Npx].
-function classPx(classes: string, utility: 'gap' | 'h' | 'py', compact: boolean): number {
+function classPx(classes: string, utility: 'h' | 'py', compact: boolean): number {
   const tokens = classes.split(' ')
   const value = (variant: string) =>
     tokens.find((c) => c.startsWith(`${variant}${utility}-`))?.slice(`${variant}${utility}-`.length)
@@ -546,26 +546,41 @@ describe('TrackList', () => {
   // In the 32 px compact box the number badge covers half of the centred note, so the
   // two glyphs read as a smudge; the number already fills the box and says "no cover".
   it('drops the empty cover note in compact density when the row shows its number', () => {
+    renderList([track({ id: 'a' })], null, [], {
+      positions: [3],
+      showWaves: false,
+      density: 'compact',
+    })
+    expect(screen.getByTestId('track-cover-placeholder')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-cover-placeholder-note')).toBeNull()
+  })
+
+  it('keeps the empty cover note with the number in normal density, where the box holds both', () => {
     renderList([track({ id: 'a' })], null, [], { positions: [3], showWaves: false })
-    expect(screen.getByTestId('track-cover-placeholder-note')).toHaveClass('compact:hidden')
+    expect(screen.getByTestId('track-cover-placeholder-note')).toBeInTheDocument()
   })
 
   it('keeps the empty cover note in compact density when the row shows no number', () => {
-    renderList([track({ id: 'a' })], null, [], { showWaves: false })
-    expect(screen.getByTestId('track-cover-placeholder-note')).not.toHaveClass('compact:hidden')
+    renderList([track({ id: 'a' })], null, [], { showWaves: false, density: 'compact' })
+    expect(screen.getByTestId('track-cover-placeholder-note')).toBeInTheDocument()
   })
 
   it('keeps the empty cover note with waves, where the 48 px compact box holds both glyphs', () => {
-    renderList([track({ id: 'a' })], null, [], { positions: [3], showWaves: true })
-    expect(screen.getByTestId('track-cover-placeholder-note')).not.toHaveClass('compact:hidden')
+    renderList([track({ id: 'a' })], null, [], {
+      positions: [3],
+      showWaves: true,
+      density: 'compact',
+    })
+    expect(screen.getByTestId('track-cover-placeholder-note')).toBeInTheDocument()
   })
 
   it('keeps the empty cover note while converting, when the number is not drawn', () => {
     renderList([track({ id: 'a', status: 'processing', stage: 'converting' })], null, [], {
       positions: [3],
       showWaves: false,
+      density: 'compact',
     })
-    expect(screen.getByTestId('track-cover-placeholder-note')).not.toHaveClass('compact:hidden')
+    expect(screen.getByTestId('track-cover-placeholder-note')).toBeInTheDocument()
   })
 
   // The row is a view of the file on disk, so it shows the cover embedded in the file —
@@ -3210,13 +3225,6 @@ describe('TrackList past a few hundred rows', () => {
 })
 
 describe('TrackList row size estimates', () => {
-  // The estimates count this gap under every row; tied to the one the list paints, so a
-  // change to it can't leave them behind.
-  it('leaves between rows the gap the estimates count', () => {
-    renderList([track({ id: 'a' })])
-    expect(classPx(screen.getByRole('listbox').className, 'gap', false)).toBe(ROW_GAP_PX)
-  })
-
   // The estimate stands in for rows the browser hasn't laid out; read off the same classes
   // the row wears, so a change to the row's padding or text height can't leave it behind.
   it.each(ROW_SIZES)(

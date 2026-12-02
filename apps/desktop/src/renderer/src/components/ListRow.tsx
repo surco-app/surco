@@ -15,8 +15,8 @@ export function rowTextHeight(waves: boolean): string {
   return waves ? 'h-16 compact:h-[52px]' : 'h-10 compact:h-9'
 }
 
-// Kept by hand in step with the listbox's gap class, which has no pixel value to read; a
-// test reads the class back and fails if the two drift apart.
+// The list paints this gap between rows and the size estimates count it under each row, so
+// both read it from here and cannot drift apart.
 export const ROW_GAP_PX = 2
 
 // A row's height plus the 2 px gap under it, for the rows the browser hasn't laid out yet:
@@ -59,11 +59,11 @@ export function CoverPlaceholder({
   testid,
   round = false,
   size = 'small',
-  noteYieldsInCompact = false,
+  hideNote = false,
 }: {
   testid: string
   round?: boolean
-  noteYieldsInCompact?: boolean
+  hideNote?: boolean
   size?: 'small' | 'medium' | 'large'
 }): React.JSX.Element {
   return (
@@ -73,11 +73,13 @@ export function CoverPlaceholder({
         round ? 'rounded-full' : 'rounded-md'
       }`}
     >
-      <Music
-        data-testid={`${testid}-note`}
-        className={`${size === 'small' ? 'h-3.5 w-3.5' : 'h-5 w-5'} text-fg-faint${noteYieldsInCompact ? ' compact:hidden' : ''}`}
-        aria-hidden="true"
-      />
+      {!hideNote && (
+        <Music
+          data-testid={`${testid}-note`}
+          className={`${size === 'small' ? 'h-3.5 w-3.5' : 'h-5 w-5'} text-fg-faint`}
+          aria-hidden="true"
+        />
+      )}
     </span>
   )
 }

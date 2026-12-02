@@ -867,7 +867,9 @@ const TrackRow = memo(function TrackRow({
                 testid="track-cover-placeholder"
                 round={converting}
                 size={showWaves ? 'large' : 'medium'}
-                noteYieldsInCompact={!converting && position !== undefined && !showWaves}
+                hideNote={
+                  density === 'compact' && !converting && position !== undefined && !showWaves
+                }
               />
             )}
             {!converting && position !== undefined && (
@@ -1782,7 +1784,8 @@ export const TrackList = memo(function TrackList({
         role="listbox"
         aria-label={tr('trackList.label')}
         aria-multiselectable="true"
-        className="flex flex-col gap-0.5 p-2"
+        className="flex flex-col p-2"
+        style={{ gap: ROW_GAP_PX }}
         onDragOver={onReorderOver}
         onDrop={onReorderDrop}
         onDragLeave={(e) => {
@@ -1810,8 +1813,12 @@ export const TrackList = memo(function TrackList({
                   key={keys[item.index]}
                   data-index={item.index}
                   ref={virtualizer.measureElement}
-                  className="absolute top-0 left-0 flex w-full flex-col gap-0.5 pb-0.5"
-                  style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
+                  className="absolute top-0 left-0 flex w-full flex-col"
+                  style={{
+                    gap: ROW_GAP_PX,
+                    paddingBottom: ROW_GAP_PX,
+                    transform: `translateY(${item.start - scrollMargin}px)`,
+                  }}
                 >
                   {rowFor(t, item.index)}
                 </div>
