@@ -183,7 +183,6 @@ import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/an
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
 import { type AppError, type AppStore, createAppStore, useAppStore } from './lib/appStore'
 import { cleanupPatcher, planAutoClean } from './lib/autoClean'
-import { catalogsOffWithin } from './lib/catalogScope'
 import {
   acceptReviewOf,
   acceptReviewPatch,
@@ -196,6 +195,7 @@ import {
 } from './lib/autoMatch'
 import { baseName } from './lib/baseName'
 import { canProcessTrack, convertGate, leavesListAfterBatch } from './lib/batch'
+import { catalogsOffWithin } from './lib/catalogScope'
 import { railWidth } from './lib/columnLayout'
 import {
   buildCommands,
@@ -2346,6 +2346,8 @@ export default function App(): React.JSX.Element {
     playerVisible,
     playerTrack,
     togglePlay,
+    playPause,
+    scrub,
     seek,
     toggleTrack,
     closePlayer,
@@ -2851,7 +2853,12 @@ export default function App(): React.JSX.Element {
     qualityFilterRef,
     revealRowRef,
   })
-  useMediaSession({ audioRef, track: playerVisible ? playerTrack : null, moveSelection })
+  useMediaSession({
+    audioRef,
+    track: playerVisible ? playerTrack : null,
+    moveSelection,
+    playPause,
+  })
   useEffect(() => {
     const id = pendingRestoredReveal.current
     if (!id) return
@@ -5323,6 +5330,8 @@ export default function App(): React.JSX.Element {
                       <LivePlayer
                         track={livePlayerTrack}
                         audioRef={audioRef}
+                        onPlayPause={playPause}
+                        onScrub={scrub}
                         continuous={continuousPlayback}
                         onToggleContinuous={() =>
                           saveSettings({

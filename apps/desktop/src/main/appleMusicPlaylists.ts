@@ -3,6 +3,7 @@
 // crate anyone picks to work on, and the smart playlists Music ships with ("Recently
 // Added", "Top 25 Most Played") are queries, not selections.
 
+import { access } from 'node:fs/promises'
 import { RECENTLY_ADDED_ID } from '../shared/recentlyAdded'
 import type {
   AppleMusicPlaylist,
@@ -386,9 +387,39 @@ export function buildLocationsScript(persistentIds: string[]): string {
 // the one resolved before unless Music modified the track since, and only the rest are
 // resolved now. Surco's own relinks forget the kept file; checking each one on disk instead
 // took 9 to 18 s for a NAS playlist over wifi.
+//
+// Moving the library elsewhere rewrites every location without touching a modified date, so
+// one cached file per media folder is checked on disk. A gone file alone proves nothing: it may
+// have been deleted, or the NAS may be off, and Music would give the same path back on every
+// open. So Music is asked for that one track, and only a different location from it has every
+// file cached under the folder resolved again. The folder is Music's own (up to
+// Media.localized), or else a volume or home folder, coarse on purpose so files scattered
+// across many folders still cost a handful of checks, not one each.
+function mediaRoot(path: string): string {
+  const at = path.indexOf('/Media.localized/')
+  if (at >= 0) return path.slice(0, at + '/Media.localized/'.length)
+  return path.split('/').slice(0, 3).join('/')
+}
+
+// A NAS asleep behind a mounted share can hold a stat for the SMB timeout, tens of seconds;
+// a check that has not answered by then trusts the cache, as the read did before it checked.
+export const EXISTS_TIMEOUT_MS = 2000
+
+export const fileExists = (path: string): Promise<boolean> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(true), EXISTS_TIMEOUT_MS)
+    access(path)
+      .then(
+        () => resolve(true),
+        () => resolve(false),
+      )
+      .finally(() => clearTimeout(timer))
+  })
+
 export async function readLibraryPlaylist(
   persistentId: string,
   run: typeof runOsascript = runOsascript,
+  exists: (path: string) => Promise<boolean> = fileExists,
 ): Promise<AppleMusicPlaylistTracks> {
   const stdout = await run(buildLibraryPlaylistScript(persistentId), {
     maxBuffer: 64 * 1024 * 1024,
@@ -403,7 +434,34 @@ export async function readLibraryPlaylist(
     .map((row) => row.split(US))
   let known = loadTrackLocations()
   const modifiedOf = new Map(rows.map((f) => [f[1], f[10] ?? '']))
-  const stale = [...modifiedOf].filter(([pid, modified]) => known[pid]?.modified !== modified)
+  const sampleOf = new Map<string, string>()
+  for (const [pid, modified] of modifiedOf) {
+    const kept = known[pid]
+    if (kept?.path && kept.modified === modified && !sampleOf.has(mediaRoot(kept.path)))
+      sampleOf.set(mediaRoot(kept.path), pid)
+  }
+  const gone: string[] = []
+  await Promise.all(
+    [...sampleOf.values()].map(async (pid) => {
+      if (!(await exists(known[pid].path))) gone.push(pid)
+    }),
+  )
+  const movedRoots = new Set<string>()
+  if (gone.length > 0) {
+    const answer = await run(buildLocationsScript(gone), {
+      maxBuffer: 64 * 1024 * 1024,
+      language: 'JavaScript',
+    })
+    for (const row of answer.replace(/\n$/, '').split(RS)) {
+      const [pid, path] = row.split(US)
+      if (pid && path && gone.includes(pid) && path !== known[pid].path)
+        movedRoots.add(mediaRoot(known[pid].path))
+    }
+  }
+  const stale = [...modifiedOf].filter(
+    ([pid, modified]) =>
+      known[pid]?.modified !== modified || movedRoots.has(mediaRoot(known[pid].path)),
+  )
   if (stale.length > 0) {
     const forgetsBefore = new Map(stale.map(([pid]) => [pid, trackLocationForgets(pid)]))
     const resolved = await run(buildLocationsScript(stale.map(([pid]) => pid)), {

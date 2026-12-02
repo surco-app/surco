@@ -699,6 +699,8 @@ describe('LivePlayer', () => {
       <LivePlayer
         track={track()}
         audioRef={ref}
+        onPlayPause={vi.fn()}
+        onScrub={vi.fn()}
         continuous={false}
         onToggleContinuous={vi.fn()}
         showWaveform={true}
@@ -717,6 +719,8 @@ describe('LivePlayer', () => {
       <LivePlayer
         track={track()}
         audioRef={ref}
+        onPlayPause={vi.fn()}
+        onScrub={vi.fn()}
         continuous={false}
         onToggleContinuous={vi.fn()}
         showWaveform={true}
@@ -737,6 +741,8 @@ describe('LivePlayer', () => {
       <LivePlayer
         track={track()}
         audioRef={ref}
+        onPlayPause={vi.fn()}
+        onScrub={vi.fn()}
         continuous={false}
         onToggleContinuous={vi.fn()}
         showWaveform={true}
@@ -757,6 +763,8 @@ describe('LivePlayer', () => {
       <LivePlayer
         track={track()}
         audioRef={ref}
+        onPlayPause={vi.fn()}
+        onScrub={vi.fn()}
         continuous={false}
         onToggleContinuous={vi.fn()}
         showWaveform={true}
@@ -777,6 +785,8 @@ describe('LivePlayer', () => {
       <LivePlayer
         track={track()}
         audioRef={ref}
+        onPlayPause={vi.fn()}
+        onScrub={vi.fn()}
         continuous={false}
         onToggleContinuous={vi.fn()}
         showWaveform={true}
@@ -803,6 +813,8 @@ describe('LivePlayer', () => {
       <LivePlayer
         track={track()}
         audioRef={ref}
+        onPlayPause={vi.fn()}
+        onScrub={vi.fn()}
         continuous={false}
         onToggleContinuous={vi.fn()}
         showWaveform={true}
@@ -822,6 +834,8 @@ describe('LivePlayer', () => {
       <LivePlayer
         track={track()}
         audioRef={ref}
+        onPlayPause={vi.fn()}
+        onScrub={vi.fn()}
         continuous={false}
         onToggleContinuous={vi.fn()}
         showWaveform={true}
@@ -842,6 +856,8 @@ describe('LivePlayer', () => {
       <LivePlayer
         track={track()}
         audioRef={ref}
+        onPlayPause={vi.fn()}
+        onScrub={vi.fn()}
         continuous={false}
         onToggleContinuous={vi.fn()}
         showWaveform={true}
@@ -871,6 +887,8 @@ describe('LivePlayer', () => {
         <LivePlayer
           track={track()}
           audioRef={ref}
+          onPlayPause={vi.fn()}
+          onScrub={vi.fn()}
           continuous={false}
           onToggleContinuous={vi.fn()}
           showWaveform={true}

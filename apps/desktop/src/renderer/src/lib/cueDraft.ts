@@ -550,7 +550,10 @@ export function carriedMs(
 export function reduceDraft(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft {
   const stepped = step(state, action, ctx)
   const next =
-    action.type !== 'set-grid' && stepped !== state && stepped.gridGesture !== undefined
+    action.type !== 'set-grid' &&
+    action.type !== 'select' &&
+    stepped !== state &&
+    stepped.gridGesture !== undefined
       ? { ...stepped, gridGesture: undefined }
       : stepped
   if (!ctx.lettersByTime || next.cues === state.cues || !RELETTERED.includes(action.type))
@@ -573,21 +576,33 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     return commit(state, moved, { edited: [...state.edited, ...keys] })
   }
   if (action.type === 'fit-grid' || action.type === 'set-grid') {
-    const from = state.grid
+    const gesture = action.type === 'set-grid' ? action.gesture : undefined
+    const sameGesture = gesture !== undefined && gesture === state.gridGesture
+    // A gesture carries every cue from where it sat before the gesture began. Carried step by
+    // step, a cue whose beat went past the start of the track was left behind near 0:00, and
+    // the grid coming back in bigger steps no longer had a beat near it to take it along.
+    const before = sameGesture ? state.past[state.past.length - 1] : undefined
     const moved = state.cues.map((c) => {
       if (state.locked.includes(c.key)) return c
-      const ms = carriedMs(
-        from,
-        action.grid,
-        c.ms,
-        action.type === 'fit-grid' ? action.beats : undefined,
-      )
+      const was = before?.cues.find((o) => o.key === c.key)
+      // While its beat lies before the start the cue waits where the last step left it.
+      const ms =
+        before?.grid && was
+          ? (carryOntoGrid(before.grid, action.grid, was.ms, SAME_POSITION_MS) ?? c.ms)
+          : carriedMs(
+              state.grid,
+              action.grid,
+              c.ms,
+              action.type === 'fit-grid' ? action.beats : undefined,
+            )
       return ms === c.ms ? c : { ...c, ms }
     })
     const keys = moved.filter((c, i) => c !== state.cues[i]).map((c) => c.key)
-    const gesture = action.type === 'set-grid' ? action.gesture : undefined
-    const sameGesture = gesture !== undefined && gesture === state.gridGesture
-    const edited = [...state.edited, ...keys.filter((k) => !state.edited.includes(k))]
+    const since = before ?? state
+    const changed = before
+      ? moved.filter((c) => before.cues.find((o) => o.key === c.key)?.ms !== c.ms).map((c) => c.key)
+      : keys
+    const edited = [...since.edited, ...changed.filter((k) => !since.edited.includes(k))]
     if (sameGesture) {
       const stepped = commit(state, moved, { grid: action.grid, edited, gridGesture: gesture })
       return { ...stepped, past: state.past, future: state.future }

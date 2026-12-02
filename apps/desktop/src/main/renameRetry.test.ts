@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { trackMediaStream } from './mediaStreams'
+import { mediaWriteSettled } from './mediaWrites'
 import {
   FILE_IN_USE_MARKER,
   isFileInUseError,
@@ -125,6 +126,80 @@ describe('renameWithRetry', () => {
     await renameWithRetry('/tmp/x', track, { rename, sleep: async () => {}, platform: 'darwin' })
 
     expect(openAtAttempt).toEqual([true, false])
+  })
+
+  // On Windows the stream is cut before each attempt, and the player reloads the moment it is
+  // cut: it reopened the file between two attempts, a second cut sent it to the recovery
+  // transcode, whose ffmpeg holds the file where no release reaches, and the save failed as
+  // "in use" because of Surco itself. From the first release until the rename lands, a media
+  // request for the path waits instead of opening it.
+  describe('while a write lands over a track', () => {
+    const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+    async function waitsDuring(platform: NodeJS.Platform, to: string, refusals: number) {
+      const events: string[] = []
+      const waits: Promise<void>[] = []
+      let attempt = 0
+      const rename = vi.fn(async () => {
+        const n = ++attempt
+        events.push(`rename ${n}`)
+        const wait = mediaWriteSettled(to).then(() => {
+          events.push(`served after rename ${n}`)
+        })
+        waits.push(wait)
+        await tick()
+        events.push(`rename ${n} ends`)
+        if (n <= refusals) throw inUse('EBUSY')
+      })
+      await renameWithRetry('/tmp/x', to, { rename, sleep: tick, platform })
+      await Promise.all(waits)
+      return events
+    }
+
+    it('holds media requests for the destination until the rename lands on Windows', async () => {
+      expect(await waitsDuring('win32', '/m/held-win.aiff', 1)).toEqual([
+        'rename 1',
+        'rename 1 ends',
+        'rename 2',
+        'rename 2 ends',
+        'served after rename 1',
+        'served after rename 2',
+      ])
+    })
+
+    it('holds them until the rename gives up, then lets them through', async () => {
+      const to = '/m/never-free.aiff'
+      const rename = vi.fn(async () => {
+        throw inUse('EPERM')
+      })
+      await expect(
+        renameWithRetry('/tmp/x', to, { rename, sleep: async () => {}, platform: 'win32' }),
+      ).rejects.toThrow(FILE_IN_USE_MARKER)
+
+      const wait = mediaWriteSettled(to)
+      expect(await Promise.race([wait.then(() => true), tick().then(() => false)])).toBe(true)
+    })
+
+    // Elsewhere the stream is cut only once a rename has been refused, and only from then on
+    // is there anything to protect.
+    it('leaves media requests alone elsewhere while the rename works', async () => {
+      expect(await waitsDuring('darwin', '/m/free-mac.aiff', 0)).toEqual([
+        'rename 1',
+        'served after rename 1',
+        'rename 1 ends',
+      ])
+    })
+
+    it('holds them elsewhere from the first refusal until the rename lands', async () => {
+      expect(await waitsDuring('darwin', '/m/held-mac.aiff', 1)).toEqual([
+        'rename 1',
+        'served after rename 1',
+        'rename 1 ends',
+        'rename 2',
+        'rename 2 ends',
+        'served after rename 2',
+      ])
+    })
   })
 
   // The bug this exists for: a Windows antivirus (or indexer, or player) holds the

@@ -12,7 +12,10 @@ vi.mock('electron', () => {
   return { app: { getPath: () => dir }, nativeImage: {} }
 })
 
+vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
+
 import { app } from 'electron'
+import log from 'electron-log/main'
 import { mediaPathFromUrl, mediaRecoveryUrl, mediaReloadUrl, mediaUrl } from '../shared/media'
 import { type AiffLayout, parseAiffFile, virtualWavSize } from './aiffWav'
 import { type MediaProtocolDeps, serveMedia } from './mediaProtocol'
@@ -38,19 +41,24 @@ const fakeDeps = (allowed: string[]) => {
     trackMediaStream: (path: string, stream: ReadStream) => {
       tracked.push({ path, stream })
     },
+    mediaWriteSettled: vi.fn(async (_path: string) => {}),
   } satisfies MediaProtocolDeps
   return { deps, tracked }
 }
 
 const get = (url: string, headers: Record<string, string> = {}) => new Request(url, { headers })
 
-// A PCM source sends a playback's first request on to its versioned URL; this follows it,
-// as the element does.
+// A PCM source sends a playback's first request on to its versioned URL, and the element
+// asks every later range there. This does the same: a range further in is asked at the URL
+// the playback's opening request was sent on to.
 async function served(req: Request, deps: MediaProtocolDeps): Promise<Response> {
   const res = await serveMedia(req, deps)
-  if (res.status !== 302) return res
+  const versioned = new URL(req.url).searchParams.has('v')
+  const opening =
+    res.status === 409 && !versioned ? await serveMedia(new Request(req.url), deps) : res
+  if (opening.status !== 302) return res
   return serveMedia(
-    new Request(res.headers.get('Location') as string, { headers: req.headers }),
+    new Request(opening.headers.get('Location') as string, { headers: req.headers }),
     deps,
   )
 }
@@ -179,6 +187,33 @@ describe('serveMedia', () => {
     expect(deps.resolveRecovered).not.toHaveBeenCalled()
   })
 
+  // A save over the track cuts its stream and the element asks again at once: opening the file
+  // (or the recovery's ffmpeg) in the middle of the save's rename attempts is what made Windows
+  // refuse the save because of Surco itself. The request waits for the write first.
+  it('opens nothing for a track being written until the write is over', async () => {
+    const { deps, tracked } = fakeDeps([track])
+    let over = () => {}
+    deps.mediaWriteSettled.mockReturnValue(
+      new Promise<void>((resolve) => {
+        over = resolve
+      }),
+    )
+
+    const plain = serveMedia(get(mediaUrl(track)), deps)
+    const recovery = serveMedia(get(mediaRecoveryUrl(track)), deps)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(deps.mediaWriteSettled).toHaveBeenCalledWith(track)
+    expect(deps.resolvePlayable).not.toHaveBeenCalled()
+    expect(deps.resolveRecovered).not.toHaveBeenCalled()
+    expect(tracked).toEqual([])
+    over()
+    expect((await plain).status).toBe(200)
+    expect((await recovery).status).toBe(200)
+    await body(await plain)
+    await body(await recovery)
+  })
+
   // Saving over a track first closes every stream holding it (Windows refuses to rename an
   // open file), looked up by the path the renderer plays.
   it('registers each stream of the original file under the requested path', async () => {
@@ -240,6 +275,24 @@ describe('serveMedia', () => {
       expect((await body(res)).length).toBe(0)
     })
 
+    // The element only learns that the request failed; why (ffmpeg's stderr on a recovery,
+    // EBUSY, a header that would not parse) must reach the log or nobody can ever tell. A
+    // track deleted or moved is no mystery and would only add noise.
+    it('logs why a track could not be served, except a file that is simply gone', async () => {
+      const { deps } = fakeDeps([track, join(work, 'gone-quietly.mp3')])
+      deps.resolveRecovered.mockRejectedValue(new Error('ffmpeg exited 1: Invalid data found'))
+      vi.mocked(log.warn).mockClear()
+
+      await serveMedia(get(mediaUrl(join(work, 'gone-quietly.mp3'))), deps)
+      expect(log.warn).not.toHaveBeenCalled()
+      await serveMedia(get(mediaRecoveryUrl(track)), deps)
+      expect(log.warn).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(log.warn).mock.calls[0].join(' ')).toContain(
+        'ffmpeg exited 1: Invalid data found',
+      )
+      expect(vi.mocked(log.warn).mock.calls[0].join(' ')).toContain(track)
+    })
+
     it('refuses a stranger path with no bytes', async () => {
       const { deps } = fakeDeps([])
 
@@ -273,17 +326,93 @@ describe('serveMedia', () => {
       expect(res.headers.get('Location')).toBeNull()
     })
 
-    it('serves a temp transcode and a recovery WAV with no redirect', async () => {
+    // A temp never changes, but a rewrite of the original gets a new temp, whose header (a
+    // LIST chunk, another bit depth) can differ: an element that read the old temp's header
+    // and asked its ranges of the new one played 24-bit noise at full scale. A temp WAV's
+    // playback is tied to that temp, so the new one refuses the old element.
+    it('ties a playback of a temp WAV to that temp, so the temp of a rewrite refuses its ranges', async () => {
       const aiff = join(work, 'falls-back.aiff')
       writeFileSync(aiff, Buffer.alloc(20))
       const temp = join(work, 'falls-back-playable.wav')
+      const rewritten = join(work, 'falls-back-playable-2.wav')
       writeFileSync(temp, Buffer.alloc(300, 7))
-      const { deps } = fakeDeps([aiff])
+      writeFileSync(rewritten, Buffer.alloc(300, 9))
+      const { deps, tracked } = fakeDeps([aiff])
       deps.resolvePlayable.mockResolvedValue({ kind: 'file', path: temp })
       deps.resolveRecovered.mockResolvedValue({ kind: 'file', path: temp })
+      const first = await serveMedia(get(mediaUrl(aiff)), deps)
+      const recovery = await serveMedia(get(mediaRecoveryUrl(aiff)), deps)
+      expect(first.status).toBe(302)
+      expect(recovery.status).toBe(302)
+      const ranged = (res: Response) =>
+        serveMedia(get(res.headers.get('Location') as string, { range: 'bytes=100-' }), deps)
 
-      expect((await serveMedia(get(mediaUrl(aiff)), deps)).status).toBe(200)
-      expect((await serveMedia(get(mediaRecoveryUrl(aiff)), deps)).status).toBe(200)
+      expect((await ranged(first)).status).toBe(206)
+      deps.resolvePlayable.mockResolvedValue({ kind: 'file', path: rewritten })
+      deps.resolveRecovered.mockResolvedValue({ kind: 'file', path: rewritten })
+      const refused = await ranged(first)
+      expect(refused.status).toBe(409)
+      expect((await body(refused)).length).toBe(0)
+      expect((await ranged(recovery)).status).toBe(409)
+      expect(tracked).toEqual([])
+    })
+
+    // The art-stripped FLAC is a temp too, but compressed: it decodes its own frames, as an
+    // MP3 does, and is served as before.
+    it('serves a compressed temp with no redirect', async () => {
+      const flac = join(work, 'badpic.flac')
+      const stripped = join(work, 'badpic-stripped.flac')
+      writeFileSync(stripped, bytes)
+      const { deps } = fakeDeps([flac])
+      deps.resolvePlayable.mockResolvedValue({ kind: 'file', path: stripped })
+
+      expect((await serveMedia(get(mediaUrl(flac), { range: 'bytes=0-9' }), deps)).status).toBe(206)
+    })
+
+    // The source rewritten into one whose header cannot be read has no signature any more:
+    // the element still decodes with the header it read first, so its ranges are refused.
+    it('refuses a range asked under a signature the source no longer has', async () => {
+      const { deps, tracked } = fakeDeps([wavPath])
+      deps.resolvePlayable.mockResolvedValue(signed('fmt-a:44:400'))
+      const first = await serveMedia(get(mediaUrl(wavPath)), deps)
+      deps.resolvePlayable.mockResolvedValue({ kind: 'file', path: wavPath })
+
+      const res = await serveMedia(
+        get(first.headers.get('Location') as string, { range: 'bytes=100-' }),
+        deps,
+      )
+
+      expect(res.status).toBe(409)
+      expect((await body(res)).length).toBe(0)
+      expect(tracked).toEqual([])
+    })
+
+    // Chromium opens every playback with `bytes=0-` (measured in the app for MP3, FLAC, M4A,
+    // WAV and AIFF) and asks every later range at the URL it was sent on to. A range further
+    // in with no signature comes from an element that started while the source had none: the
+    // header it decodes with may not be the one the file has now.
+    it('refuses a range from inside a signed source asked without its signature', async () => {
+      const { deps, tracked } = fakeDeps([wavPath])
+      deps.resolvePlayable.mockResolvedValue(signed('fmt-a:44:400'))
+
+      const res = await serveMedia(get(mediaUrl(wavPath), { range: 'bytes=100-' }), deps)
+
+      expect(res.status).toBe(409)
+      expect((await body(res)).length).toBe(0)
+      expect(tracked).toEqual([])
+    })
+
+    it.each([
+      ['no range', {}],
+      ['a range from the first byte', { range: 'bytes=0-' }],
+      ['a bounded range from the first byte', { range: 'bytes=0-99' }],
+    ])('sends a playback opening with %s on to the signed URL', async (_name, headers) => {
+      const { deps } = fakeDeps([wavPath])
+      deps.resolvePlayable.mockResolvedValue(signed('fmt-a:44:400'))
+
+      const res = await serveMedia(get(mediaUrl(wavPath), headers), deps)
+
+      expect(res.status).toBe(302)
     })
 
     it('sends the first request for a WAV on to the URL of what it decodes', async () => {

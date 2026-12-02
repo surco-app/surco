@@ -4862,7 +4862,7 @@ describe('Editor Discogs apply', () => {
     await search()
     const asked = vi.mocked(window.api.search).mock.calls.map((c) => c[1])
     expect(asked).toEqual(['discogs'])
-    fireEvent.click(screen.getByTestId('discogs-query-scope'))
+    fireEvent.click(screen.getByTestId('discogs-catalogs'))
     expect(screen.getByTestId('view-menu-bandcamp')).toHaveAttribute('aria-checked', 'false')
   })
 

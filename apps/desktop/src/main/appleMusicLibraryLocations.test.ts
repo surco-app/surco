@@ -14,6 +14,11 @@ vi.mock('./applemusic', async (importOriginal) => ({
   runOsascript: (...a: unknown[]) => runOsascript(...a),
 }))
 
+vi.mock('node:fs/promises', async (real) => ({
+  ...(await real<object>()),
+  access: async () => undefined,
+}))
+
 import { rmSync } from 'node:fs'
 import { app } from 'electron'
 import { readLibraryPlaylist } from './appleMusicPlaylists'

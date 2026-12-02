@@ -46,7 +46,7 @@ function track(id: string, inputPath: string): TrackItem {
 }
 
 function Harness({ tracks }: { tracks: TrackItem[] }): React.JSX.Element {
-  const { audioRef, togglePlay } = usePlayer({
+  const { audioRef, togglePlay, playPause, scrub } = usePlayer({
     tracks,
     selected: tracks[0] ?? null,
     selectedId: tracks[0]?.id ?? null,
@@ -56,6 +56,8 @@ function Harness({ tracks }: { tracks: TrackItem[] }): React.JSX.Element {
       {/* biome-ignore lint/a11y/useMediaCaption: silent test fixture */}
       <audio ref={audioRef} data-testid="audio" />
       <button type="button" data-testid="toggle" onClick={togglePlay} />
+      <button type="button" data-testid="play-pause" onClick={playPause} />
+      <button type="button" data-testid="scrub-60" onClick={() => scrub(60)} />
     </>
   )
 }
@@ -580,6 +582,102 @@ describe('usePlayer decode-failure recovery', () => {
     expect(audio.play).toHaveBeenCalledTimes(3)
   })
 
+  // A track at rest sits on an element that failed, which ignores play(): the card's Play did
+  // nothing in the app, and only a double click on the row (twice, the first closes the
+  // player) brought it back, and then from the start. Play on the card starts it again from
+  // where it came to rest, with a fresh episode, as a start the DJ asks for.
+  it('starts a rested track again from where it came to rest when the DJ presses Play', () => {
+    const audio = playedTrack('/m/back.flac')
+    fireEvent.playing(audio)
+    clock(audio, 42)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+    const placed = clock(audio, 42)
+    const given = sources(audio)
+    const plays = (audio.play as ReturnType<typeof vi.fn>).mock.calls.length
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect(given).toHaveLength(1)
+    expect(isRecoveryUrl(given[0])).toBe(false)
+    expect(mediaPathFromUrl(given[0])).toBe('/m/back.flac')
+    expect(placed).toEqual([42])
+    expect((audio.play as ReturnType<typeof vi.fn>).mock.calls.length).toBe(plays + 1)
+    fireEvent.playing(audio)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(given).toHaveLength(2)
+    expect(isRecoveryUrl(given[1])).toBe(false)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    expect(given).toHaveLength(3)
+    expect(isRecoveryUrl(given[2])).toBe(true)
+  })
+
+  // A rest can come far from where the episode began: a recovery stream refused after a seek
+  // rests at the seek, past the failure. Moving the playhead there must not end the episode as
+  // if the track had played on, or Play on the card met the failed element and sat silent
+  // with a spinner. Play starts it again where the playhead is.
+  it('starts a track that came to rest past where it first failed again from the playhead', () => {
+    const audio = playedTrack('/m/rewritten-recovery.flac')
+    fireEvent.playing(audio)
+    clock(audio, 57)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    clock(audio, 88)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    fireEvent.timeUpdate(audio)
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+    const placed = clock(audio, 88)
+    const given = sources(audio)
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect(given).toHaveLength(1)
+    expect(isRecoveryUrl(given[0])).toBe(false)
+    expect(placed).toEqual([88])
+  })
+
+  // A failed element ignores a seek, so a click on the waveform at rest moved nothing and Play
+  // went back to where it stopped: no way to skip past a damaged spot. The click loads the
+  // track again there, silent, so the card shows the spot and Play starts from it.
+  it('moves a track at rest to where the DJ clicks, without sounding it', () => {
+    const audio = playedTrack('/m/skip.flac')
+    fireEvent.playing(audio)
+    clock(audio, 30)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    failWith(audio, MEDIA_ERR_NETWORK)
+    const placed = clock(audio, 30)
+    const given = sources(audio)
+    const plays = (audio.play as ReturnType<typeof vi.fn>).mock.calls.length
+    fireEvent.click(screen.getByTestId('scrub-60'))
+    expect(given).toHaveLength(1)
+    expect(isRecoveryUrl(given[0])).toBe(false)
+    expect(mediaPathFromUrl(given[0])).toBe('/m/skip.flac')
+    expect(placed).toEqual([60])
+    expect((audio.play as ReturnType<typeof vi.fn>).mock.calls.length).toBe(plays)
+  })
+
+  it('seeks a healthy track in place when the DJ clicks the waveform', () => {
+    const audio = playedTrack('/m/fine.flac')
+    Object.defineProperty(audio, 'duration', { value: 120, configurable: true })
+    const placed = clock(audio, 10)
+    const given = sources(audio)
+    fireEvent.click(screen.getByTestId('scrub-60'))
+    expect(given).toHaveLength(0)
+    expect(placed).toEqual([60])
+  })
+
+  it('plays and pauses a healthy track in place from the card', () => {
+    const audio = playedTrack('/m/fine.flac')
+    const given = sources(audio)
+    Object.defineProperty(audio, 'paused', { value: false, configurable: true })
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect(audio.pause).toHaveBeenCalledOnce()
+    Object.defineProperty(audio, 'paused', { value: true, configurable: true })
+    const plays = (audio.play as ReturnType<typeof vi.fn>).mock.calls.length
+    fireEvent.click(screen.getByTestId('play-pause'))
+    expect((audio.play as ReturnType<typeof vi.fn>).mock.calls.length).toBe(plays + 1)
+    expect(given).toHaveLength(0)
+  })
+
   // An episode ends once the track has played on well past where it failed: a later failure
   // is another one and gets its own reload.
   it('starts a new episode once the track has played on past where it failed', () => {
@@ -659,6 +757,73 @@ describe('usePlayer decode-failure recovery', () => {
       fireEvent.playing(audio)
     }
     expect(given).toHaveLength(MAX_ERROR_RELOADS)
+  })
+
+  // A track at rest stayed locked: launched again by the DJ, any failure was ignored, with no
+  // recovery and Pause with a spinner on a silent card. A start the DJ asks for is a new try.
+  function TwoTracks({ tracks }: { tracks: TrackItem[] }): React.JSX.Element {
+    const { audioRef, toggleTrack } = usePlayer({ tracks, selected: null, selectedId: null })
+    return (
+      <>
+        {/* biome-ignore lint/a11y/useMediaCaption: silent test fixture */}
+        <audio ref={audioRef} data-testid="audio" />
+        {tracks.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            data-testid={`play-${t.id}`}
+            onClick={() => toggleTrack(t)}
+          />
+        ))}
+      </>
+    )
+  }
+
+  // The DJ plays another row and then comes back to the rested one: no close in between.
+  function playedThenBack(): { audio: HTMLAudioElement; back: () => void } {
+    render(<TwoTracks tracks={[track('a', '/m/rested.flac'), track('b', '/m/other.flac')]} />)
+    const audio = screen.getByTestId('audio') as HTMLAudioElement
+    audio.play = vi.fn().mockResolvedValue(undefined)
+    audio.pause = vi.fn()
+    audio.load = vi.fn()
+    fireEvent.click(screen.getByTestId('play-a'))
+    fireEvent.play(audio)
+    const back = () => {
+      fireEvent.click(screen.getByTestId('play-b'))
+      fireEvent.click(screen.getByTestId('play-a'))
+      fireEvent.play(audio)
+    }
+    return { audio, back }
+  }
+
+  it('handles a failure afresh once the DJ starts a rested track again', () => {
+    const { audio, back } = playedThenBack()
+    fireEvent.error(audio)
+    fireEvent.error(audio)
+    back()
+    const pauses: number[] = []
+    audio.addEventListener('pause', () => pauses.push(1))
+    fireEvent.error(audio)
+    expect(isRecoveryUrl(audio.src)).toBe(true)
+    fireEvent.error(audio)
+    expect(pauses).toHaveLength(1)
+  })
+
+  it('gives a track the DJ starts again its full allowance of reloads', () => {
+    const { audio, back } = playedThenBack()
+    fireEvent.playing(audio)
+    for (let i = 0; i <= MAX_ERROR_RELOADS; i++) {
+      clock(audio, 10 + i * (EPISODE_MOVED_ON_SECONDS + 1))
+      fireEvent.timeUpdate(audio)
+      failWith(audio, 3)
+      fireEvent.playing(audio)
+    }
+    back()
+    fireEvent.playing(audio)
+    const given = sources(audio)
+    failWith(audio, 3)
+    expect(given).toHaveLength(1)
+    expect(isRecoveryUrl(given[0])).toBe(false)
   })
 
   it('reloads again once the earlier reloads are a while ago', () => {
@@ -840,6 +1005,38 @@ describe('usePlayer keeps the player visible while a track sounds', () => {
     act(() => api.player?.toggleTrack(a))
     // biome-ignore lint/style/noNonNullAssertion: player is set after render
     expectInvariant(api.player!)
+  })
+
+  // With the player open, the first click of a double click on another row selects it, and the
+  // player follows the selection and starts it; the double click then reached toggleTrack on
+  // the track it had just started and stopped it. Double-clicking down a crate closed the
+  // player on every row.
+  it('keeps playing a row the player started on the first click of the same double click', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const a = track('a', '/m/a.wav')
+    const b = track('b', '/m/b.wav')
+    const { api, view, audio, Comp } = harness({ tracks: [a, b], selectedId: 'a' })
+    act(() => api.player?.toggleTrack(a))
+    view.rerender(<Comp tracks={[a, b]} selectedId="b" />)
+    expect(mediaPathFromUrl(audio.src)).toBe('/m/b.wav')
+    now.mockReturnValue(1_000_000 + 300)
+    act(() => api.player?.toggleTrack(b))
+    expect(api.player?.playerVisible).toBe(true)
+    expect(mediaPathFromUrl(audio.src)).toBe('/m/b.wav')
+    now.mockRestore()
+  })
+
+  it('still stops a row the selection started a while ago when it is double-clicked', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const a = track('a', '/m/a.wav')
+    const b = track('b', '/m/b.wav')
+    const { api, view, Comp } = harness({ tracks: [a, b], selectedId: 'a' })
+    act(() => api.player?.toggleTrack(a))
+    view.rerender(<Comp tracks={[a, b]} selectedId="b" />)
+    now.mockReturnValue(1_000_000 + 5_000)
+    act(() => api.player?.toggleTrack(b))
+    expect(api.player?.playerVisible).toBe(false)
+    now.mockRestore()
   })
 
   // The in-place-export restart path: while a track plays, exporting it in place rewrites

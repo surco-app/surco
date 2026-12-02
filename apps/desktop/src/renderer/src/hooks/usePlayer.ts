@@ -23,6 +23,11 @@ export const LISTENED_SECONDS = 5
 // not time heard (the element reports about four times a second while it plays).
 const MAX_HEARD_STEP = 1
 
+// Longer than the double-click interval of macOS and Windows (500 ms by default): a row the
+// selection started this recently is the one the double click's own first click selected.
+// Stopping a row on purpose this soon after it started is no gesture anyone makes.
+const SAME_GESTURE_MS = 1000
+
 // The selection has to rest this long before its playable is warmed, so arrowing
 // through a crate doesn't fire a transcode per row it passes.
 const PREWARM_SETTLE_MS = 400
@@ -35,6 +40,10 @@ export interface Player {
   // The track whose card the player shows: the playing one, or the selection fallback.
   playerTrack: TrackItem | null
   togglePlay: () => void
+  // The card's Play/Pause. On a track at rest it starts it again from where it stopped.
+  playPause: () => void
+  // The card's waveform and progress bar: moves the playhead to an absolute time.
+  scrub: (seconds: number) => void
   // Nudge the playhead by ±seconds (the ←/→ shortcuts, live while the player is open).
   seek: (delta: number) => void
   // The double-click-a-row gesture: plays that track (opening the player), or stops it
@@ -79,6 +88,16 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
   const resumeRef = useRef<{ path: string; time: number } | null>(null)
   const onListenedRef = useRef(onListened)
   onListenedRef.current = onListened
+  // The error episode in course and the reload budget (see the error effect below). A start
+  // the DJ asks for clears both, so a track that came to rest is never locked out of them.
+  const episodeRef = useRef<{
+    path: string
+    at: number
+    step: 'reloaded' | 'recovering' | 'rested'
+  } | null>(null)
+  const budgetRef = useRef(reloadBudget())
+  // The track the player last started by following the selection, and when.
+  const followedRef = useRef<{ id: string; at: number } | null>(null)
 
   // Adds up the time the playing track actually sounds, and reports it heard once.
   useEffect(() => {
@@ -109,6 +128,8 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     // Only a genuinely different track counts as a new listen for the lifetime tally:
     // the in-place-export watcher below restarts the SAME track from its new path.
     if (track.id !== playingIdRef.current) window.api.recordStat('listened')
+    episodeRef.current = null
+    budgetRef.current.reset()
     // The custom surco:// scheme streams the file from the main process, so the
     // <audio> element seeks through it without buffering the whole track in memory.
     audio.src = mediaUrl(track.inputPath)
@@ -243,9 +264,7 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     // transcode, resumed there too (a damaged rip pays that one brief retry); a third, rest.
     // At most one reload and one recovery per episode, and the budget caps them all: never a
     // loop.
-    let episode: { path: string; at: number; step: 'reloaded' | 'recovering' | 'rested' } | null =
-      null
-    const budget = reloadBudget()
+    const budget = budgetRef.current
     let sounded = false
     // Whether the DJ has it playing, from the element's play and pause events. Not
     // `audio.paused`: Chromium reports a refused element as paused without a pause event,
@@ -255,7 +274,15 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
       sounded = true
     }
     const onTimeUpdate = (): void => {
-      if (episode && audio.currentTime >= episode.at + EPISODE_MOVED_ON_SECONDS) episode = null
+      const episode = episodeRef.current
+      // A rest is ended only by the DJ starting the track again: the playhead moving there is a
+      // seek or the pause that rest sends, never the track playing on.
+      if (
+        episode &&
+        episode.step !== 'rested' &&
+        audio.currentTime >= episode.at + EPISODE_MOVED_ON_SECONDS
+      )
+        episodeRef.current = null
     }
     const onPlay = (): void => {
       wantsSound = true
@@ -271,22 +298,23 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     const onError = (): void => {
       const path = playingPathRef.current
       if (!path || !audio.src) return
-      const current = episode?.path === path ? episode : null
+      const current = episodeRef.current?.path === path ? episodeRef.current : null
       if (current?.step === 'rested') return
       const detail = audio.error?.message ?? 'unknown'
       const reload = !current && sounded && !isRecoveryUrl(audio.src)
       const recover = !reload && current?.step !== 'recovering' && !isRecoveryUrl(audio.src)
       sounded = false
       const spent = (reload || recover) && !budget.spend()
+      const at = current?.at ?? audio.currentTime
       if (reload && !spent) {
-        episode = { path, at: audio.currentTime, step: 'reloaded' }
-        resume(mediaReloadUrl(path), episode.at)
+        episodeRef.current = { path, at, step: 'reloaded' }
+        resume(mediaReloadUrl(path), at)
         return
       }
       if (recover && !spent) {
-        episode = { path, at: current?.at ?? audio.currentTime, step: 'recovering' }
+        episodeRef.current = { path, at, step: 'recovering' }
         window.api.logError(`playback: element rejected ${path} (${detail}), retrying repaired`)
-        resume(mediaRecoveryUrl(path), episode.at)
+        resume(mediaRecoveryUrl(path), at)
         return
       }
       window.api.logError(
@@ -294,7 +322,7 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
           ? `playback: ${path} kept failing (${detail}), resting`
           : `playback: recovery stream for ${path} failed too (${detail})`,
       )
-      episode = { path, at: current?.at ?? audio.currentTime, step: 'rested' }
+      episodeRef.current = { path, at, step: 'rested' }
       // At rest the card shows Play. A failed element is often already marked paused without
       // a pause event, so the event is sent by hand when pause() would send none.
       if (audio.paused) audio.dispatchEvent(new Event('pause'))
@@ -356,6 +384,45 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     return { path, time: audio.currentTime }
   }, [])
 
+  // At rest the element is a failed one, and Chromium ignores play() on it: the card's Play
+  // did nothing at all. So Play there loads the track afresh at the playhead, where it came to
+  // rest (a refused recovery rests at a seek, past where the episode began), and the DJ asking
+  // for it again earns it a fresh episode and budget, as any start does.
+  const playPause = useCallback((): void => {
+    const audio = audioRef.current
+    if (!audio) return
+    const path = playingPathRef.current
+    const rested = episodeRef.current
+    if (path && rested?.path === path && rested.step === 'rested') {
+      episodeRef.current = null
+      budgetRef.current.reset()
+      const at = audio.currentTime
+      audio.src = mediaUrl(path)
+      audio.currentTime = at
+      audio.play().catch(() => {})
+      return
+    }
+    if (audio.paused) audio.play().catch(() => {})
+    else audio.pause()
+  }, [])
+
+  // A failed element ignores a seek, so at rest a click on the waveform loads the track again
+  // at that spot, silent: the card shows where it is and Play starts there, which is how a DJ
+  // skips past a damaged spot. The rest holds until Play, so a load that fails again stays put.
+  const scrub = useCallback((seconds: number): void => {
+    const audio = audioRef.current
+    if (!audio) return
+    const path = playingPathRef.current
+    const rested = episodeRef.current
+    if (path && rested?.path === path && rested.step === 'rested') {
+      audio.src = mediaUrl(path)
+      audio.currentTime = seconds
+      return
+    }
+    if (Number.isFinite(audio.duration))
+      audio.currentTime = Math.min(Math.max(seconds, 0), audio.duration)
+  }, [])
+
   const seek = useCallback((delta: number): void => {
     const audio = audioRef.current
     if (!audio || !Number.isFinite(audio.duration)) return
@@ -366,8 +433,10 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
   // track. Guarded against re-playing the one already loaded.
   // biome-ignore lint/correctness/useExhaustiveDependencies: selectedId is the trigger; `selected` is read fresh, and depending on it would re-fire every render.
   useEffect(() => {
-    if (playerVisibleRef.current && selected && selected.id !== playingIdRef.current)
+    if (playerVisibleRef.current && selected && selected.id !== playingIdRef.current) {
+      followedRef.current = { id: selected.id, at: Date.now() }
       startPlayback(selected)
+    }
   }, [selectedId, playerVisible, startPlayback])
 
   // Double-clicking a row toggles it: play the track (opening the player) unless it's
@@ -376,9 +445,14 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
   const toggleTrack = useCallback(
     (track: TrackItem): void => {
       // startPlayback opens the card itself (the invariant lives there), so this only
-      // chooses between play and stop.
-      if (playingIdRef.current === track.id) closePlayer()
-      else startPlayback(track)
+      // chooses between play and stop. With the player open, a double click's first click
+      // selects the row and the player follows it, so the row is already playing when the
+      // double click lands: that is the DJ asking for it, not stopping it.
+      const followed = followedRef.current
+      followedRef.current = null
+      if (playingIdRef.current !== track.id) startPlayback(track)
+      else if (followed?.id !== track.id || Date.now() - followed.at >= SAME_GESTURE_MS)
+        closePlayer()
     },
     [startPlayback, closePlayer],
   )
@@ -392,6 +466,8 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     playerVisible,
     playerTrack,
     togglePlay,
+    playPause,
+    scrub,
     seek,
     toggleTrack,
     closePlayer,

@@ -703,11 +703,10 @@ describe('CuesSection maximized', () => {
     expect(editor()).toHaveAttribute('data-maximized', 'true')
   })
 
-  it('shows the quantize set in Settings and draws the beats on the zoomed wave only then', async () => {
+  it('shows the quantize set in Settings', async () => {
     setup({ cueQuantize: 'beat' })
     await maximize()
     expect(screen.getByTestId('cues-quantize')).toHaveTextContent('Beat')
-    expect(screen.getAllByTestId('cue-detail-beat').length).toBeGreaterThan(0)
   })
 
   it('shows the jump set in Settings', async () => {

@@ -62,10 +62,36 @@ describe('CueWaveDetail', () => {
     expect(screen.getByTestId('cue-detail-playhead').style.left).toBe('')
   })
 
+  it('marks a beat at rest with a short notch at the top and the bottom only, so the wave between them stays clean', () => {
+    setup({ bars: 8 })
+    for (const beat of screen.getAllByTestId('cue-detail-beat')) {
+      expect(beat.style.backgroundColor).toBe('')
+      const notches = within(beat).getAllByTestId('cue-detail-notch')
+      expect(notches).toHaveLength(2)
+      for (const notch of notches) expect(notch.style.backgroundColor).toBe('var(--color-fg-dim)')
+    }
+  })
+
+  it('leaves the beats out once they would be closer than 8 px, and keeps a bar line only every 4 bars once bars would be closer than 10 px, so a far zoom never turns the wave into a curtain', () => {
+    setup({ bars: 64 })
+    expect(screen.queryAllByTestId('cue-detail-beat')).toHaveLength(0)
+    const bars = screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
+    expect(bars.length).toBeGreaterThan(10)
+    for (const ms of bars) expect((ms / 2000) % 4).toBe(0)
+  })
+
+  it('draws the bar lines red across the wave at 0.9', () => {
+    setup({ bars: 8 })
+    for (const line of screen.getAllByTestId('cue-detail-bar')) {
+      expect(line.style.backgroundColor).toBe('var(--color-danger)')
+      expect(line.style.opacity).toBe('0.9')
+    }
+  })
+
   it('draws a faint tick on every beat between the bar lines when quantizing to the beat, so a cue on a beat sits on the grid', () => {
-    setup({ quantize: 'beat' })
+    setup({ quantize: 'beat', bars: 8 })
     const ticks = screen.getAllByTestId('cue-detail-beat')
-    expect(ticks).toHaveLength(48)
+    expect(ticks).toHaveLength(24)
     const bars = new Set(screen.getAllByTestId('cue-detail-bar').map((b) => b.style.left))
     for (const tick of ticks) {
       expect(bars.has(tick.style.left)).toBe(false)
@@ -73,9 +99,15 @@ describe('CueWaveDetail', () => {
     }
   })
 
-  it('draws no beat ticks when quantizing to the bar, where every cue sits on a bar line', () => {
-    setup()
-    expect(screen.queryAllByTestId('cue-detail-beat')).toHaveLength(0)
+  it('draws the beat notches over the wave when quantizing to the bar too, so the three beats between two red downbeats can still be counted against the kicks', () => {
+    const { container } = setup({ bars: 8 })
+    const ticks = screen.getAllByTestId('cue-detail-beat')
+    expect(ticks).toHaveLength(24)
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement
+    for (const tick of ticks) {
+      expect(within(tick).getAllByTestId('cue-detail-notch')).toHaveLength(2)
+      expect(canvas.compareDocumentPosition(tick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
   })
 
   it('draws every bar downbeat where the grid itself says beat 1 and not counted from its first beat, and keeps the memory-cue red off the bars', () => {
@@ -93,14 +125,11 @@ describe('CueWaveDetail', () => {
       const downbeats = shifted.filter((b) => b.beat === 1).map((b) => b.ms)
       for (const line of lines) {
         expect(downbeats).toContain(Number(line.dataset.ms))
-        expect(Number(line.style.opacity)).toBeGreaterThanOrEqual(0.7)
-        expect(Number(line.style.opacity)).toBeLessThanOrEqual(0.9)
+        expect(line.style.opacity).toBe('0.9')
         expect(line.style.width).toBe('1px')
         expect(line.childElementCount).toBe(0)
       }
       expect(new Set(lines.map((l) => (Number(l.dataset.ms) / 500) % 4))).toEqual(new Set([2]))
-      const ticks = screen.getAllByTestId('cue-detail-beat')
-      for (const tick of ticks) expect(tick.style.backgroundColor).toBe('var(--color-fg-dim)')
       const tinted = [...view.container.querySelectorAll<HTMLElement>('*')].filter((el) =>
         [el.style.backgroundColor, el.style.borderTopColor, el.style.borderBottomColor].includes(
           red,
@@ -855,6 +884,112 @@ describe('CueWaveDetail', () => {
     expect(onZoom).toHaveBeenCalledTimes(2)
   })
 
+  const following = (over: Partial<React.ComponentProps<typeof CueWaveDetail>> = {}) => {
+    const view = setup(over)
+    view.onScrub.mockImplementation((ms) => view.rerender({ ...over, playheadMs: ms }))
+    return { ...view, stage: screen.getByTestId('cue-detail') }
+  }
+
+  it('moves through the track with a sideways two-finger swipe, as far as the wave travelled under the fingers, landing on a beat', () => {
+    const { onScrub, stage } = following()
+    expect(fireEvent.wheel(stage, { deltaX: 100, deltaY: 3 })).toBe(false)
+    expect(onScrub.mock.calls).toEqual([[bar(36)]])
+    fireEvent.wheel(stage, { deltaX: -50 })
+    expect(onScrub.mock.calls).toEqual([[bar(36)], [bar(34)]])
+  })
+
+  it('adds up the small steps of a slow swipe, so a gentle swipe still reaches the next beat', () => {
+    const { onScrub } = setup()
+    const stage = screen.getByTestId('cue-detail')
+    for (let i = 0; i < 3; i++) fireEvent.wheel(stage, { deltaX: 2 })
+    expect(onScrub.mock.calls).toEqual([[bar(32) + 500]])
+  })
+
+  it('starts a new swipe from wherever the playhead is once the last one has settled', () => {
+    vi.useFakeTimers()
+    try {
+      const { onScrub, rerender } = setup()
+      const stage = screen.getByTestId('cue-detail')
+      fireEvent.wheel(stage, { deltaX: 25 })
+      expect(onScrub.mock.calls).toEqual([[bar(33)]])
+      vi.advanceTimersByTime(1000)
+      rerender({ playheadMs: bar(40) })
+      fireEvent.wheel(stage, { deltaX: 25 })
+      expect(onScrub.mock.calls).toEqual([[bar(33)], [bar(41)]])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stops the playhead when the fingers lift, ignoring the momentum the trackpad keeps sending, since the DJ swipes to land on a beat', () => {
+    const { onScrub, stage } = following({ bars: 64 })
+    for (const deltaX of [6, 6, 6]) fireEvent.wheel(stage, { deltaX })
+    const lifted = onScrub.mock.calls.length
+    expect(lifted).toBeGreaterThan(0)
+    for (const deltaX of [5.4, 4.8, 4.3, 3.8, 3.4, 3, 2.7, 2.4, 2.1, 1.9, 1.7])
+      expect(fireEvent.wheel(stage, { deltaX })).toBe(false)
+    expect(onScrub.mock.calls.length - lifted).toBeLessThanOrEqual(4)
+    const coasted = onScrub.mock.calls.length
+    for (const deltaX of [1.5, 1.3, 1.1]) fireEvent.wheel(stage, { deltaX })
+    expect(onScrub.mock.calls.length).toBe(coasted)
+  })
+
+  it('follows the fingers again when they push during the momentum', () => {
+    const { onScrub, stage } = following({ bars: 64 })
+    for (const deltaX of [6, 5.4, 4.8, 4.3, 3.8, 3.4, 3]) fireEvent.wheel(stage, { deltaX })
+    const coasting = onScrub.mock.calls.length
+    for (const deltaX of [8, 8, 8]) fireEvent.wheel(stage, { deltaX })
+    expect(onScrub.mock.calls.length).toBeGreaterThan(coasting)
+  })
+
+  it('turns straight round at the end of the track, without a stretch of swipe back that moves nothing', () => {
+    const { onScrub, stage } = following({ playheadMs: 399000 })
+    fireEvent.wheel(stage, { deltaX: 300 })
+    expect(onScrub).toHaveBeenLastCalledWith(399500)
+    fireEvent.wheel(stage, { deltaX: -25 })
+    expect(onScrub).toHaveBeenLastCalledWith(397500)
+  })
+
+  it('never moves the playhead against the swipe, even from between two beats', () => {
+    const { onScrub, stage } = following({ playheadMs: bar(32) + 100 })
+    fireEvent.wheel(stage, { deltaX: 1 })
+    expect(onScrub).not.toHaveBeenCalled()
+    fireEvent.wheel(stage, { deltaX: 3 })
+    expect(onScrub.mock.calls).toEqual([[bar(32) + 500]])
+  })
+
+  it('swipes on from where playback has taken the playhead, so a swipe while playing never jumps back', () => {
+    const { onScrub, rerender, stage } = following({ playing: true })
+    fireEvent.wheel(stage, { deltaX: 25 })
+    expect(onScrub).toHaveBeenLastCalledWith(bar(33))
+    rerender({ playing: true, playheadMs: bar(33) + 300 })
+    fireEvent.wheel(stage, { deltaX: 25 })
+    expect(onScrub).toHaveBeenLastCalledWith(bar(34) + 500)
+  })
+
+  it('keeps a slightly diagonal swipe on the wave, so the editor does not scroll under it', () => {
+    const { onScrub, stage } = following()
+    fireEvent.wheel(stage, { deltaX: 25 })
+    expect(fireEvent.wheel(stage, { deltaX: 2, deltaY: 20 })).toBe(false)
+    expect(onScrub).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the playhead alone while the wave is being scrubbed by hand, whose pointer counts from where it started', () => {
+    const { onScrub, stage } = following()
+    fireEvent.mouseDown(stage, { button: 0, clientX: 200 })
+    fireEvent.wheel(stage, { deltaX: 100 })
+    expect(onScrub).not.toHaveBeenCalled()
+  })
+
+  it('drops the ghost cue when a swipe slides the wave from under a still pointer, so a click never lands away from it', () => {
+    const onHover = vi.fn<(ms: number | null) => void>()
+    const { stage } = following({ onPlace: vi.fn(), onHover })
+    fireEvent.mouseMove(stage, { clientX: 200 })
+    expect(onHover).toHaveBeenLastCalledWith(bar(32))
+    fireEvent.wheel(stage, { deltaX: 100 })
+    expect(onHover).toHaveBeenLastCalledWith(null)
+  })
+
   it('grows the zoomed wave into the free height of the full editor up to 360px, since rekordbox gives the wave only 32 levels and taller shows them as steps, and shrinks to 160px in a short window rather than run under the deck', () => {
     setup()
     const stage = screen.getByTestId('cue-detail')
@@ -1023,6 +1158,12 @@ describe('CueWaveDetail grid drag', () => {
       fireEvent.mouseUp(window)
       press(view, 204)
       expect(view.onMove).toHaveBeenCalledWith(bar(32), 10 * 20)
+    })
+
+    it('grabs the beat lines drawn when quantizing to the bar too, once they are 40 px apart', () => {
+      const view = gridSetup(false, { bars: 2 })
+      press(view, 252)
+      expect(view.onMove).toHaveBeenCalledWith(bar(32) + 500, 10 * 10)
     })
 
     it('grabs the beat lines once they are 40 px apart', () => {
@@ -1464,10 +1605,8 @@ describe('CueWaveDetail grid drag', () => {
   })
 
   it('draws the beat lines in the accent while dragging, and the grabbed beat thicker', () => {
-    const { stage } = gridSetup(true, { quantize: 'beat' })
-    expect(screen.getAllByTestId('cue-detail-beat')[0].style.backgroundColor).toBe(
-      'var(--color-fg-dim)',
-    )
+    const { stage } = gridSetup(true, { quantize: 'beat', bars: 8 })
+    expect(screen.getAllByTestId('cue-detail-beat')[0].style.backgroundColor).toBe('')
     fireEvent.mouseDown(stage, { button: 0, clientX: 112 })
     fireEvent.mouseMove(window, { clientX: 113 })
     const beats = screen.getAllByTestId('cue-detail-beat')

@@ -2,6 +2,7 @@ import type { ReadStream } from 'node:fs'
 import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
+import log from 'electron-log/main'
 import { isRecoveryUrl, mediaMimeType, mediaPathFromUrl, parseRange } from '../shared/media'
 import { type AiffLayout, virtualWavSize, wavRangeStream } from './aiffWav'
 import { coverThumbPathOf } from './coverThumbs'
@@ -14,6 +15,7 @@ export interface MediaProtocolDeps {
   resolvePlayable: (path: string) => Promise<PlayableSource>
   resolveRecovered: (path: string) => Promise<PlayableSource>
   trackMediaStream: (requestedPath: string, stream: ReadStream) => void
+  mediaWriteSettled: (path: string) => Promise<void>
 }
 
 const SIGNATURE_PARAM = 'v'
@@ -55,11 +57,16 @@ export async function serveMedia(req: Request, deps: MediaProtocolDeps): Promise
   // as a failed request. A thrown handler left the element retrying without ever raising an
   // error, silent with Pause on the button, so the player could never come to rest.
   try {
+    // A save landing over the track (see mediaWrites.ts) is waited for before anything opens
+    // the file, the recovery's ffmpeg included.
+    await deps.mediaWriteSettled(requested)
     return await serveTrack(req, requested, deps)
   } catch (e) {
-    return new Response(null, {
-      status: (e as NodeJS.ErrnoException | null)?.code === 'ENOENT' ? 404 : 500,
-    })
+    // The element only learns that the request failed. Why (ffmpeg's stderr on a recovery,
+    // EBUSY, a header that would not parse) is kept in the log; a file simply gone is not.
+    const gone = (e as NodeJS.ErrnoException | null)?.code === 'ENOENT'
+    if (!gone) log.warn(`media: serving ${requested} failed`, String(e))
+    return new Response(null, { status: gone ? 404 : 500 })
   }
 }
 
@@ -84,18 +91,25 @@ async function serveTrack(
   // request is sent on to a URL carrying it, which the element keeps for every range after,
   // and a range asked under another signature is refused, so the element errors instead.
   // A tag write that leaves the decoded format and the samples' place alone keeps the
-  // signature and goes unheard. Compressed formats and temps (immutable for their life) carry
-  // none and are served as they always were. The refusal has no body: Chromium feeds an error
-  // response's body to the decoder as media.
-  const signature = source.kind === 'aiffAsWav' ? aiffSignature(source.layout) : source.signature
-  if (signature !== undefined) {
-    const url = new URL(req.url)
-    const asked = url.searchParams.get(SIGNATURE_PARAM)
-    if (asked === null) {
-      url.searchParams.set(SIGNATURE_PARAM, signature)
-      return Response.redirect(url.toString(), 302)
-    }
-    if (asked !== signature) return new Response(null, { status: 409 })
+  // signature and goes unheard. A temp WAV (a transcode, the recovery) never changes, but a
+  // rewrite of the original gets a new one whose header can differ, so it is signed by its own
+  // path. Compressed formats carry none and are served as they always were. A range asked
+  // under a signature the source no longer has (another one, or none) is refused, and so is a
+  // range from inside a signed source asked with none: Chromium opens every playback from byte
+  // 0 and asks every later range at the URL it was sent on to, so such a range comes from an
+  // element that started while the source had no signature. The refusal has no body: Chromium
+  // feeds an error response's body to the decoder as media.
+  const signature =
+    source.kind === 'aiffAsWav'
+      ? aiffSignature(source.layout)
+      : (source.signature ?? tempWavSignature(source.path, requested))
+  const url = new URL(req.url)
+  const asked = url.searchParams.get(SIGNATURE_PARAM)
+  if (asked !== null && asked !== signature) return new Response(null, { status: 409 })
+  if (signature !== undefined && asked === null) {
+    if (!opensPlayback(req.headers.get('range'))) return new Response(null, { status: 409 })
+    url.searchParams.set(SIGNATURE_PARAM, signature)
+    return Response.redirect(url.toString(), 302)
   }
   const { size, type, open } =
     source.kind === 'aiffAsWav'
@@ -144,6 +158,14 @@ async function plainFile(path: string): Promise<Served> {
       return { file, body: file }
     },
   }
+}
+
+function tempWavSignature(served: string, requested: string): string | undefined {
+  return served !== requested && mediaMimeType(served) === 'audio/wav' ? served : undefined
+}
+
+function opensPlayback(range: string | null): boolean {
+  return range === null || /^bytes=0-/.test(range.trim())
 }
 
 // The virtual WAV's header and the place of its samples follow from these alone, whatever
