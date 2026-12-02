@@ -796,7 +796,7 @@ const TrackRow = memo(function TrackRow({
             // a double click. ⌘Enter and ⇧⌘Enter are the global process chords and are left alone.
             if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
               e.preventDefault()
-              onActivate(t)
+              if (!e.repeat) onActivate(t)
               return
             }
             // Bare key only: ⌘⌫ belongs to the global remove command, and the list is a

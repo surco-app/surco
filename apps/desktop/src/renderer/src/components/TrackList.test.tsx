@@ -1208,6 +1208,16 @@ describe('TrackList', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
+  // Holding Return fires keydown repeatedly, and each activation toggles play, so it would start and stop the row over and over.
+  it('ignores a held Enter so the row does not start and stop repeatedly', () => {
+    const { onActivate, onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a'])
+    const row = screen.getAllByTestId('track-row')[1]
+    const notPrevented = fireEvent.keyDown(row, { key: 'Enter', repeat: true })
+    if (notPrevented) fireEvent.click(row)
+    expect(onActivate).not.toHaveBeenCalled()
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
   // The global ⌘Enter (process) skips events already prevented, so the row must not
   // prevent it or processing would stop working with the focus on a row.
   it('leaves ⌘Enter on a row unprevented for the global process shortcut', () => {
