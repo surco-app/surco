@@ -62,6 +62,7 @@ import type { createSessionBackup } from './rekordboxSessionBackup'
 import { updateRekordboxTags } from './rekordboxTags'
 import { unlistRekordboxReports } from './rekordboxUnlist'
 import {
+  quietWhenAbsent,
   REMOVAL_UNLISTED_KEY,
   removalOutcomes,
   traktorRemovalStep,
@@ -1515,6 +1516,7 @@ export function removalLibraryDeps(
                   {
                     ...rekordbox,
                     ensureClosed: undefined,
+                    track: quietWhenAbsent(rekordbox.track),
                     endBatch: () => paths,
                     labelOf: (p) => p,
                     repointTracks: run,
@@ -1541,6 +1543,7 @@ export function removalLibraryDeps(
                   {
                     ...engine,
                     ensureClosed: undefined,
+                    track: quietWhenAbsent(engine.track),
                     endBatch: () => paths,
                     labelOf: (p) => p,
                     repointTracks: run,

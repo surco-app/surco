@@ -1025,6 +1025,43 @@ describe('removalLibraryDeps', () => {
     expect(ask.reportIssue).toHaveBeenCalledWith('rekordbox', { ambiguous: ['/m/a.mp3'] })
   })
 
+  it('writes no Activity row for a program that never had the deleted track, and keeps the row for a write', async () => {
+    const events: ActivityEvent[] = []
+    const off = activity.subscribe((e) => events.push(e))
+    const ask = host({
+      ensureRekordboxClosed: vi.fn(async () => true),
+      ensureEngineDjClosed: vi.fn(async () => true),
+    })
+    await withLibraries(everything, found, async () => {
+      REMOVALS.unlistRekordboxReports.mockResolvedValueOnce([{ outcome: 'none' }])
+      REMOVALS.unlistEngineReports.mockResolvedValueOnce([{ outcome: 'none' }])
+      REMOVALS.removeFromCollection.mockResolvedValueOnce({
+        written: false,
+        outcomes: ['none'],
+      } as never)
+      REMOVALS.removeVirtualdjSongs.mockResolvedValueOnce(['none'])
+      const steps = stepsOf(ask)
+      for (const program of ['rekordbox', 'engine', 'traktor', 'virtualdj'] as const)
+        expect(await steps[program]?.(['/m/a.mp3'])).toEqual(['none'])
+    })
+    expect(events).toEqual([])
+    await withLibraries(everything, found, async () => {
+      const steps = stepsOf(ask)
+      for (const program of ['rekordbox', 'engine', 'traktor', 'virtualdj'] as const)
+        await steps[program]?.(['/m/a.mp3'])
+    })
+    off()
+    const rows = new Set(events.map((e) => e.labelKey))
+    expect(rows).toEqual(
+      new Set([
+        'activity.rekordboxSync',
+        'activity.engineSync',
+        'activity.traktorSync',
+        'activity.virtualdjSync',
+      ]),
+    )
+  })
+
   it('keeps a file when the writer fails on it, so it is not trashed with a live entry', async () => {
     REMOVALS.unlistEngineReports.mockResolvedValueOnce([
       { outcome: 'failed', reason: 'write-failed' },

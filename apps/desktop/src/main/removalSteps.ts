@@ -2,13 +2,31 @@ import type { LibraryRemoveOutcome } from '../shared/types'
 import type { Activity } from './activity'
 import { toNmlLocation } from './ffmpeg'
 import type { LibraryRemoveReport } from './libraryRemoveReport'
-import type { LibraryRepointResult } from './libraryRepointFlush'
+import type { FlushResult, LibraryRepointResult } from './libraryRepointFlush'
 import type { NmlLocation } from './traktorNml'
 import { TRAKTOR_SYNC_SKIP_KEYS } from './traktorSyncFlush'
 
 export const REMOVAL_WRITTEN_KEY = 'activity.musicRemovalWritten'
 // rekordbox and Engine DJ keep the track's row, so their Activity row must not say it left.
 export const REMOVAL_UNLISTED_KEY = 'activity.musicRemovalUnlisted'
+
+// A library that never had the deleted track has nothing to tell: saying so for every Music tab
+// delete is noise, so the row is only opened once the result is known to be worth one. The
+// cost is that a row for a real write appears when it ends, not while the writer runs.
+function quietTrack(track: Activity['track'], quiet: (value: never) => boolean): Activity['track'] {
+  return async (kind, labelKey, task, opts) => {
+    const value = await task()
+    if (quiet(value as never)) return value
+    return track(kind, labelKey, async () => value, opts)
+  }
+}
+
+export function quietWhenAbsent(track: Activity['track']): Activity['track'] {
+  return quietTrack(
+    track,
+    (r: FlushResult) => r.written === 0 && r.skipped.length === 0 && !r.blocked,
+  )
+}
 
 // The writer's own reason goes through, so the shared flush can tell an app left open from a
 // failed backup, an ambiguous match or a write that failed, each with its own wording.
@@ -60,7 +78,11 @@ export async function traktorRemovalStep(
   paths: string[],
   deps: TraktorRemovalDeps,
 ): Promise<LibraryRemoveOutcome[]> {
-  const result = await deps.track(
+  const track = quietTrack(
+    deps.track,
+    (r: TraktorRemoval) => !r.reason && r.outcomes.every((o) => o === 'none'),
+  )
+  const result = await track(
     'export',
     'activity.traktorSync',
     () => deps.remove(deps.nmlPath, paths.map(toNmlLocation)),
@@ -89,7 +111,10 @@ export async function virtualdjRemovalStep(
     remove: (paths: string[]) => Promise<LibraryRemoveOutcome[]>
   },
 ): Promise<LibraryRemoveOutcome[]> {
-  return deps.track('export', 'activity.virtualdjSync', () => deps.remove(paths), {
+  const track = quietTrack(deps.track, (outcomes: LibraryRemoveOutcome[]) =>
+    outcomes.every((o) => o === 'none'),
+  )
+  return track('export', 'activity.virtualdjSync', () => deps.remove(paths), {
     summary: (outcomes: LibraryRemoveOutcome[]) => {
       const gone = outcomes.filter((o) => o === 'removed' || o === 'unlisted').length
       if (gone > 0) return { detailKey: REMOVAL_WRITTEN_KEY, detailParams: { count: gone } }

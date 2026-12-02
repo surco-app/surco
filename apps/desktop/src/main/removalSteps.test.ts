@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LibraryRemoveOutcome } from '../shared/types'
 import type { LibraryRemoveReport } from './libraryRemoveReport'
-import { removalOutcomes, traktorRemovalStep, virtualdjRemovalStep } from './removalSteps'
+import {
+  quietWhenAbsent,
+  removalOutcomes,
+  traktorRemovalStep,
+  virtualdjRemovalStep,
+} from './removalSteps'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
@@ -147,5 +152,61 @@ describe('traktorRemovalStep', () => {
     )
     await said.run()
     expect(said.rows).toEqual([{ detailKey: 'activity.duplicatesUnsettled' }])
+  })
+})
+
+describe('Activity rows for a library that never had the deleted track', () => {
+  const spy = () => vi.fn(((_k: string, _l: string, run: () => Promise<unknown>) => run()) as never)
+
+  it('opens no Traktor row when every file was absent, and one when a file was written or refused', async () => {
+    const quiet = spy()
+    const deps = (remove: () => Promise<never>) => ({
+      nmlPath: '/c.nml',
+      showBlockedDialog: vi.fn(),
+      track: quiet as never,
+      remove,
+    })
+    await traktorRemovalStep(
+      ['/a'],
+      deps(async () => ({ written: false, outcomes: ['none'] }) as never),
+    )
+    expect(quiet).not.toHaveBeenCalled()
+    await traktorRemovalStep(
+      ['/a'],
+      deps(async () => ({ written: true, outcomes: ['removed'] }) as never),
+    )
+    await traktorRemovalStep(
+      ['/a'],
+      deps(
+        async () => ({ written: false, reason: 'traktor-running', outcomes: ['skipped'] }) as never,
+      ),
+    )
+    expect(quiet).toHaveBeenCalledTimes(2)
+  })
+
+  it('opens no VirtualDJ row when every song was absent, and one for a removal or a refusal', async () => {
+    const quiet = spy()
+    const run = (outcomes: LibraryRemoveOutcome[]) =>
+      virtualdjRemovalStep(['/a'], { track: quiet as never, remove: async () => outcomes })
+    await run(['none'])
+    expect(quiet).not.toHaveBeenCalled()
+    await run(['removed'])
+    await run(['skipped'])
+    expect(quiet).toHaveBeenCalledTimes(2)
+  })
+
+  it('opens no flush row for a run that wrote nothing, skipped nothing and stopped at nothing', async () => {
+    const quiet = spy()
+    const track = quietWhenAbsent(quiet as never)
+    await track('export', 'x', async () => ({ written: 0, skipped: [] }))
+    expect(quiet).not.toHaveBeenCalled()
+    await track('export', 'x', async () => ({ written: 1, skipped: [] }))
+    await track('export', 'x', async () => ({ written: 0, skipped: [{ track: 't', reason: 'r' }] }))
+    await track('export', 'x', async () => ({
+      written: 0,
+      skipped: [],
+      blocked: 'collection-missing',
+    }))
+    expect(quiet).toHaveBeenCalledTimes(3)
   })
 })
