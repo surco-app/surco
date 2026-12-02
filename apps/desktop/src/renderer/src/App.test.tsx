@@ -18953,8 +18953,8 @@ describe('App row menu', () => {
   })
 
   // jsdom never starts the audio, so whether it sounds is set on the element by hand.
-  function soundingIs(sounding: boolean): void {
-    vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockReturnValue(!sounding)
+  function soundingIs(sounding: boolean): { mockRestore: () => void } {
+    return vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockReturnValue(!sounding)
   }
 
   it('plays the right-clicked row from its menu, and names Pause while it sounds', async () => {
@@ -18965,12 +18965,12 @@ describe('App row menu', () => {
     fireEvent.contextMenu(rows[1])
     fireEvent.click(await screen.findByTestId('track-menu-play'))
     expect(await screen.findByTestId('player')).toBeInTheDocument()
-    soundingIs(true)
+    const paused = soundingIs(true)
     try {
       fireEvent.contextMenu(rows[1])
       expect(await screen.findByTestId('track-menu-play')).toHaveTextContent('Pause')
     } finally {
-      vi.restoreAllMocks()
+      paused.mockRestore()
     }
   })
 
@@ -18982,12 +18982,33 @@ describe('App row menu', () => {
     fireEvent.contextMenu(rows[1])
     fireEvent.click(await screen.findByTestId('track-menu-play'))
     expect(await screen.findByTestId('player')).toBeInTheDocument()
-    soundingIs(false)
+    const paused = soundingIs(false)
     try {
       fireEvent.contextMenu(rows[1])
       expect(await screen.findByTestId('track-menu-play')).toHaveTextContent(/^Play$/)
     } finally {
-      vi.restoreAllMocks()
+      paused.mockRestore()
+    }
+  })
+
+  // The entry says Play there, so it plays: the double click's toggle would shut the player.
+  it('resumes the paused track from its menu and keeps the player open', async () => {
+    setApi()
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-play'))
+    expect(await screen.findByTestId('player')).toBeInTheDocument()
+    const paused = soundingIs(false)
+    try {
+      vi.mocked(HTMLMediaElement.prototype.play).mockClear()
+      fireEvent.contextMenu(rows[1])
+      fireEvent.click(await screen.findByTestId('track-menu-play'))
+      await act(async () => {})
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('player')).toBeInTheDocument()
+    } finally {
+      paused.mockRestore()
     }
   })
 

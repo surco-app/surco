@@ -4374,6 +4374,14 @@ export default function App(): React.JSX.Element {
       onRemove: () => removeFromPlaylist(menuTargets(track.id)),
     }
   }
+  const loadedInPlayer = (track: TrackItem): boolean =>
+    playerVisible && playerTrack?.id === track.id
+  // The menu says Play on a loaded track whose audio is paused, so there it resumes it; the
+  // double click's toggle would close the player instead.
+  const playFromMenu = useStableCallback((track: TrackItem) => {
+    if (loadedInPlayer(track) && audioRef.current?.paused) playPause()
+    else toggleTrack(track)
+  })
   // What the right-click menu offers is App's decision (its actions route through the
   // confirm dialog, the toasts and the clipboard state up here); when and where it opens
   // stays TrackList's. Stable so the memoized list never re-renders for a handler change.
@@ -4392,10 +4400,8 @@ export default function App(): React.JSX.Element {
           x={menu.x}
           y={menu.y}
           onClose={close}
-          onPlay={toggleTrack}
-          playing={
-            playerVisible && playerTrack?.id === menu.track.id && audioRef.current?.paused === false
-          }
+          onPlay={playFromMenu}
+          playing={loadedInPlayer(menu.track) && audioRef.current?.paused === false}
           convertLabel={editorConvertLabelRef.current || tr('commands.processCurrent')}
           canConvert={targets.length > 1 ? canProcessAll : canProcessSelected}
           onConvert={() => convertFromMenu(menu.track)}
