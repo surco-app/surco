@@ -14790,10 +14790,14 @@ describe('App metadata undo', () => {
     fireEvent.click(rows[1], { metaKey: true })
     fireEvent.change(await screen.findByTestId('discogs-query'), { target: { value: 'album' } })
     fireEvent.keyDown(screen.getByTestId('discogs-query'), { key: 'Enter' })
-    fireEvent.click(await screen.findByTestId('discogs-result'))
-    // The release opens across both selected tracks before its apply button shows, which on a
-    // loaded machine runs past findBy's default second.
-    fireEvent.click(await screen.findByTestId('match-apply', {}, { timeout: 3000 }))
+    // The search opens the release that holds both titles on its own; a click on it would
+    // close it again, and whether it still showed the album match then hung on timing.
+    await waitFor(() =>
+      expect(screen.getByTestId('discogs-result')).toHaveAttribute('aria-expanded', 'true'),
+    )
+    const apply = await screen.findByTestId('match-apply')
+    await waitFor(() => expect(apply).toBeEnabled())
+    fireEvent.click(apply)
     fireEvent.click(screen.getAllByTestId('track-row')[0])
     await waitFor(() =>
       expect(screen.getByTestId('cover-preview')).toHaveAttribute('src', 'https://img/release.jpg'),
