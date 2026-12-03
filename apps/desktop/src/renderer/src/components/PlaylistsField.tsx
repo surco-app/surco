@@ -155,7 +155,7 @@ function TreeField({
   return (
     <div data-testid={fieldTestId(library, testId)} className="group block beside:contents">
       <label
-        htmlFor={disabled ? undefined : buttonId}
+        htmlFor={disabled === 'unconfirmed' ? undefined : buttonId}
         data-testid="playlists-field-label"
         className="mb-1.5 compact:mb-0.5 flex items-center gap-1.5 text-xs font-medium text-fg-dim beside:col-start-1 beside:mb-0 beside:min-h-[34px] compact:beside:min-h-[30px] beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right"
       >
@@ -167,12 +167,12 @@ function TreeField({
         {/* Until the collection is confirmed nothing here can be picked: the field was a
             dead box whose sentence about where to set it up was cut off. A short button
             takes the DJ to that program's settings, the sentence kept for hover. */}
-        {disabled ? (
+        {disabled === 'unconfirmed' ? (
           <button
             type="button"
             data-testid="playlists-set-up"
             onClick={() => openSettings('programs', library)}
-            className="press flex h-[34px] items-center rounded-lg border border-[var(--color-line-strong)] px-3 text-sm text-fg-muted hover:bg-[var(--color-line)] hover:text-fg"
+            className="press flex h-[34px] w-full items-center rounded-lg border border-[var(--color-line-strong)] px-3 text-sm text-fg-muted hover:bg-[var(--color-line)] hover:text-fg"
           >
             <Tooltip label={tr('editor.playlists.unconfirmed')} />
             {tr('editor.playlists.setUp')}
@@ -186,8 +186,9 @@ function TreeField({
             aria-expanded={open}
             aria-haspopup="dialog"
             aria-describedby={tokens.length > 0 ? `${countId} ${whereId}` : countId}
+            disabled={disabled === 'checking'}
             onClick={() => setOpen((v) => !v)}
-            className={`flex h-[34px] w-full items-center gap-2 rounded-lg border bg-[var(--color-field-rest)] px-3 text-left text-sm outline-none focus-visible:border-[var(--color-accent)] ${
+            className={`flex h-[34px] w-full items-center gap-2 rounded-lg border bg-[var(--color-field-rest)] px-3 text-left text-sm outline-none focus-visible:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
               open ? 'border-[var(--color-accent)]' : 'border-[var(--color-line-strong)]'
             }`}
           >

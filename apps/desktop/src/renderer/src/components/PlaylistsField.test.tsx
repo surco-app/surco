@@ -177,6 +177,26 @@ describe('PlaylistsField for Traktor and Engine DJ', () => {
   })
 })
 
+describe('PlaylistsField while the collection is checked', () => {
+  // Set up is only for a collection known not to be confirmed. While the check runs the
+  // field stays the field, dimmed, so nothing claims it is not set up and nothing jumps.
+  it('keeps the dimmed field, not Set up, while the check is running', () => {
+    render(
+      <PlaylistsField
+        library="traktor"
+        disabled="checking"
+        label="Playlists"
+        tree={TREE}
+        options={OPTIONS}
+        value={[]}
+        onChange={vi.fn()}
+      />,
+    )
+    expect(screen.queryByTestId('playlists-set-up')).toBeNull()
+    expect(screen.getByTestId('playlists-summary')).toBeDisabled()
+  })
+})
+
 describe('PlaylistsField closed', () => {
   it('fits nine playlists on one line by counting them once and naming each top folder bare, since the total already counts them', () => {
     render(<Harness />)

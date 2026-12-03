@@ -535,10 +535,12 @@ describe('usePlaylistsSpec on a library copy', () => {
 
   // A tick on the copy does nothing until the check answers, so the field must not look live
   // meanwhile: a tick that silently goes nowhere reads as Surco losing it.
-  it('greys the copy field out while Traktor’s collection check is still running', async () => {
+  // Still checking is not "not set up": calling it unconfirmed offered Set up to a DJ whose
+  // collection was fine, and the field changed shape when the answer came.
+  it('greys the copy field out while Traktor’s collection check is still running, without calling it unconfirmed', async () => {
     const { hook } = onCopy({ library: 'traktor', canSave: 'pending' })
     await waitFor(() => expect(hook.result.current?.single.value).toHaveLength(1))
-    expect(hook.result.current?.disabled).toBe('unconfirmed')
+    expect(hook.result.current?.disabled).toBe('checking')
   })
 
   // Staging only records the pick on the track, which waits for the convert anyway.
