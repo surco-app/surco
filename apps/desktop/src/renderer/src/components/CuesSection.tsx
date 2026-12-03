@@ -2394,7 +2394,7 @@ function Editing({
               <span
                 data-testid="cues-position"
                 style={{ display: 'inline-block', minWidth: '6ch', textAlign: 'right' }}
-                className="shrink-0 text-[15px] font-semibold tracking-[-0.01em] tabular-nums text-fg"
+                className="shrink-0 text-sm font-semibold tabular-nums text-fg"
               >
                 {cueClock(playheadMs)}
               </span>

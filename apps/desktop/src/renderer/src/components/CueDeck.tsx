@@ -329,7 +329,7 @@ export function CueMoves({
       <div className="flex items-center gap-0.5 text-xs">
         <span aria-hidden="true" className="relative flex text-fg-dim">
           <Tooltip label={tr('editor.cues.jump')} />
-          <ArrowLeftRight className="h-3.5 w-3.5" />
+          <ArrowLeftRight className="h-3 w-3" />
         </span>
         <Select
           testid="cues-jump"
