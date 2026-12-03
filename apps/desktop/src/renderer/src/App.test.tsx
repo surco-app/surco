@@ -4307,25 +4307,20 @@ describe('App source rail', () => {
     it.each([
       ['an empty working list', false],
       ['tracks in the working list', true],
-    ])(
-      'keeps the column and says the files cannot be found, with %s',
-      async (_, withTracks) => {
-        unplugged()
-        await renderApp()
-        if (withTracks) await addTwoTracks()
-        fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
-        fireEvent.click(await screen.findByTestId('source-node-f'))
+    ])('keeps the column and says the files cannot be found, with %s', async (_, withTracks) => {
+      unplugged()
+      await renderApp()
+      if (withTracks) await addTwoTracks()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
 
-        expect(await screen.findByTestId('source-playlist-away')).toHaveTextContent(
-          "Its files can't be found.",
-        )
-        expect(
-          within(screen.getByTestId('sidebar')).getByTestId('track-search'),
-        ).toBeInTheDocument()
-        expect(screen.queryByText('No tracks match.')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('reset-view')).not.toBeInTheDocument()
-      },
-    )
+      expect(await screen.findByTestId('source-playlist-away')).toHaveTextContent(
+        "Its files can't be found.",
+      )
+      expect(within(screen.getByTestId('sidebar')).getByTestId('track-search')).toBeInTheDocument()
+      expect(screen.queryByText('No tracks match.')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('reset-view')).not.toBeInTheDocument()
+    })
 
     it('keeps "No tracks match" and its reset for a search that hides every row', async () => {
       rekordboxWithFactory({
@@ -16144,17 +16139,20 @@ describe('App Music review', () => {
   })
 
   // The review's batch is the screen's main action while it is open, so it takes the
-  // toolbar's main button.
-  it('puts Apply in the toolbar while the review is open', async () => {
+  // toolbar's main button, but only once there is something to apply: an empty slot would
+  // push the toolbar aside on entering a review that finds nothing.
+  it('puts Apply in the toolbar once the open review has something to apply', async () => {
     reviewApi(spellingFixture())
     await renderApp()
     await addOneTrack()
     runMenu('music-review')
+    await waitFor(() =>
+      expect(screen.getByTestId('music-review-detail')).toHaveTextContent('DJ Lara'),
+    )
+    expect(screen.queryByTestId('music-review-apply')).not.toBeInTheDocument()
+    await stageGroup()
     const apply = await screen.findByTestId('music-review-apply')
     expect(screen.getByTestId('open-settings').closest('header')).toContainElement(apply)
-    expect(apply).toHaveTextContent('Apply 0 changes')
-    expect(apply).toBeDisabled()
-    await stageGroup()
     expect(apply).toHaveTextContent('Apply 1 change')
     expect(apply).toBeEnabled()
     fireEvent.click(apply)
@@ -16166,6 +16164,7 @@ describe('App Music review', () => {
     await renderApp()
     await addOneTrack()
     runMenu('music-review')
+    await stageGroup()
     await screen.findByTestId('music-review-apply')
     fireEvent.click(screen.getByTestId('music-review-close'))
     await waitFor(() => expect(screen.queryByTestId('music-review-apply')).not.toBeInTheDocument())
@@ -17218,7 +17217,7 @@ describe('App empty screen offers a single way in', () => {
       await act(async () => {})
       expect(screen.queryByTestId('source-node-missing-P1')).not.toBeInTheDocument()
     })
- 
+
     // A read trusts one file per folder on a NAS, so a folder Music moved only in part reached
     // the list at old paths and the opening said they had no file. Music is asked about them
     // and the playlist read again at the new files, and that read says what is still missing.

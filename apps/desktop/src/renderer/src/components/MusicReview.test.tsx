@@ -426,36 +426,15 @@ describe('MusicReview', () => {
     expect(screen.queryByTestId('music-review-search')).toBeNull()
     expect(screen.queryByTestId('music-review-filter')).toBeNull()
     expect(screen.queryByTestId('music-review-sort')).toBeNull()
-    expect(screen.getByTestId('music-review-apply')).not.toBeVisible()
+    expect(screen.queryByTestId('music-review-apply')).toBeNull()
   })
 
-  // An Apply with nothing to apply is a control with nothing to do, but its slot stays so the
-  // bar does not move when a change appears.
-  it('shows Apply only once something is staged, keeping its slot and out of the tab order', () => {
+  // A slot kept for an Apply that never comes pushed Commands and the toolbar icons ~170 px
+  // left on entering a review that found nothing, and left a hole at the right edge.
+  it('takes no room in the toolbar while the review has found nothing to change', () => {
     render(<Panes review={review()} />)
-    const apply = screen.getByTestId('music-review-apply')
-    expect(apply).not.toBeVisible()
-    expect(apply).toBeInTheDocument()
-    expect(apply.closest('[style*="visibility: hidden"]')).not.toBeNull()
-    cleanup()
-    render(
-      <Panes
-        review={review({
-          staged: new Set([group.key]),
-          summary: { tracks: 1, byField: { artist: 1 }, duplicates: 0, damage: {} },
-        })}
-      />,
-    )
-    expect(screen.getByTestId('music-review-apply')).toBeVisible()
-    expect(screen.getByTestId('music-review-apply')).toHaveTextContent('Apply 1 change')
-  })
-
-  // The divider separates Apply from the buttons before it; beside an empty slot it would be
-  // a stray line.
-  it('hides the divider before Apply together with Apply', () => {
-    render(<Panes review={review()} />)
-    expect(screen.getByTestId('music-review-apply-divider')).toBeInTheDocument()
-    expect(screen.getByTestId('music-review-apply-divider')).not.toBeVisible()
+    expect(screen.queryByTestId('music-review-apply')).toBeNull()
+    expect(screen.queryByTestId('music-review-apply-divider')).toBeNull()
     cleanup()
     render(
       <Panes
@@ -466,6 +445,38 @@ describe('MusicReview', () => {
       />,
     )
     expect(screen.getByTestId('music-review-apply-divider')).toBeVisible()
+    expect(screen.getByTestId('music-review-apply')).toBeVisible()
+    expect(screen.getByTestId('music-review-apply')).toHaveTextContent('Apply 1 change')
+  })
+
+  // Once Apply has come in, the toolbar would jump again every time unstaging or applying
+  // brought the count to 0 and back; it stays put until the review closes.
+  it('keeps Apply in the toolbar once shown, even when the count drops back to 0', () => {
+    const staged = review({
+      staged: new Set([group.key]),
+      summary: { tracks: 1, byField: { artist: 1 }, duplicates: 0, damage: {} },
+    })
+    const { rerender } = render(
+      <MusicReviewAction review={staged} busy={false} onConfirm={vi.fn()} />,
+    )
+    expect(screen.getByTestId('music-review-apply')).toBeVisible()
+    rerender(<MusicReviewAction review={review()} busy={false} onConfirm={vi.fn()} />)
+    expect(screen.getByTestId('music-review-apply-divider')).toBeVisible()
+    expect(screen.getByTestId('music-review-apply')).toBeVisible()
+    expect(screen.getByTestId('music-review-apply')).toBeDisabled()
+    expect(screen.getByTestId('music-review-apply')).toHaveTextContent('Apply 0 changes')
+  })
+
+  // A run (an undo included) has to be stoppable from the toolbar even with nothing staged.
+  it('brings Apply in while a run goes even with no changes counted', () => {
+    render(
+      <MusicReviewAction
+        review={review({ status: 'applying', progress: { done: 0, total: 3 }, phase: null })}
+        busy={false}
+        onConfirm={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('music-review-apply')).toBeVisible()
   })
 
   // Warnings the search or the filter hide are still there to review.
@@ -575,7 +586,14 @@ describe('MusicReview', () => {
     )
     fireEvent.keyDown(window, { key: 'Escape' })
     unmount()
-    render(<Panes review={review()} onClose={onClose} />)
+    render(
+      <Panes
+        review={review({
+          summary: { tracks: 1, byField: { artist: 1 }, duplicates: 0, damage: {} },
+        })}
+        onClose={onClose}
+      />,
+    )
     fireEvent.keyDown(screen.getByTestId('music-review-search'), { key: 'Escape' })
     fireEvent.click(screen.getByTestId('music-review-stage'))
     fireEvent.click(screen.getByTestId('music-review-apply'))
@@ -757,11 +775,7 @@ describe('MusicReview', () => {
     expect(screen.getByTestId('music-review-undo')).toBeDisabled()
   })
 
-  it('disables Apply while nothing is staged and counts the changes once some are', () => {
-    const { unmount } = render(<Panes review={review()} />)
-    expect(screen.getByTestId('music-review-apply')).toBeDisabled()
-    expect(screen.getByTestId('music-review-apply')).toHaveTextContent('Apply 0 changes')
-    unmount()
+  it('counts the changes once some are staged', () => {
     render(
       <Panes
         review={review({
