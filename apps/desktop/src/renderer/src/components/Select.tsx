@@ -3,6 +3,7 @@ import type React from 'react'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { LAYER } from '../lib/layers'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { type MenuPlacement, placeMenu, useCloseOnMove } from './menuPlacement'
@@ -75,6 +76,7 @@ export function Select({
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
+  const keyed = useKeyedChange(open)
   // Where the portaled (full-width) menu sits, measured from the trigger when it opens.
   const [pos, setPos] = useState<MenuPlacement | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -184,6 +186,7 @@ export function Select({
       data-testid={`${testid}-listbox`}
       aria-label={label}
       onKeyDown={onListKeyDown}
+      data-bare={keyed}
       onClickCapture={ignoreDisabledClick}
       // Focus that leaves for another control (a click elsewhere) closes the menu, like a
       // native select. The trigger and the backdrop are left to their own clicks, which close

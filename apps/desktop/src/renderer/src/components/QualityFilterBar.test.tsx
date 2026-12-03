@@ -1263,3 +1263,23 @@ describe('QualityFilterBar search', () => {
     expect(screen.queryByTestId('quality-filter-search')).toBeNull()
   })
 })
+
+// Opened with Space or Return on the trigger, the menu is the keystroke's answer on the next
+// frame; a click keeps its pop.
+describe('QualityFilterBar menu entrance', () => {
+  const menu = () => screen.getByTestId('quality-filter-menu')
+
+  it('opens without the pop when a key opened it', () => {
+    renderBar()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    openMenu()
+    expect(menu()).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', () => {
+    renderBar()
+    fireEvent.pointerDown(window)
+    openMenu()
+    expect(menu()).toHaveAttribute('data-bare', 'false')
+  })
+})

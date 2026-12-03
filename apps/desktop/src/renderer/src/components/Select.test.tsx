@@ -589,3 +589,21 @@ describe('Select counts', () => {
     expect(screen.getByTestId('source-option-discogs-count')).toHaveTextContent('3')
   })
 })
+
+// A menu opened with Space or Return answers on the next frame: a keystroke gets no pop.
+// The click keeps it.
+describe('Select entrance', () => {
+  it('opens without the pop when a key opened it', () => {
+    renderSelect()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('sort'))
+    expect(screen.getByTestId('sort-listbox')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', () => {
+    renderSelect()
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('sort'))
+    expect(screen.getByTestId('sort-listbox')).toHaveAttribute('data-bare', 'false')
+  })
+})

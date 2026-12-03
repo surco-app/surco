@@ -2,6 +2,7 @@ import { Check, Minus } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import {
   type CueRule,
   FLOW_ORIGINS,
@@ -129,6 +130,7 @@ export function CueRuleRow({
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [open, setOpen] = useState<string | null>(null)
+  const keyed = useKeyedChange(open)
   const rowRef = useRef<HTMLFieldSetElement>(null)
   const paletteRef = useRef<HTMLDivElement>(null)
   const [paletteRight, setPaletteRight] = useState(false)
@@ -369,6 +371,7 @@ export function CueRuleRow({
           ref={paletteRef}
           role="menu"
           data-testid={`${id}-${block}-menu`}
+          data-bare={keyed}
           onKeyDown={onBlockMenuKeyDown}
           data-align={paletteRight ? 'right' : 'left'}
           data-side={menuUp ? 'top' : 'bottom'}
@@ -585,6 +588,7 @@ export function CueRuleRow({
                     <div
                       ref={paletteRef}
                       data-testid={`${id}-color-${slot}-palette`}
+                      data-bare={keyed}
                       data-align={paletteRight ? 'right' : 'left'}
                       data-side={menuUp ? 'top' : 'bottom'}
                       style={insideLeft}

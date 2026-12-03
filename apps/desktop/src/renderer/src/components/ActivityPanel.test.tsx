@@ -367,3 +367,21 @@ describe('ActivityPanel stacking', () => {
     expect(layer(screen.getByTestId('activity-panel'))).toBeLessThan(layer(overlay))
   })
 })
+
+// Opened with its shortcut, the card is the keystroke's answer on the next frame; opened
+// with the pointer it keeps its pop.
+describe('ActivityPanel entrance', () => {
+  const geometry = { pos: { x: 10, y: 10 }, size: { width: 400, height: 300 } }
+
+  it('opens without the pop when a key opened it', () => {
+    fireEvent.keyDown(window, { key: 'a' })
+    renderPanel(geometry)
+    expect(screen.getByTestId('activity-panel')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', () => {
+    fireEvent.pointerDown(window)
+    renderPanel(geometry)
+    expect(screen.getByTestId('activity-panel')).toHaveAttribute('data-bare', 'false')
+  })
+})
