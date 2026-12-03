@@ -138,7 +138,7 @@ import {
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import { quantizePoints } from '../lib/cueWave'
-import { formatTime, signedMs } from '../lib/duration'
+import { formatTime, signedWhole } from '../lib/duration'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
@@ -2349,8 +2349,11 @@ function Editing({
               {offsets && (
                 <span
                   data-testid="cues-grid-offsets"
-                  className="flex shrink-0 items-center gap-3 whitespace-nowrap text-xs text-fg-dim"
+                  className="flex h-7 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg bg-[var(--color-line)] px-2.5 text-xs text-fg-dim"
                 >
+                  <span data-testid="cues-grid-offsets-label" aria-hidden="true">
+                    {tr('editor.cues.grid.label')}
+                  </span>
                   <GridOffset
                     testid="cues-grid-here"
                     label={tr('editor.cues.grid.here')}
@@ -2363,6 +2366,9 @@ function Editing({
                     ms={offsets.endMs}
                     tolerance={tolerance}
                   />
+                  <span data-testid="cues-grid-offsets-unit" aria-hidden="true" className="-ml-1.5">
+                    ms
+                  </span>
                 </span>
               )}
               <span
@@ -2848,14 +2854,16 @@ function GridOffset({
         aria-hidden="true"
         className={`h-1.5 w-1.5 rounded-full ${Math.abs(ms) > tolerance ? 'bg-warn' : 'bg-good'}`}
       />
-      {label}
+      <span className="sr-only">{label}</span>
       <span
         data-testid={testid}
-        style={{ display: 'inline-block', minWidth: '7ch', textAlign: 'right' }}
-        className="font-semibold tabular-nums text-fg"
+        style={{ display: 'inline-block', minWidth: '4ch', textAlign: 'right' }}
+        className="relative font-semibold tabular-nums text-fg"
       >
-        {signedMs(ms)}
+        <Tooltip label={label} />
+        {signedWhole(ms)}
       </span>
+      <span className="sr-only">ms</span>
     </span>
   )
 }

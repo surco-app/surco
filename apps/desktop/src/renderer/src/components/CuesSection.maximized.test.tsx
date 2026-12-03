@@ -3481,12 +3481,12 @@ describe('CuesSection maximized grid', () => {
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toBeInTheDocument())
     for (const id of ['cues-grid-here', 'cues-grid-end']) {
       const value = screen.getByTestId(id)
-      expect(value.style.minWidth).toBe('7ch')
+      expect(value.style.minWidth).toBe('4ch')
       expect(value.style.display).toBe('inline-block')
     }
   })
 
-  it('grows each grid offset to the left, so its "ms" holds still while the digits change with the beat', async () => {
+  it('grows each grid offset to the left, so the digits change in place while the beat moves on', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(454) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toBeInTheDocument())
@@ -3503,15 +3503,30 @@ describe('CuesSection maximized grid', () => {
     expect(clock.style.textAlign).toBe('right')
   })
 
+  // Two labels and two units made each number read as the start of the next label. One
+  // label, a dot and a number for each place, and one unit after the last read as one thing.
+  it('shows the grid offsets as one piece, one label and one unit, naming each place on hover and to screen readers', async () => {
+    setup(null, READ, { cues: { gridFit: fitAt(454) } })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toBeInTheDocument())
+    const chip = screen.getByTestId('cues-grid-offsets')
+    expect(screen.getByTestId('cues-grid-offsets-label')).toHaveTextContent(/^Grid$/)
+    expect(screen.getByTestId('cues-grid-offsets-unit')).toHaveTextContent(/^ms$/)
+    expect(chip).toHaveTextContent('Grid here')
+    expect(chip).toHaveTextContent('Grid at the end')
+    expect(hoverTooltip(screen.getByTestId('cues-grid-here'))).toBe('Grid here')
+    expect(hoverTooltip(screen.getByTestId('cues-grid-end'))).toBe('Grid at the end')
+  })
+
   it('shows how far the grid is from the beats here and at the end, and Auto fits it', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(454) } })
     await maximize()
-    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('+46 ms'))
-    expect(screen.getByTestId('cues-grid-end')).toHaveTextContent('+46 ms')
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^\+46$/))
+    expect(screen.getByTestId('cues-grid-end')).toHaveTextContent(/^\+46$/)
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
     expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
-    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('0 ms'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^0$/))
   })
 
   // The numbers on screen follow a moved grid at once, so the Auto highlight must too: a
@@ -3519,20 +3534,20 @@ describe('CuesSection maximized grid', () => {
   it('stops asking for Auto the moment a late grid is moved onto the kicks', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(485) } })
     await maximize()
-    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('+15 ms'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^\+15$/))
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTestId('cues-grid-left'))
-    expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('0 ms')
+    expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^0$/)
     expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
   })
 
   it('asks for Auto the moment a grid on the kicks is moved off them', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(0) } })
     await maximize()
-    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('0 ms'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^0$/))
     expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
     for (let i = 0; i < 6; i++) fireEvent.click(screen.getByTestId('cues-grid-right'))
-    expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('+30 ms')
+    expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^\+30$/)
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
   })
 
@@ -3555,15 +3570,15 @@ describe('CuesSection maximized grid', () => {
   it('reads the grid offsets in whole milliseconds, never a raw float with a decimal point the language does not use', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(453.166015625) } })
     await maximize()
-    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('+47 ms'))
-    expect(screen.getByTestId('cues-grid-end')).toHaveTextContent('+47 ms')
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^\+47$/))
+    expect(screen.getByTestId('cues-grid-end')).toHaveTextContent(/^\+47$/)
     expect(screen.getByTestId('cues-grid-here').textContent).not.toMatch(/[.,]/)
   })
 
   it('keeps Auto calm when the grid already sits within the tolerance', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(5) } })
     await maximize()
-    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent('−5 ms'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^−5$/))
     expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
   })
 
@@ -3830,12 +3845,15 @@ describe('CuesSection maximized grid', () => {
     it.each([
       ['stay', 'Save⌘S', 'Save to rekordbox'],
       ['next', 'Save and next⌘S', 'Save to rekordbox and go to next track'],
-    ] as const)('shows the way it saves and the shortcut on the full-screen Save tooltip, %s', async (saveThen, tip, name) => {
-      setup(null, READ, {}, undefined, { saveThen })
-      await maximize()
-      expect(hoverTooltip(screen.getByTestId('cues-save'))).toBe(tip)
-      expect(screen.getByTestId('cues-save')).toHaveAccessibleName(name)
-    })
+    ] as const)(
+      'shows the way it saves and the shortcut on the full-screen Save tooltip, %s',
+      async (saveThen, tip, name) => {
+        setup(null, READ, {}, undefined, { saveThen })
+        await maximize()
+        expect(hoverTooltip(screen.getByTestId('cues-save'))).toBe(tip)
+        expect(screen.getByTestId('cues-save')).toHaveAccessibleName(name)
+      },
+    )
 
     it('leaves ⌘S to a field being typed in while folded', async () => {
       const save = saveApi()
