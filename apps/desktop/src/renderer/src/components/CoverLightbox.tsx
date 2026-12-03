@@ -57,15 +57,20 @@ export function CoverLightbox({ src, fullResFrom, nav, onClose }: Props): React.
       label={tr('editor.coverView')}
       className="flex max-h-[90vh] max-w-[90vw] flex-col items-center gap-2"
     >
-      <img
-        data-testid="cover-lightbox-img"
-        src={fullSrc ?? src}
-        alt={tr('editor.coverAlt')}
-        onLoad={(e) =>
-          setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
-        }
-        className="size-[min(82vh,90vw)] rounded-xl object-contain outline outline-1 -outline-offset-1 outline-on-scrim/10"
-      />
+      {/* The box keeps its size while the full cover loads; the cover is never blown up past
+      its own pixels, which would blur the very detail it is opened to judge, and its rounded
+      edge hugs the picture rather than the empty square around a cover that is not square. */}
+      <div className="flex size-[min(82vh,90vw)] items-center justify-center">
+        <img
+          data-testid="cover-lightbox-img"
+          src={fullSrc ?? src}
+          alt={tr('editor.coverAlt')}
+          onLoad={(e) =>
+            setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
+          }
+          className="max-h-full max-w-full rounded-xl outline outline-1 -outline-offset-1 outline-on-scrim/10"
+        />
+      </div>
       <div className="flex min-h-[1lh] items-center gap-2 text-xs tabular-nums text-fg-dim">
         {nav && (
           <span data-testid="cover-lightbox-count">
