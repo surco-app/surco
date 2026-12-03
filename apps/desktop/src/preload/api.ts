@@ -203,8 +203,9 @@ export interface Api {
     priority?: SearchPriority,
   ) => Promise<Release>
   // The whole Apple Music library as title/artist pairs, matched against the crate in
-  // the renderer to flag already-owned tracks. Empty off macOS.
-  loadAppleMusicLibrary: () => Promise<AppleMusicLookupCandidate[]>
+  // the renderer to flag already-owned tracks. Empty off macOS; null while Music is closed,
+  // which is never opened to be read.
+  loadAppleMusicLibrary: () => Promise<AppleMusicLookupCandidate[] | null>
   // The previous session's Apple Music snapshot read straight from disk — no
   // osascript — to seed the membership index while the fresh dump runs. Null when
   // no snapshot exists yet (first run, or the file was unreadable).

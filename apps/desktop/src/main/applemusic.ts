@@ -896,15 +896,18 @@ export function parseLibraryDump(stdout: string): AppleMusicLookupCandidate[] {
 export async function dumpAppleMusicLibrary(): Promise<AppleMusicLookupCandidate[] | null> {
   // maxBuffer: a large library's dump can exceed execFile's 1 MB default; ~64 MB holds
   // hundreds of thousands of "name<tab>artist" rows so the snapshot never truncates.
+  const remembered = [...answeredLocations.keys()]
   const stdout = await askWhileMusicOpen(buildLibraryDumpScript(), runOsascript, {
     maxBuffer: 64 * 1024 * 1024,
   })
   if (stdout.trim() === MUSIC_CLOSED) return null
-  const library = parseLibraryDump(stdout)
-  const listed = new Set(library.map((e) => e.persistentId))
-  for (const persistentId of answeredLocations.keys())
+  // Read off every row, since the parse drops one without an artist that Music still lists,
+  // and only for what was remembered before the read: a location given meanwhile may be of
+  // an entry added after the read began.
+  const listed = new Set(stdout.match(/[0-9A-F]{16}$/gm))
+  for (const persistentId of remembered)
     if (!listed.has(persistentId)) answeredLocations.delete(persistentId)
-  return library
+  return parseLibraryDump(stdout)
 }
 
 const REVIEW_RS = '\u001e'
@@ -1304,7 +1307,10 @@ export async function appleMusicHoldsFile(
 // entry Music has on it is not broken. An open Music is asked, and any number of entries on
 // the file counts, two as much as one. A file with no title gives no name to find its entry
 // by, so every location in Music is read for one pointing at it: taken as listed blindly, a
-// downloaded WAV stayed out of the trash for good and got the library button. A lookup that could not answer rejects, and
+// downloaded WAV stayed out of the trash for good and got the library button. That read took
+// over 85 s on a NAS library (03/12) and froze Music, so a question that only shows a verdict
+// passes byFileName and looks for the file name Music gives an untitled import instead; the
+// location of each match still confirms it. A lookup that could not answer rejects, and
 // so does a Music that quit between the questions, which the lookup leaves shut. A title in
 // the saved library only says Music may play it ('unverified'). The titles may come as a read
 // of the file's tags, made only when there is something to match them against: a re-ask round
@@ -1315,6 +1321,7 @@ export async function musicMayHoldFile(
   closed: () => Promise<{ cache: { title: string }[] | null; inMediaFolder: boolean }>,
   run: typeof runOsascript = runOsascript,
   keyOf?: (path: string) => string,
+  byFileName = false,
 ): Promise<LibraryHold> {
   const titles = async () => (Array.isArray(titlesOf) ? titlesOf : await titlesOf())
   if ((await run(buildMusicRunningScript())).trim() !== 'true') {
@@ -1323,7 +1330,8 @@ export async function musicMayHoldFile(
     if (cache === null) return false
     return libraryCacheHoldsTitle(cache, await titles()) && 'unverified'
   }
-  const wanted = await titles()
+  const titled = await titles()
+  const wanted = titled.length === 0 && byFileName ? [basename(path, extname(path))] : titled
   if (wanted.length === 0) {
     const key = keyOf ?? ((p: string) => p.normalize('NFC'))
     const rows = await musicFileLocations((script, options) =>
@@ -1339,14 +1347,6 @@ export async function musicMayHoldFile(
   )
   if (!consulted) throw new Error('Music could not say which entries play the file')
   return (entries[path]?.length ?? 0) > 0 && 'listed'
-}
-
-// The names a loose file's entry goes by in Music, for the questions that only show a verdict.
-// Without a title Music names the track after its file; reading every location to be sure of
-// one renamed since took over 85 s on a NAS library and froze Music while Surco opened. The
-// trash still reads them all, since there a missed entry would throw away a file Music plays.
-export function musicNamesFor(path: string, titles: string[]): string[] {
-  return titles.length > 0 ? titles : [basename(path, extname(path))]
 }
 
 // What a closed Music answers by: the saved library, a whole-library JSON read off disk, and

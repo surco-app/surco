@@ -196,6 +196,30 @@ describe('the location a closed Music is answered with', () => {
     expect(await askedClosed()).toBeNull()
   })
 
+  // The library parse drops a row with no artist, yet Music still lists that entry.
+  it('is kept for an entry the library lists without an artist', async () => {
+    await remembered()
+    answer(() => ({ stdout: `Song\t\t300\t${PID}\n` }))
+    await dumpAppleMusicLibrary()
+    expect(await askedClosed()).toBe('/Music/Media/old.m4a')
+  })
+
+  // A location Music gave while the read was on its way may be of an entry added after the
+  // read began, which the read therefore does not list.
+  it('is kept when Music gave it while the library was being read', async () => {
+    answer(() => ({ stdout: '' }))
+    await relinkAppleMusicEntry(PID, '/m/x.aiff')
+    let finish: (out: { stdout: string }) => void = () => {}
+    execFile.mockImplementationOnce((_c: string, _a: string[], _o: unknown, cb: unknown) => {
+      finish = (out) => (cb as (e: unknown, o: { stdout: string }) => void)(null, out)
+    })
+    const reading = dumpAppleMusicLibrary()
+    await remembered()
+    finish({ stdout: 'Song\tArtist\t300\t0123456789ABCDEF\n' })
+    await reading
+    expect(await askedClosed()).toBe('/Music/Media/old.m4a')
+  })
+
   it('is kept when the library still lists the entry', async () => {
     await remembered()
     answer(() => ({ stdout: `Song\tArtist\t300\t${PID}\n` }))

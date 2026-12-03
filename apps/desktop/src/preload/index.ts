@@ -153,7 +153,7 @@ const api: Api = {
   ) => ipcRenderer.invoke('search:query', query, provider, priority, hints, retryOnLimit),
   getRelease: (ref: number | string, provider?: SearchProviderId, priority?: SearchPriority) =>
     ipcRenderer.invoke('search:release', ref, provider, priority),
-  loadAppleMusicLibrary: (): Promise<AppleMusicLookupCandidate[]> =>
+  loadAppleMusicLibrary: (): Promise<AppleMusicLookupCandidate[] | null> =>
     ipcRenderer.invoke('applemusic:library'),
   appleMusicFileEntries: (candidates, launch): Promise<MusicFileLookup> =>
     ipcRenderer.invoke('applemusic:fileEntries', candidates, launch),

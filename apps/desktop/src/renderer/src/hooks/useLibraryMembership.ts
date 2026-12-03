@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef } from 'react'
 import { type AppleMusicIndex, buildLibraryIndex } from '../lib/appleMusicLibrary'
 import type { LibrarySource } from '../lib/librarySource'
 import { useWindowFocus } from './useWindowFocus'
@@ -46,10 +47,20 @@ export function useLibraryMembership(
     enabled: source === 'appleMusic' && trackCount > 0,
     staleTime: Number.POSITIVE_INFINITY,
   })
+  // A closed Music is not read, so it stays closed: the saved library stands in, and every
+  // refocus asks again, since the user may open Music and add tracks at any moment.
+  const fromSaved = useRef(false)
   const { data, isError } = useQuery({
     queryKey,
-    queryFn: () =>
-      source === 'engineDj' ? window.api.loadEngineLibrary() : window.api.loadAppleMusicLibrary(),
+    queryFn: async () => {
+      if (source === 'engineDj') return window.api.loadEngineLibrary()
+      const library = await window.api.loadAppleMusicLibrary()
+      fromSaved.current = library === null
+      if (library !== null) return library
+      const saved = await window.api.loadAppleMusicLibraryCached()
+      if (saved === null) throw new Error('Music is closed and no library was saved')
+      return saved
+    },
     enabled: source !== null && trackCount > 0,
     staleTime: Number.POSITIVE_INFINITY,
     select: buildLibraryIndex,
@@ -62,7 +73,7 @@ export function useLibraryMembership(
     if (!focused || source === null) return
     const state = queryClient.getQueryState(queryKey)
     const stale = state?.data && Date.now() - state.dataUpdatedAt > REFRESH_AFTER_MS
-    if (stale || state?.status === 'error') {
+    if (stale || state?.status === 'error' || fromSaved.current) {
       void queryClient.invalidateQueries({ queryKey })
     }
   })

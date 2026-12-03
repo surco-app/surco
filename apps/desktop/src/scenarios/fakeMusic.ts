@@ -430,6 +430,7 @@ export function appleMusicModule(real: AppleMusic): AppleMusic {
   return {
     ...real,
     runOsascript: async (script) => {
+      if (script === real.buildMusicRunningScript()) return `${state.running}\n`
       throw new Error(`scenario: unexpected osascript\n${script}`)
     },
     addToAppleMusic: async (filePath, meta, coverPath) => {

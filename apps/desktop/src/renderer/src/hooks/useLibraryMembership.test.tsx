@@ -50,6 +50,41 @@ describe('useLibraryMembership', () => {
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
   })
 
+  // Music closed is not read, so it stays closed: the saved library stands in, and since
+  // the user may open Music and add tracks at any moment, the next refocus asks again
+  // instead of trusting the saved copy for five minutes.
+  it('shows the saved library while Music is closed and asks again on refocus', async () => {
+    let focusCb: (focused: boolean) => void = () => {}
+    const load = vi.fn().mockResolvedValue(null)
+    setApi({
+      loadAppleMusicLibrary: load,
+      loadAppleMusicLibraryCached: vi
+        .fn()
+        .mockResolvedValue([{ title: 'Strobe', artist: 'deadmau5' }]),
+      onWindowFocus: (cb: (f: boolean) => void) => {
+        focusCb = cb
+        return () => {}
+      },
+    })
+    const { result } = renderHook(() => useLibraryMembership(3, 'appleMusic'), {
+      wrapper: wrapper(),
+    })
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(
+        result.current.index &&
+          isInLibrary(result.current.index as AppleMusicIndex, {
+            title: 'Strobe',
+            artist: 'deadmau5',
+          }),
+      ).toBe(true),
+    )
+    expect(result.current.failed).toBe(false)
+
+    act(() => focusCb(true))
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+  })
+
   // Folder / overwrite destinations land in no library — there is nothing to check,
   // so neither bridge should be spawned.
   it('queries nothing without a library source', async () => {

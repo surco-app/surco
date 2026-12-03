@@ -96,7 +96,6 @@ import {
   musicEntryForFile,
   musicListsFiles,
   musicMayHoldFile,
-  musicNamesFor,
   oneMusicLookup,
   readMusicEntryFacts,
   refreshAppleMusicEntry,
@@ -581,6 +580,7 @@ const libraryHoldsFile = async (
   meta: TrackMetadata | undefined,
   askMusic: boolean,
   music: MusicLookup,
+  byFileName = false,
 ): Promise<LibraryHold> => {
   const libraries = await librariesHolding(path, {
     traktorRead: traktorReadPath,
@@ -589,18 +589,19 @@ const libraryHoldsFile = async (
   })
   if (libraries) return libraries
   if (!askMusic || process.platform !== 'darwin') return false
-  return musicHoldOf(path, meta, music)
+  return musicHoldOf(path, meta, music, byFileName)
 }
 const musicHoldOf = async (
   path: string,
   meta: TrackMetadata | undefined,
   music: MusicLookup,
+  byFileName: boolean,
 ): Promise<LibraryHold> => {
   // The tags are read only once Music can match them, and outside the limiter: held through a
   // read on a slow disk, it kept every other file's question to Music waiting.
   const titles = async () => {
     const own = await readMeta(path)
-    return musicNamesFor(path, [...new Set([meta?.title ?? '', own.tags.title].filter(Boolean))])
+    return [...new Set([meta?.title ?? '', own.tags.title].filter(Boolean))]
   }
   try {
     return await musicMayHoldFile(
@@ -609,6 +610,7 @@ const musicHoldOf = async (
       music.closed(path),
       (script, options) => appleMusicLimiter.run(() => music.run(script, options)),
       musicPathKey,
+      byFileName,
     )
   } catch {
     return 'unverified'
@@ -2117,7 +2119,9 @@ function registerIpc(): void {
     const facts = closedMusicFacts()
     return oneMusicLookup((run) =>
       Promise.all(
-        paths.map((path) => libraryHoldsFile(path, undefined, askMusic, { run, closed: facts.of })),
+        paths.map((path) =>
+          libraryHoldsFile(path, undefined, askMusic, { run, closed: facts.of }, true),
+        ),
       ),
     )
   })

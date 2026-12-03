@@ -37,7 +37,10 @@ const updateInAppleMusic = vi.fn()
 const appleMusicEntryLocation = vi.fn()
 const musicEntryLocationIfOpen = vi.fn()
 const dumpAppleMusicLibrary = vi.fn()
+const runOsascript = vi.fn()
 vi.mock('./applemusic', () => ({
+  buildMusicRunningScript: () => 'return application "Music" is running',
+  runOsascript: (...args: unknown[]) => runOsascript(...args),
   appleMusicEntryLocation: (...args: unknown[]) => appleMusicEntryLocation(...args),
   musicEntryLocationIfOpen: (...args: unknown[]) => musicEntryLocationIfOpen(...args),
   addToAppleMusic: (...args: unknown[]) => addToAppleMusic(...args),
@@ -52,10 +55,9 @@ vi.mock('./applemusic', () => ({
 vi.mock('./activity', () => ({
   activity: { track: (_k: string, _l: string, fn: () => unknown) => fn() },
 }))
-const loadLibraryCache = vi.fn()
 const saveLibraryCache = vi.fn()
 vi.mock('./appleMusicLibraryCache', () => ({
-  loadLibraryCache: (...args: unknown[]) => loadLibraryCache(...args),
+  loadLibraryCache: vi.fn(),
   saveLibraryCache: (...args: unknown[]) => saveLibraryCache(...args),
 }))
 const loadPlaylistCache = vi.fn()
@@ -111,8 +113,8 @@ describe('applemusic:library', () => {
   beforeEach(() => {
     handlers.clear()
     dumpAppleMusicLibrary.mockReset()
-    loadLibraryCache.mockReset()
     saveLibraryCache.mockReset()
+    runOsascript.mockReset()
     Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
   })
 
@@ -120,29 +122,30 @@ describe('applemusic:library', () => {
     Object.defineProperty(process, 'platform', { value: original, configurable: true })
   })
 
-  // A closed Music is not read, so it stays closed: the window gets the library Music had
-  // the last time Surco read it, and that saved copy is not overwritten.
-  it('answers a closed Music with the saved library', async () => {
-    dumpAppleMusicLibrary.mockResolvedValue(null)
-    loadLibraryCache.mockReturnValue(SAVED)
+  // Reading the library of a closed Music opened it and kept it busy reading every track as
+  // Surco's window opened. A closed Music is not read and answers null, which the window
+  // replaces with the library it saved last time.
+  it('leaves a closed Music closed and answers null', async () => {
+    runOsascript.mockResolvedValue('false\n')
     const { registerAppleMusicIpc } = await import('./appleMusicIpc')
     registerAppleMusicIpc()
 
-    expect(await handlers.get('applemusic:library')?.(null)).toEqual(SAVED)
+    expect(await handlers.get('applemusic:library')?.(null)).toBeNull()
+    expect(dumpAppleMusicLibrary).not.toHaveBeenCalled()
+  })
+
+  it('answers null when Music quits before the read', async () => {
+    runOsascript.mockResolvedValue('true\n')
+    dumpAppleMusicLibrary.mockResolvedValue(null)
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc()
+
+    expect(await handlers.get('applemusic:library')?.(null)).toBeNull()
     expect(saveLibraryCache).not.toHaveBeenCalled()
   })
 
-  // An empty answer would flag every track as missing from the library.
-  it('fails when Music is closed and no library was ever saved', async () => {
-    dumpAppleMusicLibrary.mockResolvedValue(null)
-    loadLibraryCache.mockReturnValue(null)
-    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
-    registerAppleMusicIpc()
-
-    await expect(handlers.get('applemusic:library')?.(null)).rejects.toThrow()
-  })
-
   it('saves and answers the library an open Music gave', async () => {
+    runOsascript.mockResolvedValue('true\n')
     dumpAppleMusicLibrary.mockResolvedValue(SAVED)
     const { registerAppleMusicIpc } = await import('./appleMusicIpc')
     registerAppleMusicIpc()

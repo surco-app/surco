@@ -58,7 +58,6 @@ import {
   musicFileLocations,
   musicListsFiles,
   musicMayHoldFile,
-  musicNamesFor,
   oneMusicLookup,
   parseFileLocations,
   parseFileNames,
@@ -1598,19 +1597,6 @@ describe('appleMusicHoldsFile', () => {
 
 // Asked whether Music uses a file on conversions and checks the DJ never pointed at Music.
 // A closed Music stays closed: opening it would jump them to its window.
-// A loose file without a title made Surco read every location in Music to find its entry:
-// over 85 s on a NAS library (03/12), with Music frozen and every other question waiting.
-// Music names a track it imports without a title after its file, so that name finds it.
-describe('musicNamesFor', () => {
-  it('keeps the titles when the file has them', () => {
-    expect(musicNamesFor('/m/a.flac', ['Song'])).toEqual(['Song'])
-  })
-
-  it('takes the file name Music gives an untitled import', () => {
-    expect(musicNamesFor('/m/Access - Partymak.flac', [])).toEqual(['Access - Partymak'])
-  })
-})
-
 describe('musicMayHoldFile', () => {
   const RS = '\u001e'
   const FS = '\u001f'
@@ -1760,6 +1746,43 @@ describe('musicMayHoldFile', () => {
         throw new Error('AppleEvent timed out')
       })
       await expect(musicMayHoldFile('/m/a.wav', [], none, run)).rejects.toThrow()
+    })
+
+    // Reading every location took over 85 s on a NAS library (03/12) and froze Music while
+    // Surco opened. The verdict the list shows looks for the name Music gives an untitled
+    // import, its file name, and confirms it by the location of that one entry.
+    describe('looked up by file name', () => {
+      const music = (named: string, at: string) =>
+        vi.fn(async (script: string): Promise<string> => {
+          if (script === buildMusicRunningScript()) return 'true'
+          if (script === whileMusicOpen(buildFileNamesScript()))
+            return [PID, 'Access', named, ''].join(FS)
+          if (script === whileMusicOpen(buildFileLocationsScript([PID]))) return [PID, at].join(FS)
+          throw new Error(`unexpected script ${script.slice(0, 30)}`)
+        })
+      const file = '/m/Access - Partymak.flac'
+
+      it('is listed when the entry named after the file points at it', async () => {
+        const run = music('Access - Partymak', file)
+        await expect(musicMayHoldFile(file, [], none, run, undefined, true)).resolves.toBe('listed')
+        expect(run.mock.calls.some(([s]) => s === buildFileLocationsAllScript())).toBe(false)
+      })
+
+      it('is not listed when that entry plays another file', async () => {
+        const run = music('Access - Partymak', '/m/other.flac')
+        await expect(musicMayHoldFile(file, [], none, run, undefined, true)).resolves.toBe(false)
+      })
+
+      // A closed Music has no locations to confirm a name with: a download called "Intro"
+      // would match any owned track of that title.
+      it('is never matched by file name against a closed Music', async () => {
+        const run = vi.fn(async (): Promise<string> => 'false')
+        const saved = async () => ({
+          cache: [{ title: 'Access - Partymak' }],
+          inMediaFolder: false,
+        })
+        await expect(musicMayHoldFile(file, [], saved, run, undefined, true)).resolves.toBe(false)
+      })
     })
 
     // Every location in Music is one long script (47 s for 2045 tracks on SMB): a batch of
