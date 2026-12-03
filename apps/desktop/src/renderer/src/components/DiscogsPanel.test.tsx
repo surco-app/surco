@@ -914,6 +914,7 @@ describe('DiscogsPanel stable results', () => {
       })
     const animate = vi.fn()
     HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
+    fireEvent.pointerDown(window)
     try {
       const { rerender } = renderPanel(browser({ query: 'x', results: rows, choosingBest: true }))
       rerender(panel(browser({ query: 'x', results: rows })))
@@ -1528,6 +1529,7 @@ describe('DiscogsPanel once a match is applied', () => {
       })
     const animate = vi.fn()
     HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
+    fireEvent.pointerDown(window)
     try {
       const { rerender } = renderApplied(false)
       rerender(appliedPanel(true))
@@ -1573,6 +1575,120 @@ describe('unfolding a result', () => {
     fireEvent.pointerDown(window)
     rerender(panel(browser({ results, openKey: 'discogs:1' })))
     expect(screen.getByTestId('discogs-tracks-collapse')).toHaveAttribute('data-bare', 'false')
+  })
+})
+
+// What a key does answers on the next frame: the chevron turns, the rest of the list folds
+// and the rows it reveals land with no slide, no FLIP and no entrance. A new search keeps its
+// staggered arrival, which is not an answer to a key.
+describe('DiscogsPanel keyboard answers without motion', () => {
+  const results = [
+    { provider: 'discogs', id: 1, title: 'Uno', thumb: '' },
+    { provider: 'discogs', id: 2, title: 'Dos', thumb: '' },
+    { provider: 'discogs', id: 3, title: 'Tres', thumb: '' },
+  ] as unknown as DiscogsBrowser['results']
+  const dos = {
+    provider: 'discogs' as const,
+    id: 2,
+    title: 'Dos',
+    artists: [],
+    tracklist: [{ position: '1', title: 'Cara A' }],
+  }
+  const applied = (state: Partial<DiscogsBrowser>): React.JSX.Element =>
+    cloneElement(panel(browser({ results, openKey: 'discogs:2', release: dos, ...state })), {
+      appliedTrack: dos.tracklist[0],
+    })
+  const renderFolded = () => {
+    const view = render(panel(browser({ results: [] })))
+    view.rerender(applied({}))
+    return view
+  }
+
+  it('turns the chevron without a transition when a key opened the release', () => {
+    fireEvent.pointerDown(window)
+    const { rerender } = renderPanel(browser({ results }))
+    fireEvent.keyDown(window, { key: 'Enter' })
+    rerender(panel(browser({ results, openKey: 'discogs:1' })))
+    expect(screen.getAllByTestId('discogs-chevron')[0]).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the chevron transition when a click opened the release', () => {
+    fireEvent.keyDown(window, { key: 'Enter' })
+    const { rerender } = renderPanel(browser({ results }))
+    fireEvent.pointerDown(window)
+    rerender(panel(browser({ results, openKey: 'discogs:1' })))
+    expect(screen.getAllByTestId('discogs-chevron')[0]).toHaveAttribute('data-bare', 'false')
+  })
+
+  it('lands the rows Enter reveals without the entrance', () => {
+    fireEvent.pointerDown(window)
+    renderFolded()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('discogs-show-rest'))
+    const rows = screen.getAllByTestId('discogs-result')
+    expect(rows).toHaveLength(3)
+    for (const row of rows) expect(row).toHaveAttribute('data-entering', 'false')
+  })
+
+  it('keeps the entrance of the rows a click reveals', () => {
+    fireEvent.keyDown(window, { key: 'Enter' })
+    renderFolded()
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('discogs-show-rest'))
+    expect(screen.getAllByTestId('discogs-result')[0]).toHaveAttribute('data-entering', 'true')
+  })
+
+  it('lands the held rows Enter brings in without the entrance', () => {
+    fireEvent.pointerDown(window)
+    const { rerender } = renderPanel(
+      browser({
+        query: 'x',
+        results: [results[0], results[2]],
+        held: { count: 1, providers: ['discogs'] },
+      }),
+    )
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('discogs-held'))
+    rerender(panel(browser({ query: 'x', results })))
+    for (const row of screen.getAllByTestId('discogs-result')) {
+      expect(row).toHaveAttribute('data-entering', 'false')
+    }
+  })
+
+  it('still ramps in a new search after Enter revealed rows', () => {
+    fireEvent.pointerDown(window)
+    const { rerender } = renderFolded()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('discogs-show-rest'))
+    const later = [
+      { provider: 'discogs', id: 7, title: 'Siete', thumb: '' },
+    ] as unknown as DiscogsBrowser['results']
+    rerender(panel(browser({ results: later, run: 'next' })))
+    expect(screen.getByTestId('discogs-result')).toHaveAttribute('data-entering', 'true')
+  })
+
+  it('skips the slide of the cards when a key folded the rest away', () => {
+    const offsetTop = vi
+      .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        const cards = Array.from(document.querySelectorAll('[data-testid="result-card"]'))
+        return cards.indexOf(this) * 50
+      })
+    const animate = vi.fn()
+    HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
+    try {
+      fireEvent.keyDown(window, { key: 'Enter' })
+      const { rerender } = render(
+        cloneElement(panel(browser({ results, openKey: 'discogs:2' })), {
+          appliedTrack: undefined,
+        }),
+      )
+      rerender(applied({}))
+      expect(animate).not.toHaveBeenCalled()
+    } finally {
+      offsetTop.mockRestore()
+      delete (HTMLElement.prototype as Partial<HTMLElement>).animate
+    }
   })
 })
 

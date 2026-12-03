@@ -30,6 +30,7 @@ import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { catalogsAfter } from '../lib/catalogScope'
 import { formatTime } from '../lib/duration'
 import { editorPlace } from '../lib/editorPlace'
+import { lastInputWasKeyboard } from '../lib/inputModality'
 import { panelDurationMs, standardEasing } from '../lib/motion'
 import { useOpenSettings } from '../lib/openSettingsContext'
 import {
@@ -230,6 +231,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   }
   const showHeld = (): void => {
     userActed.current = true
+    revealedByKey.current = lastInputWasKeyboard()
     focusFirstNew()
     liveShowHeld()
   }
@@ -298,6 +300,12 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   // is a new list, not a late arrival: when none of its rows was on screen, nothing is marked.
   const shownKeys = useRef<ReadonlySet<string>>(new Set())
   const [mountedKeys] = useState(() => new Set(results.map(resultKeyOf)))
+  // Rows that Enter reveals (the rest button, the held button) answer a key, so they count as
+  // already on screen and skip the entrance. Cleared once the list has changed, so the next
+  // search ramps in as usual.
+  const revealedByKey = useRef(false)
+  if (revealedByKey.current) for (const r of results) mountedKeys.add(resultKeyOf(r))
+  const openedByKey = useKeyedChange(openKey)
   const freshKeys = useMemo(() => {
     const keys = results.map(resultKeyOf)
     const shown = shownKeys.current
@@ -325,7 +333,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
       const top = card.offsetTop
       tops.set(key, top)
       const was = cardTops.current.get(key)
-      if (listChanged && !still && was !== undefined && was !== top) {
+      if (listChanged && !still && !lastInputWasKeyboard() && was !== undefined && was !== top) {
         card.animate?.([{ transform: `translateY(${was - top}px)` }, { transform: 'none' }], {
           duration,
           easing,
@@ -336,6 +344,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     slidFor.current = results
     slidFolded.current = foldRest
     slidChoosing.current = choosingBest
+    if (listChanged) revealedByKey.current = false
     shownKeys.current = new Set(results.map(resultKeyOf))
   })
   const moveResultFocus = useCallback(
@@ -529,7 +538,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             </span>
             <ChevronRight
               aria-hidden="true"
-              className={`h-3 w-3 shrink-0 text-fg-faint transition-transform ${
+              data-testid="discogs-chevron"
+              data-bare={openedByKey}
+              className={`h-3 w-3 shrink-0 text-fg-faint ${openedByKey ? 'transition-none' : 'transition-transform'} ${
                 expanded
                   ? 'rotate-90'
                   : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
@@ -939,6 +950,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                     type="button"
                     data-testid="discogs-show-rest"
                     onClick={() => {
+                      revealedByKey.current = lastInputWasKeyboard()
                       focusFirstNew()
                       setOpenedFor({ id: trackId })
                     }}
