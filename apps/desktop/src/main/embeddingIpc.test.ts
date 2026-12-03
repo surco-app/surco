@@ -174,6 +174,17 @@ describe('similar:enable', () => {
 
     expect(sent.filter((s) => s.state === 'downloading').length).toBeLessThanOrEqual(3)
   })
+  // A switch that ended off while the engine stayed ready would let the next launch delete
+  // every vector, so turning it on again has to write it even with nothing to download.
+  it('remembers the switch is on when the engine is already ready', async () => {
+    await start({ assetsPresent: true, setting: true })
+    getSettings().similarSound = false
+
+    expect(await invoke('similar:enable')).toEqual({ state: 'ready' })
+
+    expect(downloadEmbeddingAssets).not.toHaveBeenCalled()
+    expect(getSettings().similarSound).toBe(true)
+  })
 })
 
 describe('similar:disable', () => {

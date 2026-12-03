@@ -166,7 +166,11 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     const requested = epoch
     await started
     return serialized(async () => {
-      if (requested !== epoch || status.state === 'ready') return status
+      if (requested !== epoch) return status
+      if (status.state === 'ready') {
+        saveSettings({ similarSound: true })
+        return status
+      }
       const controller = new AbortController()
       current = controller
       await runDownload(controller)
