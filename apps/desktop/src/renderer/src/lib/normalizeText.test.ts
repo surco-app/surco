@@ -41,4 +41,18 @@ describe('foldText', () => {
     expect(foldText('किताब')).toBe('किताब'.normalize('NFC'))
     expect(foldText('สวัสดี')).toBe('สวัสดี'.normalize('NFC'))
   })
+
+  // й and ї are letters of their own, not и and і with an accent: folded, «Мой» and «Мои»
+  // were one title. ё is the exception, since Russian is mostly typed and searched with е.
+  it('keeps й and ї apart from и and і, and folds ё into е as Russian is typed', () => {
+    expect(foldText('Мой')).not.toBe(foldText('Мои'))
+    expect(foldText('Їжак')).not.toBe(foldText('Іжак'))
+    expect(foldText('Мой')).toBe('мой')
+    expect(foldText('Мой'.normalize('NFD'))).toBe('мой')
+    expect(foldText('ещё')).toBe(foldText('еще'))
+    expect(foldText('ЁЛКА'.normalize('NFD'))).toBe('елка')
+    expect(foldText('моя́')).toBe('моя')
+    expect(foldText('é')).toBe('e')
+    expect(foldText('Ελλάδα')).toBe('ελλαδα')
+  })
 })
