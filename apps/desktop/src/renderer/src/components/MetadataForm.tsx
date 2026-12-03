@@ -165,6 +165,7 @@ export function MetadataForm({
 }: MetadataFormProps): React.JSX.Element {
   const { t: tr } = useTranslation()
   const ratingLabelId = useId()
+  const sharedRating = isMulti && selectedTracks ? commonValue(selectedTracks, 'rating') : undefined
   return (
     <div className="mt-4 @container">
       <div className="flex flex-col gap-5 @[26rem]:flex-row @[26rem]:gap-7 compact:@[26rem]:gap-5">
@@ -189,13 +190,16 @@ export function MetadataForm({
             <StarRating
               value={
                 isMulti && selectedTracks
-                  ? (commonValue(selectedTracks, 'rating') ??
-                    String(Math.max(...selectedTracks.map((t) => Number(t.meta.rating) || 0))))
+                  ? (sharedRating ??
+                    String(
+                      selectedTracks.reduce(
+                        (max, t) => Math.max(max, Number(t.meta.rating) || 0),
+                        0,
+                      ),
+                    ))
                   : (item.meta.rating ?? '')
               }
-              mixed={
-                isMulti && !!selectedTracks && commonValue(selectedTracks, 'rating') === undefined
-              }
+              mixed={isMulti && !!selectedTracks && sharedRating === undefined}
               onChange={onRate}
               labelledBy={ratingLabelId}
             />
