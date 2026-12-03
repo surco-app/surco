@@ -1,6 +1,6 @@
 import { AudioWaveform, Clock, Search, X } from 'lucide-react'
 import type React from 'react'
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { camelotOf, keyIn } from '../../../shared/camelot'
 import { EMBEDDING_TOTAL_MB } from '../../../shared/embeddingAssets'
@@ -137,25 +137,6 @@ export function MatchingSection({
       ;(rows[index] ?? rows[index - 1] ?? inputRef.current)?.focus()
     },
   )
-  // The invite goes when it is answered, and Activar's answer comes late: its dialog hands the
-  // focus back to the button, and only the download starting takes the invite away. Only a
-  // button the DJ reached from the keyboard and answered with hands a focus dropped then on to
-  // the search; how it was reached is read when it is pressed, since the dialog's OK may well
-  // be clicked.
-  const answered = useRef<HTMLElement | null>(null)
-  const reachedByKeyboard = useRef(false)
-  function answer(button: HTMLElement, then: (() => void) | undefined): void {
-    answered.current =
-      document.activeElement === button && reachedByKeyboard.current ? button : null
-    then?.()
-  }
-  useLayoutEffect(() => {
-    if (similarInvite) return
-    const button = answered.current
-    answered.current = null
-    const dropped = !document.activeElement || document.activeElement === document.body
-    if (button && !button.isConnected && dropped) inputRef.current?.focus()
-  }, [similarInvite])
   function markLeaving(from: HTMLElement): void {
     const el = from.closest('[data-matching-row]')?.querySelector<HTMLElement>(STOP)
     const kind = el?.dataset.matchingStop
@@ -343,10 +324,7 @@ export function MatchingSection({
                 data-testid="matching-similar-enable"
                 data-matching-stop="invite"
                 tabIndex={-1}
-                onFocus={() => {
-                  reachedByKeyboard.current = lastInputWasKeyboard()
-                }}
-                onClick={(e) => answer(e.currentTarget, onEnableSimilar)}
+                onClick={onEnableSimilar}
                 className={`press shrink-0 rounded-md border border-[var(--color-accent)]/60 px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)] ${INSET_RING}`}
               >
                 {tr('editor.matchingSimilarEnable')}
@@ -356,10 +334,7 @@ export function MatchingSection({
                 data-testid="matching-similar-dismiss"
                 data-matching-stop="invite"
                 tabIndex={-1}
-                onFocus={() => {
-                  reachedByKeyboard.current = lastInputWasKeyboard()
-                }}
-                onClick={(e) => answer(e.currentTarget, onDismissSimilar)}
+                onClick={onDismissSimilar}
                 aria-label={tr('sources.matchingDismiss')}
                 className={`press relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg ${INSET_RING}`}
               >
