@@ -6771,6 +6771,30 @@ describe('App source playlists', () => {
         expect(rowTitled('Delta')).toHaveAttribute('aria-selected', 'false')
       })
 
+      // Already in All tracks the view does not reopen, so the row the DJ had selected is still
+      // selected when the pick is made: taken for a later choice, it left the pick doing nothing.
+      it('selects a partner that arrives later when picked from All tracks with a row selected', async () => {
+        const focusListeners: ((focused: boolean) => void)[] = []
+        let allRows = collection.slice(0, 2)
+        await openFactory({
+          ...reads([['c-l1', 'c-l4']], '/m/d.wav', () => allRows),
+          onWindowFocus: (cb: (focused: boolean) => void) => {
+            focusListeners.push(cb)
+            return () => {}
+          },
+        })
+        fireEvent.click(await screen.findByTestId(`source-node-${ALL_TRACKS_ID}`))
+        await waitFor(() => expect(rowTitled('Charlie')).toBeDefined())
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner'))
+        allRows = collection
+        act(() => {
+          for (const l of focusListeners) l(true)
+        })
+        await waitFor(() => expect(rowTitled('Delta')).toHaveAttribute('aria-selected', 'true'))
+        expect(rowTitled('Alpha')).toHaveAttribute('aria-selected', 'false')
+      })
+
       it('stays in the playlist when the collection does not hold the partner', async () => {
         await openFactory(reads([['c-l1', 'c-l9']], '/m/z.wav'))
         fireEvent.click(rowTitled('Alpha'))

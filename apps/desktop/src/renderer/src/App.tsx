@@ -4112,6 +4112,9 @@ export default function App(): React.JSX.Element {
     if (!allTracks || !sourceProgram || !inCollection) return
     goToPlaylist(sourceProgram, allTracks, [])
     heldSelection.current = null
+    // Already in All tracks the view does not reopen and keeps its selection, which the wait
+    // below would take for the DJ choosing another row.
+    setSelection({ ids: [], anchor: null })
     setPendingPartner(partner)
   })
   // All tracks fills in as the collection's rows are read, so the partner may land after the view opens: the pick waits for its row instead of giving up on the first render. The view opens with nothing selected, so a selection made meanwhile is the DJ's and wins.
