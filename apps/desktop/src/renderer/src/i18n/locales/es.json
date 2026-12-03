@@ -1881,7 +1881,8 @@
     "clearListAfterConvert": "Vaciar la lista al terminar un lote",
     "clearListAfterConvertHint": "Las pistas convertidas salen de la lista, con Deshacer. Las que fallen se quedan.",
     "keepMp3Sources": "Mantener MP3 y M4A como están",
-    "keepMp3SourcesHint": "Convertir un MP3 o un M4A a un formato sin pérdida no recupera calidad, solo ocupa más. Con esto activo se quedan en su formato y Surco escribe sus etiquetas en el destino que tengas elegido. Con «Junto al original» no los toca. Si igualas el volumen, reparas clics o recortas, el audio sí se vuelve a codificar.",
+    "keepMp3SourcesHint": "Pasarlos a sin pérdida solo los hace más grandes.",
+    "keepMp3SourcesInfo": "Con esto activo, los MP3 y M4A se quedan en su formato y Surco escribe sus etiquetas en el destino que tengas elegido. Con «Junto al original» no los toca. Si igualas el volumen, reparas clics o recortas, el audio sí se vuelve a codificar.",
     "keepMp3SourcesOff": "No hace falta con MP3 o «Igual que el origen». Los MP3 ya se quedan como MP3.",
     "mp3Quality": "Calidad MP3",
     "mp3Qualities": {

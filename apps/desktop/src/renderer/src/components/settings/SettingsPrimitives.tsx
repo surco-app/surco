@@ -177,6 +177,7 @@ export function SettingsCheckboxField({
   label,
   hint,
   hintAlways,
+  info,
   disabled = false,
   searchId,
 }: {
@@ -186,18 +187,29 @@ export function SettingsCheckboxField({
   label: string
   hint?: React.ReactNode
   hintAlways?: boolean
+  info?: string
   disabled?: boolean
   searchId?: string
 }): React.JSX.Element {
+  const row = (
+    <CheckboxRow
+      testid={testid}
+      checked={checked}
+      onChange={onChange}
+      label={label}
+      disabled={disabled}
+    />
+  )
   return (
     <div data-search-id={searchId}>
-      <CheckboxRow
-        testid={testid}
-        checked={checked}
-        onChange={onChange}
-        label={label}
-        disabled={disabled}
-      />
+      {info ? (
+        <div className="flex items-center gap-1.5">
+          {row}
+          <InfoTip label={info} testid={`settings-info-${searchId}`} />
+        </div>
+      ) : (
+        row
+      )}
       {/* The hint follows the row's dimmed/enabled state so a disabled option greys out as
           one unit; CheckboxRow already dims its own row, so only the hint needs it here. */}
       {hint && (

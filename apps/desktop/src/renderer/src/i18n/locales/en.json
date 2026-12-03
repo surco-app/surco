@@ -1881,7 +1881,8 @@
     "clearListAfterConvert": "Clear the list when a batch finishes",
     "clearListAfterConvertHint": "The tracks that converted leave the list, with Undo. Any that failed stay.",
     "keepMp3Sources": "Keep MP3 and M4A files as they are",
-    "keepMp3SourcesHint": "Converting an MP3 or an M4A to a lossless format can't restore quality, it only makes the file bigger. With this on they keep their format and Surco writes their tags to the destination you chose. With “Next to the original” it leaves them alone. If you normalize loudness, repair clicks or trim, the audio is re-encoded after all.",
+    "keepMp3SourcesHint": "Converting them to lossless only makes them bigger.",
+    "keepMp3SourcesInfo": "With this on, MP3 and M4A files keep their format and Surco writes their tags to the destination you chose. With “Next to the original” it leaves them alone. If you normalize loudness, repair clicks or trim, the audio is re-encoded after all.",
     "keepMp3SourcesOff": "Not needed with MP3 or “Same as source”. MP3s already stay MP3.",
     "mp3Quality": "MP3 quality",
     "mp3Qualities": {

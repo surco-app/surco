@@ -1881,7 +1881,8 @@
     "clearListAfterConvert": "Svuota l'elenco al termine di un lotto",
     "clearListAfterConvertHint": "I brani convertiti escono dall'elenco, con Annulla. Quelli non riusciti restano.",
     "keepMp3Sources": "Lascia MP3 e M4A come sono",
-    "keepMp3SourcesHint": "Convertire un MP3 o un M4A in un formato lossless non recupera qualità, occupa solo più spazio. Con questa opzione attiva restano nel loro formato e Surco scrive i loro tag nella destinazione che hai scelto. Con «Accanto all'originale» non li tocca. Se uniformi il volume, ripari i clic o tagli, l'audio viene ricodificato.",
+    "keepMp3SourcesHint": "Convertirli in lossless li rende solo più grandi.",
+    "keepMp3SourcesInfo": "Con questa opzione attiva gli MP3 e gli M4A restano nel loro formato e Surco scrive i loro tag nella destinazione che hai scelto. Con «Accanto all'originale» non li tocca. Se uniformi il volume, ripari i clic o tagli, l'audio viene ricodificato.",
     "keepMp3SourcesOff": "Non serve con MP3 o «Come l'originale», perché gli MP3 restano già MP3.",
     "mp3Quality": "Qualità MP3",
     "mp3Qualities": {

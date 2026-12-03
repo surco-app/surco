@@ -1881,7 +1881,8 @@
     "clearListAfterConvert": "Vider la liste à la fin d’un lot",
     "clearListAfterConvertHint": "Les morceaux convertis quittent la liste, avec Annuler. Ceux qui échouent restent.",
     "keepMp3Sources": "Conserver les MP3 et M4A tels quels",
-    "keepMp3SourcesHint": "Convertir un MP3 ou un M4A vers un format sans perte ne restaure aucune qualité, le fichier devient seulement plus volumineux. Avec cette option, ils gardent leur format et Surco écrit leurs tags vers la destination choisie. Avec « À côté de l’original », il n’y touche pas. Si tu égalises le volume, répares des clics ou coupes le silence, l’audio est quand même réencodé.",
+    "keepMp3SourcesHint": "Les convertir en sans perte ne fait que les alourdir.",
+    "keepMp3SourcesInfo": "Avec cette option, les MP3 et M4A gardent leur format et Surco écrit leurs tags vers la destination choisie. Avec « À côté de l’original », il n’y touche pas. Si tu égalises le volume, répares des clics ou coupes le silence, l’audio est quand même réencodé.",
     "keepMp3SourcesOff": "Inutile avec MP3 ou « Comme la source ». Les MP3 restent déjà en MP3.",
     "mp3Quality": "Qualité MP3",
     "mp3Qualities": {

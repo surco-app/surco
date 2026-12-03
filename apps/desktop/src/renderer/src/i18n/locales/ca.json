@@ -1881,7 +1881,8 @@
     "clearListAfterConvert": "Buidar la llista en acabar un lot",
     "clearListAfterConvertHint": "Les pistes convertides surten de la llista, amb Desfer. Les que fallin s'hi queden.",
     "keepMp3Sources": "Mantenir els MP3 i M4A tal com són",
-    "keepMp3SourcesHint": "Convertir un MP3 o un M4A a un format sense pèrdua no recupera qualitat, només ocupa més. Amb això activat es queden en el seu format i Surco escriu les seves etiquetes a la destinació que tinguis triada. Amb «Al costat de l'original» no els toca. Si iguales el volum, repares clics o retalles, l'àudio sí que es torna a codificar.",
+    "keepMp3SourcesHint": "Passar-los a sense pèrdua només els fa més grans.",
+    "keepMp3SourcesInfo": "Amb això activat els MP3 i M4A es queden en el seu format i Surco escriu les seves etiquetes a la destinació que tinguis triada. Amb «Al costat de l'original» no els toca. Si iguales el volum, repares clics o retalles, l'àudio sí que es torna a codificar.",
     "keepMp3SourcesOff": "No cal amb MP3 o «Igual que l'origen». Els MP3 ja es queden com a MP3.",
     "mp3Quality": "Qualitat MP3",
     "mp3Qualities": {

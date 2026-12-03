@@ -228,6 +228,12 @@ describe('ConversionTab explanations', () => {
     ],
     ['mp3Quality', { mp3Quality: 'v0' }, 'settings.mp3Choice.v0', 'settings.mp3QualityHint'],
     [
+      'keepMp3Sources',
+      { outputFormat: 'aiff' },
+      'settings.keepMp3SourcesHint',
+      'settings.keepMp3SourcesInfo',
+    ],
+    [
       'bitDepth',
       { outputBitDepth: 'corrected' },
       'settings.bitDepthChoice.corrected',
@@ -250,6 +256,15 @@ describe('ConversionTab explanations', () => {
       expect(field.textContent?.replace(info.textContent ?? '', '')).not.toContain(i18n.t(full))
     },
   )
+
+  // Four lines under one checkbox buried the format choice above it. The reason to keep
+  // MP3s fits in one sentence; where they go and when they are re-encoded waits in the ⓘ.
+  it('keeps the line under "Keep MP3 and M4A files as they are" to one sentence in every language', () => {
+    for (const lng of ['en', 'es', 'de', 'fr', 'it', 'ca', 'ja', 'pt-BR']) {
+      const line = i18n.getFixedT(lng)('settings.keepMp3SourcesHint')
+      expect(line.match(/[.。]/g)).toHaveLength(1)
+    }
+  })
 
   it('says that an MP3 source stays MP3 once, on the switch that decides it, not again under the format and in the quality (i)', async () => {
     await i18n.changeLanguage('es')
