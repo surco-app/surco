@@ -25,7 +25,7 @@ describe('StarRating', () => {
     expect(onChange).toHaveBeenCalledWith('3')
   })
 
-  // Rating a track is a rare, deliberate act, so the star that receives the click gets a
+  // Rating a track is a deliberate act, so the star that receives the click gets a
   // small punch to acknowledge it. Only that one: hover already fills the row as a preview,
   // so punching every filled star would fire the flourish on a pointer merely crossing the
   // control, and repeat it five times over for a five-star rating.
