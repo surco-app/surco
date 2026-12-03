@@ -299,9 +299,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   const shownKeys = useRef<ReadonlySet<string>>(new Set())
   const [mountedKeys] = useState(() => new Set(results.map(resultKeyOf)))
   // Rows that Enter reveals (the rest button, the held button) answer a key, so they count as
-  // already on screen and skip the entrance. Cleared once the list has changed, so the next
-  // search ramps in as usual; the rows it let in join mountedKeys then, or the entrance would
-  // play on them at the next render.
+  // already on screen and skip the entrance and the slide. Cleared once the list has changed, so
+  // the next search ramps in as usual; the rows it let in join mountedKeys then, or the entrance
+  // would play on them at the next render.
   const revealedByKey = useRef(false)
   const alreadyShown = (key: string): boolean => revealedByKey.current || mountedKeys.has(key)
   const openedByKey = useKeyedChange(openKey)
@@ -316,6 +316,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   const slidFor = useRef(results)
   const slidFolded = useRef(foldRest)
   const slidChoosing = useRef(choosingBest)
+  const foldedByKey = useKeyedChange(foldRest)
   useLayoutEffect(() => {
     const cards =
       resultsRef.current?.querySelectorAll<HTMLElement>('[data-testid="result-card"]') ?? []
@@ -324,6 +325,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
       slidFolded.current !== foldRest ||
       slidChoosing.current !== choosingBest
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    // Only a change the key itself made lands bare. The last input stays a key long after,
+    // and a best match settling on its own seconds later still slides.
+    const movedByKey = revealedByKey.current || (slidFolded.current !== foldRest && foldedByKey)
     const tops = new Map<string, number>()
     const duration = panelDurationMs()
     const easing = standardEasing()
@@ -332,7 +336,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
       const top = card.offsetTop
       tops.set(key, top)
       const was = cardTops.current.get(key)
-      if (listChanged && !still && !lastInputWasKeyboard() && was !== undefined && was !== top) {
+      if (listChanged && !still && !movedByKey && was !== undefined && was !== top) {
         card.animate?.([{ transform: `translateY(${was - top}px)` }, { transform: 'none' }], {
           duration,
           easing,

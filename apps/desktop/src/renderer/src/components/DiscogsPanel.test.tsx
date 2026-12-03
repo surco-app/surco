@@ -1752,6 +1752,65 @@ describe('DiscogsPanel keyboard answers without motion', () => {
       delete (HTMLElement.prototype as Partial<HTMLElement>).animate
     }
   })
+
+  function spyCards() {
+    const offsetTop = vi
+      .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        const cards = Array.from(document.querySelectorAll('[data-testid="result-card"]'))
+        return cards.indexOf(this) * 50
+      })
+    const animate = vi.fn()
+    HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
+    return {
+      animate,
+      restore: () => {
+        offsetTop.mockRestore()
+        delete (HTMLElement.prototype as Partial<HTMLElement>).animate
+      },
+    }
+  }
+
+  it('skips the slide of the cards when a key let the held rows in', () => {
+    const { animate, restore } = spyCards()
+    try {
+      const { rerender } = renderPanel(
+        browser({
+          query: 'x',
+          results: [results[0], results[2]],
+          held: { count: 1, providers: ['discogs'] },
+        }),
+      )
+      fireEvent.keyDown(window, { key: 'Enter' })
+      fireEvent.click(screen.getByTestId('discogs-held'))
+      rerender(panel(browser({ query: 'x', results })))
+      expect(animate).not.toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
+
+  // The best match settles seconds after the DJ walked the rows with ↓: the reorder answers
+  // the search, not the key, so the cards slide.
+  it('slides the cards when the best match settles on its own after a key', () => {
+    const { animate, restore } = spyCards()
+    try {
+      const { rerender } = renderPanel(browser({ query: 'x', results, choosingBest: true }))
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      rerender(
+        panel(
+          browser({
+            query: 'x',
+            results: [results[2], results[0], results[1]],
+            choosingBest: false,
+          }),
+        ),
+      )
+      expect(animate).toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
 })
 
 // Ctrl+↑/↓ steps to the next track while editing, from anywhere in the editor. The column's
