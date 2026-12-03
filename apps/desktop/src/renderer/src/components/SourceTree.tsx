@@ -23,6 +23,7 @@ import type { NewPlaylist } from '../lib/commands'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { isPendingNode, subtreeCounts, subtreeIds } from '../lib/playlistEdits'
 import { carriesOnlyFiles, draggedRows, isTreeNodeDrag, TREE_NODE_TYPE } from '../lib/reorderDrag'
+import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import { formatCount } from '../lib/stats'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
@@ -58,10 +59,6 @@ export function flattenPlaylists(
     ...flattenPlaylists(n.children ?? [], [...folders, n.name], [...folderIds, n.id]),
   ])
 }
-
-// rekordbox has no dividers, so DJs split the tree with empty playlists named "-----" or
-// "───"; one made only of line characters is drawn as the divider it stands for.
-const SEPARATOR_NAME = /^(?=(?:\s*[-─—_=·*]){3})[-─—_=·*\s]+$/
 
 export const SourceTree = memo(function SourceTree({
   width,
@@ -405,7 +402,7 @@ export const SourceTree = memo(function SourceTree({
     trail?: string,
   ): React.JSX.Element => {
     const isFolder = node.kind === 'folder'
-    if (!isFolder && !hits && node.count === 0 && SEPARATOR_NAME.test(node.name))
+    if (!hits && isSeparatorPlaylist(node))
       return (
         <li
           key={node.id}

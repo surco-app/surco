@@ -270,6 +270,23 @@ describe('TrackContextMenu playlist actions', () => {
     }
   }
 
+  // An empty "-----" playlist is a divider the DJ drew in rekordbox; listed as a place to add
+  // to, it offered to put the track in a line.
+  it('shows an empty line-named playlist as a divider in the submenu, not a place to add to', () => {
+    const line = { id: 's', name: '- - - - -', kind: 'playlist' as const, count: 0 }
+    renderMenu({
+      playlist: playlist({
+        targets: [
+          { node: HOUSE, folders: [] },
+          { node: line, folders: [] },
+        ],
+      }),
+    })
+    fireEvent.click(screen.getByTestId('track-menu-add-to'))
+    expect(screen.getByTestId('track-menu-separator-s').tagName).toBe('HR')
+    expect(screen.queryByTestId('track-menu-playlist-s')).toBeNull()
+  })
+
   it('wraps a very long folder name in the playlist submenu instead of truncating', () => {
     const long = { id: 'l', name: 'Deep', kind: 'playlist' as const, count: 1 }
     const folder = 'F'.repeat(120)
