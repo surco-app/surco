@@ -12,6 +12,7 @@ export type CueQueue = Pick<RekordboxQueue, 'cuesOp' | 'drop'> & {
 
 export interface CueReader {
   trackCues(contentId: string): Promise<TrackCues | null>
+  djCues?(contentId: string): Promise<boolean>
   liveCues?(contentIds: string[]): Promise<Record<string, LiveCues>>
   waveDetail(contentId: string): Promise<Uint16Array | null>
   fineWave(contentId: string): Promise<FineWave | null>

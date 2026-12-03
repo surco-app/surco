@@ -7,7 +7,7 @@ import { CUE_WAVE_FINE_PER_SECOND } from './cueWaveFine'
 import { shiftedWords } from './cueWords'
 import { keyOf } from './rekordboxPlaylistsIpc'
 import { type BeatGridOf, type GridAuditOf, sameClockAudit, sameClockFit } from './sameClockGrid'
-import { traktorTrackCuesOf } from './traktorCues'
+import { traktorCueElements, traktorHasDjCues, traktorTrackCuesOf } from './traktorCues'
 import { traktorDropInput } from './traktorDropInput'
 import { findEntries } from './traktorNml'
 import { traktorFileOf } from './traktorPlaylists'
@@ -72,6 +72,10 @@ export function traktorCueSource(
       if (!block) return null
       const read = traktorTrackCuesOf(block, contentId)
       return { ...read, clockLeadMs: await leadOf(fileOfBlock(block)) }
+    },
+    djCues: async (contentId) => {
+      const block = await blockOf(contentId)
+      return block ? traktorHasDjCues(traktorCueElements(block)) : false
     },
     liveCues: async (contentIds) => {
       const out: Record<string, LiveCues> = {}
