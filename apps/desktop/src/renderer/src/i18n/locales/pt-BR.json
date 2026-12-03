@@ -316,7 +316,7 @@
       "placeholder": "Buscar faixas",
       "clear": "Limpar busca",
       "empty": "Nenhuma faixa corresponde.",
-      "away": "Os arquivos não estão no disco.",
+      "away": "Os arquivos não foram encontrados.",
       "reset": "Limpar busca e filtros"
     },
     "sort": {

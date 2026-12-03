@@ -316,7 +316,7 @@
       "placeholder": "Cerca brani",
       "clear": "Cancella la ricerca",
       "empty": "Nessun brano corrisponde.",
-      "away": "I suoi file non sono sul disco.",
+      "away": "I suoi file non si trovano.",
       "reset": "Cancella ricerca e filtri"
     },
     "sort": {

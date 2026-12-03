@@ -316,7 +316,7 @@
       "placeholder": "Search tracks",
       "clear": "Clear search",
       "empty": "No tracks match.",
-      "away": "Its files aren't on the disk.",
+      "away": "Its files can't be found.",
       "reset": "Clear search and filters"
     },
     "sort": {

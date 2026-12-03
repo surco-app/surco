@@ -4308,7 +4308,7 @@ describe('App source rail', () => {
       ['an empty working list', false],
       ['tracks in the working list', true],
     ])(
-      'keeps the column and says the files are not on the disk, with %s',
+      'keeps the column and says the files cannot be found, with %s',
       async (_, withTracks) => {
         unplugged()
         await renderApp()
@@ -4317,7 +4317,7 @@ describe('App source rail', () => {
         fireEvent.click(await screen.findByTestId('source-node-f'))
 
         expect(await screen.findByTestId('source-playlist-away')).toHaveTextContent(
-          "Its files aren't on the disk.",
+          "Its files can't be found.",
         )
         expect(
           within(screen.getByTestId('sidebar')).getByTestId('track-search'),

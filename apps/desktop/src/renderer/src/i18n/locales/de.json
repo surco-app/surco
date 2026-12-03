@@ -316,7 +316,7 @@
       "placeholder": "Tracks suchen",
       "clear": "Suche leeren",
       "empty": "Kein Track passt.",
-      "away": "Ihre Dateien sind nicht auf der Festplatte.",
+      "away": "Ihre Dateien sind nicht auffindbar.",
       "reset": "Suche und Filter zurücksetzen"
     },
     "sort": {
