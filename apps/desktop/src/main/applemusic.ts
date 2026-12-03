@@ -311,13 +311,7 @@ export async function musicEntryLocationIfOpen(
   run: typeof runOsascript = runOsascript,
   saved: () => AppleMusicLookupCandidate[] | null = loadLibraryCache,
 ): Promise<string> {
-  const out = await run(whileMusicOpen(buildLocationScript(persistentId))).then(
-    (stdout) => stdout.trim(),
-    (err: unknown) => {
-      if (String(err instanceof Error ? err.message : err).includes('(-609)')) return MUSIC_CLOSED
-      throw err
-    },
-  )
+  const out = (await askWhileMusicOpen(buildLocationScript(persistentId), run)).trim()
   if (out !== MUSIC_CLOSED) return out
   const path = saved()?.find((e) => e.persistentId === persistentId)?.path
   if (path === undefined)
@@ -1014,6 +1008,23 @@ export function whileMusicOpen(script: string): string {
     'end if',
   ].join('\n')
 }
+
+// A question that must not open Music: asked only while Music is open, and a Music that quit
+// once the check passed (-609, connection invalid) answers MUSIC_CLOSED too.
+export async function askWhileMusicOpen(
+  script: string,
+  run: typeof runOsascript = runOsascript,
+  options?: Parameters<typeof runOsascript>[1],
+): Promise<string> {
+  return run(whileMusicOpen(script), options).catch((err: unknown) => {
+    if (String(err instanceof Error ? err.message : err).includes('(-609)')) return MUSIC_CLOSED
+    throw err
+  })
+}
+
+// Inside a script's own try, a -609 means Music quit mid-script: swallowing it would send the
+// next question to a quit Music, which opens it again.
+export const RETHROW_QUIT = 'if errNum is -609 then error errText number errNum'
 
 // Reading `location` costs about 15 ms per track on an SMB-backed library (30 s for 2042
 // tracks) while a bulk read of persistent ID, name or artist takes about 0.1 s each. So the

@@ -14,7 +14,12 @@ import type {
 } from '../shared/types'
 import { activity } from './activity'
 import { createConcurrencyLimiter } from './analysisLimiter'
-import { artworkDir, fetchAppleMusicArtwork, keptArtwork } from './appleMusicArtwork'
+import {
+  artworkDir,
+  fetchAppleMusicArtwork,
+  fetchOpenMusicArtwork,
+  keptArtwork,
+} from './appleMusicArtwork'
 import { loadLibraryCache, saveLibraryCache } from './appleMusicLibraryCache'
 import { attachMissingArtwork } from './appleMusicPlaylistArt'
 import {
@@ -376,7 +381,7 @@ export function registerAppleMusicIpc(
     if (process.platform !== 'darwin') return null
     const tracks = await attachMissingArtwork(await readAppleMusicEntry(path, persistentIds), {
       hasEmbedded: async (file) => Boolean((await readMeta(file)).cover),
-      fetchArtwork: fetchAppleMusicArtwork,
+      fetchArtwork: fetchOpenMusicArtwork,
       outDir: artworkDir,
     })
     return tracks.meta[path] ?? null

@@ -3,7 +3,13 @@ import { mkdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { app } from 'electron'
-import { appleScriptString } from './applemusic'
+import {
+  appleScriptString,
+  askWhileMusicOpen,
+  MUSIC_CLOSED,
+  RETHROW_QUIT,
+  runOsascript,
+} from './applemusic'
 import { coverThumbUrlForBytes } from './coverThumbs'
 
 // Which imported tracks still need their cover, and fetching it from Apple Music.
@@ -52,6 +58,19 @@ export async function fetchAppleMusicArtwork(
   return keptArtwork(jobs)
 }
 
+// The cover of a track opened on its own, fetched right after its entry was read: a Music
+// the user quit in between stays closed and lends no cover.
+export async function fetchOpenMusicArtwork(
+  jobs: { persistentId: string; outPath: string }[],
+  run: typeof runOsascript = runOsascript,
+): Promise<{ path: string; url: string }[]> {
+  const out = await askWhileMusicOpen(buildArtworkScript(jobs), run, {
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: ARTWORK_TIMEOUT_MS,
+  })
+  return out.trim() === MUSIC_CLOSED ? [] : keptArtwork(jobs)
+}
+
 // The covers already in the artwork folder, served without asking Music.
 export async function keptArtwork(
   jobs: { outPath: string }[],
@@ -97,12 +116,13 @@ export function buildArtworkScript(jobs: { persistentId: string; outPath: string
     '        close access theFile',
     '      end if',
     '    end if',
-    '  on error',
+    '  on error errText number errNum',
     // The handle stays open if the failure landed between open and close, and a leaked
     // one blocks every later write to that path.
     '    try',
     '      close access theFile',
     '    end try',
+    `    ${RETHROW_QUIT}`,
     '  end try',
   ])
   return ['tell application "Music"', ...body, 'end tell'].join('\n')

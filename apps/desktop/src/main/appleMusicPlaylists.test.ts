@@ -549,6 +549,14 @@ describe('buildEntriesScript', () => {
 })
 
 describe('readAppleMusicEntry', () => {
+  // Each lookup has its own try, which swallowed a -609 from a Music quitting mid-script:
+  // the next lookup then reached a quit Music and opened it again.
+  it('lets a Music quitting mid-script stop every lookup after it', () => {
+    const script = buildEntriesScript(['A1B2C3D4E5F60718', 'B1B2C3D4E5F60718'])
+
+    expect(script.match(/if errNum is -609 then error errText number errNum/g)?.length).toBe(2)
+  })
+
   // Opening a track matched to Music fills grouping and artwork from its entry. A plain tell
   // reopened Music right after the user quit it: the fill is optional, so a closed Music,
   // or one quitting mid-question (-609), just gives nothing to fill.
@@ -557,7 +565,7 @@ describe('readAppleMusicEntry', () => {
 
     const tracks = await readAppleMusicEntry('/m/a.wav', ['A1B2C3D4E5F60718'], run)
 
-    expect(run).toHaveBeenCalledWith(whileMusicOpen(buildEntriesScript(['A1B2C3D4E5F60718'])))
+    expect(run.mock.calls[0]?.[0]).toBe(whileMusicOpen(buildEntriesScript(['A1B2C3D4E5F60718'])))
     expect(tracks.paths).toEqual([])
   })
 

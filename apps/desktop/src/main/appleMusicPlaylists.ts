@@ -17,7 +17,13 @@ import {
   type TrackLocations,
   trackLocationForgets,
 } from './appleMusicPlaylistCache'
-import { appleScriptString, MUSIC_CLOSED, runOsascript, whileMusicOpen } from './applemusic'
+import {
+  appleScriptString,
+  askWhileMusicOpen,
+  MUSIC_CLOSED,
+  RETHROW_QUIT,
+  runOsascript,
+} from './applemusic'
 
 export function buildPlaylistDumpScript(): string {
   return [
@@ -643,6 +649,8 @@ export function buildEntriesScript(persistentIds: string[]): string {
     '      set theTrack to item 1 of theMatches',
     '      set end of found to {location of theTrack, persistent ID of theTrack, grouping of theTrack, year of theTrack, comment of theTrack, track number of theTrack, disc number of theTrack, bpm of theTrack, rating of theTrack, rating kind of theTrack}',
     '    end if',
+    '  on error errText number errNum',
+    `    ${RETHROW_QUIT}`,
     '  end try',
   ])
   return [
@@ -692,12 +700,7 @@ export async function readAppleMusicEntry(
   persistentIds: string[],
   run: typeof runOsascript = runOsascript,
 ): Promise<AppleMusicPlaylistTracks> {
-  const stdout = await run(whileMusicOpen(buildEntriesScript(persistentIds))).catch(
-    (err: unknown) => {
-      if (String(err instanceof Error ? err.message : err).includes('(-609)')) return MUSIC_CLOSED
-      throw err
-    },
-  )
+  const stdout = await askWhileMusicOpen(buildEntriesScript(persistentIds), run)
   if (stdout.trim() === MUSIC_CLOSED) return { paths: [], persistentIds: {}, meta: {}, missing: 0 }
   return entryForFile(parsePlaylistTracks(stdout), path)
 }
