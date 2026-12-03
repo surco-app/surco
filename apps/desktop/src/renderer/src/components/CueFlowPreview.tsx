@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import type { DropTaste } from '../../../shared/autoCue'
+import { dropsOnGrid, withoutCallInBar } from '../../../shared/autoMarkAccept'
 import type { CueFlow } from '../../../shared/cueFlows'
 import { rejectedCues } from '../../../shared/cueRules'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
@@ -13,7 +14,7 @@ import type { TrackCues } from '../../../shared/types'
 import { readPlaylist } from '../hooks/useSourceBrowser'
 import { useTrackCues } from '../hooks/useTrackCues'
 import { HEAVY_PROBE_GC_MS } from '../lib/analysisQueries'
-import { dropInputOf, dropsOnGrid, withoutCallInBar } from '../lib/cueAutoMark'
+import { dropInputOf } from '../lib/cueAutoMark'
 import {
   collectionChoices,
   EXAMPLE_DURATION_MS,

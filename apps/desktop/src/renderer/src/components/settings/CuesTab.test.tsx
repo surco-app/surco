@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Api } from '../../../../preload/api'
 import { ALL_TRACKS_ID } from '../../../../shared/allTracks'
 import type { DropInput, DropProposal, DropTaste } from '../../../../shared/autoCue'
+import { dropsOnGrid } from '../../../../shared/autoMarkAccept'
 import {
   BUNDLED_FLOWS,
   CALLS_ONLY,
@@ -25,7 +26,6 @@ import { hotCueColor } from '../../../../shared/rekordboxCueColors'
 import { traktorContentId } from '../../../../shared/traktorContent'
 import type { SourcePlaylistEntry, TrackCues } from '../../../../shared/types'
 import i18n from '../../i18n'
-import { dropsOnGrid } from '../../lib/cueAutoMark'
 import {
   EXAMPLE_DROP,
   EXAMPLE_DURATION_MS,

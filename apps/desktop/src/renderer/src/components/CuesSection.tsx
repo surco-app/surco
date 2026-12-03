@@ -25,6 +25,7 @@ import {
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { DropInput, DropProposal } from '../../../shared/autoCue'
+import { dropsOnGrid, withoutCallInBar } from '../../../shared/autoMarkAccept'
 import { withBars } from '../../../shared/barPhase'
 import { quantizePoints } from '../../../shared/cueBeats'
 import {
@@ -95,7 +96,6 @@ import {
   useTrackCues,
 } from '../hooks/useTrackCues'
 import type { CueActions } from '../lib/commands'
-import { dropsOnGrid, withoutCallInBar } from '../lib/cueAutoMark'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import { forgetStaleDrafts } from '../lib/cueDrafts'
 import { flowName } from '../lib/cueFlowName'
