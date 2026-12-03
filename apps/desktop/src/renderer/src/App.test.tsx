@@ -20622,6 +20622,27 @@ describe('App Similar to list', () => {
     expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
   })
 
+  // The focus moves only as the view opens: a seed the list search hides then never pulls the
+  // focus away later, when the DJ clears the search to look at the ranking.
+  it('never moves the focus to a seed the search hid when the view opened', async () => {
+    similarApi()
+    await openSaturday()
+    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
+    const more = await screen.findByTestId('matching-similar-more')
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Bravo' } })
+    await waitFor(() => expect(titles()).toEqual(['Bravo']))
+    more.focus()
+    fireEvent.click(more)
+    await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
+    await waitFor(() => expect(titles()).toEqual(['Bravo']))
+    const search = screen.getByTestId('track-search')
+    search.focus()
+    fireEvent.change(search, { target: { value: '' } })
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(search).toHaveFocus()
+  })
+
   // A long playlist draws its rows in a scrolled window and the short view draws them all, so
   // the seed's row the DJ started from is replaced; the focus has to wait for the new one.
   it('lands the focus on the seed row once the reveal mounts it in a long playlist', async () => {

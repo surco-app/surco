@@ -683,7 +683,11 @@ export default function App(): React.JSX.Element {
   // The view lists by ranking, which is its own order; the sort the DJ had picked for the
   // playlist comes back with the playlist.
   const sortBeforeSimilar = useRef<{ sortBy: TrackSort; sortDir: 'asc' | 'desc' } | null>(null)
+  // The seed whose row takes the focus as the view opens, and only then: cleared by anything
+  // else that reveals a row, by closing the view, and by a view that opens without the seed.
+  const focusSeedId = useRef<string | null>(null)
   const closeSimilar = useCallback(() => {
+    focusSeedId.current = null
     setSimilarTo(null)
     const before = sortBeforeSimilar.current
     sortBeforeSimilar.current = null
@@ -1547,6 +1551,7 @@ export default function App(): React.JSX.Element {
       anchor: kept?.anchor && alive.has(kept.anchor) ? kept.anchor : (ids[ids.length - 1] ?? null),
     }
     pendingRestoredReveal.current = restored.anchor
+    focusSeedId.current = null
     setSelection(restored)
     const fitted = fitFilterToTab(filterSelection, next)
     if (fitted !== filterSelection) setFilterSelection(fitted)
@@ -1737,7 +1742,6 @@ export default function App(): React.JSX.Element {
   // The reopened selection, and the one a source gives back on return, is scrolled to once
   // its row shows: under a library filter that waits for the row's verdict to come in.
   const pendingRestoredReveal = useRef<string | null>(null)
-  const focusRevealed = useRef(false)
   const selectedSourcePaths = useMemo(
     () =>
       (selectedIds.length > 1 ? tracks.filter((t) => selectedIdSet.has(t.id)) : []).map(
@@ -1753,6 +1757,7 @@ export default function App(): React.JSX.Element {
     const anchor = open?.id ?? ids[0]
     if (!anchor) return
     pendingRestoredReveal.current = anchor
+    focusSeedId.current = null
     setSelection({ ids: ids.includes(anchor) ? ids : [anchor, ...ids], anchor })
   })
   // The last session: offered back at launch, written out as it changes. Self-contained —
@@ -3119,16 +3124,16 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     const id = pendingRestoredReveal.current
     if (!id) return
+    const focus = focusSeedId.current === id
+    focusSeedId.current = null
     if (selectedId !== id) {
       pendingRestoredReveal.current = null
-      focusRevealed.current = false
       return
     }
     if (!visibleTracks.some((t) => t.id === id)) return
     pendingRestoredReveal.current = null
     scrollToSelected()
-    if (focusRevealed.current) focusWhenMounted(rowEls.current, id)
-    focusRevealed.current = false
+    if (focus) focusWhenMounted(rowEls.current, id)
   }, [visibleTracks, selectedId, scrollToSelected])
   // 1-based position of the selected row within the current view, for the "54/200" pill —
   // so a DJ auditioning a crate one by one sees how far along they are. Null when nothing
@@ -4440,7 +4445,7 @@ export default function App(): React.JSX.Element {
     // The view is entered from the sheet or the row menu; with the focus on the seed's row,
     // as the list takes it when a row is picked, one Esc leaves it. The row is the one the
     // reveal mounts: the view can draw it anew.
-    focusRevealed.current = true
+    focusSeedId.current = track.id
     setSelection({ ids: [track.id], anchor: track.id })
   })
   // The engine's own status counts too: it answers before this window's copy of settings is
