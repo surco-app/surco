@@ -90,7 +90,17 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     storePromise ??= started.then(() => openEmbeddingStore(dir)).then((ready) => (opened = ready))
     return storePromise
   }
-  const disabling = new Set<Promise<unknown>>()
+  // Switch-offs still deleting and embeds still computing: a quit waits for both
+  const unfinished = new Set<Promise<unknown>>()
+  const track = <T>(run: Promise<T>): Promise<T> => {
+    unfinished.add(run)
+    const done = () => unfinished.delete(run)
+    run.then(done, done)
+    return run
+  }
+  const flushStore = async () => {
+    if (storePromise) await (await storePromise).flush()
+  }
 
   const runDownload = async (controller: AbortController) => {
     let lastSent = 0
@@ -181,10 +191,7 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
         await (await store()).clear()
       }),
     )
-    disabling.add(run)
-    const done = () => disabling.delete(run)
-    run.then(done, done)
-    return run
+    return track(run)
   })
 
   ipcMain.handle('similar:compute', async (_event, path: string) => {
@@ -200,7 +207,7 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
       const pending = inFlight.get(path)
       if (pending) return await pending
       const job = analysisLimiter
-        .run(() => embed(path, mtimeMs), 'low')
+        .run(() => track(embed(path, mtimeMs)), 'low')
         .finally(() => inFlight.delete(path))
       inFlight.set(path, job)
       return await job
@@ -254,12 +261,15 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
 
   return {
     started,
+    // Written before waiting too: an embed that outlasts the quit's time limit must not cost
+    // the entries already computed.
     flush: async () => {
-      await Promise.allSettled(disabling)
-      if (storePromise) await (await storePromise).flush()
+      await flushStore()
+      await Promise.allSettled(unfinished)
+      await flushStore()
     },
     // A switch-off still deleting holds the quit too, or the engine and its vectors outlive it
-    pending: () => disabling.size > 0 || (opened?.pending() ?? false),
+    pending: () => unfinished.size > 0 || (opened?.pending() ?? false),
     // Only a vector computed for the old date moves: the audio is unchanged, but a vector that
     // was already stale must not be revived by a tag write.
     carry: async (path: string, fromMtimeMs: number, toMtimeMs: number) => {

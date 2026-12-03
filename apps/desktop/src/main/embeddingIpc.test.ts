@@ -61,7 +61,7 @@ vi.mock('./settings', () => {
 })
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { stat, writeFile } from 'node:fs/promises'
+import { readFile, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
@@ -255,6 +255,47 @@ describe('similar:disable', () => {
     await disabling
     await flushing
     expect(ipc.pending()).toBe(false)
+  })
+
+  // A vector stored after the quit's index write waits thirty seconds for the next one, and the
+  // process is gone by then.
+  it('holds the quit for an embed already running and writes its entry to the index', async () => {
+    let inferred: (v: Float32Array) => void = () => {}
+    vi.mocked(embedInWorker).mockImplementation(() => new Promise((r) => (inferred = r)))
+    const ipc = await start({ assetsPresent: true, setting: true })
+    const file = await makeFile()
+    const computing = invoke('similar:compute', file)
+    await vi.waitFor(() => expect(embedInWorker).toHaveBeenCalled())
+
+    expect(ipc.pending()).toBe(true)
+    const flushing = ipc.flush()
+    await new Promise((r) => setTimeout(r, 20))
+    inferred(vector(2))
+    await flushing
+
+    const index = JSON.parse(await readFile(join(userData, 'embeddings', 'yamnet-v1.json'), 'utf8'))
+    expect(Object.keys(index.rows)).toEqual([file])
+    expect(ipc.pending()).toBe(false)
+    await computing
+  })
+
+  // The quit gives up after two seconds, and a slow decode must not cost what was indexed before it
+  it('writes the entries already computed before waiting for an embed that is still running', async () => {
+    const ipc = await start({ assetsPresent: true, setting: true })
+    const done = await makeFile()
+    await invoke('similar:compute', done)
+    vi.mocked(decodeMono16k).mockImplementation(() => new Promise(() => {}))
+    void invoke('similar:compute', await makeFile())
+    await vi.waitFor(() => expect(decodeMono16k).toHaveBeenCalledTimes(2))
+
+    void ipc.flush()
+
+    await vi.waitFor(async () => {
+      const index = JSON.parse(
+        await readFile(join(userData, 'embeddings', 'yamnet-v1.json'), 'utf8'),
+      )
+      expect(Object.keys(index.rows)).toEqual([done])
+    })
   })
 
   it('forgets every vector so switching it on later never ranks by a stale engine', async () => {
