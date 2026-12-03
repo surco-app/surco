@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -87,6 +87,21 @@ describe('downloadEmbeddingAssets', () => {
       'embedding asset download failed: a.onnx 404',
     )
     expect(await readdir(dir)).toEqual([])
+  })
+
+  it('rejects cleanly when the partial file cannot be written instead of crashing the main process', async () => {
+    await mkdir(join(dir, 'a.onnx.part'), { recursive: true })
+    const uncaught = vi.fn()
+    process.on('uncaughtException', uncaught)
+    try {
+      await expect(
+        downloadEmbeddingAssets(dir, { assets, fetchImpl: servingFetch() }),
+      ).rejects.toThrow()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(uncaught).not.toHaveBeenCalled()
+    } finally {
+      process.off('uncaughtException', uncaught)
+    }
   })
 
   it('aborts mid-download with an AbortError and leaves no .part so a retry starts clean', async () => {

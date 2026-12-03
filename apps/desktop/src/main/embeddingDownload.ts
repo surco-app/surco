@@ -38,8 +38,7 @@ const writeChunk = (out: ReturnType<typeof createWriteStream>, chunk: Uint8Array
   })
 
 const closeStream = (out: ReturnType<typeof createWriteStream>) =>
-  new Promise<void>((resolve, reject) => {
-    out.once('error', reject)
+  new Promise<void>((resolve) => {
     out.end(() => resolve())
   })
 
@@ -69,30 +68,35 @@ export const downloadEmbeddingAssets = async (
 
     const part = `${target}.part`
     const out = createWriteStream(part)
+    // Node emits 'error' on the stream as well as in the write callback; without a listener it crashes the main process.
+    const failure = new Promise<never>((_, reject) => out.on('error', reject))
+    failure.catch(() => {})
     const startOfAsset = received
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
     try {
-      const response = await fetchImpl(asset.url, { signal })
+      const response = await Promise.race([fetchImpl(asset.url, { signal }), failure])
       if (!response.ok || !response.body) {
         throw new Error(`embedding asset download failed: ${asset.name} ${response.status}`)
       }
       const hash = createHash('sha256')
-      const reader = response.body.getReader()
+      reader = response.body.getReader()
       for (;;) {
         signal?.throwIfAborted()
-        const { done, value } = await reader.read()
+        const { done, value } = await Promise.race([reader.read(), failure])
         if (done) break
         hash.update(value)
-        await writeChunk(out, value)
+        await Promise.race([writeChunk(out, value), failure])
         received += value.length
         onProgress?.(received, total)
       }
-      await closeStream(out)
+      await Promise.race([closeStream(out), failure])
       if (hash.digest('hex') !== asset.sha256) {
         throw new Error(`embedding asset hash mismatch: ${asset.name}`)
       }
       await rename(part, target)
     } catch (error) {
       received = startOfAsset
+      await reader?.cancel().catch(() => {})
       await destroyStream(out)
       await rm(part, { force: true })
       throw error
