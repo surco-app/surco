@@ -1,0 +1,323 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DropInput, DropProposal, DropTaste } from '../shared/autoCue'
+import { MANUAL_CUE_FLOW, MIX_IN, normalizeCueFlows } from '../shared/cueFlows'
+import type { DjProgram } from '../shared/djProgram'
+import type { RekordboxQueueState, SurcoGrid, TrackCues } from '../shared/types'
+import { type AutoMarkDeps, markPending, settleMarks } from './autoMarkNew'
+import { createAutoMarkPending } from './autoMarkPending'
+import type { CueSource } from './cueSource'
+import type { QueueStore } from './rekordboxQueue'
+import type { CuesOp, OpOutcome, QueueOp } from './rekordboxQueueOps'
+
+const dropProposals = vi.hoisted(() =>
+  vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),
+)
+vi.mock('../shared/autoCue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../shared/autoCue')>()
+  return { ...actual, autoCue: { ...actual.autoCue, dropProposals } }
+})
+
+function memoryStore(): QueueStore {
+  let text: string | null = null
+  return {
+    read: () => text,
+    write: (t) => {
+      text = t
+    },
+    setAside: () => {
+      text = null
+    },
+  }
+}
+
+const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+const bar = (n: number) => n * 2000
+const WORDS = new Uint16Array(3000)
+const EMPTY: RekordboxQueueState = { tracks: 0, changes: 0, items: [] }
+const PATH = '/music/Artist - Song.aiff'
+
+const read = (over: Partial<TrackCues> = {}): TrackCues => ({
+  contentId: '101',
+  analysed: true,
+  grid: GRID,
+  strong: [],
+  phrases: [],
+  cues: [],
+  wave: null,
+  durationMs: 400_000,
+  fingerprint: 'fp-1',
+  gridFingerprint: 'g-1',
+  ...over,
+})
+
+function setup(
+  program: DjProgram,
+  over: {
+    read?: TrackCues | null
+    surco?: SurcoGrid | null
+    djCues?: boolean
+    trackOf?: string | undefined
+    queuedOps?: QueueOp[]
+    cuesOp?: CuesOp
+    unsaved?: string[]
+    enabled?: boolean
+    activeCueFlow?: string
+    state?: RekordboxQueueState
+  } = {},
+) {
+  const pending = createAutoMarkPending(memoryStore())
+  pending.add([{ path: PATH, program, addedAt: 1 }])
+  const source = {
+    trackCues: vi.fn(async () => (over.read === undefined ? read() : over.read)),
+    waveDetail: vi.fn(async () => WORDS),
+    dropInput: vi.fn(async () => ({ grid: GRID, phrases: [], words: WORDS })),
+    surcoGrid: vi.fn(async () => over.surco ?? null),
+    ...(over.djCues === undefined ? {} : { djCues: vi.fn(async () => over.djCues as boolean) }),
+  } as unknown as CueSource
+  const queue = {
+    enqueue: vi.fn(),
+    queuedOps: vi.fn(() => over.queuedOps ?? []),
+    cuesOp: vi.fn(() => over.cuesOp),
+    state: vi.fn(() => over.state ?? EMPTY),
+    applyQuietly: vi.fn(),
+  }
+  const provisional = { add: vi.fn() }
+  const deps: AutoMarkDeps = {
+    enabled: () => over.enabled ?? true,
+    settings: () => ({
+      activeCueFlow: over.activeCueFlow ?? MIX_IN.id,
+      cueFlows: normalizeCueFlows(undefined),
+      cueQuantize: 'bar',
+      cueLettersByTime: false,
+    }),
+    pending,
+    trackOf: vi.fn(async () => ('trackOf' in over ? over.trackOf : '101')),
+    source: () => source,
+    queue: () => queue,
+    taste: () => null,
+    unsaved: () => new Set(over.unsaved ?? []),
+    provisional,
+    newId: () => 'op-1',
+  }
+  return { deps, pending, source, queue, provisional }
+}
+
+beforeEach(() => {
+  dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
+})
+
+describe('markPending', () => {
+  it('marks an unanalysed rekordbox track on Surco’s grid as provisional, so rekordbox’s own grid moves the cues later', async () => {
+    const { deps, pending, queue, provisional } = setup('rekordbox', {
+      read: read({ analysed: false, grid: [] }),
+      surco: { bpm: 120, grid: GRID, words: WORDS },
+    })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).toHaveBeenCalledTimes(1)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    expect(ops).toHaveLength(1)
+    expect(ops[0]).toMatchObject({
+      id: 'op-1',
+      kind: 'cues',
+      contentId: '101',
+      path: PATH,
+      label: 'Artist - Song',
+      fingerprint: 'fp-1',
+      provisional: true,
+    })
+    expect(ops[0].wanted?.length).toBeGreaterThan(0)
+    expect(provisional.add).toHaveBeenCalledWith({
+      contentId: '101',
+      label: 'Artist - Song',
+      wanted: ops[0].wanted,
+    })
+    expect(pending.of('rekordbox')[0].opId).toBe('op-1')
+    expect(queue.applyQuietly).toHaveBeenCalledTimes(1)
+  })
+
+  it('snaps to beats on Surco’s grid, because its bars are only guessed', async () => {
+    dropProposals.mockReturnValue([{ ms: bar(64) + 500, sure: true, quietBars: 8 }])
+    const { deps, queue } = setup('rekordbox', {
+      read: read({ analysed: false, grid: [] }),
+      surco: { bpm: 120, grid: GRID, words: WORDS },
+    })
+    await markPending('rekordbox', deps)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    expect(ops[0].wanted?.map((c) => c.ms)).toContain(bar(64) + 500)
+  })
+
+  it('marks an analysed track on its program’s grid without calling it provisional', async () => {
+    const { deps, queue, provisional } = setup('engine')
+    await markPending('engine', deps)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    expect(ops[0].provisional).toBeUndefined()
+    expect(provisional.add).not.toHaveBeenCalled()
+  })
+
+  it('waits while the add is still queued, because the program has not got the track yet', async () => {
+    const add: QueueOp = {
+      id: 't',
+      kind: 'track',
+      path: PATH,
+      label: 'x',
+      facts: null,
+      wanted: [],
+      known: [],
+      stamps: {},
+      add: true,
+    }
+    const { deps, pending, queue } = setup('rekordbox', { trackOf: undefined, queuedOps: [add] })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.of('rekordbox')).toHaveLength(1)
+  })
+
+  it('drops an entry whose track left the program, so it never waits forever', async () => {
+    const { deps, pending, queue } = setup('rekordbox', { trackOf: undefined })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.all()).toEqual([])
+  })
+
+  it('leaves a track the DJ already marked, so their own cues are never overwritten', async () => {
+    const { deps, pending, queue } = setup('rekordbox', {
+      read: read({ cues: [{ id: 'c', ms: bar(32), kind: 1, color: null }] }),
+    })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.all()).toEqual([])
+  })
+
+  it('asks Traktor for the DJ’s cues, because its read hides the ones without a button', async () => {
+    const { deps, pending, queue } = setup('traktor', { djCues: true })
+    await markPending('traktor', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.all()).toEqual([])
+  })
+
+  it('waits for an unsaved draft, so writing does not throw away what the DJ is editing', async () => {
+    const { deps, pending, queue } = setup('rekordbox', { unsaved: ['101'] })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.of('rekordbox')).toHaveLength(1)
+  })
+
+  it('waits while cues for the track are already queued', async () => {
+    const queued: CuesOp = {
+      id: 'q',
+      kind: 'cues',
+      contentId: '101',
+      path: PATH,
+      label: 'x',
+      fingerprint: 'fp-1',
+    }
+    const { deps, pending, queue } = setup('rekordbox', { cuesOp: queued })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.of('rekordbox')).toHaveLength(1)
+  })
+
+  it('waits for Traktor to analyse, since there is no grid to mark on yet', async () => {
+    const { deps, pending, queue } = setup('traktor', {
+      read: read({ analysed: false, grid: [] }),
+      djCues: false,
+    })
+    await markPending('traktor', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.of('traktor')).toHaveLength(1)
+  })
+
+  it('waits while the queue is halted, so nothing piles on a queue the DJ has to sort out', async () => {
+    const { deps, pending, queue } = setup('rekordbox', { state: { ...EMPTY, halted: true } })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.of('rekordbox')).toHaveLength(1)
+  })
+
+  it('manual flow drops the entry and writes nothing, since the DJ chose to mark by hand', async () => {
+    const { deps, pending, queue } = setup('rekordbox', { activeCueFlow: MANUAL_CUE_FLOW })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.all()).toEqual([])
+  })
+
+  it('writes nothing when the setting is off and keeps the entry for when it is on', async () => {
+    const { deps, pending, queue } = setup('rekordbox', { enabled: false })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.of('rekordbox')).toHaveLength(1)
+  })
+
+  it('drops a track where nothing is found, so it is not retried forever', async () => {
+    dropProposals.mockReturnValue([])
+    const { deps, pending, queue } = setup('rekordbox')
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(queue.applyQuietly).not.toHaveBeenCalled()
+    expect(pending.all()).toEqual([])
+  })
+
+  it('leaves an entry waiting when its read throws, so one bad track does not stop the rest', async () => {
+    const { deps, pending, source, queue } = setup('rekordbox')
+    pending.add([{ path: '/music/Other.mp3', program: 'rekordbox', addedAt: 2 }])
+    vi.mocked(source.trackCues).mockRejectedValueOnce(new Error('locked'))
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).toHaveBeenCalledTimes(1)
+    expect(pending.of('rekordbox').find((m) => m.path === PATH)?.opId).toBeUndefined()
+    expect(pending.of('rekordbox').find((m) => m.path === '/music/Other.mp3')?.opId).toBe('op-1')
+  })
+
+  it('skips an entry already queued, so a track is not marked twice', async () => {
+    const { deps, pending, queue, source } = setup('rekordbox')
+    pending.queued(PATH, 'rekordbox', 'earlier')
+    await markPending('rekordbox', deps)
+    expect(source.trackCues).not.toHaveBeenCalled()
+    expect(queue.enqueue).not.toHaveBeenCalled()
+  })
+})
+
+describe('settleMarks', () => {
+  const outcome = (over: Partial<OpOutcome> = {}): OpOutcome => ({
+    id: 'op-1',
+    applied: true,
+    notices: [],
+    ...over,
+  })
+
+  it('settle lists an applied mark in To review, so the DJ checks what Surco marked alone', () => {
+    const pending = createAutoMarkPending(memoryStore())
+    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    pending.queued(PATH, 'rekordbox', 'op-1')
+    const review = { markedFor: vi.fn() }
+    settleMarks('rekordbox', [outcome()], { pending, review })
+    expect(review.markedFor).toHaveBeenCalledWith(PATH, 'rekordbox')
+    expect(pending.all()).toEqual([])
+  })
+
+  it('settle drops a refused mark without listing it, since the program kept its own cues', () => {
+    const pending = createAutoMarkPending(memoryStore())
+    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    pending.queued(PATH, 'rekordbox', 'op-1')
+    const review = { markedFor: vi.fn() }
+    settleMarks(
+      'rekordbox',
+      [outcome({ applied: false, notices: [{ code: 'cues-changed', track: 'Song' }] })],
+      {
+        pending,
+        review,
+      },
+    )
+    expect(review.markedFor).not.toHaveBeenCalled()
+    expect(pending.all()).toEqual([])
+  })
+
+  it('settle ignores outcomes of ops it did not queue', () => {
+    const pending = createAutoMarkPending(memoryStore())
+    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    pending.queued(PATH, 'rekordbox', 'op-1')
+    const review = { markedFor: vi.fn() }
+    settleMarks('rekordbox', [outcome({ id: 'other' })], { pending, review })
+    expect(review.markedFor).not.toHaveBeenCalled()
+    expect(pending.all()).toHaveLength(1)
+  })
+})

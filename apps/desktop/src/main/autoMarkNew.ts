@@ -1,0 +1,166 @@
+import { randomUUID } from 'node:crypto'
+import { basename, extname } from 'node:path'
+import log from 'electron-log/main'
+import type { DropInput, DropTaste } from '../shared/autoCue'
+import { autoMarkNew, type NewTrackRead } from '../shared/autoMarkNew'
+import { withBars } from '../shared/barPhase'
+import { activeCueFlow, MANUAL_CUE_FLOW } from '../shared/cueFlows'
+import type { CueQuantize } from '../shared/cueQuantize'
+import { CUE_SLOTS } from '../shared/cueSlots'
+import { hasDjCues } from '../shared/djCues'
+import type { DjProgram } from '../shared/djProgram'
+import type { Settings, TrackCues } from '../shared/types'
+import type { AutoMarkPending, PendingMark } from './autoMarkPending'
+import type { CueSource } from './cueSource'
+import type { ProvisionalList } from './rekordboxProvisional'
+import type { RekordboxQueue } from './rekordboxQueue'
+import type { OpOutcome } from './rekordboxQueueOps'
+import type { ReplacedStore } from './replacedStore'
+
+export interface AutoMarkDeps {
+  enabled: () => boolean
+  settings: () => Pick<Settings, 'activeCueFlow' | 'cueFlows' | 'cueQuantize' | 'cueLettersByTime'>
+  pending: AutoMarkPending
+  trackOf: (path: string, program: DjProgram) => Promise<string | undefined>
+  source: (program: DjProgram) => CueSource
+  queue: (program: DjProgram) => Pick<
+    RekordboxQueue,
+    'enqueue' | 'queuedOps' | 'cuesOp' | 'state'
+  > & {
+    applyQuietly: () => void
+  }
+  taste: () => DropTaste | null
+  unsaved: () => ReadonlySet<string>
+  provisional: Pick<ProvisionalList, 'add'>
+  newId?: () => string
+}
+
+interface Reading {
+  read: NewTrackRead
+  input: DropInput
+  quantize: CueQuantize | null
+  provisional: boolean
+}
+
+async function readingOf(
+  program: DjProgram,
+  contentId: string,
+  read: TrackCues,
+  source: CueSource,
+): Promise<Reading | null> {
+  if (read.analysed && read.grid.length > 0) {
+    const input =
+      program === 'rekordbox'
+        ? await source
+            .waveDetail(contentId)
+            .then((words) => (words ? { grid: read.grid, phrases: read.phrases, words } : null))
+        : await source.dropInput(contentId)
+    if (!input) return null
+    const { cues, grid, strong, phrases } = read
+    return { read: { cues, grid, strong, phrases }, input, quantize: null, provisional: false }
+  }
+  const surco = await source.surcoGrid(contentId)
+  if (!surco?.words) return null
+  const grid = withBars(surco.grid, surco.words)
+  // On Surco's own grid the bar is only guessed from the bass, so cues snap to beats rather
+  // than to bars that may start on the wrong beat.
+  return {
+    read: { cues: read.cues, grid, strong: read.strong, phrases: [] },
+    input: { grid, phrases: [], words: surco.words },
+    quantize: 'beat',
+    provisional: true,
+  }
+}
+
+async function markOne(
+  program: DjProgram,
+  mark: PendingMark,
+  deps: AutoMarkDeps,
+  queue: ReturnType<AutoMarkDeps['queue']>,
+): Promise<boolean> {
+  const { pending } = deps
+  const contentId = await deps.trackOf(mark.path, program)
+  if (!contentId) {
+    const adding = queue.queuedOps().some((op) => op.kind === 'track' && op.path === mark.path)
+    if (!adding) pending.remove(mark.path, program)
+    return false
+  }
+  if (deps.unsaved().has(contentId) || queue.cuesOp(contentId)) return false
+  const source = deps.source(program)
+  const read = await source.trackCues(contentId)
+  if (!read) return false
+  const marked = source.djCues ? await source.djCues(contentId) : hasDjCues(read.cues, read.grid)
+  if (marked) {
+    pending.remove(mark.path, program)
+    return false
+  }
+  const reading = await readingOf(program, contentId, read, source)
+  if (!reading) return false
+  const settings = deps.settings()
+  const wanted = autoMarkNew({
+    read: reading.read,
+    input: reading.input,
+    taste: deps.taste(),
+    flowId: activeCueFlow(settings).id,
+    flows: settings.cueFlows,
+    quantize: reading.quantize ?? settings.cueQuantize,
+    lettersByTime: settings.cueLettersByTime,
+    slots: CUE_SLOTS[program],
+  })
+  if (!wanted) {
+    pending.remove(mark.path, program)
+    return false
+  }
+  const id = (deps.newId ?? randomUUID)()
+  const label = basename(mark.path, extname(mark.path))
+  queue.enqueue([
+    {
+      id,
+      kind: 'cues',
+      contentId,
+      path: mark.path,
+      label,
+      wanted,
+      fingerprint: read.fingerprint,
+      ...(reading.provisional ? { provisional: true as const } : {}),
+    },
+  ])
+  if (reading.provisional && program === 'rekordbox')
+    deps.provisional.add({ contentId, label, wanted })
+  pending.queued(mark.path, program, id)
+  return true
+}
+
+export async function markPending(program: DjProgram, deps: AutoMarkDeps): Promise<void> {
+  if (!deps.enabled()) return
+  const waiting = deps.pending.of(program).filter((m) => !m.opId)
+  // The manual flow never comes out of activeCueFlow, which falls back to another flow.
+  if (deps.settings().activeCueFlow === MANUAL_CUE_FLOW) {
+    for (const mark of waiting) deps.pending.remove(mark.path, program)
+    return
+  }
+  const queue = deps.queue(program)
+  if (queue.state().halted) return
+  let queued = false
+  for (const mark of waiting) {
+    try {
+      if (await markOne(program, mark, deps, queue)) queued = true
+    } catch (err) {
+      log.warn(`auto mark of ${mark.path} in ${program} left waiting: ${String(err)}`)
+    }
+  }
+  if (queued) queue.applyQuietly()
+}
+
+export function settleMarks(
+  program: DjProgram,
+  outcomes: OpOutcome[],
+  deps: { pending: AutoMarkPending; review: Pick<ReplacedStore, 'markedFor'> },
+): void {
+  for (const outcome of outcomes) {
+    const mark = deps.pending.byOp(outcome.id)
+    if (!mark || mark.program !== program) continue
+    if (outcome.applied) deps.review.markedFor(mark.path, program)
+    deps.pending.remove(mark.path, program)
+  }
+}
