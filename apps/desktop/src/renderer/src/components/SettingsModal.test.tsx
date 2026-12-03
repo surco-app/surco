@@ -1778,6 +1778,22 @@ describe('settings search', () => {
     expect(found()).toBeVisible()
   })
 
+  it('opens on the program it was sent to, even when the DJ sends conversions to another one', () => {
+    render(
+      <SettingsModal
+        settings={{ ...settings, syncRekordbox: true }}
+        onClose={() => {}}
+        onSave={() => {}}
+        onPreviewTheme={() => {}}
+        onSettingsReplaced={() => {}}
+        initialTab="programs"
+        initialProgram="traktor"
+      />,
+    )
+    expect(screen.getByTestId('settings-program-traktor')).toBeVisible()
+    expect(screen.getByTestId('settings-program-rekordbox')).not.toBeVisible()
+  })
+
   it('opens the program of a DJ software result, so the setting it marks is on screen and not behind another program', async () => {
     open()
     search('serato')

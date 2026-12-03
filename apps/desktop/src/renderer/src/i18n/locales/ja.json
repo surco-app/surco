@@ -1099,6 +1099,7 @@
       "some": "一部のトラックのみ。クリックするとすべてに追加します",
       "options": "{{app}} プレイリスト",
       "unconfirmed": "設定 → DJソフト → Traktor でコレクションを選んでください",
+      "setUp": "設定する",
       "copyRemoved_one": "「{{name}}」から {{count}} 件のトラックを外しました",
       "copyRemoved_other": "「{{name}}」から {{count}} 件のトラックを外しました",
       "copyQueuedStays_one": "{{app}} を閉じると、このトラックは「{{name}}」に入ります",

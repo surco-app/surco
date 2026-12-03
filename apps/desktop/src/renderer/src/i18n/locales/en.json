@@ -1099,6 +1099,7 @@
       "some": "Only on some tracks. Click to add it to all",
       "options": "{{app}} playlists",
       "unconfirmed": "Choose the collection in Settings → DJ software → Traktor",
+      "setUp": "Set up",
       "copyRemoved_one": "{{count}} track removed from “{{name}}”",
       "copyRemoved_other": "{{count}} tracks removed from “{{name}}”",
       "copyQueuedStays_one": "This track still goes into “{{name}}” when {{app}} closes",

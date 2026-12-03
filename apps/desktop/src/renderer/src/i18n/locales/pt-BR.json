@@ -1099,6 +1099,7 @@
       "some": "Só em algumas faixas. Clique para colocá-la em todas",
       "options": "Playlists do {{app}}",
       "unconfirmed": "Escolha a coleção em Ajustes → Programas de DJ → Traktor",
+      "setUp": "Configurar",
       "copyRemoved_one": "{{count}} faixa removida de “{{name}}”",
       "copyRemoved_other": "{{count}} faixas removidas de “{{name}}”",
       "copyQueuedStays_one": "Esta faixa entra mesmo assim em “{{name}}” quando você fechar o {{app}}",

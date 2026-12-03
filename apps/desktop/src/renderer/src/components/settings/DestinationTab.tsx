@@ -89,6 +89,7 @@ interface Props {
   detectedNmlPath: string | null
   onAcceptDetectedNmlPath: () => void
   searchAnchor?: string
+  initialProgram?: DjProgram
   // Where rekordbox keeps its collection on this machine, or '' when none was found.
   // Detected rather than chosen, but still changeable: a DJ whose collection lives
   // somewhere else had no way to say so.
@@ -123,11 +124,13 @@ function OutputSettings({
   onChangeRekordboxDbPath,
   onChangeVirtualdjDir,
   searchAnchor,
+  initialProgram,
 }: Props & { part: 'output' | 'programs' }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [program, setProgram] = useState<DjProgram>(
     () =>
       ((searchAnchor && PROGRAM_OF_ANCHOR[searchAnchor]) ||
+        initialProgram ||
         PROGRAM_TABS.find((p) => {
           const keys = DJ_REACH_SETTINGS[p]
           return synced[keys.sync] || synced[keys.add]

@@ -3,9 +3,11 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import '../i18n'
 import type { RekordboxPlaylistTarget, SourceNode } from '../../../shared/types'
+import i18n from '../i18n'
+import { OpenSettingsProvider } from '../lib/openSettingsContext'
 import { playlistOptions } from '../lib/rekordboxPlaylists'
+import { hoverTooltip } from '../test/tooltip'
 import { PlaylistsBulkField, PlaylistsField } from './PlaylistsField'
 import { EngineIcon, RekordboxIcon, TraktorIcon } from './SourceIcons'
 
@@ -148,21 +150,29 @@ describe('PlaylistsField for Traktor and Engine DJ', () => {
     expect(screen.getByTestId('playlists-summary')).toHaveAccessibleName('Engine DJ playlists')
   })
 
-  it('stays in place but disabled until the Traktor collection is confirmed, and says where', () => {
+  // The disabled field said "Choose the collection in Settings → D…", cut off before it
+  // said where, and nothing on it could be clicked. A short button takes the DJ there.
+  it('offers to set Traktor up until its collection is confirmed, opening Settings on Traktor', () => {
+    const openSettings = vi.fn()
     render(
-      <PlaylistsField
-        library="traktor"
-        disabled="unconfirmed"
-        label="Playlists"
-        tree={TREE}
-        options={OPTIONS}
-        value={[]}
-        onChange={vi.fn()}
-      />,
+      <OpenSettingsProvider open={openSettings}>
+        <PlaylistsField
+          library="traktor"
+          disabled="unconfirmed"
+          label="Playlists"
+          tree={TREE}
+          options={OPTIONS}
+          value={[]}
+          onChange={vi.fn()}
+        />
+      </OpenSettingsProvider>,
     )
-    expect(summary()).toBeDisabled()
-    expect(summary()).toHaveTextContent('Choose the collection in Settings')
-    fireEvent.click(summary())
+    expect(screen.queryByTestId('playlists-summary')).toBeNull()
+    const setUp = screen.getByTestId('playlists-set-up')
+    expect(setUp).toHaveTextContent(i18n.t('editor.playlists.setUp'))
+    expect(hoverTooltip(setUp)).toBe(i18n.t('editor.playlists.unconfirmed'))
+    fireEvent.click(setUp)
+    expect(openSettings).toHaveBeenCalledWith('programs', 'traktor')
     expect(screen.queryByTestId('playlists-popover')).toBeNull()
   })
 })

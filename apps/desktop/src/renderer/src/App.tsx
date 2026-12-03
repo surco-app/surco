@@ -21,6 +21,7 @@ import { effectiveMeta } from '../../shared/customFields'
 import {
   CUE_PROGRAMS,
   type CueProgram,
+  type DjProgram,
   LIBRARY_PROGRAMS,
   type LibraryProgram,
   PROGRAM_CAN,
@@ -2427,7 +2428,8 @@ export default function App(): React.JSX.Element {
     tracksRef,
   })
 
-  const openSettings = (tab: SettingsTab = 'general'): void => overlays.openSettings(tab)
+  const openSettings = (tab: SettingsTab = 'general', program?: DjProgram): void =>
+    overlays.openSettings(tab, program)
 
   function closeSettings(): void {
     overlays.close()

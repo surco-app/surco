@@ -1099,6 +1099,7 @@
       "some": "Seulement sur certains morceaux. Clique pour l’ajouter à tous",
       "options": "Playlists {{app}}",
       "unconfirmed": "Choisis la collection dans Réglages → Logiciels DJ → Traktor",
+      "setUp": "Configurer",
       "copyRemoved_one": "{{count}} morceau retiré de « {{name}} »",
       "copyRemoved_other": "{{count}} morceaux retirés de « {{name}} »",
       "copyQueuedStays_one": "Ce morceau entre quand même dans « {{name}} » quand tu fermes {{app}}",

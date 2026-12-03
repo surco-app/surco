@@ -1459,7 +1459,7 @@ describe('Editor VirtualDJ lists field', () => {
 })
 
 describe('Editor Traktor Playlists field without a confirmed collection', () => {
-  it('stays disabled and says where to choose the collection, since Surco writes only to that one', async () => {
+  it('offers to set the collection up instead of the field, since Surco writes only to that one', async () => {
     Object.assign(window.api, {
       dj: djReads({
         traktor: {
@@ -1476,10 +1476,10 @@ describe('Editor Traktor Playlists field without a confirmed collection', () => 
     })
     renderEditor({ id: 'a' }, 'wav', { visibleFields: ['traktorPlaylists'] })
     const field = await screen.findByTestId('traktor-playlists-field')
-    await waitFor(() =>
-      expect(field).toHaveTextContent('Choose the collection in Settings → DJ software → Traktor'),
-    )
-    expect(within(field).getByTestId('playlists-summary')).toBeDisabled()
+    const setUp = await within(field).findByTestId('playlists-set-up')
+    expect(setUp).toHaveTextContent('Set up')
+    expect(hoverTooltip(setUp)).toBe('Choose the collection in Settings → DJ software → Traktor')
+    expect(within(field).queryByTestId('playlists-summary')).toBeNull()
   })
 })
 

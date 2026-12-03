@@ -62,6 +62,9 @@ interface Props {
   // prefs, so the app's settings state is replaced outside the Save flow.
   onSettingsReplaced: (next: Settings) => void
   initialTab?: SettingsTab
+  // The DJ software tab opens on this program, for a control elsewhere that sends the DJ
+  // to set one particular program up.
+  initialProgram?: DjProgram
   playlistLibraries?: PlaylistLibrary[]
   cueTrack?: { contentId: string; label: string }
   cueProgram?: DjProgram
@@ -74,6 +77,7 @@ export function SettingsModal({
   onPreviewTheme,
   onSettingsReplaced,
   initialTab,
+  initialProgram,
   playlistLibraries,
   cueTrack,
   cueProgram,
@@ -572,6 +576,7 @@ export function SettingsModal({
                   detectedNmlPath={detectedNmlPath}
                   onAcceptDetectedNmlPath={acceptDetectedNmlPath}
                   searchAnchor={selectedTab === 'programs' ? selectedAnchor : undefined}
+                  initialProgram={initialProgram}
                 />
               )}
               {tab === 'naming' && <NamingTab synced={synced} patch={patch} />}

@@ -37,3 +37,17 @@ describe('useOverlays feedback', () => {
     expect(result.current.activeModal).toEqual({ type: 'feedback', error: 'boom', stack: 'at x' })
   })
 })
+
+describe('useOverlays settings', () => {
+  // A row in the editor that sends the DJ to set Traktor up has to land on Traktor, not on
+  // whichever program the DJ software tab would open on.
+  it('opens Settings on the program it was asked for', () => {
+    const { result } = renderHook(() => useOverlays())
+    act(() => result.current.openSettings('programs', 'traktor'))
+    expect(result.current.activeModal).toEqual({
+      type: 'settings',
+      tab: 'programs',
+      program: 'traktor',
+    })
+  })
+})
