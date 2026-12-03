@@ -161,6 +161,7 @@ describe('MatchingSection', () => {
 
   it('drops the results when focus leaves the search, so a half-typed query never hangs open under the section', () => {
     setup([])
+    screen.getByTestId('matching-search').focus()
     search('acid')
     fireEvent.blur(screen.getByTestId('matching-search'))
     expect(screen.queryByTestId('matching-result')).not.toBeInTheDocument()
@@ -181,6 +182,157 @@ describe('MatchingSection', () => {
     expect(rows[0]).toHaveTextContent('17')
     fireEvent.click(screen.getAllByTestId('matching-suggested-match')[1])
     expect(onAdd).toHaveBeenCalledWith(COLLECTION[3])
+  })
+
+  describe('keyboard', () => {
+    const EYES: MatchingPartner = {
+      contentId: '4',
+      path: '/m/eyes.wav',
+      title: 'In My Eyes',
+      artist: 'Milk Inc.',
+      key: '',
+    }
+    const field = () => screen.getByTestId('matching-search')
+    const key = (k: string) => fireEvent.keyDown(document.activeElement as Element, { key: k })
+
+    function mount(
+      partners: MatchingPartner[],
+      suggested: { track: CollectionTrack; times: number }[] = [],
+    ) {
+      const handlers = { onPick: vi.fn(), onRemove: vi.fn(), onToggle: vi.fn(), onAdd: vi.fn() }
+      const element = (p: MatchingPartner[]) => (
+        <MatchingSection
+          partners={p}
+          open
+          program="rekordbox"
+          selfId="1"
+          collection={COLLECTION}
+          suggested={suggested}
+          {...handlers}
+        />
+      )
+      const { rerender } = render(element(partners))
+      return { ...handlers, rerender: (p: MatchingPartner[]) => rerender(element(p)) }
+    }
+
+    // In the editor Tab moves from field to field: stepping through every partner, its
+    // remove button, every suggestion and every result made the section a Tab trap.
+    it('is a single Tab stop on its search, whatever it lists', () => {
+      mount([TAKE], [{ track: COLLECTION[3], times: 4 }])
+      search('acid')
+      const stops = Array.from(
+        screen.getByTestId('matching-section').querySelectorAll<HTMLElement>('button, input'),
+      ).filter((el) => el.tabIndex >= 0 && !el.hasAttribute('data-section-header'))
+      expect(stops).toEqual([field()])
+    })
+
+    it('announces its results as a list the search controls', () => {
+      mount([])
+      expect(field()).toHaveAttribute('aria-expanded', 'false')
+      search('e')
+      expect(field()).toHaveAttribute('aria-expanded', 'true')
+      const list = screen.getByRole('listbox')
+      expect(field()).toHaveAttribute('aria-controls', list.id)
+      expect(screen.getAllByRole('option')).toHaveLength(3)
+    })
+
+    it('pairs the result picked with the arrows and Return, then hands the focus back to the search for the next one', () => {
+      const { onAdd } = mount([])
+      field().focus()
+      search('e')
+      key('ArrowDown')
+      key('ArrowDown')
+      key('Enter')
+      expect(onAdd).toHaveBeenCalledWith(COLLECTION[2])
+      expect(field()).toHaveFocus()
+      expect(field()).toHaveValue('')
+    })
+
+    it('pairs the first result on Return from the search, as a search field picks its top hit', () => {
+      const { onAdd } = mount([])
+      field().focus()
+      search('e')
+      key('Enter')
+      expect(onAdd).toHaveBeenCalledWith(COLLECTION[1])
+      expect(field()).toHaveFocus()
+    })
+
+    it('goes back to the search with ↑ from the first result or with Escape, keeping what was typed', () => {
+      mount([])
+      field().focus()
+      search('e')
+      key('ArrowDown')
+      key('ArrowUp')
+      expect(field()).toHaveFocus()
+      key('ArrowDown')
+      key('ArrowDown')
+      key('Escape')
+      expect(field()).toHaveFocus()
+      expect(field()).toHaveValue('e')
+    })
+
+    it('walks the partners and then the suggestions with ↓ while nothing is typed', () => {
+      const { onPick, onAdd } = mount([TAKE], [{ track: COLLECTION[3], times: 4 }])
+      field().focus()
+      key('ArrowDown')
+      expect(screen.getByTestId('matching-partner')).toHaveFocus()
+      key('Enter')
+      expect(onPick).toHaveBeenCalledWith(TAKE)
+      key('ArrowDown')
+      expect(screen.getByTestId('matching-suggested-match')).toHaveFocus()
+      key('Enter')
+      expect(onAdd).toHaveBeenCalledWith(COLLECTION[3])
+    })
+
+    it('unpairs a partner with Delete and moves on to the next partner, so the focus never drops out of the section', () => {
+      const { onRemove, rerender } = mount([TAKE, EYES])
+      field().focus()
+      key('ArrowDown')
+      key('Delete')
+      expect(onRemove).toHaveBeenCalledWith(TAKE)
+      rerender([EYES])
+      expect(screen.getByTestId('matching-partner')).toHaveFocus()
+      expect(screen.getByTestId('matching-partner')).toHaveTextContent('In My Eyes')
+    })
+
+    it('falls back to the previous partner when the last one in the list goes', () => {
+      const { rerender } = mount([TAKE, EYES])
+      field().focus()
+      key('ArrowDown')
+      key('ArrowDown')
+      key('Backspace')
+      rerender([TAKE])
+      expect(screen.getByTestId('matching-partner')).toHaveFocus()
+    })
+
+    it('lands on the search after unpairing the only partner', () => {
+      const { onRemove, rerender } = mount([TAKE])
+      field().focus()
+      key('ArrowDown')
+      key('Backspace')
+      expect(onRemove).toHaveBeenCalledWith(TAKE)
+      rerender([])
+      expect(field()).toHaveFocus()
+    })
+
+    it('keeps the remove button out of the Tab order and names the partner it removes', () => {
+      mount([TAKE])
+      const remove = screen.getByTestId('matching-partner-remove')
+      expect(remove).toHaveAttribute('tabindex', '-1')
+      expect(remove).toHaveAccessibleName('Remove · Take Me Home')
+    })
+
+    // ⌘Tab to another app blurs the field too, and the DJ comes back to find the search
+    // they were in the middle of wiped.
+    it('keeps the query when the whole window loses the focus', () => {
+      mount([])
+      search('acid')
+      const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+      fireEvent.blur(field())
+      hasFocus.mockRestore()
+      expect(field()).toHaveValue('acid')
+      expect(screen.getByTestId('matching-result')).toBeInTheDocument()
+    })
   })
 
   it('shows no suggestion heading when there is nothing to suggest', () => {
