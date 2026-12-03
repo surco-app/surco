@@ -244,7 +244,7 @@ describe('CuesSection maximized', () => {
     await maximize()
     const toolbar = screen.getByTestId('cues-toolbar')
     const deck = screen.getByTestId('cues-deck')
-    for (const id of ['cues-jump', 'cues-quantize']) {
+    for (const id of ['cues-jump', 'cues-quantize-bar']) {
       expect(toolbar).toContainElement(screen.getByTestId(id))
       expect(deck).not.toContainElement(screen.getByTestId(id))
     }
@@ -684,29 +684,19 @@ describe('CuesSection maximized', () => {
     expect(document.activeElement).toBe(editor())
   })
 
-  it('changes the quantize from its Q menu, hands it on to be saved and gives the keys back to the editor', async () => {
+  it('changes the quantize with one click, hands it on to be saved and gives the keys back to the editor', async () => {
     const { onQuantize } = setup()
     await maximize()
-    expect(screen.getByTestId('cues-quantize')).toHaveTextContent('Bar')
-    fireEvent.click(screen.getByTestId('cues-quantize'))
-    fireEvent.click(screen.getByTestId('cues-quantize-option-beat'))
+    expect(screen.getByTestId('cues-quantize-bar')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('cues-quantize-beat'))
     expect(onQuantize).toHaveBeenCalledWith('beat')
     expect(document.activeElement).toBe(editor())
-  })
-
-  it('gives the keys back to the editor when the Q menu is closed with Escape, without restoring it', async () => {
-    setup()
-    await maximize()
-    fireEvent.click(screen.getByTestId('cues-quantize'))
-    fireEvent.keyDown(screen.getByTestId('cues-quantize-listbox'), { key: 'Escape' })
-    expect(document.activeElement).toBe(editor())
-    expect(editor()).toHaveAttribute('data-maximized', 'true')
   })
 
   it('shows the quantize set in Settings', async () => {
     setup({ cueQuantize: 'beat' })
     await maximize()
-    expect(screen.getByTestId('cues-quantize')).toHaveTextContent('Beat')
+    expect(screen.getByTestId('cues-quantize-beat')).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows the jump set in Settings', async () => {
@@ -2098,12 +2088,11 @@ describe("CuesSection maximized on Surco's grid", () => {
       { cues: { surcoGrid: vi.fn<Api['cues']['surcoGrid']>(async () => SURCO) } },
     )
 
-  it('keeps Bar in the quantize menu but off, since only rekordbox can tell where a bar starts', async () => {
+  it('keeps Bar in view but off, since only rekordbox can tell where a bar starts', async () => {
     onSurcoGrid({ cueQuantize: 'bar' })
     await maximize()
-    expect(screen.getByTestId('cues-quantize')).toHaveTextContent('Beat')
-    fireEvent.click(screen.getByTestId('cues-quantize'))
-    expect(screen.getByTestId('cues-quantize-option-bar')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('cues-quantize-beat')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('cues-quantize-bar')).toHaveAttribute('aria-disabled', 'true')
   })
 
   it("proposes drops on the beats of Surco's grid from what Surco hears, so Auto mark works before rekordbox analyses the track", async () => {

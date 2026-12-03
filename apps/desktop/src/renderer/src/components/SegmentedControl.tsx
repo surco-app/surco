@@ -17,6 +17,10 @@ interface Props<T extends string> {
   compact?: boolean
   // Stretch across the panel, sharing the spare width out among the segments.
   fill?: boolean
+  // Small type and padding, for a toolbar row of 32 px controls (the cue editor's).
+  dense?: boolean
+  // Options kept in view but off: aria-disabled, dimmed, and a click does nothing.
+  disabled?: (option: T) => boolean
 }
 
 // The option row used for normalization mode, theme, output format and key notation
@@ -43,8 +47,11 @@ export function SegmentedControl<T extends string>({
   label,
   compact = false,
   fill = false,
+  dense = false,
+  disabled,
 }: Props<T>): React.JSX.Element {
-  const segmentX = compact ? 'px-2.5' : 'px-4'
+  const segmentX = compact || dense ? 'px-2.5' : 'px-4'
+  const segmentType = dense ? 'py-1 text-xs' : 'py-1.5 text-sm'
   const stretch = fill ? 'flex-auto' : ''
   const overlayRef = useRef<HTMLDivElement>(null)
   // null = no real measurement yet. A control can mount before it has geometry (a
@@ -141,21 +148,27 @@ export function SegmentedControl<T extends string>({
       // stretch would pull the track to the panel's full width now that it paints a box.
       className={`relative ${grid ? 'grid w-full' : fill ? 'flex w-full flex-wrap' : 'inline-flex max-w-full flex-wrap'} gap-0.5 self-start rounded-[9px] border border-[var(--color-line)] bg-[var(--color-field)] p-[3px] ${className ?? ''}`}
     >
-      {options.map((id) => (
-        <button
-          key={id}
-          type="button"
-          data-testid={`${testidPrefix}-${id}`}
-          aria-pressed={value === id}
-          onClick={() => onChange(id)}
-          // The buttons themselves all stay quiet — the overlay below paints the
-          // raised state — so a segment the highlight is leaving fades back to muted
-          // exactly as the clip uncovers it. Hover previews the fill without relief.
-          className={`rounded-md ${segmentX} ${stretch} py-1.5 text-sm text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg`}
-        >
-          {labelFor(id)}
-        </button>
-      ))}
+      {options.map((id) => {
+        const off = disabled?.(id) === true
+        return (
+          <button
+            key={id}
+            type="button"
+            data-testid={`${testidPrefix}-${id}`}
+            aria-pressed={value === id}
+            aria-disabled={off || undefined}
+            onClick={() => {
+              if (!off) onChange(id)
+            }}
+            // The buttons themselves all stay quiet — the overlay below paints the
+            // raised state — so a segment the highlight is leaving fades back to muted
+            // exactly as the clip uncovers it. Hover previews the fill without relief.
+            className={`rounded-md ${segmentX} ${stretch} ${segmentType} text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40`}
+          >
+            {labelFor(id)}
+          </button>
+        )
+      })}
       <div
         ref={overlayRef}
         data-testid={`${testidPrefix}-highlight`}
@@ -184,7 +197,7 @@ export function SegmentedControl<T extends string>({
         {options.map((id) => (
           <span
             key={id}
-            className={`rounded-md bg-[var(--color-panel-2)] ${segmentX} ${stretch} py-1.5 text-center text-sm text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)]`}
+            className={`rounded-md bg-[var(--color-panel-2)] ${segmentX} ${stretch} ${segmentType} text-center text-fg shadow-[inset_0_0_0_1px_var(--color-line-strong)]`}
           >
             {labelFor(id)}
           </span>
@@ -202,7 +215,7 @@ export function SegmentedControl<T extends string>({
           className="flex w-max gap-0.5 p-[3px]"
         >
           {options.map((id) => (
-            <span key={id} className={`whitespace-nowrap ${segmentX} py-1.5 text-sm`}>
+            <span key={id} className={`whitespace-nowrap ${segmentX} ${segmentType}`}>
               {labelFor(id)}
             </span>
           ))}

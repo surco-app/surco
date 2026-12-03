@@ -1,4 +1,14 @@
-import { ChevronLeft, ChevronRight, Loader2, Pause, Play, Plus, Trash2, X } from 'lucide-react'
+import {
+  ArrowLeftRight,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Pause,
+  Play,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +19,7 @@ import { hotCueColor, PAD_LETTER_COLOR } from '../../../shared/rekordboxCueColor
 import { cueLetter } from '../lib/rowCues'
 import { CueDeleteBadge } from './CueDeleteBadge'
 import { CuePalette } from './CuePalette'
+import { SegmentedControl } from './SegmentedControl'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
 
@@ -315,8 +326,11 @@ export function CueMoves({
   const { t: tr } = useTranslation()
   return (
     <div data-testid="cues-moves" className="flex shrink-0 items-center gap-3">
-      <div className="flex items-center gap-1 text-xs">
-        <span className="text-fg-dim">{tr('editor.cues.jump')}</span>
+      <div className="flex items-center gap-0.5 text-xs">
+        <span aria-hidden="true" className="relative flex text-fg-dim">
+          <Tooltip label={tr('editor.cues.jump')} />
+          <ArrowLeftRight className="h-3.5 w-3.5" />
+        </span>
         <Select
           testid="cues-jump"
           bare
@@ -335,29 +349,21 @@ export function CueMoves({
           }))}
         />
       </div>
-      <div data-testid="cues-quantize-group" className="flex items-center gap-1 text-xs">
-        <span aria-hidden="true" className="font-semibold text-fg-dim">
-          Q
-        </span>
-        <Select
-          testid="cues-quantize"
-          bare
-          compact
-          portal
-          onClosed={onDone}
-          label={tr('editor.cues.quantize')}
-          value={quantize}
-          onChange={(value) => {
-            const unit = CUE_QUANTIZE.find((u) => u === value)
-            if (unit) onQuantize(unit)
-          }}
-          options={CUE_QUANTIZE.map((u) => ({
-            value: u,
-            label: u === 'bar' ? tr('editor.cues.quantizeBar') : tr('editor.cues.quantizeBeat'),
-            disabled: u === 'bar' && !barQuantize,
-          }))}
-        />
-      </div>
+      <SegmentedControl
+        testidPrefix="cues-quantize"
+        dense
+        label={tr('editor.cues.quantize')}
+        options={CUE_QUANTIZE}
+        value={quantize}
+        onChange={(unit) => {
+          onQuantize(unit)
+          onDone?.()
+        }}
+        labelFor={(u) =>
+          u === 'bar' ? tr('editor.cues.quantizeBar') : tr('editor.cues.quantizeBeat')
+        }
+        disabled={(u) => u === 'bar' && !barQuantize}
+      />
     </div>
   )
 }
