@@ -364,12 +364,14 @@ export function MatchingSection({
                         <span className="min-w-0 flex-1">
                           <TrackLine track={track} />
                         </span>
-                        <span className="flex w-[5.5rem] shrink-0 justify-end">
+                        {/* 40px holds the widest key either notation writes (G#m, 36px), so
+                            rows with and without a key keep their tempo in one column. */}
+                        <span className="flex w-10 shrink-0 justify-end">
                           {track.key && (
                             <span
                               data-testid="matching-similar-key"
                               data-fits={fits}
-                              className={`max-w-[5.5rem] truncate rounded px-[5px] ring-1 ring-inset ${PILL_TEXT} ${
+                              className={`max-w-10 truncate rounded px-[5px] ring-1 ring-inset ${PILL_TEXT} ${
                                 fits
                                   ? 'text-[var(--color-accent)] ring-[var(--color-accent)]/60'
                                   : 'text-fg-dim ring-[var(--color-line-strong)]'
