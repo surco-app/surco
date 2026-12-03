@@ -95,7 +95,8 @@ export function registerAppleMusicIpc(
   // Music adds no step to the activity panel each time the window regains focus.
   ipcMain.handle('applemusic:library', async () => {
     if (process.platform !== 'darwin') return []
-    if ((await runOsascript(buildMusicRunningScript())).trim() !== 'true') return null
+    const running = await appleMusicLimiter.run(() => runOsascript(buildMusicRunningScript()))
+    if (running.trim() !== 'true') return null
     return activity.track(
       'applemusic',
       'activity.appleMusicLibrary',
@@ -105,10 +106,10 @@ export function registerAppleMusicIpc(
         return lib
       },
       {
-        summary: (lib) => ({
-          detailKey: 'activity.trackCount',
-          detailParams: { count: lib?.length ?? 0 },
-        }),
+        summary: (lib) =>
+          lib === null
+            ? {}
+            : { detailKey: 'activity.trackCount', detailParams: { count: lib.length } },
       },
     )
   })

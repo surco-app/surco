@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
+import type { AppleMusicLookupCandidate } from '../../../shared/types'
 import { type AppleMusicIndex, buildLibraryIndex } from '../lib/appleMusicLibrary'
 import type { LibrarySource } from '../lib/librarySource'
 import { useWindowFocus } from './useWindowFocus'
@@ -41,24 +42,31 @@ export function useLibraryMembership(
   // only, because the seconds-long osascript dump is what it exists to hide (the
   // Engine read is a local SQLite file, already instant). Null (no snapshot yet)
   // simply leaves the main query placeholder-less.
-  const { data: cachedSnapshot } = useQuery({
+  const cachedQuery = {
     queryKey: ['library-membership-cached', source],
     queryFn: () => window.api.loadAppleMusicLibraryCached(),
-    enabled: source === 'appleMusic' && trackCount > 0,
     staleTime: Number.POSITIVE_INFINITY,
+  }
+  const { data: cachedSnapshot } = useQuery({
+    ...cachedQuery,
+    enabled: source === 'appleMusic' && trackCount > 0,
   })
-  // A closed Music is not read, so it stays closed: the saved library stands in, and every
-  // refocus asks again, since the user may open Music and add tracks at any moment.
+  // A closed Music is not read, so it stays closed: the library last read stands in, or the
+  // saved one, read from disk once, and every refocus asks again since the user may open
+  // Music and add tracks at any moment.
   const fromSaved = useRef(false)
   const { data, isError } = useQuery({
     queryKey,
     queryFn: async () => {
+      fromSaved.current = false
       if (source === 'engineDj') return window.api.loadEngineLibrary()
       const library = await window.api.loadAppleMusicLibrary()
-      fromSaved.current = library === null
       if (library !== null) return library
-      const saved = await window.api.loadAppleMusicLibraryCached()
-      if (saved === null) throw new Error('Music is closed and no library was saved')
+      fromSaved.current = true
+      const saved =
+        queryClient.getQueryData<AppleMusicLookupCandidate[]>(queryKey) ??
+        (await queryClient.fetchQuery(cachedQuery))
+      if (!saved) throw new Error('Music is closed and no library was saved')
       return saved
     },
     enabled: source !== null && trackCount > 0,
