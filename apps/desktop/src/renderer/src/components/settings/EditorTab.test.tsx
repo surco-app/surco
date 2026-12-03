@@ -258,6 +258,16 @@ describe('EditorTab sound engine checkbox', () => {
     expect(enable).not.toHaveBeenCalled()
   })
 
+  // A cleanup that fails must still leave the box showing what the main process now says,
+  // and must not surface as an unhandled error in the window.
+  it('refreshes the view when switching off fails, without an unhandled rejection', async () => {
+    const { disable, onChange } = renderSimilar({ state: 'ready' }, true)
+    disable.mockRejectedValue(new Error('busy'))
+    fireEvent.click(screen.getByTestId('settings-similar-sound'))
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 0))
+  })
+
   it('stays visible and checked while downloading, because Settings dims options instead of hiding them', async () => {
     renderSimilar({ state: 'downloading', received: 10, total: 100 }, false)
     await waitFor(() => expect(screen.getByTestId('settings-similar-sound')).toBeChecked())

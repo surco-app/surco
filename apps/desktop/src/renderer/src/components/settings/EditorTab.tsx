@@ -139,7 +139,8 @@ export function EditorTab({
             checked={similarOn}
             onChange={(on) => {
               const switching = on ? window.api.similar.enable() : window.api.similar.disable()
-              void switching.finally(onSimilarSound)
+              // A failed switch has nothing to tell here: the status the main process sends shows it
+              void switching.catch(() => undefined).finally(onSimilarSound)
             }}
             label={tr('settings.similarSound')}
             searchId="similarSound"
