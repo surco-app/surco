@@ -110,9 +110,15 @@ export function TagListBulkField({
     onChangeTracks(addTagListAll(tracks, list, typed))
   }
   // A command (⌘⏎ converting, ⌘Z) or the selection moving asks for the text first, while
-  // the box still points at the tracks it was typed for.
+  // the box still points at the tracks it was typed for, and the box going away adds it too.
   const latestAdd = useLatest(addDraft)
-  useEffect(() => holdPendingEdit(() => latestAdd.current()), [latestAdd])
+  useEffect(() => {
+    const release = holdPendingEdit(() => latestAdd.current())
+    return () => {
+      release()
+      latestAdd.current()
+    }
+  }, [latestAdd])
   return (
     <div className="block beside:contents" data-testid={`${list.key}-bulk`}>
       <span

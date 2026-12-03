@@ -379,6 +379,28 @@ describe('the text box above the chips', () => {
     expect(box.value).toBe('')
   })
 
+  // The box can go away with no blur, when the field is hidden or the editor closes; the
+  // tag typed in it was lost, where a field with one track writes it on the way out.
+  it('adds what is typed when the box goes away', () => {
+    const onChangeTracks = vi.fn()
+    const { unmount } = render(
+      <TagListBulkField
+        label="Grouping"
+        list={GROUPING_TAGS}
+        presets={[]}
+        tracks={[a1, a2]}
+        onChangeTracks={onChangeTracks}
+      />,
+    )
+    typed(screen.getByTestId('field-grouping'), 'Techno')
+    unmount()
+    expect(onChangeTracks).toHaveBeenCalledTimes(1)
+    expect(onChangeTracks).toHaveBeenCalledWith([
+      { id: 'a1', meta: { grouping: 'Cantaditas, Discazos, Techno' } },
+      { id: 'a2', meta: { grouping: 'Cantaditas, Techno' } },
+    ])
+  })
+
   // The selection flushes before it moves, so a selection changed from the keyboard, with
   // no blur, keeps the text on the tracks it was typed for and leaves the new ones alone.
   it('adds what is typed to the old selection when the selection moves', () => {
