@@ -254,13 +254,14 @@ export const Field = memo(function Field({
   // The buttons inside the box are out of the tab order, so ↓ with the caret at the end of
   // the text opens the field's menu or its values list, as a macOS combo box opens its list.
   // ⌥↓ stays the step to the next track, mid-text ↓ stays the caret's, and with nothing to
-  // open the key is left alone.
+  // open the key is left alone. The values list takes the focus, and the blur that follows
+  // would write the half-typed text over every track, so it waits until that text is written.
   function openFromKeyboard(): boolean {
     if (insertTriggerRef.current) {
       insertTriggerRef.current.click()
       return true
     }
-    if (listsValues) {
+    if (listsValues && !dirty.current) {
       keepMixedAtFocus.current = true
       setValuesOpen(true)
       return true

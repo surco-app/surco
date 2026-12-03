@@ -1394,6 +1394,32 @@ describe('Field keyboard walk', () => {
     expect(screen.getByTestId('field-values-artist-option-0')).toHaveFocus()
   })
 
+  // Opening the list moves the focus off the box, and that blur wrote the half-typed «Fo»
+  // over every selected track before the DJ had finished the word.
+  it('does not open the values list of a mixed field over text still being typed', () => {
+    const onChange = vi.fn()
+    render(
+      <Field
+        name="album"
+        label="Album"
+        value=""
+        mixed
+        mixedValues={[
+          { value: 'Foo', count: 3 },
+          { value: 'Bar', count: 2 },
+        ]}
+        onChange={onChange}
+      />,
+    )
+    const album = screen.getByTestId('field-album')
+    album.focus()
+    fireEvent.change(album, { target: { value: 'Fo' } })
+    fireEvent.keyDown(album, { key: 'ArrowDown' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('field-values-album-listbox')).toBeNull()
+    expect(album).toHaveFocus()
+  })
+
   // Mid-text, ↓ is the caret's own move to the end of the line.
   it('leaves Down to the caret when it is not at the end of the text', () => {
     render(
