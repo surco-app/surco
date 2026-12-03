@@ -27,7 +27,7 @@ export function unionPathPairs(
 }
 
 const fileName = (path: string): string => path.split(/[\\/]/).pop() ?? path
-const titleOf = (e: SourcePlaylistEntry): string =>
+export const titleOf = (e: SourcePlaylistEntry): string =>
   e.preview?.title || (e.path ? fileName(e.path) : '')
 
 function byPath(entries: readonly SourcePlaylistEntry[]): Map<string, SourcePlaylistEntry> {

@@ -4053,10 +4053,17 @@ export default function App(): React.JSX.Element {
       : scopeTracks.find((t) => t.inputPath.normalize('NFC') === partner.path)
     if (track) setSelection({ ids: [track.id], anchor: track.id })
   })
-  const { data: rekordboxCollection } = useQuery({
+  const { data: rekordboxCollectionRaw } = useQuery({
     ...sourceCollectionOptions('rekordbox'),
     enabled: readsRekordboxCollection,
   })
+  const rekordboxCollection = useMemo(
+    () =>
+      rekordboxCollectionRaw?.map((t) =>
+        t.title || !t.path ? t : { ...t, title: t.path.split(/[\\/]/).pop() ?? t.path },
+      ),
+    [rekordboxCollectionRaw],
+  )
   const collectionById = useMemo(
     () => new Map((rekordboxCollection ?? []).map((t) => [t.contentId, t])),
     [rekordboxCollection],

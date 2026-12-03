@@ -43,6 +43,11 @@ describe('partnersOf', () => {
     })
   })
 
+  it('names an untitled partner by its file so the row is not blank and can be searched', () => {
+    const untitled = { ...entry('2', ''), path: '/m/loose take.wav' }
+    expect(partnersOf([['1', '2']], '1', [ENTRIES[0], untitled])[0].title).toBe('loose take.wav')
+  })
+
   it('lists a partner once even if rekordbox holds the pair in both deck orders', () => {
     expect(
       partnersOf(

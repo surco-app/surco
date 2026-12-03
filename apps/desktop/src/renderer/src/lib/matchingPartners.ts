@@ -2,6 +2,7 @@ import type { DjProgram } from '../../../shared/djProgram'
 import { MATCHING_ID } from '../../../shared/matching'
 import type { CollectionTrack, SourcePlaylistEntry } from '../../../shared/types'
 import type { SourceBrowser } from '../hooks/useSourceBrowser'
+import { titleOf } from './matchingPaths'
 
 export interface MatchingPartner {
   contentId: string
@@ -28,7 +29,7 @@ export function partnersOf(
       {
         contentId: id,
         path: e.path,
-        title: e.preview.title,
+        title: titleOf(e),
         artist: e.preview.artist,
         key: e.meta.key ?? '',
       },
