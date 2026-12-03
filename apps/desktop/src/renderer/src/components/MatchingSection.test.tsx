@@ -6,9 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PairSuggestion } from '../../../shared/matchingSuggestions'
 import type { CollectionTrack } from '../../../shared/types'
 import i18n from '../i18n'
-import { hoverTooltip } from '../test/tooltip'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { SettingsProvider } from '../lib/settingsContext'
+import { hoverTooltip } from '../test/tooltip'
 import { MatchingSection } from './MatchingSection'
 
 afterEach(cleanup)
