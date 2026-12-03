@@ -6348,6 +6348,21 @@ describe('App source playlists', () => {
       }
     })
 
+    // Folded, the suggestions take no room above the rows, so there is nothing for the rows
+    // to wait for: holding them in the skeleton only delayed the playlist.
+    it('shows the Matching rows at once while the folded suggestions are still being read', async () => {
+      const playedTogether = vi
+        .fn<ProgramReads['playedTogether']>()
+        .mockReturnValue(new Promise(() => {}))
+      await openFactory({
+        dj: playedReads({ playedTogether }),
+        getSettings: vi.fn().mockResolvedValue(settings({ matchingSuggestionsOpen: false })),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(screen.queryByTestId('source-playlist-loading')).toBeNull()
+    })
+
     // A hung read must not keep the playlist out of reach: past the wait the rows come in,
     // and the suggestions, if they ever answer, push them once.
     it('lets the Matching rows in once the suggestions take longer than the wait', async () => {

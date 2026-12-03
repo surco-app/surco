@@ -4160,18 +4160,22 @@ export default function App(): React.JSX.Element {
       browser,
     },
   )
+  // The block sits above the rows only unfolded and with no search typed; otherwise it takes
+  // no room, and the rows have nothing to wait for.
+  const suggestionsAboveRows =
+    sourceProgram !== null && browser.playlist?.id === MATCHING_ID && deferredSearch.trim() === ''
   const { suggestions: matchingSuggestions, waiting: suggestionsWaiting } = useMatchingSuggestions({
     program: sourceProgram,
     tree: browser.tree,
     made: sessionsMade,
     matched: matchedPairs,
     dismissed: matchingDismissed,
-    holding: browser.playlist?.id === MATCHING_ID && !browser.entriesLoading,
+    holding: suggestionsAboveRows && suggestionsOpen && !browser.entriesLoading,
   })
   // In Matching the suggestions sit above the rows, so the rows wait for them in their
   // skeleton: arriving later, the block pushed every row down under the DJ's pointer.
   const listLoading =
-    browser.entriesLoading || (browser.playlist?.id === MATCHING_ID && suggestionsWaiting)
+    browser.entriesLoading || (suggestionsAboveRows && suggestionsOpen && suggestionsWaiting)
   const listHandoff = useSkeletonHandoff(
     listLoading,
     review === null &&
@@ -5728,18 +5732,16 @@ export default function App(): React.JSX.Element {
                                 }}
                               />
                             )}
-                          {sourceProgram !== null &&
-                            browser.playlist?.id === MATCHING_ID &&
-                            deferredSearch.trim() === '' && (
-                              <MatchingSuggestions
-                                suggestions={matchingSuggestions}
-                                tracks={suggestionTracks}
-                                open={suggestionsOpen}
-                                onMatch={matchSuggestion}
-                                onDismiss={dismissSuggestion}
-                                onFocusList={focusList}
-                              />
-                            )}
+                          {suggestionsAboveRows && (
+                            <MatchingSuggestions
+                              suggestions={matchingSuggestions}
+                              tracks={suggestionTracks}
+                              open={suggestionsOpen}
+                              onMatch={matchSuggestion}
+                              onDismiss={dismissSuggestion}
+                              onFocusList={focusList}
+                            />
+                          )}
                           <p data-testid="list-result-count" aria-live="polite" className="sr-only">
                             {/* The region stays and its words are a new node per answer: a
                                 screen reader speaks a live region only when it changes, and
