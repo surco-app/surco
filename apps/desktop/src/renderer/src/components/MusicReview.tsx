@@ -1485,36 +1485,49 @@ export function MusicReviewAction({
     !review.undoing &&
     review.phase?.name !== 'checking-music' &&
     !(review.kind === 'list' && review.phase?.name === 'duplicates')
+  // Nothing is reserved until there is something to apply, so entering a review that finds
+  // nothing leaves the toolbar where it was. Once in, Apply stays until the review closes:
+  // unstaging or applying back to 0 must not make the toolbar jump twice.
+  const [shown, setShown] = useState(false)
+  if (!shown && (changes > 0 || running)) setShown(true)
+  const applyLabel = t('musicReview.applyCount', { count: changes })
+  // The button never narrows while the review is open: every label it has shown stays in its
+  // cell as an invisible sizer, counts and steps alike. Digits are zeroed because tabular
+  // digits all share one width, so "1 of 3" and "2 of 3" are one sizer. The label for 0 is
+  // there from the start since unstaging and applying come back to it.
+  const [sizers, setSizers] = useState(() => [t('musicReview.applyCount', { count: 0 })])
+  const sized = (running ? label : applyLabel).replace(/\d/g, '0')
+  if ((shown || changes > 0 || running) && !sizers.includes(sized)) setSizers([...sizers, sized])
   return (
     <>
       <span role="status" className="sr-only">
         {running ? label : ''}
       </span>
-      <span
-        className="contents"
-        style={{ visibility: changes === 0 && !running ? 'hidden' : 'visible' }}
-      >
-        <div
-          aria-hidden="true"
-          data-testid="music-review-apply-divider"
-          className="mx-1 h-5 w-px self-center bg-[var(--color-line)]"
-        />
-        <PrimaryAction
-          testid="music-review-apply"
-          Icon={ListChecks}
-          label={t('musicReview.applyCount', { count: changes })}
-          running={running}
-          runningLabel={
-            <span key={review.phase?.name} className="animate-footer-swap inline-block">
-              {label}
-            </span>
-          }
-          cancelLabel={t('musicReview.stop')}
-          ready={!busy && review.staged.size > 0}
-          onRun={onConfirm}
-          onCancel={stoppable ? review.cancel : undefined}
-        />
-      </span>
+      {shown && (
+        <span className="animate-toolbar-action-in flex items-center gap-2">
+          <div
+            aria-hidden="true"
+            data-testid="music-review-apply-divider"
+            className="mx-1 h-5 w-px self-center bg-[var(--color-line)]"
+          />
+          <PrimaryAction
+            testid="music-review-apply"
+            Icon={ListChecks}
+            label={applyLabel}
+            sizers={sizers}
+            running={running}
+            runningLabel={
+              <span key={review.phase?.name} className="animate-footer-swap inline-block">
+                {label}
+              </span>
+            }
+            cancelLabel={t('musicReview.stop')}
+            ready={!busy && review.staged.size > 0}
+            onRun={onConfirm}
+            onCancel={stoppable ? review.cancel : undefined}
+          />
+        </span>
+      )}
     </>
   )
 }
