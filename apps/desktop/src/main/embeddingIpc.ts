@@ -1,3 +1,4 @@
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
@@ -56,6 +57,21 @@ const mtimeOf = async (path: string): Promise<number | 'gone' | null> =>
 export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
   const dir = join(app.getPath('userData'), 'embeddings')
   const assetsDir = join(dir, 'assets')
+  // The user's own switch-off, written beside the engine: a missing, corrupt or not yet
+  // downloaded settings.json reads the switch as off too, and must not cost the vectors.
+  const offMark = join(dir, 'switched-off')
+  const rememberSwitch = (on: boolean) => {
+    try {
+      if (on) rmSync(offMark, { force: true })
+      else {
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(offMark, '')
+      }
+    } catch (error) {
+      log.warn('similar: recording the switch failed', String(error))
+    }
+    saveSettings({ similarSound: on })
+  }
   let status: SimilarStatus = { state: 'off' }
   let storePromise: Promise<EmbeddingStore> | undefined
   let opened: EmbeddingStore | undefined
@@ -83,6 +99,7 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
   const started = (async () => {
     // A quit can beat the deletion that a switch-off started, and the switch is already off then
     if (!getSettings().similarSound) {
+      if (!existsSync(offMark)) return false
       await rm(dir, { recursive: true, force: true }).catch((error) =>
         log.warn('similar: removing leftovers failed', String(error)),
       )
@@ -141,7 +158,7 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
       return
     }
     if (controller.signal.aborted) return
-    saveSettings({ similarSound: true })
+    rememberSwitch(true)
     setStatus({ state: 'ready' })
   }
 
@@ -197,7 +214,7 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     return serialized(async () => {
       if (requested !== epoch) return status
       if (status.state === 'ready') {
-        saveSettings({ similarSound: true })
+        rememberSwitch(true)
         return status
       }
       const controller = new AbortController()
@@ -216,7 +233,7 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     failed.clear()
     // Written before anything is deleted: a quit or a failed removal halfway through must not
     // leave the switch on over a half-deleted engine.
-    saveSettings({ similarSound: false })
+    rememberSwitch(false)
     setStatus({ state: 'off' })
     const run = started.then(() =>
       serialized(async () => {

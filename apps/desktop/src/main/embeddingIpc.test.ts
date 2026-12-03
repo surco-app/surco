@@ -407,32 +407,70 @@ describe('startup', () => {
 })
 
 describe('startup with the switch off', () => {
-  // A quit that beat the deletion of a switch-off leaves both behind, and a later switch-on
-  // would rank by those old vectors.
-  it('deletes an engine and vectors left behind, and nothing else in the app folder', async () => {
+  const embeddings = join(userData, 'embeddings')
+  const indexTwo = async () => {
+    const ipc = await start({ assetsPresent: true, setting: true })
     mkdirSync(assetsDir, { recursive: true })
     writeFileSync(join(assetsDir, 'yamnet.onnx'), 'model')
-    writeFileSync(join(userData, 'embeddings', 'yamnet-v1.f32'), 'vectors')
-    writeFileSync(join(userData, 'settings.json'), '{}')
-
-    await start({ setting: false })
-
-    await vi.waitFor(() => expect(existsSync(join(userData, 'embeddings'))).toBe(false))
-    expect(existsSync(join(userData, 'settings.json'))).toBe(true)
-  })
-
-  it('opens the store only after the leftovers are gone so stale vectors never load', async () => {
-    const ipc = await start({ assetsPresent: true, setting: true })
     const a = await makeFile()
     const b = await makeFile()
     await invoke('similar:compute', a)
     await invoke('similar:compute', b)
     await ipc.flush()
+    return { a, b, ipc }
+  }
+  // The deletion never finishes: the app quits while it runs
+  const quitDuringSwitchOff = () => {
+    vi.mocked(removeEmbeddingAssets).mockImplementation(() => new Promise(() => {}))
+    void invoke('similar:disable')
+  }
+
+  // A quit that beat the deletion of a switch-off leaves both behind, and a later switch-on
+  // would rank by those old vectors.
+  it('deletes an engine and vectors a switch-off left behind, and nothing else in the app folder', async () => {
+    await indexTwo()
+    writeFileSync(join(userData, 'settings.json'), '{}')
+    quitDuringSwitchOff()
+
+    await start({ setting: false })
+
+    await vi.waitFor(() => expect(existsSync(embeddings)).toBe(false))
+    expect(existsSync(join(userData, 'settings.json'))).toBe(true)
+  })
+
+  it('opens the store only after the leftovers are gone so stale vectors never load', async () => {
+    const { a, b } = await indexTwo()
+    quitDuringSwitchOff()
 
     getSettings().similarSound = false
     registerEmbeddingIpc({ broadcast: () => {}, dates })
 
     expect(await invoke('similar:rank', a, [b], 5)).toEqual([])
+  })
+
+  // A settings file that is missing, corrupt or not yet downloaded from iCloud reads as the
+  // defaults, switch off included; only the user's own switch-off may cost the vectors.
+  it('keeps the engine and the vectors when the switch reads off but was never switched off', async () => {
+    await indexTwo()
+
+    await start({ setting: false })
+    await invoke('similar:status')
+
+    expect(existsSync(join(embeddings, 'yamnet-v1.f32'))).toBe(true)
+    expect(existsSync(join(assetsDir, 'yamnet.onnx'))).toBe(true)
+  })
+
+  it('keeps them once a switch-off was turned back on', async () => {
+    const { a, ipc } = await indexTwo()
+    await invoke('similar:disable')
+    await invoke('similar:enable')
+    await invoke('similar:compute', a)
+    await ipc.flush()
+
+    await start({ setting: false })
+    await invoke('similar:status')
+
+    expect(existsSync(join(embeddings, 'yamnet-v1.f32'))).toBe(true)
   })
 })
 
