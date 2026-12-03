@@ -4265,7 +4265,7 @@ export default function App(): React.JSX.Element {
   const similarTracks = useSimilarTracks(
     similarReady && matchingShown ? (matchingSeed?.path ?? undefined) : undefined,
     inRekordbox ? rekordboxCollection : programCollection,
-    SIMILAR_SHOWN + matchingPartnerCount,
+    SIMILAR_SHOWN + matchingPartnerCount + suggestedForSelected.length,
   )
   // The engine's own status counts too: it answers before this window's copy of settings is
   // refreshed after the switch was turned on elsewhere.

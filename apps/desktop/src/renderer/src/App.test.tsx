@@ -1458,6 +1458,53 @@ describe('App Traktor cues', () => {
       )
     })
 
+    // The sheet drops the suggested tracks from the sound-alikes, so it asks for one more per
+    // suggestion or it would show fewer than five new ones.
+    it('asks the ranking for five sound-alikes plus one per suggested track', async () => {
+      const rank = vi.fn<Api['similar']['rank']>().mockResolvedValue([])
+      openTraktor({
+        getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
+        similar: {
+          status: async () => ({ state: 'ready' }),
+          onStatus: () => () => {},
+          enable: vi.fn(),
+          disable: vi.fn(),
+          compute: vi.fn().mockResolvedValue(true),
+          missing: vi.fn().mockResolvedValue([]),
+          rank,
+        },
+        dj: djReads({
+          traktor: {
+            tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+              { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
+              {
+                id: 'f1',
+                name: 'COMBOS',
+                kind: 'folder',
+                count: 0,
+                children: ['s1', 's2', 's3'].map((id) => ({
+                  id,
+                  name: id,
+                  kind: 'playlist' as const,
+                  count: 2,
+                })),
+              },
+            ]),
+            playedTogether: vi.fn<ProgramReads['playedTogether']>().mockResolvedValue([
+              ['/m/a.wav', '/m/b.wav'],
+              ['/m/a.wav', '/m/b.wav'],
+              ['/m/a.wav', '/m/b.wav'],
+            ]),
+          },
+        }),
+      })
+      await openPlaylist()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      await screen.findByTestId('matching-suggested')
+
+      await waitFor(() => expect(rank).toHaveBeenLastCalledWith('/m/a.wav', expect.any(Array), 6))
+    })
+
     it('unpairs two selected tracks from the row menu, the same gesture that paired them', async () => {
       openTraktor({ matchingPairs: paired() })
       await openPlaylist()

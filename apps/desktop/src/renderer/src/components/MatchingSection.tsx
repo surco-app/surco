@@ -101,13 +101,17 @@ export function MatchingSection({
     () => new Set([selfId, ...partners.map((p) => p.contentId)].map((id) => id.normalize('NFC'))),
     [selfId, partners],
   )
-  const alike = useMemo(
-    () =>
-      (similar ?? [])
-        .filter((t) => !skip.has(t.contentId.normalize('NFC')))
-        .slice(0, SIMILAR_SHOWN),
-    [similar, skip],
-  )
+  // A suggested track is already one click away above; listed again it would take the place
+  // of a sound-alike the DJ has not seen.
+  const alike = useMemo(() => {
+    const offered = new Set(suggested.map(({ track }) => track.contentId.normalize('NFC')))
+    return (similar ?? [])
+      .filter((t) => {
+        const id = t.contentId.normalize('NFC')
+        return !skip.has(id) && !offered.has(id)
+      })
+      .slice(0, SIMILAR_SHOWN)
+  }, [similar, skip, suggested])
   const results = useMemo(
     () => (collection ? searchCollection(collection, query, skip) : []),
     [query, collection, skip],

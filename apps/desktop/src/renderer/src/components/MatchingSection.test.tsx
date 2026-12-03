@@ -193,6 +193,16 @@ describe('MatchingSection', () => {
     expect(screen.getByTestId('matching-similar')).not.toHaveTextContent('Take Me Home')
   })
 
+  // A track already offered under «Las pinchas con este tema» is one click away there; listed
+  // again it takes the place of a sound-alike the DJ has not seen yet.
+  it('leaves the suggested tracks out of the sound-alikes and still shows five new ones', () => {
+    setup([], true, [{ track: ALIKE[0], times: 4 }], { similar: ALIKE })
+    const group = screen.getByTestId('matching-similar')
+    expect(group).not.toHaveTextContent('Alike A')
+    expect(screen.getAllByTestId('matching-similar-match')).toHaveLength(5)
+    expect(group).toHaveTextContent('Alike F')
+  })
+
   it('pairs a sound-alike with one click', () => {
     const { onAdd } = setup([], true, [], { similar: ALIKE })
     fireEvent.click(screen.getAllByTestId('matching-similar-match')[1])
