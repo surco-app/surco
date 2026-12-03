@@ -51,7 +51,8 @@
       },
       "sources": {
         "heading": "¿De qué playlists salen las pistas?",
-        "hint": "Busca cada playlist y marca si tiene Bases, Vocales o Mezcladas. Mezcladas es para tus tracklists y sets, donde importa el orden. Ahí Surco busca combos, parejas como una base y una vocal que has puesto seguidas en dos o más mezclas. Para ir más rápido, recorre la lista con las flechas y pulsa 1 para Bases, 2 para Vocales o 3 para Mezcladas.",
+        "hint": "Marca cada playlist como Bases, Vocales o Mezcladas.",
+        "info": "Mezcladas es para tus tracklists y sets, donde importa el orden. Ahí Surco busca combos, parejas como una base y una vocal que has puesto seguidas en dos o más mezclas. Para ir más rápido, recorre la lista con las flechas y pulsa 1 para Bases, 2 para Vocales o 3 para Mezcladas.",
         "search": "Buscar entre {{count}} playlists",
         "noHits": "Ninguna playlist coincide",
         "none": "Aún no has elegido ninguna playlist",

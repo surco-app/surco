@@ -51,7 +51,8 @@
       },
       "sources": {
         "heading": "Aus welchen Playlists sollen die Tracks kommen?",
-        "hint": "Suche jede Playlist und markiere, ob sie Instrumentals, Gesang oder Gemischt enthält. Gemischt ist für deine Tracklists und Sets, bei denen die Reihenfolge zählt. Dort sucht Surco nach Combos, also Paaren wie einem Instrumental und einem Gesangstrack, die du in zwei oder mehr Mixen direkt nacheinander gespielt hast. Schneller geht es mit den Pfeiltasten durch die Liste und 1 für Instrumentals, 2 für Gesang oder 3 für Gemischt.",
+        "hint": "Markiere jede Playlist als Instrumentals, Gesang oder Gemischt.",
+        "info": "Gemischt ist für deine Tracklists und Sets, bei denen die Reihenfolge zählt. Dort sucht Surco nach Combos, also Paaren wie einem Instrumental und einem Gesangstrack, die du in zwei oder mehr Mixen direkt nacheinander gespielt hast. Schneller geht es mit den Pfeiltasten durch die Liste und 1 für Instrumentals, 2 für Gesang oder 3 für Gemischt.",
         "search": "Unter {{count}} Playlists suchen",
         "noHits": "Keine Playlist passt",
         "none": "Noch keine Playlist ausgewählt",

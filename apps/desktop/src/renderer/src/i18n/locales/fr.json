@@ -51,7 +51,8 @@
       },
       "sources": {
         "heading": "De quelles playlists viennent les morceaux ?",
-        "hint": "Cherche chaque playlist et indique si elle contient des Instrumentaux, des Voix ou du Mixte. Mixte sert pour tes tracklists et tes sets, où l’ordre compte. C’est là que Surco cherche les combos, des paires comme un instrumental et une voix que tu as enchaînés dans deux mixes ou plus. Pour aller plus vite, parcours la liste avec les flèches et appuie sur 1 pour Instrumentaux, 2 pour Voix ou 3 pour Mixte.",
+        "hint": "Marque chaque playlist comme Instrumentaux, Voix ou Mixte.",
+        "info": "Mixte sert pour tes tracklists et tes sets, où l’ordre compte. C’est là que Surco cherche les combos, des paires comme un instrumental et une voix que tu as enchaînés dans deux mixes ou plus. Pour aller plus vite, parcours la liste avec les flèches et appuie sur 1 pour Instrumentaux, 2 pour Voix ou 3 pour Mixte.",
         "search": "Chercher parmi {{count}} playlists",
         "noHits": "Aucune playlist ne correspond",
         "none": "Aucune playlist choisie pour l’instant",

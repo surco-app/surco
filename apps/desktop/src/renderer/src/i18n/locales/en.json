@@ -51,7 +51,8 @@
       },
       "sources": {
         "heading": "Which playlists should the tracks come from?",
-        "hint": "Find each playlist and mark whether it holds Instrumentals, Vocals or Mixed. Mixed is for your tracklists and sets, where the order matters. That is where Surco looks for combos, pairs like an instrumental and a vocal you have played back to back in two or more mixes. To go faster, move through the list with the arrows and press 1 for Instrumentals, 2 for Vocals or 3 for Mixed.",
+        "hint": "Mark each playlist as Instrumentals, Vocals or Mixed.",
+        "info": "Mixed is for your tracklists and sets, where the order matters. That is where Surco looks for combos, pairs like an instrumental and a vocal you have played back to back in two or more mixes. To go faster, move through the list with the arrows and press 1 for Instrumentals, 2 for Vocals or 3 for Mixed.",
         "search": "Search among {{count}} playlists",
         "noHits": "No playlist matches",
         "none": "No playlist chosen yet",

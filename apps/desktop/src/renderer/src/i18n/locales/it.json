@@ -51,7 +51,8 @@
       },
       "sources": {
         "heading": "Da quali playlist arrivano i brani?",
-        "hint": "Cerca ogni playlist e indica se contiene Basi, Vocali o Mixate. Mixate è per le tue tracklist e i tuoi set, dove conta l'ordine. Lì Surco cerca le combo, coppie come una base e una vocale che hai messo una dopo l'altra in due o più mix. Per fare prima, scorri l'elenco con le frecce e premi 1 per Basi, 2 per Vocali o 3 per Mixate.",
+        "hint": "Segna ogni playlist come Basi, Vocali o Mixate.",
+        "info": "Mixate è per le tue tracklist e i tuoi set, dove conta l'ordine. Lì Surco cerca le combo, coppie come una base e una vocale che hai messo una dopo l'altra in due o più mix. Per fare prima, scorri l'elenco con le frecce e premi 1 per Basi, 2 per Vocali o 3 per Mixate.",
         "search": "Cerca tra {{count}} playlist",
         "noHits": "Nessuna playlist corrisponde",
         "none": "Non hai ancora scelto nessuna playlist",

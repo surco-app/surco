@@ -51,7 +51,8 @@
       },
       "sources": {
         "heading": "De quines playlists surten les pistes?",
-        "hint": "Cerca cada playlist i marca si té Bases, Vocals o Barrejades. Barrejades és per als teus tracklists i sets, on importa l'ordre. Allà Surco cerca combos, parelles com una base i una vocal que has posat seguides en dues mescles o més. Per anar més de pressa, recorre la llista amb les fletxes i prem 1 per a Bases, 2 per a Vocals o 3 per a Barrejades.",
+        "hint": "Marca cada playlist com a Bases, Vocals o Barrejades.",
+        "info": "Barrejades és per als teus tracklists i sets, on importa l'ordre. Allà Surco cerca combos, parelles com una base i una vocal que has posat seguides en dues mescles o més. Per anar més de pressa, recorre la llista amb les fletxes i prem 1 per a Bases, 2 per a Vocals o 3 per a Barrejades.",
         "search": "Cercar entre {{count}} playlists",
         "noHits": "Cap playlist no coincideix",
         "none": "Encara no has triat cap playlist",

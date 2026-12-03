@@ -7,6 +7,7 @@ import type { SourceNode, SourcePlaylistEntry } from '../../../shared/types'
 import type { SessionRows } from '../hooks/useSessionRows'
 import type { BuildResult } from '../hooks/useSessionRun'
 import i18n from '../i18n'
+import { hoverTooltip } from '../test/tooltip'
 import { type SessionDestination, SessionWizard } from './SessionWizard'
 
 afterEach(cleanup)
@@ -1120,19 +1121,40 @@ describe('SessionWizard combos without Mixed playlists', () => {
 })
 
 describe('SessionWizard wording', () => {
-  it('explains in the playlists step what Mixed is for, since the order of those playlists makes the combos', () => {
+  // Five lines above the list pushed the playlists down at the smallest window. What to do
+  // fits in one line; what Mixed is for and how combos come from it wait in the ⓘ.
+  it('says in one line what to do with each playlist and keeps what Mixed is for behind ⓘ, since the order of those playlists makes the combos', () => {
     setup()
     toSources()
-    expect(screen.getByTestId('session-wizard-sources-hint')).toHaveTextContent(
-      i18n.t('sessions.role.any'),
+    const line = i18n.t('sessions.wizard.sources.hint')
+    expect(screen.getByTestId('session-wizard-sources-hint')).toHaveTextContent(line)
+    expect(line.match(/[.。]/g)).toHaveLength(1)
+    const info = hoverTooltip(screen.getByTestId('session-wizard-sources-info'))
+    expect(info).toBe(i18n.t('sessions.wizard.sources.info'))
+    expect(info).toContain(i18n.t('sessions.role.any'))
+    expect(info).toMatch(/combos/)
+  })
+
+  // The 1, 2 and 3 keys were only told in the paragraph, which now sits behind the ⓘ. Each
+  // pill says its own key where the DJ is about to click it.
+  it('names the key of each role in the tooltip of its pill', () => {
+    setup()
+    toSources()
+    const [base, vocal, any] = (['base', 'vocal', 'any'] as const).map((role) =>
+      hoverTooltip(screen.getAllByTestId(new RegExp(`^session-wizard-role-.+-${role}$`))[0]),
     )
+    expect(base).toBe(`${i18n.t('sessions.role.base')}1`)
+    expect(vocal).toBe(`${i18n.t('sessions.role.vocal')}2`)
+    expect(any).toBe(`${i18n.t('sessions.role.any')}3`)
   })
 
   it('does not promise to remember playlists, since it opens empty every time', () => {
     setup()
     toSources()
-    const hint = i18n.t('sessions.wizard.sources.hint')
-    expect(hint).not.toMatch(/next time|próxima vez|nächsten Mal|prochaine fois|次回|próxima vez/i)
+    for (const key of ['sessions.wizard.sources.hint', 'sessions.wizard.sources.info'])
+      expect(i18n.t(key)).not.toMatch(
+        /next time|próxima vez|nächsten Mal|prochaine fois|次回|próxima vez/i,
+      )
   })
 
   it('is called by the same name as the menu item that opens it', () => {
