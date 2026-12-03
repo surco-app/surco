@@ -3,10 +3,10 @@ import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { startDraft } from '../../../shared/cueDraft'
 import type { GridCheck } from '../../../shared/gridAudit'
 import i18n from '../i18n'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
-import { startDraft } from '../lib/cueDraft'
 import type { adjustGrids as AdjustGrids } from '../lib/cueGridBatch'
 import {
   forgetDraft,

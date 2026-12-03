@@ -23,11 +23,11 @@ import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { Settings, SurcoGrid, TrackCues } from '../../../shared/types'
 import '../i18n'
+import { reduceDraft, startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import type { Command, CueActions } from '../lib/commands'
 import { detailSourceOf } from '../lib/cueDetail'
-import { reduceDraft, startDraft } from '../lib/cueDraft'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import {
   autoMarkOf,
@@ -48,8 +48,8 @@ import { auditHeard } from '../test/heardGrid'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 
-vi.mock('../lib/cueDraft', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../lib/cueDraft')>()
+vi.mock('../../../shared/cueDraft', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../shared/cueDraft')>()
   return { ...real, reduceDraft: vi.fn(real.reduceDraft) }
 })
 

@@ -1,6 +1,6 @@
+import { type CueDraft, draftGridChanged } from '../../../shared/cueDraft'
 import { type EditableGrid, sameGrid } from '../../../shared/gridEdit'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
-import { type CueDraft, draftGridChanged } from './cueDraft'
 import { keptDraftOn } from './cueSession'
 
 export interface AppliedGrid {

@@ -3,6 +3,7 @@ import type React from 'react'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DropProposal } from '../../../shared/autoCue'
+import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import { nearestBeat } from '../../../shared/cueRules'
 import { MEMORY_CUE_COLOR } from '../../../shared/rekordboxCueColors'
@@ -25,7 +26,7 @@ import {
   wheelZoom,
   zoomStep,
 } from '../lib/cuePlayhead'
-import { barLines, quantizePoints, withCutFirstBeat } from '../lib/cueWave'
+import { barLines } from '../lib/cueWave'
 import { formatTime, signedMs } from '../lib/duration'
 import { lineWithin, magnetDelta } from '../lib/gridDrag'
 import { CueGridLoupe, LOUPE_HALF_SPAN_MS, LOUPE_WIDTH_PX } from './CueGridLoupe'

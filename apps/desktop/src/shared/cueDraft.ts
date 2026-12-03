@@ -1,5 +1,6 @@
-import { type CueFlow, type FlowPhrase, MIX_IN } from '../../../shared/cueFlows'
-import { nearestBeatMs } from '../../../shared/cueGrid'
+import { withCutFirstBeat } from './cueBeats'
+import { type CueFlow, type FlowPhrase, MIX_IN } from './cueFlows'
+import { nearestBeatMs } from './cueGrid'
 import {
   ALL_SLOTS,
   type CueSlots,
@@ -16,11 +17,10 @@ import {
   START_MS,
   type StrongPart,
   type WantedCue,
-} from '../../../shared/cueRules'
-import { carryOntoGrid, type EditableGrid, gridBeats, sameGrid } from '../../../shared/gridEdit'
-import { HOT_CUE_DEFAULT_INDEX } from '../../../shared/rekordboxCueColors'
-import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
-import { withCutFirstBeat } from './cueWave'
+} from './cueRules'
+import { carryOntoGrid, type EditableGrid, gridBeats, sameGrid } from './gridEdit'
+import { HOT_CUE_DEFAULT_INDEX } from './rekordboxCueColors'
+import type { SaveCuesRequest, TrackCues } from './types'
 
 export interface DraftCue extends WantedCue {
   key: string

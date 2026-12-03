@@ -3,12 +3,13 @@ import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
+import { quantizePoints } from '../../../shared/cueBeats'
+import { reduceDraft, startDraft, wantedOfDraft } from '../../../shared/cueDraft'
 import { MIX_IN, MIX_IN_32, normalizeCueFlows } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi } from '../test/api'
 import { acceptAutoMarks, autoMarkTracks, clearCueDrafts } from './cueAutoMark'
-import { reduceDraft, startDraft, wantedOfDraft } from './cueDraft'
 import {
   autoMarkOf,
   cueDraftKey,
@@ -18,7 +19,6 @@ import {
   subscribeCueDrafts,
   unsavedCueTracks,
 } from './cueSession'
-import { quantizePoints } from './cueWave'
 
 const dropProposals = vi.hoisted(() =>
   vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),

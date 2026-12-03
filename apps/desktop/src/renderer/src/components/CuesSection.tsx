@@ -26,6 +26,24 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { DropInput, DropProposal } from '../../../shared/autoCue'
 import { withBars } from '../../../shared/barPhase'
+import { quantizePoints } from '../../../shared/cueBeats'
+import {
+  beatsOfDraft,
+  type CueDraft,
+  carriedMs,
+  type DraftAction,
+  type DraftContext,
+  type DraftCue,
+  type DraftGhost,
+  draftGridChanged,
+  draftGridEdited,
+  draftPoints,
+  ghostOf,
+  gridRequestOf,
+  reduceDraft,
+  startDraft,
+  wantedOfDraft,
+} from '../../../shared/cueDraft'
 import { activeCueFlow, DEFAULT_CUE_FLOW_ID, MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import { offGridCues } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
@@ -79,23 +97,6 @@ import {
 import type { CueActions } from '../lib/commands'
 import { dropsOnGrid, withoutCallInBar } from '../lib/cueAutoMark'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
-import {
-  beatsOfDraft,
-  type CueDraft,
-  carriedMs,
-  type DraftAction,
-  type DraftContext,
-  type DraftCue,
-  type DraftGhost,
-  draftGridChanged,
-  draftGridEdited,
-  draftPoints,
-  ghostOf,
-  gridRequestOf,
-  reduceDraft,
-  startDraft,
-  wantedOfDraft,
-} from '../lib/cueDraft'
 import { forgetStaleDrafts } from '../lib/cueDrafts'
 import { flowName } from '../lib/cueFlowName'
 import { type CueKey, cueKeyAction } from '../lib/cueKeys'
@@ -115,19 +116,19 @@ import {
 import { CUE_PROGRAMS, cueProgramOf, programsOfSave } from '../lib/cuePrograms'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import {
-  autoMarkOf,
   autoMarkAnswered,
+  autoMarkOf,
   cueDraftKey,
   draftsToSave,
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
   keepAutoGridPressed,
-  keptAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
   keepDraft,
   keepPlayhead,
+  keptAutoGridPressed,
   keptDraftOn,
   keptDrafts,
   keptOnSurcoGrid,
@@ -138,7 +139,6 @@ import {
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
-import { quantizePoints } from '../lib/cueWave'
 import { formatTime, signedWhole } from '../lib/duration'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'

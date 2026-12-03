@@ -2,9 +2,9 @@
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { startDraft } from '../../../shared/cueDraft'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi } from '../test/api'
-import { startDraft } from './cueDraft'
 import { forgetStaleDrafts } from './cueDrafts'
 import {
   cueDraftKey,

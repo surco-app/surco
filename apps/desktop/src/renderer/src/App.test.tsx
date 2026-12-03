@@ -18,6 +18,7 @@ import { flushSync } from 'react-dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 import type { Api } from '../../preload/api'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
+import { startDraft } from '../../shared/cueDraft'
 import type { DjApi } from '../../shared/djApi'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
 import { MATCHING_ID } from '../../shared/matching'
@@ -46,7 +47,6 @@ import { resetGridChecks } from './hooks/useGridChecks'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
-import { startDraft } from './lib/cueDraft'
 import {
   autoMarkOf,
   forgetDraft,
