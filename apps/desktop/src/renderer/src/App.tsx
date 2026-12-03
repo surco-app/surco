@@ -688,27 +688,31 @@ export default function App(): React.JSX.Element {
   // else that reveals a row, by closing the view, and by a search change, so a seed the search
   // hid never pulls the focus when the search is cleared later.
   const focusSeedId = useRef<string | null>(null)
-  const disarmSeedFocus = useRef<(() => void) | null>(null)
-  // A seed that shows late would pull the focus out from under a DJ already working elsewhere:
-  // the first press of a key or the pointer gives the focus up, and so does a second gone by.
+  const stopWatchingSeedFocus = useRef<(() => void) | null>(null)
+  // A seed that shows late would pull the focus out from under a DJ already working elsewhere,
+  // and scroll the list under them: their first press of a key or the pointer gives up both.
   // Capture listeners, added during the press that opened the view, never see that one.
   const armSeedFocus = useCallback((id: string) => {
-    disarmSeedFocus.current?.()
+    stopWatchingSeedFocus.current?.()
     focusSeedId.current = id
     const disarm = () => {
       if (focusSeedId.current === id) focusSeedId.current = null
-      clearTimeout(timer)
+      if (pendingRestoredReveal.current === id) pendingRestoredReveal.current = null
+      stopWatching()
+    }
+    const stopWatching = () => {
       window.removeEventListener('pointerdown', disarm, true)
       window.removeEventListener('keydown', disarm, true)
-      if (disarmSeedFocus.current === disarm) disarmSeedFocus.current = null
+      if (stopWatchingSeedFocus.current === stopWatching) stopWatchingSeedFocus.current = null
     }
-    const timer = setTimeout(disarm, 1000)
     window.addEventListener('pointerdown', disarm, true)
     window.addEventListener('keydown', disarm, true)
-    disarmSeedFocus.current = disarm
+    stopWatchingSeedFocus.current = stopWatching
   }, [])
+  useEffect(() => () => stopWatchingSeedFocus.current?.(), [])
   const closeSimilar = useCallback(() => {
     focusSeedId.current = null
+    stopWatchingSeedFocus.current?.()
     setSimilarTo(null)
     const before = sortBeforeSimilar.current
     sortBeforeSimilar.current = null

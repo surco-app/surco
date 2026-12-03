@@ -20727,10 +20727,7 @@ describe('App Similar to list', () => {
     const more = await screen.findByTestId('matching-similar-more')
     fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'mo' } })
     more.focus()
-    const timers = vi.spyOn(globalThis, 'setTimeout')
     fireEvent.click(more)
-    const setAtOpen = timers.mock.calls.map(([callback, ms]) => ({ callback, ms }))
-    timers.mockRestore()
     await waitFor(() => expect(rowOf('Bravo')).toBeDefined())
     expect(screen.getAllByTestId('track-row')).toHaveLength(1)
     const release = async () => {
@@ -20747,7 +20744,7 @@ describe('App Similar to list', () => {
         vi.unstubAllGlobals()
       }
     }
-    return { more, rowOf, release, setAtOpen }
+    return { more, rowOf, release }
   }
 
   // A seed missing from the view's first rows only for a moment (its tags still on their way,
@@ -20777,14 +20774,66 @@ describe('App Similar to list', () => {
     expect(more).toHaveFocus()
   })
 
-  // A seed that shows long after the view opened would move the focus out of the blue.
-  it('gives up the seed focus when the seed takes over a second to show', async () => {
-    const { more, release, setAtOpen } = await openWithSeedHeld()
-    const giveUp = setAtOpen.find(({ ms }) => ms === 1000)?.callback
-    expect(giveUp).toBeTypeOf('function')
-    act(() => (giveUp as () => void)())
-    await release()
-    expect(more).toHaveFocus()
+  // Once the DJ has acted, the seed showing later must not scroll the list out from under them
+  // either: the reveal goes with the focus.
+  it('leaves the list where it is when the seed shows after a key pressed', async () => {
+    const { release } = await openWithSeedHeld()
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Shift' })
+    const list = screen.getByTestId('track-list-scroll')
+    const scrollTo = vi.fn()
+    list.scrollTo = scrollTo
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.testid === 'track-row'
+          ? new DOMRect(0, 900, 100, 60)
+          : new DOMRect(0, 0, 0, 0)
+      })
+    try {
+      await release()
+    } finally {
+      rect.mockRestore()
+    }
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  // The listeners that give the focus up watch every key and click; a closed view or a closed
+  // window must not leave them behind.
+  const listenersAtOpen = async () => {
+    similarApi()
+    await openSaturday()
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
+    const item = await screen.findByTestId('track-menu-similar')
+    const added = vi.spyOn(window, 'addEventListener')
+    fireEvent.click(item)
+    const watching = added.mock.calls.filter(
+      ([type, , capture]) => (type === 'keydown' || type === 'pointerdown') && capture === true,
+    )
+    added.mockRestore()
+    await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
+    return watching
+  }
+  const expectRemoved = (removed: ReturnType<typeof vi.spyOn>, watching: unknown[][]) => {
+    expect(watching.length).toBeGreaterThan(0)
+    for (const [type, listener] of watching)
+      expect(removed).toHaveBeenCalledWith(type, listener, true)
+  }
+
+  it('stops watching keys and clicks when the view closes', async () => {
+    const watching = await listenersAtOpen()
+    const removed = vi.spyOn(window, 'removeEventListener')
+    fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+    await waitFor(() => expect(screen.queryByTestId('active-filter-similar')).toBeNull())
+    expectRemoved(removed, watching)
+    removed.mockRestore()
+  })
+
+  it('stops watching keys and clicks when the window goes', async () => {
+    const watching = await listenersAtOpen()
+    const removed = vi.spyOn(window, 'removeEventListener')
+    cleanup()
+    expectRemoved(removed, watching)
+    removed.mockRestore()
   })
 
   // The focus moves only as the view opens: a seed the list search hides then never pulls the
