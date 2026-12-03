@@ -2798,17 +2798,18 @@ describe('Editor multi-select', () => {
     renderMulti()
     const section = screen.getByTestId(`${id}-single-only`)
     const header = within(section).getByRole('button', { name: i18n.t(title) })
-    expect(header).toBeDisabled()
+    expect(header).toHaveAttribute('aria-disabled', 'true')
     expect(header).toHaveAttribute('aria-expanded', 'false')
-    expect(section).toHaveTextContent(i18n.t('editor.singleTrackOnly'))
+    expect(header).toHaveAccessibleDescription(i18n.t('editor.singleTrackOnly'))
+    expect(section.textContent).toBe(i18n.t(title) + i18n.t('editor.singleTrackOnly'))
   })
 
   it('keeps the cues header in place, folded and disabled, over several tracks of a rekordbox playlist', () => {
     renderMulti({ rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' } })
     const section = screen.getByTestId('cues-single-only')
     const header = within(section).getByRole('button', { name: i18n.t('editor.cues.title') })
-    expect(header).toBeDisabled()
-    expect(section).toHaveTextContent(i18n.t('editor.singleTrackOnly'))
+    expect(header).toHaveAttribute('aria-disabled', 'true')
+    expect(header).toHaveAccessibleDescription(i18n.t('editor.singleTrackOnly'))
   })
 
   it('offers Auto marcar for the whole selection in the cues slot, so a playlist is prepared at once', () => {

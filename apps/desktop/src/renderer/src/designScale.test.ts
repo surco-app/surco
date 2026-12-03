@@ -221,7 +221,7 @@ const ROW_BUTTONS = new Set([
   'components/HelpModal.tsx: data-testid={`help-q-*`}',
   'components/PlaylistTree.tsx: data-testid="playlists-create"',
   'components/PlaylistTree.tsx: data-testid={`playlists-folder-*`}',
-  'components/SectionHeader.tsx: onClick={onToggle}',
+  'components/SectionHeader.tsx: onClick={toggle}',
   'components/SourceTree.tsx: data-testid={`source-node-*`}',
   'components/TagListBulkField.tsx: data-testid={`*-per-track-toggle`}',
 ])

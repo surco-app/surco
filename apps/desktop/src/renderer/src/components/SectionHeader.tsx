@@ -49,6 +49,10 @@ interface SectionHeaderProps {
   statusAction?: React.ReactNode
   // A section that has nothing to show for this selection keeps its place, folded and off.
   disabled?: boolean
+  // Why a section is off, for the ones that stay in place without anything to show. Unlike
+  // `disabled` the button stays focusable, so the reason is reachable by keyboard and read
+  // as its description instead of taking a line of visible text on every folded header.
+  disabledReason?: string
 }
 
 // Only one section is maximized at a time, so its title can carry a fixed id that the
@@ -74,9 +78,12 @@ export function SectionHeader({
   status,
   statusAction,
   disabled,
+  disabledReason,
 }: SectionHeaderProps): React.JSX.Element {
   const { t: tr } = useTranslation()
   const statusId = useId()
+  const helpId = useId()
+  const reasonId = useId()
   const { maximized, setMaximized } = useMaximizedSection()
   const keyed = useKeyedChange(open)
   const isMaximized = sectionId !== undefined && maximized === sectionId
@@ -120,6 +127,12 @@ export function SectionHeader({
     ro.observe(statusEl)
     return () => ro.disconnect()
   }, [statusEl])
+  const describedBy =
+    [status && statusId, help && helpId, disabledReason && reasonId].filter(Boolean).join(' ') ||
+    undefined
+  const toggle = (): void => {
+    if (disabledReason === undefined) onToggle()
+  }
   const statusNode = status && (
     <span
       id={statusId}
@@ -177,15 +190,16 @@ export function SectionHeader({
               // The section jumps (⌘[ / ⌘]) move focus header to header, so each one has to be
               // findable from outside React without a ref registry to keep in sync.
               data-section-header={sectionId}
-              onClick={onToggle}
+              onClick={toggle}
               disabled={disabled}
+              aria-disabled={disabledReason === undefined ? undefined : true}
               aria-label={title}
               aria-expanded={open}
               aria-controls={bodyId}
-              aria-describedby={status ? statusId : undefined}
+              aria-describedby={describedBy}
               onPointerMove={measureTitle}
               onFocus={measureTitle}
-              className="-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted hover:text-fg disabled:opacity-40 disabled:hover:text-fg-muted"
+              className="-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted transition-colors hover:text-fg disabled:opacity-40 disabled:hover:text-fg-muted aria-disabled:opacity-40 aria-disabled:hover:text-fg-muted"
             >
               <ChevronRight
                 aria-hidden="true"
@@ -199,7 +213,12 @@ export function SectionHeader({
                 className="min-w-0 truncate">
                 {title}
               </span>
-              <Tooltip label={titleCut ? title : ''} />
+              <Tooltip label={disabledReason ?? (titleCut ? title : '')} />
+              {disabledReason && (
+                <span id={reasonId} className="sr-only">
+                  {disabledReason}
+                </span>
+              )}
               {!statusBelow && statusNode}
               {!statusAction && summaryNode}
             </button>
@@ -213,7 +232,7 @@ export function SectionHeader({
                 type="button"
                 tabIndex={-1}
                 aria-hidden="true"
-                onClick={onToggle}
+                onClick={toggle}
                 disabled={disabled}
                 className="-my-1.5 -ml-3 flex min-w-0 flex-1 self-stretch py-1.5"
               >
@@ -232,7 +251,9 @@ export function SectionHeader({
               <Info className="h-3 w-3" aria-hidden="true" />
               {/* The sentence is the note's content for a screen reader, and the
               tooltip's label for a pointer — one source, both audiences. */}
-              <span className="sr-only">{help}</span>
+              <span id={helpId} className="sr-only">
+                {help}
+              </span>
               <Tooltip label={help} />
             </span>
           )}
