@@ -324,7 +324,10 @@ export function MatchingSection({
                 data-testid="matching-similar-enable"
                 data-matching-stop="invite"
                 tabIndex={-1}
-                onClick={onEnableSimilar}
+                onClick={() => {
+                  onEnableSimilar?.()
+                  if (lastInputWasKeyboard()) inputRef.current?.focus()
+                }}
                 className={`press shrink-0 rounded-md border border-[var(--color-accent)]/60 px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)] ${INSET_RING}`}
               >
                 {tr('editor.matchingSimilarEnable')}
@@ -334,7 +337,10 @@ export function MatchingSection({
                 data-testid="matching-similar-dismiss"
                 data-matching-stop="invite"
                 tabIndex={-1}
-                onClick={onDismissSimilar}
+                onClick={() => {
+                  onDismissSimilar?.()
+                  if (lastInputWasKeyboard()) inputRef.current?.focus()
+                }}
                 aria-label={tr('sources.matchingDismiss')}
                 className={`press relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg ${INSET_RING}`}
               >

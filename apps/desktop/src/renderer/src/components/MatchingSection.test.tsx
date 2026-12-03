@@ -742,4 +742,34 @@ describe('MatchingSection', () => {
     expect(hoverTooltip(free)).toBe('F#m (11A) Energy 7')
     expect(hoverTooltip(real)).toBeNull()
   })
+
+  // Answered from the keyboard, the invite goes and the focus would drop to the page, where the
+  // next key reaches the app's shortcuts; it goes back to the search, as a picked result does.
+  it('hands the focus to the search when the invite is dismissed from the keyboard', () => {
+    const element = (invite: boolean) => (
+      <MatchingSection
+        partners={[]}
+        open
+        program="rekordbox"
+        selfIds={['1']}
+        collection={COLLECTION}
+        similarInvite={invite}
+        onEnableSimilar={vi.fn()}
+        onDismissSimilar={vi.fn()}
+        onPick={vi.fn()}
+        onRemove={vi.fn()}
+        onToggle={vi.fn()}
+        onAdd={vi.fn()}
+        onDismiss={vi.fn()}
+      />
+    )
+    const { rerender } = render(element(true))
+    screen.getByTestId('matching-search').focus()
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' })
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(screen.getByTestId('matching-similar-dismiss'))
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Enter' })
+    rerender(element(false))
+    expect(document.activeElement).toBe(screen.getByTestId('matching-search'))
+  })
 })
