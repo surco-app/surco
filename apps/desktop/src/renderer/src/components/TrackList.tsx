@@ -935,7 +935,11 @@ const TrackRow = memo(function TrackRow({
                       shown.title
                     ) : (
                       <>
-                        <span data-testid="track-title-fit" aria-hidden="true">
+                        <span
+                          data-testid="track-title-fit"
+                          data-full-text={shown.title}
+                          aria-hidden="true"
+                        >
                           {titleFit.text}
                         </span>
                         <span className="sr-only">{shown.title}</span>

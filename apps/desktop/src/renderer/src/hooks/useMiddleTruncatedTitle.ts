@@ -33,6 +33,26 @@ function fitText(
   return out
 }
 
+// How far a row would overflow with its middle-cut texts shown whole. Cut to fit, they no
+// longer overflow, so a double-click on a divider to fit the column read them as fitting:
+// the part cut away is measured from the full text, with the same canvas as the cut.
+export function fitOverflow(slot: HTMLElement): { scrollWidth: number; clientWidth: number } {
+  let cut = 0
+  for (const el of slot.querySelectorAll<HTMLElement>('[data-full-text]')) {
+    context ??=
+      typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(1, 1).getContext('2d')
+    const ctx = context
+    if (!ctx) break
+    const style = getComputedStyle(el)
+    ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+    ctx.letterSpacing =
+      style.letterSpacing === 'normal' || !style.letterSpacing ? '0px' : style.letterSpacing
+    const full = ctx.measureText(el.dataset.fullText ?? '').width
+    cut = Math.max(cut, full - ctx.measureText(el.textContent ?? '').width)
+  }
+  return { scrollWidth: slot.scrollWidth + Math.ceil(cut), clientWidth: slot.clientWidth }
+}
+
 type Fit = { ref: RefObject<HTMLSpanElement | null>; text: string }
 
 export function useMiddleTruncatedTitle(title: string, tailAlone = false): Fit {

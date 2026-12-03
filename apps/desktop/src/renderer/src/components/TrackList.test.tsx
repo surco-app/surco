@@ -24,6 +24,7 @@ import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { Chord } from '../../../shared/shortcuts'
 import type { Density, KeyNotation, TrackMetadata } from '../../../shared/types'
 import type { Verification } from '../../../shared/verification'
+import { fitOverflow } from '../hooks/useMiddleTruncatedTitle'
 import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
 import { trackSignature } from '../lib/dirty'
@@ -3471,6 +3472,20 @@ describe('TrackList title of a versioned track', () => {
     expect(within(versioned).getByText('Pray (W.I.P. In The Church Mix)')).toBeInTheDocument()
     expect(plain).toHaveTextContent(/^A long title that carries no version at all$/)
     expect(within(plain).queryByTestId('track-title-fit')).toBeNull()
+  })
+
+  // Double-clicking the divider fits the list to its titles; a title cut in the middle still
+  // has to count at its full width, or the column never widens for it.
+  it('counts the cut part of a row title when the list is fitted to its titles', () => {
+    renderList([track({ id: 'a', meta: { title: 'Pray (W.I.P. In The Church Mix)' } })])
+    act(() => {
+      for (const o of observed) o.fire()
+    })
+    const fit = screen.getByTestId('track-title-fit')
+    const row = fitOverflow(fit.closest('[data-fit]') as HTMLElement)
+    expect(row.scrollWidth - row.clientWidth).toBe(
+      ('Pray (W.I.P. In The Church Mix)'.length - (fit.textContent ?? '').length) * 7,
+    )
   })
 
   it('cuts the middle of a version in square brackets too, so a remaster still reads as one on the row', () => {

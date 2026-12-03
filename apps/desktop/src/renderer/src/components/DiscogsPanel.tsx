@@ -24,6 +24,7 @@ import { Trans, useTranslation } from 'react-i18next'
 import { DISCOGS_FORMATS } from '../../../shared/defaults'
 import type { ReleaseTrack, SearchProviderId, SearchResult } from '../../../shared/types'
 import type { DiscogsBrowser } from '../hooks/useDiscogsBrowser'
+import { fitOverflow } from '../hooks/useMiddleTruncatedTitle'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { catalogsAfter } from '../lib/catalogScope'
 import { formatTime } from '../lib/duration'
@@ -234,11 +235,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     const spans = document.querySelectorAll<HTMLElement>(
       '[data-testid="discogs-result"] [data-fit], [data-testid="discogs-track"] [data-fit]',
     )
-    const rows = Array.from(spans, (s) => ({
-      scrollWidth: s.scrollWidth,
-      clientWidth: s.clientWidth,
-    }))
-    onFit(contentDeficit(rows))
+    onFit(contentDeficit(Array.from(spans, fitOverflow)))
   }, [onFit])
 
   const providerTotal = providerCounts.reduce((n, p) => n + p.count, 0)

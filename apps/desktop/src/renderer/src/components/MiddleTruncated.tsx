@@ -18,7 +18,7 @@ function Fitted({
         text
       ) : (
         <>
-          <span data-testid={testid} aria-hidden="true">
+          <span data-testid={testid} data-full-text={text} aria-hidden="true">
             {fit.text}
           </span>
           <span className="sr-only">{text}</span>

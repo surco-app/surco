@@ -148,6 +148,7 @@ import { useMatchingSuggestions } from './hooks/useMatchingSuggestions'
 import { useMediaSession } from './hooks/useMediaSession'
 import { useMetadataClipboard } from './hooks/useMetadataClipboard'
 import { useMetaUndo } from './hooks/useMetaUndo'
+import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
 import { usePlayer } from './hooks/usePlayer'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
@@ -2443,7 +2444,7 @@ export default function App(): React.JSX.Element {
     const rows = []
     for (const el of rowEls.current.values()) {
       const span = el.querySelector<HTMLElement>('[data-fit]')
-      if (span) rows.push({ scrollWidth: span.scrollWidth, clientWidth: span.clientWidth })
+      if (span) rows.push(fitOverflow(span))
     }
     columns.fit('list', contentDeficit(rows))
   }, [columns.fit])
