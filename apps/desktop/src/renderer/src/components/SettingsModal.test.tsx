@@ -2041,3 +2041,34 @@ describe('SettingsModal inline explanations', () => {
     expect(screen.queryByText(i18n.t('settings.searchByAlbumFirstHint'))).not.toBeInTheDocument()
   })
 })
+
+describe('SettingsModal Suenan parecido switch', () => {
+  // The download takes a while; anything the app changed in settings meanwhile must survive
+  // the moment the switch's own field is refreshed.
+  it('refreshes only the switch over the settings current when the download ends', async () => {
+    let finish: () => void = () => {}
+    const api = window.api as unknown as Record<string, unknown>
+    const similar = api.similar as Record<string, unknown>
+    similar.enable = () => new Promise((r) => (finish = () => r({ state: 'ready' })))
+    api.getSettings = async () => ({ ...settings, similarSound: true })
+    let current: Settings | null = settings
+    const replace = vi.fn((next: Settings | null | ((s: Settings | null) => Settings | null)) => {
+      current = typeof next === 'function' ? next(current) : next
+    })
+    render(
+      <SettingsModal
+        settings={settings}
+        onClose={() => {}}
+        onSave={() => {}}
+        onPreviewTheme={() => {}}
+        onSettingsReplaced={replace}
+        initialTab="editor"
+      />,
+    )
+    fireEvent.click(await screen.findByTestId('settings-similar-sound'))
+    current = { ...settings, language: 'fr' }
+    await act(async () => finish())
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(current).toEqual({ ...settings, language: 'fr', similarSound: true })
+  })
+})

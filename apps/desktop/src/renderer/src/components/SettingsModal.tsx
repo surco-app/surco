@@ -60,7 +60,7 @@ interface Props {
   onPreviewTheme: (theme: ThemePref) => void
   // Moving the settings folder applies immediately and may adopt another machine's
   // prefs, so the app's settings state is replaced outside the Save flow.
-  onSettingsReplaced: (next: Settings) => void
+  onSettingsReplaced: React.Dispatch<React.SetStateAction<Settings | null>>
   initialTab?: SettingsTab
   // The DJ software tab opens on this program, for a control elsewhere that sends the DJ
   // to set one particular program up.
@@ -305,7 +305,7 @@ export function SettingsModal({
   // copy is refreshed from it; only that field, to leave staged saves in flight alone.
   function refreshSimilarSound(): void {
     void window.api.getSettings().then((fresh) => {
-      onSettingsReplaced({ ...settings, similarSound: fresh.similarSound })
+      onSettingsReplaced((current) => current && { ...current, similarSound: fresh.similarSound })
     })
   }
 
