@@ -39,6 +39,8 @@ interface Props {
   onStartSession?: (track: TrackItem) => void
   onMatch?: () => void
   onFindSimilar?: () => void
+  // While the sound engine downloads: nothing to rank with yet, and nothing to ask.
+  findSimilarDisabled?: boolean
   matchesBlock?: boolean
   onUnmatch?: () => void
   onReverseMatch?: () => void
@@ -348,6 +350,7 @@ export function TrackContextMenu({
   onStartSession,
   onMatch,
   onFindSimilar,
+  findSimilarDisabled = false,
   matchesBlock = false,
   onUnmatch,
   onReverseMatch,
@@ -644,7 +647,7 @@ export function TrackContextMenu({
             onHover={leaveSub}
             testid="track-menu-similar"
             label={tr('trackList.context.similar')}
-            disabled={multi}
+            disabled={multi || findSimilarDisabled}
             onClick={() => run(onFindSimilar)}
           />
         )}

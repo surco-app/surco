@@ -20417,13 +20417,15 @@ describe('App Suenan parecido activation', () => {
   })
 
   // A download already under way (started from Settings, its yes not yet in this window's
-  // settings) is not offered again: a second yes would start a second download.
-  it('does not ask while the download is under way', async () => {
+  // settings) is not offered again: a second yes would start a second download. The item stays,
+  // greyed, so the menu does not change shape while the engine arrives.
+  it('greys the item out and asks nothing while the download is under way', async () => {
     const enable = similarApi({})
     ;(window as unknown as { api: { similar: { status: unknown } } }).api.similar.status =
       async () => ({ state: 'downloading', received: 0, total: 1 })
     await openMenuItem()
     await act(async () => {})
+    expect(screen.getByTestId('track-menu-similar')).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByTestId('confirm-ok')).toBeNull()
     expect(screen.queryByTestId('active-filter-similar')).toBeNull()
     expect(enable).not.toHaveBeenCalled()

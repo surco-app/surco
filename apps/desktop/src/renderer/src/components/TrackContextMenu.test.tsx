@@ -1054,6 +1054,16 @@ describe('TrackContextMenu find similar', () => {
     expect(onFindSimilar).not.toHaveBeenCalled()
   })
 
+  // While the engine downloads there is nothing to rank with, and nothing to ask either.
+  it('is disabled while the host says so, keeping its label', () => {
+    const onFindSimilar = vi.fn()
+    renderMenu({ onFindSimilar, findSimilarDisabled: true })
+    fireEvent.click(screen.getByTestId('track-menu-similar'))
+    expect(screen.getByTestId('track-menu-similar')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('track-menu-similar-label')).toHaveTextContent('Find similar')
+    expect(onFindSimilar).not.toHaveBeenCalled()
+  })
+
   it('is absent when the host gives no handler', () => {
     renderMenu()
     expect(screen.queryByTestId('track-menu-similar')).toBeNull()

@@ -5014,6 +5014,7 @@ export default function App(): React.JSX.Element {
                     : undefined)(matchPairOf(menu.track))
           }
           onFindSimilar={browser.source === null ? undefined : () => findSimilar(menu.track)}
+          findSimilarDisabled={similarStatus.state === 'downloading'}
           matchesBlock={matchBlock !== null}
           onUnmatch={
             unmatch
