@@ -251,8 +251,8 @@ describe('OnboardingWizard skip', () => {
 
 describe('OnboardingWizard step focus', () => {
   // Going back to the first step hides Back, the button that held the focus: it was left
-  // on a control nobody can see, outside what the focus trap cycles through. Landing on the new step's heading keeps it in the dialog
-  // and makes VoiceOver read which step the user is on.
+  // on a control nobody can see, outside what the focus trap cycles through. Landing on the
+  // new step's heading keeps it in the dialog and makes VoiceOver read which step it is.
   it('moves the focus to the new step heading on every step change, back to the first too', () => {
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
     fireEvent.click(screen.getByTestId('onboarding-next'))
@@ -260,6 +260,7 @@ describe('OnboardingWizard step focus', () => {
     fireEvent.click(screen.getByTestId('onboarding-next'))
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 }))
     expect(document.activeElement).not.toHaveTextContent(i18n.t('onboarding.welcomeTitle'))
+    fireEvent.click(screen.getByTestId('onboarding-back'))
     fireEvent.click(screen.getByTestId('onboarding-back'))
     fireEvent.click(screen.getByTestId('onboarding-back'))
     expect(document.activeElement).toBe(
@@ -1017,7 +1018,7 @@ describe('OnboardingWizard length', () => {
   // the first import — sources + token + auto-match, format + destination — plus the two
   // questions that shape the editor, grouping and the audio workflow, and defers
   // power-user tuning (naming, genre presets, fields) to Settings.
-  it('reaches Finish on the sixth screen, the first being the question about this Mac', () => {
+  it('reaches Finish on the sixth screen, the first two being the welcome and the question about this Mac', () => {
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
     for (let i = 0; i < 5; i++) fireEvent.click(screen.getByTestId('onboarding-next'))
     expect(screen.getByTestId('onboarding-next')).toHaveTextContent(i18n.t('onboarding.finish'))
@@ -1205,7 +1206,6 @@ describe('OnboardingWizard welcome', () => {
   it('lists the steps that follow the welcome', async () => {
     api.rekordboxCollection = async () => ''
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
-    next()
     const steps = within(screen.getByTestId('onboarding-steps')).getAllByRole('listitem')
     expect(steps.map((li) => li.textContent)).toEqual([
       i18n.t('onboarding.groupingTitle'),
@@ -1221,7 +1221,6 @@ describe('OnboardingWizard welcome', () => {
     api.rekordboxCollection = async () => '/Users/dj/Library/Pioneer/rekordbox/master.db'
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
     await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 }))
-    next()
     const steps = within(screen.getByTestId('onboarding-steps')).getAllByRole('listitem')
     expect(steps).toHaveLength(5)
     expect(steps[0]).toHaveTextContent(i18n.t('onboarding.djLibrariesTitle'))
@@ -1245,17 +1244,21 @@ describe('OnboardingWizard second Mac', () => {
   }
 
   async function pickFolder(): Promise<void> {
+    next()
     fireEvent.click(screen.getByTestId('onboarding-mac-other'))
     await act(async () => {
       fireEvent.click(screen.getByTestId('onboarding-mac-pick'))
     })
   }
 
-  it('asks first whether this is the first Mac, answered "yes" by default', () => {
+  // A new DJ met a question about other Macs before reading what Surco is. The welcome
+  // comes first and the question right after it.
+  it('opens on the welcome and asks right after it whether this is the first Mac, answered "yes" by default', () => {
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
-    expect(screen.getByTestId('onboarding-mac-first')).toBeChecked()
-    next()
     expect(screen.getByTestId('onboarding-steps')).toBeInTheDocument()
+    expect(screen.queryByTestId('onboarding-mac-first')).toBeNull()
+    next()
+    expect(screen.getByTestId('onboarding-mac-first')).toBeChecked()
   })
 
   it('does not ask on a re-run, where the DJ already went through the wizard', () => {
@@ -1340,7 +1343,7 @@ describe('OnboardingWizard second Mac', () => {
     expect(screen.getByTestId('onboarding-output')).toBeInTheDocument()
     expect(screen.queryByTestId('onboarding-steps')).toBeNull()
     expect(
-      screen.getByText(i18n.t('onboarding.step', { current: 2, total: 2 })),
+      screen.getByText(i18n.t('onboarding.step', { current: 3, total: 3 })),
     ).toBeInTheDocument()
   })
 
@@ -1498,6 +1501,7 @@ describe('OnboardingWizard long paths', () => {
     api.api.setConfigDir = async () => ({ ...settings, syncTraktor: true, addToTraktor: true })
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
     await act(async () => {})
+    next()
     fireEvent.click(screen.getByTestId('onboarding-mac-other'))
     await act(async () => {
       fireEvent.click(screen.getByTestId('onboarding-mac-pick'))

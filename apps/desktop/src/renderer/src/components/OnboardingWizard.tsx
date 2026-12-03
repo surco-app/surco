@@ -146,10 +146,10 @@ export function OnboardingWizard({
   }, [settings.engineLibraryDir, settings.virtualdjLibraryDir])
   const STEPS: readonly Step[] =
     adoptedDir !== null
-      ? ['mac', 'thisMac']
+      ? ['welcome', 'mac', 'thisMac']
       : [
-          ...(asksMac ? (['mac'] as const) : []),
           'welcome',
+          ...(asksMac ? (['mac'] as const) : []),
           ...(djLibraries.length > 0 ? (['djLibraries'] as const) : []),
           ...AFTER_PROGRAMS,
         ]
