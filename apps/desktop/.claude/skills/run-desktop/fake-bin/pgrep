@@ -1,3 +1,6 @@
 #!/bin/sh
-if [ "$*" = "-x rekordbox" ]; then exit 1; fi
+for arg; do
+  case "$arg" in -*) ;; *) name="$arg" ;; esac
+done
+if [ "$name" = "rekordbox" ]; then exit 1; fi
 exec /usr/bin/pgrep "$@"

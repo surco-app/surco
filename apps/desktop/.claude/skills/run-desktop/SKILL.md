@@ -313,9 +313,9 @@ Renderer components (e.g. `src/renderer/src/components/Player.tsx`) likewise hav
 - **A running rekordbox blocks every write, even to a clone.** Surco asks to quit rekordbox
   whenever `pgrep -x rekordbox` finds it, whatever `rekordboxDbPath` points at, so a scene
   that writes to the clone waits on that question. `fake-bin/pgrep` answers "not running" for
-  that one check and hands every other call to `/usr/bin/pgrep`; `guide-shots.mjs` puts it
-  first on `PATH` for the session scene's launch only. Never answer "Apply now" instead: it
-  quits the real rekordbox.
+  that name, whatever flags come first, and hands every other call to `/usr/bin/pgrep`;
+  `guide-shots.mjs` puts it first on `PATH` for the session scene's launch only. Never answer
+  "Apply now" instead: it quits the real rekordbox.
 - **A native dialog in a quiet launch stops the app.** Over the hidden window nobody can
   answer it, so the step awaiting it used to wait forever with no error. `background-entry.mjs`
   turns every `dialog.showMessageBox`, `showOpenDialog` and `showSaveDialog` (and their `Sync`
