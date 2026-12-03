@@ -465,7 +465,8 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
         'rekordbox' | 'engine' | 'serato' | 'traktor' | 'virtualdj',
         string[],
       ][]) {
-        // The check reads back adds only for the programs it already verifies them in.
+        // Engine DJ and Serato adds are reported only so the new tracks can be marked: the
+        // check never verified adds there, and must not start reading them back.
         if (place === 'engine' || place === 'serato') continue
         const keys = new Set(paths.map(pathKey))
         for (const e of entries.values())
