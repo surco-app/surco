@@ -1428,9 +1428,20 @@ describe('DiscogsPanel format menu', () => {
     expect(onFormatFilter).not.toHaveBeenCalled()
   })
 
+  // A screen reader announced the disabled button as opening a menu, collapsed, that never opens.
+  it('promises no menu while disabled', () => {
+    renderFormats([], ['bandcamp', 'beatport'])
+    const button = screen.getByTestId('discogs-format-filter')
+    expect(button).not.toHaveAttribute('aria-haspopup')
+    expect(button).not.toHaveAttribute('aria-expanded')
+  })
+
   it('is not marked disabled when a catalog on knows formats', () => {
     renderFormats([])
-    expect(screen.getByTestId('discogs-format-filter')).not.toHaveAttribute('aria-disabled')
+    const button = screen.getByTestId('discogs-format-filter')
+    expect(button).not.toHaveAttribute('aria-disabled')
+    expect(button).toHaveAttribute('aria-haspopup', 'menu')
+    expect(button).toHaveAttribute('aria-expanded', 'false')
   })
 })
 

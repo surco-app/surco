@@ -795,8 +795,8 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             <button
               type="button"
               data-testid="discogs-format-filter"
-              aria-haspopup="menu"
-              aria-expanded={formatMenu !== null}
+              aria-haspopup={formatsKnown ? 'menu' : undefined}
+              aria-expanded={formatsKnown ? formatMenu !== null : undefined}
               aria-disabled={!formatsKnown || undefined}
               aria-label={formatsLabel}
               onClick={(e) => {
