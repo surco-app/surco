@@ -4156,6 +4156,7 @@ export default function App(): React.JSX.Element {
       inRekordbox && selectedContentId
         ? {
             partners: matchingPartners,
+            program: LIBRARY_NAME.rekordbox,
             selfId: selectedContentId,
             collection: rekordboxCollection,
             suggested: suggestedForSelected,
@@ -4166,6 +4167,7 @@ export default function App(): React.JSX.Element {
         : otherOpen && matchingSelfPath
           ? {
               partners: otherPartners,
+              program: sourceProgram ? LIBRARY_NAME[sourceProgram] : '',
               selfId: matchingSelfPath,
               collection: programCollection,
               suggested: suggestedForSelected,
@@ -4187,6 +4189,7 @@ export default function App(): React.JSX.Element {
       matchingSelfPath,
       otherPartners,
       programCollection,
+      sourceProgram,
     ],
   )
   const cueTrack = useMemo(

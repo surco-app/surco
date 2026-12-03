@@ -1020,7 +1020,7 @@
     "otherTagsTitle": "Outros metadados",
     "matchingTitle": "Matching",
     "matchingRemove": "Remover",
-    "matchingSearch": "Buscar no rekordbox",
+    "matchingSearch": "Buscar no {{program}}",
     "matchingPlayedWith": "Você toca com esta faixa",
     "matchingTimesShort_one": "{{count}} vez",
     "matchingTimesShort_other": "{{count}} vezes",

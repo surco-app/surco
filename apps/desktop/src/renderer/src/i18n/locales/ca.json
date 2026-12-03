@@ -1020,7 +1020,7 @@
     "otherTagsTitle": "Altres metadades",
     "matchingTitle": "Matching",
     "matchingRemove": "Treu",
-    "matchingSearch": "Cerca a rekordbox",
+    "matchingSearch": "Cerca a {{program}}",
     "matchingPlayedWith": "Les punxes amb aquest tema",
     "matchingTimesShort_one": "{{count}} vegada",
     "matchingTimesShort_other": "{{count}} vegades",

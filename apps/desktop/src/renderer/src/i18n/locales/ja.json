@@ -1020,7 +1020,7 @@
     "otherTagsTitle": "その他のメタデータ",
     "matchingTitle": "Matching",
     "matchingRemove": "解除",
-    "matchingSearch": "rekordboxで検索",
+    "matchingSearch": "{{program}}で検索",
     "matchingPlayedWith": "このトラックとよく続けてかける曲",
     "matchingTimesShort_one": "{{count}}回",
     "matchingTimesShort_other": "{{count}}回",

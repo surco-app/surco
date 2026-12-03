@@ -30,12 +30,14 @@ function setup(
   partners: MatchingPartner[],
   open = true,
   suggested: { track: CollectionTrack; times: number }[] = [],
+  program = 'rekordbox',
 ) {
   const handlers = { onPick: vi.fn(), onRemove: vi.fn(), onToggle: vi.fn(), onAdd: vi.fn() }
   render(
     <MatchingSection
       partners={partners}
       open={open}
+      program={program}
       selfId="1"
       collection={COLLECTION}
       suggested={suggested}
@@ -50,6 +52,11 @@ const search = (text: string) => {
 }
 
 describe('MatchingSection', () => {
+  it('names the program being searched, not always rekordbox', () => {
+    setup([], true, [], 'Traktor')
+    expect(screen.getByTestId('matching-search')).toHaveAttribute('aria-label', 'Search Traktor')
+  })
+
   it('lists the tracks the DJ paired with this one in rekordbox', () => {
     setup([TAKE])
     expect(screen.getByTestId('matching-partner')).toHaveTextContent('Take Me Home')

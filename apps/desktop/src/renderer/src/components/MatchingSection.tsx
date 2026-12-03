@@ -31,6 +31,7 @@ function searchCollection(
 
 export function MatchingSection({
   partners,
+  program,
   selfId,
   collection,
   suggested = [],
@@ -41,6 +42,7 @@ export function MatchingSection({
   onToggle,
 }: {
   partners: MatchingPartner[]
+  program: string
   selfId: string
   collection: readonly CollectionTrack[] | undefined
   suggested?: readonly { track: CollectionTrack; times: number }[]
@@ -145,8 +147,8 @@ export function MatchingSection({
             <Search size={14} className="shrink-0 text-fg-faint" aria-hidden="true" />
             <input
               data-testid="matching-search"
-              aria-label={tr('editor.matchingSearch')}
-              placeholder={tr('editor.matchingSearch')}
+              aria-label={tr('editor.matchingSearch', { program })}
+              placeholder={tr('editor.matchingSearch', { program })}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {

@@ -1020,7 +1020,7 @@
     "otherTagsTitle": "Autres métadonnées",
     "matchingTitle": "Matching",
     "matchingRemove": "Retirer",
-    "matchingSearch": "Rechercher dans rekordbox",
+    "matchingSearch": "Rechercher dans {{program}}",
     "matchingPlayedWith": "Tu les enchaînes avec ce morceau",
     "matchingTimesShort_one": "{{count}} fois",
     "matchingTimesShort_other": "{{count}} fois",
