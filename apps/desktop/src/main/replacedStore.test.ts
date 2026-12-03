@@ -276,8 +276,12 @@ describe('createReplacedStore marked tracks', () => {
   it('a marked entry does not take the place of a replacement whose old file sits at its path', async () => {
     const store = createReplacedStore(await fileIn())
     store.add(entry({ newPath: '/m/b.flac', oldPath: '/m/a.mp3' }))
-    store.add(marked({ newPath: '/m/c.flac' }))
-    expect(store.list()).toHaveLength(2)
+    store.add(marked({ newPath: '/m/a.mp3' }))
+    expect(store.list().map((e) => e.newPath)).toEqual(['/m/b.flac', '/m/a.mp3'])
+    const settled = createReplacedStore(await fileIn())
+    settled.add(entry({ newPath: '/m/b.flac', oldPath: '/m/a.mp3' }))
+    settled.markedFor('/m/a.mp3', 'rekordbox')
+    expect(settled.list().map((e) => e.newPath)).toEqual(['/m/b.flac', '/m/a.mp3'])
   })
 
   it('follows a marked file when a conversion moves it', async () => {
