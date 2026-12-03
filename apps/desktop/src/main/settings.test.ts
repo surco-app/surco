@@ -1416,6 +1416,21 @@ describe('cue flows', () => {
     expect(getSettings().cueAutoMarkOnOpen).toBe(true)
   })
 
+  it('leaves new tracks unmarked unless the DJ turns it on, since Surco would write cues into their library on its own', () => {
+    writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
+    expect(getSettings().cueAutoMarkNew).toBe(false)
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ cueAutoMarkNew: true }),
+    )
+    expect(getSettings().cueAutoMarkNew).toBe(true)
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ cueAutoMarkNew: 'yes' }),
+    )
+    expect(getSettings().cueAutoMarkNew).toBe(false)
+  })
+
   it('defaults phrase comments to the file and rekordbox, prepended, and repairs a hand-edited value', () => {
     writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
     expect(getSettings()).toMatchObject({ commentsToFile: true, commentsReplace: false })
@@ -1840,7 +1855,16 @@ describe('settingsPatchEffects', () => {
       rebuildMenu: false,
       pokeRekordboxWatch: true,
       announce: [],
+      clearAutoMarkPending: false,
     })
+  })
+
+  // Tracks left waiting would be marked the day the setting is turned on again, long after
+  // the DJ saved them, so turning it off forgets them.
+  it('forgets the tracks waiting to be marked only when Auto mark new tracks is turned off', () => {
+    expect(settingsPatchEffects({ cueAutoMarkNew: false }).clearAutoMarkPending).toBe(true)
+    expect(settingsPatchEffects({ cueAutoMarkNew: true }).clearAutoMarkPending).toBe(false)
+    expect(settingsPatchEffects({ language: 'de' }).clearAutoMarkPending).toBe(false)
   })
 
   // A poke sets the rekordbox queue watch polling again, so only the setting that decides

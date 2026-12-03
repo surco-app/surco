@@ -202,6 +202,7 @@ function settings(over: Partial<Settings> = {}): Settings {
     cuePhrasesShown: true,
     cuePhrasesAuto: false,
     cueAutoMarkOnOpen: true,
+    cueAutoMarkNew: false,
     cueFlowToRekordbox: true,
     cueFlowToTraktor: true,
     cueFlowToEngine: true,

@@ -277,6 +277,7 @@ export interface Settings {
   cuePhrasesShown: boolean
   cuePhrasesAuto: boolean
   cueAutoMarkOnOpen: boolean
+  cueAutoMarkNew: boolean
   // Where a flow placed in one program's cue editor is placed too, on the same file.
   cueFlowToRekordbox: boolean
   cueFlowToTraktor: boolean
