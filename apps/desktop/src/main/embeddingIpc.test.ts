@@ -39,13 +39,15 @@ vi.mock('./embeddingStore', async (importOriginal) => {
     },
   }
 })
-const disk = vi.hoisted(() => ({ stats: [] as string[] }))
+const disk = vi.hoisted(() => ({ stats: [] as string[], failWith: new Map<string, string>() }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs/promises')>()
   return {
     ...real,
     stat: (...args: Parameters<typeof real.stat>) => {
       disk.stats.push(String(args[0]))
+      const code = disk.failWith.get(String(args[0]))
+      if (code) return Promise.reject(Object.assign(new Error(code), { code }))
       return real.stat(...args)
     },
   }
@@ -126,6 +128,7 @@ const start = async (opts: { assetsPresent?: boolean; setting?: boolean } = {}) 
 beforeEach(async () => {
   vi.clearAllMocks()
   remembered.clear()
+  disk.failWith.clear()
   rmSync(join(userData, 'embeddings'), { recursive: true, force: true })
   mkdirSync(userData, { recursive: true })
   vi.mocked(downloadEmbeddingAssets).mockResolvedValue(undefined)
@@ -478,6 +481,33 @@ describe('tracks whose file is gone', () => {
     await invoke('similar:compute', gone)
 
     expect(await invoke('similar:missing', [gone])).toEqual([])
+  })
+})
+
+describe('a library on a network volume', () => {
+  // A NAS that drops for a moment answers with an I/O error, not «no such file»; marking its
+  // tracks gone would hide them from the index for the rest of the session.
+  it('records nothing when the file cannot be read for a reason other than being gone', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const flaky = join(work, 'on-nas.mp3')
+    disk.failWith.set(flaky, 'EIO')
+
+    expect(await invoke('similar:compute', flaky)).toBe(false)
+
+    expect(await invoke('similar:missing', [flaky])).toEqual([flaky])
+  })
+
+  // The volume comes back, or the DJ restores the file: it must be listened to again.
+  it('lists a gone file again once it is back', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const back = join(work, 'restored.mp3')
+    await invoke('similar:compute', back)
+    expect(await invoke('similar:missing', [back])).toEqual([])
+
+    await writeFile(back, 'audio')
+
+    expect(await invoke('similar:missing', [back])).toEqual([back])
+    expect(await invoke('similar:compute', back)).toBe(true)
   })
 })
 

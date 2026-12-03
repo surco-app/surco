@@ -32,10 +32,15 @@ const assetsWithBaseUrl = () => {
   return EMBEDDING_ASSETS.map((asset) => ({ ...asset, url: prefix + asset.name }))
 }
 
-const mtimeOf = async (path: string): Promise<number | null> =>
+// 'gone' only for a missing file: a NAS that drops for a moment answers with other errors,
+// and those must not hide its tracks from the index for the session.
+const mtimeOf = async (path: string): Promise<number | 'gone' | null> =>
   stat(path).then(
     (s) => s.mtimeMs,
-    () => null,
+    (error) => {
+      const code = (error as { code?: string } | null)?.code
+      return code === 'ENOENT' || code === 'ENOTDIR' ? 'gone' : null
+    },
   )
 
 export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
@@ -171,10 +176,9 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
       await started
       if (status.state !== 'ready') return false
       const mtimeMs = await mtimeOf(path)
-      if (mtimeMs === null) {
-        failed.set(path, GONE)
-        return false
-      }
+      if (mtimeMs === 'gone') failed.set(path, GONE)
+      if (typeof mtimeMs !== 'number') return false
+      if (failed.get(path) === GONE) failed.delete(path)
       if (failed.get(path) === mtimeMs) return false
       if ((await store()).get(path, mtimeMs)) return true
       const pending = inFlight.get(path)
@@ -198,7 +202,12 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
       // collection, and ten thousand dates from a NAS take about a minute. A file never read
       // counts as done if it has any vector; compute() asks the disk when it gets there.
       for (const path of paths) {
-        if (failed.get(path) === GONE) continue
+        // Only the few files found gone are asked again (a missing path answers at once, an
+        // unmounted volume included), so a file that comes back is listened to.
+        if (failed.get(path) === GONE) {
+          if ((await mtimeOf(path)) === 'gone') continue
+          failed.delete(path)
+        }
         if (!dates.knows(path)) {
           if (!vectors.entries().has(path) && !failed.has(path)) missing.push(path)
           continue
