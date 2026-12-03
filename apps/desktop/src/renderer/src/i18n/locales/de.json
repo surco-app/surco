@@ -2633,7 +2633,7 @@
     "removeFromPlaylistMessage": "Sie werden in {{program}} aus der Playlist entfernt. Die Dateien und der Rest der Sammlung bleiben unverändert.",
     "removeFromMatchingMessage": "Ihre Matching-Paare werden aufgelöst. Die Dateien bleiben unverändert.",
     "removeFromPlaylistConfirm": "Entfernen",
-    "similarTitle": "«Klingt ähnlich» aktivieren?",
+    "similarTitle": "„Klingt ähnlich“ aktivieren?",
     "similarMessage": "Surco lädt {{mb}} MB herunter und hört deine Musik im Hintergrund, um Tracks zu finden, die ähnlich klingen. Alles bleibt auf deinem Computer.",
     "similarConfirm": "Herunterladen",
     "similarCancel": "Nicht jetzt",

@@ -1026,7 +1026,7 @@
     "matchingSearch": "Rechercher dans rekordbox",
     "matchingPlayedWith": "Tu les enchaînes avec ce morceau",
     "matchingSimilar": "Sonnent pareil",
-    "matchingSimilarSize": "{{mb}} MB",
+    "matchingSimilarSize": "{{mb}} Mo",
     "matchingSimilarEnable": "Activer",
     "matchingTimesShort_one": "{{count}} fois",
     "matchingTimesShort_other": "{{count}} fois",
