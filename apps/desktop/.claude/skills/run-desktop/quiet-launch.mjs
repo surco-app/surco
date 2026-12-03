@@ -34,3 +34,12 @@ export function quietLaunch(mainEntry, electronPath) {
     env: { SURCO_MAIN_ENTRY: pathToFileURL(mainEntry).href },
   }
 }
+
+// Playwright keeps the app's stderr to itself, so the line background-entry.mjs writes when it
+// refuses a native dialog would never reach the person running the script.
+export function forwardRefusedDialogs(app) {
+  app.process().stderr.on('data', (chunk) => {
+    for (const line of chunk.toString().split('\n'))
+      if (line.startsWith('[quiet launch]')) process.stderr.write(`${line}\n`)
+  })
+}

@@ -316,6 +316,13 @@ Renderer components (e.g. `src/renderer/src/components/Player.tsx`) likewise hav
   that one check and hands every other call to `/usr/bin/pgrep`; `guide-shots.mjs` puts it
   first on `PATH` for the session scene's launch only. Never answer "Apply now" instead: it
   quits the real rekordbox.
+- **A native dialog in a quiet launch stops the app.** Over the hidden window nobody can
+  answer it, so the step awaiting it used to wait forever with no error. `background-entry.mjs`
+  turns every `dialog.showMessageBox`, `showOpenDialog` and `showSaveDialog` (and their `Sync`
+  forms) into an exit, after writing `[quiet launch] native dialog refused: <call> "<message>"`
+  to stderr; `forwardRefusedDialogs(app)` from `quiet-launch.mjs` brings that line to the
+  script's own stderr (`guide-shots.mjs` calls it). A script that expects a dialog answers it
+  itself, as the soaks do with `dialog.showMessageBox = async () => ({ response: 0 })`.
 - **The player card hides its pills until hovered.** The driver hovers before screenshotting;
   in the REPL, `eval` a `.hover()` or just screenshot right after a `click` that left the
   pointer on the card.
