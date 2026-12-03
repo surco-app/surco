@@ -3,7 +3,13 @@ import { readFile } from 'node:fs/promises'
 import log from 'electron-log/main'
 import type { DuplicatePair } from '../shared/types'
 import { backupOf } from './libraryBackups'
-import { type FindOptions, isAmbiguous, openRekordboxDb, trackFinder } from './rekordboxDb'
+import {
+  type FindOptions,
+  isAmbiguous,
+  openRekordboxDb,
+  rekordboxRawKey,
+  trackFinder,
+} from './rekordboxDb'
 import { repointTracks } from './rekordboxLibrary'
 import { playlistXmlPath, withNodeTimestamp } from './rekordboxMasterXml'
 import { isRekordboxRunning } from './rekordboxProcess'
@@ -104,7 +110,8 @@ export async function replaceRekordboxDuplicates(
   const settle = (r: DuplicateReplaceResult) => results.map((x) => x ?? r)
   if (options.held?.()) return settle({ written: false, reason: 'write-unknown' })
   if (await isRekordboxRunning()) return settle({ written: false, reason: 'rekordbox-running' })
-  const db = openRekordboxDb(collectionPath, { readonly: true })
+  const key = await rekordboxRawKey(collectionPath).catch(() => undefined)
+  const db = openRekordboxDb(collectionPath, { readonly: true, key })
   if (!db) return settle({ written: false, reason: 'unreadable' })
   const repoints: number[] = []
   const replaces: { index: number; fromId: string; toId: string }[] = []
@@ -171,15 +178,19 @@ export async function writePlaylistEntries(
   body: (db: Db, usn: number) => Set<string>,
 ): Promise<string | null> {
   const xmlPath = playlistXmlPath(collectionPath)
+  // With the passphrase every open re-runs SQLCipher's 256000-round derivation, about 150 ms
+  // each, synchronously on the main process. The key derived once per collection opens it
+  // at once.
+  const key = await rekordboxRawKey(collectionPath).catch(() => undefined)
   try {
-    checkpointCollection(collectionPath)
+    checkpointCollection(collectionPath, key)
     await options.sessionBackup?.(collectionPath)
     await writeBackup(collectionPath, backupOf(collectionPath, 'backup'))
   } catch {
     return 'backup-failed'
   }
   if (await isRekordboxRunning()) return 'rekordbox-running'
-  const write = openRekordboxDb(collectionPath)
+  const write = openRekordboxDb(collectionPath, { key })
   if (!write) return 'unreadable'
   let changed = new Set<string>()
   try {

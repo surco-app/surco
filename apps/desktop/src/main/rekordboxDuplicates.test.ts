@@ -6,7 +6,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as rekordboxDb from './rekordboxDb'
 import { openRekordboxDb } from './rekordboxDb'
 import { replaceRekordboxDuplicates } from './rekordboxDuplicates'
-import { makeDuplicatesDb, OLD, openEncrypted as open } from './rekordboxDuplicatesFixture'
+import {
+  makeDuplicatesDb,
+  OLD,
+  openEncrypted as open,
+  rawKeyOf,
+} from './rekordboxDuplicatesFixture'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
@@ -22,7 +27,7 @@ let TO: string
 const makeDb = (withTo = true) => makeDuplicatesDb(dir, FROM, TO, withTo)
 
 function query<T>(sql: string, ...args: unknown[]): T[] {
-  const db = openRekordboxDb(dbPath)
+  const db = openRekordboxDb(dbPath, { key: rawKeyOf(dbPath) })
   if (!db) throw new Error('could not reopen the collection')
   const rows = db.prepare(sql).all(...args) as T[]
   db.close()
@@ -123,8 +128,19 @@ describe('replaceRekordboxDuplicates with both copies in the collection', () => 
   it('looks the tracks up read-only and opens for writing only to write', async () => {
     const open = vi.spyOn(rekordboxDb, 'openRekordboxDb')
     await replaceRekordboxDuplicates(dbPath, pair())
-    expect(open.mock.calls[0]).toEqual([dbPath, { readonly: true }])
-    expect(open.mock.calls[1]).toEqual([dbPath])
+    expect(open.mock.calls[0]).toEqual([dbPath, { readonly: true, key: expect.any(String) }])
+    expect(open.mock.calls.at(-1)).toEqual([dbPath, { key: expect.any(String) }])
+    open.mockRestore()
+  })
+
+  // Each open with the passphrase runs SQLCipher's 256000-round derivation, about 150 ms,
+  // synchronously on the main process: three per run froze the window for half a second.
+  // The key derived once per collection, off the main thread, opens it at once.
+  it('opens the collection only with the key derived once, never with the passphrase', async () => {
+    const open = vi.spyOn(rekordboxDb, 'openRekordboxDb')
+    await replaceRekordboxDuplicates(dbPath, pair())
+    expect(open.mock.calls.length).toBeGreaterThan(0)
+    for (const [, options] of open.mock.calls) expect(options?.key).toMatch(/^x'/)
     open.mockRestore()
   })
 
