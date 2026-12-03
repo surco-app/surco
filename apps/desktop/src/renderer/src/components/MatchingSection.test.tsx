@@ -717,6 +717,34 @@ describe('MatchingSection', () => {
 
   // The invite goes once answered; from the keyboard the focus would drop to the page, where
   // the next key reaches the app's shortcuts instead of the section.
+  // A click leaves the focus where the pointer put it: moved into the search, the editor's
+  // one-key shortcuts would type into it.
+  it('leaves the focus alone when the invite answered with the mouse goes', () => {
+    const element = (invite: boolean) => (
+      <MatchingSection
+        partners={[]}
+        open
+        program="rekordbox"
+        selfIds={['1']}
+        collection={COLLECTION}
+        similarInvite={invite}
+        onDismissSimilar={vi.fn()}
+        onPick={vi.fn()}
+        onRemove={vi.fn()}
+        onToggle={vi.fn()}
+        onAdd={vi.fn()}
+        onDismiss={vi.fn()}
+      />
+    )
+    const { rerender } = render(element(true))
+    const dismiss = screen.getByTestId('matching-similar-dismiss')
+    fireEvent.pointerDown(dismiss)
+    dismiss.focus()
+    fireEvent.click(dismiss)
+    rerender(element(false))
+    expect(document.activeElement).not.toBe(screen.getByTestId('matching-search'))
+  })
+
   it('hands the focus to the search when the invite answered from the keyboard goes', () => {
     const element = (invite: boolean) => (
       <MatchingSection

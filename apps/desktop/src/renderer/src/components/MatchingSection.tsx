@@ -1,6 +1,6 @@
 import { AudioWaveform, Clock, Search, X } from 'lucide-react'
 import type React from 'react'
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keyIn } from '../../../shared/camelot'
 import { EMBEDDING_TOTAL_MB } from '../../../shared/embeddingAssets'
@@ -137,6 +137,23 @@ export function MatchingSection({
       ;(rows[index] ?? rows[index - 1] ?? inputRef.current)?.focus()
     },
   )
+  // The invite goes when it is answered, and Activar's answer comes late: its dialog hands the
+  // focus back to the button, and only the download starting takes the invite away. A focus
+  // left on it from the keyboard then lands on the search rather than the page.
+  const lastFocus = useRef<EventTarget | null>(null)
+  useLayoutEffect(() => {
+    if (similarInvite) return
+    const was = lastFocus.current
+    const dropped = !document.activeElement || document.activeElement === document.body
+    if (
+      was instanceof HTMLElement &&
+      was.dataset.matchingStop === 'invite' &&
+      !was.isConnected &&
+      dropped &&
+      lastInputWasKeyboard()
+    )
+      inputRef.current?.focus()
+  }, [similarInvite])
   function markLeaving(from: HTMLElement): void {
     const el = from.closest('[data-matching-row]')?.querySelector<HTMLElement>(STOP)
     const kind = el?.dataset.matchingStop
@@ -183,7 +200,14 @@ export function MatchingSection({
       />
       <SectionBody open={open}>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys belong to the rows inside, walked in one place */}
-        <div ref={bodyRef} onKeyDown={onStopKeyDown} onFocus={handoff.forget}>
+        <div
+          ref={bodyRef}
+          onKeyDown={onStopKeyDown}
+          onFocus={(e) => {
+            handoff.forget()
+            lastFocus.current = e.target
+          }}
+        >
           {pairSelection && (
             <button
               type="button"
@@ -304,7 +328,6 @@ export function MatchingSection({
           {similarInvite ? (
             <div
               data-testid="matching-similar-invite"
-              data-matching-row
               className="mt-4 flex items-center gap-3 rounded-lg border border-dashed border-[var(--color-accent)]/45 px-3 py-2"
             >
               <AudioWaveform
@@ -325,10 +348,7 @@ export function MatchingSection({
                 data-testid="matching-similar-enable"
                 data-matching-stop="invite"
                 tabIndex={-1}
-                onClick={(e) => {
-                  markLeaving(e.currentTarget)
-                  onEnableSimilar?.()
-                }}
+                onClick={onEnableSimilar}
                 className={`press shrink-0 rounded-md border border-[var(--color-accent)]/60 px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)] ${INSET_RING}`}
               >
                 {tr('editor.matchingSimilarEnable')}
@@ -338,10 +358,7 @@ export function MatchingSection({
                 data-testid="matching-similar-dismiss"
                 data-matching-stop="invite"
                 tabIndex={-1}
-                onClick={(e) => {
-                  markLeaving(e.currentTarget)
-                  onDismissSimilar?.()
-                }}
+                onClick={onDismissSimilar}
                 aria-label={tr('sources.matchingDismiss')}
                 className={`press relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg ${INSET_RING}`}
               >

@@ -20610,6 +20610,39 @@ describe('App Similar to list', () => {
     expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
   })
 
+  // Turned on from the keyboard, the invite goes once the download starts, well after the
+  // dialog handed the focus back to it; the focus then belongs on the search, not the page.
+  it('lands on the Matching search when the invite turned on from the keyboard goes', async () => {
+    const listeners: ((status: SimilarStatus) => void)[] = []
+    similarApi({
+      on: false,
+      status: 'off',
+      onStatus: (cb) => {
+        listeners.push(cb)
+        return () => {}
+      },
+    })
+    await openSaturday()
+    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
+    await screen.findByTestId('matching-similar-invite')
+    screen.getByTestId('matching-search').focus()
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(screen.getByTestId('matching-similar-enable'))
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Enter' })
+    const ok = await screen.findByTestId('confirm-ok')
+    fireEvent.keyDown(ok, { key: 'Tab' })
+    fireEvent.click(ok)
+    await waitFor(() => expect(screen.queryByTestId('confirm-ok')).toBeNull())
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTestId('matching-similar-enable')),
+    )
+    act(() => {
+      for (const cb of listeners) cb({ state: 'downloading' } as SimilarStatus)
+    })
+    await waitFor(() => expect(screen.queryByTestId('matching-similar-invite')).toBeNull())
+    expect(document.activeElement).toBe(screen.getByTestId('matching-search'))
+  })
+
   // Pairing a sound-alike from the keyboard is a run: each one paired hands the focus to the
   // next. The ranking asked again for the new partner count must not empty the group meanwhile,
   // or the focus falls back to the search and the run breaks.
