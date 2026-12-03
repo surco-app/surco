@@ -18066,6 +18066,21 @@ describe('App clean-up on load', () => {
     expect(screen.queryByTestId('track-cleaned')).not.toBeInTheDocument()
   })
 
+  // ⌘Z after the arrow brings the clean value back with its mark and its arrow: left marked
+  // as undone, the clean title would have no way back to the value as read.
+  it('brings the clean value, its mark and its arrow back when the restore is undone', async () => {
+    cleanApi({ autoCleanSpacing: true }, spaced)
+    await renderApp()
+    await load(2)
+    fireEvent.click(await screen.findByTestId('field-restore-title'))
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha  Mix'))
+    act(() => screen.getByTestId('field-title').blur())
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha Mix'))
+    expect(screen.getByTestId('field-restore-title')).toBeInTheDocument()
+    expect(screen.getByTestId('track-cleaned')).toBeInTheDocument()
+  })
+
   it('writes a name the way most of the list does only when the majority is clear', async () => {
     cleanApi(
       { autoCleanCase: true },

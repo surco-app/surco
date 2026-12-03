@@ -30,7 +30,9 @@ function fieldsOf(t: TrackItem, cover: boolean): Fields {
     // flags a clear drops (matched/review/confidence, the resolved library verdict, the
     // hand-edit mark) and the stamps a release apply leaves (provider, applied release).
     // Restoring the tags without those flags would hand the track back to the auto-match
-    // sweep, which would promptly overwrite the metadata the undo just brought back.
+    // sweep, which would promptly overwrite the metadata the undo just brought back. The
+    // clean-up record rides along too: a clean value back without it stays marked undone,
+    // with no arrow left to reach the value as read.
     matched: t.matched,
     autoMatched: t.autoMatched,
     matchReview: t.matchReview,
@@ -40,6 +42,7 @@ function fieldsOf(t: TrackItem, cover: boolean): Fields {
     handEdited: t.handEdited,
     matchProvider: t.matchProvider,
     appliedRelease: t.appliedRelease,
+    cleaned: t.cleaned,
     // The "clear all" intents ride the same snapshot as the fields they clear alongside:
     // metaCleared/coverRemoved wipe the rating and art on convert, foreignRemoved marks the
     // inspector's foreign tags for deletion. Undoing a clear must revert these too, or ⌘Z

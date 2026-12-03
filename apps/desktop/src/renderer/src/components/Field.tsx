@@ -365,7 +365,6 @@ export const Field = memo(function Field({
       onClick={() => {
         clearTimeout(timer.current)
         dirty.current = false
-        setDraft(restore.value)
         restore.onRestore()
         inputRef.current?.focus()
       }}

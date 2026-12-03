@@ -338,9 +338,6 @@ describe('Field required state', () => {
   })
 })
 
-// Across a selection, "Multiple values" was only the placeholder, which a screen reader
-// drops as soon as the field is focused, so an empty field read as "no value on any track"
-// and typing into it looked harmless while it overwrites every track's own value.
 describe('Field cleaned note', () => {
   // A cleaned field and a field a release rewrote go back the same way: one arrow, with
   // what the clean-up changed in its tooltip instead of a second line of text under the box.
@@ -396,6 +393,27 @@ describe('Field restore arrow', () => {
     fireEvent.click(screen.getByTestId('field-restore-title'))
     expect(onRestore).toHaveBeenCalledTimes(1)
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  // The box shows what the track holds: a restore that wrote nothing (the clean-up was
+  // already undone elsewhere) must not leave a value in the box the track does not have.
+  it('shows the previous value only once the editor has written it', () => {
+    const restore = { value: 'My Title', onRestore: vi.fn() }
+    const { rerender } = render(
+      <Field
+        name="title"
+        label="Title"
+        value="Release Title"
+        onChange={vi.fn()}
+        restore={restore}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('field-restore-title'))
+    expect(screen.getByTestId('field-title')).toHaveValue('Release Title')
+    rerender(
+      <Field name="title" label="Title" value="My Title" onChange={vi.fn()} restore={restore} />,
+    )
+    expect(screen.getByTestId('field-title')).toHaveValue('My Title')
   })
 
   // The field menu lists the restore with the rest of the field's actions, so on a field
@@ -484,6 +502,7 @@ describe('Field restore arrow', () => {
   // A short box is sized for a year or a BPM: the arrow inside it would leave room for two
   // digits, and growing the box when the arrow comes would move the controls around it.
   it('puts the arrow of a short box beside its label, leaving the box to the value', () => {
+    const onRestore = vi.fn()
     render(
       <Field
         name="year"
@@ -491,14 +510,14 @@ describe('Field restore arrow', () => {
         value="2018"
         width="short"
         onChange={vi.fn()}
-        restore={{ value: '2017', onRestore: vi.fn() }}
+        restore={{ value: '2017', onRestore }}
       />,
     )
     const arrow = screen.getByTestId('field-restore-year')
     expect(screen.getByTestId('field-column-year')).not.toContainElement(arrow)
     expect(screen.getByTestId('field-year')).toHaveAccessibleName('Year')
     fireEvent.click(arrow)
-    expect(screen.getByTestId('field-year')).toHaveValue('2017')
+    expect(onRestore).toHaveBeenCalledTimes(1)
   })
 
   it('draws no arrow on a field with nothing to restore', () => {
@@ -523,6 +542,9 @@ describe('Field restore arrow', () => {
   })
 })
 
+// Across a selection, "Multiple values" was only the placeholder, which a screen reader
+// drops as soon as the field is focused, so an empty field read as "no value on any track"
+// and typing into it looked harmless while it overwrites every track's own value.
 describe('Field mixed values', () => {
   it('describes a field whose tracks disagree as holding multiple values', () => {
     render(<Field name="genre" label="Genre" value="" onChange={() => {}} mixed />)
