@@ -9,6 +9,7 @@ vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import { measureLoudness } from './ffmpeg'
+import { flacWithMislabeledCover } from './mislabeledCoverFixture'
 
 const FF = ffmpegStatic as unknown as string
 const dir = mkdtempSync(join(tmpdir(), 'surco-peakcount-'))
@@ -37,5 +38,12 @@ describe('peak count', () => {
     const b = await measureLoudness(limited)
     expect(a?.peakCount).not.toBeNull()
     expect(b?.peakCount ?? 0).toBeGreaterThan((a?.peakCount ?? 0) * 10)
+  })
+
+  // A cover a tagger labelled PNG while it holds a JPEG cannot be decoded, and ffmpeg fails
+  // the whole run over it unless only the audio is read: the track showed no loudness at all.
+  it('measures a FLAC whose cover says PNG but holds a JPEG', async () => {
+    const flac = flacWithMislabeledCover(open, dir)
+    expect((await measureLoudness(flac))?.integratedLufs).toEqual(expect.any(Number))
   })
 })

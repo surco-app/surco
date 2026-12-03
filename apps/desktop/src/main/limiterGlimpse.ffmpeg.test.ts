@@ -9,6 +9,7 @@ vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import { limiterGlimpse } from './ffmpeg'
+import { flacWithMislabeledCover } from './mislabeledCoverFixture'
 
 const FF = ffmpegStatic as unknown as string
 const dir = mkdtempSync(join(tmpdir(), 'surco-glimpse-'))
@@ -40,6 +41,11 @@ describe('limiterGlimpse', () => {
     expect(g).not.toBeNull()
     expect(g?.worse.length).toBe(g?.better.length)
     expect(peak(g?.better ?? [])).toBeGreaterThan(peak(g?.worse ?? []) * 1.2)
+  })
+
+  it('draws a FLAC whose cover says PNG but holds a JPEG', async () => {
+    const flac = flacWithMislabeledCover(limited, dir)
+    expect(await limiterGlimpse(flac, open, 44100)).not.toBeNull()
   })
 
   it('gives nothing for a file it cannot decode', async () => {
