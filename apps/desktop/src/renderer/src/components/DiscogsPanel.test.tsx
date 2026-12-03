@@ -1389,8 +1389,9 @@ describe('DiscogsPanel once a match is applied', () => {
 // Enter on a result unfolds its tracks from the keyboard, and a keystroke expects its answer
 // on the next frame: the tracks land without the grow. The click keeps it.
 describe('unfolding a result', () => {
-  const results = [{ provider: 'discogs', id: 1, title: 'Uno', thumb: '' }] as unknown as
-    DiscogsBrowser['results']
+  const results = [
+    { provider: 'discogs', id: 1, title: 'Uno', thumb: '' },
+  ] as unknown as DiscogsBrowser['results']
 
   it('unfolds without the grow when a key opened it', () => {
     fireEvent.pointerDown(window)

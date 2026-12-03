@@ -454,7 +454,11 @@ describe('useKeyboardShortcuts column jump from a field', () => {
   it('leaves Cmd-Left to the caret while it is not at the start of the field', () => {
     const { columnPrev } = setup(false)
     focusInput('abc', 1)
-    const event = new KeyboardEvent('keydown', { key: 'ArrowLeft', metaKey: true, cancelable: true })
+    const event = new KeyboardEvent('keydown', {
+      key: 'ArrowLeft',
+      metaKey: true,
+      cancelable: true,
+    })
     window.dispatchEvent(event)
     expect(columnPrev).not.toHaveBeenCalled()
     expect(event.defaultPrevented).toBe(false)

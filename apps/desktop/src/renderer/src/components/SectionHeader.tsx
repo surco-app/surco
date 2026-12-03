@@ -206,7 +206,8 @@ export function SectionHeader({
                 id={isMaximized ? MAXIMIZED_TITLE_ID : undefined}
                 data-testid="section-title"
                 data-truncate="true"
-                className="min-w-0 truncate">
+                className="min-w-0 truncate"
+              >
                 {title}
               </span>
               <Tooltip label={disabledReason ?? (titleCut ? title : '')} />

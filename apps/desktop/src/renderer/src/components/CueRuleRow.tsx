@@ -2,7 +2,6 @@ import { Check, Minus } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useKeyedChange } from '../hooks/useKeyedChange'
 import {
   type CueRule,
   FLOW_ORIGINS,
@@ -23,6 +22,7 @@ import {
   withRepeatWhen,
 } from '../../../shared/cueFlows'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { CuePalette } from './CuePalette'
 import { Select } from './Select'

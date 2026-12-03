@@ -804,23 +804,23 @@ export function MusicReviewDetail({
   return (
     <section data-testid="music-review-detail" className="flex h-full min-h-0 flex-col">
       {hasNothingToReview(review) && (
-          <div
-            data-testid="music-review-all-clear"
-            className="flex h-full flex-col items-center justify-center p-8 text-center"
+        <div
+          data-testid="music-review-all-clear"
+          className="flex h-full flex-col items-center justify-center p-8 text-center"
+        >
+          <Check className="h-6 w-6 text-[var(--color-accent)]" aria-hidden="true" />
+          <p className="mt-3 text-base font-semibold text-fg">{t('musicReview.allClear')}</p>
+          <p className="mt-1 text-sm text-fg-dim">{t('musicReview.allClearHint')}</p>
+          <button
+            type="button"
+            data-testid="music-review-back"
+            className={`mt-5 ${DIALOG_CANCEL}`}
+            onClick={onClose}
           >
-            <Check className="h-6 w-6 text-[var(--color-accent)]" aria-hidden="true" />
-            <p className="mt-3 text-base font-semibold text-fg">{t('musicReview.allClear')}</p>
-            <p className="mt-1 text-sm text-fg-dim">{t('musicReview.allClearHint')}</p>
-            <button
-              type="button"
-              data-testid="music-review-back"
-              className={`mt-5 ${DIALOG_CANCEL}`}
-              onClick={onClose}
-            >
-              {t('musicReview.back')}
-            </button>
-          </div>
-        )}
+            {t('musicReview.back')}
+          </button>
+        </div>
+      )}
       {spelling && (
         <SpellingDetail group={spelling} review={review} sync={sync} folding={folding} />
       )}

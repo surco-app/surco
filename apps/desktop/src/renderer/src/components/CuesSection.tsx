@@ -114,19 +114,19 @@ import {
 import { CUE_PROGRAMS, cueProgramOf, programsOfSave } from '../lib/cuePrograms'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import {
-  autoMarkOf,
   autoMarkAnswered,
+  autoMarkOf,
   cueDraftKey,
   draftsToSave,
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
   keepAutoGridPressed,
-  keptAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
   keepDraft,
   keepPlayhead,
+  keptAutoGridPressed,
   keptDraftOn,
   keptDrafts,
   keptOnSurcoGrid,

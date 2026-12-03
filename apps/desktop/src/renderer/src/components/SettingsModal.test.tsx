@@ -766,7 +766,9 @@ describe('SettingsModal filename tokens', () => {
       'tabindex',
       '-1',
     )
-    expect(within(screen.getByTestId('field-insert-menu')).getAllByRole('menuitem')[0]).toHaveFocus()
+    expect(
+      within(screen.getByTestId('field-insert-menu')).getAllByRole('menuitem')[0],
+    ).toHaveFocus()
   })
 
   it.each([

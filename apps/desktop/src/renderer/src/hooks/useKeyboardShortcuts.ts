@@ -1,7 +1,13 @@
 import { useEffect } from 'react'
 import type { Chord } from '../../../shared/shortcuts'
 import { type Command, runCommand } from '../lib/commands'
-import { activeScope, caretAtEdge, keyToCommandId, ownsKeystroke, pressesOnSpace } from '../lib/keymap'
+import {
+  activeScope,
+  caretAtEdge,
+  keyToCommandId,
+  ownsKeystroke,
+  pressesOnSpace,
+} from '../lib/keymap'
 import { isClaimable, runKeyClaim } from '../lib/spaceClaim'
 import { useLatest } from './useLatest'
 
