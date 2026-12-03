@@ -250,11 +250,11 @@ export function CoverPicker({
       if (!(e.metaKey || e.ctrlKey)) return
       const el = document.activeElement as HTMLElement | null
       if (!hoverRef.current && !(el && wellRef.current?.contains(el))) return
-      if (window.getSelection()?.isCollapsed === false) return
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable))
         return
       const k = e.key.toLowerCase()
       if (k === 'c') {
+        if (window.getSelection()?.isCollapsed === false) return
         e.preventDefault()
         void actionsRef.current.copy()
       } else if (k === 'v') {

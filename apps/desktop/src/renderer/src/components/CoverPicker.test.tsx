@@ -143,6 +143,34 @@ describe('CoverPicker copy/paste', () => {
     expect(notPrevented).toBe(true)
   })
 
+  // A selection is only something to copy: with text selected somewhere, ⌘V over the
+  // cover still means pasting the artwork, as it does with nothing selected.
+  it('pastes with Cmd+V over the hovered cover while text is selected elsewhere', async () => {
+    api.pasteCoverImage.mockResolvedValue({
+      coverUrl: 'data:image/png;base64,AAAA',
+      coverPath: '/tmp/paste/cover.png',
+    })
+    const { onChange } = renderPicker({ coverUrl: 'http://img/cover.jpg' })
+    const text = document.createElement('p')
+    text.textContent = 'Your Love'
+    document.body.append(text)
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    window.getSelection()?.removeAllRanges()
+    window.getSelection()?.addRange(range)
+    fireEvent.mouseEnter(screen.getByTestId('cover-dropzone'))
+    fireEvent.keyDown(document, { key: 'v', metaKey: true })
+    window.getSelection()?.removeAllRanges()
+    text.remove()
+    await waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith({
+        coverUrl: 'data:image/png;base64,AAAA',
+        coverPath: '/tmp/paste/cover.png',
+        coverRemoved: false,
+      }),
+    )
+  })
+
   // Gating on hover keeps the shortcut from hijacking a normal Cmd+C the user means
   // for selected text elsewhere in the app.
   it('ignores Cmd+C when the pointer is not over the cover', () => {
