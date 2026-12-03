@@ -141,9 +141,9 @@ export function OnboardingWizard({
           ...AFTER_PROGRAMS,
         ]
 
-  // Each step change lands the focus on the new step's heading: Back unmounts on the first
-  // step and the focus fell to body, outside the trap, and a focused heading is also what
-  // makes VoiceOver announce the step. The mount focuses Next instead. The grouping step is
+  // Each step change lands the focus on the new step's heading: Back hides on the first
+  // step and the focus was left on a control nobody can see, and a focused heading is also
+  // what makes VoiceOver announce the step. The mount focuses Next instead. The grouping step is
   // one text field named by that heading, so the focus goes to the field: what the DJ
   // types lands in it, and VoiceOver reads the same title.
   const shownStep = useRef(step)
@@ -737,28 +737,44 @@ export function OnboardingWizard({
                   />
                 ))}
               </div>
-              {step > 0 && (
-                <button
-                  type="button"
-                  data-testid="onboarding-back"
-                  onClick={() => {
-                    setDir('back')
-                    setStep((s) => s - 1)
-                  }}
-                  className="press rounded-lg px-4 py-2 text-sm text-fg-muted hover:text-fg"
-                >
-                  {tr('onboarding.back')}
-                </button>
-              )}
+              {/* The first step keeps Back's place, unseen and out of reach, so the dots
+                  do not jump left when it appears on the second. */}
               <button
-                ref={nextRef}
-                type="submit"
-                data-testid="onboarding-next"
-                disabled={STEPS[step] === 'mac' && otherMac && adoptedDir === null}
-                className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]"
+                type="button"
+                data-testid="onboarding-back"
+                aria-hidden={step === 0 || undefined}
+                tabIndex={step === 0 ? -1 : undefined}
+                onClick={() => {
+                  setDir('back')
+                  setStep((s) => s - 1)
+                }}
+                className={`press rounded-lg px-4 py-2 text-sm text-fg-muted hover:text-fg ${step === 0 ? 'invisible' : ''}`}
               >
-                {isLast ? tr('onboarding.finish') : tr('onboarding.next')}
+                {tr('onboarding.back')}
               </button>
+              {/* Both labels size the slot, so Finish replacing Next on the last step
+                  leaves the footer where it was in every language. */}
+              <div data-testid="onboarding-next-slot" className="grid">
+                {(['next', 'finish'] as const).map((label) => (
+                  <span
+                    key={label}
+                    data-testid="onboarding-next-sizer"
+                    aria-hidden="true"
+                    className="invisible col-start-1 row-start-1 whitespace-nowrap px-4 py-2 text-center text-sm font-medium"
+                  >
+                    {tr(`onboarding.${label}`)}
+                  </span>
+                ))}
+                <button
+                  ref={nextRef}
+                  type="submit"
+                  data-testid="onboarding-next"
+                  disabled={STEPS[step] === 'mac' && otherMac && adoptedDir === null}
+                  className="press col-start-1 row-start-1 whitespace-nowrap rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]"
+                >
+                  {isLast ? tr('onboarding.finish') : tr('onboarding.next')}
+                </button>
+              </div>
             </div>
           </div>
         </form>

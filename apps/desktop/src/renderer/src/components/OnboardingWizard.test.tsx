@@ -249,8 +249,8 @@ describe('OnboardingWizard skip', () => {
 })
 
 describe('OnboardingWizard step focus', () => {
-  // Going back to the first step unmounts Back, the button that held the focus: it fell to
-  // body, outside the focus trap. Landing on the new step's heading keeps it in the dialog
+  // Going back to the first step hides Back, the button that held the focus: it was left
+  // on a control nobody can see, outside what the focus trap cycles through. Landing on the new step's heading keeps it in the dialog
   // and makes VoiceOver read which step the user is on.
   it('moves the focus to the new step heading on every step change, back to the first too', () => {
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
@@ -291,6 +291,34 @@ describe('OnboardingWizard card height', () => {
     }
     expect(heights[0]).not.toBe('')
     expect(new Set(heights).size).toBe(1)
+  })
+})
+
+describe('OnboardingWizard footer', () => {
+  // Back appearing on the second step pushed the dots 76px to the left, so the first step
+  // holds its place with a Back nobody can see, reach or hear.
+  it("holds Back's place on the first step, hidden from sight, Tab and screen readers, so the dots do not move when it appears", () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    const back = screen.getByTestId('onboarding-back')
+    expect(back).toHaveAttribute('aria-hidden', 'true')
+    expect(back).toHaveAttribute('tabindex', '-1')
+    next()
+    expect(screen.getByTestId('onboarding-back')).not.toHaveAttribute('aria-hidden')
+    expect(screen.getByTestId('onboarding-back')).not.toHaveAttribute('tabindex', '-1')
+  })
+
+  // Finish is wider than Next in most languages, so the last step shifted the footer.
+  it('sizes Next for the longer of Next and Finish, so the footer does not shift on the last step', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    const slot = screen.getByTestId('onboarding-next-slot')
+    const sizers = within(slot).getAllByTestId('onboarding-next-sizer')
+    expect(sizers.map((s) => s.textContent)).toEqual([
+      i18n.t('onboarding.next'),
+      i18n.t('onboarding.finish'),
+    ])
+    for (const sizer of sizers) expect(sizer).toHaveAttribute('aria-hidden', 'true')
+    expect(slot).toContainElement(screen.getByTestId('onboarding-next'))
+    expect(screen.getByTestId('onboarding-next')).toHaveTextContent(i18n.t('onboarding.next'))
   })
 })
 
