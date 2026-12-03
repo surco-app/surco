@@ -6246,6 +6246,61 @@ describe('App source playlists', () => {
       await waitFor(() => expect(rowTitled('Charlie')).toHaveAttribute('aria-selected', 'true'))
       expect(rowTitled('Alpha')).toHaveAttribute('aria-selected', 'false')
     })
+
+    describe('a partner outside the open playlist', () => {
+      const collection = [
+        linked('/m/a.wav', 'l1'),
+        linked('/m/c.wav', 'l3'),
+        linked('/m/d.wav', 'l4'),
+      ]
+      const reads = (pairs: [string, string][], partnerPath: string) => ({
+        dj: djReads({
+          rekordbox: {
+            trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(3),
+            collection: vi.fn<ProgramReads['collection']>().mockResolvedValue([
+              { contentId: 'c-l1', path: '/m/a.wav', title: 'Alpha', artist: 'DJ' },
+              { contentId: 'c-l4', path: '/m/d.wav', title: 'Delta', artist: 'DJ' },
+            ]),
+            matching: vi.fn<ProgramReads['matching']>().mockResolvedValue(pairs),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === MATCHING_ID
+                  ? [withPreview('/m/a.wav', 'c-l1'), withPreview(partnerPath, pairs[0][1])]
+                  : id === ALL_TRACKS_ID
+                    ? collection
+                    : FACTORY_ENTRIES,
+              ),
+          },
+        }),
+      })
+
+      it('opens All tracks of the same program with the partner selected', async () => {
+        await openFactory(reads([['c-l1', 'c-l4']], '/m/d.wav'))
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner'))
+        await waitFor(() => expect(rowTitled('Delta')).toHaveAttribute('aria-selected', 'true'))
+        expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+          'aria-current',
+          'true',
+        )
+      })
+
+      it('stays in the playlist when the collection does not hold the partner', async () => {
+        await openFactory(reads([['c-l1', 'c-l9']], '/m/z.wav'))
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner'))
+        expect(screen.getByTestId('source-node-f')).toHaveAttribute('aria-current', 'true')
+      })
+
+      it('stays in the playlist when the partner is already in it', async () => {
+        await openFactory(matchingReads)
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner'))
+        await waitFor(() => expect(rowTitled('Charlie')).toHaveAttribute('aria-selected', 'true'))
+        expect(screen.getByTestId('source-node-f')).toHaveAttribute('aria-current', 'true')
+      })
+    })
   })
 
   it('runs Auto marcar over the selected rows of the open playlist by their rekordbox entry', async () => {

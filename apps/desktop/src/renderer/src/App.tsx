@@ -1403,10 +1403,12 @@ export default function App(): React.JSX.Element {
   // playlist once its write lands can tell the user went elsewhere while it was written. The
   // open playlist alone cannot: the edit's own redraw of the tree already closes it.
   const playlistPicks = useRef(0)
+  const [pendingPartner, setPendingPartner] = useState<MatchingPartner | null>(null)
   // Opening another playlist is going to see what it holds, so a search typed in the one
   // left goes too: kept, it made the new playlist look short or empty.
   const selectPlaylist = useStableCallback((node: SourceNode, folders: string[]) => {
     playlistPicks.current++
+    setPendingPartner(null)
     if (node.id !== browser.playlist?.id) {
       heldSelection.current ??= selection
       setSelection({ ids: [], anchor: null })
@@ -1502,6 +1504,7 @@ export default function App(): React.JSX.Element {
     setSessionWizard({ parentId: sessionRun.recent?.parentId ?? 'root', adjust: true })
   })
   const selectSource = useStableCallback((next: PlaylistSource | null): Selection => {
+    setPendingPartner(null)
     if (next === browser.source) return selection
     heldSelection.current = null
     selectionBySource.current.set(browser.source, selection)
@@ -4066,8 +4069,29 @@ export default function App(): React.JSX.Element {
     const track = inRekordbox
       ? scopeTracks.find((t) => playlistScope?.contentOf.get(t.id) === partner.contentId)
       : scopeTracks.find((t) => t.inputPath.normalize('NFC') === partner.path)
-    if (track) setSelection({ ids: [track.id], anchor: track.id })
+    if (track) {
+      setSelection({ ids: [track.id], anchor: track.id })
+      return
+    }
+    const allTracks = browser.tree?.find((n) => n.id === ALL_TRACKS_ID)
+    const inCollection = inRekordbox
+      ? collectionById.has(partner.contentId)
+      : programCollection.some((t) => t.contentId === partner.path.normalize('NFC'))
+    if (!allTracks || !sourceProgram || !inCollection) return
+    goToPlaylist(sourceProgram, allTracks, [])
+    setPendingPartner(partner)
   })
+  // All tracks fills in as the collection's rows are read, so the partner may land after the view opens: the pick waits for its row instead of giving up on the first render.
+  useEffect(() => {
+    if (!pendingPartner || browser.playlist?.id !== ALL_TRACKS_ID || browser.entriesLoading) return
+    const track = inRekordbox
+      ? scopeTracks.find((t) => playlistScope?.contentOf.get(t.id) === pendingPartner.contentId)
+      : scopeTracks.find((t) => t.inputPath.normalize('NFC') === pendingPartner.path)
+    if (!track) return
+    setSelection({ ids: [track.id], anchor: track.id })
+    revealRowRef.current?.(track.id)
+    setPendingPartner(null)
+  }, [pendingPartner, browser, inRekordbox, scopeTracks, playlistScope, setSelection])
   const { data: rekordboxCollectionRaw } = useQuery({
     ...sourceCollectionOptions('rekordbox'),
     enabled: readsRekordboxCollection,
