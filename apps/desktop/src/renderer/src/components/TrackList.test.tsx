@@ -172,6 +172,7 @@ function renderList(
 ) {
   const onSelect = vi.fn()
   const onActivate = vi.fn()
+  const onPlayKey = vi.fn()
   const onRemove = vi.fn((_id: string, onRemoved?: () => void) => onRemoved?.())
   const onSwipeRemove = vi.fn()
   const onAcceptReview = vi.fn()
@@ -192,6 +193,7 @@ function renderList(
       bindings={overrideBindings}
       onSelect={onSelect}
       onActivate={onActivate}
+      onPlayKey={onPlayKey}
       onRemove={onRemove}
       onSwipeRemove={swipe ? onSwipeRemove : undefined}
       onAcceptReview={onAcceptReview}
@@ -243,6 +245,7 @@ function renderList(
   return {
     onSelect,
     onActivate,
+    onPlayKey,
     onRemove,
     onSwipeRemove,
     onAcceptReview,
@@ -366,6 +369,7 @@ describe('TrackList', () => {
           bindings={bindings}
           onSelect={vi.fn()}
           onActivate={vi.fn()}
+          onPlayKey={vi.fn()}
           onRemove={vi.fn()}
           onSwipeRemove={vi.fn()}
           onAcceptReview={vi.fn()}
@@ -1133,6 +1137,7 @@ describe('TrackList', () => {
         bindings={bindings}
         onSelect={vi.fn()}
         onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
         onRemove={vi.fn()}
         onSwipeRemove={vi.fn()}
         onAcceptReview={vi.fn()}
@@ -1204,27 +1209,23 @@ describe('TrackList', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
-  // Return is the keyboard double click, and it sounds the focused row even when it isn't the editor's track.
+  // Return sounds the focused row even when it isn't the editor's track.
   it('plays the focused row on Enter without touching the selection', () => {
-    const { onActivate, onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', [
-      'a',
-    ])
+    const { onPlayKey, onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a'])
     const row = screen.getAllByTestId('track-row')[1]
     const notPrevented = fireEvent.keyDown(row, { key: 'Enter' })
     if (notPrevented) fireEvent.click(row)
-    expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
+    expect(onPlayKey).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
     expect(onSelect).not.toHaveBeenCalled()
   })
 
-  // Holding Return fires keydown repeatedly, and each activation toggles play, so it would start and stop the row over and over.
-  it('ignores a held Enter so the row does not start and stop repeatedly', () => {
-    const { onActivate, onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', [
-      'a',
-    ])
+  // Holding Return fires keydown repeatedly, and the row is asked to play once, on the press.
+  it('ignores a held Enter so the row is asked to play only once', () => {
+    const { onPlayKey, onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a'])
     const row = screen.getAllByTestId('track-row')[1]
     const notPrevented = fireEvent.keyDown(row, { key: 'Enter', repeat: true })
     if (notPrevented) fireEvent.click(row)
-    expect(onActivate).not.toHaveBeenCalled()
+    expect(onPlayKey).not.toHaveBeenCalled()
     expect(onSelect).not.toHaveBeenCalled()
   })
 
@@ -2472,6 +2473,7 @@ function renderListWithBackups(tracks: TrackItem[], backups: Record<string, numb
       bindings={bindings}
       onSelect={onSelect}
       onActivate={vi.fn()}
+      onPlayKey={vi.fn()}
       onRemove={vi.fn()}
       onSwipeRemove={vi.fn()}
       onAcceptReview={vi.fn()}
@@ -2489,6 +2491,7 @@ describe('TrackList row positions', () => {
     selectedIds: new Set<string>(),
     onSelect: vi.fn(),
     onActivate: vi.fn(),
+    onPlayKey: vi.fn(),
     onRemove: vi.fn(),
     onSwipeRemove: vi.fn(),
     onAcceptReview: vi.fn(),
@@ -2542,6 +2545,7 @@ describe('TrackList row wave handoff', () => {
       bindings={bindings}
       onSelect={vi.fn()}
       onActivate={vi.fn()}
+      onPlayKey={vi.fn()}
       onRemove={vi.fn()}
       onSwipeRemove={vi.fn()}
       onAcceptReview={vi.fn()}
@@ -2577,6 +2581,7 @@ describe('TrackList rows the filter no longer matches', () => {
         bindings={bindings}
         onSelect={vi.fn()}
         onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
         onRemove={vi.fn()}
         onSwipeRemove={vi.fn()}
         onAcceptReview={vi.fn()}
@@ -2946,6 +2951,7 @@ describe('TrackList reorder', () => {
       bindings,
       onSelect: vi.fn(),
       onActivate: vi.fn(),
+      onPlayKey: vi.fn(),
       onRemove: vi.fn(),
       onSwipeRemove: vi.fn(),
       onAcceptReview: vi.fn(),
@@ -3008,6 +3014,7 @@ describe('TrackList row waves', () => {
         bindings={bindings}
         onSelect={vi.fn()}
         onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
         onRemove={vi.fn()}
         onSwipeRemove={vi.fn()}
         onAcceptReview={vi.fn()}
@@ -3041,6 +3048,7 @@ describe('TrackList row waves', () => {
         showWaves={false}
         onSelect={vi.fn()}
         onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
         onRemove={vi.fn()}
         onSwipeRemove={vi.fn()}
         onAcceptReview={vi.fn()}
@@ -3070,6 +3078,7 @@ describe('TrackList row waves', () => {
         bindings={bindings}
         onSelect={vi.fn()}
         onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
         onRemove={vi.fn()}
         onSwipeRemove={vi.fn()}
         onAcceptReview={vi.fn()}
@@ -3154,6 +3163,7 @@ describe('TrackList past a few hundred rows', () => {
           bindings={bindings}
           onSelect={vi.fn()}
           onActivate={vi.fn()}
+          onPlayKey={vi.fn()}
           onRemove={vi.fn()}
           onSwipeRemove={vi.fn()}
           onAcceptReview={vi.fn()}
@@ -3389,6 +3399,7 @@ describe('TrackList row notes', () => {
         bindings={bindings}
         onSelect={vi.fn()}
         onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
         onRemove={vi.fn()}
         onSwipeRemove={vi.fn()}
         onAcceptReview={vi.fn()}

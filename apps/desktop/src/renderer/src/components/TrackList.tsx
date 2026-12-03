@@ -98,6 +98,8 @@ interface Props {
   onSelect: (id: string, mods: ClickMods) => void
   // Double-clicking a row plays it: opens the floating player straight on that track.
   onActivate: (track: TrackItem) => void
+  // Return on a row plays it and never stops it, so it is not the double click's toggle.
+  onPlayKey: (track: TrackItem) => void
   onRemove: (id: string, onRemoved?: () => void) => void
   // The swipe's removal: that one row, never the selection around it. Outside the Music tab
   // it goes without asking, the way Mail's swipe deletes one message; ⌫ and the menu keep
@@ -361,6 +363,7 @@ interface RowProps {
   position?: number
   onSelect: (id: string, mods: ClickMods) => void
   onActivate: (track: TrackItem) => void
+  onPlayKey: (track: TrackItem) => void
   onSwipeRemove?: (id: string) => void
   musicTab: boolean
   // The row has decided to go and starts its exit: the list starts swallowing the swipe's
@@ -439,6 +442,7 @@ const TrackRow = memo(function TrackRow({
   position,
   onSelect,
   onActivate,
+  onPlayKey,
   onSwipeRemove,
   musicTab,
   onSwipeRemoveStart,
@@ -800,11 +804,11 @@ const TrackRow = memo(function TrackRow({
               return
             }
             // The browser turns a bare Enter on a button into a modifier-less click, which
-            // would collapse a multi-selection to this row, so Return plays it instead, like
-            // a double click. ⌘Enter and ⇧⌘Enter are the global process chords and are left alone.
+            // would collapse a multi-selection to this row, so Return plays it instead.
+            // ⌘Enter and ⇧⌘Enter are the global process chords and are left alone.
             if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
               e.preventDefault()
-              if (!e.repeat) onActivate(t)
+              if (!e.repeat) onPlayKey(t)
               return
             }
             // Bare key only: ⌘⌫ belongs to the global remove command, and the list is a
@@ -1399,6 +1403,7 @@ export const TrackList = memo(function TrackList({
   bindings,
   onSelect,
   onActivate,
+  onPlayKey,
   onRemove,
   onSwipeRemove,
   musicTab = false,
@@ -1762,6 +1767,7 @@ export const TrackList = memo(function TrackList({
         position={positions?.[i]}
         onSelect={onSelect}
         onActivate={onActivate}
+        onPlayKey={onPlayKey}
         onSwipeRemove={onSwipeRemove ? removeBySwipe : undefined}
         musicTab={musicTab}
         onSwipeRemoveStart={startSwipeRemove}

@@ -19178,6 +19178,51 @@ describe('App row menu', () => {
     }
   })
 
+  // With the player open, picking another row already starts it, so Return on it a moment
+  // later is the DJ asking to hear it, never to shut the player they are listening from.
+  it('keeps the followed row sounding when Return lands on it after a pause for thought', async () => {
+    setApi()
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-play'))
+    expect(await screen.findByTestId('player')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await act(async () => {})
+    const sounding = soundingIs(true)
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5000)
+    try {
+      vi.mocked(HTMLMediaElement.prototype.pause).mockClear()
+      fireEvent.keyDown(screen.getAllByTestId('track-row')[0], { key: 'Enter' })
+      await act(async () => {})
+      expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled()
+      expect(screen.getByTestId('player')).not.toHaveAttribute('data-leaving')
+    } finally {
+      later.mockRestore()
+      sounding.mockRestore()
+    }
+  })
+
+  // Return never stops: on the paused track it picks up where the DJ left it.
+  it('resumes the paused track on Return and keeps the player open', async () => {
+    setApi()
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-play'))
+    expect(await screen.findByTestId('player')).toBeInTheDocument()
+    const paused = soundingIs(false)
+    try {
+      vi.mocked(HTMLMediaElement.prototype.play).mockClear()
+      fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Enter' })
+      await act(async () => {})
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('player')).not.toHaveAttribute('data-leaving')
+    } finally {
+      paused.mockRestore()
+    }
+  })
+
   // With a copy of the track in Apple Music the editor's button updates that copy, so the
   // menu's Convert must write the tags into the copy too and leave the original as it is.
   it('runs the library action on the copy instead of converting the original', async () => {

@@ -4391,6 +4391,12 @@ export default function App(): React.JSX.Element {
     if (loadedInPlayer(track)) playPause()
     else toggleTrack(track)
   })
+  // Return never stops a track: on the loaded one it resumes a pause and leaves a sounding
+  // one alone, since the player already follows the selection; any other row starts.
+  const playFromKey = useStableCallback((track: TrackItem) => {
+    if (!loadedInPlayer(track)) toggleTrack(track)
+    else if (audioRef.current?.paused) playPause()
+  })
   // What the right-click menu offers is App's decision (its actions route through the
   // confirm dialog, the toasts and the clipboard state up here); when and where it opens
   // stays TrackList's. Stable so the memoized list never re-renders for a handler change.
@@ -5470,6 +5476,7 @@ export default function App(): React.JSX.Element {
                               bindings={bindings}
                               onSelect={onSelectTrack}
                               onActivate={toggleTrack}
+                              onPlayKey={playFromKey}
                               onRemove={removeFromList}
                               onSwipeRemove={sourceProgram === null ? removeOne : undefined}
                               musicTab={browser.source === 'appleMusic'}
