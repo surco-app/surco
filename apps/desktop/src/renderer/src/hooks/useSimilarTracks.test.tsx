@@ -154,4 +154,24 @@ describe('useSimilarTracks', () => {
     rerender({ seed: '/m/far.wav', limit: 7 })
     expect(result.current).toBeUndefined()
   })
+
+  // A shorter ranking asked for (a partner unpaired frees one place fewer) never shows more
+  // rows than it asked for while it loads.
+  it('trims the rows it keeps to a shorter ranking while that one loads', async () => {
+    withRank(
+      vi.fn<Rank>(async () => [
+        { path: '/m/near.wav', score: 0.9 },
+        { path: '/m/far.wav', score: 0.5 },
+      ]),
+    )
+    const { result, rerender } = renderHook(
+      ({ limit }) => useSimilarTracks('/m/seed.wav', COLLECTION, limit),
+      { wrapper: wrapper(), initialProps: { limit: 2 } },
+    )
+    await waitFor(() => expect(result.current?.map((t) => t.title)).toEqual(['Near', 'Far']))
+    withRank(vi.fn<Rank>(() => new Promise(() => {})))
+
+    rerender({ limit: 1 })
+    expect(result.current?.map((t) => t.title)).toEqual(['Near'])
+  })
 })
