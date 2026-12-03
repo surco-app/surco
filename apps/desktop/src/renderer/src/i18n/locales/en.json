@@ -1333,6 +1333,7 @@
       },
       "provisional": {
         "chip": "Surco grid · {{bpm}} BPM",
+        "tag": "Surco grid",
         "help": "rekordbox has not analysed this track yet. Surco measured the tempo and the grid, so you can set the cues now. Once rekordbox analyses it, Surco moves them onto its grid.",
         "measuring": "Measuring the beat grid…"
       },

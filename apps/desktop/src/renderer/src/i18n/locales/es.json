@@ -1333,6 +1333,7 @@
       },
       "provisional": {
         "chip": "Rejilla de Surco · {{bpm}} BPM",
+        "tag": "Rejilla de Surco",
         "help": "rekordbox aún no ha analizado esta pista. Surco ha calculado el tempo y la rejilla, así que puedes poner los cues ya. Cuando rekordbox la analice, Surco los ajustará a su rejilla.",
         "measuring": "Calculando la rejilla…"
       },

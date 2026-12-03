@@ -1333,6 +1333,7 @@
       },
       "provisional": {
         "chip": "Graella de Surco · {{bpm}} BPM",
+        "tag": "Graella de Surco",
         "help": "rekordbox encara no ha analitzat aquesta pista. Surco n'ha calculat el tempo i la graella, així que ja pots posar els cues. Quan rekordbox l'analitzi, Surco els ajustarà a la seva graella.",
         "measuring": "Calculant la graella…"
       },

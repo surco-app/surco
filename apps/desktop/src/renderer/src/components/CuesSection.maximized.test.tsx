@@ -2154,12 +2154,24 @@ describe("CuesSection maximized on Surco's grid", () => {
     expect(kept?.kind === 'proposed' && kept.proposals.map((p) => p.ms)).toEqual([beatAt(130)])
   })
 
-  it("names Surco's grid in the editor header too", async () => {
+  // A dash read as an unknown tempo, yet Surco measured it: the field shows that tempo, off
+  // like every other grid control, since only rekordbox's grid can be adjusted.
+  it("shows the tempo Surco measured in the grid's BPM field, off", async () => {
     onSurcoGrid()
     await maximize()
-    expect(
-      within(screen.getByTestId('cues-header')).getByTestId('cues-provisional'),
-    ).toHaveTextContent('Surco grid · 140.00 BPM')
+    expect(screen.getByTestId('cues-grid-bpm')).toHaveTextContent(/^140.00$/)
+    expect(screen.getByTestId('cues-grid-bpm')).toBeDisabled()
+  })
+
+  // The header already lists the tempo: the tag says only whose grid it is, and the tempo
+  // listed is the one Surco measured, so the header names one BPM instead of two.
+  it("names Surco's grid in the editor header with the tempo it measured, said once", async () => {
+    onSurcoGrid()
+    await maximize()
+    const header = screen.getByTestId('cues-header')
+    expect(within(header).getByTestId('cues-provisional')).toHaveTextContent(/^Surco grid$/)
+    expect(within(header).getByTestId('cues-bpm')).toHaveTextContent(/^140.00 BPM$/)
+    expect(header.textContent?.match(/BPM/g)).toHaveLength(1)
   })
 })
 
@@ -4081,7 +4093,7 @@ describe('CuesSection maximized grid', () => {
     })
   })
 
-  it('keeps a fixed slot over the overview for the off-grid and Auto mark bars, so one showing or going never shoves the waves', async () => {
+  it('keeps a fixed slot over the overview for the off-grid bar, so it showing or going never shoves the waves', async () => {
     const offBeat = { ...READ, cues: [{ id: 'c1', ms: 31986, kind: 0, color: null }] }
     setup(null, offBeat)
     await maximize()
@@ -4093,16 +4105,17 @@ describe('CuesSection maximized grid', () => {
     expect(screen.getByTestId('cues-notices').style.minHeight).toBe('36px')
   })
 
-  // The Auto mark bar now arrives on every track opened without cues: one pixel taller than
-  // its slot and the waves below jump each time it comes and goes.
-  it('keeps the Auto mark bar exactly as tall as the slot it arrives in', async () => {
+  // The Auto mark suggestions arrive on every track opened without cues; in the toolbar, where
+  // Auto mark was, they leave the slot over the waves alone, so nothing below them moves.
+  it('brings the Auto mark suggestions into the toolbar, outside the slot over the waves', async () => {
     dropProposals.mockReturnValueOnce([{ ms: 64000, sure: true, quietBars: 8 }])
     const words = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
     setup(null, READ, { cues: { waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => words) } })
     await maximize()
-    const bar = await screen.findByTestId('cues-auto-review')
-    expect(screen.getByTestId('cues-notices')).toContainElement(bar)
-    expect(bar.style.height).toBe(screen.getByTestId('cues-notices').style.minHeight)
+    const review = await screen.findByTestId('cues-auto-review')
+    expect(screen.getByTestId('cues-toolbar')).toContainElement(review)
+    expect(screen.getByTestId('cues-notices')).not.toContainElement(review)
+    expect(screen.getByTestId('cues-notices').style.minHeight).toBe('36px')
   })
 
   it('names the cue that misses its beat, jumps to it and brings it onto the beat', async () => {

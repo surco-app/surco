@@ -9,6 +9,7 @@ import {
   Minimize2,
   Trash2,
   Undo2,
+  X,
 } from 'lucide-react'
 import type React from 'react'
 import {
@@ -209,14 +210,16 @@ const ENGINE_COPY: typeof REKORDBOX_COPY = {
   autoUnanalysed: 'editor.cues.engine.autoUnreadable',
 }
 
-function ProvisionalMark({ bpm }: { bpm: number }): React.JSX.Element {
+function ProvisionalMark({ bpm }: { bpm?: number }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   return (
     <span
       data-testid="cues-provisional"
-      className="shrink-0 whitespace-nowrap rounded-full bg-[var(--color-accent-soft)] px-2 py-0.5 text-label font-semibold text-fg"
+      className="shrink-0 whitespace-nowrap rounded-full border border-[var(--color-line-strong)] px-2 text-label text-fg-dim"
     >
-      {tr('editor.cues.provisional.chip', { bpm: formatFixed(bpm, 2, i18n.language) })}
+      {bpm === undefined
+        ? tr('editor.cues.provisional.tag')
+        : tr('editor.cues.provisional.chip', { bpm: formatFixed(bpm, 2, i18n.language) })}
     </span>
   )
 }
@@ -614,7 +617,7 @@ function Editing({
   onSaved?: (saved: SavedCues[]) => void
   handoff: ReturnType<typeof useSkeletonHandoff>
 }): React.JSX.Element {
-  const { t: tr } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const settings = useAppSettings()
   const flows = settings.cueFlows
@@ -1930,84 +1933,120 @@ function Editing({
       }}
     />
   )
+  const confidence =
+    sureCount > 0 && sureCount < proposals.length
+      ? tr('editor.cues.batch.confidence', {
+          sure: tr('editor.cues.batch.sure', { count: sureCount }),
+          doubtful: tr('editor.cues.batch.doubtful', { count: proposals.length - sureCount }),
+        })
+      : null
+  const autoGridToggle = gridOffered && (
+    <button
+      type="button"
+      data-testid="cues-auto-grid"
+      aria-pressed={gridPressed}
+      aria-label={gridLabel}
+      onClick={() => {
+        setGridPressed((on) => !on)
+        focusEditor()
+      }}
+      className={`press flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
+        gridPressed
+          ? 'border-[var(--color-warn)] text-[var(--color-warn)]'
+          : 'border-[var(--color-line-strong)] text-fg-dim'
+      }`}
+    >
+      <Tooltip label={gridLabel} />
+      <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true">
+        <path
+          d="M3 2v12M6.3 5v6M9.7 5v6M13 2v12"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          fill="none"
+        />
+      </svg>
+    </button>
+  )
+  const autoAccept = (
+    <button
+      type="button"
+      data-testid="cues-auto-accept"
+      aria-label={acceptLabel}
+      onClick={() => {
+        acceptProposals()
+        focusEditor()
+      }}
+      className="press flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]"
+    >
+      <Tooltip label={acceptLabel} hint={formatShortcut(['enter'], isMacOS())} />
+      {tr('editor.cues.auto.acceptOne')}
+    </button>
+  )
+  const discardProposals = () => {
+    keepAutoMarkAnswered(cue.contentId)
+    setProposed(null)
+    focusEditor()
+  }
   const reviewBar = proposals.length > 0 && (
     <div
       data-testid="cues-auto-review"
-      style={maximized ? { height: NOTICES_HEIGHT } : undefined}
-      className={`flex items-center justify-between gap-3 rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/10 px-3 text-xs ${
-        maximized ? 'shrink-0' : 'mb-2 py-1.5'
-      }`}
+      className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/10 px-3 py-1.5 text-xs"
     >
       <span className="flex min-w-0 items-center gap-3">
         <span className="shrink-0 whitespace-nowrap font-semibold text-fg">
           {tr('editor.cues.auto.count', { count: proposals.length })}
         </span>
-        {sureCount > 0 && sureCount < proposals.length && (
-          <span className="truncate text-fg-dim">
-            {tr('editor.cues.batch.confidence', {
-              sure: tr('editor.cues.batch.sure', { count: sureCount }),
-              doubtful: tr('editor.cues.batch.doubtful', { count: proposals.length - sureCount }),
-            })}
-          </span>
-        )}
-        {gridOffered && (
-          <button
-            type="button"
-            data-testid="cues-auto-grid"
-            aria-pressed={gridPressed}
-            aria-label={gridLabel}
-            onClick={() => {
-              setGridPressed((on) => !on)
-              focusEditor()
-            }}
-            className={`press flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${
-              gridPressed
-                ? 'border-[var(--color-warn)] text-[var(--color-warn)]'
-                : 'border-[var(--color-line-strong)] text-fg-dim'
-            }`}
-          >
-            <Tooltip label={gridLabel} />
-            <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true">
-              <path
-                d="M3 2v12M6.3 5v6M9.7 5v6M13 2v12"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                fill="none"
-              />
-            </svg>
-          </button>
-        )}
+        {confidence && <span className="truncate text-fg-dim">{confidence}</span>}
+        {autoGridToggle}
       </span>
       <span className="flex shrink-0 items-center gap-3">
-        <button
-          type="button"
-          data-testid="cues-auto-accept"
-          aria-label={acceptLabel}
-          onClick={() => {
-            acceptProposals()
-            focusEditor()
-          }}
-          className="press flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]"
-        >
-          <Tooltip label={acceptLabel} hint={formatShortcut(['enter'], isMacOS())} />
-          {tr('editor.cues.auto.acceptOne')}
-        </button>
+        {autoAccept}
         <button
           type="button"
           data-testid="cues-auto-discard"
           aria-label={discardLabel}
-          onClick={() => {
-            keepAutoMarkAnswered(cue.contentId)
-            setProposed(null)
-            focusEditor()
-          }}
+          onClick={discardProposals}
           className="press shrink-0 whitespace-nowrap rounded px-1 text-fg-dim hover:text-fg"
         >
           <Tooltip label={discardLabel} />
           {tr('editor.cues.auto.drop')}
         </button>
       </span>
+    </div>
+  )
+  const reviewInline = proposals.length > 0 && (
+    <div
+      data-testid="cues-auto-review"
+      className={`flex shrink-0 items-center gap-2 whitespace-nowrap bg-[var(--color-accent-soft)] pr-1 text-xs ${autoHeight}`}
+    >
+      <span
+        data-testid="cues-auto-count"
+        className="relative flex items-center gap-1.5 font-semibold text-fg"
+      >
+        {confidence && <Tooltip label={confidence} />}
+        <svg viewBox="0 0 16 16" className="h-3 w-3 text-[var(--color-accent)]" aria-hidden="true">
+          <path d="M8 1 9.6 6.4 15 8 9.6 9.6 8 15 6.4 9.6 1 8 6.4 6.4Z" fill="currentColor" />
+        </svg>
+        {tr('editor.cues.auto.count', { count: proposals.length })}
+      </span>
+      {confidence && (
+        <span data-testid="cues-auto-confidence" className="sr-only">
+          {confidence}
+        </span>
+      )}
+      {autoGridToggle}
+      {autoAccept}
+      <button
+        type="button"
+        data-testid="cues-auto-discard"
+        aria-label={discardLabel}
+        onClick={discardProposals}
+        className="press flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
+      >
+        <Tooltip label={discardLabel} />
+        <X className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
     </div>
   )
   const autoControl = (
@@ -2294,10 +2333,14 @@ function Editing({
           >
             {track?.artist && <span aria-hidden="true">·</span>}
             <span data-testid="cues-duration">{formatTime(read.durationMs / 1000)}</span>
-            {track?.bpm && (
+            {(provisional || track?.bpm) && (
               <>
                 <span aria-hidden="true">·</span>
-                <span data-testid="cues-bpm">{tr('editor.cues.bpm', { bpm: track.bpm })}</span>
+                <span data-testid="cues-bpm">
+                  {tr('editor.cues.bpm', {
+                    bpm: provisional ? formatFixed(provisional.bpm, 2, i18n.language) : track?.bpm,
+                  })}
+                </span>
               </>
             )}
             {track?.key && (
@@ -2307,7 +2350,7 @@ function Editing({
               </>
             )}
           </div>
-          {provisional && <ProvisionalMark bpm={provisional.bpm} />}
+          {provisional && <ProvisionalMark />}
         </div>
       </div>
       <span className="flex-1" />
@@ -2338,7 +2381,7 @@ function Editing({
         onClosed={focusEditor}
         options={flowOptions}
       />
-      {autoControl}
+      {reviewInline || autoControl}
       <span className="flex-1" />
       <AtHead head={head} of={atMs}>
         {(playheadMs) => {
@@ -2448,7 +2491,6 @@ function Editing({
                 />
               </ReplacedNotice>
             )}
-            {reviewBar}
             {offGridBar}
           </div>
           <div className="flex shrink-0 flex-col gap-1">
@@ -2802,6 +2844,7 @@ function Editing({
                         <CueGridControls
                           grid={state.grid}
                           disabledReason={gridOff}
+                          measuredBpm={provisional?.bpm}
                           fit={gridFit}
                           needsFix={needsFix}
                           playheadMs={playheadMs}
