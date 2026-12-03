@@ -115,9 +115,13 @@ export function addTagListAll(
   const tags = splitCsv(typed, list.whole, list.separator)
   return tracks.flatMap((t) => {
     const before = t.meta[list.key] ?? ''
-    const after = tags
-      .filter((tag) => !csvHas(before, tag, list.whole, list.separator))
-      .reduce((value, tag) => toggleCsv(value, tag, list.whole, list.separator), before)
+    const after = tags.reduce(
+      (value, tag) =>
+        csvHas(value, tag, list.whole, list.separator)
+          ? value
+          : toggleCsv(value, tag, list.whole, list.separator),
+      before,
+    )
     return after === before ? [] : [{ id: t.id, meta: { [list.key]: after } }]
   })
 }

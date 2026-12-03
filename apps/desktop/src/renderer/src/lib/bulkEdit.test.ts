@@ -160,6 +160,13 @@ describe('addTagListAll', () => {
     ])
   })
 
+  it('adds a tag typed twice once, whatever its case', () => {
+    const a = track({ genre: 'House' })
+    expect(addTagListAll([a], GENRE_TAGS, 'Techno, techno')).toEqual([
+      { id: a.id, meta: { genre: 'House, Techno' } },
+    ])
+  })
+
   it('changes nothing for a blank text', () => {
     expect(addTagListAll([track({ genre: 'House' })], GENRE_TAGS, '  ')).toEqual([])
   })

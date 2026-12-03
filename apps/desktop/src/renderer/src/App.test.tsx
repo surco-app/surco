@@ -3490,6 +3490,33 @@ describe('App auto-match', () => {
     fireEvent.click(screen.getAllByTestId('track-row')[1])
     await waitFor(() => expect(screen.getByTestId('field-album')).toHaveValue('Hand Typed'))
   })
+
+  it('takes a genre typed over several tracks off all of them with one undo', async () => {
+    setApi({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ visibleFields: ['title', 'artist', 'genre'] })),
+      readTags: vi.fn().mockResolvedValue({ title: 'My Song', artist: 'Artist', genre: 'House' }),
+      readDuration: vi.fn().mockResolvedValue(180),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+
+    const genre = await screen.findByTestId('field-genre')
+    fireEvent.change(genre, { target: { value: 'Techno' } })
+    fireEvent.keyDown(genre, { key: 'Enter' })
+    await waitFor(() =>
+      expect(screen.getByTestId('chip-Techno')).toHaveAttribute('aria-pressed', 'true'),
+    )
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.queryByTestId('chip-Techno')).toBeNull())
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await waitFor(() => expect(screen.getByTestId('field-genre')).toHaveValue('House'))
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    await waitFor(() => expect(screen.getByTestId('field-genre')).toHaveValue('House'))
+  })
 })
 
 beforeAll(installDragEvent)

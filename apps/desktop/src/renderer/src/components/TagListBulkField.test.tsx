@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata } from '../../../shared/types'
-import { addTagListAll, GROUPING_TAGS } from '../lib/bulkEdit'
+import { GROUPING_TAGS } from '../lib/bulkEdit'
 import type { TrackItem } from '../types'
 import { SuggestionChips } from './SuggestionChips'
 import { TagListBulkField } from './TagListBulkField'
@@ -295,15 +295,17 @@ describe('the text box above the chips', () => {
     fireEvent.change(box, { target: { value } })
   }
 
-  it('adds what is typed to every track on Enter, empties the box and moves on', () => {
+  it('adds what is typed to every track on Enter and empties the box', () => {
     const { onChangeTracks } = renderField()
     const box = screen.getByTestId('field-grouping') as HTMLInputElement
     typed(box, 'Techno')
     fireEvent.keyDown(box, { key: 'Enter' })
     expect(onChangeTracks).toHaveBeenCalledTimes(1)
-    expect(onChangeTracks).toHaveBeenCalledWith(
-      addTagListAll([a1, a2, b1], GROUPING_TAGS, 'Techno'),
-    )
+    expect(onChangeTracks).toHaveBeenCalledWith([
+      { id: 'a1', meta: { grouping: 'Cantaditas, Discazos, Techno' } },
+      { id: 'a2', meta: { grouping: 'Cantaditas, Techno' } },
+      { id: 'b1', meta: { grouping: 'Bases, Techno' } },
+    ])
     expect(box.value).toBe('')
   })
 
@@ -345,13 +347,28 @@ describe('the text box above the chips', () => {
     expect(onChangeTracks).not.toHaveBeenCalled()
   })
 
-  it('does not add on Escape, nor on an Enter that confirms an IME composition', () => {
+  it.each([
+    ['Escape', { key: 'Escape' }],
+    ['an IME composing', { key: 'Enter', isComposing: true }],
+    ['⌘', { key: 'Enter', metaKey: true }],
+    ['Ctrl', { key: 'Enter', ctrlKey: true }],
+    ['Alt', { key: 'Enter', altKey: true }],
+    ['Shift', { key: 'Enter', shiftKey: true }],
+  ])('does not add on %s', (_name, press) => {
     const { onChangeTracks } = renderField()
     const box = screen.getByTestId('field-grouping')
     typed(box, 'Techno')
-    fireEvent.keyDown(box, { key: 'Escape' })
-    fireEvent.keyDown(box, { key: 'Enter', isComposing: true })
-    fireEvent.keyDown(box, { key: 'Enter', metaKey: true })
+    fireEvent.keyDown(box, press)
+    expect(onChangeTracks).not.toHaveBeenCalled()
+  })
+
+  it('does not add to the new tracks what was typed for the previous selection', () => {
+    const { onChangeTracks, rerender } = renderField([a1, a2])
+    const box = screen.getByTestId('field-grouping') as HTMLInputElement
+    typed(box, 'Techno')
+    rerender([b1])
+    expect(box.value).toBe('')
+    fireEvent.blur(box)
     expect(onChangeTracks).not.toHaveBeenCalled()
   })
 

@@ -35,6 +35,12 @@ const WIDTH_CLASS: Record<FieldWidth, string> = {
 
 // The box grows its right padding with the buttons inside it, never its width.
 const BUTTON_SLOT = ['right-1.5', 'right-7', 'right-12.5']
+export const FIELD_BOX_CLASS =
+  'w-full rounded-lg border px-2.5 py-1.5 text-sm outline-none compact:py-1 placeholder:text-fg-faint border-[var(--color-line-strong)] bg-[var(--color-field-rest)] transition-colors hover:border-[var(--color-line-strong)] hover:bg-[var(--color-hover)]/50 focus:border-[var(--color-accent)] focus:bg-[var(--color-field)]'
+
+export const FIELD_LABEL_BESIDE_CLASS =
+  'mb-1.5 compact:mb-0.5 beside:col-start-1 beside:mb-0 beside:min-h-[34px] compact:beside:min-h-[30px] beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right'
+
 const BUTTON_PADDING = ['', 'pr-8', 'pr-14', 'pr-20']
 
 // The field-* text boxes in DOM order are the set Enter steps through. Field draws its input
@@ -327,7 +333,7 @@ export const Field = memo(function Field({
     ? 'min-h-[34px] compact:min-h-[30px] flex-row-reverse whitespace-nowrap'
     : width
       ? 'min-h-[34px] compact:min-h-[30px] beside:col-start-1 beside:self-start beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right'
-      : 'mb-1.5 compact:mb-0.5 beside:col-start-1 beside:mb-0 beside:min-h-[34px] compact:beside:min-h-[30px] beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right'
+      : FIELD_LABEL_BESIDE_CLASS
   const labelTag = (
     <label
       htmlFor={inputId}
@@ -413,9 +419,7 @@ export const Field = memo(function Field({
   // border defines the input, and focus brings the accent ring + surface up.
   // A column of empty Album/Year/Genre boxes used to read as heavy black slabs
   // that dominated the form; now they wait quietly until you engage one.
-  const boxClass = `w-full rounded-lg border px-2.5 py-1.5 text-sm outline-none compact:py-1 placeholder:text-fg-faint ${
-    readOnly ? 'border-dashed' : ''
-  } border-[var(--color-line-strong)] bg-[var(--color-field-rest)] transition-colors hover:border-[var(--color-line-strong)] hover:bg-[var(--color-hover)]/50 focus:border-[var(--color-accent)] focus:bg-[var(--color-field)] ${BUTTON_PADDING[buttonCount]}`
+  const boxClass = `${FIELD_BOX_CLASS} ${readOnly ? 'border-dashed' : ''} ${BUTTON_PADDING[buttonCount]}`
   const control = (
     <>
       <span
