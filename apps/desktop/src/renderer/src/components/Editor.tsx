@@ -226,7 +226,8 @@ interface Props {
   // Stages a per-track setting (the volume) on every selected track, so a multi-select
   // pick reaches each of them and not only the anchor.
   onChangeSelection?: (patch: Partial<TrackItem>) => void
-  onApplyCoverAll?: (coverUrl: string, coverPath?: string) => void
+  onApplyCoverAll?: (coverUrl: string, coverPath?: string, opts?: { group?: string }) => void
+  onRemoveCoverAll?: () => void
   // Fills each track's tags from its own file name; applies to the primary in single view
   // and to the whole selection in multi.
   onDeriveTags?: (patches: { id: string; meta: Partial<TrackMetadata> }[]) => void
@@ -423,6 +424,7 @@ export const Editor = memo(function Editor({
   onRevertMetaStep,
   onChangeSelection,
   onApplyCoverAll,
+  onRemoveCoverAll,
   onDeriveTags,
   onChangeTracksMeta,
   onNumberTracks,
@@ -2305,6 +2307,7 @@ export const Editor = memo(function Editor({
                   setCoverDims={setCoverDims}
                   onChange={onCoverChange}
                   onApplyCoverAll={onApplyCoverAll}
+                  onRemoveCoverAll={onRemoveCoverAll}
                   // Over a selection the stars write every track, the way the bulk fields do.
                   onRate={(v) => {
                     if (isMulti) {

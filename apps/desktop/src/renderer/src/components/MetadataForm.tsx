@@ -141,7 +141,8 @@ interface MetadataFormProps {
   coverDims: { w: number; h: number } | null
   setCoverDims: (dims: { w: number; h: number } | null) => void
   onChange: (patch: Partial<TrackItem>, opts?: { group?: string }) => void
-  onApplyCoverAll?: (coverUrl: string, coverPath?: string) => void
+  onApplyCoverAll?: (coverUrl: string, coverPath?: string, opts?: { group?: string }) => void
+  onRemoveCoverAll?: () => void
   onRate: (value: string) => void
   fields: FieldSpec[]
 }
@@ -159,6 +160,7 @@ export function MetadataForm({
   setCoverDims,
   onChange,
   onApplyCoverAll,
+  onRemoveCoverAll,
   onRate,
   fields,
 }: MetadataFormProps): React.JSX.Element {
@@ -179,6 +181,7 @@ export function MetadataForm({
             setCoverDims={setCoverDims}
             onChange={onChange}
             onApplyCoverAll={onApplyCoverAll}
+            onRemoveCoverAll={onRemoveCoverAll}
           />
           <div className="flex items-center">
             <span id={ratingLabelId} className="sr-only">

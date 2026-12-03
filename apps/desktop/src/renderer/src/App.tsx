@@ -3293,20 +3293,27 @@ export default function App(): React.JSX.Element {
   // convert wipes its cover and rating, not just the text fields — and its own
   // foreign tags, which differ per track so a flat patchTracks patch can't carry them.
   const onClearExtras = useStableCallback((ids: string[]) => clearExtrasTracks(ids))
-  const { onCopyMeta, onPasteMeta, onPasteMetaAll, onCopyPath, onApplyCoverAll, onCopyFilename } =
-    useMetadataClipboard({
-      copiedMeta,
-      setCopiedMeta,
-      tracksRef,
-      selectedIds,
-      selected,
-      filenameFormat,
-      customFields,
-      recordMetaUndo,
-      updateTracksMeta: editTracksMeta,
-      patchTracks,
-      setNotice,
-    })
+  const {
+    onCopyMeta,
+    onPasteMeta,
+    onPasteMetaAll,
+    onCopyPath,
+    onApplyCoverAll,
+    onRemoveCoverAll,
+    onCopyFilename,
+  } = useMetadataClipboard({
+    copiedMeta,
+    setCopiedMeta,
+    tracksRef,
+    selectedIds,
+    selected,
+    filenameFormat,
+    customFields,
+    recordMetaUndo,
+    updateTracksMeta: editTracksMeta,
+    patchTracks,
+    setNotice,
+  })
   const onCopySelectedMeta = useStableCallback(() => {
     if (selected) onCopyMeta(selected)
   })
@@ -5719,6 +5726,7 @@ export default function App(): React.JSX.Element {
                               onRevertMetaStep={metaUndo.revert}
                               onChangeSelection={onChangeSelection}
                               onApplyCoverAll={onApplyCoverAll}
+                              onRemoveCoverAll={onRemoveCoverAll}
                               onDeriveTags={deriveTracksUndoable}
                               onChangeTracksMeta={changeTracksMeta}
                               onNumberTracks={numberTracks}
