@@ -491,6 +491,10 @@ export function appleMusicModule(real: AppleMusic): AppleMusic {
       const entry = live(persistentId)
       return entry ? fileOf(entry) : ''
     },
+    musicEntryLocationIfOpen: async (persistentId) => {
+      const entry = state.running ? live(persistentId) : undefined
+      return entry ? fileOf(entry) : ''
+    },
     appleMusicEntry: async (persistentId) => {
       const entry = live(persistentId)
       return entry ? { label: label(entry), path: fileOf(entry) } : { label: '', path: '' }

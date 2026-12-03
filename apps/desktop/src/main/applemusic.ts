@@ -301,6 +301,16 @@ export async function appleMusicEntryLocation(persistentId: string): Promise<str
   return stdout.trim()
 }
 
+// What the renderer asks for every track it shows. A plain tell reopened Music right after
+// the user quit it, so this lookup only runs inside a Music that is already open.
+export async function musicEntryLocationIfOpen(
+  persistentId: string,
+  run: typeof runOsascript = runOsascript,
+): Promise<string> {
+  const out = (await run(whileMusicOpen(buildLocationScript(persistentId)))).trim()
+  return out === MUSIC_CLOSED ? '' : out
+}
+
 // The entry's file together with the "artist - name" Music shows for it, the label that
 // carrying it over and deleting it are verified against. Read live because a track opened
 // from Music may be converted with edited tags: the job's own label would never match.

@@ -71,6 +71,7 @@ import {
   shouldAddToAppleMusic,
   updateInAppleMusic,
   whileMusicOpen,
+  musicEntryLocationIfOpen,
 } from './applemusic'
 import { pathKey } from './libraryPathKey'
 
@@ -523,6 +524,28 @@ describe('buildLocationScript', () => {
 
     expect(tellBody).not.toContain('POSIX path')
     expect(script).toContain('POSIX path')
+  })
+})
+
+describe('musicEntryLocationIfOpen', () => {
+  // The library card asks where a track's copy lives every time a track is shown. A plain
+  // tell reopened Music seconds after the user quit it, and a quit mid-question failed
+  // with -609: the lookup only runs inside Music if Music is already open.
+  it('asks only while Music is open, so a closed Music stays closed', async () => {
+    const run = vi.fn(async (_script: string) => MUSIC_CLOSED)
+
+    const location = await musicEntryLocationIfOpen('ABCD1234ABCD1234', run)
+
+    expect(run).toHaveBeenCalledWith(whileMusicOpen(buildLocationScript('ABCD1234ABCD1234')))
+    expect(location).toBe('')
+  })
+
+  it('returns the entry file when Music is open', async () => {
+    const run = vi.fn(async (_script: string) => '/Music/Media/Castion - El Consentido.m4a\n')
+
+    expect(await musicEntryLocationIfOpen('ABCD1234ABCD1234', run)).toBe(
+      '/Music/Media/Castion - El Consentido.m4a',
+    )
   })
 })
 
