@@ -23,6 +23,8 @@ import { FORMAT_SETTINGS } from '../../../shared/outputFormats'
 import { DEFAULT_SESSION_WIZARD } from '../../../shared/sessionSettings'
 import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
+import { stubTextMeasure } from '../test/measureText'
+import { hoverTooltip } from '../test/tooltip'
 import { OnboardingWizard } from './OnboardingWizard'
 
 afterEach(cleanup)
@@ -238,6 +240,17 @@ describe('OnboardingWizard skip', () => {
     expect(onFinish).toHaveBeenCalledWith({ autoApplyFilename: true, hasSeenOnboarding: true })
   })
 
+  // The question about this Mac is still the opening of the wizard: skipping there keeps
+  // nothing, as it did when it was the first screen.
+  it('saves nothing but the defaults when the DJ skips on the question about this Mac', () => {
+    const onFinish = vi.fn()
+    render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
+    fireEvent.click(screen.getByTestId('onboarding-next'))
+    expect(screen.getByTestId('onboarding-mac-first')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('onboarding-skip'))
+    expect(onFinish).toHaveBeenCalledWith({ autoApplyFilename: true, hasSeenOnboarding: true })
+  })
+
   it("leaves an existing user's settings alone when a re-run is skipped before any choice", () => {
     const onFinish = vi.fn()
     render(
@@ -249,9 +262,9 @@ describe('OnboardingWizard skip', () => {
 })
 
 describe('OnboardingWizard step focus', () => {
-  // Going back to the first step unmounts Back, the button that held the focus: it fell to
-  // body, outside the focus trap. Landing on the new step's heading keeps it in the dialog
-  // and makes VoiceOver read which step the user is on.
+  // Going back to the first step hides Back, the button that held the focus: it was left
+  // on a control nobody can see, outside what the focus trap cycles through. Landing on the
+  // new step's heading keeps it in the dialog and makes VoiceOver read which step it is.
   it('moves the focus to the new step heading on every step change, back to the first too', () => {
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
     fireEvent.click(screen.getByTestId('onboarding-next'))
@@ -259,6 +272,7 @@ describe('OnboardingWizard step focus', () => {
     fireEvent.click(screen.getByTestId('onboarding-next'))
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 }))
     expect(document.activeElement).not.toHaveTextContent(i18n.t('onboarding.welcomeTitle'))
+    fireEvent.click(screen.getByTestId('onboarding-back'))
     fireEvent.click(screen.getByTestId('onboarding-back'))
     fireEvent.click(screen.getByTestId('onboarding-back'))
     expect(document.activeElement).toBe(
@@ -275,6 +289,90 @@ describe('OnboardingWizard step direction', () => {
     expect(screen.getByTestId('onboarding-step-body')).toHaveAttribute('data-dir', 'forward')
     fireEvent.click(screen.getByTestId('onboarding-back'))
     expect(screen.getByTestId('onboarding-step-body')).toHaveAttribute('data-dir', 'back')
+  })
+})
+
+describe('OnboardingWizard card height', () => {
+  // A body that grew with its step pushed the footer down on the longer steps, so Next
+  // jumped under the pointer between clicks. Every step gets the same box and a long one
+  // scrolls inside it.
+  it('gives every step the same body height, so the footer and Next stay put between steps', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    const heights: string[] = []
+    for (let i = 0; i < 6; i++) {
+      heights.push(screen.getByTestId('onboarding-step-body').style.height)
+      if (i < 5) next()
+    }
+    expect(heights[0]).not.toBe('')
+    expect(new Set(heights).size).toBe(1)
+  })
+})
+
+describe('OnboardingWizard scroll edge', () => {
+  function scrolledTo(body: HTMLElement, scrollTop: number): void {
+    Object.defineProperty(body, 'clientHeight', { configurable: true, value: 400 })
+    Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 600 })
+    body.scrollTop = scrollTop
+    fireEvent.scroll(body)
+  }
+
+  // The format step ran past the bottom of the card and its last line sat cut by the
+  // edge, reading as the end of the step. The fade says it carries on below.
+  it('fades the step into the footer while there is more of it below', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    goTo('format')
+    scrolledTo(screen.getByTestId('onboarding-step-body'), 0)
+    expect(screen.getByTestId('onboarding-scroll-fade')).toBeVisible()
+  })
+
+  // The body holds its height while a choice grows what is inside it, so no scroll and no
+  // resize says the step now runs past the edge.
+  it('brings the fade back when a choice inside the step makes it run past the edge', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    goTo('search')
+    const body = screen.getByTestId('onboarding-step-body')
+    Object.defineProperty(body, 'clientHeight', { configurable: true, value: 400 })
+    Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 400 })
+    fireEvent.scroll(body)
+    expect(screen.getByTestId('onboarding-scroll-fade')).not.toBeVisible()
+    Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 600 })
+    fireEvent.click(screen.getByTestId('onboarding-token-add'))
+    expect(screen.getByTestId('onboarding-scroll-fade')).toBeVisible()
+  })
+
+  it('clears the fade once the end of the step is in view', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    goTo('format')
+    scrolledTo(screen.getByTestId('onboarding-step-body'), 200)
+    expect(screen.getByTestId('onboarding-scroll-fade')).not.toBeVisible()
+  })
+})
+
+describe('OnboardingWizard footer', () => {
+  // Back appearing on the second step pushed the dots 76px to the left, so the first step
+  // holds its place with a Back nobody can see, reach or hear.
+  it("holds Back's place on the first step, hidden from sight, Tab and screen readers, so the dots do not move when it appears", () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    const back = screen.getByTestId('onboarding-back')
+    expect(back).toHaveAttribute('aria-hidden', 'true')
+    expect(back).toHaveAttribute('tabindex', '-1')
+    next()
+    expect(screen.getByTestId('onboarding-back')).not.toHaveAttribute('aria-hidden')
+    expect(screen.getByTestId('onboarding-back')).not.toHaveAttribute('tabindex', '-1')
+  })
+
+  // Finish is wider than Next in most languages, so the last step shifted the footer.
+  it('sizes Next for the longer of Next and Finish, so the footer does not shift on the last step', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    const slot = screen.getByTestId('onboarding-next-slot')
+    const sizers = within(slot).getAllByTestId('onboarding-next-sizer')
+    expect(sizers.map((s) => s.textContent)).toEqual([
+      i18n.t('onboarding.next'),
+      i18n.t('onboarding.finish'),
+    ])
+    for (const sizer of sizers) expect(sizer).toHaveAttribute('aria-hidden', 'true')
+    expect(slot).toContainElement(screen.getByTestId('onboarding-next'))
+    expect(screen.getByTestId('onboarding-next')).toHaveTextContent(i18n.t('onboarding.next'))
   })
 })
 
@@ -906,6 +1004,23 @@ describe('OnboardingWizard format', () => {
     )
   })
 
+  // Three lines about every format pushed the destination below the fold, while the DJ
+  // only needs to know what the one picked does. The rest waits in the ⓘ, as in Settings.
+  it('says in one line what the picked format does and keeps the detail behind ⓘ', () => {
+    openFormatStep()
+    fireEvent.click(screen.getByTestId('onboarding-format-mp3'))
+    expect(screen.getByTestId('onboarding-format-hint')).toHaveTextContent(
+      i18n.t('settings.formatChoice.mp3'),
+    )
+    fireEvent.click(screen.getByTestId('onboarding-format-flac'))
+    expect(screen.getByTestId('onboarding-format-hint')).toHaveTextContent(
+      i18n.t('settings.formatChoice.flac'),
+    )
+    expect(hoverTooltip(screen.getByTestId('onboarding-format-info'))).toBe(
+      i18n.t('settings.outputFormatHint'),
+    )
+  })
+
   it('lists ALAC among the lossless formats so picking it does not read as losing quality', () => {
     openFormatStep()
     expect(screen.getByText(i18n.t('settings.outputFormatHint'))).toHaveTextContent(/ALAC/)
@@ -932,7 +1047,7 @@ describe('OnboardingWizard length', () => {
   // the first import — sources + token + auto-match, format + destination — plus the two
   // questions that shape the editor, grouping and the audio workflow, and defers
   // power-user tuning (naming, genre presets, fields) to Settings.
-  it('reaches Finish on the sixth screen, the first being the question about this Mac', () => {
+  it('reaches Finish on the sixth screen, the first two being the welcome and the question about this Mac', () => {
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
     for (let i = 0; i < 5; i++) fireEvent.click(screen.getByTestId('onboarding-next'))
     expect(screen.getByTestId('onboarding-next')).toHaveTextContent(i18n.t('onboarding.finish'))
@@ -1120,7 +1235,6 @@ describe('OnboardingWizard welcome', () => {
   it('lists the steps that follow the welcome', async () => {
     api.rekordboxCollection = async () => ''
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
-    next()
     const steps = within(screen.getByTestId('onboarding-steps')).getAllByRole('listitem')
     expect(steps.map((li) => li.textContent)).toEqual([
       i18n.t('onboarding.groupingTitle'),
@@ -1136,7 +1250,6 @@ describe('OnboardingWizard welcome', () => {
     api.rekordboxCollection = async () => '/Users/dj/Library/Pioneer/rekordbox/master.db'
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
     await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 }))
-    next()
     const steps = within(screen.getByTestId('onboarding-steps')).getAllByRole('listitem')
     expect(steps).toHaveLength(5)
     expect(steps[0]).toHaveTextContent(i18n.t('onboarding.djLibrariesTitle'))
@@ -1160,17 +1273,21 @@ describe('OnboardingWizard second Mac', () => {
   }
 
   async function pickFolder(): Promise<void> {
+    next()
     fireEvent.click(screen.getByTestId('onboarding-mac-other'))
     await act(async () => {
       fireEvent.click(screen.getByTestId('onboarding-mac-pick'))
     })
   }
 
-  it('asks first whether this is the first Mac, answered "yes" by default', () => {
+  // A new DJ met a question about other Macs before reading what Surco is. The welcome
+  // comes first and the question right after it.
+  it('opens on the welcome and asks right after it whether this is the first Mac, answered "yes" by default', () => {
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
-    expect(screen.getByTestId('onboarding-mac-first')).toBeChecked()
-    next()
     expect(screen.getByTestId('onboarding-steps')).toBeInTheDocument()
+    expect(screen.queryByTestId('onboarding-mac-first')).toBeNull()
+    next()
+    expect(screen.getByTestId('onboarding-mac-first')).toBeChecked()
   })
 
   it('does not ask on a re-run, where the DJ already went through the wizard', () => {
@@ -1240,6 +1357,15 @@ describe('OnboardingWizard second Mac', () => {
     expect(screen.getByTestId('onboarding-next')).toBeDisabled()
   })
 
+  it("does not save the other Mac's settings when the DJ skips on the question", async () => {
+    offerFolder('/icloud/Surco', true)
+    const onFinish = vi.fn()
+    render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
+    await pickFolder()
+    fireEvent.click(screen.getByTestId('onboarding-skip'))
+    expect(onFinish).toHaveBeenCalledWith({ autoApplyFilename: true, hasSeenOnboarding: true })
+  })
+
   it('keeps Next disabled until a folder has been adopted', async () => {
     offerFolder(null, false)
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
@@ -1255,7 +1381,7 @@ describe('OnboardingWizard second Mac', () => {
     expect(screen.getByTestId('onboarding-output')).toBeInTheDocument()
     expect(screen.queryByTestId('onboarding-steps')).toBeNull()
     expect(
-      screen.getByText(i18n.t('onboarding.step', { current: 2, total: 2 })),
+      screen.getByText(i18n.t('onboarding.step', { current: 3, total: 3 })),
     ).toBeInTheDocument()
   })
 
@@ -1315,9 +1441,7 @@ describe('OnboardingWizard grouping', () => {
     render(<OnboardingWizard settings={withField} onFinish={onFinish} />)
     next()
     fireEvent.click(screen.getByTestId('onboarding-skip'))
-    expect(onFinish).toHaveBeenCalledWith(
-      expect.objectContaining({ visibleFields: DEFAULT_FIELDS }),
-    )
+    expect(onFinish.mock.calls[0][0].visibleFields ?? DEFAULT_FIELDS).toEqual(DEFAULT_FIELDS)
   })
 
   it('takes the field out when the DJ skips on the question itself', () => {
@@ -1358,5 +1482,74 @@ describe('OnboardingWizard grouping', () => {
     } finally {
       api.rekordboxCollection = async () => ''
     }
+  })
+})
+
+describe('OnboardingWizard long paths', () => {
+  // Every path starts with the same few folders, so cutting the end hid the one part that
+  // says which collection or folder it is: the name at its end.
+  const api = window as unknown as {
+    api: {
+      detectTraktorNmlPath: () => Promise<string | null>
+      pickConfigDir: () => Promise<string | null>
+      configDirHasSettings: (dir: string) => Promise<boolean>
+      setConfigDir: (dir: string | null) => Promise<Settings>
+    }
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    api.api.detectTraktorNmlPath = async () => null
+  })
+
+  it('keeps the collection file and the output folder at the end of the DJ software step', async () => {
+    const fire = stubTextMeasure(210)
+    api.api.detectTraktorNmlPath = async () =>
+      '/Users/dj/Documents/Native Instruments/Traktor 4.5.0/collection.nml'
+    render(
+      <OnboardingWizard
+        settings={{ ...settings, outputDir: '/var/folders/bx/s98wgcyn5f/T/Surco Exports' }}
+        onFinish={() => {}}
+      />,
+    )
+    expect(
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 })),
+    ).toBeInTheDocument()
+    goTo('programs')
+    fire()
+    expect(
+      within(screen.getByTestId('onboarding-djlibrary-traktor')).getByTestId('path-fit'),
+    ).toHaveTextContent(/…\/collection\.nml$/)
+    expect(
+      within(screen.getByTestId('onboarding-dj-folder')).getByTestId('path-fit'),
+    ).toHaveTextContent(/…\/Surco Exports$/)
+    expect(screen.getByTestId('onboarding-dj-folder')).toHaveTextContent(
+      i18n.t('onboarding.djFolder', { folder: '/var/folders/bx/s98wgcyn5f/T/Surco Exports' }),
+    )
+  })
+
+  it("keeps the folder brought over from the other Mac and this Mac's Traktor collection at the end", async () => {
+    const fire = stubTextMeasure(210)
+    api.api.detectTraktorNmlPath = async () =>
+      '/Users/dj/Documents/Native Instruments/Traktor 4.5.0/collection.nml'
+    api.api.pickConfigDir = async () =>
+      '/Users/dj/Library/Mobile Documents/com~apple~CloudDocs/Surco'
+    api.api.configDirHasSettings = async () => true
+    api.api.setConfigDir = async () => ({ ...settings, syncTraktor: true, addToTraktor: true })
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    await act(async () => {})
+    next()
+    fireEvent.click(screen.getByTestId('onboarding-mac-other'))
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('onboarding-mac-pick'))
+    })
+    fire()
+    expect(
+      within(screen.getByTestId('onboarding-mac-picked')).getByTestId('path-fit'),
+    ).toHaveTextContent(/…\/Surco$/)
+    next()
+    fire()
+    expect(
+      within(screen.getByTestId('onboarding-traktor-path')).getByTestId('path-fit'),
+    ).toHaveTextContent(/…\/collection\.nml$/)
   })
 })

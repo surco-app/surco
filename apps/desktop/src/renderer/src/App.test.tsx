@@ -4349,7 +4349,7 @@ describe('App source rail', () => {
       ['an empty working list', false],
       ['tracks in the working list', true],
     ])(
-      'keeps the column and says the files are not on the disk, with %s',
+      'keeps the column and says the files cannot be found, with %s',
       async (_, withTracks) => {
         unplugged()
         await renderApp()
@@ -4358,7 +4358,7 @@ describe('App source rail', () => {
         fireEvent.click(await screen.findByTestId('source-node-f'))
 
         expect(await screen.findByTestId('source-playlist-away')).toHaveTextContent(
-          "Its files aren't on the disk.",
+          "Its files can't be found.",
         )
         expect(
           within(screen.getByTestId('sidebar')).getByTestId('track-search'),
@@ -4620,7 +4620,6 @@ describe('App source rail', () => {
         ),
         dj: djReads({ rekordbox: { playlist } }),
       })
-      const pushed = vi.spyOn(await import('./lib/toastQueue'), 'pushToast')
       await renderApp()
       fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
       fireEvent.click(await screen.findByTestId('source-node-f'))
@@ -4638,12 +4637,10 @@ describe('App source rail', () => {
       })
       await act(async () => answerDisk([]))
 
-      expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+      expect(await screen.findByTestId('source-node-missing-f')).toHaveAttribute(
+        'aria-label',
         '2 tracks from “Factory” have no file on disk',
       )
-      await act(async () => {})
-      expect(pushed.mock.calls.filter(([, t]) => t.key === 'source-missing-files')).toHaveLength(1)
-      pushed.mockRestore()
     })
 
     // A playlist the DJ already left must not decide what the one on screen says: its late
@@ -5399,8 +5396,8 @@ describe('App source playlists', () => {
   })
 
   // A file rekordbox still lists but the disk no longer has is a row that silently vanishes
-  // from the playlist; the notice is what tells the user the gap is not Surco losing it.
-  it('counts a playlist file that is gone from disk in the missing-file notice', async () => {
+  // from the playlist; the dot is what tells the user the gap is not Surco losing it.
+  it('counts a playlist file that is gone from disk in the missing-file dot', async () => {
     const entry = (path: string | null) => ({ path, separator: false, meta: {} })
     setApi({
       readTags: vi.fn(async () => ({ title: 'Alpha', artist: 'DJ' })),
@@ -5420,9 +5417,11 @@ describe('App source playlists', () => {
     await renderApp()
     fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
     fireEvent.click(await screen.findByTestId('source-node-f'))
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+    expect(await screen.findByTestId('source-node-missing-f')).toHaveAttribute(
+      'aria-label',
       '1 track from “Factory” has no file on disk',
     )
+    expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
   })
 
   it('counts the tracks without a file of every stretch of a long Music playlist, not only the first', async () => {
@@ -5450,7 +5449,10 @@ describe('App source playlists', () => {
     await renderApp()
     fireEvent.click(await screen.findByTestId('source-rail-appleMusic'))
     fireEvent.click(await screen.findByTestId('source-node-p1'))
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent('2 tracks from “Friday”')
+    expect(await screen.findByTestId('source-node-missing-p1')).toHaveAttribute(
+      'aria-label',
+      '2 tracks from “Friday” have no file on disk',
+    )
   })
 
   it('says which playlist went away when rekordbox deleted it while it was open', async () => {
@@ -16244,18 +16246,21 @@ describe('App Music review', () => {
   })
 
   // The review's batch is the screen's main action while it is open, so it takes the
-  // toolbar's main button.
-  it('puts Apply in the toolbar while the review is open', async () => {
+  // toolbar's main button, but only once there is something to apply: an empty slot would
+  // push the toolbar aside on entering a review that finds nothing.
+  it('puts Apply in the toolbar once the open review has something to apply', async () => {
     reviewApi(spellingFixture())
     await renderApp()
     await addOneTrack()
     runMenu('music-review')
+    await waitFor(() =>
+      expect(screen.getByTestId('music-review-detail')).toHaveTextContent('DJ Lara'),
+    )
+    expect(screen.queryByTestId('music-review-apply')).not.toBeInTheDocument()
+    await stageGroup()
     const apply = await screen.findByTestId('music-review-apply')
     expect(screen.getByTestId('open-settings').closest('header')).toContainElement(apply)
-    expect(apply).toHaveTextContent('Apply 0 changes')
-    expect(apply).toBeDisabled()
-    await stageGroup()
-    expect(apply).toHaveTextContent('Apply 1 change')
+    expect(apply).toHaveAccessibleName('Apply 1 change')
     expect(apply).toBeEnabled()
     fireEvent.click(apply)
     expect(await screen.findByTestId('music-review-confirm')).toBeInTheDocument()
@@ -16266,6 +16271,7 @@ describe('App Music review', () => {
     await renderApp()
     await addOneTrack()
     runMenu('music-review')
+    await stageGroup()
     await screen.findByTestId('music-review-apply')
     fireEvent.click(screen.getByTestId('music-review-close'))
     await waitFor(() => expect(screen.queryByTestId('music-review-apply')).not.toBeInTheDocument())
@@ -16737,10 +16743,10 @@ describe('App list review', () => {
     await addThree()
     runMenu('list-review')
     await stageGroup()
-    expect(screen.getByTestId('music-review-apply')).toHaveTextContent('Apply 1 change')
+    expect(screen.getByTestId('music-review-apply')).toHaveAccessibleName('Apply 1 change')
     runMenu('list-review')
     await act(async () => {})
-    expect(screen.getByTestId('music-review-apply')).toHaveTextContent('Apply 1 change')
+    expect(screen.getByTestId('music-review-apply')).toHaveAccessibleName('Apply 1 change')
     expect(window.api.libraryStatus).toHaveBeenCalledTimes(1)
   })
 
@@ -16760,6 +16766,24 @@ describe('App list review', () => {
     runMenu('list-review')
     await screen.findByTestId('list-review-scope')
     expect(screen.getByTestId('music-review-search')).toHaveValue('')
+  })
+
+  // Apply and its width belong to the review that showed them; the Music review replacing a
+  // list review with changes must not start with an Apply it has nothing for.
+  it('leaves Apply out when the Music review replaces a list review that had changes', async () => {
+    listApi({
+      platform: 'darwin',
+      loadMusicReview: vi.fn().mockResolvedValue([]),
+      appleMusicFileEntries: vi.fn().mockResolvedValue({ consulted: false, entries: {} }),
+    })
+    await renderApp()
+    await addThree()
+    runMenu('list-review')
+    await stageGroup()
+    await screen.findByTestId('music-review-apply')
+    runMenu('music-review')
+    await screen.findByTestId('music-review-empty')
+    expect(screen.queryByTestId('music-review-apply')).not.toBeInTheDocument()
   })
 
   it('saves what is ignored in the list apart from Music', async () => {
@@ -17289,34 +17313,34 @@ describe('App empty screen offers a single way in', () => {
 
     it('tells the user how many tracks of the opened playlist have no file', async () => {
       await openMusic([{ path: '/m/a.wav' }, { path: null }, { path: null }])
-      expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+      expect(await screen.findByTestId('source-node-missing-P1')).toHaveAttribute(
+        'aria-label',
         '2 tracks from “Friday” have no file on disk',
       )
     })
 
-    it('says it once per opened playlist, not again when opening the Music tab re-reads it', async () => {
+    // A floating notice covered the sidebar it talked about; the dot beside the playlist says
+    // it in place, so nothing floats up on the opening nor when the Music tab re-reads it.
+    it('marks the playlist in place, with no floating notice on opening or on a re-read', async () => {
       await openMusic(
         [{ path: '/m/a.wav' }, { path: null }],
         [{ path: '/m/a.wav' }, { path: null }, { path: null }],
       )
-      await screen.findByTestId('app-notice')
-      swipeAway('app-notice')
-      // The swiped notice plays its 200 ms leave before it unmounts, which on a loaded machine
-      // runs past waitFor's default second.
-      await waitFor(() => expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument(), {
-        timeout: 3000,
-      })
+      await screen.findByTestId('source-node-missing-P1')
+      expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
       fireEvent.click(screen.getByTestId('source-rail-tracks'))
       fireEvent.click(screen.getByTestId('source-rail-appleMusic'))
       await waitFor(() => expect(window.api.loadAppleMusicPlaylistTracks).toHaveBeenCalledTimes(2))
       await act(async () => {})
+      expect(screen.getByTestId('source-node-missing-P1')).toBeInTheDocument()
       expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
     })
 
     it('stays quiet when every track has its file', async () => {
       await openMusic([{ path: '/m/a.wav' }])
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
-      expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
+      await act(async () => {})
+      expect(screen.queryByTestId('source-node-missing-P1')).not.toBeInTheDocument()
     })
 
     // A read trusts one file per folder on a NAS, so a folder Music moved only in part reached
@@ -17353,12 +17377,13 @@ describe('App empty screen offers a single way in', () => {
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
       expect(relocate).toHaveBeenCalledWith([{ persistentId: 'B2', path: '/old/b.wav' }])
       await act(async () => {})
-      expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('source-node-missing-P1')).not.toBeInTheDocument()
     })
 
     it('says a moved file is missing when the new one is not on disk either', async () => {
       await relocating((p) => p === '/m/a.wav')
-      expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+      expect(await screen.findByTestId('source-node-missing-P1')).toHaveAttribute(
+        'aria-label',
         '1 track from “Friday” has no file on disk',
       )
     })

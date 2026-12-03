@@ -91,6 +91,7 @@ function Bars({
 export function CueGridControls({
   grid,
   disabledReason,
+  measuredBpm,
   fit,
   needsFix,
   playheadMs,
@@ -109,6 +110,8 @@ export function CueGridControls({
 }: {
   grid: EditableGrid | null
   disabledReason: string | null
+  // A tempo to show while there is no grid to adjust (Surco's own, measured from the audio).
+  measuredBpm?: number
   fit: GridFit | null
   needsFix: boolean
   playheadMs: number
@@ -210,7 +213,11 @@ export function CueGridControls({
             onClick={toggleMenu}
             className="press flex h-7 w-[62px] items-center justify-center rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] text-xs font-semibold tabular-nums text-fg disabled:opacity-40"
           >
-            {grid ? formatFixed(bpm, 2, i18n.language) : '–'}
+            {grid
+              ? formatFixed(bpm, 2, i18n.language)
+              : measuredBpm !== undefined
+                ? formatFixed(measuredBpm, 2, i18n.language)
+                : '–'}
           </button>
           {menu && (
             <div

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { TONE } from './components/CuePhraseBand'
 
 // The dim/faint text tokens are used for hints and helper copy. WCAG 1.4.3 AA wants
 // 4.5:1 for that small text against the surface it sits on (the panel is the dominant
@@ -863,17 +864,18 @@ describe('dropdown menu keyboard focus', () => {
   })
 })
 
-describe('forced colors (Windows High Contrast)', () => {
-  function block(open: string): string {
-    const start = css.indexOf(open)
-    if (start === -1) return ''
-    let depth = 0
-    for (let i = css.indexOf('{', start); i < css.length; i++) {
-      if (css[i] === '{') depth++
-      if (css[i] === '}' && --depth === 0) return css.slice(start, i + 1)
-    }
-    return ''
+function block(open: string): string {
+  const start = css.indexOf(open)
+  if (start === -1) return ''
+  let depth = 0
+  for (let i = css.indexOf('{', start); i < css.length; i++) {
+    if (css[i] === '{') depth++
+    if (css[i] === '}' && --depth === 0) return css.slice(start, i + 1)
   }
+  return ''
+}
+
+describe('forced colors (Windows High Contrast)', () => {
   const forced = block('@media (forced-colors: active)')
 
   it('draws the keyboard focus as an outline, since forced colors strips every shadow', () => {
@@ -1206,4 +1208,41 @@ describe('star punch', () => {
     const seconds = css.match(/\.star-punch\s*\{[^}]*animation: star-punch ([\d.]+)s/)?.[1]
     expect(Number(seconds) * 1000).toBeLessThanOrEqual(240)
   })
+})
+
+// The section strip of the cue editor labels each run in text-label size, so its chips need
+// 4.5:1 on the editor panel in both themes. Measured in the app: light Chorus, white over the
+// accent at 70%, read 3.2:1; dark Chorus read 4.2:1 and dark Bridge 4.4:1. Each chip's fill is
+// resolved from its theme's own block only, so a later scoped or media rule declaring the same
+// token is never mistaken for the theme's value.
+describe('cue section chips (WCAG 1.4.3 AA)', () => {
+  const blocks = { dark: block('@theme {'), light: block(':root[data-theme="light"] {') }
+  const palettes = { dark, light }
+
+  const fillOf = (theme: keyof typeof blocks, kind: keyof typeof TONE): string => {
+    const t = palettes[theme]
+    const direct = TONE[kind].match(/bg-\[var\(--(color-[\w-]+)\)\]\/(\d+)/)
+    if (direct) return blend(t[direct[1]], t['color-panel'], Number(direct[2]) / 100)
+    const mixed = TONE[kind].match(
+      /bg-\[color-mix\(in_\w+,var\(--(color-[\w-]+)\)_var\(--(phrase-[\w-]+)\),transparent\)\]/,
+    )
+    if (!mixed) throw new Error(`no fill for ${kind}`)
+    const share = blocks[theme].match(new RegExp(`--${mixed[2]}:\\s*(\\d+)%;`))?.[1]
+    if (!share) throw new Error(`no --${mixed[2]} in the ${theme} block`)
+    return blend(t[mixed[1]], t['color-panel'], Number(share) / 100)
+  }
+
+  const labelOf = (theme: keyof typeof blocks, kind: keyof typeof TONE): string => {
+    const m = TONE[kind].match(/text-(?:\[var\(--)?(color-[\w-]+|fg[\w-]*)/)
+    if (!m) throw new Error(`no label for ${kind}`)
+    return palettes[theme][m[1].startsWith('color-') ? m[1] : `color-${m[1]}`]
+  }
+
+  for (const theme of ['dark', 'light'] as const) {
+    for (const kind of Object.keys(TONE) as (keyof typeof TONE)[]) {
+      it(`labels the ${theme} ${kind} chip at 4.5:1 on the editor panel`, () => {
+        expect(contrast(labelOf(theme, kind), fillOf(theme, kind))).toBeGreaterThanOrEqual(4.5)
+      })
+    }
+  }
 })

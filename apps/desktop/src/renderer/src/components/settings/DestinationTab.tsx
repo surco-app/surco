@@ -13,9 +13,11 @@ import { PROGRAM_OF_ANCHOR } from '../../lib/settingsSearchIndex'
 import type { PatchSynced } from '../../lib/settingsTabs'
 import { DestinationPicker } from '../DestinationPicker'
 import { EngineLibraryFields } from '../EngineLibraryFields'
+import { MiddleTruncatedPath } from '../MiddleTruncated'
 import { OutputFolderField } from '../OutputFolderField'
 import { PathField } from '../PathField'
 import { SegmentedControl } from '../SegmentedControl'
+import { Tooltip } from '../Tooltip'
 import { CheckboxRow } from './CheckboxRow'
 import {
   SettingsCheckboxField,
@@ -87,6 +89,7 @@ interface Props {
   detectedNmlPath: string | null
   onAcceptDetectedNmlPath: () => void
   searchAnchor?: string
+  initialProgram?: DjProgram
   // Where rekordbox keeps its collection on this machine, or '' when none was found.
   // Detected rather than chosen, but still changeable: a DJ whose collection lives
   // somewhere else had no way to say so.
@@ -121,11 +124,13 @@ function OutputSettings({
   onChangeRekordboxDbPath,
   onChangeVirtualdjDir,
   searchAnchor,
+  initialProgram,
 }: Props & { part: 'output' | 'programs' }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [program, setProgram] = useState<DjProgram>(
     () =>
       ((searchAnchor && PROGRAM_OF_ANCHOR[searchAnchor]) ||
+        initialProgram ||
         PROGRAM_TABS.find((p) => {
           const keys = DJ_REACH_SETTINGS[p]
           return synced[keys.sync] || synced[keys.add]
@@ -228,24 +233,6 @@ function OutputSettings({
           />
           <div {...panel('traktor')}>
             <SettingsSection eyebrow={tr('settings.traktorSync')} searchId="traktorSync" first>
-              {/* One three-state control per program, and the only thing that turns it on or
-            off: leave the collection alone, update it, or update it and add new tracks.
-            Emptying the path used to be what turned the sync off — an invisible side
-            effect nobody guesses, and the opposite of how the rest of this screen works.
-            Disabled rather than hidden while no collection is set, so the feature never
-            looks like it does not exist; the hint below says what is missing. */}
-              <DjReachRow
-                program="traktor"
-                label={tr('settings.syncTraktor')}
-                synced={synced}
-                patch={patch}
-                disabled={!local.traktorNmlPath}
-              />
-              <SettingsHint className="mt-2 mb-4" always={!local.traktorNmlPath}>
-                {local.traktorNmlPath
-                  ? tr('settings.syncTraktorHint')
-                  : tr('settings.syncTraktorIdle')}
-              </SettingsHint>
               {/* No htmlFor: the value below is a read-only display, not a form control, so
             there is nothing for a label to focus. */}
               <SettingsLabel searchId="traktorNmlPath">
@@ -267,8 +254,14 @@ function OutputSettings({
                   data-testid="settings-traktor-nml-detected"
                   className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] px-3 py-2"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm">{detectedNmlPath}</p>
+                  <div className="min-w-0 flex-1">
+                    <p
+                      data-testid="settings-traktor-nml-detected-path"
+                      className="truncate text-sm"
+                    >
+                      <Tooltip label={detectedNmlPath} />
+                      <MiddleTruncatedPath path={detectedNmlPath} />
+                    </p>
                     <SettingsHint always>{tr('settings.traktorNmlPathDetectedHint')}</SettingsHint>
                   </div>
                   <button
@@ -288,12 +281,15 @@ function OutputSettings({
                     data-testid="settings-traktor-nml-mismatch"
                     className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] px-3 py-2"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-1.5 text-sm text-warn">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         {tr('settings.traktorNmlPathOther')}
                       </p>
-                      <p className="truncate text-sm">{detectedNmlPath}</p>
+                      <p className="truncate text-sm">
+                        <Tooltip label={detectedNmlPath} />
+                        <MiddleTruncatedPath path={detectedNmlPath} />
+                      </p>
                     </div>
                     <button
                       type="button"
@@ -305,6 +301,27 @@ function OutputSettings({
                     </button>
                   </div>
                 )}
+              {/* One three-state control per program, and the only thing that turns it on or
+            off: leave the collection alone, update it, or update it and add new tracks.
+            Emptying the path used to be what turned the sync off — an invisible side
+            effect nobody guesses, and the opposite of how the rest of this screen works.
+            Disabled rather than hidden while no collection is set, so the feature never
+            looks like it does not exist; the hint below says what is missing. It sits under
+            the collection that enables it, so the DJ never meets a dead control first. */}
+              <div className="mt-5">
+                <DjReachRow
+                  program="traktor"
+                  label={tr('settings.syncTraktor')}
+                  synced={synced}
+                  patch={patch}
+                  disabled={!local.traktorNmlPath}
+                />
+                <SettingsHint className="mt-2" always={!local.traktorNmlPath}>
+                  {local.traktorNmlPath
+                    ? tr('settings.syncTraktorHint')
+                    : tr('settings.syncTraktorIdle')}
+                </SettingsHint>
+              </div>
               {/* One signed row, not a question plus a size. Splitting the sign from the
             magnitude cost four controls for one number — a question to pick the
             direction, an unsigned row to pick the size, a slider, and a sentence to read
@@ -413,19 +430,7 @@ function OutputSettings({
           </div>
           <div {...panel('rekordbox')}>
             <SettingsSection eyebrow={tr('settings.rekordboxSync')} searchId="rekordboxSync" first>
-              <DjReachRow
-                program="rekordbox"
-                label={tr('settings.syncRekordbox')}
-                synced={synced}
-                patch={patch}
-                disabled={!rekordboxCollection}
-              />
-              <SettingsHint className="mt-2" always={!rekordboxCollection}>
-                {rekordboxCollection
-                  ? tr('settings.syncRekordboxHint')
-                  : tr('settings.syncRekordboxIdle')}
-              </SettingsHint>
-              <SettingsLabel className="mt-4" searchId="rekordboxDbPath">
+              <SettingsLabel searchId="rekordboxDbPath">
                 {tr('settings.rekordboxDbPath')}
               </SettingsLabel>
               <div className="mt-2">
@@ -437,6 +442,20 @@ function OutputSettings({
                 />
               </div>
               <SettingsHint className="mt-2">{tr('settings.rekordboxDbPathHint')}</SettingsHint>
+              <div className="mt-5">
+                <DjReachRow
+                  program="rekordbox"
+                  label={tr('settings.syncRekordbox')}
+                  synced={synced}
+                  patch={patch}
+                  disabled={!rekordboxCollection}
+                />
+                <SettingsHint className="mt-2" always={!rekordboxCollection}>
+                  {rekordboxCollection
+                    ? tr('settings.syncRekordboxHint')
+                    : tr('settings.syncRekordboxIdle')}
+                </SettingsHint>
+              </div>
               <CheckboxRow
                 testid="settings-complete-cues"
                 className="mt-4"

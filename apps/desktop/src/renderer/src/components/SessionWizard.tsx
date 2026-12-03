@@ -260,7 +260,7 @@ export function SessionWizard({
       backdropTestId="session-wizard-backdrop"
       dialogTestId="session-wizard-dialog"
       labelledBy="session-wizard-title"
-      className="w-[640px] max-w-[calc(100vw-32px)] rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
+      className="flex w-[640px] max-w-[calc(100vw-32px)] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
       <div className="-mx-6 -mt-6 mb-4 border-b border-[var(--color-line)] px-6 pt-5 pb-3">
         <div className="flex items-center justify-between">
@@ -315,7 +315,10 @@ export function SessionWizard({
           ))}
         </ol>
       </div>
-      <div className="grid grid-cols-1">
+      <div
+        data-testid="session-wizard-body"
+        className="-mx-6 grid min-h-0 flex-1 grid-cols-1 overflow-y-auto px-6"
+      >
         {STEPS.map((id, i) => {
           const isCurrent = i === step
           if (!isCurrent && i !== leaving?.step) return null

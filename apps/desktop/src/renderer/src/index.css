@@ -67,6 +67,12 @@
      3:1 bar, and it was the same white in both themes. Dark ink on the light fills, white
      on the dark ones; every filled pair then clears AA (4.5:1) with room to spare. */
   --color-on-accent: #16161e;
+  /* How much accent and fg-muted the Chorus and Bridge chips of the cue editor's section strip
+     carry. At 70% and 40% their labels read 4.2:1 and 4.4:1 on the editor panel; 76% and 37% lift
+     both past 4.5:1 and keep the look. Only the share is a token: the chip mixes the colour
+     itself, so it follows a scope that recolours accent or fg-muted. */
+  --phrase-chorus: 76%;
+  --phrase-bridge: 37%;
   /* The fill for a selected library/tracklist row. A quiet navy, not a saturated blue: the
      solid #3b63d6 it replaces competed with the chips, the applied match and the convert
      button, four accent blues on one screen with nothing telling the eye which one leads.
@@ -133,6 +139,9 @@
   --color-warn-label: color-mix(in srgb, var(--color-warn) 64%, var(--color-fg));
   --color-danger-label: color-mix(in srgb, var(--color-danger) 68%, var(--color-fg));
   --color-on-accent: #ffffff;
+  /* White over the accent at 70% read 3.2:1 on the light panel; the whole accent reads 5.6:1. */
+  --phrase-chorus: 100%;
+  --phrase-bridge: 40%;
   --color-row-selected: #0066cc;
   --color-on-row-selected: #ffffff;
   /* Finder marks the sidebar's choice in grey and keeps the blue fill for the list in focus. */
@@ -723,6 +732,30 @@ textarea {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-footer-swap {
+    animation: overlay-in var(--duration-state) var(--ease-standard);
+  }
+}
+
+/* A review's Apply arriving at the toolbar's right edge once there is something to apply. It
+   slides in from that edge, the side it belongs to, so the shift of the buttons before it
+   reads as making room instead of a jump. Reduced motion keeps the fade and drops the travel. */
+@keyframes toolbar-action-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-toolbar-action-in {
+  animation: toolbar-action-in var(--duration-state) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-toolbar-action-in {
     animation: overlay-in var(--duration-state) var(--ease-standard);
   }
 }

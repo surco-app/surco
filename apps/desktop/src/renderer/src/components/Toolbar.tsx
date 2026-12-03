@@ -398,10 +398,12 @@ export function PrimaryAction({
   ready,
   onRun,
   onCancel,
+  sizers = [],
 }: {
   testid: string
   Icon: LucideIcon
   label: string
+  sizers?: string[]
   running: boolean
   runningLabel: React.ReactNode
   cancelLabel: string
@@ -426,18 +428,27 @@ export function PrimaryAction({
       }`}
     >
       {running ? (
-        <>
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          {/* Spoken by the status regions at the top of the header, not here: the
-            button's own name is the cancel action. */}
-          <span className="tabular-nums">{runningLabel}</span>
-        </>
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
       ) : (
-        <>
-          <Icon className="h-4 w-4" aria-hidden="true" />
-          {label}
-        </>
+        <Icon className="h-4 w-4" aria-hidden="true" />
       )}
+      <span className="grid justify-items-center tabular-nums">
+        {sizers.map((sizer) => (
+          <span
+            key={sizer}
+            data-testid={`${testid}-sizer`}
+            aria-hidden="true"
+            className="invisible [grid-area:1/1]"
+          >
+            {sizer}
+          </span>
+        ))}
+        {/* While running, the step is spoken by the status regions at the top of the header,
+          not here: the button's own name is the cancel action. */}
+        <span data-testid={`${testid}-label`} className="[grid-area:1/1]">
+          {running ? runningLabel : label}
+        </span>
+      </span>
       {(!running || onCancel) && <Tooltip label={running ? cancelLabel : label} />}
     </button>
   )

@@ -25,6 +25,7 @@ import { DISCOGS_FORMATS } from '../../../shared/defaults'
 import type { ReleaseTrack, SearchProviderId, SearchResult } from '../../../shared/types'
 import type { DiscogsBrowser } from '../hooks/useDiscogsBrowser'
 import { useKeyedChange } from '../hooks/useKeyedChange'
+import { fitOverflow } from '../hooks/useMiddleTruncatedTitle'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { catalogsAfter } from '../lib/catalogScope'
 import { formatTime } from '../lib/duration'
@@ -33,6 +34,7 @@ import { panelDurationMs, standardEasing } from '../lib/motion'
 import { useOpenSettings } from '../lib/openSettingsContext'
 import {
   durationDiffers,
+  isTitleWithVersion,
   joinArtists,
   type ReleaseMetaPatch,
   resultIdentity,
@@ -43,6 +45,7 @@ import { contentDeficit } from '../lib/resize'
 import { holdOrder } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { AlbumMatchRows } from './AlbumMatchRows'
+import { MiddleTruncatedTitle } from './MiddleTruncated'
 import { ResizeHandle } from './ResizeHandle'
 import { SearchInput } from './SearchInput'
 import { Tooltip } from './Tooltip'
@@ -149,6 +152,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     choosingBest: liveChoosingBest,
     loading,
     busy,
+    searchPending,
     noResults,
     error,
     failedSources,
@@ -232,11 +236,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     const spans = document.querySelectorAll<HTMLElement>(
       '[data-testid="discogs-result"] [data-fit], [data-testid="discogs-track"] [data-fit]',
     )
-    const rows = Array.from(spans, (s) => ({
-      scrollWidth: s.scrollWidth,
-      clientWidth: s.clientWidth,
-    }))
-    onFit(contentDeficit(rows))
+    onFit(contentDeficit(Array.from(spans, fitOverflow)))
   }, [onFit])
 
   const providerTotal = providerCounts.reduce((n, p) => n + p.count, 0)
@@ -561,9 +561,16 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                           >
                             {t.position}
                           </span>
-                          <span data-fit className="min-w-0 flex-1 truncate text-sm text-fg">
+                          <span
+                            data-fit
+                            data-testid="discogs-track-title"
+                            className="min-w-0 flex-1 truncate text-sm text-fg"
+                          >
                             <Tooltip label={fullTitle} />
-                            {trackDisplayTitle(t)}
+                            <MiddleTruncatedTitle
+                              title={trackDisplayTitle(t)}
+                              tailAlone={isTitleWithVersion(trackDisplayTitle(t), release.title)}
+                            />
                             {ownArtist && (
                               <span className="block truncate text-xs text-fg-dim">
                                 {ownArtist}
@@ -877,9 +884,10 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               {renderCard(pinned, 0)}
             </>
           )}
-          {busy && listed.length === 0 ? (
+          {(busy || searchPending) && listed.length === 0 ? (
             // The list waits for every catalog before it shows, so nothing appears only to
-            // move: skeleton rows mirror the result-row shape.
+            // move: skeleton rows mirror the result-row shape. A search still held by the
+            // tag read or the typing pause is on its way too, so it waits the same way.
             <SkeletonRows testid="discogs-skeleton" count={4} />
           ) : discogsRetryAt !== null && listed.length === 0 ? (
             <div className="flex justify-center px-6 pt-12">

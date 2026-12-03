@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { PlaylistLibrary, RekordboxPlaylistTarget, SourceNode } from '../../../shared/types'
 import type { PlaylistsDisabled } from '../lib/fieldSpecs'
 import { lastInputWasKeyboard } from '../lib/inputModality'
+import { useOpenSettings } from '../lib/openSettingsContext'
 import { type PopoverPlacement, popoverPlacement } from '../lib/popoverPlacement'
 import { type PlaylistOption, targetKey } from '../lib/rekordboxPlaylists'
 import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
@@ -134,6 +135,7 @@ function TreeField({
   onToggle: (target: RekordboxPlaylistTarget, on: boolean) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const openSettings = useOpenSettings()
   const buttonId = useId()
   const countId = useId()
   const whereId = useId()
@@ -156,7 +158,7 @@ function TreeField({
   return (
     <div data-testid={fieldTestId(library, testId)} className="group block beside:contents">
       <label
-        htmlFor={buttonId}
+        htmlFor={disabled === 'unconfirmed' ? undefined : buttonId}
         data-testid="playlists-field-label"
         className="mb-1.5 compact:mb-0.5 flex items-center gap-1.5 text-xs font-medium text-fg-dim beside:col-start-1 beside:mb-0 beside:min-h-[34px] compact:beside:min-h-[30px] beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right"
       >
@@ -165,64 +167,75 @@ function TreeField({
         <Icon size={12} />
       </label>
       <div ref={rootRef} className="relative min-w-0 beside:col-start-2">
-        <button
-          ref={buttonRef}
-          id={buttonId}
-          type="button"
-          data-testid="playlists-summary"
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          aria-describedby={tokens.length > 0 ? `${countId} ${whereId}` : countId}
-          disabled={disabled !== undefined}
-          onClick={() => setOpen((v) => !v)}
-          className={`flex h-[34px] compact:h-[30px] w-full items-center gap-2 rounded-lg border bg-[var(--color-field-rest)] px-2.5 text-left text-sm outline-none transition-colors hover:bg-[var(--color-hover)]/50 focus-visible:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
-            open ? 'border-[var(--color-accent)]' : 'border-[var(--color-line-strong)]'
-          }`}
-        >
-          {disabled ? (
-            <span id={countId} className="min-w-0 flex-1 truncate text-fg-faint">
-              {tr('editor.playlists.unconfirmed')}
-            </span>
-          ) : tokens.length > 0 ? (
-            <>
-              <span
-                id={countId}
-                data-testid="playlists-count"
-                className="shrink-0 font-medium text-fg"
-              >
-                {tr('editor.playlists.count', { count: tokens.length })}
+        {/* Until the collection is confirmed nothing here can be picked: the field was a
+            dead box whose sentence about where to set it up was cut off. A short button
+            takes the DJ to that program's settings, the sentence kept for hover. */}
+        {disabled === 'unconfirmed' ? (
+          <button
+            type="button"
+            data-testid="playlists-set-up"
+            onClick={() => openSettings('programs', library)}
+            className="press flex h-[34px] compact:h-[30px] w-full items-center rounded-lg border border-[var(--color-line-strong)] px-2.5 text-sm text-fg-muted hover:bg-[var(--color-line)] hover:text-fg"
+          >
+            <Tooltip label={tr('editor.playlists.unconfirmed')} />
+            {tr('editor.playlists.setUp')}
+          </button>
+        ) : (
+          <button
+            ref={buttonRef}
+            id={buttonId}
+            type="button"
+            data-testid="playlists-summary"
+            aria-expanded={open}
+            aria-haspopup="dialog"
+            aria-describedby={tokens.length > 0 ? `${countId} ${whereId}` : countId}
+            disabled={disabled === 'checking'}
+            onClick={() => setOpen((v) => !v)}
+            className={`flex h-[34px] compact:h-[30px] w-full items-center gap-2 rounded-lg border bg-[var(--color-field-rest)] px-2.5 text-left text-sm outline-none transition-colors hover:bg-[var(--color-hover)]/50 focus-visible:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
+              open ? 'border-[var(--color-accent)]' : 'border-[var(--color-line-strong)]'
+            }`}
+          >
+            {tokens.length > 0 ? (
+              <>
+                <span
+                  id={countId}
+                  data-testid="playlists-count"
+                  className="shrink-0 font-medium text-fg"
+                >
+                  {tr('editor.playlists.count', { count: tokens.length })}
+                </span>
+                <span
+                  id={whereId}
+                  data-testid="playlists-where"
+                  className="min-w-0 flex-1 truncate text-xs text-fg-faint"
+                >
+                  {parts.map((p, i) => (
+                    <Fragment key={p.key}>
+                      {i > 0 && ' · '}
+                      {p.pending ? (
+                        <span
+                          data-testid={`playlists-pending-${p.text}`}
+                          data-pending="true"
+                          className="text-[var(--color-accent)]"
+                        >
+                          <Tooltip label={tr('editor.playlists.pending')} />
+                          {p.text}
+                        </span>
+                      ) : (
+                        p.text
+                      )}
+                    </Fragment>
+                  ))}
+                </span>
+              </>
+            ) : (
+              <span id={countId} className="min-w-0 flex-1 truncate text-fg-faint">
+                {tr('editor.playlists.placeholder')}
               </span>
-              <span
-                id={whereId}
-                data-testid="playlists-where"
-                className="min-w-0 flex-1 truncate text-xs text-fg-faint"
-              >
-                {parts.map((p, i) => (
-                  <Fragment key={p.key}>
-                    {i > 0 && ' · '}
-                    {p.pending ? (
-                      <span
-                        data-testid={`playlists-pending-${p.text}`}
-                        data-pending="true"
-                        className="text-[var(--color-accent)]"
-                      >
-                        <Tooltip label={tr('editor.playlists.pending')} />
-                        {p.text}
-                      </span>
-                    ) : (
-                      p.text
-                    )}
-                  </Fragment>
-                ))}
-              </span>
-            </>
-          ) : (
-            <span id={countId} className="min-w-0 flex-1 truncate text-fg-faint">
-              {tr('editor.playlists.placeholder')}
-            </span>
-          )}
-          <ChevronDown size={12} className="shrink-0 text-fg-faint" aria-hidden="true" />
-        </button>
+            )}
+            <ChevronDown size={12} className="shrink-0 text-fg-faint" aria-hidden="true" />
+          </button>
+        )}
         {open && (
           <TreePopover
             app={app}

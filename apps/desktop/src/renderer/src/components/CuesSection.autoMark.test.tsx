@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
@@ -133,7 +133,12 @@ function setup({
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
 const autoButton = () => screen.getByTestId('cues-auto-mark')
-const wordsLoaded = () => waitFor(() => expect(autoButton()).toBeEnabled())
+const wordsLoaded = () =>
+  waitFor(() =>
+    expect(
+      screen.queryByTestId('cues-auto-review') ?? screen.getByTestId('cues-auto-mark'),
+    ).toBeEnabled(),
+  )
 const seekStrip = (ms: number) => {
   fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: ms / 1000 })
   fireEvent.mouseUp(window, { clientX: ms / 1000 })
@@ -152,9 +157,13 @@ const openFull = async () => {
     expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
   )
 }
+// In full screen the suggestions come on their own to a track without cues and take Auto
+// mark's place, so there is nothing to press once they are there.
 const autoMark = async () => {
   await wordsLoaded()
-  fireEvent.click(autoButton())
+  const button = screen.queryByTestId('cues-auto-mark')
+  if (button) fireEvent.click(button)
+  else expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
 }
 
 describe('Auto marcar', () => {
@@ -253,16 +262,19 @@ describe('Auto marcar', () => {
   it.each([
     ['folded', async () => {}],
     ['full screen', async () => openFull()],
-  ])('keeps the suggestions drawn while the pointer crosses the zoomed wave, %s', async (_, layout) => {
-    setup()
-    await ready()
-    await layout()
-    await autoMark()
-    const shown = ghostCalls()
-    expect(shown.length).toBeGreaterThan(0)
-    fireEvent.mouseMove(screen.getByTestId('cue-detail'), { clientX: 300 })
-    expect(ghostCalls()).toEqual(shown)
-  })
+  ])(
+    'keeps the suggestions drawn while the pointer crosses the zoomed wave, %s',
+    async (_, layout) => {
+      setup()
+      await ready()
+      await layout()
+      await autoMark()
+      const shown = ghostCalls()
+      expect(shown.length).toBeGreaterThan(0)
+      fireEvent.mouseMove(screen.getByTestId('cue-detail'), { clientX: 300 })
+      expect(ghostCalls()).toEqual(shown)
+    },
+  )
 
   it('ghosts the proposals with the flow the DJ switches to, so the preview matches what accepting does', async () => {
     setup()
@@ -286,16 +298,11 @@ describe('Auto marcar', () => {
     expect(hoverTooltip(accept)).toContain('Enter')
   })
 
-  // The suggestions are a review the DJ is in the middle of, not a state of the Auto mark
-  // button. A bar of their own says how many there are and what accepting or removing them
-  // does, in words, the same folded and in full screen.
-  it.each([
-    ['folded', async () => {}],
-    ['full screen', async () => openFull()],
-  ])('shows the suggestions in a bar of their own over the waves, %s', async (_, layout) => {
+  // Folded, the suggestions get a bar of their own over the waves that says how many there
+  // are and what accepting or removing them does, in words.
+  it('shows the suggestions in a bar of their own over the waves, folded', async () => {
     setup()
     await ready()
-    await layout()
     await autoMark()
     const review = screen.getByTestId('cues-auto-review')
     expect(review).toHaveTextContent('2 suggestions')
@@ -315,6 +322,42 @@ describe('Auto marcar', () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(autoButton()).toBeInTheDocument()
+  })
+
+  // In full screen a bar across the window held a count and two buttons far from Auto mark,
+  // which made them. They take Auto mark's own place until the DJ answers, then it comes back.
+  it('puts the suggestions where Auto mark was in full screen, and brings Auto mark back once answered', async () => {
+    setup()
+    await ready()
+    await openFull()
+    await autoMark()
+    const review = screen.getByTestId('cues-auto-review')
+    expect(screen.getByTestId('cues-toolbar')).toContainElement(review)
+    expect(screen.getByTestId('cues-notices')).not.toContainElement(review)
+    expect(screen.queryByTestId('cues-auto-mark')).toBeNull()
+    expect(review).toHaveTextContent('2 suggestions')
+    expect(screen.getByRole('button', { name: 'Accept the 2 suggestions' })).toBe(
+      screen.getByTestId('cues-auto-accept'),
+    )
+    expect(hoverTooltip(screen.getByTestId('cues-auto-accept'))).toContain('↩')
+    const remove = screen.getByRole('button', { name: 'Remove suggestions' })
+    expect(remove).toBe(screen.getByTestId('cues-auto-discard'))
+    expect(remove.textContent).toBe('')
+    fireEvent.click(remove)
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+    expect(screen.getByTestId('cues-toolbar')).toContainElement(autoButton())
+  })
+
+  it('tells how many are sure and doubtful on the count in full screen, so the toolbar holds no more words', async () => {
+    dropProposals.mockReturnValue([sure(bar(64)), doubt(bar(128))])
+    setup()
+    await ready()
+    await openFull()
+    await autoMark()
+    const count = screen.getByTestId('cues-auto-count')
+    expect(count).toHaveTextContent(/^2 suggestions$/)
+    expect(hoverTooltip(count)).toBe('1 sure, 1 doubtful')
+    expect(screen.getByTestId('cues-auto-confidence')).toHaveTextContent(/^1 sure, 1 doubtful$/)
   })
 
   it('keeps accept and remove together and in the singular for a single suggestion', async () => {
@@ -450,17 +493,6 @@ describe('Auto marcar', () => {
     changeTrack({ contentId: '104', path: '/m/h.wav', label: 'Other' })
     expect(await screen.findByTestId('cues-auto-mark')).toBeInTheDocument()
     expect(proposals()).toEqual([])
-  })
-
-  it('sits next to the flow menu in full screen too', async () => {
-    setup()
-    await ready()
-    await openFull()
-    const actions = screen.getByTestId('cues-toolbar')
-    expect(within(actions).getByTestId('cues-auto-mark')).toBeInTheDocument()
-    await autoMark()
-    expect(within(actions).getByTestId('cues-auto-mark')).toBeInTheDocument()
-    expect(within(actions).queryByTestId('cues-auto-accept')).toBeNull()
   })
 })
 
@@ -605,7 +637,11 @@ describe('Auto marcar on its own in full screen', () => {
   // Accepting and undoing is the DJ having seen the suggestions and taken them back, the same
   // answer as removing them; only a press of Auto mark asks again.
   it.each([
-    ['all with Return', 1, () => fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })],
+    [
+      'all with Return',
+      1,
+      () => fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' }),
+    ],
     [
       'one by one with ✓',
       2,
@@ -616,28 +652,31 @@ describe('Auto marcar on its own in full screen', () => {
         }
       },
     ],
-  ])('does not bring them back when the track is opened again after the DJ accepted them %s and undid', async (_, undos, accept) => {
-    setup()
-    await ready()
-    await openFull()
-    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
-    accept()
-    for (let i = 0; i < undos; i++)
-      fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
-    expect(realMarks()).toHaveLength(0)
-    cleanup()
-    resetEditorSections()
-    dropProposals.mockClear()
-    setup()
-    await ready()
-    await openFull()
-    await wordsLoaded()
-    await new Promise((r) => setTimeout(r, 20))
-    expect(reviewBar()).toBeNull()
-    expect(dropProposals).not.toHaveBeenCalled()
-    fireEvent.click(autoButton())
-    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
-  })
+  ])(
+    'does not bring them back when the track is opened again after the DJ accepted them %s and undid',
+    async (_, undos, accept) => {
+      setup()
+      await ready()
+      await openFull()
+      await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+      accept()
+      for (let i = 0; i < undos; i++)
+        fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+      expect(realMarks()).toHaveLength(0)
+      cleanup()
+      resetEditorSections()
+      dropProposals.mockClear()
+      setup()
+      await ready()
+      await openFull()
+      await wordsLoaded()
+      await new Promise((r) => setTimeout(r, 20))
+      expect(reviewBar()).toBeNull()
+      expect(dropProposals).not.toHaveBeenCalled()
+      fireEvent.click(autoButton())
+      await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    },
+  )
 
   // A track the DJ emptied and saved is their answer for it: the save opens the editor again
   // on a track with no cues, which is not an untouched track.
@@ -734,6 +773,7 @@ describe('Auto marcar on its own in full screen', () => {
     changed()
     await waitFor(() => expect(window.api.cueProfile).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 20))
+    fireEvent.click(screen.getByTestId('cues-auto-discard'))
     fireEvent.click(autoButton())
     await waitFor(() => expect(dropProposals).toHaveBeenCalledTimes(2))
     expect(dropProposals.mock.calls[1][1]).toEqual(taste)

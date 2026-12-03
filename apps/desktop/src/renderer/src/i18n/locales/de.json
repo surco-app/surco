@@ -51,7 +51,8 @@
       },
       "sources": {
         "heading": "Aus welchen Playlists sollen die Tracks kommen?",
-        "hint": "Suche jede Playlist und markiere, ob sie Instrumentals, Gesang oder Gemischt enthält. Gemischt ist für deine Tracklists und Sets, bei denen die Reihenfolge zählt. Dort sucht Surco nach Combos, also Paaren wie einem Instrumental und einem Gesangstrack, die du in zwei oder mehr Mixen direkt nacheinander gespielt hast. Schneller geht es mit den Pfeiltasten durch die Liste und 1 für Instrumentals, 2 für Gesang oder 3 für Gemischt.",
+        "hint": "Markiere jede Playlist als Instrumentals, Gesang oder Gemischt.",
+        "info": "Gemischt ist für deine Tracklists und Sets, bei denen die Reihenfolge zählt. Dort sucht Surco nach Combos, also Paaren wie einem Instrumental und einem Gesangstrack, die du in zwei oder mehr Mixen direkt nacheinander gespielt hast. Schneller geht es mit den Pfeiltasten durch die Liste und 1 für Instrumentals, 2 für Gesang oder 3 für Gemischt.",
         "search": "Unter {{count}} Playlists suchen",
         "noHits": "Keine Playlist passt",
         "none": "Noch keine Playlist ausgewählt",
@@ -316,7 +317,7 @@
       "placeholder": "Tracks suchen",
       "clear": "Suche leeren",
       "empty": "Kein Track passt.",
-      "away": "Ihre Dateien sind nicht auf der Festplatte.",
+      "away": "Ihre Dateien sind nicht auffindbar.",
       "reset": "Suche und Filter zurücksetzen"
     },
     "sort": {
@@ -1098,6 +1099,7 @@
       "some": "Nur bei einigen Tracks. Klicken, um sie allen hinzuzufügen",
       "options": "{{app}}-Playlists",
       "unconfirmed": "Wähle die Sammlung unter Einstellungen → DJ-Software → Traktor",
+      "setUp": "Einrichten",
       "copyRemoved_one": "{{count}} Track aus „{{name}}“ entfernt",
       "copyRemoved_other": "{{count}} Tracks aus „{{name}}“ entfernt",
       "copyQueuedStays_one": "Dieser Track kommt trotzdem in „{{name}}“, sobald du {{app}} schließt",
@@ -1332,6 +1334,7 @@
       },
       "provisional": {
         "chip": "Surco-Raster · {{bpm}} BPM",
+        "tag": "Surco-Raster",
         "help": "rekordbox hat diesen Track noch nicht analysiert. Surco hat Tempo und Raster selbst gemessen, du kannst die Cues also schon setzen. Sobald rekordbox ihn analysiert, rückt Surco sie auf dessen Raster.",
         "measuring": "Raster wird gemessen…"
       },
@@ -1878,7 +1881,8 @@
     "clearListAfterConvert": "Liste leeren, wenn ein Stapel fertig ist",
     "clearListAfterConvertHint": "Die konvertierten Tracks verlassen die Liste, mit Rückgängig. Fehlgeschlagene bleiben.",
     "keepMp3Sources": "MP3- und M4A-Dateien behalten",
-    "keepMp3SourcesHint": "Die Umwandlung einer MP3 oder M4A in ein verlustfreies Format bringt keine Qualität zurück, die Datei wird nur größer. Ist dies aktiv, behalten sie ihr Format und Surco schreibt ihre Tags an das gewählte Ziel. Mit „Neben dem Original“ bleiben sie unberührt. Wenn du die Lautheit angleichst, Knackser reparierst oder Stille kürzt, wird das Audio trotzdem neu kodiert.",
+    "keepMp3SourcesHint": "Verlustfrei umgewandelt werden sie nur größer.",
+    "keepMp3SourcesInfo": "Ist dies aktiv, behalten MP3 und M4A ihr Format und Surco schreibt ihre Tags an das gewählte Ziel. Mit „Neben dem Original“ bleiben sie unberührt. Wenn du die Lautheit angleichst, Knackser reparierst oder Stille kürzt, wird das Audio trotzdem neu kodiert.",
     "keepMp3SourcesOff": "Bei MP3 oder „Wie die Quelle“ nicht nötig. MP3s bleiben ohnehin MP3.",
     "mp3Quality": "MP3-Qualität",
     "mp3Qualities": {
@@ -2050,7 +2054,7 @@
     "autoOrganized": "Sortiert",
     "syncTraktor": "Traktor-Sammlung beim Konvertieren aktualisieren",
     "syncTraktorHint": "Cue-Points und Beatgrid konvertierter Tracks werden in deine Traktor-Sammlung geschrieben. Vor dem Schreiben legt Surco ein Backup in seinem Backup-Ordner an (Einstellungen → Erweitert) und schreibt nie, während Traktor geöffnet ist.",
-    "syncTraktorIdle": "Gib unten deine Traktor-Sammlung an, um dies zu aktivieren.",
+    "syncTraktorIdle": "Gib oben deine Traktor-Sammlung an, um dies zu aktivieren.",
     "syncRekordbox": "rekordbox-Sammlung beim Konvertieren aktualisieren",
     "syncRekordboxHint": "Wenn du einen Track konvertierst oder aktualisierst, der in rekordbox liegt, folgt sein Eintrag der neuen Datei und übernimmt Titel, Künstler, Album, Genre, Label, Remixer, Kommentar, Jahr, Track- und Discnummer sowie das Cover. Playlists, Cue-Points, BPM und Tonart bleiben erhalten, und ein in Surco leeres Feld löscht das in rekordbox nicht. Vor dem Schreiben legt Surco in seinem Backup-Ordner (Einstellungen → Erweitert) ein Backup des gesamten Durchlaufs an, dazu eines je Schreibvorgang, und schreibt nie, während rekordbox geöffnet ist.",
     "syncRekordboxIdle": "Auf diesem Rechner wurde keine rekordbox-Sammlung gefunden.",
@@ -2465,7 +2469,7 @@
     "items": {
       "token": {
         "q": "Brauche ich einen Discogs-Token?",
-        "a": "Nein. Surco durchsucht Discogs ohne Einrichtung mit eigenen App-Zugangsdaten, du kannst also sofort mit dem Taggen loslegen.\n\nDiese geteilten Zugangsdaten haben ein gemeinsames Limit (60 Anfragen pro Minute über alle Surco-Nutzer), deshalb kann eine Suche in Stoßzeiten gelegentlich mit der Meldung „Limit erreicht“ fehlschlagen. Warte ein paar Sekunden und versuch es erneut.\n\nWenn du viel taggst, erstell dir kostenlos einen persönlichen Token auf discogs.com/settings/developers und füg ihn unter Einstellungen → Quellen ein. Dein Token bekommt ein eigenes privates Limit, die Suchen bleiben also schnell, egal wie viel bei Surco los ist. Das automatische Abgleichen der ganzen Liste braucht dagegen deinen eigenen Token."
+        "a": "Nein. Surco durchsucht Discogs ohne Einrichtung mit eigenen App-Zugangsdaten, du kannst also sofort mit dem Taggen loslegen.\n\nDiese geteilten Zugangsdaten haben ein gemeinsames Limit (60 Anfragen pro Minute über alle Surco-Nutzer), deshalb kann eine Suche in Stoßzeiten gelegentlich mit der Meldung „Limit erreicht“ fehlschlagen. Warte ein paar Sekunden und versuch es erneut.\n\nWenn du viel taggst, erstell dir kostenlos einen persönlichen Token auf discogs.com/settings/developers und füg ihn unter <0>Einstellungen → Quellen</0> ein. Dein Token bekommt ein eigenes privates Limit, die Suchen bleiben also schnell, egal wie viel bei Surco los ist. Das automatische Abgleichen der ganzen Liste braucht dagegen deinen eigenen Token."
       },
       "quality": {
         "q": "Warum ist ein Track als „Zweifelhaft“ markiert?",

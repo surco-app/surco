@@ -7,6 +7,7 @@ import type { PlaylistRole, SessionHarmony } from '../../../shared/sessionTypes'
 import type { SourceNode } from '../../../shared/types'
 import { playlistOptions } from '../lib/rekordboxPlaylists'
 import { playlistIdsUnder } from './CheckTree'
+import { InfoTip } from './InfoTip'
 import { PlaylistRolePicker } from './PlaylistRolePicker'
 import { PlaylistTree } from './PlaylistTree'
 import { flattenPlaylists } from './SourceTree'
@@ -166,8 +167,9 @@ export function SourcesStep({
   const onlyIds = only && chosen.length > 0 ? new Set(chosen) : undefined
   return (
     <div className="flex flex-col gap-3">
-      <p data-testid="session-wizard-sources-hint" className="text-xs text-fg-dim">
-        {tr('sessions.wizard.sources.hint')}
+      <p className="flex items-center gap-1.5 text-xs text-fg-dim">
+        <span data-testid="session-wizard-sources-hint">{tr('sessions.wizard.sources.hint')}</span>
+        <InfoTip label={tr('sessions.wizard.sources.info')} testid="session-wizard-sources-info" />
       </p>
       <div className="flex flex-col overflow-hidden rounded-[10px] border border-[var(--color-line)] bg-[var(--color-field)]">
         <PlaylistTree
@@ -208,6 +210,7 @@ export function SourcesStep({
                 value={roles[id] ?? null}
                 onChange={(role) => onPick(id, role)}
                 testIdPrefix={`session-wizard-role-${id}`}
+                keys
               />
             ) : null
           }

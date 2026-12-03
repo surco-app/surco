@@ -12,6 +12,7 @@ import type React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Release } from '../../../shared/types'
+import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useWindowFocus } from '../hooks/useWindowFocus'
 import { coverSourceOf } from '../lib/coverSource'
 import { imageUrlsFromDrag } from '../lib/dragImages'
@@ -140,6 +141,10 @@ export function CoverPicker({
       : distinctCovers.length > 1
         ? tr('editor.coversDistinct', { count: distinctCovers.length })
         : tr('editor.coversSome', { count: carried.length, total: selectedTracks?.length ?? 0 })
+  // Until the tags are read Surco doesn't know whether the file carries artwork, so the
+  // well waits as a placeholder instead of inviting the user to add a cover it may have.
+  const readingTags = !isMulti && !!item.loadingMeta
+  const handoff = useSkeletonHandoff(readingTags, true)
   const [coverDragging, setCoverDragging] = useState(false)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   // The artwork the file arrived with: its embedded cover, not whatever coverUrl
@@ -392,7 +397,10 @@ export function CoverPicker({
   // images). It only swaps the artwork, leaving the rest of the metadata untouched.
   function pickCoverImage(delta: number): void {
     const i = stepImageIndex(coverChoices, displayCover, delta)
-    if (i < 0) return
+    if (i >= 0) pickCoverAt(i)
+  }
+
+  function pickCoverAt(i: number): void {
     const group = { group: stepGroup() }
     if (isMulti) onApplyCoverAll?.(coverChoices[i].uri, coverChoices[i].path, group)
     else
@@ -457,7 +465,10 @@ export function CoverPicker({
         }}
       />
       {displayCover ? (
-        <div className="group relative w-24 shrink-0 @[26rem]:w-32 compact:@[26rem]:w-24">
+        <div
+          {...handoff}
+          className="group relative w-24 shrink-0 @[26rem]:w-32 compact:@[26rem]:w-24"
+        >
           {/* The button opens the artwork big; the img inside keeps its own drag-out
               gesture (an actual drag suppresses the click, so the two don't fight). */}
           <button
@@ -490,8 +501,17 @@ export function CoverPicker({
           </button>
           {coverActions}
         </div>
+      ) : readingTags ? (
+        <div
+          data-testid="cover-skeleton"
+          aria-hidden="true"
+          className="skeleton-sweep h-24 w-24 shrink-0 rounded-xl bg-[var(--color-panel-2)] @[26rem]:h-32 @[26rem]:w-32 compact:@[26rem]:h-24 compact:@[26rem]:w-24"
+        />
       ) : (
-        <div className="group relative w-24 shrink-0 @[26rem]:w-32 compact:@[26rem]:w-24">
+        <div
+          {...handoff}
+          className="group relative w-24 shrink-0 @[26rem]:w-32 compact:@[26rem]:w-24"
+        >
           <button
             ref={pickRef}
             type="button"
@@ -541,12 +561,38 @@ export function CoverPicker({
         </div>
       )}
       <div className="flex min-w-0 flex-col items-start gap-1.5 @[26rem]:items-stretch @[26rem]:gap-0">
-        {!displayCover && !coversLabel && (
+        {!displayCover && !coversLabel && !readingTags && (
           <p aria-hidden="true" className="text-xs text-fg-faint @[26rem]:hidden">
             {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
           </p>
         )}
-        {coverChoices.length > 1 && (
+        {/* With nothing picked a counter would read "0/4" and make the user step through
+            covers blind, so the candidates show as thumbnails to pick from by sight. */}
+        {!displayCover && !readingTags && coverChoices.length > 0 && (
+          <div className="flex w-32 flex-wrap gap-1 @[26rem]:mt-1.5 @[26rem]:justify-center compact:@[26rem]:w-24">
+            {coverChoices.map((c, i) => (
+              <button
+                key={c.uri}
+                type="button"
+                data-testid="cover-choice"
+                aria-label={tr('editor.coverPosition', {
+                  position: i + 1,
+                  total: coverChoices.length,
+                })}
+                onClick={() => pickCoverAt(i)}
+                className="press shrink-0 rounded-md"
+              >
+                <img
+                  src={c.uri}
+                  alt=""
+                  draggable={false}
+                  className="h-7 w-7 rounded-md object-cover outline outline-1 -outline-offset-1 outline-on-scrim/10 hover:opacity-80"
+                />
+              </button>
+            ))}
+          </div>
+        )}
+        {displayCover && coverChoices.length > 1 && (
           <div
             data-testid="cover-image-picker"
             className="flex items-center gap-2 @[26rem]:mt-1.5 @[26rem]:justify-center"
@@ -563,8 +609,8 @@ export function CoverPicker({
             {(() => {
               const pos = coverChoices.findIndex((c) => c.uri === displayCover) + 1
               const total = coverChoices.length
-              // 0 (not '–') when no cover is selected, e.g. just after deleting one: the
-              // arrows still step into the choices, so "0/4" reads as "none of 4 picked".
+              // 0 (not '–') when the cover is none of the choices, e.g. a dropped image:
+              // the arrows still step into them, so "0/4" reads as "none of 4 picked".
               // Read aloud, "2/4" is "two slash four", so assistive tech gets the words.
               return (
                 <>

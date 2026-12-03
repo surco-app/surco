@@ -55,7 +55,8 @@ export function CoverLightbox({ src, fullResFrom, nav, onClose }: Props): React.
       backdropTestId="cover-lightbox-backdrop"
       dialogTestId="cover-lightbox"
       label={tr('editor.coverView')}
-      className="flex max-h-[90vh] max-w-[90vw] flex-col items-center gap-2"
+      cap="90vh"
+      className="flex max-w-[90vw] flex-col items-center gap-2"
     >
       {/* The box keeps its size while the full cover loads; the cover is never blown up past
       its own pixels, which would blur the very detail it is opened to judge, and its rounded

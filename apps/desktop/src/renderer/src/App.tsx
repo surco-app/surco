@@ -21,6 +21,7 @@ import { effectiveMeta } from '../../shared/customFields'
 import {
   CUE_PROGRAMS,
   type CueProgram,
+  type DjProgram,
   LIBRARY_PROGRAMS,
   type LibraryProgram,
   PROGRAM_CAN,
@@ -147,6 +148,7 @@ import { useMatchingSuggestions } from './hooks/useMatchingSuggestions'
 import { useMediaSession } from './hooks/useMediaSession'
 import { useMetadataClipboard } from './hooks/useMetadataClipboard'
 import { useMetaUndo } from './hooks/useMetaUndo'
+import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
 import { usePlayer } from './hooks/usePlayer'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
@@ -905,8 +907,11 @@ export default function App(): React.JSX.Element {
   // gated on a token and only fires once a file's own metadata is read so the search
   // has a query. Queued visible-only, so a big folder probes the rows in view as they
   // scroll past rather than firing every file at the rate limit.
-  // The Music playlist read again after Music moved files it lacked: that read gives the notice.
+  // The Music playlist read again after Music moved files it lacked: that read gives the count.
   const relocatingPlaylist = useRef<string | null>(null)
+  // How many tracks of each opened playlist have no file on disk, keyed `source:id`. The tree
+  // marks them beside the playlist's count: a floating notice covered the sidebar it named.
+  const [missingFiles, setMissingFiles] = useState<Record<string, number>>({})
   const {
     tracks,
     pendingNew,
@@ -1044,18 +1049,13 @@ export default function App(): React.JSX.Element {
       }
       return relocated
     },
-    // Same card as the files missing when the playlist opened: the background check found
-    // these gone later, since the files Surco knows are taken as there at the opening.
+    // Added to the files missing when the playlist opened: the background check found these
+    // gone later, since the files Surco knows are taken as there at the opening.
     onSourceFilesGone: (count) => {
-      const name = browser.playlist?.name
-      if (!name) return
-      pushToast(store, {
-        key: 'source-missing-files',
-        tone: 'neutral',
-        message: tr('sources.missing', { count, name }),
-        duration: 4000,
-        testid: 'app-notice',
-      })
+      const key =
+        browser.source && browser.playlist ? `${browser.source}:${browser.playlist.id}` : null
+      if (!key) return
+      setMissingFiles((m) => ({ ...m, [key]: (m[key] ?? 0) + count }))
     },
     // One disk-cache round trip for the whole freshly-dropped batch, so the list's quality
     // dot and clipping flag can appear before any per-track probe runs. Fire-and-forget:
@@ -1677,13 +1677,11 @@ export default function App(): React.JSX.Element {
       noticedPlaylist.current = opened
       const noFile = sourceEntries.filter((e) => !e.separator && e.path === null).length
       const missing = noFile + notOnDisk
-      if (missing === 0) return
-      pushToast(store, {
-        key: 'source-missing-files',
-        tone: 'neutral',
-        message: tr('sources.missing', { count: missing, name: sourcePlaylist.name }),
-        duration: 4000,
-        testid: 'app-notice',
+      setMissingFiles((m) => {
+        if (missing > 0) return { ...m, [opened]: missing }
+        if (!(opened in m)) return m
+        const { [opened]: _, ...rest } = m
+        return rest
       })
     })
   }, [
@@ -1695,8 +1693,6 @@ export default function App(): React.JSX.Element {
     openSourcePlaylistStable,
     mapTracks,
     queryClient,
-    store,
-    tr,
   ])
 
   useEffect(() => window.api.onProcessProgress(stageTrack), [stageTrack])
@@ -2444,7 +2440,8 @@ export default function App(): React.JSX.Element {
     tracksRef,
   })
 
-  const openSettings = (tab: SettingsTab = 'general'): void => overlays.openSettings(tab)
+  const openSettings = (tab: SettingsTab = 'general', program?: DjProgram): void =>
+    overlays.openSettings(tab, program)
 
   function closeSettings(): void {
     overlays.close()
@@ -2464,7 +2461,7 @@ export default function App(): React.JSX.Element {
     const rows = []
     for (const el of rowEls.current.values()) {
       const span = el.querySelector<HTMLElement>('[data-fit]')
-      if (span) rows.push({ scrollWidth: span.scrollWidth, clientWidth: span.clientWidth })
+      if (span) rows.push(fitOverflow(span))
     }
     columns.fit('list', contentDeficit(rows))
   }, [columns.fit])
@@ -5278,6 +5275,7 @@ export default function App(): React.JSX.Element {
                   treeUsbProgram={treeUsbProgram}
                   exportTreeToUsb={exportTreeToUsb}
                   newPlaylistRef={newPlaylistRef}
+                  missingFiles={missingFiles}
                 />
                 {copiesOpen && (
                   <div className="flex min-w-0 flex-1 flex-col">

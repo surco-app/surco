@@ -1591,7 +1591,7 @@ describe('Editor VirtualDJ lists field', () => {
 })
 
 describe('Editor Traktor Playlists field without a confirmed collection', () => {
-  it('stays disabled and says where to choose the collection, since Surco writes only to that one', async () => {
+  it('offers to set the collection up instead of the field, since Surco writes only to that one', async () => {
     Object.assign(window.api, {
       dj: djReads({
         traktor: {
@@ -1608,10 +1608,10 @@ describe('Editor Traktor Playlists field without a confirmed collection', () => 
     })
     renderEditor({ id: 'a' }, 'wav', { visibleFields: ['traktorPlaylists'] })
     const field = await screen.findByTestId('traktor-playlists-field')
-    await waitFor(() =>
-      expect(field).toHaveTextContent('Choose the collection in Settings → DJ software → Traktor'),
-    )
-    expect(within(field).getByTestId('playlists-summary')).toBeDisabled()
+    const setUp = await within(field).findByTestId('playlists-set-up')
+    expect(setUp).toHaveTextContent('Set up')
+    expect(hoverTooltip(setUp)).toBe('Choose the collection in Settings → DJ software → Traktor')
+    expect(within(field).queryByTestId('playlists-summary')).toBeNull()
   })
 })
 
@@ -6106,7 +6106,7 @@ describe('Editor properties panel', () => {
     const summary = await screen.findByTestId('properties-summary')
     await waitFor(() => expect(summary).toHaveTextContent('WAV'))
     expect(summary).toHaveTextContent('44.1 kHz')
-    expect(summary).toHaveTextContent('16 Bit')
+    expect(summary).toHaveTextContent('16-bit')
     expect(summary).toHaveTextContent('Stereo')
     expect(summary).toHaveTextContent('55.7 MB')
     expect(screen.queryByTestId('properties-readout')).not.toBeInTheDocument()
@@ -6119,7 +6119,7 @@ describe('Editor properties panel', () => {
     renderEditor({ id: 'a' })
     fireEvent.click(screen.getByRole('button', { name: 'Properties' }))
     expect(await screen.findByTestId('property-sampleRate')).toHaveTextContent('44.1 kHz')
-    expect(screen.getByTestId('property-bitDepth')).toHaveTextContent('16 Bit')
+    expect(screen.getByTestId('property-bitDepth')).toHaveTextContent('16-bit')
     expect(screen.getByTestId('property-channelMode')).toHaveTextContent('Stereo')
     expect(screen.getByTestId('property-bitrate')).toHaveTextContent('1411 kbps')
     expect(screen.getByTestId('property-size')).toHaveTextContent('55.7 MB')

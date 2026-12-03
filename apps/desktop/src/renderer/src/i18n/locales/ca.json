@@ -51,7 +51,8 @@
       },
       "sources": {
         "heading": "De quines playlists surten les pistes?",
-        "hint": "Cerca cada playlist i marca si té Bases, Vocals o Barrejades. Barrejades és per als teus tracklists i sets, on importa l'ordre. Allà Surco cerca combos, parelles com una base i una vocal que has posat seguides en dues mescles o més. Per anar més de pressa, recorre la llista amb les fletxes i prem 1 per a Bases, 2 per a Vocals o 3 per a Barrejades.",
+        "hint": "Marca cada playlist com a Bases, Vocals o Barrejades.",
+        "info": "Barrejades és per als teus tracklists i sets, on importa l'ordre. Allà Surco cerca combos, parelles com una base i una vocal que has posat seguides en dues mescles o més. Per anar més de pressa, recorre la llista amb les fletxes i prem 1 per a Bases, 2 per a Vocals o 3 per a Barrejades.",
         "search": "Cercar entre {{count}} playlists",
         "noHits": "Cap playlist no coincideix",
         "none": "Encara no has triat cap playlist",
@@ -316,7 +317,7 @@
       "placeholder": "Cercar pistes",
       "clear": "Esborrar la cerca",
       "empty": "Cap pista no coincideix.",
-      "away": "Els seus fitxers no són al disc.",
+      "away": "No es troben els seus fitxers.",
       "reset": "Esborrar la cerca i els filtres"
     },
     "sort": {
@@ -1098,6 +1099,7 @@
       "some": "Només en algunes pistes. Fes clic per posar-la a totes",
       "options": "Playlists de {{app}}",
       "unconfirmed": "Tria la col·lecció a Configuració → Programes de DJ → Traktor",
+      "setUp": "Configura",
       "copyRemoved_one": "{{count}} pista treta de «{{name}}»",
       "copyRemoved_other": "{{count}} pistes tretes de «{{name}}»",
       "copyQueuedStays_one": "Aquesta pista entra igualment a «{{name}}» quan tanquis {{app}}",
@@ -1332,6 +1334,7 @@
       },
       "provisional": {
         "chip": "Graella de Surco · {{bpm}} BPM",
+        "tag": "Graella de Surco",
         "help": "rekordbox encara no ha analitzat aquesta pista. Surco n'ha calculat el tempo i la graella, així que ja pots posar els cues. Quan rekordbox l'analitzi, Surco els ajustarà a la seva graella.",
         "measuring": "Calculant la graella…"
       },
@@ -1878,7 +1881,8 @@
     "clearListAfterConvert": "Buidar la llista en acabar un lot",
     "clearListAfterConvertHint": "Les pistes convertides surten de la llista, amb Desfer. Les que fallin s'hi queden.",
     "keepMp3Sources": "Mantenir els MP3 i M4A tal com són",
-    "keepMp3SourcesHint": "Convertir un MP3 o un M4A a un format sense pèrdua no recupera qualitat, només ocupa més. Amb això activat es queden en el seu format i Surco escriu les seves etiquetes a la destinació que tinguis triada. Amb «Al costat de l'original» no els toca. Si iguales el volum, repares clics o retalles, l'àudio sí que es torna a codificar.",
+    "keepMp3SourcesHint": "Passar-los a sense pèrdua només els fa més grans.",
+    "keepMp3SourcesInfo": "Amb això activat els MP3 i M4A es queden en el seu format i Surco escriu les seves etiquetes a la destinació que tinguis triada. Amb «Al costat de l'original» no els toca. Si iguales el volum, repares clics o retalles, l'àudio sí que es torna a codificar.",
     "keepMp3SourcesOff": "No cal amb MP3 o «Igual que l'origen». Els MP3 ja es queden com a MP3.",
     "mp3Quality": "Qualitat MP3",
     "mp3Qualities": {
@@ -2050,7 +2054,7 @@
     "autoOrganized": "Organitzat",
     "syncTraktor": "Actualitzar la col·lecció de Traktor en convertir",
     "syncTraktorHint": "Els cue points i la graella de les pistes convertides s'escriuen a la teva col·lecció de Traktor. Abans d'escriure, Surco desa una còpia de seguretat a la seva carpeta de còpies (Configuració → Avançat), i mai no escriu amb Traktor obert.",
-    "syncTraktorIdle": "Indica a sota on és la teva col·lecció de Traktor per poder activar-ho.",
+    "syncTraktorIdle": "Indica a sobre on és la teva col·lecció de Traktor per poder activar-ho.",
     "syncRekordbox": "Actualitzar la col·lecció de rekordbox en convertir",
     "syncRekordboxHint": "Quan converteixes o actualitzes una pista que és a rekordbox, la seva entrada passa a apuntar al fitxer nou i rep el títol, l'artista, l'àlbum, el gènere, el segell, el remixer, el comentari, l'any, els números de pista i de disc i la caràtula. Conserva les seves playlists, els seus cue points, el BPM i la tonalitat, i un camp buit a Surco no esborra el de rekordbox. Abans d'escriure, Surco desa a la seva carpeta de còpies (Configuració → Avançat) una còpia de seguretat de tota la tanda i una altra de cada escriptura, i mai no escriu amb rekordbox obert.",
     "syncRekordboxIdle": "No s'ha trobat cap col·lecció de rekordbox en aquest ordinador.",
@@ -2465,7 +2469,7 @@
     "items": {
       "token": {
         "q": "Necessito un token de Discogs?",
-        "a": "No. Surco cerca a Discogs sense configurar res, amb les seves pròpies credencials d'app, així que pots començar a etiquetar de seguida.\n\nAquestes credencials compartides tenen un límit comú (60 peticions per minut entre tots els usuaris de Surco). Per això, en moments de molt d'ús, una cerca pot fallar amb un avís de «límit assolit». Espera uns segons i torna-ho a provar.\n\nSi etiquetes molt, genera gratis el teu propi token personal a discogs.com/settings/developers i enganxa'l a Configuració → Fonts. El teu token té el seu propi límit privat, així que les cerques van ràpides independentment de quanta gent faci servir Surco. Aparellar automàticament tota la llista sí que necessita el teu propi token."
+        "a": "No. Surco cerca a Discogs sense configurar res, amb les seves pròpies credencials d'app, així que pots començar a etiquetar de seguida.\n\nAquestes credencials compartides tenen un límit comú (60 peticions per minut entre tots els usuaris de Surco). Per això, en moments de molt d'ús, una cerca pot fallar amb un avís de «límit assolit». Espera uns segons i torna-ho a provar.\n\nSi etiquetes molt, genera gratis el teu propi token personal a discogs.com/settings/developers i enganxa'l a <0>Configuració → Fonts</0>. El teu token té el seu propi límit privat, així que les cerques van ràpides independentment de quanta gent faci servir Surco. Aparellar automàticament tota la llista sí que necessita el teu propi token."
       },
       "quality": {
         "q": "Per què una pista surt marcada com a «Dubtosa»?",

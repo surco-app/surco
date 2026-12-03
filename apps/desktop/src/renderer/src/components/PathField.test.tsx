@@ -2,10 +2,14 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { stubTextMeasure } from '../test/measureText'
 import { hoverTooltip } from '../test/tooltip'
 import { PathField } from './PathField'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('PathField', () => {
   it('shows the path and asks the caller to change it', () => {
@@ -39,5 +43,19 @@ describe('PathField', () => {
     render(<PathField value="/dj/master.db" onChange={vi.fn()} testid="f" />)
 
     expect(screen.getByTestId('f').tagName).not.toBe('INPUT')
+  })
+
+  // Every path starts with the same few folders (/Users/you/…), so cutting the end hid
+  // the one part that tells two paths apart: the folder or file it names.
+  it('cuts a long path in the middle so the folder it names stays in sight', () => {
+    const fire = stubTextMeasure(210)
+    const path = '/var/folders/bx/s98wgcyn5f/T/Surco Exports'
+    render(<PathField value={path} onChange={vi.fn()} testid="f" />)
+    fire()
+
+    expect(screen.getByTestId('path-fit')).toHaveTextContent(/^\/var\/folders\/bx…\/Surco Exports$/)
+    expect(screen.getByTestId('path-fit')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('f')).toHaveTextContent(path)
+    expect(hoverTooltip(screen.getByTestId('f'))).toEqual(path)
   })
 })

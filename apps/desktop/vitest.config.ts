@@ -9,7 +9,11 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.ts'],
+    include: [
+      'src/**/*.test.{ts,tsx}',
+      'scripts/**/*.test.ts',
+      '.claude/skills/run-desktop/**/*.test.mjs',
+    ],
     setupFiles: ['src/testTmpRoot.ts', 'src/renderer/src/test/setup.ts'],
   },
 })

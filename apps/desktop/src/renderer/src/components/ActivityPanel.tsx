@@ -3,7 +3,6 @@ import {
   AlertCircle,
   AlertTriangle,
   AudioLines,
-  CheckCircle2,
   ChevronRight,
   Copy,
   Database,
@@ -127,12 +126,13 @@ function StatusIcon({ status }: { status: ActivityRow['status'] }): React.JSX.El
         {word}
       </>
     )
+  // Most steps finish fine, so a tick on each was noise around the few that need a look: a
+  // finished step keeps only the empty slot, so its label still lines up with the others.
   return (
     <>
-      <CheckCircle2
-        data-testid="activity-status-icon"
-        data-tone="faint"
-        className="h-3.5 w-3.5 shrink-0 text-fg-faint"
+      <span
+        data-testid="activity-status-slot"
+        className="h-3.5 w-3.5 shrink-0"
         aria-hidden="true"
       />
       {word}

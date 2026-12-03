@@ -51,7 +51,8 @@
       },
       "sources": {
         "heading": "¿De qué playlists salen las pistas?",
-        "hint": "Busca cada playlist y marca si tiene Bases, Vocales o Mezcladas. Mezcladas es para tus tracklists y sets, donde importa el orden. Ahí Surco busca combos, parejas como una base y una vocal que has puesto seguidas en dos o más mezclas. Para ir más rápido, recorre la lista con las flechas y pulsa 1 para Bases, 2 para Vocales o 3 para Mezcladas.",
+        "hint": "Marca cada playlist como Bases, Vocales o Mezcladas.",
+        "info": "Mezcladas es para tus tracklists y sets, donde importa el orden. Ahí Surco busca combos, parejas como una base y una vocal que has puesto seguidas en dos o más mezclas. Para ir más rápido, recorre la lista con las flechas y pulsa 1 para Bases, 2 para Vocales o 3 para Mezcladas.",
         "search": "Buscar entre {{count}} playlists",
         "noHits": "Ninguna playlist coincide",
         "none": "Aún no has elegido ninguna playlist",
@@ -316,7 +317,7 @@
       "placeholder": "Buscar pistas",
       "clear": "Borrar búsqueda",
       "empty": "Ninguna pista coincide.",
-      "away": "Sus archivos no están en el disco.",
+      "away": "No se encuentran sus archivos.",
       "reset": "Borrar búsqueda y filtros"
     },
     "sort": {
@@ -1098,6 +1099,7 @@
       "some": "Solo en algunas pistas. Haz clic para ponerla en todas",
       "options": "Playlists de {{app}}",
       "unconfirmed": "Elige la colección en Ajustes → Programas de DJ → Traktor",
+      "setUp": "Configurar",
       "copyRemoved_one": "{{count}} pista quitada de «{{name}}»",
       "copyRemoved_other": "{{count}} pistas quitadas de «{{name}}»",
       "copyQueuedStays_one": "Esta pista entra igualmente en «{{name}}» cuando cierres {{app}}",
@@ -1332,6 +1334,7 @@
       },
       "provisional": {
         "chip": "Rejilla de Surco · {{bpm}} BPM",
+        "tag": "Rejilla de Surco",
         "help": "rekordbox aún no ha analizado esta pista. Surco ha calculado el tempo y la rejilla, así que puedes poner los cues ya. Cuando rekordbox la analice, Surco los ajustará a su rejilla.",
         "measuring": "Calculando la rejilla…"
       },
@@ -1878,7 +1881,8 @@
     "clearListAfterConvert": "Vaciar la lista al terminar un lote",
     "clearListAfterConvertHint": "Las pistas convertidas salen de la lista, con Deshacer. Las que fallen se quedan.",
     "keepMp3Sources": "Mantener MP3 y M4A como están",
-    "keepMp3SourcesHint": "Convertir un MP3 o un M4A a un formato sin pérdida no recupera calidad, solo ocupa más. Con esto activo se quedan en su formato y Surco escribe sus etiquetas en el destino que tengas elegido. Con «Junto al original» no los toca. Si igualas el volumen, reparas clics o recortas, el audio sí se vuelve a codificar.",
+    "keepMp3SourcesHint": "Pasarlos a sin pérdida solo los hace más grandes.",
+    "keepMp3SourcesInfo": "Con esto activo, los MP3 y M4A se quedan en su formato y Surco escribe sus etiquetas en el destino que tengas elegido. Con «Junto al original» no los toca. Si igualas el volumen, reparas clics o recortas, el audio sí se vuelve a codificar.",
     "keepMp3SourcesOff": "No hace falta con MP3 o «Igual que el origen». Los MP3 ya se quedan como MP3.",
     "mp3Quality": "Calidad MP3",
     "mp3Qualities": {
@@ -2050,7 +2054,7 @@
     "autoOrganized": "Organizado",
     "syncTraktor": "Actualizar la colección de Traktor al convertir",
     "syncTraktorHint": "Los cue points y la rejilla de las pistas convertidas se escriben en tu colección de Traktor. Antes de escribir, Surco guarda una copia de seguridad en su carpeta de copias (Ajustes → Avanzado), y nunca escribe con Traktor abierto.",
-    "syncTraktorIdle": "Indica abajo dónde está tu colección de Traktor para poder activarlo.",
+    "syncTraktorIdle": "Indica arriba dónde está tu colección de Traktor para poder activarlo.",
     "syncRekordbox": "Actualizar la colección de rekordbox al convertir",
     "syncRekordboxHint": "Al convertir o actualizar una pista que está en rekordbox, su entrada pasa a apuntar al archivo nuevo y recibe el título, el artista, el álbum, el género, el sello, el remixer, el comentario, el año, los números de pista y disco y la carátula. Conserva sus playlists, sus cue points, su BPM y su tonalidad, y un campo vacío en Surco no borra el de rekordbox. Antes de escribir, Surco guarda en su carpeta de copias (Ajustes → Avanzado) una copia de seguridad de toda la tanda y otra de cada escritura, y nunca escribe con rekordbox abierto.",
     "syncRekordboxIdle": "No se ha encontrado ninguna colección de rekordbox en este equipo.",
@@ -2465,7 +2469,7 @@
     "items": {
       "token": {
         "q": "¿Necesito un token de Discogs?",
-        "a": "No. Surco busca en Discogs sin configurar nada, usando sus propias credenciales de app, así que puedes empezar a etiquetar al momento.\n\nEsas credenciales compartidas tienen un límite común (60 peticiones por minuto entre todos los usuarios de Surco), por lo que en momentos de mucho uso una búsqueda puede fallar con un aviso de «límite alcanzado». Espera unos segundos y vuelve a intentarlo.\n\nSi etiquetas mucho, genera gratis tu propio token personal en discogs.com/settings/developers y pégalo en Ajustes → Fuentes. Tu token tiene su propio límite privado, así que las búsquedas van rápidas sin importar cuánta gente esté usando Surco. Emparejar automáticamente toda la lista sí necesita tu propio token."
+        "a": "No. Surco busca en Discogs sin configurar nada, usando sus propias credenciales de app, así que puedes empezar a etiquetar al momento.\n\nEsas credenciales compartidas tienen un límite común (60 peticiones por minuto entre todos los usuarios de Surco), por lo que en momentos de mucho uso una búsqueda puede fallar con un aviso de «límite alcanzado». Espera unos segundos y vuelve a intentarlo.\n\nSi etiquetas mucho, genera gratis tu propio token personal en discogs.com/settings/developers y pégalo en <0>Ajustes → Fuentes</0>. Tu token tiene su propio límite privado, así que las búsquedas van rápidas sin importar cuánta gente esté usando Surco. Emparejar automáticamente toda la lista sí necesita tu propio token."
       },
       "quality": {
         "q": "¿Por qué una pista sale marcada como «Dudosa»?",

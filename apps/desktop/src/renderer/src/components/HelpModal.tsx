@@ -1,8 +1,9 @@
 import { ChevronDown, MessageSquare, X } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { openFeedback } from '../lib/feedback'
+import { useOpenSettings } from '../lib/openSettingsContext'
 import { isMacOS, isWindows } from '../lib/platform'
 import { ModalShell } from './ModalShell'
 import { SectionBody } from './SectionBody'
@@ -15,7 +16,8 @@ const ITEMS = ['token', 'quality', 'format'] as const
 
 export function HelpModal({ onClose }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const [open, setOpen] = useState<string | null>(ITEMS[0])
+  const openSettings = useOpenSettings()
+  const [open, setOpen] = useState<string | null>(null)
   // The Apple Music FAQ describes a macOS-only integration, so off macOS it would
   // document a feature the app doesn't offer; Windows instead gets an entry on
   // what differs there (no Apple Music, WAV tags invisible to Explorer).
@@ -26,7 +28,8 @@ export function HelpModal({ onClose }: Props): React.JSX.Element {
       onClose={onClose}
       backdropTestId="help-backdrop"
       labelledBy="help-title"
-      className="flex max-h-[80vh] w-[560px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
+      cap="80vh"
+      className="flex w-[560px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
       <div className="-mx-6 -mt-6 mb-4 flex items-center justify-between border-b border-[var(--color-line)] px-6 pt-5 pb-3">
         <h2 id="help-title" className="text-base font-semibold">
@@ -68,7 +71,19 @@ export function HelpModal({ onClose }: Props): React.JSX.Element {
                   data-testid={`help-a-${id}`}
                   className="whitespace-pre-line pb-4 text-sm leading-relaxed text-fg-dim"
                 >
-                  {tr(`help.items.${id}.a`)}
+                  {/* Opening Settings replaces Help, since only one modal is ever up. */}
+                  <Trans
+                    i18nKey={`help.items.${id}.a`}
+                    components={[
+                      <button
+                        key="settings"
+                        type="button"
+                        data-testid={`help-${id}-settings`}
+                        onClick={() => openSettings('search')}
+                        className="press text-[var(--color-accent)] hover:underline"
+                      />,
+                    ]}
+                  />
                 </p>
               </SectionBody>
             </div>

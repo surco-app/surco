@@ -8,6 +8,8 @@ import { LAYER } from '../lib/layers'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { type MenuPlacement, placeMenu, useCloseOnMove } from './menuPlacement'
 
+const SEGMENTED_HEIGHT = 40
+
 interface SelectOption {
   value: string
   label: string
@@ -39,6 +41,9 @@ interface Props {
   // A trigger the height of a line of text, for a menu that sits inside a list row
   // without making the row taller.
   compact?: boolean
+  // As tall as a segmented control (its border, padding and one line of text), for a menu
+  // that sits among them in a settings form.
+  tall?: boolean
   labelClass?: string
   // Repeats the label as a title at the top of the open menu, for a menu whose options
   // are too terse to say what they choose.
@@ -67,6 +72,7 @@ export function Select({
   testid,
   fullWidth = false,
   compact = false,
+  tall = false,
   labelClass = '',
   heading = false,
   bare = false,
@@ -309,6 +315,7 @@ export function Select({
           e.stopPropagation()
           if (!open) toggle()
         }}
+        style={tall ? { height: SEGMENTED_HEIGHT } : undefined}
         className={`flex min-w-0 max-w-full items-center gap-1.5 pr-1.5 pl-2 text-xs outline-none ${look} ${compact ? 'h-6' : 'h-8'} ${fullWidth ? 'w-full' : ''}`}
       >
         {selected?.icon && <selected.icon aria-hidden="true" className="size-3.5 shrink-0" />}

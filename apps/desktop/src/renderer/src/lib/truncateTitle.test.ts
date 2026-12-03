@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { truncateTitleMiddle } from './truncateTitle'
+import { truncatePathMiddle, truncateTitleMiddle } from './truncateTitle'
 
 const graphemes = (s: string): string[] =>
   Array.from(
@@ -40,6 +40,15 @@ describe('truncateTitleMiddle', () => {
   it('gives up when the kept end alone would not fit, so the row still shows the start', () => {
     expect(truncateTitleMiddle('Pray (W.I.P. In The Church Mix)', 6, width)).toBe(
       'Pray (W.I.P. In The Church Mix)',
+    )
+  })
+
+  it('keeps the version alone when asked, for a row under a release that already names the track', () => {
+    expect(
+      truncateTitleMiddle('Pray (W.I.P. In The Church Dub)', 6, width, { tailAlone: true }),
+    ).toBe('… Dub)')
+    expect(truncateTitleMiddle('Pray (Original Version)', 6, width, { tailAlone: true })).toBe(
+      'Pray (Original Version)',
     )
   })
 
@@ -103,5 +112,41 @@ describe('truncateTitleMiddle', () => {
     const out = truncateTitleMiddle('WWWW WWWW WWWW (Extended Mix)', 20, wide)
     expect(wide(out)).toBeLessThanOrEqual(20)
     expect(out.endsWith('… Mix)')).toBe(true)
+  })
+})
+
+describe('truncatePathMiddle', () => {
+  const path = '/var/folders/bx/s98wgcyn5f/T/Surco Exports'
+
+  it('keeps the last folder of a long path, the one that says where the files go', () => {
+    expect(truncatePathMiddle(path, path, 30, width)).toBe('/var/folders/bx…/Surco Exports')
+  })
+
+  it('cuts the path inside a sentence and leaves the words after it whole', () => {
+    const text = `Die Dateien werden in ${path} gespeichert`
+    const out = truncatePathMiddle(text, path, 54, width)
+    expect(out.startsWith('Die Dateien werden in /var')).toBe(true)
+    expect(out.endsWith('…/Surco Exports gespeichert')).toBe(true)
+    expect(width(out)).toBeLessThanOrEqual(54)
+  })
+
+  it('reads a Windows path the same way', () => {
+    const windows = 'C:\\Users\\dj\\AppData\\Roaming\\Surco'
+    expect(truncatePathMiddle(windows, windows, 18, width)).toBe('C:\\Users\\dj…\\Surco')
+  })
+
+  it('leaves a path that fits, and a value with no folder in it, as they are', () => {
+    expect(truncatePathMiddle(path, path, 60, width)).toBe(path)
+    expect(truncatePathMiddle('Default folder', 'Default folder', 5, width)).toBe('Default folder')
+  })
+
+  it('keeps the folder a file sits in as well, since every Traktor version names its file collection.nml', () => {
+    const nml = '/Users/dj/Documents/Native Instruments/Traktor 4.0.2/collection.nml'
+    expect(truncatePathMiddle(nml, nml, 40, width)).toBe('/Users/dj/…/Traktor 4.0.2/collection.nml')
+    expect(truncatePathMiddle(nml, nml, 20, width)).toBe('/Use…/collection.nml')
+  })
+
+  it('gives up when the last folder alone would not fit, so the start still shows', () => {
+    expect(truncatePathMiddle(path, path, 12, width)).toBe(path)
   })
 })

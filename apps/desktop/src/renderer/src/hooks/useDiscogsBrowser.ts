@@ -129,6 +129,9 @@ export interface DiscogsBrowser {
   // Whether the expanded row's tracklist is still loading, so its row shows a skeleton.
   loading: boolean
   busy: boolean
+  // The box holds a term the search has not run yet: the tag read or the typing pause is
+  // holding its commit, so the list is about to fill rather than idle.
+  searchPending: boolean
   // A search that ran and settled with zero rows to show — distinct from the idle,
   // never-searched state so the panel can offer a "no matches" placeholder instead of the
   // "choose an album" hint.
@@ -643,6 +646,7 @@ export function useDiscogsBrowser(
   const loading = releaseQuery.isFetching
   const searching = fetching.some(Boolean)
   const busy = searching || autoProbing || releaseQuery.isFetching
+  const searchPending = query.trim() !== '' && query !== searchTerm
   // A search that ran and settled with nothing to show — the searched-but-empty case, kept
   // distinct from the never-searched-yet idle state so the panel can say "no matches" instead
   // of the "choose an album" hint.
@@ -699,6 +703,7 @@ export function useDiscogsBrowser(
       choosingBest,
       loading,
       busy,
+      searchPending,
       noResults,
       error,
       failedSources,
@@ -724,6 +729,7 @@ export function useDiscogsBrowser(
       choosingBest,
       loading,
       busy,
+      searchPending,
       noResults,
       error,
       failedSources,

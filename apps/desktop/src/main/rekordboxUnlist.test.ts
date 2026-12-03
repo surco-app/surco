@@ -2,8 +2,9 @@ import { access, chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as rekordboxDb from './rekordboxDb'
 import { openRekordboxDb } from './rekordboxDb'
-import { makeDuplicatesDb, OLD, openEncrypted } from './rekordboxDuplicatesFixture'
+import { makeDuplicatesDb, OLD, openEncrypted, rawKeyOf } from './rekordboxDuplicatesFixture'
 import { unlistRekordboxReports } from './rekordboxUnlist'
 
 async function unlistOutcomes(...args: Parameters<typeof unlistRekordboxReports>) {
@@ -22,7 +23,7 @@ let TRACK: string
 let ALONE: string
 
 function query<T>(sql: string, ...args: unknown[]): T[] {
-  const db = openRekordboxDb(dbPath)
+  const db = openRekordboxDb(dbPath, { key: rawKeyOf(dbPath) })
   if (!db) throw new Error('could not reopen the collection')
   const rows = db.prepare(sql).all(...args) as T[]
   db.close()
@@ -79,6 +80,17 @@ beforeEach(async () => {
 })
 
 describe('unlistRekordboxReports', () => {
+  // Each open with the passphrase runs SQLCipher's 256000-round derivation, about 150 ms,
+  // synchronously on the main process: three per run froze the window for half a second.
+  // The key derived once per collection, off the main thread, opens it at once.
+  it('opens the collection only with the key derived once, never with the passphrase', async () => {
+    const open = vi.spyOn(rekordboxDb, 'openRekordboxDb')
+    expect(await unlistOutcomes(dbPath, [TRACK])).toEqual(['unlisted'])
+    expect(open.mock.calls.length).toBeGreaterThan(1)
+    for (const [, options] of open.mock.calls) expect(options?.key).toMatch(/^x'/)
+    open.mockRestore()
+  })
+
   // The file is going to the trash: an entry left in a set would point at a file that is gone.
   // The row and its cues stay, since nothing measured that rekordbox takes a deleted row well.
   it('takes the track out of every playlist and keeps its row and cues', async () => {

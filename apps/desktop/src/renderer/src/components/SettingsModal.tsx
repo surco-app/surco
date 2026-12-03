@@ -62,6 +62,9 @@ interface Props {
   // prefs, so the app's settings state is replaced outside the Save flow.
   onSettingsReplaced: (next: Settings) => void
   initialTab?: SettingsTab
+  // The DJ software tab opens on this program, for a control elsewhere that sends the DJ
+  // to set one particular program up.
+  initialProgram?: DjProgram
   playlistLibraries?: PlaylistLibrary[]
   cueTrack?: { contentId: string; label: string }
   cueProgram?: DjProgram
@@ -74,6 +77,7 @@ export function SettingsModal({
   onPreviewTheme,
   onSettingsReplaced,
   initialTab,
+  initialProgram,
   playlistLibraries,
   cueTrack,
   cueProgram,
@@ -357,7 +361,7 @@ export function SettingsModal({
       {/* A vertical nav down the side reads like macOS System Settings and scales past the
           point a single centred row of ten tabs starts to crowd — every label gets its
           full width, and adding a tab costs a row, not horizontal space it doesn't have. */}
-      <div className="flex w-[204px] shrink-0 flex-col overflow-y-auto border-r border-[var(--color-line)] bg-[var(--color-ink)] p-3">
+      <div className="flex w-[204px] shrink-0 flex-col border-r border-[var(--color-line)] bg-[var(--color-ink)] p-3">
         <label className="mb-2 flex h-8 shrink-0 items-center gap-2 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] px-2.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-accent)]">
           <Search
             className="h-3.5 w-3.5 shrink-0 text-fg-faint"
@@ -383,90 +387,94 @@ export function SettingsModal({
             className="min-w-0 flex-1 bg-transparent text-section text-fg outline-none focus-visible:shadow-none placeholder:text-fg-faint"
           />
         </label>
-        {searching && (
-          <SettingsSearchResults
-            query={query}
-            groups={results}
-            selected={selected}
-            onSelect={setSelected}
-          />
-        )}
+        {/* Only the rows scroll: with the field inside the scroller, a short window slid
+            it away half cut under the top edge. The negative margin gives the focus ring
+            of a row room the scroller would otherwise clip. */}
         <div
-          ref={tablistRef}
-          role="tablist"
-          hidden={searching}
-          aria-orientation="vertical"
-          aria-label={tr('header.settings')}
-          // relative z-0 fences a stacking context so the pill's -z-10 stays above this
-          // column's own background instead of escaping behind it.
-          className="relative z-0 flex flex-col gap-0.5"
+          data-testid="settings-sidebar-scroll"
+          className="-mx-1 -mt-1 min-h-0 flex-1 overflow-y-auto px-1 pt-1"
         >
-          {pill && (
-            <div
-              data-testid="settings-tab-indicator"
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 right-0 left-0 -z-10 rounded-lg bg-[var(--color-row-selected)] transition-[transform,height] duration-200 ease-standard motion-reduce:transition-none"
-              style={{ transform: `translateY(${pill.top}px)`, height: pill.height }}
+          {searching && (
+            <SettingsSearchResults
+              query={query}
+              groups={results}
+              selected={selected}
+              onSelect={setSelected}
             />
           )}
-          {SETTINGS_ENTRY_GROUPS.map((group) => (
-            // A tablist may only own tabs, so the group wrapper and its heading are
-            // presentational: the heading stays a visual divider and the arrows (and a
-            // screen reader's tab count) walk one flat list.
-            <div
-              key={group.heading ?? 'main'}
-              role="presentation"
-              className="flex flex-col gap-0.5"
-            >
-              {group.heading && (
-                <p
-                  role="presentation"
-                  className="mt-3 mb-1 px-3 text-label font-medium text-fg-faint"
-                >
-                  {tr(`settings.tabGroups.${group.heading}`)}
-                </p>
-              )}
-              {group.entries.map((row) => {
-                const id = row.id
-                const active = entry.id === id
-                const Icon = SETTINGS_TAB_ICONS[id]
-                // The keyboard handler walks the flat SETTINGS_TABS order, so the button
-                // reports its index there, not its position within the group.
-                const idx = SETTINGS_ENTRIES.indexOf(row)
-                return (
-                  <button
-                    key={id}
-                    ref={(el) => {
-                      tabRefs.current[id] = el
-                    }}
-                    type="button"
-                    role="tab"
-                    id={`settings-tab-${id}`}
-                    data-testid={`settings-tab-${id}`}
-                    aria-selected={active}
-                    aria-controls="settings-tabpanel"
-                    tabIndex={active ? 0 : -1}
-                    onClick={() => {
-                      if (!active) setTab(id)
-                    }}
-                    onKeyDown={(e) => onTabKeyDown(e, idx)}
-                    // The button paints no background of its own — the sliding pill behind
-                    // it does, in the same ink sidebar and selected-row fill as the track
-                    // list, so Settings reads like the window it opens over. Text color
-                    // shares the pill's 200ms so the two arrive together.
-                    className={`flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors duration-200 ${
-                      active
-                        ? 'font-medium text-[var(--color-on-row-selected)]'
-                        : 'text-fg-muted hover:text-fg'
-                    }`}
+          <div
+            ref={tablistRef}
+            role="tablist"
+            hidden={searching}
+            aria-orientation="vertical"
+            aria-label={tr('header.settings')}
+            // relative z-0 fences a stacking context so the pill's -z-10 stays above this
+            // column's own background instead of escaping behind it.
+            className="relative z-0 flex flex-col"
+          >
+            {pill && (
+              <div
+                data-testid="settings-tab-indicator"
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 right-0 left-0 -z-10 rounded-lg bg-[var(--color-row-selected)] transition-[transform,height] duration-200 ease-standard motion-reduce:transition-none"
+                style={{ transform: `translateY(${pill.top}px)`, height: pill.height }}
+              />
+            )}
+            {SETTINGS_ENTRY_GROUPS.map((group) => (
+              // A tablist may only own tabs, so the group wrapper and its heading are
+              // presentational: the heading stays a visual divider and the arrows (and a
+              // screen reader's tab count) walk one flat list.
+              <div key={group.heading ?? 'main'} role="presentation" className="flex flex-col">
+                {group.heading && (
+                  <p
+                    role="presentation"
+                    className="mt-2.5 mb-1 px-3 text-label font-medium text-fg-faint"
                   >
-                    <Icon className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-                    {tr(row.tabs.length > 1 ? `settings.entries.${id}` : `settings.tabs.${id}`)}
-                  </button>
-                )
-              })}
-            </div>
-          ))}
+                    {tr(`settings.tabGroups.${group.heading}`)}
+                  </p>
+                )}
+                {group.entries.map((row) => {
+                  const id = row.id
+                  const active = entry.id === id
+                  const Icon = SETTINGS_TAB_ICONS[id]
+                  // The keyboard handler walks the flat SETTINGS_TABS order, so the button
+                  // reports its index there, not its position within the group.
+                  const idx = SETTINGS_ENTRIES.indexOf(row)
+                  return (
+                    <button
+                      key={id}
+                      ref={(el) => {
+                        tabRefs.current[id] = el
+                      }}
+                      type="button"
+                      role="tab"
+                      id={`settings-tab-${id}`}
+                      data-testid={`settings-tab-${id}`}
+                      aria-selected={active}
+                      aria-controls="settings-tabpanel"
+                      tabIndex={active ? 0 : -1}
+                      onClick={() => {
+                        if (!active) setTab(id)
+                      }}
+                      onKeyDown={(e) => onTabKeyDown(e, idx)}
+                      // The button paints no background of its own — the sliding pill behind
+                      // it does, in the same ink sidebar and selected-row fill as the track
+                      // list, so Settings reads like the window it opens over. Text color
+                      // shares the pill's 200ms so the two arrive together.
+                      className={`flex h-8 shrink-0 items-center gap-3 rounded-lg px-3 text-left text-sm transition-colors duration-200 ${
+                        active
+                          ? 'font-medium text-[var(--color-on-row-selected)]'
+                          : 'text-fg-muted hover:text-fg'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+                      {tr(row.tabs.length > 1 ? `settings.entries.${id}` : `settings.tabs.${id}`)}
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -572,6 +580,7 @@ export function SettingsModal({
                   detectedNmlPath={detectedNmlPath}
                   onAcceptDetectedNmlPath={acceptDetectedNmlPath}
                   searchAnchor={selectedTab === 'programs' ? selectedAnchor : undefined}
+                  initialProgram={initialProgram}
                 />
               )}
               {tab === 'naming' && <NamingTab synced={synced} patch={patch} />}

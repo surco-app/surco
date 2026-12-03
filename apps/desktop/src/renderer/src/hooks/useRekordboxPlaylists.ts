@@ -150,10 +150,13 @@ export function usePlaylistsSpec(
     // A tick on a copy goes nowhere until the check answers yes, so a field acting only on
     // copies is greyed out meanwhile; staging just records the pick for the convert.
     const onCopiesOnly = isBulk ? copies.every((path) => path !== undefined) : !!copy
-    const disabled =
-      gated && (canSave === false || (canSave === undefined && onCopiesOnly))
+    const disabled = !gated
+      ? undefined
+      : canSave === false
         ? 'unconfirmed'
-        : undefined
+        : canSave === undefined && onCopiesOnly
+          ? 'checking'
+          : undefined
     const toggleCopies = (paths: string[], target: RekordboxPlaylistTarget, on: boolean) => {
       if (gated && canSave !== true) return
       toggle(paths, target, on).catch((error) => {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
@@ -263,14 +263,21 @@ describe('ActivityPanel accessibility', () => {
     expect(rows[2]).toHaveAccessibleName(new RegExp(i18n.t('activity.statusError')))
   })
 
-  it('leaves a finished step uncoloured, so a failure is the colour the eye finds in a long feed', () => {
+  // Most of the feed finishes fine, so a tick on every row was noise around the few that
+  // matter: a finished step shows no mark, leaving the failure as the one the eye finds. Its
+  // slot stays, so the labels of finished and failed rows line up.
+  it('shows no mark on a finished step and keeps the red one on a failure, in the same slot', () => {
     renderRows([
       { id: 'b', kind: 'discogs', status: 'done', label: 'Loading release' },
       { id: 'c', kind: 'cover', status: 'error', label: 'Downloading cover' },
     ])
-    const [done, failed] = screen.getAllByTestId('activity-status-icon')
-    expect(done).toHaveAttribute('data-tone', 'faint')
-    expect(failed).toHaveAttribute('data-tone', 'danger')
+    const [done, failed] = screen.getAllByTestId('activity-row')
+    expect(within(done).queryByTestId('activity-status-icon')).toBeNull()
+    expect(within(done).getByTestId('activity-status-slot')).toBeInTheDocument()
+    expect(within(failed).getByTestId('activity-status-icon')).toHaveAttribute(
+      'data-tone',
+      'danger',
+    )
   })
 
   it('speaks a step that ended with a warning', () => {

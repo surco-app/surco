@@ -14,6 +14,7 @@ import {
   corroboratedTier,
   coverOf,
   durationProximitySec,
+  isTitleWithVersion,
   joinArtists,
   matchSignals,
   preRankResults,
@@ -1745,5 +1746,22 @@ describe('RELEASE_WRITTEN_KEYS', () => {
     const { meta } = buildReleaseMeta(own, rel, track)
     const changed = METADATA_KEYS.filter((k) => (meta[k] ?? '') !== (own[k] ?? ''))
     expect(new Set(changed)).toEqual(new Set(RELEASE_WRITTEN_KEYS))
+  })
+})
+
+// Album tracks often repeat the release title with only the mix after it, so a narrow column
+// shows just the mix. Only that exact shape counts: "Prayer" is not "Pray" with a version,
+// and a release with no title would otherwise shorten every track.
+describe('isTitleWithVersion', () => {
+  it.each([
+    ['Pray (W.I.P. In The Church Mix)', 'Pray', true],
+    ['pray  [Dub]', 'Pray', true],
+    ['Pray', 'Pray', false],
+    ['Prayer (Dub)', 'Pray', false],
+    ['Pray For Love (Dub)', 'Pray', false],
+    ['Anything (Dub)', '', false],
+    ['Anything (Dub)', '   ', false],
+  ])('%s on the release %s: %s', (title, release, expected) => {
+    expect(isTitleWithVersion(title, release)).toBe(expected)
   })
 })

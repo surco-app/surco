@@ -352,6 +352,23 @@ describe('CoverPicker resolution readout', () => {
   })
 })
 
+describe('CoverPicker while the tags are read', () => {
+  // On a NAS the tag read takes seconds; inviting the user to add artwork before Surco
+  // knows whether the file carries one reads as "this track has no cover".
+  it('shows a placeholder instead of the add-artwork invitation until the tags are read', () => {
+    renderPicker({ loadingMeta: true })
+    expect(screen.getByTestId('cover-skeleton')).toBeInTheDocument()
+    expect(screen.queryByTestId('cover-pick')).not.toBeInTheDocument()
+    expect(screen.queryByText('Drag or click to add artwork')).not.toBeInTheDocument()
+  })
+
+  it('invites the user to add artwork once the read finds none', () => {
+    renderPicker({ loadingMeta: false })
+    expect(screen.queryByTestId('cover-skeleton')).not.toBeInTheDocument()
+    expect(screen.getByTestId('cover-pick')).toBeInTheDocument()
+  })
+})
+
 describe('CoverPicker drag and counter', () => {
   const release = {
     id: 1,
@@ -525,11 +542,39 @@ describe('CoverPicker drag and counter', () => {
     expect(api.startCoverDrag).not.toHaveBeenCalled()
   })
 
-  // After deleting the cover the choices remain (so the arrows can step back into them),
-  // but nothing is selected: the counter must read "0/2", never a stray "–/2".
-  it('shows 0/N in the counter when no cover is selected', () => {
+  // A track with no artwork used to show "‹ 0/2 ›": a blind counter that made the user
+  // step through covers they couldn't see. The candidates show as thumbnails instead, so
+  // the cover is chosen by looking at it.
+  it('shows the release covers as thumbnails instead of a blind counter when the track has none', () => {
     renderWithRelease({ coverUrl: undefined })
-    expect(screen.getByTestId('cover-image-count')).toHaveTextContent('0/2')
+    const thumbs = screen.getAllByTestId('cover-choice')
+    expect(thumbs.map((b) => b.querySelector('img')?.getAttribute('src'))).toEqual([
+      'http://a/1.jpg',
+      'http://a/2.jpg',
+    ])
+    expect(thumbs.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Image 1 of 2',
+      'Image 2 of 2',
+    ])
+    expect(screen.queryByTestId('cover-image-count')).not.toBeInTheDocument()
+  })
+
+  // Clicking a thumbnail has to be the same pick as stepping to it, so it lands in the same
+  // undo group and the stepper's counter carries on from there.
+  it('picks the clicked thumbnail as the cover, like stepping to it', () => {
+    const { onChange } = renderWithRelease({ coverUrl: undefined })
+    fireEvent.click(screen.getAllByTestId('cover-choice')[1])
+    expect(onChange).toHaveBeenLastCalledWith(
+      { coverUrl: 'http://a/2.jpg', coverPath: undefined, coverRemoved: false },
+      { group: expect.any(String) },
+    )
+  })
+
+  // Once a cover is picked the thumbnails give way to the compact stepper again.
+  it('brings the stepper back once a cover is picked', () => {
+    renderWithRelease({ coverUrl: 'http://a/2.jpg' })
+    expect(screen.queryByTestId('cover-choice')).not.toBeInTheDocument()
+    expect(screen.getByTestId('cover-image-count')).toHaveTextContent('2/2')
   })
 
   // "2/4" read aloud is "two slash four", which says nothing about what is being counted
@@ -539,8 +584,9 @@ describe('CoverPicker drag and counter', () => {
     expect(within(screen.getByTestId('cover-image-picker')).getByText('Image 2 of 2')).toBeTruthy()
   })
 
-  it('reads the counter as none picked when no cover is selected', () => {
-    renderWithRelease({ coverUrl: undefined })
+  // A dropped image is none of the choices, so the stepper counts it as none of them.
+  it('reads the counter as none picked when the cover is none of the choices', () => {
+    renderWithRelease({ coverUrl: 'blob:dropped' })
     expect(
       within(screen.getByTestId('cover-image-picker')).getByText('None of the 2 images picked'),
     ).toBeTruthy()
@@ -569,7 +615,7 @@ describe('CoverPicker drag and counter', () => {
       />,
     )
     // Three image entries, two distinct covers — the duplicate collapses to one slot.
-    expect(screen.getByTestId('cover-image-count')).toHaveTextContent('0/2')
+    expect(screen.getAllByTestId('cover-choice')).toHaveLength(2)
   })
 
   // The metadata read fills embeddedCover asynchronously; clicking a row right after
@@ -757,8 +803,8 @@ describe('CoverPicker multi-select', () => {
   // on the same selection has to come back with a single ⌘Z.
   it('stamps a run of arrow presses as one undo step', () => {
     const { onApplyCoverAll } = renderMulti([
-      item({ coverUrl: 'blob:one' }),
-      item({ inputPath: '/music/b.flac', coverUrl: 'blob:two' }),
+      item({ coverUrl: 'blob:shared' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'blob:shared' }),
     ])
     fireEvent.click(screen.getByTestId('cover-next'))
     fireEvent.click(screen.getByTestId('cover-next'))
@@ -770,8 +816,8 @@ describe('CoverPicker multi-select', () => {
   // Leaving the cover and coming back is a new choice the user may want to undo alone.
   it('starts a new undo step once focus leaves the cover', () => {
     const { onApplyCoverAll } = renderMulti([
-      item({ coverUrl: 'blob:one' }),
-      item({ inputPath: '/music/b.flac', coverUrl: 'blob:two' }),
+      item({ coverUrl: 'blob:shared' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'blob:shared' }),
     ])
     const next = screen.getByTestId('cover-next')
     next.focus()
@@ -809,24 +855,23 @@ describe('CoverPicker multi-select', () => {
   // one ⌘Z would undo two selections' worth of covers.
   it('starts a new undo step when the selection changes', () => {
     const tracks = [
-      item({ coverUrl: 'blob:one' }),
-      item({ inputPath: '/music/b.flac', coverUrl: 'blob:two' }),
+      item({ coverUrl: 'blob:shared' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'blob:shared' }),
     ]
     const { onApplyCoverAll, reselect } = renderMulti(tracks)
     fireEvent.click(screen.getByTestId('cover-next'))
-    reselect([...tracks, item({ inputPath: '/music/c.flac', coverUrl: 'blob:three' })])
+    reselect([...tracks, item({ inputPath: '/music/c.flac', coverUrl: 'blob:shared' })])
     fireEvent.click(screen.getByTestId('cover-next'))
     const [first, second] = onApplyCoverAll.mock.calls.map((c) => c[2])
     expect(second.group).not.toBe(first.group)
   })
 
-  it('steps through the release images and stamps the pick on every selected track', () => {
+  it('picks a release image from its thumbnail and stamps it on every selected track', () => {
     const { onChange, onApplyCoverAll } = renderMulti([
       item({ coverUrl: 'blob:one', embeddedCover: 'blob:one' }),
       item({ inputPath: '/music/b.flac', coverUrl: 'blob:two', embeddedCover: 'blob:two' }),
     ])
-    expect(screen.getByTestId('cover-image-count')).toHaveTextContent('0/2')
-    fireEvent.click(screen.getByTestId('cover-next'))
+    fireEvent.click(screen.getAllByTestId('cover-choice')[0])
     expect(onApplyCoverAll).toHaveBeenLastCalledWith('http://a/1.jpg', undefined, {
       group: expect.any(String),
     })

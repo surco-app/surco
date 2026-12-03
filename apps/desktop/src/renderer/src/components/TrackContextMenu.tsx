@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { SourceNode } from '../../../shared/types'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { isWindows } from '../lib/platform'
+import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import type { TrackItem } from '../types'
 
 // What the menu offers for the open rekordbox crate. Present only while rekordbox is the
@@ -258,6 +259,14 @@ function PlaylistItems({
       {targets.map((target) => {
         const { node } = target
         const folder = target.folders[depth]
+        if (folder === undefined && isSeparatorPlaylist(node))
+          return (
+            <hr
+              key={node.id}
+              data-testid={`track-menu-separator-${node.id}`}
+              className="my-1 h-px border-0 bg-[var(--color-line)]"
+            />
+          )
         if (folder === undefined)
           return (
             <MenuItem
