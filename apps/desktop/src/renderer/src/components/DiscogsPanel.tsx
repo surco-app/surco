@@ -567,7 +567,10 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                             className="min-w-0 flex-1 truncate text-sm text-fg"
                           >
                             <Tooltip label={fullTitle} />
-                            <MiddleTruncatedTitle title={trackDisplayTitle(t)} />
+                            <MiddleTruncatedTitle
+                              title={trackDisplayTitle(t)}
+                              tailAlone={trackDisplayTitle(t).startsWith(release.title)}
+                            />
                             {ownArtist && (
                               <span className="block truncate text-xs text-fg-dim">
                                 {ownArtist}

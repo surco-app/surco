@@ -42,6 +42,7 @@ function truncateMiddleFrom(
   start: number,
   maxWidth: number,
   measure: (text: string) => number,
+  tailAlone = false,
 ): string {
   if (start <= 0 || measure(text) <= maxWidth) return text
   const tail = `…${text.slice(start)}`
@@ -51,15 +52,19 @@ function truncateMiddleFrom(
     if (measure(head + segment) > room) break
     head += segment
   }
-  return head === '' ? text : head + tail
+  if (head !== '') return head + tail
+  return tailAlone && measure(tail) <= maxWidth ? tail : text
 }
 
+// tailAlone is for a title whose start is already on screen elsewhere (a release's track
+// under the release's own title): there the version alone says more than its first word.
 export function truncateTitleMiddle(
   title: string,
   maxWidth: number,
   measure: (text: string) => number,
+  { tailAlone = false }: { tailAlone?: boolean } = {},
 ): string {
-  return truncateMiddleFrom(title, tailStart(title), maxWidth, measure)
+  return truncateMiddleFrom(title, tailStart(title), maxWidth, measure, tailAlone)
 }
 
 export function truncatePathMiddle(

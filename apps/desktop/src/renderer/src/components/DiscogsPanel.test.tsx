@@ -591,6 +591,62 @@ describe('long track titles of an open release', () => {
       'Pray (W.I.P. In The Church Mix)',
     )
   })
+
+  // In a narrow results column no letter of the title fits beside the mix, and the rows
+  // fell back to "Pray (…" again. The release above already says it is Pray.
+  it('shows the mix alone when the column has no room for any of the title before it', () => {
+    const fire = stubTextMeasure(42)
+    const release = {
+      provider: 'discogs' as const,
+      id: 1,
+      title: 'Pray',
+      artists: [],
+      tracklist: [
+        { position: 'A', title: 'Pray (W.I.P. In The Church Mix)' },
+        { position: 'B1', title: 'Pray (W.I.P. In The Church Dub)' },
+      ],
+    }
+    renderPanel(
+      browser({
+        results: [
+          { provider: 'discogs', id: 1, title: 'Pray', thumb: '' },
+        ] as unknown as DiscogsBrowser['results'],
+        openKey: 'discogs:1',
+        release,
+        loading: false,
+      }),
+    )
+    fire()
+    expect(
+      screen
+        .getAllByTestId('discogs-track')
+        .map((row) => within(row).getByTestId('title-fit').textContent),
+    ).toEqual(['… Mix)', '… Dub)'])
+  })
+
+  // On a compilation the release is named after something else, so the start of a track's
+  // title is nowhere else on screen and stays.
+  it('keeps the start of a title the release does not share, even in a narrow column', () => {
+    const fire = stubTextMeasure(42)
+    renderPanel(
+      browser({
+        results: [
+          { provider: 'discogs', id: 1, title: 'Hard House Nation', thumb: '' },
+        ] as unknown as DiscogsBrowser['results'],
+        openKey: 'discogs:1',
+        release: {
+          provider: 'discogs' as const,
+          id: 1,
+          title: 'Hard House Nation',
+          artists: [],
+          tracklist: [{ position: '1', title: 'Snap (Extended Mix)' }],
+        },
+        loading: false,
+      }),
+    )
+    fire()
+    expect(within(screen.getByTestId('discogs-track')).queryByTestId('title-fit')).toBeNull()
+  })
 })
 
 describe('pistas de una tarjeta plegada', () => {

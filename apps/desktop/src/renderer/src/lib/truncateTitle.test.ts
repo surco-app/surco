@@ -43,6 +43,15 @@ describe('truncateTitleMiddle', () => {
     )
   })
 
+  it('keeps the version alone when asked, for a row under a release that already names the track', () => {
+    expect(
+      truncateTitleMiddle('Pray (W.I.P. In The Church Dub)', 6, width, { tailAlone: true }),
+    ).toBe('… Dub)')
+    expect(truncateTitleMiddle('Pray (Original Version)', 6, width, { tailAlone: true })).toBe(
+      'Pray (Original Version)',
+    )
+  })
+
   it('keeps the whole parenthesis when it is a single word', () => {
     expect(truncateTitleMiddle('Somebody That I Used To Know (Remix)', 20, width)).toBe(
       'Somebody Th… (Remix)',

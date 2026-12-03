@@ -35,9 +35,12 @@ function fitText(
 
 type Fit = { ref: RefObject<HTMLSpanElement | null>; text: string }
 
-export function useMiddleTruncatedTitle(title: string): Fit {
-  return useMiddleTruncated(title, tailStart(title) > 0, `title|${title}`, (width, measure) =>
-    truncateTitleMiddle(title, width, measure),
+export function useMiddleTruncatedTitle(title: string, tailAlone = false): Fit {
+  return useMiddleTruncated(
+    title,
+    tailStart(title) > 0,
+    `title|${tailAlone}|${title}`,
+    (width, measure) => truncateTitleMiddle(title, width, measure, { tailAlone }),
   )
 }
 

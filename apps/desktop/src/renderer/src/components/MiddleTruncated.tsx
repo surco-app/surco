@@ -40,7 +40,14 @@ export function MiddleTruncatedPath({
   return <Fitted fit={useMiddleTruncatedPath(text, path)} text={text} testid="path-fit" />
 }
 
-// The version in parentheses at the end of a title stays in sight.
-export function MiddleTruncatedTitle({ title }: { title: string }): React.JSX.Element {
-  return <Fitted fit={useMiddleTruncatedTitle(title)} text={title} testid="title-fit" />
+// The version in parentheses at the end of a title stays in sight. tailAlone lets it
+// stand without the start of the title when that start is on screen already.
+export function MiddleTruncatedTitle({
+  title,
+  tailAlone,
+}: {
+  title: string
+  tailAlone?: boolean
+}): React.JSX.Element {
+  return <Fitted fit={useMiddleTruncatedTitle(title, tailAlone)} text={title} testid="title-fit" />
 }
