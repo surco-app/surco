@@ -22,7 +22,7 @@ const GONE = -1
 
 interface Deps {
   broadcast: (channel: string, status: SimilarStatus) => void
-  dates: Pick<FileSignatures, 'knows' | 'mtimeOf'>
+  dates: Pick<FileSignatures, 'remembered'>
 }
 
 const assetsWithBaseUrl = () => {
@@ -264,11 +264,11 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
           if ((await mtimeOf(path)) === 'gone') continue
           failed.delete(path)
         }
-        if (!dates.knows(path)) {
+        const mtimeMs = dates.remembered(path)
+        if (mtimeMs === undefined) {
           if (!vectors.entries().has(path) && !failed.has(path)) missing.push(path)
           continue
         }
-        const mtimeMs = await dates.mtimeOf(path)
         if (failed.get(path) !== mtimeMs && !vectors.get(path, mtimeMs)) missing.push(path)
       }
       return missing

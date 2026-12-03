@@ -97,10 +97,7 @@ afterAll(() => {
 
 // The dates Surco remembers for the files it has read (fileSignatures)
 const remembered = new Map<string, number>()
-const dates = {
-  knows: (path: string) => remembered.has(path),
-  mtimeOf: async (path: string) => remembered.get(path) ?? (await stat(path)).mtimeMs,
-}
+const dates = { remembered: (path: string) => remembered.get(path) }
 
 let counter = 0
 const makeFile = async (): Promise<string> => {

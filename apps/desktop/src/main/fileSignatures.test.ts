@@ -175,4 +175,19 @@ describe('fileSignatures', () => {
       expect(signatures.knows('/nas/a.wav')).toBe(false)
     })
   })
+
+  // The similar-sound sweep looks up every track of the collection on each read; a background
+  // check queued for each one would ask a NAS for ten thousand dates.
+  describe('remembered', () => {
+    it('answers the remembered date without asking the disk now or later', async () => {
+      const { signatures, stat, verifyStat, verify } = setup({ '/nas/a.wav': 100 }, {})
+
+      expect(signatures.remembered('/nas/a.wav')).toBe(100)
+      expect(signatures.remembered('/nas/b.wav')).toBeUndefined()
+      await verify()
+
+      expect(stat).not.toHaveBeenCalled()
+      expect(verifyStat).not.toHaveBeenCalled()
+    })
+  })
 })
