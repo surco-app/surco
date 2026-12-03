@@ -98,7 +98,8 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
   // A pair still waiting for rekordbox to close is taken back by the opposite step: every waiting
   // one goes, since any left would be written on close and undo this step, and the new one is
   // written only if rekordbox does not already stand as asked, since rekordbox writes its own
-  // Matching while it is open and may no longer be as it was queued against. Left as is, both would wait and the partner would show as pending until it closes.
+  // Matching while it is open and may no longer be as it was queued against. Left as is, both
+  // would wait and the partner would show as pending until it closes.
   // Unread, nothing is taken back and the step waits behind the other, which still ends right.
   // So too when a flush is under way once the read is back: it may have written the waiting
   // step after the read, which then no longer says how rekordbox stands.
