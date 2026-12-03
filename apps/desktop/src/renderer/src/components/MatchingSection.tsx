@@ -24,7 +24,7 @@ function searchCollection(
   if (words.length === 0) return []
   const found: CollectionTrack[] = []
   for (const track of collection) {
-    if (track.path === null || skip.has(track.contentId)) continue
+    if (track.path === null || skip.has(track.contentId.normalize('NFC'))) continue
     const text = foldText(`${track.artist} ${track.title}`)
     if (!words.every((w) => text.includes(w))) continue
     found.push(track)
@@ -94,11 +94,14 @@ export function MatchingSection({
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLDivElement>(null)
   const skip = useMemo(
-    () => new Set([selfId, ...partners.map((p) => p.contentId)]),
+    () => new Set([selfId, ...partners.map((p) => p.contentId)].map((id) => id.normalize('NFC'))),
     [selfId, partners],
   )
   const alike = useMemo(
-    () => (similar ?? []).filter((t) => !skip.has(t.contentId)).slice(0, SIMILAR_SHOWN),
+    () =>
+      (similar ?? [])
+        .filter((t) => !skip.has(t.contentId.normalize('NFC')))
+        .slice(0, SIMILAR_SHOWN),
     [similar, skip],
   )
   const results = useMemo(

@@ -231,4 +231,14 @@ describe('MatchingSection', () => {
     fireEvent.click(screen.getByTestId('matching-similar-dismiss'))
     expect(onDismissSimilar).toHaveBeenCalled()
   })
+
+  it('never lists the chosen track itself when its path is stored decomposed', () => {
+    const decomposed = 'Caf\u0065\u0301'
+    const composed = 'Caf\u00e9'
+    setup([], true, [], {
+      selfId: decomposed,
+      similar: [{ contentId: composed, path: '/m/cafe.wav', title: 'Cafe', artist: 'X' }],
+    })
+    expect(screen.queryByTestId('matching-similar')).not.toBeInTheDocument()
+  })
 })

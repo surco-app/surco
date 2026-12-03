@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
+import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SimilarStatus } from '../../../shared/similar'
 import { installApi } from '../test/api'
@@ -11,6 +13,13 @@ const TWO = ['/a', '/b']
 const THREE = ['/a', '/b', '/c']
 
 afterEach(() => vi.restoreAllMocks())
+
+const wrapperOf =
+  (client: QueryClient) =>
+  ({ children }: { children: React.ReactNode }): React.JSX.Element => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+const wrapper = wrapperOf(new QueryClient())
 
 function setup(over: {
   status?: SimilarStatus
@@ -73,7 +82,7 @@ describe('useSimilarIndex', () => {
           release = () => r(true)
         }),
     })
-    const { result } = renderHook(() => useSimilarIndex(THREE))
+    const { result } = renderHook(() => useSimilarIndex(THREE), { wrapper })
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
     expect(api.compute).toHaveBeenCalledWith('/a')
     expect(result.current.progress).toEqual({ done: 0, total: 2 })
@@ -86,7 +95,7 @@ describe('useSimilarIndex', () => {
 
   it('does nothing while the engine is not ready, so no track is listened to before the download verifies', async () => {
     const api = setup({ status: { state: 'off' }, missing: ['/a'] })
-    const { result } = renderHook(() => useSimilarIndex(ONE))
+    const { result } = renderHook(() => useSimilarIndex(ONE), { wrapper })
     await new Promise((r) => setTimeout(r, 20))
     expect(api.missing).not.toHaveBeenCalled()
     expect(result.current.progress).toBeNull()
@@ -94,7 +103,7 @@ describe('useSimilarIndex', () => {
 
   it('does nothing in the Tracks tab, where no paths are given', async () => {
     const api = setup({ missing: ['/a'] })
-    renderHook(() => useSimilarIndex(undefined))
+    renderHook(() => useSimilarIndex(undefined), { wrapper })
     await new Promise((r) => setTimeout(r, 20))
     expect(api.missing).not.toHaveBeenCalled()
   })
@@ -109,7 +118,7 @@ describe('useSimilarIndex', () => {
           release = () => r(true)
         }),
     })
-    renderHook(() => useSimilarIndex(TWO))
+    renderHook(() => useSimilarIndex(TWO), { wrapper })
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
     act(() => api.focus(false))
     await new Promise((r) => setTimeout(r, 20))
@@ -130,7 +139,7 @@ describe('useSimilarIndex', () => {
           release = () => r(true)
         }),
     })
-    renderHook(() => useSimilarIndex(TWO))
+    renderHook(() => useSimilarIndex(TWO), { wrapper })
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
     act(() => api.focus(false))
     await new Promise((r) => setTimeout(r, 20))
@@ -148,7 +157,10 @@ describe('useSimilarIndex', () => {
         }),
     })
     const first = ['/a', '/b']
-    const { rerender } = renderHook(({ p }) => useSimilarIndex(p), { initialProps: { p: first } })
+    const { rerender } = renderHook(({ p }) => useSimilarIndex(p), {
+      initialProps: { p: first },
+      wrapper,
+    })
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
     rerender({ p: ['/z'] })
     await act(async () => release())
@@ -166,7 +178,7 @@ describe('useSimilarIndex', () => {
         }),
     })
     const paths = ['/a', '/b']
-    const { result } = renderHook(() => useSimilarIndex(paths))
+    const { result } = renderHook(() => useSimilarIndex(paths), { wrapper })
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
     act(() => result.current.stop())
     await act(async () => release())
@@ -185,12 +197,101 @@ describe('useSimilarIndex', () => {
         }),
     })
     const paths = ['/a', '/b']
-    const { result } = renderHook(() => useSimilarIndex(paths))
+    const { result } = renderHook(() => useSimilarIndex(paths), { wrapper })
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
     act(() => api.push({ state: 'off' }))
     await act(async () => release())
     await new Promise((r) => setTimeout(r, 20))
     expect(api.compute).toHaveBeenCalledTimes(1)
     expect(result.current.progress).toBeNull()
+  })
+
+  describe('refreshing the similar lists while the index fills', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `/t${i}`)
+
+    function seeded() {
+      const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+      const empty = vi.fn(async () => [] as string[])
+      const full = vi.fn(async () => ['x'])
+      return { client, empty, full }
+    }
+
+    async function mountLists(
+      client: QueryClient,
+      empty: () => Promise<string[]>,
+      full: () => Promise<string[]>,
+    ) {
+      const { useQuery } = await import('@tanstack/react-query')
+      renderHook(
+        () => {
+          useQuery({ queryKey: ['similar', 'empty'], queryFn: empty })
+          useQuery({ queryKey: ['similar', 'full'], queryFn: full })
+        },
+        { wrapper: wrapperOf(client) },
+      )
+    }
+
+    it('refetches a list cached empty after a batch of computes, since new vectors may now fill it', async () => {
+      const { client, empty, full } = seeded()
+      let release: () => void = () => {}
+      const api = setup({
+        missing: many,
+        compute: () =>
+          new Promise<boolean>((r) => {
+            release = () => r(true)
+          }),
+      })
+      await mountLists(client, empty, full)
+      await waitFor(() => expect(empty).toHaveBeenCalledTimes(1))
+      renderHook(() => useSimilarIndex(many), { wrapper: wrapperOf(client) })
+      for (let i = 1; i <= 10; i++) {
+        await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(i))
+        await act(async () => release())
+      }
+      await waitFor(() => expect(empty).toHaveBeenCalledTimes(2))
+      expect(full).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves a list that already has tracks alone mid-run, so it never reshuffles under the pointer', async () => {
+      const { client, empty, full } = seeded()
+      let release: () => void = () => {}
+      const api = setup({
+        missing: many,
+        compute: () =>
+          new Promise<boolean>((r) => {
+            release = () => r(true)
+          }),
+      })
+      await mountLists(client, empty, full)
+      await waitFor(() => expect(full).toHaveBeenCalledTimes(1))
+      renderHook(() => useSimilarIndex(many), { wrapper: wrapperOf(client) })
+      for (let i = 1; i <= 11; i++) {
+        await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(i))
+        await act(async () => release())
+      }
+      await new Promise((r) => setTimeout(r, 20))
+      expect(full).toHaveBeenCalledTimes(1)
+    })
+
+    it('refetches every list when the run ends, so the final ranking replaces the partial one', async () => {
+      const { client, empty, full } = seeded()
+      let release: () => void = () => {}
+      const api = setup({
+        missing: ['/a', '/b'],
+        compute: () =>
+          new Promise<boolean>((r) => {
+            release = () => r(true)
+          }),
+      })
+      await mountLists(client, empty, full)
+      await waitFor(() => expect(full).toHaveBeenCalledTimes(1))
+      renderHook(() => useSimilarIndex(TWO), { wrapper: wrapperOf(client) })
+      for (let i = 1; i <= 2; i++) {
+        await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(i))
+        await act(async () => release())
+      }
+      await waitFor(() => expect(full).toHaveBeenCalledTimes(2))
+      expect(empty).toHaveBeenCalledTimes(2)
+    })
   })
 })
