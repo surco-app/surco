@@ -195,8 +195,9 @@ export interface Api {
   // The rekordbox collection on this machine, or '' when there is none.
   rekordboxCollection: () => Promise<string>
   // Where a library copy's file lives, so a replacement can tell rekordbox which path it
-  // supersedes. Empty off macOS or when Music holds no reachable file.
-  appleMusicEntryLocation: (persistentId: string) => Promise<string>
+  // supersedes. Empty off macOS or when Music holds no reachable file; null when a closed
+  // Music never said where the entry lives.
+  appleMusicEntryLocation: (persistentId: string) => Promise<string | null>
   // What Music holds for a file loaded on its own: grouping, year and the rest, plus its
   // artwork when the file carries none. Null off macOS or when no candidate entry is this
   // very file.
@@ -217,8 +218,9 @@ export interface Api {
     priority?: SearchPriority,
   ) => Promise<Release>
   // The whole Apple Music library as title/artist pairs, matched against the crate in
-  // the renderer to flag already-owned tracks. Empty off macOS.
-  loadAppleMusicLibrary: () => Promise<AppleMusicLookupCandidate[]>
+  // the renderer to flag already-owned tracks. Empty off macOS; null while Music is closed,
+  // which is never opened to be read.
+  loadAppleMusicLibrary: () => Promise<AppleMusicLookupCandidate[] | null>
   // The previous session's Apple Music snapshot read straight from disk — no
   // osascript — to seed the membership index while the fresh dump runs. Null when
   // no snapshot exists yet (first run, or the file was unreadable).

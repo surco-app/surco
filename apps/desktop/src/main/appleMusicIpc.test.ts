@@ -36,13 +36,17 @@ const setAppleMusicField = vi.fn()
 const updateInAppleMusic = vi.fn()
 const appleMusicEntryLocation = vi.fn()
 const musicEntryLocationIfOpen = vi.fn()
+const dumpAppleMusicLibrary = vi.fn()
+const runOsascript = vi.fn()
 vi.mock('./applemusic', () => ({
+  buildMusicRunningScript: () => 'return application "Music" is running',
+  runOsascript: (...args: unknown[]) => runOsascript(...args),
   appleMusicEntryLocation: (...args: unknown[]) => appleMusicEntryLocation(...args),
   musicEntryLocationIfOpen: (...args: unknown[]) => musicEntryLocationIfOpen(...args),
   addToAppleMusic: (...args: unknown[]) => addToAppleMusic(...args),
   appleMusicLimiter: { run: (fn: () => unknown) => fn() },
   deleteFromAppleMusic: (...args: unknown[]) => deleteFromAppleMusic(...args),
-  dumpAppleMusicLibrary: vi.fn(),
+  dumpAppleMusicLibrary: (...args: unknown[]) => dumpAppleMusicLibrary(...args),
   revealInAppleMusic: vi.fn(),
   setAppleMusicField: (...args: unknown[]) => setAppleMusicField(...args),
   updateInAppleMusic: (...args: unknown[]) => updateInAppleMusic(...args),
@@ -51,9 +55,10 @@ vi.mock('./applemusic', () => ({
 vi.mock('./activity', () => ({
   activity: { track: (_k: string, _l: string, fn: () => unknown) => fn() },
 }))
+const saveLibraryCache = vi.fn()
 vi.mock('./appleMusicLibraryCache', () => ({
   loadLibraryCache: vi.fn(),
-  saveLibraryCache: vi.fn(),
+  saveLibraryCache: (...args: unknown[]) => saveLibraryCache(...args),
 }))
 const loadPlaylistCache = vi.fn()
 const derivedPlaylistCache = vi.fn()
@@ -100,6 +105,55 @@ const JOB = {
   outputPath: '/music/Castion - El Consentido.aiff',
   meta: { title: 'El Consentido', artist: 'Castion' },
 }
+
+describe('applemusic:library', () => {
+  const original = process.platform
+  const SAVED = [{ title: 'Song', artist: 'Artist', persistentId: '0123456789ABCDEF' }]
+
+  beforeEach(() => {
+    handlers.clear()
+    dumpAppleMusicLibrary.mockReset()
+    saveLibraryCache.mockReset()
+    runOsascript.mockReset()
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: original, configurable: true })
+  })
+
+  // Reading the library of a closed Music opened it and kept it busy reading every track as
+  // Surco's window opened. A closed Music is not read and answers null, which the window
+  // replaces with the library it saved last time.
+  it('leaves a closed Music closed and answers null', async () => {
+    runOsascript.mockResolvedValue('false\n')
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc()
+
+    expect(await handlers.get('applemusic:library')?.(null)).toBeNull()
+    expect(dumpAppleMusicLibrary).not.toHaveBeenCalled()
+  })
+
+  it('answers null when Music quits before the read', async () => {
+    runOsascript.mockResolvedValue('true\n')
+    dumpAppleMusicLibrary.mockResolvedValue(null)
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc()
+
+    expect(await handlers.get('applemusic:library')?.(null)).toBeNull()
+    expect(saveLibraryCache).not.toHaveBeenCalled()
+  })
+
+  it('saves and answers the library an open Music gave', async () => {
+    runOsascript.mockResolvedValue('true\n')
+    dumpAppleMusicLibrary.mockResolvedValue(SAVED)
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc()
+
+    expect(await handlers.get('applemusic:library')?.(null)).toEqual(SAVED)
+    expect(saveLibraryCache).toHaveBeenCalledWith(SAVED)
+  })
+})
 
 describe('applemusic:add logging', () => {
   beforeEach(async () => {
@@ -653,6 +707,19 @@ describe('applemusic:entryLocation', () => {
     expect(await handlers.get('applemusic:entryLocation')?.(null, 'PID')).toBe('')
     expect(musicEntryLocationIfOpen).toHaveBeenCalledWith('PID')
     expect(appleMusicEntryLocation).not.toHaveBeenCalled()
+  })
+
+  // A closed Music that never told where the entry lives answers unknown. It is a normal
+  // answer, not a failure: the window asks for every matched track, and a rejection logged
+  // two stack traces for each one.
+  it('passes an unknown location on without granting anything', async () => {
+    musicEntryLocationIfOpen.mockResolvedValue(null)
+    const allowMedia = vi.fn()
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc({ allowMedia })
+
+    expect(await handlers.get('applemusic:entryLocation')?.(null, 'PID')).toBeNull()
+    expect(allowMedia).not.toHaveBeenCalled()
   })
 })
 

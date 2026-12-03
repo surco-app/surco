@@ -50,6 +50,82 @@ describe('useLibraryMembership', () => {
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
   })
 
+  // Music closed is not read, so it stays closed: the saved library stands in, and since
+  // the user may open Music and add tracks at any moment, the next refocus asks again
+  // instead of trusting the saved copy for five minutes.
+  it('shows the saved library while Music is closed and asks again on refocus', async () => {
+    let focusCb: (focused: boolean) => void = () => {}
+    const load = vi.fn().mockResolvedValue(null)
+    setApi({
+      loadAppleMusicLibrary: load,
+      loadAppleMusicLibraryCached: vi
+        .fn()
+        .mockResolvedValue([{ title: 'Strobe', artist: 'deadmau5' }]),
+      onWindowFocus: (cb: (f: boolean) => void) => {
+        focusCb = cb
+        return () => {}
+      },
+    })
+    const { result } = renderHook(() => useLibraryMembership(3, 'appleMusic'), {
+      wrapper: wrapper(),
+    })
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(
+        result.current.index &&
+          isInLibrary(result.current.index as AppleMusicIndex, {
+            title: 'Strobe',
+            artist: 'deadmau5',
+          }),
+      ).toBe(true),
+    )
+    expect(result.current.failed).toBe(false)
+
+    act(() => focusCb(true))
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+  })
+
+  // The saved library can be megabytes of JSON: read again on every refocus while Music
+  // stays closed, it stalled the window each time the user came back to Surco.
+  it('reads the saved library from disk once while Music stays closed', async () => {
+    let focusCb: (focused: boolean) => void = () => {}
+    const load = vi.fn().mockResolvedValue(null)
+    const cached = vi.fn().mockResolvedValue([{ title: 'Strobe', artist: 'deadmau5' }])
+    setApi({
+      loadAppleMusicLibrary: load,
+      loadAppleMusicLibraryCached: cached,
+      onWindowFocus: (cb: (f: boolean) => void) => {
+        focusCb = cb
+        return () => {}
+      },
+    })
+    const { result } = renderHook(() => useLibraryMembership(3, 'appleMusic'), {
+      wrapper: wrapper(),
+    })
+    await waitFor(() => expect(result.current.index).not.toBeNull())
+    act(() => focusCb(true))
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+    act(() => focusCb(true))
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(3))
+    expect(cached).toHaveBeenCalledTimes(1)
+    expect(result.current.index).not.toBeNull()
+  })
+
+  // An empty library would flag every track as missing from Music: with Music closed and
+  // nothing saved, the check says it could not answer.
+  it('fails when Music is closed and no library was ever saved', async () => {
+    setApi({
+      loadAppleMusicLibrary: vi.fn().mockResolvedValue(null),
+      loadAppleMusicLibraryCached: vi.fn().mockResolvedValue(null),
+      onWindowFocus: () => () => {},
+    })
+    const { result } = renderHook(() => useLibraryMembership(3, 'appleMusic'), {
+      wrapper: wrapper(),
+    })
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    expect(result.current.index).toBeNull()
+  })
+
   // Folder / overwrite destinations land in no library — there is nothing to check,
   // so neither bridge should be spawned.
   it('queries nothing without a library source', async () => {

@@ -131,7 +131,7 @@ const api: Api = {
   traktorCollectionInUse: (path: string): Promise<string | null> =>
     ipcRenderer.invoke('traktor:collectionInUse', path),
   rekordboxCollection: () => ipcRenderer.invoke('rekordbox:collection'),
-  appleMusicEntryLocation: (persistentId: string): Promise<string> =>
+  appleMusicEntryLocation: (persistentId: string): Promise<string | null> =>
     ipcRenderer.invoke('applemusic:entryLocation', persistentId),
   appleMusicEntryMeta: (
     path: string,
@@ -154,7 +154,7 @@ const api: Api = {
   ) => ipcRenderer.invoke('search:query', query, provider, priority, hints, retryOnLimit),
   getRelease: (ref: number | string, provider?: SearchProviderId, priority?: SearchPriority) =>
     ipcRenderer.invoke('search:release', ref, provider, priority),
-  loadAppleMusicLibrary: (): Promise<AppleMusicLookupCandidate[]> =>
+  loadAppleMusicLibrary: (): Promise<AppleMusicLookupCandidate[] | null> =>
     ipcRenderer.invoke('applemusic:library'),
   appleMusicFileEntries: (candidates, launch): Promise<MusicFileLookup> =>
     ipcRenderer.invoke('applemusic:fileEntries', candidates, launch),

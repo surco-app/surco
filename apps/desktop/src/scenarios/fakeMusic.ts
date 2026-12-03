@@ -430,6 +430,7 @@ export function appleMusicModule(real: AppleMusic): AppleMusic {
   return {
     ...real,
     runOsascript: async (script) => {
+      if (script === real.buildMusicRunningScript()) return `${state.running}\n`
       throw new Error(`scenario: unexpected osascript\n${script}`)
     },
     addToAppleMusic: async (filePath, meta, coverPath) => {
@@ -495,7 +496,7 @@ export function appleMusicModule(real: AppleMusic): AppleMusic {
       const entry = live(persistentId)
       if (entry) return fileOf(entry)
       if (state.running) return ''
-      throw new Error(`Music is closed and its saved library has no ${persistentId}`)
+      return null
     },
     appleMusicEntry: async (persistentId) => {
       const entry = live(persistentId)
@@ -547,13 +548,14 @@ export function appleMusicModule(real: AppleMusic): AppleMusic {
           p.entries.push(toPid)
       return 'carried'
     },
-    dumpAppleMusicLibrary: async () => real.parseLibraryDump(libraryDump()),
+    dumpAppleMusicLibrary: async () =>
+      state.running ? real.parseLibraryDump(libraryDump()) : null,
     dumpMusicReview: async () => real.parseReviewDump(reviewDump()),
     musicFileEntries: (candidates, launch, _run, keyOf, like) =>
       real.musicFileEntries(candidates, launch, run, keyOf, like),
     musicFileLocations: () => real.musicFileLocations(run),
-    musicMayHoldFile: (path, titles, closed, lookupRun, keyOf) =>
-      real.musicMayHoldFile(path, titles, closed, lookupRun ?? run, keyOf),
+    musicMayHoldFile: (path, titles, closed, lookupRun, keyOf, byFileName) =>
+      real.musicMayHoldFile(path, titles, closed, lookupRun ?? run, keyOf, byFileName),
     batchMusicRunner: (lookupRun, now) => real.batchMusicRunner(lookupRun ?? run, now),
     oneMusicLookup: (ask, lookupRun) => real.oneMusicLookup(ask, lookupRun ?? run),
     setAppleMusicField: async (

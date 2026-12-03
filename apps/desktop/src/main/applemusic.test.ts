@@ -530,7 +530,8 @@ describe('buildLocationScript', () => {
 describe('musicEntryLocationIfOpen', () => {
   const PID = 'ABCD1234ABCD1234'
   const FILE = '/Music/Media/Castion - El Consentido.m4a'
-  const saved = () => [{ artist: 'Castion', title: 'El Consentido', persistentId: PID, path: FILE }]
+  const closed = vi.fn(async (_script: string) => MUSIC_CLOSED)
+  const open = vi.fn(async (_script: string) => `${FILE}\n`)
 
   // The library card asks where a track's copy lives every time a track is shown, and again
   // when Music rewrites its library on quit. A plain tell reopened Music seconds after the
@@ -538,41 +539,43 @@ describe('musicEntryLocationIfOpen', () => {
   it('asks only while Music is open, so a closed Music stays closed', async () => {
     const run = vi.fn(async (_script: string) => MUSIC_CLOSED)
 
-    await musicEntryLocationIfOpen(PID, run, saved)
+    await musicEntryLocationIfOpen(PID, run, new Map())
 
     expect(run.mock.calls[0]?.[0]).toBe(whileMusicOpen(buildLocationScript(PID)))
     expect(run).toHaveBeenCalledTimes(1)
   })
 
-  // An empty answer means the entry holds no file: the review would offer to remove the copy
-  // and the card would drop its comparison. A closed Music answers from its saved library,
-  // the same one the renderer matched the track against.
-  it('answers a closed Music from its saved library', async () => {
-    const run = vi.fn(async (_script: string) => MUSIC_CLOSED)
+  // Quitting Music rewrites its library, and the renderer asks again for every track it
+  // shows. Music's saved library holds no locations, so the answer it gave while open is the
+  // only one there is: without it the card lost every comparison the moment Music closed.
+  it('answers a closed Music with what Music said while it was open', async () => {
+    const known = new Map<string, string>()
 
-    expect(await musicEntryLocationIfOpen(PID, run, saved)).toBe(FILE)
+    await musicEntryLocationIfOpen(PID, open, known)
+
+    expect(await musicEntryLocationIfOpen(PID, closed, known)).toBe(FILE)
   })
 
-  it('fails rather than answer no file when the saved library lacks the entry', async () => {
-    const run = vi.fn(async (_script: string) => MUSIC_CLOSED)
-
-    await expect(musicEntryLocationIfOpen('OTHER0000000000', run, saved)).rejects.toThrow()
+  // An empty answer means the entry holds no file: the review would offer to remove the copy
+  // and the card would drop its comparison. A rejection is no better, since the window asks
+  // for every matched track and each one filled the log with two stack traces.
+  it('answers unknown, not no file, for an entry a closed Music never answered', async () => {
+    expect(await musicEntryLocationIfOpen(PID, closed, new Map())).toBeNull()
   })
 
   // Measured 03/12: quitting Music while the question is on its way fails with -609 after
   // the open check passed. That is a closed Music, not a broken lookup.
   it('takes a Music quitting mid-question as closed', async () => {
+    const known = new Map([[PID, FILE]])
     const run = vi.fn(async (_script: string): Promise<string> => {
       throw new Error('execution error: Music got an error: Connection is invalid. (-609)')
     })
 
-    expect(await musicEntryLocationIfOpen(PID, run, saved)).toBe(FILE)
+    expect(await musicEntryLocationIfOpen(PID, run, known)).toBe(FILE)
   })
 
   it('returns the entry file when Music is open', async () => {
-    const run = vi.fn(async (_script: string) => `${FILE}\n`)
-
-    expect(await musicEntryLocationIfOpen(PID, run, () => null)).toBe(FILE)
+    expect(await musicEntryLocationIfOpen(PID, open, new Map())).toBe(FILE)
   })
 })
 
@@ -1743,6 +1746,43 @@ describe('musicMayHoldFile', () => {
         throw new Error('AppleEvent timed out')
       })
       await expect(musicMayHoldFile('/m/a.wav', [], none, run)).rejects.toThrow()
+    })
+
+    // Reading every location took over 85 s on a NAS library (03/12) and froze Music while
+    // Surco opened. The verdict the list shows looks for the name Music gives an untitled
+    // import, its file name, and confirms it by the location of that one entry.
+    describe('looked up by file name', () => {
+      const music = (named: string, at: string) =>
+        vi.fn(async (script: string): Promise<string> => {
+          if (script === buildMusicRunningScript()) return 'true'
+          if (script === whileMusicOpen(buildFileNamesScript()))
+            return [PID, 'Access', named, ''].join(FS)
+          if (script === whileMusicOpen(buildFileLocationsScript([PID]))) return [PID, at].join(FS)
+          throw new Error(`unexpected script ${script.slice(0, 30)}`)
+        })
+      const file = '/m/Access - Partymak.flac'
+
+      it('is listed when the entry named after the file points at it', async () => {
+        const run = music('Access - Partymak', file)
+        await expect(musicMayHoldFile(file, [], none, run, undefined, true)).resolves.toBe('listed')
+        expect(run.mock.calls.some(([s]) => s === buildFileLocationsAllScript())).toBe(false)
+      })
+
+      it('is not listed when that entry plays another file', async () => {
+        const run = music('Access - Partymak', '/m/other.flac')
+        await expect(musicMayHoldFile(file, [], none, run, undefined, true)).resolves.toBe(false)
+      })
+
+      // A closed Music has no locations to confirm a name with: a download called "Intro"
+      // would match any owned track of that title.
+      it('is never matched by file name against a closed Music', async () => {
+        const run = vi.fn(async (): Promise<string> => 'false')
+        const saved = async () => ({
+          cache: [{ title: 'Access - Partymak' }],
+          inMediaFolder: false,
+        })
+        await expect(musicMayHoldFile(file, [], saved, run, undefined, true)).resolves.toBe(false)
+      })
     })
 
     // Every location in Music is one long script (47 s for 2045 tracks on SMB): a batch of

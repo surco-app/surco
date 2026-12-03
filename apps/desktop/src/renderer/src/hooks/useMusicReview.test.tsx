@@ -1464,6 +1464,24 @@ describe('useMusicReview', () => {
       expect(result.current.staged.size).toBe(0)
     })
 
+    // A closed Music answers null for an entry it never located: the same as a failure,
+    // never the "no file" an empty answer means.
+    it('takes an unknown location like a failed one', async () => {
+      const appleMusicEntryLocation = vi
+        .fn<Api['appleMusicEntryLocation']>()
+        .mockImplementation(async (pid) => (pid === 'P' ? null : '/m/q.flac'))
+      setApi({ loadMusicReview: vi.fn().mockResolvedValue(DUPS), appleMusicEntryLocation })
+      const { result } = await ready()
+      await waitFor(() =>
+        expect(appleMusicEntryLocation.mock.calls.filter(([pid]) => pid === 'P')).toHaveLength(2),
+      )
+      await act(async () => {})
+      const [card] = result.current.duplicates
+      expect(card.locations).toEqual({ Q: '/m/q.flac' })
+      act(() => result.current.toggleStaged(card.group.key))
+      expect(result.current.staged.size).toBe(0)
+    })
+
     it('uses the retry when it succeeds', async () => {
       let failed = false
       const appleMusicEntryLocation = vi

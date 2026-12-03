@@ -250,6 +250,7 @@ async function libraryHoldsFile(
   meta: TrackMetadata | undefined,
   askMusic: boolean,
   music: { run: typeof appleMusic.runOsascript; closed: appleMusic.ClosedMusicFacts['of'] },
+  byFileName = false,
 ): Promise<LibraryHold> {
   const libraries = await librariesHolding(path, {
     traktorRead: traktorWritePath,
@@ -258,13 +259,14 @@ async function libraryHoldsFile(
   })
   if (libraries) return libraries
   if (!askMusic || process.platform !== 'darwin') return false
-  return musicHoldOf(path, meta, music)
+  return musicHoldOf(path, meta, music, byFileName)
 }
 
 async function musicHoldOf(
   path: string,
   meta: TrackMetadata | undefined,
   music: { run: typeof appleMusic.runOsascript; closed: appleMusic.ClosedMusicFacts['of'] },
+  byFileName = false,
 ): Promise<LibraryHold> {
   const titles = async () => {
     const own = await readMeta(path)
@@ -277,6 +279,7 @@ async function musicHoldOf(
       music.closed(path),
       (script, options) => appleMusic.appleMusicLimiter.run(() => music.run(script, options)),
       musicPathKey,
+      byFileName,
     )
   } catch {
     return 'unverified'
@@ -1260,10 +1263,13 @@ function scenarioApi(
       return appleMusic.oneMusicLookup((run) =>
         Promise.all(
           paths.map((path) =>
-            libraryHoldsFile(path, undefined, drivesMusic(options) && askMusic, {
-              run,
-              closed: facts.of,
-            }),
+            libraryHoldsFile(
+              path,
+              undefined,
+              drivesMusic(options) && askMusic,
+              { run, closed: facts.of },
+              true,
+            ),
           ),
         ),
       )

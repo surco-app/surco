@@ -303,20 +303,22 @@ export async function appleMusicEntryLocation(persistentId: string): Promise<str
 
 // What the renderer asks for every track it shows, and again when Music rewrites its library
 // on quit. A plain tell reopened Music right after the user quit it, so a closed Music is
-// answered from its saved library, the one the renderer matched the track against. An empty
-// answer would read as an entry without a file, so a closed Music that saved no such entry
-// fails like any other unanswered lookup.
+// answered with what Music itself said while it was open: its saved library holds no
+// locations. An empty answer would read as an entry without a file, so an entry a closed
+// Music never answered is null, unknown, which the window treats like any unanswered lookup.
+// Surco forgets an entry it relinks or deletes, and the next library read drops the entries
+// Music no longer lists, so a remembered file is never one Music stopped using.
+const answeredLocations = new Map<string, string>()
+
 export async function musicEntryLocationIfOpen(
   persistentId: string,
   run: typeof runOsascript = runOsascript,
-  saved: () => AppleMusicLookupCandidate[] | null = loadLibraryCache,
-): Promise<string> {
+  known: Map<string, string> = answeredLocations,
+): Promise<string | null> {
   const out = (await askWhileMusicOpen(buildLocationScript(persistentId), run)).trim()
-  if (out !== MUSIC_CLOSED) return out
-  const path = saved()?.find((e) => e.persistentId === persistentId)?.path
-  if (path === undefined)
-    throw new Error(`Music is closed and its saved library has no ${persistentId}`)
-  return path
+  if (out === MUSIC_CLOSED) return known.get(persistentId) ?? null
+  known.set(persistentId, out)
+  return out
 }
 
 // The entry's file together with the "artist - name" Music shows for it, the label that
@@ -889,12 +891,22 @@ export function parseLibraryDump(stdout: string): AppleMusicLookupCandidate[] {
   return pairs
 }
 
-export async function dumpAppleMusicLibrary(): Promise<AppleMusicLookupCandidate[]> {
+// Null when Music is closed: Surco reads the library as soon as its window opens, and a plain
+// tell launched the Music the user had quit and kept it busy reading every track.
+export async function dumpAppleMusicLibrary(): Promise<AppleMusicLookupCandidate[] | null> {
   // maxBuffer: a large library's dump can exceed execFile's 1 MB default; ~64 MB holds
   // hundreds of thousands of "name<tab>artist" rows so the snapshot never truncates.
-  const stdout = await runOsascript(buildLibraryDumpScript(), {
+  const remembered = [...answeredLocations.keys()]
+  const stdout = await askWhileMusicOpen(buildLibraryDumpScript(), runOsascript, {
     maxBuffer: 64 * 1024 * 1024,
   })
+  if (stdout.trim() === MUSIC_CLOSED) return null
+  // Read off every row, since the parse drops one without an artist that Music still lists,
+  // and only for what was remembered before the read: a location given meanwhile may be of
+  // an entry added after the read began.
+  const listed = new Set(stdout.match(/[0-9A-F]{16}$/gm))
+  for (const persistentId of remembered)
+    if (!listed.has(persistentId)) answeredLocations.delete(persistentId)
   return parseLibraryDump(stdout)
 }
 
@@ -1295,7 +1307,10 @@ export async function appleMusicHoldsFile(
 // entry Music has on it is not broken. An open Music is asked, and any number of entries on
 // the file counts, two as much as one. A file with no title gives no name to find its entry
 // by, so every location in Music is read for one pointing at it: taken as listed blindly, a
-// downloaded WAV stayed out of the trash for good and got the library button. A lookup that could not answer rejects, and
+// downloaded WAV stayed out of the trash for good and got the library button. That read took
+// over 85 s on a NAS library (03/12) and froze Music, so a question that only shows a verdict
+// passes byFileName and looks for the file name Music gives an untitled import instead; the
+// location of each match still confirms it. A lookup that could not answer rejects, and
 // so does a Music that quit between the questions, which the lookup leaves shut. A title in
 // the saved library only says Music may play it ('unverified'). The titles may come as a read
 // of the file's tags, made only when there is something to match them against: a re-ask round
@@ -1306,6 +1321,7 @@ export async function musicMayHoldFile(
   closed: () => Promise<{ cache: { title: string }[] | null; inMediaFolder: boolean }>,
   run: typeof runOsascript = runOsascript,
   keyOf?: (path: string) => string,
+  byFileName = false,
 ): Promise<LibraryHold> {
   const titles = async () => (Array.isArray(titlesOf) ? titlesOf : await titlesOf())
   if ((await run(buildMusicRunningScript())).trim() !== 'true') {
@@ -1314,7 +1330,8 @@ export async function musicMayHoldFile(
     if (cache === null) return false
     return libraryCacheHoldsTitle(cache, await titles()) && 'unverified'
   }
-  const wanted = await titles()
+  const titled = await titles()
+  const wanted = titled.length === 0 && byFileName ? [basename(path, extname(path))] : titled
   if (wanted.length === 0) {
     const key = keyOf ?? ((p: string) => p.normalize('NFC'))
     const rows = await musicFileLocations((script, options) =>
@@ -1633,6 +1650,7 @@ export async function relinkAppleMusicEntry(
     await run(buildRelinkScript(persistentId, path))
   } finally {
     forgetTrackLocation(persistentId)
+    answeredLocations.delete(persistentId)
   }
 }
 
@@ -1663,6 +1681,7 @@ export async function deleteFromAppleMusic(
   expectedLabel: string | null,
   location?: string,
 ): Promise<string | null> {
+  answeredLocations.delete(persistentId)
   const stdout = await runOsascript(
     buildDeleteScript(persistentId, expectedLabel as string, location),
   )

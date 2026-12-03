@@ -150,7 +150,11 @@ const outcomeOf = ({ persistentId, fixes, ...rest }: MusicFixOutcome): ReviewOut
 export const musicSource: ReviewSource = {
   kind: 'music',
   load: async () => ({ entries: (await window.api.loadMusicReview()).map(entryOf), skipped: 0 }),
-  locate: (id) => window.api.appleMusicEntryLocation(id),
+  locate: async (id) => {
+    const path = await window.api.appleMusicEntryLocation(id)
+    if (path === null) throw new Error(`Music never located ${id}`)
+    return path
+  },
   applyFixes: async (fixes) =>
     (
       await window.api.applyMusicFixes(

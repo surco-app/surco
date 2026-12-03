@@ -44,12 +44,14 @@ import {
   addToAppleMusic,
   appleMusicEntryLocation,
   appleMusicLimiter,
+  buildMusicRunningScript,
   deleteFromAppleMusic,
   dumpAppleMusicLibrary,
   dumpMusicReview,
   musicEntryLocationIfOpen,
   musicFileEntries,
   revealInAppleMusic,
+  runOsascript,
   setAppleMusicField,
   transferPlaylists,
   updateInAppleMusic,
@@ -89,25 +91,28 @@ export function registerAppleMusicIpc(
   // tracks are already owned; empty off macOS, where there is no library to read.
   // Each successful dump is persisted so the next session can seed its index from
   // disk while this (seconds-long on a big library) dump re-runs.
-  ipcMain.handle('applemusic:library', () =>
-    process.platform === 'darwin'
-      ? activity.track(
-          'applemusic',
-          'activity.appleMusicLibrary',
-          async () => {
-            const lib = await dumpAppleMusicLibrary()
-            saveLibraryCache(lib)
-            return lib
-          },
-          {
-            summary: (lib) => ({
-              detailKey: 'activity.trackCount',
-              detailParams: { count: lib.length },
-            }),
-          },
-        )
-      : [],
-  )
+  // Null while Music is closed: it is not opened to be read, and asked first so a closed
+  // Music adds no step to the activity panel each time the window regains focus.
+  ipcMain.handle('applemusic:library', async () => {
+    if (process.platform !== 'darwin') return []
+    const running = await appleMusicLimiter.run(() => runOsascript(buildMusicRunningScript()))
+    if (running.trim() !== 'true') return null
+    return activity.track(
+      'applemusic',
+      'activity.appleMusicLibrary',
+      async () => {
+        const lib = await dumpAppleMusicLibrary()
+        if (lib !== null) saveLibraryCache(lib)
+        return lib
+      },
+      {
+        summary: (lib) =>
+          lib === null
+            ? {}
+            : { detailKey: 'activity.trackCount', detailParams: { count: lib.length } },
+      },
+    )
+  })
 
   ipcMain.handle('applemusic:reviewDump', async () => {
     if (process.platform !== 'darwin') return []
@@ -252,7 +257,7 @@ export function registerAppleMusicIpc(
   ipcMain.handle('applemusic:entryLocation', async (_e, persistentId: string) => {
     if (process.platform !== 'darwin') return ''
     const location = await appleMusicLimiter.run(() => musicEntryLocationIfOpen(persistentId))
-    deps.allowMedia?.(location)
+    if (location) deps.allowMedia?.(location)
     return location
   })
 

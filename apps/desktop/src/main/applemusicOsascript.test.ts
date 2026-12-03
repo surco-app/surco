@@ -9,6 +9,10 @@ import {
   buildDeleteScript,
   buildSetFieldScript,
   deleteFromAppleMusic,
+  dumpAppleMusicLibrary,
+  MUSIC_CLOSED,
+  musicEntryLocationIfOpen,
+  relinkAppleMusicEntry,
   runOsascript,
   setAppleMusicField,
 } from './applemusic'
@@ -148,5 +152,95 @@ describe('deleteFromAppleMusic', () => {
       deleteFromAppleMusic('ABCDEF0123456789', 'Artist - Song', '/Music/a.m4a'),
     ).rejects.toThrow('applemusic-delete-mismatch')
     expect(scriptRun()).toBe(buildDeleteScript('ABCDEF0123456789', 'Artist - Song', '/Music/a.m4a'))
+  })
+})
+
+// A closed Music is answered with the file Music gave while it was open. Once Surco moves or
+// deletes that entry, the remembered file is the old one: handed out, the library card
+// compared against a file Music no longer uses and the review named it as the copy to replace.
+describe('the location a closed Music is answered with', () => {
+  const PID = 'FEDCBA9876543210'
+  const remembered = async () => {
+    answer(() => ({ stdout: '/Music/Media/old.m4a\n' }))
+    expect(await musicEntryLocationIfOpen(PID)).toBe('/Music/Media/old.m4a')
+  }
+  const askedClosed = () => {
+    answer(() => ({ stdout: `${MUSIC_CLOSED}\n` }))
+    return musicEntryLocationIfOpen(PID)
+  }
+
+  it('is kept while nothing changed the entry', async () => {
+    await remembered()
+    expect(await askedClosed()).toBe('/Music/Media/old.m4a')
+  })
+
+  it('is forgotten when Surco points the entry at another file', async () => {
+    await remembered()
+    answer(() => ({ stdout: '' }))
+    await relinkAppleMusicEntry(PID, '/Music/Media/new.aiff')
+    expect(await askedClosed()).toBeNull()
+  })
+
+  it('is forgotten when Surco deletes the entry', async () => {
+    await remembered()
+    answer(() => ({ stdout: 'deleted\t/Music/Media/old.m4a\n' }))
+    await deleteFromAppleMusic(PID, 'Artist - Song')
+    expect(await askedClosed()).toBeNull()
+  })
+
+  // The user can delete an entry in Music itself; the next library read no longer lists it.
+  it('is forgotten when the library no longer lists the entry', async () => {
+    await remembered()
+    answer(() => ({ stdout: 'Song\tArtist\t300\t0123456789ABCDEF\n' }))
+    await dumpAppleMusicLibrary()
+    expect(await askedClosed()).toBeNull()
+  })
+
+  // The library parse drops a row with no artist, yet Music still lists that entry.
+  it('is kept for an entry the library lists without an artist', async () => {
+    await remembered()
+    answer(() => ({ stdout: `Song\t\t300\t${PID}\n` }))
+    await dumpAppleMusicLibrary()
+    expect(await askedClosed()).toBe('/Music/Media/old.m4a')
+  })
+
+  // A location Music gave while the read was on its way may be of an entry added after the
+  // read began, which the read therefore does not list.
+  it('is kept when Music gave it while the library was being read', async () => {
+    answer(() => ({ stdout: '' }))
+    await relinkAppleMusicEntry(PID, '/m/x.aiff')
+    let finish: (out: { stdout: string }) => void = () => {}
+    execFile.mockImplementationOnce((_c: string, _a: string[], _o: unknown, cb: unknown) => {
+      finish = (out) => (cb as (e: unknown, o: { stdout: string }) => void)(null, out)
+    })
+    const reading = dumpAppleMusicLibrary()
+    await remembered()
+    finish({ stdout: 'Song\tArtist\t300\t0123456789ABCDEF\n' })
+    await reading
+    expect(await askedClosed()).toBe('/Music/Media/old.m4a')
+  })
+
+  it('is kept when the library still lists the entry', async () => {
+    await remembered()
+    answer(() => ({ stdout: `Song\tArtist\t300\t${PID}\n` }))
+    await dumpAppleMusicLibrary()
+    expect(await askedClosed()).toBe('/Music/Media/old.m4a')
+  })
+})
+
+// The window asks for the whole library as soon as it opens. A plain tell launched a Music
+// the user had quit and kept it busy reading every track, so it hung right as Surco opened.
+describe('dumpAppleMusicLibrary', () => {
+  it('reads the library only while Music is open', async () => {
+    answer(() => ({ stdout: `${MUSIC_CLOSED}\n` }))
+    expect(await dumpAppleMusicLibrary()).toBeNull()
+    expect(scriptRun().startsWith('if application "Music" is running then')).toBe(true)
+  })
+
+  it('reads every track of an open Music', async () => {
+    answer(() => ({ stdout: 'Song\tArtist\t300\t0123456789ABCDEF\n' }))
+    expect(await dumpAppleMusicLibrary()).toEqual([
+      { title: 'Song', artist: 'Artist', durationSec: 300, persistentId: '0123456789ABCDEF' },
+    ])
   })
 })
