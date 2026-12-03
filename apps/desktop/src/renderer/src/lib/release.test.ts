@@ -71,10 +71,11 @@ describe('stepImageIndex', () => {
   })
 
   // A dropped custom cover isn't in the release list; the first arrow must still
-  // land on a defined image rather than getting stuck.
-  it('starts at the first image when the current cover is not in the list', () => {
+  // land on a defined image rather than getting stuck, and from "0/3" the back arrow
+  // reads as going round to the last one, as it does from the first image.
+  it('starts at either end when the current cover is not in the list', () => {
     expect(stepImageIndex(imgs, 'dropped.png', 1)).toBe(0)
-    expect(stepImageIndex(imgs, undefined, -1)).toBe(0)
+    expect(stepImageIndex(imgs, undefined, -1)).toBe(2)
   })
 
   it('returns -1 when there are no images', () => {

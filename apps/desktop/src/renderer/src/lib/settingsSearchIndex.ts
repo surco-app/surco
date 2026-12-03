@@ -51,6 +51,7 @@ const SETTINGS_IDS: [SettingsTab, string[]][] = [
       'cueFlows.manual.quantize',
       'cueFlows.manual.gridTolerance',
       'cueFlows.autoMarkOnOpen',
+      'cueFlows.autoMarkNew',
       'cueFlows.lettersByTime',
       'cueFlows.phrases.show',
       'cueFlows.phrases.auto',

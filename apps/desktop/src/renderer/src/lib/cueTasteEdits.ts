@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { autoCue, type DropInput } from '../../../shared/autoCue'
+import { type CueDraft, draftDrops } from '../../../shared/cueDraft'
 import type { CueProfileRead } from '../../../shared/cueProfile'
 import {
   cueDropInputQuery,
@@ -7,7 +8,6 @@ import {
   cueWaveDetailQuery,
   trackCuesQuery,
 } from '../hooks/useTrackCues'
-import { type CueDraft, draftDrops } from './cueDraft'
 import { cueProgramOf } from './cuePrograms'
 
 async function inputOf(client: QueryClient, contentId: string): Promise<DropInput | null> {

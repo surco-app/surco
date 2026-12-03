@@ -4,13 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type CommentMode, phrasedComment } from '../../../shared/phraseCount'
 import type { LibraryTracks, Settings, TrackCues } from '../../../shared/types'
 import i18n from '../i18n'
-import { startDraft } from '../lib/cueDraft'
 import {
   autoMarkAnswered,
   autoMarkOf,

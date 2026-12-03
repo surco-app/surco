@@ -1,9 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { withCutFirstBeat } from '../../../shared/cueBeats'
+import { beatsOfDraft, type CueDraft } from '../../../shared/cueDraft'
 import { phraseCount, withPhraseCount } from '../../../shared/phraseCount'
 import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
-import { beatsOfDraft, type CueDraft } from './cueDraft'
-import { withCutFirstBeat } from './cueWave'
 
 export interface PhrasedComment {
   id: string

@@ -1,5 +1,10 @@
 import { homedir } from 'node:os'
 
+// What a lookup answers for a file the library holds in more than one row: there is no one
+// track to write to, yet the file is there. Plain data, so it crosses the collection thread.
+export const HELD_TWICE = { heldTwice: true } as const
+export type HeldTwice = typeof HELD_TWICE
+
 export interface PathMatchOptions {
   // Resolves a stored path to where it really lands, so a track imported through a
   // symlink still matches the path Surco scanned. Injected rather than calling

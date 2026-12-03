@@ -2,6 +2,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { startDraft } from '../../../shared/cueDraft'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import {
   type EditableGrid,
@@ -11,7 +12,6 @@ import {
 } from '../../../shared/gridEdit'
 import type { TrackCues } from '../../../shared/types'
 import { installApi, testSettings } from '../test/api'
-import { startDraft } from './cueDraft'
 import { adjustGrids } from './cueGridBatch'
 import {
   cueDraftKey,

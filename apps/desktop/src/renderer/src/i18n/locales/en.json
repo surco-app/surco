@@ -2273,6 +2273,8 @@
         "gridToleranceUnit": "For the Cues off the grid filter"
       },
       "lettersByTime": "Letters in track order",
+      "autoMarkNew": "Mark new tracks with my flow",
+      "autoMarkNewHint": "After saving a new track, Surco places your flow on it and lists it in To review.",
       "lettersByTimeHint": "A is always the first cue of the track. Turn it off if each letter is a fixed pad for you.",
       "autoMarkOnOpen": "Suggest marks when a track without cues opens",
       "phrases": {

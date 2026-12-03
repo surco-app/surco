@@ -3,27 +3,36 @@ import log from 'electron-log/main'
 import { DJ_PROGRAMS, type DjProgram } from '../shared/djProgram'
 import { DJ_REACH_SETTINGS } from '../shared/djSettings'
 import type { ReplaceShift } from '../shared/replaceShift'
-import type { ReplacedEntry } from '../shared/toReview'
+import { isMarked, type ToReviewEntry } from '../shared/toReview'
 import type { Settings } from '../shared/types'
 
 export interface ReplacedStore {
-  list(): ReplacedEntry[]
-  add(entry: ReplacedEntry): void
-  review(path: string, programs?: DjProgram[]): ReplacedEntry | null
-  restore(entry: ReplacedEntry): void
+  list(): ToReviewEntry[]
+  add(entry: ToReviewEntry): void
+  markedFor(path: string, program: DjProgram): void
+  review(path: string, programs?: DjProgram[]): ToReviewEntry | null
+  restore(entry: ToReviewEntry): void
   movePath(from: string, to: string): void
 }
 
 interface StoreFile {
   version: 1
-  entries: ReplacedEntry[]
+  entries: ToReviewEntry[]
 }
 
 const nfc = (p: string): string => p.normalize('NFC')
 
-function isEntry(e: unknown): e is ReplacedEntry {
+function isEntry(e: unknown): e is ToReviewEntry {
   if (typeof e !== 'object' || e === null) return false
   const x = e as Record<string, unknown>
+  if (x.marked === true)
+    return (
+      typeof x.newPath === 'string' &&
+      typeof x.replacedAt === 'number' &&
+      Array.isArray(x.pending) &&
+      x.pending.length > 0 &&
+      (x.formerPaths === undefined || Array.isArray(x.formerPaths))
+    )
   return (
     typeof x.newPath === 'string' &&
     typeof x.oldPath === 'string' &&
@@ -31,23 +40,27 @@ function isEntry(e: unknown): e is ReplacedEntry {
     typeof x.shift === 'object' &&
     x.shift !== null &&
     Array.isArray(x.pending) &&
-    (x.formerPaths === undefined || Array.isArray(x.formerPaths))
+    (x.formerPaths === undefined || Array.isArray(x.formerPaths)) &&
+    (x.markedIn === undefined || Array.isArray(x.markedIn))
   )
 }
 
-const normalized = (e: ReplacedEntry): ReplacedEntry => ({
-  ...e,
-  newPath: nfc(e.newPath),
-  oldPath: nfc(e.oldPath),
-  ...(e.formerPaths ? { formerPaths: e.formerPaths.map(nfc) } : {}),
-})
+const formerPathsOf = (e: ToReviewEntry): string[] => e.formerPaths ?? []
+
+const normalized = (e: ToReviewEntry): ToReviewEntry => {
+  const paths = {
+    newPath: nfc(e.newPath),
+    ...(e.formerPaths ? { formerPaths: e.formerPaths.map(nfc) } : {}),
+  }
+  return isMarked(e) ? { ...e, ...paths } : { ...e, ...paths, oldPath: nfc(e.oldPath) }
+}
 
 // A file edited by hand may hold anything among the earlier paths, and every reader
 // normalizes them: only strings are kept.
-const withPathsOnly = (e: ReplacedEntry): ReplacedEntry =>
+const withPathsOnly = (e: ToReviewEntry): ToReviewEntry =>
   e.formerPaths ? { ...e, formerPaths: e.formerPaths.filter((p) => typeof p === 'string') } : e
 
-type Read = { entries: ReplacedEntry[]; state: 'ok' | 'absent' | 'corrupt' | 'unreadable' }
+type Read = { entries: ToReviewEntry[]; state: 'ok' | 'absent' | 'corrupt' | 'unreadable' }
 
 export function createReplacedStore(file: string): ReplacedStore {
   const read = (): Read => {
@@ -66,8 +79,8 @@ export function createReplacedStore(file: string): ReplacedStore {
     } catch {}
     return { entries: [], state: 'corrupt' }
   }
-  const load = (): ReplacedEntry[] => read().entries
-  const save = (entries: ReplacedEntry[]): void => {
+  const load = (): ToReviewEntry[] => read().entries
+  const save = (entries: ToReviewEntry[]): void => {
     const tmp = `${file}.tmp`
     writeFileSync(tmp, JSON.stringify({ version: 1, entries } satisfies StoreFile))
     renameSync(tmp, file)
@@ -75,7 +88,7 @@ export function createReplacedStore(file: string): ReplacedStore {
   // A write built on a failed read would erase every pending review: a transient read
   // error refuses the mutation, and a broken file is moved aside before it is replaced.
   const mutate = <T>(
-    change: (entries: ReplacedEntry[]) => { entries: ReplacedEntry[]; out: T },
+    change: (entries: ToReviewEntry[]) => { entries: ToReviewEntry[]; out: T },
     none: T,
   ): T => {
     const { entries, state } = read()
@@ -105,12 +118,35 @@ export function createReplacedStore(file: string): ReplacedStore {
             ...all.filter(
               (e) =>
                 e.newPath !== next.newPath &&
-                e.newPath !== next.oldPath &&
-                e.oldPath !== next.oldPath &&
-                !e.formerPaths?.includes(next.oldPath),
+                (isMarked(next) ||
+                  (e.newPath !== next.oldPath &&
+                    (isMarked(e) || e.oldPath !== next.oldPath) &&
+                    !formerPathsOf(e).includes(next.oldPath))),
             ),
             next,
           ],
+          out: undefined,
+        }),
+        undefined,
+      )
+    },
+    markedFor: (path, program) => {
+      const p = nfc(path)
+      mutate(
+        (all) => ({
+          entries: all.some((e) => e.newPath === p)
+            ? all.map((e) =>
+                e.newPath !== p || e.pending.includes(program)
+                  ? e
+                  : isMarked(e)
+                    ? { ...e, pending: [...e.pending, program] }
+                    : {
+                        ...e,
+                        pending: [...e.pending, program],
+                        markedIn: [...(e.markedIn ?? []), program],
+                      },
+              )
+            : [...all, { newPath: p, marked: true, replacedAt: Date.now(), pending: [program] }],
           out: undefined,
         }),
         undefined,
@@ -124,8 +160,8 @@ export function createReplacedStore(file: string): ReplacedStore {
         const here = programs ? all.filter((e) => e.pending.some((x) => programs.includes(x))) : all
         const found =
           here.find((e) => e.newPath === p) ??
-          here.find((e) => e.formerPaths?.includes(p)) ??
-          here.find((e) => e.oldPath === p)
+          here.find((e) => formerPathsOf(e).includes(p)) ??
+          here.find((e) => !isMarked(e) && e.oldPath === p)
         if (!found) return { entries: all, out: null }
         const pending = programs ? found.pending.filter((x) => !programs.includes(x)) : []
         return {

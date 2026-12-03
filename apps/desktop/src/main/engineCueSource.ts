@@ -11,7 +11,7 @@ export function engineCueSource(
     libraryDir: () => string
     queue: CueQueue
     applyQuietly: () => void
-    words: (file: string) => Promise<Uint16Array | null>
+    words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
   },
   collection: () => string,
   beatGrid: BeatGridOf,
@@ -29,14 +29,14 @@ export function engineCueSource(
     liveCues: (contentIds) => readEngine(engine.libraryDir(), 'liveCues', contentIds),
     waveDetail: async () => null,
     fineWave: async () => null,
-    dropInput: async (contentId) => {
+    dropInput: async (contentId, priority) => {
       const path = collection()
       return engineDropInput(contentId, {
         libraryDir: engine.libraryDir(),
         collection: path,
         key: await keyOf(path),
         realPath: (p) => realpathSync(p),
-        words: engine.words,
+        words: (file) => engine.words(file, priority),
       })
     },
     auditionLead: async () => 0,

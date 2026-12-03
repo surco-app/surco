@@ -15,11 +15,11 @@ import { gridBeats } from '../../../shared/gridEdit'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, Settings, SurcoGrid, TrackCues } from '../../../shared/types'
 import '../i18n'
+import { withCutFirstBeat } from '../../../shared/cueBeats'
+import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
-import { startDraft } from '../lib/cueDraft'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import { focusCue, keepDraft, resetCueSession } from '../lib/cueSession'
-import { withCutFirstBeat } from '../lib/cueWave'
 import { SettingsProvider } from '../lib/settingsContext'
 import { offerShortcutUndo, takeShortcutUndo } from '../lib/shortcutUndo'
 import { type ApiOverrides, installApi } from '../test/api'
@@ -1972,6 +1972,34 @@ describe('CuesSection replaced track', () => {
     replacedAt: 1,
     shift: { moved: 120 },
     pending,
+  })
+
+  it('a marked entry shows no shift pill but keeps Reviewed, since Surco measured nothing to report', async () => {
+    setup(READ, null, undefined, {
+      replacedTracks: async () => [
+        { newPath: '/m/g.wav', marked: true, replacedAt: 1, pending: ['rekordbox'] },
+      ],
+    })
+    await ready()
+    expect(await screen.findByTestId('cues-reviewed')).toBeInTheDocument()
+    expect(screen.queryByTestId('cues-replaced-pill')).toBeNull()
+    expect(screen.queryByTestId('cues-replaced-reason')).toBeNull()
+  })
+
+  it('a replaced track Surco marked in this program shows no shift pill or reason, since the cues there are Surco’s on the new file', async () => {
+    setup(READ, null, undefined, {
+      replacedTracks: async () => [{ ...entry(['rekordbox']), markedIn: ['rekordbox'] }],
+    })
+    await ready()
+    expect(await screen.findByTestId('cues-reviewed')).toBeInTheDocument()
+    expect(screen.queryByTestId('cues-replaced-pill')).toBeNull()
+    expect(screen.queryByTestId('cues-replaced-reason')).toBeNull()
+    cleanup()
+    setup(READ, null, undefined, {
+      replacedTracks: async () => [{ ...entry(['rekordbox', 'engine']), markedIn: ['engine'] }],
+    })
+    await ready()
+    expect(await screen.findByTestId('cues-replaced-pill')).toHaveTextContent('+120 ms')
   })
 
   it('shows the pill on a replaced track only while this program still has it to review', async () => {

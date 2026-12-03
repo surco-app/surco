@@ -53,6 +53,7 @@ import {
   MUSIC_CLOSED,
   markAppleMusicReplacing,
   musicEntryForFile,
+  musicEntryLocationIfOpen,
   musicFileEntries,
   musicFileLocations,
   musicListsFiles,
@@ -523,6 +524,55 @@ describe('buildLocationScript', () => {
 
     expect(tellBody).not.toContain('POSIX path')
     expect(script).toContain('POSIX path')
+  })
+})
+
+describe('musicEntryLocationIfOpen', () => {
+  const PID = 'ABCD1234ABCD1234'
+  const FILE = '/Music/Media/Castion - El Consentido.m4a'
+  const saved = () => [{ artist: 'Castion', title: 'El Consentido', persistentId: PID, path: FILE }]
+
+  // The library card asks where a track's copy lives every time a track is shown, and again
+  // when Music rewrites its library on quit. A plain tell reopened Music seconds after the
+  // user quit it: the lookup only runs inside Music if Music is already open.
+  it('asks only while Music is open, so a closed Music stays closed', async () => {
+    const run = vi.fn(async (_script: string) => MUSIC_CLOSED)
+
+    await musicEntryLocationIfOpen(PID, run, saved)
+
+    expect(run).toHaveBeenCalledWith(whileMusicOpen(buildLocationScript(PID)))
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  // An empty answer means the entry holds no file: the review would offer to remove the copy
+  // and the card would drop its comparison. A closed Music answers from its saved library,
+  // the same one the renderer matched the track against.
+  it('answers a closed Music from its saved library', async () => {
+    const run = vi.fn(async (_script: string) => MUSIC_CLOSED)
+
+    expect(await musicEntryLocationIfOpen(PID, run, saved)).toBe(FILE)
+  })
+
+  it('fails rather than answer no file when the saved library lacks the entry', async () => {
+    const run = vi.fn(async (_script: string) => MUSIC_CLOSED)
+
+    await expect(musicEntryLocationIfOpen('OTHER0000000000', run, saved)).rejects.toThrow()
+  })
+
+  // Measured 03/12: quitting Music while the question is on its way fails with -609 after
+  // the open check passed. That is a closed Music, not a broken lookup.
+  it('takes a Music quitting mid-question as closed', async () => {
+    const run = vi.fn(async (_script: string): Promise<string> => {
+      throw new Error('execution error: Music got an error: Connection is invalid. (-609)')
+    })
+
+    expect(await musicEntryLocationIfOpen(PID, run, saved)).toBe(FILE)
+  })
+
+  it('returns the entry file when Music is open', async () => {
+    const run = vi.fn(async (_script: string) => `${FILE}\n`)
+
+    expect(await musicEntryLocationIfOpen(PID, run, () => null)).toBe(FILE)
   })
 })
 

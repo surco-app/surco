@@ -37,6 +37,15 @@ export function traktorCueElements(block: string): TraktorCueElement[] {
   }))
 }
 
+// Only a plain cue (TYPE 0) is a mark of the DJ: grid markers, loops, fades and load markers
+// are read as loops, which never count. Traktor writes a button-0 cue named AutoGrid on analysis.
+export function traktorHasDjCues(elements: TraktorCueElement[]): boolean {
+  return elements.some(({ element }) => {
+    if (Number(attr(element, 'TYPE')) !== CUE_TYPE) return false
+    return !(attr(element, 'HOTCUE') === '0' && attr(element, 'NAME') === 'AutoGrid')
+  })
+}
+
 // Every CUE_V2 in the ENTRY was read as one element, with only whitespace between them.
 // An attribute holding a raw ">" (Traktor escapes it, other tools may not) breaks the
 // match, and rewriting around it would drop the cue it hides.

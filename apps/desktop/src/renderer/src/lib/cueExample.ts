@@ -1,3 +1,4 @@
+import { withCutFirstBeat } from '../../../shared/cueBeats'
 import type { CueFlow, FlowPhrase, PhraseKind } from '../../../shared/cueFlows'
 import {
   type FlowOutcome,
@@ -10,7 +11,6 @@ import {
 import { foldAccents } from '../../../shared/foldAccents'
 import { type LearnTrack, learnFlowFromTrack } from '../../../shared/learnFlow'
 import type { CueWaveColumn, SourcePlaylistEntry, TrackCues } from '../../../shared/types'
-import { withCutFirstBeat } from './cueWave'
 import { parseFileName } from './filename'
 
 const BEAT_MS = 60000 / 128

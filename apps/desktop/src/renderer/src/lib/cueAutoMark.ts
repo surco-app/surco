@@ -1,9 +1,17 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { autoCue, type DropInput, type DropProposal, type DropTaste } from '../../../shared/autoCue'
+import type { DropInput } from '../../../shared/autoCue'
+import { acceptOnDraft, dropsOnGrid, withoutCallInBar } from '../../../shared/autoMarkAccept'
+import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
+import {
+  beatsOfDraft,
+  carriedMs,
+  reduceDraft,
+  startDraft,
+  wantedOfDraft,
+} from '../../../shared/cueDraft'
 import type { CueFlow } from '../../../shared/cueFlows'
 import { MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import type { CueQuantize } from '../../../shared/cueQuantize'
-import { nearestBeat } from '../../../shared/cueRules'
 import {
   cueDropInputQuery,
   cueProfileQuery,
@@ -11,14 +19,6 @@ import {
   queuedCuesQuery,
   trackCuesQuery,
 } from '../hooks/useTrackCues'
-import {
-  beatsOfDraft,
-  carriedMs,
-  type DraftAction,
-  reduceDraft,
-  startDraft,
-  wantedOfDraft,
-} from './cueDraft'
 import { cueProgramOf } from './cuePrograms'
 import {
   type AutoMark,
@@ -32,32 +32,7 @@ import {
   keptDraftOn,
   unsavedCueTracks,
 } from './cueSession'
-import { quantizePoints, withCutFirstBeat } from './cueWave'
 import { liveCuesOf } from './liveCuesOf'
-
-export function withoutCallInBar(
-  proposed: DropProposal[],
-  cues: { ms: number; kind: number }[],
-  grid: { ms: number; beat: number }[],
-): DropProposal[] {
-  const beats = grid.map((b) => b.ms)
-  const barAt = (ms: number) =>
-    grid.slice(0, nearestBeat(beats, ms) + 1).filter((b) => b.beat === 1).length
-  const calls = cues.filter((c) => c.kind === 0).map((c) => barAt(c.ms))
-  return proposed.filter((p) => !calls.includes(barAt(p.ms)))
-}
-
-export function dropsOnGrid(
-  input: DropInput,
-  grid: { ms: number }[],
-  taste: DropTaste | null = null,
-): DropProposal[] {
-  const beats = grid.map((b) => b.ms)
-  return autoCue.dropProposals(input, taste).map((p) => ({
-    ...p,
-    ms: beats[nearestBeat(beats, p.ms)],
-  }))
-}
 
 export async function learnedTaste(client: QueryClient) {
   const read = await client.fetchQuery(cueProfileQuery).catch(() => null)
@@ -151,18 +126,18 @@ async function acceptOne(
     lettersByTime: settings.cueLettersByTime,
     slots: cueProgramOf(target.contentId).slots,
   }
-  const flowed = manual
-    ? kept
-    : reduceDraft(kept, { type: 'use-flow', flowId: settings.activeCueFlow }, ctx)
   // The suggestions follow a grid moved by hand since they were found, as the editor's do.
   const from = mark.grid ?? kept.grid
   const to = kept.grid
   const carried = from && to ? taken.map((p) => ({ ...p, ms: carriedMs(from, to, p.ms) })) : taken
-  const open = withoutCallInBar(carried, flowed.cues, grid)
-  const actions: DraftAction[] = open.map(({ ms }) =>
-    manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms },
+  const accepted = acceptOnDraft(
+    kept,
+    carried.map((p) => p.ms),
+    grid,
+    ctx,
+    settings.activeCueFlow,
+    manual,
   )
-  const accepted = reduceDraft(flowed, { type: 'batch', actions }, ctx)
   if (left.length > 0)
     keepAutoMark(target.contentId, { kind: 'proposed', proposals: left, grid: mark.grid })
   else forgetAutoMark(target.contentId)

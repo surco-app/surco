@@ -18,6 +18,7 @@ import { flushSync } from 'react-dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 import type { Api } from '../../preload/api'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
+import { startDraft } from '../../shared/cueDraft'
 import type { DjApi } from '../../shared/djApi'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
 import { MATCHING_ID } from '../../shared/matching'
@@ -48,7 +49,6 @@ import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
-import { startDraft } from './lib/cueDraft'
 import {
   autoMarkOf,
   forgetDraft,
@@ -204,6 +204,7 @@ function settings(over: Partial<Settings> = {}): Settings {
     cuePhrasesShown: true,
     cuePhrasesAuto: false,
     cueAutoMarkOnOpen: true,
+    cueAutoMarkNew: false,
     cueFlowToRekordbox: true,
     cueFlowToTraktor: true,
     cueFlowToEngine: true,
@@ -8412,6 +8413,25 @@ describe('App source playlists', () => {
       fireEvent.click(screen.getByTestId('source-node-h'))
       await waitFor(() => expect(screen.getAllByTestId('track-row').length).toBeGreaterThan(0))
       expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
+    })
+
+    it('shows no shift on a To review row Surco marked in this program, since its cues there are Surco’s on the new file', async () => {
+      await openFactory({
+        replacedTracks: vi
+          .fn()
+          .mockResolvedValue([{ ...REPLACED[0], markedIn: ['rekordbox'] }, REPLACED[1]]),
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() =>
+        expect(titles()).toEqual([
+          expect.stringContaining('Charlie'),
+          expect.stringContaining('Alpha'),
+        ]),
+      )
+      const [charlie, alpha] = screen.getAllByTestId('track-row')
+      expect(within(charlie).queryByTestId('track-replaced')).toBeNull()
+      expect(within(alpha).getByTestId('track-replaced')).toHaveAttribute('data-state', 'moved')
     })
 
     // Right after Update the row is the Tracks item that made the new file: its own path is

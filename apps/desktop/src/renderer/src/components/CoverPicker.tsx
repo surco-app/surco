@@ -397,10 +397,7 @@ export function CoverPicker({
   // images). It only swaps the artwork, leaving the rest of the metadata untouched.
   function pickCoverImage(delta: number): void {
     const i = stepImageIndex(coverChoices, displayCover, delta)
-    if (i >= 0) pickCoverAt(i)
-  }
-
-  function pickCoverAt(i: number): void {
+    if (i < 0) return
     const group = { group: stepGroup() }
     if (isMulti) onApplyCoverAll?.(coverChoices[i].uri, coverChoices[i].path, group)
     else
@@ -566,33 +563,8 @@ export function CoverPicker({
             {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
           </p>
         )}
-        {/* With nothing picked a counter would read "0/4" and make the user step through
-            covers blind, so the candidates show as thumbnails to pick from by sight. */}
-        {!displayCover && !readingTags && coverChoices.length > 0 && (
-          <div className="flex w-32 flex-wrap gap-1 @[26rem]:mt-1.5 @[26rem]:justify-center compact:@[26rem]:w-24">
-            {coverChoices.map((c, i) => (
-              <button
-                key={c.uri}
-                type="button"
-                data-testid="cover-choice"
-                aria-label={tr('editor.coverPosition', {
-                  position: i + 1,
-                  total: coverChoices.length,
-                })}
-                onClick={() => pickCoverAt(i)}
-                className="press shrink-0 rounded-md"
-              >
-                <img
-                  src={c.uri}
-                  alt=""
-                  draggable={false}
-                  className="h-7 w-7 rounded-md object-cover outline outline-1 -outline-offset-1 outline-on-scrim/10 hover:opacity-80"
-                />
-              </button>
-            ))}
-          </div>
-        )}
-        {displayCover && coverChoices.length > 1 && (
+        {/* Without a cover even a single choice needs its arrow, as the only way in. */}
+        {!readingTags && coverChoices.length > (displayCover ? 1 : 0) && (
           <div
             data-testid="cover-image-picker"
             className="flex items-center gap-2 @[26rem]:mt-1.5 @[26rem]:justify-center"
@@ -609,8 +581,8 @@ export function CoverPicker({
             {(() => {
               const pos = coverChoices.findIndex((c) => c.uri === displayCover) + 1
               const total = coverChoices.length
-              // 0 (not '–') when the cover is none of the choices, e.g. a dropped image:
-              // the arrows still step into them, so "0/4" reads as "none of 4 picked".
+              // 0 (not '–') when no cover is selected, e.g. just after deleting one: the
+              // arrows still step into the choices, so "0/4" reads as "none of 4 picked".
               // Read aloud, "2/4" is "two slash four", so assistive tech gets the words.
               return (
                 <>

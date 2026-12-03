@@ -30,8 +30,8 @@ export function coverOf(release: Release, fallback?: string): string | undefined
 
 // Steps through a release's images with wraparound, given the URL currently shown.
 // Returns -1 when there are no images. When the current cover isn't one of them
-// (e.g. the user dropped their own), the first step lands on image 0 so the arrows
-// always have a defined starting point.
+// (e.g. the user dropped their own), the first step lands on either end so the arrows
+// always have a defined starting point: forward on the first image, back on the last.
 export function stepImageIndex(
   images: { uri: string }[],
   currentUrl: string | undefined,
@@ -39,7 +39,7 @@ export function stepImageIndex(
 ): number {
   if (images.length === 0) return -1
   const current = images.findIndex((i) => i.uri === currentUrl)
-  if (current === -1) return 0
+  if (current === -1) return delta < 0 ? images.length - 1 : 0
   return (current + delta + images.length) % images.length
 }
 

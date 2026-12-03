@@ -2273,6 +2273,8 @@
         "gridToleranceUnit": "Para el filtro Cues fuera de la rejilla"
       },
       "lettersByTime": "Letras en orden de la pista",
+      "autoMarkNew": "Marcar las pistas nuevas con mi flujo",
+      "autoMarkNewHint": "Al guardar una pista nueva, Surco le pone tu flujo y la deja en Para revisar.",
       "lettersByTimeHint": "La A siempre es el primer cue de la pista. Apágalo si cada letra es un pad fijo para ti.",
       "autoMarkOnOpen": "Sugerir marcas al abrir una pista sin cues",
       "phrases": {

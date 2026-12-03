@@ -1453,6 +1453,14 @@ describe('flushConversionBatch with a converted track Serato does not have', () 
     })
   })
 
+  it('tells main which files it added to Serato, so the new track can be marked once Serato holds it', async () => {
+    const roots = seratoHome([])
+    const serato = { enqueue: vi.fn(), applyQuietly: vi.fn(), roots: () => roots }
+    await withRun(true, async () => {
+      expect((await flush(serato)).added?.serato).toEqual(['/m/a.flac'])
+    })
+  })
+
   it('leaves the outcome of the other libraries alone when the Serato database cannot be read', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'surco-flush-serato-'))
     mkdirSync(join(dir, 'database V2'))
@@ -1876,6 +1884,13 @@ describe('flushConversionBatch with a converted track Engine DJ does not have', 
         }),
       ])
       expect(engine.applyQuietly).toHaveBeenCalled()
+    })
+  })
+
+  it('tells main which files it added to Engine DJ, so the new track can be marked once Engine holds it', async () => {
+    const dir = await engineLibrary(['Music/other.flac'])
+    await withRun(dir, true, async (engine) => {
+      expect((await flush(engine)).added?.engine).toEqual([join(dir, 'Music', 'a.flac')])
     })
   })
 

@@ -16,6 +16,7 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
+import { reduceDraft, startDraft } from '../../../shared/cueDraft'
 import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import type { CueQuantize } from '../../../shared/cueQuantize'
@@ -27,7 +28,6 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import i18n from '../i18n'
 import type { Command, CueActions } from '../lib/commands'
 import { detailSourceOf } from '../lib/cueDetail'
-import { reduceDraft, startDraft } from '../lib/cueDraft'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import {
   autoMarkOf,
@@ -49,8 +49,8 @@ import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 import { MAXIMIZED_TITLE_ID } from './SectionHeader'
 
-vi.mock('../lib/cueDraft', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../lib/cueDraft')>()
+vi.mock('../../../shared/cueDraft', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../shared/cueDraft')>()
   return { ...real, reduceDraft: vi.fn(real.reduceDraft) }
 })
 
@@ -4369,6 +4369,37 @@ describe('CuesSection skeleton handoff', () => {
 })
 
 describe('CuesSection maximized replaced track', () => {
+  it('a marked entry has no moved-cues notice, yet Reviewed stays in the notices', async () => {
+    setup(null, READ, {
+      replacedTracks: async () => [
+        { newPath: '/m/g.wav', marked: true, replacedAt: 1, pending: ['rekordbox'] },
+      ],
+    })
+    await maximize()
+    await waitFor(() => within(screen.getByTestId('cues-notices')).getByTestId('cues-reviewed'))
+    expect(screen.queryByTestId('cues-replaced-notice')).toBeNull()
+    expect(screen.queryByTestId('cues-replaced-pill')).toBeNull()
+  })
+
+  it('a replaced track Surco marked in this program has no moved-cues notice, yet Reviewed stays in the notices', async () => {
+    setup(null, READ, {
+      replacedTracks: async () => [
+        {
+          newPath: '/m/g.wav',
+          oldPath: '/m/g.mp3',
+          replacedAt: 1,
+          shift: { unmoved: 'noMatch' },
+          pending: ['rekordbox'],
+          markedIn: ['rekordbox'],
+        },
+      ],
+    })
+    await maximize()
+    await waitFor(() => within(screen.getByTestId('cues-notices')).getByTestId('cues-reviewed'))
+    expect(screen.queryByTestId('cues-replaced-notice')).toBeNull()
+    expect(screen.queryByTestId('cues-replaced-pill')).toBeNull()
+  })
+
   // The why of an unmoved track is a warning the DJ acts on, so it reads as one: the same
   // amber notice as off-grid cues, above the wave, and not a grey line that passes for help.
   // The header's pill would only repeat it.

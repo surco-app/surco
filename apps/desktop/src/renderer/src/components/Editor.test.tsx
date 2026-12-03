@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import type React from 'react'
 import { createRef, useLayoutEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -19,13 +28,17 @@ import type {
   TrackMetadata,
   TrackProperties,
 } from '../../../shared/types'
-import { resetEditorSections, seedEditorSections } from '../hooks/useEditorSections'
+import {
+  resetEditorSections,
+  seedEditorSections,
+  useMaximizedSection,
+} from '../hooks/useEditorSections'
 import i18n from '../i18n'
 import { type AppleMusicIndex, buildLibraryIndex } from '../lib/appleMusicLibrary'
 import { convertGate } from '../lib/batch'
 import { coverSourceOf } from '../lib/coverSource'
 import { trackSignature } from '../lib/dirty'
-import { resetEditorPlace } from '../lib/editorPlace'
+import { editorPlace, resetEditorPlace } from '../lib/editorPlace'
 import { activeScope, FOCUSABLE } from '../lib/keymap'
 import { OpenSettingsProvider } from '../lib/openSettingsContext'
 import type { PhrasedComment } from '../lib/phraseCountBatch'
@@ -254,6 +267,7 @@ function renderEditor(
     copiedMetaTitle?: string | null
     filesOpen?: boolean
     libraryCopyAction?: React.ComponentProps<typeof Editor>['libraryCopyAction']
+    selectedTracks?: TrackItem[]
   } = {},
 ): {
   onProcess: ReturnType<typeof vi.fn>
@@ -335,6 +349,7 @@ function renderEditor(
         onFormatChange={onFormatChange}
         onDestinationChange={onDestinationChange}
         rememberedPick={props.rememberedPick}
+        selectedTracks={props.selectedTracks}
         onDeriveTags={onDeriveTags}
         onApplyTitleFormat={onApplyTitleFormat}
         onAddToAppleMusic={vi.fn()}
@@ -3537,16 +3552,160 @@ describe('Editor multi-select', () => {
 })
 
 describe('Editor place across tracks', () => {
-  // Reviewing the same section track after track (Trim, say) meant scrolling back down
-  // to it on every switch: the editor remounts per track and opened at the top each time.
-  it('opens the next track at the scroll position the last one was left at', () => {
+  // What changes from one track to the next sits at the top (In your library, the tags), so a
+  // new track glides up from where the last one was left: the motion says the track changed,
+  // where a jump would only blink.
+  function leaveAt(scrollTop: number): void {
     renderEditor({ id: 'a' })
     const scroller = screen.getByTestId('editor-scroll')
-    scroller.scrollTop = 420
+    scroller.scrollTop = scrollTop
     fireEvent.scroll(scroller)
     cleanup()
-    renderEditor({ id: 'b' })
-    expect(screen.getByTestId('editor-scroll').scrollTop).toBe(420)
+  }
+  function spyScrollTo() {
+    const original = Element.prototype.scrollTo
+    const scrollTo = vi.fn()
+    Element.prototype.scrollTo = scrollTo
+    return { scrollTo, restore: () => (Element.prototype.scrollTo = original) }
+  }
+
+  it('glides the next track up to the top from where the last one was left', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      renderEditor({ id: 'b' })
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(420)
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+    } finally {
+      restore()
+    }
+  })
+
+  // The editor also remounts on the same track (another tab and back): that is not a new
+  // track, so the DJ finds it where they left it.
+  it('keeps the place of the same track when the editor remounts', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      renderEditor({ id: 'a' })
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(420)
+      expect(scrollTo).not.toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
+
+  // Maximizing a section runs the place again on the same track; that run must not put the
+  // old place back over a glide that has just started.
+  it('keeps gliding up when a section is maximized right after the track changed', () => {
+    const steps: string[] = []
+    const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')
+    const { restore } = spyScrollTo()
+    Element.prototype.scrollTo = () => steps.push('glide')
+    Object.defineProperty(Element.prototype, 'scrollTop', {
+      configurable: true,
+      get: scrollTop?.get,
+      set(value: number) {
+        steps.push(`set ${value}`)
+        scrollTop?.set?.call(this, value)
+      },
+    })
+    try {
+      leaveAt(420)
+      steps.length = 0
+      renderEditor({ id: 'b' })
+      const { result } = renderHook(() => useMaximizedSection())
+      act(() => result.current.setMaximized('cues'))
+      expect(steps.at(-1)).toBe('glide')
+    } finally {
+      if (scrollTop) Object.defineProperty(Element.prototype, 'scrollTop', scrollTop)
+      restore()
+    }
+  })
+
+  // Sent to the top, the new track is at the top: coming back to it must not open it at the
+  // depth the previous track was left at, even when no scroll event says it moved.
+  it('remembers the new track at the top once it was sent there', () => {
+    const { restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      renderEditor({ id: 'b' })
+      cleanup()
+      renderEditor({ id: 'b' })
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(0)
+    } finally {
+      restore()
+    }
+  })
+
+  // Saving a cue and stepping on (⌘S with «then next track») is the DJ working down the
+  // crate in the cue editor: the next track opens where the cue editor is, not at the top.
+  it('keeps the place when the editor itself stepped to the next track', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      editorPlace.steppedInPlace = true
+      renderEditor({ id: 'b' })
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(420)
+      expect(scrollTo).not.toHaveBeenCalled()
+      cleanup()
+      renderEditor({ id: 'c' })
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+    } finally {
+      restore()
+    }
+  })
+
+  // A maximized section reviewed track after track returns to where it was opened from on
+  // Escape, so the column under it stays put.
+  it('keeps the place while a section is maximized', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      const { result } = renderHook(() => useMaximizedSection())
+      act(() => result.current.setMaximized('cues'))
+      renderEditor({ id: 'b' })
+      expect(scrollTo).not.toHaveBeenCalled()
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(420)
+    } finally {
+      restore()
+    }
+  })
+
+  // Another set of tracks is another selection to read from the top; the same set stays.
+  it('glides up when another set of tracks is selected', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    const pick = (...ids: string[]) => ids.map((id) => item({ id }))
+    try {
+      renderEditor({ id: 'a' }, 'wav', { selectedTracks: pick('a', 'b') })
+      const scroller = screen.getByTestId('editor-scroll')
+      scroller.scrollTop = 420
+      fireEvent.scroll(scroller)
+      cleanup()
+      renderEditor({ id: 'b' }, 'wav', { selectedTracks: pick('b', 'a') })
+      expect(scrollTo).not.toHaveBeenCalled()
+      cleanup()
+      renderEditor({ id: 'c' }, 'wav', { selectedTracks: pick('c', 'd') })
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+    } finally {
+      restore()
+    }
+  })
+
+  it('goes up at once, without gliding, when the system asks for reduced motion', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('reduce'),
+    })) as unknown as typeof window.matchMedia
+    try {
+      leaveAt(420)
+      renderEditor({ id: 'b' })
+      expect(scrollTo).not.toHaveBeenCalled()
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(0)
+    } finally {
+      Reflect.deleteProperty(window, 'matchMedia')
+      restore()
+    }
   })
 })
 
@@ -6372,7 +6531,7 @@ describe('Editor Apple Music library section', () => {
       'wav',
       { addToAppleMusic: false, syncRekordbox: true, visibleFields: ['rekordboxPlaylists'] },
     )
-    expect(await screen.findByTestId('library-verdict')).toHaveTextContent('Comparing')
+    expect(await screen.findByTestId('library-verdict')).toHaveAccessibleName('Comparing')
     await tickFriday()
     await waitFor(() =>
       expect(editPlaylist).toHaveBeenCalledWith(
@@ -7377,8 +7536,9 @@ describe('Editor Apple Music library section', () => {
       libraryDuration: 30,
     })
     await waitFor(() =>
-      expect(screen.getByTestId('library-verdict')).toHaveTextContent('Another version · 0:30'),
+      expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Another version$/),
     )
+    expect(screen.getByTestId('library-row-duration')).toHaveTextContent('0:30')
   })
 
   // 3 Ways: two lossless edits, 8:03 and 7:28, that the probe could not line up. Saying
@@ -7393,8 +7553,9 @@ describe('Editor Apple Music library section', () => {
       libraryDuration: 448.4,
     })
     await waitFor(() =>
-      expect(screen.getByTestId('library-verdict')).toHaveTextContent('Another version · 7:28'),
+      expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Another version$/),
     )
+    expect(screen.getByTestId('library-row-duration')).toHaveTextContent('7:28')
     expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'different')
     fireEvent.click(screen.getByTestId('library-row'))
     const lengths = within(screen.getByTestId('copy-row-duration')).getAllByRole('cell')
@@ -7467,8 +7628,9 @@ describe('Editor Apple Music library section', () => {
       ]),
     })
     await waitFor(() =>
-      expect(screen.getByTestId('library-verdict')).toHaveTextContent('Another version · 7:27'),
+      expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Another version$/),
     )
+    expect(screen.getByTestId('library-row-duration')).toHaveTextContent('7:27')
     expect(api.appleMusicEntryLocation).toHaveBeenCalledWith('0123456789ABCDEF')
     expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Replace/)
     expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Update/)

@@ -2,10 +2,10 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { withCutFirstBeat } from '../../../shared/cueBeats'
+import { beatsOfDraft, startDraft } from '../../../shared/cueDraft'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi } from '../test/api'
-import { beatsOfDraft, startDraft } from './cueDraft'
-import { withCutFirstBeat } from './cueWave'
 import { commentsAfterSave, handOverSavedCues, phraseCountsOf } from './phraseCountBatch'
 
 const grid = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))

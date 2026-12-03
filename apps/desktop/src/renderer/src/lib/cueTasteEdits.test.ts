@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropTaste, TasteTrack } from '../../../shared/autoCue'
+import { startDraft } from '../../../shared/cueDraft'
 import type { CueProfileRead } from '../../../shared/cueProfile'
 import type { TrackCues } from '../../../shared/types'
 import {
@@ -12,7 +13,6 @@ import {
   trackCuesQuery,
 } from '../hooks/useTrackCues'
 import { installApi } from '../test/api'
-import { startDraft } from './cueDraft'
 import { recordCueEdits } from './cueTasteEdits'
 
 const tasteTrackOf = vi.hoisted(() =>

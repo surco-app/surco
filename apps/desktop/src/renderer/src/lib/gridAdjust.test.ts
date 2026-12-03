@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { type CueDraft, type DraftContext, startDraft } from '../../../shared/cueDraft'
 import { MY_FLOW } from '../../../shared/cueFlows'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { checkOfAudit } from '../../../shared/gridAudit'
 import { type EditableGrid, type GridFit, gridBeats } from '../../../shared/gridEdit'
-import { type CueDraft, type DraftContext, startDraft } from './cueDraft'
 import { adjustGrid } from './gridAdjust'
 
 const BPM = 145

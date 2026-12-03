@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import { errorKeyOf, errorWithKey, splitNameLeftMarked } from '../shared/errorKeys'
+import type { ReplacedEntry } from '../shared/toReview'
 import type { ProcessJob, Settings, TrackMetadata, TrashEntry } from '../shared/types'
 import type { PlaceCheck } from '../shared/verification'
 import { createActiveConversions } from './activeConversions'
@@ -3188,7 +3189,7 @@ describe('runProcessTrack — Apple Music only', () => {
     recordReplacement(store, replacing, result, ['rekordbox'], 1)
 
     expect(result.outputPath).toBe('')
-    expect(store.list().map((e) => [e.newPath, e.oldPath])).toEqual([
+    expect(store.list().map((e) => [e.newPath, (e as ReplacedEntry).oldPath])).toEqual([
       ['/Users/me/Music/Media/Artist - Title.aiff', '/m/old.mp3'],
     ])
   })

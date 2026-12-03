@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { reduceDraft, startDraft } from './cueDraft'
+import { reduceDraft, startDraft } from '../../../shared/cueDraft'
 import {
   autoMarkOf,
   autoMarks,

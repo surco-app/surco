@@ -16,11 +16,11 @@ import type { Api } from '../../../preload/api'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { Settings, TrackCues } from '../../../shared/types'
 import '../i18n'
+import { ghostOf, wantedOfDraft } from '../../../shared/cueDraft'
 import { resolveBindings } from '../../../shared/shortcutDefaults'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import type { Command } from '../lib/commands'
-import { ghostOf, wantedOfDraft } from '../lib/cueDraft'
 import { resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { runKeyClaim } from '../lib/spaceClaim'
@@ -30,8 +30,8 @@ import { CuesSection } from './CuesSection'
 
 // Passed through untouched, only counted: working out the place ghost runs the whole draft
 // reducer, the cost the playing playhead must not pay on every frame.
-vi.mock('../lib/cueDraft', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../lib/cueDraft')>()
+vi.mock('../../../shared/cueDraft', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../shared/cueDraft')>()
   return { ...real, ghostOf: vi.fn(real.ghostOf), wantedOfDraft: vi.fn(real.wantedOfDraft) }
 })
 

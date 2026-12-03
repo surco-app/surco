@@ -1,0 +1,46 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DropInput, DropProposal, DropTaste } from './autoCue'
+import { autoMarkNew, type NewTrackMarking } from './autoMarkNew'
+import { MIX_IN, normalizeCueFlows } from './cueFlows'
+import { ALL_SLOTS } from './cueRules'
+
+const dropProposals = vi.hoisted(() =>
+  vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),
+)
+vi.mock('./autoCue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./autoCue')>()
+  return { ...actual, autoCue: { ...actual.autoCue, dropProposals } }
+})
+
+const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+const bar = (n: number) => n * 2000
+const PHRASES = [{ ms: bar(56), kind: 'up' as const }]
+
+const marking = (over: Partial<NewTrackMarking> = {}): NewTrackMarking => ({
+  read: { cues: [], grid: GRID, strong: [], phrases: PHRASES },
+  input: { grid: GRID, phrases: PHRASES, words: new Uint16Array(3000) },
+  taste: null,
+  flowId: MIX_IN.id,
+  flows: normalizeCueFlows(undefined),
+  quantize: 'beat',
+  lettersByTime: false,
+  slots: ALL_SLOTS,
+  ...over,
+})
+
+beforeEach(() => {
+  dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
+})
+
+describe('autoMarkNew', () => {
+  it('returns null when nothing is found, so a track with no break is left as it came', () => {
+    dropProposals.mockReturnValue([])
+    expect(autoMarkNew(marking())).toBeNull()
+  })
+
+  it('keeps the DJ’s loops locked, so marking a new track never moves what they set', () => {
+    const loop = { id: 'l', ms: 4000, kind: 1, color: null, loop: true }
+    const result = autoMarkNew(marking({ read: { ...marking().read, cues: [loop] } }))
+    expect(result).toContainEqual({ id: 'l', ms: 4000, kind: 1, color: null })
+  })
+})

@@ -333,7 +333,7 @@ import {
 import { matchStatKey } from './lib/stats'
 import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
-import { replacedEntryOf } from './lib/toReview'
+import { replacedEntryOf, shiftShownIn } from './lib/toReview'
 import { latestBackupByPath } from './lib/trashView'
 import {
   AUTO_MARK_FILTERS,
@@ -3894,7 +3894,8 @@ export default function App(): React.JSX.Element {
     for (const t of scopeTracks) {
       const path = playlistScope?.rowPathOf.get(t.id) ?? t.inputPath
       const entry = replacedEntryOf(replacedEntries, path, sourceProgram)
-      if (entry) shifts.set(t.id, entry.shift)
+      const shift = entry && shiftShownIn(entry, sourceProgram)
+      if (shift) shifts.set(t.id, shift)
     }
     return shifts
   }, [browser.playlist?.id, sourceProgram, scopeTracks, replacedEntries, playlistScope])

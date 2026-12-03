@@ -1,8 +1,8 @@
 import { Check, MessageSquarePlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { withCutFirstBeat } from '../../../shared/cueBeats'
 import { phraseCount, withPhraseCount } from '../../../shared/phraseCount'
 import { useQueuedCues, useTrackCues } from '../hooks/useTrackCues'
-import { withCutFirstBeat } from '../lib/cueWave'
 import { Tooltip } from './Tooltip'
 
 export function PhraseCountRow({

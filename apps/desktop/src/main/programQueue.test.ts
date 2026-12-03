@@ -31,6 +31,7 @@ function setup(over: Partial<ProgramQueueSpec<RekordboxRepoint>> = {}) {
   const deps = {
     broadcast: vi.fn<ProgramQueueDeps['broadcast']>(),
     settled: vi.fn<ProgramQueueDeps['settled']>(),
+    discarded: vi.fn<NonNullable<ProgramQueueDeps['discarded']>>(),
     moments: {
       begin: vi.fn<ProgramQueueDeps['moments']['begin']>(() => {
         order.push('begin')
@@ -80,6 +81,21 @@ describe('createProgramQueue', () => {
     expect(pq.queue.isEmpty()).toBe(true)
     expect(appliedBroadcasts(deps.broadcast)).toHaveLength(1)
     pq.watch.stop()
+  })
+
+  it('tells which ops a discard dropped, so the new tracks waiting on them are forgotten', () => {
+    const { pq, deps } = setup()
+    const op: CuesOp = {
+      id: 'op-1',
+      kind: 'cues',
+      contentId: 'engine:1',
+      path: '/m/a.mp3',
+      label: 'a',
+      fingerprint: 'f',
+    }
+    pq.queue.enqueue([op])
+    pq.queue.discard()
+    expect(deps.discarded).toHaveBeenCalledWith('engine', [op])
   })
 
   it('does not watch after a quiet apply that wrote, because polling costs a process listing every 5 s', async () => {

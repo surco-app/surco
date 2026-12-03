@@ -35,8 +35,10 @@ const deleteFromAppleMusic = vi.fn()
 const setAppleMusicField = vi.fn()
 const updateInAppleMusic = vi.fn()
 const appleMusicEntryLocation = vi.fn()
+const musicEntryLocationIfOpen = vi.fn()
 vi.mock('./applemusic', () => ({
   appleMusicEntryLocation: (...args: unknown[]) => appleMusicEntryLocation(...args),
+  musicEntryLocationIfOpen: (...args: unknown[]) => musicEntryLocationIfOpen(...args),
   addToAppleMusic: (...args: unknown[]) => addToAppleMusic(...args),
   appleMusicLimiter: { run: (fn: () => unknown) => fn() },
   deleteFromAppleMusic: (...args: unknown[]) => deleteFromAppleMusic(...args),
@@ -615,7 +617,7 @@ describe('applemusic:entryLocation', () => {
 
   beforeEach(() => {
     handlers.clear()
-    appleMusicEntryLocation.mockReset()
+    musicEntryLocationIfOpen.mockReset()
     Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
   })
 
@@ -626,7 +628,7 @@ describe('applemusic:entryLocation', () => {
   // Update retags the Music copy at this location, and main refuses to process a file it
   // never granted: without the grant every Update on a Music copy said Surco didn't open it.
   it('grants the file it reports, so Update can retag the Music copy there', async () => {
-    appleMusicEntryLocation.mockResolvedValue('/Music/Media/Castion - El Consentido.m4a')
+    musicEntryLocationIfOpen.mockResolvedValue('/Music/Media/Castion - El Consentido.m4a')
     const allowMedia = vi.fn()
     const { registerAppleMusicIpc } = await import('./appleMusicIpc')
     registerAppleMusicIpc({ allowMedia })
@@ -635,5 +637,17 @@ describe('applemusic:entryLocation', () => {
 
     expect(path).toBe('/Music/Media/Castion - El Consentido.m4a')
     expect(allowMedia).toHaveBeenCalledWith('/Music/Media/Castion - El Consentido.m4a')
+  })
+
+  // The renderer asks this for every track it shows: it must never be what reopens a Music
+  // the user just quit.
+  it('leaves a closed Music closed', async () => {
+    musicEntryLocationIfOpen.mockResolvedValue('')
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc({ allowMedia: vi.fn() })
+
+    expect(await handlers.get('applemusic:entryLocation')?.(null, 'PID')).toBe('')
+    expect(musicEntryLocationIfOpen).toHaveBeenCalledWith('PID')
+    expect(appleMusicEntryLocation).not.toHaveBeenCalled()
   })
 })
