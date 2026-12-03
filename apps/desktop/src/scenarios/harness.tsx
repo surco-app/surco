@@ -1235,6 +1235,7 @@ function scenarioApi(
       // ~/Music: answered as unreadable, the tab asks Music, as it does when the read fails.
       loadAppleMusicLibraryPlaylistTracks: async () => null,
       relocateAppleMusicTracks: async () => [],
+      verifyAppleMusicLocations: async () => [],
       loadAppleMusicPlaylistsCached: () => invokeMain('applemusic:playlistsCached'),
       loadAppleMusicPlaylistCached: (pid) => invokeMain('applemusic:playlistCached', pid),
       appleMusicArtwork: (pids) => invokeMain('applemusic:artwork', pids),

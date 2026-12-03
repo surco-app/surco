@@ -275,6 +275,11 @@ export interface Api {
   loadAppleMusicRecentCount: () => Promise<number>
   // The tracks found gone from disk, with the files the list had, that Music has at a new file.
   relocateAppleMusicTracks: (tracks: { persistentId: string; path: string }[]) => Promise<string[]>
+  // The tracks Music now has at another file than the one Surco kept, from and to; null when
+  // Music could not be asked.
+  verifyAppleMusicLocations: (
+    persistentIds: string[],
+  ) => Promise<{ from: string; to: string }[] | null>
   appleMusicArtwork: (
     persistentIds: string[],
   ) => Promise<Record<string, { coverPath: string; coverUrl: string }>>

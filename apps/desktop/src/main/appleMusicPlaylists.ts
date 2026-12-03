@@ -471,6 +471,10 @@ async function movedRootsOf(
   return movedRoots
 }
 
+// The ids travel inside the script, which osascript takes as an argument: a whole library of
+// tens of thousands of tracks would pass the argument limit of macOS.
+const LOCATIONS_BATCH = 2000
+
 // Resolves the given tracks again and keeps their files with the modified date each was read at.
 async function resolveAgain(
   modifiedOf: Map<string, string>,
@@ -478,17 +482,26 @@ async function resolveAgain(
 ): Promise<TrackLocations> {
   const pids = [...modifiedOf.keys()]
   const forgetsBefore = new Map(pids.map((pid) => [pid, trackLocationForgets(pid)]))
-  const resolved = await run(buildLocationsScript(pids), {
-    maxBuffer: 64 * 1024 * 1024,
-    language: 'JavaScript',
-  })
+  const stampedBefore = loadTrackLocations()
+  const answers: string[] = []
+  for (let at = 0; at < pids.length; at += LOCATIONS_BATCH) {
+    const answer = await run(buildLocationsScript(pids.slice(at, at + LOCATIONS_BATCH)), {
+      maxBuffer: 64 * 1024 * 1024,
+      language: 'JavaScript',
+    })
+    answers.push(answer.replace(/\n$/, ''))
+  }
   // Read again after the wait: a relink that landed meanwhile forgot its track's file, and
-  // a location resolved before that relink is the file it left.
+  // a location resolved before that relink is the file it left. A track another read stamped
+  // meanwhile is left as that read stored it.
   const known = loadTrackLocations()
-  for (const pid of pids) delete known[pid]
-  for (const row of resolved.replace(/\n$/, '').split(RS)) {
+  const restamped = (pid: string) => known[pid]?.modified !== stampedBefore[pid]?.modified
+  const ours = pids.filter((pid) => !restamped(pid))
+  for (const pid of ours) delete known[pid]
+  const mine = new Set(ours)
+  for (const row of answers.join(RS).split(RS)) {
     const [pid, path] = row.split(US)
-    if (pid && path && trackLocationForgets(pid) === forgetsBefore.get(pid))
+    if (pid && path && mine.has(pid) && trackLocationForgets(pid) === forgetsBefore.get(pid))
       known[pid] = { path, modified: modifiedOf.get(pid) ?? '' }
   }
   saveTrackLocations(known)
@@ -514,6 +527,23 @@ export async function relocateMusicTracks(
     run,
   )
   return stale.filter((pid) => known[pid]?.path && known[pid].path !== pathOf(pid))
+}
+
+// Where Music has each track of an open playlist now, against the file Surco kept for it.
+// Consolidate copies the files into Music's folder and leaves the originals, so a check of the
+// disk passes while Music and the DJ programs use the copies. Gives each file that changed.
+export async function verifyMusicLocations(
+  persistentIds: string[],
+  run: typeof runOsascript = runOsascript,
+): Promise<{ from: string; to: string }[]> {
+  const before = loadTrackLocations()
+  const kept = persistentIds.filter((pid) => before[pid]?.path)
+  if (kept.length === 0) return []
+  const after = await resolveAgain(new Map(kept.map((pid) => [pid, before[pid].modified])), run)
+  return kept.flatMap((pid) => {
+    const to = after[pid]?.path
+    return to && to !== before[pid].path ? [{ from: before[pid].path, to }] : []
+  })
 }
 
 export async function readLibraryPlaylist(
