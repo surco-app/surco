@@ -187,8 +187,12 @@ export function MetadataForm({
             <StarRating
               value={
                 isMulti && selectedTracks
-                  ? (commonValue(selectedTracks, 'rating') ?? '')
+                  ? (commonValue(selectedTracks, 'rating') ??
+                    String(Math.max(...selectedTracks.map((t) => Number(t.meta.rating) || 0))))
                   : (item.meta.rating ?? '')
+              }
+              mixed={
+                isMulti && !!selectedTracks && commonValue(selectedTracks, 'rating') === undefined
               }
               onChange={onRate}
               labelledBy={ratingLabelId}

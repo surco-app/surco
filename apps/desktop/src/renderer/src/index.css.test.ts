@@ -1189,3 +1189,10 @@ describe('menus opened from the keyboard', () => {
     expect(css).toMatch(/\.animate-pop-flat\[data-bare='true'\]\s*\{\s*animation:\s*none;\s*\}/)
   })
 })
+
+describe('star punch', () => {
+  it('lasts at most 240ms, so a second rating is not waiting on the first flourish', () => {
+    const seconds = css.match(/\.star-punch\s*\{[^}]*animation: star-punch ([\d.]+)s/)?.[1]
+    expect(Number(seconds) * 1000).toBeLessThanOrEqual(240)
+  })
+})

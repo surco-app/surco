@@ -159,4 +159,45 @@ describe('StarRating from the keyboard', () => {
     expect(onChange).toHaveBeenCalledWith('3')
     expect(screen.getByTestId('star-3')).toHaveAttribute('data-punched', 'false')
   })
+
+  describe('with mixed ratings', () => {
+    it('is described as multiple values and marked mixed', () => {
+      render(<StarRating value="3" mixed onChange={() => {}} />)
+      const group = screen.getByTestId('star-rating')
+      expect(group).toHaveAttribute('data-mixed', 'true')
+      expect(group).toHaveAccessibleDescription('Multiple values')
+    })
+
+    it('is not marked mixed otherwise', () => {
+      render(<StarRating value="3" onChange={() => {}} />)
+      expect(screen.getByTestId('star-rating')).not.toHaveAttribute('data-mixed')
+    })
+
+    // An arrow is a way to look around, not a decision: it must not overwrite the ratings
+    // the selection already holds.
+    it('moves the focus with the arrows without writing', () => {
+      const onChange = vi.fn()
+      render(<StarRating value="3" mixed onChange={onChange} />)
+      screen.getByTestId('star-3').focus()
+      fireEvent.keyDown(screen.getByTestId('star-3'), { key: 'ArrowRight' })
+      expect(screen.getByTestId('star-4')).toHaveFocus()
+      expect(onChange).not.toHaveBeenCalled()
+    })
+
+    it('writes the star that is activated', () => {
+      const onChange = vi.fn()
+      render(<StarRating value="3" mixed onChange={onChange} />)
+      fireEvent.click(screen.getByTestId('star-5'), { detail: 1 })
+      expect(onChange).toHaveBeenCalledWith('5')
+    })
+
+    // Clicking the shown rating on a mixed selection levels everyone to it; clearing would
+    // erase ratings the user never meant to touch.
+    it('sets the shown rating on every track instead of clearing it', () => {
+      const onChange = vi.fn()
+      render(<StarRating value="3" mixed onChange={onChange} />)
+      fireEvent.click(screen.getByTestId('star-3'), { detail: 1 })
+      expect(onChange).toHaveBeenCalledWith('3')
+    })
+  })
 })

@@ -1201,9 +1201,9 @@ button:hover > .process-fill {
   }
 }
 
-/* The star that just took a click. Rating a track is deliberate and rare — the one place in
-   the app that earns a flourish rather than a plain state change, since nothing here is
-   repeated hundreds of times a day.
+/* The star that just took a click. Rating is deliberate, so it earns a flourish rather than a
+   plain state change, but a short one: it is a user's whole answer to the click, and a long
+   bounce is still playing when the next rating comes in.
    It overshoots, which almost nothing else in this app does: at 16px a star needs the extra
    travel to register at all (the smaller the element, the more bounce it takes to read the
    same amount). The dip to 0.9 first is what makes it land like a press being answered
@@ -1223,7 +1223,7 @@ button:hover > .process-fill {
 }
 
 .star-punch {
-  animation: star-punch 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: star-punch 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 /* Pure delight, so reduced motion simply drops it: the star filling with colour is the

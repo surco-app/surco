@@ -2567,12 +2567,17 @@ describe('Editor multi-select', () => {
     expect(onChangeAllMeta).toHaveBeenCalledWith({ rating: '4' })
   })
 
-  // Showing the first track's stars over a selection would claim all of them carry it.
-  it('shows the stars empty when the selected tracks rate differently', () => {
-    renderMulti({ metaA: { rating: '2' }, metaB: { rating: '5' } })
-    for (const n of [1, 2, 3, 4, 5]) {
-      expect(screen.getByTestId(`star-${n}`)).toHaveAttribute('aria-checked', 'false')
-    }
+  // Showing the first track's stars over a selection would claim all of them carry it, and
+  // showing none would claim nobody rated it. The highest rating stands in, marked as mixed.
+  it('shows the highest rating dimmed and marked mixed when the selected tracks rate differently', () => {
+    renderMulti({ metaA: { rating: '3' }, metaB: { rating: '' } })
+    expect(screen.getByTestId('star-3')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('star-rating')).toHaveAttribute('data-mixed', 'true')
+  })
+
+  it('does not mark the stars mixed when the selected tracks agree', () => {
+    renderMulti({ metaA: { rating: '2' }, metaB: { rating: '2' } })
+    expect(screen.getByTestId('star-rating')).not.toHaveAttribute('data-mixed')
   })
 
   // Several files have no one folder to open, so the header offers no reveal over them.
