@@ -87,6 +87,7 @@ function setup(
     }),
     pending,
     tracksOf,
+    exists: async () => true,
     source: () => source,
     queue: () => queue,
     taste: () => null,

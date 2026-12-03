@@ -23,6 +23,7 @@ export interface AutoMarkDeps {
   pending: AutoMarkPending
   // Throws when the program's library is not set or cannot be read.
   tracksOf: (paths: string[], program: DjProgram) => Promise<Map<string, string>>
+  exists: (path: string) => Promise<boolean>
   source: (program: DjProgram) => CueSource
   queue: (program: DjProgram) => Pick<
     RekordboxQueue,
@@ -183,7 +184,10 @@ export async function markPending(program: DjProgram, deps: AutoMarkDeps): Promi
   for (const mark of waiting) {
     const contentId = found.get(mark.path)
     if (!contentId) {
-      if (!adding.has(mark.path)) deps.pending.remove(mark.path, program)
+      // A VirtualDJ or Serato library on an unplugged drive reads fine without its tracks:
+      // only a file still there shows the track left the program.
+      if (!adding.has(mark.path) && (await deps.exists(mark.path)))
+        deps.pending.remove(mark.path, program)
       continue
     }
     try {

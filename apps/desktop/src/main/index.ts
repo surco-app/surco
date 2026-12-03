@@ -651,6 +651,11 @@ const autoMarker = createAutoMarker({
     libraryTracksIn(program, libraryLocations(), paths, {
       realPath: (p: string) => realpathSync(p),
     }),
+  exists: (path) =>
+    access(path).then(
+      () => true,
+      () => false,
+    ),
   source: (program) => cueSources[program],
   queue: (program) => {
     const { queue, applyQuietly } = programQueues[program]

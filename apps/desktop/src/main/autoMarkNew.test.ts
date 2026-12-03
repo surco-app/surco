@@ -97,6 +97,7 @@ function setup(
       const id = 'trackOf' in over ? over.trackOf : '101'
       return new Map(id === undefined ? [] : paths.map((p) => [p, id]))
     }),
+    exists: vi.fn(async () => true),
     source: () => source,
     queue: () => queue,
     taste: () => null,
@@ -189,11 +190,20 @@ describe('markPending', () => {
     expect(pending.of('rekordbox')).toHaveLength(1)
   })
 
-  it('drops an entry whose track left the program, so it never waits forever', async () => {
+  it('drops an entry whose track left the program while its file is still there, so it never waits forever', async () => {
     const { deps, pending, queue } = setup('rekordbox', { trackOf: undefined })
     await markPending('rekordbox', deps)
+    expect(deps.exists).toHaveBeenCalledWith(PATH)
     expect(queue.enqueue).not.toHaveBeenCalled()
     expect(pending.all()).toEqual([])
+  })
+
+  it('a track on an unplugged drive keeps waiting even when its library reads fine without it', async () => {
+    const { deps, pending } = setup('virtualdj', { trackOf: undefined })
+    deps.exists = vi.fn(async () => false)
+    await markPending('virtualdj', deps)
+    expect(deps.exists).toHaveBeenCalledWith(PATH)
+    expect(pending.of('virtualdj')).toHaveLength(1)
   })
 
   it('leaves every track waiting when its program’s library cannot be read, since only a library that was read can show a track is gone', async () => {
