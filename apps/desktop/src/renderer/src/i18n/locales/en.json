@@ -781,7 +781,7 @@
     "lengthMismatch": "Length differs from your file ({{length}})",
     "noResults": "No albums matched your search.",
     "noResultsInCatalogs": "Nothing in {{providers}} for this search.",
-    "formatFilter": "Showing only: {{formats}}",
+    "formatFilterOff": "Turn on Discogs or MusicBrainz to filter by format",
     "providerFilterAll": "All",
     "fitHint": "Double-click to fit the width to the results",
     "coverDrop": "Drag or click to add artwork",
@@ -1084,8 +1084,9 @@
     "searching": "Searching…",
     "bestMatch": "Best match",
     "lastApplied": "Last applied album",
-    "heldResults": "{{count}} more from {{providers}} · Show",
+    "heldResults": "{{count}} more from {{providers}}",
     "stillSearching": "Still searching {{providers}}…",
+    "showMore": "Show more",
     "discogsWait": "Discogs is rate-limiting searches. Trying again in {{seconds}} s. Click to search now.",
     "waitSeconds": "{{seconds}} s",
     "resultsCount_one": "{{count}} result",
@@ -2492,7 +2493,6 @@
     }
   },
   "match": {
-    "title": "Match album",
     "unassigned": "Unassigned",
     "apply": "Apply to {{count}}",
     "suggested": "Suggested match",

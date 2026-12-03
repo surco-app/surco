@@ -10,16 +10,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import type React from 'react'
-import {
-  Fragment,
-  memo,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { DISCOGS_FORMATS } from '../../../shared/defaults'
 import type { ReleaseTrack, SearchProviderId, SearchResult } from '../../../shared/types'
@@ -62,6 +53,9 @@ const STAGGER_DELAYS_MS = [0, 30, 55, 75, 90, 100]
 
 const resultKeyOf = (r: { provider: string; id: number | string }): string =>
   `${r.provider}:${r.id}`
+
+const MORE_PILL =
+  'press rounded-full border border-dashed border-[var(--color-line-strong)] px-3 py-1 text-label font-medium text-[var(--color-accent)] transition-colors hover:bg-[var(--color-hover)]'
 
 interface Props {
   browser: DiscogsBrowser
@@ -236,7 +230,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     liveShowHeld()
   }
   const suggestedTitle = suggestedKey
-    ? results.find((r) => `${r.provider}:${r.id}` === suggestedKey)?.title
+    ? results.find((r) => resultKeyOf(r) === suggestedKey)?.title
     : undefined
   // Double-clicking the divider fits the Discogs column to its results: measure how far each
   // release and track title is clipped (or has to spare) and resize by the widest, so long
@@ -278,9 +272,11 @@ export const DiscogsPanel = memo(function DiscogsPanel({
           ? formatFilter.filter((f) => f !== picked)
           : [...formatFilter, picked],
     )
-  const catalogsLabel = catalogsNamed
-    ? `${tr('editor.searchScope')}: ${catalogsNamed}`
-    : tr('editor.searchScope')
+  const catalogsLabel = catalogsNamed || tr('editor.searchScope')
+  const formatsLabel = formatsKnown
+    ? (formatsShown ?? tr('settings.discogsFormats'))
+    : tr('editor.formatFilterOff')
+  const restLabel = tr('editor.showRest', { count: listed.length - shown.length })
   // Settings can leave every catalog off; there is then nowhere to name.
   const noResultsText = catalogsNamed
     ? tr('editor.noResultsInCatalogs', { providers: catalogsNamed })
@@ -400,7 +396,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     retrySearch()
     searchInputRef.current?.focus()
   }
-  const pendingNames = pendingProviders.map((p) => tr(`settings.provider.${p}`)).join(', ')
+  const pendingLabel = tr('editor.stillSearching', {
+    providers: pendingProviders.map((p) => tr(`settings.provider.${p}`)).join(', '),
+  })
   const tierLabel = tr(matchTier === 'high' ? 'editor.matchSuggested' : 'match.toConfirm')
   const lengthMismatchLabel =
     fileDurationSec !== undefined
@@ -408,18 +406,21 @@ export const DiscogsPanel = memo(function DiscogsPanel({
       : ''
   // What answered after the list showed waits at the foot of the list, where "Still
   // searching" stood, so its arrival moves no row; showing it is the user's own click.
+  const heldLabel = tr('editor.heldResults', {
+    count: held.count,
+    providers: held.providers.map((p) => tr(`settings.provider.${p}`)).join(', '),
+  })
   const heldButton = held.count > 0 && (
     <div className="flex justify-center px-1.5 pt-1.5 pb-0.5">
       <button
         type="button"
         data-testid="discogs-held"
         onClick={showHeld}
-        className="press rounded-full bg-[var(--color-accent-soft)] px-3 py-1 text-label font-medium text-[var(--color-accent)] transition-colors hover:bg-[var(--color-hover)]"
+        aria-label={heldLabel}
+        className={`relative ${MORE_PILL}`}
       >
-        {tr('editor.heldResults', {
-          count: held.count,
-          providers: held.providers.map((p) => tr(`settings.provider.${p}`)).join(', '),
-        })}
+        {tr('editor.showMore')}
+        <Tooltip label={heldLabel} />
       </button>
     </div>
   )
@@ -435,246 +436,232 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     const identity = resultIdentity(r)
     const pressing = resultPressing(r)
     return (
-      <Fragment key={rk}>
-        <div data-testid="result-card" data-key={rk} className="px-1.5 pt-0.5">
-          {/* Result as a card, matching the track list's rows so both columns read as the
+      <div key={rk} data-testid="result-card" data-key={rk} className="px-1.5 pt-0.5">
+        {/* Result as a card, matching the track list's rows so both columns read as the
                       same component. The title keeps one line, its full text in a tooltip, and the
                       release line shows year · label · catalogue no · format ·
                       country in full — the catalogue number and the pressing country being the
                       surest ways to tell two near-identical results apart. */}
-          <button
-            type="button"
-            data-testid="discogs-result"
-            data-list-row
-            data-fresh={freshKeys.has(rk) || undefined}
-            aria-expanded={expanded}
-            onClick={() => previewRelease(r)}
-            // Only the rows above the fold ramp in; past the sixth the delay is
-            // zero, so a result the user scrolls down to is already there instead of
-            // waiting on a queue of animations it can't see. Decoration must never
-            // make content arrive later than it could.
-            style={{
-              animationDelay: `${STAGGER_DELAYS_MS[i] ?? 0}ms`,
-            }}
-            data-entering={mountedKeys.has(rk) ? 'false' : 'true'}
-            className={`${mountedKeys.has(rk) ? '' : 'result-in'} ${freshKeys.has(rk) ? 'result-new' : ''} group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors compact:py-1 is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
-              // The open card takes no fill: the tracklist unfolding under it already
-              // says which one is open, and the applied track keeps the column's only fill.
-              expanded ? '' : 'hover:bg-[var(--color-hover)]/85'
-            }`}
-          >
-            <ResultThumb src={r.thumb} />
-            <span className="min-w-0 flex-1">
-              <span
-                data-fit
-                data-testid="discogs-result-title"
-                className="block truncate text-sm font-medium leading-snug tracking-[-0.01em]"
-              >
-                <Tooltip label={r.title} />
-                {r.title}
-              </span>
-              {/* Origin, suggestion and release facts share one line under the title.
+        <button
+          type="button"
+          data-testid="discogs-result"
+          data-list-row
+          data-fresh={freshKeys.has(rk) || undefined}
+          aria-expanded={expanded}
+          onClick={() => previewRelease(r)}
+          // Only the rows above the fold ramp in; past the sixth the delay is
+          // zero, so a result the user scrolls down to is already there instead of
+          // waiting on a queue of animations it can't see. Decoration must never
+          // make content arrive later than it could.
+          style={{
+            animationDelay: `${STAGGER_DELAYS_MS[i] ?? 0}ms`,
+          }}
+          data-entering={mountedKeys.has(rk) ? 'false' : 'true'}
+          className={`${mountedKeys.has(rk) ? '' : 'result-in'} ${freshKeys.has(rk) ? 'result-new' : ''} group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors compact:py-1 is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
+            // The open card takes no fill: the tracklist unfolding under it already
+            // says which one is open, and the applied track keeps the column's only fill.
+            expanded ? '' : 'hover:bg-[var(--color-hover)]/85'
+          }`}
+        >
+          <ResultThumb src={r.thumb} />
+          <span className="min-w-0 flex-1">
+            <span
+              data-fit
+              data-testid="discogs-result-title"
+              className="block truncate text-sm font-medium leading-snug tracking-[-0.01em]"
+            >
+              <Tooltip label={r.title} />
+              {r.title}
+            </span>
+            {/* Origin, suggestion and release facts share one line under the title.
                           Stacked on three lines they set the row's height at nearly twice the
                           track list's for the same one line of content — and for a Bandcamp
                           result, which carries no year/label/catalogue at all, two of those
                           lines said nothing. The facts truncate so one long Discogs row can't
                           blow up the card. */}
-              <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                {/* The provider is an origin label, so it stays quiet in the muted text
+            <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+              {/* The provider is an origin label, so it stays quiet in the muted text
                             colour, a step below the facts beside it; the track list's format
                             tag is a little stronger (dim, medium weight) because it is data
                             about the file, not where a result came from. */}
-                <span
-                  data-testid="result-provider"
-                  data-provider={r.provider}
-                  className="shrink-0 text-label leading-4 text-fg-muted"
-                >
-                  {tr(`settings.provider.${r.provider}`)}
-                </span>
-                {/* The suggestion is the track list's match sparkle, not a filled
+              <span
+                data-testid="result-provider"
+                data-provider={r.provider}
+                className="shrink-0 text-label leading-4 text-fg-muted"
+              >
+                {tr(`settings.provider.${r.provider}`)}
+              </span>
+              {/* The suggestion is the track list's match sparkle, not a filled
                             chip: a signal, marked like the row's quality tick, with its
                             "Suggested" or "Best match" in the tooltip. Never a check — nothing is
                             applied until the user opens the release and picks a track. */}
-                {suggested && (
-                  // role="img" with the word as its name: the tooltip only answers a
-                  // pointer, and the name joins the row's so a screen reader hears
-                  // which release is suggested.
-                  <span
-                    data-testid="result-suggested"
-                    role="img"
-                    aria-label={tr(best ? 'editor.bestMatch' : 'editor.matchSuggested')}
-                    className="group/dot relative flex shrink-0 text-[var(--color-accent)]"
-                  >
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    <Tooltip
-                      label={tr(best ? 'editor.bestMatch' : 'editor.matchSuggested')}
-                      align="start"
-                      scope="dot"
-                    />
-                  </span>
-                )}
-                {/* Curated, not raw: the first label only (Discogs' label[] also lists
+              {suggested && (
+                // role="img" with the word as its name: the tooltip only answers a
+                // pointer, and the name joins the row's so a screen reader hears
+                // which release is suggested.
+                <span
+                  data-testid="result-suggested"
+                  role="img"
+                  aria-label={tr(best ? 'editor.bestMatch' : 'editor.matchSuggested')}
+                  className="group/dot relative flex shrink-0 text-[var(--color-accent)]"
+                >
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  <Tooltip
+                    label={tr(best ? 'editor.bestMatch' : 'editor.matchSuggested')}
+                    align="start"
+                    scope="dot"
+                  />
+                </span>
+              )}
+              {/* Curated, not raw: the first label only (Discogs' label[] also lists
                             publishers, distributors and studios — a wall of noise), and just the
                             base format (medium + size, e.g. "Vinyl, 12\"") dropping RPM/Single/
                             Stereo. */}
-                {identity && (
-                  <span className="min-w-0 truncate text-label text-fg-muted leading-4">
-                    {identity}
-                  </span>
-                )}
-              </span>
-              {/* The pressing goes on its own line: with the country appended, all five
+              {identity && (
+                <span className="min-w-0 truncate text-label text-fg-muted leading-4">
+                  {identity}
+                </span>
+              )}
+            </span>
+            {/* The pressing goes on its own line: with the country appended, all five
                           facts overflowed one line for 19% of results and the ellipsis ate the
                           country — the field that separates a UK 12" from its German repress.
                           Only rendered when there is a pressing to describe, so a Bandcamp or
                           Deezer row stays the same height it was. */}
-              {pressing && (
-                <span className="mt-px flex min-w-0 items-center">
-                  <span className="min-w-0 truncate text-label text-fg-muted leading-4">
-                    {pressing}
-                  </span>
+            {pressing && (
+              <span className="mt-px flex min-w-0 items-center">
+                <span className="min-w-0 truncate text-label text-fg-muted leading-4">
+                  {pressing}
                 </span>
-              )}
-            </span>
-            <ChevronRight
-              aria-hidden="true"
-              data-testid="discogs-chevron"
-              data-bare={openedByKey}
-              className={`h-3 w-3 shrink-0 text-fg-faint ${openedByKey ? 'transition-none' : 'transition-transform'} ${
-                expanded
-                  ? 'rotate-90'
-                  : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
-              }`}
-            />
-          </button>
-          <CollapsibleTracks open={expanded}>
-            <div className="flex flex-col gap-0.5 pb-1">
-              {/* The album match gets a band because it is a different task
-                          (pairing several files); a single file's tracks need none, indented
-                          under the release they already read as its tracklist. */}
-              {isMulti && (
-                <div className="border-y border-[var(--color-line)] bg-[var(--color-field)] px-2.5 py-1">
-                  <span className="text-label font-semibold text-fg-dim">{tr('match.title')}</span>
-                </div>
-              )}
-              {loaded && release ? (
-                <div
-                  data-testid="discogs-release-tracks"
-                  className="flex flex-col gap-0.5"
-                  {...tracksHandoff}
-                >
-                  {isMulti && selectedTracks && onApplyMatches ? (
-                    <AlbumMatchRows
-                      files={selectedTracks}
-                      release={release}
-                      onApply={onApplyMatches}
-                    />
-                  ) : (
-                    release.tracklist.map((t) => {
-                      // A compilation credits each track to its own artist; shown
-                      // only where it differs from the album's, so a one-artist
-                      // album keeps its single-line rows.
-                      const trackArtist = joinArtists(t.artists)
-                      const ownArtist =
-                        trackArtist !== '' && trackArtist !== joinArtists(release.artists)
-                          ? trackArtist
-                          : ''
-                      const fullTitle = ownArtist
-                        ? `${ownArtist} - ${trackDisplayTitle(t)}`
-                        : trackDisplayTitle(t)
-                      return (
-                        <button
-                          key={`${t.position}-${t.title}`}
-                          type="button"
-                          data-testid="discogs-track"
-                          aria-current={
-                            t === appliedTrack || t === matchedTrack ? 'true' : undefined
-                          }
-                          onClick={() => applyTrack(t)}
-                          className={`flex w-full items-center gap-3 rounded-lg py-1.5 pr-3 pl-4 text-left is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
-                            // Same selection fill and rounded shape as the library row, so the
-                            // applied track reads with equal weight in both columns (was a faint
-                            // tint that looked second-class next to the filled library row).
-                            t === appliedTrack || t === matchedTrack
-                              ? 'is-applied bg-[var(--color-row-selected)]'
-                              : 'hover:bg-[var(--color-hover)]'
-                          }`}
+              </span>
+            )}
+          </span>
+          <ChevronRight
+            aria-hidden="true"
+            data-testid="discogs-chevron"
+            data-bare={openedByKey}
+            className={`h-3 w-3 shrink-0 text-fg-faint ${openedByKey ? 'transition-none' : 'transition-transform'} ${
+              expanded
+                ? 'rotate-90'
+                : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+            }`}
+          />
+        </button>
+        <CollapsibleTracks open={expanded}>
+          <div className="flex flex-col gap-0.5 pb-1">
+            {loaded && release ? (
+              <div
+                data-testid="discogs-release-tracks"
+                className="flex flex-col gap-0.5"
+                {...tracksHandoff}
+              >
+                {isMulti && selectedTracks && onApplyMatches ? (
+                  <AlbumMatchRows
+                    files={selectedTracks}
+                    release={release}
+                    onApply={onApplyMatches}
+                  />
+                ) : (
+                  release.tracklist.map((t) => {
+                    // A compilation credits each track to its own artist; shown
+                    // only where it differs from the album's, so a one-artist
+                    // album keeps its single-line rows.
+                    const trackArtist = joinArtists(t.artists)
+                    const ownArtist =
+                      trackArtist !== '' && trackArtist !== joinArtists(release.artists)
+                        ? trackArtist
+                        : ''
+                    const fullTitle = ownArtist
+                      ? `${ownArtist} - ${trackDisplayTitle(t)}`
+                      : trackDisplayTitle(t)
+                    return (
+                      <button
+                        key={`${t.position}-${t.title}`}
+                        type="button"
+                        data-testid="discogs-track"
+                        aria-current={t === appliedTrack || t === matchedTrack ? 'true' : undefined}
+                        onClick={() => applyTrack(t)}
+                        className={`flex w-full items-center gap-3 rounded-lg py-1.5 pr-3 pl-4 text-left is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
+                          // Same selection fill and rounded shape as the library row, so the
+                          // applied track reads with equal weight in both columns (was a faint
+                          // tint that looked second-class next to the filled library row).
+                          t === appliedTrack || t === matchedTrack
+                            ? 'is-applied bg-[var(--color-row-selected)]'
+                            : 'hover:bg-[var(--color-hover)]'
+                        }`}
+                      >
+                        <span
+                          data-testid="discogs-track-position"
+                          className="min-w-8 shrink-0 text-xs tabular-nums text-fg-dim"
                         >
-                          <span
-                            data-testid="discogs-track-position"
-                            className="min-w-8 shrink-0 text-xs tabular-nums text-fg-dim"
-                          >
-                            {t.position}
-                          </span>
-                          <span
-                            data-fit
-                            data-testid="discogs-track-title"
-                            className="min-w-0 flex-1 truncate text-sm text-fg"
-                          >
-                            <Tooltip label={fullTitle} />
-                            <MiddleTruncatedTitle
-                              title={trackDisplayTitle(t)}
-                              tailAlone={isTitleWithVersion(trackDisplayTitle(t), release.title)}
-                            />
-                            {ownArtist && (
-                              <span className="block truncate text-xs text-fg-dim">
-                                {ownArtist}
-                              </span>
-                            )}
-                          </span>
-                          {/* The suggestion mark mirrors the track list's match sparkle
+                          {t.position}
+                        </span>
+                        <span
+                          data-fit
+                          data-testid="discogs-track-title"
+                          className="min-w-0 flex-1 truncate text-sm text-fg"
+                        >
+                          <Tooltip label={fullTitle} />
+                          <MiddleTruncatedTitle
+                            title={trackDisplayTitle(t)}
+                            tailAlone={isTitleWithVersion(trackDisplayTitle(t), release.title)}
+                          />
+                          {ownArtist && (
+                            <span className="block truncate text-xs text-fg-dim">{ownArtist}</span>
+                          )}
+                        </span>
+                        {/* The suggestion mark mirrors the track list's match sparkle
                                   (not a tick: a check reads as "already applied", but the
                                   metadata is only applied when the row is clicked). Accent
                                   for a confident tier, amber for a review-tier one, so the
                                   colour tells the user whether to trust it — the same
                                   vocabulary the left column uses. Sits in a fixed slot so a
                                   row without a suggestion keeps the duration aligned. */}
-                          <span className="flex w-3 shrink-0 justify-center">
-                            {t === matchedTrack && matchTier && (
-                              // Accent versus amber was the whole difference between the
-                              // tiers, so the name and tooltip say which one it is, for a
-                              // screen reader and for anyone who can't tell the colours apart.
-                              <span
-                                data-testid="track-confidence"
-                                data-confidence={matchTier}
-                                role="img"
-                                aria-label={tierLabel}
-                                className={`group/dot relative flex ${
-                                  matchTier === 'high' ? 'text-[var(--color-accent)]' : 'text-warn'
-                                }`}
-                              >
-                                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                                <Tooltip label={tierLabel} align="end" scope="dot" />
-                              </span>
-                            )}
-                          </span>
-                          {fileDurationSec !== undefined &&
-                            durationDiffers(fileDurationSec, t.duration) && (
-                              <span
-                                data-testid="track-length-mismatch"
-                                role="img"
-                                aria-label={lengthMismatchLabel}
-                                className="group/dot relative flex shrink-0 text-warn"
-                              >
-                                <TriangleAlert className="h-3 w-3" aria-hidden="true" />
-                                <Tooltip label={lengthMismatchLabel} align="end" scope="dot" />
-                              </span>
-                            )}
-                          <span className="min-w-[34px] shrink-0 text-right text-xs tabular-nums text-fg-dim">
-                            {t.duration}
-                          </span>
-                        </button>
-                      )
-                    })
-                  )}
-                </div>
-              ) : (
-                <TrackSkeleton />
-              )}
-            </div>
-          </CollapsibleTracks>
-        </div>
-      </Fragment>
+                        <span className="flex w-3 shrink-0 justify-center">
+                          {t === matchedTrack && matchTier && (
+                            // Accent versus amber was the whole difference between the
+                            // tiers, so the name and tooltip say which one it is, for a
+                            // screen reader and for anyone who can't tell the colours apart.
+                            <span
+                              data-testid="track-confidence"
+                              data-confidence={matchTier}
+                              role="img"
+                              aria-label={tierLabel}
+                              className={`group/dot relative flex ${
+                                matchTier === 'high' ? 'text-[var(--color-accent)]' : 'text-warn'
+                              }`}
+                            >
+                              <Sparkles className="h-3 w-3" aria-hidden="true" />
+                              <Tooltip label={tierLabel} align="end" scope="dot" />
+                            </span>
+                          )}
+                        </span>
+                        {fileDurationSec !== undefined &&
+                          durationDiffers(fileDurationSec, t.duration) && (
+                            <span
+                              data-testid="track-length-mismatch"
+                              role="img"
+                              aria-label={lengthMismatchLabel}
+                              className="group/dot relative flex shrink-0 text-warn"
+                            >
+                              <TriangleAlert className="h-3 w-3" aria-hidden="true" />
+                              <Tooltip label={lengthMismatchLabel} align="end" scope="dot" />
+                            </span>
+                          )}
+                        <span className="min-w-[34px] shrink-0 text-right text-xs tabular-nums text-fg-dim">
+                          {t.duration}
+                        </span>
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+            ) : (
+              <TrackSkeleton />
+            )}
+          </div>
+        </CollapsibleTracks>
+      </div>
     )
   }
   function onResultsKeyDown(e: React.KeyboardEvent): void {
@@ -771,7 +758,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             >
               <ListFilter className="h-4 w-4 shrink-0" aria-hidden="true" />
               <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
-              <Tooltip label={catalogsNamed || tr('editor.searchScope')} />
+              <Tooltip label={catalogsLabel} />
             </button>
             {catalogMenu && (
               <ViewMenu
@@ -798,39 +785,37 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                 ]}
               />
             )}
-            {formatsKnown && (
-              // Sliders, not a funnel: the funnel is the catalogs menu beside it. Narrowed, it
-              // carries a dot, so a thin result list reads as the filter at work, not a broken
-              // search; the formats are named on hover.
-              <button
-                type="button"
-                data-testid="discogs-format-filter"
-                aria-haspopup="menu"
-                aria-expanded={formatMenu !== null}
-                aria-label={
-                  formatsShown
-                    ? tr('editor.formatFilter', { formats: formatsShown })
-                    : tr('settings.discogsFormats')
-                }
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect()
-                  setFormatMenu({ x: r.left, y: r.bottom + 4 })
-                }}
-                className="press relative flex h-8 compact:h-7 shrink-0 items-center gap-1 rounded-md pr-1 pl-1.5 text-fg-dim outline-none hover:bg-[var(--color-hover)] hover:text-fg aria-expanded:bg-[var(--color-hover)] aria-expanded:text-fg"
-              >
-                <span className="relative shrink-0">
-                  <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-                  {formatsShown && (
-                    <span
-                      data-testid="discogs-format-filter-dot"
-                      className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]"
-                    />
-                  )}
-                </span>
-                <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
-                <Tooltip label={formatsShown ?? tr('settings.discogsFormats')} />
-              </button>
-            )}
+            {/* Sliders, not a funnel: the funnel is the catalogs menu beside it. Narrowed, it
+                carries a dot, so a thin result list reads as the filter at work, not a broken
+                search; the formats are named on hover. With neither catalog that knows
+                formats on it stays, dimmed, and says so on hover; aria-disabled keeps it
+                hoverable for that. */}
+            <button
+              type="button"
+              data-testid="discogs-format-filter"
+              aria-haspopup="menu"
+              aria-expanded={formatMenu !== null}
+              aria-disabled={!formatsKnown || undefined}
+              aria-label={formatsLabel}
+              onClick={(e) => {
+                if (!formatsKnown) return
+                const r = e.currentTarget.getBoundingClientRect()
+                setFormatMenu({ x: r.left, y: r.bottom + 4 })
+              }}
+              className="press relative flex h-8 compact:h-7 shrink-0 items-center gap-1 rounded-md pr-1 pl-1.5 text-fg-dim outline-none hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-dim aria-expanded:bg-[var(--color-hover)] aria-expanded:text-fg"
+            >
+              <span className="relative shrink-0">
+                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                {formatsKnown && formatsShown && (
+                  <span
+                    data-testid="discogs-format-filter-dot"
+                    className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]"
+                  />
+                )}
+              </span>
+              <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+              <Tooltip label={formatsLabel} />
+            </button>
             {formatMenu && (
               <ViewMenu
                 x={formatMenu.x}
@@ -954,17 +939,17 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                       focusFirstNew()
                       setOpenedFor({ id: trackId })
                     }}
-                    className="press rounded-full border border-dashed border-[var(--color-line-strong)] px-3 py-1 text-label font-medium text-[var(--color-accent)] transition-colors hover:bg-[var(--color-hover)]"
+                    aria-label={restLabel}
+                    className={`relative ${MORE_PILL}`}
                   >
-                    {tr('editor.showRest', { count: listed.length - shown.length })}
+                    {tr('editor.showMore')}
+                    <Tooltip label={restLabel} />
                   </button>
                 </div>
               )}
               {heldButton}
             </>
           )}
-          {/* A catalog still searching: its rows will wait behind the button, not land here,
-              so the panel names it instead of drawing rows that will not come. */}
           {/* Discogs refused for now and asks again on its own: it takes the place the
               "still searching" line holds, which a settled search never shows. */}
           {listed.length > 0 && discogsRetryAt !== null && (
@@ -976,17 +961,19 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               />
             </div>
           )}
+          {/* A catalog still searching: its rows will wait behind the button, not land here,
+              so the panel shows a spinner instead of drawing rows that will not come; the
+              catalogs are named on hover. */}
           {listed.length > 0 && pendingProviders.length > 0 && (
             <div className="px-1.5 py-1">
               <p
                 data-testid="discogs-pending"
                 role="note"
-                aria-label={tr('editor.stillSearching', { providers: pendingNames })}
-                className="relative flex w-fit items-center gap-1.5 px-1.5 py-1 text-label text-fg-faint"
+                aria-label={pendingLabel}
+                className="relative flex w-fit items-center px-1.5 py-1 text-fg-faint"
               >
                 <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-hidden="true" />
-                <span aria-hidden="true">{pendingNames}</span>
-                <Tooltip label={tr('editor.stillSearching', { providers: pendingNames })} />
+                <Tooltip label={pendingLabel} />
               </p>
             </div>
           )}

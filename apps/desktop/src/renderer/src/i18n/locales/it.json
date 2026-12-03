@@ -781,7 +781,7 @@
     "lengthMismatch": "La durata non corrisponde al tuo file ({{length}})",
     "noResults": "Nessun album corrisponde alla ricerca.",
     "noResultsInCatalogs": "Niente in {{providers}} per questa ricerca.",
-    "formatFilter": "Solo {{formats}}",
+    "formatFilterOff": "Attiva Discogs o MusicBrainz per filtrare per formato",
     "providerFilterAll": "Tutte",
     "fitHint": "Doppio clic per adattare la larghezza ai risultati",
     "coverDrop": "Trascina o fai clic per aggiungere la copertina",
@@ -1084,8 +1084,9 @@
     "searching": "Ricerca…",
     "bestMatch": "Abbinamento migliore",
     "lastApplied": "Ultimo album applicato",
-    "heldResults": "Altri {{count}} da {{providers}} · Mostra",
+    "heldResults": "Altri {{count}} da {{providers}}",
     "stillSearching": "Ricerca ancora in corso su {{providers}}…",
+    "showMore": "Mostra altro",
     "discogsWait": "Discogs sta limitando le ricerche. Nuovo tentativo tra {{seconds}} s. Clicca per cercare ora.",
     "waitSeconds": "{{seconds}} s",
     "resultsCount_one": "{{count}} risultato",
@@ -2492,7 +2493,6 @@
     }
   },
   "match": {
-    "title": "Abbina album",
     "unassigned": "Non assegnato",
     "apply": "Applica a {{count}}",
     "suggested": "Abbinamento suggerito",

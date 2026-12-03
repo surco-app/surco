@@ -781,7 +781,7 @@
     "lengthMismatch": "A duração é diferente do seu arquivo ({{length}})",
     "noResults": "Nenhum álbum corresponde à sua busca.",
     "noResultsInCatalogs": "Nada em {{providers}} para esta busca.",
-    "formatFilter": "Mostrando só: {{formats}}",
+    "formatFilterOff": "Ative o Discogs ou o MusicBrainz para filtrar por formato",
     "providerFilterAll": "Todas",
     "fitHint": "Clique duas vezes para ajustar a largura aos resultados",
     "coverDrop": "Arraste ou clique para adicionar a capa",
@@ -1084,8 +1084,9 @@
     "searching": "Buscando…",
     "bestMatch": "Melhor associação",
     "lastApplied": "Último álbum aplicado",
-    "heldResults": "Mais {{count}} de {{providers}} · Mostrar",
+    "heldResults": "Mais {{count}} de {{providers}}",
     "stillSearching": "Ainda buscando em {{providers}}…",
+    "showMore": "Ver mais",
     "discogsWait": "O Discogs está limitando as buscas. Nova tentativa em {{seconds}} s. Clique para buscar agora.",
     "waitSeconds": "{{seconds}} s",
     "resultsCount_one": "{{count}} resultado",
@@ -2492,7 +2493,6 @@
     }
   },
   "match": {
-    "title": "Associar álbum",
     "unassigned": "Sem atribuição",
     "apply": "Aplicar a {{count}}",
     "suggested": "Associação sugerida",

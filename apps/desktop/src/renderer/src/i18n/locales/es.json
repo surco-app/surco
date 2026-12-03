@@ -781,7 +781,7 @@
     "lengthMismatch": "La duración no coincide con tu archivo ({{length}})",
     "noResults": "Ningún álbum coincide con tu búsqueda.",
     "noResultsInCatalogs": "Nada en {{providers}} para esta búsqueda.",
-    "formatFilter": "Mostrando solo: {{formats}}",
+    "formatFilterOff": "Activa Discogs o MusicBrainz para filtrar por formato",
     "providerFilterAll": "Todos",
     "fitHint": "Doble clic para ajustar el ancho a los resultados",
     "coverDrop": "Arrastra o haz clic para añadir la carátula",
@@ -1084,8 +1084,9 @@
     "searching": "Buscando…",
     "bestMatch": "Mejor coincidencia",
     "lastApplied": "Último álbum aplicado",
-    "heldResults": "{{count}} más de {{providers}} · Mostrar",
+    "heldResults": "{{count}} más de {{providers}}",
     "stillSearching": "Sigue buscando en {{providers}}…",
+    "showMore": "Ver más",
     "discogsWait": "Discogs limita las búsquedas. Nuevo intento en {{seconds}} s. Pulsa para buscar ya.",
     "waitSeconds": "{{seconds}} s",
     "resultsCount_one": "{{count}} resultado",
@@ -2492,7 +2493,6 @@
     }
   },
   "match": {
-    "title": "Emparejar álbum",
     "unassigned": "Sin asignar",
     "apply": "Aplicar a {{count}}",
     "suggested": "Coincidencia sugerida",

@@ -781,7 +781,7 @@
     "lengthMismatch": "ファイルと長さが異なります（{{length}}）",
     "noResults": "検索に一致するアルバムがありません。",
     "noResultsInCatalogs": "{{providers}} にはこの検索の結果がありません。",
-    "formatFilter": "表示中：{{formats}}",
+    "formatFilterOff": "フォーマットで絞り込むには、DiscogsまたはMusicBrainzを有効にしてください",
     "providerFilterAll": "すべて",
     "fitHint": "ダブルクリックで幅を結果に合わせる",
     "coverDrop": "ドラッグまたはクリックしてアートワークを追加",
@@ -1084,8 +1084,9 @@
     "searching": "検索中…",
     "bestMatch": "最有力候補",
     "lastApplied": "最後に適用されたアルバム",
-    "heldResults": "{{providers}} からさらに {{count}} 件 · 表示",
+    "heldResults": "{{providers}} からさらに {{count}} 件",
     "stillSearching": "{{providers}} を検索中…",
+    "showMore": "もっと見る",
     "discogsWait": "Discogs が検索を制限しています。{{seconds}} 秒後に再試行します。クリックすると今すぐ検索します。",
     "waitSeconds": "{{seconds}} 秒",
     "resultsCount_one": "{{count}} 件の結果",
@@ -2492,7 +2493,6 @@
     }
   },
   "match": {
-    "title": "アルバムをマッチ",
     "unassigned": "未割り当て",
     "apply": "{{count}}に適用",
     "suggested": "提案されたマッチ",

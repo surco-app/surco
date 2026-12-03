@@ -462,6 +462,21 @@ describe('DiscogsPanel suggestion marks', () => {
     )
   }
 
+  // The grid under an album already reads as the pairing of several files; a heading
+  // repeating it was text the layout says.
+  it('opens an album for several files without a heading band over the grid', () => {
+    window.api = { recordStat: vi.fn() } as unknown as typeof window.api
+    render(
+      cloneElement(panel(browser({ results, openKey: 'discogs:1', suggestedKey: null, release })), {
+        isMulti: true,
+        selectedTracks: [],
+        onApplyMatches: vi.fn(),
+      }),
+    )
+    expect(screen.getByTestId('match-apply')).toBeInTheDocument()
+    expect(screen.queryByText('Match album')).not.toBeInTheDocument()
+  })
+
   it('names the suggested release in its row', () => {
     renderMatched('high')
     const [first, second] = screen.getAllByTestId('discogs-result')
@@ -879,8 +894,7 @@ describe('DiscogsPanel stable results', () => {
     renderPanel(browser({ query: 'x', results: rows, busy: true, pendingProviders: ['discogs'] }))
     const pending = screen.getByTestId('discogs-pending')
     expect(pending).toHaveAccessibleName('Still searching Discogs…')
-    expect(pending).not.toHaveTextContent(/Still searching/)
-    expect(pending).toHaveTextContent('Discogs')
+    expect(pending).toHaveTextContent('')
     expect(within(pending).queryAllByTestId('skeleton-row')).toHaveLength(0)
   })
 
@@ -969,7 +983,8 @@ describe('DiscogsPanel stable results', () => {
       }),
     )
     const button = screen.getByTestId('discogs-held')
-    expect(button).toHaveTextContent('4 more from Discogs · Show')
+    expect(button).toHaveTextContent(/^Show more$/)
+    expect(button).toHaveAccessibleName('4 more from Discogs')
     const cards = screen.getAllByTestId('result-card')
     expect(cards.at(-1)?.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     fireEvent.click(button)
@@ -1288,9 +1303,7 @@ describe('DiscogsPanel catalog menu', () => {
   it('names the catalogs it searches on hover and when read out', () => {
     renderMenu()
     expect(hoverTooltip(screen.getByTestId('discogs-catalogs'))).toBe('Discogs, Beatport')
-    expect(screen.getByTestId('discogs-catalogs')).toHaveAccessibleName(
-      'Catalogs: Discogs, Beatport',
-    )
+    expect(screen.getByTestId('discogs-catalogs')).toHaveAccessibleName('Discogs, Beatport')
   })
 
   // A 0 before anything was asked reads as "nothing found" in a catalog that was never asked.
@@ -1405,9 +1418,19 @@ describe('DiscogsPanel format menu', () => {
 
   // Only Discogs and MusicBrainz know a release's format; with neither on, the filter does
   // nothing, and a control that does nothing reads as broken.
-  it('is not offered when no catalog on knows formats', () => {
-    renderFormats([], ['bandcamp', 'beatport'])
-    expect(screen.queryByTestId('discogs-format-filter')).not.toBeInTheDocument()
+  it('stays visible but disabled, saying why, when no catalog on knows formats', () => {
+    const onFormatFilter = renderFormats([], ['bandcamp', 'beatport'])
+    const button = screen.getByTestId('discogs-format-filter')
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toHaveAccessibleName('Turn on Discogs or MusicBrainz to filter by format')
+    fireEvent.click(button)
+    expect(screen.queryByTestId('view-menu-all')).not.toBeInTheDocument()
+    expect(onFormatFilter).not.toHaveBeenCalled()
+  })
+
+  it('is not marked disabled when a catalog on knows formats', () => {
+    renderFormats([])
+    expect(screen.getByTestId('discogs-format-filter')).not.toHaveAttribute('aria-disabled')
   })
 })
 
@@ -1499,7 +1522,9 @@ describe('DiscogsPanel once a match is applied', () => {
     const cards = screen.getAllByTestId('result-card')
     expect(cards).toHaveLength(1)
     expect(cards[0]).toHaveTextContent('Dos')
-    expect(screen.getByTestId('discogs-show-rest')).toHaveTextContent('Show 3 more results')
+    const rest = screen.getByTestId('discogs-show-rest')
+    expect(rest).toHaveTextContent(/^Show more$/)
+    expect(rest).toHaveAccessibleName('Show 3 more results')
   })
 
   // A search that found only the applied release has nothing waiting behind it: a button

@@ -781,7 +781,7 @@
     "lengthMismatch": "La durada no coincideix amb el teu fitxer ({{length}})",
     "noResults": "Cap àlbum no coincideix amb la teva cerca.",
     "noResultsInCatalogs": "Res a {{providers}} per a aquesta cerca.",
-    "formatFilter": "Només es mostra {{formats}}",
+    "formatFilterOff": "Activa Discogs o MusicBrainz per filtrar per format",
     "providerFilterAll": "Totes",
     "fitHint": "Doble clic per ajustar l'amplada als resultats",
     "coverDrop": "Arrossega o fes clic per afegir la caràtula",
@@ -1084,8 +1084,9 @@
     "searching": "Cercant…",
     "bestMatch": "Millor coincidència",
     "lastApplied": "Últim àlbum aplicat",
-    "heldResults": "{{count}} més de {{providers}} · Mostrar",
+    "heldResults": "{{count}} més de {{providers}}",
     "stillSearching": "Encara cercant a {{providers}}…",
+    "showMore": "Veure'n més",
     "discogsWait": "Discogs està limitant les cerques. Nou intent d'aquí a {{seconds}} s. Prem per cercar ara.",
     "waitSeconds": "{{seconds}} s",
     "resultsCount_one": "{{count}} resultat",
@@ -2492,7 +2493,6 @@
     }
   },
   "match": {
-    "title": "Aparellar l'àlbum",
     "unassigned": "Sense assignar",
     "apply": "Aplicar a {{count}}",
     "suggested": "Coincidència suggerida",

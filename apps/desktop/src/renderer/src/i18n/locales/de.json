@@ -781,7 +781,7 @@
     "lengthMismatch": "Die Länge weicht von deiner Datei ab ({{length}})",
     "noResults": "Keine Alben passen zu deiner Suche.",
     "noResultsInCatalogs": "Nichts in {{providers}} für diese Suche.",
-    "formatFilter": "Nur: {{formats}}",
+    "formatFilterOff": "Aktiviere Discogs oder MusicBrainz, um nach Format zu filtern",
     "providerFilterAll": "Alle",
     "fitHint": "Doppelklick passt die Breite an die Ergebnisse an",
     "coverDrop": "Cover hierher ziehen oder klicken",
@@ -1084,8 +1084,9 @@
     "searching": "Suche läuft…",
     "bestMatch": "Beste Übereinstimmung",
     "lastApplied": "Zuletzt übernommenes Album",
-    "heldResults": "{{count}} weitere von {{providers}} · Anzeigen",
+    "heldResults": "{{count}} weitere von {{providers}}",
     "stillSearching": "Sucht noch in {{providers}}…",
+    "showMore": "Mehr anzeigen",
     "discogsWait": "Discogs drosselt die Suche. Neuer Versuch in {{seconds}} s. Klicke, um jetzt zu suchen.",
     "waitSeconds": "{{seconds}} s",
     "resultsCount_one": "{{count}} Ergebnis",
@@ -2492,7 +2493,6 @@
     }
   },
   "match": {
-    "title": "Album abgleichen",
     "unassigned": "Nicht zugewiesen",
     "apply": "Auf {{count}} anwenden",
     "suggested": "Vorgeschlagener Treffer",
