@@ -6349,7 +6349,7 @@ describe('Editor Apple Music library section', () => {
       'wav',
       { addToAppleMusic: false, syncRekordbox: true, visibleFields: ['rekordboxPlaylists'] },
     )
-    expect(await screen.findByTestId('library-verdict')).toHaveTextContent('Comparing')
+    expect(await screen.findByTestId('library-verdict')).toHaveAccessibleName('Comparing')
     await tickFriday()
     await waitFor(() =>
       expect(editPlaylist).toHaveBeenCalledWith(
@@ -7354,8 +7354,9 @@ describe('Editor Apple Music library section', () => {
       libraryDuration: 30,
     })
     await waitFor(() =>
-      expect(screen.getByTestId('library-verdict')).toHaveTextContent('Another version · 0:30'),
+      expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Another version$/),
     )
+    expect(screen.getByTestId('library-row-duration')).toHaveTextContent('0:30')
   })
 
   // 3 Ways: two lossless edits, 8:03 and 7:28, that the probe could not line up. Saying
@@ -7370,8 +7371,9 @@ describe('Editor Apple Music library section', () => {
       libraryDuration: 448.4,
     })
     await waitFor(() =>
-      expect(screen.getByTestId('library-verdict')).toHaveTextContent('Another version · 7:28'),
+      expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Another version$/),
     )
+    expect(screen.getByTestId('library-row-duration')).toHaveTextContent('7:28')
     expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'different')
     fireEvent.click(screen.getByTestId('library-row'))
     const lengths = within(screen.getByTestId('copy-row-duration')).getAllByRole('cell')
@@ -7444,8 +7446,9 @@ describe('Editor Apple Music library section', () => {
       ]),
     })
     await waitFor(() =>
-      expect(screen.getByTestId('library-verdict')).toHaveTextContent('Another version · 7:27'),
+      expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Another version$/),
     )
+    expect(screen.getByTestId('library-row-duration')).toHaveTextContent('7:27')
     expect(api.appleMusicEntryLocation).toHaveBeenCalledWith('0123456789ABCDEF')
     expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Replace/)
     expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Update/)
