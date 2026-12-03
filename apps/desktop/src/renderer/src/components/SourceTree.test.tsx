@@ -84,6 +84,32 @@ describe('SourceTree', () => {
     expect(screen.getByTestId('source-node-count-big')).toHaveTextContent(grouped)
   })
 
+  // A floating notice for the files a playlist lacks covered the sidebar it talked about;
+  // a dot beside that playlist's count says it where it belongs and stays out of the way.
+  it('marks a playlist with files missing on disk with a dot beside its count that names them', () => {
+    render(
+      <SourceTree
+        width={236}
+        title="rekordbox"
+        source="rekordbox"
+        nodes={[
+          { id: 'recent', name: 'Recently added', kind: 'playlist', count: 12 },
+          { id: 'house', name: 'House', kind: 'playlist', count: 32 },
+        ]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        missingFiles={{ 'rekordbox:recent': 3, 'appleMusic:house': 2 }}
+      />,
+    )
+    const dot = within(screen.getByTestId('source-node-count-recent')).getByTestId(
+      'source-node-missing-recent',
+    )
+    expect(dot).toHaveAttribute('aria-label', '3 tracks from “Recently added” have no file on disk')
+    expect(screen.getByTestId('source-node-count-recent')).toHaveTextContent('12')
+    expect(screen.queryByTestId('source-node-missing-house')).not.toBeInTheDocument()
+  })
+
   it('marks each node as a list row so it shows the arrow cursor', () => {
     setup(null, false, [{ id: 'big', name: 'Big', kind: 'playlist', count: 3 }])
     expect(screen.getByTestId('source-node-big')).toHaveAttribute('data-list-row')
