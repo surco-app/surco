@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useRef } from 'react'
+import { useRef, useSyncExternalStore } from 'react'
 import type {
   DeclickConfig,
   FormatSetting,
@@ -29,6 +29,7 @@ interface EditorPicks {
   onNormalizeChange: (n: NormalizeConfig) => void
   onDeclickChange: (d: DeclickConfig) => void
   onConvertLabelChange: (label: string) => void
+  subscribeConvertLabel: (onChange: () => void) => () => void
   rememberedPick: (trackId: string) => RememberedPick | undefined
   // Called when the selection empties: the picks belong to the track that was open, and a
   // stale one would silently apply to whatever is opened next.
@@ -72,6 +73,7 @@ export function useEditorPicks(
   const normalizeRef = useRef<NormalizeConfig | null>(null)
   const declickRef = useRef<DeclickConfig | null>(null)
   const convertLabelRef = useRef('')
+  const convertLabelListeners = useRef(new Set<() => void>())
 
   const onFormatChange = useStableCallback((format: FormatSetting | null) => {
     formatRef.current = format
@@ -119,6 +121,13 @@ export function useEditorPicks(
 
   const onConvertLabelChange = useStableCallback((label: string) => {
     convertLabelRef.current = label
+    for (const onChange of convertLabelListeners.current) onChange()
+  })
+  const subscribeConvertLabel = useStableCallback((onChange: () => void) => {
+    convertLabelListeners.current.add(onChange)
+    return () => {
+      convertLabelListeners.current.delete(onChange)
+    }
   })
 
   const reset = useStableCallback(() => {
@@ -141,7 +150,20 @@ export function useEditorPicks(
     onNormalizeChange,
     onDeclickChange,
     onConvertLabelChange,
+    subscribeConvertLabel,
     rememberedPick,
     reset,
   }
+}
+
+// The editor's verb as text that follows it. The row menu is drawn before the editor it opens
+// has reported its verb, and the list holding the menu does not redraw when it does.
+export function LiveLabel({
+  subscribe,
+  read,
+}: {
+  subscribe: (onChange: () => void) => () => void
+  read: () => string
+}): string {
+  return useSyncExternalStore(subscribe, read)
 }

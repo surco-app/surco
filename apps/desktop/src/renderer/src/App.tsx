@@ -124,7 +124,7 @@ import { type CleanupOffer, useConfirmFlows } from './hooks/useConfirmFlows'
 import { useCopies } from './hooks/useCopies'
 import { useDockPlayingIndicator } from './hooks/useDockPlayingIndicator'
 import { useDuplicateRanks } from './hooks/useDuplicateRanks'
-import { useEditorPicks } from './hooks/useEditorPicks'
+import { LiveLabel, useEditorPicks } from './hooks/useEditorPicks'
 import { editorSectionOpen, useMaximizedSection } from './hooks/useEditorSections'
 import { useExitPresence } from './hooks/useExitPresence'
 import { useGridChecks } from './hooks/useGridChecks'
@@ -809,6 +809,7 @@ export default function App(): React.JSX.Element {
     onNormalizeChange,
     onDeclickChange,
     onConvertLabelChange,
+    subscribeConvertLabel,
     rememberedPick,
     reset: resetEditorPicks,
   } = useEditorPicks(settings, saveSettings, selection.ids.length === 1 ? selection.anchor : null)
@@ -4393,6 +4394,9 @@ export default function App(): React.JSX.Element {
   // What the right-click menu offers is App's decision (its actions route through the
   // confirm dialog, the toasts and the clipboard state up here); when and where it opens
   // stays TrackList's. Stable so the memoized list never re-renders for a handler change.
+  const readConvertLabel = useStableCallback(
+    () => editorConvertLabelRef.current || tr('commands.processCurrent'),
+  )
   const renderTrackMenu = useStableCallback(
     (menu: TrackMenuState, close: () => void): React.ReactNode => {
       const unmatch = unmatchPairOf(menu)
@@ -4410,7 +4414,7 @@ export default function App(): React.JSX.Element {
           onClose={close}
           onPlay={playFromMenu}
           playing={loadedInPlayer(menu.track) && audioRef.current?.paused === false}
-          convertLabel={editorConvertLabelRef.current || tr('commands.processCurrent')}
+          convertLabel={<LiveLabel subscribe={subscribeConvertLabel} read={readConvertLabel} />}
           canConvert={targets.length > 1 ? canProcessAll : canProcessSelected}
           onConvert={() => convertFromMenu(menu.track)}
           onSearch={onSearchTrack}

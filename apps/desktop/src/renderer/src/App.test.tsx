@@ -19215,4 +19215,45 @@ describe('App row menu', () => {
       tagsInPlace: true,
     })
   })
+
+  // The right click opens the row in the editor, whose button reports its verb only once it
+  // has drawn. The menu is already up by then and must take that verb: left as it was drawn,
+  // it read "Convert current track", or the verb of the track open before.
+  it('names the verb of the right-clicked row once the editor opens it', async () => {
+    setApi({
+      platform: 'darwin',
+      getSettings: vi.fn().mockResolvedValue(settings({ addToAppleMusic: true })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']),
+      readTags: vi.fn(async (path: string) =>
+        path.includes('kick')
+          ? { title: 'Kick', artist: 'A' }
+          : { title: 'My Song', artist: 'Artist' },
+      ),
+      loadAppleMusicLibrary: vi
+        .fn()
+        .mockResolvedValue([
+          { title: 'My Song', artist: 'Artist', persistentId: '0123456789ABCDEF' },
+        ]),
+      appleMusicEntryLocation: vi.fn().mockResolvedValue('/music/old/my-song.aiff'),
+      appleMusicEntryMeta: vi.fn<Api['appleMusicEntryMeta']>().mockResolvedValue(null),
+      fileExists: vi.fn().mockResolvedValue(true),
+      readCoverFull: vi.fn<Api['readCoverFull']>().mockResolvedValue(null),
+      fingerprint: vi.fn(async (path: string) => path),
+      comparePair: vi
+        .fn()
+        .mockResolvedValue({ correlation: 0.9956, residualDb: -20.5, gainDb: -2.2 }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1])
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/), {
+      timeout: 3000,
+    })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.contextMenu(rows[1])
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/), {
+      timeout: 3000,
+    })
+    expect(screen.getByTestId('track-menu-convert')).toHaveTextContent(/^Update$/)
+  })
 })

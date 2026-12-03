@@ -29,7 +29,7 @@ interface Props {
   onPlay: (track: TrackItem) => void
   playing?: boolean
   // The editor's convert button, under the verb it shows, for the rows the menu acts on.
-  convertLabel: string
+  convertLabel: React.ReactNode
   canConvert: boolean
   onConvert: () => void
   onSearch: (id: string) => void
@@ -85,7 +85,7 @@ function MenuItem({
   onClick,
   onHover,
 }: {
-  label: string
+  label: React.ReactNode
   testid: string
   danger?: boolean
   disabled?: boolean
