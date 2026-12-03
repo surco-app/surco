@@ -4,6 +4,7 @@ import { EMBEDDING_MODEL } from '../shared/embeddingAssets'
 
 const DIM = 1024
 const ROW_BYTES = DIM * 4
+const INDEX_WRITE_DELAY_MS = 2000
 
 interface IndexRow {
   row: number
@@ -15,6 +16,7 @@ export interface EmbeddingStore {
   put(path: string, mtimeMs: number, vec: Float32Array): Promise<void>
   carry(path: string, toMtimeMs: number): Promise<void>
   entries(): ReadonlyMap<string, Float32Array>
+  flush(): Promise<void>
   clear(): Promise<void>
 }
 
@@ -48,9 +50,12 @@ export const openEmbeddingStore = async (dir: string): Promise<EmbeddingStore> =
     const valid = Number.isInteger(entry?.row) && entry.row >= 0 && Number.isFinite(entry.mtimeMs)
     // A crash between the data write and the index rename can leave the file shorter than the index claims
     if (!valid || (entry.row + 1) * ROW_BYTES > data.length) continue
-    rows.set(path, { row: entry.row, mtimeMs: entry.mtimeMs })
     const start = data.byteOffset + entry.row * ROW_BYTES
-    vectors.set(path, new Float32Array(data.buffer.slice(start, start + ROW_BYTES)))
+    const vec = new Float32Array(data.buffer.slice(start, start + ROW_BYTES))
+    // A row the OS never flushed after power loss reads back as zeros, which would pass for a real vector
+    if (vec.every((x) => x === 0)) continue
+    rows.set(path, { row: entry.row, mtimeMs: entry.mtimeMs })
+    vectors.set(path, vec)
     nextRow = Math.max(nextRow, entry.row + 1)
   }
 
@@ -69,6 +74,37 @@ export const openEmbeddingStore = async (dir: string): Promise<EmbeddingStore> =
     return run
   }
 
+  let dirty = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  // Index writes are coalesced: the indexer puts a vector every second or two for hours, and
+  // rewriting the whole index each time would be gigabytes of disk writes. A row written before
+  // its index entry is only an orphan that the next put overwrites.
+  const flush = () => {
+    if (timer) {
+      clearTimeout(timer)
+      timer = undefined
+    }
+    return enqueue(async () => {
+      if (!dirty) return
+      dirty = false
+      await writeIndex().catch((error) => {
+        dirty = true
+        throw error
+      })
+    })
+  }
+
+  const scheduleIndexWrite = () => {
+    dirty = true
+    if (timer) return
+    timer = setTimeout(() => {
+      timer = undefined
+      void flush().catch(() => undefined)
+    }, INDEX_WRITE_DELAY_MS)
+    timer.unref?.()
+  }
+
   return {
     get(path, mtimeMs) {
       return rows.get(path)?.mtimeMs === mtimeMs ? vectors.get(path) : undefined
@@ -79,7 +115,10 @@ export const openEmbeddingStore = async (dir: string): Promise<EmbeddingStore> =
       return enqueue(async () => {
         const row = rows.get(path)?.row ?? nextRow
         await mkdir(dir, { recursive: true })
-        const file = await open(dataPath, 'r+').catch(() => open(dataPath, 'w+'))
+        const file = await open(dataPath, 'r+').catch((error) => {
+          if (error?.code !== 'ENOENT') throw error
+          return open(dataPath, 'w+')
+        })
         try {
           await file.write(
             new Uint8Array(vec.buffer, vec.byteOffset, ROW_BYTES),
@@ -93,18 +132,24 @@ export const openEmbeddingStore = async (dir: string): Promise<EmbeddingStore> =
         rows.set(path, { row, mtimeMs })
         vectors.set(path, Float32Array.from(vec))
         nextRow = Math.max(nextRow, row + 1)
-        await writeIndex()
+        scheduleIndexWrite()
       })
     },
+    flush,
     carry(path, toMtimeMs) {
       return enqueue(async () => {
         const entry = rows.get(path)
         if (!entry) return
         rows.set(path, { row: entry.row, mtimeMs: toMtimeMs })
-        await writeIndex()
+        scheduleIndexWrite()
       })
     },
     clear() {
+      if (timer) {
+        clearTimeout(timer)
+        timer = undefined
+      }
+      dirty = false
       return enqueue(async () => {
         rows.clear()
         vectors.clear()
