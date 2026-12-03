@@ -368,6 +368,7 @@ const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
 
 const SEEN_SETTLE_MS = 250
 const SEEN_DWELL_MS = 300
+const SIMILAR_VIEW_LIMIT = 100
 
 // The editor (DiscogsPanel, metadata form, every section) is dead weight on first
 // paint, which shows the empty pane — split it into its own chunk, loaded the first
@@ -660,6 +661,21 @@ export default function App(): React.JSX.Element {
     () => store.setState({ sortDir: store.getState().sortDir === 'asc' ? 'desc' : 'asc' }),
     [store],
   )
+  const [similarTo, setSimilarTo] = useState<{
+    seedId: string
+    seedPath: string
+    title: string
+    key?: string
+  } | null>(null)
+  // The view lists by ranking, which is its own order; the sort the DJ had picked for the
+  // playlist comes back with the playlist.
+  const sortBeforeSimilar = useRef<{ sortBy: TrackSort; sortDir: 'asc' | 'desc' } | null>(null)
+  const closeSimilar = useCallback(() => {
+    setSimilarTo(null)
+    const before = sortBeforeSimilar.current
+    sortBeforeSimilar.current = null
+    if (before) store.setState(before)
+  }, [store])
   const dragging = useAppStore(store, (s) => s.dragging)
   const setDragging = useCallback((d: boolean) => store.setState({ dragging: d }), [store])
   // Counts drag enters so crossing onto a child doesn't read as leaving the window. In a
@@ -1405,6 +1421,7 @@ export default function App(): React.JSX.Element {
   // left goes too: kept, it made the new playlist look short or empty.
   const selectPlaylist = useStableCallback((node: SourceNode, folders: string[]) => {
     playlistPicks.current++
+    closeSimilar()
     if (node.id !== browser.playlist?.id) {
       heldSelection.current ??= selection
       setSelection({ ids: [], anchor: null })
@@ -1501,6 +1518,7 @@ export default function App(): React.JSX.Element {
   })
   const selectSource = useStableCallback((next: PlaylistSource | null): Selection => {
     if (next === browser.source) return selection
+    closeSimilar()
     heldSelection.current = null
     selectionBySource.current.set(browser.source, selection)
     searchBySource.current.set(browser.source, store.getState().search)
@@ -1523,6 +1541,7 @@ export default function App(): React.JSX.Element {
   const goToPlaylist = useStableCallback(
     (source: PlaylistSource, node: SourceNode, folders: string[]) => {
       playlistPicks.current++
+      closeSimilar()
       const restored = selectSource(source)
       if (node.id !== browser.playlist?.id || source !== browser.source) {
         heldSelection.current ??= restored
@@ -2592,18 +2611,57 @@ export default function App(): React.JSX.Element {
       )
   })
   useLibraryCheckToast(store, libraryFailed, librarySource)
+  // Similar to lists the starting track and, under it, the tab's collection by sound, in
+  // place of the open playlist's entries: the same rows, sort, search and filters apply.
+  const { data: similarAll } = useQuery({
+    queryKey: ['source-playlist', browser.source, ALL_TRACKS_ID],
+    queryFn: () => readPlaylist(browser.source as PlaylistSource, ALL_TRACKS_ID),
+    enabled: similarTo !== null && browser.source !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+  const similarCollection = useMemo(
+    () =>
+      similarTo && similarAll
+        ? similarAll.flatMap((e) =>
+            e.path && !e.separator
+              ? [{ contentId: e.path, path: e.path, title: e.preview?.title ?? '', artist: '' }]
+              : [],
+          )
+        : undefined,
+    [similarTo, similarAll],
+  )
+  const similarRanked = useSimilarTracks(similarTo?.seedPath, similarCollection, SIMILAR_VIEW_LIMIT)
+  const similarEntries = useMemo(() => {
+    if (!similarTo) return undefined
+    const byPath = new Map(
+      (similarAll ?? []).flatMap((e) =>
+        e.path && !e.separator ? [[e.path.normalize('NFC'), e] as const] : [],
+      ),
+    )
+    const seed = byPath.get(similarTo.seedPath.normalize('NFC')) ?? {
+      path: similarTo.seedPath,
+      separator: false,
+      meta: {},
+    }
+    return [seed, ...(similarRanked ?? []).flatMap((t) => byPath.get(t.path ?? '') ?? [])]
+  }, [similarTo, similarAll, similarRanked])
+  useEffect(() => {
+    if (similarEntries && browser.source)
+      void openSourcePlaylistStable(similarEntries, browser.source)
+  }, [similarEntries, browser.source, openSourcePlaylistStable])
+  const listEntries = similarEntries ?? browser.entries
   // The list narrowed to the open playlist, in its order. Only what the list shows and
   // counts reads it: the Files rows are what is persisted.
   const prevPlaylistScope = useRef<PlaylistScope | null>(null)
   const playlistScope = useMemo(() => {
     prevPlaylistScope.current =
-      browser.playlist && browser.entries
-        ? playlistView(tracksView, browser.entries, prevPlaylistScope.current, {
+      browser.playlist && listEntries
+        ? playlistView(tracksView, listEntries, prevPlaylistScope.current, {
             repeats: browser.playlist.id === MATCHING_ID,
           })
         : null
     return prevPlaylistScope.current
-  }, [browser.playlist, browser.entries, tracksView])
+  }, [browser.playlist, listEntries, tracksView])
   const playlistIds = playlistScope?.ids
   const playlistPathOf = playlistScope?.pathOf
   const playlistContentOf = playlistScope?.contentOf
@@ -2684,10 +2742,10 @@ export default function App(): React.JSX.Element {
   // A source with no playlist open shows no rows, so it has no work either.
   const sweepScope = useMemo(() => {
     if (!browser.source) return inFiles
-    const inPlaylist = playlistMembership(browser.playlist ? (browser.entries ?? []) : [])
-    if (browser.playlist?.id !== ALL_TRACKS_ID) return inPlaylist
+    const inPlaylist = playlistMembership(browser.playlist ? (listEntries ?? []) : [])
+    if (similarEntries || browser.playlist?.id !== ALL_TRACKS_ID) return inPlaylist
     return (t: TrackItem): boolean => seenInAll.has(t.id) && inPlaylist(t)
-  }, [browser.source, browser.playlist, browser.entries, seenInAll])
+  }, [browser.source, browser.playlist, listEntries, similarEntries, seenInAll])
   useEffect(() => {
     scopeAnalysis(sweepScope)
   }, [sweepScope, scopeAnalysis])
@@ -2923,7 +2981,7 @@ export default function App(): React.JSX.Element {
     playlistScope?.separatorBefore,
     playlistScope?.addedOf,
   ])
-  const viewKey = `${filterKey}|${deferredSearch}|${sortBy}|${sortDir}|${openPlaylistId}|${playlistOrder}`
+  const viewKey = `${filterKey}|${deferredSearch}|${sortBy}|${sortDir}|${openPlaylistId}|${playlistOrder}|${similarTo?.seedId ?? ''}`
   // biome-ignore lint/correctness/useExhaustiveDependencies: heldRelease is the re-run trigger for the pointer leaving the list; the hover itself is read from its ref.
   const visibleRows = useMemo(() => {
     // While the same track stays selected under the same view, edits re-sort nothing: the
@@ -3777,7 +3835,9 @@ export default function App(): React.JSX.Element {
     browser,
     playlistScope,
     cuesOpen,
-    openSmart,
+    // Its rows are a ranking of the whole collection, so a drop, reorder or removal there
+    // would edit the playlist underneath with rows it never held.
+    openSmart: openSmart || similarTo !== null,
     selectedContentId,
     sortBy,
     search,
@@ -4186,7 +4246,21 @@ export default function App(): React.JSX.Element {
     })
   })
   const enableSimilar = useStableCallback(() => askSimilar(() => {}))
-  const showSimilar = useStableCallback((_track: TrackItem) => {})
+  const showSimilar = useStableCallback((track: TrackItem) => {
+    sortBeforeSimilar.current ??= { sortBy: pickedSort, sortDir }
+    setSortBy('import')
+    setSimilarTo({
+      seedId: track.id,
+      seedPath: playlistScope?.rowPathOf.get(track.id) ?? track.inputPath,
+      title: track.meta.title || track.listLabel,
+      key: track.meta.key,
+    })
+    pendingRestoredReveal.current = track.id
+    setSelection({ ids: [track.id], anchor: track.id })
+  })
+  const showSelectedSimilar = useStableCallback(() => {
+    if (selected) showSimilar(selected)
+  })
   const dismissSimilar = useStableCallback(() => saveSettings({ similarInviteDismissed: true }))
   const seedKey = matchingSeed?.key
   const seedBpm = matchingSeed?.bpm
@@ -4198,8 +4272,17 @@ export default function App(): React.JSX.Element {
       similarInvite,
       onEnableSimilar: enableSimilar,
       onDismissSimilar: dismissSimilar,
+      onShowSimilar: showSelectedSimilar,
     }),
-    [similarTracks, seedKey, seedBpm, similarInvite, enableSimilar, dismissSimilar],
+    [
+      similarTracks,
+      seedKey,
+      seedBpm,
+      similarInvite,
+      enableSimilar,
+      dismissSimilar,
+      showSelectedSimilar,
+    ],
   )
   const editorMatching = useMemo(
     () =>
@@ -5066,6 +5149,10 @@ export default function App(): React.JSX.Element {
     // clear the selection, unmounting the editor mid-review.
     if (maximized !== null) return
     if (ownsKeystroke(document.activeElement)) return
+    if (similarTo) {
+      closeSimilar()
+      return
+    }
     if (selection.ids.length > 0) setSelection({ ids: [], anchor: null })
   }
 
@@ -5492,6 +5579,11 @@ export default function App(): React.JSX.Element {
                             filterSelection={filterSelection}
                             setFilterSelection={setFilterSelection}
                             librarySource={librarySource}
+                            similar={
+                              similarTo
+                                ? { title: similarTo.title, onClose: closeSimilar }
+                                : undefined
+                            }
                             tab={browser.source}
                             qualityTally={qualityTally}
                             gridMeasure={{
@@ -5634,6 +5726,7 @@ export default function App(): React.JSX.Element {
                               onRemove={removeFromList}
                               onSwipeRemove={sourceProgram === null ? removeOne : undefined}
                               musicTab={browser.source === 'appleMusic'}
+                              fitsKey={similarTo?.key}
                               onAcceptReview={acceptReviewRow}
                               onPrefetch={handlePrefetch}
                               renderMenu={renderTrackMenu}

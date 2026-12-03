@@ -28,6 +28,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { camelotOf, keyIn } from '../../../shared/camelot'
+import { keysFit } from '../../../shared/mixable'
 import type { ReplaceShift } from '../../../shared/replaceShift'
 import { matchChord } from '../../../shared/shortcutDefaults'
 import { type Chord, eventToChord } from '../../../shared/shortcuts'
@@ -108,6 +109,8 @@ interface Props {
   onSwipeRemove?: (id: string) => void
   // In the Music tab a row is its Music entry: the swipe is the Delete that asks first.
   musicTab?: boolean
+  // The starting track's key in a Similar to list: the rows whose key mixes with it say so.
+  fitsKey?: string
   // Applies the row's pending review-tier suggestion — the mouse half of the
   // accept-review command. The sweep stored the release for one-action acceptance
   // (useAutoMatch: "shortcut or click"), but the click never existed: the amber
@@ -401,6 +404,7 @@ interface RowProps {
   outsideFilter: boolean
   played: boolean
   matched: boolean
+  fits: boolean
   replaced?: ReplaceShift
   note?: GridNote
   // Where a reorder drop would land on this row's edge, while a drag hovers.
@@ -458,6 +462,7 @@ const TrackRow = memo(function TrackRow({
   backupAt,
   cuesPending,
   matched,
+  fits,
   replaced,
   cuesUnsaved,
   autoMark,
@@ -1174,7 +1179,12 @@ const TrackRow = memo(function TrackRow({
                 {key && (
                   <span
                     data-testid="track-key"
-                    className={`max-w-[3.5rem] shrink-0 truncate rounded px-[5px] text-fg-dim ring-1 ring-[var(--color-line-strong)] ring-inset ${PILL_TEXT}`}
+                    data-fits={fits || undefined}
+                    className={`max-w-[3.5rem] shrink-0 truncate rounded px-[5px] ring-1 ring-inset ${PILL_TEXT} ${
+                      fits
+                        ? 'text-[var(--color-accent)] ring-[var(--color-accent)]/60'
+                        : 'text-fg-dim ring-[var(--color-line-strong)]'
+                    }`}
                   >
                     {camelotOf(t.meta.key) === null && (
                       <Tooltip label={key} align="end" scope="dot" />
@@ -1411,6 +1421,7 @@ export const TrackList = memo(function TrackList({
   onRemove,
   onSwipeRemove,
   musicTab = false,
+  fitsKey,
   onAcceptReview,
   onPrefetch,
   renderMenu,
@@ -1787,6 +1798,7 @@ export const TrackList = memo(function TrackList({
         backupAt={backupAtByPath?.get(t.inputPath)}
         cuesPending={pendingCuePaths?.has(t.inputPath) ?? false}
         matched={matchingIds?.has(t.id) ?? false}
+        fits={fitsKey !== undefined && keysFit(t.meta.key, fitsKey)}
         replaced={replacedShifts?.get(t.id)}
         cuesUnsaved={unsavedCueIds?.has(t.id) ?? false}
         autoMark={autoMarkById?.get(t.id)}

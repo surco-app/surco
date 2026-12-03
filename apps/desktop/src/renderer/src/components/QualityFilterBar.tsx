@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next'
 import {
   Asterisk,
   AudioLines,
+  AudioWaveform,
   Binary,
   ChartSpline,
   CircleAlert,
@@ -287,41 +288,75 @@ function activeFilters(
     : picked
 }
 
+function FilterChip({
+  testid,
+  Icon,
+  label,
+  onRemove,
+}: {
+  testid: string
+  Icon: LucideIcon
+  label: string
+  onRemove: () => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  return (
+    <li
+      data-testid={testid}
+      className="flex h-[22px] items-center gap-1 rounded-full bg-[var(--color-accent-soft)] pr-0.5 pl-2 text-label text-fg"
+    >
+      <Icon className="size-3 shrink-0" aria-hidden="true" />
+      <span className="max-w-[12rem] truncate">{label}</span>
+      <button
+        type="button"
+        data-testid={`${testid}-remove`}
+        aria-label={tr('sidebar.filter.remove', { filter: label })}
+        onClick={onRemove}
+        className="press relative grid size-4 place-items-center rounded-full text-fg-dim outline-none after:absolute after:-inset-1.5 after:content-[''] hover:bg-[var(--color-hover)] hover:text-fg"
+      >
+        <X className="size-3" aria-hidden="true" />
+      </button>
+    </li>
+  )
+}
+
 // The filters in use, laid out under the list's toolbar, each with its ✕. Once two are on
 // the trigger only says "Filters 23", so this row is where the user reads which ones, and
-// drops one without opening the menu.
+// drops one without opening the menu. A Similar to list leads it: the trigger cannot say
+// that the playlist itself is set aside.
 export function ActiveFilters({
   value,
   onChange,
   librarySource,
+  similar,
 }: {
   value: FilterSelection
   onChange: (next: FilterSelection) => void
   librarySource: LibrarySource
+  similar?: { title: string; onClose: () => void }
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const active = activeFilters(value, librarySource, tr)
-  if (active.length < 2) return null
+  const chips = active.length < 2 ? [] : active
+  if (chips.length === 0 && !similar) return null
   return (
     <ul data-testid="active-filters" className="flex flex-wrap gap-1 px-2 pb-2">
-      {active.map(({ axis, Icon, label }) => (
-        <li
+      {similar && (
+        <FilterChip
+          testid="active-filter-similar"
+          Icon={AudioWaveform}
+          label={similar.title}
+          onRemove={similar.onClose}
+        />
+      )}
+      {chips.map(({ axis, Icon, label }) => (
+        <FilterChip
           key={axis}
-          data-testid={`active-filter-${axis}`}
-          className="flex h-[22px] items-center gap-1 rounded-full bg-[var(--color-accent-soft)] pr-0.5 pl-2 text-label text-fg"
-        >
-          <Icon className="size-3 shrink-0" aria-hidden="true" />
-          <span className="max-w-[12rem] truncate">{label}</span>
-          <button
-            type="button"
-            data-testid={`active-filter-${axis}-remove`}
-            aria-label={tr('sidebar.filter.remove', { filter: label })}
-            onClick={() => onChange({ ...value, [axis]: null })}
-            className="press relative grid size-4 place-items-center rounded-full text-fg-dim outline-none after:absolute after:-inset-1.5 after:content-[''] hover:bg-[var(--color-hover)] hover:text-fg"
-          >
-            <X className="size-3" aria-hidden="true" />
-          </button>
-        </li>
+          testid={`active-filter-${axis}`}
+          Icon={Icon}
+          label={label}
+          onRemove={() => onChange({ ...value, [axis]: null })}
+        />
       ))}
     </ul>
   )

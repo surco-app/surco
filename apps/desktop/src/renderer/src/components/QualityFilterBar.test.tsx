@@ -1172,6 +1172,41 @@ describe('ActiveFilters', () => {
   })
 })
 
+describe('ActiveFilters in a Similar to list', () => {
+  // The list no longer shows the playlist: the pill says why and is the way back, even with
+  // no other filter on.
+  it('names the starting track and closes the list from its ✕', () => {
+    const onClose = vi.fn()
+    render(
+      <ActiveFilters
+        value={sel()}
+        onChange={vi.fn()}
+        librarySource="engineDj"
+        similar={{ title: 'Strings of Life', onClose }}
+      />,
+    )
+    expect(screen.getByTestId('active-filter-similar')).toHaveTextContent('Strings of Life')
+    const remove = screen.getByTestId('active-filter-similar-remove')
+    expect(remove).toHaveAccessibleName('Remove Strings of Life')
+    fireEvent.click(remove)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a single filter on the trigger beside it, without a second chip', () => {
+    render(
+      <ActiveFilters
+        value={sel({ quality: 'good' })}
+        onChange={vi.fn()}
+        librarySource="engineDj"
+        similar={{ title: 'Strings of Life', onClose: vi.fn() }}
+      />,
+    )
+    expect(screen.getAllByRole('listitem').map((c) => c.getAttribute('data-testid'))).toEqual([
+      'active-filter-similar',
+    ])
+  })
+})
+
 describe('QualityFilterBar search', () => {
   const type = (text: string): void => {
     for (const key of text) fireEvent.keyDown(document.activeElement as Element, { key })

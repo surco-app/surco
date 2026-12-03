@@ -19591,3 +19591,172 @@ describe('App Suenan parecido activation', () => {
     expect(await screen.findByTestId('track-menu-similar')).toBeInTheDocument()
   })
 })
+
+describe('App Similar to list', () => {
+  const TITLES: Record<string, { title: string; artist: string }> = {
+    '/m/a.wav': { title: 'Alpha', artist: 'Zed' },
+    '/m/b.wav': { title: 'Bravo', artist: 'Mo' },
+    '/m/c.wav': { title: 'Charlie', artist: 'Kay' },
+    '/m/d.wav': { title: 'Delta', artist: 'Lou' },
+  }
+  const entry = (path: string) => ({
+    path,
+    separator: false,
+    meta: {},
+    contentId: `traktor:${path}`,
+  })
+  const similarApi = ({
+    on = true,
+    ranked = ['/m/d.wav', '/m/b.wav', '/m/c.wav'],
+  }: {
+    on?: boolean
+    ranked?: string[]
+  } = {}) => {
+    const rank = vi.fn<Api['similar']['rank']>(async () =>
+      ranked.map((path, i) => ({ path, score: 1 - i / 10 })),
+    )
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ similarSound: on })),
+      readTags: vi.fn(async (path: string) => TITLES[path] ?? {}),
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
+            { id: 'u2', name: 'Sunday', kind: 'playlist', count: 1 },
+          ]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>(async (id: string) =>
+            id === ALL_TRACKS_ID
+              ? Object.keys(TITLES).map(entry)
+              : id === 'u2'
+                ? [entry('/m/c.wav')]
+                : [entry('/m/a.wav'), entry('/m/b.wav')],
+          ),
+        },
+      }),
+      similar: {
+        status: async () => ({ state: 'ready' }),
+        onStatus: () => () => {},
+        enable: vi.fn<Api['similar']['enable']>().mockResolvedValue(undefined),
+        missing: vi.fn().mockResolvedValue([]),
+        rank,
+      },
+    })
+    return rank
+  }
+  const titles = () =>
+    screen
+      .getAllByTestId('track-row')
+      .map((r) => Object.values(TITLES).find((t) => r.textContent?.includes(t.title))?.title)
+  const openSaturday = async () => {
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId('source-node-u1'))
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+  }
+  const findSimilarOfAlpha = async () => {
+    const alpha = screen.getAllByTestId('track-row')[titles().indexOf('Alpha')]
+    fireEvent.contextMenu(alpha)
+    fireEvent.click(await screen.findByTestId('track-menu-similar'))
+  }
+  const sortByArtist = () => {
+    fireEvent.click(screen.getByTestId('track-sort'))
+    fireEvent.click(screen.getByTestId('track-sort-option-artist'))
+  }
+
+  // The DJ is looking for what to play after this track: it stays on top and selected, so
+  // the sheet keeps showing it, and the rest of the collection follows by how close it sounds.
+  it('shows the starting track first and selected, then the collection in ranking order', async () => {
+    const rank = similarApi()
+    await openSaturday()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    expect(selectedRowIndexes()).toEqual([0])
+    expect(rank).toHaveBeenCalledWith('/m/a.wav', expect.arrayContaining(['/m/c.wav']), 100)
+    expect(screen.getByTestId('active-filter-similar')).toHaveTextContent('Alpha')
+  })
+
+  // Sorting the playlist by artist is the DJ's choice; the view needs the ranking order
+  // to make sense, and must hand the playlist back sorted as it was.
+  it('goes back to the playlist in its own order from the pill’s ✕', async () => {
+    similarApi()
+    await openSaturday()
+    sortByArtist()
+    await waitFor(() => expect(titles()).toEqual(['Bravo', 'Alpha']))
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+    await waitFor(() => expect(titles()).toEqual(['Bravo', 'Alpha']))
+    expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+  })
+
+  // Esc is the way out of every layer; here the view is the layer, and the track the DJ
+  // started from stays selected in the playlist.
+  it('closes the view with Esc before it clears the selection', async () => {
+    similarApi()
+    await openSaturday()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+    expect(selectedRowIndexes()).toEqual([0])
+  })
+
+  it('searches within the similar tracks', async () => {
+    similarApi()
+    await openSaturday()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Char' } })
+    await waitFor(() => expect(titles()).toEqual(['Charlie']))
+  })
+
+  // Another tab or playlist is somewhere else; a view ranked against a track of the one left
+  // would follow the DJ there.
+  it('closes the view on switching tab or playlist', async () => {
+    similarApi()
+    await openSaturday()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('source-node-u2'))
+    await waitFor(() => expect(titles()).toEqual(['Charlie']))
+    expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+    fireEvent.click(screen.getByTestId('source-node-u1'))
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    await waitFor(() => expect(screen.queryByTestId('active-filter-similar')).toBeNull())
+  })
+
+  // A track not listened to yet has nothing to compare: the view shows it alone rather than
+  // a list that would look ranked.
+  it('shows only the starting track when it has no embedding yet', async () => {
+    similarApi({ ranked: [] })
+    await openSaturday()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha']))
+    expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument()
+  })
+
+  // The sheet shows five; «Mostrar más» is where the DJ goes for the rest.
+  it('opens the view for the sheet’s track from «Mostrar más»', async () => {
+    similarApi()
+    await openSaturday()
+    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
+    fireEvent.click(await screen.findByTestId('matching-similar-more'))
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    expect(screen.getByTestId('active-filter-similar')).toHaveTextContent('Alpha')
+  })
+
+  // The DJ asked for similar tracks; once the download is accepted the answer is the view,
+  // not a second right-click.
+  it('opens the view once the download is accepted', async () => {
+    similarApi({ on: false })
+    await openSaturday()
+    await findSimilarOfAlpha()
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+  })
+})

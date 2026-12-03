@@ -64,6 +64,7 @@ interface Props {
   filterSelection: FilterSelection
   setFilterSelection: (next: FilterSelection) => void
   librarySource: LibrarySource
+  similar?: React.ComponentProps<typeof ActiveFilters>['similar']
   tab: FilterTab
   // The per-bucket counts and the format list the filter bar offers.
   qualityTally: React.ComponentProps<typeof QualityFilterBar>['tally']
@@ -195,6 +196,7 @@ export function TrackListHeader({
   filterSelection,
   setFilterSelection,
   librarySource,
+  similar,
   tab,
   qualityTally,
   gridMeasure,
@@ -576,6 +578,7 @@ export function TrackListHeader({
         value={filterSelection}
         onChange={setFilterSelection}
         librarySource={librarySource}
+        similar={similar}
       />
       {viewMenu && (
         <ViewMenu

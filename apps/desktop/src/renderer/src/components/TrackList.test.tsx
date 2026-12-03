@@ -147,6 +147,7 @@ function renderList(
     replacedShifts,
     musicTab,
     swipe = true,
+    fitsKey,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -169,6 +170,7 @@ function renderList(
     replacedShifts?: ReadonlyMap<string, ReplaceShift>
     musicTab?: boolean
     swipe?: boolean
+    fitsKey?: string
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -212,6 +214,7 @@ function renderList(
       playedPaths={playedPaths}
       showWaves={showWaves}
       musicTab={musicTab}
+      fitsKey={fitsKey}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -712,6 +715,28 @@ describe('TrackList', () => {
       key.compareDocumentPosition(screen.getByTestId('track-format-slot')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+  })
+
+  // In a Similar to list the DJ is looking for the next track to mix in: a key that mixes
+  // with the starting one has to stand out without reading each pill.
+  it('marks the key pills that mix with the given key and leaves the others plain', () => {
+    renderList(
+      [
+        track({ id: 'fits', meta: { title: 'A', artist: 'B', key: 'F#' } as TrackMetadata }),
+        track({ id: 'clash', meta: { title: 'C', artist: 'D', key: 'Cm' } as TrackMetadata }),
+      ],
+      null,
+      [],
+      { fitsKey: 'C#' },
+    )
+    const [fits, clash] = screen.getAllByTestId('track-key')
+    expect(fits).toHaveAttribute('data-fits')
+    expect(clash).not.toHaveAttribute('data-fits')
+  })
+
+  it('marks no key pill outside a Similar to list', () => {
+    renderList([track({ id: 'a', meta: { title: 'A', artist: 'B', key: 'F#' } as TrackMetadata })])
+    expect(screen.getByTestId('track-key')).not.toHaveAttribute('data-fits')
   })
 
   it('lets the DJ read a free-text key tag the pill had to cut, on hover', () => {
