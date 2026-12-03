@@ -16666,6 +16666,24 @@ describe('App list review', () => {
     expect(screen.getByTestId('music-review-search')).toHaveValue('')
   })
 
+  // Apply and its width belong to the review that showed them; the Music review replacing a
+  // list review with changes must not start with an Apply it has nothing for.
+  it('leaves Apply out when the Music review replaces a list review that had changes', async () => {
+    listApi({
+      platform: 'darwin',
+      loadMusicReview: vi.fn().mockResolvedValue([]),
+      appleMusicFileEntries: vi.fn().mockResolvedValue({ consulted: false, entries: {} }),
+    })
+    await renderApp()
+    await addThree()
+    runMenu('list-review')
+    await stageGroup()
+    await screen.findByTestId('music-review-apply')
+    runMenu('music-review')
+    await screen.findByTestId('music-review-empty')
+    expect(screen.queryByTestId('music-review-apply')).not.toBeInTheDocument()
+  })
+
   it('saves what is ignored in the list apart from Music', async () => {
     listApi()
     await renderApp()
