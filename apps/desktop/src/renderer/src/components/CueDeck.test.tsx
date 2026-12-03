@@ -206,27 +206,55 @@ describe('CueDeck', () => {
     expect(onJumpBars).toHaveBeenCalledWith(32)
   })
 
-  it('shows the quantize as Q and the unit beside the jump, and picks the beat from its menu', () => {
+  // A Q with a menu hid that Beat exists at all: a DJ who wanted a mark off the bar lines
+  // could not find how. Both units in view say there is a choice and which one is on.
+  it('shows Bar and Beat side by side, the one in use pressed, and picks the beat with one click', () => {
     const { onQuantize } = setupMoves()
-    expect(screen.getByTestId('cues-quantize-group')).toHaveTextContent('QBar')
-    fireEvent.click(screen.getByTestId('cues-quantize'))
-    const names = within(screen.getByTestId('cues-quantize-listbox'))
-      .getAllByRole('option')
-      .map((o) => o.textContent)
-    expect(names).toEqual(['Bar', 'Beat'])
-    fireEvent.click(screen.getByTestId('cues-quantize-option-beat'))
+    const group = screen.getByRole('group', { name: 'Quantize' })
+    expect(group).toContainElement(screen.getByTestId('cues-quantize-bar'))
+    expect(screen.getByTestId('cues-quantize-bar')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('cues-quantize-beat')).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(screen.getByTestId('cues-quantize-beat'))
     expect(onQuantize).toHaveBeenCalledWith('beat')
   })
 
-  it('says Q Compás and Q Golpe in Spanish, as Vicent counts', async () => {
+  it('gives the keys back to the editor after a quantize pick, so the arrows work without a click', () => {
+    const onDone = vi.fn()
+    setupMoves({ onDone })
+    fireEvent.click(screen.getByTestId('cues-quantize-beat'))
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves nothing when the unit already on is clicked, and still gives the keys back', () => {
+    const onDone = vi.fn()
+    const { onQuantize } = setupMoves({ onDone })
+    fireEvent.click(screen.getByTestId('cues-quantize-bar'))
+    expect(onQuantize).not.toHaveBeenCalled()
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps Bar in view but off when no bar can be told, and a click on it changes nothing', () => {
+    const { onQuantize } = setupMoves({ quantize: 'beat', barQuantize: false })
+    expect(screen.getByTestId('cues-quantize-bar')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('cues-quantize-bar'))
+    expect(onQuantize).not.toHaveBeenCalled()
+  })
+
+  it('says Compás and Golpe in Spanish, as Vicent counts', async () => {
     await i18n.changeLanguage('es')
     try {
       setupMoves({ quantize: 'beat' })
-      expect(screen.getByTestId('cues-quantize-group')).toHaveTextContent('QGolpe')
-      expect(screen.getByTestId('cues-quantize')).toHaveAccessibleName(/Cuantizar/)
+      expect(screen.getByRole('group', { name: 'Cuantizar' })).toHaveTextContent('CompásGolpe')
     } finally {
       await i18n.changeLanguage('en')
     }
+  })
+
+  // The word Jump took room on a crowded bar; the arrows icon names the ← → keys it sets.
+  it('names the jump for screen readers without the word on screen', () => {
+    setupMoves()
+    expect(screen.getByTestId('cues-jump')).toHaveAccessibleName(/Jump/)
+    expect(screen.getByTestId('cues-moves')).not.toHaveTextContent('Jump')
   })
 
   it('draws Play and Pause with filled icons', () => {

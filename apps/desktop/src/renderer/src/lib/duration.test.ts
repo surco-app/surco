@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatTime, parseDuration, signedMs, timeTicks } from './duration'
+import { formatTime, parseDuration, signedMs, signedWhole, timeTicks } from './duration'
 
 describe('formatTime', () => {
   it('pads the seconds to two digits so 1:05 never reads as 1:5', () => {
@@ -93,5 +93,13 @@ describe('signedMs', () => {
     expect(signedMs(4.6)).toBe('+5 ms')
     expect(signedMs(-12.2)).toBe('−12 ms')
     expect(signedMs(0.3)).toBe('0 ms')
+  })
+})
+
+describe('signedWhole', () => {
+  it('signs an offset in whole milliseconds without the unit, for a row that writes ms once', () => {
+    expect(signedWhole(4.6)).toBe('+5')
+    expect(signedWhole(-12.2)).toBe('−12')
+    expect(signedWhole(0.3)).toBe('0')
   })
 })

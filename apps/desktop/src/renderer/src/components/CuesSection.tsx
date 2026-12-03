@@ -138,7 +138,7 @@ import {
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
 import { quantizePoints } from '../lib/cueWave'
-import { formatTime, signedMs } from '../lib/duration'
+import { formatTime, signedWhole } from '../lib/duration'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import { ownsKeystroke } from '../lib/keymap'
@@ -2349,8 +2349,11 @@ function Editing({
               {offsets && (
                 <span
                   data-testid="cues-grid-offsets"
-                  className="flex shrink-0 items-center gap-3 whitespace-nowrap text-xs text-fg-dim"
+                  className="flex h-7 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg bg-[var(--color-line)] px-2.5 text-xs text-fg-dim"
                 >
+                  <span data-testid="cues-grid-offsets-label" aria-hidden="true">
+                    {tr('editor.cues.grid.label')}
+                  </span>
                   <GridOffset
                     testid="cues-grid-here"
                     label={tr('editor.cues.grid.here')}
@@ -2363,15 +2366,11 @@ function Editing({
                     ms={offsets.endMs}
                     tolerance={tolerance}
                   />
+                  <span data-testid="cues-grid-offsets-unit" aria-hidden="true" className="-ml-1.5">
+                    ms
+                  </span>
                 </span>
               )}
-              <span
-                data-testid="cues-position"
-                style={{ display: 'inline-block', minWidth: '6ch', textAlign: 'right' }}
-                className="shrink-0 text-section font-semibold tabular-nums text-fg"
-              >
-                {cueClock(playheadMs)}
-              </span>
               {pointMs.length > 0 && (
                 <span
                   data-testid="cue-to-call-slot"
@@ -2383,15 +2382,22 @@ function Editing({
                     aria-hidden="true"
                     className="invisible col-start-1 row-start-1"
                   >
-                    {tr('editor.cues.toCall', { count: 88 })}
+                    {tr('editor.cues.toCallShort', { count: 888 })}
                   </span>
                   {toCall !== null && (
                     <span data-testid="cue-detail-to-call" className="col-start-1 row-start-1">
-                      {tr('editor.cues.toCall', { count: wholeBars(toCall) })}
+                      {tr('editor.cues.toCallShort', { count: wholeBars(toCall) })}
                     </span>
                   )}
                 </span>
               )}
+              <span
+                data-testid="cues-position"
+                style={{ display: 'inline-block', minWidth: '6ch', textAlign: 'right' }}
+                className="shrink-0 text-sm font-semibold tabular-nums text-fg"
+              >
+                {cueClock(playheadMs)}
+              </span>
             </>
           )
         }}
@@ -2842,20 +2848,32 @@ function GridOffset({
   ms: number
   tolerance: number
 }): React.JSX.Element {
+  const value = signedWhole(ms)
   return (
-    <span className="flex items-center gap-1.5">
+    <span
+      data-testid={`${testid}-slot`}
+      className="grid justify-items-end font-semibold tabular-nums"
+    >
       <span
         aria-hidden="true"
-        className={`h-1.5 w-1.5 rounded-full ${Math.abs(ms) > tolerance ? 'bg-warn' : 'bg-good'}`}
-      />
-      {label}
+        className="invisible col-start-1 row-start-1 flex items-center gap-1.5"
+      >
+        <span className="h-1.5 w-1.5" />
+        <span data-testid={`${testid}-sizer`}>−888</span>
+      </span>
       <span
         data-testid={testid}
-        style={{ display: 'inline-block', minWidth: '7ch', textAlign: 'right' }}
-        className="font-semibold tabular-nums text-fg"
+        aria-hidden="true"
+        className="relative col-start-1 row-start-1 flex items-center gap-1.5 text-fg"
       >
-        {signedMs(ms)}
+        <Tooltip label={label} />
+        <span
+          data-testid={`${testid}-dot`}
+          className={`h-1.5 w-1.5 rounded-full ${Math.abs(ms) > tolerance ? 'bg-warn' : 'bg-good'}`}
+        />
+        {value}
       </span>
+      <span className="sr-only">{`${label} ${value} ms`}</span>
     </span>
   )
 }

@@ -474,6 +474,9 @@ describe('CuesSection folded', () => {
     }
     await playTo(64)
     expect(playheadAt()).toBe('translateX(16%)')
+    // What the editor still loads after it shows (the waves, the settle timers) draws the strip
+    // once more when the machine is busy, so it lands before the count rather than inside it.
+    await act(async () => new Promise((r) => setTimeout(r, 400)))
     const drawn = stripRenders.mock.calls.length
     await playTo(80)
     expect(playheadAt()).toBe('translateX(20%)')

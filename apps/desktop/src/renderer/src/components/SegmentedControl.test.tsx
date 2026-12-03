@@ -331,3 +331,41 @@ describe('SegmentedControl in a narrow panel', () => {
     restore()
   })
 })
+
+describe('SegmentedControl with an option off', () => {
+  // The cue editor keeps Bar in view but off while the grid is Surco's own: hiding it would
+  // hide that a bar exists at all, and picking it would place marks on bars nobody counted.
+  it('keeps the option in the row, marked off, and ignores a click on it', () => {
+    const onChange = vi.fn()
+    render(
+      <SegmentedControl
+        options={['a', 'b'] as const}
+        value="b"
+        onChange={onChange}
+        testidPrefix="seg"
+        labelFor={(id) => id}
+        disabled={(id) => id === 'a'}
+      />,
+    )
+    expect(screen.getByTestId('seg-a')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('seg-b')).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(screen.getByTestId('seg-a'))
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  // Tab landing on an option that does nothing left the keyboard stuck there.
+  it('leaves the option that is off out of the Tab order', () => {
+    render(
+      <SegmentedControl
+        options={['a', 'b'] as const}
+        value="b"
+        onChange={vi.fn()}
+        testidPrefix="seg"
+        labelFor={(id) => id}
+        disabled={(id) => id === 'a'}
+      />,
+    )
+    expect(screen.getByTestId('seg-a')).toHaveAttribute('tabindex', '-1')
+    expect(screen.getByTestId('seg-b')).not.toHaveAttribute('tabindex')
+  })
+})
