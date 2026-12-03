@@ -806,4 +806,33 @@ describe('MatchingSection', () => {
     expect(hoverTooltip(free)).toBe('F#m (11A) Energy 7')
     expect(hoverTooltip(real)).toBeNull()
   })
+
+  // Only an answer hands the focus on: an invite the DJ only walked past, then left, goes
+  // later without pulling the focus back into the section.
+  it('leaves the focus alone when the invite goes without having been answered', () => {
+    const element = (invite: boolean) => (
+      <MatchingSection
+        partners={[]}
+        open
+        program="rekordbox"
+        selfIds={['1']}
+        collection={COLLECTION}
+        similarInvite={invite}
+        onEnableSimilar={vi.fn()}
+        onDismissSimilar={vi.fn()}
+        onPick={vi.fn()}
+        onRemove={vi.fn()}
+        onToggle={vi.fn()}
+        onAdd={vi.fn()}
+        onDismiss={vi.fn()}
+      />
+    )
+    const { rerender } = render(element(true))
+    screen.getByTestId('matching-search').focus()
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(screen.getByTestId('matching-similar-enable'))
+    ;(document.activeElement as HTMLElement).blur()
+    rerender(element(false))
+    expect(document.activeElement).not.toBe(screen.getByTestId('matching-search'))
+  })
 })

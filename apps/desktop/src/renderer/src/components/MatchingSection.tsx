@@ -138,20 +138,19 @@ export function MatchingSection({
     },
   )
   // The invite goes when it is answered, and Activar's answer comes late: its dialog hands the
-  // focus back to the button, and only the download starting takes the invite away. A focus
-  // left on it from the keyboard then lands on the search rather than the page.
-  const lastFocus = useRef<EventTarget | null>(null)
+  // focus back to the button, and only the download starting takes the invite away. Only the
+  // button that answered it can hand a focus dropped then on to the search.
+  const answered = useRef<HTMLElement | null>(null)
+  function answer(button: HTMLElement, then: (() => void) | undefined): void {
+    answered.current = button
+    then?.()
+  }
   useLayoutEffect(() => {
     if (similarInvite) return
-    const was = lastFocus.current
+    const button = answered.current
+    answered.current = null
     const dropped = !document.activeElement || document.activeElement === document.body
-    if (
-      was instanceof HTMLElement &&
-      was.dataset.matchingStop === 'invite' &&
-      !was.isConnected &&
-      dropped &&
-      lastInputWasKeyboard()
-    )
+    if (button && !button.isConnected && dropped && lastInputWasKeyboard())
       inputRef.current?.focus()
   }, [similarInvite])
   function markLeaving(from: HTMLElement): void {
@@ -200,14 +199,7 @@ export function MatchingSection({
       />
       <SectionBody open={open}>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys belong to the rows inside, walked in one place */}
-        <div
-          ref={bodyRef}
-          onKeyDown={onStopKeyDown}
-          onFocus={(e) => {
-            handoff.forget()
-            lastFocus.current = e.target
-          }}
-        >
+        <div ref={bodyRef} onKeyDown={onStopKeyDown} onFocus={handoff.forget}>
           {pairSelection && (
             <button
               type="button"
@@ -348,7 +340,7 @@ export function MatchingSection({
                 data-testid="matching-similar-enable"
                 data-matching-stop="invite"
                 tabIndex={-1}
-                onClick={onEnableSimilar}
+                onClick={(e) => answer(e.currentTarget, onEnableSimilar)}
                 className={`press shrink-0 rounded-md border border-[var(--color-accent)]/60 px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)] ${INSET_RING}`}
               >
                 {tr('editor.matchingSimilarEnable')}
@@ -358,7 +350,7 @@ export function MatchingSection({
                 data-testid="matching-similar-dismiss"
                 data-matching-stop="invite"
                 tabIndex={-1}
-                onClick={onDismissSimilar}
+                onClick={(e) => answer(e.currentTarget, onDismissSimilar)}
                 aria-label={tr('sources.matchingDismiss')}
                 className={`press relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg ${INSET_RING}`}
               >
