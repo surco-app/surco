@@ -1,6 +1,7 @@
-import { ALL_SLOTS, type CueSlots, HOT_KINDS } from '../../../shared/cueRules'
+import type { CueSlots } from '../../../shared/cueRules'
+import { CUE_SLOTS } from '../../../shared/cueSlots'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
-import { TRAKTOR_CUE_COLOR, TRAKTOR_SLOTS } from '../../../shared/traktorContent'
+import { TRAKTOR_CUE_COLOR } from '../../../shared/traktorContent'
 
 export interface CueProgram {
   slots: CueSlots
@@ -21,7 +22,7 @@ export interface CueProgram {
 
 export const CUE_PROGRAMS: Record<DjProgram, CueProgram> = {
   rekordbox: {
-    slots: ALL_SLOTS,
+    slots: CUE_SLOTS.rekordbox,
     readsAudio: false,
     surcoGrid: true,
     provisionalHelp: 'editor.cues.provisional.help',
@@ -37,7 +38,7 @@ export const CUE_PROGRAMS: Record<DjProgram, CueProgram> = {
     twinsOnSurcoGrid: false,
   },
   traktor: {
-    slots: TRAKTOR_SLOTS,
+    slots: CUE_SLOTS.traktor,
     readsAudio: true,
     surcoGrid: true,
     provisionalHelp: null,
@@ -53,7 +54,7 @@ export const CUE_PROGRAMS: Record<DjProgram, CueProgram> = {
     twinsOnSurcoGrid: false,
   },
   engine: {
-    slots: ALL_SLOTS,
+    slots: CUE_SLOTS.engine,
     readsAudio: true,
     surcoGrid: false,
     provisionalHelp: null,
@@ -69,7 +70,7 @@ export const CUE_PROGRAMS: Record<DjProgram, CueProgram> = {
     twinsOnSurcoGrid: false,
   },
   serato: {
-    slots: { kinds: HOT_KINDS, pairCalls: false },
+    slots: CUE_SLOTS.serato,
     readsAudio: true,
     surcoGrid: false,
     provisionalHelp: null,
@@ -85,7 +86,7 @@ export const CUE_PROGRAMS: Record<DjProgram, CueProgram> = {
     twinsOnSurcoGrid: false,
   },
   virtualdj: {
-    slots: { kinds: HOT_KINDS, pairCalls: false },
+    slots: CUE_SLOTS.virtualdj,
     readsAudio: true,
     surcoGrid: true,
     provisionalHelp: 'editor.cues.virtualdj.provisionalHelp',

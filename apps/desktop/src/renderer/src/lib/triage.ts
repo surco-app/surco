@@ -7,6 +7,7 @@ import {
   MINOR_CAMELOT,
   MINOR_NAMES,
 } from '../../../shared/keyNames'
+import { bpmText } from '../../../shared/metadata'
 import { isFrom } from '../../../shared/trackOrigin'
 import type { PlaylistSource } from '../../../shared/types'
 import type { TrackItem } from '../types'
@@ -558,7 +559,7 @@ function numberOrNull(n: number): number | null {
 }
 
 const NUMERIC_SORTS: Partial<Record<TrackSort, (track: TrackItem) => number | null>> = {
-  bpm: (t) => numberOrNull(Number.parseFloat(t.meta.bpm ?? '')),
+  bpm: (t) => numberOrNull(Number.parseFloat(bpmText(t.meta.bpm ?? ''))),
   year: (t) => numberOrNull(Number.parseInt(t.meta.year ?? '', 10)),
   key: (t) => keyRanks.get((t.meta.key ?? '').trim().toLowerCase()) ?? null,
   quality: (t) => QUALITY_SEVERITY[trackQuality(t)] ?? null,

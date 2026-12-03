@@ -329,7 +329,7 @@ describe('seratoCueSource', () => {
     const surco = new Uint16Array([3, 9])
     const words = vi.fn(async (_file: string) => surco)
     const input = await source(words).dropInput(`serato:${file}`)
-    expect(words).toHaveBeenCalledWith(file)
+    expect(words).toHaveBeenCalledWith(file, undefined)
     expect(input?.grid.slice(0, 3)).toEqual([
       { ms: 0, beat: 3 },
       { ms: 500, beat: 4 },

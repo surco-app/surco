@@ -25,7 +25,26 @@ import {
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { DropInput, DropProposal } from '../../../shared/autoCue'
+import { dropsOnGrid, withoutCallInBar } from '../../../shared/autoMarkAccept'
 import { withBars } from '../../../shared/barPhase'
+import { quantizePoints } from '../../../shared/cueBeats'
+import {
+  beatsOfDraft,
+  type CueDraft,
+  carriedMs,
+  type DraftAction,
+  type DraftContext,
+  type DraftCue,
+  type DraftGhost,
+  draftGridChanged,
+  draftGridEdited,
+  draftPoints,
+  ghostOf,
+  gridRequestOf,
+  reduceDraft,
+  startDraft,
+  wantedOfDraft,
+} from '../../../shared/cueDraft'
 import { activeCueFlow, DEFAULT_CUE_FLOW_ID, MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import { offGridCues } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
@@ -46,7 +65,7 @@ import {
   shiftGrid,
 } from '../../../shared/gridEdit'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
-import type { ReplacedEntry } from '../../../shared/toReview'
+import type { ToReviewEntry } from '../../../shared/toReview'
 import type {
   CueSaveThen,
   QueuedCues,
@@ -77,25 +96,7 @@ import {
   useTrackCues,
 } from '../hooks/useTrackCues'
 import type { CueActions } from '../lib/commands'
-import { dropsOnGrid, withoutCallInBar } from '../lib/cueAutoMark'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
-import {
-  beatsOfDraft,
-  type CueDraft,
-  carriedMs,
-  type DraftAction,
-  type DraftContext,
-  type DraftCue,
-  type DraftGhost,
-  draftGridChanged,
-  draftGridEdited,
-  draftPoints,
-  ghostOf,
-  gridRequestOf,
-  reduceDraft,
-  startDraft,
-  wantedOfDraft,
-} from '../lib/cueDraft'
 import { forgetStaleDrafts } from '../lib/cueDrafts'
 import { flowName } from '../lib/cueFlowName'
 import { type CueKey, cueKeyAction } from '../lib/cueKeys'
@@ -115,19 +116,19 @@ import {
 import { CUE_PROGRAMS, cueProgramOf, programsOfSave } from '../lib/cuePrograms'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import {
-  autoMarkOf,
   autoMarkAnswered,
+  autoMarkOf,
   cueDraftKey,
   draftsToSave,
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
   keepAutoGridPressed,
-  keptAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
   keepDraft,
   keepPlayhead,
+  keptAutoGridPressed,
   keptDraftOn,
   keptDrafts,
   keptOnSurcoGrid,
@@ -138,7 +139,6 @@ import {
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { type TwinPlan, twinPlansOf, twinSettingsOf } from '../lib/cueTwins'
-import { quantizePoints } from '../lib/cueWave'
 import { formatTime, signedWhole } from '../lib/duration'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
@@ -153,7 +153,7 @@ import { useAppSettings } from '../lib/settingsContext'
 import { formatShortcut } from '../lib/shortcuts'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys } from '../lib/spaceClaim'
-import { replacedEntryOf, savedReviews } from '../lib/toReview'
+import { replacedEntryOf, savedReviews, shiftShownIn } from '../lib/toReview'
 import { CueDeck, CueMoves, CuePlayButton } from './CueDeck'
 import { CueGridControls } from './CueGridControls'
 import { CueGridStrip } from './CueGridStrip'
@@ -166,7 +166,7 @@ import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
 import { ReviewedButton } from './ReplacedReview'
 import { SectionBody } from './SectionBody'
-import { SectionHeader } from './SectionHeader'
+import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
 import { Select } from './Select'
 import { SPLIT_ITEM, SPLIT_MENU, SPLIT_MENU_DOWN, useSplitMenu } from './SplitButton'
 import { Tooltip } from './Tooltip'
@@ -609,7 +609,7 @@ function Editing({
   headerSlot: HTMLElement | null
   saveEcho: ReturnType<typeof useCueSaveEcho>
   provisional?: SurcoGrid
-  replaced?: ReplacedEntry
+  replaced?: ToReviewEntry
   actionsRef?: { current: CueActions | null }
   saveThen: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
@@ -699,6 +699,7 @@ function Editing({
       (keptDraftOn(cue.contentId, read, queued) !== undefined && keptOnSurcoGrid(cue.contentId)),
   )
   const rekordboxGrid = programOf(cue.contentId) === 'rekordbox'
+  const replacedShift = replaced ? shiftShownIn(replaced, programOf(cue.contentId)) : null
   const gate = gridGate({
     contentId: cue.contentId,
     read: { analysed: provisional === undefined, clockLeadMs: read.clockLeadMs },
@@ -1824,6 +1825,7 @@ function Editing({
       {saveMenu.open && (
         <div
           ref={saveMenu.menuRef}
+          data-bare={saveMenu.keyed}
           role="menu"
           aria-label={tr('editor.cues.saveMore')}
           onKeyDown={saveMenu.onMenuKeyDown}
@@ -2481,16 +2483,26 @@ function Editing({
           >
             {/* The full editor has no section header, so a replaced track's state and its
             Reviewed live here. The notices keep their height when it goes: the wave stays. */}
-            {replaced && (
-              <ReplacedNotice shift={replaced.shift}>
-                <ReviewedButton
-                  path={replaced.newPath}
-                  name={track?.title || cue.label}
-                  onPress={focusEditor}
-                  inNotice
-                />
-              </ReplacedNotice>
-            )}
+            {replaced &&
+              (replacedShift === null ? (
+                <div className="flex h-7 shrink-0 items-center justify-end pr-1">
+                  <ReviewedButton
+                    path={replaced.newPath}
+                    name={track?.title || cue.label}
+                    onPress={focusEditor}
+                    inNotice
+                  />
+                </div>
+              ) : (
+                <ReplacedNotice shift={replacedShift}>
+                  <ReviewedButton
+                    path={replaced.newPath}
+                    name={track?.title || cue.label}
+                    onPress={focusEditor}
+                    inNotice
+                  />
+                </ReplacedNotice>
+              ))}
             {offGridBar}
           </div>
           <div className="flex shrink-0 flex-col gap-1">
@@ -2965,6 +2977,7 @@ export function CuesSection({
     cue.programPath ?? cue.path,
     programOf(cue.contentId),
   )
+  const replacedShift = replaced ? shiftShownIn(replaced, programOf(cue.contentId)) : null
   const shown = read && provisional ? { ...read, analysed: true, grid: provisional.grid } : read
   const { maximized: whole, setMaximized } = useMaximizedSection()
   const maximized = open && whole === 'cues'
@@ -3125,16 +3138,23 @@ export function CuesSection({
             ...(colourHelp ? [tr(colourHelp)] : []),
           ].join(' ')}
           status={
-            unsaved || provisional || replaced || saveEcho.saved ? (
+            unsaved || provisional || replacedShift || saveEcho.saved ? (
               <>
                 {provisional && <ProvisionalMark bpm={provisional.bpm} />}
-                {replaced && <ReplacedPill shift={replaced.shift} />}
+                {replacedShift && <ReplacedPill shift={replacedShift} />}
                 {unsaved ? <UnsavedMark /> : saveEcho.saved && <SavedMark />}
               </>
             ) : undefined
           }
           statusAction={<span ref={setHeaderSlot} className="flex min-w-0 items-center" />}
         />
+      )}
+      {/* Full screen draws its own header in place of SectionHeader, so the overlay dialog's
+      name comes from here. */}
+      {full && (
+        <span id={MAXIMIZED_TITLE_ID} className="sr-only">
+          {tr('editor.cues.title')}
+        </span>
       )}
       {full && isMacOS() && (
         <div
@@ -3154,7 +3174,7 @@ export function CuesSection({
             the page, so the keyboard keeps its place and ⌘Z there takes Reviewed back. */}
             {replaced && (
               <div className="mt-2 flex flex-col items-start gap-2">
-                <ReplacedReason shift={replaced.shift} />
+                {replacedShift && <ReplacedReason shift={replacedShift} />}
                 <ReviewedButton
                   path={replaced.newPath}
                   name={track?.title || cue.label}

@@ -55,7 +55,7 @@ export function DoneMenu({
   onExportCollection,
 }: DoneMenuProps): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown } = useSplitMenu()
+  const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown, keyed } = useSplitMenu()
   const formatHeadingId = useId()
   const destinationHeadingId = useId()
   const reasonId = useId()
@@ -93,6 +93,7 @@ export function DoneMenu({
         <div
           ref={menuRef}
           role="menu"
+          data-bare={keyed}
           aria-label={tr('editor.moreActions')}
           onKeyDown={onMenuKeyDown}
           onClickCapture={ignoreDisabledClick}

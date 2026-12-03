@@ -1,4 +1,4 @@
-import { ArrowRight, Check, TriangleAlert } from 'lucide-react'
+import { ArrowRight, Check, Sparkles, TriangleAlert } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -201,15 +201,23 @@ export function AlbumMatchRows({ files, release: given, onApply }: Props): React
                     data-testid={`match-confidence-${a.id}`}
                     data-confidence={tier}
                     role="img"
-                    // Green and amber were the only difference between the tiers, so the
-                    // name (and its tooltip) says which one this is.
+                    // Accent and amber were the only difference between the tiers, so the
+                    // name (and its tooltip) says which one this is. A sparkle, not a tick:
+                    // a check reads as applied, and nothing is until the button is pressed.
                     aria-label={tr(tier === 'high' ? 'match.suggested' : 'match.toConfirm')}
-                    className={`group relative ${tier === 'high' ? 'text-good' : 'text-warn'}`}
+                    className={`group/dot relative flex justify-center ${
+                      tier === 'high' ? 'text-[var(--color-accent)]' : 'text-warn'
+                    }`}
                   >
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Sparkles
+                      data-testid={`match-sparkle-${a.id}`}
+                      className="h-3 w-3"
+                      aria-hidden="true"
+                    />
                     <Tooltip
                       label={tr(tier === 'high' ? 'match.suggested' : 'match.toConfirm')}
                       align="end"
+                      scope="dot"
                     />
                   </span>
                 )}

@@ -1,9 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { CueFlow } from '../../../shared/cueFlows'
-import { HOT_KINDS, SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
-import { DJ_PROGRAMS, type DjProgram, programOf } from '../../../shared/djProgram'
-import type { CueLibrary, LibraryTracks, SaveCuesRequest, TrackCues } from '../../../shared/types'
-import { queuedCuesQuery, surcoGridQuery, trackCuesQuery } from '../hooks/useTrackCues'
+import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import {
   type CueDraft,
   type DraftContext,
@@ -11,10 +7,14 @@ import {
   reduceDraft,
   startDraft,
   wantedOfDraft,
-} from './cueDraft'
+} from '../../../shared/cueDraft'
+import type { CueFlow } from '../../../shared/cueFlows'
+import { HOT_KINDS, SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
+import { DJ_PROGRAMS, type DjProgram, programOf } from '../../../shared/djProgram'
+import type { CueLibrary, LibraryTracks, SaveCuesRequest, TrackCues } from '../../../shared/types'
+import { queuedCuesQuery, surcoGridQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { CUE_PROGRAMS } from './cuePrograms'
 import { unsavedCueTracks } from './cueSession'
-import { quantizePoints, withCutFirstBeat } from './cueWave'
 
 export interface CarriedBreaks {
   flowId: string

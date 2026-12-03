@@ -17,7 +17,7 @@ export function rekordboxCueSource(host: {
   applyQuietly: () => void
   beatGrid: (file: string, priority?: 'high' | 'low') => Promise<BeatGridFit | null>
   gridAudit: GridAuditOf
-  words: (file: string) => Promise<Uint16Array | null>
+  words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
   fine?: (file: string) => Promise<Uint8Array | null>
 }): CueSource {
   const audioRowOf = async (
@@ -120,13 +120,13 @@ export function rekordboxCueSource(host: {
       )
       return file ? rekordboxLeadOfFile(file) : 0
     },
-    surcoGrid: async (contentId) => {
+    surcoGrid: async (contentId, priority) => {
       const row = await audioRowOf(contentId)
       if (!row) return null
-      const fit = await host.beatGrid(row.FolderPath)
+      const fit = await host.beatGrid(row.FolderPath, priority)
       if (!fit) return null
       const shiftMs = await rekordboxShiftOfFile(row.FolderPath, row.SampleRate || 44100)
-      const words = await host.words(row.FolderPath)
+      const words = await host.words(row.FolderPath, priority)
       return {
         bpm: fit.bpm,
         grid: provisionalGrid(fit, shiftMs, row.Length * 1000),

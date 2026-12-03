@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { DjProgram } from '../../../shared/djProgram'
-import type { ReplacedEntry } from '../../../shared/toReview'
+import type { MarkedEntry, ReplacedEntry } from '../../../shared/toReview'
 import { traktorContentId } from '../../../shared/traktorContent'
 import type { SourcePlaylistEntry } from '../../../shared/types'
-import { replacedEntryOf, savedReviews, shiftLabel, toReviewEntriesFor } from './toReview'
+import {
+  replacedEntryOf,
+  savedReviews,
+  shiftLabel,
+  shiftShownIn,
+  toReviewEntriesFor,
+} from './toReview'
 
 function row(path: string | null, extra: Partial<SourcePlaylistEntry> = {}): SourcePlaylistEntry {
   return {
@@ -30,6 +36,78 @@ const preview = (cues: number) => ({
   artist: 'a',
   durationSec: 200,
   cues: Array.from({ length: cues }, () => ({}) as never),
+})
+
+describe('toReviewEntriesFor marked tracks', () => {
+  const marked = (newPath: string, extra: Partial<MarkedEntry> = {}): MarkedEntry => ({
+    newPath,
+    marked: true,
+    replacedAt: 1,
+    pending: ['rekordbox'],
+    ...extra,
+  })
+
+  it("a marked track shows in its program's To review and not in another's", () => {
+    const rows = [row('/m/a.flac')]
+    expect(toReviewEntriesFor(rows, [marked('/m/a.flac')], 'rekordbox')).toHaveLength(1)
+    expect(toReviewEntriesFor(rows, [marked('/m/a.flac')], 'traktor')).toHaveLength(0)
+  })
+
+  it('lists marked tracks with the moved ones, after the unmoved, newest first', () => {
+    const rows = [row('/m/u.flac'), row('/m/m1.flac'), row('/m/mv.flac'), row('/m/m2.flac')]
+    const list = toReviewEntriesFor(
+      rows,
+      [
+        marked('/m/m1.flac', { replacedAt: 1 }),
+        replaced('/m/mv.flac', { replacedAt: 2 }),
+        marked('/m/m2.flac', { replacedAt: 5 }),
+        replaced('/m/u.flac', { shift: { unmoved: 'drift' }, replacedAt: 1 }),
+      ],
+      'rekordbox',
+    )
+    expect(list.map((r) => r.path)).toEqual(['/m/u.flac', '/m/m2.flac', '/m/mv.flac', '/m/m1.flac'])
+  })
+
+  it('keeps a moved marked track listed and found where a program whose repoint is queued still shows it', () => {
+    const entries = [marked('/m/a.flac', { formerPaths: ['/m/a.mp3'] })]
+    expect(toReviewEntriesFor([row('/m/a.mp3')], entries, 'rekordbox').map((r) => r.path)).toEqual([
+      '/m/a.mp3',
+    ])
+    expect(replacedEntryOf(entries, '/m/a.mp3', 'rekordbox')).toBe(entries[0])
+  })
+
+  it('shows a replaced track’s shift only in the programs Surco did not mark it in, since there its cues are Surco’s on the new file', () => {
+    const both = replaced('/m/a.flac', {
+      pending: ['rekordbox', 'engine'],
+      markedIn: ['rekordbox'],
+    })
+    expect(shiftShownIn(both, 'rekordbox')).toBeNull()
+    expect(shiftShownIn(both, 'engine')).toEqual({ moved: 10 })
+    expect(shiftShownIn(marked('/m/b.flac'), 'rekordbox')).toBeNull()
+  })
+
+  it('lists a replaced track Surco marked in this program with the moved ones, not first as unmoved', () => {
+    const rows = [row('/m/u.flac'), row('/m/n.flac')]
+    const list = toReviewEntriesFor(
+      rows,
+      [
+        replaced('/m/u.flac', {
+          shift: { unmoved: 'drift' },
+          replacedAt: 1,
+          markedIn: ['rekordbox'],
+        }),
+        replaced('/m/n.flac', { replacedAt: 5 }),
+      ],
+      'rekordbox',
+    )
+    expect(list.map((r) => r.path)).toEqual(['/m/n.flac', '/m/u.flac'])
+  })
+
+  it('finds a marked track by its path only', () => {
+    const entries = [marked('/m/a.flac')]
+    expect(replacedEntryOf(entries, '/m/a.flac', 'rekordbox')).toBe(entries[0])
+    expect(replacedEntryOf(entries, '/m/other.flac', 'rekordbox')).toBeUndefined()
+  })
 })
 
 describe('toReviewEntriesFor', () => {

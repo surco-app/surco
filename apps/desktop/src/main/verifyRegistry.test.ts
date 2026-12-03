@@ -201,6 +201,27 @@ describe('verify registry', () => {
     })
   })
 
+  it('reads nothing back for the tracks a flush adds to Engine DJ or Serato, since only marking them uses those adds', async () => {
+    const { deps, registry } = setup()
+    registry.register(
+      entry('a', {
+        places: new Set(['file', 'engine', 'serato']),
+        rekordbox: undefined,
+        engine: 'absent',
+      }),
+    )
+    await registry.afterFlush({
+      ...written,
+      rekordbox: 'off',
+      added: { engine: ['/Music/a.wav'], serato: ['/Music/a.wav'] },
+    })
+    await registry.afterTrackOps('engine')
+    await registry.afterTrackOps('serato')
+    expect(deps.readEngine).not.toHaveBeenCalled()
+    expect(deps.readSerato).not.toHaveBeenCalled()
+    expect(stateOf(registry.get('a'), 'engine')).toBeUndefined()
+  })
+
   it('reads back a song added to VirtualDJ with no lists picked, once its queue added it', async () => {
     const { deps, registry } = setup()
     registry.register(

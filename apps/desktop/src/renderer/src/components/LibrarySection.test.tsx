@@ -53,7 +53,6 @@ describe('LibrarySection', () => {
     ['here', 'La nueva es mejor'],
     ['library', 'La nueva es peor'],
     ['even', 'Misma calidad'],
-    ['measuring', 'Comparando'],
     ['missing', 'No se encuentra'],
     ['unreadable', 'No se puede leer'],
     ['unmeasurable', 'No se puede medir'],
@@ -64,14 +63,44 @@ describe('LibrarySection', () => {
     expect(pill).toHaveAttribute('data-state', verdict)
   })
 
-  // Another version is told apart from a copy that is merely alike, and its length is what
-  // tells it apart at a glance: 8:03 here against 7:28 in the library.
-  it('names another version with the library copy length', () => {
-    const pill = mountApart({ verdict: 'different', durationSec: 448.6 })
-    expect(pill).toHaveTextContent('Otra versión · 7:28')
-    expect(pill).toHaveAccessibleName('Otra versión · 7:28')
-    expect(pill).toHaveAttribute('data-state', 'different')
+  // A spinner reads as «still working» on its own; the word beside it made a pending row
+  // look as loud as a settled one. A screen reader still hears it.
+  it('says comparing with a spinner alone, named for a screen reader', () => {
+    const pill = mountApart({ verdict: 'measuring' })
+    expect(pill).toHaveTextContent(/^$/)
+    expect(pill).toHaveAccessibleName('Comparando')
+    expect(pill.querySelector('svg')).not.toBeNull()
   })
+
+  // Another version is told apart from a copy that is merely alike, and its length is what
+  // tells it apart at a glance: 8:03 here against 7:28 in the library. The length sits with
+  // the format, the copy's facts, so the state stays one short word like every other.
+  it('names another version and sets the library copy length beside its format', () => {
+    const pill = mountApart({ verdict: 'different', durationSec: 448.6, format: 'WAV 16/44,1' })
+    expect(pill).toHaveTextContent(/^Otra versión$/)
+    expect(pill).toHaveAttribute('data-state', 'different')
+    const libraryRow = screen.getAllByTestId('library-row')[0]
+    expect(within(libraryRow).getByTestId('library-row-format')).toHaveTextContent('WAV 16/44,1')
+    expect(within(libraryRow).getByTestId('library-row-duration')).toHaveTextContent('7:28')
+  })
+
+  // A copy that will be compared has its format line from the start, even before the format is
+  // read, so the row does not grow and push every section below when the format lands.
+  it('keeps the format line of a copy that will be compared before its format is known', () => {
+    mount({}, { verdict: 'measuring', format: '' })
+    expect(screen.getByTestId('library-row-meta')).toBeInTheDocument()
+    expect(screen.queryByTestId('library-row-format')).toBeNull()
+  })
+
+  // The same length as this file says nothing: only another version shows it.
+  it.each(['same', 'here', 'library', 'even'] as const)(
+    'leaves the length out of a %s copy',
+    (verdict) => {
+      mountApart({ verdict, durationSec: 300 })
+      const libraryRow = screen.getAllByTestId('library-row')[0]
+      expect(within(libraryRow).queryByTestId('library-row-duration')).toBeNull()
+    },
+  )
 
   it('names another version without a length it does not know', () => {
     expect(mountApart({ verdict: 'different' })).toHaveAccessibleName('Otra versión')
@@ -126,9 +155,11 @@ describe('LibrarySection', () => {
     expect(new Set(words).size).toBe(5)
   })
 
-  // Nothing moves when the measurement lands and the format chips line up from row to row:
-  // every slot reserves the widest state of the language, with room for a length past an hour.
-  it('reserves the same slot in every row, wide enough for any state', () => {
+  // Nothing moves when the measurement lands: the state is the last thing on its row before
+  // the chevron and its place is as wide as the widest state of the language, so neither the
+  // name nor the format truncates differently once the verdict arrives. The place is unseen
+  // now that the state is plain text, so a short state no longer sits in an empty box.
+  it('sets the state at the end of its row, before only the chevron, in a place kept for any state', () => {
     mount({
       rows: [
         row({ id: 'appleMusic', name: 'Apple Music', verdict: 'measuring' }),
@@ -136,32 +167,17 @@ describe('LibrarySection', () => {
         row({ id: 'serato', name: 'Serato', verdict: 'same' }),
       ],
     })
-    const reserved = screen.getAllByTestId('library-row-state-slot').map((slot) =>
-      within(slot)
-        .getAllByTestId('library-row-state-sizer')
-        .map((sizer) => sizer.textContent),
-    )
-    expect(reserved).toHaveLength(3)
-    for (const labels of reserved) {
-      expect(labels).toEqual([
-        'Comparando',
-        'Son el mismo',
-        'La nueva es mejor',
-        'La nueva es peor',
-        'Misma calidad',
-        'Otra versión · 0:00:00',
-        'Es este archivo',
-        'No se encuentra',
-        'No se puede leer',
-        'No se puede medir',
-        '9 copias',
-      ])
-    }
-    for (const sizer of screen.getAllByTestId('library-row-state-sizer')) {
-      expect(sizer).toHaveAttribute('aria-hidden', 'true')
-    }
-    for (const slot of screen.getAllByTestId('library-row-state-slot')) {
-      expect(slot).toContainElement(within(slot).getByTestId('library-row-state'))
+    for (const libraryRow of screen.getAllByTestId('library-row')) {
+      const slot = within(libraryRow).getByTestId('library-row-state-slot')
+      const sizers = within(slot).getAllByTestId('library-row-state-sizer')
+      expect(sizers.map((sizer) => sizer.textContent)).toContain('Otra versión')
+      expect(sizers.map((sizer) => sizer.textContent)).toContain('No se puede medir')
+      for (const sizer of sizers) expect(sizer).toHaveAttribute('aria-hidden', 'true')
+      expect(slot).toContainElement(within(libraryRow).getByTestId('library-row-state'))
+      expect(slot.nextElementSibling).toBe(
+        within(libraryRow).getByTestId('library-row-chevron-slot'),
+      )
+      expect(slot.nextElementSibling?.nextElementSibling).toBeNull()
     }
   })
 
@@ -277,8 +293,14 @@ describe('LibrarySection', () => {
     expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Otra versión$/)
   })
 
-  it('says another version with its length in the header when it is the only state', () => {
+  // Open, the row already shows the length beside its format; folded, the header is all
+  // there is, so it carries the length itself.
+  it('says another version with its length in the header only while folded', () => {
     mount({}, { verdict: 'different', durationSec: 300 })
+    expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Otra versión$/)
+    expect(screen.getByTestId('library-row-duration')).toHaveTextContent('5:00')
+    cleanup()
+    mount({ open: false }, { verdict: 'different', durationSec: 300 })
     expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Otra versión · 5:00$/)
   })
 
@@ -299,7 +321,7 @@ describe('LibrarySection', () => {
   })
 
   // A state the header already says leaves nothing for the rows to reserve: the chevron sits
-  // right after the format chip instead of behind an empty stretch.
+  // right after the name and format instead of behind an empty stretch.
   it('closes the state place on rows whose state went up to the header', () => {
     mount({
       rows: [
@@ -321,7 +343,7 @@ describe('LibrarySection', () => {
         row({ id: 'rekordbox', name: 'rekordbox', verdict: 'measuring' }),
       ],
     })
-    expect(screen.getByTestId('library-verdict')).toHaveTextContent('Comparando')
+    expect(screen.getByTestId('library-verdict')).toHaveAccessibleName('Comparando')
     expect(screen.queryAllByTestId('library-row-state-slot')).toHaveLength(0)
   })
 
@@ -333,9 +355,6 @@ describe('LibrarySection', () => {
       ],
     })
     expect(screen.getAllByTestId('library-row-state-slot')).toHaveLength(2)
-    for (const libraryRow of screen.getAllByTestId('library-row')) {
-      expect(within(libraryRow).getAllByTestId('library-row-state-sizer').length).toBeGreaterThan(0)
-    }
   })
 
   // Different states keep one pill per row and nothing beside the title while it is open.
@@ -372,7 +391,7 @@ describe('LibrarySection', () => {
         row({ id: 'rekordbox', name: 'rekordbox', verdict: 'measuring' }),
       ],
     })
-    expect(screen.getByTestId('library-verdict')).toHaveTextContent('Comparando')
+    expect(screen.getByTestId('library-verdict')).toHaveAccessibleName('Comparando')
     expect(screen.queryByTestId('library-row-state')).toBeNull()
   })
 
@@ -480,6 +499,7 @@ describe('LibrarySection', () => {
 
   it('compares lengths as they are shown, not as floats, to decide a shared state', () => {
     mount({
+      open: false,
       rows: [
         row({ id: 'appleMusic', name: 'Apple Music', verdict: 'different', durationSec: 300.2 }),
         row({ id: 'rekordbox', name: 'rekordbox', verdict: 'different', durationSec: 300.4 }),
@@ -530,8 +550,9 @@ describe('LibrarySection', () => {
     expect(screen.getByTestId('library-row-icon')).toHaveAttribute('data-source', id)
   })
 
-  // The copy's format reads as the same chip the track list uses for a file's format.
-  it('sets the copy format in a format chip', () => {
+  // The format is a fact about the copy, not a state: it reads as plain text under the name,
+  // so each row carries a single mark that asks to be read, its state.
+  it('sets the copy format under the program name', () => {
     mount({}, { format: 'AIFF 24/48' })
     expect(screen.getByTestId('library-row-format')).toHaveTextContent('AIFF 24/48')
   })
@@ -557,7 +578,9 @@ describe('LibrarySection', () => {
     expect(plain).toHaveTextContent('Música')
   })
 
-  it('lays every row on one shared grid so names, formats, states and chevrons line up instead of floating mid-row', () => {
+  // One grouped card, a row per program split by hairlines, like a list in System Settings:
+  // the rows read as one set instead of loose lines floating in the panel.
+  it('stacks every row in one card', () => {
     mount({
       rows: [
         row({ id: 'appleMusic', name: 'Apple Music', verdict: 'here' }),
@@ -571,10 +594,9 @@ describe('LibrarySection', () => {
         }),
       ],
     })
-    const grid = screen.getByTestId('library-rows')
+    const card = screen.getByTestId('library-rows')
     for (const libraryRow of screen.getAllByTestId('library-row')) {
-      expect(libraryRow.parentElement).toBe(grid)
-      expect(libraryRow).toHaveStyle({ gridColumn: '1 / -1', gridTemplateColumns: 'subgrid' })
+      expect(libraryRow.parentElement).toBe(card)
     }
   })
 
@@ -606,14 +628,21 @@ describe('LibrarySection', () => {
     expect(rowPill).toHaveAttribute('data-state', header)
   })
 
-  it('keeps an opened comparison to a readable width aligned with its row so figures stay near their labels', () => {
-    mount({}, { comparisonOpen: true })
-    const id = screen.getByTestId('library-row').getAttribute('aria-controls') ?? ''
-    const box = document.getElementById(id)
+  // The comparison opens inside the card right under its row, so its figures belong to that
+  // copy and not to the next program down.
+  it('opens a comparison inside the card right under its row', () => {
+    mount({
+      rows: [
+        row({ id: 'appleMusic', name: 'Apple Music', comparisonOpen: true }),
+        row({ id: 'rekordbox', name: 'rekordbox' }),
+      ],
+    })
+    const [music, rekordbox] = screen.getAllByTestId('library-row')
+    const box = document.getElementById(music.getAttribute('aria-controls') ?? '')
     expect(box).toContainElement(screen.getByTestId('comparison'))
-    expect(box).toHaveStyle({ width: 'min(520px, 100cqw)' })
-    expect(box?.parentElement).toHaveStyle({ gridColumn: '1 / -1' })
-    expect(box?.parentElement?.parentElement).toBe(screen.getByTestId('library-rows'))
+    expect(box?.parentElement).toBe(screen.getByTestId('library-rows'))
+    expect(music.nextElementSibling).toBe(box)
+    expect(box?.nextElementSibling).toBe(rekordbox)
   })
 
   it('renders one row per program in the given order', () => {

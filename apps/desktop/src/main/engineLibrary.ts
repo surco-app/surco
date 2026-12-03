@@ -4,6 +4,7 @@ import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, extname, join, relative, resolve as resolvePath } from 'node:path'
 import type { Database } from 'sql.js'
 import { errorWithKey } from '../shared/errorKeys'
+import { bpmText } from '../shared/metadata'
 import { starsTagToEngineRating } from '../shared/rating'
 import type { AppleMusicLookupCandidate, TrackMetadata } from '../shared/types'
 import {
@@ -425,7 +426,7 @@ export function engineTrackFor(
   meta: EngineTrackMeta,
   fileBytes: number | null,
 ): EngineTrack {
-  const bpm = Number.parseFloat(meta.bpm ?? '')
+  const bpm = Number.parseFloat(bpmText(meta.bpm ?? ''))
   const year = Number.parseInt(meta.year, 10)
   return {
     // Engine stores the path relative to the Engine Library dir, forward-slashed.

@@ -71,6 +71,7 @@ function params(over: Partial<BuildFieldSpecsParams> = {}): BuildFieldSpecsParam
     tr,
     singleOnChange: singleOnChangeFrom(vi.fn()),
     bulkOnChange: bulkOnChangeFrom(vi.fn()),
+    bulkOnRevert: new Map(),
     customFields: [],
     customValues: {},
     customOnChange: new Map(),

@@ -95,7 +95,8 @@ async function writeEngineTags(
           ? set.filter(([field, change]) => sameText(matches[0][field], change.from))
           : []
       const already =
-        matches.length === 1 && set.some(([field, change]) => sameText(matches[0][field], change.to))
+        matches.length === 1 &&
+        set.some(([field, change]) => sameText(matches[0][field], change.to))
       if (matches.length === 0) results[index] = { written: false, reason: 'no-match' }
       else if (matches.length > 1) results[index] = { written: false, reason: 'ambiguous' }
       else if (still.length === 0)

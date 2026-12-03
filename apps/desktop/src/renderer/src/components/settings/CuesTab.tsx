@@ -253,6 +253,7 @@ export function CuesTab({
               {picker.open && (
                 <div
                   ref={picker.menuRef}
+                  data-bare={picker.keyed}
                   role="menu"
                   aria-label={tr('settings.cueFlows.flows')}
                   onKeyDown={picker.onMenuKeyDown}
@@ -307,6 +308,7 @@ export function CuesTab({
             {(offered || fromTrack) && add.open && (
               <div
                 ref={add.menuRef}
+                data-bare={add.keyed}
                 role="menu"
                 aria-label={tr('settings.cueFlows.newFlow')}
                 onKeyDown={add.onMenuKeyDown}
@@ -376,6 +378,7 @@ export function CuesTab({
             {more.open && (
               <div
                 ref={more.menuRef}
+                data-bare={more.keyed}
                 role="menu"
                 aria-label={tr('settings.cueFlows.moreActions')}
                 onKeyDown={more.onMenuKeyDown}
@@ -630,6 +633,27 @@ export function CuesTab({
               onChange={(v) => patch('cueAutoMarkOnOpen', v)}
               label={tr('settings.cueFlows.autoMarkOnOpen')}
             />
+          </div>
+          <div
+            data-search-id="cueFlows.autoMarkNew"
+            className="flex items-center gap-1.5 px-3.5 py-2.5"
+          >
+            <CheckboxRow
+              testid="settings-cue-auto-mark-new"
+              checked={synced.cueAutoMarkNew}
+              onChange={(v) => patch('cueAutoMarkNew', v)}
+              label={tr('settings.cueFlows.autoMarkNew')}
+              disabled={synced.activeCueFlow === MANUAL_CUE_FLOW}
+            />
+            <button
+              type="button"
+              data-testid="settings-cue-auto-mark-new-hint"
+              className="press relative inline-flex rounded text-fg-faint hover:text-fg focus-visible:text-fg"
+            >
+              <Info className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="sr-only">{tr('settings.cueFlows.autoMarkNewHint')}</span>
+              <Tooltip label={tr('settings.cueFlows.autoMarkNewHint')} />
+            </button>
           </div>
           <div
             data-testid="cue-letters"

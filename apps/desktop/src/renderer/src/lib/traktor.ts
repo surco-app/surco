@@ -1,3 +1,4 @@
+import { bpmText } from '../../../shared/metadata'
 import { escapeXml } from '../../../shared/xml'
 import type { TrackItem } from '../types'
 
@@ -68,7 +69,7 @@ export function buildTraktorNml(tracks: TrackItem[]): string {
         ['FILETYPE', KINDS[ext] ?? ext],
       ])}></INFO>`,
     )
-    const bpm = Number(m.bpm)
+    const bpm = Number(bpmText(m.bpm))
     if (Number.isFinite(bpm) && bpm > 0) {
       entries.push(`      <TEMPO BPM="${bpm.toFixed(6)}" BPM_QUALITY="100.000000"></TEMPO>`)
     }

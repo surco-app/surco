@@ -25,6 +25,7 @@ import {
   type XiphComment,
 } from 'node-taglib-sharp'
 import { customTagName } from '../shared/customFields'
+import { bpmText } from '../shared/metadata'
 import {
   ratingToStars,
   starsToRating,
@@ -1658,6 +1659,7 @@ export function writeTags(
   foreignRemoved: string[] = [],
   carryAtoms = false,
 ): void {
+  const bpm = bpmText(meta.bpm)
   const f = TagFile.createFromPath(file)
   try {
     if (extname(file).toLowerCase() === '.mp3') {
@@ -1697,7 +1699,7 @@ export function writeTags(
     tag.trackCount = toNumber(meta.trackTotal ?? '') || totalInNumber(meta.trackNumber)
     tag.disc = toDiscNumber(meta.discNumber)
     tag.discCount = toNumber(meta.discTotal ?? '') || totalInNumber(meta.discNumber)
-    tag.beatsPerMinute = Math.round(toNumber(meta.bpm))
+    tag.beatsPerMinute = Math.round(toNumber(bpm))
     tag.initialKey = meta.key
     tag.remixedBy = meta.remixArtist
     tag.publisher = meta.publisher
@@ -1837,10 +1839,10 @@ export function writeTags(
     // the numeric bpm setter above only holds an unsigned integer, so it took the rounded
     // value and TagLib threw on the decimal before this fix. TBPM is a text frame, so the
     // ID3 path rewrites it verbatim — matching `-metadata TBPM=` on the ffmpeg path.
-    if (!Number.isInteger(toNumber(meta.bpm))) {
+    if (!Number.isInteger(toNumber(bpm))) {
       id3.removeFrames(Id3v2FrameIdentifiers.TBPM)
       const tbpm = Id3v2TextInformationFrame.fromIdentifier(Id3v2FrameIdentifiers.TBPM)
-      tbpm.text = [meta.bpm.trim()]
+      tbpm.text = [bpm]
       id3.addFrame(tbpm)
     }
 

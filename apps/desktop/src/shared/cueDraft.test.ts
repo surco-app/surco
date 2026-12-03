@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
-import { type ExistingCue, HOT_KINDS, validWantedSet } from '../../../shared/cueRules'
-import { TRAKTOR_SLOTS } from '../../../shared/traktorContent'
+import { quantizePoints } from './cueBeats'
 import {
   type CueDraft,
   type DraftAction,
@@ -17,7 +15,9 @@ import {
   startDraft,
   wantedOfDraft,
 } from './cueDraft'
-import { quantizePoints } from './cueWave'
+import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from './cueFlows'
+import { type ExistingCue, HOT_KINDS, validWantedSet } from './cueRules'
+import { TRAKTOR_SLOTS } from './traktorContent'
 
 const beats = Array.from({ length: 800 }, (_, i) => i * 500)
 const bar = (n: number) => n * 2000

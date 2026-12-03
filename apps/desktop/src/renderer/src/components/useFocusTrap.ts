@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
+import { FOCUSABLE } from '../lib/keymap'
 import { enterModal } from '../lib/modalPresence'
 
 let returningFocus = false
@@ -8,8 +9,32 @@ export function isReturningFocus(): boolean {
   return returningFocus
 }
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const FOCUSABLE_SELECTOR = FOCUSABLE.join(', ')
+
+export function wrapTab(node: HTMLElement, e: KeyboardEvent | React.KeyboardEvent): void {
+  if (e.key !== 'Tab') return
+  // A control out of the tab order (tabindex -1) can take the focus but is never where Tab
+  // stops, so it cannot be the end the wrap waits for.
+  const els = Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => el.getAttribute('tabindex') !== '-1',
+  )
+  if (els.length === 0) return
+  const first = els[0]
+  const last = els[els.length - 1]
+  // The focus can also sit on one of those controls (a click on a field's ↺ puts it there),
+  // before the first stop or past the last, where Tab has nowhere further inside to go.
+  const at = document.activeElement
+  const follows = (a: Node, b: Node): boolean =>
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+  if (!at) return
+  if (e.shiftKey && (at === first || follows(at, first))) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && (at === last || follows(last, at))) {
+    e.preventDefault()
+    first.focus()
+  }
+}
 
 // Keeps Tab focus inside an open dialog and returns focus to whatever was focused
 // before it opened. Without this, Tab walks straight out to the controls behind
@@ -22,7 +47,7 @@ export function useFocusTrap(ref: React.RefObject<HTMLElement | null>, active = 
     if (!node || !active) return
     const focusedAtOpen = document.activeElement as HTMLElement | null
     const focusables = (): HTMLElement[] =>
-      Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE))
+      Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
 
     // aria-modal alone leaves the app behind reachable to VoiceOver's cursor and to the
     // pointer, so everything outside the dialog's own overlay goes inert: each sibling on
@@ -47,20 +72,7 @@ export function useFocusTrap(ref: React.RefObject<HTMLElement | null>, active = 
     // it, because focus is then already inside.
     if (!node.contains(document.activeElement)) focusables()[0]?.focus()
 
-    function onKeyDown(e: KeyboardEvent): void {
-      if (e.key !== 'Tab') return
-      const els = focusables()
-      if (els.length === 0) return
-      const first = els[0]
-      const last = els[els.length - 1]
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault()
-        last.focus()
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
+    const onKeyDown = (e: KeyboardEvent): void => wrapTab(node, e)
 
     node.addEventListener('keydown', onKeyDown)
     return () => {

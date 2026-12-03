@@ -939,7 +939,7 @@ describe('registerCuesIpc', () => {
       grid: { ms: number; beat: number }[]
       words: Uint16Array | null
     }
-    expect(beatGrid).toHaveBeenCalledWith(expect.stringMatching(/track\.mp3$/))
+    expect(beatGrid).toHaveBeenCalledWith(expect.stringMatching(/track\.mp3$/), undefined)
     expect(out.bpm).toBe(120)
     expect(out.grid[0].ms).toBe(Math.round(100 + ((1152 + 576 + 529) / 44100) * 1000 + 2))
     expect(out.grid[1].ms - out.grid[0].ms).toBe(500)
@@ -1458,7 +1458,7 @@ describe('registerCuesIpc for Engine DJ tracks', () => {
     const dir = await engineLibrary()
     const { words } = register(dir)
     const input = (await handler('cues:dropInput')({}, 'engine:4')) as DropInput
-    expect(words).toHaveBeenCalledWith(join(dir, '../Music/e.mp3'))
+    expect(words).toHaveBeenCalledWith(join(dir, '../Music/e.mp3'), undefined)
     expect([...input.words]).toEqual([4, 8])
     expect(input.phrases).toEqual([])
   })
@@ -1555,7 +1555,7 @@ describe('registerCuesIpc for Traktor tracks', () => {
   it('draws the zoomed wave from the audio of the file, since Traktor keeps none Surco can read', async () => {
     const { words } = register(await collectionFile())
     expect([...((await handler('cues:waveDetail')({}, ID)) as Uint16Array)]).toEqual([4, 8])
-    expect(words).toHaveBeenCalledWith('/Music/t.aiff')
+    expect(words).toHaveBeenCalledWith('/Music/t.aiff', undefined)
   })
 
   it('gives Auto mark the Traktor grid and the audio words when rekordbox lacks the file', async () => {
@@ -1649,7 +1649,7 @@ describe('registerCuesIpc for Traktor tracks', () => {
     it('draws a Traktor track’s detailed wave from its file', async () => {
       const { traktorWords, engineWords } = await registerAll()
       expect([...((await handler('cues:waveDetail')({}, ID)) as Uint16Array)]).toEqual([4, 8])
-      expect(traktorWords).toHaveBeenCalledWith('/Music/t.aiff')
+      expect(traktorWords).toHaveBeenCalledWith('/Music/t.aiff', undefined)
       expect(engineWords).not.toHaveBeenCalled()
     })
 

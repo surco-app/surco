@@ -87,6 +87,15 @@ describe('recordingKey', () => {
   it('keeps a named mix apart from the original', () => {
     expect(recordingKey('A', 'Song (Extended Mix)')).not.toBe(recordingKey('A', 'Song'))
   })
+
+  // Folded to Latin letters only, a Japanese artist and title came out empty and the track
+  // had no key, so two copies of it were never offered as duplicates.
+  it('keys artists and titles in any alphabet, apart by title', () => {
+    const key = recordingKey('坂本龍一', '夜明け')
+    expect(key).not.toBeNull()
+    expect(recordingKey('坂本龍一', '夜明け')).toBe(key)
+    expect(recordingKey('坂本龍一', '戦場のメリークリスマス')).not.toBe(key)
+  })
 })
 
 describe('duplicateGroups', () => {

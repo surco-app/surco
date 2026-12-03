@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildArtworkScript, missingArtwork } from './appleMusicArtwork'
+import { buildArtworkScript, fetchOpenMusicArtwork, missingArtwork } from './appleMusicArtwork'
+import { MUSIC_CLOSED, whileMusicOpen } from './applemusic'
 
 // Which imported tracks need their cover fetched from Apple Music. Measured on the real
 // library: 53% of the tracks carry no embedded picture — almost all of them WAVs — while
@@ -73,6 +74,17 @@ describe('buildArtworkScript', () => {
     expect(script.match(/on error/g)?.length).toBe(2)
   })
 
+  // The per-track try swallowed a -609 from a Music quitting mid-fetch, and the next track's
+  // question opened Music again.
+  it('lets a Music quitting mid-fetch stop every track after it', () => {
+    const script = buildArtworkScript([
+      { persistentId: 'PID1', outPath: '/tmp/a/PID1.bin' },
+      { persistentId: 'PID2', outPath: '/tmp/a/PID2.bin' },
+    ])
+
+    expect(script.match(/if errNum is -609 then error errText number errNum/g)?.length).toBe(2)
+  })
+
   // A quote in a path would close the AppleScript string and turn the rest of the path
   // into code — the same class of bug as the dollar sign in a Traktor file name.
   it('escapes quotes in a path instead of breaking out of the string', () => {
@@ -81,5 +93,26 @@ describe('buildArtworkScript', () => {
     ])
 
     expect(script).toContain('\\"hi\\"')
+  })
+})
+
+describe('fetchOpenMusicArtwork', () => {
+  // The cover of a track opened on its own is fetched after its entry was read: a Music the
+  // user quit in between must stay closed, so the fetch asks only while Music is open.
+  it('asks only while Music is open and fetches nothing from a closed Music', async () => {
+    const jobs = [{ persistentId: 'PID1', outPath: '/nonexistent/surco/PID1.bin' }]
+    const run = vi.fn(async (_script: string) => MUSIC_CLOSED)
+
+    expect(await fetchOpenMusicArtwork(jobs, run)).toEqual([])
+    expect(run.mock.calls[0]?.[0]).toBe(whileMusicOpen(buildArtworkScript(jobs)))
+  })
+
+  it('fetches nothing from a Music quitting mid-fetch', async () => {
+    const jobs = [{ persistentId: 'PID1', outPath: '/nonexistent/surco/PID1.bin' }]
+    const run = vi.fn(async (_script: string): Promise<string> => {
+      throw new Error('execution error: Music got an error: Connection is invalid. (-609)')
+    })
+
+    expect(await fetchOpenMusicArtwork(jobs, run)).toEqual([])
   })
 })

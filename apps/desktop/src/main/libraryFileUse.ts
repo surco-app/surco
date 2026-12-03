@@ -7,9 +7,9 @@ import type { LibraryCopyInfo, LibraryCopyPresence, LibraryTracks } from '../sha
 import { loadSqlJs } from './engine'
 import { engineRowFinder } from './engineRepoint'
 import { toNmlLocation } from './ffmpeg'
-import { type PathMatchOptions, pathKey } from './libraryPathKey'
+import { HELD_TWICE, type HeldTwice, type PathMatchOptions, pathKey } from './libraryPathKey'
 import { isAmbiguous, openRekordboxDb, rekordboxRawKey, trackFinder } from './rekordboxDb'
-import { readSeratoLibrary, type SeratoLibraryRoot } from './seratoLibrary'
+import type { SeratoLibraryRoot } from './seratoLibrary'
 import { attr, findEntries, nmlCopyInfo } from './traktorNml'
 import { readVirtualdjLibrary, type VirtualdjRoot } from './virtualdjLibrary'
 import type { VirtualdjNode } from './virtualdjLists'
@@ -373,23 +373,31 @@ export async function libraryGenresOf(
   return out
 }
 
-type TrackOf = {
+type Lookup = string | HeldTwice | undefined
+
+type TracksOf = {
   [P in LibraryProgram]: (
     location: LocationOf[P],
-    path: string,
+    paths: string[],
     options: PathMatchOptions,
-  ) => Promise<string | undefined>
+  ) => Promise<Lookup[]>
 }
 
-const TRACK_OF: TrackOf = {
-  rekordbox: async (collection, path, options) => {
-    const match = await findRekordboxTrack(collection, await rekordboxRawKey(collection), path, {
-      ...options,
-      quiet: true,
-    })
-    return match !== null && !isAmbiguous(match) ? match.id : undefined
+// Each throws when its library cannot be read. Engine DJ, Serato and VirtualDJ read theirs once
+// for the whole run of files. rekordbox and Traktor are asked once per file on the collection
+// thread, which keeps the parsed library while its file is unchanged, so only the first file
+// reads it.
+const TRACKS_OF: TracksOf = {
+  rekordbox: async (collection, paths, options) => {
+    const key = await rekordboxRawKey(collection)
+    const ids: Lookup[] = []
+    for (const path of paths) {
+      const match = await findRekordboxTrack(collection, key, path, { ...options, quiet: true })
+      ids.push(match === null ? undefined : isAmbiguous(match) ? HELD_TWICE : match.id)
+    }
+    return ids
   },
-  engine: async (libraryDir, path, options) => {
+  engine: async (libraryDir, paths, options) => {
     const SQL = await loadSqlJs()
     const db = new SQL.Database(await readFile(join(libraryDir, 'Database2', 'm.db')))
     try {
@@ -397,27 +405,49 @@ const TRACK_OF: TrackOf = {
         id: Number(id),
         path: String(stored),
       }))
-      const found = engineRowFinder(libraryDir, rows)(path, pathKey(options))
-      return found.length === 1 ? engineContentId(found[0].id) : undefined
+      const find = engineRowFinder(libraryDir, rows)
+      const key = pathKey(options)
+      return paths.map((path) => {
+        const found = find(path, key)
+        if (found.length > 1) return HELD_TWICE
+        return found.length === 1 ? engineContentId(found[0].id) : undefined
+      })
     } finally {
       db.close()
     }
   },
-  traktor: (nmlPath, path) => readTraktor(nmlPath, '', 'trackOf', toNmlLocation(path)),
-  serato: async (roots, path, options) => {
-    const found = fileFinder(
-      readSeratoLibrary(roots).tracks.map((t) => t.file),
-      options,
-    )(path)
-    return found ? `serato:${found}` : undefined
+  traktor: async (nmlPath, paths) => {
+    const ids: Lookup[] = []
+    for (const path of paths)
+      ids.push(await readTraktor(nmlPath, '', 'trackOf', toNmlLocation(path)))
+    return ids
   },
-  virtualdj: async (roots, path, options) => {
-    const found = fileFinder(
+  serato: async (roots, paths, options) => {
+    const find = fileFinder(await readSerato(roots, 'files', undefined), options)
+    return paths.map((path) => {
+      const found = find(path)
+      return found ? `serato:${found}` : undefined
+    })
+  },
+  virtualdj: async (roots, paths, options) => {
+    const find = fileFinder(
       readVirtualdjLibrary(roots).songs.map((s) => s.path),
       options,
-    )(path)
-    return found ? `virtualdj:${found}` : undefined
+    )
+    return paths.map((path) => {
+      const found = find(path)
+      return found ? `virtualdj:${found}` : undefined
+    })
   },
+}
+
+function tracksOf<P extends LibraryProgram>(
+  program: P,
+  libraries: LibraryLocations,
+  paths: string[],
+  options: PathMatchOptions,
+): Promise<Lookup[]> {
+  return TRACKS_OF[program](libraries[program], paths, options)
 }
 
 function fileFinder(
@@ -453,18 +483,35 @@ export async function libraryTracksOf(
   for (const library of PROGRAM_ORDER) {
     if (libraries[library].length === 0) continue
     try {
-      const track = await trackOf(library, libraries, path, options)
-      if (track !== undefined) out[library] = track
+      const [track] = await tracksOf(library, libraries, [path], options)
+      if (typeof track === 'string') out[library] = track
     } catch {}
   }
   return out
 }
 
-function trackOf<P extends LibraryProgram>(
-  program: P,
+export interface TracksIn {
+  found: Map<string, string>
+  ambiguous: Set<string>
+}
+
+// Read only, for marking new tracks: the id one program's library gives each file, with one
+// read of that library. It throws when the library is not set or cannot be read, so a track
+// is only taken as gone from a library that was read and lacks it. A file it holds twice is
+// told apart from one it lacks, since that track is still there.
+export async function libraryTracksIn(
+  program: LibraryProgram,
   libraries: LibraryLocations,
-  path: string,
-  options: PathMatchOptions,
-): Promise<string | undefined> {
-  return TRACK_OF[program](libraries[program], path, options)
+  paths: string[],
+  options: PathMatchOptions = {},
+): Promise<TracksIn> {
+  if (libraries[program].length === 0) throw new Error(`${program} library is not set`)
+  const ids = await tracksOf(program, libraries, paths, options)
+  const out: TracksIn = { found: new Map(), ambiguous: new Set() }
+  paths.forEach((path, i) => {
+    const id = ids[i]
+    if (typeof id === 'string') out.found.set(path, id)
+    else if (id) out.ambiguous.add(path)
+  })
+  return out
 }

@@ -26,9 +26,11 @@ const SERATO_FLAC = 'virtualdj:/Music/Serato Pruebas/Pray.flac'
 
 function source(
   dir = fixture,
-  words: (file: string) => Promise<Uint16Array | null> = async () => null,
+  words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null> = async () =>
+    null,
   fine?: (file: string) => Promise<Uint8Array | null>,
-  beatGrid: (file: string) => Promise<BeatGridFit | null> = async () => null,
+  beatGrid: (file: string, priority?: 'high' | 'low') => Promise<BeatGridFit | null> = async () =>
+    null,
 ) {
   return virtualdjCueSource(
     {
@@ -151,7 +153,7 @@ describe('virtualdjCueSource', () => {
     const grid = await source(dir, async () => words, undefined, beatGrid).surcoGrid(
       'virtualdj:/m/a.wav',
     )
-    expect(beatGrid).toHaveBeenCalledWith('/m/a.wav')
+    expect(beatGrid).toHaveBeenCalledWith('/m/a.wav', undefined)
     expect(grid?.bpm).toBe(120)
     expect(grid?.words).toBe(words)
     expect(grid?.grid.slice(0, 3)).toEqual([
@@ -160,6 +162,18 @@ describe('virtualdjCueSource', () => {
       { ms: 1102, beat: 0 },
     ])
     expect(grid?.grid).toHaveLength(20)
+  })
+
+  it('measures Surco’s grid at the priority asked, so marking new tracks in the background waits for the editor', async () => {
+    const dir = library(song('/m/a.wav', ''))
+    const words = vi.fn(async (_file: string, _priority?: 'high' | 'low') => new Uint16Array([3]))
+    const beatGrid = vi.fn(async (_file: string, _priority?: 'high' | 'low') => ({
+      bpm: 120,
+      firstMs: 100,
+    }))
+    await source(dir, words, undefined, beatGrid).surcoGrid('virtualdj:/m/a.wav', 'low')
+    expect(beatGrid).toHaveBeenCalledWith('/m/a.wav', 'low')
+    expect(words).toHaveBeenCalledWith('/m/a.wav', 'low')
   })
 
   it('has no Surco grid for a song Surco cannot measure or the database does not hold', async () => {

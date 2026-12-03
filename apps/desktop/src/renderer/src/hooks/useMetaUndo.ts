@@ -30,7 +30,9 @@ function fieldsOf(t: TrackItem, cover: boolean): Fields {
     // flags a clear drops (matched/review/confidence, the resolved library verdict, the
     // hand-edit mark) and the stamps a release apply leaves (provider, applied release).
     // Restoring the tags without those flags would hand the track back to the auto-match
-    // sweep, which would promptly overwrite the metadata the undo just brought back.
+    // sweep, which would promptly overwrite the metadata the undo just brought back. The
+    // clean-up record rides along too: a clean value back without it stays marked undone,
+    // with no arrow left to reach the value as read.
     matched: t.matched,
     autoMatched: t.autoMatched,
     matchReview: t.matchReview,
@@ -40,6 +42,7 @@ function fieldsOf(t: TrackItem, cover: boolean): Fields {
     handEdited: t.handEdited,
     matchProvider: t.matchProvider,
     appliedRelease: t.appliedRelease,
+    cleaned: t.cleaned,
     // The "clear all" intents ride the same snapshot as the fields they clear alongside:
     // metaCleared/coverRemoved wipe the rating and art on convert, foreignRemoved marks the
     // inspector's foreign tags for deletion. Undoing a clear must revert these too, or ⌘Z
@@ -109,6 +112,11 @@ interface MetaUndo {
   // so the caller can word — or skip — its confirmation toast.
   undo: () => number
   redo: () => number
+  // Takes the newest step back when it belongs to the group, as if it never happened: no
+  // redo is left for it, and the redo it dropped comes back. A newer step of another group
+  // leaves everything as it is, and the false it returns tells the caller nothing was taken
+  // back.
+  revert: (group: string) => boolean
   canUndo: () => boolean
   canRedo: () => boolean
   heldCovers: () => (string | undefined)[]
@@ -147,6 +155,26 @@ export function useMetaUndo(
   const topGroup = useRef<string | undefined>(undefined)
   const redoStack = useRef<MetaSnapshot[][]>([])
   const unsettled = useRef<MetaSnapshot[]>([])
+  // The redo a grouped step dropped, kept while that step is the one revert can take back:
+  // the write never happened as far as the DJ is concerned, so its redo comes back with it.
+  const displaced = useRef<{ entry: MetaSnapshot[]; redo: MetaSnapshot[][] } | null>(null)
+  const stacked = useCallback(
+    () => [
+      ...coversOf(stack.current),
+      ...coversOf(redoStack.current),
+      ...coversOf(displaced.current?.redo ?? []),
+    ],
+    [],
+  )
+  const held = useCallback(
+    () => [...tracksRef.current.map((t) => t.coverUrl), ...stacked()],
+    [tracksRef, stacked],
+  )
+  const letGo = useCallback(() => {
+    const gone = displaced.current
+    displaced.current = null
+    if (gone) revokeDisplacedCovers(coversOf(gone.redo), held())
+  }, [held])
 
   useEffect(() => {
     if (unsettled.current.length === 0) return
@@ -158,16 +186,15 @@ export function useMetaUndo(
   const record = useCallback(
     (targets: TrackItem[], opts?: { cover?: boolean; group?: string; keepRedo?: boolean }) => {
       if (targets.length === 0) return
-      if (!opts?.keepRedo) {
-        const undone = redoStack.current
-        redoStack.current = []
-        revokeDisplacedCovers(coversOf(undone), [
-          ...tracksRef.current.map((t) => t.coverUrl),
-          ...coversOf(stack.current),
-        ])
-      }
       const top = stack.current.at(-1)
       const joining = top && opts?.group !== undefined && opts.group === topGroup.current
+      if (!joining) letGo()
+      let undone: MetaSnapshot[][] = []
+      if (!opts?.keepRedo) {
+        undone = redoStack.current
+        redoStack.current = []
+        if (joining || opts?.group === undefined) revokeDisplacedCovers(coversOf(undone), held())
+      }
       const cover = !!opts?.cover
       const fresh: MetaSnapshot[] = []
       for (const t of targets) {
@@ -192,14 +219,13 @@ export function useMetaUndo(
         return
       }
       stack.current.push(fresh)
+      if (opts?.group !== undefined && !opts.keepRedo)
+        displaced.current = { entry: fresh, redo: undone }
       if (stack.current.length <= MAX_META_UNDO) return
       const dropped = stack.current.shift() ?? []
-      revokeDisplacedCovers(coversOf([dropped]), [
-        ...tracksRef.current.map((t) => t.coverUrl),
-        ...coversOf(stack.current),
-      ])
+      revokeDisplacedCovers(coversOf([dropped]), held())
     },
-    [tracksRef],
+    [held, letGo],
   )
 
   const restore = useCallback(
@@ -234,10 +260,15 @@ export function useMetaUndo(
       }
       if (inverse.length > 0) to.current.push(inverse)
       if (flipped.length > 0) flip.report(flipped)
+      // Judged against the rows as the patches leave them: revert keeps no inverse step, so
+      // the cover it puts back is held only by its row, and the one it takes off is held by
+      // nothing unless another row or step still shows it.
       revokeDisplacedCovers(coversOf([entry]), [
-        ...tracksRef.current.map((t) => t.coverUrl),
-        ...coversOf(stack.current),
-        ...coversOf(redoStack.current),
+        ...tracksRef.current.map((t) => {
+          const patch = patches.get(t.id)
+          return patch && 'coverUrl' in patch ? (patch.coverUrl as string | undefined) : t.coverUrl
+        }),
+        ...stacked(),
       ])
       setTracks((prev) =>
         prev.map((t) => {
@@ -247,7 +278,7 @@ export function useMetaUndo(
       )
       return inverse.length
     },
-    [tracksRef, setTracks],
+    [tracksRef, setTracks, stacked],
   )
 
   const step = useCallback(
@@ -257,13 +288,14 @@ export function useMetaUndo(
       flip: { toMatched: boolean; report: (ids: string[]) => void },
     ): number => {
       topGroup.current = undefined
+      letGo()
       for (let entry = from.current.pop(); entry; entry = from.current.pop()) {
         const restored = restore(entry, to, flip)
         if (restored > 0) return restored
       }
       return 0
     },
-    [restore],
+    [restore, letGo],
   )
 
   const undo = useCallback(
@@ -282,12 +314,23 @@ export function useMetaUndo(
       }),
     [step, flips],
   )
+  const revert = useCallback(
+    (group: string): boolean => {
+      const entry = stack.current.at(-1)
+      if (!entry || topGroup.current !== group) return false
+      stack.current.pop()
+      topGroup.current = undefined
+      if (displaced.current?.entry === entry) {
+        redoStack.current = displaced.current.redo
+        displaced.current = null
+      }
+      restore(entry, { current: [] }, { toMatched: false, report: () => {} })
+      return true
+    },
+    [restore],
+  )
   const canUndo = useCallback(() => stack.current.length > 0, [])
   const canRedo = useCallback(() => redoStack.current.length > 0, [])
-  const heldCovers = useCallback(
-    () => [...coversOf(stack.current), ...coversOf(redoStack.current)],
-    [],
-  )
 
-  return { record, undo, redo, canUndo, canRedo, heldCovers }
+  return { record, undo, redo, revert, canUndo, canRedo, heldCovers: stacked }
 }

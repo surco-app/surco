@@ -35,8 +35,10 @@ const deleteFromAppleMusic = vi.fn()
 const setAppleMusicField = vi.fn()
 const updateInAppleMusic = vi.fn()
 const appleMusicEntryLocation = vi.fn()
+const musicEntryLocationIfOpen = vi.fn()
 vi.mock('./applemusic', () => ({
   appleMusicEntryLocation: (...args: unknown[]) => appleMusicEntryLocation(...args),
+  musicEntryLocationIfOpen: (...args: unknown[]) => musicEntryLocationIfOpen(...args),
   addToAppleMusic: (...args: unknown[]) => addToAppleMusic(...args),
   appleMusicLimiter: { run: (fn: () => unknown) => fn() },
   deleteFromAppleMusic: (...args: unknown[]) => deleteFromAppleMusic(...args),
@@ -73,18 +75,22 @@ vi.mock('./ffmpeg', () => ({
   convertTmpPath: (file: string) => `${file}.surco-tmp`,
 }))
 const fetchAppleMusicArtwork = vi.fn()
+const fetchOpenMusicArtwork = vi.fn(async (): Promise<{ path: string; url: string }[]> => [])
 const keptArtwork = vi.fn(async (): Promise<{ path: string; url: string }[]> => [])
-vi.mock('./appleMusicArtwork', () => ({
+vi.mock('./appleMusicArtwork', async (importOriginal) => ({
+  missingArtwork: (await importOriginal<typeof import('./appleMusicArtwork')>()).missingArtwork,
   artworkDir: async () => '/tmp/art',
   fetchAppleMusicArtwork: (...args: unknown[]) => fetchAppleMusicArtwork(...args),
+  fetchOpenMusicArtwork: (...args: unknown[]) => fetchOpenMusicArtwork(...(args as [])),
   keptArtwork: (...args: unknown[]) => keptArtwork(...(args as [])),
 }))
 const readAppleMusicPlaylist = vi.fn()
 const readLibraryPlaylist = vi.fn()
 const dumpAppleMusicPlaylists = vi.fn()
+const readAppleMusicEntry = vi.fn()
 vi.mock('./appleMusicPlaylists', () => ({
   dumpAppleMusicPlaylists: (...args: unknown[]) => dumpAppleMusicPlaylists(...args),
-  readAppleMusicEntry: vi.fn(),
+  readAppleMusicEntry: (...args: unknown[]) => readAppleMusicEntry(...args),
   readAppleMusicPlaylist: (...args: unknown[]) => readAppleMusicPlaylist(...args),
   readLibraryPlaylist: (...args: unknown[]) => readLibraryPlaylist(...args),
   readPlaylistMembers: vi.fn().mockResolvedValue({}),
@@ -615,7 +621,7 @@ describe('applemusic:entryLocation', () => {
 
   beforeEach(() => {
     handlers.clear()
-    appleMusicEntryLocation.mockReset()
+    musicEntryLocationIfOpen.mockReset()
     Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
   })
 
@@ -626,7 +632,7 @@ describe('applemusic:entryLocation', () => {
   // Update retags the Music copy at this location, and main refuses to process a file it
   // never granted: without the grant every Update on a Music copy said Surco didn't open it.
   it('grants the file it reports, so Update can retag the Music copy there', async () => {
-    appleMusicEntryLocation.mockResolvedValue('/Music/Media/Castion - El Consentido.m4a')
+    musicEntryLocationIfOpen.mockResolvedValue('/Music/Media/Castion - El Consentido.m4a')
     const allowMedia = vi.fn()
     const { registerAppleMusicIpc } = await import('./appleMusicIpc')
     registerAppleMusicIpc({ allowMedia })
@@ -635,5 +641,51 @@ describe('applemusic:entryLocation', () => {
 
     expect(path).toBe('/Music/Media/Castion - El Consentido.m4a')
     expect(allowMedia).toHaveBeenCalledWith('/Music/Media/Castion - El Consentido.m4a')
+  })
+
+  // The renderer asks this for every track it shows: it must never be what reopens a Music
+  // the user just quit.
+  it('leaves a closed Music closed', async () => {
+    musicEntryLocationIfOpen.mockResolvedValue('')
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc({ allowMedia: vi.fn() })
+
+    expect(await handlers.get('applemusic:entryLocation')?.(null, 'PID')).toBe('')
+    expect(musicEntryLocationIfOpen).toHaveBeenCalledWith('PID')
+    expect(appleMusicEntryLocation).not.toHaveBeenCalled()
+  })
+})
+
+describe('applemusic:entryMeta', () => {
+  const original = process.platform
+
+  beforeEach(() => {
+    handlers.clear()
+    readMeta.mockReset().mockResolvedValue({})
+    fetchAppleMusicArtwork.mockReset()
+    fetchOpenMusicArtwork.mockClear()
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: original, configurable: true })
+  })
+
+  // The cover of a track opened on its own is fetched right after its entry was read, and a
+  // plain fetch reopened a Music the user had just quit.
+  it('fetches a missing cover only from a Music that is still open', async () => {
+    readAppleMusicEntry.mockResolvedValue({
+      paths: ['/m/a.wav'],
+      persistentIds: { '/m/a.wav': 'A1B2C3D4E5F60718' },
+      meta: { '/m/a.wav': { grouping: 'Bases' } },
+      missing: 0,
+    })
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc({})
+
+    await handlers.get('applemusic:entryMeta')?.(null, '/m/a.wav', ['A1B2C3D4E5F60718'])
+
+    expect(fetchOpenMusicArtwork).toHaveBeenCalled()
+    expect(fetchAppleMusicArtwork).not.toHaveBeenCalled()
   })
 })

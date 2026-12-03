@@ -1,3 +1,4 @@
+import { type CueDraft, type DraftContext, reduceDraft } from '../../../shared/cueDraft'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import {
   autoFitGrid,
@@ -6,7 +7,6 @@ import {
   gridBeats,
   SAME_TEMPO_RATIO,
 } from '../../../shared/gridEdit'
-import { type CueDraft, type DraftContext, reduceDraft } from './cueDraft'
 
 export type GridReview =
   | { kind: 'tempo'; heardBpm: number; programBpm: number }

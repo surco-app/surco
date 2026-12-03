@@ -96,6 +96,17 @@ describe('TrackListHeader search keys', () => {
     expect(onFocusList).not.toHaveBeenCalled()
   })
 
+  // Escape during a composition cancels the candidate; the search and the focus stay.
+  it('leaves the Escape that cancels an input method composition in the field', () => {
+    const setSearch = vi.fn()
+    renderHeader({ search: 'fuego', setSearch })
+    const box = screen.getByTestId('track-search')
+    box.focus()
+    fireEvent.keyDown(box, { key: 'Escape', isComposing: true })
+    expect(setSearch).not.toHaveBeenCalled()
+    expect(box).toHaveFocus()
+  })
+
   it('stays in the field when the search finds nothing', () => {
     const { onFocusList } = renderHeader({ search: 'zz', visibleTracks: [] })
     fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })
@@ -735,5 +746,18 @@ describe('TrackListHeader in the Apple Music tab', () => {
     expect(screen.getByTestId('remove-selected')).toBeInTheDocument()
     expect(screen.getByTestId('trash-selected')).toBeInTheDocument()
     expect(screen.queryByTestId('delete-selected')).toBeNull()
+  })
+})
+
+// Space or Enter on the list's «…» expects the menu on the next frame: no pop there.
+describe('TrackListHeader more menu entrance', () => {
+  it('opens without the pop when a key opened it, and with it on a click', () => {
+    renderHeader()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(openMenu()).toHaveAttribute('data-bare', 'true')
+    cleanup()
+    renderHeader()
+    fireEvent.pointerDown(window)
+    expect(openMenu()).toHaveAttribute('data-bare', 'false')
   })
 })

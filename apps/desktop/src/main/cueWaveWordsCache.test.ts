@@ -16,6 +16,7 @@ const measureCueWaveWords = vi.hoisted(() =>
 )
 vi.mock('./ffmpeg', () => ({ measureCueWaveWords }))
 
+import { analysisLimiter } from './analysisLimiter'
 import { cachedCueWaveWords } from './cueWaveWordsCache'
 
 function track(): string {
@@ -41,5 +42,17 @@ describe('cachedCueWaveWords', () => {
       .mockResolvedValue(new Uint16Array([4]))
     expect(await cachedCueWaveWords(file)).toBeNull()
     expect(await cachedCueWaveWords(file)).toEqual(new Uint16Array([4]))
+  })
+
+  it('decodes at the priority asked, so marking new tracks in the background waits for the editor', async () => {
+    const file = track()
+    measureCueWaveWords.mockReset().mockResolvedValue(new Uint16Array([4]))
+    const run = vi.spyOn(analysisLimiter, 'run')
+    try {
+      await cachedCueWaveWords(file, 'low')
+      expect(run).toHaveBeenCalledWith(expect.any(Function), 'low')
+    } finally {
+      run.mockRestore()
+    }
   })
 })

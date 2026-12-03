@@ -1,9 +1,15 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { HOT_KINDS } from '../shared/cueRules'
 import { editableGridOf } from '../shared/gridEdit'
 import { hotCueColor } from '../shared/rekordboxCueColors'
 import { traktorContentId } from '../shared/traktorContent'
-import { readTraktorTrackCues, traktorEntryBlock } from './traktorCues'
+import {
+  readTraktorTrackCues,
+  traktorCueElements,
+  traktorEntryBlock,
+  traktorHasDjCues,
+} from './traktorCues'
 import { rekordboxColorOf } from './traktorNmlCues'
 import { TRAKTOR_TYPE_COLOR } from './traktorPlaylists'
 
@@ -130,5 +136,52 @@ describe('readTraktorTrackCues', () => {
     const odd =
       '<CUE_V2 NAME="n.n." DISPL_ORDER="0" TYPE="0" START="1000.000000" LEN="0.000000" REPEATS="-1" HOTCUE="8"></CUE_V2>'
     expect(readTraktorTrackCues(nml(entry([GRID, odd])), ID)?.cues).toEqual([])
+  })
+})
+
+describe('traktorHasDjCues', () => {
+  const hasCues = (cues: string[]) =>
+    traktorHasDjCues(traktorCueElements(traktorEntryBlock(nml(entry(cues)), KEY)?.block as string))
+
+  it('Traktor AutoGrid and grid marker do not count', () => {
+    expect(hasCues([GRID, DJOTAS[1]])).toBe(false)
+  })
+
+  it('a track Traktor only analysed in its real collection has none of the DJ', () => {
+    const fixture = readFileSync(
+      new URL('./fixtures/traktor-pro-4-collection.nml', import.meta.url),
+      'utf8',
+    )
+    const analysed = traktorEntryBlock(
+      fixture,
+      'X:/:Music Library/:Beatport/:2018/:Top 100 Deep House (Nov 2018)/:05. Parfume (Dosem Remix).mp3',
+    )
+    expect(analysed).not.toBeNull()
+    expect(traktorHasDjCues(traktorCueElements(analysed?.block as string))).toBe(false)
+  })
+
+  it("a Traktor loop alone does not count as the DJ's cues", () => {
+    expect(hasCues([GRID, DJOTAS[1], DJOTAS[5]])).toBe(false)
+  })
+
+  it('a hot cue on a button counts', () => {
+    expect(hasCues([GRID, DJOTAS[1], DJOTAS[3]])).toBe(true)
+  })
+
+  it('a Traktor cue with no button counts, since the DJ placed it', () => {
+    expect(
+      hasCues([
+        GRID,
+        '<CUE_V2 NAME="n.n." DISPL_ORDER="0" TYPE="0" START="5000.000000" LEN="0.000000" REPEATS="-1" HOTCUE="-1"></CUE_V2>',
+      ]),
+    ).toBe(true)
+  })
+
+  it('an AutoGrid-named cue the DJ moved onto a button still counts', () => {
+    expect(
+      hasCues([
+        '<CUE_V2 NAME="AutoGrid" DISPL_ORDER="0" TYPE="0" START="5000.000000" LEN="0.000000" REPEATS="-1" HOTCUE="2"></CUE_V2>',
+      ]),
+    ).toBe(true)
   })
 })

@@ -12,7 +12,7 @@ import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
 import type { SimilarStatus } from '../shared/similar'
-import type { ReplacedEntry } from '../shared/toReview'
+import type { ToReviewEntry } from '../shared/toReview'
 import type {
   ActivityEvent,
   AppleMusicAddJob,
@@ -303,10 +303,10 @@ export interface Api {
   similar: SimilarApi
   djAppRunning: () => Promise<boolean>
   matchingPairs: () => Promise<[string, string][]>
-  replacedTracks: () => Promise<ReplacedEntry[]>
+  replacedTracks: () => Promise<ToReviewEntry[]>
   onReplacedChanged: (cb: () => void) => () => void
-  reviewReplaced: (path: string, programs?: DjProgram[]) => Promise<ReplacedEntry | null>
-  restoreReplaced: (entry: ReplacedEntry) => Promise<void>
+  reviewReplaced: (path: string, programs?: DjProgram[]) => Promise<ToReviewEntry | null>
+  restoreReplaced: (entry: ToReviewEntry) => Promise<void>
   addMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPairs: (pairs: [string, string][]) => Promise<void>

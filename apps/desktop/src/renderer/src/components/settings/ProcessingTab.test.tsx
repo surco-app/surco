@@ -23,6 +23,7 @@ const synced: SyncedDraft = {
   cuePhrasesShown: true,
   cuePhrasesAuto: false,
   cueAutoMarkOnOpen: true,
+  cueAutoMarkNew: false,
   cueFlowToRekordbox: true,
   cueFlowToTraktor: true,
   cueFlowToEngine: true,

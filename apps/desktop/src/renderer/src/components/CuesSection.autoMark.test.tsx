@@ -9,9 +9,9 @@ import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
 import type { Settings, TrackCues } from '../../../shared/types'
 import '../i18n'
+import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import type { CueActions } from '../lib/commands'
-import { startDraft } from '../lib/cueDraft'
 import {
   autoMarkOf,
   keepAutoMark,

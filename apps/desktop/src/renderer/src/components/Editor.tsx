@@ -27,6 +27,7 @@ import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
 import { EDITOR_SECTION_GROUP } from '../../../shared/editorSections'
 import { formatMatchesInput, resolveJobFormat } from '../../../shared/format'
 import type { GridCheck } from '../../../shared/gridAudit'
+import { bpmText } from '../../../shared/metadata'
 import type { CommentMode } from '../../../shared/phraseCount'
 import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
@@ -35,6 +36,7 @@ import type {
   FormatSetting,
   LibraryCopyAction,
   MetaTextKey,
+  MusicReviewField,
   NormalizeConfig,
   OutputFormat,
   PlaylistLibrary,
@@ -55,7 +57,11 @@ import { useCopyVerdicts } from '../hooks/useCopyVerdicts'
 import { useDiscogsBrowser } from '../hooks/useDiscogsBrowser'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import type { RememberedPick } from '../hooks/useEditorPicks'
-import { useEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
+import {
+  type EditorSection,
+  useEditorSections,
+  useMaximizedSection,
+} from '../hooks/useEditorSections'
 import { useKey } from '../hooks/useKey'
 import { useLatest } from '../hooks/useLatest'
 import { useLibraryReveals } from '../hooks/useLibraryReveals'
@@ -121,7 +127,7 @@ import { exportButtonLabel } from '../lib/exportLabel'
 import { buildFieldSpecs, type FieldRestore, type PlaylistsSpec } from '../lib/fieldSpecs'
 import { FIELD_DEFS, labeledFields, PLAYLIST_FIELDS } from '../lib/fields'
 import { genreChips as buildGenreChips } from '../lib/genre'
-import { ownsKeystroke } from '../lib/keymap'
+import { FOCUSABLE, ownsKeystroke } from '../lib/keymap'
 import { LAYER } from '../lib/layers'
 import {
   comparedCopyOf,
@@ -143,6 +149,7 @@ import { libraryMembership, librarySourceOf } from '../lib/librarySource'
 import { musicRowVerdict, rowVerdict, verdictState } from '../lib/libraryVerdict'
 import { moreItems } from '../lib/metaMenu'
 import { missingSummary } from '../lib/missingSummary'
+import { prefersReducedMotion } from '../lib/motion'
 import { autoNamesFile, renderOutputName, titleFormatState } from '../lib/outputName'
 import { pathKey } from '../lib/pathKey'
 import type { PhrasedComment, SavedCues } from '../lib/phraseCountBatch'
@@ -185,10 +192,11 @@ import { PropertiesSection } from './PropertiesSection'
 import { QualitySection } from './QualitySection'
 import { SectionBody } from './SectionBody'
 import { SectionGroupHeading } from './SectionGroupHeading'
-import { SectionHeader } from './SectionHeader'
+import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
 import { SpectrumGlimpse } from './SpectrumGlimpse'
 import { Tooltip } from './Tooltip'
 import { TrimSection } from './TrimSection'
+import { wrapTab } from './useFocusTrap'
 
 interface Props {
   item: TrackItem
@@ -214,10 +222,14 @@ interface Props {
   // Multi-select writes: a field edited in the shared form goes to every selected track,
   // and a dropped/picked cover is stamped onto all of them.
   onChangeAllMeta?: (patch: Partial<TrackMetadata>, opts?: { group?: string }) => void
+  // Takes back the newest undo step when it is the given group's, leaving no redo; false
+  // when the newest step is another's and nothing was taken back.
+  onRevertMetaStep?: (group: string) => boolean
   // Stages a per-track setting (the volume) on every selected track, so a multi-select
   // pick reaches each of them and not only the anchor.
   onChangeSelection?: (patch: Partial<TrackItem>) => void
-  onApplyCoverAll?: (coverUrl: string, coverPath?: string) => void
+  onApplyCoverAll?: (coverUrl: string, coverPath?: string, opts?: { group?: string }) => void
+  onRemoveCoverAll?: () => void
   // Fills each track's tags from its own file name; applies to the primary in single view
   // and to the whole selection in multi.
   onDeriveTags?: (patches: { id: string; meta: Partial<TrackMetadata> }[]) => void
@@ -361,6 +373,10 @@ interface Props {
 
 const NARROW_EDITOR_PX = 400
 
+// The maximized overlay is itself an aria-modal dialog: Escape closes it unless another dialog
+// (palette, Settings) sits on top or the key came from one.
+const OTHER_DIALOG = '[aria-modal="true"]:not([data-testid="section-maximized-overlay"])'
+
 // What a library copy lends on one opening of a track is one undo step, however many reads
 // it took to land; counted across mounts so the next opening starts a step of its own.
 let lendOpenings = 0
@@ -407,8 +423,10 @@ export const Editor = memo(function Editor({
   onProcessAll,
   onAddAllToAppleMusic,
   onChangeAllMeta,
+  onRevertMetaStep,
   onChangeSelection,
   onApplyCoverAll,
+  onRemoveCoverAll,
   onDeriveTags,
   onChangeTracksMeta,
   onNumberTracks,
@@ -547,9 +565,6 @@ export const Editor = memo(function Editor({
   useLayoutEffect(() => () => focusChange.current?.([]), [focusChange])
   const revealIn = useLibraryReveals(item, isMulti ? [] : librarySources)
   const { ref: scrollRef, moreBelow } = useScrollAffordance()
-  useLayoutEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = editorPlace.scrollTop
-  }, [scrollRef])
   const [narrow, setNarrow] = useState(false)
   useLayoutEffect(() => {
     const el = scrollRef.current
@@ -580,6 +595,20 @@ export const Editor = memo(function Editor({
     !resultsFolded,
   )
   const { release } = browser
+  // The fold and unfold buttons each unmount their own column, and the focus they held would
+  // fall to the body: it goes to the button that undoes the press, where the other column puts it.
+  const foldButtonRef = useRef<HTMLButtonElement>(null)
+  const unfoldButtonRef = useRef<HTMLButtonElement>(null)
+  const foldPressed = useRef(false)
+  const foldFromButton = (folded: boolean): void => {
+    foldPressed.current = true
+    onFoldResults(folded)
+  }
+  useEffect(() => {
+    if (!foldPressed.current) return
+    foldPressed.current = false
+    ;(resultsFolded ? unfoldButtonRef : foldButtonRef).current?.focus()
+  }, [resultsFolded])
   // Section fold state lives in a module-level store (not per-track useState), so folding
   // a section away persists as the user browses the crate instead of resetting on every
   // track switch — and the gated analyses below stay quiet until the section is reopened.
@@ -592,19 +621,94 @@ export const Editor = memo(function Editor({
   // Escape, and the overlay sits under the z-50 modals so that dialog is the one on top.
   const { maximized, setMaximized } = useMaximizedSection()
   const maximizeMotion = useMaximizeMotion(maximized)
+  // The place belongs to what the editor shows: one track, or the selection as a set.
+  const placeId = isMulti
+    ? (selectedTracks ?? [])
+        .map((t) => t.id)
+        .sort()
+        .join('\n')
+    : item.id
+  const placedFor = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    // A run again on the same place (StrictMode, a section maximized) must not undo the glide.
+    if (!el || placedFor.current === placeId) return
+    placedFor.current = placeId
+    // The same track remounted, a step the editor took itself (save a cue, then the next
+    // track) and a maximized section reviewed track after track all keep the DJ's place.
+    const stay = editorPlace.trackId === placeId || editorPlace.steppedInPlace || maximized !== null
+    editorPlace.steppedInPlace = false
+    editorPlace.trackId = placeId
+    if (stay) {
+      el.scrollTop = editorPlace.scrollTop
+      return
+    }
+    const from = editorPlace.scrollTop
+    // Set here, not left to the scroll event: going to a top it is already at fires none.
+    editorPlace.scrollTop = 0
+    if (from === 0 || prefersReducedMotion()) {
+      el.scrollTop = 0
+      return
+    }
+    // From where the last track was left up to the top: the glide says the track changed.
+    el.scrollTop = from
+    el.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [scrollRef, placeId, maximized])
+  const stepTrackInPlace = useMemo(
+    () =>
+      onStepTrack &&
+      ((): void => {
+        editorPlace.steppedInPlace = true
+        onStepTrack()
+      }),
+    [onStepTrack],
+  )
   useEffect(() => {
     if (maximized === null) return
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      if (document.querySelector('[aria-modal="true"]')) return
+      if (e.key !== 'Escape' || e.isComposing) return
+      if (document.querySelector(OTHER_DIALOG)) return
       // The app's own listener runs first and closes the dialog, and React renders that before
       // this one runs, so the dialog is no longer in the page; the key still came from inside it.
-      if (e.target instanceof Element && e.target.closest('[aria-modal="true"]')) return
+      if (e.target instanceof Element && e.target.closest(OTHER_DIALOG)) return
       setMaximized(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [maximized, setMaximized])
+  // The overlay is a modal dialog: opening it takes the focus inside (the section moved out of
+  // the column, so its focused control is gone), and closing it hands the focus back to the
+  // maximize button once the section has landed back in the column, after any exit motion.
+  const maximizedReturn = useRef<EditorSection | null>(null)
+  useEffect(() => {
+    if (maximized !== null) {
+      maximizedReturn.current = maximized
+      const overlay = maximizeMotion.overlayRef.current
+      if (overlay && !overlay.contains(document.activeElement)) {
+        overlay.querySelector<HTMLElement>(FOCUSABLE.join(', '))?.focus()
+      }
+      return
+    }
+    const back = maximizedReturn.current
+    if (back === null || maximizeMotion.leaving !== null) return
+    maximizedReturn.current = null
+    const left = document.activeElement
+    if (left && left !== document.body && left.isConnected) return
+    // The section may be gone with its button (Cues on a track that lost its rekordbox cues):
+    // the editor's first section header is then where the focus lands.
+    const target =
+      document.querySelector<HTMLElement>(`[data-maximize-for="${back}"]`) ??
+      document.querySelector<HTMLElement>('[data-shortcut-scope="editor"] [data-section-header]')
+    target?.focus()
+  }, [maximized, maximizeMotion.leaving, maximizeMotion.overlayRef])
+  // The column goes inert only while the overlay is really drawn: a maximized section the
+  // current track cannot show (Cues on a track with no rekordbox cues) draws none, and an
+  // inert column with nothing over it would leave the editor dead. Closing lifts it in the
+  // same render, so the focus handed back above lands on a live column.
+  const [overlayUp, setOverlayUp] = useState(false)
+  useLayoutEffect(() => {
+    setOverlayUp(maximized !== null && maximizeMotion.overlayRef.current !== null)
+  })
   const formOpen = sectionOpen.form
   const [lendOpening] = useState(() => ++lendOpenings)
   const formBodyId = useId()
@@ -1038,6 +1142,10 @@ export const Editor = memo(function Editor({
     if (!release) return
     const current = item.metaPartial ? await readFullTrack(item.id) : item
     if (!current || current.metaPartial || !mounted.current) return
+    // The automatic apply was decided before the wait: whoever typed or edited meanwhile keeps it.
+    const editing = !!document.activeElement?.getAttribute('data-testid')?.startsWith('field-')
+    if (!byHand && (current.handEdited || editing)) return
+    const focusTitle = byHand ? moveFocus : !ownsKeystroke(document.activeElement)
     // The cover flag protects only the file's ORIGINAL embedded art. While the shown
     // cover is still that original (coverUrl === embeddedCover), keep it — unless the user
     // opted into replacing low-res art and this original is small, in which case the
@@ -1078,7 +1186,7 @@ export const Editor = memo(function Editor({
     // Applying a release is the cue to verify the tags, so move focus to the first field:
     // the keyboard flow continues ⌘2 → pick → Enter → edit without a manual ⌘3. The field's
     // input node persists across the re-render (stable key), so focusing it now sticks.
-    if (moveFocus) document.querySelector<HTMLElement>('[data-testid="field-title"]')?.focus()
+    if (focusTitle) document.querySelector<HTMLElement>('[data-testid="field-title"]')?.focus()
   }
 
   // A confident match shouldn't cost a click the sweep would have spared: when the editor
@@ -1107,8 +1215,8 @@ export const Editor = memo(function Editor({
       })
     ) {
       autoAppliedRelease.current = release.id
-      // Nobody clicked, so someone typing (in the search box) keeps their keys.
-      void selectTrack(matchedTrack, !ownsKeystroke(document.activeElement), false)
+      // Nobody clicked: selectTrack decides the focus once the full read is back.
+      void selectTrack(matchedTrack, true, false)
     }
   }, [
     autoMatch,
@@ -1128,7 +1236,7 @@ export const Editor = memo(function Editor({
     // Editing a field no longer cancels "clear all": metaCleared persists until the
     // user explicitly undoes it, so a convert after a partial re-fill still wipes the
     // foreign tags the clear was meant to drop.
-    onChange({ meta: { ...item.meta, [key]: value } })
+    onChange({ meta: { ...item.meta, [key]: key === 'bpm' ? bpmText(value) : value } })
   })
   const setCustom = useStableCallback((key: string, value: string): void => {
     onChange({ meta: { ...item.meta, custom: { ...item.meta.custom, [key]: value } } })
@@ -1179,13 +1287,15 @@ export const Editor = memo(function Editor({
   const titleFormatAction = useMemo(
     () =>
       onApplyTitleFormat && titleFormat.trim() !== ''
-        ? { onApply: onApplyTitleFormat, disabled: titleFormatOff }
+        ? {
+            onApply: onApplyTitleFormat,
+            disabled: titleFormatOff,
+            disabledReason: tr('editor.applyTitleFormatUnchanged'),
+          }
         : undefined,
-    [onApplyTitleFormat, titleFormat, titleFormatOff],
+    [onApplyTitleFormat, titleFormat, titleFormatOff, tr],
   )
 
-  // Fills tags from each file's own name (auto-detecting the common rip naming): the primary
-  // track in single view, every selected track in multi. Merges, so only matched fields change.
   function singleTrackOnly(
     id: 'quality' | 'properties' | 'cues',
     title: string,
@@ -1201,14 +1311,14 @@ export const Editor = memo(function Editor({
           title={title}
           open={false}
           onToggle={() => {}}
-          disabled
-          summary={tr('editor.singleTrackOnly')}
-          summaryMuted
+          disabledReason={tr('editor.singleTrackOnly')}
         />
       </div>
     )
   }
 
+  // Fills tags from each file's own name (auto-detecting the common rip naming): the primary
+  // track in single view, every selected track in multi. Merges, so only matched fields change.
   function deriveFromNames(): void {
     if (!onDeriveTags) return
     const targets = isMulti ? (selectedTracks ?? []) : [item]
@@ -1528,27 +1638,15 @@ export const Editor = memo(function Editor({
       ),
     [onChangeAllMeta],
   )
-
-  const cleanedNotes = useMemo(
+  const bulkOnRevert = useMemo(
     () =>
-      isMulti
-        ? undefined
-        : Object.fromEntries(
-            activeCleanups({ meta: item.meta, cleaned: item.cleaned }).map((field) => {
-              const record = item.cleaned?.[field] as FieldCleanup
-              const patch = undoCleanup({ meta: item.meta, cleaned: item.cleaned }, field)
-              return [
-                field,
-                {
-                  reasons: cleanReasons(record.raw, record.to)
-                    .map(({ reason, count }) => tr(`editor.cleaned.${reason}`, { count }))
-                    .join(', '),
-                  onUndo: patch && record.before !== record.to ? () => onChange(patch) : undefined,
-                },
-              ]
-            }),
-          ),
-    [isMulti, item.meta, item.cleaned, tr, onChange],
+      new Map(
+        [...BULK_FIELDS, ...customFields.map((f) => `custom.${f.key}`)].map((key) => [
+          key,
+          () => onRevertMetaStep?.(fieldEdit(fieldFocus.current, key).group) ?? false,
+        ]),
+      ),
+    [customFields, onRevertMetaStep],
   )
 
   // What the last applied release replaced and nobody has touched since: the fields that
@@ -1577,28 +1675,49 @@ export const Editor = memo(function Editor({
     onRecordUndo?.([item.id])
     setField(key, old)
   })
+  const restoreCleanup = useStableCallback((field: MusicReviewField): void => {
+    const patch = undoCleanup({ meta: item.meta, cleaned: item.cleaned }, field)
+    if (!patch) return
+    onRecordUndo?.([item.id])
+    onChange(patch)
+  })
   // Stricter than restorableRelease: a field the release filled from empty gets no arrow, or
   // every field a match filled would carry one. The id and address it stamped never do.
+  // A field the release replaced gives back what the DJ had before the match, even over a
+  // clean-up: the release already wrote over what the clean-up did.
   // item.meta moves on every keystroke in any field; each field's arrow is kept as long as
   // its value is, so the memoized fields without the keystroke are not repainted.
   const restoresKept = useRef(new Map<string, FieldRestore>())
   const restoreNotes = useMemo(() => {
-    if (isMulti || !item.appliedRelease) return undefined
-    const { before, wrote } = item.appliedRelease
+    if (isMulti) return undefined
     const notes = new Map<string, FieldRestore>()
-    for (const [key, value] of Object.entries(wrote) as [MetaTextKey, string][]) {
-      const old = before[key] ?? ''
-      if (!old || old === value || RELEASE_STAMPS.has(key) || (item.meta[key] ?? '') !== value)
-        continue
+    const keep = (key: string, value: string, onRestore: () => void, reasons?: string) => {
       const kept = restoresKept.current.get(key)
       notes.set(
         key,
-        kept?.value === old ? kept : { value: old, onRestore: () => restoreField(key, old) },
+        kept?.value === value && kept.reasons === reasons ? kept : { value, onRestore, reasons },
       )
+    }
+    if (item.appliedRelease) {
+      const { before, wrote } = item.appliedRelease
+      for (const [key, value] of Object.entries(wrote) as [MetaTextKey, string][]) {
+        const old = before[key] ?? ''
+        if (!old || old === value || RELEASE_STAMPS.has(key) || (item.meta[key] ?? '') !== value)
+          continue
+        keep(key, old, () => restoreField(key, old))
+      }
+    }
+    for (const field of activeCleanups({ meta: item.meta, cleaned: item.cleaned })) {
+      const record = item.cleaned?.[field] as FieldCleanup
+      if (notes.has(field) || record.before === record.to) continue
+      const reasons = cleanReasons(record.raw, record.to)
+        .map(({ reason, count }) => tr(`editor.cleaned.${reason}`, { count }))
+        .join(', ')
+      keep(field, record.before, () => restoreCleanup(field), reasons)
     }
     restoresKept.current = notes
     return Object.fromEntries(notes)
-  }, [isMulti, item.appliedRelease, item.meta, restoreField])
+  }, [isMulti, item.appliedRelease, item.meta, item.cleaned, tr, restoreField, restoreCleanup])
 
   const playlistTracks = useMemo(
     () => (isMulti && selectedTracks ? selectedTracks : [item]),
@@ -1655,6 +1774,7 @@ export const Editor = memo(function Editor({
         tr,
         singleOnChange,
         bulkOnChange,
+        bulkOnRevert,
         customFields,
         customValues: customValueMap,
         customOnChange,
@@ -1662,7 +1782,6 @@ export const Editor = memo(function Editor({
         fullReleaseDate,
         onChangeTracksMeta,
         numberTracks: onNumberTracks,
-        cleanedNotes,
         restoreNotes,
         playlists: playlistsSpec,
         analyzedQuality: qualityAuto ? (resolvedMeta.quality ?? '') : undefined,
@@ -1688,6 +1807,7 @@ export const Editor = memo(function Editor({
       tr,
       singleOnChange,
       bulkOnChange,
+      bulkOnRevert,
       customFields,
       customValueMap,
       customOnChange,
@@ -1695,7 +1815,6 @@ export const Editor = memo(function Editor({
       onChangeTracksMeta,
       onNumberTracks,
       fullReleaseDate,
-      cleanedNotes,
       restoreNotes,
       playlistsSpec,
       qualityAuto,
@@ -2081,8 +2200,9 @@ export const Editor = memo(function Editor({
         >
           <button
             type="button"
+            ref={unfoldButtonRef}
             data-testid="results-unfold"
-            onClick={() => onFoldResults(false)}
+            onClick={() => foldFromButton(false)}
             aria-label={tr('editor.resultsUnfold')}
             className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg"
           >
@@ -2133,11 +2253,16 @@ export const Editor = memo(function Editor({
           width="var(--results-width)"
           onResizeStart={onResultsResizeStart}
           onFit={onResultsFit}
-          onFold={() => onFoldResults(true)}
+          foldButtonRef={foldButtonRef}
+          onFold={() => foldFromButton(true)}
         />
       )}
 
-      <div data-shortcut-scope="editor" className="flex min-w-0 flex-1 flex-col">
+      <div
+        data-shortcut-scope="editor"
+        inert={(maximized !== null && overlayUp) || undefined}
+        className="flex min-w-0 flex-1 flex-col"
+      >
         <div
           ref={scrollRef}
           data-testid="editor-scroll"
@@ -2234,10 +2359,17 @@ export const Editor = memo(function Editor({
                   setCoverDims={setCoverDims}
                   onChange={onCoverChange}
                   onApplyCoverAll={onApplyCoverAll}
+                  onRemoveCoverAll={onRemoveCoverAll}
                   // Over a selection the stars write every track, the way the bulk fields do.
-                  onRate={(v) =>
-                    isMulti ? onChangeAllMeta?.({ rating: v }) : setField('rating', v)
-                  }
+                  onRate={(v, run) => {
+                    const step = run ? [{ group: `rating-${item.id}-${run}` }] : []
+                    if (isMulti) {
+                      onChangeAllMeta?.({ rating: v }, ...step)
+                      return
+                    }
+                    onRecordUndo?.([item.id], ...step)
+                    setField('rating', v)
+                  }}
                   fields={fieldSpecs}
                 />
               </div>
@@ -2277,6 +2409,7 @@ export const Editor = memo(function Editor({
                             foreignRemoved={item.foreignRemoved ?? []}
                             onToggleRemove={(name) => {
                               const current = item.foreignRemoved ?? []
+                              onRecordUndo?.([item.id])
                               onChange({
                                 foreignRemoved: current.includes(name)
                                   ? current.filter((n) => n !== name)
@@ -2290,7 +2423,6 @@ export const Editor = memo(function Editor({
                       )
                     case 'matching':
                       return (
-                        !isMulti &&
                         matching !== undefined && (
                           <MatchingSection
                             key={id}
@@ -2347,7 +2479,7 @@ export const Editor = memo(function Editor({
                           actionsRef={cueActionsRef}
                           saveThen={cueSaveThen}
                           onSaveThen={onCueSaveThen}
-                          onStepTrack={onStepTrack}
+                          onStepTrack={stepTrackInPlace}
                           onSaved={onCuesSaved}
                           footer={
                             appSettings.cuePhrasesShown && (
@@ -2597,6 +2729,11 @@ export const Editor = memo(function Editor({
                 <div
                   ref={maximizeMotion.overlayRef}
                   data-testid="section-maximized-overlay"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby={MAXIMIZED_TITLE_ID}
+                  data-shortcut-scope="editor"
+                  onKeyDown={(e) => wrapTab(e.currentTarget, e)}
                   className="fixed inset-0 origin-top-left overflow-y-auto bg-[var(--color-panel)] px-8 pb-8 pt-2"
                   style={{ zIndex: LAYER.maximizedSection }}
                 >
@@ -2648,16 +2785,9 @@ export const Editor = memo(function Editor({
           leftOut={leftOut ?? undefined}
           onBlockedPress={() => {
             if (!firstMissing) return
-            // Genre and Grouping over a selection have no box: land on their first chip, or
-            // on the per-track toggle when no tag exists yet.
-            const target =
-              document.querySelector<HTMLElement>(`[data-testid="field-${firstMissing}"]`) ??
-              document.querySelector<HTMLElement>(
-                `[data-testid="${firstMissing}-bulk"] fieldset button`,
-              ) ??
-              document.querySelector<HTMLElement>(
-                `[data-testid="${firstMissing}-per-track-toggle"]`,
-              )
+            const target = document.querySelector<HTMLElement>(
+              `[data-testid="field-${firstMissing}"]`,
+            )
             target?.focus()
           }}
           willEditInPlace={willEditInPlace}

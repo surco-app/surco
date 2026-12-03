@@ -110,7 +110,9 @@ export function syncFileText(
 export function syncedPlaylists(syncText: string): string[] {
   return [...syncText.matchAll(/<NODE [^>]*>/g)].flatMap(([tag]) => {
     const id = /<NODE Id="([0-9A-F]+)"/.exec(tag)
-    return id && /\bAttribute="(0|-128)"/.test(tag) && /\bCheckType="1"/.test(tag) ? [masterId(id[1])] : []
+    return id && /\bAttribute="(0|-128)"/.test(tag) && /\bCheckType="1"/.test(tag)
+      ? [masterId(id[1])]
+      : []
   })
 }
 

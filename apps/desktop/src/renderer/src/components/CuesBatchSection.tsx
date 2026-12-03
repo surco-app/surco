@@ -531,6 +531,7 @@ export function CuesBatchSection({
               {commentsMenu.open && (
                 <div
                   ref={commentsMenu.menuRef}
+                  data-bare={commentsMenu.keyed}
                   role="menu"
                   aria-label={tr('editor.cues.batch.commentsWhere')}
                   onKeyDown={commentsMenu.onMenuKeyDown}

@@ -205,7 +205,10 @@ describe('getRelease', () => {
   it('asks Deezer again when the cache holds a release saved without a title', async () => {
     const { writeFileSync } = await import('node:fs')
     const { join } = await import('node:path')
-    const saved = { search: [], release: [['15', { provider: 'deezer', artists: [], tracklist: [] }]] }
+    const saved = {
+      search: [],
+      release: [['15', { provider: 'deezer', artists: [], tracklist: [] }]],
+    }
     writeFileSync(join(deezerCacheDir, 'deezer-lookup-cache.json'), JSON.stringify(saved))
     vi.resetModules()
     const restarted = await import('./deezer')

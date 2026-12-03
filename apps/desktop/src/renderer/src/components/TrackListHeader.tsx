@@ -241,7 +241,7 @@ export function TrackListHeader({
   viewAction,
   listAction,
 }: Props): React.JSX.Element {
-  const { open, setOpen, ref: moreRef, toggleRef, menuRef, onMenuKeyDown } = useSplitMenu()
+  const { open, setOpen, ref: moreRef, toggleRef, menuRef, onMenuKeyDown, keyed } = useSplitMenu()
   // Portaled out of the sticky header, whose layer would hold it under the activity panel
   // and anything else layered over the list, and placed from its toggle in the window.
   const [menuPos, setMenuPos] = useState<MenuPlacement | null>(null)
@@ -341,6 +341,8 @@ export function TrackListHeader({
             // Escape clears a running filter, then a second press (or one on an
             // empty field) drops focus back to the list — a quick way out of a search.
             if (e.key !== 'Escape') return
+            // The Escape that cancels an input method composition belongs to the field too.
+            if (e.nativeEvent.isComposing) return
             if (search) {
               e.stopPropagation()
               setSearch('')
@@ -470,6 +472,7 @@ export function TrackListHeader({
                   <div
                     ref={menuRef}
                     role="menu"
+                    data-bare={keyed}
                     aria-label={tr('header.moreActions')}
                     onKeyDown={onMenuKeyDown}
                     onClickCapture={ignoreDisabledClick}

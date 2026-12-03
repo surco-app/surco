@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename } from 'node:path'
 import { traktorContentId } from '../shared/traktorContent'
-import { type PathMatchOptions, pathKey } from './libraryPathKey'
+import { HELD_TWICE, type HeldTwice, type PathMatchOptions, pathKey } from './libraryPathKey'
 import { traktorCoverFile, traktorCoverUrl } from './traktorCoverFiles'
 import { findEntries, type NmlEntry } from './traktorNml'
 import {
@@ -129,14 +129,15 @@ const READS = {
       }),
   },
   trackOf: {
-    empty: undefined as string | undefined,
-    run: (c: Read, at: TraktorLocation): string | undefined => {
+    empty: undefined as string | HeldTwice | undefined,
+    run: (c: Read, at: TraktorLocation): string | HeldTwice | undefined => {
       const found = entriesOf(c.held).filter(
         (e) =>
           sameText(e.dir, at.dir) &&
           sameText(e.file, at.file) &&
           (!at.volume || sameText(e.volume, at.volume)),
       )
+      if (found.length > 1) return HELD_TWICE
       return found.length === 1
         ? traktorContentId(`${found[0].volume}${found[0].dir}${found[0].file}`)
         : undefined

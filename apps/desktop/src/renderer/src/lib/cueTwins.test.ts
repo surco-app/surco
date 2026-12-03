@@ -2,15 +2,15 @@
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { quantizePoints } from '../../../shared/cueBeats'
+import { type DraftContext, reduceDraft, startDraft, wantedOfDraft } from '../../../shared/cueDraft'
 import { MANUAL_CUE_FLOW, MIX_IN, MIX_IN_32, normalizeCueFlows } from '../../../shared/cueFlows'
 import { ALL_SLOTS, HOT_KINDS } from '../../../shared/cueRules'
 import { TRAKTOR_SLOTS } from '../../../shared/traktorContent'
 import type { LibraryTracks, SurcoGrid, TrackCues } from '../../../shared/types'
 import { installApi } from '../test/api'
-import { type DraftContext, reduceDraft, startDraft, wantedOfDraft } from './cueDraft'
 import { keepDraft, resetCueSession } from './cueSession'
 import { carriedBreaks, type TwinPlan, twinPlans, twinPlansOf } from './cueTwins'
-import { quantizePoints } from './cueWave'
 
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
 const bar = (n: number) => n * 2000

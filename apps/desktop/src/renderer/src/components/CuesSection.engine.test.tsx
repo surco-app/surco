@@ -6,6 +6,7 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
+import { startDraft } from '../../../shared/cueDraft'
 import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import { TRAKTOR_CUE_COLOR } from '../../../shared/traktorContent'
@@ -13,7 +14,6 @@ import type { Settings, TrackCues } from '../../../shared/types'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
-import { startDraft } from '../lib/cueDraft'
 import { autoMarkOf, keepDraft, resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { type ApiOverrides, installApi } from '../test/api'
@@ -311,22 +311,25 @@ describe('CuesSection on an Engine DJ track', () => {
         fireEvent.click(screen.getByTestId('cues-flow-option-manual'))
       },
     ],
-  ])('drops the suggestions it found on its own when the DJ %s while the audio was read', async (_, during) => {
-    let answer: (input: DropInput | null) => void = () => {}
-    dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
-    setup(READ, 'engine:4', () => new Promise((done) => (answer = done)))
-    await ready()
-    fireEvent.click(screen.getByTestId('section-maximize'))
-    await waitFor(() =>
-      expect(screen.getByTestId('cues-auto-mark')).toHaveAttribute('aria-busy', 'true'),
-    )
-    during()
-    answer({ grid: GRID, phrases: [], words: new Uint16Array(3000) })
-    await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
-    await new Promise((r) => setTimeout(r, 20))
-    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
-    expect(autoMarkOf('engine:4')).toBeUndefined()
-  })
+  ])(
+    'drops the suggestions it found on its own when the DJ %s while the audio was read',
+    async (_, during) => {
+      let answer: (input: DropInput | null) => void = () => {}
+      dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
+      setup(READ, 'engine:4', () => new Promise((done) => (answer = done)))
+      await ready()
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-auto-mark')).toHaveAttribute('aria-busy', 'true'),
+      )
+      during()
+      answer({ grid: GRID, phrases: [], words: new Uint16Array(3000) })
+      await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
+      await new Promise((r) => setTimeout(r, 20))
+      expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+      expect(autoMarkOf('engine:4')).toBeUndefined()
+    },
+  )
 
   // The audio takes a while to decode and the grid can change meanwhile; suggestions snapped to
   // the beats of the grid the read began on were a beat off once Accept placed them on the new.

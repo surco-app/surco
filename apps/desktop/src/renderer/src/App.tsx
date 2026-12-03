@@ -142,6 +142,7 @@ import { useListReviewNotice } from './hooks/useListReviewNotice'
 import {
   type MatchingAction,
   type MatchingEdit,
+  type MatchingStep,
   useMatchingEdit,
   useMatchingEdits,
   useMatchingSteps,
@@ -158,6 +159,7 @@ import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
 import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
+import { useQueuedMatches } from './hooks/useQueuedMatches'
 import { useRekordboxEdits } from './hooks/useRekordboxEdits'
 import { useRekordboxMatching } from './hooks/useRekordboxMatching'
 import { useOfferPlaylistFields } from './hooks/useRekordboxPlaylists'
@@ -233,7 +235,14 @@ import { focusWhenMounted } from './lib/focusWhenMounted'
 import { gridNote } from './lib/gridNote'
 import { pushImportNotice } from './lib/importNotices'
 import { mainErrorMessage } from './lib/ipcError'
-import { columnOf, cycleRegion, FOCUSABLE, nextColumn, ownsKeystroke } from './lib/keymap'
+import {
+  columnOf,
+  cycleRegion,
+  FOCUSABLE,
+  inMaximizedSection,
+  nextColumn,
+  ownsKeystroke,
+} from './lib/keymap'
 import { lazyChunk, preloadLazyWhenIdle } from './lib/lazyChunk'
 import type { LibraryCopyRef } from './lib/libraryCopy'
 import { librarySourceOf } from './lib/librarySource'
@@ -241,7 +250,10 @@ import { listReviewSource } from './lib/listReviewSource'
 import {
   type MatchingPartner,
   matchingSuggestionSourceOf,
+  pairsAfterQueue,
+  partnerSteps,
   partnersOf,
+  sharedPartners,
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
@@ -327,7 +339,7 @@ import {
 import { matchStatKey } from './lib/stats'
 import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
-import { replacedEntryOf } from './lib/toReview'
+import { replacedEntryOf, shiftShownIn } from './lib/toReview'
 import { latestBackupByPath } from './lib/trashView'
 import {
   AUTO_MARK_FILTERS,
@@ -1418,11 +1430,13 @@ export default function App(): React.JSX.Element {
   // playlist once its write lands can tell the user went elsewhere while it was written. The
   // open playlist alone cannot: the edit's own redraw of the tree already closes it.
   const playlistPicks = useRef(0)
+  const [pendingPartner, setPendingPartner] = useState<MatchingPartner | null>(null)
   // Opening another playlist is going to see what it holds, so a search typed in the one
   // left goes too: kept, it made the new playlist look short or empty.
   const selectPlaylist = useStableCallback((node: SourceNode, folders: string[]) => {
     playlistPicks.current++
     closeSimilar()
+    setPendingPartner(null)
     if (node.id !== browser.playlist?.id) {
       heldSelection.current ??= selection
       setSelection({ ids: [], anchor: null })
@@ -1518,6 +1532,7 @@ export default function App(): React.JSX.Element {
     setSessionWizard({ parentId: sessionRun.recent?.parentId ?? 'root', adjust: true })
   })
   const selectSource = useStableCallback((next: PlaylistSource | null): Selection => {
+    setPendingPartner(null)
     if (next === browser.source) return selection
     closeSimilar()
     heldSelection.current = null
@@ -2396,6 +2411,17 @@ export default function App(): React.JSX.Element {
   // the Tag buttons), so recording the undo snapshot at this seam covers them all. The
   // per-field bulk edit records its own in onChangeAllMeta, one step per field focus.
   const deriveTracksUndoable = useStableCallback(
+    (patches: { id: string; meta: Partial<TrackMetadata> }[]) => {
+      recordMetaUndo(patches.map((p) => p.id))
+      markHandEdited(patches)
+      deriveTracks(patches)
+      toastReporter.reportUndo(tr('notices.updatedMeta', { count: patches.length }), undoTags)
+    },
+  )
+  // The editor's own per-track writes (a field typed over the selection, one step per
+  // focus, and a chip on one row) take ⌘Z without a notice: a mixed field emptied again
+  // takes its step back, and an Undo left on screen would then reach the step below.
+  const changeTracksMeta = useStableCallback(
     (patches: { id: string; meta: Partial<TrackMetadata> }[], opts?: { group?: string }) => {
       recordMetaUndo(
         patches.map((p) => p.id),
@@ -2403,7 +2429,6 @@ export default function App(): React.JSX.Element {
       )
       markHandEdited(patches)
       deriveTracks(patches)
-      toastReporter.reportUndo(tr('notices.updatedMeta', { count: patches.length }), undoTags)
     },
   )
 
@@ -2715,13 +2740,6 @@ export default function App(): React.JSX.Element {
     sourceProgram,
     selectedTracks,
   })
-  const listHandoff = useSkeletonHandoff(
-    browser.entriesLoading,
-    review === null &&
-      !browser.entriesLoading &&
-      !(browser.entriesFailed && browser.source) &&
-      !(!(browser.source && browser.playlist) && listedCount === 0),
-  )
   // Whenever the open playlist's rows change (its arrival after a switch, a row removed
   // from it, a re-read after rekordbox changed it), the selection keeps only rows it shows:
   // the others stay in the collection, and selected they would reach the row menu and
@@ -3345,20 +3363,27 @@ export default function App(): React.JSX.Element {
   // convert wipes its cover and rating, not just the text fields — and its own
   // foreign tags, which differ per track so a flat patchTracks patch can't carry them.
   const onClearExtras = useStableCallback((ids: string[]) => clearExtrasTracks(ids))
-  const { onCopyMeta, onPasteMeta, onPasteMetaAll, onCopyPath, onApplyCoverAll, onCopyFilename } =
-    useMetadataClipboard({
-      copiedMeta,
-      setCopiedMeta,
-      tracksRef,
-      selectedIds,
-      selected,
-      filenameFormat,
-      customFields,
-      recordMetaUndo,
-      updateTracksMeta: editTracksMeta,
-      patchTracks,
-      setNotice,
-    })
+  const {
+    onCopyMeta,
+    onPasteMeta,
+    onPasteMetaAll,
+    onCopyPath,
+    onApplyCoverAll,
+    onRemoveCoverAll,
+    onCopyFilename,
+  } = useMetadataClipboard({
+    copiedMeta,
+    setCopiedMeta,
+    tracksRef,
+    selectedIds,
+    selected,
+    filenameFormat,
+    customFields,
+    recordMetaUndo,
+    updateTracksMeta: editTracksMeta,
+    patchTracks,
+    setNotice,
+  })
   const onCopySelectedMeta = useStableCallback(() => {
     if (selected) onCopyMeta(selected)
   })
@@ -3852,19 +3877,46 @@ export default function App(): React.JSX.Element {
     search,
     filterActive,
   })
-  const { data: matchingPairs } = useRekordboxMatching(inRekordbox)
+  const { data: writtenPairs, dataUpdatedAt: writtenPairsAt } = useRekordboxMatching(inRekordbox)
+  const queuedMatches = useQueuedMatches(rekordboxQueue.state, writtenPairsAt)
+  const afterQueue = useMemo(
+    () => writtenPairs && pairsAfterQueue(writtenPairs, queuedMatches),
+    [writtenPairs, queuedMatches],
+  )
+  const matchingPairs = useMemo(
+    () => afterQueue && [...afterQueue.pairs, ...afterQueue.waiting],
+    [afterQueue],
+  )
   const { data: matchingEntries } = useQuery({
     queryKey: ['source-playlist', 'rekordbox', MATCHING_ID],
     queryFn: () => SOURCE_READ.rekordbox.playlist(MATCHING_ID),
-    enabled: inRekordbox && (matchingPairs?.length ?? 0) > 0,
+    enabled: inRekordbox && (writtenPairs?.length ?? 0) > 0,
     staleTime: Number.POSITIVE_INFINITY,
   })
+  const { data: rekordboxCollectionRaw } = useQuery({
+    ...sourceCollectionOptions('rekordbox'),
+    enabled: readsRekordboxCollection,
+  })
+  const rekordboxCollection = useMemo(
+    () =>
+      rekordboxCollectionRaw?.map((t) =>
+        t.title || !t.path ? t : { ...t, title: t.path.split(/[\\/]/).pop() ?? t.path },
+      ),
+    [rekordboxCollectionRaw],
+  )
+  const collectionById = useMemo(
+    () => new Map((rekordboxCollection ?? []).map((t) => [t.contentId, t])),
+    [rekordboxCollection],
+  )
   const matchingPartners = useMemo(
     () =>
-      inRekordbox && selectedContentId && matchingPairs && matchingEntries
-        ? partnersOf(matchingPairs, selectedContentId, matchingEntries)
+      inRekordbox && selectedContentId && afterQueue && (matchingEntries || !writtenPairs?.length)
+        ? partnersOf(afterQueue.pairs, selectedContentId, matchingEntries ?? [], {
+            collection: collectionById,
+            waiting: afterQueue.waiting,
+          })
         : [],
-    [inRekordbox, selectedContentId, matchingPairs, matchingEntries],
+    [inRekordbox, selectedContentId, afterQueue, writtenPairs, matchingEntries, collectionById],
   )
   // The whole collection serves the matching partners of a non-rekordbox program tab; the
   // read is large, so without that consumer nothing watches it.
@@ -3966,20 +4018,36 @@ export default function App(): React.JSX.Element {
     for (const t of scopeTracks) {
       const path = playlistScope?.rowPathOf.get(t.id) ?? t.inputPath
       const entry = replacedEntryOf(replacedEntries, path, sourceProgram)
-      if (entry) shifts.set(t.id, entry.shift)
+      const shift = entry && shiftShownIn(entry, sourceProgram)
+      if (shift) shifts.set(t.id, shift)
     }
     return shifts
   }, [browser.playlist?.id, sourceProgram, scopeTracks, replacedEntries, playlistScope])
   const editMatching = useMatchingEdit(notifyEdit)
   const runMatchingEdits = useMatchingSteps(notifyEdit)
   const editMatchings = useMatchingEdits(notifyEdit)
+  // reportUndo takes ⌘Z away from older offers, so this one is made after it.
+  const offerUndo = useStableCallback((message: string, undo: () => void) => {
+    const dismiss = toastReporter.reportUndo(message, undo, () => withdraw())
+    const withdraw = offerShortcutUndo(() => {
+      dismiss()
+      undo()
+    })
+  })
   const removeMatchingPartner = useStableCallback((partner: MatchingPartner) => {
     if (!selected) return
     const label = `${selected.listLabel} · ${partner.title}`
     const paths: [string, string] = [selected.inputPath, partner.path]
-    if (inRekordbox && selectedContentId)
-      void editMatching('remove', [selectedContentId, partner.contentId], label, paths)
-    else void editMatching('remove', rekordboxPairOf(paths), label, paths)
+    const pair =
+      inRekordbox && selectedContentId
+        ? ([selectedContentId, partner.contentId] as [string, string])
+        : rekordboxPairOf(paths)
+    void editMatching('remove', pair, label, paths, true).then((result) => {
+      if (result.applied || 'queued' in result)
+        offerUndo(tr('notices.matchingRemoved', { name: partner.title }), () => {
+          void editMatching('add', pair, label, paths)
+        })
+    })
   })
   const pairOfTracks = (
     first: TrackItem,
@@ -3996,11 +4064,9 @@ export default function App(): React.JSX.Element {
     if (!a || !b || a === b) return null
     return { pair: [a, b], label, paths }
   }
-  const matchPairOf = (track: TrackItem) => {
-    if (!cuesOpen) return null
-    const targets = menuTargets(track.id)
-    return targets.length === 2 ? pairOfTracks(targets[0], targets[1]) : null
-  }
+  const matchPairIn = (targets: TrackItem[]) =>
+    cuesOpen && targets.length === 2 ? pairOfTracks(targets[0], targets[1]) : null
+  const matchPairOf = (track: TrackItem) => matchPairIn(menuTargets(track.id))
   const unmatchPairOf = (menu: TrackMenuState) => {
     const chosen = tracks.find((t) => t.id === menu.chosenId)
     if (!chosen || !(inRekordbox || otherOpen)) return null
@@ -4022,10 +4088,8 @@ export default function App(): React.JSX.Element {
     })
     return found.length === steps.length ? found : null
   }
-  const matchBlockOf = (track: TrackItem) => {
-    if (!cuesOpen) return null
-    const targets = menuTargets(track.id)
-    if (targets.length < 3) return null
+  const matchBlockIn = (targets: TrackItem[]) => {
+    if (!cuesOpen || targets.length < 3) return null
     const shown = new Map(visibleTracksRef.current.map((t, i) => [t.id, i]))
     const [head, ...followers] = [...targets].sort(
       (a, b) => (shown.get(a.id) ?? 0) - (shown.get(b.id) ?? 0),
@@ -4034,6 +4098,7 @@ export default function App(): React.JSX.Element {
       followers.map((t): [MatchingAction, TrackItem, TrackItem] => ['add', head, t]),
     )
   }
+  const matchBlockOf = (track: TrackItem) => matchBlockIn(menuTargets(track.id))
   const editsBlocks = () =>
     sourceProgram !== null &&
     browser.playlist?.id === MATCHING_ID &&
@@ -4115,15 +4180,24 @@ export default function App(): React.JSX.Element {
       const entryOf = new Map(
         (matchingEntries ?? []).flatMap((e) => (e.contentId ? [[e.contentId, e] as const] : [])),
       )
+      // A pair still waiting for rekordbox is seldom in its Matching playlist yet: the
+      // collection names and places that side, as it does for the editor's partners.
+      const sideOf = (id: string) => {
+        const e = entryOf.get(id)
+        const track = collectionById.get(id)
+        return e
+          ? { title: e.preview?.title ?? '', path: e.path }
+          : { title: track?.title ?? '', path: track?.path }
+      }
       const chosen = targets.flatMap((t) => playlistScope?.contentOf.get(t.id) ?? [])
       const pairs = pairsOfBlocks(matchingPairs ?? [], chosen)
       confirmRemoveFromMatching(
         pairs.map((pair) => {
-          const [a, b] = pair.map((id) => entryOf.get(id))
+          const [a, b] = pair.map(sideOf)
           return {
             pair,
-            label: [a, b].map((e) => e?.preview?.title ?? '').join(' · '),
-            paths: a?.path && b?.path ? [a.path, b.path] : null,
+            label: `${a.title} · ${b.title}`,
+            paths: a.path && b.path ? [a.path, b.path] : null,
           }
         }),
         new Set(pairs.flat()).size,
@@ -4153,16 +4227,37 @@ export default function App(): React.JSX.Element {
     const track = inRekordbox
       ? scopeTracks.find((t) => playlistScope?.contentOf.get(t.id) === partner.contentId)
       : scopeTracks.find((t) => t.inputPath.normalize('NFC') === partner.path)
-    if (track) setSelection({ ids: [track.id], anchor: track.id })
+    if (track) {
+      setSelection({ ids: [track.id], anchor: track.id })
+      return
+    }
+    const allTracks = browser.tree?.find((n) => n.id === ALL_TRACKS_ID)
+    const inCollection = inRekordbox
+      ? collectionById.has(partner.contentId)
+      : programCollection.some((t) => t.contentId === partner.path.normalize('NFC'))
+    if (!allTracks || !sourceProgram || !inCollection) return
+    goToPlaylist(sourceProgram, allTracks, [])
+    heldSelection.current = null
+    // Already in All tracks the view does not reopen and keeps its selection, which the wait
+    // below would take for the DJ choosing another row.
+    setSelection({ ids: [], anchor: null })
+    setPendingPartner(partner)
   })
-  const { data: rekordboxCollection } = useQuery({
-    ...sourceCollectionOptions('rekordbox'),
-    enabled: readsRekordboxCollection,
-  })
-  const collectionById = useMemo(
-    () => new Map((rekordboxCollection ?? []).map((t) => [t.contentId, t])),
-    [rekordboxCollection],
-  )
+  // All tracks fills in as the collection's rows are read, so the partner may land after the view opens: the pick waits for its row instead of giving up on the first render. The view opens with nothing selected, so a selection made meanwhile is the DJ's and wins.
+  useEffect(() => {
+    if (!pendingPartner || browser.playlist?.id !== ALL_TRACKS_ID || browser.entriesLoading) return
+    if (selectedIds.length > 0) {
+      setPendingPartner(null)
+      return
+    }
+    const track = inRekordbox
+      ? scopeTracks.find((t) => playlistScope?.contentOf.get(t.id) === pendingPartner.contentId)
+      : scopeTracks.find((t) => t.inputPath.normalize('NFC') === pendingPartner.path)
+    if (!track) return
+    setSelection({ ids: [track.id], anchor: track.id })
+    revealRowRef.current?.(track.id)
+    setPendingPartner(null)
+  }, [pendingPartner, browser, inRekordbox, scopeTracks, playlistScope, selectedIds, setSelection])
   const rekordboxIdOfPath = useMemo(
     () =>
       new Map(
@@ -4194,20 +4289,37 @@ export default function App(): React.JSX.Element {
       browser,
     },
   )
-  const matchingSuggestions = useMatchingSuggestions({
+  // The block sits above the rows only unfolded and with no search typed; otherwise it takes
+  // no room, and the rows have nothing to wait for.
+  const suggestionsAboveRows =
+    sourceProgram !== null && browser.playlist?.id === MATCHING_ID && deferredSearch.trim() === ''
+  const { suggestions: matchingSuggestions, waiting: suggestionsWaiting } = useMatchingSuggestions({
     program: sourceProgram,
     tree: browser.tree,
     made: sessionsMade,
     matched: matchedPairs,
     dismissed: matchingDismissed,
+    holding: suggestionsAboveRows && suggestionsOpen && !browser.entriesLoading,
   })
+  // In Matching the suggestions sit above the rows, so the rows wait for them in their
+  // skeleton: arriving later, the block pushed every row down under the DJ's pointer.
+  const listLoading =
+    browser.entriesLoading || (suggestionsAboveRows && suggestionsOpen && suggestionsWaiting)
+  const listHandoff = useSkeletonHandoff(
+    listLoading,
+    review === null &&
+      !listLoading &&
+      !(browser.entriesFailed && browser.source) &&
+      !(!(browser.source && browser.playlist) && listedCount === 0),
+  )
   const suggestedForSelected = useMemo(
     () =>
       suggestionSelf
-        ? matchingSuggestions.flatMap(({ pair: [a, b], times }) => {
+        ? matchingSuggestions.flatMap(({ pair, times }) => {
+            const [a, b] = pair
             const other = a === suggestionSelf ? b : b === suggestionSelf ? a : null
             const track = other ? suggestionTracks.get(other) : undefined
-            return track ? [{ track, times }] : []
+            return track ? [{ track, times, pair }] : []
           })
         : [],
     [matchingSuggestions, suggestionSelf, suggestionTracks],
@@ -4222,8 +4334,14 @@ export default function App(): React.JSX.Element {
     void editMatching('add', s.pair, label, a && b ? [a, b] : null)
   })
   const dismissSuggestion = useStableCallback((s: PairSuggestion) => {
-    const dismissed = settings?.matchingDismissed ?? []
-    saveSettings({ matchingDismissed: [...dismissed, pairKey(...s.pair)] })
+    const key = pairKey(...s.pair)
+    saveSettings({ matchingDismissed: [...(settings?.matchingDismissed ?? []), key] })
+    // Takes back only this pair, so undoing an older dismissal leaves a newer one in place.
+    offerUndo(tr('notices.suggestionDismissed'), () =>
+      saveSettings({
+        matchingDismissed: (settingsRef.current?.matchingDismissed ?? []).filter((k) => k !== key),
+      }),
+    )
   })
   const addMatchingPartner = useStableCallback((track: CollectionTrack) => {
     if (!selected) return
@@ -4347,34 +4465,169 @@ export default function App(): React.JSX.Element {
       showSelectedSimilar,
     ],
   )
+  // With several tracks selected the section speaks for all of them: the partners they all
+  // share, and a pick or a removal reaches every one.
+  // The tracks the row menu would act on: the selected ones the search leaves in sight.
+  const matchingTargets = useMemo(() => {
+    const shown = new Set(visibleTracks.map((t) => t.id))
+    return selectedTracks.filter((t) => shown.has(t.id))
+  }, [selectedTracks, visibleTracks])
+  const matchingSelves = useMemo(() => {
+    if (matchingTargets.length < 2) return null
+    const selves = matchingTargets.flatMap((track) => {
+      const id = inRekordbox
+        ? cuesOpen
+          ? playlistScope?.contentOf.get(track.id)
+          : undefined
+        : otherOpen
+          ? track.inputPath.normalize('NFC')
+          : undefined
+      return id ? [{ track, id }] : []
+    })
+    return selves.length === matchingTargets.length ? selves : null
+  }, [matchingTargets, inRekordbox, cuesOpen, playlistScope, otherOpen])
+  const sharedMatchingPartners = useMemo(() => {
+    if (!matchingSelves) return []
+    if (!inRekordbox)
+      return programAll
+        ? sharedPartners(
+            matchingSelves.map(({ id }) => pathPartners(matchingPathPairs, id, programAll)),
+          )
+        : []
+    if (!afterQueue || (!matchingEntries && writtenPairs?.length)) return []
+    return sharedPartners(
+      matchingSelves.map(({ id }) =>
+        partnersOf(afterQueue.pairs, id, matchingEntries ?? [], {
+          collection: collectionById,
+          waiting: afterQueue.waiting,
+        }),
+      ),
+    )
+  }, [
+    matchingSelves,
+    inRekordbox,
+    programAll,
+    matchingPathPairs,
+    afterQueue,
+    matchingEntries,
+    writtenPairs,
+    collectionById,
+  ])
+  // matchingPairs holds rekordbox's pairs as they will be once its queue is written, so a pair
+  // still waiting counts as made and one waiting to go as gone.
+  const isPaired = ({ pair, paths }: MatchingStep): boolean => {
+    const [a, b] = inRekordbox ? (pair ?? []) : (paths ?? []).map((path) => path.normalize('NFC'))
+    const pairs = (inRekordbox ? matchingPairs : matchingPathPairs) ?? []
+    return pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a))
+  }
+  const stepsWithPartner = (
+    action: MatchingAction,
+    partner: { contentId: string; path: string | null; title: string },
+  ): MatchingStep[] =>
+    partnerSteps(action, matchingSelves ?? [], partner, inRekordbox ? null : rekordboxPairOf)
+  const removeSharedPartner = useStableCallback((partner: MatchingPartner) => {
+    const removed: MatchingStep[] = []
+    void runMatchingEdits(stepsWithPartner('remove', partner), true, (step) =>
+      removed.push(step),
+    ).then(() => {
+      if (removed.length > 0)
+        offerUndo(tr('notices.matchingRemoved', { name: partner.title }), () => {
+          void runMatchingEdits(removed.map((step) => ({ ...step, action: 'add' })))
+        })
+    })
+  })
+  const addSharedPartner = useStableCallback((track: CollectionTrack) => {
+    const steps = stepsWithPartner('add', track).filter((step) => !isPaired(step))
+    if (steps.length > 0) void runMatchingEdits(steps)
+  })
+  // The row menu's first offer for the same tracks: merging the blocks they span in the
+  // Matching playlist, otherwise a pair for two or a block led by the first on screen for more.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the plan helpers are recreated each render and read only the values listed.
+  const selectionPlan = useMemo(() => {
+    if (!matchingSelves) return null
+    const targets = matchingSelves.map(({ track }) => track)
+    const merge = matchingMergeEdits(targets)
+    if (merge) return merge
+    const block = matchBlockIn(targets)
+    if (block) return block
+    const pair = matchPairIn(targets)
+    return pair ? [{ action: 'add' as const, ...pair }] : null
+  }, [
+    matchingSelves,
+    cuesOpen,
+    inRekordbox,
+    playlistScope,
+    rekordboxIdOfPath,
+    visibleTracks,
+    visibleRows,
+    shownSeparators,
+    sortBy,
+    hidesNone,
+    sourceProgram,
+    browser.playlist?.id,
+  ])
+  const pairSelection = useStableCallback(() => {
+    if (selectionPlan) void runMatchingEdits(selectionPlan)
+  })
+  const changes = (step: MatchingStep) => isPaired(step) === (step.action === 'remove')
+  const selectionPairable = selectionPlan?.some(changes) ?? false
+  const selectionPaired = selectionPlan !== null && !selectionPairable
   const editorMatching = useMemo(
     () =>
-      inRekordbox && selectedContentId
+      matchingSelves
         ? {
-            ...similarProps,
-            partners: matchingPartners,
-            selfId: selectedContentId,
-            program: 'rekordbox' as const,
-            collection: rekordboxCollection,
-            suggested: suggestedForSelected,
+            partners: sharedMatchingPartners,
+            program: sourceProgram ? LIBRARY_NAME[sourceProgram] : '',
+            selfIds: matchingSelves.map(({ id }) => id),
+            collection: inRekordbox ? rekordboxCollection : programCollection,
             onPick: pickMatchingPartner,
-            onRemove: removeMatchingPartner,
-            onAdd: addMatchingPartner,
+            onRemove: removeSharedPartner,
+            onAdd: addSharedPartner,
+            onDismiss: dismissSuggestion,
+            pairSelection: {
+              count: matchingSelves.length,
+              onPair: selectionPairable ? pairSelection : null,
+              paired: selectionPaired,
+            },
           }
-        : otherOpen && matchingSelfPath && sourceProgram
-          ? {
-              ...similarProps,
-              partners: otherPartners,
-              selfId: matchingSelfPath,
-              program: sourceProgram,
-              collection: programCollection,
-              suggested: suggestedForSelected,
-              onPick: pickMatchingPartner,
-              onRemove: removeMatchingPartner,
-              onAdd: addMatchingPartner,
-            }
-          : undefined,
+        : selectedTracks.length > 1
+          ? undefined
+          : inRekordbox && selectedContentId
+            ? {
+                ...similarProps,
+                partners: matchingPartners,
+                program: LIBRARY_NAME.rekordbox,
+                selfIds: [selectedContentId],
+                collection: rekordboxCollection,
+                suggested: suggestedForSelected,
+                onPick: pickMatchingPartner,
+                onRemove: removeMatchingPartner,
+                onAdd: addMatchingPartner,
+                onDismiss: dismissSuggestion,
+              }
+            : otherOpen && matchingSelfPath
+              ? {
+                  ...similarProps,
+                  partners: otherPartners,
+                  program: sourceProgram ? LIBRARY_NAME[sourceProgram] : '',
+                  selfIds: [matchingSelfPath],
+                  collection: programCollection,
+                  suggested: suggestedForSelected,
+                  onPick: pickMatchingPartner,
+                  onRemove: removeMatchingPartner,
+                  onAdd: addMatchingPartner,
+                  onDismiss: dismissSuggestion,
+                }
+              : undefined,
     [
+      matchingSelves,
+      sharedMatchingPartners,
+      removeSharedPartner,
+      addSharedPartner,
+      selectionPairable,
+      selectionPaired,
+      pairSelection,
+      selectedTracks,
       inRekordbox,
       selectedContentId,
       matchingPartners,
@@ -4383,6 +4636,7 @@ export default function App(): React.JSX.Element {
       pickMatchingPartner,
       removeMatchingPartner,
       addMatchingPartner,
+      dismissSuggestion,
       otherOpen,
       sourceProgram,
       matchingSelfPath,
@@ -4457,6 +4711,7 @@ export default function App(): React.JSX.Element {
     to: { id: string; name: string; folders: string[] },
   ) => {
     const reopened = idJoin ? reopenedPlaylist(open, node, to, idJoin) : null
+    if (reopened) setPendingPartner(null)
     if (reopened) browser.selectPlaylist(reopened.node, reopened.folders)
   }
   const renameInRekordbox = useStableCallback(async (node: SourceNode, name: string) => {
@@ -4928,13 +5183,16 @@ export default function App(): React.JSX.Element {
   // data-testid (the same approach the Discogs panel already uses for autofit) rather than
   // threading a ref down through Editor → DiscogsPanel/MetadataForm: list = the roving tab
   // stop, matches = the first Discogs result (or its search box), editor = the title field.
-  const focusList = (): void =>
+  const focusList = (): void => {
+    if (inMaximizedSection(document.activeElement)) return
     document.querySelector<HTMLElement>('[data-testid="track-row"][tabindex="0"]')?.focus()
+  }
   // ↓ or Return from the search land on the selection while the search still shows it, even
   // scrolled out of a long list's mounted window. When the search hid it they land on the tab
   // stop, and that row takes the selection too, so ⌫ and ⌘⌫ never act on two different
   // tracks: the focused one and the hidden one.
   const focusListFromSearch = (): void => {
+    if (inMaximizedSection(document.activeElement)) return
     const anchor = selected?.id
     if (anchor && visibleTracksRef.current.some((t) => t.id === anchor)) {
       const mounted = rowEls.current.get(anchor)
@@ -4953,6 +5211,7 @@ export default function App(): React.JSX.Element {
     row.focus()
   }
   const focusMatches = (): void => {
+    if (inMaximizedSection(document.activeElement)) return
     if (resultsFolded) {
       foldResults(false)
       setTimeout(() => searchInputRef.current?.focus(), 0)
@@ -4975,6 +5234,7 @@ export default function App(): React.JSX.Element {
   // El salto relativo se apoya en los tres saltos absolutos de arriba: resuelve a qué
   // columna toca ir mirando dónde está el foco ahora, y llama al que corresponda.
   const focusColumn = (delta: 1 | -1): void => {
+    if (inMaximizedSection(document.activeElement)) return
     const to = nextColumn(columnOf(document.activeElement), delta)
     if (to === 'list') focusList()
     else if (to === 'matches') focusMatches()
@@ -5219,6 +5479,7 @@ export default function App(): React.JSX.Element {
     // restores it, and Escape must stop there — falling through would ALSO
     // clear the selection, unmounting the editor mid-review.
     if (maximized !== null) return
+    if (columnOf(document.activeElement) === 'editor') return
     if (ownsKeystroke(document.activeElement)) return
     if (similarTo) {
       closeSimilar()
@@ -5560,7 +5821,7 @@ export default function App(): React.JSX.Element {
                           busy={reviewBusy}
                           scopeName={review?.source === 'list' ? review.name : undefined}
                         />
-                      ) : browser.entriesLoading ? (
+                      ) : listLoading ? (
                         // A playlist still being read is not an empty result: "No tracks
                         // match" here read as the playlist having nothing in it.
                         <TrackListSkeleton
@@ -5726,17 +5987,16 @@ export default function App(): React.JSX.Element {
                                 }}
                               />
                             )}
-                          {sourceProgram !== null &&
-                            browser.playlist?.id === MATCHING_ID &&
-                            deferredSearch.trim() === '' && (
-                              <MatchingSuggestions
-                                suggestions={matchingSuggestions}
-                                tracks={suggestionTracks}
-                                open={suggestionsOpen}
-                                onMatch={matchSuggestion}
-                                onDismiss={dismissSuggestion}
-                              />
-                            )}
+                          {suggestionsAboveRows && (
+                            <MatchingSuggestions
+                              suggestions={matchingSuggestions}
+                              tracks={suggestionTracks}
+                              open={suggestionsOpen}
+                              onMatch={matchSuggestion}
+                              onDismiss={dismissSuggestion}
+                              onFocusList={focusList}
+                            />
+                          )}
                           <p data-testid="list-result-count" aria-live="polite" className="sr-only">
                             {/* The region stays and its words are a new node per answer: a
                                 screen reader speaks a live region only when it changes, and
@@ -5947,10 +6207,12 @@ export default function App(): React.JSX.Element {
                               onProcessAll={onProcessAllSelected}
                               onAddAllToAppleMusic={onAddAllSelectedToAppleMusic}
                               onChangeAllMeta={onChangeAllMeta}
+                              onRevertMetaStep={metaUndo.revert}
                               onChangeSelection={onChangeSelection}
                               onApplyCoverAll={onApplyCoverAll}
+                              onRemoveCoverAll={onRemoveCoverAll}
                               onDeriveTags={deriveTracksUndoable}
-                              onChangeTracksMeta={deriveTracksUndoable}
+                              onChangeTracksMeta={changeTracksMeta}
                               onNumberTracks={numberTracks}
                               onApplyTitleFormat={applyTitleFormat}
                               onRecordUndo={recordMetaUndo}

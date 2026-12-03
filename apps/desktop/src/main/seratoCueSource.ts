@@ -16,7 +16,7 @@ const trackCuesOf = (contentIds: string[]): Promise<Record<string, TrackCues | n
 
 export function seratoCueSource(
   host: {
-    words: (file: string) => Promise<Uint16Array | null>
+    words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
     fine?: (file: string) => Promise<Uint8Array | null>
     queue: CueQueue
     applyQuietly: () => void
@@ -40,7 +40,7 @@ export function seratoCueSource(
       const levels = host.fine ? await host.fine(seratoFileOf(contentId)) : null
       return levels ? { levels, perSecond: CUE_WAVE_FINE_PER_SECOND, startMs: 0 } : null
     },
-    dropInput: async (contentId) => {
+    dropInput: async (contentId, priority) => {
       const read = await source.trackCues(contentId)
       if (!read?.analysed) return null
       const file = seratoFileOf(contentId)
@@ -51,7 +51,7 @@ export function seratoCueSource(
         realPath: (p) => realpathSync(p),
       })
       if (fromRekordbox) return fromRekordbox
-      const words = await host.words(file)
+      const words = await host.words(file, priority)
       return words ? { grid: read.grid, phrases: [], words } : null
     },
     auditionLead: async () => 0,

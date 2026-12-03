@@ -11,6 +11,7 @@ import {
   type RekordboxQueue,
 } from './rekordboxQueue'
 import { appliedNotice } from './rekordboxQueueIpc'
+import type { QueueOp } from './rekordboxQueueOps'
 import { stillWaiting, watchRekordboxQueue } from './rekordboxQueueWatch'
 
 type Serial = <T>(task: () => Promise<T>) => Promise<T>
@@ -28,6 +29,7 @@ export interface ProgramQueueSpec<
 export interface ProgramQueueDeps {
   broadcast: (channel: string, payload: unknown) => void
   settled: (program: VerifyProgram, result: QueueApply | 'threw') => void
+  discarded?: (program: CueProgram, ops: QueueOp[]) => void
   moments: { begin: (reason: CopyReason, programs?: readonly WritableProgram[]) => void }
   serial: Serial
   processes: Record<CueProgram, { isRunning: () => Promise<boolean> }>
@@ -51,7 +53,13 @@ export function createProgramQueue<
 >(spec: ProgramQueueSpec<R, P>, deps: ProgramQueueDeps): ProgramQueue<R, P> {
   const { program } = spec
   const collection = spec.queue.collection
-  const queue = createRekordboxQueue<R>(spec.queue)
+  const queue = createRekordboxQueue<R>({
+    ...spec.queue,
+    onDiscard: (repoints, ops) => {
+      spec.queue.onDiscard?.(repoints, ops)
+      deps.discarded?.(program, ops)
+    },
+  })
   const settled = (result: QueueApply | 'threw'): void => {
     if (isWritable(program) || program === 'serato') deps.settled(program, result)
   }

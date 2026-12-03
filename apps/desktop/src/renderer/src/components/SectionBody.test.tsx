@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SectionBody } from './SectionBody'
 
@@ -130,5 +130,57 @@ describe('SectionBody', () => {
       </SectionBody>,
     )
     expect(screen.getByTestId('section-body')).toHaveAttribute('data-open', 'true')
+  })
+})
+
+// Folding a section with the keyboard expects the answer on the next frame, as with reduced
+// motion: the body drops at once instead of tweening its height down.
+describe('SectionBody from the keyboard', () => {
+  it('drops the body at once when a key folded it', () => {
+    fireEvent.pointerDown(window)
+    const { rerender } = render(
+      <SectionBody open>
+        <p data-testid="body">heavy</p>
+      </SectionBody>,
+    )
+    fireEvent.keyDown(window, { key: 'Enter' })
+    rerender(
+      <SectionBody open={false}>
+        <p data-testid="body">heavy</p>
+      </SectionBody>,
+    )
+    expect(screen.queryByTestId('body')).toBeNull()
+  })
+
+  it('opens bare when a key opened it', () => {
+    fireEvent.pointerDown(window)
+    const { rerender } = render(
+      <SectionBody open={false}>
+        <p data-testid="body">heavy</p>
+      </SectionBody>,
+    )
+    fireEvent.keyDown(window, { key: 'Enter' })
+    rerender(
+      <SectionBody open>
+        <p data-testid="body">heavy</p>
+      </SectionBody>,
+    )
+    expect(screen.getByTestId('section-body')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the tween when a click opened it', () => {
+    fireEvent.keyDown(window, { key: 'Enter' })
+    const { rerender } = render(
+      <SectionBody open={false}>
+        <p data-testid="body">heavy</p>
+      </SectionBody>,
+    )
+    fireEvent.pointerDown(window)
+    rerender(
+      <SectionBody open>
+        <p data-testid="body">heavy</p>
+      </SectionBody>,
+    )
+    expect(screen.getByTestId('section-body')).toHaveAttribute('data-bare', 'false')
   })
 })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import type { Release, TrackMetadata } from '../../../shared/types'
@@ -114,6 +114,16 @@ describe('AlbumMatchRows', () => {
   it('announces the suggested-match badge to screen readers', async () => {
     renderRows([track('short', 'radio edit', 181)])
     expect(await screen.findByTestId('match-confidence-short')).toHaveAccessibleName()
+  })
+
+  // A check reads as "already applied", but nothing is until the button is pressed; the
+  // sparkle is the same mark the result column uses for its suggestions.
+  it('marks a suggestion with a sparkle, not a check, and says which tier it is', async () => {
+    tierOverride.tier = 'high'
+    renderRows([track('short', 'radio edit', 181)])
+    const badge = await screen.findByTestId('match-confidence-short')
+    expect(badge).toHaveAttribute('data-confidence', 'high')
+    expect(within(badge).getByTestId('match-sparkle-short')).toBeInTheDocument()
   })
 
   // Both tiers were named "Suggested match", with only green versus amber to tell a

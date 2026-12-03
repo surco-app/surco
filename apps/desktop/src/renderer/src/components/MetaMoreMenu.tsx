@@ -21,7 +21,7 @@ const MENU =
 
 export function MetaMoreMenu({ items }: { items: MetaMenuItem[] }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
-  const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown } = useSplitMenu()
+  const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown, keyed } = useSplitMenu()
   if (items.length === 0) return null
   return (
     <div ref={ref} className="relative shrink-0">
@@ -45,6 +45,7 @@ export function MetaMoreMenu({ items }: { items: MetaMenuItem[] }): React.JSX.El
           aria-label={tr('editor.moreActions')}
           onKeyDown={onMenuKeyDown}
           onClickCapture={ignoreDisabledClick}
+          data-bare={keyed}
           className={MENU}
         >
           {items.map(({ id, testid, label, Icon, onSelect, disabled, separatorBefore }) => (

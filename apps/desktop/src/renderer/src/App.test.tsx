@@ -18,6 +18,7 @@ import { flushSync } from 'react-dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 import type { Api } from '../../preload/api'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
+import { startDraft } from '../../shared/cueDraft'
 import type { DjApi } from '../../shared/djApi'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
 import { MATCHING_ID } from '../../shared/matching'
@@ -32,6 +33,7 @@ import type {
   ProgramCopies,
   RekordboxEditResult,
   RekordboxQueueApplied,
+  RekordboxQueueState,
   RekordboxSyncIssue,
   Release,
   RestoreResult,
@@ -44,10 +46,10 @@ import type {
 } from '../../shared/types'
 import { resetEditorSections } from './hooks/useEditorSections'
 import { resetGridChecks } from './hooks/useGridChecks'
+import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
-import { startDraft } from './lib/cueDraft'
 import {
   autoMarkOf,
   forgetDraft,
@@ -203,6 +205,7 @@ function settings(over: Partial<Settings> = {}): Settings {
     cuePhrasesShown: true,
     cuePhrasesAuto: false,
     cueAutoMarkOnOpen: true,
+    cueAutoMarkNew: false,
     cueFlowToRekordbox: true,
     cueFlowToTraktor: true,
     cueFlowToEngine: true,
@@ -1349,6 +1352,45 @@ describe('App Traktor cues', () => {
   })
 
   describe('Matching in Traktor', () => {
+    it('opens All tracks of Traktor with a partner that is not in the open playlist selected', async () => {
+      const entry = (path: string) => ({
+        path,
+        separator: false,
+        meta: {},
+        contentId: `traktor:HD/:m/:${path.split('/').pop()}`,
+      })
+      openTraktor({
+        pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/d.wav']),
+        matchingPairs: vi.fn<Api['matchingPairs']>().mockResolvedValue([['/m/a.wav', '/m/d.wav']]),
+        dj: djReads({
+          traktor: {
+            trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(2),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === ALL_TRACKS_ID ? [entry('/m/a.wav'), entry('/m/d.wav')] : [entry('/m/a.wav')],
+              ),
+          },
+        }),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.click(await screen.findByTestId('source-node-u1'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('matching-partner'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      await waitFor(() =>
+        expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true'),
+      )
+      expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+        'aria-current',
+        'true',
+      )
+    })
+
     const openPlaylist = async () => {
       await renderApp()
       fireEvent.click(await screen.findByTestId('add-files'))
@@ -1451,8 +1493,9 @@ describe('App Traktor cues', () => {
       })
       await openPlaylist()
       fireEvent.click(screen.getAllByTestId('track-row')[0])
-      expect(await screen.findByTestId('matching-suggested')).toHaveTextContent('b.wav')
-      fireEvent.click(screen.getByTestId('matching-suggested-match'))
+      const row = await screen.findByTestId('matching-suggested')
+      expect(row).toHaveTextContent('b.wav')
+      fireEvent.click(within(row).getByTestId('matching-suggestion-match'))
       await waitFor(() =>
         expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/b.wav'),
       )
@@ -2486,6 +2529,20 @@ describe('App sidebar divider', () => {
     box.remove()
     await act(async () => {})
     expect(screen.queryByTestId('source-pick-track')).toBeNull()
+  })
+
+  // Escape inside the editor belongs to the editor (closing a menu, leaving a field): the
+  // selection only clears from the list, or the form the user is working in vanishes.
+  it('keeps the selection on Escape while a control inside the editor holds the focus', async () => {
+    await renderApp()
+    const [row] = await addTwoTracks()
+    fireEvent.click(row)
+    const star = await screen.findByTestId('star-1')
+    star.focus()
+    fireEvent.keyDown(star, { key: 'Escape' })
+    await act(async () => {})
+    expect(screen.queryByTestId('source-pick-track')).toBeNull()
+    expect(screen.getByTestId('star-1')).toBeInTheDocument()
   })
 
   it('asks to pick a track, not to drop files, beside a loaded list with nothing selected, and a click there opens no file dialog', async () => {
@@ -3529,6 +3586,33 @@ describe('App auto-match', () => {
     expect(screen.queryAllByTestId('track-automatched')).toHaveLength(0)
     fireEvent.click(screen.getAllByTestId('track-row')[1])
     await waitFor(() => expect(screen.getByTestId('field-album')).toHaveValue('Hand Typed'))
+  })
+
+  it('takes a genre typed over several tracks off all of them with one undo', async () => {
+    setApi({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ visibleFields: ['title', 'artist', 'genre'] })),
+      readTags: vi.fn().mockResolvedValue({ title: 'My Song', artist: 'Artist', genre: 'House' }),
+      readDuration: vi.fn().mockResolvedValue(180),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+
+    const genre = await screen.findByTestId('field-genre')
+    fireEvent.change(genre, { target: { value: 'Techno' } })
+    fireEvent.keyDown(genre, { key: 'Enter' })
+    await waitFor(() =>
+      expect(screen.getByTestId('chip-Techno')).toHaveAttribute('aria-pressed', 'true'),
+    )
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.queryByTestId('chip-Techno')).toBeNull())
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await waitFor(() => expect(screen.getByTestId('field-genre')).toHaveValue('House'))
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    await waitFor(() => expect(screen.getByTestId('field-genre')).toHaveValue('House'))
   })
 })
 
@@ -6120,6 +6204,170 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('matching-section')).not.toBeInTheDocument()
     })
 
+    describe('with several tracks selected', () => {
+      const outside = (path: string, contentId: string, title: string) => ({
+        path,
+        separator: false,
+        meta: {},
+        contentId,
+        preview: { title, artist: 'DJ', durationSec: 200, cues: [] },
+      })
+      const sharedReads = (extra: Partial<ProgramReads> = {}) =>
+        djReads(matchingReads.dj, {
+          rekordbox: {
+            matching: vi.fn<ProgramReads['matching']>().mockResolvedValue([
+              ['c-l1', 'x9'],
+              ['c-l2', 'x9'],
+              ['c-l3', 'x9'],
+              ['c-l1', 'y8'],
+            ]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === MATCHING_ID
+                  ? [
+                      withPreview('/m/a.wav', 'c-l1'),
+                      withPreview('/m/b.wav', 'c-l2'),
+                      withPreview('/m/c.wav', 'c-l3'),
+                      outside('/m/x.wav', 'x9', 'Xray'),
+                      outside('/m/y.wav', 'y8', 'Yankee'),
+                    ]
+                  : FACTORY_ENTRIES,
+              ),
+            collection: vi.fn<ProgramReads['collection']>().mockResolvedValue([
+              { contentId: 'c-l1', path: '/m/a.wav', title: 'Alpha', artist: 'DJ' },
+              { contentId: 'c-l2', path: '/m/b.wav', title: 'Bravo', artist: 'DJ' },
+              { contentId: 'c-l3', path: '/m/c.wav', title: 'Charlie', artist: 'DJ' },
+              { contentId: 'z7', path: '/m/z.wav', title: 'Zulu', artist: 'Someone' },
+            ]),
+            ...extra,
+          },
+        })
+      const selectAll = () => {
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(rowTitled('Bravo'), { metaKey: true })
+        fireEvent.click(rowTitled('Charlie'), { metaKey: true })
+      }
+
+      it('pairs the selection among themselves from the editor the way the row menu makes a block', async () => {
+        const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+        await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
+        selectAll()
+        expect(await screen.findByTestId('matching-section')).toBeInTheDocument()
+        const pair = await screen.findByTestId('matching-pair-selection')
+        expect(pair).toHaveAccessibleName('Pair the 3 together')
+        fireEvent.click(pair)
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(2))
+        expect(match).toHaveBeenNthCalledWith(1, 'add', ['c-l1', 'c-l2'], expect.any(String))
+        expect(match).toHaveBeenNthCalledWith(2, 'add', ['c-l1', 'c-l3'], expect.any(String))
+      })
+
+      it('leaves the pairing off once the selection is already a pair', async () => {
+        await openFactory(matchingReads)
+        fireEvent.click(rowTitled('Alpha'))
+        await within(rowTitled('Charlie')).findByTestId('track-matching')
+        fireEvent.click(rowTitled('Charlie'), { metaKey: true })
+        expect(await screen.findByTestId('matching-pair-selection')).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        )
+      })
+
+      it('lists only the partners every selected track shares', async () => {
+        await openFactory({ dj: sharedReads() })
+        selectAll()
+        await waitFor(() =>
+          expect(screen.getAllByTestId('matching-partner').map((p) => p.textContent)).toEqual([
+            expect.stringContaining('Xray'),
+          ]),
+        )
+      })
+
+      it('shows no partner when the selected tracks share none', async () => {
+        await openFactory(matchingReads)
+        fireEvent.click(rowTitled('Alpha'))
+        await within(rowTitled('Charlie')).findByTestId('track-matching')
+        fireEvent.click(rowTitled('Bravo'), { metaKey: true })
+        fireEvent.click(rowTitled('Charlie'), { metaKey: true })
+        await screen.findByTestId('matching-pair-selection')
+        expect(screen.queryByTestId('matching-partner')).not.toBeInTheDocument()
+      })
+
+      it('pairs a track found in the search with every selected track', async () => {
+        const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+        await openFactory({ dj: sharedReads({ match }) })
+        selectAll()
+        fireEvent.change(await screen.findByTestId('matching-search'), {
+          target: { value: 'zulu' },
+        })
+        fireEvent.click(await screen.findByTestId('matching-result'))
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(3))
+        expect(match).toHaveBeenCalledWith('add', ['c-l1', 'z7'], expect.any(String))
+        expect(match).toHaveBeenCalledWith('add', ['c-l2', 'z7'], expect.any(String))
+        expect(match).toHaveBeenCalledWith('add', ['c-l3', 'z7'], expect.any(String))
+        expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/b.wav', '/m/z.wav')
+      })
+
+      it('unpairs a shared partner from every selected track and pairs it back from the Undo', async () => {
+        const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+        await openFactory({ dj: sharedReads({ match }) })
+        selectAll()
+        fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(3))
+        expect(match).toHaveBeenCalledWith('remove', ['c-l1', 'x9'], expect.any(String))
+        expect(match).toHaveBeenCalledWith('remove', ['c-l2', 'x9'], expect.any(String))
+        expect(match).toHaveBeenCalledWith('remove', ['c-l3', 'x9'], expect.any(String))
+        fireEvent.click(await screen.findByTestId('app-notice-action'))
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(6))
+        expect(match).toHaveBeenLastCalledWith('add', ['c-l3', 'x9'], expect.any(String))
+      })
+
+      // The pairs already gone stay gone when a later one fails, so their Undo must still be there.
+      it('offers to pair back the tracks it did unpair when rekordbox refuses one of them', async () => {
+        const match = vi
+          .fn<ProgramReads['match']>()
+          .mockResolvedValueOnce({ applied: true })
+          .mockResolvedValueOnce({ applied: false, reason: 'write-failed' })
+          .mockResolvedValue({ applied: true })
+        await openFactory({ dj: sharedReads({ match }) })
+        selectAll()
+        fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(2))
+        fireEvent.click(await screen.findByTestId('app-notice-action'))
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(3))
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        expect(match).toHaveBeenLastCalledWith('add', ['c-l1', 'x9'], expect.any(String))
+        expect(match).toHaveBeenCalledTimes(3)
+      })
+
+      // The editor would otherwise speak for the one row in focus while several are selected.
+      it('shows no Matching when one of the selected tracks is not in the program', async () => {
+        await openFactory({
+          dj: djReads(matchingReads.dj, {
+            rekordbox: {
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockImplementation(async (id) =>
+                  id === MATCHING_ID
+                    ? [withPreview('/m/a.wav', 'c-l1'), withPreview('/m/c.wav', 'c-l3')]
+                    : FACTORY_ENTRIES.map((e) =>
+                        e.path === '/m/b.wav' ? { ...e, contentId: undefined } : e,
+                      ),
+                ),
+            },
+          }),
+        })
+        fireEvent.click(rowTitled('Alpha'))
+        expect(await screen.findByTestId('matching-section')).toBeInTheDocument()
+        fireEvent.click(rowTitled('Bravo'), { metaKey: true })
+        await screen.findByTestId('editor-scroll')
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        })
+        expect(screen.queryByTestId('matching-section')).not.toBeInTheDocument()
+      })
+    })
+
     const playedReads = (extra: Partial<ProgramReads> = {}) =>
       djReads(matchingReads.dj, {
         rekordbox: {
@@ -6149,6 +6397,97 @@ describe('App source playlists', () => {
         expect(match).toHaveBeenCalledWith('add', ['c-l1', 'c-l2'], expect.any(String)),
       )
       expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/b.wav')
+    })
+
+    // The suggestions sit above the rows: arriving after them, they pushed every row down
+    // under the pointer of a DJ already reaching for one.
+    it('keeps the Matching rows in their skeleton until the suggestions answer, then shows both at once', async () => {
+      let answer: (sequences: string[][]) => void = () => {}
+      const playedTogether = vi
+        .fn<ProgramReads['playedTogether']>()
+        .mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      await openFactory({ dj: playedReads({ playedTogether }) })
+      expect(screen.getAllByTestId('track-row')).toHaveLength(3)
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+        await act(() => vi.advanceTimersByTimeAsync(SUGGESTIONS_WAIT_MS - 500))
+        expect(screen.getByTestId('source-playlist-loading')).toBeInTheDocument()
+        expect(screen.queryByTestId('track-row')).toBeNull()
+        act(() =>
+          answer([
+            ['c-l1', 'c-l2'],
+            ['c-l2', 'c-l1'],
+            ['x', 'c-l1', 'c-l2'],
+          ]),
+        )
+        await waitFor(() => expect(screen.queryAllByTestId('track-row')).not.toHaveLength(0))
+        expect(screen.getByTestId('matching-suggestions')).toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    // Folded, the suggestions take no room above the rows, so there is nothing for the rows
+    // to wait for: holding them in the skeleton only delayed the playlist.
+    it('shows the Matching rows at once while the folded suggestions are still being read', async () => {
+      const playedTogether = vi
+        .fn<ProgramReads['playedTogether']>()
+        .mockReturnValue(new Promise(() => {}))
+      await openFactory({
+        dj: playedReads({ playedTogether }),
+        getSettings: vi.fn().mockResolvedValue(settings({ matchingSuggestionsOpen: false })),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(screen.queryByTestId('source-playlist-loading')).toBeNull()
+    })
+
+    // A hung read must not keep the playlist out of reach: past the wait the rows come in,
+    // and the suggestions, if they ever answer, push them once.
+    it('lets the Matching rows in once the suggestions take longer than the wait', async () => {
+      const playedTogether = vi
+        .fn<ProgramReads['playedTogether']>()
+        .mockReturnValue(new Promise(() => {}))
+      await openFactory({ dj: playedReads({ playedTogether }) })
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+        await act(() => vi.advanceTimersByTimeAsync(SUGGESTIONS_WAIT_MS - 100))
+        expect(screen.getByTestId('source-playlist-loading')).toBeInTheDocument()
+        expect(screen.queryByTestId('track-row')).toBeNull()
+        await act(() => vi.advanceTimersByTimeAsync(200))
+        expect(screen.queryByTestId('source-playlist-loading')).toBeNull()
+        expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('lets the Matching rows in without suggestions when they cannot be read', async () => {
+      const playedTogether = vi
+        .fn<ProgramReads['playedTogether']>()
+        .mockRejectedValue(new Error('unreadable'))
+      await openFactory({ dj: playedReads({ playedTogether }) })
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(screen.queryByTestId('matching-suggestions')).toBeNull()
+    })
+
+    it('never brings the skeleton back over the Matching rows when the suggestions are read again', async () => {
+      const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+      const playedTogether = vi
+        .fn<ProgramReads['playedTogether']>()
+        .mockRejectedValueOnce(new Error('unreadable'))
+        .mockReturnValue(new Promise(() => {}))
+      await openFactory({ dj: playedReads({ playedTogether, match }) })
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.click(rowTitled('Alpha'))
+      fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+      await waitFor(() => expect(playedTogether).toHaveBeenCalledTimes(2))
+      expect(screen.queryByTestId('source-playlist-loading')).toBeNull()
+      expect(screen.getAllByTestId('track-row')).not.toHaveLength(0)
     })
 
     it('hides the suggestions while searching, so the blocks found are the first thing in view', async () => {
@@ -6201,9 +6540,69 @@ describe('App source playlists', () => {
       fireEvent.click(rowTitled('Bravo'))
       const row = await screen.findByTestId('matching-suggested')
       expect(row).toHaveTextContent('Alpha')
-      fireEvent.click(screen.getByTestId('matching-suggested-match'))
+      fireEvent.click(within(row).getByTestId('matching-suggestion-match'))
       await waitFor(() =>
         expect(match).toHaveBeenCalledWith('add', ['c-l2', 'c-l1'], expect.any(String)),
+      )
+    })
+
+    // A dismissed suggestion is gone for good, so a slip of the X has to be one click or ⌘Z
+    // away from coming back, like every other step the DJ takes.
+    it('dismisses a suggestion from the editor with an Undo that brings it back', async () => {
+      await openFactory({
+        dj: playedReads(),
+        saveSettings: vi.fn((patch) => Promise.resolve({ ...settings(), ...patch })),
+      })
+      fireEvent.click(rowTitled('Bravo'))
+      const row = await screen.findByTestId('matching-suggested')
+      fireEvent.click(within(row).getByTestId('matching-suggestion-dismiss'))
+      await waitFor(() => expect(screen.queryByTestId('matching-suggested')).toBeNull())
+      expect(window.api.saveSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ matchingDismissed: ['c-l1|c-l2'] }),
+      )
+      fireEvent.click(await screen.findByTestId('app-notice-action'))
+      expect(await screen.findByTestId('matching-suggested')).toHaveTextContent('Alpha')
+      expect(window.api.saveSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ matchingDismissed: [] }),
+      )
+    })
+
+    it('brings a dismissed suggestion back with ⌘Z', async () => {
+      await openFactory({
+        dj: playedReads(),
+        saveSettings: vi.fn((patch) => Promise.resolve({ ...settings(), ...patch })),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      fireEvent.click(await screen.findByTestId('matching-suggestion-dismiss'))
+      await waitFor(() => expect(screen.queryByTestId('matching-suggestion')).toBeNull())
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      expect(await screen.findByTestId('matching-suggestion')).toBeInTheDocument()
+    })
+
+    it('pairs a removed partner again from the Undo of the notice', async () => {
+      const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+      await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
+      fireEvent.click(rowTitled('Alpha'))
+      fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+      await waitFor(() =>
+        expect(match).toHaveBeenCalledWith('remove', ['c-l1', 'c-l3'], expect.any(String)),
+      )
+      fireEvent.click(await screen.findByTestId('app-notice-action'))
+      await waitFor(() =>
+        expect(match).toHaveBeenLastCalledWith('add', ['c-l1', 'c-l3'], expect.any(String)),
+      )
+      expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/c.wav')
+    })
+
+    it('pairs a removed partner again with ⌘Z', async () => {
+      const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+      await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
+      fireEvent.click(rowTitled('Alpha'))
+      fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+      await screen.findByTestId('app-notice')
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() =>
+        expect(match).toHaveBeenLastCalledWith('add', ['c-l1', 'c-l3'], expect.any(String)),
       )
     })
 
@@ -6217,12 +6616,279 @@ describe('App source playlists', () => {
       )
     })
 
+    // While rekordbox is open a pair waits in its queue, and rekordbox's own Matching does not
+    // have it yet: read from there alone, the pair the DJ just made was nowhere and its
+    // suggestion kept being offered, as if the click had done nothing.
+    describe('a pair waiting for rekordbox to close', () => {
+      const waitingQueue = () => {
+        const changed = new Set<(state: RekordboxQueueState) => void>()
+        const applied = new Set<(a: RekordboxQueueApplied) => void>()
+        const tell = (state: RekordboxQueueState) => {
+          for (const cb of changed) cb(state)
+        }
+        return {
+          tell,
+          applied: (a: RekordboxQueueApplied) => {
+            for (const cb of applied) cb(a)
+          },
+          reads: {
+            onCueQueueChanged: (cb: (state: RekordboxQueueState) => void) => {
+              changed.add(cb)
+              return () => changed.delete(cb)
+            },
+            onCueQueueApplied: (cb: (a: RekordboxQueueApplied) => void) => {
+              applied.add(cb)
+              return () => applied.delete(cb)
+            },
+            match: vi.fn<ProgramReads['match']>(async (action, pair, label) => {
+              tell({
+                tracks: 0,
+                changes: 1,
+                items: [{ key: 'match:op1', label, parts: [{ kind: 'matching', action, pair }] }],
+              })
+              return { applied: false, queued: true, opId: 'op1' }
+            }),
+          },
+        }
+      }
+      const WAITING_LABEL = 'Saved when you close rekordbox'
+
+      it('lists the waiting pair among the partners, dimmed with a clock, and stops suggesting it', async () => {
+        const queue = waitingQueue()
+        await openFactory({ dj: playedReads(queue.reads) })
+        fireEvent.click(rowTitled('Bravo'))
+        const row = await screen.findByTestId('matching-suggested')
+        fireEvent.click(within(row).getByTestId('matching-suggestion-match'))
+        const partner = await screen.findByTestId('matching-partner')
+        expect(partner).toHaveTextContent('Alpha')
+        expect(partner).toHaveAttribute('data-queued')
+        expect(within(partner).getByRole('img', { name: WAITING_LABEL })).toBeInTheDocument()
+        expect(screen.queryByTestId('matching-suggested')).not.toBeInTheDocument()
+      })
+
+      it('turns the waiting partner into an ordinary one in place once the queue is written', async () => {
+        const queue = waitingQueue()
+        const matching = vi.fn<ProgramReads['matching']>().mockResolvedValue([['c-l1', 'c-l3']])
+        await openFactory({ dj: playedReads({ ...queue.reads, matching }) })
+        fireEvent.click(rowTitled('Bravo'))
+        const row = await screen.findByTestId('matching-suggested')
+        fireEvent.click(within(row).getByTestId('matching-suggestion-match'))
+        await waitFor(() =>
+          expect(screen.getByTestId('matching-partner')).toHaveAttribute('data-queued'),
+        )
+        matching.mockResolvedValue([
+          ['c-l1', 'c-l3'],
+          ['c-l2', 'c-l1'],
+        ])
+        act(() => queue.tell({ tracks: 0, changes: 0, items: [] }))
+        expect(screen.getByTestId('matching-partner')).toHaveTextContent('Alpha')
+        act(() => queue.applied({ tracks: 0, changes: 1, notices: [], written: [] }))
+        await waitFor(() =>
+          expect(screen.getByTestId('matching-partner')).not.toHaveAttribute('data-queued'),
+        )
+        expect(screen.getByTestId('matching-partner')).toHaveTextContent('Alpha')
+      })
+
+      it('offers Undo on an unpairing left waiting, taking it back', async () => {
+        const queue = waitingQueue()
+        await openFactory({ dj: playedReads(queue.reads) })
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+        fireEvent.click(await screen.findByTestId('app-notice-action'))
+        await waitFor(() =>
+          expect(queue.reads.match).toHaveBeenLastCalledWith(
+            'add',
+            ['c-l1', 'c-l3'],
+            expect.any(String),
+          ),
+        )
+      })
+
+      // The Undo notice already says the partner went; a second card saying rekordbox is open
+      // would cover it and the DJ would read two messages for one click.
+      it('tells an unpairing left waiting with its Undo notice alone', async () => {
+        const queue = waitingQueue()
+        await openFactory({ dj: playedReads(queue.reads) })
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+        await screen.findByTestId('app-notice-action')
+        expect(screen.queryByTestId('rekordbox-edit-notice')).not.toBeInTheDocument()
+      })
+
+      it('stops suggesting the waiting pair in the Matching playlist too', async () => {
+        const queue = waitingQueue()
+        await openFactory({ dj: playedReads(queue.reads) })
+        fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+        fireEvent.click(await screen.findByTestId('matching-suggestion-match'))
+        await waitFor(() => expect(queue.reads.match).toHaveBeenCalled())
+        await waitFor(() => expect(screen.queryByTestId('matching-suggestion')).toBeNull())
+      })
+
+      // A waiting partner is seldom in rekordbox's Matching playlist yet: unnamed and unplaced,
+      // its side was left out, and the pair Surco keeps by file outlived the removal.
+      it('removes from Matching a pair still waiting, by name and by file, though its partner is not in the playlist', async () => {
+        const queue = waitingQueue()
+        const matchAll = vi
+          .fn<ProgramReads['matchAll']>()
+          .mockImplementation(async (_action, pairs) => pairs.map(() => ({ applied: true })))
+        await openFactory({
+          dj: playedReads({
+            ...queue.reads,
+            matchAll,
+            cueQueue: async () => ({
+              tracks: 0,
+              changes: 1,
+              items: [
+                {
+                  key: 'match:w',
+                  label: 'Charlie · Bravo',
+                  parts: [{ kind: 'matching', action: 'add', pair: ['c-l3', 'c-l2'] }],
+                },
+              ],
+            }),
+          }),
+        })
+        fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        fireEvent.contextMenu(rowTitled('Charlie'))
+        fireEvent.click(await screen.findByTestId('track-menu-remove'))
+        fireEvent.click(await screen.findByTestId('confirm-ok'))
+        await waitFor(() =>
+          expect(matchAll).toHaveBeenCalledWith(
+            'remove',
+            expect.arrayContaining([{ pair: ['c-l3', 'c-l2'], label: 'Charlie · Bravo' }]),
+          ),
+        )
+        expect(window.api.removeMatchingPairs).toHaveBeenCalledWith(
+          expect.arrayContaining([['/m/c.wav', '/m/b.wav']]),
+        )
+      })
+    })
+
+    it('offers no Undo for an unpairing rekordbox refused, since nothing changed to take back', async () => {
+      const match = vi
+        .fn<ProgramReads['match']>()
+        .mockResolvedValue({ applied: false, reason: 'rekordbox-running' })
+      await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
+      fireEvent.click(rowTitled('Alpha'))
+      fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+      await waitFor(() => expect(match).toHaveBeenCalled())
+      await screen.findByTestId('rekordbox-edit-notice')
+      expect(screen.queryByTestId('app-notice-action')).not.toBeInTheDocument()
+    })
+
     it('moves to a partner in the open list when the DJ picks it', async () => {
       await openFactory(matchingReads)
       fireEvent.click(rowTitled('Alpha'))
       fireEvent.click(await screen.findByTestId('matching-partner'))
       await waitFor(() => expect(rowTitled('Charlie')).toHaveAttribute('aria-selected', 'true'))
       expect(rowTitled('Alpha')).toHaveAttribute('aria-selected', 'false')
+    })
+
+    describe('a partner outside the open playlist', () => {
+      const collection = [
+        linked('/m/a.wav', 'l1'),
+        linked('/m/c.wav', 'l3'),
+        linked('/m/d.wav', 'l4'),
+      ]
+      const reads = (
+        pairs: [string, string][],
+        partnerPath: string,
+        allRows = () => collection,
+      ) => ({
+        dj: djReads({
+          rekordbox: {
+            trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(3),
+            collection: vi.fn<ProgramReads['collection']>().mockResolvedValue([
+              { contentId: 'c-l1', path: '/m/a.wav', title: 'Alpha', artist: 'DJ' },
+              { contentId: 'c-l4', path: '/m/d.wav', title: 'Delta', artist: 'DJ' },
+            ]),
+            matching: vi.fn<ProgramReads['matching']>().mockResolvedValue(pairs),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === MATCHING_ID
+                  ? [withPreview('/m/a.wav', 'c-l1'), withPreview(partnerPath, pairs[0][1])]
+                  : id === ALL_TRACKS_ID
+                    ? allRows()
+                    : FACTORY_ENTRIES,
+              ),
+          },
+        }),
+      })
+
+      it('opens All tracks of the same program with the partner selected', async () => {
+        await openFactory(reads([['c-l1', 'c-l4']], '/m/d.wav'))
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner'))
+        await waitFor(() => expect(rowTitled('Delta')).toHaveAttribute('aria-selected', 'true'))
+        expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+          'aria-current',
+          'true',
+        )
+      })
+
+      it('leaves the row the DJ clicked selected when the partner arrives later', async () => {
+        const focusListeners: ((focused: boolean) => void)[] = []
+        let allRows = collection.slice(0, 2)
+        await openFactory({
+          ...reads([['c-l1', 'c-l4']], '/m/d.wav', () => allRows),
+          onWindowFocus: (cb: (focused: boolean) => void) => {
+            focusListeners.push(cb)
+            return () => {}
+          },
+        })
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner'))
+        await waitFor(() => expect(rowTitled('Charlie')).toBeDefined())
+        fireEvent.click(rowTitled('Charlie'))
+        allRows = collection
+        act(() => {
+          for (const l of focusListeners) l(true)
+        })
+        await waitFor(() => expect(rowTitled('Delta')).toBeDefined())
+        expect(rowTitled('Charlie')).toHaveAttribute('aria-selected', 'true')
+        expect(rowTitled('Delta')).toHaveAttribute('aria-selected', 'false')
+      })
+
+      // Already in All tracks the view does not reopen, so the row the DJ had selected is still
+      // selected when the pick is made: taken for a later choice, it left the pick doing nothing.
+      it('selects a partner that arrives later when picked from All tracks with a row selected', async () => {
+        const focusListeners: ((focused: boolean) => void)[] = []
+        let allRows = collection.slice(0, 2)
+        await openFactory({
+          ...reads([['c-l1', 'c-l4']], '/m/d.wav', () => allRows),
+          onWindowFocus: (cb: (focused: boolean) => void) => {
+            focusListeners.push(cb)
+            return () => {}
+          },
+        })
+        fireEvent.click(await screen.findByTestId(`source-node-${ALL_TRACKS_ID}`))
+        await waitFor(() => expect(rowTitled('Charlie')).toBeDefined())
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner'))
+        allRows = collection
+        act(() => {
+          for (const l of focusListeners) l(true)
+        })
+        await waitFor(() => expect(rowTitled('Delta')).toHaveAttribute('aria-selected', 'true'))
+        expect(rowTitled('Alpha')).toHaveAttribute('aria-selected', 'false')
+      })
+
+      it('stays in the playlist when the collection does not hold the partner', async () => {
+        await openFactory(reads([['c-l1', 'c-l9']], '/m/z.wav'))
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner'))
+        expect(screen.getByTestId('source-node-f')).toHaveAttribute('aria-current', 'true')
+      })
+
+      it('stays in the playlist when the partner is already in it', async () => {
+        await openFactory(matchingReads)
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner'))
+        await waitFor(() => expect(rowTitled('Charlie')).toHaveAttribute('aria-selected', 'true'))
+        expect(screen.getByTestId('source-node-f')).toHaveAttribute('aria-current', 'true')
+      })
     })
   })
 
@@ -7868,6 +8534,25 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
     })
 
+    it('shows no shift on a To review row Surco marked in this program, since its cues there are Surco’s on the new file', async () => {
+      await openFactory({
+        replacedTracks: vi
+          .fn()
+          .mockResolvedValue([{ ...REPLACED[0], markedIn: ['rekordbox'] }, REPLACED[1]]),
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() =>
+        expect(titles()).toEqual([
+          expect.stringContaining('Charlie'),
+          expect.stringContaining('Alpha'),
+        ]),
+      )
+      const [charlie, alpha] = screen.getAllByTestId('track-row')
+      expect(within(charlie).queryByTestId('track-replaced')).toBeNull()
+      expect(within(alpha).getByTestId('track-replaced')).toHaveAttribute('data-state', 'moved')
+    })
+
     // Right after Update the row is the Tracks item that made the new file: its own path is
     // the download, and only the file it wrote is the one To review lists.
     it('marks and opens a track replaced in this session by the file the replacement wrote', async () => {
@@ -8004,6 +8689,44 @@ describe('App source playlists', () => {
       await waitFor(() => expect(screen.queryByTestId('cues-reviewed')).toBeNull())
       expect(screen.getByTestId('section-maximized-overlay')).toBeInTheDocument()
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true')
+    })
+
+    // A maximized section is a dialog over the whole window: the column jumps would drop the
+    // focus on a list or results column the DJ cannot see behind it.
+    it('keeps the focus in a maximized section on a column jump', async () => {
+      await openFactory(reviewable())
+      await openCharlie()
+      fireEvent.click(
+        within(await screen.findByTestId('editor-trim')).getByTestId('section-maximize'),
+      )
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      await waitFor(() => expect(overlay).toContainElement(document.activeElement as HTMLElement))
+      fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowLeft', ctrlKey: true })
+      expect(overlay).toContainElement(document.activeElement as HTMLElement)
+      fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowRight', ctrlKey: true })
+      expect(overlay).toContainElement(document.activeElement as HTMLElement)
+    })
+
+    // The absolute jumps too: a row focused behind the overlay would take ⌫ on a track the DJ
+    // cannot see.
+    it('keeps the focus and the selection in a maximized section on a jump to the list or the results', async () => {
+      await openFactory(reviewable())
+      await openCharlie()
+      fireEvent.click(
+        within(await screen.findByTestId('editor-trim')).getByTestId('section-maximize'),
+      )
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      await waitFor(() => expect(overlay).toContainElement(document.activeElement as HTMLElement))
+      const selected = () =>
+        screen.getAllByTestId('track-row').find((r) => r.getAttribute('aria-selected') === 'true')
+      const before = selected()
+      expect(before).toBeDefined()
+      fireEvent.keyDown(document.activeElement as Element, { key: '1', ctrlKey: true })
+      expect(overlay).toContainElement(document.activeElement as HTMLElement)
+      expect(selected()).toBe(before)
+      fireEvent.keyDown(document.activeElement as Element, { key: '2', ctrlKey: true })
+      expect(overlay).toContainElement(document.activeElement as HTMLElement)
+      expect(selected()).toBe(before)
     })
 
     // A real key press lets React finish the work one window listener left before the next one
@@ -8578,6 +9301,19 @@ describe('App source playlists', () => {
           ['remove', ['r3', 'r4']],
           ['add', ['r1', 'r4']],
         ])
+      })
+
+      it('merges from the editor the two blocks the selection spans, as the row menu does', async () => {
+        const match = await openApartBlocks()
+        selectRows(0, 3)
+        fireEvent.click(await screen.findByTestId('matching-pair-selection'))
+        await waitFor(() =>
+          expect(calls(match)).toEqual([
+            ['remove', ['r5', 'r6']],
+            ['add', ['r1', 'r5']],
+            ['add', ['r1', 'r6']],
+          ]),
+        )
       })
 
       it('merges two separate blocks by moving the second head and its followers under the first head', async () => {
@@ -12397,6 +13133,29 @@ describe('App keyboard shortcuts', () => {
     fireEvent.keyDown(screen.getByTestId('field-artist'), { key: 'ArrowUp', altKey: true })
     await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue('Typed Artist'))
     await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveFocus())
+  })
+
+  // ↓ at the end of a field opens that field's menu. The list's own ↓ (next track) must not
+  // also run behind it and swap the track the DJ is filling in.
+  it('opens the field menu with Down at the end of a field and stays on the same track', async () => {
+    setApi({
+      readTags: vi.fn(async (path: string) => ({
+        title: path.endsWith('a.wav') ? 'Alpha' : 'Bravo',
+        artist: path.endsWith('a.wav') ? 'Ann' : 'Bob',
+      })),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue('Ann'))
+    const artist = screen.getByTestId('field-artist') as HTMLInputElement
+    artist.focus()
+    artist.setSelectionRange(3, 3)
+    fireEvent.keyDown(artist, { key: 'ArrowDown' })
+    const menu = screen.getByTestId('field-insert-menu')
+    await waitFor(() => expect(within(menu).getAllByRole('menuitem')[0]).toHaveFocus())
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('field-artist')).toHaveValue('Ann')
   })
 
   // The palette button is a bare glyph, so its hover hint is the only place the bar shows
@@ -18051,17 +18810,32 @@ describe('App clean-up on load', () => {
     expect(window.api.applyListFixes).not.toHaveBeenCalled()
   })
 
-  it('says what was cleaned in the editor and puts the value as read back on undo', async () => {
+  it('says what was cleaned on the restore arrow and puts the value as read back with it', async () => {
     cleanApi({ autoCleanSpacing: true }, spaced)
     await renderApp()
     await load(2)
-    expect(await screen.findByTestId('field-cleaned-title')).toHaveTextContent(
-      'Cleaned joined repeated spaces',
+    expect(await screen.findByTestId('field-restore-title')).toHaveAccessibleDescription(
+      'joined repeated spaces',
     )
-    fireEvent.click(screen.getByTestId('field-cleaned-undo-title'))
+    fireEvent.click(screen.getByTestId('field-restore-title'))
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha  Mix'))
-    expect(screen.queryByTestId('field-cleaned-title')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('field-restore-title')).not.toBeInTheDocument()
     expect(screen.queryByTestId('track-cleaned')).not.toBeInTheDocument()
+  })
+
+  // ⌘Z after the arrow brings the clean value back with its mark and its arrow: left marked
+  // as undone, the clean title would have no way back to the value as read.
+  it('brings the clean value, its mark and its arrow back when the restore is undone', async () => {
+    cleanApi({ autoCleanSpacing: true }, spaced)
+    await renderApp()
+    await load(2)
+    fireEvent.click(await screen.findByTestId('field-restore-title'))
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha  Mix'))
+    act(() => screen.getByTestId('field-title').blur())
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha Mix'))
+    expect(screen.getByTestId('field-restore-title')).toBeInTheDocument()
+    expect(screen.getByTestId('track-cleaned')).toBeInTheDocument()
   })
 
   it('writes a name the way most of the list does only when the majority is clear', async () => {
@@ -18128,8 +18902,8 @@ describe('App clean-up of a space the read already trimmed', () => {
     const { saveLastSession, processTrack } = spacedApi({ autoCleanSpacing: true })
     await renderApp()
     await load()
-    expect(await screen.findByTestId('field-cleaned-title')).toHaveTextContent(
-      'Cleaned removed a leading space · Undo',
+    expect(await screen.findByTestId('field-restore-title')).toHaveAccessibleDescription(
+      'removed a leading space',
     )
     await waitFor(
       () =>
@@ -18152,14 +18926,14 @@ describe('App clean-up of a space the read already trimmed', () => {
     await load()
     await waitFor(() => expect(saveLastSession).toHaveBeenCalled(), { timeout: 3000 })
     expect(lastEdits(saveLastSession)).toEqual({})
-    expect(screen.queryByTestId('field-cleaned-title')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('field-restore-title')).not.toBeInTheDocument()
   })
 
   it('undoes back to the file as it is, with nothing left to save', async () => {
     const { saveLastSession } = spacedApi({ autoCleanSpacing: true })
     await renderApp()
     await load()
-    fireEvent.click(await screen.findByTestId('field-cleaned-undo-title'))
+    fireEvent.click(await screen.findByTestId('field-restore-title'))
     await waitFor(() =>
       expect(screen.getByTestId('field-title')).toHaveValue(' Mayday (Original mix)'),
     )
@@ -20043,5 +20817,107 @@ describe('App Similar to list', () => {
     await findSimilarOfAlpha()
     fireEvent.click(await screen.findByTestId('confirm-ok'))
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+  })
+})
+
+describe('App mixed custom field taken back', () => {
+  // Typing into a blank Vinyl condition box over two conditions writes both tracks; emptying it takes that
+  // write back off the undo stack. An Undo notice left from the pause would then point at
+  // whatever step sits below, so pressing it would take back an edit the DJ never named.
+  it('leaves no Undo notice behind once an emptied mixed custom field takes its write back', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(
+        settings({
+          customFields: [{ key: 'vinylCondition', label: 'Vinyl condition' }],
+          visibleFields: ['title', 'vinylCondition'],
+        }),
+      ),
+      readMeta: vi.fn(async (path: string) => ({
+        tags: { ...emptyMetadata(), title: path === '/music/a.wav' ? 'Alpha' : 'Bravo' },
+        duration: 180,
+        cover: null,
+        foreignTags: [{ name: 'VINYLCONDITION', value: path === '/music/a.wav' ? 'NM' : 'VG+' }],
+      })),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    const field = await screen.findByTestId('field-vinylCondition')
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'x' } })
+    await waitFor(() => expect(screen.getByTestId('field-vinylCondition')).toHaveValue('x'))
+    await new Promise((r) => setTimeout(r, 300))
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.blur(field)
+
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
+    expect(screen.queryByTestId('app-notice-action')).not.toBeInTheDocument()
+  })
+})
+
+describe('App custom field typed over a selection', () => {
+  // Each pause while typing writes both tracks, and a notice per pause piled up on screen.
+  // The edit is one undo step per focus, so one ⌘Z gives both old values back.
+  it('raises no notice per pause and one undo restores both tracks', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(
+        settings({
+          customFields: [{ key: 'vinylCondition', label: 'Vinyl condition' }],
+          visibleFields: ['title', 'vinylCondition'],
+        }),
+      ),
+      readMeta: vi.fn(async (path: string) => ({
+        tags: { ...emptyMetadata(), title: path === '/music/a.wav' ? 'Alpha' : 'Bravo' },
+        duration: 180,
+        cover: null,
+        foreignTags: [{ name: 'VINYLCONDITION', value: path === '/music/a.wav' ? 'NM' : 'VG+' }],
+      })),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    const field = await screen.findByTestId('field-vinylCondition')
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'x' } })
+    await new Promise((r) => setTimeout(r, 300))
+    fireEvent.change(field, { target: { value: 'xy' } })
+    await new Promise((r) => setTimeout(r, 300))
+    expect(screen.queryByTestId('app-notice-message')).not.toBeInTheDocument()
+    fireEvent.blur(field)
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
+  })
+
+  // A chip on one track's row writes that track through the same seam, and is a deliberate
+  // click with its own undo step, so no notice follows it either.
+  it('raises no notice for a grouping chip picked on one track row', async () => {
+    setApi({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(
+          settings({ visibleFields: ['title', 'grouping'], groupingPresets: ['Bases', 'Vocals'] }),
+        ),
+      readMeta: vi.fn(async (path: string) => ({
+        tags: { ...emptyMetadata(), title: path === '/music/a.wav' ? 'Alpha' : 'Bravo' },
+        duration: 180,
+        cover: null,
+      })),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('grouping-per-track-toggle'))
+    const ids = screen.getAllByTestId(/^chip-.*-Vocals$/)
+    fireEvent.click(ids[0])
+    expect(screen.queryByTestId('app-notice-message')).not.toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() =>
+      expect(screen.queryByTestId(ids[0].getAttribute('data-testid') ?? '')).not.toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    )
   })
 })

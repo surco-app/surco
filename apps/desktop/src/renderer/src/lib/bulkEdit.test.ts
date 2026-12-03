@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TrackMetadata } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import {
+  addTagListAll,
   commonValue,
   GENRE_TAGS,
   GROUPING_TAGS,
@@ -131,6 +132,43 @@ describe('toggleTagListAll', () => {
       { id: a.id, meta: { grouping: 'Bases' } },
       { id: b.id, meta: { grouping: '' } },
     ])
+  })
+})
+
+describe('addTagListAll', () => {
+  it('adds the typed tag to every track, keeping what each one had', () => {
+    const a = track({ genre: 'House' })
+    const b = track({ genre: '' })
+    expect(addTagListAll([a, b], GENRE_TAGS, 'Techno')).toEqual([
+      { id: a.id, meta: { genre: 'House, Techno' } },
+      { id: b.id, meta: { genre: 'Techno' } },
+    ])
+  })
+
+  it('leaves out a track that already carries the tag, whatever its case', () => {
+    const a = track({ genre: 'techno' })
+    const b = track({ genre: '' })
+    expect(addTagListAll([a, b], GENRE_TAGS, 'Techno')).toEqual([
+      { id: b.id, meta: { genre: 'Techno' } },
+    ])
+  })
+
+  it('keeps a genre that holds a comma as one tag', () => {
+    const a = track({ genre: '' })
+    expect(addTagListAll([a], GENRE_TAGS, 'Folk, World, & Country')).toEqual([
+      { id: a.id, meta: { genre: 'Folk, World, & Country' } },
+    ])
+  })
+
+  it('adds a tag typed twice once, whatever its case', () => {
+    const a = track({ genre: 'House' })
+    expect(addTagListAll([a], GENRE_TAGS, 'Techno, techno')).toEqual([
+      { id: a.id, meta: { genre: 'House, Techno' } },
+    ])
+  })
+
+  it('changes nothing for a blank text', () => {
+    expect(addTagListAll([track({ genre: 'House' })], GENRE_TAGS, '  ')).toEqual([])
   })
 })
 

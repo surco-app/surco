@@ -277,6 +277,7 @@ export interface Settings {
   cuePhrasesShown: boolean
   cuePhrasesAuto: boolean
   cueAutoMarkOnOpen: boolean
+  cueAutoMarkNew: boolean
   // Where a flow placed in one program's cue editor is placed too, on the same file.
   cueFlowToRekordbox: boolean
   cueFlowToTraktor: boolean
@@ -2020,7 +2021,7 @@ export type RekordboxQueuePart =
   | { kind: 'tree'; edit: RekordboxPlaylistEdit['kind'] }
   | { kind: 'cues' }
   | { kind: 'tags' }
-  | { kind: 'matching' }
+  | { kind: 'matching'; action: 'add' | 'remove'; pair: [string, string] }
   | { kind: 'comment' }
 
 export interface RekordboxQueueItem {

@@ -107,6 +107,25 @@ export function toggleTagListAll(
     }))
 }
 
+export function addTagListAll(
+  tracks: TrackItem[],
+  list: TagList,
+  typed: string,
+): { id: string; meta: Partial<TrackMetadata> }[] {
+  const tags = splitCsv(typed, list.whole, list.separator)
+  return tracks.flatMap((t) => {
+    const before = t.meta[list.key] ?? ''
+    const after = tags.reduce(
+      (value, tag) =>
+        csvHas(value, tag, list.whole, list.separator)
+          ? value
+          : toggleCsv(value, tag, list.whole, list.separator),
+      before,
+    )
+    return after === before ? [] : [{ id: t.id, meta: { [list.key]: after } }]
+  })
+}
+
 export function tagListTags(presets: string[], tracks: TrackItem[], list: TagList): string[] {
   const seen = new Set(presets.map((tag) => tag.toLowerCase()))
   const extra = tracks

@@ -301,6 +301,24 @@ export async function appleMusicEntryLocation(persistentId: string): Promise<str
   return stdout.trim()
 }
 
+// What the renderer asks for every track it shows, and again when Music rewrites its library
+// on quit. A plain tell reopened Music right after the user quit it, so a closed Music is
+// answered from its saved library, the one the renderer matched the track against. An empty
+// answer would read as an entry without a file, so a closed Music that saved no such entry
+// fails like any other unanswered lookup.
+export async function musicEntryLocationIfOpen(
+  persistentId: string,
+  run: typeof runOsascript = runOsascript,
+  saved: () => AppleMusicLookupCandidate[] | null = loadLibraryCache,
+): Promise<string> {
+  const out = (await askWhileMusicOpen(buildLocationScript(persistentId), run)).trim()
+  if (out !== MUSIC_CLOSED) return out
+  const path = saved()?.find((e) => e.persistentId === persistentId)?.path
+  if (path === undefined)
+    throw new Error(`Music is closed and its saved library has no ${persistentId}`)
+  return path
+}
+
 // The entry's file together with the "artist - name" Music shows for it, the label that
 // carrying it over and deleting it are verified against. Read live because a track opened
 // from Music may be converted with edited tags: the job's own label would never match.
@@ -990,6 +1008,23 @@ export function whileMusicOpen(script: string): string {
     'end if',
   ].join('\n')
 }
+
+// A question that must not open Music: asked only while Music is open, and a Music that quit
+// once the check passed (-609, connection invalid) answers MUSIC_CLOSED too.
+export async function askWhileMusicOpen(
+  script: string,
+  run: typeof runOsascript = runOsascript,
+  options?: Parameters<typeof runOsascript>[1],
+): Promise<string> {
+  return run(whileMusicOpen(script), options).catch((err: unknown) => {
+    if (String(err instanceof Error ? err.message : err).includes('(-609)')) return MUSIC_CLOSED
+    throw err
+  })
+}
+
+// Inside a script's own try, a -609 means Music quit mid-script: swallowing it would send the
+// next question to a quit Music, which opens it again.
+export const RETHROW_QUIT = 'if errNum is -609 then error errText number errNum'
 
 // Reading `location` costs about 15 ms per track on an SMB-backed library (30 s for 2042
 // tracks) while a bulk read of persistent ID, name or artist takes about 0.1 s each. So the

@@ -40,6 +40,15 @@ describe('registerReplacedIpc', () => {
     expect(await handler('replaced:list')({})).toEqual([entry])
   })
 
+  it('restores a marked track too, so Undo of Reviewed reaches it', async () => {
+    const store = await setup()
+    const marked = { newPath: '/m/m.flac', marked: true, replacedAt: 2, pending: ['rekordbox'] }
+    store.add(marked as never)
+    await handler('replaced:review')({}, '/m/m.flac')
+    await handler('replaced:restore')({}, marked)
+    expect(await handler('replaced:list')({})).toEqual([marked])
+  })
+
   it('ignores a review that names no path or names programs that do not exist', async () => {
     const store = await setup()
     store.add(entry)
@@ -64,5 +73,22 @@ describe('registerReplacedIpc', () => {
     expect(store.list()).toEqual([])
     await handler('replaced:restore')({}, moved)
     expect(store.list()).toEqual([moved])
+  })
+
+  it('restores the programs Surco marked a replaced track in and refuses programs that do not exist', async () => {
+    const store = await setup()
+    await handler('replaced:restore')({}, { ...entry, markedIn: ['bogus'] })
+    expect(store.list()).toEqual([])
+    await handler('replaced:restore')({}, { ...entry, markedIn: ['rekordbox'] })
+    expect(store.list()).toEqual([{ ...entry, markedIn: ['rekordbox'] }])
+  })
+
+  it('restores a moved marked track with its earlier paths and refuses earlier paths that are not paths', async () => {
+    const store = await setup()
+    const marked = { newPath: '/m/m.flac', marked: true, replacedAt: 2, pending: ['rekordbox'] }
+    await handler('replaced:restore')({}, { ...marked, formerPaths: [3] })
+    expect(store.list()).toEqual([])
+    await handler('replaced:restore')({}, { ...marked, formerPaths: ['/m/m.mp3'] })
+    expect(store.list()).toEqual([{ ...marked, formerPaths: ['/m/m.mp3'] }])
   })
 })

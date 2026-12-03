@@ -491,6 +491,12 @@ export function appleMusicModule(real: AppleMusic): AppleMusic {
       const entry = live(persistentId)
       return entry ? fileOf(entry) : ''
     },
+    musicEntryLocationIfOpen: async (persistentId) => {
+      const entry = live(persistentId)
+      if (entry) return fileOf(entry)
+      if (state.running) return ''
+      throw new Error(`Music is closed and its saved library has no ${persistentId}`)
+    },
     appleMusicEntry: async (persistentId) => {
       const entry = live(persistentId)
       return entry ? { label: label(entry), path: fileOf(entry) } : { label: '', path: '' }
@@ -600,6 +606,7 @@ function transfer(
 
 export async function playlistsModule(): Promise<Playlists> {
   const real = await vi.importActual<Playlists>('../main/appleMusicPlaylists')
+  const realMusic = await vi.importActual<AppleMusic>('../main/applemusic')
   const entriesOf = (ids: string[]) => ids.flatMap((id) => live(id) ?? [])
   return {
     ...real,
@@ -619,8 +626,14 @@ export async function playlistsModule(): Promise<Playlists> {
       const tracks = playlist ? entriesOf(playlist.entries) : []
       return real.parsePlaylistTracks(tracks.length === 0 ? '\n' : trackRows(tracks))
     },
-    readAppleMusicEntry: async (path, persistentIds) =>
-      real.entryForFile(real.parsePlaylistTracks(trackRows(entriesOf(persistentIds))), path),
+    readAppleMusicEntry: (path, persistentIds) =>
+      real.readAppleMusicEntry(path, persistentIds, async (script) => {
+        if (script !== realMusic.whileMusicOpen(real.buildEntriesScript(persistentIds)))
+          throw new Error(`scenario: unexpected osascript\n${script}`)
+        if (!state.running) return realMusic.MUSIC_CLOSED
+        const tracks = entriesOf(persistentIds)
+        return tracks.length === 0 ? '\n' : trackRows(tracks)
+      }),
   }
 }
 

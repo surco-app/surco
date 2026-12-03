@@ -16,9 +16,9 @@ vi.mock('./settings', () => ({
 }))
 
 import type { TrackMetadata } from '../shared/types'
+import { encodeBase91 } from './base91'
 import { convertAudio } from './ffmpeg'
 import { beginNmlBatch, endNmlBatch } from './nmlBatch'
-import { encodeBase91 } from './base91'
 import {
   buildTraktorTree,
   injectAiffPriv,

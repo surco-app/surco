@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import type { DropTaste } from '../../../shared/autoCue'
+import { dropsOnGrid, withoutCallInBar } from '../../../shared/autoMarkAccept'
 import type { CueFlow } from '../../../shared/cueFlows'
 import { rejectedCues } from '../../../shared/cueRules'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
@@ -13,7 +14,7 @@ import type { TrackCues } from '../../../shared/types'
 import { readPlaylist } from '../hooks/useSourceBrowser'
 import { useTrackCues } from '../hooks/useTrackCues'
 import { HEAVY_PROBE_GC_MS } from '../lib/analysisQueries'
-import { dropInputOf, dropsOnGrid, withoutCallInBar } from '../lib/cueAutoMark'
+import { dropInputOf } from '../lib/cueAutoMark'
 import {
   collectionChoices,
   EXAMPLE_DURATION_MS,
@@ -26,6 +27,7 @@ import {
   trackOfCues,
   trackPlan,
 } from '../lib/cueExample'
+import { lastInputWasKeyboard } from '../lib/inputModality'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { clipBox, MENU_GAP } from './CueRuleRow'
 import { CueWave } from './CueWave'
@@ -97,6 +99,7 @@ function TrackChoices({
   onClose: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const [keyed] = useState(lastInputWasKeyboard)
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
   const exampleRef = useRef<HTMLButtonElement>(null)
@@ -167,6 +170,7 @@ function TrackChoices({
     <div
       ref={menuRef}
       data-testid="cue-preview-track-menu"
+      data-bare={keyed}
       className="animate-pop-flat absolute inset-x-0 top-full z-20 mt-1 origin-top rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
     >
       {programs.length > 1 && (

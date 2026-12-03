@@ -8,8 +8,8 @@ import { MY_FLOW } from '../../../shared/cueFlows'
 import { ALL_SLOTS } from '../../../shared/cueRules'
 import type { LibraryTracks, Settings, TrackCues } from '../../../shared/types'
 import '../i18n'
+import { reduceDraft, startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
-import { reduceDraft, startDraft } from '../lib/cueDraft'
 import {
   cueDraftKey,
   keepDraft,

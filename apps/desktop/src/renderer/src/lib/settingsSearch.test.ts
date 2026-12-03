@@ -88,6 +88,10 @@ describe('the shipped index', () => {
     },
   )
 
+  it('finds the new-track marking switch by typing what it does', () => {
+    expect(ids('new tracks')).toContain('cueFlows.autoMarkNew')
+  })
+
   it('finds the VirtualDJ folder in DJ programs, so a DJ who moved VirtualDJ can point Surco at it', () => {
     const enT = (k: string): string => {
       const found = k.split('.').reduce<unknown>((o, p) => (o as Record<string, unknown>)?.[p], en)

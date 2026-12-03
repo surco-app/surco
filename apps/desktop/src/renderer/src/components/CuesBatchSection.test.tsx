@@ -4,16 +4,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type CommentMode, phrasedComment } from '../../../shared/phraseCount'
 import type { LibraryTracks, Settings, TrackCues } from '../../../shared/types'
 import i18n from '../i18n'
-import { startDraft } from '../lib/cueDraft'
 import {
-  autoMarkOf,
   autoMarkAnswered,
+  autoMarkOf,
   cueDraftKey,
   keepAutoMark,
   keepDraft,
@@ -51,7 +51,6 @@ const TARGETS = [
   { contentId: '103', path: '/m/a.wav', label: 'Maniac' },
   { contentId: '104', path: '/m/b.wav', label: 'Summer Sky' },
 ]
-
 
 // Save shows up while the batch still reads the tracks, and stays disabled until it is done.
 // Under the load of the whole suite the click landed in that window and was lost.

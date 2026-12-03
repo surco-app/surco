@@ -547,6 +547,14 @@ describe('the recently added list', () => {
     expect(edge).not.toHaveProperty('key')
   })
 
+  // A Matching partner named from the collection shows its key pill like the others, so the row
+  // does not grow when rekordbox's Matching playlist is read again.
+  it('carries the key of a track that has one and leaves it out otherwise', () => {
+    const rows = readRekordboxCollection(rdb)
+    expect(rows.find((r) => r.contentId === 'c1')?.key).toBe('4B')
+    expect(rows.find((r) => r.contentId === 'old')).not.toHaveProperty('key')
+  })
+
   it('reads the track length into durationSec', () => {
     expect(readRekordboxCollection(rdb).find((r) => r.contentId === 'c2')?.durationSec).toBe(338)
   })

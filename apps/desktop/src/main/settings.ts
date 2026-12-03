@@ -112,6 +112,7 @@ export const defaults: Settings = {
   cuePhrasesShown: true,
   cuePhrasesAuto: false,
   cueAutoMarkOnOpen: true,
+  cueAutoMarkNew: false,
   cueFlowToRekordbox: true,
   cueFlowToTraktor: true,
   cueFlowToEngine: true,
@@ -437,6 +438,7 @@ function mergeSettings(base: Settings, patch: Partial<Settings>): Settings {
     cuePhrasesShown: (patch.cuePhrasesShown ?? base.cuePhrasesShown) !== false,
     cuePhrasesAuto: (patch.cuePhrasesAuto ?? base.cuePhrasesAuto) === true,
     cueAutoMarkOnOpen: (patch.cueAutoMarkOnOpen ?? base.cueAutoMarkOnOpen) !== false,
+    cueAutoMarkNew: (patch.cueAutoMarkNew ?? base.cueAutoMarkNew) === true,
     cueFlowToRekordbox: (patch.cueFlowToRekordbox ?? base.cueFlowToRekordbox) !== false,
     cueFlowToTraktor: (patch.cueFlowToTraktor ?? base.cueFlowToTraktor) !== false,
     cueFlowToEngine: (patch.cueFlowToEngine ?? base.cueFlowToEngine) !== false,
@@ -810,5 +812,6 @@ export function settingsPatchEffects(patch: Partial<Settings>) {
     announce: QUEUE_LIBRARY_PATHS.filter(([, key]) => patch[key] !== undefined).map(
       ([program]) => program,
     ),
+    clearAutoMarkPending: patch.cueAutoMarkNew === false,
   }
 }

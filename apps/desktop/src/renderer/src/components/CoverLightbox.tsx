@@ -28,6 +28,11 @@ export function CoverLightbox({ src, fullResFrom, nav, onClose }: Props): React.
   const { t: tr } = useTranslation()
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null)
   const { data: fullSrc } = useCoverFull(fullResFrom)
+  const [dimsSrc, setDimsSrc] = useState(src)
+  if (dimsSrc !== src) {
+    setDimsSrc(src)
+    setDims(null)
+  }
 
   // The lightbox is editor-local, so it dismisses itself. Captured and prevented: App's
   // global handler is registered first and, with no App modal open, would otherwise clear
@@ -53,26 +58,27 @@ export function CoverLightbox({ src, fullResFrom, nav, onClose }: Props): React.
       cap="90vh"
       className="flex max-w-[90vw] flex-col items-center gap-2"
     >
-      <img
-        data-testid="cover-lightbox-img"
-        src={fullSrc ?? src}
-        alt={tr('editor.coverAlt')}
-        onLoad={(e) =>
-          setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
-        }
-        className="max-h-[82vh] max-w-[90vw] rounded-xl object-contain outline outline-1 -outline-offset-1 outline-on-scrim/10"
-      />
-      <div className="flex items-center gap-2 text-xs tabular-nums text-fg-dim">
+      {/* The box keeps its size while the full cover loads; the cover is never blown up past
+      its own pixels, which would blur the very detail it is opened to judge, and its rounded
+      edge hugs the picture rather than the empty square around a cover that is not square. */}
+      <div className="flex size-[min(82vh,90vw)] items-center justify-center">
+        <img
+          data-testid="cover-lightbox-img"
+          src={fullSrc ?? src}
+          alt={tr('editor.coverAlt')}
+          onLoad={(e) =>
+            setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
+          }
+          className="max-h-full max-w-full rounded-xl outline outline-1 -outline-offset-1 outline-on-scrim/10"
+        />
+      </div>
+      <div className="flex min-h-[1lh] items-center gap-2 text-xs tabular-nums text-fg-dim">
         {nav && (
           <span data-testid="cover-lightbox-count">
             {nav.position}/{nav.count}
           </span>
         )}
-        {dims && (
-          <span data-testid="cover-lightbox-resolution">
-            {dims.w} × {dims.h} px
-          </span>
-        )}
+        <span data-testid="cover-lightbox-resolution">{dims && `${dims.w} × ${dims.h} px`}</span>
       </div>
       {nav && (
         <>

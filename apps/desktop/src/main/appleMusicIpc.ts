@@ -14,7 +14,12 @@ import type {
 } from '../shared/types'
 import { activity } from './activity'
 import { createConcurrencyLimiter } from './analysisLimiter'
-import { artworkDir, fetchAppleMusicArtwork, keptArtwork } from './appleMusicArtwork'
+import {
+  artworkDir,
+  fetchAppleMusicArtwork,
+  fetchOpenMusicArtwork,
+  keptArtwork,
+} from './appleMusicArtwork'
 import { loadLibraryCache, saveLibraryCache } from './appleMusicLibraryCache'
 import { attachMissingArtwork } from './appleMusicPlaylistArt'
 import {
@@ -42,6 +47,7 @@ import {
   deleteFromAppleMusic,
   dumpAppleMusicLibrary,
   dumpMusicReview,
+  musicEntryLocationIfOpen,
   musicFileEntries,
   revealInAppleMusic,
   setAppleMusicField,
@@ -245,7 +251,7 @@ export function registerAppleMusicIpc(
   // and main processes only files it granted, so the location is granted as it leaves.
   ipcMain.handle('applemusic:entryLocation', async (_e, persistentId: string) => {
     if (process.platform !== 'darwin') return ''
-    const location = await appleMusicEntryLocation(persistentId)
+    const location = await appleMusicLimiter.run(() => musicEntryLocationIfOpen(persistentId))
     deps.allowMedia?.(location)
     return location
   })
@@ -375,7 +381,7 @@ export function registerAppleMusicIpc(
     if (process.platform !== 'darwin') return null
     const tracks = await attachMissingArtwork(await readAppleMusicEntry(path, persistentIds), {
       hasEmbedded: async (file) => Boolean((await readMeta(file)).cover),
-      fetchArtwork: fetchAppleMusicArtwork,
+      fetchArtwork: fetchOpenMusicArtwork,
       outDir: artworkDir,
     })
     return tracks.meta[path] ?? null

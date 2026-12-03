@@ -28,6 +28,7 @@ export function DiscogsTokenField({
         data-testid={testid}
         value={value}
         disabled={disabled}
+        spellCheck={false}
         onChange={(e) => onChange(e.target.value)}
         placeholder={tr('settings.tokenPlaceholder')}
         className="w-full rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)] disabled:cursor-not-allowed"

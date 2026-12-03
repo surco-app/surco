@@ -99,10 +99,16 @@ describe('waitingCueQueueSection', () => {
 
   it('hands the Serato and VirtualDJ queues to the verification', () => {
     const source = readFileSync(join(__dirname, 'index.ts'), 'utf-8')
+    expect(source).toMatch(
+      /const queueSettled: ProgramQueueDeps\['settled'\] = \(program, result\) => \{\s+queueChecks\.settled\(program, result\)/,
+    )
+    expect(source).toMatch(
+      /const queueDiscarded = \(program: CueProgram\): void => \{\s+queueChecks\.discarded\(program\)/,
+    )
     for (const program of ['serato', 'virtualdj'])
       expect(source).toMatch(
         new RegExp(
-          `cueQueue: waitingCueQueueSection\\(${program}CueQueue, \\{[^}]*onSettled: \\(result\\) => queueChecks\\.settled\\('${program}', result\\),\\s+onDiscarded: \\(\\) => queueChecks\\.discarded\\('${program}'\\),`,
+          `cueQueue: waitingCueQueueSection\\(${program}CueQueue, \\{[^}]*onSettled: \\(result\\) => queueSettled\\('${program}', result\\),\\s+onDiscarded: \\(\\) => queueDiscarded\\('${program}'\\),`,
         ),
       )
   })

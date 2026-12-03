@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import type { DjProgram } from '../../../shared/djProgram'
-import type { ReplacedEntry } from '../../../shared/toReview'
+import type { ToReviewEntry } from '../../../shared/toReview'
 
 export const REPLACED_QUERY = ['replaced-tracks'] as const
-const NO_REPLACED: ReplacedEntry[] = []
+const NO_REPLACED: ToReviewEntry[] = []
 
-export function useReplacedTracks(): ReplacedEntry[] {
+export function useReplacedTracks(): ToReviewEntry[] {
   const queryClient = useQueryClient()
   useEffect(
     () =>
@@ -24,8 +24,8 @@ export function useReplacedTracks(): ReplacedEntry[] {
 }
 
 export function useReviewReplaced(): {
-  review: (path: string, programs?: DjProgram[]) => Promise<ReplacedEntry | null>
-  restore: (entry: ReplacedEntry) => Promise<void>
+  review: (path: string, programs?: DjProgram[]) => Promise<ToReviewEntry | null>
+  restore: (entry: ToReviewEntry) => Promise<void>
 } {
   const queryClient = useQueryClient()
   return {

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Api } from '../../../../preload/api'
 import { ALL_TRACKS_ID } from '../../../../shared/allTracks'
 import type { DropInput, DropProposal, DropTaste } from '../../../../shared/autoCue'
+import { dropsOnGrid } from '../../../../shared/autoMarkAccept'
 import {
   BUNDLED_FLOWS,
   CALLS_ONLY,
@@ -25,7 +26,6 @@ import { hotCueColor } from '../../../../shared/rekordboxCueColors'
 import { traktorContentId } from '../../../../shared/traktorContent'
 import type { SourcePlaylistEntry, TrackCues } from '../../../../shared/types'
 import i18n from '../../i18n'
-import { dropsOnGrid } from '../../lib/cueAutoMark'
 import {
   EXAMPLE_DROP,
   EXAMPLE_DURATION_MS,
@@ -67,6 +67,7 @@ let last: Pick<
   | 'cuePhrasesShown'
   | 'cuePhrasesAuto'
   | 'cueAutoMarkOnOpen'
+  | 'cueAutoMarkNew'
   | 'cueFlowToRekordbox'
   | 'cueFlowToTraktor'
   | 'cueFlowToEngine'
@@ -114,6 +115,7 @@ function Harness({
     cuePhrasesShown: true,
     cuePhrasesAuto: false,
     cueAutoMarkOnOpen: true,
+    cueAutoMarkNew: false,
     cueFlowToRekordbox: true,
     cueFlowToTraktor: true,
     cueFlowToEngine: true,
@@ -487,6 +489,34 @@ describe('CuesTab', () => {
     expect(screen.getByText('Sugerir marcas al abrir una pista sin cues')).toBeInTheDocument()
     fireEvent.click(toggle)
     expect(last?.cueAutoMarkOnOpen).toBe(false)
+  })
+
+  it('keeps marking new tracks off until the DJ asks for it, so saving never places cues unasked', async () => {
+    await i18n.changeLanguage('es')
+    afterTest = () => i18n.changeLanguage('en')
+    render(<Harness />)
+    const toggle = screen.getByTestId('settings-cue-auto-mark-new')
+    expect(toggle).not.toBeChecked()
+    expect(toggle).toBeEnabled()
+    expect(screen.getByText('Marcar las pistas nuevas con mi flujo')).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(last?.cueAutoMarkNew).toBe(true)
+  })
+
+  it('leaves the new-track marking switch visible but disabled while the flow is Manual, because there is no flow to place', () => {
+    render(<Harness active="manual" />)
+    const toggle = screen.getByTestId('settings-cue-auto-mark-new')
+    expect(toggle).toBeVisible()
+    expect(toggle).toBeDisabled()
+  })
+
+  it('explains in a hint that a new track gets the flow and lands in To review', () => {
+    render(<Harness />)
+    expect(
+      screen.getAllByText(
+        'After saving a new track, Surco places your flow on it and lists it in To review.',
+      ).length,
+    ).toBeGreaterThan(0)
   })
 
   it('lets a DJ who does not count phrases turn them off, and shows them to everyone else as before', async () => {
@@ -2269,4 +2299,25 @@ describe('the order of the rules', () => {
     expect(screen.getByTestId('cue-rule-0')).toBeInTheDocument()
     expect(screen.queryByTestId('cue-rule-0-move')).toBeNull()
   })
+})
+
+// Space or Enter on the flow picker or «…» expects the menu on the next frame: no pop.
+describe('CuesTab menus entrance', () => {
+  it.each([
+    ['picker', openPicker],
+    ['more', openMore],
+  ])(
+    'opens the %s menu without the pop when a key opened it, and with it on a click',
+    (_, openIt) => {
+      render(<Harness />)
+      fireEvent.keyDown(window, { key: 'Enter' })
+      openIt()
+      expect(screen.getByRole('menu')).toHaveAttribute('data-bare', 'true')
+      cleanup()
+      render(<Harness />)
+      fireEvent.pointerDown(window)
+      openIt()
+      expect(screen.getByRole('menu')).toHaveAttribute('data-bare', 'false')
+    },
+  )
 })

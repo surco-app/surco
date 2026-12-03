@@ -373,10 +373,24 @@ describe('rekordbox queue', () => {
     expect(onDiscard).not.toHaveBeenCalled()
     q.enqueue([], [a])
     q.discard()
-    expect(onDiscard).toHaveBeenLastCalledWith([a])
+    expect(onDiscard).toHaveBeenLastCalledWith([a], [])
     q.enqueue([rename], [b])
     q.discardCurrent()
-    expect(onDiscard).toHaveBeenLastCalledWith([b])
+    expect(onDiscard).toHaveBeenLastCalledWith([b], [rename])
+  })
+
+  // Surco's marks for a new track wait on their op: a discard forgets them, so whoever
+  // keeps them has to hear which ops went, even with no repoint among them.
+  it('hands the ops a discard or a restore drops to onDiscard too', () => {
+    const onDiscard = vi.fn()
+    const q = createRekordboxQueue(deps({ onDiscard }))
+    q.enqueue([rename])
+    q.discard()
+    expect(onDiscard).toHaveBeenLastCalledWith([], [rename])
+    q.enqueue([rename])
+    q.discardCurrent()
+    expect(onDiscard).toHaveBeenCalledTimes(2)
+    expect(onDiscard).toHaveBeenLastCalledWith([], [rename])
   })
 
   it('lifts the hold on this collection without discarding what waits for another', async () => {
@@ -1058,6 +1072,7 @@ describe('cues in the queue', () => {
     ])
   })
 
+  // The window lists a waiting pair among the partners, so it needs the pair, not only its name.
   it('shows a waiting Matching pair as a change of its own, not as a track', () => {
     const queue = createRekordboxQueue(deps())
     queue.enqueue([
@@ -1073,7 +1088,11 @@ describe('cues in the queue', () => {
       tracks: 0,
       changes: 1,
       items: [
-        { key: 'match:m', label: 'Let Yourself Go · Take Me Home', parts: [{ kind: 'matching' }] },
+        {
+          key: 'match:m',
+          label: 'Let Yourself Go · Take Me Home',
+          parts: [{ kind: 'matching', action: 'add', pair: ['1', '2'] }],
+        },
       ],
     })
   })

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import { CoverLightbox } from './CoverLightbox'
@@ -96,5 +96,25 @@ describe('CoverLightbox', () => {
     press('ArrowRight')
     expect(onClose).not.toHaveBeenCalled()
     expect(onStep).not.toHaveBeenCalled()
+  })
+
+  // The readout used to appear only after load and keep the previous image's size while the
+  // next one loaded, so the box jumped and told a stale number.
+  it('keeps the size line and empties it until the next image has loaded', () => {
+    const client = new QueryClient()
+    const ui = (src: string) => (
+      <QueryClientProvider client={client}>
+        <CoverLightbox src={src} onClose={vi.fn()} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ui('blob:one'))
+    const img = screen.getByTestId('cover-lightbox-img')
+    Object.defineProperty(img, 'naturalWidth', { value: 650, configurable: true })
+    Object.defineProperty(img, 'naturalHeight', { value: 650, configurable: true })
+    expect(screen.getByTestId('cover-lightbox-resolution')).toBeEmptyDOMElement()
+    fireEvent.load(img)
+    expect(screen.getByTestId('cover-lightbox-resolution')).toHaveTextContent('650 × 650 px')
+    rerender(ui('blob:two'))
+    expect(screen.getByTestId('cover-lightbox-resolution')).toBeEmptyDOMElement()
   })
 })

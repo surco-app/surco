@@ -33,15 +33,16 @@ import {
   djLibraryFileUse,
   libraryCopyInfo,
   libraryGenresOf,
+  libraryTracksIn,
   libraryTracksOf,
   usedByDjLibrary,
 } from './libraryFileUse'
 import * as rekordboxDb from './rekordboxDb'
-import * as worker from './worker'
 import { REKORDBOX_KEY } from './rekordboxDb'
 import { concat, frame, track, utf16be } from './seratoDatabaseFixture'
 import { type SeratoLibraryRoot, seratoLibraryRoots } from './seratoLibrary'
 import { virtualdjLibraryRoots } from './virtualdjLibrary'
+import * as worker from './worker'
 
 const OFF = { rekordbox: '', engine: '', traktor: '', serato: [], virtualdj: [] }
 let root: string
@@ -50,7 +51,7 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'surco-file-use-'))
 })
 
-async function rekordbox(folderPath: string): Promise<string> {
+async function rekordbox(folderPath: string, ...more: string[]): Promise<string> {
   const path = join(root, `master-${Math.random().toString(36).slice(2)}.db`)
   const db = new Database(path)
   db.pragma(`cipher='sqlcipher'`)
@@ -60,9 +61,11 @@ async function rekordbox(folderPath: string): Promise<string> {
     ID VARCHAR(255) PRIMARY KEY, FolderPath VARCHAR(255), FileNameL VARCHAR(255),
     FileType INTEGER, FileSize INTEGER, rb_local_deleted TINYINT(1) DEFAULT 0
   )`)
-  db.prepare(
+  const insert = db.prepare(
     'INSERT INTO djmdContent (ID, FolderPath, FileNameL, FileType, FileSize) VALUES (?, ?, ?, 1, 10)',
-  ).run('1', folderPath, folderPath.slice(folderPath.lastIndexOf('/') + 1))
+  )
+  for (const [i, path] of [folderPath, ...more].entries())
+    insert.run(String(i + 1), path, path.slice(path.lastIndexOf('/') + 1))
   db.close()
   return path
 }
@@ -488,6 +491,98 @@ describe('libraryTracksOf', () => {
         virtualdj: [],
       }),
     ).toEqual({ rekordbox: '1' })
+  })
+})
+
+// Marking new tracks drops a track its program no longer has, so only a library that was
+// read can say a track is gone: one that is not set or cannot be read must throw.
+describe('libraryTracksIn', () => {
+  it('names the track the program holds for each file, and leaves out the files it lacks', async () => {
+    const dir = await engine('/Volumes/M/Music/a.mp3', '/Volumes/M/Music/b.mp3')
+    expect(
+      await libraryTracksIn('engine', { ...OFF, engine: dir }, [
+        '/Volumes/M/Music/a.mp3',
+        '/Volumes/M/Music/b.mp3',
+        '/Volumes/M/Music/c.mp3',
+      ]),
+    ).toEqual({
+      found: new Map([
+        ['/Volumes/M/Music/a.mp3', 'engine:1'],
+        ['/Volumes/M/Music/b.mp3', 'engine:2'],
+      ]),
+      ambiguous: new Set(),
+    })
+  })
+
+  it('reads the library once for every file, so a long waiting list does not load the main process once per track', async () => {
+    const dir = await engine('/Volumes/M/Music/a.mp3', '/Volumes/M/Music/b.mp3')
+    reads.length = 0
+    await libraryTracksIn('engine', { ...OFF, engine: dir }, [
+      '/Volumes/M/Music/a.mp3',
+      '/Volumes/M/Music/b.mp3',
+    ])
+    expect(reads.filter((p) => p.endsWith('m.db'))).toHaveLength(1)
+  })
+
+  it('reads only the program asked for, so marking a track in one program does not read the other four', async () => {
+    const collection = await rekordbox('/Volumes/M/Music/a.mp3')
+    const nml = await traktor('M', '/:Music/:', 'a.mp3')
+    expect(
+      await libraryTracksIn('traktor', { ...OFF, rekordbox: collection, traktor: nml }, [
+        '/Volumes/M/Music/a.mp3',
+      ]),
+    ).toEqual({
+      found: new Map([['/Volumes/M/Music/a.mp3', 'traktor:M/:Music/:a.mp3']]),
+      ambiguous: new Set(),
+    })
+  })
+
+  it('tells a file the library holds twice from one it lacks, so marking waits for the DJ to sort the rows rather than dropping the track', async () => {
+    const a = '/Volumes/M/Music/a.mp3'
+    const twice = await rekordbox(a, a)
+    expect(await libraryTracksIn('rekordbox', { ...OFF, rekordbox: twice }, [a])).toEqual({
+      found: new Map(),
+      ambiguous: new Set([a]),
+    })
+    const dir = await engine(a, a)
+    expect(await libraryTracksIn('engine', { ...OFF, engine: dir }, [a])).toEqual({
+      found: new Map(),
+      ambiguous: new Set([a]),
+    })
+    const nml = join(root, `collection-twice-${Math.random().toString(36).slice(2)}.nml`)
+    const entry =
+      '<ENTRY TITLE="X"><LOCATION DIR="/:Music/:" FILE="a.mp3" VOLUME="M"></LOCATION></ENTRY>'
+    await writeFile(nml, `<NML><COLLECTION ENTRIES="2">${entry}${entry}</COLLECTION></NML>`)
+    expect(await libraryTracksIn('traktor', { ...OFF, traktor: nml }, [a])).toEqual({
+      found: new Map(),
+      ambiguous: new Set([a]),
+    })
+  })
+
+  it('throws when the program has no library set, so the tracks waiting there are not taken as gone', async () => {
+    await expect(libraryTracksIn('traktor', OFF, ['/Volumes/M/Music/a.mp3'])).rejects.toThrow()
+  })
+
+  it('throws when the library cannot be read, as an Engine disk unplugged or a Traktor collection not found', async () => {
+    await expect(
+      libraryTracksIn('engine', { ...OFF, engine: join(root, 'no-engine') }, ['/m/a.mp3']),
+    ).rejects.toThrow()
+    await expect(
+      libraryTracksIn('traktor', { ...OFF, traktor: join(root, 'missing.nml') }, ['/m/a.mp3']),
+    ).rejects.toThrow()
+    const junk = join(root, 'junk-tracks.db')
+    await writeFile(junk, 'not a database')
+    await expect(
+      libraryTracksIn('rekordbox', { ...OFF, rekordbox: junk }, ['/m/a.mp3']),
+    ).rejects.toThrow()
+  })
+
+  it('throws when a Serato database cannot be read, so a track Serato may hold is not dropped', async () => {
+    const home = await mkdtemp(join(root, 'serato-tracks-unreadable-'))
+    await mkdir(join(home, 'Music', '_Serato_', 'database V2'), { recursive: true })
+    await expect(
+      libraryTracksIn('serato', { ...OFF, serato: seratoLibraryRoots(home, []) }, ['/m/a.mp3']),
+    ).rejects.toThrow()
   })
 })
 
