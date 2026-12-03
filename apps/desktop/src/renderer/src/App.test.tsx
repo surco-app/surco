@@ -19641,9 +19641,11 @@ describe('App Similar to list', () => {
       { id: 'u2', name: 'Sunday', kind: 'playlist' as const, count: 1 },
     ],
     onStatus = () => () => {},
+    status = 'ready',
     over = {},
   }: {
     on?: boolean
+    status?: SimilarStatus['state']
     ranked?: string[]
     collection?: string[]
     tree?: ProgramReads['tree']
@@ -19671,7 +19673,7 @@ describe('App Similar to list', () => {
         },
       }),
       similar: {
-        status: async () => ({ state: 'ready' }),
+        status: async () => ({ state: status }) as SimilarStatus,
         onStatus,
         enable: vi.fn<Api['similar']['enable']>().mockResolvedValue({ state: 'ready' }),
         missing: vi.fn().mockResolvedValue([]),
@@ -19954,10 +19956,32 @@ describe('App Similar to list', () => {
     )
   })
 
+  // The engine answers before the window's copy of settings catches up (switched on in
+  // Settings a moment ago); asking to download what is already there would be wrong.
+  it('opens the view without asking when the engine is ready though settings still say off', async () => {
+    similarApi({ on: false })
+    await openSaturday()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    expect(screen.queryByTestId('confirm-ok')).toBeNull()
+  })
+
+  it('never invites to turn it on while the engine is ready or downloading', async () => {
+    for (const state of ['ready', 'downloading'] as const) {
+      similarApi({ on: false, status: state })
+      await openSaturday()
+      fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
+      await act(async () => {})
+      expect(await screen.findByTestId('matching-section')).toBeInTheDocument()
+      expect(screen.queryByTestId('matching-similar-invite')).toBeNull()
+      cleanup()
+    }
+  })
+
   // The DJ asked for similar tracks; once the download is accepted the answer is the view,
   // not a second right-click.
   it('opens the view once the download is accepted', async () => {
-    similarApi({ on: false })
+    similarApi({ on: false, status: 'off' })
     await openSaturday()
     await findSimilarOfAlpha()
     fireEvent.click(await screen.findByTestId('confirm-ok'))

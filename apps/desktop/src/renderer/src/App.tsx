@@ -4267,12 +4267,15 @@ export default function App(): React.JSX.Element {
     inRekordbox ? rekordboxCollection : programCollection,
     SIMILAR_SHOWN + matchingPartnerCount,
   )
+  // The engine's own status counts too: it answers before this window's copy of settings is
+  // refreshed after the switch was turned on elsewhere.
   const similarInvite =
     settings?.similarSound === false &&
     settings.similarInviteDismissed === false &&
-    similarStatus.state !== 'downloading'
+    similarStatus.state !== 'downloading' &&
+    similarStatus.state !== 'ready'
   const askSimilar = useStableCallback((then: () => void) => {
-    if (settings?.similarSound === true) {
+    if (settings?.similarSound === true || similarStatus.state === 'ready') {
       then()
       return
     }
