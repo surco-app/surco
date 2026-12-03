@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PairSuggestion } from '../../../shared/matchingSuggestions'
 import type { CollectionTrack } from '../../../shared/types'
 import i18n from '../i18n'
+import { hoverTooltip } from '../test/tooltip'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { SettingsProvider } from '../lib/settingsContext'
 import { MatchingSection } from './MatchingSection'
@@ -790,5 +791,19 @@ describe('MatchingSection', () => {
     expect(onLeave).not.toHaveBeenCalled()
     fireEvent.keyDown(field, { key: 'Escape' })
     expect(onLeave).toHaveBeenCalledTimes(1)
+  })
+
+  // A free-text key tag (Mixed In Key writes «F#m (11A) Energy 7») is no key the column can
+  // name, and the pill has to cut it; hovering it reads it whole, as in the list.
+  it('lets the DJ read a sound-alike key the pill had to cut, and stays quiet on a real key', () => {
+    setup([], true, [], {
+      similar: [
+        { ...ALIKE[0], key: 'F#m (11A) Energy 7' },
+        { ...ALIKE[1], key: '3B' },
+      ],
+    })
+    const [free, real] = screen.getAllByTestId('matching-similar-key')
+    expect(hoverTooltip(free)).toBe('F#m (11A) Energy 7')
+    expect(hoverTooltip(real)).toBeNull()
   })
 })

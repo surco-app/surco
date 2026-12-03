@@ -2,7 +2,7 @@ import { AudioWaveform, Clock, Search, X } from 'lucide-react'
 import type React from 'react'
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { keyIn } from '../../../shared/camelot'
+import { camelotOf, keyIn } from '../../../shared/camelot'
 import { EMBEDDING_TOTAL_MB } from '../../../shared/embeddingAssets'
 import type { PairSuggestion } from '../../../shared/matchingSuggestions'
 import { keysFit, tempoNear } from '../../../shared/mixable'
@@ -385,8 +385,10 @@ export function MatchingSection({
                         <span className="min-w-0 flex-1">
                           <TrackLine track={track} />
                         </span>
-                        {/* 40px holds the widest key either notation writes (G#m, 36px), so
-                            rows with and without a key keep their tempo in one column. */}
+                        {/* 40px holds the widest key either notation writes (G#m, 36px) and the
+                            Open Key or ♯/♭ spellings a tag can carry as is (12m, G♯m), so rows
+                            with and without a key keep their tempo in one column. Only a free-text
+                            tag is cut, and its tooltip reads it whole. */}
                         <span className="flex w-10 shrink-0 justify-end">
                           {track.key && (
                             <span
@@ -398,6 +400,9 @@ export function MatchingSection({
                                   : 'text-fg-dim ring-[var(--color-line-strong)]'
                               }`}
                             >
+                              {camelotOf(track.key) === null && (
+                                <Tooltip label={track.key} align="end" scope="dot" />
+                              )}
                               {keyIn(track.key, keyNotation)}
                             </span>
                           )}
