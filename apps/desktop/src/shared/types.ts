@@ -434,6 +434,7 @@ export interface Settings {
   backupLimitsMigrated: boolean
   trackImportFieldsMigrated: boolean
   mixInBarsMigrated?: boolean
+  findReplaceKeyMigrated?: boolean
   bitDepthMigrated?: boolean
   conversionCount: number
   firstConversionAt?: string

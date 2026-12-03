@@ -154,15 +154,9 @@ export function resolveBindings(
     map.set(def.id, mac ? def.chord : (def.winChord ?? def.chord))
   for (const def of SHORTCUT_DEFAULTS) {
     const override = overrides[def.id]
-    if (override && !isRetired(def.id, override)) map.set(def.id, override)
+    if (override) map.set(def.id, override)
   }
   return map
-}
-
-// ⌘F was find & replace's default until search took it. A saved ⌘F for find & replace
-// would clash with search and win it, so it is dropped and the new default applies.
-function isRetired(id: string, chord: Chord): boolean {
-  return id === 'find-replace' && chordEquals(chord, ['mod', 'f'])
 }
 
 // Resolves a pressed chord to a command id. Iterates the defaults table so the result
