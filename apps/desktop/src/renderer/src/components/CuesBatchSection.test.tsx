@@ -52,7 +52,6 @@ const TARGETS = [
   { contentId: '104', path: '/m/b.wav', label: 'Summer Sky' },
 ]
 
-
 // Save shows up while the batch still reads the tracks, and stays disabled until it is done.
 // Under the load of the whole suite the click landed in that window and was lost.
 async function clickSave(): Promise<void> {
