@@ -7959,6 +7959,28 @@ describe('App source playlists', () => {
       expect(overlay).toContainElement(document.activeElement as HTMLElement)
     })
 
+    // The absolute jumps too: a row focused behind the overlay would take ⌫ on a track the DJ
+    // cannot see.
+    it('keeps the focus and the selection in a maximized section on a jump to the list or the results', async () => {
+      await openFactory(reviewable())
+      await openCharlie()
+      fireEvent.click(
+        within(await screen.findByTestId('editor-trim')).getByTestId('section-maximize'),
+      )
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      await waitFor(() => expect(overlay).toContainElement(document.activeElement as HTMLElement))
+      const selected = () =>
+        screen.getAllByTestId('track-row').find((r) => r.getAttribute('aria-selected') === 'true')
+      const before = selected()
+      expect(before).toBeDefined()
+      fireEvent.keyDown(document.activeElement as Element, { key: '1', ctrlKey: true })
+      expect(overlay).toContainElement(document.activeElement as HTMLElement)
+      expect(selected()).toBe(before)
+      fireEvent.keyDown(document.activeElement as Element, { key: '2', ctrlKey: true })
+      expect(overlay).toContainElement(document.activeElement as HTMLElement)
+      expect(selected()).toBe(before)
+    })
+
     // A real key press lets React finish the work one window listener left before the next one
     // runs: Settings, closed by the app's listener, was gone by the time the maximized section's
     // own listener looked for an open dialog, so it left full screen too. The listener between

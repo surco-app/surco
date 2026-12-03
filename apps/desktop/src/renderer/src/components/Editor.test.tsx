@@ -4,7 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type React from 'react'
 import { createRef, useLayoutEffect, useState } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../shared/editorSections'
 import { emptyMetadata } from '../../../shared/metadata'
@@ -194,6 +194,20 @@ function item(
   }
 }
 
+// jsdom ignores `inert`, Chromium does not: a focus() inside an inert subtree does nothing.
+// Tests about the maximized overlay install this so they see what the app sees.
+function honourInert(): void {
+  const realFocus = HTMLElement.prototype.focus
+  const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+    this: HTMLElement,
+    options?: FocusOptions,
+  ) {
+    if (this.closest('[inert]')) return
+    realFocus.call(this, options)
+  })
+  onTestFinished(() => spy.mockRestore())
+}
+
 function renderEditor(
   over: Partial<Omit<TrackItem, 'meta'>> & { id: string; meta?: Partial<TrackMetadata> },
   outputFormat: FormatSetting = 'wav',
@@ -269,6 +283,7 @@ function renderEditor(
   changeSettings: (next: Partial<Settings>) => void
   setFilesOpen: (filesOpen: boolean) => void
   rerenderItem: (next: typeof over) => void
+  rerenderCue: (cue: (typeof props)['rekordboxCue']) => void
   unmount: () => void
 } {
   const onProcess = vi.fn()
@@ -297,13 +312,17 @@ function renderEditor(
   const onExportCollection = vi.fn()
   // The panel reads "open Settings" from context now, so the spy rides a provider
   // exactly as App mounts it.
-  const ui = (filesOpen: boolean, current: typeof over = over) => (
+  const ui = (
+    filesOpen: boolean,
+    current: typeof over = over,
+    cue: Pick<typeof props, 'rekordboxCue'> = props,
+  ) => (
     <OpenSettingsProvider open={onOpenSettings}>
       <Editor
         item={item(current)}
         libraryIndex={props.libraryIndex ?? null}
         libraryLoading={props.libraryLoading}
-        rekordboxCue={props.rekordboxCue}
+        rekordboxCue={cue.rekordboxCue}
         searchInputRef={createRef<HTMLInputElement>()}
         onChange={onChange}
         onProcess={onProcess}
@@ -411,6 +430,7 @@ function renderEditor(
     changeSettings,
     setFilesOpen: (filesOpen: boolean) => rerenderUi(ui(filesOpen)),
     rerenderItem: (next: typeof over) => rerenderUi(ui(props.filesOpen ?? true, next)),
+    rerenderCue: (rekordboxCue) => rerenderUi(ui(props.filesOpen ?? true, over, { rekordboxCue })),
     unmount,
   }
 }
@@ -544,10 +564,11 @@ describe('Editor cues section', () => {
     )
   })
 
-  // The maximized section survives the per-track remount, but the next track may not have the
-  // section at all (no rekordbox cues): with no overlay drawn, the column must stay usable and
-  // Escape must still clear the maximized state without a button to give the focus back to.
-  it('leaves the editor usable when the next track cannot show the maximized cue editor', async () => {
+  // The cue editor can vanish while it is maximized (the track loses its rekordbox cues): with
+  // no overlay drawn the column must stay usable, and Escape must still clear the maximized
+  // state and leave the focus on the editor rather than on nothing.
+  it('leaves the editor usable when the maximized cue editor goes away under it', async () => {
+    honourInert()
     Object.assign((window as unknown as { api: { cues: object } }).api.cues, {
       trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue({
         contentId: '103',
@@ -562,25 +583,21 @@ describe('Editor cues section', () => {
         gridFingerprint: '',
       }),
     })
-    const { unmount } = renderEditor({ id: 'a' }, 'wav', {
+    const { rerenderCue } = renderEditor({ id: 'a' }, 'wav', {
       rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
     })
     await waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
     fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
     await screen.findByTestId('section-maximized-overlay')
-    unmount()
-    renderEditor({ id: 'b' })
+    rerenderCue(undefined)
     expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
     const column = screen.getByTestId('editor-scroll').closest('[data-shortcut-scope="editor"]')
     expect(column).not.toHaveAttribute('inert')
     expect(() => fireEvent.keyDown(window, { key: 'Escape' })).not.toThrow()
     expect(document.querySelector('[data-maximize-for="cues"]')).toBeNull()
-    expect(document.activeElement?.isConnected).toBe(true)
-    expect(document.activeElement?.closest('[inert]')).toBeNull()
-    const header = document.querySelector<HTMLElement>('[data-section-header]')
-    header?.focus()
-    expect(header).not.toBeNull()
-    expect(document.activeElement).toBe(header)
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-section-header="properties"]'),
+    )
   })
 
   it('heads the full cue editor with the rekordbox artwork when the file carries none, as the list row does', async () => {
@@ -9160,6 +9177,7 @@ describe('Editor maximized section as a dialog', () => {
   }
   const editorColumn = (): Element | null =>
     screen.getByTestId('editor-scroll').closest('[data-shortcut-scope="editor"]')
+  beforeEach(() => honourInert())
 
   it('is a modal dialog named by the maximized section', () => {
     renderEditor({ id: 'a' })

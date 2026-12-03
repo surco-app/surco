@@ -4707,13 +4707,16 @@ export default function App(): React.JSX.Element {
   // data-testid (the same approach the Discogs panel already uses for autofit) rather than
   // threading a ref down through Editor → DiscogsPanel/MetadataForm: list = the roving tab
   // stop, matches = the first Discogs result (or its search box), editor = the title field.
-  const focusList = (): void =>
+  const focusList = (): void => {
+    if (inMaximizedSection(document.activeElement)) return
     document.querySelector<HTMLElement>('[data-testid="track-row"][tabindex="0"]')?.focus()
+  }
   // ↓ or Return from the search land on the selection while the search still shows it, even
   // scrolled out of a long list's mounted window. When the search hid it they land on the tab
   // stop, and that row takes the selection too, so ⌫ and ⌘⌫ never act on two different
   // tracks: the focused one and the hidden one.
   const focusListFromSearch = (): void => {
+    if (inMaximizedSection(document.activeElement)) return
     const anchor = selected?.id
     if (anchor && visibleTracksRef.current.some((t) => t.id === anchor)) {
       const mounted = rowEls.current.get(anchor)
@@ -4732,6 +4735,7 @@ export default function App(): React.JSX.Element {
     row.focus()
   }
   const focusMatches = (): void => {
+    if (inMaximizedSection(document.activeElement)) return
     if (resultsFolded) {
       foldResults(false)
       setTimeout(() => searchInputRef.current?.focus(), 0)

@@ -636,12 +636,18 @@ export const Editor = memo(function Editor({
     if (back === null || maximizeMotion.leaving !== null) return
     maximizedReturn.current = null
     const left = document.activeElement
-    if (left && left !== document.body && left.isConnected) return
-    document.querySelector<HTMLElement>(`[data-maximize-for="${back}"]`)?.focus()
+    if (left && left !== document.body && left.isConnected)
+      return // The section may be gone with its button (Cues on a track that lost its rekordbox cues):
+      // the editor's first section header is then where the focus lands.
+    ;(
+      document.querySelector<HTMLElement>(`[data-maximize-for="${back}"]`) ??
+      document.querySelector<HTMLElement>('[data-shortcut-scope="editor"] [data-section-header]')
+    )?.focus()
   }, [maximized, maximizeMotion.leaving, maximizeMotion.overlayRef])
   // The column goes inert only while the overlay is really drawn: a maximized section the
   // current track cannot show (Cues on a track with no rekordbox cues) draws none, and an
-  // inert column with nothing over it would leave the editor dead.
+  // inert column with nothing over it would leave the editor dead. Closing lifts it in the
+  // same render, so the focus handed back above lands on a live column.
   const [overlayUp, setOverlayUp] = useState(false)
   useLayoutEffect(() => {
     setOverlayUp(maximized !== null && maximizeMotion.overlayRef.current !== null)
@@ -2200,7 +2206,7 @@ export const Editor = memo(function Editor({
 
       <div
         data-shortcut-scope="editor"
-        inert={overlayUp || undefined}
+        inert={(maximized !== null && overlayUp) || undefined}
         className="flex min-w-0 flex-1 flex-col"
       >
         <div
