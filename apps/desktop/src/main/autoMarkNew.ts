@@ -12,6 +12,7 @@ import type { DjProgram } from '../shared/djProgram'
 import type { Settings, TrackCues } from '../shared/types'
 import type { AutoMarkPending, PendingMark } from './autoMarkPending'
 import type { CueSource } from './cueSource'
+import type { TracksIn } from './libraryFileUse'
 import type { ProvisionalList } from './rekordboxProvisional'
 import type { RekordboxQueue } from './rekordboxQueue'
 import type { OpOutcome } from './rekordboxQueueOps'
@@ -22,7 +23,7 @@ export interface AutoMarkDeps {
   settings: () => Pick<Settings, 'activeCueFlow' | 'cueFlows' | 'cueQuantize' | 'cueLettersByTime'>
   pending: AutoMarkPending
   // Throws when the program's library is not set or cannot be read.
-  tracksOf: (paths: string[], program: DjProgram) => Promise<Map<string, string>>
+  tracksOf: (paths: string[], program: DjProgram) => Promise<TracksIn>
   exists: (path: string) => Promise<boolean>
   source: (program: DjProgram) => CueSource
   queue: (program: DjProgram) => Pick<
@@ -171,9 +172,9 @@ export async function markPending(program: DjProgram, deps: AutoMarkDeps): Promi
   // Read before the library: an apply that writes the add while it is read would otherwise
   // leave a track that is neither found nor queued, and it would be dropped unmarked.
   const adding = new Set(queue.queuedOps().flatMap((op) => (op.kind === 'track' ? [op.path] : [])))
-  let found: Map<string, string>
+  let tracks: TracksIn
   try {
-    found = await deps.tracksOf(
+    tracks = await deps.tracksOf(
       waiting.map((m) => m.path),
       program,
     )
@@ -181,9 +182,16 @@ export async function markPending(program: DjProgram, deps: AutoMarkDeps): Promi
     log.warn(`auto mark in ${program} left the tracks waiting, its library unread: ${String(err)}`)
     return
   }
+  // Two rows for one file still mean the track is in the program: it waits for the DJ to
+  // remove one, since there is no telling which row they play.
+  if (tracks.ambiguous.size > 0)
+    log.info(
+      `auto mark in ${program} waits for ${tracks.ambiguous.size} track(s) the library holds twice: ${[...tracks.ambiguous].join(', ')}`,
+    )
   let queued = false
   for (const mark of waiting) {
-    const contentId = found.get(mark.path)
+    if (tracks.ambiguous.has(mark.path)) continue
+    const contentId = tracks.found.get(mark.path)
     if (!contentId) {
       // A VirtualDJ or Serato library on an unplugged drive reads fine without its tracks:
       // only a file still there shows the track left the program.

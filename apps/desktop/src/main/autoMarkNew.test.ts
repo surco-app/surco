@@ -57,6 +57,7 @@ function setup(
     surco?: SurcoGrid | null
     djCues?: boolean
     trackOf?: string | undefined
+    ambiguous?: string[]
     queuedOps?: QueueOp[]
     busy?: boolean
     cuesOp?: CuesOp
@@ -95,7 +96,10 @@ function setup(
     pending,
     tracksOf: vi.fn(async (paths: string[]) => {
       const id = 'trackOf' in over ? over.trackOf : '101'
-      return new Map(id === undefined ? [] : paths.map((p) => [p, id]))
+      return {
+        found: new Map(id === undefined ? [] : paths.map((p) => [p, id])),
+        ambiguous: new Set(over.ambiguous ?? []),
+      }
     }),
     exists: vi.fn(async () => true),
     source: () => source,
@@ -204,6 +208,13 @@ describe('markPending', () => {
     await markPending('virtualdj', deps)
     expect(deps.exists).toHaveBeenCalledWith(PATH)
     expect(pending.of('virtualdj')).toHaveLength(1)
+  })
+
+  it('keeps waiting a track its library holds twice, since there is no one track to mark and dropping it would lose the mark for good', async () => {
+    const { deps, pending, queue } = setup('rekordbox', { trackOf: undefined, ambiguous: [PATH] })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.of('rekordbox')).toHaveLength(1)
   })
 
   it('leaves every track waiting when its program’s library cannot be read, since only a library that was read can show a track is gone', async () => {
@@ -397,7 +408,7 @@ describe('markPending', () => {
     queue.queuedOps.mockImplementation(() => (written ? [] : [add]))
     deps.tracksOf = async () => {
       written = true
-      return new Map()
+      return { found: new Map(), ambiguous: new Set<string>() }
     }
     await markPending('rekordbox', deps)
     expect(pending.of('rekordbox')).toHaveLength(1)

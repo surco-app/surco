@@ -7,7 +7,7 @@ import type { LibraryCopyInfo, LibraryCopyPresence, LibraryTracks } from '../sha
 import { loadSqlJs } from './engine'
 import { engineRowFinder } from './engineRepoint'
 import { toNmlLocation } from './ffmpeg'
-import { type PathMatchOptions, pathKey } from './libraryPathKey'
+import { HELD_TWICE, type HeldTwice, type PathMatchOptions, pathKey } from './libraryPathKey'
 import { isAmbiguous, openRekordboxDb, rekordboxRawKey, trackFinder } from './rekordboxDb'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 import { attr, findEntries, nmlCopyInfo } from './traktorNml'
@@ -373,22 +373,24 @@ export async function libraryGenresOf(
   return out
 }
 
+type Lookup = string | HeldTwice | undefined
+
 type TracksOf = {
   [P in LibraryProgram]: (
     location: LocationOf[P],
     paths: string[],
     options: PathMatchOptions,
-  ) => Promise<(string | undefined)[]>
+  ) => Promise<Lookup[]>
 }
 
 // Each reads its library once for the whole run of files, and throws when it cannot be read.
 const TRACKS_OF: TracksOf = {
   rekordbox: async (collection, paths, options) => {
     const key = await rekordboxRawKey(collection)
-    const ids: (string | undefined)[] = []
+    const ids: Lookup[] = []
     for (const path of paths) {
       const match = await findRekordboxTrack(collection, key, path, { ...options, quiet: true })
-      ids.push(match !== null && !isAmbiguous(match) ? match.id : undefined)
+      ids.push(match === null ? undefined : isAmbiguous(match) ? HELD_TWICE : match.id)
     }
     return ids
   },
@@ -404,6 +406,7 @@ const TRACKS_OF: TracksOf = {
       const key = pathKey(options)
       return paths.map((path) => {
         const found = find(path, key)
+        if (found.length > 1) return HELD_TWICE
         return found.length === 1 ? engineContentId(found[0].id) : undefined
       })
     } finally {
@@ -412,7 +415,7 @@ const TRACKS_OF: TracksOf = {
   },
   // The collection thread keeps the parsed collection while the file is unchanged.
   traktor: async (nmlPath, paths) => {
-    const ids: (string | undefined)[] = []
+    const ids: Lookup[] = []
     for (const path of paths)
       ids.push(await readTraktor(nmlPath, '', 'trackOf', toNmlLocation(path)))
     return ids
@@ -441,7 +444,7 @@ function tracksOf<P extends LibraryProgram>(
   libraries: LibraryLocations,
   paths: string[],
   options: PathMatchOptions,
-): Promise<(string | undefined)[]> {
+): Promise<Lookup[]> {
   return TRACKS_OF[program](libraries[program], paths, options)
 }
 
@@ -479,27 +482,34 @@ export async function libraryTracksOf(
     if (libraries[library].length === 0) continue
     try {
       const [track] = await tracksOf(library, libraries, [path], options)
-      if (track !== undefined) out[library] = track
+      if (typeof track === 'string') out[library] = track
     } catch {}
   }
   return out
 }
 
+export interface TracksIn {
+  found: Map<string, string>
+  ambiguous: Set<string>
+}
+
 // Read only, for marking new tracks: the id one program's library gives each file, with one
 // read of that library. It throws when the library is not set or cannot be read, so a track
-// is only taken as gone from a library that was read and lacks it.
+// is only taken as gone from a library that was read and lacks it. A file it holds twice is
+// told apart from one it lacks, since that track is still there.
 export async function libraryTracksIn(
   program: LibraryProgram,
   libraries: LibraryLocations,
   paths: string[],
   options: PathMatchOptions = {},
-): Promise<Map<string, string>> {
+): Promise<TracksIn> {
   if (libraries[program].length === 0) throw new Error(`${program} library is not set`)
   const ids = await tracksOf(program, libraries, paths, options)
-  const found = new Map<string, string>()
+  const out: TracksIn = { found: new Map(), ambiguous: new Set() }
   paths.forEach((path, i) => {
     const id = ids[i]
-    if (id !== undefined) found.set(path, id)
+    if (typeof id === 'string') out.found.set(path, id)
+    else if (id) out.ambiguous.add(path)
   })
-  return found
+  return out
 }

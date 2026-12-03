@@ -75,7 +75,11 @@ function setup(
   const listed = vi.fn()
   let ids = 0
   const tracksOf = vi.fn(
-    over.tracksOf ?? (async (paths: string[]) => new Map(paths.map((p) => [p, '101']))),
+    over.tracksOf ??
+      (async (paths: string[]) => ({
+        found: new Map(paths.map((p) => [p, '101'])),
+        ambiguous: new Set<string>(),
+      })),
   )
   const marker = createAutoMarker({
     enabled: () => over.enabled ?? true,
@@ -139,22 +143,22 @@ describe('createAutoMarker', () => {
   })
 
   it('marks one program at a time, so a flush and a settle firing together queue a track once', async () => {
-    let release: (found: Map<string, string>) => void = () => {}
-    const first = new Promise<Map<string, string>>((resolve) => {
+    let release: (tracks: Awaited<ReturnType<AutoMarkDeps['tracksOf']>>) => void = () => {}
+    const first = new Promise<Awaited<ReturnType<AutoMarkDeps['tracksOf']>>>((resolve) => {
       release = resolve
     })
     const { marker, pending, queue, tracksOf } = setup({
       tracksOf: vi
         .fn<AutoMarkDeps['tracksOf']>()
         .mockImplementationOnce(() => first)
-        .mockResolvedValue(new Map([[PATH, '101']])),
+        .mockResolvedValue({ found: new Map([[PATH, '101']]), ambiguous: new Set() }),
     })
     pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
     const one = marker.mark('rekordbox')
     const two = marker.mark('rekordbox')
     await Promise.resolve()
     expect(tracksOf).toHaveBeenCalledTimes(1)
-    release(new Map([[PATH, '101']]))
+    release({ found: new Map([[PATH, '101']]), ambiguous: new Set() })
     await Promise.all([one, two])
     expect(queue.enqueue).toHaveBeenCalledTimes(1)
   })
