@@ -20572,6 +20572,21 @@ describe('App Similar to list', () => {
     expect(selectedRowIndexes()).toEqual([0])
   })
 
+  // The view is the outer layer whatever has the focus: an Esc with the focus left in the
+  // sheet, after «Mostrar más» for one, still has to take the DJ back to the playlist.
+  it('closes the view with Esc while the focus is in the sheet', async () => {
+    similarApi()
+    await openSaturday()
+    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
+    const more = await screen.findByTestId('matching-similar-more')
+    fireEvent.click(more)
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    ;(await screen.findByTestId('matching-similar-more')).focus()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+    expect(selectedRowIndexes()).toEqual([0])
+  })
+
   // Revisar metadatos reads the open playlist, which the view hides; offering it there would
   // review tracks the DJ is not looking at.
   it('turns Revisar metadatos off while the view is open and back on when it closes', async () => {
