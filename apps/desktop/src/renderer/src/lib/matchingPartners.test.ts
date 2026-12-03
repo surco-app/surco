@@ -7,6 +7,7 @@ import {
   pairsAfterQueue,
   partnersOf,
   queuedMatchesOf,
+  sharedPartners,
 } from './matchingPartners'
 
 const entry = (contentId: string, title: string, key = ''): SourcePlaylistEntry => ({
@@ -182,5 +183,31 @@ describe('pairsAfterQueue', () => {
       pairs: [['3', '1']],
       waiting: [],
     })
+  })
+})
+
+describe('sharedPartners', () => {
+  const partner = (contentId: string, queued?: true) => ({
+    contentId,
+    path: `/m/${contentId}.wav`,
+    title: contentId,
+    artist: 'DLM',
+    key: '',
+    ...(queued && { queued }),
+  })
+
+  it('keeps only the partners every selected track has', () => {
+    expect(
+      sharedPartners([
+        [partner('x'), partner('y')],
+        [partner('y'), partner('x')],
+        [partner('x')],
+      ]).map((p) => p.contentId),
+    ).toEqual(['x'])
+  })
+
+  // A pair still waiting for rekordbox on any of the tracks is not saved for all of them yet.
+  it('marks a shared partner as waiting when it waits for any of the tracks', () => {
+    expect(sharedPartners([[partner('x')], [partner('x', true)]])).toEqual([partner('x', true)])
   })
 })

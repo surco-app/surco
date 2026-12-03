@@ -98,6 +98,16 @@ export function partnersOf(
   })
 }
 
+// A pair still waiting for rekordbox on any of the tracks is not saved for all of them yet.
+export function sharedPartners(lists: readonly (readonly MatchingPartner[])[]): MatchingPartner[] {
+  const [first = [], ...rest] = lists
+  return first.flatMap((p) => {
+    const others = rest.map((list) => list.find((q) => q.contentId === p.contentId))
+    if (others.some((q) => !q)) return []
+    return [others.some((q) => q?.queued) ? { ...p, queued: true as const } : p]
+  })
+}
+
 export interface MatchingSuggestionContext {
   inRekordbox: boolean
   collectionById: ReadonlyMap<string, CollectionTrack>

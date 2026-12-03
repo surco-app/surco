@@ -46,25 +46,29 @@ function searchCollection(
 export function MatchingSection({
   partners,
   program,
-  selfId,
+  selfIds,
   collection,
   suggested = [],
   onPick,
   onRemove,
   onAdd,
   onDismiss,
+  pairSelection,
   open,
   onToggle,
 }: {
   partners: MatchingPartner[]
   program: string
-  selfId: string
+  selfIds: readonly string[]
   collection: readonly CollectionTrack[] | undefined
   suggested?: readonly (PairSuggestion & { track: CollectionTrack })[]
   onPick: (partner: MatchingPartner) => void
   onRemove: (partner: MatchingPartner) => void
   onAdd: (track: CollectionTrack) => void
   onDismiss: (suggestion: PairSuggestion) => void
+  // With several tracks selected: how many, and the pairing of them among themselves, null
+  // once they are all paired already.
+  pairSelection?: { count: number; onPair: (() => void) | null }
   open: boolean
   onToggle: () => void
 }): React.JSX.Element {
@@ -73,8 +77,8 @@ export function MatchingSection({
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLDivElement>(null)
   const skip = useMemo(
-    () => new Set([selfId, ...partners.map((p) => p.contentId)]),
-    [selfId, partners],
+    () => new Set([...selfIds, ...partners.map((p) => p.contentId)]),
+    [selfIds, partners],
   )
   const results = useMemo(
     () => (collection ? searchCollection(collection, query, skip) : []),
@@ -143,6 +147,22 @@ export function MatchingSection({
       <SectionBody open={open}>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys belong to the rows inside, walked in one place */}
         <div ref={bodyRef} onKeyDown={onStopKeyDown} onFocus={handoff.forget}>
+          {pairSelection && (
+            <button
+              type="button"
+              data-testid="matching-pair-selection"
+              data-matching-stop="pair"
+              tabIndex={-1}
+              aria-disabled={pairSelection.onPair === null || undefined}
+              aria-label={tr('editor.matchingPairSelectionCount', { count: pairSelection.count })}
+              onClick={() => pairSelection.onPair?.()}
+              className="press relative mt-4 flex items-center gap-2 rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 py-1 text-sm text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-field)]"
+            >
+              <MatchingIcon size={14} className="shrink-0 text-[var(--color-accent)]" />
+              {tr('editor.matchingPairSelection')}
+              {pairSelection.onPair === null && <Tooltip label={tr('editor.matchingPairedAll')} />}
+            </button>
+          )}
           {partners.length > 0 && (
             <ul className="mt-4 flex flex-col gap-px overflow-hidden rounded-lg bg-[var(--color-line)]">
               {partners.map((p) => (

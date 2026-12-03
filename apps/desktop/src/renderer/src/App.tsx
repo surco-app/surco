@@ -139,6 +139,7 @@ import { useListReviewNotice } from './hooks/useListReviewNotice'
 import {
   type MatchingAction,
   type MatchingEdit,
+  type MatchingStep,
   useMatchingEdit,
   useMatchingEdits,
   useMatchingSteps,
@@ -245,6 +246,7 @@ import {
   matchingSuggestionSourceOf,
   pairsAfterQueue,
   partnersOf,
+  sharedPartners,
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
@@ -4225,34 +4227,149 @@ export default function App(): React.JSX.Element {
       track.path ? [selected.inputPath, track.path] : null,
     )
   })
+  // With several tracks selected the section speaks for all of them: the partners they all
+  // share, and a pick or a removal reaches every one.
+  const matchingSelves = useMemo(() => {
+    if (selectedTracks.length < 2) return null
+    const selves = selectedTracks.flatMap((track) => {
+      const id = inRekordbox
+        ? cuesOpen
+          ? playlistScope?.contentOf.get(track.id)
+          : undefined
+        : otherOpen
+          ? track.inputPath.normalize('NFC')
+          : undefined
+      return id ? [{ track, id }] : []
+    })
+    return selves.length === selectedTracks.length ? selves : null
+  }, [selectedTracks, inRekordbox, cuesOpen, playlistScope, otherOpen])
+  const sharedMatchingPartners = useMemo(() => {
+    if (!matchingSelves) return []
+    if (!inRekordbox)
+      return programAll
+        ? sharedPartners(
+            matchingSelves.map(({ id }) => pathPartners(matchingPathPairs, id, programAll)),
+          )
+        : []
+    if (!afterQueue || (!matchingEntries && writtenPairs?.length)) return []
+    return sharedPartners(
+      matchingSelves.map(({ id }) =>
+        partnersOf(afterQueue.pairs, id, matchingEntries ?? [], {
+          collection: collectionById,
+          waiting: afterQueue.waiting,
+        }),
+      ),
+    )
+  }, [
+    matchingSelves,
+    inRekordbox,
+    programAll,
+    matchingPathPairs,
+    afterQueue,
+    matchingEntries,
+    writtenPairs,
+    collectionById,
+  ])
+  const isPaired = ({ pair, paths }: MatchingStep): boolean => {
+    const [a, b] = inRekordbox ? (pair ?? []) : (paths ?? []).map((path) => path.normalize('NFC'))
+    const pairs = (inRekordbox ? matchingPairs : matchingPathPairs) ?? []
+    return pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a))
+  }
+  const stepsWithPartner = (
+    action: MatchingAction,
+    partner: { contentId: string; path: string | null; title: string },
+  ): MatchingStep[] =>
+    (matchingSelves ?? []).flatMap(({ track, id }) => {
+      if (!partner.path) return []
+      const paths: [string, string] = [track.inputPath, partner.path]
+      return [
+        {
+          action,
+          pair: inRekordbox ? [id, partner.contentId] : rekordboxPairOf(paths),
+          label: `${track.listLabel} · ${partner.title}`,
+          paths,
+        },
+      ]
+    })
+  const removeSharedPartner = useStableCallback((partner: MatchingPartner) => {
+    const steps = stepsWithPartner('remove', partner)
+    void runMatchingEdits(steps, true).then((result) => {
+      if (result.applied || 'queued' in result)
+        offerUndo(tr('notices.matchingRemoved', { name: partner.title }), () => {
+          void runMatchingEdits(steps.map((step) => ({ ...step, action: 'add' })))
+        })
+    })
+  })
+  const addSharedPartner = useStableCallback((track: CollectionTrack) => {
+    const steps = stepsWithPartner('add', track).filter((step) => !isPaired(step))
+    if (steps.length > 0) void runMatchingEdits(steps)
+  })
+  // The row menu's own pairing of the selection: a pair for two tracks, a block led by the
+  // first on screen for more.
+  const selectionMatch = (): MatchingStep[] | null => {
+    if (!selected) return null
+    const block = matchBlockOf(selected)
+    if (block) return block
+    const pair = matchPairOf(selected)
+    return pair ? [{ action: 'add', ...pair }] : null
+  }
+  const pairSelection = useStableCallback(() => {
+    const steps = selectionMatch()
+    if (steps) void runMatchingEdits(steps)
+  })
+  const selectionSteps = matchingSelves ? selectionMatch() : null
+  const selectionCount = matchingSelves ? menuTargets(selected?.id ?? '').length : 0
+  const selectionPairable = selectionSteps?.some((step) => !isPaired(step)) ?? false
   const editorMatching = useMemo(
     () =>
-      inRekordbox && selectedContentId
+      matchingSelves
         ? {
-            partners: matchingPartners,
-            program: LIBRARY_NAME.rekordbox,
-            selfId: selectedContentId,
-            collection: rekordboxCollection,
-            suggested: suggestedForSelected,
+            partners: sharedMatchingPartners,
+            program: sourceProgram ? LIBRARY_NAME[sourceProgram] : '',
+            selfIds: matchingSelves.map(({ id }) => id),
+            collection: inRekordbox ? rekordboxCollection : programCollection,
             onPick: pickMatchingPartner,
-            onRemove: removeMatchingPartner,
-            onAdd: addMatchingPartner,
+            onRemove: removeSharedPartner,
+            onAdd: addSharedPartner,
             onDismiss: dismissSuggestion,
+            pairSelection: {
+              count: selectionCount,
+              onPair: selectionPairable ? pairSelection : null,
+            },
           }
-        : otherOpen && matchingSelfPath
+        : inRekordbox && selectedContentId
           ? {
-              partners: otherPartners,
-              program: sourceProgram ? LIBRARY_NAME[sourceProgram] : '',
-              selfId: matchingSelfPath,
-              collection: programCollection,
+              partners: matchingPartners,
+              program: LIBRARY_NAME.rekordbox,
+              selfIds: [selectedContentId],
+              collection: rekordboxCollection,
               suggested: suggestedForSelected,
               onPick: pickMatchingPartner,
               onRemove: removeMatchingPartner,
               onAdd: addMatchingPartner,
               onDismiss: dismissSuggestion,
             }
-          : undefined,
+          : otherOpen && matchingSelfPath
+            ? {
+                partners: otherPartners,
+                program: sourceProgram ? LIBRARY_NAME[sourceProgram] : '',
+                selfIds: [matchingSelfPath],
+                collection: programCollection,
+                suggested: suggestedForSelected,
+                onPick: pickMatchingPartner,
+                onRemove: removeMatchingPartner,
+                onAdd: addMatchingPartner,
+                onDismiss: dismissSuggestion,
+              }
+            : undefined,
     [
+      matchingSelves,
+      sharedMatchingPartners,
+      removeSharedPartner,
+      addSharedPartner,
+      selectionCount,
+      selectionPairable,
+      pairSelection,
       inRekordbox,
       selectedContentId,
       matchingPartners,

@@ -54,7 +54,7 @@ function setup(
       partners={partners}
       open={open}
       program={program}
-      selfId="1"
+      selfIds={['1']}
       collection={COLLECTION}
       suggested={suggested}
       {...handlers}
@@ -75,7 +75,7 @@ describe('MatchingSection', () => {
           partners={[{ ...TAKE, key: 'Am' }]}
           program="rekordbox"
           open
-          selfId="1"
+          selfIds={['1']}
           collection={COLLECTION}
           onPick={vi.fn()}
           onRemove={vi.fn()}
@@ -254,7 +254,7 @@ describe('MatchingSection', () => {
           partners={p}
           open
           program="rekordbox"
-          selfId="1"
+          selfIds={['1']}
           collection={COLLECTION}
           suggested={s}
           {...handlers}
@@ -277,7 +277,7 @@ describe('MatchingSection', () => {
             partners={[TAKE]}
             open
             program="rekordbox"
-            selfId="1"
+            selfIds={['1']}
             collection={COLLECTION}
             suggested={[suggest(COLLECTION[3], 4)]}
             onPick={vi.fn()}
@@ -499,5 +499,80 @@ describe('MatchingSection', () => {
   it('shows no suggestion heading when there is nothing to suggest', () => {
     setup([])
     expect(screen.queryByTestId('matching-suggested')).not.toBeInTheDocument()
+  })
+
+  it('offers no pairing among the selection for a single track, which has nothing to pair with', () => {
+    setup([TAKE])
+    expect(screen.queryByTestId('matching-pair-selection')).not.toBeInTheDocument()
+  })
+
+  describe('with several tracks selected', () => {
+    function several(onPair: (() => void) | null, partners: MatchingPartner[] = [TAKE]) {
+      const handlers = {
+        onPick: vi.fn(),
+        onRemove: vi.fn(),
+        onToggle: vi.fn(),
+        onAdd: vi.fn(),
+        onDismiss: vi.fn(),
+      }
+      render(
+        <MatchingSection
+          partners={partners}
+          open
+          program="rekordbox"
+          selfIds={['1', '3', '4', '6']}
+          collection={COLLECTION}
+          pairSelection={{ count: 4, onPair }}
+          {...handlers}
+        />,
+      )
+      return handlers
+    }
+    const field = () => screen.getByTestId('matching-search')
+    const key = (k: string) => fireEvent.keyDown(document.activeElement as Element, { key: k })
+
+    // The count would be one more number on screen; a screen reader still hears how many.
+    it('pairs the selection among themselves, naming how many only to a screen reader', () => {
+      const onPair = vi.fn()
+      several(onPair)
+      const button = screen.getByTestId('matching-pair-selection')
+      expect(button).toHaveTextContent(/^Pair together$/)
+      expect(button).toHaveAccessibleName('Pair the 4 together')
+      fireEvent.click(button)
+      expect(onPair).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the pairing reachable but off once the selection is already paired, and says why', () => {
+      several(null)
+      field().focus()
+      key('ArrowDown')
+      const button = screen.getByTestId('matching-pair-selection')
+      expect(button).toHaveFocus()
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toHaveAccessibleDescription('Already paired together')
+      fireEvent.click(button)
+    })
+
+    it('walks the pairing and then the shared partners with the arrows, leaving the search the one Tab stop', () => {
+      const onPair = vi.fn()
+      several(onPair)
+      expect(screen.getByTestId('matching-pair-selection')).toHaveAttribute('tabindex', '-1')
+      field().focus()
+      key('ArrowDown')
+      expect(screen.getByTestId('matching-pair-selection')).toHaveFocus()
+      key('ArrowDown')
+      expect(screen.getByTestId('matching-partner')).toHaveFocus()
+      key('ArrowUp')
+      key('Enter')
+      expect(onPair).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves every selected track out of the search, since none can be its own partner', () => {
+      several(vi.fn(), [])
+      search('acid')
+      expect(screen.queryByTestId('matching-result')).not.toBeInTheDocument()
+      search('eyes')
+      expect(screen.queryByTestId('matching-result')).not.toBeInTheDocument()
+    })
   })
 })

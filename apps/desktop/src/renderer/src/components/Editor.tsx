@@ -2367,7 +2367,6 @@ export const Editor = memo(function Editor({
                       )
                     case 'matching':
                       return (
-                        !isMulti &&
                         matching !== undefined && (
                           <MatchingSection
                             key={id}

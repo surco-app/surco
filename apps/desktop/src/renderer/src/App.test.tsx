@@ -6122,6 +6122,125 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('matching-section')).not.toBeInTheDocument()
     })
 
+    describe('with several tracks selected', () => {
+      const outside = (path: string, contentId: string, title: string) => ({
+        path,
+        separator: false,
+        meta: {},
+        contentId,
+        preview: { title, artist: 'DJ', durationSec: 200, cues: [] },
+      })
+      const sharedReads = (extra: Partial<ProgramReads> = {}) =>
+        djReads(matchingReads.dj, {
+          rekordbox: {
+            matching: vi.fn<ProgramReads['matching']>().mockResolvedValue([
+              ['c-l1', 'x9'],
+              ['c-l2', 'x9'],
+              ['c-l3', 'x9'],
+              ['c-l1', 'y8'],
+            ]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === MATCHING_ID
+                  ? [
+                      withPreview('/m/a.wav', 'c-l1'),
+                      withPreview('/m/b.wav', 'c-l2'),
+                      withPreview('/m/c.wav', 'c-l3'),
+                      outside('/m/x.wav', 'x9', 'Xray'),
+                      outside('/m/y.wav', 'y8', 'Yankee'),
+                    ]
+                  : FACTORY_ENTRIES,
+              ),
+            collection: vi.fn<ProgramReads['collection']>().mockResolvedValue([
+              { contentId: 'c-l1', path: '/m/a.wav', title: 'Alpha', artist: 'DJ' },
+              { contentId: 'c-l2', path: '/m/b.wav', title: 'Bravo', artist: 'DJ' },
+              { contentId: 'c-l3', path: '/m/c.wav', title: 'Charlie', artist: 'DJ' },
+              { contentId: 'z7', path: '/m/z.wav', title: 'Zulu', artist: 'Someone' },
+            ]),
+            ...extra,
+          },
+        })
+      const selectAll = () => {
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(rowTitled('Bravo'), { metaKey: true })
+        fireEvent.click(rowTitled('Charlie'), { metaKey: true })
+      }
+
+      it('pairs the selection among themselves from the editor the way the row menu makes a block', async () => {
+        const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+        await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
+        selectAll()
+        expect(await screen.findByTestId('matching-section')).toBeInTheDocument()
+        const pair = await screen.findByTestId('matching-pair-selection')
+        expect(pair).toHaveAccessibleName('Pair the 3 together')
+        fireEvent.click(pair)
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(2))
+        expect(match).toHaveBeenNthCalledWith(1, 'add', ['c-l1', 'c-l2'], expect.any(String))
+        expect(match).toHaveBeenNthCalledWith(2, 'add', ['c-l1', 'c-l3'], expect.any(String))
+      })
+
+      it('leaves the pairing off once the selection is already a pair', async () => {
+        await openFactory(matchingReads)
+        fireEvent.click(rowTitled('Alpha'))
+        await within(rowTitled('Charlie')).findByTestId('track-matching')
+        fireEvent.click(rowTitled('Charlie'), { metaKey: true })
+        expect(await screen.findByTestId('matching-pair-selection')).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        )
+      })
+
+      it('lists only the partners every selected track shares', async () => {
+        await openFactory({ dj: sharedReads() })
+        selectAll()
+        await waitFor(() =>
+          expect(screen.getAllByTestId('matching-partner').map((p) => p.textContent)).toEqual([
+            expect.stringContaining('Xray'),
+          ]),
+        )
+      })
+
+      it('shows no partner when the selected tracks share none', async () => {
+        await openFactory(matchingReads)
+        fireEvent.click(rowTitled('Alpha'))
+        await within(rowTitled('Charlie')).findByTestId('track-matching')
+        fireEvent.click(rowTitled('Bravo'), { metaKey: true })
+        fireEvent.click(rowTitled('Charlie'), { metaKey: true })
+        await screen.findByTestId('matching-pair-selection')
+        expect(screen.queryByTestId('matching-partner')).not.toBeInTheDocument()
+      })
+
+      it('pairs a track found in the search with every selected track', async () => {
+        const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+        await openFactory({ dj: sharedReads({ match }) })
+        selectAll()
+        fireEvent.change(await screen.findByTestId('matching-search'), {
+          target: { value: 'zulu' },
+        })
+        fireEvent.click(await screen.findByTestId('matching-result'))
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(3))
+        expect(match).toHaveBeenCalledWith('add', ['c-l1', 'z7'], expect.any(String))
+        expect(match).toHaveBeenCalledWith('add', ['c-l2', 'z7'], expect.any(String))
+        expect(match).toHaveBeenCalledWith('add', ['c-l3', 'z7'], expect.any(String))
+        expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/b.wav', '/m/z.wav')
+      })
+
+      it('unpairs a shared partner from every selected track and pairs it back from the Undo', async () => {
+        const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+        await openFactory({ dj: sharedReads({ match }) })
+        selectAll()
+        fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(3))
+        expect(match).toHaveBeenCalledWith('remove', ['c-l1', 'x9'], expect.any(String))
+        expect(match).toHaveBeenCalledWith('remove', ['c-l2', 'x9'], expect.any(String))
+        expect(match).toHaveBeenCalledWith('remove', ['c-l3', 'x9'], expect.any(String))
+        fireEvent.click(await screen.findByTestId('app-notice-action'))
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(6))
+        expect(match).toHaveBeenLastCalledWith('add', ['c-l3', 'x9'], expect.any(String))
+      })
+    })
+
     const playedReads = (extra: Partial<ProgramReads> = {}) =>
       djReads(matchingReads.dj, {
         rekordbox: {
