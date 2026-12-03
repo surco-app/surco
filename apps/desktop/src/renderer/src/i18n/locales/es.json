@@ -779,7 +779,6 @@
     "tokenTip": "Con tu propio token de Discogs en <0>Ajustes</0> tendrás un límite privado y no tendrás que esperar.",
     "matchSuggested": "Sugerida",
     "lengthMismatch": "La duración no coincide con tu archivo ({{length}})",
-    "chooseAlbumHint": "Elige un álbum de la lista para ver sus pistas.",
     "noResults": "Ningún álbum coincide con tu búsqueda.",
     "noResultsInCatalogs": "Nada en {{providers}} para esta búsqueda.",
     "formatFilter": "Mostrando solo: {{formats}}",

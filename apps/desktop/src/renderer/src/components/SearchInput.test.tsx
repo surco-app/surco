@@ -26,6 +26,12 @@ function renderInput(props: Partial<React.ComponentProps<typeof SearchInput>> = 
 }
 
 describe('SearchInput', () => {
+  // A search box holds artist and label names, which a dictionary would underline as typos.
+  it('turns the spell checker off', () => {
+    renderInput()
+    expect(screen.getByTestId('track-search')).toHaveAttribute('spellcheck', 'false')
+  })
+
   // The magnifier is the always-on affordance that tells the user the field searches —
   // both the track filter and the Discogs box must read the same way.
   it('always shows the magnifier icon', () => {

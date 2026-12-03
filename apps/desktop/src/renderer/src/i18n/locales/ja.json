@@ -779,7 +779,6 @@
     "tokenTip": "<0>設定</0>で自分の Discogs トークンを追加すると、専用の上限になり待つ必要がなくなります。",
     "matchSuggested": "提案",
     "lengthMismatch": "ファイルと長さが異なります（{{length}}）",
-    "chooseAlbumHint": "リストからアルバムを選択してトラックを表示",
     "noResults": "検索に一致するアルバムがありません。",
     "noResultsInCatalogs": "{{providers}} にはこの検索の結果がありません。",
     "formatFilter": "表示中：{{formats}}",

@@ -1694,6 +1694,14 @@ describe('SettingsModal search tab layout', () => {
     expect(screen.getByTestId('beatport-username')).toBeDisabled()
   })
 
+  // The ignored words and the token are typed as-is, so the red squiggle would flag every
+  // catalogue term and key as a typo.
+  it('leaves the spell checker off the token and the ignored words', () => {
+    openSearch(['discogs'])
+    expect(screen.getByTestId('settings-token')).toHaveAttribute('spellcheck', 'false')
+    expect(screen.getByTestId('settings-ignore-words')).toHaveAttribute('spellcheck', 'false')
+  })
+
   // What the list shows (formats, how many) and how the search runs (album first, ignored
   // words, auto-match) each read as one group, instead of auto-match splitting the first.
   it('groups what results show apart from how the search matches', () => {

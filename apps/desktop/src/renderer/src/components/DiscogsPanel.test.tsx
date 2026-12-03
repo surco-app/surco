@@ -235,12 +235,12 @@ describe('DiscogsPanel empty states', () => {
     expect(screen.queryByText(/choose an album/i)).not.toBeInTheDocument()
   })
 
-  // The idle, never-searched state must keep the original hint — the no-results placeholder
-  // would be a lie before any search has run.
-  it('shows the choose-album hint when idle (no search run yet)', () => {
+  // The idle, never-searched state paints nothing: the no-results placeholder would be a
+  // lie before any search has run, and a hint to choose an album has nothing to choose from.
+  it('paints nothing when idle (no search run yet)', () => {
     renderPanel(browser({ noResults: false }))
 
-    expect(screen.getByText(/choose an album/i)).toBeInTheDocument()
+    expect(screen.queryByText(/choose an album/i)).not.toBeInTheDocument()
     expect(screen.queryByTestId('discogs-no-results')).not.toBeInTheDocument()
   })
 })
@@ -302,6 +302,43 @@ describe('DiscogsPanel search announcements', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.click(screen.getByTestId('discogs-retry-failed'))
     expect(retrySearch).toHaveBeenCalledTimes(1)
+  })
+
+  // A source answering late must not shove the list down: its notice waits at the foot,
+  // where the list already ends.
+  it('puts the failed-sources notice after the last result', () => {
+    renderPanel(browser({ query: 'uno', results, failedSources: ['discogs'] }))
+    const rows = screen.getAllByTestId('discogs-result')
+    const notice = screen.getByTestId('discogs-failed-sources')
+    expect(
+      rows[rows.length - 1].compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('puts the token tip after the last result', () => {
+    render(
+      panel(
+        browser({ query: 'uno', results, failedSources: ['discogs'], discogsRateLimited: true }),
+        undefined,
+        true,
+      ),
+    )
+    const rows = screen.getAllByTestId('discogs-result')
+    const tip = screen.getByTestId('discogs-token-tip')
+    expect(
+      rows[rows.length - 1].compareDocumentPosition(tip) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('gives a release title that the row cuts short its full text as a tooltip', () => {
+    renderPanel(browser({ query: 'uno', results }))
+    const title = screen.getAllByTestId('discogs-result-title')[0]
+    expect(hoverTooltip(title)).toBe(results[0].title)
+  })
+
+  it('says nothing about choosing an album when the search failed', () => {
+    renderPanel(browser({ query: 'uno', error: 'Search failed' }))
+    expect(screen.queryByText(/choose an album/i)).toBeNull()
   })
 
   it('offers a personal Discogs token when the shared limit is what stopped the search', () => {

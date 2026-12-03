@@ -47,6 +47,7 @@ export function SearchInput({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
         aria-label={ariaLabel}
+        spellCheck={false}
         placeholder={placeholder}
         // A soft fill and no border, like a macOS search field: the header is chrome around the
         // list, and a bordered box read as one more form control to fill in.

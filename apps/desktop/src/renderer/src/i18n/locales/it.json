@@ -779,7 +779,6 @@
     "tokenTip": "Con il tuo token Discogs in <0>Impostazioni</0> avrai un limite privato e non dovrai aspettare.",
     "matchSuggested": "Suggerito",
     "lengthMismatch": "La durata non corrisponde al tuo file ({{length}})",
-    "chooseAlbumHint": "Scegli un album dall'elenco per vederne i brani.",
     "noResults": "Nessun album corrisponde alla ricerca.",
     "noResultsInCatalogs": "Niente in {{providers}} per questa ricerca.",
     "formatFilter": "Solo {{formats}}",

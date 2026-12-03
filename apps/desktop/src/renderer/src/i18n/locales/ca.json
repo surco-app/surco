@@ -779,7 +779,6 @@
     "tokenTip": "Amb el teu propi token de Discogs a <0>Configuració</0> tindràs un límit privat i no hauràs d'esperar.",
     "matchSuggested": "Suggerida",
     "lengthMismatch": "La durada no coincideix amb el teu fitxer ({{length}})",
-    "chooseAlbumHint": "Tria un àlbum de la llista per veure'n les pistes.",
     "noResults": "Cap àlbum no coincideix amb la teva cerca.",
     "noResultsInCatalogs": "Res a {{providers}} per a aquesta cerca.",
     "formatFilter": "Només es mostra {{formats}}",

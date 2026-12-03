@@ -429,8 +429,8 @@ export const DiscogsPanel = memo(function DiscogsPanel({
       <Fragment key={rk}>
         <div data-testid="result-card" data-key={rk} className="px-1.5 pt-0.5">
           {/* Result as a card, matching the track list's rows so both columns read as the
-                      same component. The wide column earns the title a full two lines instead of a
-                      hard cut, and the release line shows year · label · catalogue no · format ·
+                      same component. The title keeps one line, its full text in a tooltip, and the
+                      release line shows year · label · catalogue no · format ·
                       country in full — the catalogue number and the pressing country being the
                       surest ways to tell two near-identical results apart. */}
           <button
@@ -458,8 +458,10 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             <span className="min-w-0 flex-1">
               <span
                 data-fit
+                data-testid="discogs-result-title"
                 className="block truncate text-sm font-medium leading-snug tracking-[-0.01em]"
               >
+                <Tooltip label={r.title} />
                 {r.title}
               </span>
               {/* Origin, suggestion and release facts share one line under the title.
@@ -884,36 +886,6 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               </button>
             </p>
           )}
-          {failedSources.length > 0 && (
-            <p data-testid="discogs-failed-sources" className="px-1.5 pt-2 text-xs text-fg-muted">
-              {tr('editor.sourcesFailed', {
-                providers: failedSources.map((p) => tr(`settings.provider.${p}`)).join(', '),
-              })}
-              <button
-                type="button"
-                data-testid="discogs-retry-failed"
-                onClick={retryFromButton}
-                className="press ml-2 underline underline-offset-2 hover:no-underline"
-              >
-                {tr('editor.retry')}
-              </button>
-            </p>
-          )}
-          {discogsTokenMissing && discogsRateLimited && (
-            <p data-testid="discogs-token-tip" className="px-1.5 pt-2 text-xs text-fg-muted">
-              <Trans
-                i18nKey="editor.tokenTip"
-                components={[
-                  <button
-                    key="settings"
-                    type="button"
-                    onClick={() => onOpenSettings('search')}
-                    className="underline underline-offset-2 hover:no-underline"
-                  />,
-                ]}
-              />
-            </p>
-          )}
         </div>
 
         {/* biome-ignore lint/a11y/noStaticElementInteractions: keyboard roving for the result/track buttons inside; they keep their own native Enter/Space activation and Tab order */}
@@ -953,9 +925,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               <SearchX className="h-5 w-5 text-fg-faint" aria-hidden="true" />
               {noResultsText}
             </div>
-          ) : listed.length === 0 ? (
-            <p className="px-3 pt-3 text-xs text-fg-faint">{tr('editor.chooseAlbumHint')}</p>
-          ) : (
+          ) : listed.length === 0 ? null : (
             <>
               {choosingBest && (
                 <div data-testid="best-match-slot">
@@ -1007,6 +977,38 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                 <Tooltip label={tr('editor.stillSearching', { providers: pendingNames })} />
               </p>
             </div>
+          )}
+          {/* A source that fails after the list showed, and the token tip that goes with a
+              rate limit, wait at the foot with the other late notices so none pushes a row. */}
+          {failedSources.length > 0 && (
+            <p data-testid="discogs-failed-sources" className="px-1.5 py-1 text-xs text-fg-muted">
+              {tr('editor.sourcesFailed', {
+                providers: failedSources.map((p) => tr(`settings.provider.${p}`)).join(', '),
+              })}
+              <button
+                type="button"
+                data-testid="discogs-retry-failed"
+                onClick={retryFromButton}
+                className="press ml-2 underline underline-offset-2 hover:no-underline"
+              >
+                {tr('editor.retry')}
+              </button>
+            </p>
+          )}
+          {discogsTokenMissing && discogsRateLimited && (
+            <p data-testid="discogs-token-tip" className="px-1.5 py-1 text-xs text-fg-muted">
+              <Trans
+                i18nKey="editor.tokenTip"
+                components={[
+                  <button
+                    key="settings"
+                    type="button"
+                    onClick={() => onOpenSettings('search')}
+                    className="underline underline-offset-2 hover:no-underline"
+                  />,
+                ]}
+              />
+            </p>
           )}
         </div>
       </div>
@@ -1103,16 +1105,18 @@ function SkeletonRows({ testid, count }: { testid: string; count: number }): Rea
   return (
     <div data-testid={testid} aria-hidden="true">
       {[0, 1, 2, 3].slice(0, count).map((i) => (
-        <div
-          key={i}
-          data-testid="skeleton-row"
-          className="flex items-center gap-2.5 border-b border-[var(--color-line)]/60 px-4 py-1.5"
-        >
-          <span className="skeleton-sweep h-[30px] w-[30px] shrink-0 rounded-md bg-[var(--color-panel-2)]" />
-          <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span className="skeleton-sweep h-3 w-3/4 rounded bg-[var(--color-panel-2)]" />
-            <span className="skeleton-sweep h-2.5 w-1/2 rounded bg-[var(--color-panel-2)]" />
-          </span>
+        <div key={i} data-testid="skeleton-row" className="px-1.5 pt-0.5">
+          <div className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 compact:py-1">
+            <span className="skeleton-sweep h-[30px] w-[30px] shrink-0 rounded-md bg-[var(--color-panel-2)]" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center text-sm leading-snug">
+                <span className="skeleton-sweep h-3 w-3/4 rounded bg-[var(--color-panel-2)]" />
+              </span>
+              <span className="mt-0.5 flex h-4 items-center">
+                <span className="skeleton-sweep h-2.5 w-1/2 rounded bg-[var(--color-panel-2)]" />
+              </span>
+            </span>
+          </div>
         </div>
       ))}
     </div>
