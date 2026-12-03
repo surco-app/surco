@@ -17,7 +17,7 @@ export function useSectionNavigation(): void {
         document.activeElement?.closest('[data-testid="section-maximized-overlay"]') ?? document
       const headers = [
         ...root.querySelectorAll<HTMLElement>(
-          '[data-shortcut-scope="editor"] [data-section-header]:not(:disabled)',
+          '[data-shortcut-scope="editor"] [data-section-header]',
         ),
       ]
       if (headers.length === 0) return

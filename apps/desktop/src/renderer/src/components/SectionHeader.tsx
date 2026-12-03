@@ -47,11 +47,9 @@ interface SectionHeaderProps {
   // its numbers). It follows the status it qualifies, outside the fold button: nested there,
   // a click on it folded the section and the keyboard could not reach it.
   statusAction?: React.ReactNode
-  // A section that has nothing to show for this selection keeps its place, folded and off.
-  disabled?: boolean
-  // Why a section is off, for the ones that stay in place without anything to show. Unlike
-  // `disabled` the button stays focusable, so the reason is reachable by keyboard and read
-  // as its description instead of taking a line of visible text on every folded header.
+  // Why a section is off, for the ones that stay in place without anything to show. The
+  // button stays focusable, so the reason is reachable by keyboard and read as its
+  // description instead of taking a line of visible text on every folded header.
   disabledReason?: string
 }
 
@@ -77,7 +75,6 @@ export function SectionHeader({
   bodyId,
   status,
   statusAction,
-  disabled,
   disabledReason,
 }: SectionHeaderProps): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -191,7 +188,6 @@ export function SectionHeader({
               // findable from outside React without a ref registry to keep in sync.
               data-section-header={sectionId}
               onClick={toggle}
-              disabled={disabled && disabledReason === undefined}
               aria-disabled={disabledReason === undefined ? undefined : true}
               aria-label={title}
               aria-expanded={open}
@@ -199,7 +195,7 @@ export function SectionHeader({
               aria-describedby={describedBy}
               onPointerMove={measureTitle}
               onFocus={measureTitle}
-              className="-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted transition-colors hover:text-fg disabled:opacity-40 disabled:hover:text-fg-muted aria-disabled:opacity-40 aria-disabled:hover:text-fg-muted"
+              className="-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted transition-colors hover:text-fg aria-disabled:opacity-40 aria-disabled:hover:text-fg-muted"
             >
               <ChevronRight
                 aria-hidden="true"
@@ -233,7 +229,6 @@ export function SectionHeader({
                 tabIndex={-1}
                 aria-hidden="true"
                 onClick={toggle}
-                disabled={disabled && disabledReason === undefined}
                 className="-my-1.5 -ml-3 flex min-w-0 flex-1 self-stretch py-1.5"
               >
                 {summaryNode}
