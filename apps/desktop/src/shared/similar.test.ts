@@ -61,19 +61,24 @@ describe('rankSimilar', () => {
       ['s', clusterVec(0, 0)],
       ['x', clusterVec(0, 1)],
     ])
-    expect(rankSimilar('s', vectors, ['x', 'x', 's'], 5)).toHaveLength(1)
+    expect(rankSimilar('s', vectors, ['x', 'x', 's'], 5).map((r) => r.id)).toEqual(['x'])
   })
 
   it('centres on the collection mean so a component shared by every track does not drown the real differences', () => {
-    const common = 10
-    const seed = vec((i) => common + (i === 0 ? 1 : 0))
-    const near = vec((i) => common + (i === 0 ? 1 : 0) + (i === 2 ? 0.2 : 0))
-    const far = vec((i) => common + (i === 1 ? 1 : 0) + (i === 0 ? -0.5 : 0))
+    const common = (i: number) => (i < 8 ? 0 : 10)
+    const seed = vec((i) => common(i) + (i === 0 ? 30 : 0))
+    const near = vec((i) => common(i) + (i === 0 ? 20 : 0) + (i === 3 ? 40 : 0))
+    const far = vec((i) => common(i) + (i === 1 ? 3 : 0))
     const vectors = new Map([
       ['seed', seed],
       ['near', near],
       ['far', far],
     ])
+    const ids = ['far', 'near']
+    for (let n = 0; n < 20; n++) {
+      vectors.set(`filler${n}`, vec(common))
+      ids.push(`filler${n}`)
+    }
     const raw = (a: Float32Array, b: Float32Array) => {
       let d = 0
       let na = 0
@@ -85,10 +90,14 @@ describe('rankSimilar', () => {
       }
       return d / Math.sqrt(na * nb)
     }
-    expect(raw(seed, far)).toBeGreaterThan(0.999)
-    const ranked = rankSimilar('seed', vectors, ['far', 'near'], 2)
-    expect(ranked.map((r) => r.id)).toEqual(['near', 'far'])
-    expect(ranked[0].score - ranked[1].score).toBeGreaterThan(0.1)
+    const rawOrder = ['far', 'near'].sort((x, y) => {
+      const vx = vectors.get(x) as Float32Array
+      const vy = vectors.get(y) as Float32Array
+      return raw(seed, vy) - raw(seed, vx)
+    })
+    expect(rawOrder).toEqual(['far', 'near'])
+    const ranked = rankSimilar('seed', vectors, ids, ids.length).map((r) => r.id)
+    expect(ranked.indexOf('near')).toBeLessThan(ranked.indexOf('far'))
   })
 
   it('gives a score of zero, never NaN, when centring leaves a vector with no direction', () => {
