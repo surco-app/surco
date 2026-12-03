@@ -113,8 +113,9 @@ interface MetaUndo {
   undo: () => number
   redo: () => number
   // Takes the newest step back when it belongs to the group, as if it never happened: no
-  // redo is left for it, and the redo it dropped comes back. A newer step of another group leaves everything as it is, and the
-  // false it returns tells the caller nothing was taken back.
+  // redo is left for it, and the redo it dropped comes back. A newer step of another group
+  // leaves everything as it is, and the false it returns tells the caller nothing was taken
+  // back.
   revert: (group: string) => boolean
   canUndo: () => boolean
   canRedo: () => boolean
