@@ -153,6 +153,7 @@ import { addToEngineLibrary, dumpEngineLibrary, withEngineDatabase } from './eng
 import { engineEdit } from './enginePlaylistEditIpc'
 import { engineDatabasePath } from './enginePlaylists'
 import { engineRead } from './enginePlaylistsIpc'
+import { registerEmbeddingIpc } from './embeddingIpc'
 import { expandPaths } from './expand'
 import { collectionExporters, registerExportIpc } from './exportIpc'
 import { registerFeedbackIpc } from './feedback'
@@ -502,6 +503,7 @@ const sessions = {
   virtualdj: virtualdjSessionBackup,
 }
 const moments = createMoments(sessions)
+let flushEmbeddings: () => Promise<void> = async () => {}
 const broadcast = (channel: string, payload: unknown): void => {
   for (const win of BrowserWindow.getAllWindows())
     if (!win.webContents.isDestroyed()) win.webContents.send(channel, payload)
@@ -1838,6 +1840,8 @@ function registerIpc(): void {
     words: cachedCueWaveWords,
     fine: cachedCueWaveFine,
   }
+  const embeddings = registerEmbeddingIpc({ broadcast })
+  flushEmbeddings = embeddings.flush
   registerCuesIpc({
     collection: rekordboxCollectionPath,
     beginMoment: moments.begin,
@@ -1850,7 +1854,10 @@ function registerIpc(): void {
         readComment: (p) => runInWorker<string>({ type: 'heldComment', file: p }),
         mtime: async (p) => (await stat(p)).mtimeMs,
         rewrite: (p, changes) => rewriteTagFields(p, changes, tmpManifest, followLibrarySize),
-        carry: (p, from, to) => carryAnalysis(p, from, to, AUDIO_ONLY_NAMESPACES),
+        carry: async (p, from, to) => {
+          await carryAnalysis(p, from, to, AUDIO_ONLY_NAMESPACES)
+          await embeddings.carry(p, from, to)
+        },
         noteWritten: (p) => fileSignatures.changed(p),
       }),
     twins: (file) =>
@@ -3000,6 +3007,17 @@ app.on('window-all-closed', () => {
 // the quit. That is what tmpManifest is for — the next launch sweeps it — and this
 // comment used to claim the delete happened here, which made the manifest look like
 // belt-and-braces rather than the only thing covering this path.
+// The embedding index is written up to two seconds after the last vector, and the process
+// would exit first: hold the quit once until it is on disk so hours of indexing are not lost.
+let embeddingsFlushed = false
+app.on('will-quit', (event) => {
+  if (embeddingsFlushed) return
+  embeddingsFlushed = true
+  event.preventDefault()
+  void flushEmbeddings()
+    .catch(() => undefined)
+    .finally(() => app.quit())
+})
 app.on('will-quit', () => {
   activeConversions.killAll()
   cleanupPlaybackTemps()

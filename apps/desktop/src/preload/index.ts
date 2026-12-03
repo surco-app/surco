@@ -3,6 +3,7 @@ import type { AudioAnalysisIpc, CachedBatchHit, PeekableAnalyses } from '../shar
 import type { CueProfile, CueProfileRead, TasteTrack } from '../shared/cueProfile'
 import type { WindowSnapshot } from '../shared/diagnostics'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
+import type { SimilarStatus } from '../shared/similar'
 import type { ReplacedEntry } from '../shared/toReview'
 import type {
   ActivityEvent,
@@ -225,6 +226,20 @@ const api: Api = {
     ipcRenderer.invoke('applemusic:artwork', persistentIds),
   dj: createDjApi(ipcRenderer),
   cues: createCuesApi(ipcRenderer),
+  similar: {
+    status: () => ipcRenderer.invoke('similar:status'),
+    onStatus: (cb: (status: SimilarStatus) => void): (() => void) => {
+      const listener = (_e: unknown, status: SimilarStatus): void => cb(status)
+      ipcRenderer.on('similar:status', listener)
+      return () => ipcRenderer.removeListener('similar:status', listener)
+    },
+    enable: () => ipcRenderer.invoke('similar:enable'),
+    disable: () => ipcRenderer.invoke('similar:disable'),
+    compute: (path: string) => ipcRenderer.invoke('similar:compute', path),
+    missing: (paths: string[]) => ipcRenderer.invoke('similar:missing', paths),
+    rank: (seedPath: string, paths: string[], limit: number) =>
+      ipcRenderer.invoke('similar:rank', seedPath, paths, limit),
+  },
   djAppRunning: (): Promise<boolean> => ipcRenderer.invoke('djApps:running'),
   matchingPairs: (): Promise<[string, string][]> => ipcRenderer.invoke('matching:list'),
   replacedTracks: (): Promise<ReplacedEntry[]> => ipcRenderer.invoke('replaced:list'),

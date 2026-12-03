@@ -1,3 +1,9 @@
+export type SimilarStatus =
+  | { state: 'off' }
+  | { state: 'downloading'; received: number; total: number }
+  | { state: 'ready' }
+  | { state: 'failed' }
+
 export function rankSimilar(
   seed: string,
   vectors: ReadonlyMap<string, Float32Array>,

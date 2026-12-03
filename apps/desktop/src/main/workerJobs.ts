@@ -63,6 +63,8 @@ export type WorkerJob =
   | { type: 'fftBands'; slices: Uint8Array[]; specs: BandSpec[]; sampleRateHz: number }
   | { type: 'rekordboxRead'; path: string; key?: string; name: RekordboxReadName; arg: unknown }
   | { type: 'bpm'; pcm: Float32Array; sampleRate: number }
+  // Loads onnxruntime-web lazily (see embedPcm) so only a worker that embeds ever pays for it.
+  | { type: 'embedding'; assetsDir: string; pcm: Float32Array }
   | { type: 'beatGrid'; pcm: Float32Array; sampleRate: number }
   | {
       type: 'gridAudit'
@@ -211,6 +213,7 @@ export type WorkerJobResult =
   | { raw: string; info?: string }
   | SeratoCarryOutcome
   | ReplaceShift
+  | Float32Array
 
 export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJobResult> {
   switch (job.type) {
@@ -253,6 +256,8 @@ export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJo
     case 'killChannelScan':
       killScansFor(job.input)
       return null
+    case 'embedding':
+      return import('./embeddingEngine').then((engine) => engine.embedPcm(job.assetsDir, job.pcm))
     case 'beatGrid':
       return fitBeatGrid(job.pcm, job.sampleRate)
     case 'gridAudit':

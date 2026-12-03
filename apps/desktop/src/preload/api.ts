@@ -11,6 +11,7 @@ import type { CueProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
+import type { SimilarStatus } from '../shared/similar'
 import type { ReplacedEntry } from '../shared/toReview'
 import type {
   ActivityEvent,
@@ -118,6 +119,20 @@ export interface CuesApi {
   ) => Promise<{ failed: string[]; unwritten: string[] }>
   cancelComments: () => Promise<void>
   onCommentProgress: (cb: (p: { done: number; total: number }) => void) => () => void
+}
+
+export interface SimilarApi {
+  status: () => Promise<SimilarStatus>
+  onStatus: (cb: (status: SimilarStatus) => void) => () => void
+  enable: () => Promise<void>
+  disable: () => Promise<void>
+  compute: (path: string) => Promise<boolean>
+  missing: (paths: string[]) => Promise<string[]>
+  rank: (
+    seedPath: string,
+    paths: string[],
+    limit: number,
+  ) => Promise<{ path: string; score: number }[]>
 }
 
 export interface Api {
@@ -285,6 +300,7 @@ export interface Api {
   ) => Promise<Record<string, { coverPath: string; coverUrl: string }>>
   dj: DjApi
   cues: CuesApi
+  similar: SimilarApi
   djAppRunning: () => Promise<boolean>
   matchingPairs: () => Promise<[string, string][]>
   replacedTracks: () => Promise<ReplacedEntry[]>

@@ -1,0 +1,263 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('electron', () => {
+  const { mkdtempSync } = require('node:fs')
+  const { tmpdir } = require('node:os')
+  const { join } = require('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'surco-embedding-ipc-'))
+  return { app: { getPath: () => dir }, ipcMain: { handle: vi.fn() } }
+})
+vi.mock('electron-log/main', () => ({
+  default: { warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}))
+vi.mock('./ffmpeg', () => ({ decodeMono16k: vi.fn() }))
+vi.mock('./worker', () => ({ runInWorker: vi.fn() }))
+vi.mock('./analysisLimiter', () => ({
+  analysisLimiter: { run: vi.fn((fn: () => unknown) => fn()) },
+}))
+vi.mock('./embeddingDownload', () => ({
+  downloadEmbeddingAssets: vi.fn(),
+  embeddingAssetsReady: vi.fn(),
+  removeEmbeddingAssets: vi.fn(),
+}))
+vi.mock('./settings', () => {
+  const state = { similarSound: false }
+  return {
+    getSettings: vi.fn(() => state),
+    saveSettings: vi.fn((patch: Partial<typeof state>) => Object.assign(state, patch)),
+  }
+})
+
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { app, ipcMain } from 'electron'
+import type { SimilarStatus } from '../shared/similar'
+import { analysisLimiter } from './analysisLimiter'
+import {
+  downloadEmbeddingAssets,
+  embeddingAssetsReady,
+  removeEmbeddingAssets,
+} from './embeddingDownload'
+import { registerEmbeddingIpc } from './embeddingIpc'
+import { decodeMono16k } from './ffmpeg'
+import { getSettings, saveSettings } from './settings'
+import { runInWorker } from './worker'
+
+const handlerFor = (channel: string): ((e: unknown, ...args: unknown[]) => Promise<unknown>) => {
+  const call = vi
+    .mocked(ipcMain.handle)
+    .mock.calls.filter(([ch]) => ch === channel)
+    .at(-1)
+  if (!call) throw new Error(`no handler registered for ${channel}`)
+  return call[1] as never
+}
+const invoke = (channel: string, ...args: unknown[]) => handlerFor(channel)({}, ...args)
+
+const userData = app.getPath('userData')
+const assetsDir = join(userData, 'embeddings', 'assets')
+const work = mkdtempSync(join(tmpdir(), 'surco-embedding-ipc-src-'))
+afterAll(() => {
+  rmSync(userData, { recursive: true, force: true })
+  rmSync(work, { recursive: true, force: true })
+})
+
+let counter = 0
+const makeFile = async (): Promise<string> => {
+  const path = join(work, `track-${counter++}.mp3`)
+  await writeFile(path, 'audio')
+  return path
+}
+
+const vector = (seed: number) => Float32Array.from({ length: 1024 }, (_, i) => Math.sin(i * seed))
+
+let sent: SimilarStatus[]
+const start = async (opts: { assetsPresent?: boolean; setting?: boolean } = {}) => {
+  sent = []
+  vi.mocked(embeddingAssetsReady).mockResolvedValue(opts.assetsPresent ?? false)
+  getSettings().similarSound = opts.setting ?? false
+  const ipc = registerEmbeddingIpc({
+    broadcast: (_channel, status) => sent.push(status as SimilarStatus),
+  })
+  await ipc.started
+  return ipc
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks()
+  rmSync(join(userData, 'embeddings'), { recursive: true, force: true })
+  mkdirSync(userData, { recursive: true })
+  vi.mocked(downloadEmbeddingAssets).mockResolvedValue(undefined)
+  vi.mocked(removeEmbeddingAssets).mockResolvedValue(undefined)
+  vi.mocked(decodeMono16k).mockResolvedValue(new Float32Array(32000))
+  vi.mocked(runInWorker).mockResolvedValue(vector(1))
+})
+
+describe('similar:enable', () => {
+  it('downloads the engine, reports progress, and only then remembers the switch is on', async () => {
+    vi.mocked(downloadEmbeddingAssets).mockImplementation(async (_dir, opts) => {
+      opts?.onProgress?.(10, 100)
+      expect(getSettings().similarSound).toBe(false)
+    })
+    await start()
+
+    await invoke('similar:enable')
+
+    expect(downloadEmbeddingAssets).toHaveBeenCalledWith(assetsDir, expect.anything())
+    expect(sent[0]).toEqual({ state: 'downloading', received: 0, total: 0 })
+    expect(sent).toContainEqual({ state: 'downloading', received: 10, total: 100 })
+    expect(sent.at(-1)).toEqual({ state: 'ready' })
+    expect(saveSettings).toHaveBeenCalledWith({ similarSound: true })
+    expect(await invoke('similar:status')).toEqual({ state: 'ready' })
+  })
+
+  it('leaves the switch off and reports failure when the download breaks, so nothing pretends to work', async () => {
+    vi.mocked(downloadEmbeddingAssets).mockRejectedValue(new Error('offline'))
+    await start()
+
+    await invoke('similar:enable')
+
+    expect(await invoke('similar:status')).toEqual({ state: 'failed' })
+    expect(getSettings().similarSound).toBe(false)
+  })
+
+  it('sends at most about ten progress updates a second so a fast download never floods the window', async () => {
+    vi.mocked(downloadEmbeddingAssets).mockImplementation(async (_dir, opts) => {
+      for (let i = 1; i <= 200; i++) opts?.onProgress?.(i, 200)
+    })
+    await start()
+
+    await invoke('similar:enable')
+
+    expect(sent.filter((s) => s.state === 'downloading').length).toBeLessThanOrEqual(3)
+  })
+})
+
+describe('similar:disable', () => {
+  it('aborts a running download, deletes the assets folder and the vectors, and ends off', async () => {
+    let seen: AbortSignal | undefined
+    vi.mocked(downloadEmbeddingAssets).mockImplementation(
+      (_dir, opts) =>
+        new Promise((_resolve, reject) => {
+          seen = opts?.signal
+          opts?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        }),
+    )
+    await start()
+    const enabling = invoke('similar:enable')
+    await vi.waitFor(() => expect(seen).toBeDefined())
+
+    await invoke('similar:disable')
+    await enabling
+
+    expect(seen?.aborted).toBe(true)
+    expect(removeEmbeddingAssets).toHaveBeenCalledWith(assetsDir)
+    expect(await invoke('similar:status')).toEqual({ state: 'off' })
+    expect(getSettings().similarSound).toBe(false)
+  })
+
+  it('forgets every vector so switching it on later never ranks by a stale engine', async () => {
+    const ipc = await start({ assetsPresent: true, setting: true })
+    const a = await makeFile()
+    const b = await makeFile()
+    await invoke('similar:compute', a)
+    await invoke('similar:compute', b)
+    await ipc.flush()
+
+    await invoke('similar:disable')
+
+    expect(await invoke('similar:missing', [a, b])).toEqual([a, b])
+    expect(await invoke('similar:rank', a, [b], 5)).toEqual([])
+  })
+})
+
+describe('startup', () => {
+  it('comes up ready when the switch was on and the assets are still there', async () => {
+    await start({ assetsPresent: true, setting: true })
+    expect(await invoke('similar:status')).toEqual({ state: 'ready' })
+  })
+
+  it('stays off when the switch is on but the assets were deleted, so compute never reaches a missing model', async () => {
+    await start({ assetsPresent: false, setting: true })
+    expect(await invoke('similar:status')).toEqual({ state: 'off' })
+  })
+})
+
+describe('similar:compute', () => {
+  it('returns false without decoding anything while the engine is not ready', async () => {
+    await start()
+    const file = await makeFile()
+
+    expect(await invoke('similar:compute', file)).toBe(false)
+    expect(decodeMono16k).not.toHaveBeenCalled()
+  })
+
+  it('computes a track once and answers true from the store the second time, since decoding is the costly part', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const file = await makeFile()
+
+    expect(await invoke('similar:compute', file)).toBe(true)
+    expect(await invoke('similar:compute', file)).toBe(true)
+
+    expect(decodeMono16k).toHaveBeenCalledTimes(1)
+    expect(runInWorker).toHaveBeenCalledTimes(1)
+    expect(runInWorker).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'embedding', assetsDir }),
+    )
+  })
+
+  it('goes through the low priority analysis lane so the indexer never competes with what the user is looking at', async () => {
+    await start({ assetsPresent: true, setting: true })
+    await invoke('similar:compute', await makeFile())
+
+    expect(vi.mocked(analysisLimiter.run).mock.calls[0]?.[1]).toBe('low')
+  })
+
+  it('returns false instead of throwing when the file cannot be decoded', async () => {
+    vi.mocked(decodeMono16k).mockRejectedValue(new Error('broken'))
+    await start({ assetsPresent: true, setting: true })
+
+    expect(await invoke('similar:compute', await makeFile())).toBe(false)
+  })
+
+  it('returns false for a file that no longer exists', async () => {
+    await start({ assetsPresent: true, setting: true })
+
+    expect(await invoke('similar:compute', join(work, 'gone.mp3'))).toBe(false)
+  })
+})
+
+describe('similar:missing', () => {
+  it('lists the tracks without a current vector and skips files that are gone', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const done = await makeFile()
+    const todo = await makeFile()
+    await invoke('similar:compute', done)
+
+    expect(await invoke('similar:missing', [done, todo, join(work, 'gone.mp3')])).toEqual([todo])
+  })
+})
+
+describe('similar:rank', () => {
+  it('ranks only from the vectors already in memory and never decodes', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const seed = await makeFile()
+    const near = await makeFile()
+    const far = await makeFile()
+    const unseen = await makeFile()
+    vi.mocked(runInWorker)
+      .mockResolvedValueOnce(vector(1))
+      .mockResolvedValueOnce(vector(1.001))
+      .mockResolvedValueOnce(vector(7))
+    for (const p of [seed, near, far]) await invoke('similar:compute', p)
+    vi.mocked(decodeMono16k).mockClear()
+
+    const ranked = (await invoke('similar:rank', seed, [far, near, unseen], 5)) as {
+      path: string
+    }[]
+
+    expect(ranked.map((r) => r.path)).toEqual([near, far])
+    expect(decodeMono16k).not.toHaveBeenCalled()
+  })
+})

@@ -4663,6 +4663,11 @@ async function decodePcm(
   return floatsFrom(stdout)
 }
 
+// The whole track at the 16 kHz mono YAMNet expects; 96 MB holds about 25 minutes of floats.
+export function decodeMono16k(input: string, signal?: AbortSignal): Promise<Float32Array> {
+  return decodePcm(input, { sampleRate: 16000, maxBufferMb: 96, signal })
+}
+
 // The opening four minutes at a low rate for the tempo and key detectors. Four minutes
 // pins a steady DJ tempo (and the prevailing key) while bounding the buffer (~10 MB)
 // regardless of file length; mono because both are properties of the mix, not of either
