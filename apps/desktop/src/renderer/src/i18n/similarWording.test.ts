@@ -55,8 +55,10 @@ describe('the Suenan parecido copy', () => {
     expect(fr.confirm.similarTitle).toContain('« Sonnent pareil »')
   })
 
-  it('names the feature the same way in Japanese in the task pill, the sheet and the dialog', () => {
+  it('names the feature the same way in Japanese in the task pill, the sheet, the dialog, Settings and the menu', () => {
     expect(ja.header.sweepSimilar).toBe(ja.editor.matchingSimilar)
     expect(ja.confirm.similarTitle).toContain(`「${ja.editor.matchingSimilar}」`)
+    expect(ja.settings.similarSound).toContain(ja.editor.matchingSimilar)
+    expect(ja.trackList.context.similar).toContain(ja.editor.matchingSimilar)
   })
 })
