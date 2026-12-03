@@ -38,14 +38,24 @@ export function registerEmbeddingIpc({ broadcast }: Deps) {
   const dir = join(app.getPath('userData'), 'embeddings')
   const assetsDir = join(dir, 'assets')
   let status: SimilarStatus = { state: 'off' }
-  let download: { controller: AbortController; done: Promise<void> } | undefined
   let storePromise: Promise<EmbeddingStore> | undefined
   const store = () => {
     storePromise ??= openEmbeddingStore(dir)
     return storePromise
   }
   const inFlight = new Map<string, Promise<boolean>>()
+  // A track whose decode or inference failed (an over-long file overruns the decode cap) fails
+  // the same way on every retry, so the indexer must not be handed it again this session.
+  const failed = new Map<string, number>()
   let warned = false
+  let epoch = 0
+  let current: AbortController | undefined
+  let chain: Promise<unknown> = Promise.resolve()
+  const serialized = <T>(task: () => Promise<T>): Promise<T> => {
+    const run = chain.then(task)
+    chain = run.catch(() => undefined)
+    return run
+  }
 
   const setStatus = (next: SimilarStatus) => {
     status = next
@@ -55,7 +65,7 @@ export function registerEmbeddingIpc({ broadcast }: Deps) {
   const started = (async () => {
     if (getSettings().similarSound && (await embeddingAssetsReady(assetsDir, assetsWithBaseUrl())))
       status = { state: 'ready' }
-  })()
+  })().catch((error) => log.warn('similar: startup check failed', String(error)))
 
   const runDownload = async (controller: AbortController) => {
     let lastSent = 0
@@ -92,6 +102,7 @@ export function registerEmbeddingIpc({ broadcast }: Deps) {
       await vectors.put(path, mtimeMs, vector)
       return true
     } catch (error) {
+      failed.set(path, mtimeMs)
       if (!warned) {
         warned = true
         log.warn('similar: embedding failed', path, String(error))
@@ -105,60 +116,82 @@ export function registerEmbeddingIpc({ broadcast }: Deps) {
     return status
   })
 
+  // A switch flipped back on while an earlier off is still deleting must wait for it, and one
+  // that a later off already superseded must not start a download nobody wants.
   ipcMain.handle('similar:enable', async () => {
+    const requested = epoch
     await started
-    if (status.state === 'ready') return
-    if (!download) {
+    return serialized(async () => {
+      if (requested !== epoch || status.state === 'ready') return
       const controller = new AbortController()
-      const done = runDownload(controller).finally(() => {
-        download = undefined
-      })
-      download = { controller, done }
-    }
-    await download.done
+      current = controller
+      await runDownload(controller)
+    })
   })
 
   ipcMain.handle('similar:disable', async () => {
-    await started
-    const running = download
-    running?.controller.abort()
-    await running?.done
-    await removeEmbeddingAssets(assetsDir)
-    await (await store()).clear()
-    saveSettings({ similarSound: false })
+    // Off before the first await so an embed that finishes during the cleanup finds it closed
+    // and never stores a vector behind the clear.
+    epoch++
+    current?.abort()
+    failed.clear()
     setStatus({ state: 'off' })
+    await started
+    return serialized(async () => {
+      await removeEmbeddingAssets(assetsDir)
+      await (await store()).clear()
+      saveSettings({ similarSound: false })
+    })
   })
 
   ipcMain.handle('similar:compute', async (_event, path: string) => {
-    await started
-    if (status.state !== 'ready') return false
-    const mtimeMs = await mtimeOf(path)
-    if (mtimeMs === null) return false
-    if ((await store()).get(path, mtimeMs)) return true
-    const pending = inFlight.get(path)
-    if (pending) return pending
-    const job = analysisLimiter
-      .run(() => embed(path, mtimeMs), 'low')
-      .finally(() => inFlight.delete(path))
-    inFlight.set(path, job)
-    return job
+    try {
+      await started
+      if (status.state !== 'ready') return false
+      const mtimeMs = await mtimeOf(path)
+      if (mtimeMs === null || failed.get(path) === mtimeMs) return false
+      if ((await store()).get(path, mtimeMs)) return true
+      const pending = inFlight.get(path)
+      if (pending) return await pending
+      const job = analysisLimiter
+        .run(() => embed(path, mtimeMs), 'low')
+        .finally(() => inFlight.delete(path))
+      inFlight.set(path, job)
+      return await job
+    } catch (error) {
+      log.warn('similar: compute failed', path, String(error))
+      return false
+    }
   })
 
   ipcMain.handle('similar:missing', async (_event, paths: string[]) => {
-    const vectors = await store()
-    const missing: string[] = []
-    for (const path of paths) {
-      const mtimeMs = await mtimeOf(path)
-      if (mtimeMs !== null && !vectors.get(path, mtimeMs)) missing.push(path)
+    try {
+      const vectors = await store()
+      const missing: string[] = []
+      for (const path of paths) {
+        const mtimeMs = await mtimeOf(path)
+        if (mtimeMs !== null && failed.get(path) !== mtimeMs && !vectors.get(path, mtimeMs))
+          missing.push(path)
+      }
+      return missing
+    } catch (error) {
+      log.warn('similar: missing failed', String(error))
+      return []
     }
-    return missing
   })
 
-  ipcMain.handle('similar:rank', async (_event, seedPath: string, paths: string[], limit: number) =>
-    rankSimilar(seedPath, (await store()).entries(), paths, limit).map(({ id, score }) => ({
-      path: id,
-      score,
-    })),
+  ipcMain.handle(
+    'similar:rank',
+    async (_event, seedPath: string, paths: string[], limit: number) => {
+      try {
+        return rankSimilar(seedPath, (await store()).entries(), paths, limit).map(
+          ({ id, score }) => ({ path: id, score }),
+        )
+      } catch (error) {
+        log.warn('similar: rank failed', String(error))
+        return []
+      }
+    },
   )
 
   return {
@@ -169,10 +202,14 @@ export function registerEmbeddingIpc({ broadcast }: Deps) {
     // Only a vector computed for the old date moves: the audio is unchanged, but a vector that
     // was already stale must not be revived by a tag write.
     carry: async (path: string, fromMtimeMs: number, toMtimeMs: number) => {
-      await started
-      if (status.state !== 'ready') return
-      const vectors = await store()
-      if (vectors.get(path, fromMtimeMs)) await vectors.carry(path, toMtimeMs)
+      try {
+        await started
+        if (status.state !== 'ready') return
+        const vectors = await store()
+        if (vectors.get(path, fromMtimeMs)) await vectors.carry(path, toMtimeMs)
+      } catch (error) {
+        log.warn('similar: carrying a vector failed', path, String(error))
+      }
     },
   }
 }

@@ -20,6 +20,25 @@ vi.mock('./embeddingDownload', () => ({
   embeddingAssetsReady: vi.fn(),
   removeEmbeddingAssets: vi.fn(),
 }))
+const whileClearing = vi.hoisted(() => ({ run: () => {} }))
+vi.mock('./embeddingStore', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./embeddingStore')>()
+  return {
+    ...real,
+    openEmbeddingStore: async (dir: string) => {
+      const store = await real.openEmbeddingStore(dir)
+      return {
+        ...store,
+        clear: () => {
+          const cleared = store.clear()
+          whileClearing.run()
+          whileClearing.run = () => {}
+          return cleared
+        },
+      }
+    },
+  }
+})
 vi.mock('./settings', () => {
   const state = { similarSound: false }
   return {
@@ -259,5 +278,84 @@ describe('similar:rank', () => {
 
     expect(ranked.map((r) => r.path)).toEqual([near, far])
     expect(decodeMono16k).not.toHaveBeenCalled()
+  })
+})
+
+describe('races between switching off and the rest', () => {
+  it('stores no vector for a track that finishes embedding while the switch is being turned off', async () => {
+    let finish: (v: Float32Array) => void = () => {}
+    vi.mocked(runInWorker).mockImplementation(
+      () => new Promise<never>((resolve) => (finish = resolve as never)),
+    )
+    const ipc = await start({ assetsPresent: true, setting: true })
+    const file = await makeFile()
+    const computing = invoke('similar:compute', file)
+    await vi.waitFor(() => expect(runInWorker).toHaveBeenCalled())
+
+    whileClearing.run = () => finish(vector(1))
+    const disabling = invoke('similar:disable')
+    await computing
+    await disabling
+    await ipc.flush()
+
+    expect(await invoke('similar:missing', [file])).toEqual([file])
+  })
+
+  it('ends ready with the switch on when it is flipped off and straight back on', async () => {
+    const order: string[] = []
+    vi.mocked(removeEmbeddingAssets).mockImplementation(async () => {
+      order.push('remove')
+    })
+    vi.mocked(downloadEmbeddingAssets).mockImplementation(async () => {
+      order.push('download')
+    })
+    await start({ assetsPresent: true, setting: true })
+
+    await Promise.all([invoke('similar:disable'), invoke('similar:enable')])
+
+    expect(order).toEqual(['remove', 'download'])
+    expect(await invoke('similar:status')).toEqual({ state: 'ready' })
+    expect(getSettings().similarSound).toBe(true)
+  })
+
+  it('ends off with the switch off after on, off, on, off in quick succession', async () => {
+    await start({ assetsPresent: true, setting: true })
+    await invoke('similar:disable')
+
+    await Promise.all([
+      invoke('similar:enable'),
+      invoke('similar:disable'),
+      invoke('similar:enable'),
+      invoke('similar:disable'),
+    ])
+
+    expect(await invoke('similar:status')).toEqual({ state: 'off' })
+    expect(getSettings().similarSound).toBe(false)
+  })
+})
+
+describe('tracks that cannot be embedded', () => {
+  it('fails once per file date and drops it from missing so the indexer stops re-decoding it', async () => {
+    vi.mocked(decodeMono16k).mockRejectedValue(new Error('over the cap'))
+    await start({ assetsPresent: true, setting: true })
+    const long = await makeFile()
+
+    expect(await invoke('similar:compute', long)).toBe(false)
+    expect(await invoke('similar:compute', long)).toBe(false)
+
+    expect(decodeMono16k).toHaveBeenCalledTimes(1)
+    expect(await invoke('similar:missing', [long])).toEqual([])
+  })
+})
+
+describe('a broken startup', () => {
+  it('never rejects to the renderer when the asset check throws', async () => {
+    vi.mocked(embeddingAssetsReady).mockRejectedValue(new Error('disk'))
+    getSettings().similarSound = true
+    const ipc = registerEmbeddingIpc({ broadcast: () => {} })
+    await ipc.started
+
+    expect(await invoke('similar:compute', await makeFile())).toBe(false)
+    expect(await invoke('similar:status')).toEqual({ state: 'off' })
   })
 })

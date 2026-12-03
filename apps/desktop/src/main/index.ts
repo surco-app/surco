@@ -147,13 +147,13 @@ import {
 } from './djProcesses'
 import { parseDockFrames } from './dockFrames'
 import { type ReplacePair, replaceDuplicates } from './duplicateReplace'
+import { registerEmbeddingIpc } from './embeddingIpc'
 import { engineCueSource } from './engineCueSource'
 import { applyEngineCuesBatch } from './engineCuesWrite'
 import { addToEngineLibrary, dumpEngineLibrary, withEngineDatabase } from './engineLibrary'
 import { engineEdit } from './enginePlaylistEditIpc'
 import { engineDatabasePath } from './enginePlaylists'
 import { engineRead } from './enginePlaylistsIpc'
-import { registerEmbeddingIpc } from './embeddingIpc'
 import { expandPaths } from './expand'
 import { collectionExporters, registerExportIpc } from './exportIpc'
 import { registerFeedbackIpc } from './feedback'
@@ -3014,9 +3014,8 @@ app.on('will-quit', (event) => {
   if (embeddingsFlushed) return
   embeddingsFlushed = true
   event.preventDefault()
-  void flushEmbeddings()
-    .catch(() => undefined)
-    .finally(() => app.quit())
+  const giveUp = new Promise<void>((resolve) => setTimeout(resolve, 2000))
+  void Promise.race([flushEmbeddings().catch(() => undefined), giveUp]).finally(() => app.quit())
 })
 app.on('will-quit', () => {
   activeConversions.killAll()
