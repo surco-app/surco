@@ -330,16 +330,82 @@ describe('startup', () => {
     expect(await invoke('similar:status')).toEqual({ state: 'ready' })
   })
 
-  it('stays off when the switch is on but the assets were deleted, so compute never reaches a missing model', async () => {
+  // An update that changes an engine file (a new onnxruntime-web .wasm) must not cost the
+  // vectors: a switch turned off here made the next launch delete them all, and listening to
+  // the whole library again is a reanalysis the user never agreed to.
+  it('keeps the switch on and fetches the changed engine files again when they no longer match', async () => {
     await start({ assetsPresent: false, setting: true })
-    expect(await invoke('similar:status')).toEqual({ state: 'off' })
+
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual({ state: 'ready' }))
+    expect(downloadEmbeddingAssets).toHaveBeenCalledWith(assetsDir, expect.anything())
+    expect(getSettings().similarSound).toBe(true)
   })
 
-  // Settings would show the box ticked with no engine behind it, and the sheet would never
-  // offer the download again.
-  it('turns the switch off when the assets it remembers are gone', async () => {
+  it('keeps the vectors while the engine files are fetched again', async () => {
+    const ipc = await start({ assetsPresent: true, setting: true })
+    const a = await makeFile()
+    const b = await makeFile()
+    await invoke('similar:compute', a)
+    await invoke('similar:compute', b)
+    await ipc.flush()
+
     await start({ assetsPresent: false, setting: true })
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual({ state: 'ready' }))
+
+    expect(await invoke('similar:missing', [a, b])).toEqual([])
+  })
+
+  // The switch stays on so the next launch tries again; only the user's own switch-off
+  // deletes anything.
+  it('keeps the switch and the vectors when fetching the changed files fails', async () => {
+    const ipc = await start({ assetsPresent: true, setting: true })
+    const a = await makeFile()
+    await invoke('similar:compute', a)
+    await ipc.flush()
+    vi.mocked(downloadEmbeddingAssets).mockRejectedValue(new Error('offline'))
+
+    await start({ assetsPresent: false, setting: true })
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual({ state: 'failed' }))
+
+    expect(getSettings().similarSound).toBe(true)
+    await start({ assetsPresent: true, setting: true })
+    expect(await invoke('similar:missing', [a])).toEqual([])
+  })
+
+  it('stops fetching the changed files when the switch is turned off meanwhile', async () => {
+    let seen: AbortSignal | undefined
+    vi.mocked(downloadEmbeddingAssets).mockImplementation(
+      (_dir, opts) =>
+        new Promise((_resolve, reject) => {
+          seen = opts?.signal
+          opts?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        }),
+    )
+    await start({ assetsPresent: false, setting: true })
+    await vi.waitFor(() => expect(seen).toBeDefined())
+
+    await invoke('similar:disable')
+
+    expect(seen?.aborted).toBe(true)
+    expect(await invoke('similar:status')).toEqual({ state: 'off' })
     expect(getSettings().similarSound).toBe(false)
+  })
+
+  // Vectors of another model id came from another engine; ranking by them would be wrong.
+  it('deletes only the vectors of another model id', async () => {
+    const embeddings = join(userData, 'embeddings')
+    mkdirSync(assetsDir, { recursive: true })
+    writeFileSync(join(assetsDir, 'yamnet.onnx'), 'model')
+    writeFileSync(join(embeddings, 'yamnet-v0.f32'), 'old')
+    writeFileSync(join(embeddings, 'yamnet-v0.json'), '{}')
+    writeFileSync(join(embeddings, 'yamnet-v1.f32'), 'current')
+
+    await start({ assetsPresent: true, setting: true })
+
+    expect(existsSync(join(embeddings, 'yamnet-v0.f32'))).toBe(false)
+    expect(existsSync(join(embeddings, 'yamnet-v0.json'))).toBe(false)
+    expect(existsSync(join(embeddings, 'yamnet-v1.f32'))).toBe(true)
+    expect(existsSync(join(assetsDir, 'yamnet.onnx'))).toBe(true)
   })
 })
 
@@ -683,6 +749,7 @@ describe('late reports after switching off', () => {
     )
     getSettings().similarSound = true
     const ipc = registerEmbeddingIpc({ broadcast: () => {}, dates })
+    await vi.waitFor(() => expect(embeddingAssetsReady).toHaveBeenCalled())
 
     const disabling = invoke('similar:disable')
     finishCheck(true)

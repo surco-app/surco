@@ -1,8 +1,8 @@
-import { rm, stat } from 'node:fs/promises'
+import { readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
 import log from 'electron-log/main'
-import { EMBEDDING_ASSETS } from '../shared/embeddingAssets'
+import { EMBEDDING_ASSETS, EMBEDDING_MODEL } from '../shared/embeddingAssets'
 import { rankSimilar, type SimilarStatus } from '../shared/similar'
 import { analysisLimiter } from './analysisLimiter'
 import {
@@ -34,6 +34,16 @@ const assetsWithBaseUrl = () => {
 
 // 'gone' only for a missing file: a NAS that drops for a moment answers with other errors,
 // and those must not hide its tracks from the index for the session.
+const removeOtherModels = async (dir: string) => {
+  const names = await readdir(dir).catch(() => [])
+  const kept = (name: string) => name === 'assets' || name.startsWith(`${EMBEDDING_MODEL}.`)
+  await Promise.all(
+    names
+      .filter((name) => !kept(name))
+      .map((name) => rm(join(dir, name), { recursive: true, force: true })),
+  )
+}
+
 const mtimeOf = async (path: string): Promise<number | 'gone' | null> =>
   stat(path).then(
     (s) => s.mtimeMs,
@@ -69,22 +79,28 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
   }
 
   const startEpoch = epoch
+  // Resolves true when the switch is on but this version's engine files are not all there
   const started = (async () => {
     // A quit can beat the deletion that a switch-off started, and the switch is already off then
     if (!getSettings().similarSound) {
       await rm(dir, { recursive: true, force: true }).catch((error) =>
         log.warn('similar: removing leftovers failed', String(error)),
       )
-      return
+      return false
     }
+    // Vectors of another model id were computed by another engine and would rank wrongly
+    await removeOtherModels(dir).catch((error) =>
+      log.warn('similar: removing another model failed', String(error)),
+    )
     const ready = await embeddingAssetsReady(assetsDir, assetsWithBaseUrl())
     // A disable during the check has already deleted the assets this would announce
-    if (epoch !== startEpoch) return
+    if (epoch !== startEpoch) return false
     if (ready) status = { state: 'ready' }
-    // A switch left on without its engine shows ticked in Settings and hides the invitation
-    else saveSettings({ similarSound: false })
-  })().catch((error) => log.warn('similar: startup check failed', String(error)))
-
+    return !ready
+  })().catch((error) => {
+    log.warn('similar: startup check failed', String(error))
+    return false
+  })
   // Opened after the startup sweep so the vectors it deletes are never read
   const store = () => {
     storePromise ??= started.then(() => openEmbeddingStore(dir)).then((ready) => (opened = ready))
@@ -128,6 +144,19 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     saveSettings({ similarSound: true })
     setStatus({ state: 'ready' })
   }
+
+  // An update that changed an engine file keeps the switch and the vectors: the user already
+  // said yes to the download, and a switch turned off here would make the next launch delete
+  // every vector, forcing the whole library to be listened to again.
+  void started.then((stale) => {
+    if (!stale) return
+    return serialized(async () => {
+      if (epoch !== startEpoch) return
+      const controller = new AbortController()
+      current = controller
+      await runDownload(controller)
+    })
+  })
 
   const embed = async (path: string, mtimeMs: number): Promise<boolean> => {
     // A track queued in the low lane can start after the switch went off
