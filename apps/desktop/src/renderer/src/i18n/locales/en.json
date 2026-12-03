@@ -2633,7 +2633,7 @@
     "removeFromPlaylistMessage": "They are removed from the playlist in {{program}}. The files and the rest of the collection stay as they are.",
     "removeFromMatchingMessage": "Their Matching pairs are undone. The files stay as they are.",
     "removeFromPlaylistConfirm": "Remove",
-    "similarTitle": "Turn on «Sound alike»?",
+    "similarTitle": "Turn on “Sound alike”?",
     "similarMessage": "Surco downloads {{mb}} MB and listens to your music in the background to find the tracks that sound alike. Everything stays on your computer.",
     "similarConfirm": "Download",
     "similarCancel": "Not now",

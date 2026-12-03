@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import ca from './locales/ca.json'
 import de from './locales/de.json'
+import en from './locales/en.json'
 import fr from './locales/fr.json'
+import ja from './locales/ja.json'
 import ptBR from './locales/pt-BR.json'
 
 const similarCopy = (locale: typeof ca) => [
@@ -41,5 +43,20 @@ describe('the Suenan parecido copy', () => {
     const text = similarCopy(de).join(' ')
     expect(text).not.toMatch(/[«»]/)
     expect(de.confirm.similarTitle).toContain('„Klingt ähnlich“')
+  })
+
+  it('quotes the feature name with “” in English and Brazilian Portuguese like their other strings', () => {
+    for (const locale of [en, ptBR]) expect(similarCopy(locale).join(' ')).not.toMatch(/[«»]/)
+    expect(en.confirm.similarTitle).toContain('“Sound alike”')
+    expect(ptBR.confirm.similarTitle).toContain('“Soam parecido”')
+  })
+
+  it('spaces the French « » inside, like every other French quote', () => {
+    expect(fr.confirm.similarTitle).toContain('« Sonnent pareil »')
+  })
+
+  it('names the feature the same way in Japanese in the task pill, the sheet and the dialog', () => {
+    expect(ja.header.sweepSimilar).toBe(ja.editor.matchingSimilar)
+    expect(ja.confirm.similarTitle).toContain(`「${ja.editor.matchingSimilar}」`)
   })
 })

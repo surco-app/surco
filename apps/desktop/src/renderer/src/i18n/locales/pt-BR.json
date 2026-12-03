@@ -2633,7 +2633,7 @@
     "removeFromPlaylistMessage": "Elas são removidas da playlist no {{program}}. Os arquivos e o resto da coleção não mudam.",
     "removeFromMatchingMessage": "Os pares de matching delas são desfeitos. Os arquivos não mudam.",
     "removeFromPlaylistConfirm": "Remover",
-    "similarTitle": "Ativar «Soam parecido»?",
+    "similarTitle": "Ativar “Soam parecido”?",
     "similarMessage": "O Surco baixa {{mb}} MB e escuta a sua música em segundo plano para encontrar as faixas que soam parecido. Tudo fica no seu computador.",
     "similarConfirm": "Baixar",
     "similarCancel": "Agora não",

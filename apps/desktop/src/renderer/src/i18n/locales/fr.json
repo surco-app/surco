@@ -2633,7 +2633,7 @@
     "removeFromPlaylistMessage": "Ils sont retirés de la playlist dans {{program}}. Les fichiers et le reste de la collection ne changent pas.",
     "removeFromMatchingMessage": "Leurs paires de Matching sont défaites. Les fichiers ne changent pas.",
     "removeFromPlaylistConfirm": "Retirer",
-    "similarTitle": "Activer «Sonnent pareil» ?",
+    "similarTitle": "Activer « Sonnent pareil » ?",
     "similarMessage": "Surco télécharge {{mb}} Mo et écoute ta musique en arrière-plan pour trouver les morceaux qui sonnent pareil. Tout reste sur ton ordinateur.",
     "similarConfirm": "Télécharger",
     "similarCancel": "Pas maintenant",
