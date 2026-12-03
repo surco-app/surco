@@ -2271,6 +2271,8 @@
         "gridToleranceUnit": "Für den Filter Cues neben dem Raster"
       },
       "lettersByTime": "Buchstaben nach Position im Track",
+      "autoMarkNew": "Neue Tracks mit meinem Flow markieren",
+      "autoMarkNewHint": "Nach dem Speichern eines neuen Tracks setzt Surco deinen Flow darauf und führt ihn unter Zu prüfen auf.",
       "lettersByTimeHint": "A ist immer der erste Cue im Track. Schalte es aus, wenn jeder Buchstabe für dich ein festes Pad ist.",
       "autoMarkOnOpen": "Marken vorschlagen, wenn ein Track ohne Cues geöffnet wird",
       "phrases": {

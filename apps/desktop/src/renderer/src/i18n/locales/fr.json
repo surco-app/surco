@@ -2271,6 +2271,8 @@
         "gridToleranceUnit": "Pour le filtre Cues hors de la grille"
       },
       "lettersByTime": "Lettres dans l’ordre du morceau",
+      "autoMarkNew": "Marquer les nouveaux morceaux avec mon flux",
+      "autoMarkNewHint": "Après l’enregistrement d’un nouveau morceau, Surco y place ton flux et le range dans À vérifier.",
       "lettersByTimeHint": "A est toujours le premier cue du morceau. Désactive-le si chaque lettre est un pad fixe pour toi.",
       "autoMarkOnOpen": "Suggérer des marques à l’ouverture d’un morceau sans cues",
       "phrases": {

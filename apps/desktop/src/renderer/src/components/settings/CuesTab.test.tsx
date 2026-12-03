@@ -67,6 +67,7 @@ let last: Pick<
   | 'cuePhrasesShown'
   | 'cuePhrasesAuto'
   | 'cueAutoMarkOnOpen'
+  | 'cueAutoMarkNew'
   | 'cueFlowToRekordbox'
   | 'cueFlowToTraktor'
   | 'cueFlowToEngine'
@@ -114,6 +115,7 @@ function Harness({
     cuePhrasesShown: true,
     cuePhrasesAuto: false,
     cueAutoMarkOnOpen: true,
+    cueAutoMarkNew: false,
     cueFlowToRekordbox: true,
     cueFlowToTraktor: true,
     cueFlowToEngine: true,
@@ -487,6 +489,34 @@ describe('CuesTab', () => {
     expect(screen.getByText('Sugerir marcas al abrir una pista sin cues')).toBeInTheDocument()
     fireEvent.click(toggle)
     expect(last?.cueAutoMarkOnOpen).toBe(false)
+  })
+
+  it('keeps marking new tracks off until the DJ asks for it, so saving never places cues unasked', async () => {
+    await i18n.changeLanguage('es')
+    afterTest = () => i18n.changeLanguage('en')
+    render(<Harness />)
+    const toggle = screen.getByTestId('settings-cue-auto-mark-new')
+    expect(toggle).not.toBeChecked()
+    expect(toggle).toBeEnabled()
+    expect(screen.getByText('Marcar las pistas nuevas con mi flujo')).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(last?.cueAutoMarkNew).toBe(true)
+  })
+
+  it('leaves the new-track marking switch visible but disabled while the flow is Manual, because there is no flow to place', () => {
+    render(<Harness active="manual" />)
+    const toggle = screen.getByTestId('settings-cue-auto-mark-new')
+    expect(toggle).toBeVisible()
+    expect(toggle).toBeDisabled()
+  })
+
+  it('explains in a hint that a new track gets the flow and lands in To review', () => {
+    render(<Harness />)
+    expect(
+      screen.getAllByText(
+        'After saving a new track, Surco places your flow on it and lists it in To review.',
+      ).length,
+    ).toBeGreaterThan(0)
   })
 
   it('lets a DJ who does not count phrases turn them off, and shows them to everyone else as before', async () => {

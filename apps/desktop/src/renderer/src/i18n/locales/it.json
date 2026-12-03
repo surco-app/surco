@@ -2271,6 +2271,8 @@
         "gridToleranceUnit": "Per il filtro Cue fuori griglia"
       },
       "lettersByTime": "Lettere in ordine di brano",
+      "autoMarkNew": "Segna i brani nuovi con il mio flusso",
+      "autoMarkNewHint": "Dopo aver salvato un brano nuovo, Surco ci mette il tuo flusso e lo lascia in Da rivedere.",
       "lettersByTimeHint": "La A è sempre il primo cue del brano. Disattivalo se per te ogni lettera è un pad fisso.",
       "autoMarkOnOpen": "Suggerisci segni quando apri un brano senza cue",
       "phrases": {
