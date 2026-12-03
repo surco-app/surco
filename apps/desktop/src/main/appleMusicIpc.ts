@@ -42,6 +42,7 @@ import {
   deleteFromAppleMusic,
   dumpAppleMusicLibrary,
   dumpMusicReview,
+  musicEntryLocationIfOpen,
   musicFileEntries,
   revealInAppleMusic,
   setAppleMusicField,
@@ -245,7 +246,7 @@ export function registerAppleMusicIpc(
   // and main processes only files it granted, so the location is granted as it leaves.
   ipcMain.handle('applemusic:entryLocation', async (_e, persistentId: string) => {
     if (process.platform !== 'darwin') return ''
-    const location = await appleMusicEntryLocation(persistentId)
+    const location = await appleMusicLimiter.run(() => musicEntryLocationIfOpen(persistentId))
     deps.allowMedia?.(location)
     return location
   })
