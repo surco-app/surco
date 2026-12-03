@@ -3014,8 +3014,14 @@ app.on('will-quit', (event) => {
   if (embeddingsFlushed) return
   embeddingsFlushed = true
   event.preventDefault()
-  const giveUp = new Promise<void>((resolve) => setTimeout(resolve, 2000))
-  void Promise.race([flushEmbeddings().catch(() => undefined), giveUp]).finally(() => app.quit())
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const giveUp = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, 2000)
+  })
+  void Promise.race([flushEmbeddings().catch(() => undefined), giveUp]).finally(() => {
+    clearTimeout(timer)
+    app.quit()
+  })
 })
 app.on('will-quit', () => {
   activeConversions.killAll()

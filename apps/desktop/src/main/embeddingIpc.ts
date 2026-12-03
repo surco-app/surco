@@ -62,9 +62,12 @@ export function registerEmbeddingIpc({ broadcast }: Deps) {
     broadcast('similar:status', next)
   }
 
+  const startEpoch = epoch
   const started = (async () => {
-    if (getSettings().similarSound && (await embeddingAssetsReady(assetsDir, assetsWithBaseUrl())))
-      status = { state: 'ready' }
+    const ready =
+      getSettings().similarSound && (await embeddingAssetsReady(assetsDir, assetsWithBaseUrl()))
+    // A disable during the check has already deleted the assets this would announce
+    if (ready && epoch === startEpoch) status = { state: 'ready' }
   })().catch((error) => log.warn('similar: startup check failed', String(error)))
 
   const runDownload = async (controller: AbortController) => {
@@ -75,6 +78,8 @@ export function registerEmbeddingIpc({ broadcast }: Deps) {
         assets: assetsWithBaseUrl(),
         signal: controller.signal,
         onProgress: (received, total) => {
+          // The download can still report a chunk after an abort; it must not undo the off.
+          if (controller.signal.aborted) return
           const now = Date.now()
           if (now - lastSent < PROGRESS_INTERVAL_MS) return
           lastSent = now
@@ -94,6 +99,7 @@ export function registerEmbeddingIpc({ broadcast }: Deps) {
 
   const embed = async (path: string, mtimeMs: number): Promise<boolean> => {
     const vectors = await store()
+    const startedAt = epoch
     try {
       const pcm = await decodeMono16k(path)
       const vector = await runInWorker<Float32Array>({ type: 'embedding', assetsDir, pcm })
@@ -102,7 +108,7 @@ export function registerEmbeddingIpc({ broadcast }: Deps) {
       await vectors.put(path, mtimeMs, vector)
       return true
     } catch (error) {
-      failed.set(path, mtimeMs)
+      if (epoch === startedAt) failed.set(path, mtimeMs)
       if (!warned) {
         warned = true
         log.warn('similar: embedding failed', path, String(error))

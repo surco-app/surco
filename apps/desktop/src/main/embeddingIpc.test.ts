@@ -359,3 +359,61 @@ describe('a broken startup', () => {
     expect(await invoke('similar:status')).toEqual({ state: 'off' })
   })
 })
+
+describe('late reports after switching off', () => {
+  it('keeps the status off when the download still reports progress after the abort', async () => {
+    let report: ((received: number, total: number) => void) | undefined
+    let release: () => void = () => {}
+    vi.mocked(downloadEmbeddingAssets).mockImplementation((_dir, opts) => {
+      report = opts?.onProgress
+      return new Promise<void>((resolve) => {
+        release = resolve
+      })
+    })
+    await start()
+    const enabling = invoke('similar:enable')
+    await vi.waitFor(() => expect(report).toBeDefined())
+
+    const disabling = invoke('similar:disable')
+    report?.(50, 100)
+    release()
+    await enabling
+    await disabling
+
+    expect(await invoke('similar:status')).toEqual({ state: 'off' })
+    expect(sent.at(-1)).toEqual({ state: 'off' })
+  })
+
+  it('does not come up ready when the switch is turned off during the startup check', async () => {
+    let finishCheck: (ready: boolean) => void = () => {}
+    vi.mocked(embeddingAssetsReady).mockImplementation(
+      () => new Promise<boolean>((resolve) => (finishCheck = resolve)),
+    )
+    getSettings().similarSound = true
+    const ipc = registerEmbeddingIpc({ broadcast: () => {} })
+
+    const disabling = invoke('similar:disable')
+    finishCheck(true)
+    await ipc.started
+    await disabling
+
+    expect(await invoke('similar:status')).toEqual({ state: 'off' })
+  })
+
+  it('does not blame a track for failing because the engine was switched off under it', async () => {
+    let fail: (e: Error) => void = () => {}
+    vi.mocked(runInWorker).mockImplementation(
+      () => new Promise<never>((_resolve, reject) => (fail = reject)),
+    )
+    await start({ assetsPresent: true, setting: true })
+    const file = await makeFile()
+    const computing = invoke('similar:compute', file)
+    await vi.waitFor(() => expect(runInWorker).toHaveBeenCalled())
+
+    await invoke('similar:disable')
+    fail(new Error('engine gone'))
+    await computing
+
+    expect(await invoke('similar:missing', [file])).toEqual([file])
+  })
+})
