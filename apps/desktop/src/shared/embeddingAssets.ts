@@ -1,0 +1,32 @@
+export interface EmbeddingAsset {
+  name: string
+  bytes: number
+  sha256: string
+  url: string
+}
+
+const BASE_URL = 'https://github.com/surco-app/surco-releases/releases/download/similar-v1/'
+
+const asset = (name: string, bytes: number, sha256: string): EmbeddingAsset => ({
+  name,
+  bytes,
+  sha256,
+  url: BASE_URL + name,
+})
+
+// The .wasm must be the one shipped with onnxruntime-web 1.31.1 (pinned in package.json);
+// another version of the package needs a new attachment and a new hash here.
+export const EMBEDDING_ASSETS: readonly EmbeddingAsset[] = [
+  asset('yamnet.onnx', 16093417, '9405d78c29473acbba0f53f9eced551d5d80a7f6e588cc81178ac0628102853c'),
+  asset(
+    'ort-wasm-simd-threaded.wasm',
+    14848852,
+    '4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d',
+  ),
+]
+
+export const EMBEDDING_TOTAL_MB = Math.round(
+  EMBEDDING_ASSETS.reduce((sum, { bytes }) => sum + bytes, 0) / 1_000_000,
+)
+
+export const EMBEDDING_MODEL = 'yamnet-v1'
