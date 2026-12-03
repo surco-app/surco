@@ -79,13 +79,18 @@ function usePileAnchor(watching: boolean): PileAnchor | undefined {
     if (rail) resized?.observe(rail)
     // Changing source mounts the list column again, so the parent is watched too and the
     // watch moves to whichever column is there now, or a player opened in it goes unseen.
-    let watched: Element | null = null
+    let watched: Element | null | undefined
     const follow = (): void => {
       const now = document.querySelector('[data-toast-lift-within]')
       if (now === watched) return
       mounted.disconnect()
       watched = now
-      if (!now) return
+      // With no column on screen the whole page is watched for it to arrive; the empty screen
+      // changes little, and the narrow watch below takes over once the column is there.
+      if (!now) {
+        mounted.observe(document.body, { childList: true, subtree: true })
+        return
+      }
       mounted.observe(now, { childList: true })
       if (now.parentElement) mounted.observe(now.parentElement, { childList: true })
       // Resizing the sidebar moves the column without resizing it, so its neighbours are

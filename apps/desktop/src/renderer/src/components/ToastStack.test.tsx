@@ -143,6 +143,25 @@ describe('ToastStack', () => {
       await waitFor(() => expect(pile().style.bottom).toBe(`${window.innerHeight - 500 + 8}px`))
     })
 
+    // A notice raised on the empty screen stayed beside the rail, over the sidebar, once a
+    // playlist brought the list column in, and again after a source change remounted it.
+    it('moves to the list column once it appears, and again after it is mounted anew', async () => {
+      marked('data-toast-anchor', { right: 76 })
+      show()
+      expect(pile().style.left).toBe('88px')
+      const column = marked('data-toast-lift-within', {
+        left: 300,
+        right: 700,
+        width: 400,
+        top: 60,
+      })
+      await waitFor(() => expect(pile().style.left).toBe('364px'))
+      column.remove()
+      await waitFor(() => expect(pile().style.left).toBe('88px'))
+      marked('data-toast-lift-within', { left: 500, right: 900, width: 400, top: 60 })
+      await waitFor(() => expect(pile().style.left).toBe('564px'))
+    })
+
     it('stays at the bottom when the mini-player is open somewhere the pile does not reach', () => {
       marked('data-toast-anchor', { right: 76 })
       marked('data-toast-lift', { left: 400, right: 780, top: 500 })
