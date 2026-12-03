@@ -1555,9 +1555,34 @@ describe('the Auto mark filters', () => {
 })
 
 describe('initialSortDir', () => {
+  const spec = (cutoffHz: number, over: Partial<SpectrumResult> = {}) =>
+    ({ image: '', cutoffHz, sampleRateHz: 44100, processed: false, ...over }) as SpectrumResult
+  const row = (id: string, over: object) =>
+    ({ id, listLabel: id, status: 'idle', meta: {}, ...over }) as unknown as TrackItem
+  const best = row('best', {
+    meta: { rating: '5', bpm: '140' },
+    spectrum: spec(21000),
+    lufs: -6,
+  })
+  const worst = row('worst', {
+    meta: { rating: '1', bpm: '90' },
+    spectrum: spec(21000, { damaged: true }),
+    lufs: -18,
+  })
+  const addedOf = new Map([
+    ['best', Date.parse('2026-11-30')],
+    ['worst', Date.parse('2018-02-01')],
+  ])
+
+  // Picking one of these sorts is asking for the newest, the best rated, the fastest, the best
+  // and the loudest, so that row has to be the first one the DJ sees, whatever sign the sort
+  // keeps its values in.
   it.each(['dateAdded', 'rating', 'bpm', 'quality', 'loudness'] as const)(
-    'starts %s from the top, where the newest, best rated, fastest, best and loudest are',
-    (sort) => expect(initialSortDir(sort)).toBe('desc'),
+    'puts the best track at the top when %s is first picked',
+    (sort) => {
+      const top = sortTracks([worst, best], sort, initialSortDir(sort), addedOf)[0]
+      expect(top.id).toBe('best')
+    },
   )
 
   it.each([
