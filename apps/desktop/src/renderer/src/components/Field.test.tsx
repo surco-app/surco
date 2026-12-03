@@ -806,11 +806,12 @@ describe('Field mixed values', () => {
   })
 
   // Tab means the next control, not the next value: the list closes and the browser's own
-  // Tab carries on from the chevron it hangs from, both ways.
+  // Tab carries on from the field it hangs from, both ways. The chevron is out of the tab
+  // order, so a focus left on it would be a ring the user never sees.
   it.each([
     ['Tab', false],
     ['Shift+Tab', true],
-  ])('closes on %s and lets it carry on from the chevron', (_name, shiftKey) => {
+  ])('closes on %s and lets it carry on from the field', (_name, shiftKey) => {
     render(
       <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
     )
@@ -821,7 +822,57 @@ describe('Field mixed values', () => {
     })
     expect(carriedOn).toBe(true)
     expect(screen.queryByRole('listbox')).toBeNull()
-    expect(screen.getByTestId('field-values-artist')).toHaveFocus()
+    expect(screen.getByTestId('field-artist')).toHaveFocus()
+  })
+
+  // Opened with ↓ from the text, the list hands the caret back where the user was typing
+  // when it closes, as the field's insert menu does.
+  it('gives the focus back to the field when Escape closes the list', () => {
+    render(
+      <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
+    )
+    const input = screen.getByTestId('field-artist')
+    input.focus()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(screen.getByTestId('field-values-artist-option-0'), { key: 'Escape' })
+    expect(input).toHaveFocus()
+  })
+
+  it('gives the focus back to the field when a value is picked', () => {
+    render(
+      <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
+    )
+    const input = screen.getByTestId('field-artist')
+    input.focus()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.click(screen.getByTestId('field-values-artist-option-0'))
+    expect(input).toHaveFocus()
+  })
+
+  // Coming back from its own list is not a new visit: a value picked there is the DJ's
+  // choice, so emptying the field after it clears the selection instead of taking the pick back.
+  it('does not take a picked value back when the field is emptied after the list closes', () => {
+    const onChange = vi.fn()
+    const onRevert = vi.fn(() => true)
+    render(
+      <Field
+        name="artist"
+        label="Artist"
+        value=""
+        mixed
+        mixedValues={values}
+        onChange={onChange}
+        onRevert={onRevert}
+      />,
+    )
+    const input = screen.getByTestId('field-artist')
+    input.focus()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.click(screen.getByTestId('field-values-artist-option-0'))
+    fireEvent.change(input, { target: { value: 'x' } })
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+    expect(onRevert).not.toHaveBeenCalled()
   })
 
   // Escape closes the list and stops there: reaching the app's own Escape would clear the

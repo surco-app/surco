@@ -158,21 +158,26 @@ export const Field = memo(function Field({
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
   }, [valuesOpen])
-  const valuesTriggerRef = useRef<HTMLButtonElement>(null)
   const valuesListRef = useRef<HTMLDivElement>(null)
   // The list takes the focus on its first value so the keyboard can reach it, and hands it
-  // back to the chevron when it closes with nothing else holding it.
+  // back to the text box when it closes with nothing else holding it: the chevron is out of
+  // the tab order, so a focus left there is a ring the user never sees.
   useEffect(() => {
     if (!valuesOpen) return
     const first = menuItems(valuesListRef.current, '[role="option"]')[0]
     if (first) showOption(valuesListRef.current, first)
     return () => {
       const at = document.activeElement
-      if (!at || at === document.body) valuesTriggerRef.current?.focus()
+      if (at && at !== document.body) return
+      // Coming back from its own list is not a new visit, so it keeps what the field knew at
+      // its first focus, and a value picked in the list stays the DJ's choice.
+      const atFocus = mixedAtFocus.current
+      inputRef.current?.focus()
+      mixedAtFocus.current = atFocus
     }
   }, [valuesOpen])
   // Tab is the next control, not the next value: closing hands the focus back to the
-  // chevron (the effect above) before the browser's own Tab runs, so it carries on from it.
+  // text box (the effect above) before the browser's own Tab runs, so it carries on from it.
   const onValuesKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault()
@@ -457,7 +462,6 @@ export const Field = memo(function Field({
               aria-haspopup="listbox"
               aria-expanded={valuesOpen}
               tabIndex={-1}
-              ref={valuesTriggerRef}
               onClick={() => setValuesOpen((o) => !o)}
               className="press absolute top-1/2 right-1 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
             >
