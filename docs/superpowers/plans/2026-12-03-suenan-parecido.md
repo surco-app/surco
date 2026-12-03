@@ -19,7 +19,7 @@
 - Activos (constantes en `src/shared/embeddingAssets.ts`):
   - `yamnet.onnx`, 16 093 417 bytes, sha256 `9405d78c29473acbba0f53f9eced551d5d80a7f6e588cc81178ac0628102853c`
   - `ort-wasm-simd-threaded.wasm`, 14 848 852 bytes, sha256 `4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d`
-  - URL base `https://raw.githubusercontent.com/surco-app/surco-releases/similar-assets/`
+  - URL base `https://raw.githubusercontent.com/surco-app/surco-releases/771433eb017812af468b8794ceb91cfb78556224/` (el commit de la rama `similar-assets`, no la rama)
 - El instalador no lleva ningún .wasm de onnxruntime-web: `electron-builder.yml` excluye `node_modules/onnxruntime-web/dist/*.wasm`.
 - Huella: 32 trozos de 2 s a 16 kHz mono, `start_i = round(i * (len - 32000) / 31)`, concatenados; media de las filas de `output_1`. Pista de menos de 2 s: un solo trozo con el audio completo relleno de ceros hasta 32 000 muestras.
 - Parecido: coseno entre huellas centradas en la media del conjunto candidato.

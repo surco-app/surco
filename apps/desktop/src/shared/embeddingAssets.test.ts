@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { EMBEDDING_ASSETS, EMBEDDING_MODEL, EMBEDDING_TOTAL_MB } from './embeddingAssets'
 
-const BASE_URL = 'https://raw.githubusercontent.com/surco-app/surco-releases/similar-assets/'
+const BASE_URL =
+  'https://raw.githubusercontent.com/surco-app/surco-releases/771433eb017812af468b8794ceb91cfb78556224/'
 
 describe('EMBEDDING_ASSETS', () => {
   it('pins the exact model and engine so a swapped or truncated download is rejected by size and hash', () => {
@@ -20,7 +21,8 @@ describe('EMBEDDING_ASSETS', () => {
     ])
   })
 
-  it('downloads from the release attachment folder because the installer ships neither file', () => {
+  // A branch head moves: replacing a file there would make every installed version fail the hash for good
+  it('downloads from a pinned commit of surco-releases because the installer ships neither file', () => {
     for (const asset of EMBEDDING_ASSETS) expect(asset.url).toBe(BASE_URL + asset.name)
   })
 

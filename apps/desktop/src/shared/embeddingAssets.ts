@@ -5,8 +5,11 @@ export interface EmbeddingAsset {
   url: string
 }
 
-// A release would be picked up by electron-updater for beta users on the atom feed, so the assets sit on a branch.
-const BASE_URL = 'https://raw.githubusercontent.com/surco-app/surco-releases/similar-assets/'
+// A release would be picked up by electron-updater for beta users on the atom feed, so the assets sit on
+// the similar-assets branch. The URL names the commit, not the branch: a file replaced on the branch
+// would make every installed version fail the hash for good.
+const BASE_URL =
+  'https://raw.githubusercontent.com/surco-app/surco-releases/771433eb017812af468b8794ceb91cfb78556224/'
 
 const asset = (name: string, bytes: number, sha256: string): EmbeddingAsset => ({
   name,
@@ -16,7 +19,8 @@ const asset = (name: string, bytes: number, sha256: string): EmbeddingAsset => (
 })
 
 // The .wasm must be the one shipped with onnxruntime-web 1.31.1 (pinned in package.json);
-// another version of the package needs a new attachment and a new hash here.
+// another version of the package needs the new file committed to the similar-assets branch, that
+// commit pinned in BASE_URL and a new hash here.
 export const EMBEDDING_ASSETS: readonly EmbeddingAsset[] = [
   asset('yamnet.onnx', 16093417, '9405d78c29473acbba0f53f9eced551d5d80a7f6e588cc81178ac0628102853c'),
   asset(
