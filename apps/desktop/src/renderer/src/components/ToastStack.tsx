@@ -31,10 +31,13 @@ const ROWS_SHOWN = 3
 
 const ROW_ICONS = { list: ListX, cue: Flag, tag: Tag } satisfies Record<ToastRow['icon'], unknown>
 
-// Where the pile stands: beside the source rail at the bottom of the window, and above the
-// mini-player when that is open under it, since both live in the same corner.
-function usePileAnchor(watching: boolean): { left: number; bottom: number } | undefined {
-  const [anchor, setAnchor] = useState<{ left: number; bottom: number }>()
+type PileAnchor = { left: number; bottom: number; width: number }
+
+// Where the pile stands: at the foot of the track list column, centred in it, so it never
+// covers the playlists in the sidebar, and above the mini-player that opens at the foot of
+// the same column. With no list column on screen it stands beside the source rail.
+function usePileAnchor(watching: boolean): PileAnchor | undefined {
+  const [anchor, setAnchor] = useState<PileAnchor>()
   useLayoutEffect(() => {
     if (!watching) return
     const rail = document.querySelector('[data-toast-anchor]')
@@ -42,7 +45,14 @@ function usePileAnchor(watching: boolean): { left: number; bottom: number } | un
       typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure())
     let lifting: Element | null = null
     const measure = (): void => {
-      const left = (rail ? Math.round(rail.getBoundingClientRect().right) : 0) + PILE_MARGIN_PX
+      const column = document.querySelector('[data-toast-lift-within]')?.getBoundingClientRect()
+      const inColumn = column !== undefined && column.width > 0
+      const width = inColumn
+        ? Math.min(PILE_WIDTH_PX, Math.round(column.width) - 2 * PILE_MARGIN_PX)
+        : PILE_WIDTH_PX
+      const left = inColumn
+        ? Math.round(column.left + (column.width - width) / 2)
+        : (rail ? Math.round(rail.getBoundingClientRect().right) : 0) + PILE_MARGIN_PX
       const player = document.querySelector<HTMLElement>('[data-toast-lift]')
       if (player !== lifting) {
         if (lifting) resized?.unobserve(lifting)
@@ -50,7 +60,7 @@ function usePileAnchor(watching: boolean): { left: number; bottom: number } | un
         lifting = player
       }
       const box = player?.getBoundingClientRect()
-      const under = box !== undefined && box.left < left + PILE_WIDTH_PX && box.right > left
+      const under = box !== undefined && box.left < left + width && box.right > left
       // The card slides in on a transform, so where it rests is read from the layout, not
       // from where it is drawn mid-slide.
       const restsAt =
@@ -58,7 +68,11 @@ function usePileAnchor(watching: boolean): { left: number; bottom: number } | un
       const bottom = under
         ? Math.round(window.innerHeight - restsAt) + PLAYER_CLEARANCE_PX
         : PILE_MARGIN_PX
-      setAnchor((was) => (was?.left === left && was.bottom === bottom ? was : { left, bottom }))
+      setAnchor((was) =>
+        was?.left === left && was.bottom === bottom && was.width === width
+          ? was
+          : { left, bottom, width },
+      )
     }
     measure()
     window.addEventListener('resize', measure)
@@ -74,6 +88,9 @@ function usePileAnchor(watching: boolean): { left: number; bottom: number } | un
       if (!now) return
       mounted.observe(now, { childList: true })
       if (now.parentElement) mounted.observe(now.parentElement, { childList: true })
+      // Resizing the sidebar moves the column without resizing it, so its neighbours are
+      // watched as well as the column itself.
+      for (const el of now.parentElement?.children ?? [now]) resized?.observe(el)
     }
     const mounted = new MutationObserver(() => {
       follow()
@@ -90,8 +107,8 @@ function usePileAnchor(watching: boolean): { left: number; bottom: number } | un
 }
 
 // The single home for every transient notification: notices, failures, update prompts and
-// new-track prompts. They pile up beside the source rail at the bottom left, newest in front, so a status line and an
-// action prompt coexist instead of fighting over a corner. Each card auto-dismisses if it
+// new-track prompts. They pile up at the foot of the track list column, newest in front, so
+// a status line and an action prompt coexist instead of fighting over a corner. Each card auto-dismisses if it
 // carries a duration; prompts and failures stay until acted on.
 export function ToastStack({
   toasts,
@@ -206,7 +223,7 @@ export function ToastStack({
       style={{
         left: anchor?.left ?? PILE_MARGIN_PX,
         bottom: anchor?.bottom ?? PILE_MARGIN_PX,
-        width: PILE_WIDTH_PX,
+        width: anchor?.width ?? PILE_WIDTH_PX,
         height: pileHeight,
       }}
       className="fixed z-50 transition-[bottom,height] duration-200 ease-standard motion-reduce:transition-none"

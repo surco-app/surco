@@ -71,7 +71,42 @@ describe('ToastStack', () => {
     const show = (toasts: Toast[] = three) =>
       render(<ToastStack toasts={toasts} onExpire={vi.fn()} onClose={vi.fn()} />)
 
-    it('stands beside the source rail at the bottom left, the corner that holds nothing but the Backups button, and gives every notice one width', () => {
+    // Beside the rail the pile covered the playlists in the sidebar, the very list an Undo
+    // is often about. The foot of the track list column holds nothing the notice hides.
+    it('stands at the foot of the track list column, centred in it, so the sidebar is never covered', () => {
+      marked('data-toast-anchor', { right: 76 })
+      marked('data-toast-lift-within', { left: 300, right: 700, width: 400, top: 60 })
+      show()
+      expect(pile().style.left).toBe('364px')
+      expect(pile().style.bottom).toBe('12px')
+      expect(pile().style.width).toBe('272px')
+    })
+
+    it('narrows to the column with a margin each side when the column is narrower than a notice', () => {
+      marked('data-toast-lift-within', { left: 300, right: 550, width: 250, top: 60 })
+      show()
+      expect(pile().style.left).toBe('312px')
+      expect(pile().style.width).toBe('226px')
+    })
+
+    it('climbs above the player open at the foot of the same column', () => {
+      const column = marked('data-toast-lift-within', {
+        left: 300,
+        right: 700,
+        width: 400,
+        top: 60,
+      })
+      const player = document.createElement('div')
+      player.setAttribute('data-toast-lift', '')
+      player.getBoundingClientRect = () => ({ left: 308, right: 692, top: 500 }) as DOMRect
+      Object.defineProperty(player, 'offsetParent', { value: column })
+      Object.defineProperty(player, 'offsetTop', { value: 440 })
+      column.append(player)
+      show()
+      expect(pile().style.bottom).toBe(`${window.innerHeight - 500 + 8}px`)
+    })
+
+    it('stands beside the source rail at the bottom left while there is no track list column, and gives every notice one width', () => {
       marked('data-toast-anchor', { right: 76 })
       show()
       expect(pile().style.left).toBe('88px')
