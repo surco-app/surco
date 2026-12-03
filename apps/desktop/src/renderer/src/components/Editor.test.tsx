@@ -5553,6 +5553,70 @@ describe('Editor track preselection', () => {
     expect(box).toHaveFocus()
   })
 
+  // A partly read row waits for its full read before a confident match applies itself. The
+  // decision to apply was taken before the wait, so what the user typed in the meantime
+  // must be rechecked after it.
+  describe('automatic match on a partly read row', () => {
+    function renderPartial(readFullTrack: () => Promise<TrackItem | undefined>) {
+      withDiscogs()
+      return renderEditor(
+        { id: 'a', metaPartial: true, meta: { title: 'Track Two (Remix)', artist: 'The Artist' } },
+        'wav',
+        { autoMatch: true, visibleFields: ['title', 'comment'], readFullTrack },
+      )
+    }
+
+    function pendingRead() {
+      let finish: (track: TrackItem | undefined) => void = () => {}
+      const readFullTrack = vi.fn(
+        () =>
+          new Promise<TrackItem | undefined>((resolve) => {
+            finish = resolve
+          }),
+      )
+      return { readFullTrack, finish: (track: TrackItem | undefined) => finish(track) }
+    }
+
+    const fullRead = (over: Partial<TrackItem> = {}) =>
+      item({
+        id: 'a',
+        meta: { title: 'Track Two (Remix)', artist: 'The Artist' },
+        ...over,
+      })
+
+    it('applies nothing and keeps the focus when the user is typing in a field as the full read returns', async () => {
+      const read = pendingRead()
+      const { onChange } = renderPartial(read.readFullTrack)
+      await loadTracklist({ autoOpens: true })
+      await waitFor(() => expect(read.readFullTrack).toHaveBeenCalledWith('a'))
+      const comment = screen.getByTestId('field-comment')
+      comment.focus()
+      fireEvent.change(comment, { target: { value: 'my note' } })
+      await act(async () => read.finish(fullRead()))
+      expect(onChange).not.toHaveBeenCalledWith(expect.objectContaining({ matched: true }))
+      expect(comment).toHaveFocus()
+    })
+
+    it('applies nothing when the full read says another path already edited the track by hand', async () => {
+      const read = pendingRead()
+      const { onChange } = renderPartial(read.readFullTrack)
+      await loadTracklist({ autoOpens: true })
+      await waitFor(() => expect(read.readFullTrack).toHaveBeenCalledWith('a'))
+      await act(async () => read.finish(fullRead({ handEdited: true })))
+      expect(onChange).not.toHaveBeenCalledWith(expect.objectContaining({ matched: true }))
+    })
+
+    it('applies and moves the focus to the title when nobody touched a field during the read', async () => {
+      const read = pendingRead()
+      const { onChange } = renderPartial(read.readFullTrack)
+      await loadTracklist({ autoOpens: true })
+      await waitFor(() => expect(read.readFullTrack).toHaveBeenCalledWith('a'))
+      await act(async () => read.finish(fullRead()))
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ matched: true }))
+      expect(screen.getByTestId('field-title')).toHaveFocus()
+    })
+  })
+
   // A ticked checkbox keeps the focus too, as it did before ⌘Z was let through it: the next
   // Space would tick or untick it, not land in the title.
   it('leaves the focus on a checkbox when a confident match applies itself', async () => {

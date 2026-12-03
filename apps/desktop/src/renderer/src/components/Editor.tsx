@@ -1043,6 +1043,10 @@ export const Editor = memo(function Editor({
     if (!release) return
     const current = item.metaPartial ? await readFullTrack(item.id) : item
     if (!current || current.metaPartial || !mounted.current) return
+    // The automatic apply was decided before the wait: whoever typed or edited meanwhile keeps it.
+    const editing = !!document.activeElement?.getAttribute('data-testid')?.startsWith('field-')
+    if (!byHand && (current.handEdited || editing)) return
+    const focusTitle = byHand ? moveFocus : !ownsKeystroke(document.activeElement)
     // The cover flag protects only the file's ORIGINAL embedded art. While the shown
     // cover is still that original (coverUrl === embeddedCover), keep it — unless the user
     // opted into replacing low-res art and this original is small, in which case the
@@ -1083,7 +1087,7 @@ export const Editor = memo(function Editor({
     // Applying a release is the cue to verify the tags, so move focus to the first field:
     // the keyboard flow continues ⌘2 → pick → Enter → edit without a manual ⌘3. The field's
     // input node persists across the re-render (stable key), so focusing it now sticks.
-    if (moveFocus) document.querySelector<HTMLElement>('[data-testid="field-title"]')?.focus()
+    if (focusTitle) document.querySelector<HTMLElement>('[data-testid="field-title"]')?.focus()
   }
 
   // A confident match shouldn't cost a click the sweep would have spared: when the editor
@@ -1112,8 +1116,8 @@ export const Editor = memo(function Editor({
       })
     ) {
       autoAppliedRelease.current = release.id
-      // Nobody clicked, so someone typing (in the search box) keeps their keys.
-      void selectTrack(matchedTrack, !ownsKeystroke(document.activeElement), false)
+      // Nobody clicked: selectTrack decides the focus once the full read is back.
+      void selectTrack(matchedTrack, true, false)
     }
   }, [
     autoMatch,
