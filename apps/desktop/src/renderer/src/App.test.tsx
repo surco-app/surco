@@ -20631,6 +20631,24 @@ describe('App Similar to list', () => {
     expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
   })
 
+  // A section of the editor the DJ moved into on purpose keeps its Esc: the view is left with
+  // the pill's ✕, the list, or Esc from the Matching search, and the seed stays selected.
+  it('keeps the view open and the seed selected on an Esc from the cue header', async () => {
+    similarApi()
+    await openSaturday()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    const header = (await screen.findAllByTestId('section-title'))
+      .map((t) => t.closest('[data-section-header]') as HTMLElement | null)
+      .find((b) => b?.getAttribute('data-section-header') === 'cues') as HTMLElement
+    header.focus()
+    expect(document.activeElement).toBe(header)
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    await act(async () => {})
+    expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
+    expect(selectedRowIndexes()).toEqual([0])
+  })
+
   // Turned on from the keyboard, the invite goes once the download starts, well after the
   // dialog handed the focus back to it; the focus then belongs on the search, not the page.
   it('lands on the Matching search when the invite turned on from the keyboard goes', async () => {
