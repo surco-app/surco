@@ -1,9 +1,10 @@
 import { Sparkles, X } from 'lucide-react'
 import type React from 'react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PairSuggestion } from '../../../shared/matchingSuggestions'
 import type { CollectionTrack } from '../../../shared/types'
+import { useFocusAfterRemoval } from '../hooks/useFocusAfterRemoval'
 import { SectionBody } from './SectionBody'
 import { MatchingIcon } from './SourceIcons'
 import { Tooltip } from './Tooltip'
@@ -140,39 +141,34 @@ export function MatchingSuggestions({
   const [shown, setShown] = useState(STEP)
   const named = nameable(suggestions, tracks)
   const sectionRef = useRef<HTMLElement>(null)
-  // The button a pairing or a dismissal is about to take away with its row: once the row is
-  // gone the same button of the row that took its place gets the focus, so a run of rows goes
-  // by on the keyboard, and with no row left the list does, never the page.
-  const leaving = useRef<{ el: HTMLElement; testId: string; index: number } | null>(null)
-  useLayoutEffect(() => {
-    const gone = leaving.current
-    if (!gone || gone.el.isConnected) return
-    leaving.current = null
-    const at = document.activeElement
-    if (at && at !== document.body) return
-    const section = sectionRef.current
-    const same = Array.from(
-      section?.querySelectorAll<HTMLElement>(`[data-testid="${gone.testId}"]`) ?? [],
-    )
-    const next =
-      same[gone.index] ??
-      section?.querySelector<HTMLElement>('[data-testid="matching-suggestions-more"]') ??
-      same[gone.index - 1]
-    if (next) next.focus()
-    else onFocusList()
-  })
+  const sameAs = (testId: string) =>
+    Array.from(sectionRef.current?.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`) ?? [])
+  // Pairing or dismissing from the keyboard hands the focus to the same button of the row
+  // that took its place, so a run of rows goes by on the keyboard, or the one before it, and
+  // with no row left to the list, never the page.
+  const handoff = useFocusAfterRemoval(
+    named
+      .slice(0, shown)
+      .map((s) => s.pair.join('|'))
+      .join(' '),
+    (index, testId) => {
+      const same = sameAs(testId)
+      const next = same[index] ?? same[index - 1]
+      if (next) next.focus()
+      else onFocusList()
+    },
+  )
   function markLeaving(el: HTMLElement): void {
     const testId = el.dataset.testid as string
-    const same = Array.from(
-      sectionRef.current?.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`) ?? [],
-    )
-    leaving.current = { el, testId, index: same.indexOf(el) }
+    handoff.mark(el, sameAs(testId), testId)
   }
   if (named.length === 0) return null
   return (
     <SectionBody open={open}>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only listens for the focus moving on among its rows */}
       <section
         ref={sectionRef}
+        onFocus={handoff.forget}
         data-testid="matching-suggestions"
         className="mx-3 mb-2 flex flex-col border-b border-[var(--color-line)] pb-1.5"
       >

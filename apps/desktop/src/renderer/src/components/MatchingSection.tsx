@@ -1,10 +1,12 @@
 import { Search, X } from 'lucide-react'
 import type React from 'react'
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keyIn } from '../../../shared/camelot'
 import type { PairSuggestion } from '../../../shared/matchingSuggestions'
 import type { CollectionTrack } from '../../../shared/types'
+import { useFocusAfterRemoval } from '../hooks/useFocusAfterRemoval'
+import { lastInputWasKeyboard } from '../lib/inputModality'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { foldText } from '../lib/normalizeText'
@@ -82,25 +84,22 @@ export function MatchingSection({
   const bodyRef = useRef<HTMLDivElement>(null)
   const resultsRef = useRef<HTMLDivElement>(null)
   const resultsId = useId()
-  // The row an action is about to take away: once it is gone the focus goes to the row of
-  // its kind that took its place, the one before it, or the search, rather than to the page,
-  // where the next key would reach the app's shortcuts instead of the section.
-  const leaving = useRef<{ el: HTMLElement; kind: string; index: number } | null>(null)
-  useLayoutEffect(() => {
-    const gone = leaving.current
-    if (!gone || gone.el.isConnected) return
-    leaving.current = null
-    const at = document.activeElement
-    if (at && at !== document.body) return
-    const rows = menuItems(bodyRef.current, `[data-matching-stop="${gone.kind}"]`)
-    ;(rows[gone.index] ?? rows[gone.index - 1] ?? inputRef.current)?.focus()
-  })
+  const rowsOf = (kind: string) => menuItems(bodyRef.current, `[data-matching-stop="${kind}"]`)
+  // A row gone from the keyboard hands the focus to the row of its kind that took its place,
+  // the one before it, or the search.
+  const handoff = useFocusAfterRemoval(
+    [...partners.map((p) => p.contentId), '|', ...suggested.map((s) => s.track.contentId)].join(
+      ' ',
+    ),
+    (index, kind) => {
+      const rows = rowsOf(kind)
+      ;(rows[index] ?? rows[index - 1] ?? inputRef.current)?.focus()
+    },
+  )
   function markLeaving(from: HTMLElement): void {
     const el = from.closest('[data-matching-row]')?.querySelector<HTMLElement>(STOP)
     const kind = el?.dataset.matchingStop
-    if (!el || !kind) return
-    const index = menuItems(bodyRef.current, `[data-matching-stop="${kind}"]`).indexOf(el)
-    leaving.current = { el, kind, index }
+    if (el && kind) handoff.mark(el, rowsOf(kind), kind)
   }
   // The search is the section's one Tab stop, as each field of the editor is; what it lists
   // is walked with the arrows from it: the results while something is typed, otherwise the
@@ -110,7 +109,7 @@ export function MatchingSection({
   }
   function onStopKeyDown(e: React.KeyboardEvent<HTMLElement>): void {
     const stop = e.target as HTMLElement
-    if (!stop.matches(STOP)) return
+    if (!stop.matches(STOP) || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
     const items = stops()
     const current = items.indexOf(stop)
     const next =
@@ -128,7 +127,7 @@ export function MatchingSection({
   function pickResult(track: CollectionTrack): void {
     setQuery('')
     onAdd(track)
-    inputRef.current?.focus()
+    if (lastInputWasKeyboard()) inputRef.current?.focus()
   }
   return (
     <div
@@ -143,7 +142,7 @@ export function MatchingSection({
       />
       <SectionBody open={open}>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys belong to the rows inside, walked in one place */}
-        <div ref={bodyRef} onKeyDown={onStopKeyDown}>
+        <div ref={bodyRef} onKeyDown={onStopKeyDown} onFocus={handoff.forget}>
           {partners.length > 0 && (
             <ul className="mt-4 flex flex-col gap-px overflow-hidden rounded-lg bg-[var(--color-line)]">
               {partners.map((p) => (
@@ -241,7 +240,7 @@ export function MatchingSection({
                 data-testid="matching-search"
                 role="combobox"
                 aria-autocomplete="list"
-                aria-controls={resultsId}
+                aria-controls={results.length > 0 ? resultsId : undefined}
                 aria-expanded={results.length > 0}
                 aria-label={tr('editor.matchingSearch', { program })}
                 placeholder={tr('editor.matchingSearch', { program })}

@@ -270,17 +270,99 @@ describe('MatchingSection', () => {
     // In the editor Tab moves from field to field: stepping through every partner, its
     // remove button, every suggestion and every result made the section a Tab trap.
     it('is a single Tab stop on its search, whatever it lists', () => {
-      mount([TAKE], [suggest(COLLECTION[3], 4)])
+      render(
+        <>
+          <input data-testid="before" />
+          <MatchingSection
+            partners={[TAKE]}
+            open
+            program="rekordbox"
+            selfId="1"
+            collection={COLLECTION}
+            suggested={[suggest(COLLECTION[3], 4)]}
+            onPick={vi.fn()}
+            onRemove={vi.fn()}
+            onToggle={vi.fn()}
+            onAdd={vi.fn()}
+            onDismiss={vi.fn()}
+          />
+          <input data-testid="after" />
+        </>,
+      )
       search('acid')
-      const stops = Array.from(
-        screen.getByTestId('matching-section').querySelectorAll<HTMLElement>('button, input'),
-      ).filter((el) => el.tabIndex >= 0 && !el.hasAttribute('data-section-header'))
-      expect(stops).toEqual([field()])
+      const order = Array.from(
+        document.querySelectorAll<HTMLElement>('button, input, [tabindex]'),
+      ).filter((el) => el.tabIndex >= 0 && !el.matches(':disabled'))
+      const from = order.indexOf(screen.getByTestId('before'))
+      const at = order.indexOf(field())
+      const crossed = order.slice(from + 1, at)
+      expect(crossed.every((el) => el.hasAttribute('data-section-header'))).toBe(true)
+      expect(order[at + 1]).toBe(screen.getByTestId('after'))
+    })
+
+    it('leaves a focused row alone on ⌥↓, which steps to the next track', () => {
+      mount([TAKE, EYES])
+      field().focus()
+      key('ArrowDown')
+      const carriedOn = fireEvent.keyDown(document.activeElement as Element, {
+        key: 'ArrowDown',
+        altKey: true,
+      })
+      expect(carriedOn).toBe(true)
+      expect(screen.getAllByTestId('matching-partner')[0]).toHaveFocus()
+    })
+
+    // A click leaves the focus where the pointer put it: moved into the search, the editor's
+    // one-key shortcuts would type into it instead.
+    it('does not move the focus into the section after a removal made with the mouse', () => {
+      const { rerender } = mount([TAKE])
+      const remove = screen.getByTestId('matching-partner-remove')
+      fireEvent.pointerDown(remove)
+      remove.focus()
+      fireEvent.click(remove)
+      rerender([])
+      expect(field()).not.toHaveFocus()
+      expect(document.activeElement).toBe(document.body)
+    })
+
+    it('does not put the caret in the search after a result picked with the mouse', () => {
+      const { onAdd } = mount([])
+      search('e')
+      const [first] = screen.getAllByTestId('matching-result')
+      fireEvent.pointerDown(first)
+      first.focus()
+      fireEvent.click(first)
+      expect(onAdd).toHaveBeenCalledWith(COLLECTION[1])
+      expect(field()).not.toHaveFocus()
+    })
+
+    // A removal that fails leaves its row; a later change elsewhere must not pull the focus.
+    it('forgets a removal once the list changes and its row is still there', () => {
+      const { rerender } = mount([TAKE, EYES])
+      field().focus()
+      key('ArrowDown')
+      key('Delete')
+      rerender([TAKE])
+      ;(document.activeElement as HTMLElement).blur()
+      rerender([])
+      expect(document.activeElement).toBe(document.body)
+    })
+
+    it('forgets a removal once the focus moves on to another row', () => {
+      const { rerender } = mount([TAKE, EYES])
+      field().focus()
+      key('ArrowDown')
+      key('Delete')
+      key('ArrowDown')
+      ;(document.activeElement as HTMLElement).blur()
+      rerender([EYES])
+      expect(document.activeElement).toBe(document.body)
     })
 
     it('announces its results as a list the search controls', () => {
       mount([])
       expect(field()).toHaveAttribute('aria-expanded', 'false')
+      expect(field()).not.toHaveAttribute('aria-controls')
       search('e')
       expect(field()).toHaveAttribute('aria-expanded', 'true')
       const list = screen.getByRole('listbox')
