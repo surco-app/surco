@@ -1023,7 +1023,7 @@
     "otherTagsTitle": "Weitere Metadaten",
     "matchingTitle": "Matching",
     "matchingRemove": "Entfernen",
-    "matchingSearch": "In rekordbox suchen",
+    "matchingSearch": "In {{program}} suchen",
     "matchingPlayedWith": "Spielst du mit diesem Track",
     "matchingSimilar": "Klingt ähnlich",
     "matchingSimilarSize": "{{mb}} MB",

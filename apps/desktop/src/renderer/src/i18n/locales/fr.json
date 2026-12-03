@@ -1023,7 +1023,7 @@
     "otherTagsTitle": "Autres métadonnées",
     "matchingTitle": "Matching",
     "matchingRemove": "Retirer",
-    "matchingSearch": "Rechercher dans rekordbox",
+    "matchingSearch": "Rechercher dans {{program}}",
     "matchingPlayedWith": "Tu les enchaînes avec ce morceau",
     "matchingSimilar": "Sonnent pareil",
     "matchingSimilarSize": "{{mb}} Mo",

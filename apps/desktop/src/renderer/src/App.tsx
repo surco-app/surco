@@ -4347,17 +4347,19 @@ export default function App(): React.JSX.Element {
             ...similarProps,
             partners: matchingPartners,
             selfId: selectedContentId,
+            program: 'rekordbox' as const,
             collection: rekordboxCollection,
             suggested: suggestedForSelected,
             onPick: pickMatchingPartner,
             onRemove: removeMatchingPartner,
             onAdd: addMatchingPartner,
           }
-        : otherOpen && matchingSelfPath
+        : otherOpen && matchingSelfPath && sourceProgram
           ? {
               ...similarProps,
               partners: otherPartners,
               selfId: matchingSelfPath,
+              program: sourceProgram,
               collection: programCollection,
               suggested: suggestedForSelected,
               onPick: pickMatchingPartner,
@@ -4375,6 +4377,7 @@ export default function App(): React.JSX.Element {
       removeMatchingPartner,
       addMatchingPartner,
       otherOpen,
+      sourceProgram,
       matchingSelfPath,
       otherPartners,
       programCollection,

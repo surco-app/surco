@@ -1023,7 +1023,7 @@
     "otherTagsTitle": "Otros metadatos",
     "matchingTitle": "Matching",
     "matchingRemove": "Quitar",
-    "matchingSearch": "Buscar en rekordbox",
+    "matchingSearch": "Buscar en {{program}}",
     "matchingPlayedWith": "Las pinchas con este tema",
     "matchingSimilar": "Suenan parecido",
     "matchingSimilarSize": "{{mb}} MB",

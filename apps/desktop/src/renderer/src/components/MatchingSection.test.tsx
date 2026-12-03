@@ -38,6 +38,7 @@ function setup(
       partners={partners}
       open={open}
       selfId="1"
+      program="rekordbox"
       collection={COLLECTION}
       suggested={suggested}
       {...handlers}
@@ -62,6 +63,18 @@ const search = (text: string) => {
 }
 
 describe('MatchingSection', () => {
+  it('names the open program in the search field so a Traktor user is not told to search rekordbox', () => {
+    setup([], true, [], { program: 'traktor' })
+    const field = screen.getByTestId('matching-search')
+    expect(field).toHaveAttribute('placeholder', 'Search Traktor')
+    expect(field).toHaveAttribute('aria-label', 'Search Traktor')
+  })
+
+  it('still names rekordbox in the rekordbox tab', () => {
+    setup([])
+    expect(screen.getByTestId('matching-search')).toHaveAttribute('placeholder', 'Search rekordbox')
+  })
+
   it('lists the tracks the DJ paired with this one in rekordbox', () => {
     setup([TAKE])
     expect(screen.getByTestId('matching-partner')).toHaveTextContent('Take Me Home')

@@ -2,11 +2,13 @@ import { AudioWaveform, Search, X } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { DjProgram } from '../../../shared/djProgram'
 import { EMBEDDING_TOTAL_MB } from '../../../shared/embeddingAssets'
 import { keysFit, tempoNear } from '../../../shared/mixable'
 import type { CollectionTrack } from '../../../shared/types'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { foldText } from '../lib/normalizeText'
+import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { MatchingIcon } from './SourceIcons'
@@ -58,6 +60,7 @@ function MatchButton({
 export function MatchingSection({
   partners,
   selfId,
+  program,
   collection,
   suggested = [],
   similar,
@@ -75,6 +78,7 @@ export function MatchingSection({
 }: {
   partners: MatchingPartner[]
   selfId: string
+  program: DjProgram
   collection: readonly CollectionTrack[] | undefined
   suggested?: readonly { track: CollectionTrack; times: number }[]
   similar?: readonly CollectionTrack[]
@@ -277,8 +281,8 @@ export function MatchingSection({
             <Search size={14} className="shrink-0 text-fg-faint" aria-hidden="true" />
             <input
               data-testid="matching-search"
-              aria-label={tr('editor.matchingSearch')}
-              placeholder={tr('editor.matchingSearch')}
+              aria-label={tr('editor.matchingSearch', { program: LIBRARY_NAME[program] })}
+              placeholder={tr('editor.matchingSearch', { program: LIBRARY_NAME[program] })}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
