@@ -82,7 +82,7 @@ describe('useSimilarIndex', () => {
           release = () => r(true)
         }),
     })
-    const { result } = renderHook(() => useSimilarIndex(THREE), { wrapper })
+    const { result } = renderHook(() => useSimilarIndex('traktor', THREE), { wrapper })
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
     expect(api.compute).toHaveBeenCalledWith('/a')
     expect(result.current.progress).toEqual({ done: 0, total: 2 })
@@ -95,7 +95,7 @@ describe('useSimilarIndex', () => {
 
   it('does nothing while the engine is not ready, so no track is listened to before the download verifies', async () => {
     const api = setup({ status: { state: 'off' }, missing: ['/a'] })
-    const { result } = renderHook(() => useSimilarIndex(ONE), { wrapper })
+    const { result } = renderHook(() => useSimilarIndex('traktor', ONE), { wrapper })
     await new Promise((r) => setTimeout(r, 20))
     expect(api.missing).not.toHaveBeenCalled()
     expect(result.current.progress).toBeNull()
@@ -103,7 +103,7 @@ describe('useSimilarIndex', () => {
 
   it('does nothing in the Tracks tab, where no paths are given', async () => {
     const api = setup({ missing: ['/a'] })
-    renderHook(() => useSimilarIndex(undefined), { wrapper })
+    renderHook(() => useSimilarIndex(null, undefined), { wrapper })
     await new Promise((r) => setTimeout(r, 20))
     expect(api.missing).not.toHaveBeenCalled()
   })
@@ -118,7 +118,7 @@ describe('useSimilarIndex', () => {
           release = () => r(true)
         }),
     })
-    renderHook(() => useSimilarIndex(TWO), { wrapper })
+    renderHook(() => useSimilarIndex('traktor', TWO), { wrapper })
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
     act(() => api.focus(false))
     await new Promise((r) => setTimeout(r, 20))
@@ -139,7 +139,7 @@ describe('useSimilarIndex', () => {
           release = () => r(true)
         }),
     })
-    renderHook(() => useSimilarIndex(TWO), { wrapper })
+    renderHook(() => useSimilarIndex('traktor', TWO), { wrapper })
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
     act(() => api.focus(false))
     await new Promise((r) => setTimeout(r, 20))
@@ -157,7 +157,7 @@ describe('useSimilarIndex', () => {
         }),
     })
     const first = ['/a', '/b']
-    const { rerender } = renderHook(({ p }) => useSimilarIndex(p), {
+    const { rerender } = renderHook(({ p }) => useSimilarIndex('traktor', p), {
       initialProps: { p: first },
       wrapper,
     })
@@ -168,7 +168,50 @@ describe('useSimilarIndex', () => {
     expect(api.compute.mock.calls.filter(([p]) => p === '/b')).toHaveLength(0)
   })
 
-  it('stops for good when asked, until the paths change, so Stop is not undone by the next render', async () => {
+  // Every read of the collection hands over a new array with the same tracks; starting over
+  // would ask the main process again and restart the progress from zero each time.
+  it('keeps going when the same paths come back in a new array', async () => {
+    let release: () => void = () => {}
+    const api = setup({
+      missing: ['/a', '/b'],
+      compute: () =>
+        new Promise<boolean>((r) => {
+          release = () => r(true)
+        }),
+    })
+    const { rerender } = renderHook(({ p }) => useSimilarIndex('traktor', p), {
+      initialProps: { p: ['/a', '/b'] },
+      wrapper,
+    })
+    await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
+    rerender({ p: ['/b', '/a'] })
+    await act(async () => release())
+    await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(2))
+    expect(api.missing).toHaveBeenCalledTimes(1)
+    expect(api.compute).toHaveBeenLastCalledWith('/b')
+  })
+
+  // The DJ pressed Stop on this tab's listening; a reread of its collection on the next window
+  // focus is not the DJ asking for it again. Another tab is.
+  it('stays stopped for the tab when its collection is read again, and runs in another tab', async () => {
+    const api = setup({ missing: ['/a', '/b'], compute: () => new Promise<boolean>(() => {}) })
+    const { result, rerender } = renderHook(({ s, p }) => useSimilarIndex(s, p), {
+      initialProps: { s: 'traktor', p: ['/a', '/b'] },
+      wrapper,
+    })
+    await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
+    act(() => result.current.stop())
+    rerender({ s: 'traktor', p: ['/a', '/b', '/c'] })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(api.missing).toHaveBeenCalledTimes(1)
+    rerender({ s: 'rekordbox', p: ['/x'] })
+    await waitFor(() => expect(api.missing).toHaveBeenCalledTimes(2))
+    rerender({ s: 'traktor', p: ['/a', '/b'] })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(api.missing).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops for good when asked, so Stop is not undone by the next render', async () => {
     let release: () => void = () => {}
     const api = setup({
       missing: ['/a', '/b'],
@@ -178,7 +221,7 @@ describe('useSimilarIndex', () => {
         }),
     })
     const paths = ['/a', '/b']
-    const { result } = renderHook(() => useSimilarIndex(paths), { wrapper })
+    const { result } = renderHook(() => useSimilarIndex('traktor', paths), { wrapper })
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
     act(() => result.current.stop())
     await act(async () => release())
@@ -197,7 +240,7 @@ describe('useSimilarIndex', () => {
         }),
     })
     const paths = ['/a', '/b']
-    const { result } = renderHook(() => useSimilarIndex(paths), { wrapper })
+    const { result } = renderHook(() => useSimilarIndex('traktor', paths), { wrapper })
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
     act(() => api.push({ state: 'off' }))
     await act(async () => release())
@@ -243,7 +286,7 @@ describe('useSimilarIndex', () => {
       })
       await mountLists(client, empty, full)
       await waitFor(() => expect(empty).toHaveBeenCalledTimes(1))
-      renderHook(() => useSimilarIndex(many), { wrapper: wrapperOf(client) })
+      renderHook(() => useSimilarIndex('traktor', many), { wrapper: wrapperOf(client) })
       for (let i = 1; i <= 10; i++) {
         await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(i))
         await act(async () => release())
@@ -264,7 +307,7 @@ describe('useSimilarIndex', () => {
       })
       await mountLists(client, empty, full)
       await waitFor(() => expect(full).toHaveBeenCalledTimes(1))
-      renderHook(() => useSimilarIndex(many), { wrapper: wrapperOf(client) })
+      renderHook(() => useSimilarIndex('traktor', many), { wrapper: wrapperOf(client) })
       for (let i = 1; i <= 11; i++) {
         await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(i))
         await act(async () => release())
@@ -285,7 +328,7 @@ describe('useSimilarIndex', () => {
       })
       await mountLists(client, empty, full)
       await waitFor(() => expect(full).toHaveBeenCalledTimes(1))
-      renderHook(() => useSimilarIndex(TWO), { wrapper: wrapperOf(client) })
+      renderHook(() => useSimilarIndex('traktor', TWO), { wrapper: wrapperOf(client) })
       for (let i = 1; i <= 2; i++) {
         await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(i))
         await act(async () => release())

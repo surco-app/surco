@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
 import type React from 'react'
 import {
   Suspense,
@@ -73,6 +73,7 @@ import type {
   SearchProviderId,
   Settings,
   SourceNode,
+  SourcePlaylistEntry,
   ThemePref,
   TrackMetadata,
   TrashEntry,
@@ -3865,25 +3866,60 @@ export default function App(): React.JSX.Element {
         : [],
     [inRekordbox, selectedContentId, matchingPairs, matchingEntries],
   )
-  // One read of the whole collection serves the matching partners (a non-rekordbox program
-  // tab) and the sound index (any tab, Music included, once the engine is switched on):
-  // the read is large, so with neither consumer nothing asks for it.
+  // The whole collection serves the matching partners of a non-rekordbox program tab; the
+  // read is large, so without that consumer nothing watches it.
   const similarOn = settings?.similarSound === true
   const { data: allEntries } = useQuery({
     queryKey: ['source-playlist', browser.source, ALL_TRACKS_ID],
     queryFn: () => readPlaylist(browser.source as PlaylistSource, ALL_TRACKS_ID),
-    enabled: otherOpen || (browser.source !== null && similarOn),
+    enabled: otherOpen,
     staleTime: Number.POSITIVE_INFINITY,
   })
   const programAll = otherOpen ? allEntries : undefined
-  const similarPaths = useMemo(
-    () =>
-      browser.source !== null && allEntries
-        ? allEntries.flatMap((e) => (e.path && !e.separator ? [e.path] : []))
-        : undefined,
-    [browser.source, allEntries],
+  // The sound index (any tab, Music included) takes the collection's paths without watching
+  // the read: a watched read is reread with previews on every window focus, which the tab
+  // avoids. It reads them when the tab opens and takes them again whenever something else
+  // reads the collection.
+  const [similarPaths, setSimilarPaths] = useState<string[] | undefined>(undefined)
+  useEffect(() => {
+    const source = browser.source
+    setSimilarPaths(undefined)
+    if (source === null || !similarOn) return
+    const queryKey = ['source-playlist', source, ALL_TRACKS_ID]
+    const queryHash = hashKey(queryKey)
+    const take = (entries: SourcePlaylistEntry[] | undefined) => {
+      if (entries) setSimilarPaths(entries.flatMap((e) => (e.path && !e.separator ? [e.path] : [])))
+    }
+    let live = true
+    queryClient
+      .fetchQuery({
+        queryKey,
+        queryFn: () => readPlaylist(source, ALL_TRACKS_ID),
+        staleTime: Number.POSITIVE_INFINITY,
+      })
+      .then(
+        (entries) => {
+          if (live) take(entries)
+        },
+        () => {},
+      )
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.type === 'updated' &&
+        event.action.type === 'success' &&
+        event.query.queryHash === queryHash
+      )
+        take(event.query.state.data as SourcePlaylistEntry[] | undefined)
+    })
+    return () => {
+      live = false
+      unsubscribe()
+    }
+  }, [browser.source, similarOn, queryClient])
+  const { progress: similarProgress, stop: stopSimilar } = useSimilarIndex(
+    browser.source,
+    similarPaths,
   )
-  const { progress: similarProgress, stop: stopSimilar } = useSimilarIndex(similarPaths)
   const matchingSelfPath = selected ? selected.inputPath.normalize('NFC') : null
   const otherPartners = useMemo(
     () =>

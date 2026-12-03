@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSimilarStatus } from './useSimilarStatus'
 import { useSweepGate } from './useSweepGate'
 
@@ -10,23 +10,44 @@ interface SimilarIndex {
   stop: () => void
 }
 
+const sameMembers = (a: readonly string[], b: readonly string[]): boolean => {
+  if (a.length !== b.length) return false
+  const seen = new Set(a)
+  return b.every((path) => seen.has(path))
+}
+
+// Every read of the collection makes a new array; only a different set of tracks is a new run.
+function useSamePaths(paths: readonly string[] | undefined): readonly string[] | undefined {
+  const kept = useRef(paths)
+  const before = kept.current
+  if (paths !== before && !(paths && before && sameMembers(paths, before))) kept.current = paths
+  return kept.current
+}
+
 // Listens to the open collection one track at a time while the engine is ready, so the
 // sound index fills in the background without competing with the sweeps for the decoder.
 // Tracks the engine already embedded (or knows it cannot) come back from missing() and are
 // skipped, so reopening a collection costs one cheap lookup.
-export function useSimilarIndex(paths: readonly string[] | undefined): SimilarIndex {
+export function useSimilarIndex(
+  scope: string | null,
+  incoming: readonly string[] | undefined,
+): SimilarIndex {
   const ready = useSimilarStatus().state === 'ready'
+  const paths = useSamePaths(incoming)
   const [progress, setProgress] = useState<SimilarIndex['progress']>(null)
-  const [stoppedFor, setStoppedFor] = useState<readonly string[] | undefined>(undefined)
+  const [stopped, setStopped] = useState<ReadonlySet<string>>(() => new Set())
   const { wait: waitForSweepOpen } = useSweepGate()
   const queryClient = useQueryClient()
 
-  // Stop is remembered against the paths it was pressed on, not as a latch: a new open tab
-  // brings new paths and is allowed to run again.
-  const stop = useCallback(() => setStoppedFor(paths), [paths])
+  // Stop is remembered for the tab it was pressed in: rereading that tab's collection does not
+  // undo it, and another tab is allowed to run.
+  const stop = useCallback(() => {
+    if (scope !== null) setStopped((before) => new Set(before).add(scope))
+  }, [scope])
+  const halted = scope === null || stopped.has(scope)
 
   useEffect(() => {
-    if (!ready || !paths || paths.length === 0 || stoppedFor === paths) {
+    if (!ready || halted || !paths || paths.length === 0) {
       setProgress(null)
       return
     }
@@ -60,7 +81,7 @@ export function useSimilarIndex(paths: readonly string[] | undefined): SimilarIn
     return () => {
       cancelled = true
     }
-  }, [ready, paths, stoppedFor, waitForSweepOpen, queryClient])
+  }, [ready, paths, halted, waitForSweepOpen, queryClient])
 
   return { progress, stop }
 }

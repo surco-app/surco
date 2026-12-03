@@ -19887,6 +19887,59 @@ describe('App Similar to list', () => {
     expect(removeMatchingPairs).not.toHaveBeenCalled()
   })
 
+  // Reading a whole collection with previews on every alt-tab is what the tab avoids; the sound
+  // index must not bring that back just by wanting the collection's paths.
+  it('feeds the sound index without rereading the whole collection on every window focus', async () => {
+    const focusListeners: ((focused: boolean) => void)[] = []
+    const missing = vi.fn<Api['similar']['missing']>().mockResolvedValue([])
+    let collection = ['/m/a.wav', '/m/b.wav']
+    const playlist = vi.fn<ProgramReads['playlist']>(async (id: string) =>
+      id === ALL_TRACKS_ID ? collection.map(entry) : [entry('/m/a.wav'), entry('/m/b.wav')],
+    )
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
+      readTags: vi.fn(async (path: string) => TITLES[path] ?? {}),
+      onWindowFocus: (cb: (focused: boolean) => void) => {
+        focusListeners.push(cb)
+        return () => {}
+      },
+      dj: djReads({
+        rekordbox: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist,
+        },
+      }),
+      similar: {
+        status: async () => ({ state: 'ready' }),
+        onStatus: () => () => {},
+        missing,
+        rank: vi.fn().mockResolvedValue([]),
+      },
+    })
+    const allReads = () => playlist.mock.calls.filter(([id]) => id === ALL_TRACKS_ID).length
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-u1'))
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+    await waitFor(() => expect(missing).toHaveBeenCalledWith(['/m/a.wav', '/m/b.wav']))
+    const before = allReads()
+    collection = ['/m/a.wav', '/m/b.wav', '/m/c.wav']
+    act(() => {
+      for (const cb of focusListeners) cb(true)
+    })
+    await waitFor(() => expect(playlist.mock.calls.length).toBeGreaterThan(before))
+    await act(async () => {})
+    expect(allReads()).toBe(before)
+    fireEvent.click(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+    await waitFor(() =>
+      expect(missing).toHaveBeenLastCalledWith(['/m/a.wav', '/m/b.wav', '/m/c.wav']),
+    )
+  })
+
   // The DJ asked for similar tracks; once the download is accepted the answer is the view,
   // not a second right-click.
   it('opens the view once the download is accepted', async () => {
