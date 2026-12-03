@@ -13331,7 +13331,7 @@ describe('App sort direction', () => {
     fireEvent.click(screen.getByTestId('track-sort'))
     fireEvent.click(screen.getByTestId('track-sort-option-name'))
     const toggle = screen.getByTestId('track-sort-direction')
-    // Ascending is the default a freshly-picked sort starts on.
+    // Name starts ascending when picked.
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
