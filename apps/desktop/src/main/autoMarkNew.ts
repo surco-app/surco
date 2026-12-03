@@ -182,11 +182,16 @@ export function settleMarks(
   program: DjProgram,
   outcomes: OpOutcome[],
   deps: { pending: AutoMarkPending; review: Pick<ReplacedStore, 'markedFor'> },
-): void {
+): boolean {
+  let listed = false
   for (const outcome of outcomes) {
     const mark = deps.pending.byOp(outcome.id)
     if (!mark || mark.program !== program) continue
-    if (outcome.applied) deps.review.markedFor(mark.path, program)
+    if (outcome.applied) {
+      deps.review.markedFor(mark.path, program)
+      listed = true
+    }
     deps.pending.remove(mark.path, program)
   }
+  return listed
 }

@@ -669,6 +669,7 @@ const autoMarker = createAutoMarker({
   unsaved: () => unsavedCueTracks,
   provisional: { add: (entry) => provisionalCues.add(entry) },
   review: replacedStore,
+  listed: () => broadcast('replaced:changed', null),
   poke: (program) => programQueues[program].watch.poke(),
 })
 // A section is ready once the renderer has its queue: tracks still waiting from an earlier run

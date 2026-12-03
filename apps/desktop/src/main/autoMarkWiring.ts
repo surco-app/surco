@@ -15,6 +15,8 @@ export interface AutoMarker {
 export function createAutoMarker(
   deps: AutoMarkDeps & {
     review: Pick<ReplacedStore, 'markedFor'>
+    // The window keeps To review until told it changed.
+    listed: () => void
     poke: (program: DjProgram) => void
     now?: () => number
   },
@@ -53,7 +55,7 @@ export function createAutoMarker(
     async settled(program, result) {
       if (result === 'threw' || result.status !== 'applied') return
       try {
-        settleMarks(program, result.outcomes, { pending, review: deps.review })
+        if (settleMarks(program, result.outcomes, { pending, review: deps.review })) deps.listed()
       } catch (err) {
         log.warn(`auto mark could not settle in ${program}: ${String(err)}`)
       }

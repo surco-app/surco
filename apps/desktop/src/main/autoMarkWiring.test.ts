@@ -72,6 +72,7 @@ function setup(
   }
   const review = { markedFor: vi.fn() }
   const poke = vi.fn<(program: DjProgram) => void>()
+  const listed = vi.fn()
   let ids = 0
   const trackOf = vi.fn(over.trackOf ?? (async () => '101'))
   const marker = createAutoMarker({
@@ -91,10 +92,11 @@ function setup(
     provisional: { add: vi.fn() },
     newId: () => `op-${++ids}`,
     review,
+    listed,
     poke,
     now: () => 7,
   })
-  return { marker, pending, queue, review, poke, trackOf }
+  return { marker, pending, queue, review, listed, poke, trackOf }
 }
 
 const applied = (over: Partial<Extract<QueueApply, { status: 'applied' }>> = {}): QueueApply => ({
@@ -176,6 +178,22 @@ describe('createAutoMarker', () => {
     )
     expect(review.markedFor).toHaveBeenCalledWith(PATH, 'serato')
     expect(pending.all()).toEqual([])
+  })
+
+  it('tells the window To review changed once a mark is listed, since it keeps its list until told', async () => {
+    const { marker, pending, listed } = setup()
+    pending.add([{ path: PATH, program: 'serato', addedAt: 1 }])
+    pending.queued(PATH, 'serato', 'op-9')
+    await marker.settled(
+      'serato',
+      applied({ outcomes: [{ id: 'other', applied: true, notices: [] }] }),
+    )
+    expect(listed).not.toHaveBeenCalled()
+    await marker.settled(
+      'serato',
+      applied({ outcomes: [{ id: 'op-9', applied: true, notices: [] }] }),
+    )
+    expect(listed).toHaveBeenCalledTimes(1)
   })
 
   it('marks a waiting track once its program’s queue has added it, since only then can it be found', async () => {
