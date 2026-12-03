@@ -58,6 +58,7 @@ import {
   musicFileLocations,
   musicListsFiles,
   musicMayHoldFile,
+  musicNamesFor,
   oneMusicLookup,
   parseFileLocations,
   parseFileNames,
@@ -1597,6 +1598,19 @@ describe('appleMusicHoldsFile', () => {
 
 // Asked whether Music uses a file on conversions and checks the DJ never pointed at Music.
 // A closed Music stays closed: opening it would jump them to its window.
+// A loose file without a title made Surco read every location in Music to find its entry:
+// over 85 s on a NAS library (03/12), with Music frozen and every other question waiting.
+// Music names a track it imports without a title after its file, so that name finds it.
+describe('musicNamesFor', () => {
+  it('keeps the titles when the file has them', () => {
+    expect(musicNamesFor('/m/a.flac', ['Song'])).toEqual(['Song'])
+  })
+
+  it('takes the file name Music gives an untitled import', () => {
+    expect(musicNamesFor('/m/Access - Partymak.flac', [])).toEqual(['Access - Partymak'])
+  })
+})
+
 describe('musicMayHoldFile', () => {
   const RS = '\u001e'
   const FS = '\u001f'

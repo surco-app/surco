@@ -96,6 +96,7 @@ import {
   musicEntryForFile,
   musicListsFiles,
   musicMayHoldFile,
+  musicNamesFor,
   oneMusicLookup,
   readMusicEntryFacts,
   refreshAppleMusicEntry,
@@ -599,7 +600,7 @@ const musicHoldOf = async (
   // read on a slow disk, it kept every other file's question to Music waiting.
   const titles = async () => {
     const own = await readMeta(path)
-    return [...new Set([meta?.title ?? '', own.tags.title].filter(Boolean))]
+    return musicNamesFor(path, [...new Set([meta?.title ?? '', own.tags.title].filter(Boolean))])
   }
   try {
     return await musicMayHoldFile(

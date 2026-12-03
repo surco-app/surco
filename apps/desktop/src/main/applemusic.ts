@@ -1341,6 +1341,14 @@ export async function musicMayHoldFile(
   return (entries[path]?.length ?? 0) > 0 && 'listed'
 }
 
+// The names a loose file's entry goes by in Music, for the questions that only show a verdict.
+// Without a title Music names the track after its file; reading every location to be sure of
+// one renamed since took over 85 s on a NAS library and froze Music while Surco opened. The
+// trash still reads them all, since there a missed entry would throw away a file Music plays.
+export function musicNamesFor(path: string, titles: string[]): string[] {
+  return titles.length > 0 ? titles : [basename(path, extname(path))]
+}
+
 // What a closed Music answers by: the saved library, a whole-library JSON read off disk, and
 // the media folder, a `defaults` run. Read once per lookup or batch, and only once Music is
 // seen closed: read for each file, a burst of loose files read the whole library each time.
