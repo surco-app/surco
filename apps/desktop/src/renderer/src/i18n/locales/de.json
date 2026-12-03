@@ -2005,6 +2005,7 @@
     "autoAnalyzeHint": "Berechnet beim Import alle Analysen jedes Tracks im Hintergrund vor, sodass das erneute Öffnen deiner Bibliothek sofort geht; zweifelhafte Rips werden markiert, ohne Analysieren zu drücken.",
     "similarSound": "Tracks finden, die ähnlich klingen",
     "similarSoundHint": "Lädt {{mb}} MB herunter und hört deine Musik im Hintergrund.",
+    "similarSoundRetry": "Download erneut versuchen",
     "showLoudness": "Lautheit (LUFS) anzeigen",
     "showLoudnessHint": "Misst integrierte Lautheit, True Peak und Lautheitsbereich (EBU R128) beim Bearbeiten eines Tracks. Wenn aus, entfällt die Messung komplett.",
     "showEditorHints": "Erklärungen im Editor",

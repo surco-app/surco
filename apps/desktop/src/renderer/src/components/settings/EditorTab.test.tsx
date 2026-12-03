@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { BUNDLED_FLOWS } from '../../../../shared/cueFlows'
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../../shared/editorSections'
 import { EMBEDDING_TOTAL_MB } from '../../../../shared/embeddingAssets'
@@ -277,6 +277,30 @@ describe('EditorTab sound engine checkbox', () => {
     renderSimilar({ state: 'failed' }, false)
     await screen.findByTestId('settings-similar-sound')
     expect(screen.getByTestId('settings-similar-sound')).not.toBeChecked()
+  })
+
+  // An update's engine files failed to download again with the switch still on: unticking it
+  // to try again would delete every vector, so the row offers the retry on its own.
+  it('offers a retry that downloads again without switching off when the switch is on and the download failed', async () => {
+    const { enable, disable, onChange } = renderSimilar({ state: 'failed' }, true)
+    const retry = await screen.findByTestId('settings-similar-retry')
+    expect(retry).toHaveAccessibleName(i18n.t('settings.similarSoundRetry'))
+    fireEvent.click(retry)
+    await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+    expect(disable).not.toHaveBeenCalled()
+  })
+
+  it('offers no retry while the engine works or the switch is off', async () => {
+    renderSimilar({ state: 'ready' }, true)
+    await screen.findByTestId('settings-similar-sound')
+    await act(async () => {})
+    expect(screen.queryByTestId('settings-similar-retry')).toBeNull()
+    cleanup()
+    renderSimilar({ state: 'failed' }, false)
+    await screen.findByTestId('settings-similar-sound')
+    await act(async () => {})
+    expect(screen.queryByTestId('settings-similar-retry')).toBeNull()
   })
 
   it('names the download size in the hint so nobody downloads it by surprise', () => {

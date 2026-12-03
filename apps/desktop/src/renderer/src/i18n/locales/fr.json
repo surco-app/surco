@@ -2005,6 +2005,7 @@
     "autoAnalyzeHint": "Précalcule en arrière-plan toutes les analyses de chaque morceau dès l’import, pour que rouvrir ta bibliothèque soit instantané ; et les rips douteux sont signalés sans appuyer sur Analyser.",
     "similarSound": "Trouver des morceaux qui sonnent pareil",
     "similarSoundHint": "Télécharge {{mb}} Mo et écoute ta musique en arrière-plan.",
+    "similarSoundRetry": "Relancer le téléchargement",
     "showLoudness": "Afficher le loudness (LUFS)",
     "showLoudnessHint": "Mesure le loudness intégré, le true peak et la plage de loudness (EBU R128) à l’édition d’un morceau. Si désactivé, la mesure est entièrement sautée.",
     "showEditorHints": "Explications en ligne",

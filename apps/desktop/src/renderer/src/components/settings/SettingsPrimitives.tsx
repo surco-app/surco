@@ -180,6 +180,7 @@ export function SettingsCheckboxField({
   info,
   disabled = false,
   searchId,
+  action,
 }: {
   testid: string
   checked: boolean
@@ -190,6 +191,7 @@ export function SettingsCheckboxField({
   info?: string
   disabled?: boolean
   searchId?: string
+  action?: React.ReactNode
 }): React.JSX.Element {
   const row = (
     <CheckboxRow
@@ -202,10 +204,11 @@ export function SettingsCheckboxField({
   )
   return (
     <div data-search-id={searchId}>
-      {info ? (
+      {info || action ? (
         <div className="flex items-center gap-1.5">
           {row}
-          <InfoTip label={info} testid={`settings-info-${searchId}`} />
+          {info && <InfoTip label={info} testid={`settings-info-${searchId}`} />}
+          {action}
         </div>
       ) : (
         row

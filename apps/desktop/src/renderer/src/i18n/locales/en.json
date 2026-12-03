@@ -2005,6 +2005,7 @@
     "autoAnalyzeHint": "Precomputes every track's analysis in the background as you import, so reopening your library is instant, and doubtful rips get flagged without pressing Analyze.",
     "similarSound": "Find tracks that sound alike",
     "similarSoundHint": "Downloads {{mb}} MB and listens to your music in the background.",
+    "similarSoundRetry": "Retry the download",
     "showLoudness": "Show loudness (LUFS)",
     "showLoudnessHint": "Measures integrated loudness, true peak and loudness range (EBU R128) while editing a track. When off, the measurement is skipped entirely.",
     "showEditorHints": "Inline explanations",

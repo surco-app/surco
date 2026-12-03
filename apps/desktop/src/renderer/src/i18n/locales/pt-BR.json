@@ -2005,6 +2005,7 @@
     "autoAnalyzeHint": "Pré-calcula em segundo plano todas as análises de cada faixa ao importá-la, para que reabrir a sua biblioteca seja instantâneo; e os rips duvidosos são marcados sozinhos, sem apertar Analisar.",
     "similarSound": "Buscar faixas que soam parecido",
     "similarSoundHint": "Baixa {{mb}} MB e escuta a sua música em segundo plano.",
+    "similarSoundRetry": "Tentar baixar de novo",
     "showLoudness": "Mostrar o volume (LUFS)",
     "showLoudnessHint": "Mede o volume integrado, o true peak e a variação de volume (EBU R128) ao editar uma faixa. Se desativar, a medição é pulada por completo.",
     "showEditorHints": "Explicações em linha",

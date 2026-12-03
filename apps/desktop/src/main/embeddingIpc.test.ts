@@ -388,6 +388,23 @@ describe('startup', () => {
     expect(getSettings().similarSound).toBe(false)
   })
 
+  // The Settings row's retry: the switch is still on, so trying again must not cost a vector
+  it('downloads again on enable after the changed files failed, keeping the vectors', async () => {
+    const ipc = await start({ assetsPresent: true, setting: true })
+    const a = await makeFile()
+    await invoke('similar:compute', a)
+    await ipc.flush()
+    vi.mocked(downloadEmbeddingAssets).mockRejectedValueOnce(new Error('offline'))
+    await start({ assetsPresent: false, setting: true })
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual({ state: 'failed' }))
+
+    expect(await invoke('similar:enable')).toEqual({ state: 'ready' })
+
+    expect(downloadEmbeddingAssets).toHaveBeenCalledTimes(2)
+    expect(removeEmbeddingAssets).not.toHaveBeenCalled()
+    expect(await invoke('similar:missing', [a])).toEqual([])
+  })
+
   // Vectors of another model id came from another engine; ranking by them would be wrong.
   it('deletes only the vectors of another model id', async () => {
     const embeddings = join(userData, 'embeddings')

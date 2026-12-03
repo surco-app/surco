@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react'
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import { EMBEDDING_TOTAL_MB } from '../../../../shared/embeddingAssets'
@@ -7,6 +8,7 @@ import { renderTitle } from '../../lib/outputName'
 import type { SyncedDraft } from '../../lib/settingsDraft'
 import type { PatchSynced } from '../../lib/settingsTabs'
 import { SegmentedControl } from '../SegmentedControl'
+import { Tooltip } from '../Tooltip'
 import { FormatField, SAMPLE_META } from './FormatField'
 import {
   SettingsCheckboxField,
@@ -145,6 +147,27 @@ export function EditorTab({
             label={tr('settings.similarSound')}
             searchId="similarSound"
             hint={tr('settings.similarSoundHint', { mb: EMBEDDING_TOTAL_MB })}
+            action={
+              // Unticking to try again would delete every vector; the retry only downloads
+              similarSound &&
+              similarStatus.state === 'failed' && (
+                <button
+                  type="button"
+                  data-testid="settings-similar-retry"
+                  aria-label={tr('settings.similarSoundRetry')}
+                  onClick={() =>
+                    void window.api.similar
+                      .enable()
+                      .catch(() => undefined)
+                      .finally(onSimilarSound)
+                  }
+                  className="press group relative flex h-7 w-7 items-center justify-center rounded-md text-danger hover:bg-[var(--color-hover)]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Tooltip label={tr('settings.similarSoundRetry')} />
+                </button>
+              )
+            }
           />
           <SettingsCheckboxField
             testid="settings-show-loudness"
