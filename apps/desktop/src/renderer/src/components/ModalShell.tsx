@@ -44,6 +44,8 @@ interface Props {
   // makes the app feel slower than it is. Card dialogs keep the default, except when a
   // key opened them: a keystroke expects its answer on the next frame.
   instant?: boolean
+  // A tighter cap of the dialog's own, like "80vh"; the window margin below still applies.
+  cap?: string
   children: React.ReactNode
 }
 
@@ -62,6 +64,7 @@ export function ModalShell({
   align = 'center',
   onSubmit,
   instant = false,
+  cap,
   children,
 }: Props): React.JSX.Element | null {
   const { t: tr } = useTranslation()
@@ -85,6 +88,7 @@ export function ModalShell({
   ) : (
     children
   )
+  const edge = align === 'top' ? 'calc(92vh - 24px)' : 'calc(100vh - 48px)'
   // A key closed it, or it is a surface that opens bare: the answer is the next frame.
   if (leaving && (instant || lastInputWasKeyboard())) return null
   return (
@@ -114,7 +118,7 @@ export function ModalShell({
         // 24px clear of the window above and below at any size: at the 1080x620 minimum
         // the taller dialogs ran past both edges, title and buttons out of reach. A dialog
         // that can grow lays itself out as a column whose body scrolls inside this cap.
-        style={{ maxHeight: align === 'top' ? 'calc(92vh - 24px)' : 'calc(100vh - 48px)' }}
+        style={{ maxHeight: cap ? `min(${cap}, ${edge})` : edge }}
         className={`${leaving ? 'animate-pop-out ' : bare ? '' : 'animate-pop '}relative z-10 shadow-modal ${className}`}
       >
         {body}

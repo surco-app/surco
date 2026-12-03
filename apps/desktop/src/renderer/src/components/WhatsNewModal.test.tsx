@@ -54,6 +54,13 @@ beforeEach(async () => {
 })
 afterEach(cleanup)
 
+describe('WhatsNewModal height', () => {
+  it('stops at 70% of the window, as it did before every dialog was kept clear of the edges', () => {
+    render(<WhatsNewModal lastSeen="0.31.0" onClose={vi.fn()} />)
+    expect(screen.getByRole('dialog').style.maxHeight).toContain('70vh')
+  })
+})
+
 describe('WhatsNewModal', () => {
   // The popup only exists to answer "what changed since my version": every batch it
   // selects must be on screen, under its release title, or the update news is lost.

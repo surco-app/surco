@@ -28,7 +28,8 @@ export function HelpModal({ onClose }: Props): React.JSX.Element {
       onClose={onClose}
       backdropTestId="help-backdrop"
       labelledBy="help-title"
-      className="flex max-h-[80vh] w-[560px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
+      cap="80vh"
+      className="flex w-[560px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
       <div className="-mx-6 -mt-6 mb-4 flex items-center justify-between border-b border-[var(--color-line)] px-6 pt-5 pb-3">
         <h2 id="help-title" className="text-base font-semibold">

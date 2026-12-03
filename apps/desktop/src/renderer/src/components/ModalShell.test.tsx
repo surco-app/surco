@@ -22,6 +22,17 @@ describe('ModalShell height', () => {
     expect(screen.getByRole('dialog').style.maxHeight).toBe('calc(100vh - 48px)')
   })
 
+  // Help, What's new and the other reading dialogs stop at a share of the window; the margin
+  // cap must not lift them back to nearly full height.
+  it("keeps a dialog's own smaller cap alongside the window margin", () => {
+    render(
+      <ModalShell onClose={() => {}} backdropTestId="shell-backdrop" className="w-80" cap="70vh">
+        <p>body</p>
+      </ModalShell>,
+    )
+    expect(screen.getByRole('dialog').style.maxHeight).toBe('min(70vh, calc(100vh - 48px))')
+  })
+
   it('keeps the margin below a dialog that hangs from the top of the window', () => {
     render(
       <ModalShell onClose={() => {}} backdropTestId="shell-backdrop" className="w-80" align="top">

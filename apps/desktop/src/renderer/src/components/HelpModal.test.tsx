@@ -24,6 +24,13 @@ function withPlatform(platform: string, run: () => void): void {
   }
 }
 
+describe('HelpModal height', () => {
+  it('stops at 80% of the window, as it did before every dialog was kept clear of the edges', () => {
+    render(<HelpModal onClose={() => {}} />)
+    expect(screen.getByRole('dialog').style.maxHeight).toContain('80vh')
+  })
+})
+
 describe('HelpModal platform entries', () => {
   // The Apple Music FAQ describes a macOS-only integration; on Windows it would
   // document a feature the app doesn't offer, so the entry hides entirely.
