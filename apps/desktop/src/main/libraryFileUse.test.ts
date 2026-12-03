@@ -34,6 +34,7 @@ import {
   libraryCopyInfo,
   libraryGenresOf,
   libraryTracksOf,
+  onlyLibrary,
   usedByDjLibrary,
 } from './libraryFileUse'
 import * as rekordboxDb from './rekordboxDb'
@@ -457,6 +458,17 @@ describe('libraryTracksOf', () => {
         virtualdj: [],
       }),
     ).toEqual({ rekordbox: '1', engine: 'engine:2', traktor: 'traktor:M/:Music/:a.mp3' })
+  })
+
+  it('reads only the library asked for, so marking a track in one program does not read the other four', async () => {
+    const collection = await rekordbox('/Volumes/M/Music/a.mp3')
+    const nml = await traktor('M', '/:Music/:', 'a.mp3')
+    expect(
+      await libraryTracksOf(
+        '/Volumes/M/Music/a.mp3',
+        onlyLibrary({ ...OFF, rekordbox: collection, traktor: nml }, 'traktor'),
+      ),
+    ).toEqual({ traktor: 'traktor:M/:Music/:a.mp3' })
   })
 
   it('leaves out a library that does not have the file', async () => {

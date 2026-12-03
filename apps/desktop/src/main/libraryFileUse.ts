@@ -441,6 +441,20 @@ function fileFinder(
   }
 }
 
+export function onlyLibrary(
+  libraries: LibraryLocations,
+  program: LibraryProgram,
+): LibraryLocations {
+  const none: LibraryLocations = {
+    rekordbox: '',
+    engine: '',
+    traktor: '',
+    serato: [],
+    virtualdj: [],
+  }
+  return { ...none, [program]: libraries[program] }
+}
+
 // Read only: the id each library gives the file, for the cue editor to place a flow on the
 // same track everywhere. A library that cannot be read, lacks the file or holds it twice is
 // left out, since there is then no one track to write to.
