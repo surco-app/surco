@@ -42,6 +42,7 @@ import { contentDeficit } from '../lib/resize'
 import { holdOrder } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { AlbumMatchRows } from './AlbumMatchRows'
+import { MiddleTruncatedTitle } from './MiddleTruncated'
 import { ResizeHandle } from './ResizeHandle'
 import { SearchInput } from './SearchInput'
 import { Tooltip } from './Tooltip'
@@ -560,9 +561,13 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                           >
                             {t.position}
                           </span>
-                          <span data-fit className="min-w-0 flex-1 truncate text-sm text-fg">
+                          <span
+                            data-fit
+                            data-testid="discogs-track-title"
+                            className="min-w-0 flex-1 truncate text-sm text-fg"
+                          >
                             <Tooltip label={fullTitle} />
-                            {trackDisplayTitle(t)}
+                            <MiddleTruncatedTitle title={trackDisplayTitle(t)} />
                             {ownArtist && (
                               <span className="block truncate text-xs text-fg-dim">
                                 {ownArtist}

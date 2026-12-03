@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import type { DiscogsBrowser } from '../hooks/useDiscogsBrowser'
 import { resetEditorPlace } from '../lib/editorPlace'
+import { stubTextMeasure } from '../test/measureText'
 import { hoverTooltip } from '../test/tooltip'
 import { DiscogsPanel } from './DiscogsPanel'
 
@@ -549,6 +550,49 @@ describe('cursor de teclado', () => {
   })
 })
 
+describe('long track titles of an open release', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  // The A, B1 and B2 sides of one single all read "Pray (…": the mix name at the end is
+  // the only part that tells them apart, and the end was the part cut.
+  it('cuts the middle of each title so the mix names at the end still tell the tracks apart', () => {
+    const fire = stubTextMeasure(154)
+    const release = {
+      provider: 'discogs' as const,
+      id: 1,
+      title: 'Pray',
+      artists: [],
+      tracklist: [
+        { position: 'A', title: 'Pray (W.I.P. In The Church Mix)' },
+        { position: 'B1', title: 'Pray (W.I.P. In The Dub Club Mix)' },
+        { position: 'B2', title: 'Pray (W.I.P. Underground Dub Edit)' },
+      ],
+    }
+    renderPanel(
+      browser({
+        results: [
+          { provider: 'discogs', id: 1, title: 'Pray', thumb: '' },
+        ] as unknown as DiscogsBrowser['results'],
+        openKey: 'discogs:1',
+        release,
+        loading: false,
+      }),
+    )
+    fire()
+    const shown = screen
+      .getAllByTestId('discogs-track')
+      .map((row) => within(row).getByTestId('title-fit').textContent)
+    expect(shown).toEqual([
+      expect.stringMatching(/… Mix\)$/),
+      expect.stringMatching(/… Mix\)$/),
+      expect.stringMatching(/… Edit\)$/),
+    ])
+    expect(screen.getAllByTestId('discogs-track')[0]).toHaveTextContent(
+      'Pray (W.I.P. In The Church Mix)',
+    )
+  })
+})
+
 describe('pistas de una tarjeta plegada', () => {
   const results = [
     { provider: 'discogs', id: 1, title: 'Uno', thumb: '' },
@@ -938,7 +982,7 @@ describe('DiscogsPanel compilation tracklist', () => {
     )
     const [first, second] = screen.getAllByTestId('discogs-track')
     expect(first).toHaveTextContent('DJ Lara')
-    expect(hoverTooltip(within(first).getByText('Snap (Extended Mix)'))).toBe(
+    expect(hoverTooltip(within(first).getByTestId('discogs-track-title'))).toBe(
       'DJ Lara - Snap (Extended Mix)',
     )
     expect(second).not.toHaveTextContent('Various')

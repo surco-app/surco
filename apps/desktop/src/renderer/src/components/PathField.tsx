@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
-import { MiddleTruncatedPath } from './MiddleTruncatedPath'
+import { MiddleTruncatedPath } from './MiddleTruncated'
 import { Tooltip } from './Tooltip'
 
 // A read-only path with its own Change button, joined into one control.
