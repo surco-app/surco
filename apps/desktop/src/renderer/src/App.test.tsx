@@ -19739,6 +19739,20 @@ describe('App Similar to list', () => {
     expect(selectedRowIndexes()).toEqual([0])
   })
 
+  // Revisar metadatos reads the open playlist, which the view hides; offering it there would
+  // review tracks the DJ is not looking at.
+  it('turns Revisar metadatos off while the view is open and back on when it closes', async () => {
+    similarApi()
+    await openSaturday()
+    expect(screen.getByTestId('toolbar-review')).toBeEnabled()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    expect(screen.getByTestId('toolbar-review')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+    expect(screen.getByTestId('toolbar-review')).toBeEnabled()
+  })
+
   it('searches within the similar tracks', async () => {
     similarApi()
     await openSaturday()

@@ -2774,8 +2774,8 @@ export default function App(): React.JSX.Element {
     [browser.source, playlistName, browser.entries, playlistScope, scopeTracks],
   )
   // One rule for the list menu and the palette: something to review in the open target,
-  // and no conversion writing the same files.
-  const canReviewList = target.count > 0 && !batching
+  // no conversion writing the same files, and no Similar to view hiding the playlist it reads.
+  const canReviewList = target.count > 0 && !batching && similarTo === null
   const openTargetReview = useStableCallback((filter: 'all' | 'duplicates' | 'incomplete') => {
     const next = reviewOpening(target, filter)
     if (next) setReview(next)
