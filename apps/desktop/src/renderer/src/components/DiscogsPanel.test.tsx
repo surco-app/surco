@@ -32,6 +32,7 @@ function browser(overrides: Partial<DiscogsBrowser>): DiscogsBrowser {
     choosingBest: false,
     loading: false,
     busy: false,
+    searchPending: false,
     noResults: false,
     error: '',
     failedSources: [],
@@ -649,6 +650,15 @@ describe('DiscogsPanel stable results', () => {
     { provider: 'bandcamp', id: 9, title: 'Javier Fig - Fast Food / Slow Kids' },
     { provider: 'deezer', id: 5, title: 'Javier Fig - Other' },
   ] as unknown as DiscogsBrowser['results']
+
+  // On a NAS the tag read takes seconds and the search waits for it, then for the typing
+  // pause: telling the user to choose an album from a list that is about to fill reads as
+  // if nothing was found.
+  it('shows the skeleton, not the choose-an-album hint, while a search is about to run', () => {
+    renderPanel(browser({ query: 'x', searchPending: true }))
+    expect(screen.getByTestId('discogs-skeleton')).toBeInTheDocument()
+    expect(screen.queryByText('Choose an album from the list to see its tracks.')).toBeNull()
+  })
 
   // The divider above already fills as the catalogs answer, so a written count on top of
   // the skeleton would only say it twice.

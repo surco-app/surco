@@ -278,6 +278,23 @@ describe('CoverPicker resolution readout', () => {
   })
 })
 
+describe('CoverPicker while the tags are read', () => {
+  // On a NAS the tag read takes seconds; inviting the user to add artwork before Surco
+  // knows whether the file carries one reads as "this track has no cover".
+  it('shows a placeholder instead of the add-artwork invitation until the tags are read', () => {
+    renderPicker({ loadingMeta: true })
+    expect(screen.getByTestId('cover-skeleton')).toBeInTheDocument()
+    expect(screen.queryByTestId('cover-pick')).not.toBeInTheDocument()
+    expect(screen.queryByText('Drag or click to add artwork')).not.toBeInTheDocument()
+  })
+
+  it('invites the user to add artwork once the read finds none', () => {
+    renderPicker({ loadingMeta: false })
+    expect(screen.queryByTestId('cover-skeleton')).not.toBeInTheDocument()
+    expect(screen.getByTestId('cover-pick')).toBeInTheDocument()
+  })
+})
+
 describe('CoverPicker drag and counter', () => {
   const release = {
     id: 1,
