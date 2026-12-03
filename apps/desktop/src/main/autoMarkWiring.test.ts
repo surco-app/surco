@@ -50,7 +50,7 @@ const read: TrackCues = {
 }
 
 function setup(
-  over: { enabled?: boolean; trackOf?: AutoMarkDeps['trackOf']; store?: QueueStore } = {},
+  over: { enabled?: boolean; tracksOf?: AutoMarkDeps['tracksOf']; store?: QueueStore } = {},
 ) {
   const pending = createAutoMarkPending(over.store ?? memoryStore())
   const source = {
@@ -74,7 +74,9 @@ function setup(
   const poke = vi.fn<(program: DjProgram) => void>()
   const listed = vi.fn()
   let ids = 0
-  const trackOf = vi.fn(over.trackOf ?? (async () => '101'))
+  const tracksOf = vi.fn(
+    over.tracksOf ?? (async (paths: string[]) => new Map(paths.map((p) => [p, '101']))),
+  )
   const marker = createAutoMarker({
     enabled: () => over.enabled ?? true,
     settings: () => ({
@@ -84,7 +86,7 @@ function setup(
       cueLettersByTime: false,
     }),
     pending,
-    trackOf,
+    tracksOf,
     source: () => source,
     queue: () => queue,
     taste: () => null,
@@ -96,7 +98,7 @@ function setup(
     poke,
     now: () => 7,
   })
-  return { marker, pending, queue, review, listed, poke, trackOf }
+  return { marker, pending, queue, review, listed, poke, tracksOf }
 }
 
 const applied = (over: Partial<Extract<QueueApply, { status: 'applied' }>> = {}): QueueApply => ({
@@ -115,13 +117,13 @@ beforeEach(() => {
 
 describe('createAutoMarker', () => {
   it('keeps every track a flush added waiting in its program and marks the programs that got one', async () => {
-    const { marker, pending, poke, trackOf } = setup()
+    const { marker, pending, poke, tracksOf } = setup()
     await marker.afterFlush({ rekordbox: [PATH], traktor: ['/music/b.mp3'], engine: [] })
     expect(pending.all()).toEqual([
       { path: PATH, program: 'rekordbox', addedAt: 7, opId: expect.any(String) },
       { path: '/music/b.mp3', program: 'traktor', addedAt: 7, opId: expect.any(String) },
     ])
-    expect(trackOf.mock.calls.map(([, program]) => program).sort()).toEqual([
+    expect(tracksOf.mock.calls.map(([, program]) => program).sort()).toEqual([
       'rekordbox',
       'traktor',
     ])
@@ -129,29 +131,29 @@ describe('createAutoMarker', () => {
   })
 
   it('keeps nothing from a flush while the setting is off, so no track is marked behind the DJ’s back', async () => {
-    const { marker, pending, trackOf } = setup({ enabled: false })
+    const { marker, pending, tracksOf } = setup({ enabled: false })
     await marker.afterFlush({ rekordbox: [PATH] })
     expect(pending.all()).toEqual([])
-    expect(trackOf).not.toHaveBeenCalled()
+    expect(tracksOf).not.toHaveBeenCalled()
   })
 
   it('marks one program at a time, so a flush and a settle firing together queue a track once', async () => {
-    let release: (id: string) => void = () => {}
-    const first = new Promise<string>((resolve) => {
+    let release: (found: Map<string, string>) => void = () => {}
+    const first = new Promise<Map<string, string>>((resolve) => {
       release = resolve
     })
-    const { marker, pending, queue, trackOf } = setup({
-      trackOf: vi
-        .fn<AutoMarkDeps['trackOf']>()
+    const { marker, pending, queue, tracksOf } = setup({
+      tracksOf: vi
+        .fn<AutoMarkDeps['tracksOf']>()
         .mockImplementationOnce(() => first)
-        .mockResolvedValue('101'),
+        .mockResolvedValue(new Map([[PATH, '101']])),
     })
     pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
     const one = marker.mark('rekordbox')
     const two = marker.mark('rekordbox')
     await Promise.resolve()
-    expect(trackOf).toHaveBeenCalledTimes(1)
-    release('101')
+    expect(tracksOf).toHaveBeenCalledTimes(1)
+    release(new Map([[PATH, '101']]))
     await Promise.all([one, two])
     expect(queue.enqueue).toHaveBeenCalledTimes(1)
   })
@@ -204,7 +206,7 @@ describe('createAutoMarker', () => {
   })
 
   it('reads no library after an apply that added none of the waiting tracks', async () => {
-    const { marker, pending, trackOf } = setup()
+    const { marker, pending, tracksOf } = setup()
     pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
     await marker.settled(
       'rekordbox',
@@ -212,7 +214,7 @@ describe('createAutoMarker', () => {
     )
     await marker.settled('rekordbox', 'threw')
     await marker.settled('rekordbox', { status: 'refused', reason: 'rekordbox-running' })
-    expect(trackOf).not.toHaveBeenCalled()
+    expect(tracksOf).not.toHaveBeenCalled()
   })
 
   it('keeps watching a program while a track waits there, so its close can mark it', () => {

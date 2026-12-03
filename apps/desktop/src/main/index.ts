@@ -173,8 +173,8 @@ import { setLibraryBackupRoot } from './libraryBackups'
 import {
   type LibraryLocations,
   libraryCopyInfo,
+  libraryTracksIn,
   libraryTracksOf,
-  onlyLibrary,
   type RootLibraries,
 } from './libraryFileUse'
 import {
@@ -647,12 +647,10 @@ const autoMarker = createAutoMarker({
   enabled: () => getSettings().cueAutoMarkNew,
   settings: getSettings,
   pending: autoMarkPending,
-  trackOf: async (path, program) =>
-    (
-      await libraryTracksOf(path, onlyLibrary(libraryLocations(), program), {
-        realPath: (p: string) => realpathSync(p),
-      })
-    )[program],
+  tracksOf: (paths, program) =>
+    libraryTracksIn(program, libraryLocations(), paths, {
+      realPath: (p: string) => realpathSync(p),
+    }),
   source: (program) => cueSources[program],
   queue: (program) => {
     const { queue, applyQuietly } = programQueues[program]

@@ -9,7 +9,7 @@ import { engineRowFinder } from './engineRepoint'
 import { toNmlLocation } from './ffmpeg'
 import { type PathMatchOptions, pathKey } from './libraryPathKey'
 import { isAmbiguous, openRekordboxDb, rekordboxRawKey, trackFinder } from './rekordboxDb'
-import { readSeratoLibrary, type SeratoLibraryRoot } from './seratoLibrary'
+import type { SeratoLibraryRoot } from './seratoLibrary'
 import { attr, findEntries, nmlCopyInfo } from './traktorNml'
 import { readVirtualdjLibrary, type VirtualdjRoot } from './virtualdjLibrary'
 import type { VirtualdjNode } from './virtualdjLists'
@@ -373,23 +373,26 @@ export async function libraryGenresOf(
   return out
 }
 
-type TrackOf = {
+type TracksOf = {
   [P in LibraryProgram]: (
     location: LocationOf[P],
-    path: string,
+    paths: string[],
     options: PathMatchOptions,
-  ) => Promise<string | undefined>
+  ) => Promise<(string | undefined)[]>
 }
 
-const TRACK_OF: TrackOf = {
-  rekordbox: async (collection, path, options) => {
-    const match = await findRekordboxTrack(collection, await rekordboxRawKey(collection), path, {
-      ...options,
-      quiet: true,
-    })
-    return match !== null && !isAmbiguous(match) ? match.id : undefined
+// Each reads its library once for the whole run of files, and throws when it cannot be read.
+const TRACKS_OF: TracksOf = {
+  rekordbox: async (collection, paths, options) => {
+    const key = await rekordboxRawKey(collection)
+    const ids: (string | undefined)[] = []
+    for (const path of paths) {
+      const match = await findRekordboxTrack(collection, key, path, { ...options, quiet: true })
+      ids.push(match !== null && !isAmbiguous(match) ? match.id : undefined)
+    }
+    return ids
   },
-  engine: async (libraryDir, path, options) => {
+  engine: async (libraryDir, paths, options) => {
     const SQL = await loadSqlJs()
     const db = new SQL.Database(await readFile(join(libraryDir, 'Database2', 'm.db')))
     try {
@@ -397,27 +400,49 @@ const TRACK_OF: TrackOf = {
         id: Number(id),
         path: String(stored),
       }))
-      const found = engineRowFinder(libraryDir, rows)(path, pathKey(options))
-      return found.length === 1 ? engineContentId(found[0].id) : undefined
+      const find = engineRowFinder(libraryDir, rows)
+      const key = pathKey(options)
+      return paths.map((path) => {
+        const found = find(path, key)
+        return found.length === 1 ? engineContentId(found[0].id) : undefined
+      })
     } finally {
       db.close()
     }
   },
-  traktor: (nmlPath, path) => readTraktor(nmlPath, '', 'trackOf', toNmlLocation(path)),
-  serato: async (roots, path, options) => {
-    const found = fileFinder(
-      readSeratoLibrary(roots).tracks.map((t) => t.file),
-      options,
-    )(path)
-    return found ? `serato:${found}` : undefined
+  // The collection thread keeps the parsed collection while the file is unchanged.
+  traktor: async (nmlPath, paths) => {
+    const ids: (string | undefined)[] = []
+    for (const path of paths)
+      ids.push(await readTraktor(nmlPath, '', 'trackOf', toNmlLocation(path)))
+    return ids
   },
-  virtualdj: async (roots, path, options) => {
-    const found = fileFinder(
+  serato: async (roots, paths, options) => {
+    const find = fileFinder(await readSerato(roots, 'files', undefined), options)
+    return paths.map((path) => {
+      const found = find(path)
+      return found ? `serato:${found}` : undefined
+    })
+  },
+  virtualdj: async (roots, paths, options) => {
+    const find = fileFinder(
       readVirtualdjLibrary(roots).songs.map((s) => s.path),
       options,
-    )(path)
-    return found ? `virtualdj:${found}` : undefined
+    )
+    return paths.map((path) => {
+      const found = find(path)
+      return found ? `virtualdj:${found}` : undefined
+    })
   },
+}
+
+function tracksOf<P extends LibraryProgram>(
+  program: P,
+  libraries: LibraryLocations,
+  paths: string[],
+  options: PathMatchOptions,
+): Promise<(string | undefined)[]> {
+  return TRACKS_OF[program](libraries[program], paths, options)
 }
 
 function fileFinder(
@@ -441,20 +466,6 @@ function fileFinder(
   }
 }
 
-export function onlyLibrary(
-  libraries: LibraryLocations,
-  program: LibraryProgram,
-): LibraryLocations {
-  const none: LibraryLocations = {
-    rekordbox: '',
-    engine: '',
-    traktor: '',
-    serato: [],
-    virtualdj: [],
-  }
-  return { ...none, [program]: libraries[program] }
-}
-
 // Read only: the id each library gives the file, for the cue editor to place a flow on the
 // same track everywhere. A library that cannot be read, lacks the file or holds it twice is
 // left out, since there is then no one track to write to.
@@ -467,18 +478,28 @@ export async function libraryTracksOf(
   for (const library of PROGRAM_ORDER) {
     if (libraries[library].length === 0) continue
     try {
-      const track = await trackOf(library, libraries, path, options)
+      const [track] = await tracksOf(library, libraries, [path], options)
       if (track !== undefined) out[library] = track
     } catch {}
   }
   return out
 }
 
-function trackOf<P extends LibraryProgram>(
-  program: P,
+// Read only, for marking new tracks: the id one program's library gives each file, with one
+// read of that library. It throws when the library is not set or cannot be read, so a track
+// is only taken as gone from a library that was read and lacks it.
+export async function libraryTracksIn(
+  program: LibraryProgram,
   libraries: LibraryLocations,
-  path: string,
-  options: PathMatchOptions,
-): Promise<string | undefined> {
-  return TRACK_OF[program](libraries[program], path, options)
+  paths: string[],
+  options: PathMatchOptions = {},
+): Promise<Map<string, string>> {
+  if (libraries[program].length === 0) throw new Error(`${program} library is not set`)
+  const ids = await tracksOf(program, libraries, paths, options)
+  const found = new Map<string, string>()
+  paths.forEach((path, i) => {
+    const id = ids[i]
+    if (id !== undefined) found.set(path, id)
+  })
+  return found
 }

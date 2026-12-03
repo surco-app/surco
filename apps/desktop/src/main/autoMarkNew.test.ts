@@ -93,7 +93,10 @@ function setup(
       cueLettersByTime: false,
     }),
     pending,
-    trackOf: vi.fn(async () => ('trackOf' in over ? over.trackOf : '101')),
+    tracksOf: vi.fn(async (paths: string[]) => {
+      const id = 'trackOf' in over ? over.trackOf : '101'
+      return new Map(id === undefined ? [] : paths.map((p) => [p, id]))
+    }),
     source: () => source,
     queue: () => queue,
     taste: () => null,
@@ -179,6 +182,25 @@ describe('markPending', () => {
     await markPending('rekordbox', deps)
     expect(queue.enqueue).not.toHaveBeenCalled()
     expect(pending.all()).toEqual([])
+  })
+
+  it('leaves every track waiting when its program’s library cannot be read, since only a library that was read can show a track is gone', async () => {
+    const { deps, pending, queue } = setup('engine')
+    deps.tracksOf = async () => {
+      throw new Error('Engine disk unplugged')
+    }
+    await markPending('engine', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.of('engine')).toHaveLength(1)
+  })
+
+  it('reads the program’s library once for all its waiting tracks, so a long list does not load the main process per track', async () => {
+    const { deps, pending, queue } = setup('engine')
+    pending.add([{ path: '/music/Other.mp3', program: 'engine', addedAt: 2 }])
+    await markPending('engine', deps)
+    expect(deps.tracksOf).toHaveBeenCalledTimes(1)
+    expect(deps.tracksOf).toHaveBeenCalledWith([PATH, '/music/Other.mp3'], 'engine')
+    expect(queue.enqueue).toHaveBeenCalledTimes(2)
   })
 
   it('leaves a track the DJ already marked, so their own cues are never overwritten', async () => {
@@ -304,9 +326,9 @@ describe('markPending', () => {
     const { deps, pending, queue } = setup('rekordbox')
     let written = false
     queue.queuedOps.mockImplementation(() => (written ? [] : [add]))
-    deps.trackOf = async () => {
+    deps.tracksOf = async () => {
       written = true
-      return undefined
+      return new Map()
     }
     await markPending('rekordbox', deps)
     expect(pending.of('rekordbox')).toHaveLength(1)

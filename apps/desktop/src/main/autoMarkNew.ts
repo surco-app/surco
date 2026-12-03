@@ -21,7 +21,8 @@ export interface AutoMarkDeps {
   enabled: () => boolean
   settings: () => Pick<Settings, 'activeCueFlow' | 'cueFlows' | 'cueQuantize' | 'cueLettersByTime'>
   pending: AutoMarkPending
-  trackOf: (path: string, program: DjProgram) => Promise<string | undefined>
+  // Throws when the program's library is not set or cannot be read.
+  tracksOf: (paths: string[], program: DjProgram) => Promise<Map<string, string>>
   source: (program: DjProgram) => CueSource
   queue: (program: DjProgram) => Pick<
     RekordboxQueue,
@@ -75,18 +76,11 @@ async function readingOf(
 async function markOne(
   program: DjProgram,
   mark: PendingMark,
+  contentId: string,
   deps: AutoMarkDeps,
   queue: ReturnType<AutoMarkDeps['queue']>,
 ): Promise<boolean> {
   const { pending } = deps
-  // Read before the library: an apply that writes the add while it is read would otherwise
-  // leave a track that is neither found nor queued, and it would be dropped unmarked.
-  const adding = queue.queuedOps().some((op) => op.kind === 'track' && op.path === mark.path)
-  const contentId = await deps.trackOf(mark.path, program)
-  if (!contentId) {
-    if (!adding) pending.remove(mark.path, program)
-    return false
-  }
   if (deps.unsaved().has(contentId) || queue.cuesOp(contentId)) return false
   const source = deps.source(program)
   const read = await source.trackCues(contentId)
@@ -166,11 +160,29 @@ export async function markPending(program: DjProgram, deps: AutoMarkDeps): Promi
     for (const mark of waiting) deps.pending.remove(mark.path, program)
     return
   }
-  if (queue.state().halted) return
+  if (queue.state().halted || waiting.length === 0) return
+  // Read before the library: an apply that writes the add while it is read would otherwise
+  // leave a track that is neither found nor queued, and it would be dropped unmarked.
+  const adding = new Set(queue.queuedOps().flatMap((op) => (op.kind === 'track' ? [op.path] : [])))
+  let found: Map<string, string>
+  try {
+    found = await deps.tracksOf(
+      waiting.map((m) => m.path),
+      program,
+    )
+  } catch (err) {
+    log.warn(`auto mark in ${program} left the tracks waiting, its library unread: ${String(err)}`)
+    return
+  }
   let queued = false
   for (const mark of waiting) {
+    const contentId = found.get(mark.path)
+    if (!contentId) {
+      if (!adding.has(mark.path)) deps.pending.remove(mark.path, program)
+      continue
+    }
     try {
-      if (await markOne(program, mark, deps, queue)) queued = true
+      if (await markOne(program, mark, contentId, deps, queue)) queued = true
     } catch (err) {
       log.warn(`auto mark of ${mark.path} in ${program} left waiting: ${String(err)}`)
     }
