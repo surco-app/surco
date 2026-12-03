@@ -2078,7 +2078,7 @@ function cueShiftFor(
   const trimmed = active && trim !== undefined
   if (!trimmed && userOffsetMs === 0 && codecCueOffsetMs === 0) return undefined
   const startSec = trimmed ? (trim?.startSec ?? 0) : 0
-  const tempo = Number(bpm)
+  const tempo = Number(bpmText(bpm))
   const endSec = trimmed ? trim?.endSec : undefined
   return {
     // Both corrections push the cue later, and shiftTraktorCues subtracts, so both
