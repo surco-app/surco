@@ -175,7 +175,7 @@ function TreeField({
           aria-describedby={tokens.length > 0 ? `${countId} ${whereId}` : countId}
           disabled={disabled !== undefined}
           onClick={() => setOpen((v) => !v)}
-          className={`flex h-[34px] w-full items-center gap-2 rounded-lg border bg-[var(--color-field-rest)] px-3 text-left text-sm outline-none focus-visible:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
+          className={`flex h-[34px] compact:h-[30px] w-full items-center gap-2 rounded-lg border bg-[var(--color-field-rest)] px-2.5 text-left text-sm outline-none transition-colors hover:bg-[var(--color-hover)]/50 focus-visible:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
             open ? 'border-[var(--color-accent)]' : 'border-[var(--color-line-strong)]'
           }`}
         >

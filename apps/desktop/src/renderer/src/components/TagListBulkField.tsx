@@ -148,7 +148,7 @@ export function TagListBulkField({
             addDraft()
             focusFieldBeside(e.currentTarget, 1)
           }}
-          className={`mb-1.5 truncate ${FIELD_BOX_CLASS}`}
+          className={`mb-1.5 truncate hover:bg-[var(--color-hover)]/50 ${FIELD_BOX_CLASS}`}
         />
         <SuggestionChips
           suggestions={summaryTags}

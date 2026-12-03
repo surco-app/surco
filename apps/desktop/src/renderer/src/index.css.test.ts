@@ -485,6 +485,15 @@ describe('press feedback', () => {
     expect(body).toContain('var(--duration-fast)')
     expect(body).toContain('var(--ease-standard)')
   })
+
+  it('does not shrink a button that is only aria-disabled, which stays focusable to explain itself but does nothing', () => {
+    const active = css.match(/\.press:active[^{]*\{/g) ?? []
+    expect(active.length).toBeGreaterThan(0)
+    for (const selector of active) {
+      expect(selector).toContain(':not(:disabled)')
+      expect(selector).toContain(':not([aria-disabled="true"])')
+    }
+  })
 })
 
 describe('Copias list fold', () => {

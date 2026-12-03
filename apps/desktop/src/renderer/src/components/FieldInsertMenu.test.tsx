@@ -96,6 +96,14 @@ describe('FieldInsertMenu restore row', () => {
   })
 })
 
+describe('FieldInsertMenu dividers', () => {
+  it('marks the line between restore, inserts and transforms as a separator for screen readers', () => {
+    render(<Harness restore={{ value: 'My Title', onRestore: vi.fn() }} />)
+    openMenu()
+    expect(screen.getAllByRole('separator')).toHaveLength(2)
+  })
+})
+
 describe('FieldInsertMenu', () => {
   // The whole point of the menu is letting the user compose a field from the
   // others without retyping: each option must show which field it is AND what

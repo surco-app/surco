@@ -55,7 +55,7 @@ function CoverActionButton({
       disabled={disabled && !explained}
       aria-disabled={explained || undefined}
       aria-label={label}
-      className={`press pointer-events-auto rounded-lg p-1 text-on-scrim @[26rem]:p-1.5 transition-colors ${
+      className={`press pointer-events-auto rounded-lg p-1 text-on-scrim @[26rem]:p-1.5 compact:@[26rem]:p-1 transition-colors ${
         disabled
           ? 'cursor-not-allowed opacity-40'
           : danger
@@ -63,7 +63,10 @@ function CoverActionButton({
             : 'hover:bg-on-scrim/20'
       } ${className}`}
     >
-      <Icon className="h-4 w-4" aria-hidden="true" />
+      <Icon
+        className="h-3.5 w-3.5 @[26rem]:h-4 @[26rem]:w-4 compact:@[26rem]:h-3.5 compact:@[26rem]:w-3.5"
+        aria-hidden="true"
+      />
       {explained ? (
         <Tooltip label={disabledReason} scope="cover" />
       ) : (
@@ -295,7 +298,7 @@ export function CoverPicker({
   const coverActions = (
     // The scrim is decorative and lets pointer events through; only the buttons take
     // them, so the rest of the strip still passes clicks to the zoom/drag image beneath.
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center rounded-b-xl bg-gradient-to-t from-scrim/75 via-scrim/40 to-transparent px-1 pt-5 pb-1 @[26rem]:gap-1 @[26rem]:px-2 @[26rem]:pt-7 @[26rem]:pb-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center rounded-b-xl bg-gradient-to-t from-scrim/75 via-scrim/40 to-transparent px-1 pt-5 pb-1 @[26rem]:gap-1 @[26rem]:px-2 @[26rem]:pt-7 @[26rem]:pb-2 compact:@[26rem]:gap-0 compact:@[26rem]:px-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
       {ownCover && (
         <CoverActionButton
           testid="cover-copy"
@@ -462,7 +465,7 @@ export function CoverPicker({
             data-testid="cover-zoom"
             onClick={() => setLightboxOpen(true)}
             aria-label={tr('editor.coverView')}
-            className="block cursor-zoom-in"
+            className="block cursor-zoom-in rounded-xl"
           >
             <img
               data-testid="cover-preview"

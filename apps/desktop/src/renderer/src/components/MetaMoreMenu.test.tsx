@@ -27,3 +27,15 @@ describe('MetaMoreMenu entrance', () => {
     expect(screen.getByRole('menu')).toHaveAttribute('data-bare', 'false')
   })
 })
+
+describe('MetaMoreMenu divider', () => {
+  it('marks the line before a group as a separator', () => {
+    const items = [
+      ...ITEMS,
+      { ...ITEMS[0], id: 'other', testid: 'meta-other', separatorBefore: true },
+    ]
+    render(<MetaMoreMenu items={items} />)
+    fireEvent.click(screen.getByTestId('meta-more'))
+    expect(screen.getAllByRole('separator')).toHaveLength(1)
+  })
+})

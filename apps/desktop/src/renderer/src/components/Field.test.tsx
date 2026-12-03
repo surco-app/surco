@@ -1424,3 +1424,28 @@ describe('Field values list entrance', () => {
     expect(screen.getByTestId('field-values-artist-listbox')).toHaveAttribute('data-bare', 'false')
   })
 })
+
+// A short code box or a catalogue number is not prose: the red squiggle under a valid
+// label code or ISRC reads as an error.
+describe('Field spellcheck', () => {
+  it('turns it off for a bounded width box', () => {
+    render(<Field name="year" label="Year" value="2025" width="short" onChange={vi.fn()} />)
+    expect(screen.getByTestId('field-year')).toHaveAttribute('spellcheck', 'false')
+  })
+
+  it('turns it off for catalogue number and ISRC even without a width', () => {
+    render(
+      <>
+        <Field name="catalogNumber" label="Cat" value="X1" onChange={vi.fn()} />
+        <Field name="isrc" label="ISRC" value="X2" onChange={vi.fn()} />
+      </>,
+    )
+    expect(screen.getByTestId('field-catalogNumber')).toHaveAttribute('spellcheck', 'false')
+    expect(screen.getByTestId('field-isrc')).toHaveAttribute('spellcheck', 'false')
+  })
+
+  it('leaves it to the browser for a title', () => {
+    render(<Field name="title" label="Title" value="Hello" onChange={vi.fn()} />)
+    expect(screen.getByTestId('field-title')).not.toHaveAttribute('spellcheck')
+  })
+})

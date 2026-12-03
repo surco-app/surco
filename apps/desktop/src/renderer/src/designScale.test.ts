@@ -217,6 +217,7 @@ const ROW_BUTTONS = new Set([
   'components/ActivityPanel.tsx: data-testid="activity-row"',
   'components/CueGridControls.tsx: data-testid="cues-grid-double"',
   'components/CueGridControls.tsx: data-testid="cues-grid-half"',
+  'components/DiscogsPanel.tsx: data-testid="discogs-result"',
   'components/DiscogsPanel.tsx: data-testid="discogs-track"',
   'components/HelpModal.tsx: data-testid={`help-q-*`}',
   'components/PlaylistTree.tsx: data-testid="playlists-create"',
