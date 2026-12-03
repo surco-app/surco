@@ -1259,7 +1259,6 @@ export const Editor = memo(function Editor({
           title={title}
           open={false}
           onToggle={() => {}}
-          disabled
           disabledReason={tr('editor.singleTrackOnly')}
         />
       </div>

@@ -2804,6 +2804,18 @@ describe('Editor multi-select', () => {
     expect(section.textContent).toBe(i18n.t(title) + i18n.t('editor.singleTrackOnly'))
   })
 
+  it('lets the quality header take focus over several tracks, so its reason can be reached', () => {
+    renderMulti()
+    const header = within(screen.getByTestId('quality-single-only')).getByRole('button', {
+      name: i18n.t('editor.qualityTitle'),
+    })
+    expect(header).not.toHaveAttribute('disabled')
+    header.focus()
+    expect(document.activeElement).toBe(header)
+    fireEvent.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('keeps the cues header in place, folded and disabled, over several tracks of a rekordbox playlist', () => {
     renderMulti({ rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' } })
     const section = screen.getByTestId('cues-single-only')
@@ -2851,16 +2863,23 @@ describe('Editor multi-select', () => {
     expect(screen.queryByTestId('cues-section')).toBeNull()
   })
 
-  // A disabled header refuses focus, so ⌘] aimed at one left focus where it was and every
-  // further press aimed at it again: the jump stuck above Properties.
-  it('jumps over the disabled headers to the next live section', () => {
+  // A header off for lack of a single track stays focusable so its reason can be reached,
+  // and the jump stops on it instead of skipping it; the next press moves on.
+  it('stops on a header that is off for lack of a single track and moves past it', () => {
     renderMulti()
     screen.getByTestId('field-album').focus()
     act(() => {
       runKeyClaim('section-next')
     })
-    const landed = (document.activeElement as HTMLElement).dataset.sectionHeader
-    expect(landed).toBe('declick')
+    expect((document.activeElement as HTMLElement).dataset.sectionHeader).toBe('properties')
+    act(() => {
+      runKeyClaim('section-next')
+    })
+    expect((document.activeElement as HTMLElement).dataset.sectionHeader).toBe('quality')
+    act(() => {
+      runKeyClaim('section-next')
+    })
+    expect((document.activeElement as HTMLElement).dataset.sectionHeader).toBe('declick')
   })
 
   // One track and a selection drew two different footers for one job; a selection now

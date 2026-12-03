@@ -191,7 +191,7 @@ export function SectionHeader({
               // findable from outside React without a ref registry to keep in sync.
               data-section-header={sectionId}
               onClick={toggle}
-              disabled={disabled}
+              disabled={disabled && disabledReason === undefined}
               aria-disabled={disabledReason === undefined ? undefined : true}
               aria-label={title}
               aria-expanded={open}
@@ -233,7 +233,7 @@ export function SectionHeader({
                 tabIndex={-1}
                 aria-hidden="true"
                 onClick={toggle}
-                disabled={disabled}
+                disabled={disabled && disabledReason === undefined}
                 className="-my-1.5 -ml-3 flex min-w-0 flex-1 self-stretch py-1.5"
               >
                 {summaryNode}
