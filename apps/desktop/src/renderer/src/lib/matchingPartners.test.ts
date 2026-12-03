@@ -4,7 +4,9 @@ import type { CollectionTrack, SourcePlaylistEntry } from '../../../shared/types
 import {
   type MatchingSuggestionContext,
   matchingSuggestionSourceOf,
+  pairsAfterQueue,
   partnersOf,
+  queuedMatchesOf,
 } from './matchingPartners'
 
 const entry = (contentId: string, title: string, key = ''): SourcePlaylistEntry => ({
@@ -22,6 +24,25 @@ const ENTRIES = [
 ]
 
 describe('partnersOf', () => {
+  // A pair made while rekordbox is open is not in its Matching playlist yet, and one it has
+  // just written may not be in the playlist as last read: the collection names both.
+  it('lists the pairs waiting for rekordbox after its own, marked, named from the collection', () => {
+    const collection = new Map<string, CollectionTrack>([
+      ['9', { contentId: '9', path: '/m/Night Train.wav', title: 'Night Train', artist: 'KSB' }],
+    ])
+    expect(partnersOf([['1', '2']], '1', ENTRIES, { collection, waiting: [['9', '1']] })).toEqual([
+      expect.objectContaining({ contentId: '2', title: 'Take Me Home' }),
+      {
+        contentId: '9',
+        path: '/m/Night Train.wav',
+        title: 'Night Train',
+        artist: 'KSB',
+        key: '',
+        queued: true,
+      },
+    ])
+  })
+
   it('finds a partner whichever deck the track was on, since rekordbox stores each pair once', () => {
     const pairs: [string, string][] = [
       ['1', '2'],
@@ -113,5 +134,43 @@ describe('matchingSuggestionSourceOf', () => {
     const crate = { playlist: { id: 'p1', name: 'Friday', folders: [] } }
     expect(matchingSuggestionSourceOf(ctx({ browser: crate })).inMatching).toBe(false)
     expect(matchingSuggestionSourceOf(ctx({ browser: { playlist: null } })).inMatching).toBe(false)
+  })
+})
+
+describe('pairsAfterQueue', () => {
+  it('leaves out a pair waiting to be unpaired and sets apart one waiting to be paired', () => {
+    const queued = queuedMatchesOf({
+      tracks: 0,
+      changes: 2,
+      items: [
+        {
+          key: 'match:a',
+          label: 'a',
+          parts: [{ kind: 'matching', action: 'remove', pair: ['2', '1'] }],
+        },
+        {
+          key: 'match:b',
+          label: 'b',
+          parts: [{ kind: 'matching', action: 'add', pair: ['1', '3'] }],
+        },
+        { key: 'track:/m/x.wav', label: 'x', parts: [{ kind: 'cues' }] },
+      ],
+    })
+    expect(
+      pairsAfterQueue(
+        [
+          ['1', '2'],
+          ['4', '1'],
+        ],
+        queued,
+      ),
+    ).toEqual({ pairs: [['4', '1']], waiting: [['1', '3']] })
+  })
+
+  it('does not set apart a waiting pair rekordbox already has, so it is not shown as waiting', () => {
+    expect(pairsAfterQueue([['3', '1']], [{ action: 'add', pair: ['1', '3'] }])).toEqual({
+      pairs: [['3', '1']],
+      waiting: [],
+    })
   })
 })

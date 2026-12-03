@@ -1022,6 +1022,7 @@
     "otherTagsTitle": "その他のメタデータ",
     "matchingTitle": "Matching",
     "matchingRemove": "解除",
+    "matchingQueued": "rekordboxを閉じると保存されます",
     "matchingSearch": "{{program}}で検索",
     "otherTagsSummary": "{{count}} 件のタグ",
     "otherTagsRemove": "{{name}} を削除",

@@ -2016,7 +2016,7 @@ export type RekordboxQueuePart =
   | { kind: 'tree'; edit: RekordboxPlaylistEdit['kind'] }
   | { kind: 'cues' }
   | { kind: 'tags' }
-  | { kind: 'matching' }
+  | { kind: 'matching'; action: 'add' | 'remove'; pair: [string, string] }
   | { kind: 'comment' }
 
 export interface RekordboxQueueItem {

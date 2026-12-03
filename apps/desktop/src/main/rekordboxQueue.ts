@@ -177,7 +177,7 @@ function stateOf(
       continue
     }
     if (op.kind === 'match') {
-      item(keyOf(op), op.label).parts.push({ kind: 'matching' })
+      item(keyOf(op), op.label).parts.push({ kind: 'matching', action: op.action, pair: op.pair })
       continue
     }
     const it = item(`track:${op.path}`, op.label)

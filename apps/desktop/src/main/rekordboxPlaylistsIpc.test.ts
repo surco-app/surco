@@ -31,7 +31,7 @@ import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlay
 import {
   collectionAvailable,
   collectionMemo,
-  type PlaylistEditHost,
+  type RekordboxEditHost,
   rekordboxEdit,
   rekordboxRead,
   withCollection,
@@ -124,7 +124,7 @@ function handler(channel: string): (...args: unknown[]) => unknown {
 
 let section: DjEditMain
 
-function register(collection: () => string, host: PlaylistEditHost): void {
+function register(collection: () => string, host: RekordboxEditHost): void {
   section = rekordboxEdit(collection, host)
 }
 
@@ -229,6 +229,39 @@ describe('rekordboxEdit Matching', () => {
     expect(onWaiting).toHaveBeenCalled()
     expect(queue.queuedOps()).toMatchObject([
       { kind: 'match', action: 'remove', pair: ['101', '102'] },
+    ])
+  })
+
+  // The DJ sees a waiting pair among the partners and removes it there: it never reached
+  // rekordbox, so taking it out of the queue is the whole removal, and the partner goes at once
+  // instead of waiting for rekordbox to close to add and then unpair it.
+  it('takes a waiting pair out of the queue when the DJ unpairs it, writing nothing', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const queue = queueFor(path)
+    register(() => path, { isRunning: async () => true, queue })
+    await section.match?.('add', ['101', '102'], 'x')
+    expect(await section.match?.('remove', ['102', '101'], 'x')).toEqual({ applied: true })
+    expect(queue.queuedOps()).toEqual([])
+  })
+
+  it('takes a waiting unpairing back when the DJ undoes it, leaving the pair as rekordbox has it', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      matches: [{ ContentID1: '101', ContentID2: '102' }],
+    })
+    const queue = queueFor(path)
+    register(() => path, { isRunning: async () => true, queue })
+    await section.match?.('remove', ['101', '102'], 'x')
+    expect(
+      await section.matchAll?.('add', [
+        { pair: ['103', '101'], label: 'other' },
+        { pair: ['101', '102'], label: 'x' },
+      ]),
+    ).toEqual([{ applied: false, queued: true, opId: expect.any(String) }, { applied: true }])
+    expect(queue.queuedOps()).toMatchObject([
+      { kind: 'match', action: 'add', pair: ['103', '101'] },
     ])
   })
 })
@@ -464,6 +497,7 @@ describe('rekordboxEdit', () => {
       applyNew: vi.fn(async () => ({ status: 'refused', reason: 'backup-failed' }) as const),
       drop: vi.fn(),
       outcomeOf: vi.fn(),
+      queuedOps: () => [],
     }
     register(() => path, {
       isRunning: async () => false,
@@ -523,7 +557,7 @@ describe('rekordboxEdit', () => {
       }),
     )
     const ownId = (): string => applyNew.mock.calls[0][0][0].id
-    const queue = { applyNew, drop: vi.fn(), outcomeOf: vi.fn() }
+    const queue = { applyNew, drop: vi.fn(), outcomeOf: vi.fn(), queuedOps: () => [] }
     const onApplied = vi.fn()
     register(() => path, {
       isRunning: async () => false,

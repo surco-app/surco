@@ -1058,6 +1058,7 @@ describe('cues in the queue', () => {
     ])
   })
 
+  // The window lists a waiting pair among the partners, so it needs the pair, not only its name.
   it('shows a waiting Matching pair as a change of its own, not as a track', () => {
     const queue = createRekordboxQueue(deps())
     queue.enqueue([
@@ -1073,7 +1074,11 @@ describe('cues in the queue', () => {
       tracks: 0,
       changes: 1,
       items: [
-        { key: 'match:m', label: 'Let Yourself Go · Take Me Home', parts: [{ kind: 'matching' }] },
+        {
+          key: 'match:m',
+          label: 'Let Yourself Go · Take Me Home',
+          parts: [{ kind: 'matching', action: 'add', pair: ['1', '2'] }],
+        },
       ],
     })
   })

@@ -1,6 +1,10 @@
 import type { DjProgram } from '../../../shared/djProgram'
 import { MATCHING_ID } from '../../../shared/matching'
-import type { CollectionTrack, SourcePlaylistEntry } from '../../../shared/types'
+import type {
+  CollectionTrack,
+  RekordboxQueueState,
+  SourcePlaylistEntry,
+} from '../../../shared/types'
 import type { SourceBrowser } from '../hooks/useSourceBrowser'
 import { titleOf } from './matchingPaths'
 
@@ -10,28 +14,85 @@ export interface MatchingPartner {
   title: string
   artist: string
   key: string
+  queued?: true
 }
 
+type Pair = readonly [string, string]
+
+export interface QueuedMatch {
+  action: 'add' | 'remove'
+  pair: [string, string]
+}
+
+export function queuedMatchesOf(state: RekordboxQueueState): QueuedMatch[] {
+  return state.items.flatMap((item) =>
+    item.parts.flatMap((part) =>
+      part.kind === 'matching' ? [{ action: part.action, pair: part.pair }] : [],
+    ),
+  )
+}
+
+const samePair = ([a, b]: Pair, [c, d]: Pair): boolean =>
+  (a === c && b === d) || (a === d && b === c)
+
+// rekordbox's pairs as they will be once what waits for it is written: the unpairings left out
+// and the pairings it does not have yet apart, to be shown as waiting.
+export function pairsAfterQueue(
+  pairs: readonly [string, string][],
+  queued: readonly QueuedMatch[],
+): { pairs: [string, string][]; waiting: [string, string][] } {
+  const removed = queued.flatMap((q) => (q.action === 'remove' ? [q.pair] : []))
+  const kept = pairs.filter((p) => !removed.some((r) => samePair(r, p)))
+  const waiting = queued.flatMap((q) =>
+    q.action === 'add' && !kept.some((p) => samePair(p, q.pair)) ? [q.pair] : [],
+  )
+  return { pairs: kept, waiting }
+}
+
+const othersOf = (pairs: readonly Pair[], contentId: string): string[] =>
+  pairs.flatMap(([a, b]) => (a === contentId ? [b] : b === contentId ? [a] : []))
+
+// A partner rekordbox has just written may not be in its Matching playlist as last read, and a
+// waiting one is not there yet: the collection names them meanwhile.
 export function partnersOf(
-  pairs: readonly (readonly [string, string])[],
+  pairs: readonly Pair[],
   contentId: string,
   entries: readonly SourcePlaylistEntry[],
+  {
+    collection,
+    waiting = [],
+  }: { collection?: ReadonlyMap<string, CollectionTrack>; waiting?: readonly Pair[] } = {},
 ): MatchingPartner[] {
-  const ids = new Set(
-    pairs.flatMap(([a, b]) => (a === contentId ? [b] : b === contentId ? [a] : [])),
-  )
-  ids.delete(contentId)
+  const ids = new Set(othersOf(pairs, contentId))
+  const queued = new Set(othersOf(waiting, contentId).filter((id) => !ids.has(id)))
   const byId = new Map(entries.map((e) => [e.contentId, e]))
-  return [...ids].flatMap((id) => {
+  return [...ids, ...queued].flatMap((id): MatchingPartner[] => {
+    if (id === contentId) return []
+    const flag = queued.has(id) ? { queued: true as const } : {}
     const e = byId.get(id)
-    if (!e?.path || e.separator || !e.preview) return []
+    if (e) {
+      if (!e.path || e.separator || !e.preview) return []
+      return [
+        {
+          contentId: id,
+          path: e.path,
+          title: titleOf(e),
+          artist: e.preview.artist,
+          key: e.meta.key ?? '',
+          ...flag,
+        },
+      ]
+    }
+    const track = collection?.get(id)
+    if (!track?.path) return []
     return [
       {
         contentId: id,
-        path: e.path,
-        title: titleOf(e),
-        artist: e.preview.artist,
-        key: e.meta.key ?? '',
+        path: track.path,
+        title: track.title,
+        artist: track.artist,
+        key: '',
+        ...flag,
       },
     ]
   })

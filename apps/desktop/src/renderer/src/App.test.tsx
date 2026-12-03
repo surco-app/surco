@@ -31,6 +31,7 @@ import type {
   ProgramCopies,
   RekordboxEditResult,
   RekordboxQueueApplied,
+  RekordboxQueueState,
   RekordboxSyncIssue,
   Release,
   RestoreResult,
@@ -6237,6 +6238,107 @@ describe('App source playlists', () => {
       await waitFor(() =>
         expect(match).toHaveBeenCalledWith('remove', ['c-l1', 'c-l3'], expect.any(String)),
       )
+    })
+
+    // While rekordbox is open a pair waits in its queue, and rekordbox's own Matching does not
+    // have it yet: read from there alone, the pair the DJ just made was nowhere and its
+    // suggestion kept being offered, as if the click had done nothing.
+    describe('a pair waiting for rekordbox to close', () => {
+      const waitingQueue = () => {
+        const changed = new Set<(state: RekordboxQueueState) => void>()
+        const applied = new Set<(a: RekordboxQueueApplied) => void>()
+        const tell = (state: RekordboxQueueState) => {
+          for (const cb of changed) cb(state)
+        }
+        return {
+          tell,
+          applied: (a: RekordboxQueueApplied) => {
+            for (const cb of applied) cb(a)
+          },
+          reads: {
+            onCueQueueChanged: (cb: (state: RekordboxQueueState) => void) => {
+              changed.add(cb)
+              return () => changed.delete(cb)
+            },
+            onCueQueueApplied: (cb: (a: RekordboxQueueApplied) => void) => {
+              applied.add(cb)
+              return () => applied.delete(cb)
+            },
+            match: vi.fn<ProgramReads['match']>(async (action, pair, label) => {
+              tell({
+                tracks: 0,
+                changes: 1,
+                items: [{ key: 'match:op1', label, parts: [{ kind: 'matching', action, pair }] }],
+              })
+              return { applied: false, queued: true, opId: 'op1' }
+            }),
+          },
+        }
+      }
+      const WAITING_LABEL = 'Saved when you close rekordbox'
+
+      it('lists the waiting pair among the partners, dimmed with a clock, and stops suggesting it', async () => {
+        const queue = waitingQueue()
+        await openFactory({ dj: playedReads(queue.reads) })
+        fireEvent.click(rowTitled('Bravo'))
+        const row = await screen.findByTestId('matching-suggested')
+        fireEvent.click(within(row).getByTestId('matching-suggestion-match'))
+        const partner = await screen.findByTestId('matching-partner')
+        expect(partner).toHaveTextContent('Alpha')
+        expect(partner).toHaveAttribute('data-queued')
+        expect(within(partner).getByRole('img', { name: WAITING_LABEL })).toBeInTheDocument()
+        expect(screen.queryByTestId('matching-suggested')).not.toBeInTheDocument()
+      })
+
+      it('turns the waiting partner into an ordinary one in place once the queue is written', async () => {
+        const queue = waitingQueue()
+        const matching = vi.fn<ProgramReads['matching']>().mockResolvedValue([['c-l1', 'c-l3']])
+        await openFactory({ dj: playedReads({ ...queue.reads, matching }) })
+        fireEvent.click(rowTitled('Bravo'))
+        const row = await screen.findByTestId('matching-suggested')
+        fireEvent.click(within(row).getByTestId('matching-suggestion-match'))
+        await waitFor(() =>
+          expect(screen.getByTestId('matching-partner')).toHaveAttribute('data-queued'),
+        )
+        matching.mockResolvedValue([
+          ['c-l1', 'c-l3'],
+          ['c-l2', 'c-l1'],
+        ])
+        act(() => queue.tell({ tracks: 0, changes: 0, items: [] }))
+        expect(screen.getByTestId('matching-partner')).toHaveTextContent('Alpha')
+        act(() => queue.applied({ tracks: 0, changes: 1, notices: [], written: [] }))
+        await waitFor(() =>
+          expect(screen.getByTestId('matching-partner')).not.toHaveAttribute('data-queued'),
+        )
+        expect(screen.getByTestId('matching-partner')).toHaveTextContent('Alpha')
+      })
+
+      it('offers Undo on an unpairing left waiting, taking it back', async () => {
+        const queue = waitingQueue()
+        await openFactory({ dj: playedReads(queue.reads) })
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+        fireEvent.click(await screen.findByTestId('app-notice-action'))
+        await waitFor(() =>
+          expect(queue.reads.match).toHaveBeenLastCalledWith(
+            'add',
+            ['c-l1', 'c-l3'],
+            expect.any(String),
+          ),
+        )
+      })
+    })
+
+    it('offers no Undo for an unpairing rekordbox refused, since nothing changed to take back', async () => {
+      const match = vi
+        .fn<ProgramReads['match']>()
+        .mockResolvedValue({ applied: false, reason: 'rekordbox-running' })
+      await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
+      fireEvent.click(rowTitled('Alpha'))
+      fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+      await waitFor(() => expect(match).toHaveBeenCalled())
+      await screen.findByTestId('rekordbox-edit-notice')
+      expect(screen.queryByTestId('app-notice-action')).not.toBeInTheDocument()
     })
 
     it('moves to a partner in the open list when the DJ picks it', async () => {

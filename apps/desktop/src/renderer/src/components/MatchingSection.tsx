@@ -1,4 +1,4 @@
-import { Search, X } from 'lucide-react'
+import { Clock, Search, X } from 'lucide-react'
 import type React from 'react'
 import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -155,6 +155,7 @@ export function MatchingSection({
                     type="button"
                     data-testid="matching-partner"
                     data-matching-stop="partner"
+                    data-queued={p.queued}
                     tabIndex={-1}
                     onClick={() => onPick(p)}
                     onKeyDown={(e) => {
@@ -166,8 +167,19 @@ export function MatchingSection({
                     }}
                     className={`press flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left ${INSET_RING}`}
                   >
-                    <MatchingIcon size={14} className="shrink-0 text-[var(--color-accent)]" />
-                    <span className="min-w-0 flex-1">
+                    {p.queued ? (
+                      <span
+                        role="img"
+                        aria-label={tr('editor.matchingQueued')}
+                        className="relative flex shrink-0 text-fg-dim"
+                      >
+                        <Clock size={14} aria-hidden="true" />
+                        <Tooltip label={tr('editor.matchingQueued')} />
+                      </span>
+                    ) : (
+                      <MatchingIcon size={14} className="shrink-0 text-[var(--color-accent)]" />
+                    )}
+                    <span className={`min-w-0 flex-1 ${p.queued ? 'opacity-50' : ''}`}>
                       <span className="block truncate text-sm text-fg">{p.title}</span>
                       <span className="block truncate text-xs text-fg-dim">{p.artist}</span>
                     </span>

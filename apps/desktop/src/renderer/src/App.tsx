@@ -155,6 +155,7 @@ import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
 import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
+import { useQueuedMatches } from './hooks/useQueuedMatches'
 import { useRekordboxEdits } from './hooks/useRekordboxEdits'
 import { useRekordboxMatching } from './hooks/useRekordboxMatching'
 import { useOfferPlaylistFields } from './hooks/useRekordboxPlaylists'
@@ -242,6 +243,7 @@ import { listReviewSource } from './lib/listReviewSource'
 import {
   type MatchingPartner,
   matchingSuggestionSourceOf,
+  pairsAfterQueue,
   partnersOf,
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
@@ -3805,19 +3807,46 @@ export default function App(): React.JSX.Element {
     search,
     filterActive,
   })
-  const { data: matchingPairs } = useRekordboxMatching(inRekordbox)
+  const { data: writtenPairs, dataUpdatedAt: writtenPairsAt } = useRekordboxMatching(inRekordbox)
+  const queuedMatches = useQueuedMatches(rekordboxQueue.state, writtenPairsAt)
+  const afterQueue = useMemo(
+    () => writtenPairs && pairsAfterQueue(writtenPairs, queuedMatches),
+    [writtenPairs, queuedMatches],
+  )
+  const matchingPairs = useMemo(
+    () => afterQueue && [...afterQueue.pairs, ...afterQueue.waiting],
+    [afterQueue],
+  )
   const { data: matchingEntries } = useQuery({
     queryKey: ['source-playlist', 'rekordbox', MATCHING_ID],
     queryFn: () => SOURCE_READ.rekordbox.playlist(MATCHING_ID),
-    enabled: inRekordbox && (matchingPairs?.length ?? 0) > 0,
+    enabled: inRekordbox && (writtenPairs?.length ?? 0) > 0,
     staleTime: Number.POSITIVE_INFINITY,
   })
+  const { data: rekordboxCollectionRaw } = useQuery({
+    ...sourceCollectionOptions('rekordbox'),
+    enabled: readsRekordboxCollection,
+  })
+  const rekordboxCollection = useMemo(
+    () =>
+      rekordboxCollectionRaw?.map((t) =>
+        t.title || !t.path ? t : { ...t, title: t.path.split(/[\\/]/).pop() ?? t.path },
+      ),
+    [rekordboxCollectionRaw],
+  )
+  const collectionById = useMemo(
+    () => new Map((rekordboxCollection ?? []).map((t) => [t.contentId, t])),
+    [rekordboxCollection],
+  )
   const matchingPartners = useMemo(
     () =>
-      inRekordbox && selectedContentId && matchingPairs && matchingEntries
-        ? partnersOf(matchingPairs, selectedContentId, matchingEntries)
+      inRekordbox && selectedContentId && afterQueue && (matchingEntries || !writtenPairs?.length)
+        ? partnersOf(afterQueue.pairs, selectedContentId, matchingEntries ?? [], {
+            collection: collectionById,
+            waiting: afterQueue.waiting,
+          })
         : [],
-    [inRekordbox, selectedContentId, matchingPairs, matchingEntries],
+    [inRekordbox, selectedContentId, afterQueue, writtenPairs, matchingEntries, collectionById],
   )
   const { data: programAll } = useQuery({
     queryKey: ['source-playlist', sourceProgram, ALL_TRACKS_ID],
@@ -3893,7 +3922,7 @@ export default function App(): React.JSX.Element {
         ? ([selectedContentId, partner.contentId] as [string, string])
         : rekordboxPairOf(paths)
     void editMatching('remove', pair, label, paths).then((result) => {
-      if (result.applied)
+      if (result.applied || 'queued' in result)
         offerUndo(tr('notices.matchingRemoved', { name: partner.title }), () => {
           void editMatching('add', pair, label, paths)
         })
@@ -4092,21 +4121,6 @@ export default function App(): React.JSX.Element {
     revealRowRef.current?.(track.id)
     setPendingPartner(null)
   }, [pendingPartner, browser, inRekordbox, scopeTracks, playlistScope, setSelection])
-  const { data: rekordboxCollectionRaw } = useQuery({
-    ...sourceCollectionOptions('rekordbox'),
-    enabled: readsRekordboxCollection,
-  })
-  const rekordboxCollection = useMemo(
-    () =>
-      rekordboxCollectionRaw?.map((t) =>
-        t.title || !t.path ? t : { ...t, title: t.path.split(/[\\/]/).pop() ?? t.path },
-      ),
-    [rekordboxCollectionRaw],
-  )
-  const collectionById = useMemo(
-    () => new Map((rekordboxCollection ?? []).map((t) => [t.contentId, t])),
-    [rekordboxCollection],
-  )
   const rekordboxIdOfPath = useMemo(
     () =>
       new Map(
