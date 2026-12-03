@@ -99,7 +99,7 @@ export interface FlushOutcome {
   engine: 'written' | 'queued' | 'off' | 'failed' | 'later'
   traktor: TraktorWrite | 'queued' | 'off' | 'later'
   virtualdj: 'written' | 'queued' | 'off' | 'failed' | 'later'
-  added?: Partial<Record<'rekordbox' | 'traktor' | 'virtualdj', string[]>>
+  added?: Partial<Record<'rekordbox' | 'engine' | 'serato' | 'traktor' | 'virtualdj', string[]>>
   // The new files of replacements whose entry stayed on the old file there, the way
   // TraktorWrite.stayed says it for Traktor.
   stayed?: Partial<Record<'rekordbox' | 'engine' | 'virtualdj', string[]>>
@@ -462,9 +462,11 @@ export function createVerifyRegistry(deps: VerifyRegistryDeps) {
 
     async afterFlush(outcome: FlushOutcome, upTo = registered): Promise<void> {
       for (const [place, paths] of Object.entries(outcome.added ?? {}) as [
-        'rekordbox' | 'traktor' | 'virtualdj',
+        'rekordbox' | 'engine' | 'serato' | 'traktor' | 'virtualdj',
         string[],
       ][]) {
+        // The check reads back adds only for the programs it already verifies them in.
+        if (place === 'engine' || place === 'serato') continue
         const keys = new Set(paths.map(pathKey))
         for (const e of entries.values())
           if (keys.has(pathKey(e.to))) e.adds = { ...e.adds, [place]: true }

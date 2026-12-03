@@ -758,7 +758,7 @@ export async function flushConversionBatch(
   const added: NonNullable<FlushOutcome['added']> = {}
   const noting =
     <A extends unknown[]>(
-      place: 'rekordbox' | 'traktor' | 'virtualdj',
+      place: keyof NonNullable<FlushOutcome['added']>,
       enqueue: (ops: QueueOp[], ...rest: A) => void,
     ) =>
     (ops: QueueOp[], ...rest: A) => {
@@ -782,7 +782,12 @@ export async function flushConversionBatch(
       { ...queues.rekordbox, enqueue: noting('rekordbox', queues.rekordbox.enqueue) },
       staying('rekordbox'),
     ),
-    engine: engineConversionFlusher(host, sessions, queues.engine, staying('engine')),
+    engine: engineConversionFlusher(
+      host,
+      sessions,
+      queues.engine && { ...queues.engine, enqueue: noting('engine', queues.engine.enqueue) },
+      staying('engine'),
+    ),
     virtualdj: virtualdjConversionFlusher(
       queues.virtualdj && {
         ...queues.virtualdj,
@@ -805,7 +810,10 @@ export async function flushConversionBatch(
   let seratoMoved: string[] = []
   if (queues.serato)
     try {
-      seratoMoved = queueSeratoRun(queues.serato, run)
+      seratoMoved = queueSeratoRun(
+        { ...queues.serato, enqueue: noting('serato', queues.serato.enqueue) },
+        run,
+      )
     } catch (err) {
       log.warn(`serato: queueing the converted tracks failed: ${String(err)}`)
     }
