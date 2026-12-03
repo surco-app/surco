@@ -3,6 +3,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxEditResult } from '../../../shared/types'
 import { refusalKey } from '../lib/playlistEdits'
+import { MATCHING_PAIRS_QUERY } from './useMatchingPathPairs'
 
 export type MatchingAction = 'add' | 'remove'
 
@@ -99,7 +100,7 @@ function useMatchingFinish(
   const { t: tr } = useTranslation()
   return useCallback(
     async (inRekordbox, adds, result) => {
-      void queryClient.invalidateQueries({ queryKey: ['matching-pairs'] })
+      void queryClient.invalidateQueries({ queryKey: MATCHING_PAIRS_QUERY })
       if (!inRekordbox) {
         if (adds) notify(tr('sources.matchingSaved'), 'neutral')
         return result

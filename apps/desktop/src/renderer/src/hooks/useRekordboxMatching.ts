@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
-export const MATCHING_QUERY = ['source-tree', 'rekordbox', 'matching'] as const
+const MATCHING_QUERY = ['source-tree', 'rekordbox', 'matching'] as const
 
 export function useRekordboxMatching(enabled = true) {
   return useQuery({
