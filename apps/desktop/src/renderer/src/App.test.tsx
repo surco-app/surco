@@ -20439,13 +20439,29 @@ describe('App Suenan parecido activation', () => {
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
 
-  it('does not ask again once the feature is on', async () => {
+  // A download that failed after the yes is retried at once: the DJ already agreed, and the
+  // retry keeps the vectors, as the one in Settings does. The view waits to be asked again.
+  it('retries a failed download without asking when the switch is on', async () => {
+    const enable = similarApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
+    })
+    ;(window as unknown as { api: { similar: { status: unknown } } }).api.similar.status =
+      async () => ({ state: 'failed' })
+    await openMenuItem()
+    await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    expect(screen.queryByTestId('confirm-ok')).toBeNull()
+    expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+  })
+
+  // Only a failed download is retried without asking: with the switch on and the engine still
+  // off, nothing has started that a yes would repeat.
+  it('asks before downloading when the switch is on but the engine is off', async () => {
     const enable = similarApi({
       getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
     })
     await openMenuItem()
-    await act(async () => {})
-    expect(screen.queryByTestId('confirm-ok')).toBeNull()
+    expect(await screen.findByTestId('confirm-ok')).toBeInTheDocument()
     expect(enable).not.toHaveBeenCalled()
   })
 

@@ -4412,15 +4412,15 @@ export default function App(): React.JSX.Element {
     similarStatus.state !== 'downloading' &&
     similarStatus.state !== 'ready'
   // The download takes minutes and the DJ is elsewhere by its end, so turning the feature on
-  // opens nothing: asked again, the view opens at once. A switch already on or a download under
-  // way is not offered again, as a second yes would start a second download.
+  // opens nothing: asked again, the view opens at once. A download under way is not offered
+  // again, as a second yes would start a second one; a failed one the DJ already said yes to is
+  // retried at once, by the same call as the retry in Settings, which keeps the vectors.
   const enableSimilar = useStableCallback(() => {
-    if (
-      settings?.similarSound === true ||
-      similarStatus.state === 'ready' ||
-      similarStatus.state === 'downloading'
-    )
+    if (similarStatus.state === 'ready' || similarStatus.state === 'downloading') return
+    if (settings?.similarSound === true && similarStatus.state === 'failed') {
+      void window.api.similar.enable().catch(() => undefined)
       return
+    }
     overlays.openConfirm({
       title: tr('confirm.similarTitle'),
       message: tr('confirm.similarMessage', { mb: EMBEDDING_TOTAL_MB }),
