@@ -66,10 +66,13 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
 
   const startEpoch = epoch
   const started = (async () => {
-    const ready =
-      getSettings().similarSound && (await embeddingAssetsReady(assetsDir, assetsWithBaseUrl()))
+    if (!getSettings().similarSound) return
+    const ready = await embeddingAssetsReady(assetsDir, assetsWithBaseUrl())
     // A disable during the check has already deleted the assets this would announce
-    if (ready && epoch === startEpoch) status = { state: 'ready' }
+    if (epoch !== startEpoch) return
+    if (ready) status = { state: 'ready' }
+    // A switch left on without its engine shows ticked in Settings and hides the invitation
+    else saveSettings({ similarSound: false })
   })().catch((error) => log.warn('similar: startup check failed', String(error)))
 
   const runDownload = async (controller: AbortController) => {
@@ -144,12 +147,14 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     epoch++
     current?.abort()
     failed.clear()
+    // Written before anything is deleted: a quit or a failed removal halfway through must not
+    // leave the switch on over a half-deleted engine.
+    saveSettings({ similarSound: false })
     setStatus({ state: 'off' })
     await started
     return serialized(async () => {
       await removeEmbeddingAssets(assetsDir)
       await (await store()).clear()
-      saveSettings({ similarSound: false })
     })
   })
 

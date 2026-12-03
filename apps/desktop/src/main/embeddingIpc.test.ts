@@ -196,6 +196,22 @@ describe('similar:disable', () => {
     expect(getSettings().similarSound).toBe(false)
   })
 
+  // A quit in the middle of the cleanup or a folder that refuses to go must not leave the
+  // switch on with half an engine; next launch it would claim to be ready.
+  it('writes the switch off before deleting anything, even when the deletion fails', async () => {
+    const seenWhileRemoving: boolean[] = []
+    vi.mocked(removeEmbeddingAssets).mockImplementation(async () => {
+      seenWhileRemoving.push(getSettings().similarSound)
+      throw new Error('busy')
+    })
+    await start({ assetsPresent: true, setting: true })
+
+    await invoke('similar:disable').catch(() => undefined)
+
+    expect(seenWhileRemoving).toEqual([false])
+    expect(getSettings().similarSound).toBe(false)
+  })
+
   it('forgets every vector so switching it on later never ranks by a stale engine', async () => {
     const ipc = await start({ assetsPresent: true, setting: true })
     const a = await makeFile()
@@ -220,6 +236,13 @@ describe('startup', () => {
   it('stays off when the switch is on but the assets were deleted, so compute never reaches a missing model', async () => {
     await start({ assetsPresent: false, setting: true })
     expect(await invoke('similar:status')).toEqual({ state: 'off' })
+  })
+
+  // Settings would show the box ticked with no engine behind it, and the sheet would never
+  // offer the download again.
+  it('turns the switch off when the assets it remembers are gone', async () => {
+    await start({ assetsPresent: false, setting: true })
+    expect(getSettings().similarSound).toBe(false)
   })
 })
 
