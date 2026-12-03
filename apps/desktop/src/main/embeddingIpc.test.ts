@@ -39,6 +39,17 @@ vi.mock('./embeddingStore', async (importOriginal) => {
     },
   }
 })
+const disk = vi.hoisted(() => ({ stats: [] as string[] }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...real,
+    stat: (...args: Parameters<typeof real.stat>) => {
+      disk.stats.push(String(args[0]))
+      return real.stat(...args)
+    },
+  }
+})
 vi.mock('./settings', () => {
   const state = { similarSound: false }
   return {
@@ -48,7 +59,7 @@ vi.mock('./settings', () => {
 })
 
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
@@ -82,10 +93,18 @@ afterAll(() => {
   rmSync(work, { recursive: true, force: true })
 })
 
+// The dates Surco remembers for the files it has read (fileSignatures)
+const remembered = new Map<string, number>()
+const dates = {
+  knows: (path: string) => remembered.has(path),
+  mtimeOf: async (path: string) => remembered.get(path) ?? (await stat(path)).mtimeMs,
+}
+
 let counter = 0
 const makeFile = async (): Promise<string> => {
   const path = join(work, `track-${counter++}.mp3`)
   await writeFile(path, 'audio')
+  remembered.set(path, (await stat(path)).mtimeMs)
   return path
 }
 
@@ -98,6 +117,7 @@ const start = async (opts: { assetsPresent?: boolean; setting?: boolean } = {}) 
   getSettings().similarSound = opts.setting ?? false
   const ipc = registerEmbeddingIpc({
     broadcast: (_channel, status) => sent.push(status as SimilarStatus),
+    dates,
   })
   await ipc.started
   return ipc
@@ -105,6 +125,7 @@ const start = async (opts: { assetsPresent?: boolean; setting?: boolean } = {}) 
 
 beforeEach(async () => {
   vi.clearAllMocks()
+  remembered.clear()
   rmSync(join(userData, 'embeddings'), { recursive: true, force: true })
   mkdirSync(userData, { recursive: true })
   vi.mocked(downloadEmbeddingAssets).mockResolvedValue(undefined)
@@ -247,13 +268,33 @@ describe('similar:compute', () => {
 })
 
 describe('similar:missing', () => {
-  it('lists the tracks without a current vector and skips files that are gone', async () => {
+  it('lists the tracks without a vector for the date Surco remembers', async () => {
     await start({ assetsPresent: true, setting: true })
     const done = await makeFile()
     const todo = await makeFile()
     await invoke('similar:compute', done)
 
-    expect(await invoke('similar:missing', [done, todo, join(work, 'gone.mp3')])).toEqual([todo])
+    expect(await invoke('similar:missing', [done, todo])).toEqual([todo])
+  })
+
+  // Asking a NAS for ten thousand dates one by one takes about a minute (2 000 took 11-19 s),
+  // and the sweep asks every time the collection is read; the disk is asked only by compute.
+  it('answers from the remembered dates and the vectors without asking the disk', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const done = await makeFile()
+    const unread = await makeFile()
+    const todo = await makeFile()
+    await invoke('similar:compute', done)
+    await invoke('similar:compute', unread)
+    remembered.delete(unread)
+    const neverSeen = join(work, 'never-seen.mp3')
+    disk.stats = []
+
+    expect(await invoke('similar:missing', [done, unread, todo, neverSeen])).toEqual([
+      todo,
+      neverSeen,
+    ])
+    expect(disk.stats).toEqual([])
   })
 })
 
@@ -351,7 +392,7 @@ describe('a broken startup', () => {
   it('never rejects to the renderer when the asset check throws', async () => {
     vi.mocked(embeddingAssetsReady).mockRejectedValue(new Error('disk'))
     getSettings().similarSound = true
-    const ipc = registerEmbeddingIpc({ broadcast: () => {} })
+    const ipc = registerEmbeddingIpc({ broadcast: () => {}, dates })
     await ipc.started
 
     expect(await invoke('similar:compute', await makeFile())).toBe(false)
@@ -389,7 +430,7 @@ describe('late reports after switching off', () => {
       () => new Promise<boolean>((resolve) => (finishCheck = resolve)),
     )
     getSettings().similarSound = true
-    const ipc = registerEmbeddingIpc({ broadcast: () => {} })
+    const ipc = registerEmbeddingIpc({ broadcast: () => {}, dates })
 
     const disabling = invoke('similar:disable')
     finishCheck(true)

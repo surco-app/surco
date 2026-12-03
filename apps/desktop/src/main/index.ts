@@ -1840,7 +1840,7 @@ function registerIpc(): void {
     words: cachedCueWaveWords,
     fine: cachedCueWaveFine,
   }
-  const embeddings = registerEmbeddingIpc({ broadcast })
+  const embeddings = registerEmbeddingIpc({ broadcast, dates: fileSignatures })
   flushEmbeddings = embeddings.flush
   registerCuesIpc({
     collection: rekordboxCollectionPath,

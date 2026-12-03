@@ -12,6 +12,7 @@ import {
 } from './embeddingDownload'
 import { type EmbeddingStore, openEmbeddingStore } from './embeddingStore'
 import { decodeMono16k } from './ffmpeg'
+import type { FileSignatures } from './fileSignatures'
 import { getSettings, saveSettings } from './settings'
 import { runInWorker } from './worker'
 
@@ -19,6 +20,7 @@ const PROGRESS_INTERVAL_MS = 100
 
 interface Deps {
   broadcast: (channel: string, status: SimilarStatus) => void
+  dates: Pick<FileSignatures, 'knows' | 'mtimeOf'>
 }
 
 const assetsWithBaseUrl = () => {
@@ -34,7 +36,7 @@ const mtimeOf = async (path: string): Promise<number | null> =>
     () => null,
   )
 
-export function registerEmbeddingIpc({ broadcast }: Deps) {
+export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
   const dir = join(app.getPath('userData'), 'embeddings')
   const assetsDir = join(dir, 'assets')
   let status: SimilarStatus = { state: 'off' }
@@ -175,10 +177,16 @@ export function registerEmbeddingIpc({ broadcast }: Deps) {
     try {
       const vectors = await store()
       const missing: string[] = []
+      // Only the dates Surco remembers are used: the sweep asks this on every read of the
+      // collection, and ten thousand dates from a NAS take about a minute. A file never read
+      // counts as done if it has any vector; compute() asks the disk when it gets there.
       for (const path of paths) {
-        const mtimeMs = await mtimeOf(path)
-        if (mtimeMs !== null && failed.get(path) !== mtimeMs && !vectors.get(path, mtimeMs))
-          missing.push(path)
+        if (!dates.knows(path)) {
+          if (!vectors.entries().has(path) && !failed.has(path)) missing.push(path)
+          continue
+        }
+        const mtimeMs = await dates.mtimeOf(path)
+        if (failed.get(path) !== mtimeMs && !vectors.get(path, mtimeMs)) missing.push(path)
       }
       return missing
     } catch (error) {
