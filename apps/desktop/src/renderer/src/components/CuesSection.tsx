@@ -2371,13 +2371,6 @@ function Editing({
                   </span>
                 </span>
               )}
-              <span
-                data-testid="cues-position"
-                style={{ display: 'inline-block', minWidth: '6ch', textAlign: 'right' }}
-                className="shrink-0 text-section font-semibold tabular-nums text-fg"
-              >
-                {cueClock(playheadMs)}
-              </span>
               {pointMs.length > 0 && (
                 <span
                   data-testid="cue-to-call-slot"
@@ -2389,15 +2382,22 @@ function Editing({
                     aria-hidden="true"
                     className="invisible col-start-1 row-start-1"
                   >
-                    {tr('editor.cues.toCall', { count: 88 })}
+                    {tr('editor.cues.toCallShort', { count: 88 })}
                   </span>
                   {toCall !== null && (
                     <span data-testid="cue-detail-to-call" className="col-start-1 row-start-1">
-                      {tr('editor.cues.toCall', { count: wholeBars(toCall) })}
+                      {tr('editor.cues.toCallShort', { count: wholeBars(toCall) })}
                     </span>
                   )}
                 </span>
               )}
+              <span
+                data-testid="cues-position"
+                style={{ display: 'inline-block', minWidth: '6ch', textAlign: 'right' }}
+                className="shrink-0 text-[15px] font-semibold tracking-[-0.01em] tabular-nums text-fg"
+              >
+                {cueClock(playheadMs)}
+              </span>
             </>
           )
         }}

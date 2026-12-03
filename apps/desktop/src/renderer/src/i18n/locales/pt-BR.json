@@ -1182,8 +1182,6 @@
       "saveAllBoth_other": "Salvar {{count}} faixas no rekordbox e no Engine DJ",
       "saveAllMixed_one": "Salvar {{count}} faixa na sua biblioteca",
       "saveAllMixed_other": "Salvar {{count}} faixas nas suas bibliotecas",
-      "toCall_one": "{{count}} compasso até o CALL",
-      "toCall_other": "{{count}} compassos até o CALL",
       "toCallShort": "{{count}} até o CALL",
       "play": "Reproduzir",
       "pause": "Pausar",

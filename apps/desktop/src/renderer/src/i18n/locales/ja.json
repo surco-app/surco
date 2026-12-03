@@ -1182,8 +1182,6 @@
       "saveAllBoth_other": "{{count}} トラックを rekordbox と Engine DJ に保存",
       "saveAllMixed_one": "{{count}} トラックをそのライブラリに保存",
       "saveAllMixed_other": "{{count}} トラックをそれぞれのライブラリに保存",
-      "toCall_one": "CALL まで {{count}} 小節",
-      "toCall_other": "CALL まで {{count}} 小節",
       "toCallShort": "CALL まで {{count}}",
       "play": "再生",
       "pause": "一時停止",

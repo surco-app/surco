@@ -1182,8 +1182,6 @@
       "saveAllBoth_other": "Enregistrer {{count}} morceaux dans rekordbox et Engine DJ",
       "saveAllMixed_one": "Enregistrer {{count}} morceau dans sa bibliothèque",
       "saveAllMixed_other": "Enregistrer {{count}} morceaux dans leurs bibliothèques",
-      "toCall_one": "{{count}} mesure avant le CALL",
-      "toCall_other": "{{count}} mesures avant le CALL",
       "toCallShort": "{{count}} avant le CALL",
       "play": "Lire",
       "pause": "Pause",

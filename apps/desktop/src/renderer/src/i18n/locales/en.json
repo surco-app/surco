@@ -1182,8 +1182,6 @@
       "saveAllBoth_other": "Save {{count}} tracks to rekordbox and Engine DJ",
       "saveAllMixed_one": "Save {{count}} track to its library",
       "saveAllMixed_other": "Save {{count}} tracks to their libraries",
-      "toCall_one": "{{count}} bar to the CALL",
-      "toCall_other": "{{count}} bars to the CALL",
       "toCallShort": "{{count}} to CALL",
       "play": "Play",
       "pause": "Pause",

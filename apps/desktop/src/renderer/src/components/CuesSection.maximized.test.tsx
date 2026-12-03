@@ -1965,10 +1965,43 @@ describe('CuesSection maximized point corrections', () => {
     seek(128000)
     placeAtPlayhead()
     seek(80000)
-    expect(screen.getByTestId('cue-detail-to-call')).toHaveTextContent('24 bars to the CALL')
+    expect(screen.getByTestId('cue-detail-to-call')).toHaveTextContent(/^24 to CALL$/)
     expect(screen.getByTestId('cue-detail-call-96000').style.cursor).not.toBe('ew-resize')
     seek(120000)
     expect(screen.getByTestId('cue-detail-call-128000').style.cursor).toBe('ew-resize')
+  })
+
+  // The clock is what the eye checks while the track plays, so it closes the readings, next
+  // to the divider, and the bars to the CALL say it in the folded editor's short words.
+  it('puts the bars to the CALL, in short, before the time', async () => {
+    const calls: CueFlow = {
+      id: 'calls16',
+      name: 'CALLs',
+      markPoint: true,
+      rules: [
+        {
+          from: 'drop',
+          direction: 'back',
+          bars: 16,
+          repeat: 2,
+          when: 'always',
+          place: 'call',
+          color: { fixed: 1 },
+        },
+      ],
+    }
+    setup({ cueFlows: [...KEPT, calls], activeCueFlow: 'calls16' })
+    await maximize()
+    seek(128000)
+    placeAtPlayhead()
+    seek(80000)
+    expect(screen.getByTestId('cue-detail-to-call')).toHaveTextContent(/^24 to CALL$/)
+    expect(
+      screen
+        .getByTestId('cue-to-call-slot')
+        .compareDocumentPosition(screen.getByTestId('cues-position')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('keeps the countdown slot as wide as its longest text so the clock and grid offsets never shift while playing', async () => {
@@ -1995,12 +2028,12 @@ describe('CuesSection maximized point corrections', () => {
     seek(80000)
     const slot = screen.getByTestId('cue-to-call-slot')
     expect(slot).toContainElement(screen.getByTestId('cue-detail-to-call'))
-    expect(screen.getByTestId('cue-to-call-sizer')).toHaveTextContent('88 bars to the CALL')
+    expect(screen.getByTestId('cue-to-call-sizer')).toHaveTextContent(/^88 to CALL$/)
     expect(slot.style.textAlign).toBe('right')
     expect(slot.style.fontVariantNumeric).toBe('tabular-nums')
     seek(140000)
     expect(screen.queryByTestId('cue-detail-to-call')).not.toBeInTheDocument()
-    expect(screen.getByTestId('cue-to-call-sizer')).toHaveTextContent('88 bars to the CALL')
+    expect(screen.getByTestId('cue-to-call-sizer')).toHaveTextContent(/^88 to CALL$/)
   })
 
   it('moves a hot cue with its CALL by dragging it on the zoomed wave, on the Quantize grid, undone in one step', async () => {

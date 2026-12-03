@@ -1182,8 +1182,6 @@
       "saveAllBoth_other": "{{count}} Tracks in rekordbox und Engine DJ speichern",
       "saveAllMixed_one": "{{count}} Track in seiner Bibliothek speichern",
       "saveAllMixed_other": "{{count}} Tracks in ihren Bibliotheken speichern",
-      "toCall_one": "{{count}} Takt bis zum CALL",
-      "toCall_other": "{{count}} Takte bis zum CALL",
       "toCallShort": "{{count}} bis CALL",
       "play": "Abspielen",
       "pause": "Pause",
