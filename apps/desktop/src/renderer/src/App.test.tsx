@@ -20593,6 +20593,27 @@ describe('App Similar to list', () => {
     expect(selectedRowIndexes()).toEqual([0])
   })
 
+  // «Mostrar más» and «Buscar parecidas» are the ways in, so one Esc is the way out: the view
+  // opens with the focus on the seed's row, as the list takes it when a row is picked.
+  it('opens with the focus on the seed row, so one Esc leaves it from either way in', async () => {
+    similarApi()
+    await openSaturday()
+    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
+    const more = await screen.findByTestId('matching-similar-more')
+    more.focus()
+    fireEvent.click(more)
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getAllByTestId('track-row')[0]))
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getAllByTestId('track-row')[0]))
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+  })
+
   // An Esc in the editor belongs to what is open there (a cue menu, a hint): closing the view
   // with it as well would lose the ranking under the DJ for a menu they only meant to shut.
   it('keeps the view open on an Esc pressed elsewhere in the editor', async () => {

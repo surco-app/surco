@@ -4438,6 +4438,9 @@ export default function App(): React.JSX.Element {
     })
     pendingRestoredReveal.current = track.id
     setSelection({ ids: [track.id], anchor: track.id })
+    // The view is entered from the sheet or the row menu; with the focus on the seed's row,
+    // as the list takes it when a row is picked, one Esc leaves it.
+    rowEls.current.get(track.id)?.focus({ preventScroll: true })
   })
   // The download before it can take minutes, and a track of the tab left means nothing ranked
   // against the one open by then.
