@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import type React from 'react'
 import { createRef, useLayoutEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,13 +28,18 @@ import type {
   TrackMetadata,
   TrackProperties,
 } from '../../../shared/types'
-import { resetEditorSections, seedEditorSections } from '../hooks/useEditorSections'
+import {
+  resetEditorSections,
+  seedEditorSections,
+  useMaximizedSection,
+} from '../hooks/useEditorSections'
 import i18n from '../i18n'
 import { type AppleMusicIndex, buildLibraryIndex } from '../lib/appleMusicLibrary'
 import { convertGate } from '../lib/batch'
 import { coverSourceOf } from '../lib/coverSource'
 import { trackSignature } from '../lib/dirty'
 import { resetEditorPlace } from '../lib/editorPlace'
+import { activeScope } from '../lib/keymap'
 import { OpenSettingsProvider } from '../lib/openSettingsContext'
 import type { PhrasedComment } from '../lib/phraseCountBatch'
 import { createQueryClient } from '../lib/queryClient'
@@ -42,6 +56,7 @@ vi.hoisted(() => {
 import { djReads, type ProgramReads } from '../test/api'
 import { hoverTooltip } from '../test/tooltip'
 import { Editor } from './Editor'
+import { FOCUSABLE } from './useFocusTrap'
 
 const { titleRestores } = vi.hoisted(() => ({ titleRestores: [] as unknown[] }))
 vi.mock('./Field', async (importOriginal) => {
@@ -9081,6 +9096,80 @@ describe('Editor maximized section', () => {
     expect(
       within(screen.getByTestId('editor-output-name')).queryByTestId('section-maximize'),
     ).toBeNull()
+  })
+})
+
+describe('Editor maximized section as a dialog', () => {
+  // The overlay covers the whole window, so it behaves as a modal dialog: the focus moves
+  // into it, Tab cannot walk out to the hidden column, and closing it gives the focus back
+  // to the button that opened it.
+  const maximizeTrim = (): HTMLElement => {
+    fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+    return screen.getByTestId('section-maximized-overlay')
+  }
+  const editorColumn = (): Element | null =>
+    screen.getByTestId('editor-scroll').closest('[data-shortcut-scope="editor"]')
+
+  it('is a modal dialog named by the maximized section', () => {
+    renderEditor({ id: 'a' })
+    const overlay = maximizeTrim()
+    expect(overlay).toHaveAttribute('role', 'dialog')
+    expect(overlay).toHaveAttribute('aria-modal', 'true')
+    const title = within(overlay).getByTestId('section-title').textContent ?? ''
+    expect(title).not.toBe('')
+    expect(screen.getByRole('dialog', { name: title })).toBe(overlay)
+  })
+
+  it('moves the focus to the first control inside it', () => {
+    renderEditor({ id: 'a' })
+    const overlay = maximizeTrim()
+    expect(document.activeElement).toBe(overlay.querySelectorAll(FOCUSABLE)[0])
+  })
+
+  it('keeps Tab and Shift+Tab inside it', () => {
+    renderEditor({ id: 'a' })
+    const overlay = maximizeTrim()
+    const controls = Array.from(overlay.querySelectorAll<HTMLElement>(FOCUSABLE))
+    const first = controls[0]
+    const last = controls[controls.length - 1]
+    expect(controls.length).toBeGreaterThan(1)
+    last.focus()
+    fireEvent.keyDown(last, { key: 'Tab' })
+    expect(document.activeElement).toBe(first)
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last)
+  })
+
+  it('leaves the editor column inert behind it and keeps the editor shortcuts inside it', () => {
+    renderEditor({ id: 'a' })
+    expect(editorColumn()).not.toHaveAttribute('inert')
+    maximizeTrim()
+    expect(editorColumn()).toHaveAttribute('inert')
+    expect(activeScope(document.activeElement)).toContain('editor')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(editorColumn()).not.toHaveAttribute('inert')
+  })
+
+  it('closes with Escape and gives the focus back to the button that maximized the section', () => {
+    renderEditor({ id: 'a' })
+    maximizeTrim()
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-maximize-for="trim"]'),
+    )
+    expect(document.activeElement).toBe(
+      within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'),
+    )
+  })
+
+  it('closes quietly when the section it came from has no maximize button', () => {
+    renderEditor({ id: 'a' })
+    const { result } = renderHook(() => useMaximizedSection())
+    act(() => result.current.setMaximized('form'))
+    expect(() => fireEvent.keyDown(window, { key: 'Escape' })).not.toThrow()
+    expect(result.current.maximized).toBeNull()
+    expect(document.querySelector('[data-maximize-for="form"]')).toBeNull()
   })
 })
 

@@ -51,6 +51,10 @@ interface SectionHeaderProps {
   disabled?: boolean
 }
 
+// Only one section is maximized at a time, so its title can carry a fixed id that the
+// overlay dialog takes its name from.
+export const MAXIMIZED_TITLE_ID = 'maximized-section-title'
+
 // The button's gap-1.5 plus the status's pl-2, in px: what sits between the title and the
 // status when they share a line. If those classes change, this changes with them.
 const STATUS_OFFSET_PX = 14
@@ -189,6 +193,7 @@ export function SectionHeader({
               />
               <span
                 ref={titleRef}
+                id={isMaximized ? MAXIMIZED_TITLE_ID : undefined}
                 data-testid="section-title"
                 data-truncate="true"
                 className="min-w-0 truncate">
@@ -236,6 +241,7 @@ export function SectionHeader({
             <button
               type="button"
               data-testid="section-maximize"
+              data-maximize-for={sectionId}
               aria-label={isMaximized ? tr('editor.sectionRestore') : tr('editor.sectionMaximize')}
               onClick={() => setMaximized(isMaximized ? null : sectionId)}
               className="press relative flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg"

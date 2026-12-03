@@ -3,9 +3,10 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { clearMaximizedSection } from '../hooks/useEditorSections'
 import '../i18n'
 import { SectionGroupHeading } from './SectionGroupHeading'
-import { SectionHeader } from './SectionHeader'
+import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
 import { SectionSubhead } from './SectionSubhead'
 
 afterEach(() => {
@@ -105,6 +106,17 @@ describe('SectionHeader folded row', () => {
   it('says whether a section is maximized by its name alone, not also as a pressed state', () => {
     header({ maximizable: true, sectionId: 'cues' })
     expect(screen.getByTestId('section-maximize')).not.toHaveAttribute('aria-pressed')
+  })
+
+  // The maximized overlay is a dialog named by the section it shows, and closing it hands the
+  // focus back to the button that opened it, found by the section it maximizes.
+  it('names the maximized section and marks its maximize button with the section', () => {
+    header({ maximizable: true, sectionId: 'cues' })
+    expect(screen.getByTestId('section-maximize')).toHaveAttribute('data-maximize-for', 'cues')
+    expect(screen.getByTestId('section-title')).not.toHaveAttribute('id')
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    expect(screen.getByTestId('section-title')).toHaveAttribute('id', MAXIMIZED_TITLE_ID)
+    act(() => clearMaximizedSection())
   })
 
   it('keeps the extras once open', () => {

@@ -56,7 +56,11 @@ import { useCopyVerdicts } from '../hooks/useCopyVerdicts'
 import { useDiscogsBrowser } from '../hooks/useDiscogsBrowser'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import type { RememberedPick } from '../hooks/useEditorPicks'
-import { useEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
+import {
+  type EditorSection,
+  useEditorSections,
+  useMaximizedSection,
+} from '../hooks/useEditorSections'
 import { useKey } from '../hooks/useKey'
 import { useLatest } from '../hooks/useLatest'
 import { useLibraryReveals } from '../hooks/useLibraryReveals'
@@ -186,10 +190,11 @@ import { PropertiesSection } from './PropertiesSection'
 import { QualitySection } from './QualitySection'
 import { SectionBody } from './SectionBody'
 import { SectionGroupHeading } from './SectionGroupHeading'
-import { SectionHeader } from './SectionHeader'
+import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
 import { SpectrumGlimpse } from './SpectrumGlimpse'
 import { Tooltip } from './Tooltip'
 import { TrimSection } from './TrimSection'
+import { FOCUSABLE, wrapTab } from './useFocusTrap'
 
 interface Props {
   item: TrackItem
@@ -364,6 +369,10 @@ interface Props {
 }
 
 const NARROW_EDITOR_PX = 400
+
+// The maximized overlay is itself an aria-modal dialog: Escape closes it unless another dialog
+// (palette, Settings) sits on top or the key came from one.
+const OTHER_DIALOG = '[aria-modal="true"]:not([data-testid="section-maximized-overlay"])'
 
 // What a library copy lends on one opening of a track is one undo step, however many reads
 // it took to land; counted across mounts so the next opening starts a step of its own.
@@ -601,15 +610,33 @@ export const Editor = memo(function Editor({
     if (maximized === null) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || e.isComposing) return
-      if (document.querySelector('[aria-modal="true"]')) return
+      if (document.querySelector(OTHER_DIALOG)) return
       // The app's own listener runs first and closes the dialog, and React renders that before
       // this one runs, so the dialog is no longer in the page; the key still came from inside it.
-      if (e.target instanceof Element && e.target.closest('[aria-modal="true"]')) return
+      if (e.target instanceof Element && e.target.closest(OTHER_DIALOG)) return
       setMaximized(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [maximized, setMaximized])
+  // The overlay is a modal dialog: opening it takes the focus inside (the section moved out of
+  // the column, so its focused control is gone), and closing it hands the focus back to the
+  // maximize button once the section has landed back in the column, after any exit motion.
+  const maximizedReturn = useRef<EditorSection | null>(null)
+  useEffect(() => {
+    if (maximized !== null) {
+      maximizedReturn.current = maximized
+      const overlay = maximizeMotion.overlayRef.current
+      if (overlay && !overlay.contains(document.activeElement)) {
+        overlay.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+      }
+      return
+    }
+    const back = maximizedReturn.current
+    if (back === null || maximizeMotion.leaving !== null) return
+    maximizedReturn.current = null
+    document.querySelector<HTMLElement>(`[data-maximize-for="${back}"]`)?.focus()
+  }, [maximized, maximizeMotion.leaving, maximizeMotion.overlayRef])
   const formOpen = sectionOpen.form
   const [lendOpening] = useState(() => ++lendOpenings)
   const formBodyId = useId()
@@ -2162,7 +2189,11 @@ export const Editor = memo(function Editor({
         />
       )}
 
-      <div data-shortcut-scope="editor" className="flex min-w-0 flex-1 flex-col">
+      <div
+        data-shortcut-scope="editor"
+        inert={maximized !== null || undefined}
+        className="flex min-w-0 flex-1 flex-col"
+      >
         <div
           ref={scrollRef}
           data-testid="editor-scroll"
@@ -2628,6 +2659,11 @@ export const Editor = memo(function Editor({
                 <div
                   ref={maximizeMotion.overlayRef}
                   data-testid="section-maximized-overlay"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby={MAXIMIZED_TITLE_ID}
+                  data-shortcut-scope="editor"
+                  onKeyDown={(e) => wrapTab(e.currentTarget, e)}
                   className="fixed inset-0 origin-top-left overflow-y-auto bg-[var(--color-panel)] px-8 pb-8 pt-2"
                   style={{ zIndex: LAYER.maximizedSection }}
                 >
