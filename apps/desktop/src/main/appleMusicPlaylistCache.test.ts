@@ -363,7 +363,15 @@ describe('relocating the Music tracks the disk check found gone', () => {
       return `${B}${US}${NEW}Music/Y/b.wav${RS}${C}${US}${NEW}Music/Z/c.wav`
     })
 
-    expect(await relocateMusicTracks([B, C], run)).toBe(true)
+    expect(
+      await relocateMusicTracks(
+        [
+          { persistentId: B, path: `${OLD}Music/Y/b.wav` },
+          { persistentId: C, path: `${OLD}Music/Z/c.wav` },
+        ],
+        run,
+      ),
+    ).toEqual([B, C])
 
     expect(loadTrackLocations()[B]).toEqual({ path: `${NEW}Music/Y/b.wav`, modified: 'M' })
     expect(loadTrackLocations()[C]?.path).toBe(`${NEW}Music/Z/c.wav`)
@@ -384,10 +392,30 @@ describe('relocating the Music tracks the disk check found gone', () => {
       return `${B}${US}${OLD}Music/Y/b.wav`
     })
 
-    expect(await relocateMusicTracks([B, C], run)).toBe(false)
+    expect(
+      await relocateMusicTracks(
+        [
+          { persistentId: B, path: `${OLD}Music/Y/b.wav` },
+          { persistentId: C, path: `${OLD}Music/Z/c.wav` },
+        ],
+        run,
+      ),
+    ).toEqual([])
 
     expect(scripts).toHaveLength(1)
     expect(scripts[0]).not.toContain(C)
     expect(loadTrackLocations()[C]?.path).toBe(`${OLD}Music/Z/c.wav`)
+  })
+
+  // The list may have come from Music's own read or from a snapshot, not from the cache: Music
+  // giving the file the list already had is no move, whatever the cache held.
+  it('takes as moved only a file other than the one the list had', async () => {
+    saveTrackLocations({ [B]: { path: `${OLD}Music/Y/b.wav`, modified: 'M' } })
+    const run = vi.fn(async () => `${B}${US}${NEW}Music/Y/b.wav`)
+
+    const moved = await relocateMusicTracks([{ persistentId: B, path: `${NEW}Music/Y/b.wav` }], run)
+
+    expect(moved).toEqual([])
+    expect(run).toHaveBeenCalledTimes(1)
   })
 })

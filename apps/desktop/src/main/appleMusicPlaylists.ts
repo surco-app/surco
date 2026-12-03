@@ -448,12 +448,12 @@ export const networkMounts = (): Promise<string[]> =>
 // or its disk is off.
 async function movedRootsOf(
   gone: Iterable<string>,
-  known: TrackLocations,
+  pathOf: (persistentId: string) => string,
   run: typeof runOsascript,
 ): Promise<Set<string>> {
   const probeOf = new Map<string, string>()
   for (const pid of gone) {
-    const root = mediaRoot(known[pid].path)
+    const root = mediaRoot(pathOf(pid))
     if (!probeOf.has(root)) probeOf.set(root, pid)
   }
   const movedRoots = new Set<string>()
@@ -465,8 +465,8 @@ async function movedRootsOf(
   })
   for (const row of answer.replace(/\n$/, '').split(RS)) {
     const [pid, path] = row.split(US)
-    if (pid && path && probes.has(pid) && path !== known[pid].path)
-      movedRoots.add(mediaRoot(known[pid].path))
+    if (pid && path && probes.has(pid) && path !== pathOf(pid))
+      movedRoots.add(mediaRoot(pathOf(pid)))
   }
   return movedRoots
 }
@@ -495,20 +495,25 @@ async function resolveAgain(
   return known
 }
 
-// The tracks of a Music playlist the list found gone from disk after it painted. A read trusts
-// one file per folder on a network share, so a folder Music moved only in part is caught here,
-// by the disk check the list makes anyway. True when any of them has a new file to read.
+// The tracks of a Music playlist the list found gone from disk when it opened, each with the
+// file the list had for it. A read trusts one file per folder on a network share, so a folder
+// Music moved only in part is caught here, by the disk check the list makes anyway. Gives the
+// tracks Music now has at another file; the rest stay gone.
 export async function relocateMusicTracks(
-  persistentIds: string[],
+  tracks: { persistentId: string; path: string }[],
   run: typeof runOsascript = runOsascript,
-): Promise<boolean> {
-  const known = loadTrackLocations()
-  const kept = persistentIds.filter((pid) => known[pid]?.path)
-  const moved = await movedRootsOf(kept, known, run)
-  const stale = kept.filter((pid) => moved.has(mediaRoot(known[pid].path)))
-  if (stale.length === 0) return false
-  await resolveAgain(new Map(stale.map((pid) => [pid, known[pid].modified])), run)
-  return true
+): Promise<string[]> {
+  const listed = new Map(tracks.map((t) => [t.persistentId, t.path]))
+  const pathOf = (pid: string) => listed.get(pid) ?? ''
+  const moved = await movedRootsOf(listed.keys(), pathOf, run)
+  const stale = [...listed.keys()].filter((pid) => moved.has(mediaRoot(pathOf(pid))))
+  if (stale.length === 0) return []
+  const before = loadTrackLocations()
+  const known = await resolveAgain(
+    new Map(stale.map((pid) => [pid, before[pid]?.modified ?? ''])),
+    run,
+  )
+  return stale.filter((pid) => known[pid]?.path && known[pid].path !== pathOf(pid))
 }
 
 export async function readLibraryPlaylist(
@@ -546,7 +551,7 @@ export async function readLibraryPlaylist(
   }
   const there = await Promise.all(checked.map((pid) => exists(known[pid].path)))
   const gone = new Set(checked.filter((_, i) => !there[i]))
-  const movedRoots = await movedRootsOf(gone, known, run)
+  const movedRoots = await movedRootsOf(gone, (pid) => known[pid].path, run)
   const stale = [...modifiedOf].filter(
     ([pid, modified]) =>
       known[pid]?.modified !== modified ||
