@@ -126,7 +126,7 @@ export function GroupFooter({
   onMenu: () => void
 }) {
   const { t } = useTranslation()
-  const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown } = useSplitMenu()
+  const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown, keyed } = useSplitMenu()
   return (
     <div data-testid="music-review-footer" className={FOOTER_BAR}>
       <div ref={ref} className="group relative flex flex-1">
@@ -166,6 +166,7 @@ export function GroupFooter({
           <div
             ref={menuRef}
             role="menu"
+            data-bare={keyed}
             aria-label={t('musicReview.moreActions')}
             onKeyDown={onMenuKeyDown}
             className={SPLIT_MENU}

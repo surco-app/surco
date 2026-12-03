@@ -2270,3 +2270,24 @@ describe('the order of the rules', () => {
     expect(screen.queryByTestId('cue-rule-0-move')).toBeNull()
   })
 })
+
+// Space or Enter on the flow picker or «…» expects the menu on the next frame: no pop.
+describe('CuesTab menus entrance', () => {
+  it.each([
+    ['picker', openPicker],
+    ['more', openMore],
+  ])(
+    'opens the %s menu without the pop when a key opened it, and with it on a click',
+    (_, openIt) => {
+      render(<Harness />)
+      fireEvent.keyDown(window, { key: 'Enter' })
+      openIt()
+      expect(screen.getByRole('menu')).toHaveAttribute('data-bare', 'true')
+      cleanup()
+      render(<Harness />)
+      fireEvent.pointerDown(window)
+      openIt()
+      expect(screen.getByRole('menu')).toHaveAttribute('data-bare', 'false')
+    },
+  )
+})

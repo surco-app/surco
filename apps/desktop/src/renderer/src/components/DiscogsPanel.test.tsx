@@ -1388,11 +1388,11 @@ describe('DiscogsPanel once a match is applied', () => {
 
 // Enter on a result unfolds its tracks from the keyboard, and a keystroke expects its answer
 // on the next frame: the tracks land without the grow. The click keeps it.
-describe('desplegar un resultado', () => {
+describe('unfolding a result', () => {
   const results = [{ provider: 'discogs', id: 1, title: 'Uno', thumb: '' }] as unknown as
     DiscogsBrowser['results']
 
-  it('despliega sin animación cuando lo abre una tecla', () => {
+  it('unfolds without the grow when a key opened it', () => {
     fireEvent.pointerDown(window)
     const { rerender } = renderPanel(browser({ results }))
     fireEvent.keyDown(window, { key: 'Enter' })
@@ -1400,7 +1400,7 @@ describe('desplegar un resultado', () => {
     expect(screen.getByTestId('discogs-tracks-collapse')).toHaveAttribute('data-bare', 'true')
   })
 
-  it('despliega con animación cuando lo abre un clic', () => {
+  it('keeps the grow when a click opened it', () => {
     fireEvent.keyDown(window, { key: 'Enter' })
     const { rerender } = renderPanel(browser({ results }))
     fireEvent.pointerDown(window)

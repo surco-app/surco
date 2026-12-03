@@ -1361,9 +1361,7 @@ describe('Field values list entrance', () => {
     render(
       <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
     )
-    const input = screen.getByTestId('field-artist')
-    fireEvent.keyDown(window, { key: 'ArrowDown' })
-    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(screen.getByTestId('field-artist'), { key: 'ArrowDown' })
     expect(screen.getByTestId('field-values-artist-listbox')).toHaveAttribute('data-bare', 'true')
   })
 

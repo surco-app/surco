@@ -368,7 +368,7 @@ export function ExportButton({
             {formatPicker}
             <ChevronDown
               aria-hidden="true"
-              className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`}
+              className={`h-3 w-3 ${keyed ? '' : 'transition-transform'} ${open ? 'rotate-180' : ''}`}
             />
           </button>
           {/* Drawn over both halves so one outline wraps the pair and the hover fills stay
@@ -566,7 +566,7 @@ export function ExportButton({
           {!quiet && formatPicker}
           <ChevronDown
             aria-hidden="true"
-            className={`relative h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`}
+            className={`relative h-3 w-3 ${keyed ? '' : 'transition-transform'} ${open ? 'rotate-180' : ''}`}
           />
         </button>
         {incomplete && incompleteReason && <Tooltip label={incompleteReason} />}

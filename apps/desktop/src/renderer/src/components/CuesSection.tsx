@@ -1821,6 +1821,7 @@ function Editing({
       {saveMenu.open && (
         <div
           ref={saveMenu.menuRef}
+          data-bare={saveMenu.keyed}
           role="menu"
           aria-label={tr('editor.cues.saveMore')}
           onKeyDown={saveMenu.onMenuKeyDown}

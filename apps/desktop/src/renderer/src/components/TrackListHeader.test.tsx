@@ -737,3 +737,16 @@ describe('TrackListHeader in the Apple Music tab', () => {
     expect(screen.queryByTestId('delete-selected')).toBeNull()
   })
 })
+
+// Space or Enter on the list's «…» expects the menu on the next frame: no pop there.
+describe('TrackListHeader more menu entrance', () => {
+  it('opens without the pop when a key opened it, and with it on a click', () => {
+    renderHeader()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(openMenu()).toHaveAttribute('data-bare', 'true')
+    cleanup()
+    renderHeader()
+    fireEvent.pointerDown(window)
+    expect(openMenu()).toHaveAttribute('data-bare', 'false')
+  })
+})
