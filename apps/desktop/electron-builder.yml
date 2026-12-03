@@ -26,6 +26,13 @@ files:
   - '!**/node_modules/better-sqlite3-multiple-ciphers/{deps,src}/**'
   # The engine's .wasm is downloaded on demand (embeddingAssets.ts), never installed with the app.
   - '!**/node_modules/onnxruntime-web/dist/*.wasm'
+  # Of onnxruntime-web's ~145 MB the worker loads only the Node entry its exports map points
+  # an import at and the wasm glue that entry imports next to it; the browser, WebGL, WebGPU
+  # and JSPI builds, the TypeScript lib and the docs are never read.
+  # Only exclusions reach node_modules (electron-builder drops inclusive patterns there), so
+  # the two files are kept by a negated extglob rather than excluded and added back.
+  - '!**/node_modules/onnxruntime-web/dist/!(ort.node.min.mjs|ort-wasm-simd-threaded.mjs)'
+  - '!**/node_modules/onnxruntime-web/{lib,docs}/**'
 asarUnpack:
   - node_modules/ffmpeg-static/**
   - node_modules/@ffprobe-installer/**
@@ -113,6 +120,8 @@ mac:
     - build/icon.png
     - '!**/node_modules/better-sqlite3-multiple-ciphers/prebuilds/{linux*,win32*}'
     - '!**/node_modules/onnxruntime-web/dist/*.wasm'
+    - '!**/node_modules/onnxruntime-web/dist/!(ort.node.min.mjs|ort-wasm-simd-threaded.mjs)'
+    - '!**/node_modules/onnxruntime-web/{lib,docs}/**'
   # Chromium's own strings in the languages Surco ships (plus their regional and
   # grammatical-gender variants); the other ~45 .lproj folders are ~40 MB nothing reads.
   # Mac only: electron-builder matches names exactly, and Windows/Linux name their .pak
@@ -186,6 +195,8 @@ win:
     - build/icon.png
     - '!**/node_modules/better-sqlite3-multiple-ciphers/prebuilds/{darwin*,linux*}'
     - '!**/node_modules/onnxruntime-web/dist/*.wasm'
+    - '!**/node_modules/onnxruntime-web/dist/!(ort.node.min.mjs|ort-wasm-simd-threaded.mjs)'
+    - '!**/node_modules/onnxruntime-web/{lib,docs}/**'
   target:
     - nsis
   artifactName: ${productName}-${version}-Setup.${ext}
@@ -229,6 +240,8 @@ linux:
     - build/icon.png
     - '!**/node_modules/better-sqlite3-multiple-ciphers/prebuilds/{darwin*,win32*}'
     - '!**/node_modules/onnxruntime-web/dist/*.wasm'
+    - '!**/node_modules/onnxruntime-web/dist/!(ort.node.min.mjs|ort-wasm-simd-threaded.mjs)'
+    - '!**/node_modules/onnxruntime-web/{lib,docs}/**'
   category: AudioVideo
   # AppImage only. It is the one Linux target electron-updater can update in place,
   # so a .deb/.rpm install would strand its users on the version they downloaded —
