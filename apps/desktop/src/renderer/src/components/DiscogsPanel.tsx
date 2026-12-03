@@ -735,14 +735,12 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                   moveResultFocus('first')
                 }
                 // As in the track list's box: Escape empties a search, and a second press
-                // (or one on an empty box) leaves the field.
+                // (or one on an empty box) leaves the field. Neither reaches the app, whose
+                // Escape would clear the selection once focus is out and close this editor.
                 else if (e.key === 'Escape') {
-                  if (query) {
-                    e.stopPropagation()
-                    setQuery('')
-                  } else {
-                    e.currentTarget.blur()
-                  }
+                  e.stopPropagation()
+                  if (query) setQuery('')
+                  else e.currentTarget.blur()
                 }
               }}
               ariaLabel={tr('editor.searchPlaceholder')}

@@ -1889,14 +1889,23 @@ describe('DiscogsPanel Escape in the search box', () => {
     },
   )
 
-  it('leaves an empty box', () => {
+  // The app's Escape clears the selection once focus is out of the editor, so letting this
+  // press through would also drop the track being edited.
+  it('leaves an empty box without reaching the app', () => {
     const setQuery = vi.fn()
-    renderPanel(browser({ query: '', setQuery }))
-    const box = screen.getByTestId('discogs-query')
-    box.focus()
-    fireEvent.keyDown(box, { key: 'Escape' })
-    expect(box).not.toHaveFocus()
-    expect(setQuery).not.toHaveBeenCalled()
+    const onWindowKey = vi.fn()
+    window.addEventListener('keydown', onWindowKey)
+    try {
+      renderPanel(browser({ query: '', setQuery }))
+      const box = screen.getByTestId('discogs-query')
+      box.focus()
+      fireEvent.keyDown(box, { key: 'Escape' })
+      expect(box).not.toHaveFocus()
+      expect(setQuery).not.toHaveBeenCalled()
+      expect(onWindowKey).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('keydown', onWindowKey)
+    }
   })
 })
 
