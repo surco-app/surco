@@ -1236,6 +1236,54 @@ describe('ProgramsTab layout', () => {
   })
 })
 
+describe('DJ software collection first', () => {
+  const comesBefore = (a: Element, b: Element) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  // The update choice sat greyed out at the top with the collection that switches it on
+  // below it, so the DJ met a dead control before the thing it was waiting for.
+  it('puts the Traktor collection and the one Surco found above the update choice it enables', () => {
+    render(
+      <ProgramsTab
+        synced={synced}
+        local={local}
+        patch={vi.fn()}
+        onOutputDirChange={vi.fn()}
+        onChangeEngineDir={vi.fn()}
+        onChangeTraktorNmlPath={vi.fn()}
+        detectedNmlPath="/Users/dj/Documents/Native Instruments/Traktor 4.5.0/collection.nml"
+        onAcceptDetectedNmlPath={vi.fn()}
+        rekordboxCollection=""
+        onChangeRekordboxDbPath={vi.fn()}
+        onChangeVirtualdjDir={vi.fn()}
+      />,
+    )
+    const reach = screen.getByTestId('settings-reach-traktor')
+    expect(comesBefore(screen.getByTestId('settings-traktor-nml'), reach)).toBe(true)
+    expect(comesBefore(screen.getByTestId('settings-traktor-nml-detected'), reach)).toBe(true)
+    expect(screen.getByTestId('settings-program-traktor')).toHaveTextContent(
+      i18n.t('settings.syncTraktorIdle'),
+    )
+  })
+
+  it('puts the rekordbox collection above the update choice it enables', () => {
+    renderPrograms()
+    expect(
+      comesBefore(
+        screen.getByTestId('settings-rekordbox-db'),
+        screen.getByTestId('settings-reach-rekordbox'),
+      ),
+    ).toBe(true)
+  })
+
+  it('says the collection that enables the Traktor update sits above it, in every language', () => {
+    for (const lng of ['en', 'es', 'de', 'fr', 'it', 'ca', 'ja', 'pt-BR']) {
+      const idle = i18n.getFixedT(lng)('settings.syncTraktorIdle')
+      expect(idle).not.toMatch(/below|abajo|unten|ci-dessous|qui sotto|a sota|下記|abaixo/)
+    }
+  })
+})
+
 describe('DJ software one program at a time', () => {
   const shown = (program: string) => screen.getByTestId(`settings-program-${program}`)
 

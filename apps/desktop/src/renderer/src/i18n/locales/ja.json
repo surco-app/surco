@@ -2053,7 +2053,7 @@
     "autoOrganized": "整理済み",
     "syncTraktor": "変換時に Traktor コレクションを更新",
     "syncTraktorHint": "変換されたトラックのキューポイントとビートグリッドが Traktor コレクションに書き込まれます。書き込み前に Surco はバックアップフォルダー（設定 → 詳細）にバックアップを保存し、Traktor が開いている間は書き込みを行いません。",
-    "syncTraktorIdle": "下記の Traktor コレクションを指定してこの機能を有効にしてください。",
+    "syncTraktorIdle": "上記の Traktor コレクションを指定してこの機能を有効にしてください。",
     "syncRekordbox": "変換時に rekordbox コレクションを更新",
     "syncRekordboxHint": "rekordbox にあるトラックを変換または更新すると、そのエントリは新しいファイルに従い、タイトル、アーティスト、アルバム、ジャンル、レーベル、リミキサー、コメント、年、トラック番号、ディスク番号、アートワークを取得します。プレイリスト、キューポイント、BPM、キーを保持し、Surco で空にしたフィールドは rekordbox をクリアしません。書き込み前に Surco は実行全体のバックアップと各書き込みのバックアップをバックアップフォルダー（設定 → 詳細）に保存し、rekordbox が開いている間は書き込みを行いません。",
     "syncRekordboxIdle": "このマシンに rekordbox コレクションが見つかりませんでした。",

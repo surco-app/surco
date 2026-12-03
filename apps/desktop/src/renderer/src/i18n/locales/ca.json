@@ -2053,7 +2053,7 @@
     "autoOrganized": "Organitzat",
     "syncTraktor": "Actualitzar la col·lecció de Traktor en convertir",
     "syncTraktorHint": "Els cue points i la graella de les pistes convertides s'escriuen a la teva col·lecció de Traktor. Abans d'escriure, Surco desa una còpia de seguretat a la seva carpeta de còpies (Configuració → Avançat), i mai no escriu amb Traktor obert.",
-    "syncTraktorIdle": "Indica a sota on és la teva col·lecció de Traktor per poder activar-ho.",
+    "syncTraktorIdle": "Indica a sobre on és la teva col·lecció de Traktor per poder activar-ho.",
     "syncRekordbox": "Actualitzar la col·lecció de rekordbox en convertir",
     "syncRekordboxHint": "Quan converteixes o actualitzes una pista que és a rekordbox, la seva entrada passa a apuntar al fitxer nou i rep el títol, l'artista, l'àlbum, el gènere, el segell, el remixer, el comentari, l'any, els números de pista i de disc i la caràtula. Conserva les seves playlists, els seus cue points, el BPM i la tonalitat, i un camp buit a Surco no esborra el de rekordbox. Abans d'escriure, Surco desa a la seva carpeta de còpies (Configuració → Avançat) una còpia de seguretat de tota la tanda i una altra de cada escriptura, i mai no escriu amb rekordbox obert.",
     "syncRekordboxIdle": "No s'ha trobat cap col·lecció de rekordbox en aquest ordinador.",

@@ -2053,7 +2053,7 @@
     "autoOrganized": "Organizado",
     "syncTraktor": "Actualizar la colección de Traktor al convertir",
     "syncTraktorHint": "Los cue points y la rejilla de las pistas convertidas se escriben en tu colección de Traktor. Antes de escribir, Surco guarda una copia de seguridad en su carpeta de copias (Ajustes → Avanzado), y nunca escribe con Traktor abierto.",
-    "syncTraktorIdle": "Indica abajo dónde está tu colección de Traktor para poder activarlo.",
+    "syncTraktorIdle": "Indica arriba dónde está tu colección de Traktor para poder activarlo.",
     "syncRekordbox": "Actualizar la colección de rekordbox al convertir",
     "syncRekordboxHint": "Al convertir o actualizar una pista que está en rekordbox, su entrada pasa a apuntar al archivo nuevo y recibe el título, el artista, el álbum, el género, el sello, el remixer, el comentario, el año, los números de pista y disco y la carátula. Conserva sus playlists, sus cue points, su BPM y su tonalidad, y un campo vacío en Surco no borra el de rekordbox. Antes de escribir, Surco guarda en su carpeta de copias (Ajustes → Avanzado) una copia de seguridad de toda la tanda y otra de cada escritura, y nunca escribe con rekordbox abierto.",
     "syncRekordboxIdle": "No se ha encontrado ninguna colección de rekordbox en este equipo.",

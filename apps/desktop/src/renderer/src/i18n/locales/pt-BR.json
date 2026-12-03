@@ -2053,7 +2053,7 @@
     "autoOrganized": "Organizado",
     "syncTraktor": "Atualizar a coleção do Traktor ao converter",
     "syncTraktorHint": "Os cue points e a grade das faixas convertidas são gravados na sua coleção do Traktor. Antes de gravar, o Surco guarda um backup na pasta de Cópias dele (Ajustes → Avançado) e nunca grava com o Traktor aberto.",
-    "syncTraktorIdle": "Indique abaixo onde está a sua coleção do Traktor para poder ativar.",
+    "syncTraktorIdle": "Indique acima onde está a sua coleção do Traktor para poder ativar.",
     "syncRekordbox": "Atualizar a coleção do rekordbox ao converter",
     "syncRekordboxHint": "Ao converter ou atualizar uma faixa que está no rekordbox, a entrada dela passa a apontar para o arquivo novo e recebe o título, o artista, o álbum, o gênero, o selo, o remixer, o comentário, o ano, os números de faixa e de disco e a capa. Ela mantém as playlists, os cue points, o BPM e o tom, e um campo vazio no Surco nunca apaga o do rekordbox. Antes de gravar, o Surco guarda na pasta de Cópias dele (Ajustes → Avançado) um backup da leva inteira, mais um de cada gravação, e nunca grava com o rekordbox aberto.",
     "syncRekordboxIdle": "Nenhuma coleção do rekordbox foi encontrada neste computador.",
