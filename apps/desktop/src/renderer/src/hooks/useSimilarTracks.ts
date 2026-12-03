@@ -36,6 +36,11 @@ export function useSimilarTracks(
       return ranked.map(({ path }) => path)
     },
     enabled: byPath !== undefined,
+    // Asking for more of the same ranking (the sheet asks one more per partner it hides) keeps
+    // the rows already shown until the answer lands: emptied meanwhile, the list unmounts and
+    // drops the focus of a DJ pairing from it. Another seed or collection starts empty.
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === seedPath && query?.queryKey[3] === files ? previous : undefined,
   })
   return useMemo(
     () => data && byPath && data.flatMap((path) => byPath.get(path) ?? []),

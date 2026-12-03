@@ -136,4 +136,22 @@ describe('useSimilarTracks', () => {
       6,
     )
   })
+
+  // Asking for one more per partner keeps the rows on screen until the answer lands; a track
+  // opened after another never shows the first one's sound-alikes as its own.
+  it('keeps the rows while a longer ranking of the same seed loads, never across seeds', async () => {
+    withRank(vi.fn<Rank>(async () => [{ path: '/m/near.wav', score: 0.9 }]))
+    const { result, rerender } = renderHook(
+      ({ seed, limit }) => useSimilarTracks(seed, COLLECTION, limit),
+      { wrapper: wrapper(), initialProps: { seed: '/m/seed.wav', limit: 6 } },
+    )
+    await waitFor(() => expect(result.current?.map((t) => t.title)).toEqual(['Near']))
+    withRank(vi.fn<Rank>(() => new Promise(() => {})))
+
+    rerender({ seed: '/m/seed.wav', limit: 7 })
+    expect(result.current?.map((t) => t.title)).toEqual(['Near'])
+
+    rerender({ seed: '/m/far.wav', limit: 7 })
+    expect(result.current).toBeUndefined()
+  })
 })

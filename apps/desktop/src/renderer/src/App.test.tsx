@@ -20587,6 +20587,38 @@ describe('App Similar to list', () => {
     expect(selectedRowIndexes()).toEqual([0])
   })
 
+  // Pairing a sound-alike from the keyboard is a run: each one paired hands the focus to the
+  // next. The ranking asked again for the new partner count must not empty the group meanwhile,
+  // or the focus falls back to the search and the run breaks.
+  it('keeps the sound-alikes and moves the focus to the next one after pairing one from the keyboard', async () => {
+    const pairs: [string, string][] = []
+    const addMatchingPair = vi.fn<Api['addMatchingPair']>(async (a, b) => {
+      pairs.push([a, b])
+    })
+    const rank = similarApi({
+      over: {
+        matchingPairs: vi.fn<Api['matchingPairs']>(async () => [...pairs]),
+        addMatchingPair,
+      },
+    })
+    await openSaturday()
+    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
+    const group = await screen.findByTestId('matching-similar')
+    await waitFor(() =>
+      expect(within(group).getAllByTestId('matching-similar-match')).toHaveLength(3),
+    )
+    rank.mockImplementation(() => new Promise(() => {}))
+    const first = within(group).getAllByTestId('matching-similar-match')[0]
+    expect(first).toHaveAccessibleName(expect.stringContaining('d.wav'))
+    first.focus()
+    fireEvent.keyDown(first, { key: 'Enter' })
+    await waitFor(() => expect(addMatchingPair).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('matching-partner')).toHaveTextContent('d.wav'))
+    expect(screen.getByTestId('matching-similar')).toBeInTheDocument()
+    expect(document.activeElement).toHaveAttribute('data-testid', 'matching-similar-match')
+    expect(document.activeElement).toHaveAccessibleName(expect.stringContaining('b.wav'))
+  })
+
   // Revisar metadatos reads the open playlist, which the view hides; offering it there would
   // review tracks the DJ is not looking at.
   it('turns Revisar metadatos off while the view is open and back on when it closes', async () => {
