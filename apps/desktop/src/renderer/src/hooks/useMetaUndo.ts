@@ -158,14 +158,17 @@ export function useMetaUndo(
   // The redo a grouped step dropped, kept while that step is the one revert can take back:
   // the write never happened as far as the DJ is concerned, so its redo comes back with it.
   const displaced = useRef<{ entry: MetaSnapshot[]; redo: MetaSnapshot[][] } | null>(null)
-  const held = useCallback(
+  const stacked = useCallback(
     () => [
-      ...tracksRef.current.map((t) => t.coverUrl),
       ...coversOf(stack.current),
       ...coversOf(redoStack.current),
       ...coversOf(displaced.current?.redo ?? []),
     ],
-    [tracksRef],
+    [],
+  )
+  const held = useCallback(
+    () => [...tracksRef.current.map((t) => t.coverUrl), ...stacked()],
+    [tracksRef, stacked],
   )
   const letGo = useCallback(() => {
     const gone = displaced.current
@@ -257,11 +260,15 @@ export function useMetaUndo(
       }
       if (inverse.length > 0) to.current.push(inverse)
       if (flipped.length > 0) flip.report(flipped)
-      // Revert keeps no inverse step, so the covers it puts back on the rows are held by
-      // nothing else yet: the rows only take them in the setTracks below.
+      // Judged against the rows as the patches leave them: revert keeps no inverse step, so
+      // the cover it puts back is held only by its row, and the one it takes off is held by
+      // nothing unless another row or step still shows it.
       revokeDisplacedCovers(coversOf([entry]), [
-        ...held(),
-        ...Array.from(patches.values(), (patch) => patch.coverUrl as string | undefined),
+        ...tracksRef.current.map((t) => {
+          const patch = patches.get(t.id)
+          return patch && 'coverUrl' in patch ? (patch.coverUrl as string | undefined) : t.coverUrl
+        }),
+        ...stacked(),
       ])
       setTracks((prev) =>
         prev.map((t) => {
@@ -271,7 +278,7 @@ export function useMetaUndo(
       )
       return inverse.length
     },
-    [tracksRef, setTracks, held],
+    [tracksRef, setTracks, stacked],
   )
 
   const step = useCallback(
@@ -324,14 +331,6 @@ export function useMetaUndo(
   )
   const canUndo = useCallback(() => stack.current.length > 0, [])
   const canRedo = useCallback(() => redoStack.current.length > 0, [])
-  const heldCovers = useCallback(
-    () => [
-      ...coversOf(stack.current),
-      ...coversOf(redoStack.current),
-      ...coversOf(displaced.current?.redo ?? []),
-    ],
-    [],
-  )
 
-  return { record, undo, redo, revert, canUndo, canRedo, heldCovers }
+  return { record, undo, redo, revert, canUndo, canRedo, heldCovers: stacked }
 }

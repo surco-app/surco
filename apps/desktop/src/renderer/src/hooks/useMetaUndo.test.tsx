@@ -855,6 +855,67 @@ describe('useMetaUndo', () => {
       expect(result.current.tracks[0].coverUrl).toBe('blob:own')
       expect(revoke).not.toHaveBeenCalledWith('blob:own')
     })
+
+    // Revert leaves no redo, so the cover it takes off the row is held by nothing: kept, it
+    // stayed in memory for the whole session.
+    it('frees the blob a taken-back grouped step takes off the row', () => {
+      const revoke = spyRevoke()
+      const { result } = setup([track('a', {}, { coverUrl: 'data:own' })])
+      act(() => {
+        result.current.record(result.current.tracks, { cover: true, group: 'g' })
+        result.current.setTracks((prev) => prev.map((t) => ({ ...t, coverUrl: 'blob:new' })))
+      })
+      act(() => {
+        result.current.revert('g')
+      })
+      expect(revoke).toHaveBeenCalledWith('blob:new')
+    })
+
+    it('keeps the blob a taken-back grouped step takes off a row that another row still shows', () => {
+      const revoke = spyRevoke()
+      const { result } = setup([
+        track('a', {}, { coverUrl: 'data:own' }),
+        track('b', {}, { coverUrl: 'blob:new' }),
+      ])
+      act(() => {
+        result.current.record(
+          result.current.tracks.filter((t) => t.id === 'a'),
+          { cover: true, group: 'g' },
+        )
+        result.current.setTracks((prev) =>
+          prev.map((t) => (t.id === 'a' ? { ...t, coverUrl: 'blob:new' } : t)),
+        )
+      })
+      act(() => {
+        result.current.revert('g')
+      })
+      expect(result.current.tracks.map((t) => t.coverUrl)).toEqual(['data:own', 'blob:new'])
+      expect(revoke).not.toHaveBeenCalledWith('blob:new')
+    })
+
+    it('keeps the blob a taken-back grouped step takes off the row while an undo step holds it', () => {
+      const revoke = spyRevoke()
+      const { result } = setup([track('a', {}, { coverUrl: 'data:own' })])
+      coverStep(result, 'a', 'blob:new')
+      act(() => {
+        result.current.record(result.current.tracks, { cover: true, group: 'g' })
+        result.current.setTracks((prev) => prev.map((t) => ({ ...t, coverUrl: 'data:other' })))
+      })
+      act(() => {
+        result.current.revert('g')
+      })
+      expect(result.current.tracks[0].coverUrl).toBe('blob:new')
+      act(() => {
+        result.current.record(result.current.tracks, { cover: true, group: 'h' })
+        result.current.setTracks((prev) => prev.map((t) => ({ ...t, coverUrl: 'blob:last' })))
+      })
+      act(() => {
+        result.current.revert('h')
+      })
+      expect(result.current.tracks[0].coverUrl).toBe('blob:new')
+      expect(revoke).toHaveBeenCalledWith('blob:last')
+      expect(revoke).not.toHaveBeenCalledWith('blob:new')
+    })
   })
 
   // A mixed field typed into and emptied again must leave the tracks as they were: its write
