@@ -1121,7 +1121,9 @@ function SkeletonRows({ testid, count }: { testid: string; count: number }): Rea
           <div className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 compact:py-1">
             <span className="skeleton-sweep h-[30px] w-[30px] shrink-0 rounded-md bg-[var(--color-panel-2)]" />
             <span className="min-w-0 flex-1">
-              <span className="flex items-center text-sm leading-snug">
+              {/* The bar has no text, so the line box is set by hand to the card title's
+                  text-sm leading-snug (1.375em), or the skeleton ends shorter than the card. */}
+              <span className="flex h-[1.375em] items-center text-sm">
                 <span className="skeleton-sweep h-3 w-3/4 rounded bg-[var(--color-panel-2)]" />
               </span>
               <span className="mt-0.5 flex h-4 items-center">
