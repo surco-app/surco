@@ -1562,6 +1562,15 @@ describe('DiscogsPanel keys the app owns', () => {
     expect(first).toHaveFocus()
   })
 
+  // ↓ in an input method's candidate list picks a candidate, not a result.
+  it('keeps the ↓ of a composition in the search box', () => {
+    renderPanel(browser({ query: 'uno', results }))
+    const box = screen.getByTestId('discogs-query')
+    box.focus()
+    expect(fireEvent.keyDown(box, { key: 'ArrowDown', isComposing: true })).toBe(true)
+    expect(box).toHaveFocus()
+  })
+
   it('keeps ⇧↓ in the search box for the text', () => {
     renderPanel(browser({ query: 'uno', results }))
     const box = screen.getByTestId('discogs-query')
@@ -1590,6 +1599,20 @@ describe('DiscogsPanel Escape in the search box', () => {
       window.removeEventListener('keydown', onWindowKey)
     }
   })
+
+  // Escape during a composition cancels the candidate; the search and the focus stay.
+  it.each(['uno', ''])(
+    'leaves the Escape that cancels a composition in the box (query %j)',
+    (query) => {
+      const setQuery = vi.fn()
+      renderPanel(browser({ query, setQuery }))
+      const box = screen.getByTestId('discogs-query')
+      box.focus()
+      fireEvent.keyDown(box, { key: 'Escape', isComposing: true })
+      expect(setQuery).not.toHaveBeenCalled()
+      expect(box).toHaveFocus()
+    },
+  )
 
   it('leaves an empty box', () => {
     const setQuery = vi.fn()

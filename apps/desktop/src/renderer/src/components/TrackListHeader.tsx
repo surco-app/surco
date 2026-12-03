@@ -339,6 +339,8 @@ export function TrackListHeader({
             // Escape clears a running filter, then a second press (or one on an
             // empty field) drops focus back to the list — a quick way out of a search.
             if (e.key !== 'Escape') return
+            // The Escape that cancels an input method composition belongs to the field too.
+            if (e.nativeEvent.isComposing) return
             if (search) {
               e.stopPropagation()
               setSearch('')

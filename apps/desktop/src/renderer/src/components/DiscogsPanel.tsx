@@ -710,9 +710,11 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               onChange={setQuery}
               onClear={() => setQuery('')}
               onKeyDown={(e) => {
+                // Return, ↓ and Escape inside an input method composition confirm, pick or
+                // cancel its candidate; none of them is meant for the box.
+                if (e.nativeEvent.isComposing) return
                 const bare = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
                 if (e.key === 'Enter') {
-                  if (e.nativeEvent.isComposing) return
                   setOpenedFor({ id: trackId })
                   doSearch()
                 }
