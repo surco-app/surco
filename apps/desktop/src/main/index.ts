@@ -229,6 +229,7 @@ import { runProcessTrack } from './processTrack'
 import { createProgramQueue, type ProgramQueue, type ProgramQueueDeps } from './programQueue'
 import { getProvider } from './providers'
 import { readFollowingQueue } from './queuedMembership'
+import { holdQuitUntilFlushed } from './quitFlush'
 import { createQuitGuard, quitDialog } from './quitGuard'
 import { trashRecoverably, trashWithoutRoom } from './recoverableTrash'
 import {
@@ -504,6 +505,7 @@ const sessions = {
 }
 const moments = createMoments(sessions)
 let flushEmbeddings: () => Promise<void> = async () => {}
+let embeddingsPending: () => boolean = () => false
 const broadcast = (channel: string, payload: unknown): void => {
   for (const win of BrowserWindow.getAllWindows())
     if (!win.webContents.isDestroyed()) win.webContents.send(channel, payload)
@@ -1842,6 +1844,7 @@ function registerIpc(): void {
   }
   const embeddings = registerEmbeddingIpc({ broadcast, dates: fileSignatures })
   flushEmbeddings = embeddings.flush
+  embeddingsPending = embeddings.pending
   registerCuesIpc({
     collection: rekordboxCollectionPath,
     beginMoment: moments.begin,
@@ -2997,6 +3000,18 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
+// The embedding index is written up to thirty seconds after the last vector, and the process
+// would exit first: the quit waits for it so hours of indexing are not lost.
+app.on(
+  'will-quit',
+  holdQuitUntilFlushed({
+    pending: () => embeddingsPending(),
+    flush: () => flushEmbeddings(),
+    quit: () => app.quit(),
+    limitMs: 2000,
+  }),
+)
+
 // Previewing an AIFF (or a FLAC with broken art) leaves a transcoded copy in the
 // tmpdir that playback keeps re-serving, so it can only be deleted once the app is
 // done with it — sweep them on the way out rather than letting them pile up.
@@ -3007,22 +3022,6 @@ app.on('window-all-closed', () => {
 // the quit. That is what tmpManifest is for — the next launch sweeps it — and this
 // comment used to claim the delete happened here, which made the manifest look like
 // belt-and-braces rather than the only thing covering this path.
-// The embedding index is written up to two seconds after the last vector, and the process
-// would exit first: hold the quit once until it is on disk so hours of indexing are not lost.
-let embeddingsFlushed = false
-app.on('will-quit', (event) => {
-  if (embeddingsFlushed) return
-  embeddingsFlushed = true
-  event.preventDefault()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const giveUp = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, 2000)
-  })
-  void Promise.race([flushEmbeddings().catch(() => undefined), giveUp]).finally(() => {
-    clearTimeout(timer)
-    app.quit()
-  })
-})
 app.on('will-quit', () => {
   activeConversions.killAll()
   cleanupPlaybackTemps()

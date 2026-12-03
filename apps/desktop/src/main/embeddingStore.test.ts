@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EMBEDDING_MODEL } from '../shared/embeddingAssets'
 import { type EmbeddingStore, openEmbeddingStore } from './embeddingStore'
 
-const fsControl = vi.hoisted(() => ({ openError: undefined as string | undefined, renames: 0 }))
+const fsControl = vi.hoisted(() => ({
+  openError: undefined as string | undefined,
+  renames: 0,
+  onRename: undefined as (() => void) | undefined,
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
@@ -21,6 +25,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     },
     rename: (...args: Parameters<typeof actual.rename>) => {
       fsControl.renames++
+      fsControl.onRename?.()
       return actual.rename(...args)
     },
   }
@@ -43,6 +48,7 @@ const openStore = async () => {
 beforeEach(async () => {
   fsControl.openError = undefined
   fsControl.renames = 0
+  fsControl.onRename = undefined
   dir = join(await mkdtemp(join(tmpdir(), 'surco-embedding-store-')), 'similar')
 })
 
@@ -186,6 +192,28 @@ describe('embeddingStore', () => {
     await store.put('/a.mp3', 10, vec(1))
     await store.flush()
     expect((await openStore()).get('/a.mp3', 10)).toBeDefined()
+  })
+
+  // Quitting waits only while something is pending: holding every quit to flush nothing is
+  // what left the app unable to quit.
+  it('reports nothing pending until a vector waits for its index write', async () => {
+    const store = await openStore()
+    expect(store.pending()).toBe(false)
+    await store.put('/a.mp3', 10, vec(1))
+    expect(store.pending()).toBe(true)
+    await store.flush()
+    expect(store.pending()).toBe(false)
+  })
+
+  it('stays pending while the index is being written so a quit mid-write still waits', async () => {
+    const store = await openStore()
+    await store.put('/a.mp3', 10, vec(1))
+    let duringWrite: boolean | undefined
+    fsControl.onRename = () => {
+      duringWrite = store.pending()
+    }
+    await store.flush()
+    expect(duringWrite).toBe(true)
   })
 
   it('clear cancels a pending index write so cleared entries do not come back', async () => {

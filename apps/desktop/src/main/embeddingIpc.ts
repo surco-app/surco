@@ -48,8 +48,9 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
   const assetsDir = join(dir, 'assets')
   let status: SimilarStatus = { state: 'off' }
   let storePromise: Promise<EmbeddingStore> | undefined
+  let opened: EmbeddingStore | undefined
   const store = () => {
-    storePromise ??= openEmbeddingStore(dir)
+    storePromise ??= openEmbeddingStore(dir).then((ready) => (opened = ready))
     return storePromise
   }
   const inFlight = new Map<string, Promise<boolean>>()
@@ -242,6 +243,7 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     flush: async () => {
       if (storePromise) await (await storePromise).flush()
     },
+    pending: () => opened?.pending() ?? false,
     // Only a vector computed for the old date moves: the audio is unchanged, but a vector that
     // was already stale must not be revived by a tag write.
     carry: async (path: string, fromMtimeMs: number, toMtimeMs: number) => {

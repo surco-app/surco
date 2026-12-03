@@ -224,6 +224,16 @@ describe('similar:disable', () => {
     expect(releaseEmbeddingWorker).toHaveBeenCalled()
   })
 
+  // The quit is held only for this, so a store that never opened must not report work to save.
+  it('reports pending work only while a computed vector waits for its index write', async () => {
+    const ipc = await start({ assetsPresent: true, setting: true })
+    expect(ipc.pending()).toBe(false)
+    await invoke('similar:compute', await makeFile())
+    expect(ipc.pending()).toBe(true)
+    await ipc.flush()
+    expect(ipc.pending()).toBe(false)
+  })
+
   it('forgets every vector so switching it on later never ranks by a stale engine', async () => {
     const ipc = await start({ assetsPresent: true, setting: true })
     const a = await makeFile()

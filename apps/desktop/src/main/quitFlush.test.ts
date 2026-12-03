@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from 'vitest'
+import { holdQuitUntilFlushed } from './quitFlush'
+
+const settle = () => new Promise((r) => setTimeout(r, 20))
+
+// Electron ignores app.quit() while it is still dispatching will-quit, and the microtasks a
+// listener queues run before that dispatch returns. A quit re-issued from a promise that
+// settled at once was dropped, and Surco never exited.
+function fakeElectron() {
+  let dispatching = false
+  let exits = 0
+  let listener: (event: { preventDefault: () => void }) => void = () => {}
+  const willQuit = async () => {
+    let prevented = false
+    dispatching = true
+    listener({ preventDefault: () => (prevented = true) })
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    dispatching = false
+    if (!prevented) exits++
+  }
+  return {
+    listen: (fn: typeof listener) => (listener = fn),
+    quit: () => {
+      if (!dispatching) void willQuit()
+    },
+    exits: () => exits,
+  }
+}
+
+function setup(over: { pending?: () => boolean; flush?: () => Promise<void> } = {}) {
+  const app = fakeElectron()
+  const flush = vi.fn(over.flush ?? (async () => {}))
+  app.listen(
+    holdQuitUntilFlushed({
+      pending: over.pending ?? (() => true),
+      flush,
+      quit: app.quit,
+      limitMs: 100,
+    }),
+  )
+  return { app, flush }
+}
+
+describe('holdQuitUntilFlushed', () => {
+  it('lets the quit through untouched when nothing waits to be written', async () => {
+    const { app, flush } = setup({ pending: () => false })
+    app.quit()
+    await settle()
+    expect(flush).not.toHaveBeenCalled()
+    expect(app.exits()).toBe(1)
+  })
+
+  it('quits once the index is on disk even when the write finishes at once', async () => {
+    const { app, flush } = setup()
+    app.quit()
+    await settle()
+    expect(flush).toHaveBeenCalledTimes(1)
+    expect(app.exits()).toBe(1)
+  })
+
+  it('holds the quit until the index is written so hours of indexing are not lost', async () => {
+    let written: () => void = () => {}
+    const { app } = setup({ flush: () => new Promise<void>((r) => (written = r)) })
+    app.quit()
+    await settle()
+    expect(app.exits()).toBe(0)
+    written()
+    await settle()
+    expect(app.exits()).toBe(1)
+  })
+
+  it('gives up on a write that never ends so the app still quits', async () => {
+    const { app } = setup({ flush: () => new Promise<void>(() => {}) })
+    app.quit()
+    await new Promise((r) => setTimeout(r, 150))
+    expect(app.exits()).toBe(1)
+  })
+
+  // A failed write leaves the index pending, and holding again would loop forever.
+  it('holds only once even when the write failed and is still pending', async () => {
+    const { app, flush } = setup({ flush: async () => Promise.reject(new Error('disk full')) })
+    app.quit()
+    await settle()
+    expect(flush).toHaveBeenCalledTimes(1)
+    expect(app.exits()).toBe(1)
+  })
+})

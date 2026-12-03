@@ -17,6 +17,7 @@ export interface EmbeddingStore {
   carry(path: string, toMtimeMs: number): Promise<void>
   entries(): ReadonlyMap<string, Float32Array>
   flush(): Promise<void>
+  pending(): boolean
   clear(): Promise<void>
 }
 
@@ -87,11 +88,8 @@ export const openEmbeddingStore = async (dir: string): Promise<EmbeddingStore> =
     }
     return enqueue(async () => {
       if (!dirty) return
+      await writeIndex()
       dirty = false
-      await writeIndex().catch((error) => {
-        dirty = true
-        throw error
-      })
     })
   }
 
@@ -136,6 +134,7 @@ export const openEmbeddingStore = async (dir: string): Promise<EmbeddingStore> =
       })
     },
     flush,
+    pending: () => dirty,
     carry(path, toMtimeMs) {
       return enqueue(async () => {
         const entry = rows.get(path)
