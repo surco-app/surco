@@ -1477,12 +1477,18 @@ describe('Files and the source playlists keep their own tracks', () => {
     await waitFor(() => expect(result.current.tracks[0]?.loadingMeta).toBeFalsy())
     await act(async () => {
       await result.current.addPaths(['/m/a.aiff'], {
-        '/m/a.aiff': { meta: tags({ title: 'Saved' }), coverUrl: 'https://i.discogs.com/primary.jpeg' },
+        '/m/a.aiff': {
+          meta: tags({ title: 'Saved' }),
+          coverUrl: 'https://i.discogs.com/primary.jpeg',
+        },
       })
     })
     const track = result.current.tracks[0]
     expect(track.coverUrl).toBe('https://i.discogs.com/primary.jpeg')
-    expect(coverSourceOf(track)).toEqual({ coverUrl: 'https://i.discogs.com/primary.jpeg', coverPath: undefined })
+    expect(coverSourceOf(track)).toEqual({
+      coverUrl: 'https://i.discogs.com/primary.jpeg',
+      coverPath: undefined,
+    })
   })
 
   it('keeps what the user typed on a playlist row over the saved session it joins', async () => {
@@ -1824,5 +1830,49 @@ describe('the full-screen section across playlist reads', () => {
     })
 
     expect(section.result.current.maximized).toBeNull()
+  })
+})
+
+// A Music playlist read trusts one file per folder on a network share; the disk check the
+// list makes on opening finds every file that is gone, and asks Music whether it moved them.
+describe('Music tracks found gone when a playlist opens', () => {
+  const entry = (path: string, musicPersistentId: string) => ({
+    path,
+    separator: false,
+    meta: {},
+    musicPersistentId,
+  })
+  const playlist = [entry('/Volumes/Old/a.aiff', 'A1'), entry('/Volumes/Old/b.aiff', 'B2')]
+  const onDisk = (paths: string[]) =>
+    Promise.resolve(paths.filter((p) => p !== '/Volumes/Old/b.aiff'))
+
+  it('hands the gone tracks to Music and counts none of them missing once Music moved them', async () => {
+    const onMusicFilesGone = vi.fn(async () => true)
+    const { result } = setup({ expandPaths: vi.fn(onDisk) }, { onMusicFilesGone })
+    let missing = -1
+    await act(async () => {
+      missing = await result.current.openSourcePlaylist(playlist, 'appleMusic')
+    })
+    expect(onMusicFilesGone).toHaveBeenCalledExactlyOnceWith(['B2'])
+    expect(missing).toBe(0)
+  })
+
+  it('still counts the gone tracks when Music has them where they were', async () => {
+    const onMusicFilesGone = vi.fn(async () => false)
+    const { result } = setup({ expandPaths: vi.fn(onDisk) }, { onMusicFilesGone })
+    let missing = -1
+    await act(async () => {
+      missing = await result.current.openSourcePlaylist(playlist, 'appleMusic')
+    })
+    expect(missing).toBe(1)
+  })
+
+  it('asks Music nothing when every file is there', async () => {
+    const onMusicFilesGone = vi.fn(async () => true)
+    const { result } = setup({}, { onMusicFilesGone })
+    await act(async () => {
+      await result.current.openSourcePlaylist(playlist, 'appleMusic')
+    })
+    expect(onMusicFilesGone).not.toHaveBeenCalled()
   })
 })

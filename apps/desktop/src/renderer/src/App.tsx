@@ -1015,6 +1015,13 @@ export default function App(): React.JSX.Element {
       pushImportNotice(store, 'meta-read-failed', tr('notices.metaReadFailed', { count })),
     onMetaFilesMissing: (count) =>
       pushImportNotice(store, 'meta-files-missing', tr('notices.metaFilesMissing', { count })),
+    // Music may have moved them, in a folder a read took as unmoved from one file: the
+    // playlist is then read again at their new files.
+    onMusicFilesGone: async (persistentIds) => {
+      const moved = await window.api.relocateAppleMusicTracks(persistentIds)
+      if (moved) void queryClient.invalidateQueries({ queryKey: ['source-playlist', 'appleMusic'] })
+      return moved
+    },
     // Same card as the files missing when the playlist opened: the background check found
     // these gone later, since the files Surco knows are taken as there at the opening.
     onSourceFilesGone: (count) => {

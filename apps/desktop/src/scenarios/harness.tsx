@@ -1234,6 +1234,7 @@ function scenarioApi(
       // The fake Music has no library database, and main's reader would open the real one in
       // ~/Music: answered as unreadable, the tab asks Music, as it does when the read fails.
       loadAppleMusicLibraryPlaylistTracks: async () => null,
+      relocateAppleMusicTracks: async () => false,
       loadAppleMusicPlaylistsCached: () => invokeMain('applemusic:playlistsCached'),
       loadAppleMusicPlaylistCached: (pid) => invokeMain('applemusic:playlistCached', pid),
       appleMusicArtwork: (pids) => invokeMain('applemusic:artwork', pids),

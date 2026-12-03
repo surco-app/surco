@@ -273,6 +273,8 @@ export interface Api {
   loadAppleMusicPlaylistsCached: () => Promise<AppleMusicPlaylist[] | null>
   loadAppleMusicPlaylistCached: (persistentId: string) => Promise<AppleMusicPlaylistTracks | null>
   loadAppleMusicRecentCount: () => Promise<number>
+  // Whether Music has any of these tracks, found gone from disk, at a new file.
+  relocateAppleMusicTracks: (persistentIds: string[]) => Promise<boolean>
   appleMusicArtwork: (
     persistentIds: string[],
   ) => Promise<Record<string, { coverPath: string; coverUrl: string }>>

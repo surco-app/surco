@@ -31,6 +31,7 @@ import {
   readAppleMusicPlaylist,
   readLibraryPlaylist,
   readMusicRecentCount,
+  relocateMusicTracks,
   readPlaylistMembers,
 } from './appleMusicPlaylists'
 import {
@@ -298,6 +299,17 @@ export function registerAppleMusicIpc(
 
   // Recently added's count for the tree. None when the database cannot be read, so the tab
   // still opens.
+  // The tracks of an open playlist the list found gone from disk. True when Music has any of
+  // them at a new file, so the playlist is read again; a failed ask changes nothing.
+  ipcMain.handle('applemusic:relocate', (_e, persistentIds: string[]) =>
+    process.platform === 'darwin'
+      ? relocateMusicTracks(persistentIds).catch((err: unknown) => {
+          log.warn('relocating Music tracks failed', err)
+          return false
+        })
+      : false,
+  )
+
   ipcMain.handle('applemusic:recentCount', () =>
     process.platform === 'darwin'
       ? readMusicRecentCount().catch((err: unknown) => {

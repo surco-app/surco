@@ -17070,6 +17070,38 @@ describe('App empty screen offers a single way in', () => {
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
       expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
     })
+ 
+    // A read trusts one file per folder on a NAS, so a folder Music moved only in part reached
+    // the list at old paths and the opening said they had no file. Music is asked about them
+    // and the playlist read again at the new files, with no notice.
+    it('reads the playlist again at the new files when Music moved the ones found gone', async () => {
+      const read = (b: string) => ({
+        paths: ['/m/a.wav', b],
+        persistentIds: { '/m/a.wav': 'A1', [b]: 'B2' },
+        meta: {},
+        missing: 0,
+      })
+      const relocateAppleMusicTracks = vi.fn().mockResolvedValue(true)
+      reviewApi({
+        loadAppleMusicPlaylists: vi
+          .fn()
+          .mockResolvedValue([{ persistentId: 'P1', name: 'Friday', folder: null, count: 2 }]),
+        loadAppleMusicPlaylistTracks: vi
+          .fn()
+          .mockResolvedValueOnce(read('/old/b.wav'))
+          .mockResolvedValue(read('/nas/b.wav')),
+        expandPaths: vi.fn(async (paths: string[]) => paths.filter((p) => p !== '/old/b.wav')),
+        relocateAppleMusicTracks,
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-appleMusic'))
+      fireEvent.click(await screen.findByTestId('source-node-P1'))
+
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(relocateAppleMusicTracks).toHaveBeenCalledWith(['B2'])
+      await act(async () => {})
+      expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
+    })
   })
 
   // The panel is where people aim a folder: a drop anywhere on it, the text included,
