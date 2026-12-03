@@ -81,4 +81,44 @@ describe('useSimilarTracks', () => {
     })
     await waitFor(() => expect(result.current).toEqual([]))
   })
+
+  // «Hacer matching» pairs the row's contentId: a row kept from a collection read before a
+  // retitle, or from another tab's collection of the same size, pairs the wrong entry.
+  it('hands back the rows of the collection now open, not those of an earlier read', async () => {
+    withRank(vi.fn<Rank>(async () => [{ path: '/m/near.wav', score: 0.5 }]))
+    const { result, rerender } = renderHook(
+      ({ rows }) => useSimilarTracks('/m/seed.wav', rows, 6),
+      { wrapper: wrapper(), initialProps: { rows: COLLECTION } },
+    )
+    await waitFor(() => expect(result.current?.map((t) => t.title)).toEqual(['Near']))
+
+    const reread = COLLECTION.map((t) => ({
+      ...t,
+      contentId: `rb:${t.contentId}`,
+      title: `${t.title}!`,
+    }))
+    rerender({ rows: reread })
+
+    await waitFor(() => expect(result.current?.map((t) => t.contentId)).toEqual(['rb:2']))
+    expect(result.current?.[0]?.title).toBe('Near!')
+  })
+
+  it('ranks again when a collection of the same size holds other files', async () => {
+    const rank = vi.fn<Rank>(async () => [])
+    withRank(rank)
+    const { rerender } = renderHook(({ rows }) => useSimilarTracks('/m/seed.wav', rows, 6), {
+      wrapper: wrapper(),
+      initialProps: { rows: COLLECTION },
+    })
+    await waitFor(() => expect(rank).toHaveBeenCalledTimes(1))
+
+    rerender({ rows: COLLECTION.map((t) => ({ ...t, path: t.path && `/other${t.path}` })) })
+
+    await waitFor(() => expect(rank).toHaveBeenCalledTimes(2))
+    expect(rank).toHaveBeenLastCalledWith(
+      '/m/seed.wav',
+      expect.arrayContaining(['/other/m/far.wav']),
+      6,
+    )
+  })
 })
