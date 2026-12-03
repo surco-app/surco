@@ -1012,6 +1012,24 @@ describe('DiscogsPanel while the pointer is over the results', () => {
     expect(screen.getAllByTestId('discogs-track')).toHaveLength(1)
   })
 
+  // Holding the whole view carried the old search's open disc and "Suggested" tag into the
+  // new search, leaving that disc unfolded on a skeleton for good.
+  it('does not carry the previous search open disc into a new search', () => {
+    const { rerender } = renderPanel(
+      browser({
+        query: 'x',
+        results: [a, b],
+        suggestedKey: 'discogs:1',
+        openKey: 'discogs:1',
+        release: { ...releaseC, id: 1, title: 'Album A' },
+      }),
+    )
+    fireEvent.pointerEnter(screen.getByTestId('discogs-results'))
+    rerender(panel(browser({ query: 'y', results: [a, b] })))
+    expect(screen.getAllByTestId('discogs-result')[0]).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('result-suggested')).toBeNull()
+  })
+
   // The user's own click is never held: it opens the row under the pointer at once.
   it('opens a row the user clicks right away', () => {
     const previewRelease = vi.fn()

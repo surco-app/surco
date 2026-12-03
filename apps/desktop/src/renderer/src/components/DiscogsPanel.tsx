@@ -176,14 +176,17 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     choosingBest: liveChoosingBest,
   }
   const view = useRef(liveView)
-  if (!pointerIn || userActed.current) {
+  const viewQuery = useRef(query)
+  const searchChanged = viewQuery.current !== query
+  viewQuery.current = query
+  if (!pointerIn || userActed.current || searchChanged) {
     view.current = liveView
     userActed.current = false
   } else {
-    view.current = {
-      ...view.current,
-      results: holdOrder(view.current.results, liveResults, resultKeyOf),
-    }
+    // When the list differs the order can't be held, so the whole live view replaces the
+    // frozen one instead of dragging the old open disc and suggestion along.
+    const ordered = holdOrder(view.current.results, liveResults, resultKeyOf)
+    view.current = ordered === liveResults ? liveView : { ...view.current, results: ordered }
   }
   const { results, openKey, suggestedKey, suggestedConfident, choosingBest } = view.current
   // Only the open card shows the placeholder rows, so one handoff serves the whole list.
