@@ -23,7 +23,11 @@ import {
   savePlaylistMembers,
   saveTrackLocations,
 } from './appleMusicPlaylistCache'
-import { readLibraryPlaylist, relocateMusicTracks } from './appleMusicPlaylists'
+import {
+  readLibraryPlaylist,
+  relocateMusicTracks,
+  verifyMusicLocations,
+} from './appleMusicPlaylists'
 
 afterAll(() => rmSync(app.getPath('userData'), { recursive: true, force: true }))
 
@@ -417,5 +421,86 @@ describe('relocating the Music tracks the disk check found gone', () => {
 
     expect(moved).toEqual([])
     expect(run).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Consolidate copies the files into Music's folder and leaves the originals, so every check that
+// looks at the disk passes while Music and the DJ programs use the copies: only asking Music
+// where each track is tells. Done once per playlist and session, after it shows.
+describe('verifying the files of an open Music playlist against Music', () => {
+  const US = '\u001f'
+  const RS = '\u001e'
+  const A = 'AAAAAAAAAAAAAAA1'
+  const B = 'BBBBBBBBBBBBBBB2'
+  const HOME = '/Users/dj/Music/'
+  const COPY = '/Volumes/Public/Music/Media.localized/'
+
+  it('keeps the file Music now uses for a track whose old file is still on disk, and says which', async () => {
+    saveTrackLocations({
+      [A]: { path: `${HOME}a.wav`, modified: 'M' },
+      [B]: { path: `${COPY}Music/b.wav`, modified: 'M' },
+    })
+    const run = vi.fn(async () => `${A}${US}${COPY}Music/a.wav${RS}${B}${US}${COPY}Music/b.wav`)
+
+    expect(await verifyMusicLocations([A, B], run)).toEqual([
+      { from: `${HOME}a.wav`, to: `${COPY}Music/a.wav` },
+    ])
+    expect(loadTrackLocations()[A]).toEqual({ path: `${COPY}Music/a.wav`, modified: 'M' })
+  })
+
+  it('says nothing moved when Music has every track where Surco has it', async () => {
+    saveTrackLocations({ [A]: { path: `${HOME}a.wav`, modified: 'M' } })
+    const run = vi.fn(async () => `${A}${US}${HOME}a.wav`)
+
+    expect(await verifyMusicLocations([A], run)).toEqual([])
+  })
+
+  // A track Music marks with "!" has no file to move a row to: the next read sorts it out.
+  it('takes no track Music gives no file for as moved', async () => {
+    saveTrackLocations({ [A]: { path: `${HOME}a.wav`, modified: 'M' } })
+    const run = vi.fn(async () => '')
+
+    expect(await verifyMusicLocations([A], run)).toEqual([])
+  })
+
+  it('asks Music nothing for tracks Surco never resolved, which the next read resolves anyway', async () => {
+    saveTrackLocations({})
+    const run = vi.fn(async () => '')
+
+    expect(await verifyMusicLocations([A], run)).toEqual([])
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  // The ids travel inside the script, which goes to osascript as an argument: tens of thousands
+  // of them passed the argument limit of macOS.
+  it('asks Music in batches, so a library of tens of thousands of tracks fits each call', async () => {
+    const ids = Array.from({ length: 4500 }, (_, i) => `ID${String(i).padStart(14, '0')}`)
+    saveTrackLocations(
+      Object.fromEntries(ids.map((id) => [id, { path: `${HOME}${id}.wav`, modified: 'M' }])),
+    )
+    const scripts: string[] = []
+    const run = vi.fn(async (script: string) => {
+      scripts.push(script)
+      return ''
+    })
+
+    await verifyMusicLocations(ids, run)
+
+    expect(scripts.length).toBeGreaterThan(1)
+    for (const script of scripts) expect(script.length).toBeLessThan(200_000)
+  })
+
+  // A read can store a newer stamp for a track while Music is being asked: keeping the older
+  // one would make the next read resolve the track again for nothing.
+  it('leaves a track another read stored meanwhile as that read left it', async () => {
+    saveTrackLocations({ [A]: { path: `${HOME}a.wav`, modified: 'M1' } })
+    const run = vi.fn(async () => {
+      saveTrackLocations({ [A]: { path: `${COPY}a.wav`, modified: 'M2' } })
+      return `${A}${US}${COPY}a.wav`
+    })
+
+    await verifyMusicLocations([A], run)
+
+    expect(loadTrackLocations()[A]).toEqual({ path: `${COPY}a.wav`, modified: 'M2' })
   })
 })
