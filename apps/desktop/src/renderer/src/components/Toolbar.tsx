@@ -432,7 +432,9 @@ export function PrimaryAction({
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           {/* Spoken by the status regions at the top of the header, not here: the
             button's own name is the cancel action. */}
-          <span className="tabular-nums">{runningLabel}</span>
+          <span data-testid={`${testid}-label`} className="tabular-nums">
+            {runningLabel}
+          </span>
         </>
       ) : (
         <>
@@ -448,7 +450,9 @@ export function PrimaryAction({
                 {sizer}
               </span>
             ))}
-            <span className="[grid-area:1/1]">{label}</span>
+            <span data-testid={`${testid}-label`} className="[grid-area:1/1]">
+              {label}
+            </span>
           </span>
         </>
       )}

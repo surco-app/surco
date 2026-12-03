@@ -446,7 +446,7 @@ describe('MusicReview', () => {
     )
     expect(screen.getByTestId('music-review-apply-divider')).toBeVisible()
     expect(screen.getByTestId('music-review-apply')).toBeVisible()
-    expect(screen.getByTestId('music-review-apply')).toHaveTextContent('Apply 1 change')
+    expect(screen.getByTestId('music-review-apply')).toHaveAccessibleName('Apply 1 change')
   })
 
   // Once Apply has come in, the toolbar would jump again every time unstaging or applying
@@ -464,7 +464,8 @@ describe('MusicReview', () => {
     expect(screen.getByTestId('music-review-apply-divider')).toBeVisible()
     expect(screen.getByTestId('music-review-apply')).toBeVisible()
     expect(screen.getByTestId('music-review-apply')).toBeDisabled()
-    expect(screen.getByTestId('music-review-apply')).toHaveTextContent('Apply 0 changes')
+    expect(screen.getByTestId('music-review-apply')).toHaveAccessibleName('Apply 0 changes')
+    expect(screen.getByTestId('music-review-apply-label')).toHaveTextContent(/^Apply 0 changes$/)
   })
 
   // The button's width followed its label, so every stage or unstage moved Commands and the
@@ -806,7 +807,7 @@ describe('MusicReview', () => {
       />,
     )
     expect(screen.getByTestId('music-review-apply')).toBeEnabled()
-    expect(screen.getByTestId('music-review-apply')).toHaveTextContent('Apply 3 changes')
+    expect(screen.getByTestId('music-review-apply')).toHaveAccessibleName('Apply 3 changes')
   })
 
   describe('while a run goes', () => {
@@ -877,7 +878,7 @@ describe('MusicReview', () => {
             onConfirm={vi.fn()}
           />,
         )
-        const text = screen.getByTestId('music-review-apply').textContent
+        const text = screen.getByTestId('music-review-apply-label').textContent
         unmount()
         return text
       }
@@ -2639,7 +2640,7 @@ describe('list review', () => {
     it('names the steps after the files and the list', () => {
       const label = (phase: Review['phase']) => {
         const { unmount } = action(phase)
-        const text = screen.getByTestId('music-review-apply').textContent
+        const text = screen.getByTestId('music-review-apply-label').textContent
         unmount()
         return text
       }
@@ -2664,7 +2665,9 @@ describe('list review', () => {
       const button = screen.getByTestId('music-review-apply')
       expect(button).toBeDisabled()
       expect(button).not.toHaveAccessibleName('Stop')
-      expect(button).toHaveTextContent(/^Removing duplicates$/)
+      expect(screen.getByTestId('music-review-apply-label')).toHaveTextContent(
+        /^Removing duplicates$/,
+      )
     })
   })
 
