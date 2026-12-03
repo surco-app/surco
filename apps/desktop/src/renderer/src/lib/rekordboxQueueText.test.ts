@@ -122,7 +122,7 @@ describe('rekordbox queue text', () => {
   })
 
   it('names a waiting Matching pair in the queue pill', () => {
-    expect(partText(tr, { kind: 'matching' })).toBe('Matching')
+    expect(partText(tr, { kind: 'matching', action: 'add', pair: ['1', '2'] })).toBe('Matching')
   })
 
   it('names a waiting comment in the queue pill in every language, so the DJ sees only the comment is coming', () => {

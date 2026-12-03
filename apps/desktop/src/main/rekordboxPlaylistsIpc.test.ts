@@ -14,6 +14,10 @@ vi.mock('./rekordboxDb', async (importOriginal) => {
   const real = await importOriginal<typeof import('./rekordboxDb')>()
   return { ...real, openRekordboxDb: vi.fn(real.openRekordboxDb) }
 })
+vi.mock('./worker', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./worker')>()
+  return { ...real, readRekordbox: vi.fn(real.readRekordbox) }
+})
 
 import type { DjEditMain } from '../shared/djApi'
 import type {
@@ -31,13 +35,14 @@ import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlay
 import {
   collectionAvailable,
   collectionMemo,
-  type PlaylistEditHost,
+  type RekordboxEditHost,
   rekordboxEdit,
   rekordboxRead,
   withCollection,
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
 import { createRekordboxQueue, type QueueApply, type RekordboxQueue } from './rekordboxQueue'
+import { readRekordbox } from './worker'
 
 describe('withCollection', () => {
   it('falls back when there is no collection, the normal case for a user without rekordbox', () => {
@@ -124,7 +129,7 @@ function handler(channel: string): (...args: unknown[]) => unknown {
 
 let section: DjEditMain
 
-function register(collection: () => string, host: PlaylistEditHost): void {
+function register(collection: () => string, host: RekordboxEditHost): void {
   section = rekordboxEdit(collection, host)
 }
 
@@ -230,6 +235,202 @@ describe('rekordboxEdit Matching', () => {
     expect(queue.queuedOps()).toMatchObject([
       { kind: 'match', action: 'remove', pair: ['101', '102'] },
     ])
+  })
+
+  // The DJ sees a waiting pair among the partners and removes it there: it never reached
+  // rekordbox, so taking it out of the queue is the whole removal, and the partner goes at once
+  // instead of waiting for rekordbox to close to add and then unpair it.
+  it('takes a waiting pair out of the queue when the DJ unpairs it, writing nothing', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const queue = queueFor(path)
+    register(() => path, { isRunning: async () => true, queue })
+    await section.match?.('add', ['101', '102'], 'x')
+    expect(await section.match?.('remove', ['102', '101'], 'x')).toEqual({ applied: true })
+    expect(queue.queuedOps()).toEqual([])
+  })
+
+  // Answered as written with one add still waiting, rekordbox would get the pair back on close
+  // and the DJ's unpairing would be lost without a word.
+  it('takes every waiting pairing of the pair out of the queue when the DJ unpairs it', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const queue = queueFor(path)
+    queue.enqueue([
+      { id: 'w1', kind: 'match', action: 'add', pair: ['101', '102'], label: 'x' },
+      { id: 'o', kind: 'match', action: 'add', pair: ['103', '101'], label: 'other' },
+      { id: 'w2', kind: 'match', action: 'add', pair: ['102', '101'], label: 'x' },
+    ])
+    register(() => path, { isRunning: async () => true, queue })
+    expect(await section.match?.('remove', ['101', '102'], 'x')).toEqual({ applied: true })
+    expect(queue.queuedOps()).toMatchObject([{ id: 'o' }])
+  })
+
+  it('takes a waiting unpairing back when the DJ undoes it, leaving the pair as rekordbox has it', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      matches: [{ ContentID1: '101', ContentID2: '102' }],
+    })
+    const queue = queueFor(path)
+    register(() => path, { isRunning: async () => true, queue })
+    await section.match?.('remove', ['101', '102'], 'x')
+    expect(
+      await section.matchAll?.('add', [
+        { pair: ['103', '101'], label: 'other' },
+        { pair: ['101', '102'], label: 'x' },
+      ]),
+    ).toEqual([{ applied: false, queued: true, opId: expect.any(String) }, { applied: true }])
+    expect(queue.queuedOps()).toMatchObject([
+      { kind: 'match', action: 'add', pair: ['103', '101'] },
+    ])
+  })
+  // rekordbox writes its own collection while it is open, so what waits may no longer match it:
+  // the DJ paired the tracks in rekordbox too after Surco queued the pair. Dropping the waiting
+  // add is then not the removal, which still has to be written when rekordbox closes.
+  const waitingFor = (path: string, action: 'add' | 'remove') => {
+    const queue = queueFor(path)
+    queue.enqueue([{ id: 'w', kind: 'match', action, pair: ['101', '102'], label: 'x' }])
+    register(() => path, { isRunning: async () => true, queue })
+    return queue
+  }
+
+  it('still unpairs a pair rekordbox has by now when an add for it was waiting', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      matches: [{ ContentID1: '101', ContentID2: '102' }],
+    })
+    const queue = waitingFor(path, 'add')
+    expect(await section.match?.('remove', ['101', '102'], 'x')).toEqual({
+      applied: false,
+      queued: true,
+      opId: expect.any(String),
+    })
+    expect(queue.queuedOps()).toMatchObject([
+      { kind: 'match', action: 'remove', pair: ['101', '102'] },
+    ])
+  })
+
+  it('still pairs a pair rekordbox no longer has when an unpairing for it was waiting', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const queue = waitingFor(path, 'remove')
+    expect(await section.match?.('add', ['102', '101'], 'x')).toEqual({
+      applied: false,
+      queued: true,
+      opId: expect.any(String),
+    })
+    expect(queue.queuedOps()).toMatchObject([
+      { kind: 'match', action: 'add', pair: ['102', '101'] },
+    ])
+  })
+
+  // A read that fails says nothing of how rekordbox stands, so the waiting step stays: taking
+  // it back blind could leave the pair opposite to what the DJ asked. The undo waits behind it
+  // and, written last, still leaves the pair as asked.
+  it('drops nothing when the pairs cannot be read, and queues the undo behind the waiting step', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      matches: [{ ContentID1: '101', ContentID2: '102' }],
+    })
+    const queue = waitingFor(path, 'remove')
+    vi.mocked(readRekordbox).mockRejectedValueOnce(new Error('database is locked'))
+    expect(await section.match?.('add', ['101', '102'], 'x')).toEqual({
+      applied: false,
+      queued: true,
+      opId: expect.any(String),
+    })
+    expect(queue.queuedOps()).toMatchObject([
+      { id: 'w', kind: 'match', action: 'remove' },
+      { kind: 'match', action: 'add', pair: ['101', '102'] },
+    ])
+  })
+
+  // In the app every flush and every Matching step wait their turn on the same library chain,
+  // but nothing in the take-back itself relied on it: a flush that wrote the waiting step while
+  // rekordbox's pairs were being read left a read from before the write, the waiting step was
+  // dropped as if it had never reached rekordbox, and the DJ's undo was answered as done while
+  // the pair stayed as the dropped step left it.
+  it('still writes the undo when a flush writes the waiting step while the pairs are read', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      matches: [{ ContentID1: '101', ContentID2: '102' }],
+    })
+    let running = true
+    let wrote: () => void = () => {}
+    const written = new Promise<void>((resolve) => {
+      wrote = resolve
+    })
+    let open: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    let text: string | null = null
+    const queue = createRekordboxQueue({
+      store: {
+        read: () => text,
+        write: (t) => {
+          text = t
+        },
+        setAside: () => {
+          text = null
+        },
+      },
+      collection: () => path,
+      applyBatch: async (c, ops, ensureClosed, stillQueued) => {
+        const result = await applyRekordboxBatch(c, ops, {
+          ensureClosed,
+          stillQueued,
+          sessionBackup: async () => {},
+        })
+        wrote()
+        await gate
+        return result
+      },
+      repoint: async () => [],
+      nodeStamps: async () => ({}),
+      onChange: () => {},
+    })
+    queue.enqueue([{ id: 'w', kind: 'match', action: 'remove', pair: ['101', '102'], label: 'x' }])
+    register(() => path, { isRunning: async () => running, queue })
+    const read = vi.mocked(readRekordbox).getMockImplementation()
+    vi.mocked(readRekordbox).mockImplementationOnce(async (...args) => {
+      const answer = await read?.(...args)
+      running = false
+      void queue.apply(async () => !running)
+      await written
+      return answer as never
+    })
+
+    const undoing = section.match?.('add', ['101', '102'], 'x')
+    await written
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    open()
+    await undoing
+    await queue.settled()
+
+    const db = openRekordboxDb(path, { readonly: true })
+    expect(db && readMatchingPairs(db)).toEqual([['101', '102']])
+  })
+
+  it('answers a pair named twice in one step the same both times, writing it once', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      matches: [{ ContentID1: '101', ContentID2: '102' }],
+    })
+    const queue = waitingFor(path, 'add')
+    const [first, second] =
+      (await section.matchAll?.('remove', [
+        { pair: ['101', '102'], label: 'a' },
+        { pair: ['102', '101'], label: 'b' },
+      ])) ?? []
+    expect(first).toEqual({ applied: false, queued: true, opId: expect.any(String) })
+    expect(second).toEqual(first)
+    expect(queue.queuedOps()).toMatchObject([{ kind: 'match', action: 'remove' }])
   })
 })
 
@@ -464,6 +665,8 @@ describe('rekordboxEdit', () => {
       applyNew: vi.fn(async () => ({ status: 'refused', reason: 'backup-failed' }) as const),
       drop: vi.fn(),
       outcomeOf: vi.fn(),
+      queuedOps: () => [],
+      busy: () => false,
     }
     register(() => path, {
       isRunning: async () => false,
@@ -523,7 +726,13 @@ describe('rekordboxEdit', () => {
       }),
     )
     const ownId = (): string => applyNew.mock.calls[0][0][0].id
-    const queue = { applyNew, drop: vi.fn(), outcomeOf: vi.fn() }
+    const queue = {
+      applyNew,
+      drop: vi.fn(),
+      outcomeOf: vi.fn(),
+      queuedOps: () => [],
+      busy: () => false,
+    }
     const onApplied = vi.fn()
     register(() => path, {
       isRunning: async () => false,

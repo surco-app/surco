@@ -132,6 +132,9 @@ export interface DiscogsBrowser {
   // The box holds a term the search has not run yet: the tag read or the typing pause is
   // holding its commit, so the list is about to fill rather than idle.
   searchPending: boolean
+  // Changes whenever a new search starts, a retry or a filter change included, so a view
+  // frozen under the pointer knows when it belongs to an older search.
+  run: string
   // A search that ran and settled with zero rows to show — distinct from the idle,
   // never-searched state so the panel can offer a "no matches" placeholder instead of the
   // "choose an album" hint.
@@ -704,6 +707,7 @@ export function useDiscogsBrowser(
       loading,
       busy,
       searchPending,
+      run: runKey,
       noResults,
       error,
       failedSources,
@@ -730,6 +734,7 @@ export function useDiscogsBrowser(
       loading,
       busy,
       searchPending,
+      runKey,
       noResults,
       error,
       failedSources,

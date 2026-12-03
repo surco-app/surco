@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { ipcMain } from 'electron'
-import type { DjEditMain, DjReadMain } from '../shared/djApi'
+import type { DjEditMain, DjReadMain, MatchingPairEdit } from '../shared/djApi'
 import { mediaPathFromUrl } from '../shared/media'
 import type { RekordboxEditResult, RekordboxPlaylistEdit } from '../shared/types'
 import { pathAliasesOf } from './libraryPathKey'
@@ -10,7 +10,8 @@ import { serialLibraryFlush } from './libraryTagSync'
 import { applyEditOps, type PlaylistEditHost } from './playlistEditApply'
 import { rekordboxRawKey } from './rekordboxDb'
 import { readNodeStamps } from './rekordboxMasterXml'
-import type { EditOp, QueueOp } from './rekordboxQueueOps'
+import type { RekordboxQueue } from './rekordboxQueue'
+import type { EditOp, MatchOp, QueueOp } from './rekordboxQueueOps'
 import type { RekordboxReadAnswer, RekordboxReadArg, RekordboxReadName } from './rekordboxReads'
 import { readRekordbox } from './worker'
 
@@ -77,10 +78,61 @@ export function rekordboxRead(
   }
 }
 
+export interface RekordboxEditHost extends PlaylistEditHost {
+  queue: PlaylistEditHost['queue'] & Pick<RekordboxQueue, 'queuedOps' | 'busy'>
+}
+
 // The collection path is resolved on every call, not captured once: the user can change
 // the override in Settings while Surco runs.
-export function rekordboxEdit(collection: () => string, host: PlaylistEditHost): DjEditMain {
+export function rekordboxEdit(collection: () => string, host: RekordboxEditHost): DjEditMain {
   const run = (path: string, ops: QueueOp[]) => applyEditOps(host, ops, path)
+  const samePair = ([a, b]: [string, string], [c, d]: [string, string]): boolean =>
+    (a === c && b === d) || (a === d && b === c)
+  const waitingOpposite = (action: MatchOp['action'], pair: [string, string]) =>
+    host.queue
+      .queuedOps()
+      .filter(
+        (op): op is MatchOp =>
+          op.kind === 'match' && op.action !== action && samePair(op.pair, pair),
+      )
+  // A pair still waiting for rekordbox to close is taken back by the opposite step: every waiting
+  // one goes, since any left would be written on close and undo this step, and the new one is
+  // written only if rekordbox does not already stand as asked, since rekordbox writes its own
+  // Matching while it is open and may no longer be as it was queued against. Left as is, both
+  // would wait and the partner would show as pending until it closes.
+  // Unread, nothing is taken back and the step waits behind the other, which still ends right.
+  // So too when a flush is under way once the read is back: it may have written the waiting
+  // step after the read, which then no longer says how rekordbox stands.
+  const runMatches = async (
+    path: string,
+    action: MatchOp['action'],
+    pairs: MatchingPairEdit[],
+  ): Promise<RekordboxEditResult[]> => {
+    const read = pairs.some(({ pair }) => waitingOpposite(action, pair).length > 0)
+      ? await readRekordbox(path, await keyOf(path), 'matching', undefined).catch(() => null)
+      : null
+    const written = host.queue.busy() ? null : read
+    const firstOf = pairs.map(({ pair }, i) =>
+      pairs.findIndex((other, j) => j <= i && samePair(other.pair, pair)),
+    )
+    const done: (RekordboxEditResult | undefined)[] = []
+    const ops: MatchOp[] = []
+    const opOf: number[] = []
+    pairs.forEach(({ pair, label }, i) => {
+      if (firstOf[i] !== i) return
+      const waiting = waitingOpposite(action, pair)
+      if (written && waiting.length > 0) {
+        for (const op of waiting) host.queue.drop(op.id)
+        if (written.some((p) => samePair(p, pair)) === (action === 'add')) {
+          done[i] = { applied: true }
+          return
+        }
+      }
+      opOf[i] = ops.push({ id: randomUUID(), kind: 'match', action, pair, label }) - 1
+    })
+    const results = ops.length > 0 ? await run(path, ops) : []
+    return firstOf.map((first) => done[first] ?? results[opOf[first]])
+  }
   return {
     hasSeparator: async () => {
       const path = collection()
@@ -106,22 +158,13 @@ export function rekordboxEdit(collection: () => string, host: PlaylistEditHost):
       serialLibraryFlush(async (): Promise<RekordboxEditResult> => {
         const path = collection()
         if (!path) return { applied: false, reason: 'unreadable' }
-        return (await run(path, [{ id: randomUUID(), kind: 'match', action, pair, label }]))[0]
+        return (await runMatches(path, action, [{ pair, label }]))[0]
       }),
     matchAll: (action, pairs) =>
       serialLibraryFlush(async (): Promise<RekordboxEditResult[]> => {
         const path = collection()
         if (!path) return pairs.map(() => ({ applied: false, reason: 'unreadable' }))
-        return run(
-          path,
-          pairs.map(({ pair, label }) => ({
-            id: randomUUID(),
-            kind: 'match',
-            action,
-            pair,
-            label,
-          })),
-        )
+        return runMatches(path, action, pairs)
       }),
   }
 }

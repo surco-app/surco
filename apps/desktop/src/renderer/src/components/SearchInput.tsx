@@ -1,5 +1,6 @@
 import { Search, X } from 'lucide-react'
 import type React from 'react'
+import { useRef } from 'react'
 
 interface Props {
   value: string
@@ -30,6 +31,8 @@ export function SearchInput({
   onKeyDown,
   className = '',
 }: Props): React.JSX.Element {
+  const ownRef = useRef<HTMLInputElement>(null)
+  const fieldRef = inputRef ?? ownRef
   return (
     <div className={`relative ${className}`}>
       <Search
@@ -38,12 +41,13 @@ export function SearchInput({
         aria-hidden="true"
       />
       <input
-        ref={inputRef}
+        ref={fieldRef}
         data-testid={testid}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
         aria-label={ariaLabel}
+        spellCheck={false}
         placeholder={placeholder}
         // A soft fill and no border, like a macOS search field: the header is chrome around the
         // list, and a bordered box read as one more form control to fill in.
@@ -54,7 +58,12 @@ export function SearchInput({
           type="button"
           data-testid={`${testid}-clear`}
           aria-label={clearLabel}
-          onClick={onClear}
+          // The X unmounts once the field is empty, and the focus it held would fall to the
+          // body; the field is where the next search is typed.
+          onClick={() => {
+            onClear()
+            fieldRef.current?.focus()
+          }}
           className="press absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-fg-faint after:absolute after:-inset-[3px] after:content-[''] hover:text-fg"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />

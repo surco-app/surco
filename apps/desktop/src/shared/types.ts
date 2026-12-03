@@ -1317,6 +1317,7 @@ export interface CollectionTrack {
   title: string
   artist: string
   durationSec?: number
+  key?: string
 }
 
 // One organising action on rekordbox, as the user made it: one drop, one menu choice, one
@@ -2017,7 +2018,7 @@ export type RekordboxQueuePart =
   | { kind: 'tree'; edit: RekordboxPlaylistEdit['kind'] }
   | { kind: 'cues' }
   | { kind: 'tags' }
-  | { kind: 'matching' }
+  | { kind: 'matching'; action: 'add' | 'remove'; pair: [string, string] }
   | { kind: 'comment' }
 
 export interface RekordboxQueueItem {

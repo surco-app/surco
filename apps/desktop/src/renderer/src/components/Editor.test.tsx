@@ -296,6 +296,7 @@ function renderEditor(
   onSearchProviders: ReturnType<typeof vi.fn>
   changeSettings: (next: Partial<Settings>) => void
   setFilesOpen: (filesOpen: boolean) => void
+  setResultsFolded: (folded: boolean) => void
   rerenderItem: (next: typeof over) => void
   rerenderCue: (cue: (typeof props)['rekordboxCue']) => void
   unmount: () => void
@@ -305,6 +306,7 @@ function renderEditor(
   const onLibraryCopyAction = vi.fn()
   const onLibraryRunChange = vi.fn()
   const onFoldResults = vi.fn()
+  let resultsFolded = props.resultsFolded ?? false
   const onDiscogsFormats = vi.fn()
   const onSearchProviders = vi.fn()
   const onRecordUndo = vi.fn()
@@ -352,7 +354,7 @@ function renderEditor(
         onApplyTitleFormat={onApplyTitleFormat}
         onAddToAppleMusic={vi.fn()}
         onCleanUp={onCleanUp}
-        resultsFolded={props.resultsFolded ?? false}
+        resultsFolded={resultsFolded}
         onFoldResults={onFoldResults}
         onSearchProviders={onSearchProviders}
         onDiscogsFormats={onDiscogsFormats}
@@ -444,6 +446,10 @@ function renderEditor(
     onSearchProviders,
     changeSettings,
     setFilesOpen: (filesOpen: boolean) => rerenderUi(ui(filesOpen)),
+    setResultsFolded: (folded: boolean) => {
+      resultsFolded = folded
+      rerenderUi(ui(props.filesOpen ?? true))
+    },
     rerenderItem: (next: typeof over) => rerenderUi(ui(props.filesOpen ?? true, next)),
     rerenderCue: (rekordboxCue) => rerenderUi(ui(props.filesOpen ?? true, over, { rekordboxCue })),
     unmount,
@@ -5318,6 +5324,23 @@ describe('Editor Discogs apply', () => {
 
   // The magnifier on the strip means "I want to search": it must open the column too, or
   // the click would do nothing visible.
+  // Each button unmounts its own column, and the focus it held fell to the body: a keyboard
+  // user who folded or unfolded had to find their way back from the top of the window.
+  it('hands focus to the strip on folding and back to the column on unfolding', () => {
+    withDiscogs()
+    const { onFoldResults, setResultsFolded } = renderEditor({ id: 'a' })
+    const fold = screen.getByTestId('results-fold')
+    fold.focus()
+    fireEvent.click(fold)
+    expect(onFoldResults).toHaveBeenCalledWith(true)
+    act(() => setResultsFolded(true))
+    const unfold = screen.getByTestId('results-unfold')
+    expect(unfold).toHaveFocus()
+    fireEvent.click(unfold)
+    act(() => setResultsFolded(false))
+    expect(screen.getByTestId('results-fold')).toHaveFocus()
+  })
+
   it('unfolds from the strip magnifier as well', () => {
     withDiscogs()
     const { onFoldResults } = renderEditor({ id: 'a' }, 'wav', { resultsFolded: true })

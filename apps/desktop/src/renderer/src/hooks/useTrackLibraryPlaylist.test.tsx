@@ -1477,12 +1477,18 @@ describe('Files and the source playlists keep their own tracks', () => {
     await waitFor(() => expect(result.current.tracks[0]?.loadingMeta).toBeFalsy())
     await act(async () => {
       await result.current.addPaths(['/m/a.aiff'], {
-        '/m/a.aiff': { meta: tags({ title: 'Saved' }), coverUrl: 'https://i.discogs.com/primary.jpeg' },
+        '/m/a.aiff': {
+          meta: tags({ title: 'Saved' }),
+          coverUrl: 'https://i.discogs.com/primary.jpeg',
+        },
       })
     })
     const track = result.current.tracks[0]
     expect(track.coverUrl).toBe('https://i.discogs.com/primary.jpeg')
-    expect(coverSourceOf(track)).toEqual({ coverUrl: 'https://i.discogs.com/primary.jpeg', coverPath: undefined })
+    expect(coverSourceOf(track)).toEqual({
+      coverUrl: 'https://i.discogs.com/primary.jpeg',
+      coverPath: undefined,
+    })
   })
 
   it('keeps what the user typed on a playlist row over the saved session it joins', async () => {

@@ -13,6 +13,7 @@ import { DiscogsPanel } from './DiscogsPanel'
 afterEach(() => {
   cleanup()
   resetEditorPlace()
+  fireEvent.pointerDown(window)
 })
 
 function browser(overrides: Partial<DiscogsBrowser>): DiscogsBrowser {
@@ -34,6 +35,7 @@ function browser(overrides: Partial<DiscogsBrowser>): DiscogsBrowser {
     loading: false,
     busy: false,
     searchPending: false,
+    run: 'r',
     noResults: false,
     error: '',
     failedSources: [],
@@ -234,12 +236,12 @@ describe('DiscogsPanel empty states', () => {
     expect(screen.queryByText(/choose an album/i)).not.toBeInTheDocument()
   })
 
-  // The idle, never-searched state must keep the original hint — the no-results placeholder
-  // would be a lie before any search has run.
-  it('shows the choose-album hint when idle (no search run yet)', () => {
+  // The idle, never-searched state paints nothing: the no-results placeholder would be a
+  // lie before any search has run, and a hint to choose an album has nothing to choose from.
+  it('paints nothing when idle (no search run yet)', () => {
     renderPanel(browser({ noResults: false }))
 
-    expect(screen.getByText(/choose an album/i)).toBeInTheDocument()
+    expect(screen.queryByText(/choose an album/i)).not.toBeInTheDocument()
     expect(screen.queryByTestId('discogs-no-results')).not.toBeInTheDocument()
   })
 })
@@ -301,6 +303,43 @@ describe('DiscogsPanel search announcements', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.click(screen.getByTestId('discogs-retry-failed'))
     expect(retrySearch).toHaveBeenCalledTimes(1)
+  })
+
+  // A source answering late must not shove the list down: its notice waits at the foot,
+  // where the list already ends.
+  it('puts the failed-sources notice after the last result', () => {
+    renderPanel(browser({ query: 'uno', results, failedSources: ['discogs'] }))
+    const rows = screen.getAllByTestId('discogs-result')
+    const notice = screen.getByTestId('discogs-failed-sources')
+    expect(
+      rows[rows.length - 1].compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('puts the token tip after the last result', () => {
+    render(
+      panel(
+        browser({ query: 'uno', results, failedSources: ['discogs'], discogsRateLimited: true }),
+        undefined,
+        true,
+      ),
+    )
+    const rows = screen.getAllByTestId('discogs-result')
+    const tip = screen.getByTestId('discogs-token-tip')
+    expect(
+      rows[rows.length - 1].compareDocumentPosition(tip) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('gives a release title that the row cuts short its full text as a tooltip', () => {
+    renderPanel(browser({ query: 'uno', results }))
+    const title = screen.getAllByTestId('discogs-result-title')[0]
+    expect(hoverTooltip(title)).toBe(results[0].title)
+  })
+
+  it('says nothing about choosing an album when the search failed', () => {
+    renderPanel(browser({ query: 'uno', error: 'Search failed' }))
+    expect(screen.queryByText(/choose an album/i)).toBeNull()
   })
 
   it('offers a personal Discogs token when the shared limit is what stopped the search', () => {
@@ -423,6 +462,21 @@ describe('DiscogsPanel suggestion marks', () => {
       />,
     )
   }
+
+  // The grid under an album already reads as the pairing of several files; a heading
+  // repeating it was text the layout says.
+  it('opens an album for several files without a heading band over the grid', () => {
+    window.api = { recordStat: vi.fn() } as unknown as typeof window.api
+    render(
+      cloneElement(panel(browser({ results, openKey: 'discogs:1', suggestedKey: null, release })), {
+        isMulti: true,
+        selectedTracks: [],
+        onApplyMatches: vi.fn(),
+      }),
+    )
+    expect(screen.getByTestId('match-apply')).toBeInTheDocument()
+    expect(screen.queryByText('Match album')).not.toBeInTheDocument()
+  })
 
   it('names the suggested release in its row', () => {
     renderMatched('high')
@@ -841,8 +895,7 @@ describe('DiscogsPanel stable results', () => {
     renderPanel(browser({ query: 'x', results: rows, busy: true, pendingProviders: ['discogs'] }))
     const pending = screen.getByTestId('discogs-pending')
     expect(pending).toHaveAccessibleName('Still searching Discogs…')
-    expect(pending).not.toHaveTextContent(/Still searching/)
-    expect(pending).toHaveTextContent('Discogs')
+    expect(pending).toHaveTextContent('')
     expect(within(pending).queryAllByTestId('skeleton-row')).toHaveLength(0)
   })
 
@@ -930,7 +983,8 @@ describe('DiscogsPanel stable results', () => {
       }),
     )
     const button = screen.getByTestId('discogs-held')
-    expect(button).toHaveTextContent('4 more from Discogs · Show')
+    expect(button).toHaveTextContent(/^Show more$/)
+    expect(button).toHaveAccessibleName('4 more from Discogs')
     const cards = screen.getAllByTestId('result-card')
     expect(cards.at(-1)?.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     fireEvent.click(button)
@@ -1010,6 +1064,24 @@ describe('DiscogsPanel while the pointer is over the results', () => {
     fireEvent.pointerLeave(screen.getByTestId('discogs-results'))
     expect(keys()).toEqual(['discogs:3', 'discogs:1', 'discogs:2'])
     expect(screen.getAllByTestId('discogs-track')).toHaveLength(1)
+  })
+
+  // Holding the whole view carried the old search's open disc and "Suggested" tag into the
+  // new search, leaving that disc unfolded on a skeleton for good.
+  it('does not carry the previous search open disc into a new search', () => {
+    const { rerender } = renderPanel(
+      browser({
+        query: 'x',
+        results: [a, b],
+        suggestedKey: 'discogs:1',
+        openKey: 'discogs:1',
+        release: { ...releaseC, id: 1, title: 'Album A' },
+      }),
+    )
+    fireEvent.pointerEnter(screen.getByTestId('discogs-results'))
+    rerender(panel(browser({ query: 'x', run: 'r2', results: [a, b] })))
+    expect(screen.getAllByTestId('discogs-result')[0]).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('result-suggested')).toBeNull()
   })
 
   // The user's own click is never held: it opens the row under the pointer at once.
@@ -1231,9 +1303,7 @@ describe('DiscogsPanel catalog menu', () => {
   it('names the catalogs it searches on hover and when read out', () => {
     renderMenu()
     expect(hoverTooltip(screen.getByTestId('discogs-catalogs'))).toBe('Discogs, Beatport')
-    expect(screen.getByTestId('discogs-catalogs')).toHaveAccessibleName(
-      'Catalogs: Discogs, Beatport',
-    )
+    expect(screen.getByTestId('discogs-catalogs')).toHaveAccessibleName('Discogs, Beatport')
   })
 
   // A 0 before anything was asked reads as "nothing found" in a catalog that was never asked.
@@ -1348,9 +1418,30 @@ describe('DiscogsPanel format menu', () => {
 
   // Only Discogs and MusicBrainz know a release's format; with neither on, the filter does
   // nothing, and a control that does nothing reads as broken.
-  it('is not offered when no catalog on knows formats', () => {
+  it('stays visible but disabled, saying why, when no catalog on knows formats', () => {
+    const onFormatFilter = renderFormats([], ['bandcamp', 'beatport'])
+    const button = screen.getByTestId('discogs-format-filter')
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toHaveAccessibleName('Turn on Discogs or MusicBrainz to filter by format')
+    fireEvent.click(button)
+    expect(screen.queryByTestId('view-menu-all')).not.toBeInTheDocument()
+    expect(onFormatFilter).not.toHaveBeenCalled()
+  })
+
+  // A screen reader announced the disabled button as opening a menu, collapsed, that never opens.
+  it('promises no menu while disabled', () => {
     renderFormats([], ['bandcamp', 'beatport'])
-    expect(screen.queryByTestId('discogs-format-filter')).not.toBeInTheDocument()
+    const button = screen.getByTestId('discogs-format-filter')
+    expect(button).not.toHaveAttribute('aria-haspopup')
+    expect(button).not.toHaveAttribute('aria-expanded')
+  })
+
+  it('is not marked disabled when a catalog on knows formats', () => {
+    renderFormats([])
+    const button = screen.getByTestId('discogs-format-filter')
+    expect(button).not.toHaveAttribute('aria-disabled')
+    expect(button).toHaveAttribute('aria-haspopup', 'menu')
+    expect(button).toHaveAttribute('aria-expanded', 'false')
   })
 })
 
@@ -1403,14 +1494,14 @@ describe('DiscogsPanel once a match is applied', () => {
     tracklist: [{ position: '1', title: 'Cara A' }],
   }
 
-  function renderApplied(applied: boolean, found = results) {
-    return render(appliedPanel(applied, found))
+  function renderApplied(applied: boolean, found = results, state: Partial<DiscogsBrowser> = {}) {
+    return render(appliedPanel(applied, found, state))
   }
 
-  function appliedPanel(applied: boolean, found = results) {
+  function appliedPanel(applied: boolean, found = results, state: Partial<DiscogsBrowser> = {}) {
     return (
       <DiscogsPanel
-        browser={browser({ results: found, openKey: 'discogs:2', release: dos })}
+        browser={browser({ results: found, openKey: 'discogs:2', release: dos, ...state })}
         matchedTrack={undefined}
         matchTier={undefined}
         appliedTrack={applied ? dos.tracklist[0] : undefined}
@@ -1442,7 +1533,9 @@ describe('DiscogsPanel once a match is applied', () => {
     const cards = screen.getAllByTestId('result-card')
     expect(cards).toHaveLength(1)
     expect(cards[0]).toHaveTextContent('Dos')
-    expect(screen.getByTestId('discogs-show-rest')).toHaveTextContent('Show 3 more results')
+    const rest = screen.getByTestId('discogs-show-rest')
+    expect(rest).toHaveTextContent(/^Show more$/)
+    expect(rest).toHaveAccessibleName('Show 3 more results')
   })
 
   // A search that found only the applied release has nothing waiting behind it: a button
@@ -1451,6 +1544,27 @@ describe('DiscogsPanel once a match is applied', () => {
     renderApplied(true, [results[1]])
     expect(screen.getAllByTestId('result-card')).toHaveLength(1)
     expect(screen.queryByTestId('discogs-show-rest')).toBeNull()
+  })
+
+  // A slow catalog answering after the rest folded put a second identical pill under the
+  // first: one pill lets in both, and its name counts both.
+  it('lets the late answers in with the folded rest behind one pill', () => {
+    const showHeld = vi.fn()
+    renderApplied(true, results, { held: { count: 2, providers: ['bandcamp'] }, showHeld })
+    expect(screen.queryByTestId('discogs-held')).toBeNull()
+    const rest = screen.getByTestId('discogs-show-rest')
+    expect(rest).toHaveAccessibleName('Show 5 more results')
+    fireEvent.click(rest)
+    expect(showHeld).toHaveBeenCalled()
+    expect(screen.getAllByTestId('result-card')).toHaveLength(4)
+  })
+
+  it('keeps a late answer behind its own pill once the rest is shown', () => {
+    const { rerender } = renderApplied(true)
+    fireEvent.click(screen.getByTestId('discogs-show-rest'))
+    rerender(appliedPanel(true, results, { held: { count: 2, providers: ['bandcamp'] } }))
+    expect(screen.queryByTestId('discogs-show-rest')).toBeNull()
+    expect(screen.getByTestId('discogs-held')).toHaveAccessibleName('2 more from Bandcamp')
   })
 
   it('shows every result once the button is pressed', () => {
@@ -1504,7 +1618,6 @@ describe('unfolding a result', () => {
   ] as unknown as DiscogsBrowser['results']
 
   it('unfolds without the grow when a key opened it', () => {
-    fireEvent.pointerDown(window)
     const { rerender } = renderPanel(browser({ results }))
     fireEvent.keyDown(window, { key: 'Enter' })
     rerender(panel(browser({ results, openKey: 'discogs:1' })))
@@ -1517,5 +1630,356 @@ describe('unfolding a result', () => {
     fireEvent.pointerDown(window)
     rerender(panel(browser({ results, openKey: 'discogs:1' })))
     expect(screen.getByTestId('discogs-tracks-collapse')).toHaveAttribute('data-bare', 'false')
+  })
+})
+
+// What a key does answers on the next frame: the chevron turns, the rest of the list folds
+// and the rows it reveals land with no slide, no FLIP and no entrance. A new search keeps its
+// staggered arrival, which is not an answer to a key.
+describe('DiscogsPanel keyboard answers without motion', () => {
+  const results = [
+    { provider: 'discogs', id: 1, title: 'Uno', thumb: '' },
+    { provider: 'discogs', id: 2, title: 'Dos', thumb: '' },
+    { provider: 'discogs', id: 3, title: 'Tres', thumb: '' },
+  ] as unknown as DiscogsBrowser['results']
+  const dos = {
+    provider: 'discogs' as const,
+    id: 2,
+    title: 'Dos',
+    artists: [],
+    tracklist: [{ position: '1', title: 'Cara A' }],
+  }
+  const applied = (state: Partial<DiscogsBrowser>): React.JSX.Element =>
+    cloneElement(panel(browser({ results, openKey: 'discogs:2', release: dos, ...state })), {
+      appliedTrack: dos.tracklist[0],
+    })
+  const renderFolded = () => {
+    const view = render(panel(browser({ results: [] })))
+    view.rerender(applied({}))
+    return view
+  }
+
+  it('turns the chevron without a transition when a key opened the release', () => {
+    const { rerender } = renderPanel(browser({ results }))
+    fireEvent.keyDown(window, { key: 'Enter' })
+    rerender(panel(browser({ results, openKey: 'discogs:1' })))
+    expect(screen.getAllByTestId('discogs-chevron')[0]).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the chevron transition when a click opened the release', () => {
+    fireEvent.keyDown(window, { key: 'Enter' })
+    const { rerender } = renderPanel(browser({ results }))
+    fireEvent.pointerDown(window)
+    rerender(panel(browser({ results, openKey: 'discogs:1' })))
+    expect(screen.getAllByTestId('discogs-chevron')[0]).toHaveAttribute('data-bare', 'false')
+  })
+
+  it('lands the rows Enter reveals without the entrance', () => {
+    renderFolded()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('discogs-show-rest'))
+    const rows = screen.getAllByTestId('discogs-result')
+    expect(rows).toHaveLength(3)
+    for (const row of rows) expect(row).toHaveAttribute('data-entering', 'false')
+  })
+
+  // The flag that a key revealed them clears as soon as the list has changed; the rows must
+  // still count as on screen at the next render, or the entrance plays on them late.
+  it('keeps the rows Enter revealed still on the next render', () => {
+    const { rerender } = renderFolded()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('discogs-show-rest'))
+    rerender(applied({}))
+    for (const row of screen.getAllByTestId('discogs-result'))
+      expect(row).toHaveAttribute('data-entering', 'false')
+  })
+
+  it('keeps the entrance of the rows a click reveals', () => {
+    fireEvent.keyDown(window, { key: 'Enter' })
+    renderFolded()
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('discogs-show-rest'))
+    expect(screen.getAllByTestId('discogs-result')[0]).toHaveAttribute('data-entering', 'true')
+  })
+
+  it('lands the held rows Enter brings in without the entrance', () => {
+    const { rerender } = renderPanel(
+      browser({
+        query: 'x',
+        results: [results[0], results[2]],
+        held: { count: 1, providers: ['discogs'] },
+      }),
+    )
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('discogs-held'))
+    rerender(panel(browser({ query: 'x', results })))
+    for (const row of screen.getAllByTestId('discogs-result')) {
+      expect(row).toHaveAttribute('data-entering', 'false')
+    }
+  })
+
+  it('still ramps in a new search after Enter revealed rows', () => {
+    const { rerender } = renderFolded()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('discogs-show-rest'))
+    const later = [
+      { provider: 'discogs', id: 7, title: 'Siete', thumb: '' },
+    ] as unknown as DiscogsBrowser['results']
+    rerender(panel(browser({ results: later, run: 'next' })))
+    expect(screen.getByTestId('discogs-result')).toHaveAttribute('data-entering', 'true')
+  })
+
+  it('skips the slide of the cards when a key folded the rest away', () => {
+    const offsetTop = vi
+      .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        const cards = Array.from(document.querySelectorAll('[data-testid="result-card"]'))
+        return cards.indexOf(this) * 50
+      })
+    const animate = vi.fn()
+    HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
+    try {
+      fireEvent.keyDown(window, { key: 'Enter' })
+      const { rerender } = render(
+        cloneElement(panel(browser({ results, openKey: 'discogs:2' })), {
+          appliedTrack: undefined,
+        }),
+      )
+      rerender(applied({}))
+      expect(animate).not.toHaveBeenCalled()
+    } finally {
+      offsetTop.mockRestore()
+      delete (HTMLElement.prototype as Partial<HTMLElement>).animate
+    }
+  })
+
+  function spyCards() {
+    const offsetTop = vi
+      .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        const cards = Array.from(document.querySelectorAll('[data-testid="result-card"]'))
+        return cards.indexOf(this) * 50
+      })
+    const animate = vi.fn()
+    HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
+    return {
+      animate,
+      restore: () => {
+        offsetTop.mockRestore()
+        delete (HTMLElement.prototype as Partial<HTMLElement>).animate
+      },
+    }
+  }
+
+  it('skips the slide of the cards when a key let the held rows in', () => {
+    const { animate, restore } = spyCards()
+    try {
+      const { rerender } = renderPanel(
+        browser({
+          query: 'x',
+          results: [results[0], results[2]],
+          held: { count: 1, providers: ['discogs'] },
+        }),
+      )
+      fireEvent.keyDown(window, { key: 'Enter' })
+      fireEvent.click(screen.getByTestId('discogs-held'))
+      rerender(panel(browser({ query: 'x', results })))
+      expect(animate).not.toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
+
+  // The best match settles seconds after the DJ walked the rows with ↓: the reorder answers
+  // the search, not the key, so the cards slide.
+  it('slides the cards when the best match settles on its own after a key', () => {
+    const { animate, restore } = spyCards()
+    try {
+      const { rerender } = renderPanel(browser({ query: 'x', results, choosingBest: true }))
+      fireEvent.keyDown(window, { key: 'ArrowDown' })
+      rerender(
+        panel(
+          browser({
+            query: 'x',
+            results: [results[2], results[0], results[1]],
+            choosingBest: false,
+          }),
+        ),
+      )
+      expect(animate).toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
+})
+
+// Ctrl+↑/↓ steps to the next track while editing, from anywhere in the editor. The column's
+// own arrows swallowed it, so with focus in the results the shortcut did nothing.
+describe('DiscogsPanel keys the app owns', () => {
+  const results = [
+    { provider: 'discogs', id: 1, title: 'Uno', thumb: '' },
+    { provider: 'discogs', id: 2, title: 'Dos', thumb: '' },
+  ] as unknown as DiscogsBrowser['results']
+
+  it('lets Ctrl+↓ in the search box through to the track step', () => {
+    renderPanel(browser({ query: 'uno', results }))
+    const box = screen.getByTestId('discogs-query')
+    box.focus()
+    expect(fireEvent.keyDown(box, { key: 'ArrowDown', ctrlKey: true })).toBe(true)
+    expect(box).toHaveFocus()
+  })
+
+  it('lets Ctrl+↓ on a result through to the track step', () => {
+    renderPanel(browser({ query: 'uno', results }))
+    const [first] = screen.getAllByTestId('discogs-result')
+    first.focus()
+    expect(fireEvent.keyDown(first, { key: 'ArrowDown', ctrlKey: true })).toBe(true)
+    expect(first).toHaveFocus()
+  })
+
+  // ↓ in an input method's candidate list picks a candidate, not a result.
+  it('keeps the ↓ of a composition in the search box', () => {
+    renderPanel(browser({ query: 'uno', results }))
+    const box = screen.getByTestId('discogs-query')
+    box.focus()
+    expect(fireEvent.keyDown(box, { key: 'ArrowDown', isComposing: true })).toBe(true)
+    expect(box).toHaveFocus()
+  })
+
+  it('keeps ⇧↓ in the search box for the text', () => {
+    renderPanel(browser({ query: 'uno', results }))
+    const box = screen.getByTestId('discogs-query')
+    box.focus()
+    expect(fireEvent.keyDown(box, { key: 'ArrowDown', shiftKey: true })).toBe(true)
+    expect(box).toHaveFocus()
+  })
+})
+
+// Escape works as in the track list's box: the first press empties a search and stays in the
+// field to type the next one, the second leaves it.
+describe('DiscogsPanel Escape in the search box', () => {
+  it('empties the box and keeps focus there, without reaching the app', () => {
+    const setQuery = vi.fn()
+    const onWindowKey = vi.fn()
+    window.addEventListener('keydown', onWindowKey)
+    try {
+      renderPanel(browser({ query: 'uno', setQuery }))
+      const box = screen.getByTestId('discogs-query')
+      box.focus()
+      fireEvent.keyDown(box, { key: 'Escape' })
+      expect(setQuery).toHaveBeenCalledWith('')
+      expect(box).toHaveFocus()
+      expect(onWindowKey).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('keydown', onWindowKey)
+    }
+  })
+
+  // Escape during a composition cancels the candidate; the search and the focus stay.
+  it.each(['uno', ''])(
+    'leaves the Escape that cancels a composition in the box (query %j)',
+    (query) => {
+      const setQuery = vi.fn()
+      renderPanel(browser({ query, setQuery }))
+      const box = screen.getByTestId('discogs-query')
+      box.focus()
+      fireEvent.keyDown(box, { key: 'Escape', isComposing: true })
+      expect(setQuery).not.toHaveBeenCalled()
+      expect(box).toHaveFocus()
+    },
+  )
+
+  // The app's Escape clears the selection once focus is out of the editor, so letting this
+  // press through would also drop the track being edited.
+  it('leaves an empty box without reaching the app', () => {
+    const setQuery = vi.fn()
+    const onWindowKey = vi.fn()
+    window.addEventListener('keydown', onWindowKey)
+    try {
+      renderPanel(browser({ query: '', setQuery }))
+      const box = screen.getByTestId('discogs-query')
+      box.focus()
+      fireEvent.keyDown(box, { key: 'Escape' })
+      expect(box).not.toHaveFocus()
+      expect(setQuery).not.toHaveBeenCalled()
+      expect(onWindowKey).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('keydown', onWindowKey)
+    }
+  })
+})
+
+// These buttons unmount when pressed, and the focus they held fell to the body: a keyboard
+// user lost their place. Focus goes to what the press brought, or back to the search box.
+describe('DiscogsPanel focus after a button that goes away', () => {
+  const results = [
+    { provider: 'discogs', id: 1, title: 'Uno', thumb: '' },
+    { provider: 'discogs', id: 2, title: 'Dos', thumb: '' },
+    { provider: 'discogs', id: 3, title: 'Tres', thumb: '' },
+  ] as unknown as DiscogsBrowser['results']
+  const dos = {
+    provider: 'discogs' as const,
+    id: 2,
+    title: 'Dos',
+    artists: [],
+    tracklist: [{ position: '1', title: 'Cara A' }],
+  }
+
+  it('lands on the first row the rest button shows', () => {
+    render(
+      cloneElement(panel(browser({ results, openKey: 'discogs:2', release: dos })), {
+        appliedTrack: dos.tracklist[0],
+      }),
+    )
+    const rest = screen.getByTestId('discogs-show-rest')
+    rest.focus()
+    fireEvent.click(rest)
+    const [first] = screen.getAllByTestId('discogs-result')
+    expect(first).toHaveTextContent('Uno')
+    expect(first).toHaveFocus()
+  })
+
+  it('lands on the first row the held button brings in', () => {
+    const { rerender } = renderPanel(
+      browser({
+        query: 'x',
+        results: [results[0], results[2]],
+        held: { count: 1, providers: ['discogs'] },
+      }),
+    )
+    const held = screen.getByTestId('discogs-held')
+    held.focus()
+    fireEvent.click(held)
+    rerender(panel(browser({ query: 'x', results })))
+    const rows = screen.getAllByTestId('discogs-result')
+    expect(rows[1]).toHaveTextContent('Dos')
+    expect(rows[1]).toHaveFocus()
+  })
+
+  it.each([
+    ['discogs-retry', { error: 'Discogs failed' }],
+    ['discogs-retry-failed', { results, failedSources: ['bandcamp'] }],
+    ['discogs-wait', { discogsRetryAt: Date.now() + 12_000 }],
+  ] as const)('goes back to the search box from %s pressed with a key', (testid, state) => {
+    renderPanel(browser({ query: 'x', ...(state as Partial<DiscogsBrowser>) }))
+    const button = screen.getByTestId(testid)
+    button.focus()
+    fireEvent.keyDown(button, { key: 'Enter' })
+    fireEvent.click(button)
+    expect(screen.getByTestId('discogs-query')).toHaveFocus()
+  })
+
+  // A click leaves no focus to hand on: lit up under a pointer already elsewhere, the box
+  // reads as asking for typing the DJ never meant to do.
+  it.each([
+    ['discogs-retry', { error: 'Discogs failed' }],
+    ['discogs-retry-failed', { results, failedSources: ['bandcamp'] }],
+    ['discogs-wait', { discogsRetryAt: Date.now() + 12_000 }],
+  ] as const)('leaves the search box alone when %s is clicked', (testid, state) => {
+    renderPanel(browser({ query: 'x', ...(state as Partial<DiscogsBrowser>) }))
+    const button = screen.getByTestId(testid)
+    fireEvent.pointerDown(button)
+    fireEvent.click(button)
+    expect(screen.getByTestId('discogs-query')).not.toHaveFocus()
   })
 })

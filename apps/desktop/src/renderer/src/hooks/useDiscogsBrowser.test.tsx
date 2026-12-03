@@ -292,10 +292,7 @@ describe('useDiscogsBrowser', () => {
 
     rerender({ providers: both })
     await waitFor(() =>
-      expect(result.current.results.map((r) => r.provider).sort()).toEqual([
-        'bandcamp',
-        'discogs',
-      ]),
+      expect(result.current.results.map((r) => r.provider).sort()).toEqual(['bandcamp', 'discogs']),
     )
     expect(result.current.held.count).toBe(0)
   })

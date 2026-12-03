@@ -1,5 +1,5 @@
-import type { LucideIcon } from 'lucide-react'
 import type { TFunction } from 'i18next'
+import type { LucideIcon } from 'lucide-react'
 import type { MetaTextKey } from '../../../shared/types'
 import type { MetaMenuItem } from '../components/MetaMoreMenu'
 

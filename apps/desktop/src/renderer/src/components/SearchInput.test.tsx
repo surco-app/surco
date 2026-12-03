@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SearchInput } from './SearchInput'
 
@@ -25,6 +26,12 @@ function renderInput(props: Partial<React.ComponentProps<typeof SearchInput>> = 
 }
 
 describe('SearchInput', () => {
+  // A search box holds artist and label names, which a dictionary would underline as typos.
+  it('turns the spell checker off', () => {
+    renderInput()
+    expect(screen.getByTestId('track-search')).toHaveAttribute('spellcheck', 'false')
+  })
+
   // The magnifier is the always-on affordance that tells the user the field searches —
   // both the track filter and the Discogs box must read the same way.
   it('always shows the magnifier icon', () => {
@@ -71,6 +78,20 @@ describe('SearchInput', () => {
     const { onClear } = renderInput({ value: 'x' })
     fireEvent.click(screen.getByTestId('track-search-clear'))
     expect(onClear).toHaveBeenCalledOnce()
+  })
+
+  // The X unmounts once the field is empty; focus left on it fell to the body, and the next
+  // keystroke went to the app instead of a new search.
+  it('hands focus back to the field when the clear button is pressed', () => {
+    renderInput({ value: 'x', inputRef: createRef<HTMLInputElement>() })
+    fireEvent.click(screen.getByTestId('track-search-clear'))
+    expect(screen.getByTestId('track-search')).toHaveFocus()
+  })
+
+  it('hands focus back to the field with no ref from the caller', () => {
+    renderInput({ value: 'x' })
+    fireEvent.click(screen.getByTestId('track-search-clear'))
+    expect(screen.getByTestId('track-search')).toHaveFocus()
   })
 
   // The Discogs box dives into results with ArrowDown and searches on Enter; the shared

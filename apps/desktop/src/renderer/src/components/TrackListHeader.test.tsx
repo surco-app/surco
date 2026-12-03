@@ -96,6 +96,17 @@ describe('TrackListHeader search keys', () => {
     expect(onFocusList).not.toHaveBeenCalled()
   })
 
+  // Escape during a composition cancels the candidate; the search and the focus stay.
+  it('leaves the Escape that cancels an input method composition in the field', () => {
+    const setSearch = vi.fn()
+    renderHeader({ search: 'fuego', setSearch })
+    const box = screen.getByTestId('track-search')
+    box.focus()
+    fireEvent.keyDown(box, { key: 'Escape', isComposing: true })
+    expect(setSearch).not.toHaveBeenCalled()
+    expect(box).toHaveFocus()
+  })
+
   it('stays in the field when the search finds nothing', () => {
     const { onFocusList } = renderHeader({ search: 'zz', visibleTracks: [] })
     fireEvent.keyDown(screen.getByTestId('track-search'), { key: 'ArrowDown' })

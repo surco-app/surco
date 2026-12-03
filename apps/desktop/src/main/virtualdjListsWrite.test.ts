@@ -18,7 +18,11 @@ import type { EditOp } from './rekordboxQueueOps'
 import { applyVirtualdjBatch } from './virtualdjBatch'
 import { readVirtualdjLibrary, virtualdjPlaylist } from './virtualdjLibrary'
 import { readVirtualdjLists } from './virtualdjLists'
-import { applyVirtualdjListOps, dropVirtualdjListRows, virtualdjEditFiles } from './virtualdjListsWrite'
+import {
+  applyVirtualdjListOps,
+  dropVirtualdjListRows,
+  virtualdjEditFiles,
+} from './virtualdjListsWrite'
 
 const fixture = join(__dirname, 'virtualdjFixtures')
 const LIST_HEAD = '<?xml version="1.0" encoding="UTF-8"?>\r\n<VirtualFolder noDuplicates="no">\r\n'
