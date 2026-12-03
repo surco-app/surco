@@ -170,14 +170,15 @@ describe('embeddingStore', () => {
     expect(reopened.get('/b.mp3', 20)).toBeUndefined()
   })
 
-  it('writes the index once for a burst of puts so a long indexing run does not rewrite it every second', async () => {
+  it('writes the index once every thirty seconds of puts so a long indexing run does not rewrite it after every track', async () => {
     const store = await openStore()
     vi.useFakeTimers()
     for (let i = 0; i < 20; i++) await store.put(`/t${i}.mp3`, i, vec(i))
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(vi.getTimerCount()).toBe(1)
     expect(fsControl.renames).toBe(0)
-    await vi.advanceTimersByTimeAsync(2000)
-    await store.flush()
-    expect(fsControl.renames).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.waitFor(() => expect(fsControl.renames).toBe(1))
   })
 
   it('flush persists pending entries so a quit right after indexing loses nothing', async () => {
@@ -192,7 +193,7 @@ describe('embeddingStore', () => {
     vi.useFakeTimers()
     await store.put('/a.mp3', 10, vec(1))
     await store.clear()
-    await vi.advanceTimersByTimeAsync(5000)
+    await vi.advanceTimersByTimeAsync(31_000)
     await store.flush()
     expect(fsControl.renames).toBe(0)
     expect((await openStore()).entries().size).toBe(0)

@@ -4,7 +4,7 @@ import { EMBEDDING_MODEL } from '../shared/embeddingAssets'
 
 const DIM = 1024
 const ROW_BYTES = DIM * 4
-const INDEX_WRITE_DELAY_MS = 2000
+const INDEX_WRITE_DELAY_MS = 30_000
 
 interface IndexRow {
   row: number
