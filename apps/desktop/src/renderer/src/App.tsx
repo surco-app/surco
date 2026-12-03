@@ -2643,13 +2643,21 @@ export default function App(): React.JSX.Element {
       separator: false,
       meta: {},
     }
-    return [seed, ...(similarRanked ?? []).flatMap((t) => byPath.get(t.path ?? '') ?? [])]
+    return [
+      seed,
+      ...(similarRanked ?? []).flatMap((t) => byPath.get((t.path ?? '').normalize('NFC')) ?? []),
+    ]
   }, [similarTo, similarAll, similarRanked])
   useEffect(() => {
     if (similarEntries && browser.source)
       void openSourcePlaylistStable(similarEntries, browser.source)
   }, [similarEntries, browser.source, openSourcePlaylistStable])
   const listEntries = similarEntries ?? browser.entries
+  // The playlist the view stood on went (deleted in the program): the list goes back to the
+  // tree, and the view with it.
+  useEffect(() => {
+    if (!browser.playlist) closeSimilar()
+  }, [browser.playlist, closeSimilar])
   // The list narrowed to the open playlist, in its order. Only what the list shows and
   // counts reads it: the Files rows are what is persisted.
   const prevPlaylistScope = useRef<PlaylistScope | null>(null)
@@ -4046,7 +4054,9 @@ export default function App(): React.JSX.Element {
     })
     return planMatching([...removes, ...adds])
   }
-  const matchingOpen = browser.playlist?.id === MATCHING_ID
+  // A Similar to list opened in Matching lists a ranking, not its blocks: removing a row
+  // there must not empty a block of pairs.
+  const matchingOpen = browser.playlist?.id === MATCHING_ID && similarTo === null
   const confirmRemoveFromMatching = (
     edits: MatchingEdit[],
     count: number,
@@ -4202,6 +4212,13 @@ export default function App(): React.JSX.Element {
   })
   const similarStatus = useSimilarStatus()
   const similarReady = settings?.similarSound === true && similarStatus.state === 'ready'
+  // Only a change away from ready closes the view: right after the download the status may
+  // still read off for a moment while the view is already opening.
+  const wasReady = useRef(false)
+  useEffect(() => {
+    if (wasReady.current && similarStatus.state !== 'ready') closeSimilar()
+    wasReady.current = similarStatus.state === 'ready'
+  }, [similarStatus.state, closeSimilar])
   const matchingSeed = inRekordbox
     ? collectionById.get(selectedContentId ?? '')
     : matchingSelfPath

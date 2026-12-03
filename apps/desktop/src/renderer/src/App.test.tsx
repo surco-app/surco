@@ -19598,6 +19598,7 @@ describe('App Similar to list', () => {
     '/m/b.wav': { title: 'Bravo', artist: 'Mo' },
     '/m/c.wav': { title: 'Charlie', artist: 'Kay' },
     '/m/d.wav': { title: 'Delta', artist: 'Lou' },
+    '/m/éclair.wav': { title: 'Eclair', artist: 'Ned' },
   }
   const entry = (path: string) => ({
     path,
@@ -19608,27 +19609,35 @@ describe('App Similar to list', () => {
   const similarApi = ({
     on = true,
     ranked = ['/m/d.wav', '/m/b.wav', '/m/c.wav'],
+    collection = Object.keys(TITLES),
+    tree = async () => [
+      { id: 'u1', name: 'Saturday', kind: 'playlist' as const, count: 2 },
+      { id: 'u2', name: 'Sunday', kind: 'playlist' as const, count: 1 },
+    ],
+    onStatus = () => () => {},
+    over = {},
   }: {
     on?: boolean
     ranked?: string[]
+    collection?: string[]
+    tree?: ProgramReads['tree']
+    onStatus?: Api['similar']['onStatus']
+    over?: Record<string, unknown>
   } = {}) => {
     const rank = vi.fn<Api['similar']['rank']>(async () =>
       ranked.map((path, i) => ({ path, score: 1 - i / 10 })),
     )
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings({ similarSound: on })),
-      readTags: vi.fn(async (path: string) => TITLES[path] ?? {}),
+      readTags: vi.fn(async (path: string) => TITLES[path.normalize('NFC')] ?? {}),
       dj: djReads({
         traktor: {
           available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
-          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
-            { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
-            { id: 'u2', name: 'Sunday', kind: 'playlist', count: 1 },
-          ]),
+          tree: vi.fn<ProgramReads['tree']>(tree),
           recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
           playlist: vi.fn<ProgramReads['playlist']>(async (id: string) =>
             id === ALL_TRACKS_ID
-              ? Object.keys(TITLES).map(entry)
+              ? collection.map(entry)
               : id === 'u2'
                 ? [entry('/m/c.wav')]
                 : [entry('/m/a.wav'), entry('/m/b.wav')],
@@ -19637,11 +19646,12 @@ describe('App Similar to list', () => {
       }),
       similar: {
         status: async () => ({ state: 'ready' }),
-        onStatus: () => () => {},
+        onStatus,
         enable: vi.fn<Api['similar']['enable']>().mockResolvedValue(undefined),
         missing: vi.fn().mockResolvedValue([]),
         rank,
       },
+      ...over,
     })
     return rank
   }
@@ -19748,6 +19758,107 @@ describe('App Similar to list', () => {
     fireEvent.click(await screen.findByTestId('matching-similar-more'))
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
     expect(screen.getByTestId('active-filter-similar')).toHaveTextContent('Alpha')
+  })
+
+  // A NAS hands names back decomposed: a track ranked under that spelling is still one of
+  // the collection's and has to show.
+  it('lists a ranked track whose path the library stores decomposed', async () => {
+    const decomposed = '/m/éclair.wav'.normalize('NFD')
+    similarApi({
+      collection: ['/m/a.wav', '/m/b.wav', decomposed],
+      ranked: [decomposed, '/m/b.wav'],
+    })
+    await openSaturday()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Eclair', 'Bravo']))
+  })
+
+  it('gives the playlist its own sort back when the DJ switches tab', async () => {
+    similarApi()
+    await openSaturday()
+    sortByArtist()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
+    expect(screen.getByTestId('track-sort')).toHaveTextContent(i18n.t('sidebar.sort.import'))
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    await waitFor(() => expect(screen.queryByTestId('active-filter-similar')).toBeNull())
+    fireEvent.click(screen.getByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId('source-node-u2'))
+    await waitFor(() => expect(titles()).toEqual(['Charlie']))
+    expect(screen.getByTestId('track-sort')).toHaveTextContent(i18n.t('sidebar.sort.artist'))
+  })
+
+  // With the engine switched off there is nothing left to rank by: the view would be a list
+  // frozen in an order nothing explains any more.
+  it('goes back to the playlist in its sort when the engine is switched off', async () => {
+    const listeners: ((status: { state: 'off' }) => void)[] = []
+    similarApi({
+      onStatus: (cb) => {
+        listeners.push(cb)
+        return () => {}
+      },
+    })
+    await openSaturday()
+    sortByArtist()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    act(() => {
+      for (const cb of listeners) cb({ state: 'off' })
+    })
+    await waitFor(() => expect(titles()).toEqual(['Bravo', 'Alpha']))
+    expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+  })
+
+  it('closes the view and gives the sort back when the open playlist is deleted', async () => {
+    const focusListeners: ((focused: boolean) => void)[] = []
+    let deleted = false
+    similarApi({
+      tree: async () => [
+        ...(deleted ? [] : [{ id: 'u1', name: 'Saturday', kind: 'playlist' as const, count: 2 }]),
+        { id: 'u2', name: 'Sunday', kind: 'playlist' as const, count: 1 },
+      ],
+      over: {
+        onWindowFocus: (cb: (focused: boolean) => void) => {
+          focusListeners.push(cb)
+          return () => {}
+        },
+      },
+    })
+    await openSaturday()
+    sortByArtist()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
+    deleted = true
+    act(() => {
+      for (const cb of focusListeners) cb(true)
+    })
+    await waitFor(() => expect(screen.queryByTestId('active-filter-similar')).toBeNull())
+    fireEvent.click(screen.getByTestId('source-node-u2'))
+    await waitFor(() => expect(titles()).toEqual(['Charlie']))
+    expect(screen.getByTestId('track-sort')).toHaveTextContent(i18n.t('sidebar.sort.artist'))
+  })
+
+  // Matching's removal empties whole blocks of pairs; the rows here are a ranking, and
+  // removing one must never reach the pairs of the Matching list opened underneath.
+  it('never removes Matching pairs from a view opened in Matching', async () => {
+    const removeMatchingPairs = vi.fn<Api['removeMatchingPairs']>().mockResolvedValue(undefined)
+    similarApi({
+      over: {
+        matchingPairs: vi.fn<Api['matchingPairs']>().mockResolvedValue([['/m/a.wav', '/m/b.wav']]),
+        removeMatchingPairs,
+      },
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+    fireEvent.click(await screen.findByTestId('track-menu-remove'))
+    await act(async () => {})
+    expect(screen.queryByTestId('confirm-ok')).toBeNull()
+    expect(removeMatchingPairs).not.toHaveBeenCalled()
   })
 
   // The DJ asked for similar tracks; once the download is accepted the answer is the view,
