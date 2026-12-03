@@ -60,7 +60,7 @@ vi.mock('./settings', () => {
   }
 })
 
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -234,6 +234,29 @@ describe('similar:disable', () => {
     expect(ipc.pending()).toBe(false)
   })
 
+  // Quitting right after unticking would otherwise exit before the deletion ran, and the next
+  // launch, with the switch off, would keep 30 MB and vectors that a later switch-on revives.
+  it('holds the quit until a switch-off has finished deleting', async () => {
+    let removed: () => void = () => {}
+    vi.mocked(removeEmbeddingAssets).mockImplementation(
+      () => new Promise<void>((resolve) => (removed = resolve)),
+    )
+    const ipc = await start({ assetsPresent: true, setting: true })
+    const disabling = invoke('similar:disable')
+    await vi.waitFor(() => expect(removeEmbeddingAssets).toHaveBeenCalled())
+
+    expect(ipc.pending()).toBe(true)
+    let flushed = false
+    const flushing = ipc.flush().then(() => (flushed = true))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(flushed).toBe(false)
+
+    removed()
+    await disabling
+    await flushing
+    expect(ipc.pending()).toBe(false)
+  })
+
   it('forgets every vector so switching it on later never ranks by a stale engine', async () => {
     const ipc = await start({ assetsPresent: true, setting: true })
     const a = await makeFile()
@@ -265,6 +288,36 @@ describe('startup', () => {
   it('turns the switch off when the assets it remembers are gone', async () => {
     await start({ assetsPresent: false, setting: true })
     expect(getSettings().similarSound).toBe(false)
+  })
+})
+
+describe('startup with the switch off', () => {
+  // A quit that beat the deletion of a switch-off leaves both behind, and a later switch-on
+  // would rank by those old vectors.
+  it('deletes an engine and vectors left behind, and nothing else in the app folder', async () => {
+    mkdirSync(assetsDir, { recursive: true })
+    writeFileSync(join(assetsDir, 'yamnet.onnx'), 'model')
+    writeFileSync(join(userData, 'embeddings', 'yamnet-v1.f32'), 'vectors')
+    writeFileSync(join(userData, 'settings.json'), '{}')
+
+    await start({ setting: false })
+
+    await vi.waitFor(() => expect(existsSync(join(userData, 'embeddings'))).toBe(false))
+    expect(existsSync(join(userData, 'settings.json'))).toBe(true)
+  })
+
+  it('opens the store only after the leftovers are gone so stale vectors never load', async () => {
+    const ipc = await start({ assetsPresent: true, setting: true })
+    const a = await makeFile()
+    const b = await makeFile()
+    await invoke('similar:compute', a)
+    await invoke('similar:compute', b)
+    await ipc.flush()
+
+    getSettings().similarSound = false
+    registerEmbeddingIpc({ broadcast: () => {}, dates })
+
+    expect(await invoke('similar:rank', a, [b], 5)).toEqual([])
   })
 })
 

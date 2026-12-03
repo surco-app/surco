@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
 import log from 'electron-log/main'
@@ -49,10 +49,6 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
   let status: SimilarStatus = { state: 'off' }
   let storePromise: Promise<EmbeddingStore> | undefined
   let opened: EmbeddingStore | undefined
-  const store = () => {
-    storePromise ??= openEmbeddingStore(dir).then((ready) => (opened = ready))
-    return storePromise
-  }
   const inFlight = new Map<string, Promise<boolean>>()
   // A track whose decode or inference failed (an over-long file overruns the decode cap) fails
   // the same way on every retry, so the indexer must not be handed it again this session.
@@ -74,7 +70,13 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
 
   const startEpoch = epoch
   const started = (async () => {
-    if (!getSettings().similarSound) return
+    // A quit can beat the deletion that a switch-off started, and the switch is already off then
+    if (!getSettings().similarSound) {
+      await rm(dir, { recursive: true, force: true }).catch((error) =>
+        log.warn('similar: removing leftovers failed', String(error)),
+      )
+      return
+    }
     const ready = await embeddingAssetsReady(assetsDir, assetsWithBaseUrl())
     // A disable during the check has already deleted the assets this would announce
     if (epoch !== startEpoch) return
@@ -82,6 +84,13 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     // A switch left on without its engine shows ticked in Settings and hides the invitation
     else saveSettings({ similarSound: false })
   })().catch((error) => log.warn('similar: startup check failed', String(error)))
+
+  // Opened after the startup sweep so the vectors it deletes are never read
+  const store = () => {
+    storePromise ??= started.then(() => openEmbeddingStore(dir)).then((ready) => (opened = ready))
+    return storePromise
+  }
+  const disabling = new Set<Promise<unknown>>()
 
   const runDownload = async (controller: AbortController) => {
     let lastSent = 0
@@ -166,11 +175,16 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     // leave the switch on over a half-deleted engine.
     saveSettings({ similarSound: false })
     setStatus({ state: 'off' })
-    await started
-    return serialized(async () => {
-      await removeEmbeddingAssets(assetsDir)
-      await (await store()).clear()
-    })
+    const run = started.then(() =>
+      serialized(async () => {
+        await removeEmbeddingAssets(assetsDir)
+        await (await store()).clear()
+      }),
+    )
+    disabling.add(run)
+    const done = () => disabling.delete(run)
+    run.then(done, done)
+    return run
   })
 
   ipcMain.handle('similar:compute', async (_event, path: string) => {
@@ -241,9 +255,11 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
   return {
     started,
     flush: async () => {
+      await Promise.allSettled(disabling)
       if (storePromise) await (await storePromise).flush()
     },
-    pending: () => opened?.pending() ?? false,
+    // A switch-off still deleting holds the quit too, or the engine and its vectors outlive it
+    pending: () => disabling.size > 0 || (opened?.pending() ?? false),
     // Only a vector computed for the old date moves: the audio is unchanged, but a vector that
     // was already stale must not be revived by a tag write.
     carry: async (path: string, fromMtimeMs: number, toMtimeMs: number) => {
