@@ -636,13 +636,13 @@ export const Editor = memo(function Editor({
     if (back === null || maximizeMotion.leaving !== null) return
     maximizedReturn.current = null
     const left = document.activeElement
-    if (left && left !== document.body && left.isConnected)
-      return // The section may be gone with its button (Cues on a track that lost its rekordbox cues):
-      // the editor's first section header is then where the focus lands.
-    ;(
+    if (left && left !== document.body && left.isConnected) return
+    // The section may be gone with its button (Cues on a track that lost its rekordbox cues):
+    // the editor's first section header is then where the focus lands.
+    const target =
       document.querySelector<HTMLElement>(`[data-maximize-for="${back}"]`) ??
       document.querySelector<HTMLElement>('[data-shortcut-scope="editor"] [data-section-header]')
-    )?.focus()
+    target?.focus()
   }, [maximized, maximizeMotion.leaving, maximizeMotion.overlayRef])
   // The column goes inert only while the overlay is really drawn: a maximized section the
   // current track cannot show (Cues on a track with no rekordbox cues) draws none, and an
