@@ -13,6 +13,7 @@ import { DiscogsPanel } from './DiscogsPanel'
 afterEach(() => {
   cleanup()
   resetEditorPlace()
+  fireEvent.pointerDown(window)
 })
 
 function browser(overrides: Partial<DiscogsBrowser>): DiscogsBrowser {
@@ -928,7 +929,6 @@ describe('DiscogsPanel stable results', () => {
       })
     const animate = vi.fn()
     HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
-    fireEvent.pointerDown(window)
     try {
       const { rerender } = renderPanel(browser({ query: 'x', results: rows, choosingBest: true }))
       rerender(panel(browser({ query: 'x', results: rows })))
@@ -1554,7 +1554,6 @@ describe('DiscogsPanel once a match is applied', () => {
       })
     const animate = vi.fn()
     HTMLElement.prototype.animate = animate as unknown as HTMLElement['animate']
-    fireEvent.pointerDown(window)
     try {
       const { rerender } = renderApplied(false)
       rerender(appliedPanel(true))
@@ -1587,7 +1586,6 @@ describe('unfolding a result', () => {
   ] as unknown as DiscogsBrowser['results']
 
   it('unfolds without the grow when a key opened it', () => {
-    fireEvent.pointerDown(window)
     const { rerender } = renderPanel(browser({ results }))
     fireEvent.keyDown(window, { key: 'Enter' })
     rerender(panel(browser({ results, openKey: 'discogs:1' })))
@@ -1630,7 +1628,6 @@ describe('DiscogsPanel keyboard answers without motion', () => {
   }
 
   it('turns the chevron without a transition when a key opened the release', () => {
-    fireEvent.pointerDown(window)
     const { rerender } = renderPanel(browser({ results }))
     fireEvent.keyDown(window, { key: 'Enter' })
     rerender(panel(browser({ results, openKey: 'discogs:1' })))
@@ -1646,7 +1643,6 @@ describe('DiscogsPanel keyboard answers without motion', () => {
   })
 
   it('lands the rows Enter reveals without the entrance', () => {
-    fireEvent.pointerDown(window)
     renderFolded()
     fireEvent.keyDown(window, { key: 'Enter' })
     fireEvent.click(screen.getByTestId('discogs-show-rest'))
@@ -1658,7 +1654,6 @@ describe('DiscogsPanel keyboard answers without motion', () => {
   // The flag that a key revealed them clears as soon as the list has changed; the rows must
   // still count as on screen at the next render, or the entrance plays on them late.
   it('keeps the rows Enter revealed still on the next render', () => {
-    fireEvent.pointerDown(window)
     const { rerender } = renderFolded()
     fireEvent.keyDown(window, { key: 'Enter' })
     fireEvent.click(screen.getByTestId('discogs-show-rest'))
@@ -1676,7 +1671,6 @@ describe('DiscogsPanel keyboard answers without motion', () => {
   })
 
   it('lands the held rows Enter brings in without the entrance', () => {
-    fireEvent.pointerDown(window)
     const { rerender } = renderPanel(
       browser({
         query: 'x',
@@ -1693,7 +1687,6 @@ describe('DiscogsPanel keyboard answers without motion', () => {
   })
 
   it('still ramps in a new search after Enter revealed rows', () => {
-    fireEvent.pointerDown(window)
     const { rerender } = renderFolded()
     fireEvent.keyDown(window, { key: 'Enter' })
     fireEvent.click(screen.getByTestId('discogs-show-rest'))
