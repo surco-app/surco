@@ -484,9 +484,37 @@ describe('MusicReview', () => {
     rerender(<MusicReviewAction review={counted(12)} busy={false} onConfirm={vi.fn()} />)
     rerender(<MusicReviewAction review={counted(1)} busy={false} onConfirm={vi.fn()} />)
     expect(screen.getByTestId('music-review-apply')).toHaveAccessibleName('Apply 1 change')
-    expect(sizers()).toEqual(expect.arrayContaining(['Apply 0 changes', 'Apply 12 changes']))
+    expect(sizers()).toEqual(expect.arrayContaining(['Apply 0 changes', 'Apply 00 changes']))
     for (const sizer of screen.getAllByTestId('music-review-apply-sizer'))
       expect(sizer).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  // Pressing Apply swapped the count for the step, and every step and every "1 of 3" resized
+  // the button and moved the toolbar; the steps it has shown hold the width until it closes.
+  it('keeps Apply as wide as the widest step of a run, so the toolbar holds still while it goes', () => {
+    const sizers = () => screen.getAllByTestId('music-review-apply-sizer').map((s) => s.textContent)
+    const at = (over: Partial<Review>) => (
+      <MusicReviewAction review={review(over)} busy={false} onConfirm={vi.fn()} />
+    )
+    const { rerender } = render(
+      at({
+        status: 'applying',
+        progress: { done: 0, total: 12 },
+        phase: { name: 'writing', current: 1, total: 12 },
+      }),
+    )
+    rerender(
+      at({ status: 'applying', progress: { done: 12, total: 12 }, phase: { name: 'verifying' } }),
+    )
+    expect(screen.getByTestId('music-review-apply-label')).toHaveTextContent(
+      /^Checking the library$/,
+    )
+    expect(sizers()).toEqual(expect.arrayContaining(['Writing to Music and files 0 of 00']))
+    rerender(at({}))
+    expect(screen.getByTestId('music-review-apply')).toHaveAccessibleName('Apply 0 changes')
+    expect(sizers()).toEqual(
+      expect.arrayContaining(['Writing to Music and files 0 of 00', 'Checking the library']),
+    )
   })
 
   // A run (an undo included) has to be stoppable from the toolbar even with nothing staged.
