@@ -1208,6 +1208,40 @@ describe('Field typed back to its value', () => {
     expect(onRevert).not.toHaveBeenCalled()
   })
 
+  // The list opened with a click on the chevron, before the box was ever focused. Escape
+  // lands the focus in the box for the first time, so it is a visit like any other: a draft
+  // written on a pause and emptied again is taken back, not written blank over every track.
+  it('takes back a typed write emptied again after the list opened from the chevron closes', () => {
+    const onChange = vi.fn()
+    const onRevert = vi.fn(() => true)
+    render(
+      <Field
+        name="artist"
+        label="Artist"
+        value=""
+        mixed
+        mixedValues={[
+          { value: 'Alpha', count: 1 },
+          { value: 'Beta', count: 1 },
+        ]}
+        onChange={onChange}
+        onRevert={onRevert}
+      />,
+    )
+    const input = screen.getByTestId('field-artist')
+
+    fireEvent.click(screen.getByTestId('field-values-artist'))
+    fireEvent.keyDown(screen.getByTestId('field-values-artist-option-0'), { key: 'Escape' })
+    expect(input).toHaveFocus()
+    fireEvent.change(input, { target: { value: 'x' } })
+    act(() => vi.advanceTimersByTime(200))
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+
+    expect(onRevert).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalledWith('')
+  })
+
   // The write may no longer be the newest step to take back. Then the tracks still hold
   // what the pause wrote, and a blank box would claim they had been emptied.
   it('shows what the tracks hold again when its write could not be taken back', () => {

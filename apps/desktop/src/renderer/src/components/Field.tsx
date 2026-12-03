@@ -159,6 +159,10 @@ export const Field = memo(function Field({
     return () => document.removeEventListener('mousedown', close)
   }, [valuesOpen])
   const valuesListRef = useRef<HTMLDivElement>(null)
+  // Whether the box keeps what it knew at its last focus when the list hands the focus back:
+  // yes when the list opened from the box or a value was picked there, no when a click on
+  // the chevron opened it, since the box may never have had the focus before.
+  const keepMixedAtFocus = useRef(false)
   // The list takes the focus on its first value so the keyboard can reach it, and hands it
   // back to the text box when it closes with nothing else holding it: the chevron is out of
   // the tab order, so a focus left there is a ring the user never sees.
@@ -169,11 +173,9 @@ export const Field = memo(function Field({
     return () => {
       const at = document.activeElement
       if (at && at !== document.body) return
-      // Coming back from its own list is not a new visit, so it keeps what the field knew at
-      // its first focus, and a value picked in the list stays the DJ's choice.
       const atFocus = mixedAtFocus.current
       inputRef.current?.focus()
-      mixedAtFocus.current = atFocus
+      if (keepMixedAtFocus.current) mixedAtFocus.current = atFocus
     }
   }, [valuesOpen])
   // Tab is the next control, not the next value: closing hands the focus back to the
@@ -237,6 +239,7 @@ export const Field = memo(function Field({
   }
   function pick(next: string): void {
     mixedAtFocus.current = false
+    keepMixedAtFocus.current = true
     commit(next)
   }
   const typed = useRef(value)
@@ -258,6 +261,7 @@ export const Field = memo(function Field({
       return true
     }
     if (listsValues) {
+      keepMixedAtFocus.current = true
       setValuesOpen(true)
       return true
     }
@@ -462,7 +466,10 @@ export const Field = memo(function Field({
               aria-haspopup="listbox"
               aria-expanded={valuesOpen}
               tabIndex={-1}
-              onClick={() => setValuesOpen((o) => !o)}
+              onClick={() => {
+                keepMixedAtFocus.current = false
+                setValuesOpen((o) => !o)
+              }}
               className="press absolute top-1/2 right-1 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
             >
               <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
