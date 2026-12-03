@@ -91,7 +91,7 @@ export function partnersOf(
         path: track.path,
         title: track.title,
         artist: track.artist,
-        key: '',
+        key: track.key ?? '',
         ...flag,
       },
     ]

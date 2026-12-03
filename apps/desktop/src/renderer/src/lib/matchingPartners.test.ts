@@ -25,10 +25,20 @@ const ENTRIES = [
 
 describe('partnersOf', () => {
   // A pair made while rekordbox is open is not in its Matching playlist yet, and one it has
-  // just written may not be in the playlist as last read: the collection names both.
+  // just written may not be in the playlist as last read: the collection names both, key
+  // included so the row does not grow when the playlist is read again.
   it('lists the pairs waiting for rekordbox after its own, marked, named from the collection', () => {
     const collection = new Map<string, CollectionTrack>([
-      ['9', { contentId: '9', path: '/m/Night Train.wav', title: 'Night Train', artist: 'KSB' }],
+      [
+        '9',
+        {
+          contentId: '9',
+          path: '/m/Night Train.wav',
+          title: 'Night Train',
+          artist: 'KSB',
+          key: '5A',
+        },
+      ],
     ])
     expect(partnersOf([['1', '2']], '1', ENTRIES, { collection, waiting: [['9', '1']] })).toEqual([
       expect.objectContaining({ contentId: '2', title: 'Take Me Home' }),
@@ -37,7 +47,7 @@ describe('partnersOf', () => {
         path: '/m/Night Train.wav',
         title: 'Night Train',
         artist: 'KSB',
-        key: '',
+        key: '5A',
         queued: true,
       },
     ])

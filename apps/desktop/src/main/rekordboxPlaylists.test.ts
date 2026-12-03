@@ -530,8 +530,17 @@ describe('the recently added list', () => {
       title: 'Play This Song (Transformix)',
       artist: '2 Fabiola',
       durationSec: 338,
+      key: '8A',
     })
     expect(rows.find((r) => r.contentId === 'edge')?.artist).toBe('')
+  })
+
+  // A Matching partner named from the collection shows its key pill like the others, so the row
+  // does not grow when rekordbox's Matching playlist is read again.
+  it('carries the key of a track that has one and leaves it out otherwise', () => {
+    const rows = readRekordboxCollection(rdb)
+    expect(rows.find((r) => r.contentId === 'c1')?.key).toBe('4B')
+    expect(rows.find((r) => r.contentId === 'old')).not.toHaveProperty('key')
   })
 
   it('reads the track length into durationSec', () => {

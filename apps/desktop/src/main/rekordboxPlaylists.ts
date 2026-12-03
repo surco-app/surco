@@ -201,8 +201,10 @@ export function readRecentlyAddedCount(db: RekordboxDb, now: Date = new Date()):
 export function readRekordboxCollection(db: RekordboxDb): CollectionTrack[] {
   const rows = db
     .prepare(
-      `SELECT c.ID AS contentId, c.FolderPath, c.FileType, c.Title, c.Length, a.Name AS Artist
+      `SELECT c.ID AS contentId, c.FolderPath, c.FileType, c.Title, c.Length, a.Name AS Artist,
+              k.ScaleName
          FROM djmdContent c LEFT JOIN djmdArtist a ON a.ID = c.ArtistID
+         LEFT JOIN djmdKey k ON k.ID = c.KeyID
         WHERE ${ALL} AND c.FileType <> ?
         ORDER BY c.StockDate DESC, c.created_at DESC`,
     )
@@ -213,6 +215,7 @@ export function readRekordboxCollection(db: RekordboxDb): CollectionTrack[] {
     Title: string | null
     Length: number | null
     Artist: string | null
+    ScaleName: string | null
   }[]
   return rows.map((row) => ({
     contentId: String(row.contentId),
@@ -220,6 +223,7 @@ export function readRekordboxCollection(db: RekordboxDb): CollectionTrack[] {
     title: row.Title ?? '',
     artist: row.Artist ?? '',
     ...(row.Length ? { durationSec: row.Length } : {}),
+    ...(row.ScaleName?.trim() ? { key: row.ScaleName.trim() } : {}),
   }))
 }
 

@@ -1316,6 +1316,7 @@ export interface CollectionTrack {
   title: string
   artist: string
   durationSec?: number
+  key?: string
 }
 
 // One organising action on rekordbox, as the user made it: one drop, one menu choice, one
