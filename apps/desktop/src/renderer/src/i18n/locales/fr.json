@@ -1005,6 +1005,7 @@
     "restoreRelease": "Restaurer les anciens tags",
     "restoreField": "Restaurer",
     "applyTitleFormatHint": "Appliquer le format du titre à la sélection",
+    "applyTitleFormatUnchanged": "Champ vide ou déjà formaté",
     "deriveFromName": "Remplir depuis le nom",
     "deriveFromNameHint": "Remplit les métadonnées à partir du nom du fichier",
     "clearMeta": "Effacer les métadonnées",

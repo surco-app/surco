@@ -1188,9 +1188,13 @@ export const Editor = memo(function Editor({
   const titleFormatAction = useMemo(
     () =>
       onApplyTitleFormat && titleFormat.trim() !== ''
-        ? { onApply: onApplyTitleFormat, disabled: titleFormatOff }
+        ? {
+            onApply: onApplyTitleFormat,
+            disabled: titleFormatOff,
+            disabledReason: tr('editor.applyTitleFormatUnchanged'),
+          }
         : undefined,
-    [onApplyTitleFormat, titleFormat, titleFormatOff],
+    [onApplyTitleFormat, titleFormat, titleFormatOff, tr],
   )
 
   // Fills tags from each file's own name (auto-detecting the common rip naming): the primary

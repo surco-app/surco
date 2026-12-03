@@ -1005,6 +1005,7 @@
     "restoreRelease": "Restaurar las etiquetas de antes",
     "restoreField": "Restaurar",
     "applyTitleFormatHint": "Aplicar el formato del título a la selección",
+    "applyTitleFormatUnchanged": "Campo vacío o ya formateado",
     "deriveFromName": "Rellenar del nombre",
     "deriveFromNameHint": "Rellena los metadatos a partir del nombre del archivo",
     "clearMeta": "Borrar metadatos",

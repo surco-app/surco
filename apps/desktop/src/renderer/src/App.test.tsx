@@ -12336,6 +12336,31 @@ describe('App keyboard shortcuts', () => {
     await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveFocus())
   })
 
+  // ↓ at the end of a field opens that field's menu. The list's own ↓ (next track) must not
+  // also run behind it and swap the track the DJ is filling in.
+  it('opens the field menu with Down at the end of a field and stays on the same track', async () => {
+    setApi({
+      readTags: vi.fn(async (path: string) => ({
+        title: path.endsWith('a.wav') ? 'Alpha' : 'Bravo',
+        artist: path.endsWith('a.wav') ? 'Ann' : 'Bob',
+      })),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue('Ann'))
+    const artist = screen.getByTestId('field-artist') as HTMLInputElement
+    artist.focus()
+    artist.setSelectionRange(3, 3)
+    fireEvent.keyDown(artist, { key: 'ArrowDown' })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(screen.getByTestId('field-insert-menu')).toBeInTheDocument()
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('field-artist')).toHaveValue('Ann')
+  })
+
   // The palette button is a bare glyph, so its hover hint is the only place the bar shows
   // its shortcut. ⌘K is a fixed menu accelerator outside the rebindable table, and the hint
   // read only that table, so the tooltip said "Command palette" with no keys at all.

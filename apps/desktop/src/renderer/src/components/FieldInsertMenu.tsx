@@ -32,6 +32,8 @@ interface Props {
   // Undo step and writes the value, so the row hands the pick to it instead of onChange.
   restore?: FieldRestore
   inputRef: React.RefObject<HTMLInputElement | HTMLTextAreaElement | null>
+  // Held by the field, which opens the menu with ↓ from the end of its box.
+  triggerRef: React.RefObject<HTMLButtonElement | null>
   onChange: (value: string) => void
   firstLine?: boolean
 }
@@ -53,13 +55,13 @@ export function FieldInsertMenu({
   formatResult,
   restore,
   inputRef,
+  triggerRef,
   onChange,
   firstLine,
 }: Props): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
   // Portaled out of the field's scrolling pane, which clipped a long menu (Settings >
   // Naming lists 35 fields), and placed in the window under the field, right-aligned to it.
   const [pos, setPos] = useState<MenuPlacement | null>(null)
@@ -191,6 +193,7 @@ export function FieldInsertMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={tr('editor.fieldActions')}
+        tabIndex={-1}
         onMouseDown={() => {
           fromMouseRef.current = true
           captureCaret()

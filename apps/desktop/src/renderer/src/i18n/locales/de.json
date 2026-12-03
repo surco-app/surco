@@ -1005,6 +1005,7 @@
     "restoreRelease": "Frühere Tags wiederherstellen",
     "restoreField": "Wiederherstellen",
     "applyTitleFormatHint": "Titelformat auf die Auswahl anwenden",
+    "applyTitleFormatUnchanged": "Leeres Feld oder schon formatiert",
     "deriveFromName": "Aus Dateinamen füllen",
     "deriveFromNameHint": "Füllt die Metadatenfelder aus dem Dateinamen",
     "clearMeta": "Metadaten löschen",

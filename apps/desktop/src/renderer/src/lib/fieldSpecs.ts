@@ -139,6 +139,7 @@ export interface FieldRestore {
 export interface FieldFormatAction {
   onApply: () => void
   disabled: boolean
+  disabledReason?: string
 }
 
 // The free-text fields that host the { } insert menu — the ones where composing a

@@ -1005,6 +1005,7 @@
     "restoreRelease": "Restaura les etiquetes d'abans",
     "restoreField": "Restaurar",
     "applyTitleFormatHint": "Aplicar el format del títol a la selecció",
+    "applyTitleFormatUnchanged": "Camp buit o ja formatat",
     "deriveFromName": "Omplir des del nom",
     "deriveFromNameHint": "Omple les metadades a partir del nom del fitxer",
     "clearMeta": "Esborrar les metadades",

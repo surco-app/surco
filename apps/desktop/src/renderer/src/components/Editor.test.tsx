@@ -8965,7 +8965,10 @@ describe('Editor insert from field', () => {
       visibleFields: ['title', 'trackNumber'],
       titleFormat: '({trackNumber}) {title}',
     })
-    expect(screen.getByTestId('field-format-title')).toBeDisabled()
+    const braces = screen.getByTestId('field-format-title')
+    expect(braces).toHaveAttribute('aria-disabled', 'true')
+    act(() => braces.focus())
+    expect(braces).toHaveAccessibleDescription('Empty field or already formatted')
   })
 
   it('leaves the title format button on when a pattern field is empty, so the click can say which', () => {
@@ -8974,7 +8977,7 @@ describe('Editor insert from field', () => {
       visibleFields: ['title', 'trackNumber'],
       titleFormat: '({trackNumber}) {title}',
     })
-    expect(screen.getByTestId('field-format-title')).toBeEnabled()
+    expect(screen.getByTestId('field-format-title')).not.toHaveAttribute('aria-disabled')
   })
 
   it('turns the title format button off while the title is empty, whatever else is missing', () => {
@@ -8984,7 +8987,7 @@ describe('Editor insert from field', () => {
       visibleFields: ['title', 'trackNumber'],
       titleFormat: '({trackNumber}) {title}',
     })
-    expect(screen.getByTestId('field-format-title')).toBeDisabled()
+    expect(screen.getByTestId('field-format-title')).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('shows no title format button when no format is configured', () => {

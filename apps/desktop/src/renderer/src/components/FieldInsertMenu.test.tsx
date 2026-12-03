@@ -29,6 +29,7 @@ function Harness({
   restore?: { value: string; onRestore: () => void }
 }): React.JSX.Element {
   const ref = useRef<HTMLInputElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const [value, setValue] = useState(initial)
   return (
     <span className="relative">
@@ -45,6 +46,7 @@ function Harness({
         cleanResult={cleanResult}
         restore={restore}
         inputRef={ref}
+        triggerRef={triggerRef}
         onChange={setValue}
       />
     </span>
