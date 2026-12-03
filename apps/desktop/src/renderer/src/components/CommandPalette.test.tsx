@@ -284,6 +284,26 @@ describe('CommandPalette', () => {
     expect(screen.getByTestId('palette-item')).toHaveAttribute('aria-disabled', 'true')
   })
 
+  // A dimmed command that ranked first took the highlight, so Enter did nothing. What can
+  // be done now comes first, the "not now" ones after it, each run in its own order.
+  it('lists the commands that apply before the dimmed ones a query also finds', () => {
+    render(
+      <CommandPalette
+        commands={[
+          cmd({ id: 'fill-all', title: 'Fill all', enabled: false }),
+          cmd({ id: 'fill-one', title: 'Fill one' }),
+          cmd({ id: 'fill-gaps', title: 'Fill gaps', enabled: false }),
+          cmd({ id: 'fill-cover', title: 'Fill cover' }),
+        ]}
+        onClose={() => {}}
+      />,
+    )
+    fireEvent.change(screen.getByTestId('palette-input'), { target: { value: 'fill' } })
+    expect(
+      screen.getAllByTestId('palette-item').map((el) => el.getAttribute('aria-disabled')),
+    ).toEqual(['false', 'false', 'true', 'true'])
+  })
+
   it('closes when the backdrop is clicked', () => {
     const onClose = vi.fn()
     render(<CommandPalette commands={[cmd({ id: 'a' })]} onClose={onClose} />)

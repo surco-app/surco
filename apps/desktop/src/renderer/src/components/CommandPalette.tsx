@@ -64,10 +64,12 @@ export function CommandPalette({
   // frecency filterCommands already applied), because a habitual command must lead
   // no matter which section owns it. Track jumps close the list either way. One
   // flat array keeps the index-based arrow/Enter navigation untouched.
+  // A query's dimmed matches go after the ones that apply, so the highlight and Enter
+  // land on something that runs.
   const results = [
     ...(browsing
       ? COMMAND_GROUP_ORDER.flatMap((g) => commandResults.filter((c) => c.group === g))
-      : commandResults),
+      : [...commandResults.filter((c) => c.enabled), ...commandResults.filter((c) => !c.enabled)]),
     ...playlistResults,
     ...trackResults,
   ]
