@@ -3901,7 +3901,7 @@ export default function App(): React.JSX.Element {
   const editMatching = useMatchingEdit(notifyEdit)
   const runMatchingEdits = useMatchingSteps(notifyEdit)
   const editMatchings = useMatchingEdits(notifyEdit)
-  // An Undo on the notice and on ⌘Z while the notice is up, as removeWithUndo hands it out.
+  // reportUndo takes ⌘Z away from older offers, so this one is made after it.
   const offerUndo = useStableCallback((message: string, undo: () => void) => {
     const dismiss = toastReporter.reportUndo(message, undo, () => withdraw())
     const withdraw = offerShortcutUndo(() => {
