@@ -1333,6 +1333,7 @@
       },
       "provisional": {
         "chip": "Surco のグリッド · {{bpm}} BPM",
+        "tag": "Surco のグリッド",
         "help": "rekordbox はまだこのトラックを解析していません。Surco がテンポとグリッドを計測したので、今すぐキューを設定できます。rekordbox が解析すると、Surco がキューを rekordbox のグリッドに合わせて移動します。",
         "measuring": "ビートグリッドを計測中…"
       },

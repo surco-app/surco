@@ -1333,6 +1333,7 @@
       },
       "provisional": {
         "chip": "Griglia di Surco · {{bpm}} BPM",
+        "tag": "Griglia di Surco",
         "help": "rekordbox non ha ancora analizzato questo brano. Surco ha calcolato il tempo e la griglia, così puoi mettere subito i cue. Quando rekordbox lo analizzerà, Surco li adatterà alla sua griglia.",
         "measuring": "Calcolo della griglia…"
       },

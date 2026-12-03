@@ -1333,6 +1333,7 @@
       },
       "provisional": {
         "chip": "Grille de Surco · {{bpm}} BPM",
+        "tag": "Grille de Surco",
         "help": "rekordbox n’a pas encore analysé ce morceau. Surco a mesuré le tempo et la grille, tu peux donc placer les cues dès maintenant. Quand rekordbox l’analysera, Surco les calera sur sa grille.",
         "measuring": "Mesure de la grille…"
       },

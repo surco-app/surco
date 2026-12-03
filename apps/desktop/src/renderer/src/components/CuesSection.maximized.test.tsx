@@ -2154,12 +2154,15 @@ describe("CuesSection maximized on Surco's grid", () => {
     expect(kept?.kind === 'proposed' && kept.proposals.map((p) => p.ms)).toEqual([beatAt(130)])
   })
 
-  it("names Surco's grid in the editor header too", async () => {
+  // The header already lists the tempo: the tag says only whose grid it is, and the tempo
+  // listed is the one Surco measured, so the header names one BPM instead of two.
+  it("names Surco's grid in the editor header with the tempo it measured, said once", async () => {
     onSurcoGrid()
     await maximize()
-    expect(
-      within(screen.getByTestId('cues-header')).getByTestId('cues-provisional'),
-    ).toHaveTextContent('Surco grid · 140.00 BPM')
+    const header = screen.getByTestId('cues-header')
+    expect(within(header).getByTestId('cues-provisional')).toHaveTextContent(/^Surco grid$/)
+    expect(within(header).getByTestId('cues-bpm')).toHaveTextContent(/^140.00 BPM$/)
+    expect(header.textContent?.match(/BPM/g)).toHaveLength(1)
   })
 })
 

@@ -210,14 +210,16 @@ const ENGINE_COPY: typeof REKORDBOX_COPY = {
   autoUnanalysed: 'editor.cues.engine.autoUnreadable',
 }
 
-function ProvisionalMark({ bpm }: { bpm: number }): React.JSX.Element {
+function ProvisionalMark({ bpm }: { bpm?: number }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   return (
     <span
       data-testid="cues-provisional"
-      className="shrink-0 whitespace-nowrap rounded-full bg-[var(--color-accent-soft)] px-2 py-0.5 text-label font-semibold text-fg"
+      className="shrink-0 whitespace-nowrap rounded-full border border-[var(--color-line-strong)] px-2 text-label text-fg-dim"
     >
-      {tr('editor.cues.provisional.chip', { bpm: formatFixed(bpm, 2, i18n.language) })}
+      {bpm === undefined
+        ? tr('editor.cues.provisional.tag')
+        : tr('editor.cues.provisional.chip', { bpm: formatFixed(bpm, 2, i18n.language) })}
     </span>
   )
 }
@@ -615,7 +617,7 @@ function Editing({
   onSaved?: (saved: SavedCues[]) => void
   handoff: ReturnType<typeof useSkeletonHandoff>
 }): React.JSX.Element {
-  const { t: tr } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const settings = useAppSettings()
   const flows = settings.cueFlows
@@ -2329,10 +2331,14 @@ function Editing({
           >
             {track?.artist && <span aria-hidden="true">·</span>}
             <span data-testid="cues-duration">{formatTime(read.durationMs / 1000)}</span>
-            {track?.bpm && (
+            {(provisional || track?.bpm) && (
               <>
                 <span aria-hidden="true">·</span>
-                <span data-testid="cues-bpm">{tr('editor.cues.bpm', { bpm: track.bpm })}</span>
+                <span data-testid="cues-bpm">
+                  {tr('editor.cues.bpm', {
+                    bpm: provisional ? formatFixed(provisional.bpm, 2, i18n.language) : track?.bpm,
+                  })}
+                </span>
               </>
             )}
             {track?.key && (
@@ -2342,7 +2348,7 @@ function Editing({
               </>
             )}
           </div>
-          {provisional && <ProvisionalMark bpm={provisional.bpm} />}
+          {provisional && <ProvisionalMark />}
         </div>
       </div>
       <span className="flex-1" />
