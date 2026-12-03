@@ -91,14 +91,14 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
   const waitingOpposite = (action: MatchOp['action'], pair: [string, string]) =>
     host.queue
       .queuedOps()
-      .find(
+      .filter(
         (op): op is MatchOp =>
           op.kind === 'match' && op.action !== action && samePair(op.pair, pair),
       )
-  // A pair still waiting for rekordbox to close is taken back by the opposite step: the waiting
-  // one goes, and the new one is written only if rekordbox does not already stand as asked, since
-  // rekordbox writes its own Matching while it is open and may no longer be as it was queued
-  // against. Left as is, both would wait and the partner would show as pending until it closes.
+  // A pair still waiting for rekordbox to close is taken back by the opposite step: every waiting
+  // one goes, since any left would be written on close and undo this step, and the new one is
+  // written only if rekordbox does not already stand as asked, since rekordbox writes its own
+  // Matching while it is open and may no longer be as it was queued against. Left as is, both would wait and the partner would show as pending until it closes.
   // Unread, nothing is taken back and the step waits behind the other, which still ends right.
   // So too when a flush is under way once the read is back: it may have written the waiting
   // step after the read, which then no longer says how rekordbox stands.
@@ -107,7 +107,7 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
     action: MatchOp['action'],
     pairs: MatchingPairEdit[],
   ): Promise<RekordboxEditResult[]> => {
-    const read = pairs.some(({ pair }) => waitingOpposite(action, pair))
+    const read = pairs.some(({ pair }) => waitingOpposite(action, pair).length > 0)
       ? await readRekordbox(path, await keyOf(path), 'matching', undefined).catch(() => null)
       : null
     const written = host.queue.busy() ? null : read
@@ -120,8 +120,8 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
     pairs.forEach(({ pair, label }, i) => {
       if (firstOf[i] !== i) return
       const waiting = waitingOpposite(action, pair)
-      if (written && waiting) {
-        host.queue.drop(waiting.id)
+      if (written && waiting.length > 0) {
+        for (const op of waiting) host.queue.drop(op.id)
         if (written.some((p) => samePair(p, pair)) === (action === 'add')) {
           done[i] = { applied: true }
           return

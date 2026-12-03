@@ -250,6 +250,22 @@ describe('rekordboxEdit Matching', () => {
     expect(queue.queuedOps()).toEqual([])
   })
 
+  // Answered as written with one add still waiting, rekordbox would get the pair back on close
+  // and the DJ's unpairing would be lost without a word.
+  it('takes every waiting pairing of the pair out of the queue when the DJ unpairs it', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const queue = queueFor(path)
+    queue.enqueue([
+      { id: 'w1', kind: 'match', action: 'add', pair: ['101', '102'], label: 'x' },
+      { id: 'o', kind: 'match', action: 'add', pair: ['103', '101'], label: 'other' },
+      { id: 'w2', kind: 'match', action: 'add', pair: ['102', '101'], label: 'x' },
+    ])
+    register(() => path, { isRunning: async () => true, queue })
+    expect(await section.match?.('remove', ['101', '102'], 'x')).toEqual({ applied: true })
+    expect(queue.queuedOps()).toMatchObject([{ id: 'o' }])
+  })
+
   it('takes a waiting unpairing back when the DJ undoes it, leaving the pair as rekordbox has it', async () => {
     const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
     writeRekordboxPlaylistFixture(path, {
