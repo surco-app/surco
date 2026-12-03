@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyMetadata, METADATA_KEYS, searchHintsOf } from './metadata'
+import { bpmText, emptyMetadata, METADATA_KEYS, searchHintsOf } from './metadata'
 import type { TrackMetadata } from './types'
 
 // A track with every metadata field carrying a value — the exact state the editor's
@@ -85,5 +85,20 @@ describe('searchHintsOf', () => {
   it('carries the tag ISRC so the Deezer provider can resolve the exact recording', () => {
     const hints = searchHintsOf({ ...FULLY_TAGGED, isrc: 'ES5022600597' })
     expect(hints.isrc).toBe('ES5022600597')
+  })
+})
+
+describe('bpmText', () => {
+  it('turns the comma a European keyboard types into a point, so the tempo parses as a number', () => {
+    expect(bpmText('128,5')).toBe('128.5')
+  })
+
+  it('trims the padding around the tempo', () => {
+    expect(bpmText(' 128.5 ')).toBe('128.5')
+  })
+
+  it('leaves an empty or non-numeric value alone: validating is not its job', () => {
+    expect(bpmText('')).toBe('')
+    expect(bpmText('abc')).toBe('abc')
   })
 })

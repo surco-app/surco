@@ -27,6 +27,7 @@ import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
 import { EDITOR_SECTION_GROUP } from '../../../shared/editorSections'
 import { formatMatchesInput, resolveJobFormat } from '../../../shared/format'
 import type { GridCheck } from '../../../shared/gridAudit'
+import { bpmText } from '../../../shared/metadata'
 import type { CommentMode } from '../../../shared/phraseCount'
 import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
@@ -1128,7 +1129,7 @@ export const Editor = memo(function Editor({
     // Editing a field no longer cancels "clear all": metaCleared persists until the
     // user explicitly undoes it, so a convert after a partial re-fill still wipes the
     // foreign tags the clear was meant to drop.
-    onChange({ meta: { ...item.meta, [key]: value } })
+    onChange({ meta: { ...item.meta, [key]: key === 'bpm' ? bpmText(value) : value } })
   })
   const setCustom = useStableCallback((key: string, value: string): void => {
     onChange({ meta: { ...item.meta, custom: { ...item.meta.custom, [key]: value } } })

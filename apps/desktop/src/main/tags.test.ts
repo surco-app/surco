@@ -954,6 +954,21 @@ describe('writeTags', () => {
     f.dispose()
   })
 
+  it('writes a comma-decimal BPM with a point, so the file keeps its tempo', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-tags-'))
+    const file = buildSeed(dir)
+
+    writeTags(file, { ...meta, bpm: '128,5' })
+
+    const f = TagFile.createFromPath(file)
+    const id3 = f.getTag(TagTypes.Id3v2, false) as Id3v2Tag
+    const tbpm = id3.frames.find(
+      (fr) => fr.frameId === Id3v2FrameIdentifiers.TBPM,
+    ) as Id3v2TextInformationFrame
+    expect(tbpm?.text).toEqual(['128.5'])
+    f.dispose()
+  })
+
   // MP4's tmpo atom is a 16-bit integer, so the nearest whole tempo is all an .m4a
   // can keep; the alternative was the same crash on every decimal BPM.
   it('rounds a fractional BPM for the m4a tempo atom', () => {

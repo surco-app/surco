@@ -1316,6 +1316,16 @@ describe('Editor field edit after clear', () => {
   })
 })
 
+describe('Editor BPM field', () => {
+  it('stores a comma-decimal BPM with a point, because a DJ on a European keyboard typed a comma and the file lost its tempo', () => {
+    const { onChange } = renderEditor({ id: 'a' }, 'wav', { visibleFields: ['bpm'] })
+    const bpm = screen.getByTestId('field-bpm')
+    fireEvent.change(bpm, { target: { value: '128,5' } })
+    fireEvent.blur(bpm)
+    expect(onChange.mock.calls.at(-1)?.[0].meta.bpm).toBe('128.5')
+  })
+})
+
 describe('Editor rekordbox Playlists field', () => {
   it('stays absent while the membership loads, so a token picked then cannot shrink the track playlists to itself', async () => {
     rekordboxApiWith(vi.fn<ProgramReads['membership']>(() => new Promise(() => {})))

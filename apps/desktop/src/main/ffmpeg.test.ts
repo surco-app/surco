@@ -436,6 +436,16 @@ describe('convertArgs', () => {
     expect(mp3).not.toContain('tbpm=')
   })
 
+  it('writes a comma-decimal BPM with a point, so the file keeps its tempo', () => {
+    const args = convertArgs(
+      '/in.wav',
+      '/o.mp3',
+      { codec: 'libmp3lame', bitrate: '320k' },
+      { ...meta, bpm: '128,5' },
+    )
+    expect(args).toContain('TBPM=128.5')
+  })
+
   it('sets the audio bitrate right after the codec when one is given', () => {
     // an MP3 encode needs an explicit bitrate; a stream-copy must not carry one
     const args = convertArgs('/in.wav', '/o.mp3', { codec: 'libmp3lame', bitrate: '320k' }, meta)
