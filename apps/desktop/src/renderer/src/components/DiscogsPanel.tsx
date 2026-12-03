@@ -32,6 +32,7 @@ import { panelDurationMs, standardEasing } from '../lib/motion'
 import { useOpenSettings } from '../lib/openSettingsContext'
 import {
   durationDiffers,
+  isTitleWithVersion,
   joinArtists,
   type ReleaseMetaPatch,
   resultIdentity,
@@ -570,7 +571,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                             <Tooltip label={fullTitle} />
                             <MiddleTruncatedTitle
                               title={trackDisplayTitle(t)}
-                              tailAlone={trackDisplayTitle(t).startsWith(release.title)}
+                              tailAlone={isTitleWithVersion(trackDisplayTitle(t), release.title)}
                             />
                             {ownArtist && (
                               <span className="block truncate text-xs text-fg-dim">

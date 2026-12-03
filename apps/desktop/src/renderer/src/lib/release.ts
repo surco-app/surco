@@ -234,6 +234,16 @@ export function trackDisplayTitle(track: ReleaseTrack): string {
   return track.mixName ? `${track.title} (${track.mixName})` : track.title
 }
 
+// A track title that is the release title followed by a parenthesised version, as on an
+// album of mixes of one song: "Pray (Dub)" on "Pray". An empty release title never matches.
+export function isTitleWithVersion(title: string, releaseTitle: string): boolean {
+  const fold = (text: string): string => text.trim().replace(/\s+/g, ' ').toLowerCase()
+  const release = fold(releaseTitle)
+  if (!release) return false
+  const track = fold(title)
+  return track.startsWith(`${release} (`) || track.startsWith(`${release} [`)
+}
+
 export function titleWithMix(track: ReleaseTrack): string {
   const mix = track.mixName?.trim()
   if (!mix || /^original mix$/i.test(mix)) return track.title
