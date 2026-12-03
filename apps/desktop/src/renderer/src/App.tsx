@@ -84,6 +84,7 @@ import { Confetti } from './components/Confetti'
 import { EmptyDisc } from './components/EmptyDisc'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { MatchingCreate } from './components/MatchingCreate'
+import { SIMILAR_SHOWN } from './components/MatchingSection'
 import {
   MatchingSuggestions,
   MatchingSuggestionsToggle,
@@ -167,6 +168,8 @@ import { type FillTarget, useSessionRun } from './hooks/useSessionRun'
 import { useSessionWrite } from './hooks/useSessionWrite'
 import { useSettings } from './hooks/useSettings'
 import { useSimilarIndex } from './hooks/useSimilarIndex'
+import { useSimilarStatus } from './hooks/useSimilarStatus'
+import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
 import { readPlaylist, useSourceBrowser } from './hooks/useSourceBrowser'
 import { spectrogramOptions } from './hooks/useSpectrogram'
@@ -3830,6 +3833,8 @@ export default function App(): React.JSX.Element {
                 path: e.path,
                 title: e.preview?.title || (e.path.split(/[\\/]/).pop() ?? e.path),
                 artist: e.preview?.artist ?? '',
+                ...(Number(e.meta?.bpm) > 0 ? { bpm: Number(e.meta?.bpm) } : {}),
+                ...(e.meta?.key ? { key: e.meta.key } : {}),
               },
             ]
           : [],
@@ -4134,10 +4139,56 @@ export default function App(): React.JSX.Element {
       track.path ? [selected.inputPath, track.path] : null,
     )
   })
+  const similarStatus = useSimilarStatus()
+  const similarReady = settings?.similarSound === true && similarStatus.state === 'ready'
+  const matchingSeed = inRekordbox
+    ? collectionById.get(selectedContentId ?? '')
+    : matchingSelfPath
+      ? programById.get(matchingSelfPath)
+      : undefined
+  const matchingPartnerCount = inRekordbox ? matchingPartners.length : otherPartners.length
+  const matchingShown = inRekordbox ? Boolean(selectedContentId) : otherOpen && !!matchingSelfPath
+  const similarTracks = useSimilarTracks(
+    similarReady && matchingShown ? (matchingSeed?.path ?? undefined) : undefined,
+    inRekordbox ? rekordboxCollection : programCollection,
+    SIMILAR_SHOWN + matchingPartnerCount,
+  )
+  const similarInvite =
+    settings?.similarSound === false &&
+    settings.similarInviteDismissed === false &&
+    similarStatus.state !== 'downloading'
+  const enableSimilar = useStableCallback(() => {
+    void window.api.similar
+      .enable()
+      .finally(() =>
+        window.api
+          .getSettings()
+          .then((fresh) =>
+            setSettings((current) =>
+              current ? { ...current, similarSound: fresh.similarSound } : current,
+            ),
+          ),
+      )
+  })
+  const dismissSimilar = useStableCallback(() => saveSettings({ similarInviteDismissed: true }))
+  const seedKey = matchingSeed?.key
+  const seedBpm = matchingSeed?.bpm
+  const similarProps = useMemo(
+    () => ({
+      similar: similarTracks,
+      seedKey,
+      seedBpm,
+      similarInvite,
+      onEnableSimilar: enableSimilar,
+      onDismissSimilar: dismissSimilar,
+    }),
+    [similarTracks, seedKey, seedBpm, similarInvite, enableSimilar, dismissSimilar],
+  )
   const editorMatching = useMemo(
     () =>
       inRekordbox && selectedContentId
         ? {
+            ...similarProps,
             partners: matchingPartners,
             selfId: selectedContentId,
             collection: rekordboxCollection,
@@ -4148,6 +4199,7 @@ export default function App(): React.JSX.Element {
           }
         : otherOpen && matchingSelfPath
           ? {
+              ...similarProps,
               partners: otherPartners,
               selfId: matchingSelfPath,
               collection: programCollection,
@@ -4170,6 +4222,7 @@ export default function App(): React.JSX.Element {
       matchingSelfPath,
       otherPartners,
       programCollection,
+      similarProps,
     ],
   )
   const cueTrack = useMemo(

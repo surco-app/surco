@@ -530,8 +530,21 @@ describe('the recently added list', () => {
       title: 'Play This Song (Transformix)',
       artist: '2 Fabiola',
       durationSec: 338,
+      bpm: 138.07,
+      key: '8A',
     })
     expect(rows.find((r) => r.contentId === 'edge')?.artist).toBe('')
+  })
+
+  it('reads tempo and key into the collection so Matching can rank sound-alikes by what mixes', () => {
+    const night = readRekordboxCollection(rdb).find((r) => r.contentId === 'c1')
+    expect(night).toMatchObject({ bpm: 150, key: '4B' })
+  })
+
+  it('leaves bpm and key out when rekordbox has not analysed the track', () => {
+    const edge = readRekordboxCollection(rdb).find((r) => r.contentId === 'edge')
+    expect(edge).not.toHaveProperty('bpm')
+    expect(edge).not.toHaveProperty('key')
   })
 
   it('reads the track length into durationSec', () => {

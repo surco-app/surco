@@ -1,15 +1,19 @@
-import { Search } from 'lucide-react'
+import { AudioWaveform, Search, X } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { EMBEDDING_TOTAL_MB } from '../../../shared/embeddingAssets'
+import { keysFit, tempoNear } from '../../../shared/mixable'
 import type { CollectionTrack } from '../../../shared/types'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { foldText } from '../lib/normalizeText'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { MatchingIcon } from './SourceIcons'
+import { Tooltip } from './Tooltip'
 
 const RESULTS = 8
+export const SIMILAR_SHOWN = 5
 
 function searchCollection(
   collection: readonly CollectionTrack[],
@@ -29,11 +33,40 @@ function searchCollection(
   return found
 }
 
+function MatchButton({
+  testid,
+  onClick,
+}: {
+  testid: string
+  onClick: () => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  return (
+    <button
+      type="button"
+      data-testid={testid}
+      onClick={onClick}
+      aria-label={tr('trackList.context.matching')}
+      className="press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--color-accent)]/60 text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-[var(--color-on-accent)]"
+    >
+      <MatchingIcon size={15} />
+      <Tooltip label={tr('trackList.context.matching')} />
+    </button>
+  )
+}
+
 export function MatchingSection({
   partners,
   selfId,
   collection,
   suggested = [],
+  similar,
+  seedKey,
+  seedBpm,
+  similarInvite = false,
+  onEnableSimilar,
+  onDismissSimilar,
+  onShowSimilar,
   onPick,
   onRemove,
   onAdd,
@@ -44,6 +77,13 @@ export function MatchingSection({
   selfId: string
   collection: readonly CollectionTrack[] | undefined
   suggested?: readonly { track: CollectionTrack; times: number }[]
+  similar?: readonly CollectionTrack[]
+  seedKey?: string
+  seedBpm?: number
+  similarInvite?: boolean
+  onEnableSimilar?: () => void
+  onDismissSimilar?: () => void
+  onShowSimilar?: () => void
   onPick: (partner: MatchingPartner) => void
   onRemove: (partner: MatchingPartner) => void
   onAdd: (track: CollectionTrack) => void
@@ -56,6 +96,10 @@ export function MatchingSection({
   const skip = useMemo(
     () => new Set([selfId, ...partners.map((p) => p.contentId)]),
     [selfId, partners],
+  )
+  const alike = useMemo(
+    () => (similar ?? []).filter((t) => !skip.has(t.contentId)).slice(0, SIMILAR_SHOWN),
+    [similar, skip],
   )
   const results = useMemo(
     () => (collection ? searchCollection(collection, query, skip) : []),
@@ -128,17 +172,102 @@ export function MatchingSection({
                     {track.artist} · {tr('editor.matchingTimesShort', { count: times })}
                   </span>
                 </span>
-                <button
-                  type="button"
-                  data-testid="matching-suggested-match"
-                  onClick={() => onAdd(track)}
-                  className="press shrink-0 rounded-md border border-[var(--color-accent)]/60 px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)]"
-                >
-                  {tr('trackList.context.matching')}
-                </button>
+                <MatchButton testid="matching-suggested-match" onClick={() => onAdd(track)} />
               </div>
             ))}
           </div>
+        )}
+        {similarInvite ? (
+          <div
+            data-testid="matching-similar-invite"
+            className="mt-4 flex items-center gap-3 rounded-lg border border-dashed border-[var(--color-accent)]/45 px-3 py-2"
+          >
+            <AudioWaveform
+              size={14}
+              className="shrink-0 text-[var(--color-accent)]"
+              aria-hidden="true"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm text-fg">{tr('editor.matchingSimilar')}</span>
+              <span className="block truncate text-xs text-fg-dim">
+                {tr('editor.matchingSimilarSize', { mb: EMBEDDING_TOTAL_MB })}
+              </span>
+            </span>
+            <button
+              type="button"
+              data-testid="matching-similar-enable"
+              onClick={onEnableSimilar}
+              className="press shrink-0 rounded-md border border-[var(--color-accent)]/60 px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)]"
+            >
+              {tr('editor.matchingSimilarEnable')}
+            </button>
+            <button
+              type="button"
+              data-testid="matching-similar-dismiss"
+              onClick={onDismissSimilar}
+              aria-label={tr('sources.matchingDismiss')}
+              className="press relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
+            >
+              <X className="h-3 w-3" aria-hidden="true" />
+              <Tooltip label={tr('sources.matchingDismiss')} />
+            </button>
+          </div>
+        ) : (
+          alike.length > 0 && (
+            <div data-testid="matching-similar" className="mt-4 flex flex-col gap-1.5">
+              <p className="text-xs text-fg-dim">{tr('editor.matchingSimilar')}</p>
+              {alike.map((track) => {
+                const fits = keysFit(track.key, seedKey)
+                const near = tempoNear(track.bpm, seedBpm)
+                return (
+                  <div
+                    key={track.contentId}
+                    className="flex items-center gap-3 rounded-lg border border-dashed border-[var(--color-accent)]/45 px-3 py-2"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm text-fg">{track.title}</span>
+                      <span className="block truncate text-xs text-fg-dim">{track.artist}</span>
+                    </span>
+                    <span className="flex w-9 shrink-0 justify-end">
+                      {track.key && (
+                        <span
+                          data-testid="matching-similar-key"
+                          data-fits={fits}
+                          className={`max-w-9 truncate rounded border px-1 text-label ${
+                            fits
+                              ? 'border-[var(--color-accent)]/60 text-[var(--color-accent)]'
+                              : 'border-[var(--color-line-strong)] text-fg-dim'
+                          }`}
+                        >
+                          {track.key}
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      data-testid="matching-similar-bpm"
+                      data-near={near}
+                      className={`w-[26px] shrink-0 text-right text-xs tabular-nums ${
+                        near ? 'text-fg-dim' : 'text-fg-faint'
+                      }`}
+                    >
+                      {track.bpm ? Math.round(track.bpm) : ''}
+                    </span>
+                    <MatchButton testid="matching-similar-match" onClick={() => onAdd(track)} />
+                  </div>
+                )
+              })}
+              {onShowSimilar && (
+                <button
+                  type="button"
+                  data-testid="matching-similar-more"
+                  onClick={onShowSimilar}
+                  className="press self-start rounded px-1 py-0.5 text-xs text-fg-dim hover:text-fg"
+                >
+                  {tr('sources.matchingMore')}
+                </button>
+              )}
+            </div>
+          )
         )}
         <div ref={searchRef} className="mt-3 flex flex-col gap-1.5">
           <label className="flex items-center gap-2 rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 py-1.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-accent)]">

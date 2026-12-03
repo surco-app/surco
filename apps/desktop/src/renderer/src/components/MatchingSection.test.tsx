@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import '../i18n'
 import type { CollectionTrack } from '../../../shared/types'
+import i18n from '../i18n'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { MatchingSection } from './MatchingSection'
 
@@ -29,6 +30,7 @@ function setup(
   partners: MatchingPartner[],
   open = true,
   suggested: { track: CollectionTrack; times: number }[] = [],
+  similar: Partial<React.ComponentProps<typeof MatchingSection>> = {},
 ) {
   const handlers = { onPick: vi.fn(), onRemove: vi.fn(), onToggle: vi.fn(), onAdd: vi.fn() }
   render(
@@ -39,10 +41,21 @@ function setup(
       collection={COLLECTION}
       suggested={suggested}
       {...handlers}
+      {...similar}
     />,
   )
   return handlers
 }
+
+const ALIKE: CollectionTrack[] = [
+  { contentId: '10', path: '/m/a.wav', title: 'Alike A', artist: 'Ann', key: '8A', bpm: 124 },
+  { contentId: '11', path: '/m/b.wav', title: 'Alike B', artist: 'Bob', key: '3B', bpm: 90 },
+  { contentId: '12', path: '/m/c.wav', title: 'Alike C', artist: 'Cy' },
+  { contentId: '13', path: '/m/d.wav', title: 'Alike D', artist: 'Di' },
+  { contentId: '14', path: '/m/e.wav', title: 'Alike E', artist: 'Ed' },
+  { contentId: '15', path: '/m/f.wav', title: 'Alike F', artist: 'Flo' },
+  { contentId: '2', path: '/m/take.wav', title: 'Take Me Home', artist: 'Wonder Blue' },
+]
 
 const search = (text: string) => {
   fireEvent.change(screen.getByTestId('matching-search'), { target: { value: text } })
@@ -150,5 +163,72 @@ describe('MatchingSection', () => {
   it('shows no suggestion heading when there is nothing to suggest', () => {
     setup([])
     expect(screen.queryByTestId('matching-suggested')).not.toBeInTheDocument()
+  })
+
+  it('offers the matching action as an icon with an accessible name, so cards keep room for key and tempo', () => {
+    setup([], true, [{ track: COLLECTION[2], times: 3 }])
+    const button = screen.getByTestId('matching-suggested-match')
+    expect(button).toHaveAccessibleName(i18n.t('trackList.context.matching'))
+    expect(button).not.toHaveTextContent(i18n.t('trackList.context.matching'))
+  })
+
+  it('shows five sound-alikes without the tracks already paired, since a pair already made adds nothing', () => {
+    setup([TAKE], true, [], { similar: ALIKE, seedKey: '8A', seedBpm: 124 })
+    expect(screen.getByTestId('matching-similar')).toBeInTheDocument()
+    const cards = screen.getAllByTestId('matching-similar-match')
+    expect(cards).toHaveLength(5)
+    expect(screen.getByTestId('matching-similar')).not.toHaveTextContent('Take Me Home')
+  })
+
+  it('pairs a sound-alike with one click', () => {
+    const { onAdd } = setup([], true, [], { similar: ALIKE })
+    fireEvent.click(screen.getAllByTestId('matching-similar-match')[1])
+    expect(onAdd).toHaveBeenCalledWith(ALIKE[1])
+  })
+
+  it('marks a key that mixes with the chosen one, so the DJ sees compatible tracks at a glance', () => {
+    setup([], true, [], { similar: ALIKE, seedKey: '9A', seedBpm: 124 })
+    const keys = screen.getAllByTestId('matching-similar-key')
+    expect(keys[0]).toHaveAttribute('data-fits', 'true')
+    expect(keys[1]).toHaveAttribute('data-fits', 'false')
+  })
+
+  it('dims a tempo too far from the chosen one', () => {
+    setup([], true, [], { similar: ALIKE, seedKey: '9A', seedBpm: 124 })
+    const bpms = screen.getAllByTestId('matching-similar-bpm')
+    expect(bpms[0]).toHaveAttribute('data-near', 'true')
+    expect(bpms[0]).toHaveTextContent('124')
+    expect(bpms[1]).toHaveAttribute('data-near', 'false')
+  })
+
+  it('shows more only when the view that lists them exists', () => {
+    setup([], true, [], { similar: ALIKE })
+    expect(screen.queryByTestId('matching-similar-more')).not.toBeInTheDocument()
+    cleanup()
+    const onShowSimilar = vi.fn()
+    setup([], true, [], { similar: ALIKE, onShowSimilar })
+    fireEvent.click(screen.getByTestId('matching-similar-more'))
+    expect(onShowSimilar).toHaveBeenCalled()
+  })
+
+  it('draws neither group nor text while there is nothing to show, so nothing flashes in and out', () => {
+    setup([], true, [], { similar: [] })
+    expect(screen.queryByTestId('matching-similar')).not.toBeInTheDocument()
+    cleanup()
+    setup([], true, [], {})
+    expect(screen.queryByTestId('matching-similar')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('matching-similar-invite')).not.toBeInTheDocument()
+  })
+
+  it('invites to turn the feature on instead of the group, and acts on both buttons', () => {
+    const onEnableSimilar = vi.fn()
+    const onDismissSimilar = vi.fn()
+    setup([], true, [], { similar: ALIKE, similarInvite: true, onEnableSimilar, onDismissSimilar })
+    expect(screen.getByTestId('matching-similar-invite')).toBeInTheDocument()
+    expect(screen.queryByTestId('matching-similar')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('matching-similar-enable'))
+    expect(onEnableSimilar).toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('matching-similar-dismiss'))
+    expect(onDismissSimilar).toHaveBeenCalled()
   })
 })
