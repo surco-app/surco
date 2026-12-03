@@ -18,11 +18,18 @@ function fakeElectron() {
     dispatching = false
     if (!prevented) exits++
   }
+  let refuseNext = false
   return {
     listen: (fn: typeof listener) => (listener = fn),
     quit: () => {
+      if (refuseNext) {
+        refuseNext = false
+        return
+      }
       if (!dispatching) void willQuit()
     },
+    // A window opened from the Dock during the hold whose unsaved changes cancel the quit
+    refuseNextQuit: () => (refuseNext = true),
     exits: () => exits,
   }
 }
@@ -82,6 +89,34 @@ describe('holdQuitUntilFlushed', () => {
     app.quit()
     await settle()
     expect(flush).toHaveBeenCalledTimes(1)
+    expect(app.exits()).toBe(1)
+  })
+
+  it('flushes again on the next quit when the re-issued quit was cancelled', async () => {
+    const { app, flush } = setup()
+    app.quit()
+    app.refuseNextQuit()
+    await settle()
+    expect(app.exits()).toBe(0)
+
+    app.quit()
+    await settle()
+    expect(flush).toHaveBeenCalledTimes(2)
+    expect(app.exits()).toBe(1)
+  })
+
+  // A second ⌘Q while the index is being written would otherwise exit halfway through the write
+  it('keeps holding a quit that arrives while the write is still running', async () => {
+    let written: () => void = () => {}
+    const { app, flush } = setup({ flush: () => new Promise<void>((r) => (written = r)) })
+    app.quit()
+    await settle()
+    app.quit()
+    await settle()
+    expect(app.exits()).toBe(0)
+    expect(flush).toHaveBeenCalledTimes(1)
+    written()
+    await settle()
     expect(app.exits()).toBe(1)
   })
 })
