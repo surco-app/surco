@@ -650,3 +650,34 @@ describe('PlaylistsField with locked playlists', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('Remove them in Engine DJ')
   })
 })
+
+// Space or Enter on the summary opens the tree from the keyboard, and a keystroke expects
+// its answer on the next frame: no pop there. The click keeps it.
+describe('PlaylistsField popover entrance', () => {
+  function renderField(): void {
+    render(
+      <PlaylistsField
+        library="traktor"
+        label="Traktor playlists"
+        tree={TREE}
+        options={OPTIONS}
+        value={[]}
+        onChange={() => {}}
+      />,
+    )
+  }
+
+  it('opens without the pop when a key opened it', () => {
+    renderField()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    open()
+    expect(screen.getByTestId('playlists-popover')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', () => {
+    renderField()
+    fireEvent.pointerDown(window)
+    open()
+    expect(screen.getByTestId('playlists-popover')).toHaveAttribute('data-bare', 'false')
+  })
+})

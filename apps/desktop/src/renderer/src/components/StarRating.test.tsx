@@ -31,7 +31,7 @@ describe('StarRating', () => {
   // control, and repeat it five times over for a five-star rating.
   it('punches only the star that was clicked', () => {
     render(<StarRating value="" onChange={() => {}} />)
-    fireEvent.click(screen.getByTestId('star-3'))
+    fireEvent.click(screen.getByTestId('star-3'), { detail: 1 })
     expect(screen.getByTestId('star-3')).toHaveAttribute('data-punched', 'true')
     expect(screen.getByTestId('star-2')).toHaveAttribute('data-punched', 'false')
     expect(screen.getByTestId('star-4')).toHaveAttribute('data-punched', 'false')
@@ -41,7 +41,7 @@ describe('StarRating', () => {
   // erasure reads as the app congratulating the user for removing their own data.
   it('does not punch when the click clears the rating', () => {
     render(<StarRating value="3" onChange={() => {}} />)
-    fireEvent.click(screen.getByTestId('star-3'))
+    fireEvent.click(screen.getByTestId('star-3'), { detail: 1 })
     expect(screen.getByTestId('star-3')).toHaveAttribute('data-punched', 'false')
   })
 
@@ -146,5 +146,17 @@ describe('StarRating', () => {
     render(<StarRating value="3" onChange={onChange} />)
     fireEvent.click(screen.getByTestId('star-3'))
     expect(onChange).toHaveBeenCalledWith('')
+  })
+})
+
+// Space on a star is a keystroke, and a keystroke's answer is the next frame: the rating
+// lands without the punch, which stays for the click.
+describe('StarRating from the keyboard', () => {
+  it('rates without the punch when a key pressed the star', () => {
+    const onChange = vi.fn()
+    render(<StarRating value="" onChange={onChange} />)
+    fireEvent.click(screen.getByTestId('star-3'), { detail: 0 })
+    expect(onChange).toHaveBeenCalledWith('3')
+    expect(screen.getByTestId('star-3')).toHaveAttribute('data-punched', 'false')
   })
 })

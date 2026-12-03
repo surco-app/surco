@@ -1167,3 +1167,36 @@ describe('ExportButton library copy', () => {
     })
   })
 })
+
+// A keystroke expects its answer on the next frame: the format menu opened with Space or Enter
+// on the chevron skips its pop, and Space or Enter on the blocked Convert skips the shake. The
+// press still reaches the editor, which leads the user to the missing field.
+describe('ExportButton from the keyboard', () => {
+  it('opens the format menu without the pop when a key opened it', () => {
+    render(<ExportButton {...baseProps} incomplete={false} />)
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    expect(screen.getByRole('menu')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened the format menu', () => {
+    render(<ExportButton {...baseProps} incomplete={false} />)
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    expect(screen.getByRole('menu')).toHaveAttribute('data-bare', 'false')
+  })
+
+  it('does not shake the blocked button pressed from the keyboard, and still reports the press', () => {
+    const onBlockedPress = vi.fn()
+    render(<ExportButton {...baseProps} incomplete onBlockedPress={onBlockedPress} />)
+    fireEvent.click(screen.getByTestId('process-btn'), { detail: 0 })
+    expect(screen.getByTestId('process-btn-wrap')).toHaveAttribute('data-shaking', 'false')
+    expect(onBlockedPress).toHaveBeenCalledOnce()
+  })
+
+  it('shakes the blocked button pressed with the pointer', () => {
+    render(<ExportButton {...baseProps} incomplete onBlockedPress={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('process-btn'), { detail: 1 })
+    expect(screen.getByTestId('process-btn-wrap')).toHaveAttribute('data-shaking', 'true')
+  })
+})

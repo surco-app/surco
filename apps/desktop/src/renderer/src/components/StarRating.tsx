@@ -67,11 +67,12 @@ export function StarRating({
             tabIndex={n === stop ? 0 : -1}
             onKeyDown={(e) => step(e, n)}
             aria-label={tr('editor.ratingStars', { count: n })}
-            onClick={() => {
+            onClick={(e) => {
               const cleared = n === stars
               onChange(cleared ? '' : String(n))
-              // Clearing a rating is an undo, not an achievement — it gets no flourish.
-              setPunched(cleared ? 0 : n)
+              // Clearing a rating is an undo, not an achievement — it gets no flourish. Nor
+              // does Space, whose click carries detail 0: a keystroke's answer is the next frame.
+              setPunched(cleared || e.detail === 0 ? 0 : n)
             }}
             onMouseEnter={() => setHovered(n)}
             onAnimationEnd={() => setPunched(0)}

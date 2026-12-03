@@ -434,3 +434,21 @@ describe('FieldInsertMenu placement', () => {
     expect(Number.parseFloat(style.maxHeight)).toBeLessThanOrEqual(900 - 166)
   })
 })
+
+// ↓ at the end of the text, or Space on the «…», opens the menu from the keyboard, and a
+// keystroke expects its answer on the next frame: no pop there. The click keeps it.
+describe('FieldInsertMenu entrance', () => {
+  it('opens without the pop when a key opened it', () => {
+    render(<Harness />)
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('field-insert-title'))
+    expect(screen.getByTestId('field-insert-menu')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', () => {
+    render(<Harness />)
+    fireEvent.pointerDown(window)
+    openMenu()
+    expect(screen.getByTestId('field-insert-menu')).toHaveAttribute('data-bare', 'false')
+  })
+})

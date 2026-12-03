@@ -24,6 +24,7 @@ import { Trans, useTranslation } from 'react-i18next'
 import { DISCOGS_FORMATS } from '../../../shared/defaults'
 import type { ReleaseTrack, SearchProviderId, SearchResult } from '../../../shared/types'
 import type { DiscogsBrowser } from '../hooks/useDiscogsBrowser'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { catalogsAfter } from '../lib/catalogScope'
 import { formatTime } from '../lib/duration'
@@ -1061,6 +1062,8 @@ function CollapsibleTracks({
   const lastContent = useRef<React.ReactNode>(null)
   if (open && children) lastContent.current = children
   const inner = useRef<HTMLDivElement>(null)
+  // Enter on a result unfolds it on the next frame: a keystroke gets no grow.
+  const keyed = useKeyedChange(open)
 
   // Al plegar, el contenido sigue montado para que la animación de cierre no parpadee, y
   // `inert` lo saca del tabulador: si no, el Tab entra en pistas invisibles. `inert` no
@@ -1082,14 +1085,15 @@ function CollapsibleTracks({
   return (
     <div
       data-testid="discogs-tracks-collapse"
-      className={`grid transition-[grid-template-rows] duration-200 ease-standard motion-reduce:transition-none ${
+      data-bare={keyed}
+      className={`grid ${keyed ? 'transition-none' : 'transition-[grid-template-rows] duration-200 ease-standard motion-reduce:transition-none'} ${
         open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
       }`}
     >
       <div
         ref={inner}
         inert={!open}
-        className={`overflow-hidden transition-opacity duration-200 ${
+        className={`overflow-hidden ${keyed ? 'transition-none' : 'transition-opacity duration-200'} ${
           open ? 'opacity-100' : 'opacity-0'
         }`}
       >

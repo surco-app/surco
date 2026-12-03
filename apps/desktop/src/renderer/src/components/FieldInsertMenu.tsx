@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import type { FieldRestore, InsertSource } from '../lib/fieldSpecs'
 import { stripTitleNumberingLoose } from '../lib/hygiene'
 import { LAYER } from '../lib/layers'
@@ -61,6 +62,7 @@ export function FieldInsertMenu({
 }: Props): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
+  const keyed = useKeyedChange(open)
   const menuRef = useRef<HTMLDivElement>(null)
   // Portaled out of the field's scrolling pane, which clipped a long menu (Settings >
   // Naming lists 35 fields), and placed in the window under the field, right-aligned to it.
@@ -237,6 +239,7 @@ export function FieldInsertMenu({
               aria-label={tr('editor.fieldActions')}
               onKeyDown={onMenuKeyDown}
               data-opens={pos.bottom !== undefined ? 'up' : 'down'}
+              data-bare={keyed}
               style={{
                 top: pos.top,
                 bottom: pos.bottom,

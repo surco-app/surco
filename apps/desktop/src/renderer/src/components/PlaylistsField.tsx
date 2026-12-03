@@ -4,6 +4,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'r
 import { useTranslation } from 'react-i18next'
 import type { PlaylistLibrary, RekordboxPlaylistTarget, SourceNode } from '../../../shared/types'
 import type { PlaylistsDisabled } from '../lib/fieldSpecs'
+import { lastInputWasKeyboard } from '../lib/inputModality'
 import { type PopoverPlacement, popoverPlacement } from '../lib/popoverPlacement'
 import { type PlaylistOption, targetKey } from '../lib/rekordboxPlaylists'
 import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
@@ -66,6 +67,7 @@ function TreePopover({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const boxRef = useRef<HTMLDivElement>(null)
+  const [keyed] = useState(lastInputWasKeyboard)
   const [place, setPlace] = useState<PopoverPlacement | null>(null)
   useLayoutEffect(() => {
     const box = boxRef.current
@@ -86,6 +88,7 @@ function TreePopover({
       ref={boxRef}
       data-testid="playlists-popover"
       data-side={place?.side ?? 'down'}
+      data-bare={keyed}
       role="dialog"
       aria-label={tr('editor.playlists.options', { app })}
       style={{ maxHeight: place?.maxHeight }}

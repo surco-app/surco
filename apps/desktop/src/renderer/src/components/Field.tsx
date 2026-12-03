@@ -2,6 +2,7 @@ import { Braces, ChevronDown, Undo2 } from 'lucide-react'
 import type React from 'react'
 import { memo, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { useLatest } from '../hooks/useLatest'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import type { TagList } from '../lib/bulkEdit'
@@ -138,6 +139,7 @@ export const Field = memo(function Field({
   // touch the global track array (and its O(n) pipeline) until they pause or leave.
   const [draft, setDraft] = useState(value)
   const [valuesOpen, setValuesOpen] = useState(false)
+  const valuesKeyed = useKeyedChange(valuesOpen)
   const [valueCut, setValueCut] = useState(false)
   const suggestionsHandoff = useSkeletonHandoff(
     !!suggesting && !(suggestions && suggestions.length > 0),
@@ -461,6 +463,7 @@ export const Field = memo(function Field({
                 aria-label={label}
                 ref={valuesListRef}
                 onKeyDown={onValuesKeyDown}
+                data-bare={valuesKeyed}
                 className="animate-pop-flat absolute top-full right-0 left-0 z-20 mt-1 max-h-64 origin-top-right overflow-y-auto rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
               >
                 {mixedValues?.map(({ value: v, count }, i) => (

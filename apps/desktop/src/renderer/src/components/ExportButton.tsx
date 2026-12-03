@@ -160,7 +160,7 @@ export function ExportButton({
   onSelectDestination,
 }: ExportButtonProps): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown } = useSplitMenu()
+  const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown, keyed } = useSplitMenu()
   const processing = status === 'processing'
   // Missing tags block only the convert, and softly: aria-disabled instead of disabled keeps
   // the button in the Tab order, so the keyboard can reach it and hear why it won't run. The
@@ -381,6 +381,7 @@ export function ExportButton({
             <FormatDestinationMenu
               menuRef={menuRef}
               onMenuKeyDown={onMenuKeyDown}
+              bare={keyed}
               offerSource={offerSource}
               outputFormat={pickedShownFormat}
               exportedFormat={exportedFormat}
@@ -405,6 +406,7 @@ export function ExportButton({
         data-testid="process-btn-wrap"
         ref={ref}
         data-blocked={faceBlocked || undefined}
+        data-shaking={shaking}
         onAnimationEnd={(e) => {
           if (e.animationName === 'blocked-shake') setShaking(false)
         }}
@@ -425,8 +427,10 @@ export function ExportButton({
                   onCancel?.()
                 }
               : softBlocked
-                ? () => {
-                    setShaking(true)
+                ? (e) => {
+                    // A click from Space or Enter carries detail 0: the keystroke still
+                    // reaches the editor, without the shake.
+                    if (e.detail !== 0) setShaking(true)
                     onBlockedPress?.()
                   }
                 : libraryHeld
@@ -583,6 +587,7 @@ export function ExportButton({
           <FormatDestinationMenu
             menuRef={menuRef}
             onMenuKeyDown={onMenuKeyDown}
+            bare={keyed}
             offerSource={offerSource}
             outputFormat={pickedShownFormat}
             exportedFormat={exportedFormat}

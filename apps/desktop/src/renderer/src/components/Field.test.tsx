@@ -1348,3 +1348,31 @@ describe('Field format braces', () => {
     expect(braces).toHaveAccessibleDescription('Already formatted')
   })
 })
+
+// ↓ at the end of a mixed field opens its values list from the keyboard, and a keystroke
+// expects its answer on the next frame: no pop there. The click on the chevron keeps it.
+describe('Field values list entrance', () => {
+  const values = [
+    { value: 'Oliver Gil', count: 3 },
+    { value: 'Aaron Sevilla', count: 1 },
+  ]
+
+  it('opens without the pop when ↓ at the end of the text opened it', () => {
+    render(
+      <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
+    )
+    const input = screen.getByTestId('field-artist')
+    fireEvent.keyDown(window, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(screen.getByTestId('field-values-artist-listbox')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click on the chevron opened it', () => {
+    render(
+      <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
+    )
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('field-values-artist'))
+    expect(screen.getByTestId('field-values-artist-listbox')).toHaveAttribute('data-bare', 'false')
+  })
+})

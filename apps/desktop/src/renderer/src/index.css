@@ -607,6 +607,12 @@ textarea {
   animation: pop-in-flat var(--duration-panel) var(--ease-standard);
 }
 
+/* Opened from the keyboard: the keystroke's answer is the next frame. The attribute makes it
+   win over the reduced-motion fade further down as well. */
+.animate-pop-flat[data-bare='true'] {
+  animation: none;
+}
+
 .animate-overlay {
   animation: overlay-in var(--duration-state) var(--ease-standard);
 }

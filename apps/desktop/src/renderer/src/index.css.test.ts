@@ -1181,3 +1181,11 @@ describe('list row cursor', () => {
     expect(rows).toBeGreaterThan(pointer)
   })
 })
+
+// A menu opened from the keyboard is marked data-bare and must skip its pop, reduced motion
+// or not: the keystroke's answer is the next frame.
+describe('menus opened from the keyboard', () => {
+  it('drops the pop of a bare menu', () => {
+    expect(css).toMatch(/\.animate-pop-flat\[data-bare='true'\]\s*\{\s*animation:\s*none;\s*\}/)
+  })
+})

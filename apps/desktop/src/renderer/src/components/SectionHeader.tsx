@@ -3,6 +3,7 @@ import type React from 'react'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type EditorSection, useMaximizedSection } from '../hooks/useEditorSections'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { Tooltip } from './Tooltip'
 
 interface SectionHeaderProps {
@@ -73,6 +74,7 @@ export function SectionHeader({
   const { t: tr } = useTranslation()
   const statusId = useId()
   const { maximized, setMaximized } = useMaximizedSection()
+  const keyed = useKeyedChange(open)
   const isMaximized = sectionId !== undefined && maximized === sectionId
   const leadRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLSpanElement>(null)
@@ -183,7 +185,7 @@ export function SectionHeader({
             >
               <ChevronRight
                 aria-hidden="true"
-                className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
+                className={`h-3 w-3 shrink-0 ${keyed ? '' : 'transition-transform'} ${open ? 'rotate-90' : ''}`}
               />
               <span
                 ref={titleRef}

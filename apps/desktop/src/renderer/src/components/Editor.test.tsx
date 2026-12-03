@@ -9114,6 +9114,9 @@ describe('Editor maximized section motion', () => {
         : new DOMRect(0, 0, 0, 0)
     })
     clientArea(1024, 768)
+    // The sections are maximized with the pointer here; a key pressed by an earlier test
+    // would otherwise read as a keyboard maximize, which skips the motion.
+    fireEvent.pointerDown(window)
   })
   const clientArea = (width: number, height: number): void => {
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
@@ -9174,7 +9177,7 @@ describe('Editor maximized section motion', () => {
     renderEditor({ id: 'a' })
     const overlay = maximizeTrim()
     act(() => animations[0].anim.onfinish?.())
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
     expect(screen.getByTestId('section-maximized-overlay')).toBe(overlay)
     expect(within(overlay).getByTestId('editor-trim')).toBeInTheDocument()
     expect(inColumn()).toHaveLength(0)
@@ -9193,7 +9196,7 @@ describe('Editor maximized section motion', () => {
     const overlay = maximizeTrim()
     overlay.style.transform = 'matrix(0.6, 0, 0, 0.6, 200, 150)'
     overlay.style.opacity = '0.5'
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
     expect(animations[0].anim.cancel).toHaveBeenCalled()
     expect(animations[1].frames[0]).toMatchObject({
       transform: 'matrix(0.6, 0, 0, 0.6, 200, 150)',
