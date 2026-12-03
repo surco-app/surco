@@ -47,6 +47,85 @@ function renderModal(
   return { onApply, onClose }
 }
 
+const selectAll = (field: HTMLElement): void => {
+  const range = document.createRange()
+  range.selectNodeContents(field)
+  const selection = window.getSelection()
+  selection?.removeAllRanges()
+  selection?.addRange(range)
+}
+
+// The field rebuilds itself from the pattern on every chip edit, which wipes the browser's own
+// undo: ⌘Z did nothing after a chip was inserted, deleted or text pasted. Surco keeps the
+// steps itself, and a copy carries the fields as {field} so pasting it brings the chips back.
+describe('RenameModal undo and clipboard', () => {
+  const undo = (field: HTMLElement) => fireEvent.keyDown(field, { key: 'z', metaKey: true })
+  const redo = (field: HTMLElement) =>
+    fireEvent.keyDown(field, { key: 'z', metaKey: true, shiftKey: true })
+
+  it('undoes and redoes a chip inserted from the list', () => {
+    renderModal()
+    const field = screen.getByTestId('rename-format')
+    caretAt(field, 0)
+    fireEvent.click(screen.getByTestId('rename-token-bpm'))
+    undo(field)
+    expect(chips()).toEqual(['Artist', 'Title'])
+    redo(field)
+    expect(chips()).toEqual(['BPM', 'Artist', 'Title'])
+  })
+
+  it('undoes typed text', () => {
+    renderModal({ initialFormat: '{artist}' })
+    const field = screen.getByTestId('rename-format')
+    field.append(' (edit)')
+    fireEvent.input(field)
+    undo(field)
+    expect(field.textContent).toBe('Artist')
+    expect(screen.getByTestId('rename-preview')).toHaveTextContent('Aladino.aiff')
+  })
+
+  it('undoes a chip deleted with Backspace', () => {
+    renderModal()
+    const field = screen.getByTestId('rename-format')
+    caretAt(field, field.childNodes.length)
+    fireEvent.keyDown(field, { key: 'Backspace' })
+    undo(field)
+    expect(chips()).toEqual(['Artist', 'Title'])
+  })
+
+  it('undoes a paste', () => {
+    renderModal({ initialFormat: '{artist}' })
+    const field = screen.getByTestId('rename-format')
+    caretAt(field, field.childNodes.length)
+    fireEvent.paste(field, { clipboardData: { getData: () => ' - {title}' } })
+    expect(chips()).toEqual(['Artist', 'Title'])
+    undo(field)
+    expect(chips()).toEqual(['Artist'])
+    expect(field.textContent).toBe('Artist')
+  })
+
+  it('copies the fields as {field}, not as their names', () => {
+    renderModal()
+    const field = screen.getByTestId('rename-format')
+    selectAll(field)
+    const setData = vi.fn()
+    fireEvent.copy(field, { clipboardData: { setData } })
+    expect(setData).toHaveBeenCalledWith('text/plain', '{artist} - {title}')
+  })
+
+  it('cuts the fields as {field} and takes them out of the pattern, undoably', () => {
+    renderModal()
+    const field = screen.getByTestId('rename-format')
+    selectAll(field)
+    const setData = vi.fn()
+    fireEvent.cut(field, { clipboardData: { setData } })
+    expect(setData).toHaveBeenCalledWith('text/plain', '{artist} - {title}')
+    expect(field.textContent).toBe('')
+    undo(field)
+    expect(chips()).toEqual(['Artist', 'Title'])
+  })
+})
+
 describe('RenameModal', () => {
   // The user's own fields are tokens like Surco's: a chip under their name inserts the
   // key, and the preview fills it from the track.

@@ -83,6 +83,8 @@ function placeCaret(el: HTMLElement, caret: number): void {
   selection?.addRange(range)
 }
 
+type Step = { format: string; caret: number }
+
 interface Props {
   meta: TrackMetadata
   initialFormat: string
@@ -125,6 +127,32 @@ export function RenameModal({
     setFormat(next)
   }
 
+  // Rebuilding the field from the pattern wipes the browser's own undo, so the steps are kept
+  // here: every edit records the pattern it replaced, and ⌘Z / ⇧⌘Z walk back and forth.
+  const history = useRef<{ past: Step[]; future: Step[] }>({ past: [], future: [] })
+  function record(): void {
+    const el = formatRef.current
+    const caret = (el && selectionIn(el)?.end) ?? format.length
+    history.current = { past: [...history.current.past, { format, caret }], future: [] }
+  }
+  function edit(next: string, caret: number): void {
+    record()
+    show(next, caret)
+  }
+  function travel(from: 'past' | 'future'): void {
+    const el = formatRef.current
+    const steps = history.current[from]
+    const to = steps.at(-1)
+    if (!el || !to) return
+    const here = { format, caret: selectionIn(el)?.end ?? format.length }
+    const other = from === 'past' ? 'future' : 'past'
+    history.current = {
+      [from]: steps.slice(0, -1),
+      [other]: [...history.current[other], here],
+    } as { past: Step[]; future: Step[] }
+    show(to.format, Math.min(to.caret, to.format.length))
+  }
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: the field is filled once from the saved pattern; later edits rebuild it themselves.
   useLayoutEffect(() => show(initialFormat, initialFormat.length), [])
 
@@ -133,12 +161,18 @@ export function RenameModal({
     const typedToken = Array.from(el.childNodes).some(
       (child) => child.nodeType === Node.TEXT_NODE && TOKEN.test(child.textContent ?? ''),
     )
+    record()
     if (typedToken) show(next, selectionIn(el)?.end ?? next.length)
     else setFormat(next)
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>): void {
     if (e.nativeEvent.isComposing) return
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault()
+      travel(e.shiftKey ? 'future' : 'past')
+      return
+    }
     if (e.key === 'Enter') {
       e.preventDefault()
       e.currentTarget.closest('form')?.requestSubmit()
@@ -152,7 +186,7 @@ export function RenameModal({
     if (!chip) return
     e.preventDefault()
     const from = at.start - chip[0].length
-    show(format.slice(0, from) + format.slice(at.start), from)
+    edit(format.slice(0, from) + format.slice(at.start), from)
   }
   const customKeys = new Set(customFields.map((f) => f.key))
   const where = (f: { key: string }): string =>
@@ -173,7 +207,7 @@ export function RenameModal({
     const { start, end } = (el && selectionIn(el)) ??
       lastCaret.current ?? { start: format.length, end: format.length }
     const { value, caret } = insertToken(format, start, end, key)
-    show(value, caret)
+    edit(value, caret)
   }
 
   function apply(): void {
@@ -219,7 +253,20 @@ export function RenameModal({
             start: format.length,
             end: format.length,
           }
-          show(format.slice(0, start) + text + format.slice(end), start + text.length)
+          edit(format.slice(0, start) + text + format.slice(end), start + text.length)
+        }}
+        onCopy={(e) => {
+          const at = selectionIn(e.currentTarget)
+          if (!at || at.start === at.end) return
+          e.preventDefault()
+          e.clipboardData.setData('text/plain', format.slice(at.start, at.end))
+        }}
+        onCut={(e) => {
+          const at = selectionIn(e.currentTarget)
+          if (!at || at.start === at.end) return
+          e.preventDefault()
+          e.clipboardData.setData('text/plain', format.slice(at.start, at.end))
+          edit(format.slice(0, at.start) + format.slice(at.end), at.start)
         }}
         onDrop={(e) => e.preventDefault()}
         className="min-h-[38px] w-full whitespace-pre-wrap break-words rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm leading-[1.6] outline-none focus:border-[var(--color-accent)]"
