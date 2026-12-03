@@ -33,8 +33,6 @@ const assetsWithBaseUrl = () => {
   return EMBEDDING_ASSETS.map((asset) => ({ ...asset, url: prefix + asset.name }))
 }
 
-// 'gone' only for a missing file: a NAS that drops for a moment answers with other errors,
-// and those must not hide its tracks from the index for the session.
 const removeOtherModels = async (dir: string) => {
   const names = await readdir(dir).catch(() => [])
   const kept = (name: string) => name === 'assets' || name.startsWith(`${EMBEDDING_MODEL}.`)
@@ -45,6 +43,8 @@ const removeOtherModels = async (dir: string) => {
   )
 }
 
+// 'gone' only for a missing file: a NAS that drops for a moment answers with other errors,
+// and those must not hide its tracks from the index for the session.
 const mtimeOf = async (path: string): Promise<number | 'gone' | null> =>
   stat(path).then(
     (s) => s.mtimeMs,
