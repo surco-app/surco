@@ -655,6 +655,7 @@ export default function App(): React.JSX.Element {
   const setSearch = useCallback(
     (v: string) => {
       flushPendingEdits()
+      focusSeedId.current = null
       store.setState({ search: v })
     },
     [store],
@@ -684,7 +685,8 @@ export default function App(): React.JSX.Element {
   // playlist comes back with the playlist.
   const sortBeforeSimilar = useRef<{ sortBy: TrackSort; sortDir: 'asc' | 'desc' } | null>(null)
   // The seed whose row takes the focus as the view opens, and only then: cleared by anything
-  // else that reveals a row, by closing the view, and by a view that opens without the seed.
+  // else that reveals a row, by closing the view, and by a search change, so a seed the search
+  // hid never pulls the focus when the search is cleared later.
   const focusSeedId = useRef<string | null>(null)
   const closeSimilar = useCallback(() => {
     focusSeedId.current = null
@@ -3124,13 +3126,14 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     const id = pendingRestoredReveal.current
     if (!id) return
-    const focus = focusSeedId.current === id
-    focusSeedId.current = null
     if (selectedId !== id) {
       pendingRestoredReveal.current = null
+      focusSeedId.current = null
       return
     }
     if (!visibleTracks.some((t) => t.id === id)) return
+    const focus = focusSeedId.current === id
+    focusSeedId.current = null
     pendingRestoredReveal.current = null
     scrollToSelected()
     if (focus) focusWhenMounted(rowEls.current, id)

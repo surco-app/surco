@@ -20622,6 +20622,38 @@ describe('App Similar to list', () => {
     expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
   })
 
+  // A seed missing from the view's first rows only for a moment (its tags still on their way,
+  // so the search does not find it yet) still takes the focus once its row shows.
+  it('lands the focus on a seed that shows a moment after the view opened', async () => {
+    let tagsOfAlpha: () => void = () => {}
+    similarApi({
+      over: {
+        readTags: vi.fn((path: string) =>
+          path === '/m/a.wav'
+            ? new Promise(
+                (resolve) => (tagsOfAlpha = () => resolve({ title: 'Alpha', artist: 'Mo' })),
+              )
+            : Promise.resolve(TITLES[path.normalize('NFC')] ?? {}),
+        ),
+      },
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId('source-node-u1'))
+    const rowOf = (text: string) =>
+      screen.queryAllByTestId('track-row').find((r) => r.textContent?.includes(text))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    const more = await screen.findByTestId('matching-similar-more')
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'mo' } })
+    more.focus()
+    fireEvent.click(more)
+    await waitFor(() => expect(rowOf('Bravo')).toBeDefined())
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+    await act(async () => tagsOfAlpha())
+    await waitFor(() => expect(document.activeElement).toBe(rowOf('Alpha')))
+  })
+
   // The focus moves only as the view opens: a seed the list search hides then never pulls the
   // focus away later, when the DJ clears the search to look at the ranking.
   it('never moves the focus to a seed the search hid when the view opened', async () => {
