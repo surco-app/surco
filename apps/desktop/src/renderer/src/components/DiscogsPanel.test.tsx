@@ -1519,3 +1519,127 @@ describe('unfolding a result', () => {
     expect(screen.getByTestId('discogs-tracks-collapse')).toHaveAttribute('data-bare', 'false')
   })
 })
+
+// Ctrl+↑/↓ steps to the next track while editing, from anywhere in the editor. The column's
+// own arrows swallowed it, so with focus in the results the shortcut did nothing.
+describe('DiscogsPanel keys the app owns', () => {
+  const results = [
+    { provider: 'discogs', id: 1, title: 'Uno', thumb: '' },
+    { provider: 'discogs', id: 2, title: 'Dos', thumb: '' },
+  ] as unknown as DiscogsBrowser['results']
+
+  it('lets Ctrl+↓ in the search box through to the track step', () => {
+    renderPanel(browser({ query: 'uno', results }))
+    const box = screen.getByTestId('discogs-query')
+    box.focus()
+    expect(fireEvent.keyDown(box, { key: 'ArrowDown', ctrlKey: true })).toBe(true)
+    expect(box).toHaveFocus()
+  })
+
+  it('lets Ctrl+↓ on a result through to the track step', () => {
+    renderPanel(browser({ query: 'uno', results }))
+    const [first] = screen.getAllByTestId('discogs-result')
+    first.focus()
+    expect(fireEvent.keyDown(first, { key: 'ArrowDown', ctrlKey: true })).toBe(true)
+    expect(first).toHaveFocus()
+  })
+
+  it('keeps ⇧↓ in the search box for the text', () => {
+    renderPanel(browser({ query: 'uno', results }))
+    const box = screen.getByTestId('discogs-query')
+    box.focus()
+    expect(fireEvent.keyDown(box, { key: 'ArrowDown', shiftKey: true })).toBe(true)
+    expect(box).toHaveFocus()
+  })
+})
+
+// Escape works as in the track list's box: the first press empties a search and stays in the
+// field to type the next one, the second leaves it.
+describe('DiscogsPanel Escape in the search box', () => {
+  it('empties the box and keeps focus there, without reaching the app', () => {
+    const setQuery = vi.fn()
+    const onWindowKey = vi.fn()
+    window.addEventListener('keydown', onWindowKey)
+    try {
+      renderPanel(browser({ query: 'uno', setQuery }))
+      const box = screen.getByTestId('discogs-query')
+      box.focus()
+      fireEvent.keyDown(box, { key: 'Escape' })
+      expect(setQuery).toHaveBeenCalledWith('')
+      expect(box).toHaveFocus()
+      expect(onWindowKey).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('keydown', onWindowKey)
+    }
+  })
+
+  it('leaves an empty box', () => {
+    const setQuery = vi.fn()
+    renderPanel(browser({ query: '', setQuery }))
+    const box = screen.getByTestId('discogs-query')
+    box.focus()
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(box).not.toHaveFocus()
+    expect(setQuery).not.toHaveBeenCalled()
+  })
+})
+
+// These buttons unmount when pressed, and the focus they held fell to the body: a keyboard
+// user lost their place. Focus goes to what the press brought, or back to the search box.
+describe('DiscogsPanel focus after a button that goes away', () => {
+  const results = [
+    { provider: 'discogs', id: 1, title: 'Uno', thumb: '' },
+    { provider: 'discogs', id: 2, title: 'Dos', thumb: '' },
+    { provider: 'discogs', id: 3, title: 'Tres', thumb: '' },
+  ] as unknown as DiscogsBrowser['results']
+  const dos = {
+    provider: 'discogs' as const,
+    id: 2,
+    title: 'Dos',
+    artists: [],
+    tracklist: [{ position: '1', title: 'Cara A' }],
+  }
+
+  it('lands on the first row the rest button shows', () => {
+    render(
+      cloneElement(panel(browser({ results, openKey: 'discogs:2', release: dos })), {
+        appliedTrack: dos.tracklist[0],
+      }),
+    )
+    const rest = screen.getByTestId('discogs-show-rest')
+    rest.focus()
+    fireEvent.click(rest)
+    const [first] = screen.getAllByTestId('discogs-result')
+    expect(first).toHaveTextContent('Uno')
+    expect(first).toHaveFocus()
+  })
+
+  it('lands on the first row the held button brings in', () => {
+    const { rerender } = renderPanel(
+      browser({
+        query: 'x',
+        results: [results[0], results[2]],
+        held: { count: 1, providers: ['discogs'] },
+      }),
+    )
+    const held = screen.getByTestId('discogs-held')
+    held.focus()
+    fireEvent.click(held)
+    rerender(panel(browser({ query: 'x', results })))
+    const rows = screen.getAllByTestId('discogs-result')
+    expect(rows[1]).toHaveTextContent('Dos')
+    expect(rows[1]).toHaveFocus()
+  })
+
+  it.each([
+    ['discogs-retry', { error: 'Discogs failed' }],
+    ['discogs-retry-failed', { results, failedSources: ['bandcamp'] }],
+    ['discogs-wait', { discogsRetryAt: Date.now() + 12_000 }],
+  ] as const)('goes back to the search box from %s', (testid, state) => {
+    renderPanel(browser({ query: 'x', ...(state as Partial<DiscogsBrowser>) }))
+    const button = screen.getByTestId(testid)
+    button.focus()
+    fireEvent.click(button)
+    expect(screen.getByTestId('discogs-query')).toHaveFocus()
+  })
+})

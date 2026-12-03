@@ -99,6 +99,7 @@ interface Props {
   width: number | string
   onResizeStart: (e: React.PointerEvent) => void
   onFit: (deficit: number) => void
+  foldButtonRef?: React.Ref<HTMLButtonElement>
   onFold: () => void
 }
 
@@ -131,6 +132,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   width,
   onResizeStart,
   onFit,
+  foldButtonRef,
   onFold,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -224,6 +226,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   }
   const showHeld = (): void => {
     userActed.current = true
+    focusFirstNew()
     liveShowHeld()
   }
   const suggestedTitle = suggestedKey
@@ -359,6 +362,31 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     },
     [searchInputRef],
   )
+  // The rest and held buttons unmount when pressed, and their focus would fall to the body:
+  // it goes to the first row the press brought in, so a keyboard user reads on from there.
+  const focusNewAfter = useRef<ReadonlySet<string> | null>(null)
+  const cardsOnScreen = (): HTMLElement[] =>
+    Array.from(
+      resultsRef.current?.querySelectorAll<HTMLElement>('[data-testid="result-card"]') ?? [],
+    )
+  const focusFirstNew = (): void => {
+    focusNewAfter.current = new Set(cardsOnScreen().map((card) => card.dataset.key ?? ''))
+  }
+  useEffect(() => {
+    const before = focusNewAfter.current
+    if (!before) return
+    // One look, on the render the press caused: left waiting, a later search would pull the
+    // focus out of the box the DJ is typing in.
+    focusNewAfter.current = null
+    const fresh = cardsOnScreen().find((card) => !before.has(card.dataset.key ?? ''))
+    fresh?.querySelector<HTMLElement>('[data-testid="discogs-result"]')?.focus()
+  })
+  // The retry buttons go away with the failure they answer; the search box is where the
+  // next step starts.
+  const retryFromButton = (): void => {
+    retrySearch()
+    searchInputRef.current?.focus()
+  }
   const pendingNames = pendingProviders.map((p) => tr(`settings.provider.${p}`)).join(', ')
   const tierLabel = tr(matchTier === 'high' ? 'editor.matchSuggested' : 'match.toConfirm')
   const lengthMismatchLabel =
@@ -546,7 +574,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                             t === appliedTrack || t === matchedTrack ? 'true' : undefined
                           }
                           onClick={() => applyTrack(t)}
-                          className={`flex w-full items-center gap-3 rounded-lg py-1.5 pr-3 pl-4 text-left focus-visible:bg-[var(--color-accent-soft)] focus-visible:shadow-none focus-visible:outline-none ${
+                          className={`flex w-full items-center gap-3 rounded-lg py-1.5 pr-3 pl-4 text-left is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
                             // Same selection fill and rounded shape as the library row, so the
                             // applied track reads with equal weight in both columns (was a faint
                             // tint that looked second-class next to the filled library row).
@@ -633,6 +661,8 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     )
   }
   function onResultsKeyDown(e: React.KeyboardEvent): void {
+    // Modified arrows belong to the app: Ctrl+↑/↓ steps to the next track while editing.
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
     const map = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1, Home: 'first', End: 'last' } as const
     const to = map[e.key as keyof typeof map]
     if (to === undefined) return
@@ -677,6 +707,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               onChange={setQuery}
               onClear={() => setQuery('')}
               onKeyDown={(e) => {
+                const bare = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
                 if (e.key === 'Enter') {
                   if (e.nativeEvent.isComposing) return
                   setOpenedFor({ id: trackId })
@@ -684,9 +715,19 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                 }
                 // ↓ from the search box dives into the results, so search → pick is one
                 // continuous keyboard motion.
-                else if (e.key === 'ArrowDown') {
+                else if (bare && e.key === 'ArrowDown') {
                   e.preventDefault()
                   moveResultFocus('first')
+                }
+                // As in the track list's box: Escape empties a search, and a second press
+                // (or one on an empty box) leaves the field.
+                else if (e.key === 'Escape') {
+                  if (query) {
+                    e.stopPropagation()
+                    setQuery('')
+                  } else {
+                    e.currentTarget.blur()
+                  }
                 }
               }}
               ariaLabel={tr('editor.searchPlaceholder')}
@@ -796,6 +837,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             )}
             <button
               type="button"
+              ref={foldButtonRef}
               data-testid="results-fold"
               onClick={onFold}
               aria-label={tr('editor.resultsFold')}
@@ -829,7 +871,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               <button
                 type="button"
                 data-testid="discogs-retry"
-                onClick={retrySearch}
+                onClick={retryFromButton}
                 className="press ml-2 underline underline-offset-2 hover:no-underline"
               >
                 {tr('editor.retry')}
@@ -844,7 +886,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               <button
                 type="button"
                 data-testid="discogs-retry-failed"
-                onClick={retrySearch}
+                onClick={retryFromButton}
                 className="press ml-2 underline underline-offset-2 hover:no-underline"
               >
                 {tr('editor.retry')}
@@ -891,7 +933,11 @@ export const DiscogsPanel = memo(function DiscogsPanel({
             <SkeletonRows testid="discogs-skeleton" count={4} />
           ) : discogsRetryAt !== null && listed.length === 0 ? (
             <div className="flex justify-center px-6 pt-12">
-              <DiscogsWait key={discogsRetryAt} retryAt={discogsRetryAt} onRetry={retrySearch} />
+              <DiscogsWait
+                key={discogsRetryAt}
+                retryAt={discogsRetryAt}
+                onRetry={retryFromButton}
+              />
             </div>
           ) : noResults ? (
             <div
@@ -916,7 +962,10 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                   <button
                     type="button"
                     data-testid="discogs-show-rest"
-                    onClick={() => setOpenedFor({ id: trackId })}
+                    onClick={() => {
+                      focusFirstNew()
+                      setOpenedFor({ id: trackId })
+                    }}
                     className="press rounded-full border border-dashed border-[var(--color-line-strong)] px-3 py-1 text-label font-medium text-[var(--color-accent)] transition-colors hover:bg-[var(--color-hover)]"
                   >
                     {tr('editor.showRest', { count: listed.length - shown.length })}
@@ -932,7 +981,11 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               "still searching" line holds, which a settled search never shows. */}
           {listed.length > 0 && discogsRetryAt !== null && (
             <div className="px-1.5 py-1">
-              <DiscogsWait key={discogsRetryAt} retryAt={discogsRetryAt} onRetry={retrySearch} />
+              <DiscogsWait
+                key={discogsRetryAt}
+                retryAt={discogsRetryAt}
+                onRetry={retryFromButton}
+              />
             </div>
           )}
           {listed.length > 0 && pendingProviders.length > 0 && (

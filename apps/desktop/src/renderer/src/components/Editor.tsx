@@ -597,6 +597,20 @@ export const Editor = memo(function Editor({
     !resultsFolded,
   )
   const { release } = browser
+  // The fold and unfold buttons each unmount their own column, and the focus they held would
+  // fall to the body: it goes to the button that undoes the press, where the other column puts it.
+  const foldButtonRef = useRef<HTMLButtonElement>(null)
+  const unfoldButtonRef = useRef<HTMLButtonElement>(null)
+  const foldPressed = useRef(false)
+  const foldFromButton = (folded: boolean): void => {
+    foldPressed.current = true
+    onFoldResults(folded)
+  }
+  useEffect(() => {
+    if (!foldPressed.current) return
+    foldPressed.current = false
+    ;(resultsFolded ? unfoldButtonRef : foldButtonRef).current?.focus()
+  }, [resultsFolded])
   // Section fold state lives in a module-level store (not per-track useState), so folding
   // a section away persists as the user browses the crate instead of resetting on every
   // track switch — and the gated analyses below stay quiet until the section is reopened.
@@ -2146,8 +2160,9 @@ export const Editor = memo(function Editor({
         >
           <button
             type="button"
+            ref={unfoldButtonRef}
             data-testid="results-unfold"
-            onClick={() => onFoldResults(false)}
+            onClick={() => foldFromButton(false)}
             aria-label={tr('editor.resultsUnfold')}
             className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg"
           >
@@ -2198,7 +2213,8 @@ export const Editor = memo(function Editor({
           width="var(--results-width)"
           onResizeStart={onResultsResizeStart}
           onFit={onResultsFit}
-          onFold={() => onFoldResults(true)}
+          foldButtonRef={foldButtonRef}
+          onFold={() => foldFromButton(true)}
         />
       )}
 
