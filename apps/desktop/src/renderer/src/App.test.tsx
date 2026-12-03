@@ -17216,7 +17216,7 @@ describe('App empty screen offers a single way in', () => {
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
       expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
     })
- 
+
     // A read trusts one file per folder on a NAS, so a folder Music moved only in part reached
     // the list at old paths and the opening said they had no file. Music is asked about them
     // and the playlist read again at the new files, and that read says what is still missing.
@@ -19436,5 +19436,41 @@ describe('App row menu', () => {
       timeout: 3000,
     })
     expect(screen.getByTestId('track-menu-convert')).toHaveTextContent(/^Update$/)
+  })
+})
+
+describe('App mixed custom field taken back', () => {
+  // Typing into a blank Vinyl condition box over two conditions writes both tracks; emptying it takes that
+  // write back off the undo stack. An Undo notice left from the pause would then point at
+  // whatever step sits below, so pressing it would take back an edit the DJ never named.
+  it('leaves no Undo notice behind once an emptied mixed custom field takes its write back', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(
+        settings({
+          customFields: [{ key: 'vinylCondition', label: 'Vinyl condition' }],
+          visibleFields: ['title', 'vinylCondition'],
+        }),
+      ),
+      readMeta: vi.fn(async (path: string) => ({
+        tags: { ...emptyMetadata(), title: path === '/music/a.wav' ? 'Alpha' : 'Bravo' },
+        duration: 180,
+        cover: null,
+        foreignTags: [{ name: 'VINYLCONDITION', value: path === '/music/a.wav' ? 'NM' : 'VG+' }],
+      })),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    const field = await screen.findByTestId('field-vinylCondition')
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'x' } })
+    await waitFor(() => expect(screen.getByTestId('field-vinylCondition')).toHaveValue('x'))
+    await new Promise((r) => setTimeout(r, 300))
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.blur(field)
+
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
+    expect(screen.queryByTestId('app-notice-action')).not.toBeInTheDocument()
   })
 })

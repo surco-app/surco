@@ -2382,7 +2382,11 @@ export default function App(): React.JSX.Element {
       )
       markHandEdited(patches)
       deriveTracks(patches)
-      toastReporter.reportUndo(tr('notices.updatedMeta', { count: patches.length }), undoTags)
+      // A group is a field typed over the selection, one step per focus: like the shared
+      // fields it writes on every pause without a notice, since a mixed field emptied again
+      // takes its step back and an Undo left on screen would then reach the step below.
+      if (!opts?.group)
+        toastReporter.reportUndo(tr('notices.updatedMeta', { count: patches.length }), undoTags)
     },
   )
 

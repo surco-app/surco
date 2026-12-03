@@ -215,8 +215,9 @@ interface Props {
   // Multi-select writes: a field edited in the shared form goes to every selected track,
   // and a dropped/picked cover is stamped onto all of them.
   onChangeAllMeta?: (patch: Partial<TrackMetadata>, opts?: { group?: string }) => void
-  // Takes back the newest undo step when it is the given group's, leaving no redo.
-  onRevertMetaStep?: (group: string) => void
+  // Takes back the newest undo step when it is the given group's, leaving no redo; false
+  // when the newest step is another's and nothing was taken back.
+  onRevertMetaStep?: (group: string) => boolean
   // Stages a per-track setting (the volume) on every selected track, so a multi-select
   // pick reaches each of them and not only the anchor.
   onChangeSelection?: (patch: Partial<TrackItem>) => void
@@ -1537,7 +1538,7 @@ export const Editor = memo(function Editor({
       new Map(
         [...BULK_FIELDS, ...customFields.map((f) => `custom.${f.key}`)].map((key) => [
           key,
-          () => onRevertMetaStep?.(fieldEdit(fieldFocus.current, key).group),
+          () => onRevertMetaStep?.(fieldEdit(fieldFocus.current, key).group) ?? false,
         ]),
       ),
     [customFields, onRevertMetaStep],

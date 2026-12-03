@@ -1130,6 +1130,36 @@ describe('Field typed back to its value', () => {
     expect(onRevert).not.toHaveBeenCalled()
   })
 
+  // The write may no longer be the newest step to take back. Then the tracks still hold
+  // what the pause wrote, and a blank box would claim they had been emptied.
+  it('shows what the tracks hold again when its write could not be taken back', () => {
+    const onChange = vi.fn()
+    const onRevert = vi.fn(() => false)
+    const { rerender } = render(
+      <Field name="artist" label="Artist" value="" mixed onChange={onChange} onRevert={onRevert} />,
+    )
+    const input = screen.getByTestId('field-artist') as HTMLInputElement
+
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'x' } })
+    act(() => vi.advanceTimersByTime(200))
+    rerender(
+      <Field
+        name="artist"
+        label="Artist"
+        value="x"
+        mixed={false}
+        onChange={onChange}
+        onRevert={onRevert}
+      />,
+    )
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+
+    expect(onRevert).toHaveBeenCalledTimes(1)
+    expect(input.value).toBe('x')
+  })
+
   it('still empties a field the tracks agreed on when the DJ deletes it', () => {
     const onChange = vi.fn()
     const onRevert = vi.fn()

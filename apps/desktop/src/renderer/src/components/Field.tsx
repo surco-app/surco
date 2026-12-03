@@ -50,8 +50,9 @@ interface FieldProps {
   label: string
   value: string
   onChange: (v: string) => void
-  // A mixed field typed into and emptied again takes back what it wrote to the selection.
-  onRevert?: () => void
+  // A mixed field typed into and emptied again takes back what it wrote to the selection;
+  // false when there was nothing of its own left to take back.
+  onRevert?: () => boolean
   width?: FieldWidth
   multiline?: boolean
   // Joined onto a row after another bounded field: the label sits beside the box instead of
@@ -211,8 +212,8 @@ export const Field = memo(function Field({
     }
     clearTimeout(timer.current)
     dirty.current = false
-    setDraft(next)
-    if (takeBack) onRevert?.()
+    if (takeBack && !onRevert?.()) setDraft(value)
+    else setDraft(next)
   }
   function pick(next: string): void {
     mixedAtFocus.current = false

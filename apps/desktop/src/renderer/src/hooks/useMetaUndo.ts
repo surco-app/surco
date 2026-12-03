@@ -110,8 +110,9 @@ interface MetaUndo {
   undo: () => number
   redo: () => number
   // Takes the newest step back when it belongs to the group, as if it never happened: no
-  // redo is left for it. A newer step of another group leaves everything as it is.
-  revert: (group: string) => void
+  // redo is left for it. A newer step of another group leaves everything as it is, and the
+  // false it returns tells the caller nothing was taken back.
+  revert: (group: string) => boolean
   canUndo: () => boolean
   canRedo: () => boolean
   heldCovers: () => (string | undefined)[]
@@ -286,12 +287,13 @@ export function useMetaUndo(
     [step, flips],
   )
   const revert = useCallback(
-    (group: string) => {
+    (group: string): boolean => {
       const entry = stack.current.at(-1)
-      if (!entry || topGroup.current !== group) return
+      if (!entry || topGroup.current !== group) return false
       stack.current.pop()
       topGroup.current = undefined
       restore(entry, { current: [] }, { toMatched: false, report: () => {} })
+      return true
     },
     [restore],
   )

@@ -2455,6 +2455,26 @@ describe('Editor multi-select', () => {
     expect(onRevertMetaStep).toHaveBeenCalledWith(onChangeAllMeta.mock.calls[0][1].group)
   })
 
+  it('takes back the step a mixed custom field opened under its custom key', async () => {
+    const { onChangeTracksMeta, onRevertMetaStep } = renderMulti({
+      visibleFields: ['title', 'vinylCondition'],
+      customFields: [{ key: 'vinylCondition', label: 'Estado del vinilo' }],
+      metaA: { custom: { vinylCondition: 'NM' } },
+      metaB: { custom: { vinylCondition: 'VG+' } },
+    })
+    const field = screen.getByTestId('field-vinylCondition')
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'x' } })
+    await waitFor(() => expect(onChangeTracksMeta).toHaveBeenCalledTimes(1))
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.blur(field)
+
+    const group = onChangeTracksMeta.mock.calls[0][1].group
+    expect(group).toMatch(/-custom\.vinylCondition$/)
+    expect(onRevertMetaStep).toHaveBeenCalledTimes(1)
+    expect(onRevertMetaStep).toHaveBeenCalledWith(group)
+  })
+
   // The rating is a field of the form like any other: a selection of several tracks used to
   // leave it out, so rating a crate meant opening every track one by one.
   it('rates every selected track from the stars of the multi form', () => {

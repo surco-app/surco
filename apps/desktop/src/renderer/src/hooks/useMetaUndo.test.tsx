@@ -829,9 +829,11 @@ describe('useMetaUndo', () => {
         prev.map((t) => ({ ...t, meta: { ...t.meta, artist: 'x' } })),
       )
     })
+    let reverted = false
     act(() => {
-      result.current.revert('g')
+      reverted = result.current.revert('g')
     })
+    expect(reverted).toBe(true)
     expect(result.current.tracks.map((t) => t.meta.artist)).toEqual(['Alpha', 'Beta'])
     expect(result.current.canUndo()).toBe(false)
     expect(result.current.canRedo()).toBe(false)
@@ -853,9 +855,11 @@ describe('useMetaUndo', () => {
         prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'T' } })),
       )
     })
+    let reverted = true
     act(() => {
-      result.current.revert('g')
+      reverted = result.current.revert('g')
     })
+    expect(reverted).toBe(false)
     expect(result.current.tracks[0].meta.artist).toBe('x')
     expect(result.current.tracks[0].meta.title).toBe('T')
     let undone = 0
