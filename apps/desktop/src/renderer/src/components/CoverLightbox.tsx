@@ -28,6 +28,11 @@ export function CoverLightbox({ src, fullResFrom, nav, onClose }: Props): React.
   const { t: tr } = useTranslation()
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null)
   const { data: fullSrc } = useCoverFull(fullResFrom)
+  const [dimsSrc, setDimsSrc] = useState(src)
+  if (dimsSrc !== src) {
+    setDimsSrc(src)
+    setDims(null)
+  }
 
   // The lightbox is editor-local, so it dismisses itself. Captured and prevented: App's
   // global handler is registered first and, with no App modal open, would otherwise clear
@@ -59,19 +64,15 @@ export function CoverLightbox({ src, fullResFrom, nav, onClose }: Props): React.
         onLoad={(e) =>
           setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
         }
-        className="max-h-[82vh] max-w-[90vw] rounded-xl object-contain outline outline-1 -outline-offset-1 outline-on-scrim/10"
+        className="size-[min(82vh,90vw)] rounded-xl object-contain outline outline-1 -outline-offset-1 outline-on-scrim/10"
       />
-      <div className="flex items-center gap-2 text-xs tabular-nums text-fg-dim">
+      <div className="flex min-h-[1lh] items-center gap-2 text-xs tabular-nums text-fg-dim">
         {nav && (
           <span data-testid="cover-lightbox-count">
             {nav.position}/{nav.count}
           </span>
         )}
-        {dims && (
-          <span data-testid="cover-lightbox-resolution">
-            {dims.w} × {dims.h} px
-          </span>
-        )}
+        <span data-testid="cover-lightbox-resolution">{dims && `${dims.w} × ${dims.h} px`}</span>
       </div>
       {nav && (
         <>

@@ -292,6 +292,32 @@ describe('CoverPicker resolution readout', () => {
     expect(within(screen.getByTestId('cover-resolution')).getByText('Low resolution')).toBeTruthy()
   })
 
+  // The size line arrives after the image loads; without its row reserved the stars
+  // underneath jumped down when it appeared.
+  it('keeps the size row in place before the size is known, without the dot', () => {
+    render(
+      <CoverPicker
+        item={item({ coverUrl: 'http://img/cover.jpg' })}
+        isMulti={false}
+        selectedTracks={undefined}
+        release={null}
+        coverDims={null}
+        setCoverDims={vi.fn()}
+        onChange={vi.fn()}
+      />,
+    )
+    const row = screen.getByTestId('cover-resolution')
+    expect(within(row).queryByTestId('cover-quality-dot')).toBeNull()
+    expect(row).toHaveTextContent('')
+  })
+
+  it('shows the dot and the size once they are measured', () => {
+    renderWithDims(600, 600)
+    const row = screen.getByTestId('cover-resolution')
+    expect(within(row).getByTestId('cover-quality-dot')).toBeTruthy()
+    expect(row).toHaveTextContent('600 × 600 px')
+  })
+
   it('adds no warning to a cover that is large enough', () => {
     renderWithDims(600, 600)
     expect(within(screen.getByTestId('cover-resolution')).queryByText('Low resolution')).toBeNull()

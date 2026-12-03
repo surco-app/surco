@@ -191,6 +191,32 @@ describe('Field suggestion loading chip', () => {
     expect(screen.getByTestId('suggestions-bpm')).not.toHaveAttribute('data-arriving')
   })
 
+  it('keeps the suggestion line reserved for an audio field with nothing detected yet', () => {
+    render(<Field name="bpm" label="BPM" value="" onChange={() => {}} audioDerived />)
+    expect(screen.getByTestId('suggestion-slot-bpm')).toBeInTheDocument()
+  })
+
+  it('never shows the reserved slot together with the loading chip or the detected chips', () => {
+    const { rerender } = render(
+      <Field name="bpm" label="BPM" value="" onChange={() => {}} audioDerived suggesting />,
+    )
+    expect(screen.queryByTestId('suggestion-slot-bpm')).toBeNull()
+    expect(screen.getByTestId('suggestion-loading-bpm')).toBeInTheDocument()
+    rerender(
+      <Field
+        name="bpm"
+        label="BPM"
+        value=""
+        onChange={() => {}}
+        audioDerived
+        suggestions={['128']}
+      />,
+    )
+    expect(screen.queryByTestId('suggestion-slot-bpm')).toBeNull()
+    expect(screen.queryByTestId('suggestion-loading-bpm')).toBeNull()
+    expect(screen.getByTestId('chip-128')).toBeInTheDocument()
+  })
+
   it('shows no placeholder when nothing is being detected', () => {
     render(<Field name="title" label="Title" value="" onChange={() => {}} />)
     expect(screen.queryByTestId('suggestion-loading-title')).toBeNull()

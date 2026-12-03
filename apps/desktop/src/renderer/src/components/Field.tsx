@@ -578,6 +578,15 @@ export const Field = memo(function Field({
           />
         </span>
       )}
+      {audioDerived && !suggesting && !(suggestions && suggestions.length > 0) && (
+        <span className={`mt-1.5 flex ${width ? '' : 'beside:col-start-2 beside:mt-0'}`}>
+          <span
+            data-testid={`suggestion-slot-${name}`}
+            aria-hidden="true"
+            className="block h-[18px] w-11"
+          />
+        </span>
+      )}
       {suggestions && suggestions.length > 0 && (
         <div
           data-testid={`suggestions-${name}`}

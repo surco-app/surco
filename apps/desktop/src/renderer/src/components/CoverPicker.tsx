@@ -480,7 +480,7 @@ export function CoverPicker({
                 e.preventDefault()
                 window.api.startCoverDrag(coverDragPath.current)
               }}
-              className={`h-24 w-24 rounded-xl object-cover @[26rem]:h-32 @[26rem]:w-32 compact:@[26rem]:h-24 compact:@[26rem]:w-24 outline outline-1 -outline-offset-1 outline-on-scrim/10 ${
+              className={`h-24 w-24 rounded-xl object-cover bg-[var(--color-field)] @[26rem]:h-32 @[26rem]:w-32 compact:@[26rem]:h-24 compact:@[26rem]:w-24 outline outline-1 -outline-offset-1 outline-on-scrim/10 ${
                 coverDragging ? 'ring-2 ring-[var(--color-accent)]' : ''
               }`}
             />
@@ -615,24 +615,28 @@ export function CoverPicker({
             />
           )}
         </ModalExit>
-        {displayCover && coverDims && (
+        {displayCover && (
           <div
             data-testid="cover-resolution"
-            className="flex items-center gap-1.5 text-label @[26rem]:mt-1.5 @[26rem]:justify-center"
+            className="flex min-h-[1lh] items-center gap-1.5 text-label @[26rem]:mt-1.5 @[26rem]:justify-center"
           >
-            <span
-              data-testid="cover-quality-dot"
-              data-lowres={isLowResCover(coverDims.w, coverDims.h)}
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                isLowResCover(coverDims.w, coverDims.h) ? 'bg-warn' : 'bg-good'
-              }`}
-            />
-            <span className="tabular-nums text-fg-dim">
-              {coverDims.w} × {coverDims.h} px
-            </span>
-            {/* The dot's amber is the only visual cue, so a low-res cover is also named. */}
-            {isLowResCover(coverDims.w, coverDims.h) && (
-              <span className="sr-only">{tr('editor.coverLowRes')}</span>
+            {coverDims && (
+              <>
+                <span
+                  data-testid="cover-quality-dot"
+                  data-lowres={isLowResCover(coverDims.w, coverDims.h)}
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    isLowResCover(coverDims.w, coverDims.h) ? 'bg-warn' : 'bg-good'
+                  }`}
+                />
+                <span className="tabular-nums text-fg-dim">
+                  {coverDims.w} × {coverDims.h} px
+                </span>
+                {/* The dot's amber is the only visual cue, so a low-res cover is also named. */}
+                {isLowResCover(coverDims.w, coverDims.h) && (
+                  <span className="sr-only">{tr('editor.coverLowRes')}</span>
+                )}
+              </>
             )}
           </div>
         )}
