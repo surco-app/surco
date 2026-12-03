@@ -149,6 +149,7 @@ import { libraryMembership, librarySourceOf } from '../lib/librarySource'
 import { musicRowVerdict, rowVerdict, verdictState } from '../lib/libraryVerdict'
 import { moreItems } from '../lib/metaMenu'
 import { missingSummary } from '../lib/missingSummary'
+import { prefersReducedMotion } from '../lib/motion'
 import { autoNamesFile, renderOutputName, titleFormatState } from '../lib/outputName'
 import { pathKey } from '../lib/pathKey'
 import type { PhrasedComment, SavedCues } from '../lib/phraseCountBatch'
@@ -564,9 +565,20 @@ export const Editor = memo(function Editor({
   useLayoutEffect(() => () => focusChange.current?.([]), [focusChange])
   const revealIn = useLibraryReveals(item, isMulti ? [] : librarySources)
   const { ref: scrollRef, moreBelow } = useScrollAffordance()
+  const placeId = isMulti ? null : item.id
   useLayoutEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = editorPlace.scrollTop
-  }, [scrollRef])
+    const el = scrollRef.current
+    if (!el) return
+    const newTrack = editorPlace.trackId !== placeId
+    editorPlace.trackId = placeId
+    if (newTrack && prefersReducedMotion()) {
+      el.scrollTop = 0
+      return
+    }
+    el.scrollTop = editorPlace.scrollTop
+    // From where the last track was left up to the top: the glide says the track changed.
+    if (newTrack && editorPlace.scrollTop > 0) el.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [scrollRef, placeId])
   const [narrow, setNarrow] = useState(false)
   useLayoutEffect(() => {
     const el = scrollRef.current

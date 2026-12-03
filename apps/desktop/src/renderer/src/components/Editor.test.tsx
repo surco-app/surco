@@ -3531,16 +3531,63 @@ describe('Editor multi-select', () => {
 })
 
 describe('Editor place across tracks', () => {
-  // Reviewing the same section track after track (Trim, say) meant scrolling back down
-  // to it on every switch: the editor remounts per track and opened at the top each time.
-  it('opens the next track at the scroll position the last one was left at', () => {
+  // What changes from one track to the next sits at the top (In your library, the tags), so a
+  // new track glides up from where the last one was left: the motion says the track changed,
+  // where a jump would only blink.
+  function leaveAt(scrollTop: number): void {
     renderEditor({ id: 'a' })
     const scroller = screen.getByTestId('editor-scroll')
-    scroller.scrollTop = 420
+    scroller.scrollTop = scrollTop
     fireEvent.scroll(scroller)
     cleanup()
-    renderEditor({ id: 'b' })
-    expect(screen.getByTestId('editor-scroll').scrollTop).toBe(420)
+  }
+  function spyScrollTo() {
+    const original = Element.prototype.scrollTo
+    const scrollTo = vi.fn()
+    Element.prototype.scrollTo = scrollTo
+    return { scrollTo, restore: () => (Element.prototype.scrollTo = original) }
+  }
+
+  it('glides the next track up to the top from where the last one was left', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      renderEditor({ id: 'b' })
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(420)
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+    } finally {
+      restore()
+    }
+  })
+
+  // The editor also remounts on the same track (another tab and back): that is not a new
+  // track, so the DJ finds it where they left it.
+  it('keeps the place of the same track when the editor remounts', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    try {
+      leaveAt(420)
+      renderEditor({ id: 'a' })
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(420)
+      expect(scrollTo).not.toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
+
+  it('goes up at once, without gliding, when the system asks for reduced motion', () => {
+    const { scrollTo, restore } = spyScrollTo()
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('reduce'),
+    })) as unknown as typeof window.matchMedia
+    try {
+      leaveAt(420)
+      renderEditor({ id: 'b' })
+      expect(scrollTo).not.toHaveBeenCalled()
+      expect(screen.getByTestId('editor-scroll').scrollTop).toBe(0)
+    } finally {
+      Reflect.deleteProperty(window, 'matchMedia')
+      restore()
+    }
   })
 })
 
