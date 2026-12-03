@@ -26,6 +26,7 @@ import { DestinationPicker } from './DestinationPicker'
 import { DiscogsTokenField } from './DiscogsTokenField'
 import { EngineLibraryFields } from './EngineLibraryFields'
 import { FormatSettingControl } from './FormatSettingControl'
+import { InfoTip } from './InfoTip'
 import { MiddleTruncatedPath } from './MiddleTruncated'
 import { OutputFolderField } from './OutputFolderField'
 import { SearchProvidersControl } from './SearchProvidersControl'
@@ -555,7 +556,15 @@ export function OnboardingWizard({
                   onChange={(value) => patch('outputFormat', value)}
                   testidPrefix="onboarding-format"
                 />
-                <p className="mt-3 text-xs text-fg-dim">{tr('settings.outputFormatHint')}</p>
+                <p className="mt-3 flex items-center gap-1.5 text-xs text-fg-dim">
+                  <span data-testid="onboarding-format-hint">
+                    {tr(`settings.formatChoice.${synced.outputFormat}`)}
+                  </span>
+                  <InfoTip
+                    label={tr('settings.outputFormatHint')}
+                    testid="onboarding-format-info"
+                  />
+                </p>
 
                 <div className="mt-5 border-t border-[var(--color-line)] pt-4">
                   <span className="mb-1.5 block text-sm font-medium text-fg-muted">

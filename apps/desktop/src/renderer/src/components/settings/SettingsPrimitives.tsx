@@ -1,7 +1,6 @@
-import { Info } from 'lucide-react'
 import type React from 'react'
 import { createContext, useContext } from 'react'
-import { Tooltip } from '../Tooltip'
+import { InfoTip } from '../InfoTip'
 import { CheckboxRow } from './CheckboxRow'
 
 // The shared building blocks every settings tab draws from, so the panels read as one
@@ -148,15 +147,7 @@ export function SettingsField({
       {label && info && (
         <div className="flex items-center gap-1.5">
           <SettingsLabel htmlFor={htmlFor}>{label}</SettingsLabel>
-          <button
-            type="button"
-            data-testid={`settings-info-${searchId}`}
-            className="press relative inline-flex rounded text-fg-faint hover:text-fg focus-visible:text-fg"
-          >
-            <Info className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="sr-only">{info}</span>
-            <Tooltip label={info} />
-          </button>
+          <InfoTip label={info} testid={`settings-info-${searchId}`} />
         </div>
       )}
       {children}

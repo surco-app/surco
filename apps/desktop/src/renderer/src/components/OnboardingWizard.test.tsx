@@ -24,6 +24,7 @@ import { DEFAULT_SESSION_WIZARD } from '../../../shared/sessionSettings'
 import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
 import { stubTextMeasure } from '../test/measureText'
+import { hoverTooltip } from '../test/tooltip'
 import { OnboardingWizard } from './OnboardingWizard'
 
 afterEach(cleanup)
@@ -989,6 +990,23 @@ describe('OnboardingWizard format', () => {
     openFormatStep()
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
       i18n.t('onboarding.formatTitle'),
+    )
+  })
+
+  // Three lines about every format pushed the destination below the fold, while the DJ
+  // only needs to know what the one picked does. The rest waits in the ⓘ, as in Settings.
+  it('says in one line what the picked format does and keeps the detail behind ⓘ', () => {
+    openFormatStep()
+    fireEvent.click(screen.getByTestId('onboarding-format-mp3'))
+    expect(screen.getByTestId('onboarding-format-hint')).toHaveTextContent(
+      i18n.t('settings.formatChoice.mp3'),
+    )
+    fireEvent.click(screen.getByTestId('onboarding-format-flac'))
+    expect(screen.getByTestId('onboarding-format-hint')).toHaveTextContent(
+      i18n.t('settings.formatChoice.flac'),
+    )
+    expect(hoverTooltip(screen.getByTestId('onboarding-format-info'))).toBe(
+      i18n.t('settings.outputFormatHint'),
     )
   })
 
