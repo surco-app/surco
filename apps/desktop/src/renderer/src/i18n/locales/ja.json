@@ -806,7 +806,7 @@
     "propCodec": "コーデック",
     "propSampleRate": "サンプルレート",
     "propBitDepth": "ビット深度",
-    "propBitDepthValue": "{{bits}} ビット",
+    "propBitDepthValue": "{{bits}}-bit",
     "propChannelMode": "チャンネルモード",
     "channelModeMono": "モノ",
     "channelModeStereo": "ステレオ",

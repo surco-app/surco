@@ -806,7 +806,7 @@
     "propCodec": "Codec",
     "propSampleRate": "Sample rate",
     "propBitDepth": "Bit depth",
-    "propBitDepthValue": "{{bits}} Bit",
+    "propBitDepthValue": "{{bits}}-bit",
     "propChannelMode": "Channel mode",
     "channelModeMono": "Mono",
     "channelModeStereo": "Stereo",
