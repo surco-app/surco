@@ -80,12 +80,21 @@ const NO_REASON: LibraryVerdict[] = [
 
 const STATE_TEXT = 'flex h-4 items-center gap-1.5 whitespace-nowrap text-xs'
 
-// A spinner reads as «still working» on its own, so comparing shows no word.
-function StateContent({ verdict, words }: { verdict: LibraryVerdict; words: string }) {
+// A spinner reads as «still working» on its own, so comparing shows no word. A sizer's
+// spinner stands still: hidden, it would keep the compositor turning for nothing.
+function StateContent({
+  verdict,
+  words,
+  still,
+}: {
+  verdict: LibraryVerdict
+  words: string
+  still?: boolean
+}) {
   if (verdict === 'measuring') {
     return (
       <Loader2
-        className="h-3 w-3 shrink-0 animate-spin motion-reduce:animate-none"
+        className={`h-3 w-3 shrink-0 ${still ? '' : 'animate-spin motion-reduce:animate-none'}`}
         aria-hidden="true"
       />
     )
@@ -144,15 +153,17 @@ const RESERVED_STATES = [
   'several',
 ] as const
 
-// Every state the header can take, unseen in one cell: its place is as wide as the widest in
-// this language, so the title's line breaks once, never when the state lands. It also holds
-// the longest «better copy in <program>».
-function StateSizers({ program }: { program: string }): React.JSX.Element {
+// Every state a place can take, unseen in one cell: the place is as wide as the widest in
+// this language, so nothing beside it moves when the state lands. In a row that keeps the name
+// and the format from truncating anew; in the header it keeps the title's line from breaking
+// again, and it also holds the longest «better copy in <program>». The header says another
+// version with its length when folded, the row never does.
+function StateSizers({ program, testid }: { program?: string; testid: string }) {
   const { t: tr } = useTranslation()
   const reserved = RESERVED_STATES.map((key) => ({
     key,
     words:
-      key === 'different'
+      key === 'different' && program
         ? tr('editor.libraryStateDifferent', { duration: '0:00:00' })
         : key === 'several'
           ? tr(STATE[key].label, { count: 9 })
@@ -163,16 +174,22 @@ function StateSizers({ program }: { program: string }): React.JSX.Element {
       {reserved.map(({ key, words }) => (
         <span
           key={key}
-          data-testid="library-verdict-sizer"
+          data-testid={testid}
           aria-hidden="true"
           className={`invisible col-start-1 row-start-1 ${STATE_TEXT}`}
         >
-          <StateContent verdict={key} words={words} />
+          <StateContent verdict={key} words={words} still />
         </span>
       ))}
-      <span aria-hidden="true" className={`invisible col-start-1 row-start-1 ${STATE_TEXT}`}>
-        {tr('editor.libraryStateLibraryIn', { program })}
-      </span>
+      {program && (
+        <span aria-hidden="true" className={`invisible col-start-1 row-start-1 ${STATE_TEXT}`}>
+          <StateContent
+            verdict="library"
+            words={tr('editor.libraryStateLibraryIn', { program })}
+            still
+          />
+        </span>
+      )}
     </>
   )
 }
@@ -196,13 +213,17 @@ function headerWordsOf(row: LibraryRow, verdict: LibraryVerdict, open: boolean, 
 // its shape while the measurement lands.
 const rowClass =
   'flex w-full items-center gap-x-2.5 gap-y-1 px-3 py-2 text-left text-xs @max-[22rem]:flex-wrap'
+// A hairline between programs, never between a row and its own comparison below it.
+const ruled = 'border-t border-[var(--color-line)]'
 
 function LibraryRowItem({
   row,
   showState,
+  first,
 }: {
   row: LibraryRow
   showState: boolean
+  first: boolean
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const comparisonId = useId()
@@ -224,8 +245,11 @@ function LibraryRowItem({
       </span>
       <span className="grid min-w-0 flex-1 leading-[1.3]">
         <span className="truncate text-fg">{row.name}</span>
-        {(row.format || duration) && (
-          <span className="truncate text-label text-fg-faint tabular-nums">
+        {(row.format || duration || row.comparable) && (
+          <span
+            data-testid="library-row-meta"
+            className="min-h-[1.3em] truncate text-label text-fg-faint tabular-nums"
+          >
             {row.format && <span data-testid="library-row-format">{row.format}</span>}
             {row.format && duration && ' · '}
             {duration && (
@@ -239,8 +263,9 @@ function LibraryRowItem({
       {showState && (verdict || row.comparable) && (
         <span
           data-testid="library-row-state-slot"
-          className="flex min-h-4 shrink-0 justify-end @max-[22rem]:order-last @max-[22rem]:basis-full @max-[22rem]:justify-start @max-[22rem]:pl-[34px]"
+          className="grid min-h-4 shrink-0 justify-items-end @max-[22rem]:order-last @max-[22rem]:basis-full @max-[22rem]:justify-items-start @max-[22rem]:pl-[34px]"
         >
+          <StateSizers testid="library-row-state-sizer" />
           {verdict && (
             <StatePill
               testid="library-row-state"
@@ -273,12 +298,16 @@ function LibraryRowItem({
           aria-expanded={comparisonOpen}
           aria-controls={comparisonId}
           onClick={row.onToggleComparison}
-          className={`press hover:bg-[var(--color-hover)] ${rowClass}`}
+          className={`hover:bg-[var(--color-hover)] focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent)] ${first ? '' : ruled} ${rowClass}`}
         >
           {rowContent}
         </button>
       ) : (
-        <div data-testid="library-row" data-row={row.id} className={rowClass}>
+        <div
+          data-testid="library-row"
+          data-row={row.id}
+          className={`${first ? '' : ruled} ${rowClass}`}
+        >
           {rowContent}
         </div>
       )}
@@ -357,7 +386,7 @@ export function LibrarySection({ open, onToggle, rows }: Props): React.JSX.Eleme
           canCarryState &&
           headerMayCarryState && (
             <span data-testid="library-verdict-slot" className="grid justify-items-start">
-              <StateSizers program={longestName} />
+              <StateSizers testid="library-verdict-sizer" program={longestName} />
               {(shared || !open) && verdict && (
                 <StatePill
                   testid="library-verdict"
@@ -372,13 +401,12 @@ export function LibrarySection({ open, onToggle, rows }: Props): React.JSX.Eleme
       />
       <SectionBody open={open}>
         <div className="mt-2 @container">
-          {/* One grouped card, a hairline between programs, like a list in System Settings. */}
           <div
             data-testid="library-rows"
-            className="w-full max-w-[520px] divide-y divide-[var(--color-line)] overflow-hidden rounded-lg bg-[var(--color-field)] ring-1 ring-[var(--color-line)] ring-inset"
+            className="w-full max-w-[520px] overflow-hidden rounded-lg bg-[var(--color-field)] ring-1 ring-[var(--color-line)] ring-inset"
           >
-            {rows.map((row) => (
-              <LibraryRowItem key={row.id} row={row} showState={!shared} />
+            {rows.map((row, index) => (
+              <LibraryRowItem key={row.id} row={row} showState={!shared} first={index === 0} />
             ))}
           </div>
         </div>

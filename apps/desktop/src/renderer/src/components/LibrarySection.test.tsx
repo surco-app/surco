@@ -84,6 +84,14 @@ describe('LibrarySection', () => {
     expect(within(libraryRow).getByTestId('library-row-duration')).toHaveTextContent('7:28')
   })
 
+  // A copy that will be compared has its format line from the start, even before the format is
+  // read, so the row does not grow and push every section below when the format lands.
+  it('keeps the format line of a copy that will be compared before its format is known', () => {
+    mount({}, { verdict: 'measuring', format: '' })
+    expect(screen.getByTestId('library-row-meta')).toBeInTheDocument()
+    expect(screen.queryByTestId('library-row-format')).toBeNull()
+  })
+
   // The same length as this file says nothing: only another version shows it.
   it.each(['same', 'here', 'library', 'even'] as const)(
     'leaves the length out of a %s copy',
@@ -148,9 +156,10 @@ describe('LibrarySection', () => {
   })
 
   // Nothing moves when the measurement lands: the state is the last thing on its row before
-  // the chevron, so a longer state grows toward the name and never pushes the format along.
-  // No row reserves an invisible copy of every state, which drew an empty box around a short one.
-  it('sets the state at the end of its row, before only the chevron', () => {
+  // the chevron and its place is as wide as the widest state of the language, so neither the
+  // name nor the format truncates differently once the verdict arrives. The place is unseen
+  // now that the state is plain text, so a short state no longer sits in an empty box.
+  it('sets the state at the end of its row, before only the chevron, in a place kept for any state', () => {
     mount({
       rows: [
         row({ id: 'appleMusic', name: 'Apple Music', verdict: 'measuring' }),
@@ -158,9 +167,12 @@ describe('LibrarySection', () => {
         row({ id: 'serato', name: 'Serato', verdict: 'same' }),
       ],
     })
-    expect(screen.queryAllByTestId('library-row-state-sizer')).toHaveLength(0)
     for (const libraryRow of screen.getAllByTestId('library-row')) {
       const slot = within(libraryRow).getByTestId('library-row-state-slot')
+      const sizers = within(slot).getAllByTestId('library-row-state-sizer')
+      expect(sizers.map((sizer) => sizer.textContent)).toContain('Otra versión')
+      expect(sizers.map((sizer) => sizer.textContent)).toContain('No se puede medir')
+      for (const sizer of sizers) expect(sizer).toHaveAttribute('aria-hidden', 'true')
       expect(slot).toContainElement(within(libraryRow).getByTestId('library-row-state'))
       expect(slot.nextElementSibling).toBe(
         within(libraryRow).getByTestId('library-row-chevron-slot'),
@@ -309,7 +321,7 @@ describe('LibrarySection', () => {
   })
 
   // A state the header already says leaves nothing for the rows to reserve: the chevron sits
-  // right after the format chip instead of behind an empty stretch.
+  // right after the name and format instead of behind an empty stretch.
   it('closes the state place on rows whose state went up to the header', () => {
     mount({
       rows: [
