@@ -3,12 +3,12 @@ import { BUNDLED_FLOWS } from '../../../../shared/cueFlows'
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SimilarStatus } from '../../../../shared/similar'
-import { installApi } from '../../test/api'
-import { EMBEDDING_TOTAL_MB } from '../../../../shared/embeddingAssets'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../../shared/editorSections'
+import { EMBEDDING_TOTAL_MB } from '../../../../shared/embeddingAssets'
+import type { SimilarStatus } from '../../../../shared/similar'
 import i18n from '../../i18n'
 import type { SyncedDraft } from '../../lib/settingsDraft'
+import { installApi } from '../../test/api'
 import { EditorTab } from './EditorTab'
 
 afterEach(cleanup)
@@ -269,9 +269,10 @@ describe('EditorTab sound engine checkbox', () => {
     expect(screen.getByTestId('settings-similar-sound')).not.toBeChecked()
   })
 
-  it('names the download size in the hint so nobody downloads 30 MB by surprise', () => {
+  it('names the download size in the hint so nobody downloads it by surprise', () => {
     renderSimilar({ state: 'off' }, false)
-    expect(screen.getByTestId('settings-similar-sound')).toBeInTheDocument()
-    expect(document.body.textContent).toContain(String(EMBEDDING_TOTAL_MB))
+    const hint = i18n.t('settings.similarSoundHint', { mb: EMBEDDING_TOTAL_MB })
+    expect(hint).toContain(String(EMBEDDING_TOTAL_MB))
+    expect(screen.getByText(hint)).toBeInTheDocument()
   })
 })

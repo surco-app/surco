@@ -155,7 +155,6 @@ import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
 import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
-import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useRekordboxEdits } from './hooks/useRekordboxEdits'
 import { useRekordboxMatching } from './hooks/useRekordboxMatching'
 import { useOfferPlaylistFields } from './hooks/useRekordboxPlaylists'
@@ -167,6 +166,7 @@ import { useSessionRows } from './hooks/useSessionRows'
 import { type FillTarget, useSessionRun } from './hooks/useSessionRun'
 import { useSessionWrite } from './hooks/useSessionWrite'
 import { useSettings } from './hooks/useSettings'
+import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
 import { readPlaylist, useSourceBrowser } from './hooks/useSourceBrowser'
 import { spectrogramOptions } from './hooks/useSpectrogram'
@@ -3793,26 +3793,23 @@ export default function App(): React.JSX.Element {
         : [],
     [inRekordbox, selectedContentId, matchingPairs, matchingEntries],
   )
-  const { data: programAll } = useQuery({
-    queryKey: ['source-playlist', sourceProgram, ALL_TRACKS_ID],
-    queryFn: () => readPlaylist(sourceProgram as PlaylistSource, ALL_TRACKS_ID),
-    enabled: otherOpen,
+  // One read of the whole collection serves the matching partners (a non-rekordbox program
+  // tab) and the sound index (any tab, Music included, once the engine is switched on):
+  // the read is large, so with neither consumer nothing asks for it.
+  const similarOn = settings?.similarSound === true
+  const { data: allEntries } = useQuery({
+    queryKey: ['source-playlist', browser.source, ALL_TRACKS_ID],
+    queryFn: () => readPlaylist(browser.source as PlaylistSource, ALL_TRACKS_ID),
+    enabled: otherOpen || (browser.source !== null && similarOn),
     staleTime: Number.POSITIVE_INFINITY,
   })
-  // Only read the whole collection for the sound index once the user has switched it on:
-  // the read is large, and with the engine off nothing consumes it.
-  const { data: similarAll } = useQuery({
-    queryKey: ['source-playlist', sourceProgram, ALL_TRACKS_ID],
-    queryFn: () => readPlaylist(sourceProgram as PlaylistSource, ALL_TRACKS_ID),
-    enabled: sourceProgram !== null && settings?.similarSound === true,
-    staleTime: Number.POSITIVE_INFINITY,
-  })
+  const programAll = otherOpen ? allEntries : undefined
   const similarPaths = useMemo(
     () =>
-      sourceProgram !== null && similarAll
-        ? similarAll.flatMap((e) => (e.path && !e.separator ? [e.path] : []))
+      browser.source !== null && allEntries
+        ? allEntries.flatMap((e) => (e.path && !e.separator ? [e.path] : []))
         : undefined,
-    [sourceProgram, similarAll],
+    [browser.source, allEntries],
   )
   const { progress: similarProgress, stop: stopSimilar } = useSimilarIndex(similarPaths)
   const matchingSelfPath = selected ? selected.inputPath.normalize('NFC') : null

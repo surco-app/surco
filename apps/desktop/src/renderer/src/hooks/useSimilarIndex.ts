@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { createFocusGate } from '../lib/focusGate'
+import { useCallback, useEffect, useState } from 'react'
 import { useSimilarStatus } from './useSimilarStatus'
-import { useWindowFocus } from './useWindowFocus'
+import { useSweepGate } from './useSweepGate'
 
 interface SimilarIndex {
   progress: { done: number; total: number } | null
@@ -16,8 +15,7 @@ export function useSimilarIndex(paths: readonly string[] | undefined): SimilarIn
   const ready = useSimilarStatus().state === 'ready'
   const [progress, setProgress] = useState<SimilarIndex['progress']>(null)
   const [stoppedFor, setStoppedFor] = useState<readonly string[] | undefined>(undefined)
-  const gate = useRef(createFocusGate())
-  useWindowFocus((focused) => gate.current.set(focused))
+  const { wait: waitForSweepOpen } = useSweepGate()
 
   // Stop is remembered against the paths it was pressed on, not as a latch: a new open tab
   // brings new paths and is allowed to run again.
@@ -38,7 +36,7 @@ export function useSimilarIndex(paths: readonly string[] | undefined): SimilarIn
       }
       setProgress({ done: 0, total: todo.length })
       for (const [i, path] of todo.entries()) {
-        await gate.current.wait()
+        await waitForSweepOpen()
         if (cancelled) return
         await window.api.similar.compute(path).catch(() => false)
         if (cancelled) return
@@ -49,7 +47,7 @@ export function useSimilarIndex(paths: readonly string[] | undefined): SimilarIn
     return () => {
       cancelled = true
     }
-  }, [ready, paths, stoppedFor])
+  }, [ready, paths, stoppedFor, waitForSweepOpen])
 
   return { progress, stop }
 }

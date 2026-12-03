@@ -16,7 +16,7 @@ function setup(over: {
   status?: SimilarStatus
   missing?: string[]
   compute?: (path: string) => Promise<boolean>
-  focused?: boolean
+  djApp?: boolean
 }) {
   let push: (s: SimilarStatus) => void = () => {}
   let focus: (f: boolean) => void = () => {}
@@ -36,6 +36,7 @@ function setup(over: {
       missing,
       rank: async () => [],
     },
+    djAppRunning: async () => over.djApp ?? false,
     onWindowFocus: (cb: (focused: boolean) => void) => {
       focus = cb
       return () => {}
@@ -98,9 +99,10 @@ describe('useSimilarIndex', () => {
     expect(api.missing).not.toHaveBeenCalled()
   })
 
-  it('waits for the window to be in front before the next track, so a hidden app stays idle', async () => {
+  it('pauses while the window is hidden and a DJ app is running, so the sweep never competes with a set', async () => {
     let release: () => void = () => {}
     const api = setup({
+      djApp: true,
       missing: ['/a', '/b'],
       compute: () =>
         new Promise<boolean>((r) => {
@@ -110,10 +112,29 @@ describe('useSimilarIndex', () => {
     renderHook(() => useSimilarIndex(TWO))
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
     act(() => api.focus(false))
+    await new Promise((r) => setTimeout(r, 20))
     await act(async () => release())
     await new Promise((r) => setTimeout(r, 20))
     expect(api.compute).toHaveBeenCalledTimes(1)
     act(() => api.focus(true))
+    await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(2))
+  })
+
+  it('keeps going while the window is hidden if no DJ app is running', async () => {
+    let release: () => void = () => {}
+    const api = setup({
+      djApp: false,
+      missing: ['/a', '/b'],
+      compute: () =>
+        new Promise<boolean>((r) => {
+          release = () => r(true)
+        }),
+    })
+    renderHook(() => useSimilarIndex(TWO))
+    await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(1))
+    act(() => api.focus(false))
+    await new Promise((r) => setTimeout(r, 20))
+    await act(async () => release())
     await waitFor(() => expect(api.compute).toHaveBeenCalledTimes(2))
   })
 

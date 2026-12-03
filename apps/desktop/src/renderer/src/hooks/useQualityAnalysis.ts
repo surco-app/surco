@@ -1,11 +1,10 @@
 import { isCancelledError, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { analysisOptions } from '../lib/analysisQueries'
-import { createFocusGate } from '../lib/focusGate'
 import type { TrackItem } from '../types'
 import { spectrogramOptions } from './useSpectrogram'
+import { useSweepGate } from './useSweepGate'
 import { waveformOptions, waveformScanOptions } from './useWaveform'
-import { useWindowFocus } from './useWindowFocus'
 
 interface Params {
   // The rows the sweep targets — App passes the visible (filtered) set, so a filter or
@@ -54,8 +53,6 @@ interface QualityAnalysis {
 
 // Batch quality triage: measures every not-yet-analyzed track's spectrum so a whole
 // dropped folder is checked for fake-lossless rips without opening each row.
-const DJ_APP_POLL_MS = 10_000
-
 const indexes = new WeakMap<TrackItem[], Map<string, TrackItem>>()
 
 function byId(tracks: TrackItem[]): Map<string, TrackItem> {
@@ -84,7 +81,6 @@ export function useQualityAnalysis({ targetsRef, onErrors, onMeasured }: Params)
   // ref guards in useTrackProcessing/useAutoMatch and keeping this callback's identity
   // stable so the command registry isn't rebuilt on every progress tick.
   const runningRef = useRef(false)
-  const focusGate = useRef(createFocusGate())
   // IDs this run has already measured, kept across a finally-triggered relaunch (see below)
   // so a track whose targetsRef entry hasn't yet caught up with its fetched spectrum isn't
   // re-queued forever. Cleared whenever a sweep starts fresh (not a relaunch).
@@ -128,31 +124,7 @@ export function useQualityAnalysis({ targetsRef, onErrors, onMeasured }: Params)
     for (const id of ids) forgottenRef.current.delete(id)
   }, [])
 
-  const [focused, setFocused] = useState(true)
-  const [djAppOpen, setDjAppOpen] = useState(false)
-  useWindowFocus(setFocused)
-  useEffect(() => {
-    if (focused) {
-      setDjAppOpen(false)
-      return
-    }
-    let cancelled = false
-    const ask = (): void => {
-      void window.api.djAppRunning().then((open) => {
-        if (!cancelled) setDjAppOpen(open)
-      })
-    }
-    ask()
-    const timer = setInterval(ask, DJ_APP_POLL_MS)
-    return () => {
-      cancelled = true
-      clearInterval(timer)
-    }
-  }, [focused])
-  const sweepOpen = focused || !djAppOpen
-  useEffect(() => {
-    focusGate.current.set(sweepOpen)
-  }, [sweepOpen])
+  const { wait: waitForSweepOpen, sweepOpen } = useSweepGate()
 
   // A probe can land after the owner unmounted (the window closing, a test tearing down its
   // DOM): the sweep then starts no further track and leaves React state alone, since a
@@ -339,7 +311,7 @@ export function useQualityAnalysis({ targetsRef, onErrors, onMeasured }: Params)
       }
       const worker = async (lead: boolean): Promise<void> => {
         while (!analyzeCancel.current) {
-          if (!lead) await focusGate.current.wait()
+          if (!lead) await waitForSweepOpen()
           const t = nextTrack()
           if (analyzeCancel.current) return
           if (t) {
@@ -369,7 +341,7 @@ export function useQualityAnalysis({ targetsRef, onErrors, onMeasured }: Params)
         setAnalysis(null)
       })
     },
-    [queryClient, sweepTargets, targetsRef],
+    [queryClient, sweepTargets, targetsRef, waitForSweepOpen],
   )
 
   const cancelAnalysis = useCallback((): void => {

@@ -4839,6 +4839,32 @@ describe('App source playlists', () => {
     ])
   })
 
+  it('indexes the Music collection by sound once the engine is on, as it does for a DJ program', async () => {
+    const missing = vi.fn<Api['similar']['missing']>().mockResolvedValue([])
+    setApi({
+      platform: 'darwin',
+      getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
+      similar: {
+        status: async () => ({ state: 'ready' }),
+        onStatus: () => () => {},
+        missing,
+      },
+      loadAppleMusicPlaylists: vi
+        .fn<Api['loadAppleMusicPlaylists']>()
+        .mockResolvedValue([{ persistentId: 'p1', name: 'Friday', count: 1 }]),
+      loadAppleMusicPlaylistTracks: vi.fn<Api['loadAppleMusicPlaylistTracks']>().mockResolvedValue({
+        paths: ['/m/b.wav'],
+        persistentIds: {},
+        meta: {},
+        missing: 0,
+      }),
+    })
+    await renderApp()
+    expect(missing).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByTestId('source-rail-appleMusic'))
+    await waitFor(() => expect(missing).toHaveBeenCalledWith(['/m/b.wav']))
+  })
+
   function openMusicPlaylist(paths: string[]): void {
     setApi({
       platform: 'darwin',
