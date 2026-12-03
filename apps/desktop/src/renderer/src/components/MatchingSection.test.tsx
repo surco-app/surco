@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
+import type { PairSuggestion } from '../../../shared/matchingSuggestions'
 import type { CollectionTrack } from '../../../shared/types'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { SettingsProvider } from '../lib/settingsContext'
@@ -27,13 +28,27 @@ const COLLECTION: CollectionTrack[] = [
   { contentId: '6', path: '/m/yoake.wav', title: '夜明けのダンスフロア', artist: '坂本龍一' },
 ]
 
+type Suggested = PairSuggestion & { track: CollectionTrack }
+
+const suggest = (track: CollectionTrack, times: number): Suggested => ({
+  track,
+  times,
+  pair: ['1', track.contentId],
+})
+
 function setup(
   partners: MatchingPartner[],
   open = true,
-  suggested: { track: CollectionTrack; times: number }[] = [],
+  suggested: Suggested[] = [],
   program = 'rekordbox',
 ) {
-  const handlers = { onPick: vi.fn(), onRemove: vi.fn(), onToggle: vi.fn(), onAdd: vi.fn() }
+  const handlers = {
+    onPick: vi.fn(),
+    onRemove: vi.fn(),
+    onToggle: vi.fn(),
+    onAdd: vi.fn(),
+    onDismiss: vi.fn(),
+  }
   render(
     <MatchingSection
       partners={partners}
@@ -66,6 +81,7 @@ describe('MatchingSection', () => {
           onRemove={vi.fn()}
           onToggle={vi.fn()}
           onAdd={vi.fn()}
+          onDismiss={vi.fn()}
         />
       </SettingsProvider>,
     )
@@ -173,15 +189,45 @@ describe('MatchingSection', () => {
   })
 
   it('lists the tracks the DJ often plays with this one and pairs one in a click', () => {
-    const { onAdd } = setup([], true, [
-      { track: COLLECTION[2], times: 17 },
-      { track: COLLECTION[3], times: 13 },
-    ])
+    const { onAdd } = setup([], true, [suggest(COLLECTION[2], 17), suggest(COLLECTION[3], 13)])
     const rows = screen.getAllByTestId('matching-suggested')
     expect(rows[0]).toHaveTextContent('Acid Groove')
     expect(rows[0]).toHaveTextContent('17')
-    fireEvent.click(screen.getAllByTestId('matching-suggested-match')[1])
+    fireEvent.click(within(rows[1]).getByTestId('matching-suggestion-match'))
     expect(onAdd).toHaveBeenCalledWith(COLLECTION[3])
+  })
+
+  // The same pair reads the same in the editor as in the list's suggestions: a bare count and
+  // the two icon buttons, with the sentence left to the screen reader.
+  it('shows a suggestion like the list does, a short count and a way to dismiss it', () => {
+    const { onDismiss } = setup([], true, [suggest(COLLECTION[2], 3)])
+    const row = screen.getByTestId('matching-suggested')
+    const times = within(row).getByTestId('matching-suggestion-times')
+    expect(times).toHaveTextContent('3×')
+    expect(times).toHaveTextContent('played back to back 3 times')
+    fireEvent.click(within(row).getByTestId('matching-suggestion-dismiss'))
+    expect(onDismiss).toHaveBeenCalledWith(suggest(COLLECTION[2], 3))
+  })
+
+  it('names the track a suggestion button acts on, since the icon alone does not', () => {
+    setup([], true, [suggest(COLLECTION[2], 3)])
+    expect(screen.getByTestId('matching-suggestion-match')).toHaveAccessibleName(
+      expect.stringContaining('Acid Groove'),
+    )
+    expect(screen.getByTestId('matching-suggestion-dismiss')).toHaveAccessibleName(
+      expect.stringContaining('Acid Groove'),
+    )
+  })
+
+  it('leaves no stray separator after a suggested track with no artist', () => {
+    setup([], true, [suggest({ ...COLLECTION[2], artist: '' }, 3)])
+    expect(screen.getByTestId('matching-suggested')).not.toHaveTextContent('·')
+  })
+
+  // Counters are kept to playlist track counts: a folded section says nothing more than its name.
+  it('shows no partner count while folded', () => {
+    setup([TAKE], false)
+    expect(screen.getByTestId('matching-section')).not.toHaveTextContent(/\d/)
   })
 
   describe('keyboard', () => {
@@ -195,30 +241,36 @@ describe('MatchingSection', () => {
     const field = () => screen.getByTestId('matching-search')
     const key = (k: string) => fireEvent.keyDown(document.activeElement as Element, { key: k })
 
-    function mount(
-      partners: MatchingPartner[],
-      suggested: { track: CollectionTrack; times: number }[] = [],
-    ) {
-      const handlers = { onPick: vi.fn(), onRemove: vi.fn(), onToggle: vi.fn(), onAdd: vi.fn() }
-      const element = (p: MatchingPartner[]) => (
+    function mount(partners: MatchingPartner[], suggested: Suggested[] = []) {
+      const handlers = {
+        onPick: vi.fn(),
+        onRemove: vi.fn(),
+        onToggle: vi.fn(),
+        onAdd: vi.fn(),
+        onDismiss: vi.fn(),
+      }
+      const element = (p: MatchingPartner[], s: Suggested[] = suggested) => (
         <MatchingSection
           partners={p}
           open
           program="rekordbox"
           selfId="1"
           collection={COLLECTION}
-          suggested={suggested}
+          suggested={s}
           {...handlers}
         />
       )
       const { rerender } = render(element(partners))
-      return { ...handlers, rerender: (p: MatchingPartner[]) => rerender(element(p)) }
+      return {
+        ...handlers,
+        rerender: (p: MatchingPartner[], s?: Suggested[]) => rerender(element(p, s)),
+      }
     }
 
     // In the editor Tab moves from field to field: stepping through every partner, its
     // remove button, every suggestion and every result made the section a Tab trap.
     it('is a single Tab stop on its search, whatever it lists', () => {
-      mount([TAKE], [{ track: COLLECTION[3], times: 4 }])
+      mount([TAKE], [suggest(COLLECTION[3], 4)])
       search('acid')
       const stops = Array.from(
         screen.getByTestId('matching-section').querySelectorAll<HTMLElement>('button, input'),
@@ -272,16 +324,43 @@ describe('MatchingSection', () => {
     })
 
     it('walks the partners and then the suggestions with ↓ while nothing is typed', () => {
-      const { onPick, onAdd } = mount([TAKE], [{ track: COLLECTION[3], times: 4 }])
+      const { onPick, onAdd } = mount([TAKE], [suggest(COLLECTION[3], 4)])
       field().focus()
       key('ArrowDown')
       expect(screen.getByTestId('matching-partner')).toHaveFocus()
       key('Enter')
       expect(onPick).toHaveBeenCalledWith(TAKE)
       key('ArrowDown')
-      expect(screen.getByTestId('matching-suggested-match')).toHaveFocus()
+      expect(screen.getByTestId('matching-suggestion-match')).toHaveFocus()
       key('Enter')
       expect(onAdd).toHaveBeenCalledWith(COLLECTION[3])
+    })
+
+    // Delete takes a suggestion away as it takes a partner away, so the row in focus goes the
+    // same way whichever kind it is.
+    it('dismisses the suggestion in focus with Delete and moves on to the next one', () => {
+      const acid = suggest(COLLECTION[2], 5)
+      const eyes = suggest(COLLECTION[3], 4)
+      const { onDismiss, onAdd, rerender } = mount([], [acid, eyes])
+      field().focus()
+      key('ArrowDown')
+      key('Delete')
+      expect(onDismiss).toHaveBeenCalledWith(acid)
+      expect(onAdd).not.toHaveBeenCalled()
+      rerender([], [eyes])
+      expect(screen.getByTestId('matching-suggestion-match')).toHaveFocus()
+      expect(screen.getByTestId('matching-suggested')).toHaveTextContent('In My Eyes')
+    })
+
+    it('lands on the search after dismissing the only suggestion with Backspace', () => {
+      const acid = suggest(COLLECTION[2], 5)
+      const { onDismiss, rerender } = mount([], [acid])
+      field().focus()
+      key('ArrowDown')
+      key('Backspace')
+      expect(onDismiss).toHaveBeenCalledWith(acid)
+      rerender([], [])
+      expect(field()).toHaveFocus()
     })
 
     it('unpairs a partner with Delete and moves on to the next partner, so the focus never drops out of the section', () => {

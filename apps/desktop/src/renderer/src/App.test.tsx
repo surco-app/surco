@@ -1444,8 +1444,9 @@ describe('App Traktor cues', () => {
       })
       await openPlaylist()
       fireEvent.click(screen.getAllByTestId('track-row')[0])
-      expect(await screen.findByTestId('matching-suggested')).toHaveTextContent('b.wav')
-      fireEvent.click(screen.getByTestId('matching-suggested-match'))
+      const row = await screen.findByTestId('matching-suggested')
+      expect(row).toHaveTextContent('b.wav')
+      fireEvent.click(within(row).getByTestId('matching-suggestion-match'))
       await waitFor(() =>
         expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/b.wav'),
       )
@@ -6162,9 +6163,69 @@ describe('App source playlists', () => {
       fireEvent.click(rowTitled('Bravo'))
       const row = await screen.findByTestId('matching-suggested')
       expect(row).toHaveTextContent('Alpha')
-      fireEvent.click(screen.getByTestId('matching-suggested-match'))
+      fireEvent.click(within(row).getByTestId('matching-suggestion-match'))
       await waitFor(() =>
         expect(match).toHaveBeenCalledWith('add', ['c-l2', 'c-l1'], expect.any(String)),
+      )
+    })
+
+    // A dismissed suggestion is gone for good, so a slip of the X has to be one click or ⌘Z
+    // away from coming back, like every other step the DJ takes.
+    it('dismisses a suggestion from the editor with an Undo that brings it back', async () => {
+      await openFactory({
+        dj: playedReads(),
+        saveSettings: vi.fn((patch) => Promise.resolve({ ...settings(), ...patch })),
+      })
+      fireEvent.click(rowTitled('Bravo'))
+      const row = await screen.findByTestId('matching-suggested')
+      fireEvent.click(within(row).getByTestId('matching-suggestion-dismiss'))
+      await waitFor(() => expect(screen.queryByTestId('matching-suggested')).toBeNull())
+      expect(window.api.saveSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ matchingDismissed: ['c-l1|c-l2'] }),
+      )
+      fireEvent.click(await screen.findByTestId('app-notice-action'))
+      expect(await screen.findByTestId('matching-suggested')).toHaveTextContent('Alpha')
+      expect(window.api.saveSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ matchingDismissed: [] }),
+      )
+    })
+
+    it('brings a dismissed suggestion back with ⌘Z', async () => {
+      await openFactory({
+        dj: playedReads(),
+        saveSettings: vi.fn((patch) => Promise.resolve({ ...settings(), ...patch })),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      fireEvent.click(await screen.findByTestId('matching-suggestion-dismiss'))
+      await waitFor(() => expect(screen.queryByTestId('matching-suggestion')).toBeNull())
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      expect(await screen.findByTestId('matching-suggestion')).toBeInTheDocument()
+    })
+
+    it('pairs a removed partner again from the Undo of the notice', async () => {
+      const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+      await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
+      fireEvent.click(rowTitled('Alpha'))
+      fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+      await waitFor(() =>
+        expect(match).toHaveBeenCalledWith('remove', ['c-l1', 'c-l3'], expect.any(String)),
+      )
+      fireEvent.click(await screen.findByTestId('app-notice-action'))
+      await waitFor(() =>
+        expect(match).toHaveBeenLastCalledWith('add', ['c-l1', 'c-l3'], expect.any(String)),
+      )
+      expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/c.wav')
+    })
+
+    it('pairs a removed partner again with ⌘Z', async () => {
+      const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+      await openFactory({ dj: djReads(matchingReads.dj, { rekordbox: { match } }) })
+      fireEvent.click(rowTitled('Alpha'))
+      fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+      await screen.findByTestId('app-notice')
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+      await waitFor(() =>
+        expect(match).toHaveBeenLastCalledWith('add', ['c-l1', 'c-l3'], expect.any(String)),
       )
     })
 

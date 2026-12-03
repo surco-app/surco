@@ -3873,13 +3873,28 @@ export default function App(): React.JSX.Element {
   const editMatching = useMatchingEdit(notifyEdit)
   const runMatchingEdits = useMatchingSteps(notifyEdit)
   const editMatchings = useMatchingEdits(notifyEdit)
+  // An Undo on the notice and on ⌘Z while the notice is up, as removeWithUndo hands it out.
+  const offerUndo = useStableCallback((message: string, undo: () => void) => {
+    const dismiss = toastReporter.reportUndo(message, undo, () => withdraw())
+    const withdraw = offerShortcutUndo(() => {
+      dismiss()
+      undo()
+    })
+  })
   const removeMatchingPartner = useStableCallback((partner: MatchingPartner) => {
     if (!selected) return
     const label = `${selected.listLabel} · ${partner.title}`
     const paths: [string, string] = [selected.inputPath, partner.path]
-    if (inRekordbox && selectedContentId)
-      void editMatching('remove', [selectedContentId, partner.contentId], label, paths)
-    else void editMatching('remove', rekordboxPairOf(paths), label, paths)
+    const pair =
+      inRekordbox && selectedContentId
+        ? ([selectedContentId, partner.contentId] as [string, string])
+        : rekordboxPairOf(paths)
+    void editMatching('remove', pair, label, paths).then((result) => {
+      if (result.applied)
+        offerUndo(tr('notices.matchingRemoved', { name: partner.title }), () => {
+          void editMatching('add', pair, label, paths)
+        })
+    })
   })
   const pairOfTracks = (
     first: TrackItem,
@@ -4109,10 +4124,11 @@ export default function App(): React.JSX.Element {
   const suggestedForSelected = useMemo(
     () =>
       suggestionSelf
-        ? matchingSuggestions.flatMap(({ pair: [a, b], times }) => {
+        ? matchingSuggestions.flatMap(({ pair, times }) => {
+            const [a, b] = pair
             const other = a === suggestionSelf ? b : b === suggestionSelf ? a : null
             const track = other ? suggestionTracks.get(other) : undefined
-            return track ? [{ track, times }] : []
+            return track ? [{ track, times, pair }] : []
           })
         : [],
     [matchingSuggestions, suggestionSelf, suggestionTracks],
@@ -4127,8 +4143,14 @@ export default function App(): React.JSX.Element {
     void editMatching('add', s.pair, label, a && b ? [a, b] : null)
   })
   const dismissSuggestion = useStableCallback((s: PairSuggestion) => {
-    const dismissed = settings?.matchingDismissed ?? []
-    saveSettings({ matchingDismissed: [...dismissed, pairKey(...s.pair)] })
+    const key = pairKey(...s.pair)
+    saveSettings({ matchingDismissed: [...(settings?.matchingDismissed ?? []), key] })
+    // Takes back only this pair, so undoing an older dismissal leaves a newer one in place.
+    offerUndo(tr('notices.suggestionDismissed'), () =>
+      saveSettings({
+        matchingDismissed: (settingsRef.current?.matchingDismissed ?? []).filter((k) => k !== key),
+      }),
+    )
   })
   const addMatchingPartner = useStableCallback((track: CollectionTrack) => {
     if (!selected) return
@@ -4163,6 +4185,7 @@ export default function App(): React.JSX.Element {
             onPick: pickMatchingPartner,
             onRemove: removeMatchingPartner,
             onAdd: addMatchingPartner,
+            onDismiss: dismissSuggestion,
           }
         : otherOpen && matchingSelfPath
           ? {
@@ -4174,6 +4197,7 @@ export default function App(): React.JSX.Element {
               onPick: pickMatchingPartner,
               onRemove: removeMatchingPartner,
               onAdd: addMatchingPartner,
+              onDismiss: dismissSuggestion,
             }
           : undefined,
     [
@@ -4185,6 +4209,7 @@ export default function App(): React.JSX.Element {
       pickMatchingPartner,
       removeMatchingPartner,
       addMatchingPartner,
+      dismissSuggestion,
       otherOpen,
       matchingSelfPath,
       otherPartners,

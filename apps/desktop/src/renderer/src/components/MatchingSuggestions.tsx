@@ -12,7 +12,7 @@ const STEP = 3
 
 const DOT = 'h-[7px] w-[7px] shrink-0 rounded-full border-[1.5px] border-[var(--color-accent)]'
 
-function TrackLine({ track }: { track: CollectionTrack }): React.JSX.Element {
+export function TrackLine({ track }: { track: CollectionTrack }): React.JSX.Element {
   return (
     <span className="block min-w-0 compact:flex compact:items-baseline compact:gap-1.5">
       <span className="block truncate text-sm font-medium text-fg compact:min-w-[3ch]">
@@ -21,6 +21,69 @@ function TrackLine({ track }: { track: CollectionTrack }): React.JSX.Element {
       <span className="block truncate text-xs text-fg-dim compact:min-w-0 compact:flex-1">
         {track.artist}
       </span>
+    </span>
+  )
+}
+
+// The count and the two buttons of a suggested pair, the same in the list as in the editor.
+// Walked from the editor's search, the match button is the row's one stop and Delete on it
+// dismisses, as it removes a partner there.
+export function SuggestionActions({
+  times,
+  names,
+  walked = false,
+  onDismiss,
+  onMatch,
+}: {
+  times: number
+  names: string
+  walked?: boolean
+  onDismiss: (el: HTMLElement) => void
+  onMatch: (el: HTMLElement) => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  return (
+    <span className="flex items-center gap-0.5">
+      <span
+        data-testid="matching-suggestion-times"
+        className="mr-0.5 min-w-[22px] text-right text-xs tabular-nums text-fg-dim"
+      >
+        <span aria-hidden="true">{times}×</span>
+        <span className="sr-only">{tr('sources.matchingTimes', { count: times })}</span>
+      </span>
+      <button
+        type="button"
+        data-testid="matching-suggestion-dismiss"
+        tabIndex={walked ? -1 : undefined}
+        onClick={(e) => onDismiss(e.currentTarget)}
+        aria-label={`${tr('sources.matchingDismiss')} · ${names}`}
+        className="press relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim opacity-0 hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+      >
+        <X className="h-3 w-3" aria-hidden="true" />
+        <Tooltip label={tr('sources.matchingDismiss')} />
+      </button>
+      <button
+        type="button"
+        data-testid="matching-suggestion-match"
+        data-matching-stop={walked ? 'suggested' : undefined}
+        tabIndex={walked ? -1 : undefined}
+        onClick={(e) => onMatch(e.currentTarget)}
+        onKeyDown={
+          walked
+            ? (e) => {
+                if (e.key !== 'Delete' && e.key !== 'Backspace') return
+                e.preventDefault()
+                e.stopPropagation()
+                onDismiss(e.currentTarget)
+              }
+            : undefined
+        }
+        aria-label={`${tr('trackList.context.matching')} · ${names}`}
+        className="press relative ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-[var(--color-accent)] group-hover/row:border-[var(--color-accent)]/60 hover:bg-[var(--color-accent)] hover:text-[var(--color-on-accent)] focus-visible:border-[var(--color-accent)]/60"
+      >
+        <MatchingIcon size={15} />
+        <Tooltip label={tr('trackList.context.matching')} />
+      </button>
     </span>
   )
 }
@@ -106,8 +169,6 @@ export function MatchingSuggestions({
     leaving.current = { el, testId, index: same.indexOf(el) }
   }
   if (named.length === 0) return null
-  const namedWith = (label: string, s: PairSuggestion): string =>
-    `${label} · ${(tracks.get(s.pair[0]) as CollectionTrack).title} · ${(tracks.get(s.pair[1]) as CollectionTrack).title}`
   return (
     <SectionBody open={open}>
       <section
@@ -137,41 +198,18 @@ export function MatchingSuggestions({
                 <TrackLine track={tracks.get(s.pair[0]) as CollectionTrack} />
                 <TrackLine track={tracks.get(s.pair[1]) as CollectionTrack} />
               </span>
-              <span className="flex items-center gap-0.5">
-                <span
-                  data-testid="matching-suggestion-times"
-                  className="mr-0.5 min-w-[22px] text-right text-xs tabular-nums text-fg-dim"
-                >
-                  <span aria-hidden="true">{s.times}×</span>
-                  <span className="sr-only">{tr('sources.matchingTimes', { count: s.times })}</span>
-                </span>
-                <button
-                  type="button"
-                  data-testid="matching-suggestion-dismiss"
-                  onClick={(e) => {
-                    markLeaving(e.currentTarget)
-                    onDismiss(s)
-                  }}
-                  aria-label={namedWith(tr('sources.matchingDismiss'), s)}
-                  className="press relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim opacity-0 hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-hover/row:opacity-100"
-                >
-                  <X className="h-3 w-3" aria-hidden="true" />
-                  <Tooltip label={tr('sources.matchingDismiss')} />
-                </button>
-                <button
-                  type="button"
-                  data-testid="matching-suggestion-match"
-                  onClick={(e) => {
-                    markLeaving(e.currentTarget)
-                    onMatch(s)
-                  }}
-                  aria-label={namedWith(tr('trackList.context.matching'), s)}
-                  className="press relative ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-[var(--color-accent)] group-hover/row:border-[var(--color-accent)]/60 hover:bg-[var(--color-accent)] hover:text-[var(--color-on-accent)] focus-visible:border-[var(--color-accent)]/60"
-                >
-                  <MatchingIcon size={15} />
-                  <Tooltip label={tr('trackList.context.matching')} />
-                </button>
-              </span>
+              <SuggestionActions
+                times={s.times}
+                names={`${(tracks.get(s.pair[0]) as CollectionTrack).title} · ${(tracks.get(s.pair[1]) as CollectionTrack).title}`}
+                onDismiss={(el) => {
+                  markLeaving(el)
+                  onDismiss(s)
+                }}
+                onMatch={(el) => {
+                  markLeaving(el)
+                  onMatch(s)
+                }}
+              />
             </div>
           ))}
           {shown < named.length && (
