@@ -66,11 +66,12 @@ const FILE_USE: FileUseOf = {
     let rekordboxKey: Promise<string> | undefined
     return async (path) => {
       rekordboxKey ??= rekordboxRawKey(collection)
-      const match = await findRekordboxTrack(collection, await rekordboxKey, path, options).catch(
-        () => {
-          throw new Error(`rekordbox collection unreadable: ${collection}`)
-        },
-      )
+      const match = await findRekordboxTrack(collection, await rekordboxKey, path, {
+        ...options,
+        quiet: true,
+      }).catch(() => {
+        throw new Error(`rekordbox collection unreadable: ${collection}`)
+      })
       return match !== null
     }
   },

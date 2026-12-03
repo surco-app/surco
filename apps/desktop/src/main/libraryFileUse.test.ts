@@ -41,6 +41,7 @@ import * as rekordboxDb from './rekordboxDb'
 import { REKORDBOX_KEY } from './rekordboxDb'
 import { concat, frame, track, utf16be } from './seratoDatabaseFixture'
 import { type SeratoLibraryRoot, seratoLibraryRoots } from './seratoLibrary'
+import { threadLog } from './threadLog'
 import { virtualdjLibraryRoots } from './virtualdjLibrary'
 import * as worker from './worker'
 
@@ -104,6 +105,16 @@ describe('usedByDjLibrary', () => {
     const collection = await rekordbox('/Volumes/M/a.mp3')
     expect(await usedByDjLibrary('/Volumes/M/a.mp3', { ...OFF, rekordbox: collection })).toBe(true)
     expect(await usedByDjLibrary('/Volumes/M/b.mp3', { ...OFF, rekordbox: collection })).toBe(false)
+  })
+
+  // The window asks this for every track in the crate each time a library changes, and most
+  // are in no collection: the miss line meant for a repoint filled the log with one per track.
+  it('says rekordbox does not use a file without logging the miss', async () => {
+    const collection = await rekordbox('/Volumes/M/a.mp3')
+    const info = vi.spyOn(threadLog, 'info')
+    await usedByDjLibrary('/Volumes/M/b.mp3', { ...OFF, rekordbox: collection })
+    expect(info).not.toHaveBeenCalled()
+    info.mockRestore()
   })
 
   it('looks in rekordbox read-only', async () => {
