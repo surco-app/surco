@@ -4413,14 +4413,9 @@ export default function App(): React.JSX.Element {
     similarStatus.state !== 'ready'
   // The download takes minutes and the DJ is elsewhere by its end, so turning the feature on
   // opens nothing: asked again, the view opens at once. A download under way is not offered
-  // again, as a second yes would start a second one; a failed one the DJ already said yes to is
-  // retried at once, by the same call as the retry in Settings, which keeps the vectors.
+  // again, as a second yes would start a second one.
   const enableSimilar = useStableCallback(() => {
     if (similarStatus.state === 'ready' || similarStatus.state === 'downloading') return
-    if (settings?.similarSound === true && similarStatus.state === 'failed') {
-      void window.api.similar.enable().catch(() => undefined)
-      return
-    }
     overlays.openConfirm({
       title: tr('confirm.similarTitle'),
       message: tr('confirm.similarMessage', { mb: EMBEDDING_TOTAL_MB }),
@@ -4459,11 +4454,16 @@ export default function App(): React.JSX.Element {
     setSelection({ ids: [track.id], anchor: track.id })
   })
   // Only the engine's own status opens the view: the switch is on before its files are all
-  // there, and a view without them would list only the starting track. A download under way
-  // has nothing to ask.
+  // there, and a view without them would list only the starting track. A failure only exists
+  // after the DJ said yes, so it is retried at once, with the call the retry in Settings makes,
+  // which keeps the vectors. With the switch on and the engine off, its status has not arrived
+  // or the download startup starts is about to say so, so there is nothing to ask. The item is
+  // greyed out during a download.
   const findSimilar = useStableCallback((track: TrackItem) => {
     if (similarStatus.state === 'ready') showSimilar(track)
-    else if (similarStatus.state !== 'downloading') enableSimilar()
+    else if (similarStatus.state === 'failed')
+      void window.api.similar.enable().catch(() => undefined)
+    else if (similarStatus.state === 'off' && settings?.similarSound !== true) enableSimilar()
   })
   const showSelectedSimilar = useStableCallback(() => {
     if (selected) showSimilar(selected)

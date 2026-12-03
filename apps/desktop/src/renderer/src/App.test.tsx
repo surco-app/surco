@@ -20431,21 +20431,27 @@ describe('App Suenan parecido activation', () => {
     expect(enable).not.toHaveBeenCalled()
   })
 
-  // With the switch on and the engine files not all there yet, the ranking has nothing behind
-  // it: the view would show only the starting track and read as «nothing sounds like this».
-  it('keeps the view closed until the engine is ready though the switch is on', async () => {
-    similarApi({ getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })) })
+  // With the switch on and the engine still off, its status has not arrived or the download
+  // that startup starts is about to say so: the view would show only the starting track, and
+  // the DJ already said yes, so nothing opens and nothing asks.
+  it('keeps the view closed and asks nothing until the engine is ready though the switch is on', async () => {
+    const enable = similarApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
+    })
     await openMenuItem()
     await act(async () => {})
+    expect(screen.queryByTestId('confirm-ok')).toBeNull()
+    expect(enable).not.toHaveBeenCalled()
     expect(screen.queryByTestId('active-filter-similar')).toBeNull()
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
 
-  // A download that failed after the yes is retried at once: the DJ already agreed, and the
-  // retry keeps the vectors, as the one in Settings does. The view waits to be asked again.
-  it('retries a failed download without asking when the switch is on', async () => {
+  // A download only fails after the DJ said yes, so it is retried at once whatever this
+  // window's copy of the switch says, and with the call the retry in Settings makes, which keeps
+  // the vectors. The view waits to be asked again.
+  it('retries a failed download without asking', async () => {
     const enable = similarApi({
-      getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
+      getSettings: vi.fn().mockResolvedValue(settings({ similarSound: false })),
     })
     ;(window as unknown as { api: { similar: { status: unknown } } }).api.similar.status =
       async () => ({ state: 'failed' })
@@ -20454,17 +20460,6 @@ describe('App Suenan parecido activation', () => {
     await act(async () => {})
     expect(screen.queryByTestId('confirm-ok')).toBeNull()
     expect(screen.queryByTestId('active-filter-similar')).toBeNull()
-  })
-
-  // Only a failed download is retried without asking: with the switch on and the engine still
-  // off, nothing has started that a yes would repeat.
-  it('asks before downloading when the switch is on but the engine is off', async () => {
-    const enable = similarApi({
-      getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
-    })
-    await openMenuItem()
-    expect(await screen.findByTestId('confirm-ok')).toBeInTheDocument()
-    expect(enable).not.toHaveBeenCalled()
   })
 
   // Nothing in the Tracks tab is indexed, so the item would lead to an empty view.
