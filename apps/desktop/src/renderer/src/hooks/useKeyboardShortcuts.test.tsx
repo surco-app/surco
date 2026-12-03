@@ -59,6 +59,36 @@ describe('useKeyboardShortcuts language toggle over an overlay', () => {
   })
 })
 
+// Japanese, Chinese and Korean users close a composition with Escape and confirm it with
+// Return or Space: those presses belong to the input method, not to the app.
+describe('useKeyboardShortcuts during IME composition', () => {
+  it('does not run Escape while a composition is open', () => {
+    const onEscape = vi.fn()
+    renderHook(() =>
+      useKeyboardShortcuts({
+        isMac: true,
+        overlayOpen: false,
+        paletteOpen: false,
+        bindings: resolveBindings(),
+        getCommands: () => [],
+        onTogglePalette: () => {},
+        onEscape,
+        onStepTrack: () => {},
+      }),
+    )
+    press({ key: 'Escape', isComposing: true })
+    expect(onEscape).not.toHaveBeenCalled()
+    press({ key: 'Escape' })
+    expect(onEscape).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not play on a Space that confirms a composition', () => {
+    const { play } = setup(false)
+    press({ key: ' ', isComposing: true })
+    expect(play).not.toHaveBeenCalled()
+  })
+})
+
 // A full-screen overlay (Music or list review, Originals, USB export) can be mid-apply
 // with no modal up. ⌘K opening the palette there let Convert all run on the list behind
 // it, so the palette only opens over nothing, and only closes when it is the overlay.

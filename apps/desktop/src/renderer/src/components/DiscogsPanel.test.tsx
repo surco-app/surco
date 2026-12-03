@@ -622,6 +622,17 @@ describe('pistas de una tarjeta plegada', () => {
     expect(screen.getAllByTestId('discogs-result')[1]).toHaveFocus()
   })
 
+  // Return that closes an IME composition must not also launch the search.
+  it('does not search on an Enter that confirms a composition', () => {
+    const doSearch = vi.fn()
+    renderPanel(browser({ doSearch, query: 'にほん' }))
+    const input = screen.getByTestId('discogs-query')
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(doSearch).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(doSearch).toHaveBeenCalledTimes(1)
+  })
+
   // El roving de ↑/↓ no puede parar en las pistas de una tarjeta plegada: siguen montadas
   // por la animación, así que ↓ se detenía en una pista invisible y la columna parecía
   // congelada en el primer álbum. Sólo cuentan los elementos fuera de un contenedor `inert`.

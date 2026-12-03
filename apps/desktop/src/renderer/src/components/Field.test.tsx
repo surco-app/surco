@@ -811,6 +811,21 @@ describe('Field mixed values', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
     expect(screen.getByTestId('field-values-artist')).toHaveFocus()
   })
+
+  // Escape closes the list and stops there: reaching the app's own Escape would clear the
+  // track selection and unmount the editor the user was filling in.
+  it('closes on Escape without letting the key reach the app', () => {
+    render(
+      <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByTestId('field-values-artist'))
+    const seen = vi.fn()
+    window.addEventListener('keydown', seen)
+    fireEvent.keyDown(screen.getByTestId('field-values-artist-option-0'), { key: 'Escape' })
+    window.removeEventListener('keydown', seen)
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(seen).not.toHaveBeenCalled()
+  })
 })
 
 describe('Field read-only', () => {

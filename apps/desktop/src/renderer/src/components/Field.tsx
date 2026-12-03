@@ -165,7 +165,13 @@ export const Field = memo(function Field({
   // Tab is the next control, not the next value: closing hands the focus back to the
   // chevron (the effect above) before the browser's own Tab runs, so it carries on from it.
   const onValuesKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape' || e.key === 'Tab') {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      setValuesOpen(false)
+      return
+    }
+    if (e.key === 'Tab') {
       setValuesOpen(false)
       return
     }

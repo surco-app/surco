@@ -38,6 +38,8 @@ export function useKeyboardShortcuts(params: Params): void {
       // moving its own focus) owns it — running a track command too would move the
       // selection behind the popover.
       if (e.defaultPrevented) return
+      // The input method owns Escape, Return and Space while a composition is open.
+      if (e.isComposing) return
       const p = latest.current
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()

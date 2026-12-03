@@ -2434,6 +2434,20 @@ describe('App sidebar divider', () => {
     expect(screen.queryByTestId('source-pick-track')).toBeNull()
   })
 
+  // Escape inside the editor belongs to the editor (closing a menu, leaving a field): the
+  // selection only clears from the list, or the form the user is working in vanishes.
+  it('keeps the selection on Escape while a control inside the editor holds the focus', async () => {
+    await renderApp()
+    const [row] = await addTwoTracks()
+    fireEvent.click(row)
+    const star = await screen.findByTestId('star-1')
+    star.focus()
+    fireEvent.keyDown(star, { key: 'Escape' })
+    await act(async () => {})
+    expect(screen.queryByTestId('source-pick-track')).toBeNull()
+    expect(screen.getByTestId('star-1')).toBeInTheDocument()
+  })
+
   it('asks to pick a track, not to drop files, beside a loaded list with nothing selected, and a click there opens no file dialog', async () => {
     setApi({ getPathForFile: vi.fn(() => '/music/c.wav') })
     await renderApp()

@@ -670,6 +670,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               onClear={() => setQuery('')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
+                  if (e.nativeEvent.isComposing) return
                   setOpenedFor({ id: trackId })
                   doSearch()
                 }
