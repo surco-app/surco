@@ -1447,21 +1447,146 @@ describe('Field keyboard walk', () => {
   })
 
   // In a note of several lines ↓ walks the lines.
-  it('leaves Down to the lines of a multi-line field', () => {
+  it('leaves Down to the lines of a multi-line field before the end of its text', () => {
     render(
       <Field
         name="comment"
         label="Comment"
-        value="Note"
+        value={'Line one\nLine two'}
         multiline
         onChange={vi.fn()}
         insertSources={[{ key: 'title', label: 'Title', value: 'Song' }]}
       />,
     )
-    const comment = screen.getByTestId('field-comment')
+    const comment = screen.getByTestId('field-comment') as HTMLTextAreaElement
     comment.focus()
+    comment.setSelectionRange(8, 8)
     expect(fireEvent.keyDown(comment, { key: 'ArrowDown' })).toBe(true)
     expect(screen.queryByTestId('field-insert-menu')).toBeNull()
+  })
+
+  // Tab only walks the fields, so the Comment's menu needs ↓ like a one-line box; past the
+  // last line there are no lines left for ↓ to walk.
+  it('opens the menu of a multi-line field with Down at the end of all its text', () => {
+    render(
+      <Field
+        name="comment"
+        label="Comment"
+        value={'Line one\nLine two'}
+        multiline
+        onChange={vi.fn()}
+        insertSources={[{ key: 'title', label: 'Title', value: 'Song' }]}
+      />,
+    )
+    const comment = screen.getByTestId('field-comment') as HTMLTextAreaElement
+    comment.focus()
+    comment.setSelectionRange(17, 17)
+    expect(fireEvent.keyDown(comment, { key: 'ArrowDown' })).toBe(false)
+    const menu = screen.getByTestId('field-insert-menu')
+    expect(within(menu).getAllByRole('menuitem')[0]).toHaveFocus()
+  })
+
+  // Year, Genre, Key or BPM have no menu, and the arrow is out of the tab order, so without
+  // ↓ a restore was out of reach of the keyboard.
+  it('moves the focus to the restore arrow with Down at the end of a field without a menu', () => {
+    render(
+      <Field
+        name="year"
+        label="Year"
+        value="2018"
+        width="short"
+        onChange={vi.fn()}
+        restore={{ value: '2016', onRestore: vi.fn() }}
+      />,
+    )
+    const year = screen.getByTestId('field-year') as HTMLInputElement
+    year.focus()
+    year.setSelectionRange(4, 4)
+    expect(fireEvent.keyDown(year, { key: 'ArrowDown' })).toBe(false)
+    expect(screen.getByTestId('field-restore-year')).toHaveFocus()
+  })
+
+  it('leaves Down to the caret before the end of a field with a restore arrow', () => {
+    render(
+      <Field
+        name="genre"
+        label="Genre"
+        value="House"
+        onChange={vi.fn()}
+        restore={{ value: 'Techno', onRestore: vi.fn() }}
+      />,
+    )
+    const genre = screen.getByTestId('field-genre') as HTMLInputElement
+    genre.focus()
+    genre.setSelectionRange(2, 2)
+    expect(fireEvent.keyDown(genre, { key: 'ArrowDown' })).toBe(true)
+    expect(genre).toHaveFocus()
+  })
+
+  // Moving the focus off the box writes what is typed, which can take the arrow away before
+  // it is pressed; the text is written first, on its pause or Return.
+  it('keeps the focus in the box over text still being typed', () => {
+    render(
+      <Field
+        name="genre"
+        label="Genre"
+        value="House"
+        onChange={vi.fn()}
+        restore={{ value: 'Techno', onRestore: vi.fn() }}
+      />,
+    )
+    const genre = screen.getByTestId('field-genre')
+    genre.focus()
+    fireEvent.change(genre, { target: { value: 'Hou' } })
+    fireEvent.keyDown(genre, { key: 'ArrowDown' })
+    expect(genre).toHaveFocus()
+  })
+
+  // Escape goes back to the box and stops there: reaching the app's own Escape would clear
+  // the selection and close the editor.
+  it.each(['Escape', 'ArrowUp'])(
+    'brings the focus back to the field with %s from the arrow',
+    (key) => {
+      render(
+        <Field
+          name="genre"
+          label="Genre"
+          value="House"
+          onChange={vi.fn()}
+          restore={{ value: 'Techno', onRestore: vi.fn() }}
+        />,
+      )
+      const genre = screen.getByTestId('field-genre')
+      genre.focus()
+      fireEvent.keyDown(genre, { key: 'ArrowDown' })
+      const seen = vi.fn()
+      window.addEventListener('keydown', seen)
+      fireEvent.keyDown(screen.getByTestId('field-restore-genre'), { key })
+      window.removeEventListener('keydown', seen)
+      expect(genre).toHaveFocus()
+      expect(seen).not.toHaveBeenCalled()
+    },
+  )
+
+  it('restores the value when Return presses the focused arrow', () => {
+    const onRestore = vi.fn()
+    render(
+      <Field
+        name="genre"
+        label="Genre"
+        value="House"
+        onChange={vi.fn()}
+        restore={{ value: 'Techno', onRestore }}
+      />,
+    )
+    const genre = screen.getByTestId('field-genre')
+    genre.focus()
+    fireEvent.keyDown(genre, { key: 'ArrowDown' })
+    const arrow = screen.getByTestId('field-restore-genre')
+    expect(arrow.tagName).toBe('BUTTON')
+    fireEvent.click(arrow)
+    expect(onRestore).toHaveBeenCalledTimes(1)
+    expect(genre).toHaveFocus()
   })
 
   it.each([

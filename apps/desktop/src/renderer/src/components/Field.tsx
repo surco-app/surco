@@ -251,19 +251,27 @@ export const Field = memo(function Field({
     timer.current = setTimeout(() => commitTyped(next), COMMIT_DEBOUNCE_MS)
   }
   const insertTriggerRef = useRef<HTMLButtonElement>(null)
+  const restoreRef = useRef<HTMLButtonElement>(null)
   // The buttons inside the box are out of the tab order, so ↓ with the caret at the end of
-  // the text opens the field's menu or its values list, as a macOS combo box opens its list.
-  // ⌥↓ stays the step to the next track, mid-text ↓ stays the caret's, and with nothing to
-  // open the key is left alone. The values list takes the focus, and the blur that follows
-  // would write the half-typed text over every track, so it waits until that text is written.
+  // the text opens the field's menu or its values list, as a macOS combo box opens its list,
+  // and on a field with neither it moves to the restore arrow. ⌥↓ stays the step to the next
+  // track, mid-text ↓ stays the caret's, and with nothing to open the key is left alone. The
+  // values list and the arrow take the focus, and the blur that follows would write the
+  // half-typed text, over every track or over the value the arrow restores, so they wait
+  // until that text is written.
   function openFromKeyboard(): boolean {
     if (insertTriggerRef.current) {
       insertTriggerRef.current.click()
       return true
     }
-    if (listsValues && !dirty.current) {
+    if (dirty.current) return false
+    if (listsValues) {
       keepMixedAtFocus.current = true
       setValuesOpen(true)
+      return true
+    }
+    if (restoreRef.current) {
+      restoreRef.current.focus()
       return true
     }
     return false
@@ -277,7 +285,6 @@ export const Field = memo(function Field({
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>): void {
     if (
       e.key === 'ArrowDown' &&
-      !multiline &&
       !e.altKey &&
       !e.metaKey &&
       !e.ctrlKey &&
@@ -369,9 +376,18 @@ export const Field = memo(function Field({
       aria-label={`${tr('editor.restoreField')} · ${restore.value}`}
       aria-describedby={restore.reasons ? restoreNoteId : undefined}
       tabIndex={-1}
+      ref={restoreRef}
       // A blur would commit what is typed, the field would stop holding what was
       // written and the arrow would unmount before its click.
       onMouseDown={(e) => e.preventDefault()}
+      // Reached with ↓ from the box, so Escape and ↑ go back to it; Escape stops there
+      // rather than reach the app's own, which would clear the selection.
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' && e.key !== 'ArrowUp') return
+        e.preventDefault()
+        e.stopPropagation()
+        inputRef.current?.focus()
+      }}
       onClick={() => {
         clearTimeout(timer.current)
         dirty.current = false
