@@ -138,6 +138,7 @@ export function RenameModal({
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>): void {
+    if (e.nativeEvent.isComposing) return
     if (e.key === 'Enter') {
       e.preventDefault()
       e.currentTarget.closest('form')?.requestSubmit()

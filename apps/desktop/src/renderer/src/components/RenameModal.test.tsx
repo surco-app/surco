@@ -183,6 +183,14 @@ describe('RenameModal', () => {
     expect(onApply).toHaveBeenCalledWith('Aladino - Make It Right Now')
   })
 
+  // Japanese input confirms a word with Enter while it composes: that Enter belongs to the
+  // input method, and applying there renamed the track to a half-typed name.
+  it('does not apply on the Enter that confirms an input method word', () => {
+    const { onApply } = renderModal()
+    fireEvent.keyDown(screen.getByTestId('rename-format'), { key: 'Enter', isComposing: true })
+    expect(onApply).not.toHaveBeenCalled()
+  })
+
   // Apply is the whole point: it writes the rendered name back (without extension,
   // which the field appends) and dismisses the dialog.
   it('applies the rendered name and closes', () => {
