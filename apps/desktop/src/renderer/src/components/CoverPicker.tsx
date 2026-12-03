@@ -563,7 +563,8 @@ export function CoverPicker({
             {coverDragging ? tr('editor.coverDropActive') : tr('editor.coverDrop')}
           </p>
         )}
-        {coverChoices.length > 1 && (
+        {/* Without a cover even a single choice needs its arrow, as the only way in. */}
+        {!readingTags && coverChoices.length > (displayCover ? 1 : 0) && (
           <div
             data-testid="cover-image-picker"
             className="flex items-center gap-2 @[26rem]:mt-1.5 @[26rem]:justify-center"

@@ -549,6 +549,42 @@ describe('CoverPicker drag and counter', () => {
     expect(screen.getByTestId('cover-image-count')).toHaveTextContent('0/2')
   })
 
+  // Until the tags are read Surco doesn't know whether the file has its own art, so an
+  // arrow pressed then would swap in a release image over a cover the user never saw.
+  it('hides the arrows while the track tags are still being read', () => {
+    renderWithRelease({ coverUrl: undefined, loadingMeta: true })
+    expect(screen.queryByTestId('cover-image-picker')).not.toBeInTheDocument()
+  })
+
+  // A file with no art and a release with a single image: the arrows are the only way
+  // to bring that image in, so they must show even with just one choice.
+  it('offers the arrows for a single release image when the track has no artwork', () => {
+    const one = {
+      id: 3,
+      title: 'Album',
+      images: [{ uri: 'http://a/1.jpg' }],
+    } as unknown as React.ComponentProps<typeof CoverPicker>['release']
+    const onChange = vi.fn()
+    render(
+      <CoverPicker
+        item={item({ coverUrl: undefined })}
+        isMulti={false}
+        selectedTracks={undefined}
+        release={one}
+        coverDims={null}
+        setCoverDims={vi.fn()}
+        onChange={onChange}
+        onApplyCoverAll={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('cover-image-count')).toHaveTextContent('0/1')
+    fireEvent.click(screen.getByTestId('cover-next'))
+    expect(onChange).toHaveBeenLastCalledWith(
+      { coverUrl: 'http://a/1.jpg', coverPath: undefined, coverRemoved: false },
+      { group: expect.any(String) },
+    )
+  })
+
   // "2/4" read aloud is "two slash four", which says nothing about what is being counted
   // between the previous and next image buttons; the counter needs its words.
   it('reads the counter as the image position among the choices', () => {
@@ -609,7 +645,7 @@ describe('CoverPicker drag and counter', () => {
       onChange: vi.fn(),
       onApplyCoverAll: vi.fn(),
     }
-    const { rerender } = render(<CoverPicker item={item()} {...props} />)
+    const { rerender } = render(<CoverPicker item={item({ loadingMeta: true })} {...props} />)
     expect(screen.queryByTestId('cover-image-picker')).not.toBeInTheDocument()
     rerender(
       <CoverPicker
