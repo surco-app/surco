@@ -133,9 +133,10 @@ async function markOne(
   return true
 }
 
-// A mark whose op left the queue without settling (a save over it, an undo) would wait
-// forever. During an apply the queue drops its ops before they settle, so then it waits.
-function releaseLost(
+// A mark whose op left the queue without settling was undone or saved over by the DJ, as a
+// discard is: marking it again would reverse their choice. During an apply the queue drops
+// its ops before they settle, so then it waits.
+function forgetLost(
   program: DjProgram,
   deps: AutoMarkDeps,
   queue: ReturnType<AutoMarkDeps['queue']>,
@@ -143,13 +144,13 @@ function releaseLost(
   if (queue.busy()) return
   const queued = new Set(queue.queuedOps().map((op) => op.id))
   for (const mark of deps.pending.of(program))
-    if (mark.opId && !queued.has(mark.opId)) deps.pending.release(mark.path, program)
+    if (mark.opId && !queued.has(mark.opId)) deps.pending.remove(mark.path, program)
 }
 
 // With the setting off nothing waits: a mark whose op was lost would otherwise keep its
 // program's watch polling, and be marked if the setting came back on long after.
 export function forgetWhileOff(program: DjProgram, deps: AutoMarkDeps): void {
-  releaseLost(program, deps, deps.queue(program))
+  forgetLost(program, deps, deps.queue(program))
   if (deps.pending.all().some((m) => !m.opId)) deps.pending.clearWaiting()
 }
 
@@ -159,7 +160,7 @@ export async function markPending(program: DjProgram, deps: AutoMarkDeps): Promi
     return
   }
   const queue = deps.queue(program)
-  releaseLost(program, deps, queue)
+  forgetLost(program, deps, queue)
   const waiting = deps.pending.of(program).filter((m) => !m.opId)
   // The manual flow never comes out of activeCueFlow, which falls back to another flow.
   if (deps.settings().activeCueFlow === MANUAL_CUE_FLOW) {

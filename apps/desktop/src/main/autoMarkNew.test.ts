@@ -363,19 +363,12 @@ describe('markPending', () => {
     expect(pending.all()).toEqual([])
   })
 
-  it('marks again a track whose queued cues left the queue without settling, since a save over them or an undo would leave it waiting forever', async () => {
-    const { deps, pending, queue } = setup('rekordbox')
-    pending.queued(PATH, 'rekordbox', 'gone')
-    await markPending('rekordbox', deps)
-    expect(queue.enqueue).toHaveBeenCalledTimes(1)
-    expect(pending.of('rekordbox')[0].opId).toBe('op-1')
-  })
-
-  it('forgets a track whose queued cues left the queue once the DJ’s own cues are there', async () => {
-    const { deps, pending, queue } = setup('rekordbox', { djCues: true })
+  it('forgets a track whose queued cues the DJ undid or saved over, so their undo is not reversed by marking it again', async () => {
+    const { deps, pending, queue, source } = setup('rekordbox')
     pending.queued(PATH, 'rekordbox', 'gone')
     await markPending('rekordbox', deps)
     expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(source.trackCues).not.toHaveBeenCalled()
     expect(pending.all()).toEqual([])
   })
 
