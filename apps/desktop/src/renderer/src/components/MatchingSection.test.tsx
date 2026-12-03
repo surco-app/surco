@@ -102,7 +102,9 @@ describe('MatchingSection', () => {
 
   it('names the program being searched, not always rekordbox', () => {
     setup([], true, [], { program: 'Traktor' })
-    expect(screen.getByTestId('matching-search')).toHaveAttribute('aria-label', 'Search Traktor')
+    const field = screen.getByTestId('matching-search')
+    expect(field).toHaveAttribute('placeholder', 'Search Traktor')
+    expect(field).toHaveAttribute('aria-label', 'Search Traktor')
   })
 
   it('lists the tracks the DJ paired with this one in rekordbox', () => {
@@ -599,13 +601,6 @@ describe('MatchingSection', () => {
       search('eyes')
       expect(screen.queryByTestId('matching-result')).not.toBeInTheDocument()
     })
-  })
-
-  it('names the open program in the search field so a Traktor user is not told to search rekordbox', () => {
-    setup([], true, [], { program: 'Traktor' })
-    const field = screen.getByTestId('matching-search')
-    expect(field).toHaveAttribute('placeholder', 'Search Traktor')
-    expect(field).toHaveAttribute('aria-label', 'Search Traktor')
   })
 
   it('still names rekordbox in the rekordbox tab', () => {

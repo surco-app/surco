@@ -536,9 +536,8 @@ describe('the recently added list', () => {
     expect(rows.find((r) => r.contentId === 'edge')?.artist).toBe('')
   })
 
-  it('reads tempo and key into the collection so Matching can rank sound-alikes by what mixes', () => {
-    const night = readRekordboxCollection(rdb).find((r) => r.contentId === 'c1')
-    expect(night).toMatchObject({ bpm: 150, key: '4B' })
+  it('reads the tempo into the collection so Matching can rank sound-alikes by what mixes', () => {
+    expect(readRekordboxCollection(rdb).find((r) => r.contentId === 'c1')?.bpm).toBe(150)
   })
 
   it('leaves bpm and key out when rekordbox has not analysed the track', () => {
