@@ -29,7 +29,7 @@ const many = Array.from({ length: 7 }, (_, i) => ({
 }))
 
 function setup(suggestions = [{ pair: ['1', '2'] as [string, string], times: 27 }], open = true) {
-  const handlers = { onMatch: vi.fn(), onDismiss: vi.fn() }
+  const handlers = { onMatch: vi.fn(), onDismiss: vi.fn(), onFocusList: vi.fn() }
   render(
     <MatchingSuggestions suggestions={suggestions} tracks={TRACKS} open={open} {...handlers} />,
   )
@@ -72,6 +72,48 @@ describe('MatchingSuggestions', () => {
     const { onMatch } = setup()
     fireEvent.click(screen.getByTestId('matching-suggestion-match'))
     expect(onMatch).toHaveBeenCalledWith({ pair: ['1', '2'], times: 27 })
+  })
+
+  describe('focus after acting on a row', () => {
+    function mount(suggestions: { pair: [string, string]; times: number }[]) {
+      const list = document.createElement('button')
+      document.body.append(list)
+      const handlers = { onMatch: vi.fn(), onDismiss: vi.fn(), onFocusList: () => list.focus() }
+      const element = (s: typeof suggestions) => (
+        <MatchingSuggestions suggestions={s} tracks={TRACKS} open {...handlers} />
+      )
+      const { rerender } = render(element(suggestions))
+      return { list, rerender: (s: typeof suggestions) => rerender(element(s)) }
+    }
+
+    it('moves to the next row after pairing one, so a run of them goes by on the keyboard', () => {
+      const { rerender } = mount(many.slice(0, 3))
+      const [first] = screen.getAllByTestId('matching-suggestion-match')
+      first.focus()
+      fireEvent.click(first)
+      rerender(many.slice(1, 3))
+      expect(screen.getAllByTestId('matching-suggestion-match')[0]).toHaveFocus()
+    })
+
+    it('moves to the next row after dismissing one', () => {
+      const { rerender } = mount(many.slice(0, 2))
+      const [first] = screen.getAllByTestId('matching-suggestion-dismiss')
+      first.focus()
+      fireEvent.click(first)
+      rerender(many.slice(1, 2))
+      expect(screen.getByTestId('matching-suggestion-dismiss')).toHaveFocus()
+    })
+
+    it('hands the focus to the track list once the only row is paired, never to the page', () => {
+      const { list, rerender } = mount([{ pair: ['1', '2'], times: 27 }])
+      const match = screen.getByTestId('matching-suggestion-match')
+      match.focus()
+      fireEvent.click(match)
+      rerender([])
+      expect(document.activeElement).not.toBe(document.body)
+      expect(list).toHaveFocus()
+      list.remove()
+    })
   })
 
   it('dismisses a suggestion the DJ does not want', () => {

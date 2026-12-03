@@ -5520,6 +5520,7 @@ export default function App(): React.JSX.Element {
                                 open={suggestionsOpen}
                                 onMatch={matchSuggestion}
                                 onDismiss={dismissSuggestion}
+                                onFocusList={focusList}
                               />
                             )}
                           <p data-testid="list-result-count" aria-live="polite" className="sr-only">
