@@ -442,7 +442,7 @@ export function MatchingSection({
                     data-matching-stop="more"
                     tabIndex={-1}
                     onClick={onShowSimilar}
-                    className={`press self-start rounded px-1 py-0.5 text-xs text-fg-dim hover:text-fg ${INSET_RING}`}
+                    className={`press self-start rounded px-3 py-0.5 text-xs text-fg-dim hover:text-fg ${INSET_RING}`}
                   >
                     {tr('sources.matchingMore')}
                   </button>
