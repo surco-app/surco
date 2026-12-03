@@ -4430,11 +4430,19 @@ export default function App(): React.JSX.Element {
     settings.similarInviteDismissed === false &&
     similarStatus.state !== 'downloading' &&
     similarStatus.state !== 'ready'
-  // The download takes minutes and the DJ is elsewhere by its end, so turning the feature on
-  // opens nothing: asked again, the view opens at once. A download under way is not offered
-  // again, as a second yes would start a second one.
+  // One rule for the invite and the row menu. A download under way or a status not yet known
+  // asks nothing, as a second yes would start a second download. A failure only exists after
+  // the DJ said yes, and the switch on with the engine off means its files are missing: both
+  // fetch again at once, with the call the retry in Settings makes, which keeps the vectors.
+  // Only a DJ who never said yes sees the size. The download takes minutes and the DJ is
+  // elsewhere by its end, so it opens nothing: asked again, the view opens at once.
   const enableSimilar = useStableCallback(() => {
-    if (similarStatus.state === 'ready' || similarStatus.state === 'downloading') return
+    const state = similarStatus.state
+    if (state === 'ready' || state === 'downloading' || state === 'unknown') return
+    if (settings?.similarSound === true || state === 'failed') {
+      void window.api.similar.enable().catch(() => undefined)
+      return
+    }
     overlays.openConfirm({
       title: tr('confirm.similarTitle'),
       message: tr('confirm.similarMessage', { mb: EMBEDDING_TOTAL_MB }),
@@ -4473,16 +4481,10 @@ export default function App(): React.JSX.Element {
     setSelection({ ids: [track.id], anchor: track.id })
   })
   // Only the engine's own status opens the view: the switch is on before its files are all
-  // there, and a view without them would list only the starting track. A failure only exists
-  // after the DJ said yes, so it is retried at once, with the call the retry in Settings makes,
-  // which keeps the vectors. With the switch on and the engine off, its status has not arrived
-  // or the download startup starts is about to say so, so there is nothing to ask. The item is
-  // greyed out during a download.
+  // there, and a view without them would list only the starting track.
   const findSimilar = useStableCallback((track: TrackItem) => {
     if (similarStatus.state === 'ready') showSimilar(track)
-    else if (similarStatus.state === 'failed')
-      void window.api.similar.enable().catch(() => undefined)
-    else if (similarStatus.state === 'off' && settings?.similarSound !== true) enableSimilar()
+    else enableSimilar()
   })
   const showSelectedSimilar = useStableCallback(() => {
     if (selected) showSimilar(selected)

@@ -20416,6 +20416,33 @@ describe('App Suenan parecido activation', () => {
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
 
+  // The invite and the menu follow one rule: a failure only exists after the DJ said yes, so
+  // the invite's button retries it at once too, whatever this window's copy of the switch says.
+  it('retries a failed download from the invite without asking', async () => {
+    const enable = similarApi({})
+    ;(window as unknown as { api: { similar: { status: unknown } } }).api.similar.status =
+      async () => ({ state: 'failed' })
+    await openProgramTab()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByTestId('matching-similar-enable'))
+    await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('confirm-ok')).toBeNull()
+  })
+
+  // The invite shows before the engine answers; its button waits for the answer too rather
+  // than offer a download the DJ may already have said yes to.
+  it('asks nothing from the invite until the engine has said where it stands', async () => {
+    const enable = similarApi({})
+    ;(window as unknown as { api: { similar: { status: unknown } } }).api.similar.status = () =>
+      new Promise(() => {})
+    await openProgramTab()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByTestId('matching-similar-enable'))
+    await act(async () => {})
+    expect(screen.queryByTestId('confirm-ok')).toBeNull()
+    expect(enable).not.toHaveBeenCalled()
+  })
+
   // Before the engine has said where it stands, the item cannot know whether to open, ask or
   // retry, so it waits greyed out, as during a download.
   it('greys the item out until the engine has said where it stands', async () => {
@@ -20444,17 +20471,17 @@ describe('App Suenan parecido activation', () => {
     expect(enable).not.toHaveBeenCalled()
   })
 
-  // With the switch on and the engine still off, its status has not arrived or the download
-  // that startup starts is about to say so: the view would show only the starting track, and
-  // the DJ already said yes, so nothing opens and nothing asks.
-  it('keeps the view closed and asks nothing until the engine is ready though the switch is on', async () => {
+  // With the switch on and the engine settled off, its files are missing: the DJ already said
+  // yes, so they are fetched again without asking, and the view, which would show only the
+  // starting track, stays closed.
+  it('downloads again without asking when the switch is on and the engine is off', async () => {
     const enable = similarApi({
       getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
     })
     await openMenuItem()
+    await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
     await act(async () => {})
     expect(screen.queryByTestId('confirm-ok')).toBeNull()
-    expect(enable).not.toHaveBeenCalled()
     expect(screen.queryByTestId('active-filter-similar')).toBeNull()
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
