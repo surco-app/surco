@@ -805,6 +805,22 @@ describe('useDiscogsBrowser', () => {
     expect(search.mock.calls.map((c) => c[0])).toEqual(["DJ Miguel Serna, Alex Cervera I'm Ready"])
   })
 
+  // The held search is still a search on its way: the panel shows its skeleton for it
+  // instead of the idle hint, and stops once the term is committed.
+  it('says a search is pending while the tag read holds it and through the typing pause', async () => {
+    setApi()
+    const { result, rerender } = renderHook(
+      ({ loadingMeta }: { loadingMeta: boolean }) =>
+        useDiscogsBrowser(item({ query: "I'm Ready", loadingMeta }), tr),
+      { wrapper: wrapper(), initialProps: { loadingMeta: true } },
+    )
+    expect(result.current.searchPending).toBe(true)
+    rerender({ loadingMeta: false })
+    expect(result.current.searchPending).toBe(true)
+    await act(() => new Promise((r) => setTimeout(r, 600)))
+    expect(result.current.searchPending).toBe(false)
+  })
+
   // A file with no usable tags keeps its file-name query — the read landing must still
   // release the held search, or the panel would sit idle forever.
   it('searches the file-name query when the tag read lands without changing it', async () => {

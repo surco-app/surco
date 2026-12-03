@@ -1,6 +1,12 @@
 import type { LibraryRemoveOutcome } from '../shared/types'
 import type { LibraryRemoveReport } from './libraryRemoveReport'
-import { isAmbiguous, openRekordboxDb, rekordboxPathKey, trackFinder } from './rekordboxDb'
+import {
+  isAmbiguous,
+  openRekordboxDb,
+  rekordboxPathKey,
+  rekordboxRawKey,
+  trackFinder,
+} from './rekordboxDb'
 import {
   deletePlaylistEntry,
   LIVE,
@@ -42,7 +48,8 @@ async function unlistUnique(
 ): Promise<LibraryRemoveReport[]> {
   const all = (outcome: LibraryRemoveOutcome, reason: string): LibraryRemoveReport[] =>
     paths.map(() => ({ outcome, reason }))
-  const db = openRekordboxDb(collectionPath, { readonly: true })
+  const key = await rekordboxRawKey(collectionPath).catch(() => undefined)
+  const db = openRekordboxDb(collectionPath, { readonly: true, key })
   if (!db) return all('failed', 'unreadable')
   const outcomes: LibraryRemoveReport[] = []
   const pending: number[] = []

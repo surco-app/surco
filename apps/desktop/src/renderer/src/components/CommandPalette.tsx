@@ -44,7 +44,14 @@ export function CommandPalette({
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
-  const commandResults = filterCommands(commands, query, usage)
+  const browsing = query.trim() === ''
+  // Browsing lists only what can be done now; a query that names a command that doesn't
+  // apply still finds it, dimmed, so it reads as "not now" rather than "not in Surco".
+  const commandResults = filterCommands(
+    browsing ? commands.filter((c) => c.enabled) : commands,
+    query,
+    usage,
+  )
   const goToTrack = useStableCallback(onGoToTrack)
   const trackResults = useMemo(
     () => filterTrackCommands(tracks, query, goToTrack),
@@ -57,24 +64,28 @@ export function CommandPalette({
   // frecency filterCommands already applied), because a habitual command must lead
   // no matter which section owns it. Track jumps close the list either way. One
   // flat array keeps the index-based arrow/Enter navigation untouched.
-  const browsing = query.trim() === ''
+  // A query's dimmed matches close the list, after the playlists and tracks, so the
+  // highlight and Enter land on something that runs.
   const results = [
     ...(browsing
       ? COMMAND_GROUP_ORDER.flatMap((g) => commandResults.filter((c) => c.group === g))
-      : commandResults),
+      : commandResults.filter((c) => c.enabled)),
     ...playlistResults,
     ...trackResults,
+    ...(browsing ? [] : commandResults.filter((c) => !c.enabled)),
   ]
   const activeId = results[active] ? `palette-option-${results[active].id}` : undefined
   // Consecutive results split into sections at each header, so every labelled section can
   // be a named group inside the listbox; a run with no header (a query's flat matches)
   // stays ungrouped. Each entry keeps its flat index for the arrow/Enter navigation.
   const sections: { group?: string; items: { c: Command; i: number }[] }[] = []
+  const jump = (c: Command | undefined): boolean =>
+    c?.group === 'tracks' || c?.group === 'playlists'
   results.forEach((c, i) => {
-    const header =
-      (browsing || c.group === 'tracks' || c.group === 'playlists') &&
-      results[i - 1]?.group !== c.group
-    if (header || sections.length === 0) {
+    const header = (browsing || jump(c)) && results[i - 1]?.group !== c.group
+    // The dimmed commands after the jumps start a run of their own, outside the Tracks group.
+    const afterJumps = !browsing && !jump(c) && jump(results[i - 1])
+    if (header || afterJumps || sections.length === 0) {
       sections.push({ group: header ? c.group : undefined, items: [] })
     }
     sections[sections.length - 1].items.push({ c, i })

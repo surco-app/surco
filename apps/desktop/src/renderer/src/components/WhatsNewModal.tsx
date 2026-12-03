@@ -46,7 +46,8 @@ export function WhatsNewModal({ lastSeen, onClose }: Props): React.JSX.Element {
       onClose={onClose}
       backdropTestId="whats-new-backdrop"
       labelledBy="whats-new-title"
-      className="flex max-h-[70vh] w-[480px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
+      cap="70vh"
+      className="flex w-[480px] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6"
     >
       <h2 id="whats-new-title" className="flex items-center gap-2 text-base font-semibold">
         <Sparkles size={16} aria-hidden="true" className="text-[var(--color-accent)]" />

@@ -51,7 +51,8 @@
       },
       "sources": {
         "heading": "Which playlists should the tracks come from?",
-        "hint": "Find each playlist and mark whether it holds Instrumentals, Vocals or Mixed. Mixed is for your tracklists and sets, where the order matters. That is where Surco looks for combos, pairs like an instrumental and a vocal you have played back to back in two or more mixes. To go faster, move through the list with the arrows and press 1 for Instrumentals, 2 for Vocals or 3 for Mixed.",
+        "hint": "Mark each playlist as Instrumentals, Vocals or Mixed.",
+        "info": "Mixed is for your tracklists and sets, where the order matters. That is where Surco looks for combos, pairs like an instrumental and a vocal you have played back to back in two or more mixes. To go faster, move through the list with the arrows and press 1 for Instrumentals, 2 for Vocals or 3 for Mixed.",
         "search": "Search among {{count}} playlists",
         "noHits": "No playlist matches",
         "none": "No playlist chosen yet",
@@ -316,7 +317,7 @@
       "placeholder": "Search tracks",
       "clear": "Clear search",
       "empty": "No tracks match.",
-      "away": "Its files aren't on the disk.",
+      "away": "Its files can't be found.",
       "reset": "Clear search and filters"
     },
     "sort": {
@@ -806,7 +807,7 @@
     "propCodec": "Codec",
     "propSampleRate": "Sample rate",
     "propBitDepth": "Bit depth",
-    "propBitDepthValue": "{{bits}} Bit",
+    "propBitDepthValue": "{{bits}}-bit",
     "propChannelMode": "Channel mode",
     "channelModeMono": "Mono",
     "channelModeStereo": "Stereo",
@@ -1099,6 +1100,7 @@
       "some": "Only on some tracks. Click to add it to all",
       "options": "{{app}} playlists",
       "unconfirmed": "Choose the collection in Settings → DJ software → Traktor",
+      "setUp": "Set up",
       "copyRemoved_one": "{{count}} track removed from “{{name}}”",
       "copyRemoved_other": "{{count}} tracks removed from “{{name}}”",
       "copyQueuedStays_one": "This track still goes into “{{name}}” when {{app}} closes",
@@ -1880,7 +1882,8 @@
     "clearListAfterConvert": "Clear the list when a batch finishes",
     "clearListAfterConvertHint": "The tracks that converted leave the list, with Undo. Any that failed stay.",
     "keepMp3Sources": "Keep MP3 and M4A files as they are",
-    "keepMp3SourcesHint": "Converting an MP3 or an M4A to a lossless format can't restore quality, it only makes the file bigger. With this on they keep their format and Surco writes their tags to the destination you chose. With “Next to the original” it leaves them alone. If you normalize loudness, repair clicks or trim, the audio is re-encoded after all.",
+    "keepMp3SourcesHint": "Converting them to lossless only makes them bigger.",
+    "keepMp3SourcesInfo": "With this on, MP3 and M4A files keep their format and Surco writes their tags to the destination you chose. With “Next to the original” it leaves them alone. If you normalize loudness, repair clicks or trim, the audio is re-encoded after all.",
     "keepMp3SourcesOff": "Not needed with MP3 or “Same as source”. MP3s already stay MP3.",
     "mp3Quality": "MP3 quality",
     "mp3Qualities": {
@@ -2052,7 +2055,7 @@
     "autoOrganized": "Organized",
     "syncTraktor": "Update the Traktor collection when converting",
     "syncTraktorHint": "Converted tracks' cue points and beatgrid are written into your Traktor collection. Before writing, Surco saves a backup in its backups folder (Settings → Advanced), and it never writes while Traktor is open.",
-    "syncTraktorIdle": "Point Surco at your Traktor collection below to enable this.",
+    "syncTraktorIdle": "Point Surco at your Traktor collection above to enable this.",
     "syncRekordbox": "Update the rekordbox collection when converting",
     "syncRekordboxHint": "When you convert or update a track that is in rekordbox, its entry follows the new file and takes the title, artist, album, genre, label, remixer, comment, year, track and disc numbers and artwork. It keeps its playlists, cue points, BPM and key, and a field left empty in Surco never clears rekordbox's. Before writing, Surco saves a backup of the whole run in its backups folder (Settings → Advanced), plus one of each write, and it never writes while rekordbox is open.",
     "syncRekordboxIdle": "No rekordbox collection was found on this machine.",
@@ -2467,7 +2470,7 @@
     "items": {
       "token": {
         "q": "Do I need a Discogs token?",
-        "a": "No. Surco searches Discogs out of the box using its own app credentials, so you can start tagging right away.\n\nThose shared credentials have a combined rate limit (60 requests/minute across all Surco users), so during busy moments a search may occasionally fail with a “rate limit reached” message. Just wait a few seconds and try again.\n\nIf you tag a lot, generate your own free personal token at discogs.com/settings/developers and paste it in Settings → Sources. Your token gets its own private rate limit, so searches stay fast no matter how busy Surco is. Auto-matching the whole list does need your own token."
+        "a": "No. Surco searches Discogs out of the box using its own app credentials, so you can start tagging right away.\n\nThose shared credentials have a combined rate limit (60 requests/minute across all Surco users), so during busy moments a search may occasionally fail with a “rate limit reached” message. Just wait a few seconds and try again.\n\nIf you tag a lot, generate your own free personal token at discogs.com/settings/developers and paste it in <0>Settings → Sources</0>. Your token gets its own private rate limit, so searches stay fast no matter how busy Surco is. Auto-matching the whole list does need your own token."
       },
       "quality": {
         "q": "Why is a track flagged as “Doubtful”?",

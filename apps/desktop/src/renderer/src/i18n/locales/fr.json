@@ -51,7 +51,8 @@
       },
       "sources": {
         "heading": "De quelles playlists viennent les morceaux ?",
-        "hint": "Cherche chaque playlist et indique si elle contient des Instrumentaux, des Voix ou du Mixte. Mixte sert pour tes tracklists et tes sets, où l’ordre compte. C’est là que Surco cherche les combos, des paires comme un instrumental et une voix que tu as enchaînés dans deux mixes ou plus. Pour aller plus vite, parcours la liste avec les flèches et appuie sur 1 pour Instrumentaux, 2 pour Voix ou 3 pour Mixte.",
+        "hint": "Marque chaque playlist comme Instrumentaux, Voix ou Mixte.",
+        "info": "Mixte sert pour tes tracklists et tes sets, où l’ordre compte. C’est là que Surco cherche les combos, des paires comme un instrumental et une voix que tu as enchaînés dans deux mixes ou plus. Pour aller plus vite, parcours la liste avec les flèches et appuie sur 1 pour Instrumentaux, 2 pour Voix ou 3 pour Mixte.",
         "search": "Chercher parmi {{count}} playlists",
         "noHits": "Aucune playlist ne correspond",
         "none": "Aucune playlist choisie pour l’instant",
@@ -316,7 +317,7 @@
       "placeholder": "Rechercher des morceaux",
       "clear": "Effacer la recherche",
       "empty": "Aucun morceau ne correspond.",
-      "away": "Ses fichiers ne sont pas sur le disque.",
+      "away": "Ses fichiers sont introuvables.",
       "reset": "Effacer la recherche et les filtres"
     },
     "sort": {
@@ -1099,6 +1100,7 @@
       "some": "Seulement sur certains morceaux. Clique pour l’ajouter à tous",
       "options": "Playlists {{app}}",
       "unconfirmed": "Choisis la collection dans Réglages → Logiciels DJ → Traktor",
+      "setUp": "Configurer",
       "copyRemoved_one": "{{count}} morceau retiré de « {{name}} »",
       "copyRemoved_other": "{{count}} morceaux retirés de « {{name}} »",
       "copyQueuedStays_one": "Ce morceau entre quand même dans « {{name}} » quand tu fermes {{app}}",
@@ -1880,7 +1882,8 @@
     "clearListAfterConvert": "Vider la liste à la fin d’un lot",
     "clearListAfterConvertHint": "Les morceaux convertis quittent la liste, avec Annuler. Ceux qui échouent restent.",
     "keepMp3Sources": "Conserver les MP3 et M4A tels quels",
-    "keepMp3SourcesHint": "Convertir un MP3 ou un M4A vers un format sans perte ne restaure aucune qualité, le fichier devient seulement plus volumineux. Avec cette option, ils gardent leur format et Surco écrit leurs tags vers la destination choisie. Avec « À côté de l’original », il n’y touche pas. Si tu égalises le volume, répares des clics ou coupes le silence, l’audio est quand même réencodé.",
+    "keepMp3SourcesHint": "Les convertir en sans perte ne fait que les alourdir.",
+    "keepMp3SourcesInfo": "Avec cette option, les MP3 et M4A gardent leur format et Surco écrit leurs tags vers la destination choisie. Avec « À côté de l’original », il n’y touche pas. Si tu égalises le volume, répares des clics ou coupes le silence, l’audio est quand même réencodé.",
     "keepMp3SourcesOff": "Inutile avec MP3 ou « Comme la source ». Les MP3 restent déjà en MP3.",
     "mp3Quality": "Qualité MP3",
     "mp3Qualities": {
@@ -2052,7 +2055,7 @@
     "autoOrganized": "Organisé",
     "syncTraktor": "Mettre à jour la collection Traktor à la conversion",
     "syncTraktorHint": "Les cue points et la grille des morceaux convertis sont écrits dans ta collection Traktor. Avant d’écrire, Surco enregistre une sauvegarde dans son dossier de sauvegardes (Réglages → Avancé), et n’écrit jamais quand Traktor est ouvert.",
-    "syncTraktorIdle": "Indique ci-dessous où se trouve ta collection Traktor pour pouvoir l’activer.",
+    "syncTraktorIdle": "Indique ci-dessus où se trouve ta collection Traktor pour pouvoir l’activer.",
     "syncRekordbox": "Mettre à jour la collection rekordbox à la conversion",
     "syncRekordboxHint": "Quand tu convertis ou mets à jour un morceau présent dans rekordbox, son entrée suit le nouveau fichier et reprend le titre, l’artiste, l’album, le genre, le label, le remixeur, le commentaire, l’année, les numéros de piste et de disque et la pochette. Elle conserve ses playlists, ses cue points, son BPM et sa tonalité, et un champ vide dans Surco n’efface jamais celui de rekordbox. Avant d’écrire, Surco enregistre dans son dossier de sauvegardes (Réglages → Avancé) une sauvegarde de toute la série, plus une par écriture, et n’écrit jamais quand rekordbox est ouvert.",
     "syncRekordboxIdle": "Aucune collection rekordbox n’a été trouvée sur cette machine.",
@@ -2467,7 +2470,7 @@
     "items": {
       "token": {
         "q": "Ai-je besoin d’un token Discogs ?",
-        "a": "Non. Surco cherche sur Discogs sans rien configurer, avec ses propres identifiants d’app, donc tu peux commencer à taguer tout de suite.\n\nCes identifiants partagés ont une limite commune (60 requêtes par minute pour tous les utilisateurs de Surco), donc aux moments de forte affluence une recherche peut parfois échouer avec un message « limite atteinte ». Attends quelques secondes et réessaie.\n\nSi tu tagues beaucoup, génère gratuitement ton propre token personnel sur discogs.com/settings/developers et colle-le dans Réglages → Sources. Ton token a sa propre limite privée, donc les recherches restent rapides quelle que soit l’affluence sur Surco. Auto-associer toute la liste, en revanche, nécessite ton propre token."
+        "a": "Non. Surco cherche sur Discogs sans rien configurer, avec ses propres identifiants d’app, donc tu peux commencer à taguer tout de suite.\n\nCes identifiants partagés ont une limite commune (60 requêtes par minute pour tous les utilisateurs de Surco), donc aux moments de forte affluence une recherche peut parfois échouer avec un message « limite atteinte ». Attends quelques secondes et réessaie.\n\nSi tu tagues beaucoup, génère gratuitement ton propre token personnel sur discogs.com/settings/developers et colle-le dans <0>Réglages → Sources</0>. Ton token a sa propre limite privée, donc les recherches restent rapides quelle que soit l’affluence sur Surco. Auto-associer toute la liste, en revanche, nécessite ton propre token."
       },
       "quality": {
         "q": "Pourquoi un morceau est-il marqué « Douteux » ?",

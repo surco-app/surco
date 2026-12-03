@@ -84,6 +84,107 @@ describe('SourceTree', () => {
     expect(screen.getByTestId('source-node-count-big')).toHaveTextContent(grouped)
   })
 
+  // A floating notice for the files a playlist lacks covered the sidebar it talked about;
+  // a dot beside that playlist's count says it where it belongs and stays out of the way.
+  it('marks a playlist with files missing on disk with a dot beside its count that names them', () => {
+    render(
+      <SourceTree
+        width={236}
+        title="rekordbox"
+        source="rekordbox"
+        nodes={[
+          { id: 'recent', name: 'Recently added', kind: 'playlist', count: 12 },
+          { id: 'house', name: 'House', kind: 'playlist', count: 32 },
+        ]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        missingFiles={{ 'rekordbox:recent': 3, 'appleMusic:house': 2 }}
+      />,
+    )
+    const dot = within(screen.getByTestId('source-node-count-recent')).getByTestId(
+      'source-node-missing-recent',
+    )
+    expect(dot).toHaveAttribute('aria-label', '3 tracks from “Recently added” have no file on disk')
+    expect(screen.getByTestId('source-node-count-recent')).toHaveTextContent('12')
+    expect(screen.queryByTestId('source-node-missing-house')).not.toBeInTheDocument()
+  })
+
+  // rekordbox has no dividers, so DJs make empty playlists named "-----" to split the tree
+  // into groups; drawn as a line it reads as the divider they meant. It is still their
+  // playlist, so the row keeps what every row does: selecting, the menu, moving, dropping.
+  const WITH_LINE = (name: string): SourceNode[] => [
+    { id: 'sep', name, kind: 'playlist', count: 0 },
+    { id: 'house', name: 'House', kind: 'playlist', count: 32 },
+  ]
+
+  it.each(['-----', '───', '— — —', '___'])(
+    'draws an empty playlist named %s as a line inside its own row',
+    (name) => {
+      const onSelect = setup(null, false, WITH_LINE(name))
+      const row = screen.getByTestId('source-node-sep')
+      expect(within(row).getByRole('separator')).toBe(
+        screen.getByTestId('source-node-separator-sep'),
+      )
+      fireEvent.click(row)
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'sep' }), [])
+    },
+  )
+
+  // Stars are how DJs name rating playlists ("***", "*****"), and "===" or "···" are names,
+  // not lines: an empty one waits for tracks.
+  it.each(['***', '*****', '===', '···'])(
+    'keeps an empty playlist named %s as a playlist',
+    (name) => {
+      setup(null, false, WITH_LINE(name))
+      expect(screen.queryByTestId('source-node-separator-sep')).not.toBeInTheDocument()
+      expect(screen.getByTestId('source-node-sep')).toHaveTextContent(name)
+    },
+  )
+
+  it('opens the rename and delete menu on a divider row', () => {
+    setup(null, true, WITH_LINE('-----'))
+    fireEvent.contextMenu(screen.getByTestId('source-node-sep'))
+    expect(screen.getByTestId('source-tree-rename')).toBeInTheDocument()
+    expect(screen.getByTestId('source-tree-delete')).toBeInTheDocument()
+  })
+
+  it('moves a divider row by dragging it, and takes another row dropped on it', () => {
+    const { edit } = setup(null, true, WITH_LINE('-----'))
+    const dt = dragNode('sep')
+    const house = screen.getByTestId('source-node-house')
+    over(house, 20, dt)
+    fireEvent.drop(house, { dataTransfer: dt })
+    expect(edit.onMove).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'sep' }),
+      'root',
+      null,
+      [],
+    )
+    const moved = dragNode('house')
+    const sep = screen.getByTestId('source-node-sep')
+    over(sep, 3, moved)
+    fireEvent.drop(sep, { dataTransfer: moved })
+    expect(edit.onMove).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'house' }),
+      'root',
+      'sep',
+      [],
+    )
+  })
+
+  // A playlist with tracks in it is a real playlist whatever its name, and a name of one or
+  // two dashes is too short to be meant as a line.
+  it.each([
+    { name: '-----', count: 4 },
+    { name: '--', count: 0 },
+    { name: '- A -', count: 0 },
+  ])('keeps $name with $count tracks as a playlist row', ({ name, count }) => {
+    setup(null, false, [{ id: 'p', name, kind: 'playlist', count }])
+    expect(screen.getByTestId('source-node-p')).toBeInTheDocument()
+    expect(screen.queryByTestId('source-node-separator-p')).not.toBeInTheDocument()
+  })
+
   it('marks each node as a list row so it shows the arrow cursor', () => {
     setup(null, false, [{ id: 'big', name: 'Big', kind: 'playlist', count: 3 }])
     expect(screen.getByTestId('source-node-big')).toHaveAttribute('data-list-row')

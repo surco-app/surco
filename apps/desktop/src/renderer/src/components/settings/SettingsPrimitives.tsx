@@ -1,7 +1,6 @@
-import { Info } from 'lucide-react'
 import type React from 'react'
 import { createContext, useContext } from 'react'
-import { Tooltip } from '../Tooltip'
+import { InfoTip } from '../InfoTip'
 import { CheckboxRow } from './CheckboxRow'
 
 // The shared building blocks every settings tab draws from, so the panels read as one
@@ -148,15 +147,7 @@ export function SettingsField({
       {label && info && (
         <div className="flex items-center gap-1.5">
           <SettingsLabel htmlFor={htmlFor}>{label}</SettingsLabel>
-          <button
-            type="button"
-            data-testid={`settings-info-${searchId}`}
-            className="press relative inline-flex rounded text-fg-faint hover:text-fg focus-visible:text-fg"
-          >
-            <Info className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="sr-only">{info}</span>
-            <Tooltip label={info} />
-          </button>
+          <InfoTip label={info} testid={`settings-info-${searchId}`} />
         </div>
       )}
       {children}
@@ -186,6 +177,7 @@ export function SettingsCheckboxField({
   label,
   hint,
   hintAlways,
+  info,
   disabled = false,
   searchId,
 }: {
@@ -195,18 +187,29 @@ export function SettingsCheckboxField({
   label: string
   hint?: React.ReactNode
   hintAlways?: boolean
+  info?: string
   disabled?: boolean
   searchId?: string
 }): React.JSX.Element {
+  const row = (
+    <CheckboxRow
+      testid={testid}
+      checked={checked}
+      onChange={onChange}
+      label={label}
+      disabled={disabled}
+    />
+  )
   return (
     <div data-search-id={searchId}>
-      <CheckboxRow
-        testid={testid}
-        checked={checked}
-        onChange={onChange}
-        label={label}
-        disabled={disabled}
-      />
+      {info ? (
+        <div className="flex items-center gap-1.5">
+          {row}
+          <InfoTip label={info} testid={`settings-info-${searchId}`} />
+        </div>
+      ) : (
+        row
+      )}
       {/* The hint follows the row's dimmed/enabled state so a disabled option greys out as
           one unit; CheckboxRow already dims its own row, so only the hint needs it here. */}
       {hint && (

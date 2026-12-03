@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
 import type { Command } from '../lib/commands'
@@ -241,8 +241,67 @@ describe('CommandPalette', () => {
         onClose={() => {}}
       />,
     )
+    fireEvent.change(screen.getByTestId('palette-input'), { target: { value: 'add' } })
     fireEvent.click(screen.getByTestId('palette-item'))
     expect(run).not.toHaveBeenCalled()
+  })
+
+  // Browsing, the palette lists what can be done now: rows that do nothing, and whole
+  // sections of them, only lengthen the list the user scans.
+  it('hides the commands that do not apply now while browsing, and sections left empty', () => {
+    render(
+      <CommandPalette
+        commands={[
+          cmd({ id: 'fill-all', group: 'tags', enabled: false }),
+          cmd({ id: 'export', group: 'convert', enabled: false }),
+          cmd({ id: 'export-all', group: 'convert' }),
+          cmd({ id: 'help', group: 'app' }),
+        ]}
+        onClose={() => {}}
+      />,
+    )
+    expect(screen.getAllByTestId('palette-item').map((el) => el.textContent)).toEqual([
+      'export-all',
+      'help',
+    ])
+    expect(screen.getAllByTestId('palette-group-header').map((el) => el.textContent)).toEqual([
+      'Convert & export',
+      'Application',
+    ])
+  })
+
+  // Someone who types a command's name is looking for it: showing it dimmed says it exists
+  // and only doesn't apply now, where an empty list would say Surco can't do it.
+  it('shows a command that does not apply now, dimmed, when the query names it', () => {
+    render(
+      <CommandPalette
+        commands={[cmd({ id: 'fill-all', title: 'Fill all', group: 'tags', enabled: false })]}
+        onClose={() => {}}
+      />,
+    )
+    expect(screen.queryByTestId('palette-item')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('palette-input'), { target: { value: 'fill' } })
+    expect(screen.getByTestId('palette-item')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  // A dimmed command that ranked first took the highlight, so Enter did nothing. What can
+  // be done now comes first, the "not now" ones after it, each run in its own order.
+  it('lists the commands that apply before the dimmed ones a query also finds', () => {
+    render(
+      <CommandPalette
+        commands={[
+          cmd({ id: 'fill-all', title: 'Fill all', enabled: false }),
+          cmd({ id: 'fill-one', title: 'Fill one' }),
+          cmd({ id: 'fill-gaps', title: 'Fill gaps', enabled: false }),
+          cmd({ id: 'fill-cover', title: 'Fill cover' }),
+        ]}
+        onClose={() => {}}
+      />,
+    )
+    fireEvent.change(screen.getByTestId('palette-input'), { target: { value: 'fill' } })
+    expect(
+      screen.getAllByTestId('palette-item').map((el) => el.getAttribute('aria-disabled')),
+    ).toEqual(['false', 'false', 'true', 'true'])
   })
 
   it('closes when the backdrop is clicked', () => {
@@ -325,6 +384,28 @@ describe('CommandPalette', () => {
 
   // The empty query keeps ⌘K a pure command launcher — tracks only appear once the user
   // types — so opening the palette never dumps the whole library into it.
+  // A dimmed command ahead of the tracks took the highlight, so Enter did nothing. What can
+  // run comes first, tracks included, and the "not now" commands close the list.
+  it('lists the dimmed commands after the tracks a query finds', () => {
+    render(
+      <CommandPalette
+        commands={[cmd({ id: 'daft', title: 'Daft mode', enabled: false })]}
+        tracks={[track('t1', 'Daft Punk', 'Da Funk')]}
+        onGoToTrack={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    fireEvent.change(screen.getByTestId('palette-input'), { target: { value: 'daft' } })
+    expect(
+      screen.getAllByTestId('palette-item').map((el) => el.getAttribute('aria-disabled')),
+    ).toEqual(['false', 'true'])
+    expect(
+      within(screen.getByRole('group', { name: i18n.t('palette.tracks') })).queryByText(
+        'Daft mode',
+      ),
+    ).toBeNull()
+  })
+
   it('shows no track results until the query is non-empty', () => {
     render(
       <CommandPalette

@@ -51,7 +51,8 @@
       },
       "sources": {
         "heading": "De quais playlists saem as faixas?",
-        "hint": "Busque cada playlist e marque se ela tem Instrumentais, Com voz ou Misto. Misto é para suas tracklists e sets, onde a ordem importa. É ali que o Surco procura combos, pares como uma base e uma cantada que você tocou em sequência em duas ou mais mixagens. Para ir mais rápido, percorra a lista com as setas e aperte 1 para Instrumentais, 2 para Com voz ou 3 para Misto.",
+        "hint": "Marque cada playlist como Instrumentais, Com voz ou Misto.",
+        "info": "Misto é para suas tracklists e sets, onde a ordem importa. É ali que o Surco procura combos, pares como uma base e uma cantada que você tocou em sequência em duas ou mais mixagens. Para ir mais rápido, percorra a lista com as setas e aperte 1 para Instrumentais, 2 para Com voz ou 3 para Misto.",
         "search": "Buscar entre {{count}} playlists",
         "noHits": "Nenhuma playlist corresponde",
         "none": "Nenhuma playlist escolhida ainda",
@@ -316,7 +317,7 @@
       "placeholder": "Buscar faixas",
       "clear": "Limpar busca",
       "empty": "Nenhuma faixa corresponde.",
-      "away": "Os arquivos não estão no disco.",
+      "away": "Os arquivos não foram encontrados.",
       "reset": "Limpar busca e filtros"
     },
     "sort": {
@@ -1099,6 +1100,7 @@
       "some": "Só em algumas faixas. Clique para colocá-la em todas",
       "options": "Playlists do {{app}}",
       "unconfirmed": "Escolha a coleção em Ajustes → Programas de DJ → Traktor",
+      "setUp": "Configurar",
       "copyRemoved_one": "{{count}} faixa removida de “{{name}}”",
       "copyRemoved_other": "{{count}} faixas removidas de “{{name}}”",
       "copyQueuedStays_one": "Esta faixa entra mesmo assim em “{{name}}” quando você fechar o {{app}}",
@@ -1880,7 +1882,8 @@
     "clearListAfterConvert": "Esvaziar a lista ao terminar um lote",
     "clearListAfterConvertHint": "As faixas convertidas saem da lista, com Desfazer. As que falharem ficam.",
     "keepMp3Sources": "Manter arquivos MP3 e M4A como estão",
-    "keepMp3SourcesHint": "Converter um MP3 ou M4A para um formato sem perdas não recupera qualidade, o arquivo só fica maior. Com isso ativo, eles mantêm o formato e o Surco grava as tags no destino que você escolheu. Com “Ao lado do original”, não mexe neles. Se você igualar o volume, reparar cliques ou cortar o silêncio, o áudio é recodificado mesmo assim.",
+    "keepMp3SourcesHint": "Convertê-los para sem perdas só os deixa maiores.",
+    "keepMp3SourcesInfo": "Com isso ativo, os MP3 e M4A mantêm o formato e o Surco grava as tags no destino que você escolheu. Com “Ao lado do original”, não mexe neles. Se você igualar o volume, reparar cliques ou cortar o silêncio, o áudio é recodificado mesmo assim.",
     "keepMp3SourcesOff": "Não é necessário com MP3 ou “Igual à origem”. Os MP3 já continuam MP3.",
     "mp3Quality": "Qualidade do MP3",
     "mp3Qualities": {
@@ -2052,7 +2055,7 @@
     "autoOrganized": "Organizado",
     "syncTraktor": "Atualizar a coleção do Traktor ao converter",
     "syncTraktorHint": "Os cue points e a grade das faixas convertidas são gravados na sua coleção do Traktor. Antes de gravar, o Surco guarda um backup na pasta de Cópias dele (Ajustes → Avançado) e nunca grava com o Traktor aberto.",
-    "syncTraktorIdle": "Indique abaixo onde está a sua coleção do Traktor para poder ativar.",
+    "syncTraktorIdle": "Indique acima onde está a sua coleção do Traktor para poder ativar.",
     "syncRekordbox": "Atualizar a coleção do rekordbox ao converter",
     "syncRekordboxHint": "Ao converter ou atualizar uma faixa que está no rekordbox, a entrada dela passa a apontar para o arquivo novo e recebe o título, o artista, o álbum, o gênero, o selo, o remixer, o comentário, o ano, os números de faixa e de disco e a capa. Ela mantém as playlists, os cue points, o BPM e o tom, e um campo vazio no Surco nunca apaga o do rekordbox. Antes de gravar, o Surco guarda na pasta de Cópias dele (Ajustes → Avançado) um backup da leva inteira, mais um de cada gravação, e nunca grava com o rekordbox aberto.",
     "syncRekordboxIdle": "Nenhuma coleção do rekordbox foi encontrada neste computador.",
@@ -2467,7 +2470,7 @@
     "items": {
       "token": {
         "q": "Preciso de um token do Discogs?",
-        "a": "Não. O Surco busca no Discogs sem configurar nada, usando as próprias credenciais do app, então você pode começar a etiquetar na hora.\n\nEssas credenciais compartilhadas têm um limite comum (60 requisições por minuto entre todos os usuários do Surco), então em momentos de pico uma busca pode falhar de vez em quando com um aviso de “limite atingido”. Espere alguns segundos e tente de novo.\n\nSe você etiqueta muito, gere de graça seu próprio token pessoal em discogs.com/settings/developers e cole em Ajustes → Fontes. Seu token tem um limite privado próprio, então as buscas continuam rápidas não importa quanta gente esteja usando o Surco. Já associar automaticamente toda a lista precisa do seu próprio token."
+        "a": "Não. O Surco busca no Discogs sem configurar nada, usando as próprias credenciais do app, então você pode começar a etiquetar na hora.\n\nEssas credenciais compartilhadas têm um limite comum (60 requisições por minuto entre todos os usuários do Surco), então em momentos de pico uma busca pode falhar de vez em quando com um aviso de “limite atingido”. Espere alguns segundos e tente de novo.\n\nSe você etiqueta muito, gere de graça seu próprio token pessoal em discogs.com/settings/developers e cole em <0>Ajustes → Fontes</0>. Seu token tem um limite privado próprio, então as buscas continuam rápidas não importa quanta gente esteja usando o Surco. Já associar automaticamente toda a lista precisa do seu próprio token."
       },
       "quality": {
         "q": "Por que uma faixa aparece marcada como “Duvidosa”?",

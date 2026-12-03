@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import type { DiscogsBrowser } from '../hooks/useDiscogsBrowser'
 import { resetEditorPlace } from '../lib/editorPlace'
+import { stubTextMeasure } from '../test/measureText'
 import { hoverTooltip } from '../test/tooltip'
 import { DiscogsPanel } from './DiscogsPanel'
 
@@ -32,6 +33,7 @@ function browser(overrides: Partial<DiscogsBrowser>): DiscogsBrowser {
     choosingBest: false,
     loading: false,
     busy: false,
+    searchPending: false,
     noResults: false,
     error: '',
     failedSources: [],
@@ -549,6 +551,105 @@ describe('cursor de teclado', () => {
   })
 })
 
+describe('long track titles of an open release', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  // The A, B1 and B2 sides of one single all read "Pray (…": the mix name at the end is
+  // the only part that tells them apart, and the end was the part cut.
+  it('cuts the middle of each title so the mix names at the end still tell the tracks apart', () => {
+    const fire = stubTextMeasure(154)
+    const release = {
+      provider: 'discogs' as const,
+      id: 1,
+      title: 'Pray',
+      artists: [],
+      tracklist: [
+        { position: 'A', title: 'Pray (W.I.P. In The Church Mix)' },
+        { position: 'B1', title: 'Pray (W.I.P. In The Dub Club Mix)' },
+        { position: 'B2', title: 'Pray (W.I.P. Underground Dub Edit)' },
+      ],
+    }
+    renderPanel(
+      browser({
+        results: [
+          { provider: 'discogs', id: 1, title: 'Pray', thumb: '' },
+        ] as unknown as DiscogsBrowser['results'],
+        openKey: 'discogs:1',
+        release,
+        loading: false,
+      }),
+    )
+    fire()
+    const shown = screen
+      .getAllByTestId('discogs-track')
+      .map((row) => within(row).getByTestId('title-fit').textContent)
+    expect(shown).toEqual([
+      expect.stringMatching(/… Mix\)$/),
+      expect.stringMatching(/… Mix\)$/),
+      expect.stringMatching(/… Edit\)$/),
+    ])
+    expect(screen.getAllByTestId('discogs-track')[0]).toHaveTextContent(
+      'Pray (W.I.P. In The Church Mix)',
+    )
+  })
+
+  // In a narrow results column no letter of the title fits beside the mix, and the rows
+  // fell back to "Pray (…" again. The release above already says it is Pray.
+  it('shows the mix alone when the column has no room for any of the title before it', () => {
+    const fire = stubTextMeasure(42)
+    const release = {
+      provider: 'discogs' as const,
+      id: 1,
+      title: 'Pray',
+      artists: [],
+      tracklist: [
+        { position: 'A', title: 'Pray (W.I.P. In The Church Mix)' },
+        { position: 'B1', title: 'Pray (W.I.P. In The Church Dub)' },
+      ],
+    }
+    renderPanel(
+      browser({
+        results: [
+          { provider: 'discogs', id: 1, title: 'Pray', thumb: '' },
+        ] as unknown as DiscogsBrowser['results'],
+        openKey: 'discogs:1',
+        release,
+        loading: false,
+      }),
+    )
+    fire()
+    expect(
+      screen
+        .getAllByTestId('discogs-track')
+        .map((row) => within(row).getByTestId('title-fit').textContent),
+    ).toEqual(['… Mix)', '… Dub)'])
+  })
+
+  // On a compilation the release is named after something else, so the start of a track's
+  // title is nowhere else on screen and stays.
+  it('keeps the start of a title the release does not share, even in a narrow column', () => {
+    const fire = stubTextMeasure(42)
+    renderPanel(
+      browser({
+        results: [
+          { provider: 'discogs', id: 1, title: 'Hard House Nation', thumb: '' },
+        ] as unknown as DiscogsBrowser['results'],
+        openKey: 'discogs:1',
+        release: {
+          provider: 'discogs' as const,
+          id: 1,
+          title: 'Hard House Nation',
+          artists: [],
+          tracklist: [{ position: '1', title: 'Snap (Extended Mix)' }],
+        },
+        loading: false,
+      }),
+    )
+    fire()
+    expect(within(screen.getByTestId('discogs-track')).queryByTestId('title-fit')).toBeNull()
+  })
+})
+
 describe('pistas de una tarjeta plegada', () => {
   const results = [
     { provider: 'discogs', id: 1, title: 'Uno', thumb: '' },
@@ -649,6 +750,15 @@ describe('DiscogsPanel stable results', () => {
     { provider: 'bandcamp', id: 9, title: 'Javier Fig - Fast Food / Slow Kids' },
     { provider: 'deezer', id: 5, title: 'Javier Fig - Other' },
   ] as unknown as DiscogsBrowser['results']
+
+  // On a NAS the tag read takes seconds and the search waits for it, then for the typing
+  // pause: telling the user to choose an album from a list that is about to fill reads as
+  // if nothing was found.
+  it('shows the skeleton, not the choose-an-album hint, while a search is about to run', () => {
+    renderPanel(browser({ query: 'x', searchPending: true }))
+    expect(screen.getByTestId('discogs-skeleton')).toBeInTheDocument()
+    expect(screen.queryByText('Choose an album from the list to see its tracks.')).toBeNull()
+  })
 
   // The divider above already fills as the catalogs answer, so a written count on top of
   // the skeleton would only say it twice.
@@ -938,7 +1048,7 @@ describe('DiscogsPanel compilation tracklist', () => {
     )
     const [first, second] = screen.getAllByTestId('discogs-track')
     expect(first).toHaveTextContent('DJ Lara')
-    expect(hoverTooltip(within(first).getByText('Snap (Extended Mix)'))).toBe(
+    expect(hoverTooltip(within(first).getByTestId('discogs-track-title'))).toBe(
       'DJ Lara - Snap (Extended Mix)',
     )
     expect(second).not.toHaveTextContent('Various')

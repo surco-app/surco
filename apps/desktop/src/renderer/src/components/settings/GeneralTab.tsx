@@ -100,6 +100,7 @@ export function GeneralTab({
             <Select
               testid="settings-language"
               label={tr('settings.language')}
+              tall
               value={synced.language}
               onChange={(id) => patch('language', id as LanguagePref)}
               options={LANGUAGES.map((id) => ({

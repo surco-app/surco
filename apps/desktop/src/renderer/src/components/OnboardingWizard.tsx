@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LIBRARY_PROGRAMS, type LibraryProgram, PROGRAM_CAN } from '../../../shared/djProgram'
 import type { Settings } from '../../../shared/types'
+import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { useStableCallback } from '../hooks/useStableCallback'
 import { type DESTINATIONS, fromDestination, toDestination } from '../lib/destination'
 import { type DetectedDjLibrary, detectedDjLibraries } from '../lib/djLibraries'
@@ -25,6 +26,8 @@ import { DestinationPicker } from './DestinationPicker'
 import { DiscogsTokenField } from './DiscogsTokenField'
 import { EngineLibraryFields } from './EngineLibraryFields'
 import { FormatSettingControl } from './FormatSettingControl'
+import { InfoTip } from './InfoTip'
+import { MiddleTruncatedPath } from './MiddleTruncated'
 import { OutputFolderField } from './OutputFolderField'
 import { SearchProvidersControl } from './SearchProvidersControl'
 import { Tooltip } from './Tooltip'
@@ -52,6 +55,9 @@ const PRESELECTED = new Set<DetectedDjLibrary['id']>(['rekordbox', 'traktor'])
 
 const onlyRead = (library: DetectedDjLibrary): boolean => !PROGRAM_CAN[library.id].reach
 const WIZARD_DESTINATIONS = ['folder', 'beside', 'appleMusic'] as const
+// One height for every step: a body that grew with its content pushed the footer down on
+// the longer steps and moved Next under the pointer. A long step scrolls inside it.
+const STEP_BODY_HEIGHT = 'min(70vh, 592px)'
 
 interface Props {
   settings: Settings
@@ -100,6 +106,17 @@ export function OnboardingWizard({
     ),
   )
   const [tokenOpen, setTokenOpen] = useState(() => settings.discogsToken !== '')
+  // The body keeps one height while a step's own choices grow or shrink what is inside
+  // it, so those choices recompute the fade along with the step.
+  const { ref: bodyRef, moreBelow } = useScrollAffordance([
+    step,
+    synced,
+    local,
+    audioIntents,
+    tokenOpen,
+    otherMac,
+    djLibraries,
+  ])
   // A detection landing after the user moved on would grow the wizard under them (the
   // count jumps and Finish turns into Next), so from the second step on the length holds.
   const movedOn = useRef(false)
@@ -130,17 +147,17 @@ export function OnboardingWizard({
   }, [settings.engineLibraryDir, settings.virtualdjLibraryDir])
   const STEPS: readonly Step[] =
     adoptedDir !== null
-      ? ['mac', 'thisMac']
+      ? ['welcome', 'mac', 'thisMac']
       : [
-          ...(asksMac ? (['mac'] as const) : []),
           'welcome',
+          ...(asksMac ? (['mac'] as const) : []),
           ...(djLibraries.length > 0 ? (['djLibraries'] as const) : []),
           ...AFTER_PROGRAMS,
         ]
 
-  // Each step change lands the focus on the new step's heading: Back unmounts on the first
-  // step and the focus fell to body, outside the trap, and a focused heading is also what
-  // makes VoiceOver announce the step. The mount focuses Next instead. The grouping step is
+  // Each step change lands the focus on the new step's heading: Back hides on the first
+  // step and the focus was left on a control nobody can see, and a focused heading is also
+  // what makes VoiceOver announce the step. The mount focuses Next instead. The grouping step is
   // one text field named by that heading, so the focus goes to the field: what the DJ
   // types lands in it, and VoiceOver reads the same title.
   const shownStep = useRef(step)
@@ -181,6 +198,9 @@ export function OnboardingWizard({
       setFolderProblem('failed')
     }
   }
+  // The welcome and the question about this Mac open the wizard: skipping on either keeps
+  // nothing, the folder from another Mac included.
+  const lastOpeningStep = Math.max(0, STEPS.indexOf('mac'))
   function finish(): void {
     if (adoptedDir !== null) {
       onFinish(buildAdoptedPatch(local))
@@ -286,9 +306,11 @@ export function OnboardingWizard({
         >
           <div
             key={step}
+            ref={bodyRef}
             data-testid="onboarding-step-body"
             data-dir={dir ?? undefined}
-            className={`-mx-1 min-h-[min(70vh,592px)] overflow-y-auto px-1 ${dir ? 'animate-step-in' : ''}`}
+            style={{ height: STEP_BODY_HEIGHT }}
+            className={`-mx-1 overflow-y-auto px-1 ${dir ? 'animate-step-in' : ''}`}
           >
             {STEPS[step] === 'mac' && (
               <>
@@ -341,7 +363,10 @@ export function OnboardingWizard({
                         className="min-w-0 truncate text-sm text-fg-muted"
                       >
                         <Tooltip label={adoptedDir} />
-                        {tr('onboarding.macPicked', { folder: adoptedDir })}
+                        <MiddleTruncatedPath
+                          path={adoptedDir}
+                          text={tr('onboarding.macPicked', { folder: adoptedDir })}
+                        />
                       </p>
                     )}
                     {folderProblem === 'empty' && (
@@ -400,7 +425,10 @@ export function OnboardingWizard({
                     className="mt-4 min-w-0 truncate text-sm text-fg-muted"
                   >
                     <Tooltip label={local.traktorNmlPath} />
-                    {tr('onboarding.thisMacTraktor', { path: local.traktorNmlPath })}
+                    <MiddleTruncatedPath
+                      path={local.traktorNmlPath}
+                      text={tr('onboarding.thisMacTraktor', { path: local.traktorNmlPath })}
+                    />
                   </p>
                 )}
                 <p className="mt-4 text-xs text-fg-dim">{tr('onboarding.thisMacNote')}</p>
@@ -531,7 +559,15 @@ export function OnboardingWizard({
                   onChange={(value) => patch('outputFormat', value)}
                   testidPrefix="onboarding-format"
                 />
-                <p className="mt-3 text-xs text-fg-dim">{tr('settings.outputFormatHint')}</p>
+                <p className="mt-3 flex items-center gap-1.5 text-xs text-fg-dim">
+                  <span data-testid="onboarding-format-hint">
+                    {tr(`settings.formatChoice.${synced.outputFormat}`)}
+                  </span>
+                  <InfoTip
+                    label={tr('settings.outputFormatHint')}
+                    testid="onboarding-format-info"
+                  />
+                </p>
 
                 <div className="mt-5 border-t border-[var(--color-line)] pt-4">
                   <span className="mb-1.5 block text-sm font-medium text-fg-muted">
@@ -644,7 +680,7 @@ export function OnboardingWizard({
                           onChange={(e) => reachProgram(library, e.target.checked)}
                           className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
                         />
-                        <span className="min-w-0 text-sm font-medium">
+                        <span className="min-w-0 flex-1 text-sm font-medium">
                           {tr(`onboarding.djLibrary.${library.id}`)}
                           <span className="mt-0.5 block text-xs font-normal text-fg-dim">
                             {tr(`onboarding.djLibrary.${library.id}Body`)}
@@ -656,7 +692,8 @@ export function OnboardingWizard({
                               data-testid={`onboarding-djlibrary-${library.id}`}
                               className="mt-1 block truncate text-xs text-fg-faint"
                             >
-                              {library.path}
+                              <Tooltip label={library.path} />
+                              <MiddleTruncatedPath path={library.path} />
                             </span>
                           )}
                         </span>
@@ -688,9 +725,15 @@ export function OnboardingWizard({
                 </div>
                 {reachesProgram && destination === 'folder' && (
                   <p className="mt-3 flex min-w-0 items-center gap-2 text-sm text-fg-muted">
-                    <span data-testid="onboarding-dj-folder" className="min-w-0 truncate">
+                    {/* Grows to the row's width rather than to its text: the path is cut to
+                        fit the width it measures, and a width taken from the cut text
+                        would shrink it again on every pass. */}
+                    <span data-testid="onboarding-dj-folder" className="min-w-0 flex-1 truncate">
                       <Tooltip label={local.outputDir} />
-                      {tr('onboarding.djFolder', { folder: local.outputDir })}
+                      <MiddleTruncatedPath
+                        path={local.outputDir}
+                        text={tr('onboarding.djFolder', { folder: local.outputDir })}
+                      />
                     </span>
                     <button
                       type="button"
@@ -706,12 +749,22 @@ export function OnboardingWizard({
               </>
             )}
           </div>
+          {/* A sibling over the body's last lines, not a mask on it: a mask would also
+              fade the focus ring of a control sitting at the bottom edge. */}
+          <div
+            aria-hidden="true"
+            data-testid="onboarding-scroll-fade"
+            hidden={!moreBelow}
+            className="pointer-events-none relative -mt-10 h-10 shrink-0 bg-gradient-to-b from-transparent to-[var(--color-panel)]"
+          />
 
           <div className="mt-6 flex shrink-0 items-center justify-between border-t border-[var(--color-line)] pt-4">
             <button
               type="button"
               data-testid="onboarding-skip"
-              onClick={() => (step > 0 ? finish() : onFinish(buildOnboardingPatch(null, settings)))}
+              onClick={() =>
+                step > lastOpeningStep ? finish() : onFinish(buildOnboardingPatch(null, settings))
+              }
               className="press rounded-lg px-3 py-2 text-sm text-fg-muted hover:text-fg"
             >
               {tr('onboarding.skip')}
@@ -733,28 +786,44 @@ export function OnboardingWizard({
                   />
                 ))}
               </div>
-              {step > 0 && (
-                <button
-                  type="button"
-                  data-testid="onboarding-back"
-                  onClick={() => {
-                    setDir('back')
-                    setStep((s) => s - 1)
-                  }}
-                  className="press rounded-lg px-4 py-2 text-sm text-fg-muted hover:text-fg"
-                >
-                  {tr('onboarding.back')}
-                </button>
-              )}
+              {/* The first step keeps Back's place, unseen and out of reach, so the dots
+                  do not jump left when it appears on the second. */}
               <button
-                ref={nextRef}
-                type="submit"
-                data-testid="onboarding-next"
-                disabled={STEPS[step] === 'mac' && otherMac && adoptedDir === null}
-                className="press rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]"
+                type="button"
+                data-testid="onboarding-back"
+                aria-hidden={step === 0 || undefined}
+                tabIndex={step === 0 ? -1 : undefined}
+                onClick={() => {
+                  setDir('back')
+                  setStep((s) => s - 1)
+                }}
+                className={`press rounded-lg px-4 py-2 text-sm text-fg-muted hover:text-fg ${step === 0 ? 'invisible' : ''}`}
               >
-                {isLast ? tr('onboarding.finish') : tr('onboarding.next')}
+                {tr('onboarding.back')}
               </button>
+              {/* Both labels size the slot, so Finish replacing Next on the last step
+                  leaves the footer where it was in every language. */}
+              <div data-testid="onboarding-next-slot" className="grid">
+                {(['next', 'finish'] as const).map((label) => (
+                  <span
+                    key={label}
+                    data-testid="onboarding-next-sizer"
+                    aria-hidden="true"
+                    className="invisible col-start-1 row-start-1 whitespace-nowrap px-4 py-2 text-center text-sm font-medium"
+                  >
+                    {tr(`onboarding.${label}`)}
+                  </span>
+                ))}
+                <button
+                  ref={nextRef}
+                  type="submit"
+                  data-testid="onboarding-next"
+                  disabled={STEPS[step] === 'mac' && otherMac && adoptedDir === null}
+                  className="press col-start-1 row-start-1 whitespace-nowrap rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40 disabled:hover:bg-[var(--color-accent)]"
+                >
+                  {isLast ? tr('onboarding.finish') : tr('onboarding.next')}
+                </button>
+              </div>
             </div>
           </div>
         </form>

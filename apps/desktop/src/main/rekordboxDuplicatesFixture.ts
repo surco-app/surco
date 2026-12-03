@@ -1,14 +1,39 @@
+import { pbkdf2Sync } from 'node:crypto'
+import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import { REKORDBOX_KEY } from './rekordboxDb'
 
 export const OLD = '2024-01-01 00:00:00.000 +00:00'
 
+const derived = new Map<string, string>()
+
+// The passphrase costs SQLCipher's 256000-round derivation on every open, about 150 ms; the
+// tests open the collection a dozen times each and ran past the 5 s timeout under load. The
+// raw key is derived once per collection, as Surco does, and every later open takes it.
+export function rawKeyOf(path: string): string {
+  const salt = Buffer.alloc(16)
+  const fd = openSync(path, 'r')
+  try {
+    readSync(fd, salt, 0, 16, 0)
+  } finally {
+    closeSync(fd)
+  }
+  const id = salt.toString('hex')
+  let key = derived.get(id)
+  if (!key) {
+    key = `x'${pbkdf2Sync(REKORDBOX_KEY, salt, 256000, 32, 'sha512').toString('hex')}${id}'`
+    derived.set(id, key)
+  }
+  return key
+}
+
 export function openEncrypted(path: string): Database.Database {
+  const created = existsSync(path) && statSync(path).size > 0
   const db = new Database(path)
   db.pragma(`cipher='sqlcipher'`)
   db.pragma('legacy=4')
-  db.pragma(`key='${REKORDBOX_KEY}'`)
+  db.pragma(created ? `key="${rawKeyOf(path)}"` : `key='${REKORDBOX_KEY}'`)
   return db
 }
 

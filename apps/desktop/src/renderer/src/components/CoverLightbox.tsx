@@ -50,7 +50,8 @@ export function CoverLightbox({ src, fullResFrom, nav, onClose }: Props): React.
       backdropTestId="cover-lightbox-backdrop"
       dialogTestId="cover-lightbox"
       label={tr('editor.coverView')}
-      className="flex max-h-[90vh] max-w-[90vw] flex-col items-center gap-2"
+      cap="90vh"
+      className="flex max-w-[90vw] flex-col items-center gap-2"
     >
       <img
         data-testid="cover-lightbox-img"

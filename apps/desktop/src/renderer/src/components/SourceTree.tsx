@@ -23,6 +23,7 @@ import type { NewPlaylist } from '../lib/commands'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { isPendingNode, subtreeCounts, subtreeIds } from '../lib/playlistEdits'
 import { carriesOnlyFiles, draggedRows, isTreeNodeDrag, TREE_NODE_TYPE } from '../lib/reorderDrag'
+import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import { formatCount } from '../lib/stats'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
@@ -73,6 +74,7 @@ export const SourceTree = memo(function SourceTree({
   fixed,
   onExportUsb,
   newPlaylistRef,
+  missingFiles,
 }: {
   width: number
   title: string
@@ -109,6 +111,8 @@ export const SourceTree = memo(function SourceTree({
   // The USB export, offered where it exists: rekordbox's tree on macOS and Windows.
   onExportUsb?: () => void
   newPlaylistRef?: { current: NewPlaylist | null }
+  // How many tracks of each opened playlist have no file on disk, keyed `source:id`.
+  missingFiles?: Record<string, number>
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [query, setQuery] = useState('')
@@ -398,6 +402,9 @@ export const SourceTree = memo(function SourceTree({
     trail?: string,
   ): React.JSX.Element => {
     const isFolder = node.kind === 'folder'
+    // Drawn as a line, but still the DJ's playlist: the row keeps selecting, its menu,
+    // moving and dropping, so it can be renamed, deleted or moved from here.
+    const divider = !hits && isSeparatorPlaylist(node)
     const emptyFolder = isFolder && node.children?.length === 0
     const parentCrate =
       !hits && Boolean(edit?.crates) && !isFolder && (node.children?.length ?? 0) > 0
@@ -547,77 +554,98 @@ export const SourceTree = memo(function SourceTree({
                 : ''
             }`}
           >
-            {isFolder &&
-              (emptyFolder ? (
-                <span className="w-3 shrink-0" />
-              ) : (
-                <Chevron size={12} className="shrink-0 text-fg-faint" aria-hidden="true" />
-              ))}
-            {parentCrate && <span className="w-3 shrink-0" />}
-            {recent && (
-              <Clock
-                size={13}
-                data-testid="source-node-recent-icon"
-                className="shrink-0 text-fg-faint"
-                aria-hidden="true"
-              />
-            )}
-            {review && (
-              <History
-                size={13}
-                data-testid="source-node-review-icon"
-                className="shrink-0 text-fg-faint"
-                aria-hidden="true"
-              />
-            )}
-            {all && (
-              <Library
-                size={13}
-                data-testid="source-node-all-icon"
-                className="shrink-0 text-fg-faint"
-                aria-hidden="true"
-              />
-            )}
-            {smart && (
-              <ListFilter
-                size={13}
-                data-testid="source-node-smart-icon"
-                className="shrink-0 text-fg-faint"
-                aria-hidden="true"
-              />
-            )}
-            {matching && (
-              <MatchingIcon
-                size={13}
-                data-testid="source-node-matching-icon"
-                className="shrink-0 text-fg-faint"
-              />
-            )}
-            <span
-              data-node-name
-              dir="auto"
-              className={`min-w-0 truncate ${node.name.trim() === '' ? 'text-fg-faint' : ''}`}
-            >
-              {node.name.trim() === '' ? tr('sources.tree.unnamed') : node.name}
-            </span>
-            <Tooltip label={cutName === node.id ? node.name : ''} />
-            {trail && <span className="min-w-0 truncate text-xs text-fg-faint">{trail}</span>}
-            {dropOn?.id === node.id ? (
-              <span
-                data-testid="source-drop-count"
-                className="ml-auto text-xs text-[var(--color-accent)]"
-              >
-                {`+${dropOn.count}`}
-              </span>
+            {divider ? (
+              <>
+                <hr
+                  data-testid={`source-node-separator-${node.id}`}
+                  className="h-px w-full border-0 bg-[var(--color-line)]"
+                />
+                <span className="sr-only">{node.name}</span>
+              </>
             ) : (
-              !isFolder && (
+              <>
+                {isFolder &&
+                  (emptyFolder ? (
+                    <span className="w-3 shrink-0" />
+                  ) : (
+                    <Chevron size={12} className="shrink-0 text-fg-faint" aria-hidden="true" />
+                  ))}
+                {parentCrate && <span className="w-3 shrink-0" />}
+                {recent && (
+                  <Clock
+                    size={13}
+                    data-testid="source-node-recent-icon"
+                    className="shrink-0 text-fg-faint"
+                    aria-hidden="true"
+                  />
+                )}
+                {review && (
+                  <History
+                    size={13}
+                    data-testid="source-node-review-icon"
+                    className="shrink-0 text-fg-faint"
+                    aria-hidden="true"
+                  />
+                )}
+                {all && (
+                  <Library
+                    size={13}
+                    data-testid="source-node-all-icon"
+                    className="shrink-0 text-fg-faint"
+                    aria-hidden="true"
+                  />
+                )}
+                {smart && (
+                  <ListFilter
+                    size={13}
+                    data-testid="source-node-smart-icon"
+                    className="shrink-0 text-fg-faint"
+                    aria-hidden="true"
+                  />
+                )}
+                {matching && (
+                  <MatchingIcon
+                    size={13}
+                    data-testid="source-node-matching-icon"
+                    className="shrink-0 text-fg-faint"
+                  />
+                )}
                 <span
-                  data-testid={`source-node-count-${node.id}`}
-                  className="ml-auto text-xs tabular-nums text-fg-faint"
+                  data-node-name
+                  dir="auto"
+                  className={`min-w-0 truncate ${node.name.trim() === '' ? 'text-fg-faint' : ''}`}
                 >
-                  {node.count !== undefined && formatCount(node.count, i18n.language)}
+                  {node.name.trim() === '' ? tr('sources.tree.unnamed') : node.name}
                 </span>
-              )
+                <Tooltip label={cutName === node.id ? node.name : ''} />
+                {trail && <span className="min-w-0 truncate text-xs text-fg-faint">{trail}</span>}
+                {dropOn?.id === node.id ? (
+                  <span
+                    data-testid="source-drop-count"
+                    className="ml-auto text-xs text-[var(--color-accent)]"
+                  >
+                    {`+${dropOn.count}`}
+                  </span>
+                ) : (
+                  !isFolder && (
+                    <span
+                      data-testid={`source-node-count-${node.id}`}
+                      className="ml-auto flex items-center gap-1.5 text-xs tabular-nums text-fg-faint"
+                    >
+                      {missingFiles?.[`${source}:${node.id}`] ? (
+                        <MissingFilesDot
+                          testid={`source-node-missing-${node.id}`}
+                          label={tr('sources.missing', {
+                            count: missingFiles[`${source}:${node.id}`],
+                            name: node.name,
+                          })}
+                        />
+                      ) : null}
+                      {node.count !== undefined && formatCount(node.count, i18n.language)}
+                    </span>
+                  )
+                )}
+              </>
             )}
           </button>
         )}
@@ -949,3 +977,13 @@ export const SourceTree = memo(function SourceTree({
     </div>
   )
 })
+
+// The pointer target is wider than the 6px dot, so its tooltip can be found by hovering.
+function MissingFilesDot({ testid, label }: { testid: string; label: string }): React.JSX.Element {
+  return (
+    <span data-testid={testid} role="img" aria-label={label} className="-m-1 p-1">
+      <span className="block h-1.5 w-1.5 rounded-full bg-warn" />
+      <Tooltip label={label} />
+    </span>
+  )
+}
