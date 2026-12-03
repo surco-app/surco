@@ -458,6 +458,29 @@ describe('switching off while tracks wait', () => {
   })
 })
 
+describe('tracks whose file is gone', () => {
+  // A collection keeps entries whose file was deleted; listing them again on every run
+  // would show progress for work that can never happen.
+  it('drops a gone file from missing once compute has found it gone', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const gone = join(work, 'deleted.mp3')
+
+    expect(await invoke('similar:missing', [gone])).toEqual([gone])
+    expect(await invoke('similar:compute', gone)).toBe(false)
+    expect(await invoke('similar:missing', [gone])).toEqual([])
+  })
+
+  it('still drops it when Surco remembers a date for it', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const gone = join(work, 'deleted-known.mp3')
+    remembered.set(gone, 123)
+
+    await invoke('similar:compute', gone)
+
+    expect(await invoke('similar:missing', [gone])).toEqual([])
+  })
+})
+
 describe('a broken startup', () => {
   it('never rejects to the renderer when the asset check throws', async () => {
     vi.mocked(embeddingAssetsReady).mockRejectedValue(new Error('disk'))

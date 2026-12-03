@@ -17,6 +17,8 @@ import { getSettings, saveSettings } from './settings'
 import { embedInWorker, releaseEmbeddingWorker } from './worker'
 
 const PROGRESS_INTERVAL_MS = 100
+// Remembered in `failed` for a file that was gone when compute looked: no real date equals it
+const GONE = -1
 
 interface Deps {
   broadcast: (channel: string, status: SimilarStatus) => void
@@ -169,7 +171,11 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
       await started
       if (status.state !== 'ready') return false
       const mtimeMs = await mtimeOf(path)
-      if (mtimeMs === null || failed.get(path) === mtimeMs) return false
+      if (mtimeMs === null) {
+        failed.set(path, GONE)
+        return false
+      }
+      if (failed.get(path) === mtimeMs) return false
       if ((await store()).get(path, mtimeMs)) return true
       const pending = inFlight.get(path)
       if (pending) return await pending
@@ -192,6 +198,7 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
       // collection, and ten thousand dates from a NAS take about a minute. A file never read
       // counts as done if it has any vector; compute() asks the disk when it gets there.
       for (const path of paths) {
+        if (failed.get(path) === GONE) continue
         if (!dates.knows(path)) {
           if (!vectors.entries().has(path) && !failed.has(path)) missing.push(path)
           continue
