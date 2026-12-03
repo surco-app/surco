@@ -268,6 +268,29 @@ describe('useRekordboxEdits', () => {
     await waitFor(() => expect(loadRekordboxPlaylist).toHaveBeenCalledTimes(3))
   })
 
+  // A move that failed before its write still leaves the queue: left counted, it kept the
+  // playlist from ever being read again after the moves that followed.
+  it('re-reads the playlist after a later move when an earlier one threw before its write', async () => {
+    const { result, client, loadRekordboxPlaylist } = setup(Promise.resolve({ applied: true }))
+    await waitFor(() => expect(result.current.entries).toHaveLength(3))
+    const move = () =>
+      result.current.edit(
+        { kind: 'move', playlistId: 'f', linkIds: ['c'], beforeLinkId: 'a' },
+        'Factory',
+      )
+    const draw = vi.spyOn(client, 'setQueryData').mockImplementationOnce(() => {
+      throw new Error('draw failed')
+    })
+    await act(async () => {
+      await expect(move()).rejects.toThrow('draw failed')
+    })
+    draw.mockRestore()
+    await act(async () => {
+      await move()
+    })
+    expect(loadRekordboxPlaylist).toHaveBeenCalledTimes(2)
+  })
+
   // A move that lands where it already was comes back applied with no write: the collection
   // is still re-read, but there is nothing to announce.
   it('re-reads and stays quiet for a move that changed nothing', async () => {
