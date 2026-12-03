@@ -96,6 +96,11 @@ export function registerAppleMusicIpc(
           'activity.appleMusicLibrary',
           async () => {
             const lib = await dumpAppleMusicLibrary()
+            if (lib === null) {
+              const saved = loadLibraryCache()
+              if (saved === null) throw new Error('Music is closed and no library was saved')
+              return saved
+            }
             saveLibraryCache(lib)
             return lib
           },

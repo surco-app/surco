@@ -306,6 +306,8 @@ export async function appleMusicEntryLocation(persistentId: string): Promise<str
 // answered with what Music itself said while it was open: its saved library holds no
 // locations. An empty answer would read as an entry without a file, so an entry a closed
 // Music never answered is null, unknown, which the window treats like any unanswered lookup.
+// Surco forgets an entry it relinks or deletes, and the next library read drops the entries
+// Music no longer lists, so a remembered file is never one Music stopped using.
 const answeredLocations = new Map<string, string>()
 
 export async function musicEntryLocationIfOpen(
@@ -889,13 +891,20 @@ export function parseLibraryDump(stdout: string): AppleMusicLookupCandidate[] {
   return pairs
 }
 
-export async function dumpAppleMusicLibrary(): Promise<AppleMusicLookupCandidate[]> {
+// Null when Music is closed: Surco reads the library as soon as its window opens, and a plain
+// tell launched the Music the user had quit and kept it busy reading every track.
+export async function dumpAppleMusicLibrary(): Promise<AppleMusicLookupCandidate[] | null> {
   // maxBuffer: a large library's dump can exceed execFile's 1 MB default; ~64 MB holds
   // hundreds of thousands of "name<tab>artist" rows so the snapshot never truncates.
-  const stdout = await runOsascript(buildLibraryDumpScript(), {
+  const stdout = await askWhileMusicOpen(buildLibraryDumpScript(), runOsascript, {
     maxBuffer: 64 * 1024 * 1024,
   })
-  return parseLibraryDump(stdout)
+  if (stdout.trim() === MUSIC_CLOSED) return null
+  const library = parseLibraryDump(stdout)
+  const listed = new Set(library.map((e) => e.persistentId))
+  for (const persistentId of answeredLocations.keys())
+    if (!listed.has(persistentId)) answeredLocations.delete(persistentId)
+  return library
 }
 
 const REVIEW_RS = '\u001e'
@@ -1633,6 +1642,7 @@ export async function relinkAppleMusicEntry(
     await run(buildRelinkScript(persistentId, path))
   } finally {
     forgetTrackLocation(persistentId)
+    answeredLocations.delete(persistentId)
   }
 }
 
@@ -1663,6 +1673,7 @@ export async function deleteFromAppleMusic(
   expectedLabel: string | null,
   location?: string,
 ): Promise<string | null> {
+  answeredLocations.delete(persistentId)
   const stdout = await runOsascript(
     buildDeleteScript(persistentId, expectedLabel as string, location),
   )

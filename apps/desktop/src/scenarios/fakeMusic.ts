@@ -547,7 +547,8 @@ export function appleMusicModule(real: AppleMusic): AppleMusic {
           p.entries.push(toPid)
       return 'carried'
     },
-    dumpAppleMusicLibrary: async () => real.parseLibraryDump(libraryDump()),
+    dumpAppleMusicLibrary: async () =>
+      state.running ? real.parseLibraryDump(libraryDump()) : null,
     dumpMusicReview: async () => real.parseReviewDump(reviewDump()),
     musicFileEntries: (candidates, launch, _run, keyOf, like) =>
       real.musicFileEntries(candidates, launch, run, keyOf, like),
