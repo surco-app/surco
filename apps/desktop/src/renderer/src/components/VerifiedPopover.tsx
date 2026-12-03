@@ -65,7 +65,7 @@ export function detailText(
 // A place that did not add up (or could not be read) is marked in amber, never checked.
 export function VerifiedPopover({ checks }: { checks: PlaceCheck[] }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
-  const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown } = useSplitMenu()
+  const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown, keyed } = useSplitMenu()
   const [pos, setPos] = useState<MenuPlacement | null>(null)
   useCloseOnMove(open, menuRef, setOpen)
   useKeepInWindow(open, pos, menuRef, setPos)
@@ -112,6 +112,7 @@ export function VerifiedPopover({ checks }: { checks: PlaceCheck[] }): React.JSX
             ref={menuRef}
             role="dialog"
             data-testid="verify-popover"
+            data-bare={keyed}
             aria-label={tr('verify.title')}
             tabIndex={-1}
             onKeyDown={onMenuKeyDown}

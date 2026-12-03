@@ -644,3 +644,25 @@ describe('CueRuleRow block menus from the keyboard', () => {
     expect(screen.getByTestId('cue-rule-0-when')).toHaveFocus()
   })
 })
+
+// The words and swatches of a rule open with Space or Return as well as the pointer: a
+// keystroke gets its menu on the next frame, a click keeps the pop.
+describe('CueRuleRow menu entrance', () => {
+  it('opens a word menu and a palette without the pop when a key opened them', () => {
+    setup(RULE)
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cue-rule-0-from'))
+    expect(screen.getByTestId('cue-rule-0-from-menu')).toHaveAttribute('data-bare', 'true')
+    fireEvent.click(swatches()[0])
+    expect(screen.getByTestId('cue-rule-0-color-2-palette')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened them', () => {
+    setup(RULE)
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('cue-rule-0-from'))
+    expect(screen.getByTestId('cue-rule-0-from-menu')).toHaveAttribute('data-bare', 'false')
+    fireEvent.click(swatches()[0])
+    expect(screen.getByTestId('cue-rule-0-color-2-palette')).toHaveAttribute('data-bare', 'false')
+  })
+})

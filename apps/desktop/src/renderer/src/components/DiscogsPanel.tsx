@@ -24,6 +24,7 @@ import { Trans, useTranslation } from 'react-i18next'
 import { DISCOGS_FORMATS } from '../../../shared/defaults'
 import type { ReleaseTrack, SearchProviderId, SearchResult } from '../../../shared/types'
 import type { DiscogsBrowser } from '../hooks/useDiscogsBrowser'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { fitOverflow } from '../hooks/useMiddleTruncatedTitle'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { catalogsAfter } from '../lib/catalogScope'
@@ -415,7 +416,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               animationDelay: `${STAGGER_DELAYS_MS[i] ?? 0}ms`,
             }}
             data-entering={mountedKeys.has(rk) ? 'false' : 'true'}
-            className={`press ${mountedKeys.has(rk) ? '' : 'result-in'} ${freshKeys.has(rk) ? 'result-new' : ''} group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors compact:py-1 is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
+            className={`${mountedKeys.has(rk) ? '' : 'result-in'} ${freshKeys.has(rk) ? 'result-new' : ''} group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors compact:py-1 is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
               // The open card takes no fill: the tracklist unfolding under it already
               // says which one is open, and the applied track keeps the column's only fill.
               expanded ? '' : 'hover:bg-[var(--color-hover)]/85'
@@ -677,6 +678,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               onClear={() => setQuery('')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
+                  if (e.nativeEvent.isComposing) return
                   setOpenedFor({ id: trackId })
                   doSearch()
                 }
@@ -1068,6 +1070,8 @@ function CollapsibleTracks({
   const lastContent = useRef<React.ReactNode>(null)
   if (open && children) lastContent.current = children
   const inner = useRef<HTMLDivElement>(null)
+  // Enter on a result unfolds it on the next frame: a keystroke gets no grow.
+  const keyed = useKeyedChange(open)
 
   // Al plegar, el contenido sigue montado para que la animación de cierre no parpadee, y
   // `inert` lo saca del tabulador: si no, el Tab entra en pistas invisibles. `inert` no
@@ -1089,14 +1093,15 @@ function CollapsibleTracks({
   return (
     <div
       data-testid="discogs-tracks-collapse"
-      className={`grid transition-[grid-template-rows] duration-200 ease-standard motion-reduce:transition-none ${
+      data-bare={keyed}
+      className={`grid ${keyed ? 'transition-none' : 'transition-[grid-template-rows] duration-240 ease-standard motion-reduce:transition-none'} ${
         open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
       }`}
     >
       <div
         ref={inner}
         inert={!open}
-        className={`overflow-hidden transition-opacity duration-200 ${
+        className={`overflow-hidden ${keyed ? 'transition-none' : 'transition-opacity duration-240'} ${
           open ? 'opacity-100' : 'opacity-0'
         }`}
       >

@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 
 // The open/close transition for an editor section's body. It wraps the `{open && …}` each
 // section used to inline, and adds three things that snapping in and out never had:
@@ -43,7 +44,9 @@ export function SectionBody({ open, children, id }: Props): React.JSX.Element | 
   // growth isn't clipped, and as the reduced-motion path.
   const [maxHeight, setMaxHeight] = useState<number | undefined>(open ? undefined : 0)
   const innerRef = useRef<HTMLDivElement>(null)
-  const reduce = prefersReducedMotion()
+  // Folded or unfolded from the keyboard, it answers on the next frame like reduced motion.
+  const keyed = useKeyedChange(open)
+  const reduce = prefersReducedMotion() || keyed
   // Latest open/reduce for the callback ref below, so it can read them without being
   // recreated (which would detach and reattach the observer on every render).
   const stateRef = useRef({ open, reduce })
@@ -133,6 +136,7 @@ export function SectionBody({ open, children, id }: Props): React.JSX.Element | 
       id={id}
       data-testid="section-body"
       data-open={open}
+      data-bare={keyed}
       // Closing, the children outlive the fold by the length of the tween. `inert` keeps
       // the Tab key out of a body that is on its way to unmounting.
       inert={!open || undefined}

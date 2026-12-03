@@ -831,7 +831,6 @@
     "qualityDamaged": "Archivo dañado",
     "analyzing": "Analizando espectro…",
     "cleaned": {
-      "label": "Limpiado",
       "leading_one": "quitado un espacio al principio",
       "leading_other": "quitados {{count}} espacios al principio",
       "trailing_one": "quitado un espacio al final",
@@ -839,8 +838,7 @@
       "inner": "unidos los espacios repetidos",
       "invisible_one": "quitado un carácter invisible",
       "invisible_other": "quitados {{count}} caracteres invisibles",
-      "case": "mayúsculas y acentos como en tu biblioteca",
-      "undo": "Deshacer"
+      "case": "mayúsculas y acentos como en tu biblioteca"
     },
     "sectionForm": "Metadatos",
     "groupMetadata": "Archivo",
@@ -1006,6 +1004,7 @@
     "restoreRelease": "Restaurar las etiquetas de antes",
     "restoreField": "Restaurar",
     "applyTitleFormatHint": "Aplicar el formato del título a la selección",
+    "applyTitleFormatUnchanged": "Campo vacío o ya formateado",
     "deriveFromName": "Rellenar del nombre",
     "deriveFromNameHint": "Rellena los metadatos a partir del nombre del archivo",
     "clearMeta": "Borrar metadatos",

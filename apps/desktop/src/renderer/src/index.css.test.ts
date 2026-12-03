@@ -486,6 +486,15 @@ describe('press feedback', () => {
     expect(body).toContain('var(--duration-fast)')
     expect(body).toContain('var(--ease-standard)')
   })
+
+  it('does not shrink a button that is only aria-disabled, which stays focusable to explain itself but does nothing', () => {
+    const active = css.match(/\.press:active[^{]*\{/g) ?? []
+    expect(active.length).toBeGreaterThan(0)
+    for (const selector of active) {
+      expect(selector).toContain(':not(:disabled)')
+      expect(selector).toContain(':not([aria-disabled="true"])')
+    }
+  })
 })
 
 describe('Copias list fold', () => {
@@ -1181,6 +1190,23 @@ describe('list row cursor', () => {
     const pointer = css.indexOf('button:not(:disabled)')
     const rows = css.search(/button\[data-list-row\]\s*\{\s*cursor:\s*default;?\s*\}/)
     expect(rows).toBeGreaterThan(pointer)
+  })
+})
+
+// A menu opened from the keyboard is marked data-bare and must skip its pop, reduced motion
+// or not: the keystroke's answer is the next frame.
+describe('menus opened from the keyboard', () => {
+  it('drops the pop of a bare menu', () => {
+    expect(css).toMatch(
+      /\.animate-pop-flat\[data-bare=["']true["']\]\s*\{\s*animation:\s*none;\s*\}/,
+    )
+  })
+})
+
+describe('star punch', () => {
+  it('lasts at most 240ms, so a second rating is not waiting on the first flourish', () => {
+    const seconds = css.match(/\.star-punch\s*\{[^}]*animation: star-punch ([\d.]+)s/)?.[1]
+    expect(Number(seconds) * 1000).toBeLessThanOrEqual(240)
   })
 })
 

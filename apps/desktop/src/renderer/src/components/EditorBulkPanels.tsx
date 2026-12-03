@@ -26,9 +26,9 @@ export function BulkActionSection({
   return (
     <div
       data-testid={testid}
-      className="mt-6 border-t border-[var(--color-line)] pt-5 compact:mt-3 compact:pt-3"
+      className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
     >
-      <p className="text-sm font-medium text-fg-muted">{title}</p>
+      <p className="text-section font-semibold text-fg-muted">{title}</p>
       <button
         type="button"
         data-testid={buttonTestid}
@@ -57,9 +57,9 @@ export function OverwriteNotice({
   return (
     <div
       data-testid="overwrite-notice"
-      className="mt-6 border-t border-[var(--color-line)] pt-5 compact:mt-3 compact:pt-3"
+      className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
     >
-      <p className="text-sm font-medium text-fg-muted">{title}</p>
+      <p className="text-section font-semibold text-fg-muted">{title}</p>
       <p
         className={`mt-2 text-xs ${lossy ? 'text-danger' : 'text-fg-dim'}`}
         data-testid="overwrite-hint"

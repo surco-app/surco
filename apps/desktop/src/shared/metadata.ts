@@ -72,3 +72,9 @@ export function searchHintsOf(meta: TrackMetadata): SearchHints {
     isrc: meta.isrc,
   }
 }
+
+// European keyboards type "128,5". Number() reads that as NaN, so the tempo was lost
+// everywhere downstream; every consumer normalizes through here. Validation stays with them.
+export function bpmText(value: string): string {
+  return value.trim().replace(',', '.')
+}

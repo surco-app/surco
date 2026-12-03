@@ -723,6 +723,17 @@ describe('pistas de una tarjeta plegada', () => {
     expect(screen.getAllByTestId('discogs-result')[1]).toHaveFocus()
   })
 
+  // Return that closes an IME composition must not also launch the search.
+  it('does not search on an Enter that confirms a composition', () => {
+    const doSearch = vi.fn()
+    renderPanel(browser({ doSearch, query: 'にほん' }))
+    const input = screen.getByTestId('discogs-query')
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(doSearch).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(doSearch).toHaveBeenCalledTimes(1)
+  })
+
   // El roving de ↑/↓ no puede parar en las pistas de una tarjeta plegada: siguen montadas
   // por la animación, así que ↓ se detenía en una pista invisible y la columna parecía
   // congelada en el primer álbum. Sólo cuentan los elementos fuera de un contenedor `inert`.
@@ -1482,5 +1493,29 @@ describe('DiscogsPanel once a match is applied', () => {
     renderApplied(false)
     expect(screen.getAllByTestId('result-card')).toHaveLength(4)
     expect(screen.queryByTestId('discogs-show-rest')).toBeNull()
+  })
+})
+
+// Enter on a result unfolds its tracks from the keyboard, and a keystroke expects its answer
+// on the next frame: the tracks land without the grow. The click keeps it.
+describe('unfolding a result', () => {
+  const results = [
+    { provider: 'discogs', id: 1, title: 'Uno', thumb: '' },
+  ] as unknown as DiscogsBrowser['results']
+
+  it('unfolds without the grow when a key opened it', () => {
+    fireEvent.pointerDown(window)
+    const { rerender } = renderPanel(browser({ results }))
+    fireEvent.keyDown(window, { key: 'Enter' })
+    rerender(panel(browser({ results, openKey: 'discogs:1' })))
+    expect(screen.getByTestId('discogs-tracks-collapse')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the grow when a click opened it', () => {
+    fireEvent.keyDown(window, { key: 'Enter' })
+    const { rerender } = renderPanel(browser({ results }))
+    fireEvent.pointerDown(window)
+    rerender(panel(browser({ results, openKey: 'discogs:1' })))
+    expect(screen.getByTestId('discogs-tracks-collapse')).toHaveAttribute('data-bare', 'false')
   })
 })

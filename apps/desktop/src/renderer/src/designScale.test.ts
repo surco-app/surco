@@ -217,11 +217,12 @@ const ROW_BUTTONS = new Set([
   'components/ActivityPanel.tsx: data-testid="activity-row"',
   'components/CueGridControls.tsx: data-testid="cues-grid-double"',
   'components/CueGridControls.tsx: data-testid="cues-grid-half"',
+  'components/DiscogsPanel.tsx: data-testid="discogs-result"',
   'components/DiscogsPanel.tsx: data-testid="discogs-track"',
   'components/HelpModal.tsx: data-testid={`help-q-*`}',
   'components/PlaylistTree.tsx: data-testid="playlists-create"',
   'components/PlaylistTree.tsx: data-testid={`playlists-folder-*`}',
-  'components/SectionHeader.tsx: onClick={onToggle}',
+  'components/SectionHeader.tsx: onClick={toggle}',
   'components/SourceTree.tsx: data-testid={`source-node-*`}',
   'components/TagListBulkField.tsx: data-testid={`*-per-track-toggle`}',
 ])

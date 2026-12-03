@@ -1,16 +1,17 @@
 import { Braces, ChevronDown, Undo2 } from 'lucide-react'
 import type React from 'react'
-import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { useLatest } from '../hooks/useLatest'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import type { TagList } from '../lib/bulkEdit'
 import { csvHas, toggleCsv } from '../lib/csv'
-import type { FieldCleanedNote, FieldFormatAction, FieldRestore } from '../lib/fieldSpecs'
+import type { FieldFormatAction, FieldRestore } from '../lib/fieldSpecs'
 import type { FieldWidth } from '../lib/fields'
+import { caretAtEdge } from '../lib/keymap'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { holdPendingEdit } from '../lib/pendingEdits'
-import { CleanSpark } from './CleanSpark'
 import { FieldInsertMenu, type InsertSource } from './FieldInsertMenu'
 import { showOption } from './Select'
 import { SuggestionChips } from './SuggestionChips'
@@ -33,13 +34,21 @@ const WIDTH_CLASS: Record<FieldWidth, string> = {
 
 // The box grows its right padding with the buttons inside it, never its width.
 const BUTTON_SLOT = ['right-1.5', 'right-7', 'right-12.5']
+export const FIELD_BOX_CLASS =
+  'w-full rounded-lg border px-2.5 py-1.5 text-sm outline-none compact:py-1 placeholder:text-fg-faint border-[var(--color-line-strong)] bg-[var(--color-field-rest)] transition-colors focus:border-[var(--color-accent)] focus:bg-[var(--color-field)]'
+
+export const FIELD_LABEL_BESIDE_CLASS =
+  'mb-1.5 compact:mb-0.5 beside:col-start-1 beside:mb-0 beside:min-h-[34px] compact:beside:min-h-[30px] beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right'
+
 const BUTTON_PADDING = ['', 'pr-8', 'pr-14', 'pr-20']
 
-// The field-* inputs in DOM order are the set Tab and Enter step through.
-function focusFieldBeside(from: HTMLElement, step: 1 | -1): void {
+// The field-* text boxes in DOM order are the set Enter steps through. Field draws its input
+// with no type; a checkbox such as Compilation, or any other control, takes no text, so a
+// Return that landed on it would stop the walk there.
+export function focusFieldBeside(from: HTMLElement, step: 1 | -1): void {
   const fields = Array.from(
     document.querySelectorAll<HTMLElement>(
-      'input[data-testid^="field-"], textarea[data-testid^="field-"]',
+      'input[data-testid^="field-"]:not([type]), textarea[data-testid^="field-"]',
     ),
   )
   fields[fields.indexOf(from) + step]?.focus()
@@ -50,6 +59,9 @@ interface FieldProps {
   label: string
   value: string
   onChange: (v: string) => void
+  // A mixed field typed into and emptied again takes back what it wrote to the selection;
+  // false when there was nothing of its own left to take back.
+  onRevert?: () => boolean
   width?: FieldWidth
   multiline?: boolean
   // Joined onto a row after another bounded field: the label sits beside the box instead of
@@ -77,7 +89,6 @@ interface FieldProps {
   cleanResult?: string
   formatResult?: string
   formatAction?: FieldFormatAction
-  cleaned?: FieldCleanedNote
   restore?: FieldRestore
   // Filled by Surco from the analysis (Quality with its Auto on): shown, not typed into.
   readOnly?: boolean
@@ -93,6 +104,7 @@ export const Field = memo(function Field({
   label,
   value,
   onChange,
+  onRevert,
   width,
   multiline,
   inline,
@@ -112,7 +124,6 @@ export const Field = memo(function Field({
   cleanResult,
   formatResult,
   formatAction,
-  cleaned,
   restore,
   readOnly,
   readOnlyNote,
@@ -123,6 +134,7 @@ export const Field = memo(function Field({
   const requiredNoteId = useId()
   const mixedNoteId = useId()
   const readOnlyNoteId = useId()
+  const restoreNoteId = useId()
   const describedBy =
     [invalid && requiredNoteId, mixed && mixedNoteId, readOnly && readOnlyNoteId]
       .filter(Boolean)
@@ -131,6 +143,7 @@ export const Field = memo(function Field({
   // touch the global track array (and its O(n) pipeline) until they pause or leave.
   const [draft, setDraft] = useState(value)
   const [valuesOpen, setValuesOpen] = useState(false)
+  const valuesKeyed = useKeyedChange(valuesOpen)
   const [valueCut, setValueCut] = useState(false)
   const suggestionsHandoff = useSkeletonHandoff(
     !!suggesting && !(suggestions && suggestions.length > 0),
@@ -145,23 +158,36 @@ export const Field = memo(function Field({
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
   }, [valuesOpen])
-  const valuesTriggerRef = useRef<HTMLButtonElement>(null)
   const valuesListRef = useRef<HTMLDivElement>(null)
+  // Whether the box keeps what it knew at its last focus when the list hands the focus back:
+  // yes when the list opened from the box or a value was picked there, no when a click on
+  // the chevron opened it, since the box may never have had the focus before.
+  const keepMixedAtFocus = useRef(false)
   // The list takes the focus on its first value so the keyboard can reach it, and hands it
-  // back to the chevron when it closes with nothing else holding it.
+  // back to the text box when it closes with nothing else holding it: the chevron is out of
+  // the tab order, so a focus left there is a ring the user never sees.
   useEffect(() => {
     if (!valuesOpen) return
     const first = menuItems(valuesListRef.current, '[role="option"]')[0]
     if (first) showOption(valuesListRef.current, first)
     return () => {
       const at = document.activeElement
-      if (!at || at === document.body) valuesTriggerRef.current?.focus()
+      if (at && at !== document.body) return
+      const atFocus = mixedAtFocus.current
+      inputRef.current?.focus()
+      if (keepMixedAtFocus.current) mixedAtFocus.current = atFocus
     }
   }, [valuesOpen])
   // Tab is the next control, not the next value: closing hands the focus back to the
-  // chevron (the effect above) before the browser's own Tab runs, so it carries on from it.
+  // text box (the effect above) before the browser's own Tab runs, so it carries on from it.
   const onValuesKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape' || e.key === 'Tab') {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      setValuesOpen(false)
+      return
+    }
+    if (e.key === 'Tab') {
       setValuesOpen(false)
       return
     }
@@ -193,21 +219,82 @@ export const Field = memo(function Field({
     setDraft(next)
     onChange(next)
   }
+  // Typed text written on a pause, Enter, blur or flush. Text typed back to what the field
+  // held writes nothing, so it leaves no ⌘Z step and keeps the redo. A field that was mixed
+  // when it took the focus shows blank over values that differ: once a pause wrote one value
+  // over the selection, emptying it again takes that write back rather than blanking every
+  // track. Picking from the chips or the values list is a choice the DJ made, so it writes
+  // as asked and the field stops counting as mixed.
+  const mixedAtFocus = useRef(false)
+  function commitTyped(next: string): void {
+    const takeBack = mixedAtFocus.current && next === ''
+    if (!takeBack && next !== value) {
+      commit(next)
+      return
+    }
+    clearTimeout(timer.current)
+    dirty.current = false
+    if (takeBack && !onRevert?.()) setDraft(value)
+    else setDraft(next)
+  }
+  function pick(next: string): void {
+    mixedAtFocus.current = false
+    keepMixedAtFocus.current = true
+    commit(next)
+  }
   const typed = useRef(value)
   function onType(next: string): void {
     dirty.current = true
     typed.current = next
     setDraft(next)
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => commit(next), COMMIT_DEBOUNCE_MS)
+    timer.current = setTimeout(() => commitTyped(next), COMMIT_DEBOUNCE_MS)
+  }
+  const insertTriggerRef = useRef<HTMLButtonElement>(null)
+  const restoreRef = useRef<HTMLButtonElement>(null)
+  // The buttons inside the box are out of the tab order, so ↓ with the caret at the end of
+  // the text opens the field's menu or its values list, as a macOS combo box opens its list,
+  // and on a field with neither it moves to the restore arrow. ⌥↓ stays the step to the next
+  // track, mid-text ↓ stays the caret's, and with nothing to open the key is left alone. The
+  // values list and the arrow take the focus, and the blur that follows would write the
+  // half-typed text, over every track or over the value the arrow restores, so they wait
+  // until that text is written.
+  function openFromKeyboard(): boolean {
+    if (insertTriggerRef.current) {
+      insertTriggerRef.current.click()
+      return true
+    }
+    if (dirty.current) return false
+    if (listsValues) {
+      keepMixedAtFocus.current = true
+      setValuesOpen(true)
+      return true
+    }
+    if (restoreRef.current) {
+      restoreRef.current.focus()
+      return true
+    }
+    return false
   }
   // The form is keyboard-first, so Enter commits what's typed at once (no waiting on the
   // pause-debounce) and moves to the next field — type→Enter→type walks a whole release
-  // in without the mouse. The "next field" is the following field-* input in DOM order, the
-  // same set Tab steps through; the last field just commits with nowhere to advance. Any
-  // modifier (⌘/Ctrl/Alt/Shift, and the IME composition Enter) is left alone so it can't
-  // steal ⌘⏎ (convert) or an insert-menu selection.
+  // in without the mouse. The "next field" is the following field-* text box in DOM order;
+  // the last field just commits with nowhere to advance. Any modifier (⌘/Ctrl/Alt/Shift, and
+  // the IME composition Enter) is left alone so it can't steal ⌘⏎ (convert) or an
+  // insert-menu selection.
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>): void {
+    if (
+      e.key === 'ArrowDown' &&
+      !e.altKey &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.shiftKey &&
+      !e.nativeEvent.isComposing &&
+      caretAtEdge(e.currentTarget, 'end')
+    ) {
+      if (openFromKeyboard()) e.preventDefault()
+      return
+    }
     if (
       e.key !== 'Enter' ||
       multiline ||
@@ -219,24 +306,13 @@ export const Field = memo(function Field({
     )
       return
     e.preventDefault()
-    if (dirty.current) commit(draft)
+    if (dirty.current) commitTyped(draft)
     focusFieldBeside(e.currentTarget, 1)
   }
-  // A Tab from the field to its own arrow commits what was typed on the blur, the field
-  // stops being restorable and the arrow unmounts before it takes the focus, which would
-  // fall on the page. It carries on to the field the Tab was heading for: past an arrow
-  // after the box the next one, past one before the label of a short box the previous one.
-  const restoreRef = useRef<HTMLButtonElement>(null)
-  const towardRestore = useRef(false)
-  useLayoutEffect(() => {
-    if (restore || !towardRestore.current) return
-    towardRestore.current = false
-    if (inputRef.current) focusFieldBeside(inputRef.current, width === 'short' && !inline ? -1 : 1)
-  }, [restore, width, inline])
   // Text still in its pause is committed when a command or a selection change asks for it,
   // and when the field goes away. The selection flushes before it moves, so by the time a
   // track switch unmounts the field it is clean and nothing lands on the next track.
-  const latestCommit = useLatest(commit)
+  const latestCommit = useLatest(commitTyped)
   useEffect(() => {
     const flush = () => {
       if (dirty.current) latestCommit.current(typed.current)
@@ -272,7 +348,7 @@ export const Field = memo(function Field({
     ? 'min-h-[34px] compact:min-h-[30px] flex-row-reverse whitespace-nowrap'
     : width
       ? 'min-h-[34px] compact:min-h-[30px] beside:col-start-1 beside:self-start beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right'
-      : 'mb-1.5 compact:mb-0.5 beside:col-start-1 beside:mb-0 beside:min-h-[34px] compact:beside:min-h-[30px] beside:max-w-32 beside:flex-row-reverse beside:justify-start beside:text-right'
+      : FIELD_LABEL_BESIDE_CLASS
   const labelTag = (
     <label
       htmlFor={inputId}
@@ -298,16 +374,23 @@ export const Field = memo(function Field({
       type="button"
       data-testid={`field-restore-${name}`}
       aria-label={`${tr('editor.restoreField')} · ${restore.value}`}
-      // The field menu lists the restore too; without one the arrow is the keyboard's way in.
-      tabIndex={hasMenu ? -1 : undefined}
+      aria-describedby={restore.reasons ? restoreNoteId : undefined}
+      tabIndex={-1}
       ref={restoreRef}
-      // A blur would commit what is typed, the field would stop holding what the release
-      // wrote and the arrow would unmount before its click.
+      // A blur would commit what is typed, the field would stop holding what was
+      // written and the arrow would unmount before its click.
       onMouseDown={(e) => e.preventDefault()}
+      // Reached with ↓ from the box, so Escape and ↑ go back to it; Escape stops there
+      // rather than reach the app's own, which would clear the selection.
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' && e.key !== 'ArrowUp') return
+        e.preventDefault()
+        e.stopPropagation()
+        inputRef.current?.focus()
+      }}
       onClick={() => {
         clearTimeout(timer.current)
         dirty.current = false
-        setDraft(restore.value)
         restore.onRestore()
         inputRef.current?.focus()
       }}
@@ -320,7 +403,12 @@ export const Field = memo(function Field({
       }`}
     >
       <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-      <Tooltip label={`${tr('editor.restoreField')} · ${restore.value}`} />
+      <Tooltip label={`${tr('editor.restoreField')} · ${restore.value}`} hint={restore.reasons} />
+      {restore.reasons && (
+        <span id={restoreNoteId} className="sr-only">
+          {restore.reasons}
+        </span>
+      )}
     </button>
   )
   const labelEl = restoreAtLabel ? (
@@ -343,19 +431,17 @@ export const Field = memo(function Field({
     'aria-describedby': describedBy,
     value: draft,
     dir: 'auto',
+    spellCheck: width || name === 'catalogNumber' || name === 'isrc' ? false : undefined,
     readOnly,
     placeholder,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       onType(e.target.value),
     onKeyDown,
-    onBlur: (e: React.FocusEvent) => {
-      if (!dirty.current) return
-      towardRestore.current = !!restoreRef.current && e.relatedTarget === restoreRef.current
-      commit(draft)
-      // Only the render this commit brings: an arrow that stays keeps the focus it is given.
-      queueMicrotask(() => {
-        towardRestore.current = false
-      })
+    onFocus: () => {
+      mixedAtFocus.current = !!mixed
+    },
+    onBlur: () => {
+      if (dirty.current) commitTyped(draft)
     },
   }
   // An empty field should recede, not punch a dark hole in the panel: the fill
@@ -363,9 +449,7 @@ export const Field = memo(function Field({
   // border defines the input, and focus brings the accent ring + surface up.
   // A column of empty Album/Year/Genre boxes used to read as heavy black slabs
   // that dominated the form; now they wait quietly until you engage one.
-  const boxClass = `w-full rounded-lg border px-2.5 py-1.5 text-sm outline-none compact:py-1 placeholder:text-fg-faint ${
-    readOnly ? 'border-dashed' : ''
-  } border-[var(--color-line-strong)] bg-[var(--color-field-rest)] transition-colors hover:border-[var(--color-line-strong)] hover:bg-[var(--color-hover)]/50 focus:border-[var(--color-accent)] focus:bg-[var(--color-field)] ${BUTTON_PADDING[buttonCount]}`
+  const boxClass = `${FIELD_BOX_CLASS} ${readOnly ? 'border-dashed' : 'hover:bg-[var(--color-hover)]/50'} ${BUTTON_PADDING[buttonCount]}`
   const control = (
     <>
       <span
@@ -398,8 +482,11 @@ export const Field = memo(function Field({
               aria-label={`${label}: ${placeholderHint ?? placeholder ?? ''}`}
               aria-haspopup="listbox"
               aria-expanded={valuesOpen}
-              ref={valuesTriggerRef}
-              onClick={() => setValuesOpen((o) => !o)}
+              tabIndex={-1}
+              onClick={() => {
+                keepMixedAtFocus.current = false
+                setValuesOpen((o) => !o)
+              }}
               className="press absolute top-1/2 right-1 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
             >
               <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -412,6 +499,7 @@ export const Field = memo(function Field({
                 aria-label={label}
                 ref={valuesListRef}
                 onKeyDown={onValuesKeyDown}
+                data-bare={valuesKeyed}
                 className="animate-pop-flat absolute top-full right-0 left-0 z-20 mt-1 max-h-64 origin-top-right overflow-y-auto rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
               >
                 {mixedValues?.map(({ value: v, count }, i) => (
@@ -423,7 +511,7 @@ export const Field = memo(function Field({
                     data-testid={`field-values-${name}-option-${i}`}
                     onClick={() => {
                       setValuesOpen(false)
-                      commit(v)
+                      pick(v)
                     }}
                     className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
                   >
@@ -442,7 +530,7 @@ export const Field = memo(function Field({
                   data-testid={`field-values-clear-${name}`}
                   onClick={() => {
                     setValuesOpen(false)
-                    commit('')
+                    pick('')
                   }}
                   className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm text-fg-muted hover:bg-[var(--color-hover)]"
                 >
@@ -458,14 +546,23 @@ export const Field = memo(function Field({
             type="button"
             data-testid={`field-format-${name}`}
             aria-label={tr('editor.applyTitleFormatHint')}
-            disabled={formatAction.disabled}
-            onClick={formatAction.onApply}
-            className={`press absolute top-1/2 -translate-y-1/2 rounded p-1 text-fg-faint opacity-0 transition-opacity hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 enabled:group-focus-within:opacity-100 enabled:group-hover:opacity-100 disabled:group-focus-within:opacity-40 disabled:group-hover:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-faint ${
-              BUTTON_SLOT[Number(edgeButton)]
-            }`}
+            aria-disabled={formatAction.disabled || undefined}
+            tabIndex={-1}
+            onClick={formatAction.disabled ? undefined : formatAction.onApply}
+            className={`press absolute top-1/2 -translate-y-1/2 rounded p-1 text-fg-faint opacity-0 transition-opacity focus-visible:opacity-100 ${
+              formatAction.disabled
+                ? 'cursor-not-allowed group-focus-within:opacity-40 group-hover:opacity-40'
+                : 'hover:bg-[var(--color-hover)] hover:text-fg group-focus-within:opacity-100 group-hover:opacity-100'
+            } ${BUTTON_SLOT[Number(edgeButton)]}`}
           >
             <Braces className="h-3.5 w-3.5" aria-hidden="true" />
-            <Tooltip label={tr('editor.applyTitleFormatHint')} />
+            <Tooltip
+              label={
+                formatAction.disabled && formatAction.disabledReason
+                  ? formatAction.disabledReason
+                  : tr('editor.applyTitleFormatHint')
+              }
+            />
           </button>
         )}
         {hasMenu && (
@@ -477,36 +574,12 @@ export const Field = memo(function Field({
             formatResult={formatResult}
             restore={restore}
             inputRef={inputRef}
+            triggerRef={insertTriggerRef}
             onChange={commit}
             firstLine={multiline}
           />
         )}
       </span>
-      {cleaned && (
-        <span
-          data-testid={`field-cleaned-${name}`}
-          className={`mt-1 block text-xs text-fg-faint ${width ? '' : 'beside:col-start-2 beside:-mt-1'}`}
-        >
-          <span className="inline-flex items-center gap-1 font-medium text-good">
-            <CleanSpark />
-            <span className="sr-only">{tr('editor.cleaned.label')}</span>
-          </span>
-          {` ${cleaned.reasons}`}
-          {cleaned.onUndo && (
-            <>
-              {' · '}
-              <button
-                type="button"
-                data-testid={`field-cleaned-undo-${name}`}
-                onClick={cleaned.onUndo}
-                className="press text-[var(--color-accent)] hover:underline"
-              >
-                {tr('editor.cleaned.undo')}
-              </button>
-            </>
-          )}
-        </span>
-      )}
       {invalid && (
         <span id={requiredNoteId} className="sr-only">
           {tr('editor.requiredEmpty')}
@@ -534,6 +607,15 @@ export const Field = memo(function Field({
           />
         </span>
       )}
+      {audioDerived && !suggesting && !(suggestions && suggestions.length > 0) && (
+        <span className={`mt-1.5 flex ${width ? '' : 'beside:col-start-2 beside:mt-0'}`}>
+          <span
+            data-testid={`suggestion-slot-${name}`}
+            aria-hidden="true"
+            className="block h-[18px] w-11"
+          />
+        </span>
+      )}
       {suggestions && suggestions.length > 0 && (
         <div
           data-testid={`suggestions-${name}`}
@@ -549,7 +631,7 @@ export const Field = memo(function Field({
             audioDerived={audioDerived}
             onPick={(s) =>
               !(audioDerived && draft === s) &&
-              commit(
+              pick(
                 tagList
                   ? toggleCsv(draft, s, tagList.whole, tagList.separator)
                   : draft === s

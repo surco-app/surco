@@ -4,7 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type React from 'react'
 import { createRef, useLayoutEffect, useState } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../shared/editorSections'
 import { emptyMetadata } from '../../../shared/metadata'
@@ -26,6 +26,7 @@ import { convertGate } from '../lib/batch'
 import { coverSourceOf } from '../lib/coverSource'
 import { trackSignature } from '../lib/dirty'
 import { resetEditorPlace } from '../lib/editorPlace'
+import { activeScope, FOCUSABLE } from '../lib/keymap'
 import { OpenSettingsProvider } from '../lib/openSettingsContext'
 import type { PhrasedComment } from '../lib/phraseCountBatch'
 import { createQueryClient } from '../lib/queryClient'
@@ -193,6 +194,20 @@ function item(
   }
 }
 
+// jsdom ignores `inert`, Chromium does not: a focus() inside an inert subtree does nothing.
+// Tests about the maximized overlay install this so they see what the app sees.
+function honourInert(): void {
+  const realFocus = HTMLElement.prototype.focus
+  const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+    this: HTMLElement,
+    options?: FocusOptions,
+  ) {
+    if (this.closest('[inert]')) return
+    realFocus.call(this, options)
+  })
+  onTestFinished(() => spy.mockRestore())
+}
+
 function renderEditor(
   over: Partial<Omit<TrackItem, 'meta'>> & { id: string; meta?: Partial<TrackMetadata> },
   outputFormat: FormatSetting = 'wav',
@@ -268,6 +283,7 @@ function renderEditor(
   changeSettings: (next: Partial<Settings>) => void
   setFilesOpen: (filesOpen: boolean) => void
   rerenderItem: (next: typeof over) => void
+  rerenderCue: (cue: (typeof props)['rekordboxCue']) => void
   unmount: () => void
 } {
   const onProcess = vi.fn()
@@ -296,13 +312,17 @@ function renderEditor(
   const onExportCollection = vi.fn()
   // The panel reads "open Settings" from context now, so the spy rides a provider
   // exactly as App mounts it.
-  const ui = (filesOpen: boolean, current: typeof over = over) => (
+  const ui = (
+    filesOpen: boolean,
+    current: typeof over = over,
+    cue: Pick<typeof props, 'rekordboxCue'> = props,
+  ) => (
     <OpenSettingsProvider open={onOpenSettings}>
       <Editor
         item={item(current)}
         libraryIndex={props.libraryIndex ?? null}
         libraryLoading={props.libraryLoading}
-        rekordboxCue={props.rekordboxCue}
+        rekordboxCue={cue.rekordboxCue}
         searchInputRef={createRef<HTMLInputElement>()}
         onChange={onChange}
         onProcess={onProcess}
@@ -410,6 +430,7 @@ function renderEditor(
     changeSettings,
     setFilesOpen: (filesOpen: boolean) => rerenderUi(ui(filesOpen)),
     rerenderItem: (next: typeof over) => rerenderUi(ui(props.filesOpen ?? true, next)),
+    rerenderCue: (rekordboxCue) => rerenderUi(ui(props.filesOpen ?? true, over, { rekordboxCue })),
     unmount,
   }
 }
@@ -515,6 +536,68 @@ describe('Editor cues section', () => {
     expect(header).toHaveTextContent('120 BPM')
     expect(header).toHaveTextContent('6A')
     expect(screen.getByTestId('section-maximized-overlay')).toContainElement(header)
+  })
+
+  it('names the full cue editor dialog after the section, though it draws its own header', async () => {
+    Object.assign((window as unknown as { api: { cues: object } }).api.cues, {
+      trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue({
+        contentId: '103',
+        analysed: true,
+        grid: Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 })),
+        strong: [],
+        phrases: [],
+        cues: [],
+        wave: null,
+        durationMs: 400000,
+        fingerprint: 'f0',
+        gridFingerprint: '',
+      }),
+    })
+    renderEditor({ id: 'a', meta: { title: 'Pray' } }, 'wav', {
+      rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
+    })
+    await waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
+    fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+    await screen.findByTestId('cues-header')
+    expect(screen.getByRole('dialog', { name: i18n.t('editor.cues.title') })).toBe(
+      screen.getByTestId('section-maximized-overlay'),
+    )
+  })
+
+  // The cue editor can vanish while it is maximized (the track loses its rekordbox cues): with
+  // no overlay drawn the column must stay usable, and Escape must still clear the maximized
+  // state and leave the focus on the editor rather than on nothing.
+  it('leaves the editor usable when the maximized cue editor goes away under it', async () => {
+    honourInert()
+    Object.assign((window as unknown as { api: { cues: object } }).api.cues, {
+      trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue({
+        contentId: '103',
+        analysed: true,
+        grid: Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 })),
+        strong: [],
+        phrases: [],
+        cues: [],
+        wave: null,
+        durationMs: 400000,
+        fingerprint: 'f0',
+        gridFingerprint: '',
+      }),
+    })
+    const { rerenderCue } = renderEditor({ id: 'a' }, 'wav', {
+      rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
+    })
+    await waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
+    fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+    await screen.findByTestId('section-maximized-overlay')
+    rerenderCue(undefined)
+    expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+    const column = screen.getByTestId('editor-scroll').closest('[data-shortcut-scope="editor"]')
+    expect(column).not.toHaveAttribute('inert')
+    expect(() => fireEvent.keyDown(window, { key: 'Escape' })).not.toThrow()
+    expect(document.querySelector('[data-maximize-for="cues"]')).toBeNull()
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-section-header="properties"]'),
+    )
   })
 
   it('heads the full cue editor with the rekordbox artwork when the file carries none, as the list row does', async () => {
@@ -1025,6 +1108,45 @@ describe('Restoring one field a release replaced', () => {
   })
 })
 
+describe('Restoring a field the load-time clean-up changed', () => {
+  const cleaned = { title: { raw: 'Alpha  Mix', before: 'Alpha  Mix', to: 'Alpha Mix' } }
+
+  // The clean-up's way back is the same arrow as a release's, and like any edit it is one
+  // ⌘Z step: recorded before the change, or ⌘Z would skip it and undo the edit before.
+  it('offers the arrow and records the Undo step before putting the value as read back', () => {
+    const { onChange, onRecordUndo } = renderEditor(
+      { id: 'a', meta: { title: 'Alpha Mix' }, cleaned },
+      'wav',
+      { visibleFields: ['title'] },
+    )
+    fireEvent.click(screen.getByTestId('field-restore-title'))
+    expect(onRecordUndo).toHaveBeenCalledWith(['a'])
+    expect(onRecordUndo.mock.invocationCallOrder[0]).toBeLessThan(
+      onChange.mock.invocationCallOrder[0],
+    )
+    expect(onChange.mock.calls[0][0]).toMatchObject({
+      meta: { title: 'Alpha  Mix' },
+      cleaned: { title: { ...cleaned.title, undone: true } },
+    })
+  })
+
+  // A release applied over a cleaned title replaced it: the DJ's way back is the title they
+  // had before the match, not the clean-up the release already wrote over.
+  it('gives back the value from before the release when a release rewrote a cleaned field', () => {
+    renderEditor(
+      {
+        id: 'a',
+        meta: { title: 'Alpha Mix' },
+        cleaned,
+        appliedRelease: { before: { title: 'My Title' }, wrote: { title: 'Alpha Mix' } },
+      },
+      'wav',
+      { visibleFields: ['title'] },
+    )
+    expect(screen.getByTestId('field-restore-title')).toHaveAccessibleName(/My Title/)
+  })
+})
+
 describe('Editor metadata header', () => {
   // With a library tree and the results column open in the smallest window the editor is
   // 262 px wide: the two named actions ran over the section title and off the panel's edge.
@@ -1313,6 +1435,16 @@ describe('Editor field edit after clear', () => {
     fireEvent.blur(title)
     const patch = onChange.mock.calls.at(-1)?.[0]
     expect(patch).not.toHaveProperty('metaCleared', false)
+  })
+})
+
+describe('Editor BPM field', () => {
+  it('stores a comma-decimal BPM with a point, because a DJ on a European keyboard typed a comma and the file lost its tempo', () => {
+    const { onChange } = renderEditor({ id: 'a' }, 'wav', { visibleFields: ['bpm'] })
+    const bpm = screen.getByTestId('field-bpm')
+    fireEvent.change(bpm, { target: { value: '128,5' } })
+    fireEvent.blur(bpm)
+    expect(onChange.mock.calls.at(-1)?.[0].meta.bpm).toBe('128.5')
   })
 })
 
@@ -2246,6 +2378,7 @@ describe('Editor multi-select', () => {
     if (opts.platform)
       (window as unknown as { api: { platform: string } }).api.platform = opts.platform
     const onChangeAllMeta = vi.fn()
+    const onRevertMetaStep = vi.fn()
     const onClearAll = vi.fn()
     const onProcessAll = vi.fn()
     const onAddAllToAppleMusic = vi.fn()
@@ -2308,6 +2441,7 @@ describe('Editor multi-select', () => {
           onProcessAll={onProcessAll}
           onAddAllToAppleMusic={onAddAllToAppleMusic}
           onChangeAllMeta={onChangeAllMeta}
+          onRevertMetaStep={onRevertMetaStep}
           onClearAll={onClearAll}
           onApplyCoverAll={vi.fn()}
           onDeriveTags={onDeriveTags}
@@ -2343,6 +2477,7 @@ describe('Editor multi-select', () => {
     })
     return {
       onChangeAllMeta,
+      onRevertMetaStep,
       onClearAll,
       onProcessAll,
       onAddAllToAppleMusic,
@@ -2419,6 +2554,49 @@ describe('Editor multi-select', () => {
     expect(screen.queryByTestId('editor-group-metadata')).toBeNull()
   })
 
+  // Typing into a blank box over artists that differ writes every track; emptying it again
+  // must take that write back as one, not stamp the blank over every track's own artist.
+  it('takes back the step a mixed field opened when its text is emptied again', async () => {
+    const { onChangeAllMeta, onRevertMetaStep, rerenderTracks } = renderMulti({
+      visibleFields: ['title', 'artist', 'album'],
+      metaA: { artist: 'Alpha' },
+      metaB: { artist: 'Beta' },
+    })
+    const field = screen.getByTestId('field-artist')
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'x' } })
+    await waitFor(() =>
+      expect(onChangeAllMeta).toHaveBeenCalledWith({ artist: 'x' }, expect.anything()),
+    )
+    rerenderTracks({ metaA: { artist: 'x' }, metaB: { artist: 'x' } })
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.blur(field)
+
+    expect(onChangeAllMeta).not.toHaveBeenCalledWith({ artist: '' }, expect.anything())
+    expect(onRevertMetaStep).toHaveBeenCalledTimes(1)
+    expect(onRevertMetaStep).toHaveBeenCalledWith(onChangeAllMeta.mock.calls[0][1].group)
+  })
+
+  it('takes back the step a mixed custom field opened under its custom key', async () => {
+    const { onChangeTracksMeta, onRevertMetaStep } = renderMulti({
+      visibleFields: ['title', 'vinylCondition'],
+      customFields: [{ key: 'vinylCondition', label: 'Estado del vinilo' }],
+      metaA: { custom: { vinylCondition: 'NM' } },
+      metaB: { custom: { vinylCondition: 'VG+' } },
+    })
+    const field = screen.getByTestId('field-vinylCondition')
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'x' } })
+    await waitFor(() => expect(onChangeTracksMeta).toHaveBeenCalledTimes(1))
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.blur(field)
+
+    const group = onChangeTracksMeta.mock.calls[0][1].group
+    expect(group).toMatch(/-custom\.vinylCondition$/)
+    expect(onRevertMetaStep).toHaveBeenCalledTimes(1)
+    expect(onRevertMetaStep).toHaveBeenCalledWith(group)
+  })
+
   // The rating is a field of the form like any other: a selection of several tracks used to
   // leave it out, so rating a crate meant opening every track one by one.
   it('rates every selected track from the stars of the multi form', () => {
@@ -2428,12 +2606,29 @@ describe('Editor multi-select', () => {
     expect(onChangeAllMeta).toHaveBeenCalledWith({ rating: '4' })
   })
 
-  // Showing the first track's stars over a selection would claim all of them carry it.
-  it('shows the stars empty when the selected tracks rate differently', () => {
-    renderMulti({ metaA: { rating: '2' }, metaB: { rating: '5' } })
-    for (const n of [1, 2, 3, 4, 5]) {
-      expect(screen.getByTestId(`star-${n}`)).toHaveAttribute('aria-checked', 'false')
-    }
+  // Over a selection the arrows write every track, so their run is one step there too.
+  it('records a run of arrow presses over several tracks as one undo step', () => {
+    const { onChangeAllMeta } = renderMulti({ metaA: { rating: '2' }, metaB: { rating: '2' } })
+    screen.getByTestId('star-2').focus()
+    fireEvent.keyDown(screen.getByTestId('star-2'), { key: 'ArrowRight' })
+    fireEvent.keyDown(screen.getByTestId('star-3'), { key: 'ArrowRight' })
+    const groups = onChangeAllMeta.mock.calls.map((c) => c[1]?.group)
+    expect(groups).toHaveLength(2)
+    expect(groups[0]).toEqual(expect.any(String))
+    expect(groups[1]).toBe(groups[0])
+  })
+
+  // Showing the first track's stars over a selection would claim all of them carry it, and
+  // showing none would claim nobody rated it. The highest rating stands in, marked as mixed.
+  it('shows the highest rating dimmed and marked mixed when the selected tracks rate differently', () => {
+    renderMulti({ metaA: { rating: '3' }, metaB: { rating: '' } })
+    expect(screen.getByTestId('star-3')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('star-rating')).toHaveAttribute('data-mixed', 'true')
+  })
+
+  it('does not mark the stars mixed when the selected tracks agree', () => {
+    renderMulti({ metaA: { rating: '2' }, metaB: { rating: '2' } })
+    expect(screen.getByTestId('star-rating')).not.toHaveAttribute('data-mixed')
   })
 
   // Several files have no one folder to open, so the header offers no reveal over them.
@@ -2615,17 +2810,30 @@ describe('Editor multi-select', () => {
     renderMulti()
     const section = screen.getByTestId(`${id}-single-only`)
     const header = within(section).getByRole('button', { name: i18n.t(title) })
-    expect(header).toBeDisabled()
+    expect(header).toHaveAttribute('aria-disabled', 'true')
     expect(header).toHaveAttribute('aria-expanded', 'false')
-    expect(section).toHaveTextContent(i18n.t('editor.singleTrackOnly'))
+    expect(header).toHaveAccessibleDescription(i18n.t('editor.singleTrackOnly'))
+    expect(section.textContent).toBe(i18n.t(title) + i18n.t('editor.singleTrackOnly'))
+  })
+
+  it('lets the quality header take focus over several tracks, so its reason can be reached', () => {
+    renderMulti()
+    const header = within(screen.getByTestId('quality-single-only')).getByRole('button', {
+      name: i18n.t('editor.qualityTitle'),
+    })
+    expect(header).not.toHaveAttribute('disabled')
+    header.focus()
+    expect(document.activeElement).toBe(header)
+    fireEvent.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('keeps the cues header in place, folded and disabled, over several tracks of a rekordbox playlist', () => {
     renderMulti({ rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' } })
     const section = screen.getByTestId('cues-single-only')
     const header = within(section).getByRole('button', { name: i18n.t('editor.cues.title') })
-    expect(header).toBeDisabled()
-    expect(section).toHaveTextContent(i18n.t('editor.singleTrackOnly'))
+    expect(header).toHaveAttribute('aria-disabled', 'true')
+    expect(header).toHaveAccessibleDescription(i18n.t('editor.singleTrackOnly'))
   })
 
   it('offers Auto marcar for the whole selection in the cues slot, so a playlist is prepared at once', () => {
@@ -2667,16 +2875,23 @@ describe('Editor multi-select', () => {
     expect(screen.queryByTestId('cues-section')).toBeNull()
   })
 
-  // A disabled header refuses focus, so ⌘] aimed at one left focus where it was and every
-  // further press aimed at it again: the jump stuck above Properties.
-  it('jumps over the disabled headers to the next live section', () => {
+  // A header off for lack of a single track stays focusable so its reason can be reached,
+  // and the jump stops on it instead of skipping it; the next press moves on.
+  it('stops on a header that is off for lack of a single track and moves past it', () => {
     renderMulti()
     screen.getByTestId('field-album').focus()
     act(() => {
       runKeyClaim('section-next')
     })
-    const landed = (document.activeElement as HTMLElement).dataset.sectionHeader
-    expect(landed).toBe('declick')
+    expect((document.activeElement as HTMLElement).dataset.sectionHeader).toBe('properties')
+    act(() => {
+      runKeyClaim('section-next')
+    })
+    expect((document.activeElement as HTMLElement).dataset.sectionHeader).toBe('quality')
+    act(() => {
+      runKeyClaim('section-next')
+    })
+    expect((document.activeElement as HTMLElement).dataset.sectionHeader).toBe('declick')
   })
 
   // One track and a selection drew two different footers for one job; a selection now
@@ -3133,10 +3348,10 @@ describe('Editor multi-select', () => {
     expect(title).not.toHaveAttribute('aria-hidden')
   })
 
-  it('focuses the per-track toggle when Grouping has no chips to land on', () => {
+  it('focuses the Grouping box when it is the first field missing', () => {
     renderMulti({ requiredFields: ['grouping'], visibleFields: ['title', 'grouping'] })
     fireEvent.click(screen.getByTestId('process-btn'))
-    expect(document.activeElement).toBe(screen.getByTestId('grouping-per-track-toggle'))
+    expect(document.activeElement).toBe(screen.getByTestId('field-grouping'))
   })
 
   it('names the missing fields in the batch plan', () => {
@@ -4186,6 +4401,29 @@ describe('Editor export control', () => {
     expect(onChange).toHaveBeenCalledWith({ foreignRemoved: ['SERATO_MARKERS_V2'] })
   })
 
+  // Marking a foreign tag for removal is an edit like any other: ⌘Z has to take it back.
+  it('records an undo step before a foreign tag is marked for removal', () => {
+    const { onChange, onRecordUndo } = renderEditor(
+      { id: 'a', foreignTags: [{ name: 'SERATO_MARKERS_V2', value: 'x' }], foreignRemoved: [] },
+      'wav',
+      {
+        editorSections: [
+          { id: 'form', open: true },
+          { id: 'otherTags', open: true },
+          { id: 'properties', open: false },
+          { id: 'quality', open: false },
+          { id: 'normalize', open: false },
+          { id: 'output', open: false },
+        ],
+      },
+    )
+    fireEvent.click(screen.getByTestId('foreign-tag-remove'))
+    expect(onRecordUndo).toHaveBeenCalledWith(['a'])
+    expect(onRecordUndo.mock.invocationCallOrder[0]).toBeLessThan(
+      onChange.mock.invocationCallOrder[0],
+    )
+  })
+
   // The bug this fixes: clicking an already-marked tag un-marks it (removes it from
   // foreignRemoved) instead of doing nothing, so a mis-click is reversible in place.
   it('un-marks a foreign tag already marked for removal', () => {
@@ -4692,6 +4930,41 @@ describe('Editor star rating', () => {
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ meta: expect.objectContaining({ rating: '4' }) }),
     )
+  })
+
+  // A star click used to leave no undo step, so ⌘Z skipped the rating and reverted an earlier edit.
+  it('records an undo step before the rating changes', () => {
+    const { onChange, onRecordUndo } = renderEditor({ id: 'a' })
+    fireEvent.click(screen.getByTestId('star-4'))
+    expect(onRecordUndo).toHaveBeenCalledWith(['a'])
+    expect(onRecordUndo.mock.invocationCallOrder[0]).toBeLessThan(
+      onChange.mock.invocationCallOrder[0],
+    )
+  })
+
+  // Walking the stars with the arrows writes a rating per press; ⌘Z has to take the whole
+  // walk back at once, not one star at a time.
+  it('records a run of arrow presses on the stars as one undo step', () => {
+    const { onRecordUndo } = renderEditor({ id: 'a', meta: { rating: '2' } })
+    screen.getByTestId('star-2').focus()
+    fireEvent.keyDown(screen.getByTestId('star-2'), { key: 'ArrowRight' })
+    fireEvent.keyDown(screen.getByTestId('star-3'), { key: 'ArrowRight' })
+    const groups = onRecordUndo.mock.calls.map((c) => c[1]?.group)
+    expect(groups).toHaveLength(2)
+    expect(groups[0]).toEqual(expect.any(String))
+    expect(groups[1]).toBe(groups[0])
+  })
+
+  it('starts a new undo step for the arrows once the focus has left the stars', () => {
+    const { onRecordUndo } = renderEditor({ id: 'a', meta: { rating: '2' } })
+    screen.getByTestId('star-2').focus()
+    fireEvent.keyDown(screen.getByTestId('star-2'), { key: 'ArrowRight' })
+    fireEvent.blur(screen.getByTestId('star-3'), { relatedTarget: document.body })
+    screen.getByTestId('star-3').focus()
+    fireEvent.keyDown(screen.getByTestId('star-3'), { key: 'ArrowRight' })
+    const groups = onRecordUndo.mock.calls.map((c) => c[1]?.group)
+    expect(groups).toHaveLength(2)
+    expect(groups[1]).not.toBe(groups[0])
   })
 
   // Clicking the highest filled star again clears the rating, so a misclick is undoable.
@@ -5495,6 +5768,70 @@ describe('Editor track preselection', () => {
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ matched: true })),
     )
     expect(box).toHaveFocus()
+  })
+
+  // A partly read row waits for its full read before a confident match applies itself. The
+  // decision to apply was taken before the wait, so what the user typed in the meantime
+  // must be rechecked after it.
+  describe('automatic match on a partly read row', () => {
+    function renderPartial(readFullTrack: () => Promise<TrackItem | undefined>) {
+      withDiscogs()
+      return renderEditor(
+        { id: 'a', metaPartial: true, meta: { title: 'Track Two (Remix)', artist: 'The Artist' } },
+        'wav',
+        { autoMatch: true, visibleFields: ['title', 'comment'], readFullTrack },
+      )
+    }
+
+    function pendingRead() {
+      let finish: (track: TrackItem | undefined) => void = () => {}
+      const readFullTrack = vi.fn(
+        () =>
+          new Promise<TrackItem | undefined>((resolve) => {
+            finish = resolve
+          }),
+      )
+      return { readFullTrack, finish: (track: TrackItem | undefined) => finish(track) }
+    }
+
+    const fullRead = (over: Partial<TrackItem> = {}) =>
+      item({
+        id: 'a',
+        meta: { title: 'Track Two (Remix)', artist: 'The Artist' },
+        ...over,
+      })
+
+    it('applies nothing and keeps the focus when the user is typing in a field as the full read returns', async () => {
+      const read = pendingRead()
+      const { onChange } = renderPartial(read.readFullTrack)
+      await loadTracklist({ autoOpens: true })
+      await waitFor(() => expect(read.readFullTrack).toHaveBeenCalledWith('a'))
+      const comment = screen.getByTestId('field-comment')
+      comment.focus()
+      fireEvent.change(comment, { target: { value: 'my note' } })
+      await act(async () => read.finish(fullRead()))
+      expect(onChange).not.toHaveBeenCalledWith(expect.objectContaining({ matched: true }))
+      expect(comment).toHaveFocus()
+    })
+
+    it('applies nothing when the full read says another path already edited the track by hand', async () => {
+      const read = pendingRead()
+      const { onChange } = renderPartial(read.readFullTrack)
+      await loadTracklist({ autoOpens: true })
+      await waitFor(() => expect(read.readFullTrack).toHaveBeenCalledWith('a'))
+      await act(async () => read.finish(fullRead({ handEdited: true })))
+      expect(onChange).not.toHaveBeenCalledWith(expect.objectContaining({ matched: true }))
+    })
+
+    it('applies and moves the focus to the title when nobody touched a field during the read', async () => {
+      const read = pendingRead()
+      const { onChange } = renderPartial(read.readFullTrack)
+      await loadTracklist({ autoOpens: true })
+      await waitFor(() => expect(read.readFullTrack).toHaveBeenCalledWith('a'))
+      await act(async () => read.finish(fullRead()))
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ matched: true }))
+      expect(screen.getByTestId('field-title')).toHaveFocus()
+    })
   })
 
   // A ticked checkbox keeps the focus too, as it did before ⌘Z was let through it: the next
@@ -8812,7 +9149,10 @@ describe('Editor insert from field', () => {
       visibleFields: ['title', 'trackNumber'],
       titleFormat: '({trackNumber}) {title}',
     })
-    expect(screen.getByTestId('field-format-title')).toBeDisabled()
+    const braces = screen.getByTestId('field-format-title')
+    expect(braces).toHaveAttribute('aria-disabled', 'true')
+    act(() => braces.focus())
+    expect(braces).toHaveAccessibleDescription('Empty field or already formatted')
   })
 
   it('leaves the title format button on when a pattern field is empty, so the click can say which', () => {
@@ -8821,7 +9161,7 @@ describe('Editor insert from field', () => {
       visibleFields: ['title', 'trackNumber'],
       titleFormat: '({trackNumber}) {title}',
     })
-    expect(screen.getByTestId('field-format-title')).toBeEnabled()
+    expect(screen.getByTestId('field-format-title')).not.toHaveAttribute('aria-disabled')
   })
 
   it('turns the title format button off while the title is empty, whatever else is missing', () => {
@@ -8831,7 +9171,7 @@ describe('Editor insert from field', () => {
       visibleFields: ['title', 'trackNumber'],
       titleFormat: '({trackNumber}) {title}',
     })
-    expect(screen.getByTestId('field-format-title')).toBeDisabled()
+    expect(screen.getByTestId('field-format-title')).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('shows no title format button when no format is configured', () => {
@@ -8928,6 +9268,85 @@ describe('Editor maximized section', () => {
   })
 })
 
+describe('Editor maximized section as a dialog', () => {
+  // The overlay covers the whole window, so it behaves as a modal dialog: the focus moves
+  // into it, Tab cannot walk out to the hidden column, and closing it gives the focus back
+  // to the button that opened it.
+  const maximizeTrim = (): HTMLElement => {
+    fireEvent.click(within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'))
+    return screen.getByTestId('section-maximized-overlay')
+  }
+  const editorColumn = (): Element | null =>
+    screen.getByTestId('editor-scroll').closest('[data-shortcut-scope="editor"]')
+  beforeEach(() => honourInert())
+
+  it('is a modal dialog named by the maximized section', () => {
+    renderEditor({ id: 'a' })
+    const overlay = maximizeTrim()
+    expect(overlay).toHaveAttribute('role', 'dialog')
+    expect(overlay).toHaveAttribute('aria-modal', 'true')
+    const title = within(overlay).getByTestId('section-title').textContent ?? ''
+    expect(title).not.toBe('')
+    expect(screen.getByRole('dialog', { name: title })).toBe(overlay)
+  })
+
+  it('moves the focus to the first control inside it', () => {
+    renderEditor({ id: 'a' })
+    const overlay = maximizeTrim()
+    expect(document.activeElement).toBe(overlay.querySelectorAll(FOCUSABLE.join(', '))[0])
+  })
+
+  it('keeps Tab and Shift+Tab inside it', () => {
+    renderEditor({ id: 'a' })
+    const overlay = maximizeTrim()
+    const controls = Array.from(overlay.querySelectorAll<HTMLElement>(FOCUSABLE.join(', ')))
+    const first = controls[0]
+    const last = controls[controls.length - 1]
+    expect(controls.length).toBeGreaterThan(1)
+    last.focus()
+    fireEvent.keyDown(last, { key: 'Tab' })
+    expect(document.activeElement).toBe(first)
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last)
+  })
+
+  it('leaves the editor column inert behind it and keeps the editor shortcuts inside it', () => {
+    renderEditor({ id: 'a' })
+    expect(editorColumn()).not.toHaveAttribute('inert')
+    maximizeTrim()
+    expect(editorColumn()).toHaveAttribute('inert')
+    expect(activeScope(document.activeElement)).toContain('editor')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(editorColumn()).not.toHaveAttribute('inert')
+  })
+
+  it('closes with Escape and gives the focus back to the button that maximized the section', () => {
+    renderEditor({ id: 'a' })
+    maximizeTrim()
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+    expect(document.activeElement).toBe(document.querySelector('[data-maximize-for="trim"]'))
+    expect(document.activeElement).toBe(
+      within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'),
+    )
+  })
+
+  // The keys that walk the editor stay in the overlay: the column behind it is inert, so a jump
+  // there would leave the focus on nothing the DJ can see.
+  it('keeps the section jumps inside it', () => {
+    renderEditor({ id: 'a' })
+    const overlay = maximizeTrim()
+    act(() => {
+      runKeyClaim('section-next', { shift: false })
+    })
+    expect(overlay).toContainElement(document.activeElement as HTMLElement)
+    act(() => {
+      runKeyClaim('section-prev', { shift: false })
+    })
+    expect(overlay).toContainElement(document.activeElement as HTMLElement)
+  })
+})
+
 describe('Editor maximized section motion', () => {
   type FakeAnimation = { currentTime: number; cancel: () => void; onfinish: (() => void) | null }
   let animations: {
@@ -8958,6 +9377,9 @@ describe('Editor maximized section motion', () => {
         : new DOMRect(0, 0, 0, 0)
     })
     clientArea(1024, 768)
+    // The sections are maximized with the pointer here; a key pressed by an earlier test
+    // would otherwise read as a keyboard maximize, which skips the motion.
+    fireEvent.pointerDown(window)
   })
   const clientArea = (width: number, height: number): void => {
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
@@ -9018,7 +9440,7 @@ describe('Editor maximized section motion', () => {
     renderEditor({ id: 'a' })
     const overlay = maximizeTrim()
     act(() => animations[0].anim.onfinish?.())
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
     expect(screen.getByTestId('section-maximized-overlay')).toBe(overlay)
     expect(within(overlay).getByTestId('editor-trim')).toBeInTheDocument()
     expect(inColumn()).toHaveLength(0)
@@ -9032,12 +9454,34 @@ describe('Editor maximized section motion', () => {
     expect(screen.getAllByTestId('editor-trim')).toHaveLength(1)
   })
 
+  // The focus goes back to the maximize button only when the exit left it on nothing: a field the
+  // DJ clicked while the section was still flying home keeps it.
+  it('gives the focus back after a clicked exit only if nothing else took it meanwhile', () => {
+    renderEditor({ id: 'a' })
+    let overlay = maximizeTrim()
+    act(() => animations[0].anim.onfinish?.())
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    const clicked = document.querySelector<HTMLElement>('[data-section-header="properties"]')
+    clicked?.focus()
+    act(() => animations[1].anim.onfinish?.())
+    expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+    expect(clicked).not.toBeNull()
+    expect(document.activeElement).toBe(clicked)
+
+    fireEvent.pointerDown(window)
+    overlay = maximizeTrim()
+    act(() => animations[2].anim.onfinish?.())
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    act(() => animations[3].anim.onfinish?.())
+    expect(document.activeElement).toBe(document.querySelector('[data-maximize-for="trim"]'))
+  })
+
   it('turns back from wherever it is when the DJ changes their mind mid-way', () => {
     renderEditor({ id: 'a' })
     const overlay = maximizeTrim()
     overlay.style.transform = 'matrix(0.6, 0, 0, 0.6, 200, 150)'
     overlay.style.opacity = '0.5'
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
     expect(animations[0].anim.cancel).toHaveBeenCalled()
     expect(animations[1].frames[0]).toMatchObject({
       transform: 'matrix(0.6, 0, 0, 0.6, 200, 150)',

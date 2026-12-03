@@ -20,7 +20,7 @@ interface Params {
   selected: TrackItem | null
   filenameFormat: string
   customFields: readonly CustomField[]
-  recordMetaUndo: (ids: string[], opts?: { cover?: boolean }) => void
+  recordMetaUndo: (ids: string[], opts?: { cover?: boolean; group?: string }) => void
   updateTracksMeta: (ids: string[], meta: Partial<CopiedTags['meta']>) => void
   patchTracks: (ids: string[], patch: Partial<TrackItem>) => void
   setNotice: (message: string) => void
@@ -31,7 +31,8 @@ interface MetadataClipboard {
   onPasteMeta: (track: TrackItem) => void
   onPasteMetaAll: (ids: string[]) => void
   onCopyPath: (track: TrackItem) => void
-  onApplyCoverAll: (coverUrl: string, coverPath?: string) => void
+  onApplyCoverAll: (coverUrl: string, coverPath?: string, opts?: { group?: string }) => void
+  onRemoveCoverAll: () => void
   onCopyFilename: () => void
 }
 
@@ -100,9 +101,15 @@ export function useMetadataClipboard({
     void window.api.copyText(track.inputPath)
     setNotice(tr('notices.copiedPath'))
   })
-  const onApplyCoverAll = useStableCallback((coverUrl: string, coverPath?: string) => {
+  const onApplyCoverAll = useStableCallback(
+    (coverUrl: string, coverPath?: string, opts?: { group?: string }) => {
+      recordMetaUndo(selectedIds, { cover: true, ...opts })
+      patchTracks(selectedIds, { coverUrl, coverPath, coverPicked: true })
+    },
+  )
+  const onRemoveCoverAll = useStableCallback(() => {
     recordMetaUndo(selectedIds, { cover: true })
-    patchTracks(selectedIds, { coverUrl, coverPath, coverPicked: true })
+    patchTracks(selectedIds, { coverUrl: undefined, coverPath: undefined, coverRemoved: true })
   })
   // Copies the Settings-pattern name to the OS clipboard so the user can paste the track
   // into Google or Soulseek. A "/" in the pattern means a subfolder, so drop everything but
@@ -115,5 +122,13 @@ export function useMetadataClipboard({
       setNotice(tr('notices.copiedFilename'))
     }
   })
-  return { onCopyMeta, onPasteMeta, onPasteMetaAll, onCopyPath, onApplyCoverAll, onCopyFilename }
+  return {
+    onCopyMeta,
+    onPasteMeta,
+    onPasteMetaAll,
+    onCopyPath,
+    onApplyCoverAll,
+    onRemoveCoverAll,
+    onCopyFilename,
+  }
 }

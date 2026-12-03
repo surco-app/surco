@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -114,6 +115,53 @@ describe('CoverPicker copy/paste', () => {
     const { onChange } = renderPicker()
     screen.getByTestId('cover-pick').focus()
     fireEvent.keyDown(document, { key: 'v', metaKey: true })
+    await waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith({
+        coverUrl: 'data:image/png;base64,AAAA',
+        coverPath: '/tmp/paste/cover.png',
+        coverRemoved: false,
+      }),
+    )
+  })
+
+  // Text selected elsewhere is what the user means to copy, even with the pointer resting
+  // on the cover; taking ⌘C for the artwork would lose it.
+  it('leaves Cmd+C to a text selection while the cover is hovered', () => {
+    renderPicker({ coverUrl: 'http://img/cover.jpg' })
+    const text = document.createElement('p')
+    text.textContent = 'Your Love'
+    document.body.append(text)
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    window.getSelection()?.removeAllRanges()
+    window.getSelection()?.addRange(range)
+    fireEvent.mouseEnter(screen.getByTestId('cover-dropzone'))
+    const notPrevented = fireEvent.keyDown(document, { key: 'c', metaKey: true })
+    window.getSelection()?.removeAllRanges()
+    text.remove()
+    expect(api.copyCoverImage).not.toHaveBeenCalled()
+    expect(notPrevented).toBe(true)
+  })
+
+  // A selection is only something to copy: with text selected somewhere, ⌘V over the
+  // cover still means pasting the artwork, as it does with nothing selected.
+  it('pastes with Cmd+V over the hovered cover while text is selected elsewhere', async () => {
+    api.pasteCoverImage.mockResolvedValue({
+      coverUrl: 'data:image/png;base64,AAAA',
+      coverPath: '/tmp/paste/cover.png',
+    })
+    const { onChange } = renderPicker({ coverUrl: 'http://img/cover.jpg' })
+    const text = document.createElement('p')
+    text.textContent = 'Your Love'
+    document.body.append(text)
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    window.getSelection()?.removeAllRanges()
+    window.getSelection()?.addRange(range)
+    fireEvent.mouseEnter(screen.getByTestId('cover-dropzone'))
+    fireEvent.keyDown(document, { key: 'v', metaKey: true })
+    window.getSelection()?.removeAllRanges()
+    text.remove()
     await waitFor(() =>
       expect(onChange).toHaveBeenCalledWith({
         coverUrl: 'data:image/png;base64,AAAA',
@@ -270,6 +318,32 @@ describe('CoverPicker resolution readout', () => {
   it('names a low-resolution cover in words next to its size', () => {
     renderWithDims(255, 255)
     expect(within(screen.getByTestId('cover-resolution')).getByText('Low resolution')).toBeTruthy()
+  })
+
+  // The size line arrives after the image loads; without its row reserved the stars
+  // underneath jumped down when it appeared.
+  it('keeps the size row in place before the size is known, without the dot', () => {
+    render(
+      <CoverPicker
+        item={item({ coverUrl: 'http://img/cover.jpg' })}
+        isMulti={false}
+        selectedTracks={undefined}
+        release={null}
+        coverDims={null}
+        setCoverDims={vi.fn()}
+        onChange={vi.fn()}
+      />,
+    )
+    const row = screen.getByTestId('cover-resolution')
+    expect(within(row).queryByTestId('cover-quality-dot')).toBeNull()
+    expect(row).toHaveTextContent('')
+  })
+
+  it('shows the dot and the size once they are measured', () => {
+    renderWithDims(600, 600)
+    const row = screen.getByTestId('cover-resolution')
+    expect(within(row).getByTestId('cover-quality-dot')).toBeTruthy()
+    expect(row).toHaveTextContent('600 × 600 px')
   })
 
   it('adds no warning to a cover that is large enough', () => {
@@ -619,6 +693,67 @@ describe('CoverPicker multi-select', () => {
   function renderMulti(tracks: TrackItem[]) {
     const onChange = vi.fn()
     const onApplyCoverAll = vi.fn()
+    const onRemoveCoverAll = vi.fn()
+    const props = {
+      isMulti: true,
+      release,
+      coverDims: null,
+      setCoverDims: vi.fn(),
+      onChange,
+      onApplyCoverAll,
+      onRemoveCoverAll,
+    }
+    const { rerender } = render(
+      <CoverPicker item={tracks[0]} selectedTracks={tracks} {...props} />,
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+        ),
+      },
+    )
+    const reselect = (next: TrackItem[]) =>
+      rerender(<CoverPicker item={next[0]} selectedTracks={next} {...props} />)
+    return { onChange, onApplyCoverAll, onRemoveCoverAll, reselect }
+  }
+
+  // One track or many, the same controls: a selection that shares one cover can copy and
+  // export it like a single track, and removing it needs no confirmation since ⌘Z brings
+  // it back on every track.
+  it('copies, exports and removes a cover the whole selection shares', () => {
+    const confirm = vi.spyOn(window, 'confirm')
+    const { onRemoveCoverAll } = renderMulti([
+      item({ coverUrl: 'http://shared/x.jpg' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'http://shared/x.jpg' }),
+    ])
+    expect(screen.getByTestId('cover-copy')).toBeInTheDocument()
+    expect(screen.getByTestId('cover-export')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('cover-remove'))
+    expect(onRemoveCoverAll).toHaveBeenCalledTimes(1)
+    expect(confirm).not.toHaveBeenCalled()
+    confirm.mockRestore()
+  })
+
+  it('copies the cover the whole selection shares, by button and by Cmd+C', () => {
+    renderMulti([
+      item({ coverUrl: 'http://shared/x.jpg' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'http://shared/x.jpg' }),
+    ])
+    fireEvent.click(screen.getByTestId('cover-copy'))
+    fireEvent.mouseEnter(screen.getByTestId('cover-dropzone'))
+    fireEvent.keyDown(document, { key: 'c', metaKey: true })
+    expect(api.copyCoverImage).toHaveBeenCalledTimes(2)
+    expect(api.copyCoverImage).toHaveBeenLastCalledWith({
+      coverUrl: 'http://shared/x.jpg',
+      coverPath: undefined,
+    })
+  })
+
+  // A Remove with nothing behind it would look like it worked and leave every cover.
+  it('offers no remove when there is nothing to remove the covers with', () => {
+    const tracks = [
+      item({ coverUrl: 'http://shared/x.jpg' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'http://shared/x.jpg' }),
+    ]
     render(
       <CoverPicker
         item={tracks[0]}
@@ -627,12 +762,109 @@ describe('CoverPicker multi-select', () => {
         release={release}
         coverDims={null}
         setCoverDims={vi.fn()}
-        onChange={onChange}
-        onApplyCoverAll={onApplyCoverAll}
+        onChange={vi.fn()}
+        onApplyCoverAll={vi.fn()}
       />,
     )
-    return { onChange, onApplyCoverAll }
-  }
+    expect(screen.queryByTestId('cover-remove')).toBeNull()
+  })
+
+  // Different covers have no single picture to copy or save, but they can all go at once.
+  it('offers only remove when the selected tracks carry different covers', () => {
+    renderMulti([
+      item({ coverUrl: 'blob:one' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'blob:two' }),
+    ])
+    expect(screen.getByTestId('cover-remove')).toBeInTheDocument()
+    expect(screen.queryByTestId('cover-copy')).toBeNull()
+    expect(screen.queryByTestId('cover-export')).toBeNull()
+  })
+
+  it('offers no remove when no selected track has a cover', () => {
+    renderMulti([item(), item({ inputPath: '/music/b.flac' })])
+    expect(screen.queryByTestId('cover-remove')).toBeNull()
+  })
+
+  // Removing different covers leaves the well already empty, so the pick button was there
+  // all along; the keyboard user still lands on it instead of on the body.
+  it('moves focus to the pick button when different covers are removed', () => {
+    const tracks = [
+      item({ coverUrl: 'blob:one' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'blob:two' }),
+    ]
+    const { reselect } = renderMulti(tracks)
+    screen.getByTestId('cover-remove').focus()
+    fireEvent.click(screen.getByTestId('cover-remove'))
+    reselect(tracks.map((t) => ({ ...t, coverUrl: undefined })))
+    expect(screen.getByTestId('cover-pick')).toHaveFocus()
+  })
+
+  // Browsing a release's images is one choice, not one per image: a run of arrow presses
+  // on the same selection has to come back with a single ⌘Z.
+  it('stamps a run of arrow presses as one undo step', () => {
+    const { onApplyCoverAll } = renderMulti([
+      item({ coverUrl: 'blob:shared' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'blob:shared' }),
+    ])
+    fireEvent.click(screen.getByTestId('cover-next'))
+    fireEvent.click(screen.getByTestId('cover-next'))
+    const [first, second] = onApplyCoverAll.mock.calls.map((c) => c[2])
+    expect(first).toEqual({ group: expect.any(String) })
+    expect(second).toEqual(first)
+  })
+
+  // Leaving the cover and coming back is a new choice the user may want to undo alone.
+  it('starts a new undo step once focus leaves the cover', () => {
+    const { onApplyCoverAll } = renderMulti([
+      item({ coverUrl: 'blob:shared' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'blob:shared' }),
+    ])
+    const next = screen.getByTestId('cover-next')
+    next.focus()
+    fireEvent.click(next)
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    outside.focus()
+    next.focus()
+    fireEvent.click(next)
+    outside.remove()
+    const [first, second] = onApplyCoverAll.mock.calls.map((c) => c[2])
+    expect(second.group).not.toBe(first.group)
+  })
+
+  // The big viewer is the same browsing, only larger: moving between its arrows must not
+  // split the run into one undo step per press.
+  it('keeps one undo step while stepping in the big viewer', () => {
+    const { onApplyCoverAll } = renderMulti([
+      item({ coverUrl: 'http://shared/x.jpg' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'http://shared/x.jpg' }),
+    ])
+    fireEvent.click(screen.getByTestId('cover-zoom'))
+    const next = screen.getByTestId('cover-lightbox-next')
+    const prev = screen.getByTestId('cover-lightbox-prev')
+    next.focus()
+    fireEvent.click(next)
+    prev.focus()
+    fireEvent.click(prev)
+    const [first, second] = onApplyCoverAll.mock.calls.map((c) => c[2])
+    expect(first).toEqual({ group: expect.any(String) })
+    expect(second).toEqual(first)
+  })
+
+  // The same group over another selection would fold those tracks into the old step, so
+  // one ⌘Z would undo two selections' worth of covers.
+  it('starts a new undo step when the selection changes', () => {
+    const tracks = [
+      item({ coverUrl: 'blob:shared' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'blob:shared' }),
+    ]
+    const { onApplyCoverAll, reselect } = renderMulti(tracks)
+    fireEvent.click(screen.getByTestId('cover-next'))
+    reselect([...tracks, item({ inputPath: '/music/c.flac', coverUrl: 'blob:shared' })])
+    fireEvent.click(screen.getByTestId('cover-next'))
+    const [first, second] = onApplyCoverAll.mock.calls.map((c) => c[2])
+    expect(second.group).not.toBe(first.group)
+  })
 
   it('picks a release image from its thumbnail and stamps it on every selected track', () => {
     const { onChange, onApplyCoverAll } = renderMulti([
@@ -640,7 +872,9 @@ describe('CoverPicker multi-select', () => {
       item({ inputPath: '/music/b.flac', coverUrl: 'blob:two', embeddedCover: 'blob:two' }),
     ])
     fireEvent.click(screen.getAllByTestId('cover-choice')[0])
-    expect(onApplyCoverAll).toHaveBeenLastCalledWith('http://a/1.jpg', undefined)
+    expect(onApplyCoverAll).toHaveBeenLastCalledWith('http://a/1.jpg', undefined, {
+      group: expect.any(String),
+    })
     expect(onChange).not.toHaveBeenCalled()
   })
 
@@ -666,12 +900,16 @@ describe('CoverPicker multi-select', () => {
     const { rerender } = render(<CoverPicker item={shared[0]} selectedTracks={shared} {...props} />)
     expect(screen.getByTestId('cover-image-count')).toHaveTextContent('1/2')
     fireEvent.click(screen.getByTestId('cover-next'))
-    expect(onApplyCoverAll).toHaveBeenLastCalledWith('http://a/1.jpg', undefined)
+    expect(onApplyCoverAll).toHaveBeenLastCalledWith('http://a/1.jpg', undefined, {
+      group: expect.any(String),
+    })
     const stamped = shared.map((t) => ({ ...t, coverUrl: 'http://a/1.jpg' }))
     rerender(<CoverPicker item={stamped[0]} selectedTracks={stamped} {...props} />)
     expect(screen.getByTestId('cover-image-count')).toHaveTextContent('2/2')
     fireEvent.click(screen.getByTestId('cover-prev'))
-    expect(onApplyCoverAll).toHaveBeenLastCalledWith('http://shared/x.jpg', undefined)
+    expect(onApplyCoverAll).toHaveBeenLastCalledWith('http://shared/x.jpg', undefined, {
+      group: expect.any(String),
+    })
   })
 
   it('counts from the cover the selection already shares', () => {
@@ -681,7 +919,9 @@ describe('CoverPicker multi-select', () => {
     ])
     expect(screen.getByTestId('cover-image-count')).toHaveTextContent('1/2')
     fireEvent.click(screen.getByTestId('cover-next'))
-    expect(onApplyCoverAll).toHaveBeenLastCalledWith('http://a/2.jpg', undefined)
+    expect(onApplyCoverAll).toHaveBeenLastCalledWith('http://a/2.jpg', undefined, {
+      group: expect.any(String),
+    })
   })
 
   // With tracks that carry different artwork the well shows the same empty box as a

@@ -22,6 +22,7 @@ export function FormatDestinationMenu({
   clearAfter = false,
   onToggleClearAfter,
   className = SPLIT_MENU,
+  bare,
   libraryCopy,
   libraryActions,
 }: {
@@ -38,6 +39,7 @@ export function FormatDestinationMenu({
   clearAfter?: boolean
   onToggleClearAfter?: () => void
   className?: string
+  bare: boolean
   libraryCopy?: {
     heading: string
     action?: LibraryCopyAction
@@ -60,6 +62,7 @@ export function FormatDestinationMenu({
       aria-label={tr('editor.chooseFormat')}
       onKeyDown={onMenuKeyDown}
       onClickCapture={ignoreDisabledClick}
+      data-bare={bare}
       className={className}
     >
       {/* First, since with a copy in the library the body's press acts on that copy: Update

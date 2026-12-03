@@ -803,6 +803,30 @@ describe('useMetaUndo', () => {
       expect(result.current.tracks[0].coverUrl).toBe('blob:picked')
     })
 
+    it('keeps the blob of a redo a grouped step dropped until that step can no longer be taken back', () => {
+      const revoke = spyRevoke()
+      const { result } = setup([track('a', {}, { coverUrl: 'data:own' })])
+      coverStep(result, 'a', 'blob:picked')
+      act(() => {
+        result.current.undo()
+      })
+      act(() => {
+        result.current.record(result.current.tracks, { group: 'g' })
+        result.current.setTracks((prev) =>
+          prev.map((t) => ({ ...t, meta: { ...t.meta, artist: 'x' } })),
+        )
+      })
+      expect(revoke).not.toHaveBeenCalled()
+      expect(result.current.heldCovers()).toContain('blob:picked')
+      act(() => {
+        result.current.record(result.current.tracks, { group: 'other' })
+        result.current.setTracks((prev) =>
+          prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'T' } })),
+        )
+      })
+      expect(revoke).toHaveBeenCalledWith('blob:picked')
+    })
+
     it('frees the blob an undo took off a row once a new edit drops the redo step, and never the one undo put back', () => {
       const revoke = spyRevoke()
       const { result } = setup([track('a', {}, { coverUrl: 'data:own' })])
@@ -815,5 +839,175 @@ describe('useMetaUndo', () => {
       expect(revoke).toHaveBeenCalledWith('blob:second')
       expect(revoke).not.toHaveBeenCalledWith('blob:picked')
     })
+
+    // A grouped step taken back puts its cover back on the row and leaves no redo holding
+    // it; freeing that blob left the row showing a broken image.
+    it('keeps the blob a taken-back grouped step puts back on the row', () => {
+      const revoke = spyRevoke()
+      const { result } = setup([track('a', {}, { coverUrl: 'blob:own' })])
+      act(() => {
+        result.current.record(result.current.tracks, { cover: true, group: 'g' })
+        result.current.setTracks((prev) => prev.map((t) => ({ ...t, coverUrl: 'data:new' })))
+      })
+      act(() => {
+        result.current.revert('g')
+      })
+      expect(result.current.tracks[0].coverUrl).toBe('blob:own')
+      expect(revoke).not.toHaveBeenCalledWith('blob:own')
+    })
+
+    // Revert leaves no redo, so the cover it takes off the row is held by nothing: kept, it
+    // stayed in memory for the whole session.
+    it('frees the blob a taken-back grouped step takes off the row', () => {
+      const revoke = spyRevoke()
+      const { result } = setup([track('a', {}, { coverUrl: 'data:own' })])
+      act(() => {
+        result.current.record(result.current.tracks, { cover: true, group: 'g' })
+        result.current.setTracks((prev) => prev.map((t) => ({ ...t, coverUrl: 'blob:new' })))
+      })
+      act(() => {
+        result.current.revert('g')
+      })
+      expect(revoke).toHaveBeenCalledWith('blob:new')
+    })
+
+    it('keeps the blob a taken-back grouped step takes off a row that another row still shows', () => {
+      const revoke = spyRevoke()
+      const { result } = setup([
+        track('a', {}, { coverUrl: 'data:own' }),
+        track('b', {}, { coverUrl: 'blob:new' }),
+      ])
+      act(() => {
+        result.current.record(
+          result.current.tracks.filter((t) => t.id === 'a'),
+          { cover: true, group: 'g' },
+        )
+        result.current.setTracks((prev) =>
+          prev.map((t) => (t.id === 'a' ? { ...t, coverUrl: 'blob:new' } : t)),
+        )
+      })
+      act(() => {
+        result.current.revert('g')
+      })
+      expect(result.current.tracks.map((t) => t.coverUrl)).toEqual(['data:own', 'blob:new'])
+      expect(revoke).not.toHaveBeenCalledWith('blob:new')
+    })
+
+    it('keeps the blob a taken-back grouped step takes off the row while an undo step holds it', () => {
+      const revoke = spyRevoke()
+      const { result } = setup([track('a', {}, { coverUrl: 'data:own' })])
+      coverStep(result, 'a', 'blob:new')
+      act(() => {
+        result.current.record(result.current.tracks, { cover: true, group: 'g' })
+        result.current.setTracks((prev) => prev.map((t) => ({ ...t, coverUrl: 'data:other' })))
+      })
+      act(() => {
+        result.current.revert('g')
+      })
+      expect(result.current.tracks[0].coverUrl).toBe('blob:new')
+      act(() => {
+        result.current.record(result.current.tracks, { cover: true, group: 'h' })
+        result.current.setTracks((prev) => prev.map((t) => ({ ...t, coverUrl: 'blob:last' })))
+      })
+      act(() => {
+        result.current.revert('h')
+      })
+      expect(result.current.tracks[0].coverUrl).toBe('blob:new')
+      expect(revoke).toHaveBeenCalledWith('blob:last')
+      expect(revoke).not.toHaveBeenCalledWith('blob:new')
+    })
+  })
+
+  // A mixed field typed into and emptied again must leave the tracks as they were: its write
+  // is taken back without becoming a step the DJ could redo, since they never meant it.
+  it('takes back the top step of a group without leaving a redo', () => {
+    const { result } = setup([track('a', { artist: 'Alpha' }), track('b', { artist: 'Beta' })])
+    expect(result.current.canUndo()).toBe(false)
+    expect(result.current.canRedo()).toBe(false)
+    act(() => {
+      result.current.record(result.current.tracks, { group: 'g' })
+      result.current.setTracks((prev) =>
+        prev.map((t) => ({ ...t, meta: { ...t.meta, artist: 'x' } })),
+      )
+    })
+    let reverted = false
+    act(() => {
+      reverted = result.current.revert('g')
+    })
+    expect(reverted).toBe(true)
+    expect(result.current.tracks.map((t) => t.meta.artist)).toEqual(['Alpha', 'Beta'])
+    expect(result.current.canUndo()).toBe(false)
+    expect(result.current.canRedo()).toBe(false)
+  })
+
+  // The first pause of a typed edit drops the redo like any step. Taking that write back has
+  // to give the redo back too: the DJ never meant the write, so ⌘⇧Z must still be there.
+  it('gives back the redo the step it takes back had dropped', () => {
+    const { result } = setup([track('a', { artist: 'Alpha', title: 'One' })])
+    act(() => {
+      result.current.record(result.current.tracks)
+      result.current.setTracks((prev) =>
+        prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'Two' } })),
+      )
+    })
+    act(() => {
+      result.current.undo()
+    })
+    expect(result.current.canRedo()).toBe(true)
+    act(() => {
+      result.current.record(result.current.tracks, { group: 'g' })
+      result.current.setTracks((prev) =>
+        prev.map((t) => ({ ...t, meta: { ...t.meta, artist: 'x' } })),
+      )
+    })
+    expect(result.current.canRedo()).toBe(false)
+    act(() => {
+      result.current.revert('g')
+    })
+    expect(result.current.canRedo()).toBe(true)
+    let redone = 0
+    act(() => {
+      redone = result.current.redo()
+    })
+    expect(redone).toBe(1)
+    expect(result.current.tracks[0].meta).toMatchObject({ artist: 'Alpha', title: 'Two' })
+  })
+
+  // The field asking to take back its write may no longer own the newest step: another edit
+  // landed on top since, and taking that one back would undo work the DJ did not ask about.
+  it('leaves tracks and history alone when the top step belongs to another group', () => {
+    const { result } = setup([track('a', { artist: 'Alpha' })])
+    act(() => {
+      result.current.record(result.current.tracks, { group: 'g' })
+      result.current.setTracks((prev) =>
+        prev.map((t) => ({ ...t, meta: { ...t.meta, artist: 'x' } })),
+      )
+    })
+    act(() => {
+      result.current.record(result.current.tracks, { group: 'other' })
+      result.current.setTracks((prev) =>
+        prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'T' } })),
+      )
+    })
+    let reverted = true
+    act(() => {
+      reverted = result.current.revert('g')
+    })
+    expect(reverted).toBe(false)
+    expect(result.current.tracks[0].meta.artist).toBe('x')
+    expect(result.current.tracks[0].meta.title).toBe('T')
+    let undone = 0
+    act(() => {
+      undone = result.current.undo()
+    })
+    expect(undone).toBe(1)
+    expect(result.current.tracks[0].meta.title).not.toBe('T')
+    expect(result.current.tracks[0].meta.artist).toBe('x')
+    act(() => {
+      undone = result.current.undo()
+    })
+    expect(undone).toBe(1)
+    expect(result.current.tracks[0].meta.artist).toBe('Alpha')
+    expect(result.current.canRedo()).toBe(true)
   })
 })

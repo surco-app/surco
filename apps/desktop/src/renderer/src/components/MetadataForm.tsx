@@ -89,6 +89,7 @@ function renderField(
       placeholderTooltip={f.placeholderTooltip}
       placeholderHint={f.placeholderHint}
       onChange={f.onChange}
+      onRevert={f.onRevert}
       width={f.width}
       multiline={f.multiline}
       inline={row.inline}
@@ -97,7 +98,6 @@ function renderField(
       cleanResult={f.cleanResult}
       formatResult={f.formatResult}
       formatAction={f.formatAction}
-      cleaned={f.cleaned}
       restore={f.restore}
       readOnly={f.readOnly}
       readOnlyNote={f.readOnlyNote}
@@ -140,8 +140,9 @@ interface MetadataFormProps {
   coverDims: { w: number; h: number } | null
   setCoverDims: (dims: { w: number; h: number } | null) => void
   onChange: (patch: Partial<TrackItem>, opts?: { group?: string }) => void
-  onApplyCoverAll?: (coverUrl: string, coverPath?: string) => void
-  onRate: (value: string) => void
+  onApplyCoverAll?: (coverUrl: string, coverPath?: string, opts?: { group?: string }) => void
+  onRemoveCoverAll?: () => void
+  onRate: (value: string, run?: number) => void
   fields: FieldSpec[]
 }
 
@@ -158,11 +159,13 @@ export function MetadataForm({
   setCoverDims,
   onChange,
   onApplyCoverAll,
+  onRemoveCoverAll,
   onRate,
   fields,
 }: MetadataFormProps): React.JSX.Element {
   const { t: tr } = useTranslation()
   const ratingLabelId = useId()
+  const sharedRating = isMulti && selectedTracks ? commonValue(selectedTracks, 'rating') : undefined
   return (
     <div className="mt-4 @container">
       <div className="flex flex-col gap-5 @[26rem]:flex-row @[26rem]:gap-7 compact:@[26rem]:gap-5">
@@ -178,6 +181,7 @@ export function MetadataForm({
             setCoverDims={setCoverDims}
             onChange={onChange}
             onApplyCoverAll={onApplyCoverAll}
+            onRemoveCoverAll={onRemoveCoverAll}
           />
           <div className="flex items-center">
             <span id={ratingLabelId} className="sr-only">
@@ -186,9 +190,16 @@ export function MetadataForm({
             <StarRating
               value={
                 isMulti && selectedTracks
-                  ? (commonValue(selectedTracks, 'rating') ?? '')
+                  ? (sharedRating ??
+                    String(
+                      selectedTracks.reduce(
+                        (max, t) => Math.max(max, Number(t.meta.rating) || 0),
+                        0,
+                      ),
+                    ))
                   : (item.meta.rating ?? '')
               }
+              mixed={isMulti && !!selectedTracks && sharedRating === undefined}
               onChange={onRate}
               labelledBy={ratingLabelId}
             />

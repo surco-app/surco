@@ -3,6 +3,7 @@ import { FilePlus, Gauge, type LucideIcon, Snail, Sparkles } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { LAYER } from '../lib/layers'
 import type { SweepTask } from '../lib/progress'
 import { formatCount } from '../lib/stats'
@@ -47,6 +48,7 @@ export function SweepsPill({
 }): React.JSX.Element | null {
   const { t: tr, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
+  const keyed = useKeyedChange(open)
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -111,6 +113,7 @@ export function SweepsPill({
       {open && (
         <div
           data-testid="sweeps-menu"
+          data-bare={keyed}
           style={{ zIndex: LAYER.overlay }}
           className="animate-pop-flat absolute top-full right-0 mt-1.5 grid w-80 origin-top-right gap-3.5 rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-3.5 text-xs shadow-[var(--shadow-float)]"
         >

@@ -1,6 +1,12 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
+import { lastInputWasKeyboard } from '../lib/inputModality'
 import { panelDurationMs, prefersReducedMotion, standardEasing } from '../lib/motion'
 import { type EditorSection, maximizedOrigin } from './useEditorSections'
+
+// A shortcut, Escape or Return on the button answers on the next frame, as with reduced motion.
+function still(): boolean {
+  return prefersReducedMotion() || lastInputWasKeyboard()
+}
 
 const FULL: Keyframe = { transform: 'none', clipPath: 'inset(0px 0px 0px 0px)', opacity: 1 }
 
@@ -27,7 +33,7 @@ export function useMaximizeMotion(maximized: EditorSection | null): {
   const [leaving, setLeaving] = useState<EditorSection | null>(null)
   if (seen !== maximized) {
     setSeen(maximized)
-    setLeaving(maximized === null && !prefersReducedMotion() ? seen : null)
+    setLeaving(maximized === null && !still() ? seen : null)
   }
   useLayoutEffect(() => () => running.current?.cancel(), [])
   useLayoutEffect(() => {
@@ -38,7 +44,7 @@ export function useMaximizeMotion(maximized: EditorSection | null): {
     const rect = maximizedOrigin()
     const prev = running.current
     running.current = null
-    if (!el || !rect || typeof el.animate !== 'function' || prefersReducedMotion()) {
+    if (!el || !rect || typeof el.animate !== 'function' || still()) {
       prev?.cancel()
       setLeaving(null)
       return

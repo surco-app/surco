@@ -541,7 +541,7 @@ function AddCustomField({
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') add()
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) add()
             }}
             className="h-8 rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 text-sm outline-none focus:border-[var(--color-accent)]"
           />
@@ -563,7 +563,7 @@ function AddCustomField({
             value={key}
             onChange={(e) => setTypedKey(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') add()
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) add()
             }}
             aria-invalid={problem !== null}
             aria-describedby={error ? errorId : undefined}

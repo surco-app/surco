@@ -9,6 +9,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 
 function setup(copiedMeta: CopiedTags | null = null) {
   const patchTracks = vi.fn()
+  const recordMetaUndo = vi.fn()
   const { result } = renderHook(() =>
     useMetadataClipboard({
       copiedMeta,
@@ -18,19 +19,41 @@ function setup(copiedMeta: CopiedTags | null = null) {
       selected: null,
       filenameFormat: '{artist} - {title}',
       customFields: [],
-      recordMetaUndo: vi.fn(),
+      recordMetaUndo,
       updateTracksMeta: vi.fn(),
       patchTracks,
       setNotice: vi.fn(),
     }),
   )
-  return { ...result.current, patchTracks }
+  return { ...result.current, patchTracks, recordMetaUndo }
 }
 
 const copied: CopiedTags = {
   meta: { ...emptyMetadata(), title: 'Your Love' },
   coverUrl: 'https://i.discogs.com/cover.jpg',
 }
+
+describe('useMetadataClipboard cover on a selection', () => {
+  // Arrow presses through a release's images arrive as many stamps; the group lets them
+  // join one undo step instead of one per press.
+  it('passes the step group on to the undo record', () => {
+    const { onApplyCoverAll, recordMetaUndo } = setup()
+    onApplyCoverAll('blob:cover', undefined, { group: 'g' })
+    expect(recordMetaUndo).toHaveBeenCalledWith(['a', 'b'], { cover: true, group: 'g' })
+  })
+
+  // Removing every track's cover asks nothing, so ⌘Z must be able to bring each one back.
+  it('removes the cover from every selected track as an undoable step', () => {
+    const { onRemoveCoverAll, recordMetaUndo, patchTracks } = setup()
+    onRemoveCoverAll()
+    expect(recordMetaUndo).toHaveBeenCalledWith(['a', 'b'], { cover: true })
+    expect(patchTracks).toHaveBeenCalledWith(['a', 'b'], {
+      coverUrl: undefined,
+      coverPath: undefined,
+      coverRemoved: true,
+    })
+  })
+})
 
 // A cover the DJ stamps by hand is their choice, so a library copy found later must not put
 // its own picture over it.

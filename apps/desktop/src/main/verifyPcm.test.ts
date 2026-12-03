@@ -160,8 +160,11 @@ describe('pcmDigest', () => {
     await expect(pcmDigest(at('missing.wav'))).rejects.toThrow()
   })
 
+  // The hour-long file, not the three-second kick: the kick decodes in about 10 ms, and a
+  // suite loading the machine can hold the 1 ms timer back past that, so the decode won
+  // the race and the test failed now and then. The hour takes half a second to decode.
   it('rejects when the decode outlives its timeout', async () => {
-    await expect(pcmDigest(at('kick16.wav'), { timeoutMs: 1 })).rejects.toThrow()
+    await expect(pcmDigest(at('hour.mp3'), { timeoutMs: 1 })).rejects.toThrow()
   })
 
   it('forwards the signal of the caller to the decode', async () => {

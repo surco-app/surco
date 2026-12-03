@@ -236,3 +236,16 @@ describe('VerifiedPopover', () => {
     expect(screen.getByTestId('verify-shield')).toHaveFocus()
   })
 })
+
+// Space or Enter on the shield expects the popover on the next frame: no pop there.
+describe('VerifiedPopover entrance', () => {
+  it('opens without the pop when a key opened it, and with it on a click', () => {
+    fireEvent.keyDown(window, { key: 'Enter' })
+    open([fileOk])
+    expect(screen.getByTestId('verify-popover')).toHaveAttribute('data-bare', 'true')
+    cleanup()
+    fireEvent.pointerDown(window)
+    open([fileOk])
+    expect(screen.getByTestId('verify-popover')).toHaveAttribute('data-bare', 'false')
+  })
+})

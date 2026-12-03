@@ -3,20 +3,23 @@
 // so a handler that stops propagation can't hide the input from it.
 let keyboard = false
 
-window.addEventListener(
-  'keydown',
-  () => {
-    keyboard = true
-  },
-  true,
-)
-window.addEventListener(
-  'pointerdown',
-  () => {
-    keyboard = false
-  },
-  true,
-)
+// SplitButton reads this, and node-only tests import modules that import SplitButton.
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'keydown',
+    () => {
+      keyboard = true
+    },
+    true,
+  )
+  window.addEventListener(
+    'pointerdown',
+    () => {
+      keyboard = false
+    },
+    true,
+  )
+}
 
 export function lastInputWasKeyboard(): boolean {
   return keyboard

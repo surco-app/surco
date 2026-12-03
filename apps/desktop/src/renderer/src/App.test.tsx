@@ -2434,6 +2434,20 @@ describe('App sidebar divider', () => {
     expect(screen.queryByTestId('source-pick-track')).toBeNull()
   })
 
+  // Escape inside the editor belongs to the editor (closing a menu, leaving a field): the
+  // selection only clears from the list, or the form the user is working in vanishes.
+  it('keeps the selection on Escape while a control inside the editor holds the focus', async () => {
+    await renderApp()
+    const [row] = await addTwoTracks()
+    fireEvent.click(row)
+    const star = await screen.findByTestId('star-1')
+    star.focus()
+    fireEvent.keyDown(star, { key: 'Escape' })
+    await act(async () => {})
+    expect(screen.queryByTestId('source-pick-track')).toBeNull()
+    expect(screen.getByTestId('star-1')).toBeInTheDocument()
+  })
+
   it('asks to pick a track, not to drop files, beside a loaded list with nothing selected, and a click there opens no file dialog', async () => {
     setApi({ getPathForFile: vi.fn(() => '/music/c.wav') })
     await renderApp()
@@ -3475,6 +3489,33 @@ describe('App auto-match', () => {
     expect(screen.queryAllByTestId('track-automatched')).toHaveLength(0)
     fireEvent.click(screen.getAllByTestId('track-row')[1])
     await waitFor(() => expect(screen.getByTestId('field-album')).toHaveValue('Hand Typed'))
+  })
+
+  it('takes a genre typed over several tracks off all of them with one undo', async () => {
+    setApi({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ visibleFields: ['title', 'artist', 'genre'] })),
+      readTags: vi.fn().mockResolvedValue({ title: 'My Song', artist: 'Artist', genre: 'House' }),
+      readDuration: vi.fn().mockResolvedValue(180),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+
+    const genre = await screen.findByTestId('field-genre')
+    fireEvent.change(genre, { target: { value: 'Techno' } })
+    fireEvent.keyDown(genre, { key: 'Enter' })
+    await waitFor(() =>
+      expect(screen.getByTestId('chip-Techno')).toHaveAttribute('aria-pressed', 'true'),
+    )
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.queryByTestId('chip-Techno')).toBeNull())
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await waitFor(() => expect(screen.getByTestId('field-genre')).toHaveValue('House'))
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    await waitFor(() => expect(screen.getByTestId('field-genre')).toHaveValue('House'))
   })
 })
 
@@ -7931,6 +7972,44 @@ describe('App source playlists', () => {
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true')
     })
 
+    // A maximized section is a dialog over the whole window: the column jumps would drop the
+    // focus on a list or results column the DJ cannot see behind it.
+    it('keeps the focus in a maximized section on a column jump', async () => {
+      await openFactory(reviewable())
+      await openCharlie()
+      fireEvent.click(
+        within(await screen.findByTestId('editor-trim')).getByTestId('section-maximize'),
+      )
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      await waitFor(() => expect(overlay).toContainElement(document.activeElement as HTMLElement))
+      fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowLeft', ctrlKey: true })
+      expect(overlay).toContainElement(document.activeElement as HTMLElement)
+      fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowRight', ctrlKey: true })
+      expect(overlay).toContainElement(document.activeElement as HTMLElement)
+    })
+
+    // The absolute jumps too: a row focused behind the overlay would take ⌫ on a track the DJ
+    // cannot see.
+    it('keeps the focus and the selection in a maximized section on a jump to the list or the results', async () => {
+      await openFactory(reviewable())
+      await openCharlie()
+      fireEvent.click(
+        within(await screen.findByTestId('editor-trim')).getByTestId('section-maximize'),
+      )
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      await waitFor(() => expect(overlay).toContainElement(document.activeElement as HTMLElement))
+      const selected = () =>
+        screen.getAllByTestId('track-row').find((r) => r.getAttribute('aria-selected') === 'true')
+      const before = selected()
+      expect(before).toBeDefined()
+      fireEvent.keyDown(document.activeElement as Element, { key: '1', ctrlKey: true })
+      expect(overlay).toContainElement(document.activeElement as HTMLElement)
+      expect(selected()).toBe(before)
+      fireEvent.keyDown(document.activeElement as Element, { key: '2', ctrlKey: true })
+      expect(overlay).toContainElement(document.activeElement as HTMLElement)
+      expect(selected()).toBe(before)
+    })
+
     // A real key press lets React finish the work one window listener left before the next one
     // runs: Settings, closed by the app's listener, was gone by the time the maximized section's
     // own listener looked for an open dialog, so it left full screen too. The listener between
@@ -12322,6 +12401,29 @@ describe('App keyboard shortcuts', () => {
     fireEvent.keyDown(screen.getByTestId('field-artist'), { key: 'ArrowUp', altKey: true })
     await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue('Typed Artist'))
     await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveFocus())
+  })
+
+  // ↓ at the end of a field opens that field's menu. The list's own ↓ (next track) must not
+  // also run behind it and swap the track the DJ is filling in.
+  it('opens the field menu with Down at the end of a field and stays on the same track', async () => {
+    setApi({
+      readTags: vi.fn(async (path: string) => ({
+        title: path.endsWith('a.wav') ? 'Alpha' : 'Bravo',
+        artist: path.endsWith('a.wav') ? 'Ann' : 'Bob',
+      })),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    await waitFor(() => expect(screen.getByTestId('field-artist')).toHaveValue('Ann'))
+    const artist = screen.getByTestId('field-artist') as HTMLInputElement
+    artist.focus()
+    artist.setSelectionRange(3, 3)
+    fireEvent.keyDown(artist, { key: 'ArrowDown' })
+    const menu = screen.getByTestId('field-insert-menu')
+    await waitFor(() => expect(within(menu).getAllByRole('menuitem')[0]).toHaveFocus())
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('field-artist')).toHaveValue('Ann')
   })
 
   // The palette button is a bare glyph, so its hover hint is the only place the bar shows
@@ -17240,7 +17342,7 @@ describe('App empty screen offers a single way in', () => {
       await act(async () => {})
       expect(screen.queryByTestId('source-node-missing-P1')).not.toBeInTheDocument()
     })
- 
+
     // A read trusts one file per folder on a NAS, so a folder Music moved only in part reached
     // the list at old paths and the opening said they had no file. Music is asked about them
     // and the playlist read again at the new files, and that read says what is still missing.
@@ -17976,17 +18078,32 @@ describe('App clean-up on load', () => {
     expect(window.api.applyListFixes).not.toHaveBeenCalled()
   })
 
-  it('says what was cleaned in the editor and puts the value as read back on undo', async () => {
+  it('says what was cleaned on the restore arrow and puts the value as read back with it', async () => {
     cleanApi({ autoCleanSpacing: true }, spaced)
     await renderApp()
     await load(2)
-    expect(await screen.findByTestId('field-cleaned-title')).toHaveTextContent(
-      'Cleaned joined repeated spaces',
+    expect(await screen.findByTestId('field-restore-title')).toHaveAccessibleDescription(
+      'joined repeated spaces',
     )
-    fireEvent.click(screen.getByTestId('field-cleaned-undo-title'))
+    fireEvent.click(screen.getByTestId('field-restore-title'))
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha  Mix'))
-    expect(screen.queryByTestId('field-cleaned-title')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('field-restore-title')).not.toBeInTheDocument()
     expect(screen.queryByTestId('track-cleaned')).not.toBeInTheDocument()
+  })
+
+  // ⌘Z after the arrow brings the clean value back with its mark and its arrow: left marked
+  // as undone, the clean title would have no way back to the value as read.
+  it('brings the clean value, its mark and its arrow back when the restore is undone', async () => {
+    cleanApi({ autoCleanSpacing: true }, spaced)
+    await renderApp()
+    await load(2)
+    fireEvent.click(await screen.findByTestId('field-restore-title'))
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha  Mix'))
+    act(() => screen.getByTestId('field-title').blur())
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha Mix'))
+    expect(screen.getByTestId('field-restore-title')).toBeInTheDocument()
+    expect(screen.getByTestId('track-cleaned')).toBeInTheDocument()
   })
 
   it('writes a name the way most of the list does only when the majority is clear', async () => {
@@ -18053,8 +18170,8 @@ describe('App clean-up of a space the read already trimmed', () => {
     const { saveLastSession, processTrack } = spacedApi({ autoCleanSpacing: true })
     await renderApp()
     await load()
-    expect(await screen.findByTestId('field-cleaned-title')).toHaveTextContent(
-      'Cleaned removed a leading space · Undo',
+    expect(await screen.findByTestId('field-restore-title')).toHaveAccessibleDescription(
+      'removed a leading space',
     )
     await waitFor(
       () =>
@@ -18077,14 +18194,14 @@ describe('App clean-up of a space the read already trimmed', () => {
     await load()
     await waitFor(() => expect(saveLastSession).toHaveBeenCalled(), { timeout: 3000 })
     expect(lastEdits(saveLastSession)).toEqual({})
-    expect(screen.queryByTestId('field-cleaned-title')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('field-restore-title')).not.toBeInTheDocument()
   })
 
   it('undoes back to the file as it is, with nothing left to save', async () => {
     const { saveLastSession } = spacedApi({ autoCleanSpacing: true })
     await renderApp()
     await load()
-    fireEvent.click(await screen.findByTestId('field-cleaned-undo-title'))
+    fireEvent.click(await screen.findByTestId('field-restore-title'))
     await waitFor(() =>
       expect(screen.getByTestId('field-title')).toHaveValue(' Mayday (Original mix)'),
     )
@@ -19461,5 +19578,107 @@ describe('App row menu', () => {
       timeout: 3000,
     })
     expect(screen.getByTestId('track-menu-convert')).toHaveTextContent(/^Update$/)
+  })
+})
+
+describe('App mixed custom field taken back', () => {
+  // Typing into a blank Vinyl condition box over two conditions writes both tracks; emptying it takes that
+  // write back off the undo stack. An Undo notice left from the pause would then point at
+  // whatever step sits below, so pressing it would take back an edit the DJ never named.
+  it('leaves no Undo notice behind once an emptied mixed custom field takes its write back', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(
+        settings({
+          customFields: [{ key: 'vinylCondition', label: 'Vinyl condition' }],
+          visibleFields: ['title', 'vinylCondition'],
+        }),
+      ),
+      readMeta: vi.fn(async (path: string) => ({
+        tags: { ...emptyMetadata(), title: path === '/music/a.wav' ? 'Alpha' : 'Bravo' },
+        duration: 180,
+        cover: null,
+        foreignTags: [{ name: 'VINYLCONDITION', value: path === '/music/a.wav' ? 'NM' : 'VG+' }],
+      })),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    const field = await screen.findByTestId('field-vinylCondition')
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'x' } })
+    await waitFor(() => expect(screen.getByTestId('field-vinylCondition')).toHaveValue('x'))
+    await new Promise((r) => setTimeout(r, 300))
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.blur(field)
+
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
+    expect(screen.queryByTestId('app-notice-action')).not.toBeInTheDocument()
+  })
+})
+
+describe('App custom field typed over a selection', () => {
+  // Each pause while typing writes both tracks, and a notice per pause piled up on screen.
+  // The edit is one undo step per focus, so one ⌘Z gives both old values back.
+  it('raises no notice per pause and one undo restores both tracks', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(
+        settings({
+          customFields: [{ key: 'vinylCondition', label: 'Vinyl condition' }],
+          visibleFields: ['title', 'vinylCondition'],
+        }),
+      ),
+      readMeta: vi.fn(async (path: string) => ({
+        tags: { ...emptyMetadata(), title: path === '/music/a.wav' ? 'Alpha' : 'Bravo' },
+        duration: 180,
+        cover: null,
+        foreignTags: [{ name: 'VINYLCONDITION', value: path === '/music/a.wav' ? 'NM' : 'VG+' }],
+      })),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    const field = await screen.findByTestId('field-vinylCondition')
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'x' } })
+    await new Promise((r) => setTimeout(r, 300))
+    fireEvent.change(field, { target: { value: 'xy' } })
+    await new Promise((r) => setTimeout(r, 300))
+    expect(screen.queryByTestId('app-notice-message')).not.toBeInTheDocument()
+    fireEvent.blur(field)
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
+  })
+
+  // A chip on one track's row writes that track through the same seam, and is a deliberate
+  // click with its own undo step, so no notice follows it either.
+  it('raises no notice for a grouping chip picked on one track row', async () => {
+    setApi({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(
+          settings({ visibleFields: ['title', 'grouping'], groupingPresets: ['Bases', 'Vocals'] }),
+        ),
+      readMeta: vi.fn(async (path: string) => ({
+        tags: { ...emptyMetadata(), title: path === '/music/a.wav' ? 'Alpha' : 'Bravo' },
+        duration: 180,
+        cover: null,
+      })),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('grouping-per-track-toggle'))
+    const ids = screen.getAllByTestId(/^chip-.*-Vocals$/)
+    fireEvent.click(ids[0])
+    expect(screen.queryByTestId('app-notice-message')).not.toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() =>
+      expect(screen.queryByTestId(ids[0].getAttribute('data-testid') ?? '')).not.toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    )
   })
 })

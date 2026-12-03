@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import type { FieldRestore, InsertSource } from '../lib/fieldSpecs'
 import { stripTitleNumberingLoose } from '../lib/hygiene'
 import { LAYER } from '../lib/layers'
@@ -28,10 +29,13 @@ interface Props {
   // resolved and only passed when it changes something — a title already wearing
   // the pattern gets no row, so a second apply can never stack the prefix.
   formatResult?: string
-  // What the applied release replaced in this field. The editor's restore records its own
-  // Undo step and writes the value, so the row hands the pick to it instead of onChange.
+  // What a release or the load-time clean-up replaced in this field. The editor's restore
+  // records its own Undo step and writes the value, so the row hands the pick to it instead
+  // of onChange.
   restore?: FieldRestore
   inputRef: React.RefObject<HTMLInputElement | HTMLTextAreaElement | null>
+  // Held by the field, which opens the menu with ↓ from the end of its box.
+  triggerRef: React.RefObject<HTMLButtonElement | null>
   onChange: (value: string) => void
   firstLine?: boolean
 }
@@ -53,13 +57,14 @@ export function FieldInsertMenu({
   formatResult,
   restore,
   inputRef,
+  triggerRef,
   onChange,
   firstLine,
 }: Props): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
+  const keyed = useKeyedChange(open)
   const menuRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
   // Portaled out of the field's scrolling pane, which clipped a long menu (Settings >
   // Naming lists 35 fields), and placed in the window under the field, right-aligned to it.
   const [pos, setPos] = useState<MenuPlacement | null>(null)
@@ -191,6 +196,7 @@ export function FieldInsertMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={tr('editor.fieldActions')}
+        tabIndex={-1}
         onMouseDown={() => {
           fromMouseRef.current = true
           captureCaret()
@@ -204,7 +210,7 @@ export function FieldInsertMenu({
           }
           setOpen(!open)
         }}
-        className={`absolute right-1.5 ${firstLine ? 'top-1.5' : 'top-1/2 -translate-y-1/2'} rounded p-1 text-fg-faint transition-opacity hover:text-fg-dim focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 ${
+        className={`absolute right-1.5 ${firstLine ? 'top-1.5' : 'top-1/2 -translate-y-1/2'} press rounded p-1 text-fg-faint transition-opacity hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 ${
           open ? 'opacity-100' : 'opacity-0'
         }`}
       >
@@ -234,6 +240,7 @@ export function FieldInsertMenu({
               aria-label={tr('editor.fieldActions')}
               onKeyDown={onMenuKeyDown}
               data-opens={pos.bottom !== undefined ? 'up' : 'down'}
+              data-bare={keyed}
               style={{
                 top: pos.top,
                 bottom: pos.bottom,
@@ -258,7 +265,7 @@ export function FieldInsertMenu({
                 </button>
               )}
               {restore && (sources.length > 0 || transforms.length > 0) && (
-                <div className="my-1 border-t border-[var(--color-line)]" />
+                <hr className="my-1 border-t border-[var(--color-line)]" />
               )}
               {sources.map((s) => (
                 <button
@@ -274,7 +281,7 @@ export function FieldInsertMenu({
                 </button>
               ))}
               {sources.length > 0 && transforms.length > 0 && (
-                <div className="my-1 border-t border-[var(--color-line)]" />
+                <hr className="my-1 border-t border-[var(--color-line)]" />
               )}
               {transforms.map((t) => (
                 <button

@@ -18,13 +18,16 @@ function setup(overlayOpen: boolean): {
   language: () => void
   play: () => void
   stepTrack: ReturnType<typeof vi.fn>
+  columnPrev: () => void
 } {
   const language = vi.fn()
   const play = vi.fn()
   const stepTrack = vi.fn()
+  const columnPrev = vi.fn()
   const commands: Command[] = [
     { id: 'toggle-language', title: '', enabled: true, group: 'app', run: language },
     { id: 'play', title: '', enabled: true, group: 'playback', run: play },
+    { id: 'focus-column-prev', title: '', enabled: true, group: 'navigate', run: columnPrev },
   ]
   renderHook(() =>
     useKeyboardShortcuts({
@@ -38,7 +41,7 @@ function setup(overlayOpen: boolean): {
       onStepTrack: stepTrack,
     }),
   )
-  return { language, play, stepTrack }
+  return { language, play, stepTrack, columnPrev }
 }
 
 // The onboarding wizard (and every other modal) sets overlayOpen, which is meant to keep
@@ -55,6 +58,36 @@ describe('useKeyboardShortcuts language toggle over an overlay', () => {
   it('still swallows ordinary track shortcuts while an overlay is open', () => {
     const { play } = setup(true)
     press({ key: ' ' })
+    expect(play).not.toHaveBeenCalled()
+  })
+})
+
+// Japanese, Chinese and Korean users close a composition with Escape and confirm it with
+// Return or Space: those presses belong to the input method, not to the app.
+describe('useKeyboardShortcuts during IME composition', () => {
+  it('does not run Escape while a composition is open', () => {
+    const onEscape = vi.fn()
+    renderHook(() =>
+      useKeyboardShortcuts({
+        isMac: true,
+        overlayOpen: false,
+        paletteOpen: false,
+        bindings: resolveBindings(),
+        getCommands: () => [],
+        onTogglePalette: () => {},
+        onEscape,
+        onStepTrack: () => {},
+      }),
+    )
+    press({ key: 'Escape', isComposing: true })
+    expect(onEscape).not.toHaveBeenCalled()
+    press({ key: 'Escape' })
+    expect(onEscape).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not play on a Space that confirms a composition', () => {
+    const { play } = setup(false)
+    press({ key: ' ', isComposing: true })
     expect(play).not.toHaveBeenCalled()
   })
 })
@@ -401,5 +434,40 @@ describe('useKeyboardShortcuts with focus on a checkbox', () => {
     expect(play).not.toHaveBeenCalled()
     expect(e.defaultPrevented).toBe(false)
     box.remove()
+  })
+})
+
+describe('useKeyboardShortcuts column jump from a field', () => {
+  function focusInput(value: string, caret: number): HTMLInputElement {
+    const input = document.createElement('input')
+    input.value = value
+    document.body.appendChild(input)
+    input.focus()
+    input.setSelectionRange(caret, caret)
+    return input
+  }
+
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('leaves Cmd-Left to the caret while it is not at the start of the field', () => {
+    const { columnPrev } = setup(false)
+    focusInput('abc', 1)
+    const event = new KeyboardEvent('keydown', {
+      key: 'ArrowLeft',
+      metaKey: true,
+      cancelable: true,
+    })
+    window.dispatchEvent(event)
+    expect(columnPrev).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it('jumps to the previous column with Cmd-Left once the caret is at the start', () => {
+    const { columnPrev } = setup(false)
+    focusInput('abc', 0)
+    press({ key: 'ArrowLeft', metaKey: true, cancelable: true })
+    expect(columnPrev).toHaveBeenCalledTimes(1)
   })
 })

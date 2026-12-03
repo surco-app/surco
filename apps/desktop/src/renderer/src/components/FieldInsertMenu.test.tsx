@@ -29,6 +29,7 @@ function Harness({
   restore?: { value: string; onRestore: () => void }
 }): React.JSX.Element {
   const ref = useRef<HTMLInputElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const [value, setValue] = useState(initial)
   return (
     <span className="relative">
@@ -45,6 +46,7 @@ function Harness({
         cleanResult={cleanResult}
         restore={restore}
         inputRef={ref}
+        triggerRef={triggerRef}
         onChange={setValue}
       />
     </span>
@@ -91,6 +93,14 @@ describe('FieldInsertMenu restore row', () => {
     render(<Harness sources={[]} initial="" restore={{ value: 'My Title', onRestore: vi.fn() }} />)
     openMenu()
     expect(screen.getAllByRole('menuitem')).toHaveLength(1)
+  })
+})
+
+describe('FieldInsertMenu dividers', () => {
+  it('marks the line between restore, inserts and transforms as a separator for screen readers', () => {
+    render(<Harness restore={{ value: 'My Title', onRestore: vi.fn() }} />)
+    openMenu()
+    expect(screen.getAllByRole('separator')).toHaveLength(2)
   })
 })
 
@@ -430,5 +440,23 @@ describe('FieldInsertMenu placement', () => {
     const style = openIn900().style
     expect(Number.parseFloat(style.top)).toBeGreaterThanOrEqual(166)
     expect(Number.parseFloat(style.maxHeight)).toBeLessThanOrEqual(900 - 166)
+  })
+})
+
+// ↓ at the end of the text, or Space on the «…», opens the menu from the keyboard, and a
+// keystroke expects its answer on the next frame: no pop there. The click keeps it.
+describe('FieldInsertMenu entrance', () => {
+  it('opens without the pop when a key opened it', () => {
+    render(<Harness />)
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('field-insert-title'))
+    expect(screen.getByTestId('field-insert-menu')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', () => {
+    render(<Harness />)
+    fireEvent.pointerDown(window)
+    openMenu()
+    expect(screen.getByTestId('field-insert-menu')).toHaveAttribute('data-bare', 'false')
   })
 })

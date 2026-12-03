@@ -410,6 +410,16 @@ describe('custom fields', () => {
     expect(screen.queryByText('{vinylCondition}')).toBeNull()
   })
 
+  it('does not add the field on an Enter that confirms an IME composition', () => {
+    const { onChangeCustom } = setup({ visibleFields: ['title'] })
+    const name = screen.getByTestId('custom-field-name')
+    fireEvent.change(name, { target: { value: 'Estado' } })
+    fireEvent.keyDown(name, { key: 'Enter', isComposing: true })
+    expect(onChangeCustom).not.toHaveBeenCalled()
+    fireEvent.keyDown(name, { key: 'Enter' })
+    expect(onChangeCustom).toHaveBeenCalledTimes(1)
+  })
+
   it('lists a hidden custom field among the hidden ones', () => {
     setup({ visibleFields: ['title'], customFields: [vinyl] })
     expect(screen.getByTestId('hidden-field-vinylCondition')).toHaveTextContent('Estado del vinilo')
