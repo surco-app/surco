@@ -14,7 +14,7 @@ import { type EmbeddingStore, openEmbeddingStore } from './embeddingStore'
 import { decodeMono16k } from './ffmpeg'
 import type { FileSignatures } from './fileSignatures'
 import { getSettings, saveSettings } from './settings'
-import { runInWorker } from './worker'
+import { embedInWorker, releaseEmbeddingWorker } from './worker'
 
 const PROGRESS_INTERVAL_MS = 100
 
@@ -107,7 +107,7 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     const startedAt = epoch
     try {
       const pcm = await decodeMono16k(path)
-      const vector = await runInWorker<Float32Array>({ type: 'embedding', assetsDir, pcm })
+      const vector = await embedInWorker(assetsDir, pcm)
       // disable() may have cleared the store while this track was decoding
       if (status.state !== 'ready') return false
       await vectors.put(path, mtimeMs, vector)
@@ -146,6 +146,7 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     // and never stores a vector behind the clear.
     epoch++
     current?.abort()
+    releaseEmbeddingWorker()
     failed.clear()
     // Written before anything is deleted: a quit or a failed removal halfway through must not
     // leave the switch on over a half-deleted engine.

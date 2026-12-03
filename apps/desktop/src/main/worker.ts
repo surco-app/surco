@@ -1,5 +1,6 @@
 import os from 'node:os'
 import type { Transferable, Worker } from 'node:worker_threads'
+import { createEmbeddingThread } from './embeddingThread'
 import {
   type EngineReadAnswer,
   type EngineReadArg,
@@ -74,6 +75,19 @@ function getCollectionClient(): Promise<WorkerClient | null> {
   )
   return collectionClient
 }
+
+const embeddingThread = createEmbeddingThread(
+  () =>
+    import('./analysisWorker?nodeWorker').then((mod) =>
+      typeof mod.default === 'function' ? () => logging(mod.default({})) : null,
+    ),
+  async (job) => (await import('./workerJobs')).runWorkerJob(job),
+)
+
+export const embedInWorker = (assetsDir: string, pcm: Float32Array): Promise<Float32Array> =>
+  embeddingThread.embed(assetsDir, pcm)
+
+export const releaseEmbeddingWorker = (): void => embeddingThread.release()
 
 export async function readRekordbox<N extends RekordboxReadName>(
   path: string,

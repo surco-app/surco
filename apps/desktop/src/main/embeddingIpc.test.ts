@@ -11,7 +11,7 @@ vi.mock('electron-log/main', () => ({
   default: { warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 vi.mock('./ffmpeg', () => ({ decodeMono16k: vi.fn() }))
-vi.mock('./worker', () => ({ runInWorker: vi.fn() }))
+vi.mock('./worker', () => ({ embedInWorker: vi.fn(), releaseEmbeddingWorker: vi.fn() }))
 vi.mock('./analysisLimiter', () => ({
   analysisLimiter: { run: vi.fn((fn: () => unknown) => fn()) },
 }))
@@ -73,7 +73,7 @@ import {
 import { registerEmbeddingIpc } from './embeddingIpc'
 import { decodeMono16k } from './ffmpeg'
 import { getSettings, saveSettings } from './settings'
-import { runInWorker } from './worker'
+import { embedInWorker, releaseEmbeddingWorker } from './worker'
 
 const handlerFor = (channel: string): ((e: unknown, ...args: unknown[]) => Promise<unknown>) => {
   const call = vi
@@ -131,7 +131,7 @@ beforeEach(async () => {
   vi.mocked(downloadEmbeddingAssets).mockResolvedValue(undefined)
   vi.mocked(removeEmbeddingAssets).mockResolvedValue(undefined)
   vi.mocked(decodeMono16k).mockResolvedValue(new Float32Array(32000))
-  vi.mocked(runInWorker).mockResolvedValue(vector(1))
+  vi.mocked(embedInWorker).mockResolvedValue(vector(1))
 })
 
 describe('similar:enable', () => {
@@ -212,6 +212,15 @@ describe('similar:disable', () => {
     expect(getSettings().similarSound).toBe(false)
   })
 
+  // The model session holds tens of megabytes in its thread for as long as the thread lives
+  it('ends the inference thread so the model leaves memory', async () => {
+    await start({ assetsPresent: true, setting: true })
+
+    await invoke('similar:disable')
+
+    expect(releaseEmbeddingWorker).toHaveBeenCalled()
+  })
+
   it('forgets every vector so switching it on later never ranks by a stale engine', async () => {
     const ipc = await start({ assetsPresent: true, setting: true })
     const a = await makeFile()
@@ -263,10 +272,8 @@ describe('similar:compute', () => {
     expect(await invoke('similar:compute', file)).toBe(true)
 
     expect(decodeMono16k).toHaveBeenCalledTimes(1)
-    expect(runInWorker).toHaveBeenCalledTimes(1)
-    expect(runInWorker).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'embedding', assetsDir }),
-    )
+    expect(embedInWorker).toHaveBeenCalledTimes(1)
+    expect(embedInWorker).toHaveBeenCalledWith(assetsDir, expect.any(Float32Array))
   })
 
   it('goes through the low priority analysis lane so the indexer never competes with what the user is looking at', async () => {
@@ -328,7 +335,7 @@ describe('similar:rank', () => {
     const near = await makeFile()
     const far = await makeFile()
     const unseen = await makeFile()
-    vi.mocked(runInWorker)
+    vi.mocked(embedInWorker)
       .mockResolvedValueOnce(vector(1))
       .mockResolvedValueOnce(vector(1.001))
       .mockResolvedValueOnce(vector(7))
@@ -347,13 +354,13 @@ describe('similar:rank', () => {
 describe('races between switching off and the rest', () => {
   it('stores no vector for a track that finishes embedding while the switch is being turned off', async () => {
     let finish: (v: Float32Array) => void = () => {}
-    vi.mocked(runInWorker).mockImplementation(
+    vi.mocked(embedInWorker).mockImplementation(
       () => new Promise<never>((resolve) => (finish = resolve as never)),
     )
     const ipc = await start({ assetsPresent: true, setting: true })
     const file = await makeFile()
     const computing = invoke('similar:compute', file)
-    await vi.waitFor(() => expect(runInWorker).toHaveBeenCalled())
+    await vi.waitFor(() => expect(embedInWorker).toHaveBeenCalled())
 
     whileClearing.run = () => finish(vector(1))
     const disabling = invoke('similar:disable')
@@ -465,13 +472,13 @@ describe('late reports after switching off', () => {
 
   it('does not blame a track for failing because the engine was switched off under it', async () => {
     let fail: (e: Error) => void = () => {}
-    vi.mocked(runInWorker).mockImplementation(
+    vi.mocked(embedInWorker).mockImplementation(
       () => new Promise<never>((_resolve, reject) => (fail = reject)),
     )
     await start({ assetsPresent: true, setting: true })
     const file = await makeFile()
     const computing = invoke('similar:compute', file)
-    await vi.waitFor(() => expect(runInWorker).toHaveBeenCalled())
+    await vi.waitFor(() => expect(embedInWorker).toHaveBeenCalled())
 
     await invoke('similar:disable')
     fail(new Error('engine gone'))
