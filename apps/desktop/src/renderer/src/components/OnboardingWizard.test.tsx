@@ -23,6 +23,7 @@ import { FORMAT_SETTINGS } from '../../../shared/outputFormats'
 import { DEFAULT_SESSION_WIZARD } from '../../../shared/sessionSettings'
 import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
+import { stubTextMeasure } from '../test/measureText'
 import { OnboardingWizard } from './OnboardingWizard'
 
 afterEach(cleanup)
@@ -1402,5 +1403,73 @@ describe('OnboardingWizard grouping', () => {
     } finally {
       api.rekordboxCollection = async () => ''
     }
+  })
+})
+
+describe('OnboardingWizard long paths', () => {
+  // Every path starts with the same few folders, so cutting the end hid the one part that
+  // says which collection or folder it is: the name at its end.
+  const api = window as unknown as {
+    api: {
+      detectTraktorNmlPath: () => Promise<string | null>
+      pickConfigDir: () => Promise<string | null>
+      configDirHasSettings: (dir: string) => Promise<boolean>
+      setConfigDir: (dir: string | null) => Promise<Settings>
+    }
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    api.api.detectTraktorNmlPath = async () => null
+  })
+
+  it('keeps the collection file and the output folder at the end of the DJ software step', async () => {
+    const fire = stubTextMeasure(210)
+    api.api.detectTraktorNmlPath = async () =>
+      '/Users/dj/Documents/Native Instruments/Traktor 4.5.0/collection.nml'
+    render(
+      <OnboardingWizard
+        settings={{ ...settings, outputDir: '/var/folders/bx/s98wgcyn5f/T/Surco Exports' }}
+        onFinish={() => {}}
+      />,
+    )
+    expect(
+      await screen.findByText(i18n.t('onboarding.step', { current: 1, total: 7 })),
+    ).toBeInTheDocument()
+    goTo('programs')
+    fire()
+    expect(
+      within(screen.getByTestId('onboarding-djlibrary-traktor')).getByTestId('path-fit'),
+    ).toHaveTextContent(/…\/collection\.nml$/)
+    expect(
+      within(screen.getByTestId('onboarding-dj-folder')).getByTestId('path-fit'),
+    ).toHaveTextContent(/…\/Surco Exports$/)
+    expect(screen.getByTestId('onboarding-dj-folder')).toHaveTextContent(
+      i18n.t('onboarding.djFolder', { folder: '/var/folders/bx/s98wgcyn5f/T/Surco Exports' }),
+    )
+  })
+
+  it("keeps the folder brought over from the other Mac and this Mac's Traktor collection at the end", async () => {
+    const fire = stubTextMeasure(210)
+    api.api.detectTraktorNmlPath = async () =>
+      '/Users/dj/Documents/Native Instruments/Traktor 4.5.0/collection.nml'
+    api.api.pickConfigDir = async () =>
+      '/Users/dj/Library/Mobile Documents/com~apple~CloudDocs/Surco'
+    api.api.configDirHasSettings = async () => true
+    api.api.setConfigDir = async () => ({ ...settings, syncTraktor: true, addToTraktor: true })
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('onboarding-mac-other'))
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('onboarding-mac-pick'))
+    })
+    fire()
+    expect(
+      within(screen.getByTestId('onboarding-mac-picked')).getByTestId('path-fit'),
+    ).toHaveTextContent(/…\/Surco$/)
+    next()
+    fire()
+    expect(
+      within(screen.getByTestId('onboarding-traktor-path')).getByTestId('path-fit'),
+    ).toHaveTextContent(/…\/collection\.nml$/)
   })
 })

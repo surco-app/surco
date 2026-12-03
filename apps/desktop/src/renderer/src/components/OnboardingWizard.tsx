@@ -25,6 +25,7 @@ import { DestinationPicker } from './DestinationPicker'
 import { DiscogsTokenField } from './DiscogsTokenField'
 import { EngineLibraryFields } from './EngineLibraryFields'
 import { FormatSettingControl } from './FormatSettingControl'
+import { MiddleTruncatedPath } from './MiddleTruncatedPath'
 import { OutputFolderField } from './OutputFolderField'
 import { SearchProvidersControl } from './SearchProvidersControl'
 import { Tooltip } from './Tooltip'
@@ -345,7 +346,10 @@ export function OnboardingWizard({
                         className="min-w-0 truncate text-sm text-fg-muted"
                       >
                         <Tooltip label={adoptedDir} />
-                        {tr('onboarding.macPicked', { folder: adoptedDir })}
+                        <MiddleTruncatedPath
+                          path={adoptedDir}
+                          text={tr('onboarding.macPicked', { folder: adoptedDir })}
+                        />
                       </p>
                     )}
                     {folderProblem === 'empty' && (
@@ -404,7 +408,10 @@ export function OnboardingWizard({
                     className="mt-4 min-w-0 truncate text-sm text-fg-muted"
                   >
                     <Tooltip label={local.traktorNmlPath} />
-                    {tr('onboarding.thisMacTraktor', { path: local.traktorNmlPath })}
+                    <MiddleTruncatedPath
+                      path={local.traktorNmlPath}
+                      text={tr('onboarding.thisMacTraktor', { path: local.traktorNmlPath })}
+                    />
                   </p>
                 )}
                 <p className="mt-4 text-xs text-fg-dim">{tr('onboarding.thisMacNote')}</p>
@@ -648,7 +655,7 @@ export function OnboardingWizard({
                           onChange={(e) => reachProgram(library, e.target.checked)}
                           className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
                         />
-                        <span className="min-w-0 text-sm font-medium">
+                        <span className="min-w-0 flex-1 text-sm font-medium">
                           {tr(`onboarding.djLibrary.${library.id}`)}
                           <span className="mt-0.5 block text-xs font-normal text-fg-dim">
                             {tr(`onboarding.djLibrary.${library.id}Body`)}
@@ -660,7 +667,8 @@ export function OnboardingWizard({
                               data-testid={`onboarding-djlibrary-${library.id}`}
                               className="mt-1 block truncate text-xs text-fg-faint"
                             >
-                              {library.path}
+                              <Tooltip label={library.path} />
+                              <MiddleTruncatedPath path={library.path} />
                             </span>
                           )}
                         </span>
@@ -692,9 +700,15 @@ export function OnboardingWizard({
                 </div>
                 {reachesProgram && destination === 'folder' && (
                   <p className="mt-3 flex min-w-0 items-center gap-2 text-sm text-fg-muted">
-                    <span data-testid="onboarding-dj-folder" className="min-w-0 truncate">
+                    {/* Grows to the row's width rather than to its text: the path is cut to
+                        fit the width it measures, and a width taken from the cut text
+                        would shrink it again on every pass. */}
+                    <span data-testid="onboarding-dj-folder" className="min-w-0 flex-1 truncate">
                       <Tooltip label={local.outputDir} />
-                      {tr('onboarding.djFolder', { folder: local.outputDir })}
+                      <MiddleTruncatedPath
+                        path={local.outputDir}
+                        text={tr('onboarding.djFolder', { folder: local.outputDir })}
+                      />
                     </span>
                     <button
                       type="button"

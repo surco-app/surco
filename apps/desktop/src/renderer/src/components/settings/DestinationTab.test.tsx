@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { BUNDLED_FLOWS } from '../../../../shared/cueFlows'
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../../preload/api'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../../shared/editorSections'
@@ -12,6 +12,7 @@ import i18n from '../../i18n'
 import type { LocalDraft, SyncedDraft } from '../../lib/settingsDraft'
 import type { PatchSynced } from '../../lib/settingsTabs'
 import { djReads } from '../../test/api'
+import { stubTextMeasure } from '../../test/measureText'
 import { hoverTooltip } from '../../test/tooltip'
 import { SettingsHintsVisible } from './SettingsPrimitives'
 ;(window as unknown as { api: unknown }).api = {
@@ -368,6 +369,45 @@ describe('DestinationTab Traktor collection', () => {
     expect(screen.getByTestId('settings-traktor-nml-mismatch')).toHaveTextContent(traktorUses)
     fireEvent.click(screen.getByTestId('settings-traktor-nml-use-traktor'))
     expect(onAcceptDetectedNmlPath).toHaveBeenCalled()
+  })
+
+  // The version folder is what tells one Traktor collection from another, and cutting the
+  // end of the path hid it along with the file name.
+  it('keeps the Traktor version folder and the file in sight when the proposed path is too long', () => {
+    const fire = stubTextMeasure(280)
+    try {
+      const found = '/Users/dj/Documents/Native Instruments/Traktor 4.5.0/collection.nml'
+      const uses = '/Users/dj/Documents/Native Instruments/Traktor 4.0.2/collection.nml'
+      const tab = (nml: string, detected: string) => (
+        <ProgramsTab
+          synced={synced}
+          local={{ ...local, traktorNmlPath: nml }}
+          patch={vi.fn()}
+          onOutputDirChange={vi.fn()}
+          onChangeEngineDir={vi.fn()}
+          onChangeTraktorNmlPath={vi.fn()}
+          detectedNmlPath={detected}
+          onAcceptDetectedNmlPath={vi.fn()}
+          rekordboxCollection=""
+          onChangeRekordboxDbPath={vi.fn()}
+          onChangeVirtualdjDir={vi.fn()}
+        />
+      )
+      const { rerender } = render(tab('', found))
+      fire()
+      const detected = screen.getByTestId('settings-traktor-nml-detected')
+      expect(within(detected).getByTestId('path-fit')).toHaveTextContent(
+        /…\/Traktor 4\.5\.0\/collection\.nml$/,
+      )
+      expect(hoverTooltip(screen.getByTestId('settings-traktor-nml-detected-path'))).toEqual(found)
+      rerender(tab(found, uses))
+      fire()
+      expect(
+        within(screen.getByTestId('settings-traktor-nml-mismatch')).getByTestId('path-fit'),
+      ).toHaveTextContent(/…\/Traktor 4\.0\.2\/collection\.nml$/)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   // Accepting the proposal is the only way it ever reaches the draft — clicking

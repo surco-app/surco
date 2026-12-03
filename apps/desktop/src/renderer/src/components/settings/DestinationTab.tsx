@@ -13,9 +13,11 @@ import { PROGRAM_OF_ANCHOR } from '../../lib/settingsSearchIndex'
 import type { PatchSynced } from '../../lib/settingsTabs'
 import { DestinationPicker } from '../DestinationPicker'
 import { EngineLibraryFields } from '../EngineLibraryFields'
+import { MiddleTruncatedPath } from '../MiddleTruncatedPath'
 import { OutputFolderField } from '../OutputFolderField'
 import { PathField } from '../PathField'
 import { SegmentedControl } from '../SegmentedControl'
+import { Tooltip } from '../Tooltip'
 import { CheckboxRow } from './CheckboxRow'
 import {
   SettingsCheckboxField,
@@ -267,8 +269,14 @@ function OutputSettings({
                   data-testid="settings-traktor-nml-detected"
                   className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] px-3 py-2"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm">{detectedNmlPath}</p>
+                  <div className="min-w-0 flex-1">
+                    <p
+                      data-testid="settings-traktor-nml-detected-path"
+                      className="truncate text-sm"
+                    >
+                      <Tooltip label={detectedNmlPath} />
+                      <MiddleTruncatedPath path={detectedNmlPath} />
+                    </p>
                     <SettingsHint always>{tr('settings.traktorNmlPathDetectedHint')}</SettingsHint>
                   </div>
                   <button
@@ -288,12 +296,15 @@ function OutputSettings({
                     data-testid="settings-traktor-nml-mismatch"
                     className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] px-3 py-2"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-1.5 text-sm text-warn">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         {tr('settings.traktorNmlPathOther')}
                       </p>
-                      <p className="truncate text-sm">{detectedNmlPath}</p>
+                      <p className="truncate text-sm">
+                        <Tooltip label={detectedNmlPath} />
+                        <MiddleTruncatedPath path={detectedNmlPath} />
+                      </p>
                     </div>
                     <button
                       type="button"

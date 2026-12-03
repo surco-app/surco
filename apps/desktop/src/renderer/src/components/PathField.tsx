@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
+import { MiddleTruncatedPath } from './MiddleTruncatedPath'
 import { Tooltip } from './Tooltip'
 
 // A read-only path with its own Change button, joined into one control.
@@ -48,7 +49,7 @@ export function PathField({
         }`}
       >
         {value && <Tooltip label={value} />}
-        {value || emptyLabel}
+        {value ? <MiddleTruncatedPath path={value} /> : emptyLabel}
       </div>
       <button
         type="button"
