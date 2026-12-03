@@ -1991,10 +1991,7 @@ function Editing({
   const reviewBar = proposals.length > 0 && (
     <div
       data-testid="cues-auto-review"
-      style={maximized ? { height: NOTICES_HEIGHT } : undefined}
-      className={`flex items-center justify-between gap-3 rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/10 px-3 text-xs ${
-        maximized ? 'shrink-0' : 'mb-2 py-1.5'
-      }`}
+      className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/10 px-3 py-1.5 text-xs"
     >
       <span className="flex min-w-0 items-center gap-3">
         <span className="shrink-0 whitespace-nowrap font-semibold text-fg">
@@ -2033,6 +2030,11 @@ function Editing({
         </svg>
         {tr('editor.cues.auto.count', { count: proposals.length })}
       </span>
+      {confidence && (
+        <span data-testid="cues-auto-confidence" className="sr-only">
+          {confidence}
+        </span>
+      )}
       {autoGridToggle}
       {autoAccept}
       <button

@@ -357,7 +357,7 @@ describe('Auto marcar', () => {
     const count = screen.getByTestId('cues-auto-count')
     expect(count).toHaveTextContent(/^2 suggestions$/)
     expect(hoverTooltip(count)).toBe('1 sure, 1 doubtful')
-    expect(screen.getByTestId('cues-auto-review')).not.toHaveTextContent('1 sure, 1 doubtful')
+    expect(screen.getByTestId('cues-auto-confidence')).toHaveTextContent(/^1 sure, 1 doubtful$/)
   })
 
   it('keeps accept and remove together and in the singular for a single suggestion', async () => {
