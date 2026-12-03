@@ -1951,11 +1951,26 @@ describe('DiscogsPanel focus after a button that goes away', () => {
     ['discogs-retry', { error: 'Discogs failed' }],
     ['discogs-retry-failed', { results, failedSources: ['bandcamp'] }],
     ['discogs-wait', { discogsRetryAt: Date.now() + 12_000 }],
-  ] as const)('goes back to the search box from %s', (testid, state) => {
+  ] as const)('goes back to the search box from %s pressed with a key', (testid, state) => {
     renderPanel(browser({ query: 'x', ...(state as Partial<DiscogsBrowser>) }))
     const button = screen.getByTestId(testid)
     button.focus()
+    fireEvent.keyDown(button, { key: 'Enter' })
     fireEvent.click(button)
     expect(screen.getByTestId('discogs-query')).toHaveFocus()
+  })
+
+  // A click leaves no focus to hand on: lit up under a pointer already elsewhere, the box
+  // reads as asking for typing the DJ never meant to do.
+  it.each([
+    ['discogs-retry', { error: 'Discogs failed' }],
+    ['discogs-retry-failed', { results, failedSources: ['bandcamp'] }],
+    ['discogs-wait', { discogsRetryAt: Date.now() + 12_000 }],
+  ] as const)('leaves the search box alone when %s is clicked', (testid, state) => {
+    renderPanel(browser({ query: 'x', ...(state as Partial<DiscogsBrowser>) }))
+    const button = screen.getByTestId(testid)
+    fireEvent.pointerDown(button)
+    fireEvent.click(button)
+    expect(screen.getByTestId('discogs-query')).not.toHaveFocus()
   })
 })

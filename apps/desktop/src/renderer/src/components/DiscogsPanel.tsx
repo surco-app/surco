@@ -398,11 +398,12 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     const fresh = cardsOnScreen().find((card) => !before.has(card.dataset.key ?? ''))
     fresh?.querySelector<HTMLElement>('[data-testid="discogs-result"]')?.focus()
   })
-  // The retry buttons go away with the failure they answer; the search box is where the
-  // next step starts.
+  // The retry buttons go away with the failure they answer, and a key press on one would lose
+  // its focus to the body: the search box is where the next step starts. A click had no focus
+  // to lose.
   const retryFromButton = (): void => {
     retrySearch()
-    searchInputRef.current?.focus()
+    if (lastInputWasKeyboard()) searchInputRef.current?.focus()
   }
   const pendingLabel = tr('editor.stillSearching', {
     providers: pendingProviders.map((p) => tr(`settings.provider.${p}`)).join(', '),
