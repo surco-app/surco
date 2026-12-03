@@ -3,10 +3,12 @@ import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
+import { autoMarkNew } from '../../../shared/autoMarkNew'
 import { quantizePoints } from '../../../shared/cueBeats'
 import { reduceDraft, startDraft, wantedOfDraft } from '../../../shared/cueDraft'
 import { MIX_IN, MIX_IN_32, normalizeCueFlows } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
+import { ALL_SLOTS } from '../../../shared/cueRules'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi } from '../test/api'
 import { acceptAutoMarks, autoMarkTracks, clearCueDrafts } from './cueAutoMark'
@@ -280,6 +282,45 @@ describe('accepting Auto marcar over several tracks', () => {
 
     expect(draftsToSave()[0].wanted).toEqual(editorAccept(MIX_IN_32.id, [bar(64)]))
     expect(editorAccept(MIX_IN_32.id, [bar(64)])).not.toEqual(editorAccept(MIX_IN.id, [bar(64)]))
+  })
+
+  describe('marking a new track in the main process', () => {
+    const newTrack = (read: TrackCues, flowId: string) => ({
+      read,
+      input: { grid: read.grid, phrases: read.phrases, words: WORDS },
+      taste: null,
+      flowId,
+      flows,
+      quantize: 'beat' as const,
+      lettersByTime: false,
+      slots: ALL_SLOTS,
+    })
+    const batchAccept = async (read: TrackCues, flowId: string) => {
+      const { client } = setup({ reads: { '103': read } })
+      await autoMarkTracks(client, ['103'])
+      await acceptAutoMarks(client, [target('103')], settings(flowId))
+      return draftsToSave()[0]?.wanted ?? null
+    }
+
+    it('marks like the editor accept, so a new track gets what pressing Accept would give it', async () => {
+      dropProposals.mockReturnValue([sure(bar(64)), doubt(bar(128))])
+      const loop = { id: 'l', ms: 4000, kind: 1, color: null, loop: true }
+      const read = { ...READ, cues: [loop] }
+      const batch = await batchAccept(read, MIX_IN.id)
+      expect(batch).not.toBeNull()
+      expect(autoMarkNew(newTrack(read, MIX_IN.id))).toEqual(batch)
+    })
+
+    it('leaves a break that already has a call in its bar without the flow, as the batch accept does', async () => {
+      dropProposals.mockReturnValue(found(bar(64), bar(128)))
+      const call = { id: 'c', ms: bar(64) + 500, kind: 0, color: null }
+      const read = { ...READ, cues: [call] }
+      const batch = await batchAccept(read, MIX_IN.id)
+      const marked = autoMarkNew(newTrack(read, MIX_IN.id))
+      expect(marked).toEqual(batch)
+      const without = autoMarkNew(newTrack({ ...READ, cues: [] }, MIX_IN.id))
+      expect(marked?.length).toBeLessThan(without?.length ?? 0)
+    })
   })
 
   it('accepts only the sure proposals when asked, leaving the doubtful ones to check by hand', async () => {
