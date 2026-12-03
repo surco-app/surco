@@ -839,6 +839,22 @@ describe('useMetaUndo', () => {
       expect(revoke).toHaveBeenCalledWith('blob:second')
       expect(revoke).not.toHaveBeenCalledWith('blob:picked')
     })
+
+    // A grouped step taken back puts its cover back on the row and leaves no redo holding
+    // it; freeing that blob left the row showing a broken image.
+    it('keeps the blob a taken-back grouped step puts back on the row', () => {
+      const revoke = spyRevoke()
+      const { result } = setup([track('a', {}, { coverUrl: 'blob:own' })])
+      act(() => {
+        result.current.record(result.current.tracks, { cover: true, group: 'g' })
+        result.current.setTracks((prev) => prev.map((t) => ({ ...t, coverUrl: 'data:new' })))
+      })
+      act(() => {
+        result.current.revert('g')
+      })
+      expect(result.current.tracks[0].coverUrl).toBe('blob:own')
+      expect(revoke).not.toHaveBeenCalledWith('blob:own')
+    })
   })
 
   // A mixed field typed into and emptied again must leave the tracks as they were: its write

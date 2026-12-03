@@ -257,7 +257,12 @@ export function useMetaUndo(
       }
       if (inverse.length > 0) to.current.push(inverse)
       if (flipped.length > 0) flip.report(flipped)
-      revokeDisplacedCovers(coversOf([entry]), held())
+      // Revert keeps no inverse step, so the covers it puts back on the rows are held by
+      // nothing else yet: the rows only take them in the setTracks below.
+      revokeDisplacedCovers(coversOf([entry]), [
+        ...held(),
+        ...Array.from(patches.values(), (patch) => patch.coverUrl as string | undefined),
+      ])
       setTracks((prev) =>
         prev.map((t) => {
           const patch = patches.get(t.id)
