@@ -50,4 +50,13 @@ describe('useOverlays settings', () => {
       program: 'traktor',
     })
   })
+
+  // Help sends the DJ to Settings → Sources from its token answer; Help has to give way to
+  // Settings rather than stay open over it.
+  it('replaces Help with Settings when Help opens it', () => {
+    const { result } = renderHook(() => useOverlays())
+    act(() => result.current.openHelp())
+    act(() => result.current.openSettings('search'))
+    expect(result.current.activeModal).toEqual({ type: 'settings', tab: 'search' })
+  })
 })

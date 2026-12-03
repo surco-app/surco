@@ -2468,7 +2468,7 @@
     "items": {
       "token": {
         "q": "Mi serve un token di Discogs?",
-        "a": "No. Surco cerca su Discogs senza configurare niente, usando le sue credenziali dell'app, quindi puoi iniziare a taggare subito.\n\nQueste credenziali condivise hanno un limite comune (60 richieste al minuto per tutti gli utenti di Surco), perciò nei momenti di traffico intenso una ricerca può fallire con l'avviso «limite raggiunto». Aspetta qualche secondo e riprova.\n\nSe tagghi molto, genera gratis il tuo token personale su discogs.com/settings/developers e incollalo in Impostazioni → Sorgenti. Il tuo token ha un suo limite privato, così le ricerche restano veloci a prescindere da quante persone stiano usando Surco. L'abbinamento automatico dell'intera lista, invece, richiede il tuo token personale."
+        "a": "No. Surco cerca su Discogs senza configurare niente, usando le sue credenziali dell'app, quindi puoi iniziare a taggare subito.\n\nQueste credenziali condivise hanno un limite comune (60 richieste al minuto per tutti gli utenti di Surco), perciò nei momenti di traffico intenso una ricerca può fallire con l'avviso «limite raggiunto». Aspetta qualche secondo e riprova.\n\nSe tagghi molto, genera gratis il tuo token personale su discogs.com/settings/developers e incollalo in <0>Impostazioni → Sorgenti</0>. Il tuo token ha un suo limite privato, così le ricerche restano veloci a prescindere da quante persone stiano usando Surco. L'abbinamento automatico dell'intera lista, invece, richiede il tuo token personale."
       },
       "quality": {
         "q": "Perché un brano risulta segnato come «Dubbia»?",

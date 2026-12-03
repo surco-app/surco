@@ -1,8 +1,9 @@
 import { ChevronDown, MessageSquare, X } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { openFeedback } from '../lib/feedback'
+import { useOpenSettings } from '../lib/openSettingsContext'
 import { isMacOS, isWindows } from '../lib/platform'
 import { ModalShell } from './ModalShell'
 import { SectionBody } from './SectionBody'
@@ -15,6 +16,7 @@ const ITEMS = ['token', 'quality', 'format'] as const
 
 export function HelpModal({ onClose }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const openSettings = useOpenSettings()
   const [open, setOpen] = useState<string | null>(ITEMS[0])
   // The Apple Music FAQ describes a macOS-only integration, so off macOS it would
   // document a feature the app doesn't offer; Windows instead gets an entry on
@@ -68,7 +70,19 @@ export function HelpModal({ onClose }: Props): React.JSX.Element {
                   data-testid={`help-a-${id}`}
                   className="whitespace-pre-line pb-4 text-sm leading-relaxed text-fg-dim"
                 >
-                  {tr(`help.items.${id}.a`)}
+                  {/* Opening Settings replaces Help, since only one modal is ever up. */}
+                  <Trans
+                    i18nKey={`help.items.${id}.a`}
+                    components={[
+                      <button
+                        key="settings"
+                        type="button"
+                        data-testid={`help-${id}-settings`}
+                        onClick={() => openSettings('search')}
+                        className="press text-[var(--color-accent)] hover:underline"
+                      />,
+                    ]}
+                  />
                 </p>
               </SectionBody>
             </div>

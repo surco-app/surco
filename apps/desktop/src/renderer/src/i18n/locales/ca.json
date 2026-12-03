@@ -2468,7 +2468,7 @@
     "items": {
       "token": {
         "q": "Necessito un token de Discogs?",
-        "a": "No. Surco cerca a Discogs sense configurar res, amb les seves pròpies credencials d'app, així que pots començar a etiquetar de seguida.\n\nAquestes credencials compartides tenen un límit comú (60 peticions per minut entre tots els usuaris de Surco). Per això, en moments de molt d'ús, una cerca pot fallar amb un avís de «límit assolit». Espera uns segons i torna-ho a provar.\n\nSi etiquetes molt, genera gratis el teu propi token personal a discogs.com/settings/developers i enganxa'l a Configuració → Fonts. El teu token té el seu propi límit privat, així que les cerques van ràpides independentment de quanta gent faci servir Surco. Aparellar automàticament tota la llista sí que necessita el teu propi token."
+        "a": "No. Surco cerca a Discogs sense configurar res, amb les seves pròpies credencials d'app, així que pots començar a etiquetar de seguida.\n\nAquestes credencials compartides tenen un límit comú (60 peticions per minut entre tots els usuaris de Surco). Per això, en moments de molt d'ús, una cerca pot fallar amb un avís de «límit assolit». Espera uns segons i torna-ho a provar.\n\nSi etiquetes molt, genera gratis el teu propi token personal a discogs.com/settings/developers i enganxa'l a <0>Configuració → Fonts</0>. El teu token té el seu propi límit privat, així que les cerques van ràpides independentment de quanta gent faci servir Surco. Aparellar automàticament tota la llista sí que necessita el teu propi token."
       },
       "quality": {
         "q": "Per què una pista surt marcada com a «Dubtosa»?",

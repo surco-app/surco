@@ -2468,7 +2468,7 @@
     "items": {
       "token": {
         "q": "Do I need a Discogs token?",
-        "a": "No. Surco searches Discogs out of the box using its own app credentials, so you can start tagging right away.\n\nThose shared credentials have a combined rate limit (60 requests/minute across all Surco users), so during busy moments a search may occasionally fail with a “rate limit reached” message. Just wait a few seconds and try again.\n\nIf you tag a lot, generate your own free personal token at discogs.com/settings/developers and paste it in Settings → Sources. Your token gets its own private rate limit, so searches stay fast no matter how busy Surco is. Auto-matching the whole list does need your own token."
+        "a": "No. Surco searches Discogs out of the box using its own app credentials, so you can start tagging right away.\n\nThose shared credentials have a combined rate limit (60 requests/minute across all Surco users), so during busy moments a search may occasionally fail with a “rate limit reached” message. Just wait a few seconds and try again.\n\nIf you tag a lot, generate your own free personal token at discogs.com/settings/developers and paste it in <0>Settings → Sources</0>. Your token gets its own private rate limit, so searches stay fast no matter how busy Surco is. Auto-matching the whole list does need your own token."
       },
       "quality": {
         "q": "Why is a track flagged as “Doubtful”?",
