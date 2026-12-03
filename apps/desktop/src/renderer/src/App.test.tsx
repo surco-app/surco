@@ -12353,10 +12353,8 @@ describe('App keyboard shortcuts', () => {
     artist.focus()
     artist.setSelectionRange(3, 3)
     fireEvent.keyDown(artist, { key: 'ArrowDown' })
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50))
-    })
-    expect(screen.getByTestId('field-insert-menu')).toBeInTheDocument()
+    const menu = screen.getByTestId('field-insert-menu')
+    await waitFor(() => expect(within(menu).getAllByRole('menuitem')[0]).toHaveFocus())
     expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('field-artist')).toHaveValue('Ann')
   })

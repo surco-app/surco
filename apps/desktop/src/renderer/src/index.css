@@ -908,7 +908,7 @@ button:hover > .process-fill {
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ease-standard);
 }
-.press:active:not(:disabled) {
+.press:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.97);
 }
 
@@ -1132,7 +1132,7 @@ button:hover > .process-fill {
       color, background-color, border-color, outline-color, text-decoration-color, fill, stroke,
       opacity;
   }
-  .press:active:not(:disabled) {
+  .press:active:not(:disabled):not([aria-disabled="true"]) {
     transform: none;
   }
 }

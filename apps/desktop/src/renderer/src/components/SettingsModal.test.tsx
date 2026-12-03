@@ -769,6 +769,20 @@ describe('SettingsModal filename tokens', () => {
     expect(within(screen.getByTestId('field-insert-menu')).getAllByRole('menuitem')[0]).toHaveFocus()
   })
 
+  it.each([
+    ['Option', { altKey: true }],
+    ['Command', { metaKey: true }],
+    ['an IME composing', { isComposing: true }],
+  ])('leaves Down alone in the format box with %s', (_name, extra) => {
+    openNaming()
+    const format = screen.getByTestId('settings-filename-format') as HTMLInputElement
+    fireEvent.change(format, { target: { value: '{artist}' } })
+    format.focus()
+    format.setSelectionRange(format.value.length, format.value.length)
+    expect(fireEvent.keyDown(format, { key: 'ArrowDown', ...extra })).toBe(true)
+    expect(screen.queryByTestId('field-insert-menu')).toBeNull()
+  })
+
   it('offers the current year and month for the file name, so exports can be filed by date', () => {
     openNaming()
     fireEvent.click(screen.getByTestId('field-insert-settings-filename-format'))

@@ -36,12 +36,13 @@ const WIDTH_CLASS: Record<FieldWidth, string> = {
 const BUTTON_SLOT = ['right-1.5', 'right-7', 'right-12.5']
 const BUTTON_PADDING = ['', 'pr-8', 'pr-14', 'pr-20']
 
-// The field-* text boxes in DOM order are the set Enter steps through. A checkbox such as
-// Compilation takes no text, so a Return that landed on it would stop the walk there.
+// The field-* text boxes in DOM order are the set Enter steps through. Field draws its input
+// with no type; a checkbox such as Compilation, or any other control, takes no text, so a
+// Return that landed on it would stop the walk there.
 export function focusFieldBeside(from: HTMLElement, step: 1 | -1): void {
   const fields = Array.from(
     document.querySelectorAll<HTMLElement>(
-      'input[data-testid^="field-"]:not([type="checkbox"]), textarea[data-testid^="field-"]',
+      'input[data-testid^="field-"]:not([type]), textarea[data-testid^="field-"]',
     ),
   )
   fields[fields.indexOf(from) + step]?.focus()

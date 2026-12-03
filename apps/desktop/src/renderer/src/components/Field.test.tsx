@@ -1173,6 +1173,22 @@ describe('Field keyboard walk', () => {
     expect(screen.getByTestId('field-year')).toHaveFocus()
   })
 
+  // Only boxes that take text are stops for Return: a slider or a choice named field-… would
+  // leave the DJ on a control that the next Return cannot fill.
+  it.each(['range', 'radio'])('carries Return past a %s input to the next text box', (type) => {
+    render(
+      <div>
+        <Field name="album" label="Album" value="" onChange={vi.fn()} />
+        <input type={type} data-testid="field-other" />
+        <Field name="year" label="Year" value="" onChange={vi.fn()} />
+      </div>,
+    )
+    const album = screen.getByTestId('field-album')
+    album.focus()
+    fireEvent.keyDown(album, { key: 'Enter' })
+    expect(screen.getByTestId('field-year')).toHaveFocus()
+  })
+
   it('keeps the buttons inside the boxes out of the tab order', () => {
     render(
       <div>
