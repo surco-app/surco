@@ -252,7 +252,7 @@ export function registerAppleMusicIpc(
   ipcMain.handle('applemusic:entryLocation', async (_e, persistentId: string) => {
     if (process.platform !== 'darwin') return ''
     const location = await appleMusicLimiter.run(() => musicEntryLocationIfOpen(persistentId))
-    deps.allowMedia?.(location)
+    if (location) deps.allowMedia?.(location)
     return location
   })
 

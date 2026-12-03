@@ -180,8 +180,9 @@ export interface Api {
   // The rekordbox collection on this machine, or '' when there is none.
   rekordboxCollection: () => Promise<string>
   // Where a library copy's file lives, so a replacement can tell rekordbox which path it
-  // supersedes. Empty off macOS or when Music holds no reachable file.
-  appleMusicEntryLocation: (persistentId: string) => Promise<string>
+  // supersedes. Empty off macOS or when Music holds no reachable file; null when a closed
+  // Music never said where the entry lives.
+  appleMusicEntryLocation: (persistentId: string) => Promise<string | null>
   // What Music holds for a file loaded on its own: grouping, year and the rest, plus its
   // artwork when the file carries none. Null off macOS or when no candidate entry is this
   // very file.

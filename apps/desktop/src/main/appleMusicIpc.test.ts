@@ -654,6 +654,19 @@ describe('applemusic:entryLocation', () => {
     expect(musicEntryLocationIfOpen).toHaveBeenCalledWith('PID')
     expect(appleMusicEntryLocation).not.toHaveBeenCalled()
   })
+
+  // A closed Music that never told where the entry lives answers unknown. It is a normal
+  // answer, not a failure: the window asks for every matched track, and a rejection logged
+  // two stack traces for each one.
+  it('passes an unknown location on without granting anything', async () => {
+    musicEntryLocationIfOpen.mockResolvedValue(null)
+    const allowMedia = vi.fn()
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc({ allowMedia })
+
+    expect(await handlers.get('applemusic:entryLocation')?.(null, 'PID')).toBeNull()
+    expect(allowMedia).not.toHaveBeenCalled()
+  })
 })
 
 describe('applemusic:entryMeta', () => {

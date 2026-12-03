@@ -130,7 +130,7 @@ const api: Api = {
   traktorCollectionInUse: (path: string): Promise<string | null> =>
     ipcRenderer.invoke('traktor:collectionInUse', path),
   rekordboxCollection: () => ipcRenderer.invoke('rekordbox:collection'),
-  appleMusicEntryLocation: (persistentId: string): Promise<string> =>
+  appleMusicEntryLocation: (persistentId: string): Promise<string | null> =>
     ipcRenderer.invoke('applemusic:entryLocation', persistentId),
   appleMusicEntryMeta: (
     path: string,

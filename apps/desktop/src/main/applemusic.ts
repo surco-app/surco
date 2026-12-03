@@ -303,20 +303,20 @@ export async function appleMusicEntryLocation(persistentId: string): Promise<str
 
 // What the renderer asks for every track it shows, and again when Music rewrites its library
 // on quit. A plain tell reopened Music right after the user quit it, so a closed Music is
-// answered from its saved library, the one the renderer matched the track against. An empty
-// answer would read as an entry without a file, so a closed Music that saved no such entry
-// fails like any other unanswered lookup.
+// answered with what Music itself said while it was open: its saved library holds no
+// locations. An empty answer would read as an entry without a file, so an entry a closed
+// Music never answered is null, unknown, which the window treats like any unanswered lookup.
+const answeredLocations = new Map<string, string>()
+
 export async function musicEntryLocationIfOpen(
   persistentId: string,
   run: typeof runOsascript = runOsascript,
-  saved: () => AppleMusicLookupCandidate[] | null = loadLibraryCache,
-): Promise<string> {
+  known: Map<string, string> = answeredLocations,
+): Promise<string | null> {
   const out = (await askWhileMusicOpen(buildLocationScript(persistentId), run)).trim()
-  if (out !== MUSIC_CLOSED) return out
-  const path = saved()?.find((e) => e.persistentId === persistentId)?.path
-  if (path === undefined)
-    throw new Error(`Music is closed and its saved library has no ${persistentId}`)
-  return path
+  if (out === MUSIC_CLOSED) return known.get(persistentId) ?? null
+  known.set(persistentId, out)
+  return out
 }
 
 // The entry's file together with the "artist - name" Music shows for it, the label that
