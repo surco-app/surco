@@ -51,6 +51,16 @@ export function ownsKeystroke(
   return !!el?.matches?.('input[type="checkbox"]') && !e?.metaKey && !e?.ctrlKey
 }
 
+// Whether ⌘← or ⌘→ may leave the field. Inside a text field those keys are the caret's
+// jump to the start or end of the line on macOS, and Ctrl+← is a word jump on Windows, so
+// the column only changes once the caret already sits at that edge with nothing selected.
+export function caretAtEdge(el: Element | null, side: 'start' | 'end'): boolean {
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return true
+  if (el.selectionStart === null) return true
+  if (el.selectionStart !== el.selectionEnd) return false
+  return el.selectionStart === (side === 'start' ? 0 : el.value.length)
+}
+
 // Space is how the keyboard presses a button, so a button the user tabbed to keeps it.
 // :focus-visible tells that apart from the focus a mouse click leaves behind, where Space
 // has to keep auditioning. The track row is a button too, but as a list option its Space

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { Chord } from '../../../shared/shortcuts'
 import { type Command, runCommand } from '../lib/commands'
-import { activeScope, keyToCommandId, ownsKeystroke, pressesOnSpace } from '../lib/keymap'
+import { activeScope, caretAtEdge, keyToCommandId, ownsKeystroke, pressesOnSpace } from '../lib/keymap'
 import { isClaimable, runKeyClaim } from '../lib/spaceClaim'
 import { useLatest } from './useLatest'
 
@@ -66,6 +66,13 @@ export function useKeyboardShortcuts(params: Params): void {
       const typing = ownsKeystroke(document.activeElement, e)
       const id = keyToCommandId(e, typing, p.bindings, p.isMac, activeScope(document.activeElement))
       if (!id) return
+      // Inside a text field these keys move the caret; the column only changes from its edge.
+      if (
+        (id === 'focus-column-prev' || id === 'focus-column-next') &&
+        !caretAtEdge(document.activeElement, id === 'focus-column-prev' ? 'start' : 'end')
+      ) {
+        return
+      }
       // A section that owns a key while it is open answers it here, before the global
       // registry: click repair claims Space so one press never starts BOTH its check and
       // the mini-player, and the silence editor claims its per-side trim actions so they

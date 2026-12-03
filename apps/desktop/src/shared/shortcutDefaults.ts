@@ -103,7 +103,9 @@ export const SHORTCUT_DEFAULTS: ShortcutDef[] = [
   // Salto relativo a la columna de al lado, como alternativa a los saltos absolutos ⌘1/2/3.
   // Sin guardián de tecleo, como ellos: sus destinos son la caja de búsqueda de Discogs y
   // los campos del editor, así que con guardián el salto no tendría vuelta desde un campo.
-  // El precio es perder inicio/fin de línea de macOS mientras se escribe dentro de un campo.
+  // Dentro de un campo de texto solo saltan con el cursor ya en el borde (inicio para ←, fin
+  // para →) y sin selección, así que inicio/fin de línea de macOS y saltar palabra de Windows
+  // siguen siendo del campo hasta llegar al borde.
   { id: 'focus-column-prev', chord: ['mod', 'left'] },
   { id: 'focus-column-next', chord: ['mod', 'right'] },
   { id: 'focus-region-next', chord: ['f6'] },
