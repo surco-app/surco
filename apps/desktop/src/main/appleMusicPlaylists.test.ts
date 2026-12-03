@@ -26,8 +26,10 @@ import {
   parsePlaylistDump,
   parsePlaylistMembers,
   parsePlaylistTracks,
+  readAppleMusicEntry,
   readLibraryPlaylist,
 } from './appleMusicPlaylists'
+import { MUSIC_CLOSED, whileMusicOpen } from './applemusic'
 
 // Fields are unit-separated and rows record-separated, matching what the script emits:
 // grouping and comment are user-typed and can hold both a tab and a newline.
@@ -543,6 +545,28 @@ describe('buildEntriesScript', () => {
     ]) {
       expect(script).toContain(`${field} of theTrack`)
     }
+  })
+})
+
+describe('readAppleMusicEntry', () => {
+  // Opening a track matched to Music fills grouping and artwork from its entry. A plain tell
+  // reopened Music right after the user quit it: the fill is optional, so a closed Music,
+  // or one quitting mid-question (-609), just gives nothing to fill.
+  it('asks only while Music is open and fills nothing from a closed Music', async () => {
+    const run = vi.fn(async (_script: string) => MUSIC_CLOSED)
+
+    const tracks = await readAppleMusicEntry('/m/a.wav', ['A1B2C3D4E5F60718'], run)
+
+    expect(run).toHaveBeenCalledWith(whileMusicOpen(buildEntriesScript(['A1B2C3D4E5F60718'])))
+    expect(tracks.paths).toEqual([])
+  })
+
+  it('fills nothing from a Music quitting mid-question', async () => {
+    const run = vi.fn(async (_script: string): Promise<string> => {
+      throw new Error('execution error: Music got an error: Connection is invalid. (-609)')
+    })
+
+    expect((await readAppleMusicEntry('/m/a.wav', ['A1B2C3D4E5F60718'], run)).paths).toEqual([])
   })
 })
 

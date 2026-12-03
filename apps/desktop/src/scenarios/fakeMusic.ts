@@ -626,7 +626,10 @@ export async function playlistsModule(): Promise<Playlists> {
       return real.parsePlaylistTracks(tracks.length === 0 ? '\n' : trackRows(tracks))
     },
     readAppleMusicEntry: async (path, persistentIds) =>
-      real.entryForFile(real.parsePlaylistTracks(trackRows(entriesOf(persistentIds))), path),
+      real.entryForFile(
+        real.parsePlaylistTracks(state.running ? trackRows(entriesOf(persistentIds)) : '\n'),
+        path,
+      ),
   }
 }
 

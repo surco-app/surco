@@ -17,7 +17,7 @@ import {
   type TrackLocations,
   trackLocationForgets,
 } from './appleMusicPlaylistCache'
-import { appleScriptString, runOsascript } from './applemusic'
+import { appleScriptString, MUSIC_CLOSED, runOsascript, whileMusicOpen } from './applemusic'
 
 export function buildPlaylistDumpScript(): string {
   return [
@@ -685,10 +685,19 @@ export function entryForFile(
   }
 }
 
+// The fill is optional and runs whenever a matched track opens: a plain tell reopened a
+// Music the user had just quit, so a closed one, or one quitting mid-question, fills nothing.
 export async function readAppleMusicEntry(
   path: string,
   persistentIds: string[],
+  run: typeof runOsascript = runOsascript,
 ): Promise<AppleMusicPlaylistTracks> {
-  const stdout = await runOsascript(buildEntriesScript(persistentIds))
+  const stdout = await run(whileMusicOpen(buildEntriesScript(persistentIds))).catch(
+    (err: unknown) => {
+      if (String(err instanceof Error ? err.message : err).includes('(-609)')) return MUSIC_CLOSED
+      throw err
+    },
+  )
+  if (stdout.trim() === MUSIC_CLOSED) return { paths: [], persistentIds: {}, meta: {}, missing: 0 }
   return entryForFile(parsePlaylistTracks(stdout), path)
 }
