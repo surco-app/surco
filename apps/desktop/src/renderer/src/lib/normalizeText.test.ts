@@ -22,4 +22,15 @@ describe('foldText', () => {
   it('returns an empty string when there is nothing alphanumeric left', () => {
     expect(foldText('—')).toBe('')
   })
+
+  it('keeps letters of any alphabet so a non-Latin title can be searched', () => {
+    expect(foldText('坂本龍一')).toBe('坂本龍一')
+    expect(foldText('Кино — Группа крови')).toBe('кино группа крови')
+    expect(foldText('Âme · Rej')).toBe('ame rej')
+  })
+
+  it('keeps two different non-Latin titles apart', () => {
+    expect(foldText('坂本龍一')).not.toBe(foldText('細野晴臣'))
+    expect(foldText('かな')).not.toBe(foldText('がな'))
+  })
 })

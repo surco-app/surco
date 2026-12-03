@@ -350,12 +350,13 @@ describe('searchCollection', () => {
 })
 
 describe('matchTracklist guards', () => {
-  it('never matches a title that folds to nothing, so a Japanese title is absent, not anything', () => {
+  it('matches a Japanese title to the same title only, never to another one', () => {
     const m = match(line('Perfume', 'ポリリズム'), [
       track('Perfume', 'チョコレイト・ディスコ'),
       track('Perfume', 'ポリリズム'),
     ])
-    expect(m.level).toBe('absent')
+    expect(m.level).toBe('found')
+    expect(m.candidates.map((c) => c.title)).toEqual(['ポリリズム'])
   })
 
   it('needs a whole word for an artist to overlap, so Ian is not Brian', () => {

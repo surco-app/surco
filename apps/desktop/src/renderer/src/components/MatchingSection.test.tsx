@@ -23,6 +23,7 @@ const COLLECTION: CollectionTrack[] = [
   { contentId: '3', path: '/m/acid.wav', title: 'Acid Groove', artist: 'Panic Mode' },
   { contentId: '4', path: '/m/eyes.wav', title: 'In My Eyes', artist: 'Milk Inc.' },
   { contentId: '5', path: null, title: 'Acid Stream', artist: 'Spotify' },
+  { contentId: '6', path: '/m/yoake.wav', title: '夜明けのダンスフロア', artist: '坂本龍一' },
 ]
 
 function setup(
@@ -100,6 +101,14 @@ describe('MatchingSection', () => {
     expect(shown.some((s) => s?.includes('Take Me Home'))).toBe(false)
     expect(shown.some((s) => s?.includes('Acid Stream'))).toBe(false)
     expect(shown.some((s) => s?.includes('Acid Groove'))).toBe(true)
+  })
+
+  it('finds a track whose title is in a non-Latin script', () => {
+    setup([])
+    search('夜明け')
+    expect(screen.getAllByTestId('matching-result').map((r) => r.textContent)).toEqual([
+      expect.stringContaining('夜明けのダンスフロア'),
+    ])
   })
 
   it('clears the search with Escape without pairing anything', () => {
