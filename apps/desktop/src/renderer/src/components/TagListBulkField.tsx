@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import type React from 'react'
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TrackMetadata } from '../../../shared/types'
 import {
@@ -12,7 +12,9 @@ import {
   tagsOf,
   toggleTagListAll,
 } from '../lib/bulkEdit'
+import { useLatest } from '../hooks/useLatest'
 import { csvHas, toggleCsv } from '../lib/csv'
+import { holdPendingEdit } from '../lib/pendingEdits'
 import type { TrackItem } from '../types'
 import { FIELD_BOX_CLASS, FIELD_LABEL_BESIDE_CLASS, focusFieldBeside } from './Field'
 import { SuggestionChips } from './SuggestionChips'
@@ -107,6 +109,10 @@ export function TagListBulkField({
     type('')
     onChangeTracks(addTagListAll(tracks, list, typed))
   }
+  // A command (⌘⏎ converting, ⌘Z) or the selection moving asks for the text first, while
+  // the box still points at the tracks it was typed for.
+  const latestAdd = useLatest(addDraft)
+  useEffect(() => holdPendingEdit(() => latestAdd.current()), [latestAdd])
   return (
     <div className="block beside:contents" data-testid={`${list.key}-bulk`}>
       <span
@@ -135,6 +141,10 @@ export function TagListBulkField({
           onChange={(e) => type(e.target.value)}
           onBlur={addDraft}
           onKeyDown={(e) => {
+            if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+              type('')
+              return
+            }
             if (
               e.key !== 'Enter' ||
               e.metaKey ||

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata } from '../../../shared/types'
 import { GROUPING_TAGS } from '../lib/bulkEdit'
+import { flushPendingEdits } from '../lib/pendingEdits'
 import type { TrackItem } from '../types'
 import { SuggestionChips } from './SuggestionChips'
 import { TagListBulkField } from './TagListBulkField'
@@ -347,8 +348,48 @@ describe('the text box above the chips', () => {
     expect(onChangeTracks).not.toHaveBeenCalled()
   })
 
+  // Escape takes back what was typed, so leaving the box afterwards has nothing to add.
+  it('drops what is typed on Escape, so leaving the box adds nothing', () => {
+    const { onChangeTracks } = renderField()
+    const box = screen.getByTestId('field-grouping') as HTMLInputElement
+    typed(box, 'Techno')
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(box.value).toBe('')
+    fireEvent.blur(box)
+    expect(onChangeTracks).not.toHaveBeenCalled()
+  })
+
+  // ⌘⏎ converts with what is on screen: the command asks every box with text in flight to
+  // write it first, or the files go out without the tag the DJ just typed.
+  it('adds what is typed when a command asks for pending edits', () => {
+    const { onChangeTracks } = renderField([a1, a2])
+    const box = screen.getByTestId('field-grouping') as HTMLInputElement
+    typed(box, 'Techno')
+    act(() => flushPendingEdits())
+    expect(onChangeTracks).toHaveBeenCalledWith([
+      { id: 'a1', meta: { grouping: 'Cantaditas, Discazos, Techno' } },
+      { id: 'a2', meta: { grouping: 'Cantaditas, Techno' } },
+    ])
+    expect(box.value).toBe('')
+  })
+
+  // The selection flushes before it moves, so a selection changed from the keyboard, with
+  // no blur, keeps the text on the tracks it was typed for and leaves the new ones alone.
+  it('adds what is typed to the old selection when the selection moves', () => {
+    const { onChangeTracks, rerender } = renderField([a1, a2])
+    const box = screen.getByTestId('field-grouping') as HTMLInputElement
+    typed(box, 'Techno')
+    act(() => flushPendingEdits())
+    rerender([b1])
+    fireEvent.blur(box)
+    expect(onChangeTracks).toHaveBeenCalledTimes(1)
+    expect(onChangeTracks).toHaveBeenCalledWith([
+      { id: 'a1', meta: { grouping: 'Cantaditas, Discazos, Techno' } },
+      { id: 'a2', meta: { grouping: 'Cantaditas, Techno' } },
+    ])
+  })
+
   it.each([
-    ['Escape', { key: 'Escape' }],
     ['an IME composing', { key: 'Enter', isComposing: true }],
     ['⌘', { key: 'Enter', metaKey: true }],
     ['Ctrl', { key: 'Enter', ctrlKey: true }],
