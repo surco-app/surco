@@ -64,6 +64,13 @@ it('names the theme choices after their label, so VoiceOver says what Dark is th
   )
 })
 
+// The language menu sat 32px tall under two 40px segmented controls, so the column of
+// controls changed height for no reason.
+it('makes the language menu as tall as the segmented controls above it', () => {
+  renderTab()
+  expect(screen.getByTestId('settings-language').style.height).toBe('40px')
+})
+
 it('offers the language as one menu with each language in its own words, so the row stays one line however many languages come', () => {
   renderTab()
   const trigger = screen.getByTestId('settings-language')
