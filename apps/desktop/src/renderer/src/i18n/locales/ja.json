@@ -213,6 +213,7 @@
     "sweepAnalyzeDetails": "ラウドネス・BPM・キーを測定中",
     "sweepAnalyzeSlowed": "DJソフトが開いている間は低速で分析",
     "sweepMatch": "自動マッチング中",
+    "sweepSimilar": "似た響き",
     "moreActions": "その他の操作",
     "menu": {
       "review": "メタデータを確認",
@@ -1998,6 +1999,8 @@
     "showSpectrumHint": "トラック編集中にスペクトラムと品質チェックを表示します。オフの場合は分析が完全にスキップされます。",
     "autoAnalyze": "インポート時にすべて分析",
     "autoAnalyzeHint": "インポート時に各トラックの分析をバックグラウンドで事前計算し、ライブラリをすぐに開き直せるようにします。「分析」を押さなくても、疑わしいリッピングにフラグが付きます。",
+    "similarSound": "似た響きのトラックを探す",
+    "similarSoundHint": "{{mb}} MBをダウンロードし、バックグラウンドであなたの音楽を聴きます。",
     "showLoudness": "ラウドネス（LUFS）表示",
     "showLoudnessHint": "トラック編集中に統合ラウドネス、トゥルーピーク、ラウドネスレンジ（EBU R128）を測定します。オフの場合は測定がスキップされます。",
     "showEditorHints": "インライン説明",

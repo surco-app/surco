@@ -213,6 +213,7 @@
     "sweepAnalyzeDetails": "Mesurant la sonoritat, el BPM i la tonalitat",
     "sweepAnalyzeSlowed": "Més lent mentre hi ha un programa de DJ obert",
     "sweepMatch": "Aparellant automàticament",
+    "sweepSimilar": "Sonen semblant",
     "moreActions": "Més accions",
     "menu": {
       "review": "Revisar les metadades",
@@ -1998,6 +1999,8 @@
     "showSpectrumHint": "Mostra l'espectre i la comprovació de qualitat quan edites una pista. Si ho desactives, l'anàlisi s'omet del tot.",
     "autoAnalyze": "Analitzar-ho tot en importar",
     "autoAnalyzeHint": "Precalcula en segon pla totes les anàlisis de cada pista quan la importes, perquè tornar a obrir la biblioteca sigui instantani, i els rips dubtosos es marquen sols, sense prémer Analitzar.",
+    "similarSound": "Cerca pistes que sonen semblant",
+    "similarSoundHint": "Descarrega {{mb}} MB i escolta la teva música en segon pla.",
     "showLoudness": "Mostrar la sonoritat (LUFS)",
     "showLoudnessHint": "Mesura la sonoritat integrada, el pic real i el rang de sonoritat (EBU R128) quan edites una pista. Si ho desactives, la mesura s'omet del tot.",
     "showEditorHints": "Explicacions en línia",

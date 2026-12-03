@@ -213,6 +213,7 @@
     "sweepAnalyzeDetails": "Lautheit, BPM und Tonart werden gemessen",
     "sweepAnalyzeSlowed": "Langsamer, solange eine DJ-Software geöffnet ist",
     "sweepMatch": "Automatischer Abgleich",
+    "sweepSimilar": "Klingt ähnlich",
     "moreActions": "Weitere Aktionen",
     "menu": {
       "review": "Metadaten prüfen",
@@ -1998,6 +1999,8 @@
     "showSpectrumHint": "Zeigt Spektrum und Qualitätsprüfung beim Bearbeiten eines Tracks. Wenn aus, entfällt die Analyse komplett.",
     "autoAnalyze": "Beim Import alles analysieren",
     "autoAnalyzeHint": "Berechnet beim Import alle Analysen jedes Tracks im Hintergrund vor, sodass das erneute Öffnen deiner Bibliothek sofort geht; zweifelhafte Rips werden markiert, ohne Analysieren zu drücken.",
+    "similarSound": "Tracks finden, die ähnlich klingen",
+    "similarSoundHint": "Lädt {{mb}} MB herunter und hört deine Musik im Hintergrund.",
     "showLoudness": "Lautheit (LUFS) anzeigen",
     "showLoudnessHint": "Misst integrierte Lautheit, True Peak und Lautheitsbereich (EBU R128) beim Bearbeiten eines Tracks. Wenn aus, entfällt die Messung komplett.",
     "showEditorHints": "Erklärungen im Editor",

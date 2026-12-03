@@ -213,6 +213,7 @@
     "sweepAnalyzeDetails": "Measuring loudness, BPM and key",
     "sweepAnalyzeSlowed": "Slower while a DJ program is open",
     "sweepMatch": "Auto-matching",
+    "sweepSimilar": "Sound alike",
     "moreActions": "More actions",
     "menu": {
       "review": "Review metadata",
@@ -1998,6 +1999,8 @@
     "showSpectrumHint": "Shows the spectrum and quality check while editing a track. When off, the analysis is skipped entirely.",
     "autoAnalyze": "Analyze everything on import",
     "autoAnalyzeHint": "Precomputes every track's analysis in the background as you import, so reopening your library is instant, and doubtful rips get flagged without pressing Analyze.",
+    "similarSound": "Find tracks that sound alike",
+    "similarSoundHint": "Downloads {{mb}} MB and listens to your music in the background.",
     "showLoudness": "Show loudness (LUFS)",
     "showLoudnessHint": "Measures integrated loudness, true peak and loudness range (EBU R128) while editing a track. When off, the measurement is skipped entirely.",
     "showEditorHints": "Inline explanations",

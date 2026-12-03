@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import { FilePlus, Gauge, type LucideIcon, Snail, Sparkles } from 'lucide-react'
+import { AudioWaveform, FilePlus, Gauge, type LucideIcon, Snail, Sparkles } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,11 +18,13 @@ export function sweepText(
       ? tr('header.sweepImport')
       : task.kind === 'match'
         ? tr('header.sweepMatch')
-        : slowed
-          ? tr('header.sweepAnalyzeSlowed')
-          : task.stage === 'details'
-            ? tr('header.sweepAnalyzeDetails')
-            : tr('header.sweepAnalyze')
+        : task.kind === 'similar'
+          ? tr('header.sweepSimilar')
+          : slowed
+            ? tr('header.sweepAnalyzeSlowed')
+            : task.stage === 'details'
+              ? tr('header.sweepAnalyzeDetails')
+              : tr('header.sweepAnalyze')
   const count = tr('header.sweepCount', {
     done: formatCount(task.done, language),
     total: formatCount(task.total, language),
@@ -33,6 +35,7 @@ export function sweepText(
 function iconFor(task: SweepTask, slowed: boolean): LucideIcon {
   if (task.kind === 'import') return FilePlus
   if (task.kind === 'match') return Sparkles
+  if (task.kind === 'similar') return AudioWaveform
   return slowed ? Snail : Gauge
 }
 

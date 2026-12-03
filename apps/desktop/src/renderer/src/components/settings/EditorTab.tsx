@@ -1,6 +1,8 @@
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
+import { EMBEDDING_TOTAL_MB } from '../../../../shared/embeddingAssets'
 import type { TrackMetadata } from '../../../../shared/types'
+import { useSimilarStatus } from '../../hooks/useSimilarStatus'
 import { renderTitle } from '../../lib/outputName'
 import type { SyncedDraft } from '../../lib/settingsDraft'
 import type { PatchSynced } from '../../lib/settingsTabs'
@@ -16,10 +18,19 @@ import {
 interface Props {
   synced: SyncedDraft
   patch: PatchSynced
+  similarSound: boolean
+  onSimilarSound: () => void
 }
 
-export function EditorTab({ synced, patch }: Props): React.JSX.Element {
+export function EditorTab({
+  synced,
+  patch,
+  similarSound,
+  onSimilarSound,
+}: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const similarStatus = useSimilarStatus()
+  const similarOn = similarSound || similarStatus.state === 'downloading'
   const sample: TrackMetadata = {
     ...SAMPLE_META,
     custom: Object.fromEntries(synced.customFields.map((f) => [f.key, f.label])),
@@ -123,6 +134,17 @@ export function EditorTab({ synced, patch }: Props): React.JSX.Element {
               />
             </div>
           </div>
+          <SettingsCheckboxField
+            testid="settings-similar-sound"
+            checked={similarOn}
+            onChange={(on) => {
+              const switching = on ? window.api.similar.enable() : window.api.similar.disable()
+              void switching.finally(onSimilarSound)
+            }}
+            label={tr('settings.similarSound')}
+            searchId="similarSound"
+            hint={tr('settings.similarSoundHint', { mb: EMBEDDING_TOTAL_MB })}
+          />
           <SettingsCheckboxField
             testid="settings-show-loudness"
             checked={synced.showLoudness}

@@ -19,7 +19,7 @@ describe('SweepsPill', () => {
         <SweepsPill
           tasks={[{ kind: 'analyze', done: 1, total: 4 }]}
           slowed={false}
-          onStop={{ import: vi.fn(), analyze: vi.fn(), match: vi.fn() }}
+          onStop={{ import: vi.fn(), analyze: vi.fn(), match: vi.fn(), similar: vi.fn() }}
         />
       </>,
     )
@@ -27,5 +27,21 @@ describe('SweepsPill', () => {
     expect(zOf(screen.getByTestId('sweeps-menu'))).toBeGreaterThan(
       zOf(screen.getByTestId('top-progress')),
     )
+  })
+
+  it('shows the sound sweep with its own icon, row and Stop so the user can end the background listening', () => {
+    const similar = vi.fn()
+    render(
+      <SweepsPill
+        tasks={[{ kind: 'similar', done: 3, total: 10 }]}
+        slowed={false}
+        onStop={{ import: vi.fn(), analyze: vi.fn(), match: vi.fn(), similar }}
+      />,
+    )
+    expect(screen.getByTestId('sweep-icon-similar')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('sweeps-pill'))
+    expect(screen.getByTestId('sweep-similar')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('sweep-similar-stop'))
+    expect(similar).toHaveBeenCalledTimes(1)
   })
 })

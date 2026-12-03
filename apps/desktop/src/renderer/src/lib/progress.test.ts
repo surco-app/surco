@@ -86,3 +86,26 @@ describe('sweepTasks', () => {
     ).toEqual([])
   })
 })
+
+describe('sweepTasks similar', () => {
+  it('lists the sound sweep last, since it waits on nothing the others produce', () => {
+    const tasks = sweepTasks({
+      importing: { done: 1, total: 4 },
+      analysis: { done: 1, total: 5 },
+      matching: null,
+      similar: { done: 2, total: 9 },
+    })
+    expect(tasks.map((t) => t.kind)).toEqual(['import', 'analyze', 'similar'])
+  })
+
+  it('leaves it out when it has nothing to compute', () => {
+    expect(
+      sweepTasks({
+        importing: null,
+        analysis: null,
+        matching: null,
+        similar: { done: 0, total: 0 },
+      }),
+    ).toEqual([])
+  })
+})

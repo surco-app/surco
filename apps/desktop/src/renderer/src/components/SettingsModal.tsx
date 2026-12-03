@@ -301,6 +301,14 @@ export function SettingsModal({
     window.api.defaultConfigDir().then(setDefaultDir)
   }, [])
 
+  // The main process writes similarSound itself once the download verifies, so the app's
+  // copy is refreshed from it; only that field, to leave staged saves in flight alone.
+  function refreshSimilarSound(): void {
+    void window.api.getSettings().then((fresh) => {
+      onSettingsReplaced({ ...settings, similarSound: fresh.similarSound })
+    })
+  }
+
   async function moveConfigDir(dir: string | null): Promise<void> {
     const next = await window.api.setConfigDir(dir)
     setConfigDir(dir)
@@ -584,7 +592,14 @@ export function SettingsModal({
                 />
               )}
               {tab === 'naming' && <NamingTab synced={synced} patch={patch} />}
-              {tab === 'editor' && <EditorTab synced={synced} patch={patch} />}
+              {tab === 'editor' && (
+                <EditorTab
+                  synced={synced}
+                  patch={patch}
+                  similarSound={settings.similarSound}
+                  onSimilarSound={refreshSimilarSound}
+                />
+              )}
               {tab === 'layout' && <LayoutTab synced={synced} patch={patch} />}
               {tab === 'artwork' && <ArtworkTab synced={synced} patch={patch} />}
               {tab === 'cues' && (

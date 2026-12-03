@@ -213,6 +213,7 @@
     "sweepAnalyzeDetails": "Mesure du loudness, du BPM et de la tonalité",
     "sweepAnalyzeSlowed": "Plus lent tant qu’un logiciel DJ est ouvert",
     "sweepMatch": "Association auto",
+    "sweepSimilar": "Sonnent pareil",
     "moreActions": "Plus d’actions",
     "menu": {
       "review": "Vérifier les métadonnées",
@@ -1998,6 +1999,8 @@
     "showSpectrumHint": "Affiche le spectre et le contrôle de qualité à l’édition d’un morceau. Si désactivé, l’analyse est entièrement sautée.",
     "autoAnalyze": "Tout analyser à l’import",
     "autoAnalyzeHint": "Précalcule en arrière-plan toutes les analyses de chaque morceau dès l’import, pour que rouvrir ta bibliothèque soit instantané ; et les rips douteux sont signalés sans appuyer sur Analyser.",
+    "similarSound": "Trouver des morceaux qui sonnent pareil",
+    "similarSoundHint": "Télécharge {{mb}} Mo et écoute ta musique en arrière-plan.",
     "showLoudness": "Afficher le loudness (LUFS)",
     "showLoudnessHint": "Mesure le loudness intégré, le true peak et la plage de loudness (EBU R128) à l’édition d’un morceau. Si désactivé, la mesure est entièrement sautée.",
     "showEditorHints": "Explications en ligne",

@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { BUNDLED_FLOWS } from '../../../../shared/cueFlows'
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SimilarStatus } from '../../../../shared/similar'
+import { installApi } from '../../test/api'
+import { EMBEDDING_TOTAL_MB } from '../../../../shared/embeddingAssets'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../../shared/editorSections'
 import i18n from '../../i18n'
 import type { SyncedDraft } from '../../lib/settingsDraft'
@@ -97,8 +100,49 @@ const synced: SyncedDraft = {
 
 function renderTab(over: Partial<SyncedDraft> = {}): ReturnType<typeof vi.fn> {
   const patch = vi.fn()
-  render(<EditorTab synced={{ ...synced, ...over }} patch={patch} />)
+  installApi()
+  render(
+    <EditorTab
+      synced={{ ...synced, ...over }}
+      patch={patch}
+      similarSound={false}
+      onSimilarSound={vi.fn()}
+    />,
+  )
   return patch
+}
+
+function renderSimilar(
+  status: SimilarStatus,
+  similarSound: boolean,
+): {
+  enable: ReturnType<typeof vi.fn>
+  disable: ReturnType<typeof vi.fn>
+  onChange: ReturnType<typeof vi.fn>
+} {
+  const enable = vi.fn().mockResolvedValue(undefined)
+  const disable = vi.fn().mockResolvedValue(undefined)
+  const onChange = vi.fn()
+  installApi({
+    similar: {
+      status: async () => status,
+      onStatus: () => () => {},
+      enable,
+      disable,
+      compute: async () => false,
+      missing: async () => [],
+      rank: async () => [],
+    },
+  })
+  render(
+    <EditorTab
+      synced={synced}
+      patch={vi.fn()}
+      similarSound={similarSound}
+      onSimilarSound={onChange}
+    />,
+  )
+  return { enable, disable, onChange }
 }
 
 // The Editor tab holds the editor's behaviour preferences; the section layout lives in
@@ -195,5 +239,39 @@ describe('EditorTab tag options', () => {
     const patch = renderTab()
     fireEvent.click(screen.getByTestId('settings-full-release-date'))
     expect(patch).toHaveBeenCalledWith('fullReleaseDate', true)
+  })
+})
+
+describe('EditorTab sound engine checkbox', () => {
+  it('asks the main process to download and enable, since only it knows when the engine verified, then refreshes the view', async () => {
+    const { enable, onChange } = renderSimilar({ state: 'off' }, false)
+    fireEvent.click(screen.getByTestId('settings-similar-sound'))
+    await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+  })
+
+  it('switches off through the main process so the downloaded files are cleared', async () => {
+    const { disable, enable, onChange } = renderSimilar({ state: 'ready' }, true)
+    fireEvent.click(screen.getByTestId('settings-similar-sound'))
+    await waitFor(() => expect(disable).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+    expect(enable).not.toHaveBeenCalled()
+  })
+
+  it('stays visible and checked while downloading, because Settings dims options instead of hiding them', async () => {
+    renderSimilar({ state: 'downloading', received: 10, total: 100 }, false)
+    await waitFor(() => expect(screen.getByTestId('settings-similar-sound')).toBeChecked())
+  })
+
+  it('reads unchecked after a failed download so ticking it again retries', async () => {
+    renderSimilar({ state: 'failed' }, false)
+    await screen.findByTestId('settings-similar-sound')
+    expect(screen.getByTestId('settings-similar-sound')).not.toBeChecked()
+  })
+
+  it('names the download size in the hint so nobody downloads 30 MB by surprise', () => {
+    renderSimilar({ state: 'off' }, false)
+    expect(screen.getByTestId('settings-similar-sound')).toBeInTheDocument()
+    expect(document.body.textContent).toContain(String(EMBEDDING_TOTAL_MB))
   })
 })

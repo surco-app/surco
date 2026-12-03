@@ -213,6 +213,7 @@
     "sweepAnalyzeDetails": "Midiendo sonoridad, BPM y tonalidad",
     "sweepAnalyzeSlowed": "Más lento mientras hay un programa de DJ abierto",
     "sweepMatch": "Auto-emparejando",
+    "sweepSimilar": "Suenan parecido",
     "moreActions": "Más acciones",
     "menu": {
       "review": "Revisar metadatos",
@@ -1998,6 +1999,8 @@
     "showSpectrumHint": "Muestra el espectro y la comprobación de calidad al editar una pista. Si lo desactivas, el análisis se omite por completo.",
     "autoAnalyze": "Analizar todo al importar",
     "autoAnalyzeHint": "Precalcula en segundo plano todos los análisis de cada pista al importarla, para que reabrir la biblioteca sea instantáneo, y los rips dudosos se marcan solos, sin pulsar Analizar.",
+    "similarSound": "Buscar pistas que suenan parecido",
+    "similarSoundHint": "Descarga {{mb}} MB y escucha tu música en segundo plano.",
     "showLoudness": "Mostrar la sonoridad (LUFS)",
     "showLoudnessHint": "Mide la sonoridad integrada, el pico real y el rango de sonoridad (EBU R128) al editar una pista. Si lo desactivas, la medición se omite por completo.",
     "showEditorHints": "Explicaciones en línea",

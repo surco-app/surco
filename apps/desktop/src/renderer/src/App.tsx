@@ -155,6 +155,7 @@ import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
 import { useProgramsAvailable } from './hooks/useProgramsAvailable'
 import { usePruneSelection } from './hooks/usePruneSelection'
 import { useQualityAnalysis } from './hooks/useQualityAnalysis'
+import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useRekordboxEdits } from './hooks/useRekordboxEdits'
 import { useRekordboxMatching } from './hooks/useRekordboxMatching'
 import { useOfferPlaylistFields } from './hooks/useRekordboxPlaylists'
@@ -3798,6 +3799,22 @@ export default function App(): React.JSX.Element {
     enabled: otherOpen,
     staleTime: Number.POSITIVE_INFINITY,
   })
+  // Only read the whole collection for the sound index once the user has switched it on:
+  // the read is large, and with the engine off nothing consumes it.
+  const { data: similarAll } = useQuery({
+    queryKey: ['source-playlist', sourceProgram, ALL_TRACKS_ID],
+    queryFn: () => readPlaylist(sourceProgram as PlaylistSource, ALL_TRACKS_ID),
+    enabled: sourceProgram !== null && settings?.similarSound === true,
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+  const similarPaths = useMemo(
+    () =>
+      sourceProgram !== null && similarAll
+        ? similarAll.flatMap((e) => (e.path && !e.separator ? [e.path] : []))
+        : undefined,
+    [sourceProgram, similarAll],
+  )
+  const { progress: similarProgress, stop: stopSimilar } = useSimilarIndex(similarPaths)
   const matchingSelfPath = selected ? selected.inputPath.normalize('NFC') : null
   const otherPartners = useMemo(
     () =>
@@ -5113,7 +5130,10 @@ export default function App(): React.JSX.Element {
     playerMounted: player.mounted,
   })
   const progress = topBarProgress(
-    [...sweepTasks({ importing: importProgress, analysis, matching }), batchProgress],
+    [
+      ...sweepTasks({ importing: importProgress, analysis, matching, similar: similarProgress }),
+      batchProgress,
+    ],
     anyLoadingMeta,
   )
 
@@ -5191,6 +5211,7 @@ export default function App(): React.JSX.Element {
                   analysisSlowed={analysisSlowed}
                   allAnalyzed={allAnalyzed}
                   matching={matching}
+                  similar={similarProgress}
                   canAutoMatch={!!settings && autoMatchAvailable(settings)}
                   needsToken={needsToken}
                   tokenMissing={tokenMissing}
@@ -5199,6 +5220,7 @@ export default function App(): React.JSX.Element {
                   onCancelAnalyze={cancelAnalysis}
                   onAutoMatch={onAutoMatchAll}
                   onCancelAutoMatch={cancelAutoMatch}
+                  onCancelSimilar={stopSimilar}
                   onFixToken={onFixToken}
                   onCancelImport={cancelImport}
                   onReview={onReviewAll}

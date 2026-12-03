@@ -36,6 +36,7 @@ const SETTINGS_IDS: [SettingsTab, string[]][] = [
       'fullReleaseDate',
       'showSpectrum',
       'autoAnalyze',
+      'similarSound',
       'showLoudness',
       'showEditorHints',
       'keyNotation',

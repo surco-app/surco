@@ -26,6 +26,10 @@ vi.hoisted(() => {
     detectTraktorNmlPath: async () => null,
     rekordboxCollection: async () => '',
     dj: { available: async () => false },
+    similar: {
+      status: async () => ({ state: 'off' }),
+      onStatus: () => () => {},
+    },
     cueProfile: async () => ({ profile: null, edits: { count: 0, sinceLearn: 0 }, marked: 0 }),
     onCueProfileChanged: () => () => {},
   }

@@ -1081,6 +1081,17 @@ function scenarioApi(
     // queries App mounts get an answer instead of the proxy's "not wired" throw.
     dj: wiredDj(),
     cues: wiredCues(),
+    // The sound engine is off in every scenario: App asks its state on mount and must not
+    // reach the proxy's "not wired" throw.
+    similar: {
+      status: async () => ({ state: 'off' }),
+      onStatus: () => () => {},
+      enable: async () => {},
+      disable: async () => {},
+      compute: async () => false,
+      missing: async () => [],
+      rank: async () => [],
+    },
     rowWaves: async () => ({}),
     prewarmPlayback: () => {},
     checkZoom: () => {},

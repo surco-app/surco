@@ -373,6 +373,10 @@ function setApi(over: Record<string, unknown> = {}): void {
   ;(window as unknown as { api: unknown }).api = {
     platform: 'win32',
     version: '0.0.0-test',
+    similar: {
+      status: async () => ({ state: 'off' }),
+      onStatus: () => () => {},
+    },
     releasePlayingFile: vi.fn<Api['releasePlayingFile']>().mockResolvedValue(undefined),
     prewarmPlayback: vi.fn<Api['prewarmPlayback']>(),
     checkZoom: vi.fn<Api['checkZoom']>(),
