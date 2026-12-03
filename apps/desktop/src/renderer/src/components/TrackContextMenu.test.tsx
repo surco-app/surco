@@ -287,6 +287,15 @@ describe('TrackContextMenu playlist actions', () => {
     expect(screen.queryByTestId('track-menu-playlist-s')).toBeNull()
   })
 
+  // "*****" is how DJs name their five-star playlist: empty at first, it is where the track goes.
+  it('keeps an empty playlist named with stars as a place to add to', () => {
+    const stars = { id: 'st', name: '*****', kind: 'playlist' as const, count: 0 }
+    renderMenu({ playlist: playlist({ targets: [{ node: stars, folders: [] }] }) })
+    fireEvent.click(screen.getByTestId('track-menu-add-to'))
+    expect(screen.getByTestId('track-menu-playlist-st')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-separator-st')).toBeNull()
+  })
+
   it('wraps a very long folder name in the playlist submenu instead of truncating', () => {
     const long = { id: 'l', name: 'Deep', kind: 'playlist' as const, count: 1 }
     const folder = 'F'.repeat(120)
