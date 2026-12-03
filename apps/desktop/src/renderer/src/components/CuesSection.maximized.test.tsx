@@ -16,16 +16,16 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
+import { reduceDraft, startDraft } from '../../../shared/cueDraft'
 import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { Settings, SurcoGrid, TrackCues } from '../../../shared/types'
-import '../i18n'
-import { reduceDraft, startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
+import i18n from '../i18n'
 import type { Command, CueActions } from '../lib/commands'
 import { detailSourceOf } from '../lib/cueDetail'
 import { claimCueSave } from '../lib/cueSaveEcho'
@@ -47,6 +47,7 @@ import { type ApiOverrides, installApi } from '../test/api'
 import { auditHeard } from '../test/heardGrid'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
+import { MAXIMIZED_TITLE_ID } from './SectionHeader'
 
 vi.mock('../../../shared/cueDraft', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../shared/cueDraft')>()
@@ -194,6 +195,16 @@ describe('CuesSection maximized', () => {
     expect(screen.queryByTestId('cues-menu')).toBeNull()
     fireEvent.contextMenu(screen.getByTestId('cue-detail'), { clientX: 200, clientY: 40 })
     expect(screen.queryByTestId('cues-menu')).toBeNull()
+  })
+
+  // Full screen swaps the section header for the cue editor's own, and the overlay dialog
+  // takes its name from the title the header used to carry.
+  it('keeps the section title as the name of the full screen it opens', async () => {
+    setup()
+    await maximize()
+    expect(document.getElementById(MAXIMIZED_TITLE_ID)).toHaveTextContent(
+      i18n.t('editor.cues.title'),
+    )
   })
 
   it('opens the full editor with the track header, the zoomed wave and the deck', async () => {

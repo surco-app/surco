@@ -616,6 +616,12 @@ textarea {
   animation: pop-in-flat var(--duration-panel) var(--ease-standard);
 }
 
+/* Opened from the keyboard: the keystroke's answer is the next frame. The attribute makes it
+   win over the reduced-motion fade further down as well. */
+.animate-pop-flat[data-bare="true"] {
+  animation: none;
+}
+
 .animate-overlay {
   animation: overlay-in var(--duration-state) var(--ease-standard);
 }
@@ -726,6 +732,30 @@ textarea {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-footer-swap {
+    animation: overlay-in var(--duration-state) var(--ease-standard);
+  }
+}
+
+/* A review's Apply arriving at the toolbar's right edge once there is something to apply. It
+   slides in from that edge, the side it belongs to, so the shift of the buttons before it
+   reads as making room instead of a jump. Reduced motion keeps the fade and drops the travel. */
+@keyframes toolbar-action-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-toolbar-action-in {
+  animation: toolbar-action-in var(--duration-state) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-toolbar-action-in {
     animation: overlay-in var(--duration-state) var(--ease-standard);
   }
 }
@@ -917,7 +947,7 @@ button:hover > .process-fill {
   transition-duration: var(--duration-fast);
   transition-timing-function: var(--ease-standard);
 }
-.press:active:not(:disabled) {
+.press:active:not(:disabled):not([aria-disabled="true"]) {
   transform: scale(0.97);
 }
 
@@ -1141,7 +1171,7 @@ button:hover > .process-fill {
       color, background-color, border-color, outline-color, text-decoration-color, fill, stroke,
       opacity;
   }
-  .press:active:not(:disabled) {
+  .press:active:not(:disabled):not([aria-disabled="true"]) {
     transform: none;
   }
 }
@@ -1204,9 +1234,9 @@ button:hover > .process-fill {
   }
 }
 
-/* The star that just took a click. Rating a track is deliberate and rare — the one place in
-   the app that earns a flourish rather than a plain state change, since nothing here is
-   repeated hundreds of times a day.
+/* The star that just took a click. Rating is deliberate, so it earns a flourish rather than a
+   plain state change, but a short one: it is a user's whole answer to the click, and a long
+   bounce is still playing when the next rating comes in.
    It overshoots, which almost nothing else in this app does: at 16px a star needs the extra
    travel to register at all (the smaller the element, the more bounce it takes to read the
    same amount). The dip to 0.9 first is what makes it land like a press being answered
@@ -1226,7 +1256,7 @@ button:hover > .process-fill {
 }
 
 .star-punch {
-  animation: star-punch 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: star-punch 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 /* Pure delight, so reduced motion simply drops it: the star filling with colour is the

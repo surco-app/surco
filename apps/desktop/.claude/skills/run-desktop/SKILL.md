@@ -310,6 +310,23 @@ Renderer components (e.g. `src/renderer/src/components/Player.tsx`) likewise hav
   after opening the `settings-tab-naming` row), or two sections end up with the same picture.
   Shoot the onboarding wizard LAST: it needs `hasSeenOnboarding:false`, which otherwise
   covers every later screen.
+- **A running rekordbox blocks every write, even to a clone.** Surco asks to quit rekordbox
+  whenever `pgrep -x rekordbox` finds it, whatever `rekordboxDbPath` points at, so a scene
+  that writes to the clone waits on that question. `fake-bin/pgrep` answers "not running" for
+  that name, whatever flags come first, and hands every other call to `/usr/bin/pgrep`;
+  `guide-shots.mjs` puts it first on `PATH` for the session scene's launch only. Never answer
+  "Apply now" instead: it quits the real rekordbox.
+- **A native dialog in a quiet launch is answered or stops the app.** Over the hidden window
+  nobody can answer it, so the step awaiting it used to wait forever with no error.
+  `background-entry.mjs` answers a notice (`showMessageBox` with no buttons or one) with its
+  only button and logs `[quiet launch] native dialog answered: …`; a real question (two or
+  more buttons) and every open or save dialog exit the app after logging
+  `[quiet launch] native dialog refused: <call> "<message>"`. `quietLaunch` brings those
+  lines to the script's own stderr, even when the refusal is what ends the script. A script
+  that expects a question answers it itself after the launch, as the soaks do with
+  `dialog.showMessageBox = async () => ({ response: 0 })`, and its stub wins. Quiet launch
+  is macOS only: elsewhere, and with `SURCO_TEST_FOREGROUND=1`, the window shows and its
+  dialogs are real.
 - **The player card hides its pills until hovered.** The driver hovers before screenshotting;
   in the REPL, `eval` a `.hover()` or just screenshot right after a `click` that left the
   pointer on the card.

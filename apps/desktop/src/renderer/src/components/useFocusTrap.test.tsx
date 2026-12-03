@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { useFocusTrap } from './useFocusTrap'
+import { useFocusTrap, wrapTab } from './useFocusTrap'
 
 afterEach(cleanup)
 
@@ -162,5 +162,69 @@ describe('useFocusTrap', () => {
     fireEvent.click(screen.getByTestId('info'))
     fireEvent.click(screen.getByTestId('close'))
     expect(row).toHaveFocus()
+  })
+})
+
+// A control taken out of the tab order (the chevron inside a field, a restore arrow) is
+// not where Tab ends: counting it as the last stop let Tab from the real last control walk
+// out of the layer to the list behind it, and Shift+Tab from the first skip the wrap.
+describe('wrapTab', () => {
+  function Layer(): React.JSX.Element {
+    return (
+      <div role="dialog" onKeyDown={(e) => wrapTab(e.currentTarget, e)}>
+        <button type="button" tabIndex={-1} data-testid="lead-out">
+          lead
+        </button>
+        <button type="button" data-testid="first">
+          first
+        </button>
+        <button type="button" data-testid="last">
+          last
+        </button>
+        <button type="button" tabIndex={-1} data-testid="trail-out">
+          trail
+        </button>
+      </div>
+    )
+  }
+
+  it('wraps Tab from the last control in the tab order back to the first', () => {
+    render(<Layer />)
+    screen.getByTestId('last').focus()
+    const carriedOn = fireEvent.keyDown(screen.getByTestId('last'), { key: 'Tab' })
+    expect(carriedOn).toBe(false)
+    expect(screen.getByTestId('first')).toHaveFocus()
+  })
+
+  it('wraps Shift+Tab from the first control in the tab order round to the last', () => {
+    render(<Layer />)
+    screen.getByTestId('first').focus()
+    const carriedOn = fireEvent.keyDown(screen.getByTestId('first'), {
+      key: 'Tab',
+      shiftKey: true,
+    })
+    expect(carriedOn).toBe(false)
+    expect(screen.getByTestId('last')).toHaveFocus()
+  })
+
+  // A click on a control out of the tab order (a field's ↺) leaves the focus on it, past
+  // the last stop. Tab from there has nowhere further inside, so it wraps to the first.
+  it('wraps Tab from a control out of the tab order past the last stop', () => {
+    render(<Layer />)
+    screen.getByTestId('trail-out').focus()
+    const carriedOn = fireEvent.keyDown(screen.getByTestId('trail-out'), { key: 'Tab' })
+    expect(carriedOn).toBe(false)
+    expect(screen.getByTestId('first')).toHaveFocus()
+  })
+
+  it('wraps Shift+Tab from a control out of the tab order before the first stop', () => {
+    render(<Layer />)
+    screen.getByTestId('lead-out').focus()
+    const carriedOn = fireEvent.keyDown(screen.getByTestId('lead-out'), {
+      key: 'Tab',
+      shiftKey: true,
+    })
+    expect(carriedOn).toBe(false)
+    expect(screen.getByTestId('last')).toHaveFocus()
   })
 })

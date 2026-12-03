@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { menuItems, menuStep } from '../lib/menuStep'
 
 // The editor footer's split button, shared: a full-width accent body for the main action
@@ -40,6 +41,7 @@ export function useSplitMenu() {
   const ref = useRef<HTMLDivElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const keyed = useKeyedChange(open)
 
   useEffect(() => {
     if (!open) return
@@ -85,5 +87,5 @@ export function useSplitMenu() {
     items[next].focus()
   }
 
-  return { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown }
+  return { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown, keyed }
 }

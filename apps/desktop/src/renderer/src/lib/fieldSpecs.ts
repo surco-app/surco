@@ -88,6 +88,7 @@ export interface FieldSpec {
   label: string
   value: string
   onChange: (v: string) => void
+  onRevert?: () => boolean
   placeholder?: string
   // The placeholder spells out the values, or sits in a box too narrow for any of it, so a
   // tooltip adds the part the box cuts; a bare count in a full-width box says it all.
@@ -111,7 +112,6 @@ export interface FieldSpec {
   cleanResult?: string
   formatResult?: string
   formatAction?: FieldFormatAction
-  cleaned?: FieldCleanedNote
   restore?: FieldRestore
   readOnly?: boolean
   readOnlyNote?: string
@@ -125,20 +125,18 @@ export interface FieldSpec {
   playlists?: PlaylistsSpec & { multi: boolean }
 }
 
-// What the load-time clean-up did to this field, and how to put the value as read back.
-export interface FieldCleanedNote {
-  reasons: string
-  onUndo?: () => void
-}
-
+// The value before a release or the load-time clean-up rewrote this field. A clean-up says
+// what it changed in reasons.
 export interface FieldRestore {
   value: string
   onRestore: () => void
+  reasons?: string
 }
 
 export interface FieldFormatAction {
   onApply: () => void
   disabled: boolean
+  disabledReason?: string
 }
 
 // The free-text fields that host the { } insert menu — the ones where composing a
@@ -193,6 +191,9 @@ export interface BuildFieldSpecsParams {
   // reused across renders since setField/onChangeAllMeta are themselves stable.
   singleOnChange: ReadonlyMap<MetaTextKey, (v: string) => void>
   bulkOnChange: ReadonlyMap<MetaTextKey, (v: string) => void>
+  // Over a selection, what a mixed field calls when it is emptied again to take back what it
+  // wrote. Keyed by the managed fields' own keys and by the user's fields as `custom.<key>`.
+  bulkOnRevert: ReadonlyMap<string, () => boolean>
   // The user's own fields: their settings entries, the value each holds on this track and
   // a stable writer per key, built once like singleOnChange.
   customFields: readonly CustomField[]
@@ -204,7 +205,6 @@ export interface BuildFieldSpecsParams {
   numberTracks?: () => void
   // Year holds a whole release date, which needs a wider box than a year.
   fullReleaseDate: boolean
-  cleanedNotes?: Partial<Record<string, FieldCleanedNote>>
   restoreNotes?: Partial<Record<string, FieldRestore>>
   playlists?: Partial<Record<PlaylistLibrary, PlaylistsSpec>>
   // Quality as the next save writes it, set only while its Auto is on.
@@ -271,6 +271,7 @@ export function buildFieldSpecs({
   tr,
   singleOnChange,
   bulkOnChange,
+  bulkOnRevert,
   customFields,
   customValues,
   customOnChange,
@@ -278,7 +279,6 @@ export function buildFieldSpecs({
   onChangeTracksMeta,
   numberTracks,
   fullReleaseDate,
-  cleanedNotes,
   restoreNotes,
   playlists,
   analyzedQuality,
@@ -322,6 +322,7 @@ export function buildFieldSpecs({
       mixed,
       mixedValues,
       onChange: bulkOnChange.get(key) ?? (() => {}),
+      onRevert: bulkOnRevert.get(key),
       suggestions:
         key === 'genre'
           ? genreChips
@@ -347,6 +348,7 @@ export function buildFieldSpecs({
       mixed: shared === undefined,
       mixedValues,
       onChange: customBulkOnChange.get(f.key) ?? (() => {}),
+      onRevert: bulkOnRevert.get(`custom.${f.key}`),
       ...requirement(f.key),
     }
   }
@@ -438,7 +440,6 @@ export function buildFieldSpecs({
             cleanResult: !isMulti && def.key === 'album' ? albumCleanResult : undefined,
             formatResult: !isMulti && def.key === 'title' ? titleFormatResult : undefined,
             formatAction: def.key === 'title' ? titleFormatAction : undefined,
-            cleaned: cleanedNotes?.[def.key],
             restore: restoreNotes?.[def.key],
             width: widthOf(def.key),
             multiline: def.multiline,

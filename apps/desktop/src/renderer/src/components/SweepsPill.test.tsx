@@ -29,3 +29,30 @@ describe('SweepsPill', () => {
     )
   })
 })
+
+// Opened with Space or Return, the menu answers on the next frame; a click keeps the pop.
+describe('SweepsPill entrance', () => {
+  function renderPill() {
+    render(
+      <SweepsPill
+        tasks={[{ kind: 'analyze', done: 1, total: 4 }]}
+        slowed={false}
+        onStop={{ import: vi.fn(), analyze: vi.fn(), match: vi.fn() }}
+      />,
+    )
+  }
+
+  it('opens without the pop when a key opened it', () => {
+    renderPill()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('sweeps-pill'))
+    expect(screen.getByTestId('sweeps-menu')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', () => {
+    renderPill()
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('sweeps-pill'))
+    expect(screen.getByTestId('sweeps-menu')).toHaveAttribute('data-bare', 'false')
+  })
+})

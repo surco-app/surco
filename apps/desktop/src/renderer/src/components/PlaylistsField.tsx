@@ -4,6 +4,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'r
 import { useTranslation } from 'react-i18next'
 import type { PlaylistLibrary, RekordboxPlaylistTarget, SourceNode } from '../../../shared/types'
 import type { PlaylistsDisabled } from '../lib/fieldSpecs'
+import { lastInputWasKeyboard } from '../lib/inputModality'
 import { useOpenSettings } from '../lib/openSettingsContext'
 import { type PopoverPlacement, popoverPlacement } from '../lib/popoverPlacement'
 import { type PlaylistOption, targetKey } from '../lib/rekordboxPlaylists'
@@ -67,6 +68,7 @@ function TreePopover({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const boxRef = useRef<HTMLDivElement>(null)
+  const [keyed] = useState(lastInputWasKeyboard)
   const [place, setPlace] = useState<PopoverPlacement | null>(null)
   useLayoutEffect(() => {
     const box = boxRef.current
@@ -87,6 +89,7 @@ function TreePopover({
       ref={boxRef}
       data-testid="playlists-popover"
       data-side={place?.side ?? 'down'}
+      data-bare={keyed}
       role="dialog"
       aria-label={tr('editor.playlists.options', { app })}
       style={{ maxHeight: place?.maxHeight }}
@@ -172,7 +175,7 @@ function TreeField({
             type="button"
             data-testid="playlists-set-up"
             onClick={() => openSettings('programs', library)}
-            className="press flex h-[34px] w-full items-center rounded-lg border border-[var(--color-line-strong)] px-3 text-sm text-fg-muted hover:bg-[var(--color-line)] hover:text-fg"
+            className="press flex h-[34px] compact:h-[30px] w-full items-center rounded-lg border border-[var(--color-line-strong)] px-2.5 text-sm text-fg-muted hover:bg-[var(--color-line)] hover:text-fg"
           >
             <Tooltip label={tr('editor.playlists.unconfirmed')} />
             {tr('editor.playlists.setUp')}
@@ -188,7 +191,7 @@ function TreeField({
             aria-describedby={tokens.length > 0 ? `${countId} ${whereId}` : countId}
             disabled={disabled === 'checking'}
             onClick={() => setOpen((v) => !v)}
-            className={`flex h-[34px] w-full items-center gap-2 rounded-lg border bg-[var(--color-field-rest)] px-3 text-left text-sm outline-none focus-visible:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`flex h-[34px] compact:h-[30px] w-full items-center gap-2 rounded-lg border bg-[var(--color-field-rest)] px-2.5 text-left text-sm outline-none transition-colors hover:bg-[var(--color-hover)]/50 focus-visible:border-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40 ${
               open ? 'border-[var(--color-accent)]' : 'border-[var(--color-line-strong)]'
             }`}
           >

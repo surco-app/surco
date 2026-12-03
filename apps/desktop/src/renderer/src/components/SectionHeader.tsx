@@ -3,6 +3,7 @@ import type React from 'react'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type EditorSection, useMaximizedSection } from '../hooks/useEditorSections'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { Tooltip } from './Tooltip'
 
 interface SectionHeaderProps {
@@ -46,9 +47,15 @@ interface SectionHeaderProps {
   // its numbers). It follows the status it qualifies, outside the fold button: nested there,
   // a click on it folded the section and the keyboard could not reach it.
   statusAction?: React.ReactNode
-  // A section that has nothing to show for this selection keeps its place, folded and off.
-  disabled?: boolean
+  // Why a section is off, for the ones that stay in place without anything to show. The
+  // button stays focusable, so the reason is reachable by keyboard and read as its
+  // description instead of taking a line of visible text on every folded header.
+  disabledReason?: string
 }
+
+// Only one section is maximized at a time, so its title can carry a fixed id that the
+// overlay dialog takes its name from.
+export const MAXIMIZED_TITLE_ID = 'maximized-section-title'
 
 // The button's gap-1.5 plus the status's pl-2, in px: what sits between the title and the
 // status when they share a line. If those classes change, this changes with them.
@@ -68,11 +75,14 @@ export function SectionHeader({
   bodyId,
   status,
   statusAction,
-  disabled,
+  disabledReason,
 }: SectionHeaderProps): React.JSX.Element {
   const { t: tr } = useTranslation()
   const statusId = useId()
+  const helpId = useId()
+  const reasonId = useId()
   const { maximized, setMaximized } = useMaximizedSection()
+  const keyed = useKeyedChange(open)
   const isMaximized = sectionId !== undefined && maximized === sectionId
   const leadRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLSpanElement>(null)
@@ -114,6 +124,12 @@ export function SectionHeader({
     ro.observe(statusEl)
     return () => ro.disconnect()
   }, [statusEl])
+  const describedBy =
+    [status && statusId, help && helpId, disabledReason && reasonId].filter(Boolean).join(' ') ||
+    undefined
+  const toggle = (): void => {
+    if (disabledReason === undefined) onToggle()
+  }
   const statusNode = status && (
     <span
       id={statusId}
@@ -171,28 +187,35 @@ export function SectionHeader({
               // The section jumps (⌘[ / ⌘]) move focus header to header, so each one has to be
               // findable from outside React without a ref registry to keep in sync.
               data-section-header={sectionId}
-              onClick={onToggle}
-              disabled={disabled}
+              onClick={toggle}
+              aria-disabled={disabledReason === undefined ? undefined : true}
               aria-label={title}
               aria-expanded={open}
               aria-controls={bodyId}
-              aria-describedby={status ? statusId : undefined}
+              aria-describedby={describedBy}
               onPointerMove={measureTitle}
               onFocus={measureTitle}
-              className="-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted hover:text-fg disabled:opacity-40 disabled:hover:text-fg-muted"
+              className="-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted transition-colors hover:text-fg aria-disabled:opacity-40 aria-disabled:hover:text-fg-muted"
             >
               <ChevronRight
                 aria-hidden="true"
-                className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
+                className={`h-3 w-3 shrink-0 ${keyed ? '' : 'transition-transform'} ${open ? 'rotate-90' : ''}`}
               />
               <span
                 ref={titleRef}
+                id={isMaximized ? MAXIMIZED_TITLE_ID : undefined}
                 data-testid="section-title"
                 data-truncate="true"
-                className="min-w-0 truncate">
+                className="min-w-0 truncate"
+              >
                 {title}
               </span>
-              <Tooltip label={titleCut ? title : ''} />
+              <Tooltip label={disabledReason ?? (titleCut ? title : '')} />
+              {disabledReason && (
+                <span id={reasonId} className="sr-only">
+                  {disabledReason}
+                </span>
+              )}
               {!statusBelow && statusNode}
               {!statusAction && summaryNode}
             </button>
@@ -206,8 +229,7 @@ export function SectionHeader({
                 type="button"
                 tabIndex={-1}
                 aria-hidden="true"
-                onClick={onToggle}
-                disabled={disabled}
+                onClick={toggle}
                 className="-my-1.5 -ml-3 flex min-w-0 flex-1 self-stretch py-1.5"
               >
                 {summaryNode}
@@ -225,7 +247,9 @@ export function SectionHeader({
               <Info className="h-3 w-3" aria-hidden="true" />
               {/* The sentence is the note's content for a screen reader, and the
               tooltip's label for a pointer — one source, both audiences. */}
-              <span className="sr-only">{help}</span>
+              <span id={helpId} className="sr-only">
+                {help}
+              </span>
               <Tooltip label={help} />
             </span>
           )}
@@ -234,6 +258,7 @@ export function SectionHeader({
             <button
               type="button"
               data-testid="section-maximize"
+              data-maximize-for={sectionId}
               aria-label={isMaximized ? tr('editor.sectionRestore') : tr('editor.sectionMaximize')}
               onClick={() => setMaximized(isMaximized ? null : sectionId)}
               className="press relative flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg"

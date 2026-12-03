@@ -227,7 +227,14 @@ import { focusWhenMounted } from './lib/focusWhenMounted'
 import { gridNote } from './lib/gridNote'
 import { pushImportNotice } from './lib/importNotices'
 import { mainErrorMessage } from './lib/ipcError'
-import { columnOf, cycleRegion, FOCUSABLE, nextColumn, ownsKeystroke } from './lib/keymap'
+import {
+  columnOf,
+  cycleRegion,
+  FOCUSABLE,
+  inMaximizedSection,
+  nextColumn,
+  ownsKeystroke,
+} from './lib/keymap'
 import { lazyChunk, preloadLazyWhenIdle } from './lib/lazyChunk'
 import type { LibraryCopyRef } from './lib/libraryCopy'
 import { librarySourceOf } from './lib/librarySource'
@@ -2371,6 +2378,17 @@ export default function App(): React.JSX.Element {
   // the Tag buttons), so recording the undo snapshot at this seam covers them all. The
   // per-field bulk edit records its own in onChangeAllMeta, one step per field focus.
   const deriveTracksUndoable = useStableCallback(
+    (patches: { id: string; meta: Partial<TrackMetadata> }[]) => {
+      recordMetaUndo(patches.map((p) => p.id))
+      markHandEdited(patches)
+      deriveTracks(patches)
+      toastReporter.reportUndo(tr('notices.updatedMeta', { count: patches.length }), undoTags)
+    },
+  )
+  // The editor's own per-track writes (a field typed over the selection, one step per
+  // focus, and a chip on one row) take ⌘Z without a notice: a mixed field emptied again
+  // takes its step back, and an Undo left on screen would then reach the step below.
+  const changeTracksMeta = useStableCallback(
     (patches: { id: string; meta: Partial<TrackMetadata> }[], opts?: { group?: string }) => {
       recordMetaUndo(
         patches.map((p) => p.id),
@@ -2378,7 +2396,6 @@ export default function App(): React.JSX.Element {
       )
       markHandEdited(patches)
       deriveTracks(patches)
-      toastReporter.reportUndo(tr('notices.updatedMeta', { count: patches.length }), undoTags)
     },
   )
 
@@ -3273,20 +3290,27 @@ export default function App(): React.JSX.Element {
   // convert wipes its cover and rating, not just the text fields — and its own
   // foreign tags, which differ per track so a flat patchTracks patch can't carry them.
   const onClearExtras = useStableCallback((ids: string[]) => clearExtrasTracks(ids))
-  const { onCopyMeta, onPasteMeta, onPasteMetaAll, onCopyPath, onApplyCoverAll, onCopyFilename } =
-    useMetadataClipboard({
-      copiedMeta,
-      setCopiedMeta,
-      tracksRef,
-      selectedIds,
-      selected,
-      filenameFormat,
-      customFields,
-      recordMetaUndo,
-      updateTracksMeta: editTracksMeta,
-      patchTracks,
-      setNotice,
-    })
+  const {
+    onCopyMeta,
+    onPasteMeta,
+    onPasteMetaAll,
+    onCopyPath,
+    onApplyCoverAll,
+    onRemoveCoverAll,
+    onCopyFilename,
+  } = useMetadataClipboard({
+    copiedMeta,
+    setCopiedMeta,
+    tracksRef,
+    selectedIds,
+    selected,
+    filenameFormat,
+    customFields,
+    recordMetaUndo,
+    updateTracksMeta: editTracksMeta,
+    patchTracks,
+    setNotice,
+  })
   const onCopySelectedMeta = useStableCallback(() => {
     if (selected) onCopyMeta(selected)
   })
@@ -4687,13 +4711,16 @@ export default function App(): React.JSX.Element {
   // data-testid (the same approach the Discogs panel already uses for autofit) rather than
   // threading a ref down through Editor → DiscogsPanel/MetadataForm: list = the roving tab
   // stop, matches = the first Discogs result (or its search box), editor = the title field.
-  const focusList = (): void =>
+  const focusList = (): void => {
+    if (inMaximizedSection(document.activeElement)) return
     document.querySelector<HTMLElement>('[data-testid="track-row"][tabindex="0"]')?.focus()
+  }
   // ↓ or Return from the search land on the selection while the search still shows it, even
   // scrolled out of a long list's mounted window. When the search hid it they land on the tab
   // stop, and that row takes the selection too, so ⌫ and ⌘⌫ never act on two different
   // tracks: the focused one and the hidden one.
   const focusListFromSearch = (): void => {
+    if (inMaximizedSection(document.activeElement)) return
     const anchor = selected?.id
     if (anchor && visibleTracksRef.current.some((t) => t.id === anchor)) {
       const mounted = rowEls.current.get(anchor)
@@ -4712,6 +4739,7 @@ export default function App(): React.JSX.Element {
     row.focus()
   }
   const focusMatches = (): void => {
+    if (inMaximizedSection(document.activeElement)) return
     if (resultsFolded) {
       foldResults(false)
       setTimeout(() => searchInputRef.current?.focus(), 0)
@@ -4734,6 +4762,7 @@ export default function App(): React.JSX.Element {
   // El salto relativo se apoya en los tres saltos absolutos de arriba: resuelve a qué
   // columna toca ir mirando dónde está el foco ahora, y llama al que corresponda.
   const focusColumn = (delta: 1 | -1): void => {
+    if (inMaximizedSection(document.activeElement)) return
     const to = nextColumn(columnOf(document.activeElement), delta)
     if (to === 'list') focusList()
     else if (to === 'matches') focusMatches()
@@ -4978,6 +5007,7 @@ export default function App(): React.JSX.Element {
     // restores it, and Escape must stop there — falling through would ALSO
     // clear the selection, unmounting the editor mid-review.
     if (maximized !== null) return
+    if (columnOf(document.activeElement) === 'editor') return
     if (ownsKeystroke(document.activeElement)) return
     if (selection.ids.length > 0) setSelection({ ids: [], anchor: null })
   }
@@ -5691,10 +5721,12 @@ export default function App(): React.JSX.Element {
                               onProcessAll={onProcessAllSelected}
                               onAddAllToAppleMusic={onAddAllSelectedToAppleMusic}
                               onChangeAllMeta={onChangeAllMeta}
+                              onRevertMetaStep={metaUndo.revert}
                               onChangeSelection={onChangeSelection}
                               onApplyCoverAll={onApplyCoverAll}
+                              onRemoveCoverAll={onRemoveCoverAll}
                               onDeriveTags={deriveTracksUndoable}
-                              onChangeTracksMeta={deriveTracksUndoable}
+                              onChangeTracksMeta={changeTracksMeta}
                               onNumberTracks={numberTracks}
                               onApplyTitleFormat={applyTitleFormat}
                               onRecordUndo={recordMetaUndo}

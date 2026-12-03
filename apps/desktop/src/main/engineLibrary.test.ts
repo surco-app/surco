@@ -277,6 +277,15 @@ describe('addToEngineLibrary', () => {
     expect(existsSync(`${dbPath}.surco-tmp`)).toBe(false)
   })
 
+  it('stores a comma-decimal BPM as a tempo, because a pasted or filled value never went through the field', async () => {
+    const lib = join(root, 'comma-bpm', 'Engine Library')
+    const file = await makeFile(root, 'comma.aiff')
+    await addToEngineLibrary(lib, file, meta({ title: 'Comma', bpm: '128,5' }))
+    const db = await open(join(lib, 'Database2', 'm.db'))
+    expect(rows(db, 'SELECT * FROM Track')[0]).toMatchObject({ bpmAnalyzed: 128.5 })
+    db.close()
+  })
+
   // Re-converting an edited track must update its row, not import a duplicate — and it
   // must not reset analysis columns Engine already filled for that file.
   it('updates the existing row for a path instead of duplicating it', async () => {

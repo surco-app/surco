@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next'
 import type { ActivityKind } from '../../../shared/types'
 import { type ActivityStore, useActivityRows } from '../hooks/useActivityLog'
 import { type ActivityRow, activityFeedText, rowDetailText } from '../lib/activityLog'
+import { lastInputWasKeyboard } from '../lib/inputModality'
 import { LAYER } from '../lib/layers'
 import { prefersReducedMotion } from '../lib/motion'
 import { MIN_HEIGHT, MIN_WIDTH, type PanelGeometry } from '../lib/panelGeometry'
@@ -340,6 +341,7 @@ export function ActivityPanel({
   const { t: tr } = useTranslation()
   // Seeded from the persisted geometry once per mount; local state while dragging so
   // a move never round-trips through the settings store per pointer tick.
+  const [keyed] = useState(lastInputWasKeyboard)
   const [pos, setPos] = useState(geometry.pos)
   const [size, setSize] = useState(geometry.size)
   // Refs mirror the latest values because the pointer-up handlers deliberately have
@@ -460,6 +462,7 @@ export function ActivityPanel({
     // and toasts, so a dialog covers the card instead of the card floating over its blur.
     <section
       data-testid="activity-panel"
+      data-bare={keyed}
       ref={panelRef}
       aria-label={tr('activity.title')}
       className="animate-pop-flat fixed flex origin-top-right flex-col overflow-hidden rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] shadow-[var(--shadow-float)]"

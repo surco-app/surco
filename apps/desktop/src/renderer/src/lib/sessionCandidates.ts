@@ -1,4 +1,5 @@
 import { camelotOf } from '../../../shared/camelot'
+import { bpmText } from '../../../shared/metadata'
 import type { PlaylistRole, SessionTrack, TrackRole } from '../../../shared/sessionTypes'
 import type { SourcePlaylistEntry } from '../../../shared/types'
 import type { SessionPhase } from './sessionTree'
@@ -21,7 +22,7 @@ export function trackIdOf(entry: SourcePlaylistEntry): string | null {
 }
 
 function tempoOf(text: string | undefined): number {
-  const bpm = Number(text)
+  const bpm = Number(bpmText(text ?? ''))
   return Number.isFinite(bpm) && bpm > 0 ? bpm : 0
 }
 

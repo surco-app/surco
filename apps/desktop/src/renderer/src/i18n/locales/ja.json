@@ -831,7 +831,6 @@
     "qualityDamaged": "破損したファイル",
     "analyzing": "スペクトラムを分析中…",
     "cleaned": {
-      "label": "クリーン済み",
       "leading_one": "先頭のスペースを削除しました",
       "leading_other": "先頭の {{count}} スペースを削除しました",
       "trailing_one": "末尾のスペースを削除しました",
@@ -839,8 +838,7 @@
       "inner": "重複したスペースを結合しました",
       "invisible_one": "不可視文字を削除しました",
       "invisible_other": "不可視文字を {{count}} 個削除しました",
-      "case": "ライブラリと同じ大文字とアクセント",
-      "undo": "元に戻す"
+      "case": "ライブラリと同じ大文字とアクセント"
     },
     "sectionForm": "メタデータ",
     "groupMetadata": "ファイル",
@@ -1006,6 +1004,7 @@
     "restoreRelease": "以前のタグに戻す",
     "restoreField": "元に戻す",
     "applyTitleFormatHint": "タイトル形式を選択範囲に適用",
+    "applyTitleFormatUnchanged": "空欄またはすでにフォーマット済み",
     "deriveFromName": "ファイル名から入力",
     "deriveFromNameHint": "ファイル名からメタデータ項目を入力",
     "clearMeta": "メタデータをクリア",

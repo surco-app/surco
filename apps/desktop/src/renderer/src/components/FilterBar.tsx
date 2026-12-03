@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { useKeyedChange } from '../hooks/useKeyedChange'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { foldText } from '../lib/normalizeText'
 import { formatCount } from '../lib/stats'
@@ -494,6 +495,7 @@ export function FilterBar({
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
+  const keyed = useKeyedChange(open)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -613,6 +615,7 @@ export function FilterBar({
                 data-menu
                 data-testid={focusTestId ? `${testid}-listbox` : `${testid}-menu`}
                 onKeyDown={onListKeyDown}
+                data-bare={keyed}
                 style={{
                   top: pos.top,
                   bottom: pos.bottom,

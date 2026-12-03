@@ -191,6 +191,32 @@ describe('Field suggestion loading chip', () => {
     expect(screen.getByTestId('suggestions-bpm')).not.toHaveAttribute('data-arriving')
   })
 
+  it('keeps the suggestion line reserved for an audio field with nothing detected yet', () => {
+    render(<Field name="bpm" label="BPM" value="" onChange={() => {}} audioDerived />)
+    expect(screen.getByTestId('suggestion-slot-bpm')).toBeInTheDocument()
+  })
+
+  it('never shows the reserved slot together with the loading chip or the detected chips', () => {
+    const { rerender } = render(
+      <Field name="bpm" label="BPM" value="" onChange={() => {}} audioDerived suggesting />,
+    )
+    expect(screen.queryByTestId('suggestion-slot-bpm')).toBeNull()
+    expect(screen.getByTestId('suggestion-loading-bpm')).toBeInTheDocument()
+    rerender(
+      <Field
+        name="bpm"
+        label="BPM"
+        value=""
+        onChange={() => {}}
+        audioDerived
+        suggestions={['128']}
+      />,
+    )
+    expect(screen.queryByTestId('suggestion-slot-bpm')).toBeNull()
+    expect(screen.queryByTestId('suggestion-loading-bpm')).toBeNull()
+    expect(screen.getByTestId('chip-128')).toBeInTheDocument()
+  })
+
   it('shows no placeholder when nothing is being detected', () => {
     render(<Field name="title" label="Title" value="" onChange={() => {}} />)
     expect(screen.queryByTestId('suggestion-loading-title')).toBeNull()
@@ -338,26 +364,25 @@ describe('Field required state', () => {
   })
 })
 
-// Across a selection, "Multiple values" was only the placeholder, which a screen reader
-// drops as soon as the field is focused, so an empty field read as "no value on any track"
-// and typing into it looked harmless while it overwrites every track's own value.
 describe('Field cleaned note', () => {
-  // The spark already marks the cleanup and the reason says what changed; «Cleaned» beside
-  // them only named the spark. A screen reader cannot see the spark, so it keeps the word.
-  it('lets the spark speak for «Cleaned» and keeps the reason and its undo', () => {
+  // A cleaned field and a field a release rewrote go back the same way: one arrow, with
+  // what the clean-up changed in its tooltip instead of a second line of text under the box.
+  it('puts the clean-up reasons on the restore arrow instead of a line under the field', () => {
     render(
       <Field
         name="title"
         label="Title"
         value="Alpha"
         onChange={vi.fn()}
-        cleaned={{ reasons: 'removed a trailing space', onUndo: vi.fn() }}
+        restore={{ value: 'Alpha ', reasons: 'removed a trailing space', onRestore: vi.fn() }}
       />,
     )
-    expect(screen.getByText('Cleaned')).toBeInTheDocument()
-    expect(screen.getByTestId('field-cleaned-title')).toHaveTextContent(
-      'Cleaned removed a trailing space · Undo',
+    expect(screen.getByTestId('field-restore-title')).toHaveAccessibleDescription(
+      'removed a trailing space',
     )
+    act(() => screen.getByTestId('field-restore-title').focus())
+    expect(screen.getByRole('tooltip')).toHaveTextContent('removed a trailing space')
+    expect(screen.queryByTestId('field-cleaned-title')).toBeNull()
   })
 })
 
@@ -396,6 +421,27 @@ describe('Field restore arrow', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  // The box shows what the track holds: a restore that wrote nothing (the clean-up was
+  // already undone elsewhere) must not leave a value in the box the track does not have.
+  it('shows the previous value only once the editor has written it', () => {
+    const restore = { value: 'My Title', onRestore: vi.fn() }
+    const { rerender } = render(
+      <Field
+        name="title"
+        label="Title"
+        value="Release Title"
+        onChange={vi.fn()}
+        restore={restore}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('field-restore-title'))
+    expect(screen.getByTestId('field-title')).toHaveValue('Release Title')
+    rerender(
+      <Field name="title" label="Title" value="My Title" onChange={vi.fn()} restore={restore} />,
+    )
+    expect(screen.getByTestId('field-title')).toHaveValue('My Title')
+  })
+
   // The field menu lists the restore with the rest of the field's actions, so on a field
   // that has one the arrow would only be one more Tab stop.
   it('stays out of the tab order on a field whose menu restores it', () => {
@@ -412,9 +458,9 @@ describe('Field restore arrow', () => {
     expect(screen.getByTestId('field-restore-title')).toHaveAttribute('tabindex', '-1')
   })
 
-  // Year, Genre, Key, BPM and the rest have no menu: the arrow is the only way to put one
-  // field back, and a keyboard user has to be able to reach it.
-  it('takes a Tab stop on a field without a menu', () => {
+  // Tab walks the fields alone, so a form of twenty fields is not sixty stops. Year, Genre,
+  // Key, BPM and the rest have no menu, and the arrow is still a click away.
+  it('stays out of the tab order on a field without a menu', () => {
     render(
       <Field
         name="genre"
@@ -424,46 +470,8 @@ describe('Field restore arrow', () => {
         restore={{ value: 'House', onRestore: vi.fn() }}
       />,
     )
-    expect(screen.getByTestId('field-restore-genre')).not.toHaveAttribute('tabindex', '-1')
+    expect(screen.getByTestId('field-restore-genre')).toHaveAttribute('tabindex', '-1')
   })
-
-  // Correcting the text and tabbing on lands on the arrow, the blur commits what was typed,
-  // the field stops being restorable and the arrow unmounts. The Tab must still carry on to
-  // the field the DJ was heading for, not drop the focus on the page.
-  it.each([
-    ['after the box', 'genre', undefined, 'field-next', 'Electronic'],
-    ['beside the label of a short box', 'year', 'short' as const, 'field-previous', '2018'],
-  ])(
-    'carries the focus on past an arrow %s that the typed text took away',
-    (_, name, width, heading, release) => {
-      function Form() {
-        const [value, setValue] = useState(release)
-        return (
-          <>
-            <Field name="previous" label="Previous" value="" onChange={vi.fn()} />
-            <Field
-              name={name}
-              label="Field"
-              value={value}
-              width={width}
-              onChange={setValue}
-              restore={
-                value === release ? { value: 'Old', onRestore: () => setValue('Old') } : undefined
-              }
-            />
-            <Field name="next" label="Next" value="" onChange={vi.fn()} />
-          </>
-        )
-      }
-      render(<Form />)
-      const input = screen.getByTestId(`field-${name}`)
-      input.focus()
-      fireEvent.change(input, { target: { value: `${release}x` } })
-      act(() => screen.getByTestId(`field-restore-${name}`).focus())
-      expect(screen.queryByTestId(`field-restore-${name}`)).toBeNull()
-      expect(screen.getByTestId(heading)).toHaveFocus()
-    },
-  )
 
   // The same action from the menu leaves focus in the field; the arrow unmounts once the
   // value is back and must not drop focus on the page body.
@@ -520,6 +528,7 @@ describe('Field restore arrow', () => {
   // A short box is sized for a year or a BPM: the arrow inside it would leave room for two
   // digits, and growing the box when the arrow comes would move the controls around it.
   it('puts the arrow of a short box beside its label, leaving the box to the value', () => {
+    const onRestore = vi.fn()
     render(
       <Field
         name="year"
@@ -527,14 +536,14 @@ describe('Field restore arrow', () => {
         value="2018"
         width="short"
         onChange={vi.fn()}
-        restore={{ value: '2017', onRestore: vi.fn() }}
+        restore={{ value: '2017', onRestore }}
       />,
     )
     const arrow = screen.getByTestId('field-restore-year')
     expect(screen.getByTestId('field-column-year')).not.toContainElement(arrow)
     expect(screen.getByTestId('field-year')).toHaveAccessibleName('Year')
     fireEvent.click(arrow)
-    expect(screen.getByTestId('field-year')).toHaveValue('2017')
+    expect(onRestore).toHaveBeenCalledTimes(1)
   })
 
   it('draws no arrow on a field with nothing to restore', () => {
@@ -559,6 +568,9 @@ describe('Field restore arrow', () => {
   })
 })
 
+// Across a selection, "Multiple values" was only the placeholder, which a screen reader
+// drops as soon as the field is focused, so an empty field read as "no value on any track"
+// and typing into it looked harmless while it overwrites every track's own value.
 describe('Field mixed values', () => {
   it('describes a field whose tracks disagree as holding multiple values', () => {
     render(<Field name="genre" label="Genre" value="" onChange={() => {}} mixed />)
@@ -794,11 +806,12 @@ describe('Field mixed values', () => {
   })
 
   // Tab means the next control, not the next value: the list closes and the browser's own
-  // Tab carries on from the chevron it hangs from, both ways.
+  // Tab carries on from the field it hangs from, both ways. The chevron is out of the tab
+  // order, so a focus left on it would be a ring the user never sees.
   it.each([
     ['Tab', false],
     ['Shift+Tab', true],
-  ])('closes on %s and lets it carry on from the chevron', (_name, shiftKey) => {
+  ])('closes on %s and lets it carry on from the field', (_name, shiftKey) => {
     render(
       <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
     )
@@ -809,7 +822,72 @@ describe('Field mixed values', () => {
     })
     expect(carriedOn).toBe(true)
     expect(screen.queryByRole('listbox')).toBeNull()
-    expect(screen.getByTestId('field-values-artist')).toHaveFocus()
+    expect(screen.getByTestId('field-artist')).toHaveFocus()
+  })
+
+  // Opened with ↓ from the text, the list hands the caret back where the user was typing
+  // when it closes, as the field's insert menu does.
+  it('gives the focus back to the field when Escape closes the list', () => {
+    render(
+      <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
+    )
+    const input = screen.getByTestId('field-artist')
+    input.focus()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(screen.getByTestId('field-values-artist-option-0'), { key: 'Escape' })
+    expect(input).toHaveFocus()
+  })
+
+  it('gives the focus back to the field when a value is picked', () => {
+    render(
+      <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
+    )
+    const input = screen.getByTestId('field-artist')
+    input.focus()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.click(screen.getByTestId('field-values-artist-option-0'))
+    expect(input).toHaveFocus()
+  })
+
+  // Coming back from its own list is not a new visit: a value picked there is the DJ's
+  // choice, so emptying the field after it clears the selection instead of taking the pick back.
+  it('does not take a picked value back when the field is emptied after the list closes', () => {
+    const onChange = vi.fn()
+    const onRevert = vi.fn(() => true)
+    render(
+      <Field
+        name="artist"
+        label="Artist"
+        value=""
+        mixed
+        mixedValues={values}
+        onChange={onChange}
+        onRevert={onRevert}
+      />,
+    )
+    const input = screen.getByTestId('field-artist')
+    input.focus()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.click(screen.getByTestId('field-values-artist-option-0'))
+    fireEvent.change(input, { target: { value: 'x' } })
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+    expect(onRevert).not.toHaveBeenCalled()
+  })
+
+  // Escape closes the list and stops there: reaching the app's own Escape would clear the
+  // track selection and unmount the editor the user was filling in.
+  it('closes on Escape without letting the key reach the app', () => {
+    render(
+      <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByTestId('field-values-artist'))
+    const seen = vi.fn()
+    window.addEventListener('keydown', seen)
+    fireEvent.keyDown(screen.getByTestId('field-values-artist-option-0'), { key: 'Escape' })
+    window.removeEventListener('keydown', seen)
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(seen).not.toHaveBeenCalled()
   })
 })
 
@@ -1035,5 +1113,575 @@ describe('Field marked as mixed', () => {
     act(() => vi.advanceTimersByTime(400))
     expect(screen.getByRole('tooltip')).toHaveTextContent('2002 · 2001')
     vi.useRealTimers()
+  })
+})
+
+// A field typed back to what it held is no edit: committing it anyway left a ⌘Z step that
+// changes nothing and threw away the redo the DJ still had.
+describe('Field typed back to its value', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('commits nothing when the text goes back to what the field held', () => {
+    const onChange = vi.fn()
+    render(<Field name="artist" label="Artist" value="Alpha" onChange={onChange} />)
+    const input = screen.getByTestId('field-artist')
+
+    fireEvent.change(input, { target: { value: 'Alphax' } })
+    fireEvent.change(input, { target: { value: 'Alpha' } })
+    act(() => vi.advanceTimersByTime(200))
+
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  // Three tracks with three artists show a blank box. Typing in it writes every track after
+  // the pause; deleting it again used to write that blank over all three, wiping the artists
+  // the DJ never meant to touch. Emptied, the box takes back what it wrote instead.
+  it('takes back its write instead of emptying every track when a mixed field is typed and emptied again', () => {
+    const onChange = vi.fn()
+    const onRevert = vi.fn()
+    const { rerender } = render(
+      <Field name="artist" label="Artist" value="" mixed onChange={onChange} onRevert={onRevert} />,
+    )
+    const input = screen.getByTestId('field-artist')
+
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'x' } })
+    act(() => vi.advanceTimersByTime(200))
+    expect(onChange).toHaveBeenCalledWith('x')
+    rerender(
+      <Field
+        name="artist"
+        label="Artist"
+        value="x"
+        mixed={false}
+        onChange={onChange}
+        onRevert={onRevert}
+      />,
+    )
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+
+    expect(onRevert).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalledWith('')
+  })
+
+  // Clear in all is the DJ asking for the blank on every track: a later emptied draft in the
+  // same visit keeps that choice instead of bringing back the values they cleared.
+  it('keeps a chosen Clear in all when the draft typed after it is emptied', () => {
+    const onChange = vi.fn()
+    const onRevert = vi.fn()
+    const values = [
+      { value: 'Alpha', count: 1 },
+      { value: 'Beta', count: 1 },
+    ]
+    const { rerender } = render(
+      <Field
+        name="artist"
+        label="Artist"
+        value=""
+        mixed
+        mixedValues={values}
+        onChange={onChange}
+        onRevert={onRevert}
+      />,
+    )
+    const input = screen.getByTestId('field-artist')
+
+    fireEvent.focus(input)
+    fireEvent.click(screen.getByTestId('field-values-artist'))
+    fireEvent.click(screen.getByTestId('field-values-clear-artist'))
+    expect(onChange).toHaveBeenLastCalledWith('')
+    rerender(
+      <Field name="artist" label="Artist" value="" onChange={onChange} onRevert={onRevert} />,
+    )
+    fireEvent.change(input, { target: { value: 'y' } })
+    act(() => vi.advanceTimersByTime(200))
+    rerender(
+      <Field name="artist" label="Artist" value="y" onChange={onChange} onRevert={onRevert} />,
+    )
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+
+    expect(onChange).toHaveBeenLastCalledWith('')
+    expect(onChange).toHaveBeenCalledTimes(3)
+    expect(onRevert).not.toHaveBeenCalled()
+  })
+
+  // The list opened with a click on the chevron, before the box was ever focused. Escape
+  // lands the focus in the box for the first time, so it is a visit like any other: a draft
+  // written on a pause and emptied again is taken back, not written blank over every track.
+  it('takes back a typed write emptied again after the list opened from the chevron closes', () => {
+    const onChange = vi.fn()
+    const onRevert = vi.fn(() => true)
+    render(
+      <Field
+        name="artist"
+        label="Artist"
+        value=""
+        mixed
+        mixedValues={[
+          { value: 'Alpha', count: 1 },
+          { value: 'Beta', count: 1 },
+        ]}
+        onChange={onChange}
+        onRevert={onRevert}
+      />,
+    )
+    const input = screen.getByTestId('field-artist')
+
+    fireEvent.click(screen.getByTestId('field-values-artist'))
+    fireEvent.keyDown(screen.getByTestId('field-values-artist-option-0'), { key: 'Escape' })
+    expect(input).toHaveFocus()
+    fireEvent.change(input, { target: { value: 'x' } })
+    act(() => vi.advanceTimersByTime(200))
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+
+    expect(onRevert).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalledWith('')
+  })
+
+  // The write may no longer be the newest step to take back. Then the tracks still hold
+  // what the pause wrote, and a blank box would claim they had been emptied.
+  it('shows what the tracks hold again when its write could not be taken back', () => {
+    const onChange = vi.fn()
+    const onRevert = vi.fn(() => false)
+    const { rerender } = render(
+      <Field name="artist" label="Artist" value="" mixed onChange={onChange} onRevert={onRevert} />,
+    )
+    const input = screen.getByTestId('field-artist') as HTMLInputElement
+
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'x' } })
+    act(() => vi.advanceTimersByTime(200))
+    rerender(
+      <Field
+        name="artist"
+        label="Artist"
+        value="x"
+        mixed={false}
+        onChange={onChange}
+        onRevert={onRevert}
+      />,
+    )
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+
+    expect(onRevert).toHaveBeenCalledTimes(1)
+    expect(input.value).toBe('x')
+  })
+
+  it('still empties a field the tracks agreed on when the DJ deletes it', () => {
+    const onChange = vi.fn()
+    const onRevert = vi.fn()
+    render(
+      <Field name="artist" label="Artist" value="Alpha" onChange={onChange} onRevert={onRevert} />,
+    )
+    const input = screen.getByTestId('field-artist')
+
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+
+    expect(onChange).toHaveBeenCalledWith('')
+    expect(onRevert).not.toHaveBeenCalled()
+  })
+})
+
+// The form is filled from the keyboard: Return and Tab walk the text fields, and the
+// buttons inside a box are reached from the box itself, so they never cost a stop.
+describe('Field keyboard walk', () => {
+  // The Compilation checkbox sits between Album and Year: a Return that landed on it left
+  // the DJ on a box that takes no text, and the next Return did nothing.
+  it('carries Return from Album past the Compilation checkbox to Year', () => {
+    render(
+      <div>
+        <Field name="album" label="Album" value="" onChange={vi.fn()} />
+        <input type="checkbox" data-testid="field-compilation" />
+        <Field name="year" label="Year" value="" onChange={vi.fn()} />
+      </div>,
+    )
+    const album = screen.getByTestId('field-album')
+    album.focus()
+    fireEvent.keyDown(album, { key: 'Enter' })
+    expect(screen.getByTestId('field-year')).toHaveFocus()
+  })
+
+  // Only boxes that take text are stops for Return: a slider or a choice named field-… would
+  // leave the DJ on a control that the next Return cannot fill.
+  it.each(['range', 'radio'])('carries Return past a %s input to the next text box', (type) => {
+    render(
+      <div>
+        <Field name="album" label="Album" value="" onChange={vi.fn()} />
+        <input type={type} data-testid="field-other" />
+        <Field name="year" label="Year" value="" onChange={vi.fn()} />
+      </div>,
+    )
+    const album = screen.getByTestId('field-album')
+    album.focus()
+    fireEvent.keyDown(album, { key: 'Enter' })
+    expect(screen.getByTestId('field-year')).toHaveFocus()
+  })
+
+  it('keeps the buttons inside the boxes out of the tab order', () => {
+    render(
+      <div>
+        <Field
+          name="title"
+          label="Title"
+          value="Song"
+          onChange={vi.fn()}
+          insertSources={[{ key: 'artist', label: 'Artist', value: 'Alex' }]}
+          formatAction={{ onApply: vi.fn(), disabled: false }}
+          restore={{ value: 'Old', onRestore: vi.fn() }}
+        />
+        <Field
+          name="artist"
+          label="Artist"
+          value=""
+          mixed
+          mixedValues={[{ value: 'A', count: 2 }]}
+          onChange={vi.fn()}
+        />
+      </div>,
+    )
+    for (const id of [
+      'field-insert-title',
+      'field-format-title',
+      'field-restore-title',
+      'field-values-artist',
+    ])
+      expect(screen.getByTestId(id)).toHaveAttribute('tabindex', '-1')
+  })
+
+  // Out of the tab order, the field menu needs its own key: ↓ with the caret at the end of
+  // the text, as a macOS combo box opens its list. ⌥↓ stays the step to the next track.
+  it('opens the field menu with Down at the end of the text and puts the focus on its first item', () => {
+    render(
+      <Field
+        name="title"
+        label="Title"
+        value="Song"
+        onChange={vi.fn()}
+        insertSources={[{ key: 'artist', label: 'Artist', value: 'Alex' }]}
+      />,
+    )
+    const title = screen.getByTestId('field-title') as HTMLInputElement
+    title.focus()
+    title.setSelectionRange(4, 4)
+    const carriedOn = fireEvent.keyDown(title, { key: 'ArrowDown' })
+    expect(carriedOn).toBe(false)
+    const menu = screen.getByTestId('field-insert-menu')
+    expect(within(menu).getAllByRole('menuitem')[0]).toHaveFocus()
+  })
+
+  it('opens the values list of a mixed field with Down', () => {
+    render(
+      <Field
+        name="artist"
+        label="Artist"
+        value=""
+        mixed
+        mixedValues={[{ value: 'Oliver Gil', count: 3 }]}
+        onChange={vi.fn()}
+      />,
+    )
+    const artist = screen.getByTestId('field-artist')
+    artist.focus()
+    fireEvent.keyDown(artist, { key: 'ArrowDown' })
+    expect(screen.getByTestId('field-values-artist-listbox')).toBeInTheDocument()
+    expect(screen.getByTestId('field-values-artist-option-0')).toHaveFocus()
+  })
+
+  // Opening the list moves the focus off the box, and that blur wrote the half-typed «Fo»
+  // over every selected track before the DJ had finished the word.
+  it('does not open the values list of a mixed field over text still being typed', () => {
+    const onChange = vi.fn()
+    render(
+      <Field
+        name="album"
+        label="Album"
+        value=""
+        mixed
+        mixedValues={[
+          { value: 'Foo', count: 3 },
+          { value: 'Bar', count: 2 },
+        ]}
+        onChange={onChange}
+      />,
+    )
+    const album = screen.getByTestId('field-album')
+    album.focus()
+    fireEvent.change(album, { target: { value: 'Fo' } })
+    fireEvent.keyDown(album, { key: 'ArrowDown' })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('field-values-album-listbox')).toBeNull()
+    expect(album).toHaveFocus()
+  })
+
+  // Mid-text, ↓ is the caret's own move to the end of the line.
+  it('leaves Down to the caret when it is not at the end of the text', () => {
+    render(
+      <Field
+        name="title"
+        label="Title"
+        value="Song"
+        onChange={vi.fn()}
+        insertSources={[{ key: 'artist', label: 'Artist', value: 'Alex' }]}
+      />,
+    )
+    const title = screen.getByTestId('field-title') as HTMLInputElement
+    title.focus()
+    title.setSelectionRange(2, 2)
+    expect(fireEvent.keyDown(title, { key: 'ArrowDown' })).toBe(true)
+    expect(screen.queryByTestId('field-insert-menu')).toBeNull()
+  })
+
+  // With nothing to open, ↓ keeps its own meaning in the box, so the field must not swallow it.
+  it('leaves Down alone on a field with nothing to open', () => {
+    render(<Field name="year" label="Year" value="2018" onChange={vi.fn()} />)
+    const year = screen.getByTestId('field-year')
+    year.focus()
+    expect(fireEvent.keyDown(year, { key: 'ArrowDown' })).toBe(true)
+  })
+
+  // In a note of several lines ↓ walks the lines.
+  it('leaves Down to the lines of a multi-line field before the end of its text', () => {
+    render(
+      <Field
+        name="comment"
+        label="Comment"
+        value={'Line one\nLine two'}
+        multiline
+        onChange={vi.fn()}
+        insertSources={[{ key: 'title', label: 'Title', value: 'Song' }]}
+      />,
+    )
+    const comment = screen.getByTestId('field-comment') as HTMLTextAreaElement
+    comment.focus()
+    comment.setSelectionRange(8, 8)
+    expect(fireEvent.keyDown(comment, { key: 'ArrowDown' })).toBe(true)
+    expect(screen.queryByTestId('field-insert-menu')).toBeNull()
+  })
+
+  // Tab only walks the fields, so the Comment's menu needs ↓ like a one-line box; past the
+  // last line there are no lines left for ↓ to walk.
+  it('opens the menu of a multi-line field with Down at the end of all its text', () => {
+    render(
+      <Field
+        name="comment"
+        label="Comment"
+        value={'Line one\nLine two'}
+        multiline
+        onChange={vi.fn()}
+        insertSources={[{ key: 'title', label: 'Title', value: 'Song' }]}
+      />,
+    )
+    const comment = screen.getByTestId('field-comment') as HTMLTextAreaElement
+    comment.focus()
+    comment.setSelectionRange(17, 17)
+    expect(fireEvent.keyDown(comment, { key: 'ArrowDown' })).toBe(false)
+    const menu = screen.getByTestId('field-insert-menu')
+    expect(within(menu).getAllByRole('menuitem')[0]).toHaveFocus()
+  })
+
+  // Year, Genre, Key or BPM have no menu, and the arrow is out of the tab order, so without
+  // ↓ a restore was out of reach of the keyboard.
+  it('moves the focus to the restore arrow with Down at the end of a field without a menu', () => {
+    render(
+      <Field
+        name="year"
+        label="Year"
+        value="2018"
+        width="short"
+        onChange={vi.fn()}
+        restore={{ value: '2016', onRestore: vi.fn() }}
+      />,
+    )
+    const year = screen.getByTestId('field-year') as HTMLInputElement
+    year.focus()
+    year.setSelectionRange(4, 4)
+    expect(fireEvent.keyDown(year, { key: 'ArrowDown' })).toBe(false)
+    expect(screen.getByTestId('field-restore-year')).toHaveFocus()
+  })
+
+  it('leaves Down to the caret before the end of a field with a restore arrow', () => {
+    render(
+      <Field
+        name="genre"
+        label="Genre"
+        value="House"
+        onChange={vi.fn()}
+        restore={{ value: 'Techno', onRestore: vi.fn() }}
+      />,
+    )
+    const genre = screen.getByTestId('field-genre') as HTMLInputElement
+    genre.focus()
+    genre.setSelectionRange(2, 2)
+    expect(fireEvent.keyDown(genre, { key: 'ArrowDown' })).toBe(true)
+    expect(genre).toHaveFocus()
+  })
+
+  // Moving the focus off the box writes what is typed, which can take the arrow away before
+  // it is pressed; the text is written first, on its pause or Return.
+  it('keeps the focus in the box over text still being typed', () => {
+    render(
+      <Field
+        name="genre"
+        label="Genre"
+        value="House"
+        onChange={vi.fn()}
+        restore={{ value: 'Techno', onRestore: vi.fn() }}
+      />,
+    )
+    const genre = screen.getByTestId('field-genre')
+    genre.focus()
+    fireEvent.change(genre, { target: { value: 'Hou' } })
+    fireEvent.keyDown(genre, { key: 'ArrowDown' })
+    expect(genre).toHaveFocus()
+  })
+
+  // Escape goes back to the box and stops there: reaching the app's own Escape would clear
+  // the selection and close the editor.
+  it.each(['Escape', 'ArrowUp'])(
+    'brings the focus back to the field with %s from the arrow',
+    (key) => {
+      render(
+        <Field
+          name="genre"
+          label="Genre"
+          value="House"
+          onChange={vi.fn()}
+          restore={{ value: 'Techno', onRestore: vi.fn() }}
+        />,
+      )
+      const genre = screen.getByTestId('field-genre')
+      genre.focus()
+      fireEvent.keyDown(genre, { key: 'ArrowDown' })
+      const seen = vi.fn()
+      window.addEventListener('keydown', seen)
+      fireEvent.keyDown(screen.getByTestId('field-restore-genre'), { key })
+      window.removeEventListener('keydown', seen)
+      expect(genre).toHaveFocus()
+      expect(seen).not.toHaveBeenCalled()
+    },
+  )
+
+  it('restores the value when Return presses the focused arrow', () => {
+    const onRestore = vi.fn()
+    render(
+      <Field
+        name="genre"
+        label="Genre"
+        value="House"
+        onChange={vi.fn()}
+        restore={{ value: 'Techno', onRestore }}
+      />,
+    )
+    const genre = screen.getByTestId('field-genre')
+    genre.focus()
+    fireEvent.keyDown(genre, { key: 'ArrowDown' })
+    const arrow = screen.getByTestId('field-restore-genre')
+    expect(arrow.tagName).toBe('BUTTON')
+    fireEvent.click(arrow)
+    expect(onRestore).toHaveBeenCalledTimes(1)
+    expect(genre).toHaveFocus()
+  })
+
+  it.each([
+    ['Option', { altKey: true }],
+    ['Command', { metaKey: true }],
+    ['Shift', { shiftKey: true }],
+    ['an IME composing', { isComposing: true }],
+  ])('leaves Down alone with %s', (_name, extra) => {
+    render(
+      <Field
+        name="title"
+        label="Title"
+        value="Song"
+        onChange={vi.fn()}
+        insertSources={[{ key: 'artist', label: 'Artist', value: 'Alex' }]}
+      />,
+    )
+    const title = screen.getByTestId('field-title')
+    title.focus()
+    fireEvent.keyDown(title, { key: 'ArrowDown', ...extra })
+    expect(screen.queryByTestId('field-insert-menu')).toBeNull()
+  })
+})
+
+describe('Field format braces', () => {
+  // A disabled button takes no hover and no focus, so the DJ never learnt why the braces
+  // were off. They stay reachable, do nothing, and say the reason.
+  it('says why they are off instead of going dead', () => {
+    const onApply = vi.fn()
+    render(
+      <Field
+        name="title"
+        label="Title"
+        value="(B2) Song"
+        onChange={vi.fn()}
+        formatAction={{ onApply, disabled: true, disabledReason: 'Already formatted' }}
+      />,
+    )
+    const braces = screen.getByTestId('field-format-title')
+    expect(braces).toHaveAttribute('aria-disabled', 'true')
+    expect(braces).not.toHaveAttribute('disabled')
+    fireEvent.click(braces)
+    expect(onApply).not.toHaveBeenCalled()
+    act(() => braces.focus())
+    expect(braces).toHaveAccessibleDescription('Already formatted')
+  })
+})
+
+// ↓ at the end of a mixed field opens its values list from the keyboard, and a keystroke
+// expects its answer on the next frame: no pop there. The click on the chevron keeps it.
+describe('Field values list entrance', () => {
+  const values = [
+    { value: 'Oliver Gil', count: 3 },
+    { value: 'Aaron Sevilla', count: 1 },
+  ]
+
+  it('opens without the pop when ↓ at the end of the text opened it', () => {
+    render(
+      <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
+    )
+    fireEvent.keyDown(screen.getByTestId('field-artist'), { key: 'ArrowDown' })
+    expect(screen.getByTestId('field-values-artist-listbox')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click on the chevron opened it', () => {
+    render(
+      <Field name="artist" label="Artist" value="" mixed mixedValues={values} onChange={vi.fn()} />,
+    )
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('field-values-artist'))
+    expect(screen.getByTestId('field-values-artist-listbox')).toHaveAttribute('data-bare', 'false')
+  })
+})
+
+// A short code box or a catalogue number is not prose: the red squiggle under a valid
+// label code or ISRC reads as an error.
+describe('Field spellcheck', () => {
+  it('turns it off for a bounded width box', () => {
+    render(<Field name="year" label="Year" value="2025" width="short" onChange={vi.fn()} />)
+    expect(screen.getByTestId('field-year')).toHaveAttribute('spellcheck', 'false')
+  })
+
+  it('turns it off for catalogue number and ISRC even without a width', () => {
+    render(
+      <>
+        <Field name="catalogNumber" label="Cat" value="X1" onChange={vi.fn()} />
+        <Field name="isrc" label="ISRC" value="X2" onChange={vi.fn()} />
+      </>,
+    )
+    expect(screen.getByTestId('field-catalogNumber')).toHaveAttribute('spellcheck', 'false')
+    expect(screen.getByTestId('field-isrc')).toHaveAttribute('spellcheck', 'false')
+  })
+
+  it('leaves it to the browser for a title', () => {
+    render(<Field name="title" label="Title" value="Hello" onChange={vi.fn()} />)
+    expect(screen.getByTestId('field-title')).not.toHaveAttribute('spellcheck')
   })
 })

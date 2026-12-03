@@ -751,6 +751,41 @@ describe('SettingsModal filename tokens', () => {
     expect(screen.getByTestId('settings-filename-format')).toHaveValue('{albumArtist}')
   })
 
+  // The ⋯ shares the editor's menu and leaves the tab order with it, so the format box
+  // opens it with ↓ at the end of its text, as the editor fields do.
+  it('opens the token menu from the end of the format box with Down', () => {
+    openNaming()
+    const format = screen.getByTestId('settings-filename-format') as HTMLInputElement
+    fireEvent.change(format, { target: { value: '{artist}' } })
+    format.focus()
+    format.setSelectionRange(1, 1)
+    expect(fireEvent.keyDown(format, { key: 'ArrowDown' })).toBe(true)
+    expect(screen.queryByTestId('field-insert-menu')).toBeNull()
+    format.setSelectionRange(format.value.length, format.value.length)
+    fireEvent.keyDown(format, { key: 'ArrowDown' })
+    expect(screen.getByTestId('field-insert-settings-filename-format')).toHaveAttribute(
+      'tabindex',
+      '-1',
+    )
+    expect(
+      within(screen.getByTestId('field-insert-menu')).getAllByRole('menuitem')[0],
+    ).toHaveFocus()
+  })
+
+  it.each([
+    ['Option', { altKey: true }],
+    ['Command', { metaKey: true }],
+    ['an IME composing', { isComposing: true }],
+  ])('leaves Down alone in the format box with %s', (_name, extra) => {
+    openNaming()
+    const format = screen.getByTestId('settings-filename-format') as HTMLInputElement
+    fireEvent.change(format, { target: { value: '{artist}' } })
+    format.focus()
+    format.setSelectionRange(format.value.length, format.value.length)
+    expect(fireEvent.keyDown(format, { key: 'ArrowDown', ...extra })).toBe(true)
+    expect(screen.queryByTestId('field-insert-menu')).toBeNull()
+  })
+
   it('offers the current year and month for the file name, so exports can be filed by date', () => {
     openNaming()
     fireEvent.click(screen.getByTestId('field-insert-settings-filename-format'))

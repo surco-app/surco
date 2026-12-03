@@ -1050,3 +1050,21 @@ describe('CueFlowPreview', () => {
     })
   })
 })
+
+// The track picker opens with Space or Return on its trigger as well as with a click: a
+// keystroke gets the list on the next frame, a click keeps the pop.
+describe('CueFlowPreview track picker entrance', () => {
+  it('opens without the pop when a key opened it', () => {
+    render(<CueFlowPreview flow={MIX_IN} />)
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cue-preview-track'))
+    expect(screen.getByTestId('cue-preview-track-menu')).toHaveAttribute('data-bare', 'true')
+  })
+
+  it('keeps the pop when a click opened it', () => {
+    render(<CueFlowPreview flow={MIX_IN} />)
+    fireEvent.pointerDown(window)
+    fireEvent.click(screen.getByTestId('cue-preview-track'))
+    expect(screen.getByTestId('cue-preview-track-menu')).toHaveAttribute('data-bare', 'false')
+  })
+})

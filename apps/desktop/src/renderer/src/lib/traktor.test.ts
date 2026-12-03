@@ -61,6 +61,13 @@ describe('buildTraktorNml', () => {
     expect(nml).toContain('KEY="8A"')
   })
 
+  it('reads a comma-decimal BPM as a tempo, because a pasted or filled value never went through the field', () => {
+    const comma = buildTraktorNml([
+      track({ id: 'c', inputPath: '/music/c.wav', meta: { title: 'C', bpm: '128,5' } }),
+    ])
+    expect(comma).toContain('<TEMPO BPM="128.500000"')
+  })
+
   it('formats the BPM as a Traktor TEMPO float', () => {
     expect(nml).toContain('<TEMPO BPM="160.000000"')
   })

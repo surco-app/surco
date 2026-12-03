@@ -253,6 +253,7 @@ export function CuesTab({
               {picker.open && (
                 <div
                   ref={picker.menuRef}
+                  data-bare={picker.keyed}
                   role="menu"
                   aria-label={tr('settings.cueFlows.flows')}
                   onKeyDown={picker.onMenuKeyDown}
@@ -307,6 +308,7 @@ export function CuesTab({
             {(offered || fromTrack) && add.open && (
               <div
                 ref={add.menuRef}
+                data-bare={add.keyed}
                 role="menu"
                 aria-label={tr('settings.cueFlows.newFlow')}
                 onKeyDown={add.onMenuKeyDown}
@@ -376,6 +378,7 @@ export function CuesTab({
             {more.open && (
               <div
                 ref={more.menuRef}
+                data-bare={more.keyed}
                 role="menu"
                 aria-label={tr('settings.cueFlows.moreActions')}
                 onKeyDown={more.onMenuKeyDown}

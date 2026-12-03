@@ -831,7 +831,6 @@
     "qualityDamaged": "Fitxer malmès",
     "analyzing": "Analitzant l'espectre…",
     "cleaned": {
-      "label": "Netejat",
       "leading_one": "s'ha tret un espai del principi",
       "leading_other": "s'han tret {{count}} espais del principi",
       "trailing_one": "s'ha tret un espai del final",
@@ -839,8 +838,7 @@
       "inner": "s'han unit els espais repetits",
       "invisible_one": "s'ha tret un caràcter invisible",
       "invisible_other": "s'han tret {{count}} caràcters invisibles",
-      "case": "majúscules i accents com a la teva biblioteca",
-      "undo": "Desfer"
+      "case": "majúscules i accents com a la teva biblioteca"
     },
     "sectionForm": "Metadades",
     "groupMetadata": "Fitxer",
@@ -1006,6 +1004,7 @@
     "restoreRelease": "Restaura les etiquetes d'abans",
     "restoreField": "Restaurar",
     "applyTitleFormatHint": "Aplicar el format del títol a la selecció",
+    "applyTitleFormatUnchanged": "Camp buit o ja formatat",
     "deriveFromName": "Omplir des del nom",
     "deriveFromNameHint": "Omple les metadades a partir del nom del fitxer",
     "clearMeta": "Esborrar les metadades",

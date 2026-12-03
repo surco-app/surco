@@ -44,8 +44,21 @@ vi.mock('./Field', () => ({
 }))
 vi.mock('./CoverPicker', () => ({ CoverPicker: () => <div data-testid="cover" /> }))
 vi.mock('./StarRating', () => ({
-  StarRating: ({ labelledBy }: { labelledBy?: string }) => (
-    <fieldset data-testid="stars" aria-labelledby={labelledBy} />
+  StarRating: ({
+    labelledBy,
+    value,
+    mixed,
+  }: {
+    labelledBy?: string
+    value: string
+    mixed?: boolean
+  }) => (
+    <fieldset
+      data-testid="stars"
+      aria-labelledby={labelledBy}
+      data-value={value}
+      data-mixed={mixed ? 'true' : 'false'}
+    />
   ),
 }))
 vi.mock('./TagListBulkField', () => ({
@@ -200,6 +213,33 @@ describe('MetadataForm', () => {
   it('names the star group by the rating caption', () => {
     renderForm([])
     expect(screen.getByRole('group', { name: 'fields.rating' })).toBe(screen.getByTestId('stars'))
+  })
+})
+
+// Selecting a whole library hands the form every track: spreading 200,000 ratings into
+// Math.max threw a RangeError and took the editor down with it.
+describe('the rating of a huge selection', () => {
+  it('shows the highest rating of the selection as mixed', () => {
+    const tracks = Array.from(
+      { length: 200_000 },
+      (_, i) => ({ meta: { rating: i === 123_456 ? '5' : String(i % 4) } }) as unknown as TrackItem,
+    )
+    render(
+      <MetadataForm
+        item={item}
+        isMulti
+        selectedTracks={tracks}
+        release={null}
+        coverDims={null}
+        setCoverDims={vi.fn()}
+        onChange={vi.fn()}
+        onRate={vi.fn()}
+        fields={[]}
+      />,
+    )
+    const stars = screen.getByTestId('stars')
+    expect(stars).toHaveAttribute('data-value', '5')
+    expect(stars).toHaveAttribute('data-mixed', 'true')
   })
 })
 

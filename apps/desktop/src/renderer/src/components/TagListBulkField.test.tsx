@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata } from '../../../shared/types'
 import { GROUPING_TAGS } from '../lib/bulkEdit'
+import { flushPendingEdits } from '../lib/pendingEdits'
 import type { TrackItem } from '../types'
 import { SuggestionChips } from './SuggestionChips'
 import { TagListBulkField } from './TagListBulkField'
@@ -287,5 +288,164 @@ describe('TagListBulkField', () => {
     const body = document.getElementById(toggle.getAttribute('aria-controls') ?? '')
     expect(body).not.toBeNull()
     expect(within(body as HTMLElement).getByTestId('grouping-track-a1')).toBeInTheDocument()
+  })
+})
+
+describe('the text box above the chips', () => {
+  function typed(box: HTMLElement, value: string) {
+    fireEvent.change(box, { target: { value } })
+  }
+
+  it('adds what is typed to every track on Enter and empties the box', () => {
+    const { onChangeTracks } = renderField()
+    const box = screen.getByTestId('field-grouping') as HTMLInputElement
+    typed(box, 'Techno')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onChangeTracks).toHaveBeenCalledTimes(1)
+    expect(onChangeTracks).toHaveBeenCalledWith([
+      { id: 'a1', meta: { grouping: 'Cantaditas, Discazos, Techno' } },
+      { id: 'a2', meta: { grouping: 'Cantaditas, Techno' } },
+      { id: 'b1', meta: { grouping: 'Bases, Techno' } },
+    ])
+    expect(box.value).toBe('')
+  })
+
+  it('adds once when Enter moves the focus on, though leaving the box also adds', () => {
+    const onChangeTracks = vi.fn()
+    render(
+      <>
+        <TagListBulkField
+          label="Grouping"
+          list={GROUPING_TAGS}
+          presets={[]}
+          tracks={[a1, a2]}
+          onChangeTracks={onChangeTracks}
+        />
+        <input data-testid="field-next" />
+      </>,
+    )
+    const box = screen.getByTestId('field-grouping')
+    box.focus()
+    typed(box, 'Techno')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(screen.getByTestId('field-next')).toHaveFocus()
+    expect(onChangeTracks).toHaveBeenCalledTimes(1)
+  })
+
+  it('adds what is typed when the box loses the focus', () => {
+    const { onChangeTracks } = renderField()
+    const box = screen.getByTestId('field-grouping')
+    typed(box, 'Techno')
+    fireEvent.blur(box)
+    expect(onChangeTracks).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not add while still typing', () => {
+    const { onChangeTracks } = renderField()
+    const box = screen.getByTestId('field-grouping')
+    typed(box, 'Tech')
+    typed(box, 'Techno')
+    expect(onChangeTracks).not.toHaveBeenCalled()
+  })
+
+  // With one track a field keeps what is typed through Escape and writes it on leaving; the
+  // box over several tracks behaves the same, so the two views never disagree on a key.
+  it('keeps what is typed through Escape and adds it when the box loses the focus', () => {
+    const { onChangeTracks } = renderField([a1, a2])
+    const box = screen.getByTestId('field-grouping') as HTMLInputElement
+    typed(box, 'Techno')
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(box.value).toBe('Techno')
+    expect(onChangeTracks).not.toHaveBeenCalled()
+    fireEvent.blur(box)
+    expect(onChangeTracks).toHaveBeenCalledTimes(1)
+    expect(onChangeTracks).toHaveBeenCalledWith([
+      { id: 'a1', meta: { grouping: 'Cantaditas, Discazos, Techno' } },
+      { id: 'a2', meta: { grouping: 'Cantaditas, Techno' } },
+    ])
+  })
+
+  // ⌘⏎ converts with what is on screen: the command asks every box with text in flight to
+  // write it first, or the files go out without the tag the DJ just typed.
+  it('adds what is typed when a command asks for pending edits', () => {
+    const { onChangeTracks } = renderField([a1, a2])
+    const box = screen.getByTestId('field-grouping') as HTMLInputElement
+    typed(box, 'Techno')
+    act(() => flushPendingEdits())
+    expect(onChangeTracks).toHaveBeenCalledWith([
+      { id: 'a1', meta: { grouping: 'Cantaditas, Discazos, Techno' } },
+      { id: 'a2', meta: { grouping: 'Cantaditas, Techno' } },
+    ])
+    expect(box.value).toBe('')
+  })
+
+  // The box can go away with no blur, when the field is hidden or the editor closes; the
+  // tag typed in it was lost, where a field with one track writes it on the way out.
+  it('adds what is typed when the box goes away', () => {
+    const onChangeTracks = vi.fn()
+    const { unmount } = render(
+      <TagListBulkField
+        label="Grouping"
+        list={GROUPING_TAGS}
+        presets={[]}
+        tracks={[a1, a2]}
+        onChangeTracks={onChangeTracks}
+      />,
+    )
+    typed(screen.getByTestId('field-grouping'), 'Techno')
+    unmount()
+    expect(onChangeTracks).toHaveBeenCalledTimes(1)
+    expect(onChangeTracks).toHaveBeenCalledWith([
+      { id: 'a1', meta: { grouping: 'Cantaditas, Discazos, Techno' } },
+      { id: 'a2', meta: { grouping: 'Cantaditas, Techno' } },
+    ])
+  })
+
+  // The selection flushes before it moves, so a selection changed from the keyboard, with
+  // no blur, keeps the text on the tracks it was typed for and leaves the new ones alone.
+  it('adds what is typed to the old selection when the selection moves', () => {
+    const { onChangeTracks, rerender } = renderField([a1, a2])
+    const box = screen.getByTestId('field-grouping') as HTMLInputElement
+    typed(box, 'Techno')
+    act(() => flushPendingEdits())
+    rerender([b1])
+    fireEvent.blur(box)
+    expect(onChangeTracks).toHaveBeenCalledTimes(1)
+    expect(onChangeTracks).toHaveBeenCalledWith([
+      { id: 'a1', meta: { grouping: 'Cantaditas, Discazos, Techno' } },
+      { id: 'a2', meta: { grouping: 'Cantaditas, Techno' } },
+    ])
+  })
+
+  it.each([
+    ['an IME composing', { key: 'Enter', isComposing: true }],
+    ['⌘', { key: 'Enter', metaKey: true }],
+    ['Ctrl', { key: 'Enter', ctrlKey: true }],
+    ['Alt', { key: 'Enter', altKey: true }],
+    ['Shift', { key: 'Enter', shiftKey: true }],
+  ])('does not add on %s', (_name, press) => {
+    const { onChangeTracks } = renderField()
+    const box = screen.getByTestId('field-grouping')
+    typed(box, 'Techno')
+    fireEvent.keyDown(box, press)
+    expect(onChangeTracks).not.toHaveBeenCalled()
+  })
+
+  it('does not add to the new tracks what was typed for the previous selection', () => {
+    const { onChangeTracks, rerender } = renderField([a1, a2])
+    const box = screen.getByTestId('field-grouping') as HTMLInputElement
+    typed(box, 'Techno')
+    rerender([b1])
+    expect(box.value).toBe('')
+    fireEvent.blur(box)
+    expect(onChangeTracks).not.toHaveBeenCalled()
+  })
+
+  it('does not call out when nothing is typed', () => {
+    const { onChangeTracks } = renderField()
+    const box = screen.getByTestId('field-grouping')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.blur(box)
+    expect(onChangeTracks).not.toHaveBeenCalled()
   })
 })

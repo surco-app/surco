@@ -12,6 +12,7 @@ import { customTagName } from '../shared/customFields'
 import { DEFAULT_DECLICK, declickCacheSuffix, declickFilter } from '../shared/declick'
 import { errorWithKey } from '../shared/errorKeys'
 import { forcedInputArgs } from '../shared/inputFormat'
+import { bpmText } from '../shared/metadata'
 import { formatRatingTag, starsToRating, starsToWmpRating } from '../shared/rating'
 import type { ReplaceShift } from '../shared/replaceShift'
 import { MANAGED_ALIASES, TAG_FIELDS } from '../shared/tagFields'
@@ -1084,7 +1085,7 @@ function metadataArgs(meta: TrackMetadata, vorbis: boolean): string[] {
   const managed = TAG_FIELDS.flatMap((field) => {
     const name = vorbis ? (field.vorbis ?? field.id3) : field.id3
     if (!name) return []
-    const own = argValue(meta[field.key])
+    const own = argValue(field.key === 'bpm' ? bpmText(meta.bpm) : meta[field.key])
     const total = field.withTotal && !vorbis ? argValue(meta[field.withTotal]) : ''
     const value = withTotal(own, total)
     // Extra spellings the same value is written under (Vorbis only): they must be excluded
@@ -2077,7 +2078,7 @@ function cueShiftFor(
   const trimmed = active && trim !== undefined
   if (!trimmed && userOffsetMs === 0 && codecCueOffsetMs === 0) return undefined
   const startSec = trimmed ? (trim?.startSec ?? 0) : 0
-  const tempo = Number(bpm)
+  const tempo = Number(bpmText(bpm))
   const endSec = trimmed ? trim?.endSec : undefined
   return {
     // Both corrections push the cue later, and shiftTraktorCues subtracts, so both
@@ -2287,7 +2288,7 @@ function recordConversionPatch(
     // meta.bpm is user-editable free text; empty or non-numeric must come out as
     // undefined; a NaN would pass around looking like a value and only fail
     // silently at cuesToXml's `> 0` check, dropping the beatgrid without a trace.
-    const parsedBpm = Number(meta.bpm)
+    const parsedBpm = Number(bpmText(meta.bpm))
     const bpm = meta.bpm.trim() !== '' && Number.isFinite(parsedBpm) ? parsedBpm : undefined
     recordNmlPatch(
       {

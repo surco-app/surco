@@ -86,6 +86,13 @@ describe('toCandidates', () => {
     expect(bare).toMatchObject({ key: null, bpm: 0, rating: 0, plays: 0, secs: 0 })
   })
 
+  // A tag written on a European keyboard reads «128,5»; read as NaN it dropped the track's
+  // tempo to 0, and the session placed it as if it had none.
+  it('reads a tempo written with a decimal comma', () => {
+    const [track] = toCandidates([source('any', entry('/m/a.mp3', {}, { bpm: '128,5' }))])
+    expect(track.bpm).toBe(128.5)
+  })
+
   it('falls back to the file name for the title when the row has no preview', () => {
     const [track] = toCandidates([source('any', entry('/m/Do It Now.wav'))])
     expect(track.title).toBe('Do It Now')

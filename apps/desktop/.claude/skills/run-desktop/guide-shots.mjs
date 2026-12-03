@@ -37,7 +37,7 @@ const WIDTH = 1440
 const HEIGHT = 867
 const outDir = join(webDir, 'public/guide')
 
-export async function launch(lang, extra = {}) {
+export async function launch(lang, extra = {}, env = {}) {
   const ud = join(tmpdir(), `surco-guide-shots-${lang}-${Date.now()}`)
   mkdirSync(ud, { recursive: true })
   writeFileSync(
@@ -58,7 +58,7 @@ export async function launch(lang, extra = {}) {
   const app = await electron.launch({
     executablePath: quiet.executablePath,
     args: [quiet.entry, '--force-device-scale-factor=1', `--user-data-dir=${ud}`],
-    env: { ...process.env, ...quiet.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
+    env: { ...process.env, ...quiet.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1', ...env },
   })
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
@@ -349,6 +349,11 @@ export const TRACKLIST_SCENE = {
   },
 }
 
+// Surco asks to quit rekordbox before writing whenever the program runs, whatever library
+// it is pointed at, and that question never shows over the hidden window. The session is
+// written to the clone, so the rekordbox check alone answers "closed" for this launch.
+const REKORDBOX_CLOSED = { PATH: `${join(here, 'fake-bin')}:${process.env.PATH}` }
+
 const FOLDER_ROLES = {
   BASES: 'base',
   CANTADITAS: 'vocal',
@@ -396,6 +401,19 @@ async function shoot(app, page, lang, id, scene) {
   console.log(`${id} ${lang}`)
 }
 
+// Killed rather than closed, so nothing is ever saved back, and killed even when a scene
+// throws, or the app outlives the script.
+async function onRekordboxClone(lang, run, env = {}) {
+  let app
+  try {
+    const launched = await launch(lang, { rekordboxDbPath: rekordboxClone() }, env)
+    app = launched.app
+    await run(launched.app, launched.page)
+  } finally {
+    app?.process().kill('SIGKILL')
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2)
   const langFlag = args.indexOf('--lang')
@@ -416,23 +434,20 @@ async function main() {
       for (const [id, scene] of plain) await shoot(app, page, lang, id, scene)
       await app.close()
     }
-    if (want('rekordbox')) {
-      const { app, page } = await launch(lang, { rekordboxDbPath: rekordboxClone() })
-      await shoot(app, page, lang, 'rekordbox', REKORDBOX_SCENE)
-      app.process().kill('SIGKILL')
-    }
-    if (want('tracklist')) {
-      const { app, page } = await launch(lang, { rekordboxDbPath: rekordboxClone() })
-      await shoot(app, page, lang, 'tracklist', TRACKLIST_SCENE)
-      app.process().kill('SIGKILL')
-    }
+    if (want('rekordbox'))
+      await onRekordboxClone(lang, (app, page) =>
+        shoot(app, page, lang, 'rekordbox', REKORDBOX_SCENE),
+      )
+    if (want('tracklist'))
+      await onRekordboxClone(lang, (app, page) =>
+        shoot(app, page, lang, 'tracklist', TRACKLIST_SCENE),
+      )
     const library = Object.entries(LIBRARY_SCENES).filter(([id]) => want(id))
-    if (library.length) {
-      const { app, page } = await launch(lang, { rekordboxDbPath: rekordboxClone() })
-      await loadRekordboxPlaylist(page)
-      for (const [id, scene] of library) await shoot(app, page, lang, id, scene)
-      app.process().kill('SIGKILL')
-    }
+    if (library.length)
+      await onRekordboxClone(lang, async (app, page) => {
+        await loadRekordboxPlaylist(page)
+        for (const [id, scene] of library) await shoot(app, page, lang, id, scene)
+      })
     const album = Object.entries(ALBUM_SCENES).filter(([id]) => want(id))
     if (album.length) {
       const { app, page } = await launch(lang)
@@ -446,10 +461,15 @@ async function main() {
     if (want('sesion')) {
       const clone = join(tmpdir(), 'surco-guide-rekordbox')
       rmSync(clone, { recursive: true, force: true })
-      const { app, page } = await launch(lang, { rekordboxDbPath: rekordboxClone() })
-      await shoot(app, page, lang, 'sesion', SESSION_SCENE)
-      app.process().kill('SIGKILL')
-      rmSync(clone, { recursive: true, force: true })
+      try {
+        await onRekordboxClone(
+          lang,
+          (app, page) => shoot(app, page, lang, 'sesion', SESSION_SCENE),
+          REKORDBOX_CLOSED,
+        )
+      } finally {
+        rmSync(clone, { recursive: true, force: true })
+      }
     }
   }
 }

@@ -900,6 +900,15 @@ describe('sortTracks', () => {
     expect(sortTracks(list, 'duration').map((t) => t.id)).toEqual(['short', 'long', 'none'])
   })
 
+  it('sorts a comma-decimal BPM by its value, because a pasted or filled tempo never went through the field', () => {
+    const list = [
+      mk({ id: '129', meta: { bpm: '129' } }),
+      mk({ id: '128,5', meta: { bpm: '128,5' } }),
+      mk({ id: '128', meta: { bpm: '128' } }),
+    ]
+    expect(sortTracks(list, 'bpm').map((t) => t.id)).toEqual(['128', '128,5', '129'])
+  })
+
   it('sorts by BPM by value, so 98 comes before 128, with the untempoed tracks last in both directions', () => {
     const list = [
       mk({ id: '128', meta: { bpm: '128' } }),

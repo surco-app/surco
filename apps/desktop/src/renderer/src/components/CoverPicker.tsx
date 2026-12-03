@@ -56,7 +56,7 @@ function CoverActionButton({
       disabled={disabled && !explained}
       aria-disabled={explained || undefined}
       aria-label={label}
-      className={`press pointer-events-auto rounded-lg p-1 text-on-scrim @[26rem]:p-1.5 transition-colors ${
+      className={`press pointer-events-auto rounded-lg p-1 text-on-scrim @[26rem]:p-1.5 compact:@[26rem]:p-1 transition-colors ${
         disabled
           ? 'cursor-not-allowed opacity-40'
           : danger
@@ -64,7 +64,10 @@ function CoverActionButton({
             : 'hover:bg-on-scrim/20'
       } ${className}`}
     >
-      <Icon className="h-4 w-4" aria-hidden="true" />
+      <Icon
+        className="h-3.5 w-3.5 @[26rem]:h-4 @[26rem]:w-4 compact:@[26rem]:h-3.5 compact:@[26rem]:w-3.5"
+        aria-hidden="true"
+      />
       {explained ? (
         <Tooltip label={disabledReason} scope="cover" />
       ) : (
@@ -85,7 +88,8 @@ interface Props {
   coverDims: { w: number; h: number } | null
   setCoverDims: (dims: { w: number; h: number } | null) => void
   onChange: (patch: Partial<TrackItem>, opts?: { group?: string }) => void
-  onApplyCoverAll?: (coverUrl: string, coverPath?: string) => void
+  onApplyCoverAll?: (coverUrl: string, coverPath?: string, opts?: { group?: string }) => void
+  onRemoveCoverAll?: () => void
 }
 
 let stepSessions = 0
@@ -103,10 +107,18 @@ export function CoverPicker({
   setCoverDims,
   onChange,
   onApplyCoverAll,
+  onRemoveCoverAll,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { reportError } = useToast()
-  const [stepSession] = useState(() => ++stepSessions)
+  // A run of arrow presses is one undo step. The run ends when focus leaves the well or
+  // the selection changes (the step would otherwise take in other tracks); another edit
+  // in between already closes it, since the undo stack only joins the newest step.
+  const stepSession = useRef(0)
+  function stepGroup(): string {
+    if (!stepSession.current) stepSession.current = ++stepSessions
+    return `cover-step-${item.id}-${stepSession.current}`
+  }
   // In multi-select the cover is whatever the tracks already share (or nothing, when
   // they differ); a drop/pick stamps it onto all of them instead of just the primary.
   const sharedCover =
@@ -145,6 +157,10 @@ export function CoverPicker({
   const selection = (selectedTracks ?? []).map((t) => t.id).join('\n')
   const [sharedAtStart, setSharedAtStart] = useState({ selection, url: sharedCover })
   if (sharedAtStart.selection !== selection) setSharedAtStart({ selection, url: sharedCover })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: selection is the trigger to end the run, not a value read in the body.
+  useEffect(() => {
+    stepSession.current = 0
+  }, [selection])
   const originalCover = useMemo<{ url?: string; path?: string }>(
     () => ({ url: isMulti ? sharedAtStart.url : item.embeddedCover }),
     [isMulti, sharedAtStart.url, item.embeddedCover],
@@ -218,7 +234,7 @@ export function CoverPicker({
   })
 
   async function onCoverCopy(): Promise<void> {
-    if (isMulti || !displayCover) return
+    if (!displayCover) return
     if (await window.api.copyCoverImage(coverSourceOf(item))) setCanPaste(true)
   }
   async function onCoverPaste(): Promise<void> {
@@ -243,6 +259,7 @@ export function CoverPicker({
         return
       const k = e.key.toLowerCase()
       if (k === 'c') {
+        if (window.getSelection()?.isCollapsed === false) return
         e.preventDefault()
         void actionsRef.current.copy()
       } else if (k === 'v') {
@@ -254,33 +271,39 @@ export function CoverPicker({
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
+  // A selection whose covers differ has no one cover to copy or export, but they can
+  // all be removed at once.
+  const canRemove = isMulti ? !!onRemoveCoverAll && carried.length > 0 : Boolean(displayCover)
+
   // Remove sits in the bar of the cover it takes away, so it unmounts under the keyboard
   // focus; once the empty well replaces the artwork, focus lands on its pick button.
   const pickRef = useRef<HTMLButtonElement>(null)
   const focusPickRef = useRef(false)
   useEffect(() => {
-    if (displayCover || !focusPickRef.current) return
+    if (canRemove || !focusPickRef.current) return
     focusPickRef.current = false
     pickRef.current?.focus()
-  }, [displayCover])
+  }, [canRemove])
 
   function onCoverRemove(): void {
     focusPickRef.current = true
-    onChange({ coverUrl: undefined, coverPath: undefined, coverRemoved: true })
+    if (isMulti) onRemoveCoverAll?.()
+    else onChange({ coverUrl: undefined, coverPath: undefined, coverRemoved: true })
   }
 
   // A single hover-revealed action bar across the well's bottom edge, instead of an icon
   // in each corner: it groups the clipboard and file actions, leaves the artwork
   // unobscured at rest, and stays legible on any cover thanks to the gradient scrim.
-  // Copy/export/remove act on a single track's own artwork; paste also works on a
-  // coverless track and across a multi-selection — so the bar shows whatever applies.
+  // Copy/export act on the one cover shown (a selection's shared cover included); remove
+  // also clears a selection's different covers, and paste works on a coverless track too,
+  // so the bar shows whatever applies.
   // Paste stays in place and just disables when the clipboard has no image, so the bar
   // never shifts as an icon pops in and out.
-  const ownCover = !isMulti && Boolean(displayCover)
+  const ownCover = Boolean(displayCover)
   const coverActions = (
     // The scrim is decorative and lets pointer events through; only the buttons take
     // them, so the rest of the strip still passes clicks to the zoom/drag image beneath.
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center rounded-b-xl bg-gradient-to-t from-scrim/75 via-scrim/40 to-transparent px-1 pt-5 pb-1 @[26rem]:gap-1 @[26rem]:px-2 @[26rem]:pt-7 @[26rem]:pb-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center rounded-b-xl bg-gradient-to-t from-scrim/75 via-scrim/40 to-transparent px-1 pt-5 pb-1 @[26rem]:gap-1 @[26rem]:px-2 @[26rem]:pt-7 @[26rem]:pb-2 compact:@[26rem]:gap-0 compact:@[26rem]:px-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
       {ownCover && (
         <CoverActionButton
           testid="cover-copy"
@@ -305,7 +328,7 @@ export function CoverPicker({
           onClick={onCoverExport}
         />
       )}
-      {ownCover && (
+      {canRemove && (
         <CoverActionButton
           testid="cover-remove"
           label={tr('editor.coverRemove')}
@@ -378,7 +401,8 @@ export function CoverPicker({
   }
 
   function pickCoverAt(i: number): void {
-    if (isMulti) onApplyCoverAll?.(coverChoices[i].uri, coverChoices[i].path)
+    const group = { group: stepGroup() }
+    if (isMulti) onApplyCoverAll?.(coverChoices[i].uri, coverChoices[i].path, group)
     else
       onChange(
         {
@@ -386,7 +410,7 @@ export function CoverPicker({
           coverPath: coverChoices[i].path,
           coverRemoved: false,
         },
-        { group: `cover-step-${item.id}-${stepSession}` },
+        group,
       )
   }
 
@@ -409,6 +433,9 @@ export function CoverPicker({
       }}
       onMouseLeave={() => {
         hoverRef.current = false
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) stepSession.current = 0
       }}
       onDragOver={(e) => {
         e.preventDefault()
@@ -449,7 +476,7 @@ export function CoverPicker({
             data-testid="cover-zoom"
             onClick={() => setLightboxOpen(true)}
             aria-label={tr('editor.coverView')}
-            className="block cursor-zoom-in"
+            className="block cursor-zoom-in rounded-xl"
           >
             <img
               data-testid="cover-preview"
@@ -467,7 +494,7 @@ export function CoverPicker({
                 e.preventDefault()
                 window.api.startCoverDrag(coverDragPath.current)
               }}
-              className={`h-24 w-24 rounded-xl object-cover @[26rem]:h-32 @[26rem]:w-32 compact:@[26rem]:h-24 compact:@[26rem]:w-24 outline outline-1 -outline-offset-1 outline-on-scrim/10 ${
+              className={`h-24 w-24 rounded-xl object-cover bg-[var(--color-field)] @[26rem]:h-32 @[26rem]:w-32 compact:@[26rem]:h-24 compact:@[26rem]:w-24 outline outline-1 -outline-offset-1 outline-on-scrim/10 ${
                 coverDragging ? 'ring-2 ring-[var(--color-accent)]' : ''
               }`}
             />
@@ -637,24 +664,28 @@ export function CoverPicker({
             />
           )}
         </ModalExit>
-        {displayCover && coverDims && (
+        {displayCover && (
           <div
             data-testid="cover-resolution"
-            className="flex items-center gap-1.5 text-label @[26rem]:mt-1.5 @[26rem]:justify-center"
+            className="flex min-h-[1lh] items-center gap-1.5 text-label @[26rem]:mt-1.5 @[26rem]:justify-center"
           >
-            <span
-              data-testid="cover-quality-dot"
-              data-lowres={isLowResCover(coverDims.w, coverDims.h)}
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                isLowResCover(coverDims.w, coverDims.h) ? 'bg-warn' : 'bg-good'
-              }`}
-            />
-            <span className="tabular-nums text-fg-dim">
-              {coverDims.w} × {coverDims.h} px
-            </span>
-            {/* The dot's amber is the only visual cue, so a low-res cover is also named. */}
-            {isLowResCover(coverDims.w, coverDims.h) && (
-              <span className="sr-only">{tr('editor.coverLowRes')}</span>
+            {coverDims && (
+              <>
+                <span
+                  data-testid="cover-quality-dot"
+                  data-lowres={isLowResCover(coverDims.w, coverDims.h)}
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    isLowResCover(coverDims.w, coverDims.h) ? 'bg-warn' : 'bg-good'
+                  }`}
+                />
+                <span className="tabular-nums text-fg-dim">
+                  {coverDims.w} × {coverDims.h} px
+                </span>
+                {/* The dot's amber is the only visual cue, so a low-res cover is also named. */}
+                {isLowResCover(coverDims.w, coverDims.h) && (
+                  <span className="sr-only">{tr('editor.coverLowRes')}</span>
+                )}
+              </>
             )}
           </div>
         )}

@@ -166,7 +166,7 @@ import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
 import { ReviewedButton } from './ReplacedReview'
 import { SectionBody } from './SectionBody'
-import { SectionHeader } from './SectionHeader'
+import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
 import { Select } from './Select'
 import { SPLIT_ITEM, SPLIT_MENU, SPLIT_MENU_DOWN, useSplitMenu } from './SplitButton'
 import { Tooltip } from './Tooltip'
@@ -1824,6 +1824,7 @@ function Editing({
       {saveMenu.open && (
         <div
           ref={saveMenu.menuRef}
+          data-bare={saveMenu.keyed}
           role="menu"
           aria-label={tr('editor.cues.saveMore')}
           onKeyDown={saveMenu.onMenuKeyDown}
@@ -3145,6 +3146,13 @@ export function CuesSection({
           }
           statusAction={<span ref={setHeaderSlot} className="flex min-w-0 items-center" />}
         />
+      )}
+      {/* Full screen draws its own header in place of SectionHeader, so the overlay dialog's
+      name comes from here. */}
+      {full && (
+        <span id={MAXIMIZED_TITLE_ID} className="sr-only">
+          {tr('editor.cues.title')}
+        </span>
       )}
       {full && isMacOS() && (
         <div

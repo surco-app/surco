@@ -4,6 +4,7 @@ import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { KeyLike } from '../../../shared/shortcuts'
 import {
   activeScope,
+  caretAtEdge,
   columnOf,
   cycleRegion,
   isTypingTarget,
@@ -520,5 +521,54 @@ describe('cycleRegion', () => {
     ;(document.querySelector('[data-testid="source-rail-tracks"]') as HTMLElement).focus()
     cycleRegion(document.activeElement, 1)
     expect(focusedTestId()).toBe('field-title')
+  })
+})
+
+describe('caretAtEdge', () => {
+  function input(value: string, start: number, end = start): HTMLInputElement {
+    const el = document.createElement('input')
+    el.value = value
+    document.body.appendChild(el)
+    el.setSelectionRange(start, end)
+    return el
+  }
+
+  it('is at the start only with the caret before the first character', () => {
+    const el = input('abc', 0)
+    expect(caretAtEdge(el, 'start')).toBe(true)
+    expect(caretAtEdge(el, 'end')).toBe(false)
+  })
+
+  it('is at the end only with the caret after the last character', () => {
+    const el = input('abc', 3)
+    expect(caretAtEdge(el, 'start')).toBe(false)
+    expect(caretAtEdge(el, 'end')).toBe(true)
+  })
+
+  it('is at neither edge with the caret in the middle', () => {
+    const el = input('abc', 1)
+    expect(caretAtEdge(el, 'start')).toBe(false)
+    expect(caretAtEdge(el, 'end')).toBe(false)
+  })
+
+  it('is at neither edge while text is selected, even when it spans the whole value', () => {
+    const el = input('ab', 0, 2)
+    expect(caretAtEdge(el, 'start')).toBe(false)
+    expect(caretAtEdge(el, 'end')).toBe(false)
+  })
+
+  it('treats a textarea like a text input', () => {
+    const el = document.createElement('textarea')
+    el.value = 'abc'
+    document.body.appendChild(el)
+    el.setSelectionRange(1, 1)
+    expect(caretAtEdge(el, 'start')).toBe(false)
+  })
+
+  it('counts any other element as at the edge, since it has no caret to protect', () => {
+    const button = document.createElement('button')
+    expect(caretAtEdge(button, 'start')).toBe(true)
+    expect(caretAtEdge(button, 'end')).toBe(true)
+    expect(caretAtEdge(null, 'end')).toBe(true)
   })
 })
