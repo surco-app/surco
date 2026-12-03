@@ -257,6 +257,14 @@ describe('markPending', () => {
     expect(pending.all().map((m) => m.path)).toEqual(['/q.mp3'])
   })
 
+  it('with the setting off, a mark whose cues were discarded leaves the list, so it is not marked if the setting comes back on months later', async () => {
+    const { deps, pending, queue } = setup('rekordbox', { enabled: false })
+    pending.queued(PATH, 'rekordbox', 'discarded')
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.all()).toEqual([])
+  })
+
   it('marks again a track whose queued cues left the queue without settling, since a save over them, an undo or a discard would leave it waiting forever', async () => {
     const { deps, pending, queue } = setup('rekordbox')
     pending.queued(PATH, 'rekordbox', 'gone')

@@ -146,9 +146,16 @@ function releaseLost(
     if (mark.opId && !queued.has(mark.opId)) deps.pending.release(mark.path, program)
 }
 
+// With the setting off nothing waits: a mark whose op was lost would otherwise keep its
+// program's watch polling, and be marked if the setting came back on long after.
+export function forgetWhileOff(program: DjProgram, deps: AutoMarkDeps): void {
+  releaseLost(program, deps, deps.queue(program))
+  if (deps.pending.all().some((m) => !m.opId)) deps.pending.clearWaiting()
+}
+
 export async function markPending(program: DjProgram, deps: AutoMarkDeps): Promise<void> {
   if (!deps.enabled()) {
-    if (deps.pending.all().some((m) => !m.opId)) deps.pending.clearWaiting()
+    forgetWhileOff(program, deps)
     return
   }
   const queue = deps.queue(program)

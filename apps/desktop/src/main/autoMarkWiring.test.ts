@@ -205,7 +205,17 @@ describe('createAutoMarker', () => {
   })
 
   it('stops watching for a track once the setting was turned off, even on another Mac, but not for cues already queued', () => {
-    const { marker, pending } = setup({ enabled: false })
+    const { marker, pending, queue } = setup({ enabled: false })
+    queue.enqueue([
+      {
+        id: 'op-q',
+        kind: 'cues',
+        contentId: '7',
+        path: '/music/q.mp3',
+        label: 'q',
+        fingerprint: 'f',
+      },
+    ])
     pending.add([
       { path: PATH, program: 'traktor', addedAt: 1 },
       { path: '/music/q.mp3', program: 'engine', addedAt: 1 },
@@ -213,6 +223,14 @@ describe('createAutoMarker', () => {
     pending.queued('/music/q.mp3', 'engine', 'op-q')
     expect(marker.waiting('traktor')).toBe(false)
     expect(marker.waiting('engine')).toBe(true)
+  })
+
+  it('with the setting off, a mark whose cues were discarded leaves the list and stops the watch', () => {
+    const { marker, pending } = setup({ enabled: false })
+    pending.add([{ path: PATH, program: 'traktor', addedAt: 1 }])
+    pending.queued(PATH, 'traktor', 'discarded')
+    expect(marker.waiting('traktor')).toBe(false)
+    expect(pending.all()).toEqual([])
   })
 
   it('never rejects into the flush or the queue when the waiting list cannot be saved', async () => {

@@ -1,6 +1,6 @@
 import log from 'electron-log/main'
 import type { DjProgram } from '../shared/djProgram'
-import { type AutoMarkDeps, markPending, settleMarks } from './autoMarkNew'
+import { type AutoMarkDeps, forgetWhileOff, markPending, settleMarks } from './autoMarkNew'
 import type { QueueApply } from './rekordboxQueue'
 import type { ReplacedStore } from './replacedStore'
 import type { FlushOutcome } from './verifyRegistry'
@@ -63,9 +63,9 @@ export function createAutoMarker(
     waiting(program) {
       // The setting may be turned off on another Mac, through synced settings, without the
       // save that clears the list here.
-      if (!deps.enabled() && pending.all().some((m) => !m.opId)) {
+      if (!deps.enabled()) {
         try {
-          pending.clearWaiting()
+          forgetWhileOff(program, deps)
         } catch (err) {
           log.warn(`auto mark could not forget the waiting tracks: ${String(err)}`)
         }
