@@ -1343,6 +1343,45 @@ describe('App Traktor cues', () => {
   })
 
   describe('Matching in Traktor', () => {
+    it('opens All tracks of Traktor with a partner that is not in the open playlist selected', async () => {
+      const entry = (path: string) => ({
+        path,
+        separator: false,
+        meta: {},
+        contentId: `traktor:HD/:m/:${path.split('/').pop()}`,
+      })
+      openTraktor({
+        pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/d.wav']),
+        matchingPairs: vi.fn<Api['matchingPairs']>().mockResolvedValue([['/m/a.wav', '/m/d.wav']]),
+        dj: djReads({
+          traktor: {
+            trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(2),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === ALL_TRACKS_ID ? [entry('/m/a.wav'), entry('/m/d.wav')] : [entry('/m/a.wav')],
+              ),
+          },
+        }),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.click(await screen.findByTestId('source-node-u1'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(await screen.findByTestId('matching-partner'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      await waitFor(() =>
+        expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true'),
+      )
+      expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+        'aria-current',
+        'true',
+      )
+    })
+
     const openPlaylist = async () => {
       await renderApp()
       fireEvent.click(await screen.findByTestId('add-files'))
@@ -6355,7 +6394,11 @@ describe('App source playlists', () => {
         linked('/m/c.wav', 'l3'),
         linked('/m/d.wav', 'l4'),
       ]
-      const reads = (pairs: [string, string][], partnerPath: string) => ({
+      const reads = (
+        pairs: [string, string][],
+        partnerPath: string,
+        allRows = () => collection,
+      ) => ({
         dj: djReads({
           rekordbox: {
             trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(3),
@@ -6370,7 +6413,7 @@ describe('App source playlists', () => {
                 id === MATCHING_ID
                   ? [withPreview('/m/a.wav', 'c-l1'), withPreview(partnerPath, pairs[0][1])]
                   : id === ALL_TRACKS_ID
-                    ? collection
+                    ? allRows()
                     : FACTORY_ENTRIES,
               ),
           },
@@ -6386,6 +6429,29 @@ describe('App source playlists', () => {
           'aria-current',
           'true',
         )
+      })
+
+      it('leaves the row the DJ clicked selected when the partner arrives later', async () => {
+        const focusListeners: ((focused: boolean) => void)[] = []
+        let allRows = collection.slice(0, 2)
+        await openFactory({
+          ...reads([['c-l1', 'c-l4']], '/m/d.wav', () => allRows),
+          onWindowFocus: (cb: (focused: boolean) => void) => {
+            focusListeners.push(cb)
+            return () => {}
+          },
+        })
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner'))
+        await waitFor(() => expect(rowTitled('Charlie')).toBeDefined())
+        fireEvent.click(rowTitled('Charlie'))
+        allRows = collection
+        act(() => {
+          for (const l of focusListeners) l(true)
+        })
+        await waitFor(() => expect(rowTitled('Delta')).toBeDefined())
+        expect(rowTitled('Charlie')).toHaveAttribute('aria-selected', 'true')
+        expect(rowTitled('Delta')).toHaveAttribute('aria-selected', 'false')
       })
 
       it('stays in the playlist when the collection does not hold the partner', async () => {

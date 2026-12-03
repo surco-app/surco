@@ -4108,11 +4108,16 @@ export default function App(): React.JSX.Element {
       : programCollection.some((t) => t.contentId === partner.path.normalize('NFC'))
     if (!allTracks || !sourceProgram || !inCollection) return
     goToPlaylist(sourceProgram, allTracks, [])
+    heldSelection.current = null
     setPendingPartner(partner)
   })
-  // All tracks fills in as the collection's rows are read, so the partner may land after the view opens: the pick waits for its row instead of giving up on the first render.
+  // All tracks fills in as the collection's rows are read, so the partner may land after the view opens: the pick waits for its row instead of giving up on the first render. The view opens with nothing selected, so a selection made meanwhile is the DJ's and wins.
   useEffect(() => {
     if (!pendingPartner || browser.playlist?.id !== ALL_TRACKS_ID || browser.entriesLoading) return
+    if (selectedIds.length > 0) {
+      setPendingPartner(null)
+      return
+    }
     const track = inRekordbox
       ? scopeTracks.find((t) => playlistScope?.contentOf.get(t.id) === pendingPartner.contentId)
       : scopeTracks.find((t) => t.inputPath.normalize('NFC') === pendingPartner.path)
@@ -4120,7 +4125,7 @@ export default function App(): React.JSX.Element {
     setSelection({ ids: [track.id], anchor: track.id })
     revealRowRef.current?.(track.id)
     setPendingPartner(null)
-  }, [pendingPartner, browser, inRekordbox, scopeTracks, playlistScope, setSelection])
+  }, [pendingPartner, browser, inRekordbox, scopeTracks, playlistScope, selectedIds, setSelection])
   const rekordboxIdOfPath = useMemo(
     () =>
       new Map(
@@ -4321,6 +4326,7 @@ export default function App(): React.JSX.Element {
     to: { id: string; name: string; folders: string[] },
   ) => {
     const reopened = idJoin ? reopenedPlaylist(open, node, to, idJoin) : null
+    if (reopened) setPendingPartner(null)
     if (reopened) browser.selectPlaylist(reopened.node, reopened.folders)
   }
   const renameInRekordbox = useStableCallback(async (node: SourceNode, name: string) => {
