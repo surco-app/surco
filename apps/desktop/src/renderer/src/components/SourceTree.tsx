@@ -59,6 +59,10 @@ export function flattenPlaylists(
   ])
 }
 
+// rekordbox has no dividers, so DJs split the tree with empty playlists named "-----" or
+// "───"; one made only of line characters is drawn as the divider it stands for.
+const SEPARATOR_NAME = /^(?=(?:\s*[-─—_=·*]){3})[-─—_=·*\s]+$/
+
 export const SourceTree = memo(function SourceTree({
   width,
   title,
@@ -401,6 +405,19 @@ export const SourceTree = memo(function SourceTree({
     trail?: string,
   ): React.JSX.Element => {
     const isFolder = node.kind === 'folder'
+    if (!isFolder && !hits && node.count === 0 && SEPARATOR_NAME.test(node.name))
+      return (
+        <li
+          key={node.id}
+          style={{ paddingLeft: 10 + indent(depth) }}
+          className="flex h-3 items-center pr-2.5"
+        >
+          <hr
+            data-testid={`source-node-separator-${node.id}`}
+            className="h-px w-full border-0 bg-[var(--color-line)]"
+          />
+        </li>
+      )
     const emptyFolder = isFolder && node.children?.length === 0
     const parentCrate =
       !hits && Boolean(edit?.crates) && !isFolder && (node.children?.length ?? 0) > 0
