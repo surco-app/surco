@@ -16,9 +16,9 @@ export interface CueReader {
   liveCues?(contentIds: string[]): Promise<Record<string, LiveCues>>
   waveDetail(contentId: string): Promise<Uint16Array | null>
   fineWave(contentId: string): Promise<FineWave | null>
-  dropInput(contentId: string): Promise<DropInput | null>
+  dropInput(contentId: string, priority?: 'high' | 'low'): Promise<DropInput | null>
   auditionLead(contentId: string): Promise<number>
-  surcoGrid(contentId: string): Promise<SurcoGrid | null>
+  surcoGrid(contentId: string, priority?: 'high' | 'low'): Promise<SurcoGrid | null>
   gridFit(contentId: string, priority: 'high' | 'low'): Promise<GridFit | null>
   gridAudit(contentId: string, beats: number[], priority: 'high' | 'low'): Promise<GridAudit | null>
 }

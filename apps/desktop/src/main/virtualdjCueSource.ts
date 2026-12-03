@@ -75,7 +75,7 @@ export function virtualdjTrackCuesOf(contentId: string, song: VirtualdjSong): Tr
 export function virtualdjCueSource(
   host: {
     roots: () => VirtualdjRoot[]
-    words: (file: string) => Promise<Uint16Array | null>
+    words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
     fine?: (file: string) => Promise<Uint8Array | null>
     beatGrid: BeatGridOf
     queue: CueQueue
@@ -105,7 +105,7 @@ export function virtualdjCueSource(
       const levels = host.fine ? await host.fine(virtualdjFileOf(contentId)) : null
       return levels ? { levels, perSecond: CUE_WAVE_FINE_PER_SECOND, startMs: 0 } : null
     },
-    dropInput: async (contentId) => {
+    dropInput: async (contentId, priority) => {
       const read = await source.trackCues(contentId)
       if (!read?.analysed) return null
       const file = virtualdjFileOf(contentId)
@@ -116,20 +116,20 @@ export function virtualdjCueSource(
         realPath: (p) => realpathSync(p),
       })
       if (fromRekordbox) return fromRekordbox
-      const words = await host.words(file)
+      const words = await host.words(file, priority)
       return words ? { grid: read.grid, phrases: [], words } : null
     },
     auditionLead: async () => 0,
-    surcoGrid: async (contentId) => {
+    surcoGrid: async (contentId, priority) => {
       const song = songOf(contentId)
       if (!song) return null
       const file = virtualdjFileOf(contentId)
-      const fit = await host.beatGrid(file)
+      const fit = await host.beatGrid(file, priority)
       if (!fit) return null
       return {
         bpm: fit.bpm,
         grid: provisionalGrid(fit, 0, (song.lengthSeconds ?? 0) * 1000),
-        words: await host.words(file),
+        words: await host.words(file, priority),
       }
     },
     gridFit: async () => null,

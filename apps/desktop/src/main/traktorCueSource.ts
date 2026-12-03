@@ -19,7 +19,7 @@ export function traktorCueSource(
     bootVolume: () => string
     queue: CueQueue
     applyQuietly: () => void
-    words: (file: string) => Promise<Uint16Array | null>
+    words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
     fine?: (file: string) => Promise<Uint8Array | null>
   },
   collection: () => string,
@@ -61,8 +61,11 @@ export function traktorCueSource(
   const traktorFile = async (contentId: string) => fileOfBlock(await blockOf(contentId))
   const leadOf = async (file: string | null): Promise<number | null> =>
     file ? traktorLeadOfFile(file) : null
-  const shiftedWordsOf = async (file: string): Promise<Uint16Array | null> => {
-    const words = await traktor.words(file)
+  const shiftedWordsOf = async (
+    file: string,
+    priority?: 'high' | 'low',
+  ): Promise<Uint16Array | null> => {
+    const words = await traktor.words(file, priority)
     const lead = await leadOf(file)
     return words && lead ? shiftedWords(words, lead) : words
   }
@@ -101,7 +104,7 @@ export function traktorCueSource(
         startMs: (await leadOf(file)) ?? 0,
       }
     },
-    dropInput: async (contentId) => {
+    dropInput: async (contentId, priority) => {
       const path = collection()
       return traktorDropInput(contentId, {
         nml: await nmlOf(),
@@ -109,7 +112,7 @@ export function traktorCueSource(
         collection: path,
         key: path ? await keyOf(path) : undefined,
         realPath: (p) => realpathSync(p),
-        words: shiftedWordsOf,
+        words: (file) => shiftedWordsOf(file, priority),
       })
     },
     auditionLead: async (contentId) => (await leadOf(await traktorFile(contentId))) ?? 0,

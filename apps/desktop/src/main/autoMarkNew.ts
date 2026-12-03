@@ -55,12 +55,12 @@ async function readingOf(
         ? await source
             .waveDetail(contentId)
             .then((words) => (words ? { grid: read.grid, phrases: read.phrases, words } : null))
-        : await source.dropInput(contentId)
+        : await source.dropInput(contentId, 'low')
     if (!input) return null
     const { cues, grid, strong, phrases } = read
     return { read: { cues, grid, strong, phrases }, input, quantize: null, provisional: false }
   }
-  const surco = await source.surcoGrid(contentId)
+  const surco = await source.surcoGrid(contentId, 'low')
   if (!surco?.words) return null
   const grid = withBars(surco.grid, surco.words)
   // On Surco's own grid the bar is only guessed from the bass, so cues snap to beats rather

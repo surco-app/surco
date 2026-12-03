@@ -140,6 +140,18 @@ describe('markPending', () => {
     expect(queue.applyQuietly).toHaveBeenCalledTimes(1)
   })
 
+  it('analyses in the background at low priority, so what the DJ opens in the editor is measured first', async () => {
+    const unanalysed = setup('rekordbox', {
+      read: read({ analysed: false, grid: [] }),
+      surco: { bpm: 120, grid: GRID, words: WORDS },
+    })
+    await markPending('rekordbox', unanalysed.deps)
+    expect(unanalysed.source.surcoGrid).toHaveBeenCalledWith('101', 'low')
+    const analysed = setup('engine')
+    await markPending('engine', analysed.deps)
+    expect(analysed.source.dropInput).toHaveBeenCalledWith('101', 'low')
+  })
+
   it('snaps to beats on Surco’s grid, because its bars are only guessed', async () => {
     dropProposals.mockReturnValue([{ ms: bar(64) + 500, sure: true, quietBars: 8 }])
     const { deps, queue } = setup('rekordbox', {
