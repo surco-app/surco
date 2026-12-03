@@ -64,25 +64,28 @@ export function CommandPalette({
   // frecency filterCommands already applied), because a habitual command must lead
   // no matter which section owns it. Track jumps close the list either way. One
   // flat array keeps the index-based arrow/Enter navigation untouched.
-  // A query's dimmed matches go after the ones that apply, so the highlight and Enter
-  // land on something that runs.
+  // A query's dimmed matches close the list, after the playlists and tracks, so the
+  // highlight and Enter land on something that runs.
   const results = [
     ...(browsing
       ? COMMAND_GROUP_ORDER.flatMap((g) => commandResults.filter((c) => c.group === g))
-      : [...commandResults.filter((c) => c.enabled), ...commandResults.filter((c) => !c.enabled)]),
+      : commandResults.filter((c) => c.enabled)),
     ...playlistResults,
     ...trackResults,
+    ...(browsing ? [] : commandResults.filter((c) => !c.enabled)),
   ]
   const activeId = results[active] ? `palette-option-${results[active].id}` : undefined
   // Consecutive results split into sections at each header, so every labelled section can
   // be a named group inside the listbox; a run with no header (a query's flat matches)
   // stays ungrouped. Each entry keeps its flat index for the arrow/Enter navigation.
   const sections: { group?: string; items: { c: Command; i: number }[] }[] = []
+  const jump = (c: Command | undefined): boolean =>
+    c?.group === 'tracks' || c?.group === 'playlists'
   results.forEach((c, i) => {
-    const header =
-      (browsing || c.group === 'tracks' || c.group === 'playlists') &&
-      results[i - 1]?.group !== c.group
-    if (header || sections.length === 0) {
+    const header = (browsing || jump(c)) && results[i - 1]?.group !== c.group
+    // The dimmed commands after the jumps start a run of their own, outside the Tracks group.
+    const afterJumps = !browsing && !jump(c) && jump(results[i - 1])
+    if (header || afterJumps || sections.length === 0) {
       sections.push({ group: header ? c.group : undefined, items: [] })
     }
     sections[sections.length - 1].items.push({ c, i })

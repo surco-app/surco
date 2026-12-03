@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
 import type { Command } from '../lib/commands'
@@ -384,6 +384,28 @@ describe('CommandPalette', () => {
 
   // The empty query keeps ⌘K a pure command launcher — tracks only appear once the user
   // types — so opening the palette never dumps the whole library into it.
+  // A dimmed command ahead of the tracks took the highlight, so Enter did nothing. What can
+  // run comes first, tracks included, and the "not now" commands close the list.
+  it('lists the dimmed commands after the tracks a query finds', () => {
+    render(
+      <CommandPalette
+        commands={[cmd({ id: 'daft', title: 'Daft mode', enabled: false })]}
+        tracks={[track('t1', 'Daft Punk', 'Da Funk')]}
+        onGoToTrack={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    fireEvent.change(screen.getByTestId('palette-input'), { target: { value: 'daft' } })
+    expect(
+      screen.getAllByTestId('palette-item').map((el) => el.getAttribute('aria-disabled')),
+    ).toEqual(['false', 'true'])
+    expect(
+      within(screen.getByRole('group', { name: i18n.t('palette.tracks') })).queryByText(
+        'Daft mode',
+      ),
+    ).toBeNull()
+  })
+
   it('shows no track results until the query is non-empty', () => {
     render(
       <CommandPalette
