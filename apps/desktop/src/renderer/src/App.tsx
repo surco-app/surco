@@ -4385,10 +4385,10 @@ export default function App(): React.JSX.Element {
   }
   const loadedInPlayer = (track: TrackItem): boolean =>
     playerVisible && playerTrack?.id === track.id
-  // The menu says Play on a loaded track whose audio is paused, so there it resumes it; the
-  // double click's toggle would close the player instead.
+  // On the loaded track the menu says Play or Pause, so it resumes or pauses it; the double
+  // click's toggle would close the player instead.
   const playFromMenu = useStableCallback((track: TrackItem) => {
-    if (loadedInPlayer(track) && audioRef.current?.paused) playPause()
+    if (loadedInPlayer(track)) playPause()
     else toggleTrack(track)
   })
   // What the right-click menu offers is App's decision (its actions route through the

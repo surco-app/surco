@@ -19150,9 +19150,31 @@ describe('App row menu', () => {
       fireEvent.click(await screen.findByTestId('track-menu-play'))
       await act(async () => {})
       expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1)
-      expect(screen.getByTestId('player')).toBeInTheDocument()
+      expect(screen.getByTestId('player')).not.toHaveAttribute('data-leaving')
     } finally {
       paused.mockRestore()
+    }
+  })
+
+  // The entry says Pause there, so it pauses: closing the player would lose the spot in the
+  // track and the card the DJ was listening from.
+  it('pauses the sounding track from its menu and keeps the player open', async () => {
+    setApi()
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-play'))
+    expect(await screen.findByTestId('player')).toBeInTheDocument()
+    const sounding = soundingIs(true)
+    try {
+      vi.mocked(HTMLMediaElement.prototype.pause).mockClear()
+      fireEvent.contextMenu(rows[1])
+      fireEvent.click(await screen.findByTestId('track-menu-play'))
+      await act(async () => {})
+      expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('player')).not.toHaveAttribute('data-leaving')
+    } finally {
+      sounding.mockRestore()
     }
   })
 
