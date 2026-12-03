@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata } from '../../../shared/types'
-import { GROUPING_TAGS } from '../lib/bulkEdit'
+import { addTagListAll, GROUPING_TAGS } from '../lib/bulkEdit'
 import type { TrackItem } from '../types'
 import { SuggestionChips } from './SuggestionChips'
 import { TagListBulkField } from './TagListBulkField'
@@ -287,5 +287,79 @@ describe('TagListBulkField', () => {
     const body = document.getElementById(toggle.getAttribute('aria-controls') ?? '')
     expect(body).not.toBeNull()
     expect(within(body as HTMLElement).getByTestId('grouping-track-a1')).toBeInTheDocument()
+  })
+})
+
+describe('the text box above the chips', () => {
+  function typed(box: HTMLElement, value: string) {
+    fireEvent.change(box, { target: { value } })
+  }
+
+  it('adds what is typed to every track on Enter, empties the box and moves on', () => {
+    const { onChangeTracks } = renderField()
+    const box = screen.getByTestId('field-grouping') as HTMLInputElement
+    typed(box, 'Techno')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onChangeTracks).toHaveBeenCalledTimes(1)
+    expect(onChangeTracks).toHaveBeenCalledWith(
+      addTagListAll([a1, a2, b1], GROUPING_TAGS, 'Techno'),
+    )
+    expect(box.value).toBe('')
+  })
+
+  it('adds once when Enter moves the focus on, though leaving the box also adds', () => {
+    const onChangeTracks = vi.fn()
+    render(
+      <>
+        <TagListBulkField
+          label="Grouping"
+          list={GROUPING_TAGS}
+          presets={[]}
+          tracks={[a1, a2]}
+          onChangeTracks={onChangeTracks}
+        />
+        <input data-testid="field-next" />
+      </>,
+    )
+    const box = screen.getByTestId('field-grouping')
+    box.focus()
+    typed(box, 'Techno')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(screen.getByTestId('field-next')).toHaveFocus()
+    expect(onChangeTracks).toHaveBeenCalledTimes(1)
+  })
+
+  it('adds what is typed when the box loses the focus', () => {
+    const { onChangeTracks } = renderField()
+    const box = screen.getByTestId('field-grouping')
+    typed(box, 'Techno')
+    fireEvent.blur(box)
+    expect(onChangeTracks).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not add while still typing', () => {
+    const { onChangeTracks } = renderField()
+    const box = screen.getByTestId('field-grouping')
+    typed(box, 'Tech')
+    typed(box, 'Techno')
+    expect(onChangeTracks).not.toHaveBeenCalled()
+  })
+
+  it('does not add on Escape, nor on an Enter that confirms an IME composition', () => {
+    const { onChangeTracks } = renderField()
+    const box = screen.getByTestId('field-grouping')
+    typed(box, 'Techno')
+    fireEvent.keyDown(box, { key: 'Escape' })
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(box, { key: 'Enter', metaKey: true })
+    expect(onChangeTracks).not.toHaveBeenCalled()
+  })
+
+  it('does not call out when nothing is typed', () => {
+    const { onChangeTracks } = renderField()
+    const box = screen.getByTestId('field-grouping')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.blur(box)
+    expect(onChangeTracks).not.toHaveBeenCalled()
   })
 })

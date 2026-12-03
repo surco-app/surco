@@ -1,9 +1,10 @@
 import { ChevronRight } from 'lucide-react'
 import type React from 'react'
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TrackMetadata } from '../../../shared/types'
 import {
+  addTagListAll,
   type TagList,
   type TagListStates,
   tagListStates,
@@ -13,6 +14,7 @@ import {
 } from '../lib/bulkEdit'
 import { csvHas, toggleCsv } from '../lib/csv'
 import type { TrackItem } from '../types'
+import { focusFieldBeside } from './Field'
 import { SuggestionChips } from './SuggestionChips'
 
 interface TagListBulkFieldProps {
@@ -88,6 +90,20 @@ export function TagListBulkField({
   // Beside the chips there is no text box, so the label sits on the first chip's baseline
   // instead of a box-high row, and "Per track" follows as close as it does when stacked.
   const baseId = useId()
+  const [draft, setDraft] = useState('')
+  // Enter adds and then moves the focus, and leaving the box adds too: the ref empties at
+  // once so that blur, which runs before React re-renders, finds nothing left to add.
+  const pending = useRef('')
+  function type(value: string): void {
+    pending.current = value
+    setDraft(value)
+  }
+  function addDraft(): void {
+    const typed = pending.current
+    if (!typed.trim()) return
+    type('')
+    onChangeTracks(addTagListAll(tracks, list, typed))
+  }
   return (
     <div className="block beside:contents" data-testid={`${list.key}-bulk`}>
       <span
@@ -108,6 +124,29 @@ export function TagListBulkField({
         aria-describedby={invalid ? `${baseId}-required` : undefined}
         className="min-w-0 beside:col-start-2 beside:-mt-1.5 beside:self-baseline"
       >
+        <input
+          data-testid={`field-${list.key}`}
+          aria-labelledby={`${baseId}-label`}
+          dir="auto"
+          value={draft}
+          onChange={(e) => type(e.target.value)}
+          onBlur={addDraft}
+          onKeyDown={(e) => {
+            if (
+              e.key !== 'Enter' ||
+              e.metaKey ||
+              e.ctrlKey ||
+              e.altKey ||
+              e.shiftKey ||
+              e.nativeEvent.isComposing
+            )
+              return
+            e.preventDefault()
+            addDraft()
+            focusFieldBeside(e.currentTarget, 1)
+          }}
+          className="mb-1.5 w-full truncate rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-field-rest)] px-2.5 py-1.5 text-sm outline-none transition-colors hover:border-[var(--color-line-strong)] hover:bg-[var(--color-hover)]/50 focus:border-[var(--color-accent)] focus:bg-[var(--color-field)] compact:py-1"
+        />
         <SuggestionChips
           suggestions={summaryTags}
           foldKey={list.key}

@@ -3272,10 +3272,10 @@ describe('Editor multi-select', () => {
     expect(title).not.toHaveAttribute('aria-hidden')
   })
 
-  it('focuses the per-track toggle when Grouping has no chips to land on', () => {
+  it('focuses the Grouping box when it is the first field missing', () => {
     renderMulti({ requiredFields: ['grouping'], visibleFields: ['title', 'grouping'] })
     fireEvent.click(screen.getByTestId('process-btn'))
-    expect(document.activeElement).toBe(screen.getByTestId('grouping-per-track-toggle'))
+    expect(document.activeElement).toBe(screen.getByTestId('field-grouping'))
   })
 
   it('names the missing fields in the batch plan', () => {
