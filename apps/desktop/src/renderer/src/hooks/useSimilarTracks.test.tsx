@@ -74,6 +74,21 @@ describe('useSimilarTracks', () => {
     expect(rank).not.toHaveBeenCalled()
   })
 
+  // Every read of the collection reaches this hook while the feature is off or no track is
+  // open; walking ten thousand rows then is wasted work.
+  it('does not walk the collection without a seed', () => {
+    withRank(vi.fn<Rank>(async () => []))
+    let reads = 0
+    const watched = new Proxy(COLLECTION, {
+      get(target, key, receiver) {
+        reads++
+        return Reflect.get(target, key, receiver)
+      },
+    })
+    renderHook(() => useSimilarTracks(undefined, watched, 6), { wrapper: wrapper() })
+    expect(reads).toBe(0)
+  })
+
   it('drops ranked paths the collection no longer holds', async () => {
     withRank(vi.fn<Rank>(async () => [{ path: '/m/gone.wav', score: 1 }]))
     const { result } = renderHook(() => useSimilarTracks('/m/seed.wav', COLLECTION, 6), {

@@ -11,9 +11,14 @@ export function useSimilarTracks(
   collection: readonly CollectionTrack[] | undefined,
   limit: number,
 ): CollectionTrack[] | undefined {
+  // Callers pass no seed while the feature is off or no track is open: no walk of the rows then
+  const seeded = seedPath !== undefined
   const byPath = useMemo(
-    () => collection && new Map(collection.flatMap((t) => (t.path ? [[t.path, t] as const] : []))),
-    [collection],
+    () =>
+      seeded && collection
+        ? new Map(collection.flatMap((t) => (t.path ? [[t.path, t] as const] : [])))
+        : undefined,
+    [seeded, collection],
   )
   const files = useMemo(() => {
     if (!byPath) return undefined
@@ -30,7 +35,7 @@ export function useSimilarTracks(
       )
       return ranked.map(({ path }) => path)
     },
-    enabled: seedPath !== undefined && byPath !== undefined,
+    enabled: byPath !== undefined,
   })
   return useMemo(
     () => data && byPath && data.flatMap((path) => byPath.get(path) ?? []),
