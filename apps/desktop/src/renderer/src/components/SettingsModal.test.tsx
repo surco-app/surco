@@ -1202,6 +1202,18 @@ describe('SettingsModal grouped tabs', () => {
     expect(screen.getByTestId('settings-tab-conversion')).toHaveTextContent('Audio')
   })
 
+  // In a short window the whole sidebar scrolled, search field included, which slid away
+  // half cut under the top edge. Only the rows scroll; the field stays where it is.
+  it('keeps the search field in place while the rows and the search results scroll under it', () => {
+    open()
+    const rows = screen.getByTestId('settings-sidebar-scroll')
+    expect(rows).not.toContainElement(screen.getByTestId('settings-search'))
+    expect(rows).toContainElement(screen.getByRole('tablist'))
+    Element.prototype.scrollIntoView = vi.fn()
+    fireEvent.change(screen.getByTestId('settings-search'), { target: { value: 'traktor' } })
+    expect(rows).toContainElement(screen.getByRole('listbox'))
+  })
+
   // The sidebar follows the work. Everyday app preferences first, then finding and editing
   // the tags (Sources is only used to fill them), then everything applied when converting,
   // and the app's own corner with maintenance last, as on macOS. "Output" named both a group
