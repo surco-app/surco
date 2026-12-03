@@ -1184,28 +1184,39 @@ describe('list row cursor', () => {
 })
 
 // The section strip of the cue editor labels each run in text-label size, so its chips need
-// 4.5:1. Measured in the app on the light editor panel: Bridge 8.0:1 and Outro 7.1:1 pass,
-// but Chorus, white over the accent at 70%, read 3.2:1. Light fills it with the whole
-// accent; dark keeps its look.
-describe('cue section chips in light (WCAG 1.4.3 AA)', () => {
-  const lightBlock = css.slice(split)
-  const painted = (kind: keyof typeof TONE): { fill: string; label: string } => {
-    const m = TONE[kind].match(/bg-\[var\(--(color-[\w-]+)\)\]\/(\d+) text-(?:\[var\(--)?(color-[\w-]+|fg[\w-]*)/)
-    if (!m) throw new Error(`no tone for ${kind}`)
-    const label = m[3].startsWith('color-') ? m[3] : `color-${m[3]}`
-    return { fill: blend(light[m[1]], light['color-panel'], Number(m[2]) / 100), label: light[label] }
+// 4.5:1 on the editor panel in both themes. Measured in the app: light Chorus, white over the
+// accent at 70%, read 3.2:1; dark Chorus read 4.2:1 and dark Bridge 4.4:1. Each chip's fill is
+// resolved from its token here, so a palette change that drops a label below AA fails.
+describe('cue section chips (WCAG 1.4.3 AA)', () => {
+  const blocks = { dark: css.slice(0, split), light: css.slice(split) }
+  const palettes = { dark, light }
+
+  const fillOf = (theme: keyof typeof blocks, kind: keyof typeof TONE): string => {
+    const t = palettes[theme]
+    const direct = TONE[kind].match(/bg-\[var\(--(color-[\w-]+)\)\]\/(\d+)/)
+    if (direct) return blend(t[direct[1]], t['color-panel'], Number(direct[2]) / 100)
+    const token = TONE[kind].match(/bg-\[var\(--(color-phrase-[\w-]+)\)\]/)?.[1]
+    if (!token) throw new Error(`no fill for ${kind}`)
+    const decls = [...blocks[theme].matchAll(new RegExp(`--${token}:\\s*([^;]+);`, 'g'))]
+    const value = decls[decls.length - 1]?.[1]
+    const whole = value?.match(/^var\(--(color-[\w-]+)\)$/)
+    if (whole) return t[whole[1]]
+    const mixed = value?.match(/^color-mix\(in \w+, var\(--(color-[\w-]+)\) (\d+)%, transparent\)$/)
+    if (!mixed) throw new Error(`unreadable ${token} in ${theme}: ${value}`)
+    return blend(t[mixed[1]], t['color-panel'], Number(mixed[2]) / 100)
   }
 
-  for (const kind of ['down', 'outro', 'intro', 'up'] as const) {
-    it(`labels the ${kind} chip at 4.5:1 on the editor panel`, () => {
-      const { fill, label } = painted(kind)
-      expect(contrast(label, fill)).toBeGreaterThanOrEqual(4.5)
-    })
+  const labelOf = (theme: keyof typeof blocks, kind: keyof typeof TONE): string => {
+    const m = TONE[kind].match(/text-(?:\[var\(--)?(color-[\w-]+|fg[\w-]*)/)
+    if (!m) throw new Error(`no label for ${kind}`)
+    return palettes[theme][m[1].startsWith('color-') ? m[1] : `color-${m[1]}`]
   }
 
-  it('fills the chorus chip with the whole accent in light, so its white label reaches 4.5:1', () => {
-    expect(TONE.chorus).toContain('bg-[var(--color-phrase-chorus)]')
-    expect(lightBlock).toMatch(/--color-phrase-chorus:\s*var\(--color-accent\);/)
-    expect(contrast(light['color-on-accent'], light['color-accent'])).toBeGreaterThanOrEqual(4.5)
-  })
+  for (const theme of ['dark', 'light'] as const) {
+    for (const kind of Object.keys(TONE) as (keyof typeof TONE)[]) {
+      it(`labels the ${theme} ${kind} chip at 4.5:1 on the editor panel`, () => {
+        expect(contrast(labelOf(theme, kind), fillOf(theme, kind))).toBeGreaterThanOrEqual(4.5)
+      })
+    }
+  }
 })
