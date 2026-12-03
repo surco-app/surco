@@ -1242,8 +1242,6 @@ export const Editor = memo(function Editor({
     [onApplyTitleFormat, titleFormat, titleFormatOff, tr],
   )
 
-  // Fills tags from each file's own name (auto-detecting the common rip naming): the primary
-  // track in single view, every selected track in multi. Merges, so only matched fields change.
   function singleTrackOnly(
     id: 'quality' | 'properties' | 'cues',
     title: string,
@@ -1265,6 +1263,8 @@ export const Editor = memo(function Editor({
     )
   }
 
+  // Fills tags from each file's own name (auto-detecting the common rip naming): the primary
+  // track in single view, every selected track in multi. Merges, so only matched fields change.
   function deriveFromNames(): void {
     if (!onDeriveTags) return
     const targets = isMulti ? (selectedTracks ?? []) : [item]
