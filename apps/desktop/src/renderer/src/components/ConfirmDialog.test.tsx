@@ -152,4 +152,15 @@ describe('ConfirmDialog with no message', () => {
     renderDialog({ message: '' })
     expect(screen.queryByTestId('confirm-message')).toBeNull()
   })
+
+  // "Ahora no" says what declining means; the generic Cancel would read as aborting.
+  it('labels the dismiss button with the caller text when one is given', () => {
+    renderDialog({ cancelLabel: 'Not now' })
+    expect(screen.getByTestId('confirm-cancel')).toHaveTextContent('Not now')
+  })
+
+  it('keeps the generic Cancel label when none is given', () => {
+    renderDialog()
+    expect(screen.getByTestId('confirm-cancel')).toHaveTextContent('Cancel')
+  })
 })

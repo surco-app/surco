@@ -79,6 +79,14 @@ describe('TrackContextMenu order', () => {
     expect(screen.getAllByRole('separator')).toHaveLength(3)
   })
 
+  // Finding sound-alikes is a Matching-adjacent move, so it sits right under "Make a
+  // Matching pair" rather than among the file utilities.
+  it('puts Find similar right after the matching item', () => {
+    renderMenu({ onMatch: vi.fn(), onFindSimilar: vi.fn() })
+    const ids = shownIds()
+    expect(ids.indexOf('track-menu-similar')).toBe(ids.indexOf('track-menu-matching') + 1)
+  })
+
   it('offers no View submenu', () => {
     renderMenu()
     expect(screen.queryByTestId('track-menu-view')).toBeNull()
@@ -1025,5 +1033,29 @@ describe('TrackContextMenu dividers', () => {
                 cleanup()
               }
     expect(combinations).toBe(2 * 2 * 3 * 3 * 2 * 2)
+  })
+})
+
+describe('TrackContextMenu find similar', () => {
+  it('runs the handler and closes', () => {
+    const onFindSimilar = vi.fn()
+    const props = renderMenu({ onFindSimilar })
+    fireEvent.click(screen.getByTestId('track-menu-similar'))
+    expect(onFindSimilar).toHaveBeenCalledTimes(1)
+    expect(props.onClose).toHaveBeenCalled()
+  })
+
+  // The list is for one seed track; with several selected there is no single track to compare.
+  it('is disabled with several tracks selected', () => {
+    const onFindSimilar = vi.fn()
+    renderMenu({ onFindSimilar, multi: true })
+    fireEvent.click(screen.getByTestId('track-menu-similar'))
+    expect(screen.getByTestId('track-menu-similar')).toHaveAttribute('aria-disabled', 'true')
+    expect(onFindSimilar).not.toHaveBeenCalled()
+  })
+
+  it('is absent when the host gives no handler', () => {
+    renderMenu()
+    expect(screen.queryByTestId('track-menu-similar')).toBeNull()
   })
 })

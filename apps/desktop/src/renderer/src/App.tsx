@@ -173,6 +173,7 @@ import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
 import { readPlaylist, useSourceBrowser } from './hooks/useSourceBrowser'
 import { spectrogramOptions } from './hooks/useSpectrogram'
+import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { useStableCallback } from './hooks/useStableCallback'
 import { useTrackLibrary } from './hooks/useTrackLibrary'
 import { useTrackProcessing } from './hooks/useTrackProcessing'
@@ -4157,19 +4158,36 @@ export default function App(): React.JSX.Element {
     settings?.similarSound === false &&
     settings.similarInviteDismissed === false &&
     similarStatus.state !== 'downloading'
-  const enableSimilar = useStableCallback(() => {
-    void window.api.similar
-      .enable()
-      .finally(() =>
-        window.api
-          .getSettings()
-          .then((fresh) =>
-            setSettings((current) =>
-              current ? { ...current, similarSound: fresh.similarSound } : current,
-            ),
-          ),
-      )
+  const askSimilar = useStableCallback((then: () => void) => {
+    if (settings?.similarSound === true) {
+      then()
+      return
+    }
+    overlays.openConfirm({
+      title: tr('confirm.similarTitle'),
+      message: tr('confirm.similarMessage', { mb: EMBEDDING_TOTAL_MB }),
+      confirmLabel: tr('confirm.similarConfirm'),
+      cancelLabel: tr('confirm.similarCancel'),
+      onConfirm: () => {
+        void window.api.similar.enable().then(
+          () => {
+            void window.api
+              .getSettings()
+              .then((fresh) =>
+                setSettings((current) =>
+                  current ? { ...current, similarSound: fresh.similarSound } : current,
+                ),
+              )
+            then()
+          },
+          () => {},
+        )
+      },
+    })
   })
+  const enableSimilar = useStableCallback(() => askSimilar(() => {}))
+  // Task 10 opens the sound-alike view here; the menu item is wired and gated already.
+  const showSimilar = useStableCallback((_track: TrackItem) => {})
   const dismissSimilar = useStableCallback(() => saveSettings({ similarInviteDismissed: true }))
   const seedKey = matchingSeed?.key
   const seedBpm = matchingSeed?.bpm
@@ -4563,6 +4581,7 @@ export default function App(): React.JSX.Element {
                     ? () => void editMatching('add', m.pair, m.label, m.paths)
                     : undefined)(matchPairOf(menu.track))
           }
+          onFindSimilar={() => askSimilar(() => showSimilar(menu.track))}
           matchesBlock={matchBlock !== null}
           onUnmatch={
             unmatch

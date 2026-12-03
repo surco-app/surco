@@ -260,6 +260,7 @@ export function Overlays({
             message={activeModal.confirm.message}
             items={activeModal.confirm.items}
             confirmLabel={activeModal.confirm.confirmLabel}
+            cancelLabel={activeModal.confirm.cancelLabel}
             confirmDisabled={activeModal.confirm.confirmDisabled}
             destructive={activeModal.confirm.destructive}
             dontAskAgainLabel={activeModal.confirm.dontAskAgainLabel}

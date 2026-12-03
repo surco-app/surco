@@ -10,6 +10,7 @@ export interface ConfirmModal {
   message: string
   items?: string[]
   confirmLabel: string
+  cancelLabel?: string
   confirmDisabled?: boolean
   destructive?: boolean
   dontAskAgainLabel?: string

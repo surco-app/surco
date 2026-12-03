@@ -38,6 +38,7 @@ interface Props {
   onStartOver: (track: TrackItem) => void
   onStartSession?: (track: TrackItem) => void
   onMatch?: () => void
+  onFindSimilar?: () => void
   matchesBlock?: boolean
   onUnmatch?: () => void
   onReverseMatch?: () => void
@@ -346,6 +347,7 @@ export function TrackContextMenu({
   onStartOver,
   onStartSession,
   onMatch,
+  onFindSimilar,
   matchesBlock = false,
   onUnmatch,
   onReverseMatch,
@@ -635,6 +637,15 @@ export function TrackContextMenu({
               matchesBlock ? 'trackList.context.matchingBlock' : 'trackList.context.matching',
             )}
             onClick={() => run(onMatch)}
+          />
+        )}
+        {onFindSimilar && (
+          <MenuItem
+            onHover={leaveSub}
+            testid="track-menu-similar"
+            label={tr('trackList.context.similar')}
+            disabled={multi}
+            onClick={() => run(onFindSimilar)}
           />
         )}
         {onUnmatch && (

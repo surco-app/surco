@@ -8,6 +8,7 @@ interface Props {
   message: string
   items?: string[]
   confirmLabel: string
+  cancelLabel?: string
   confirmDisabled?: boolean
   // Paints the confirm button red for irreversible actions (delete, clear), the macOS
   // convention that warns before the user commits.
@@ -34,6 +35,7 @@ export function ConfirmDialog({
   message,
   items,
   confirmLabel,
+  cancelLabel,
   confirmDisabled,
   destructive,
   dontAskAgainLabel,
@@ -102,7 +104,7 @@ export function ConfirmDialog({
           onClick={onClose}
           className={DIALOG_CANCEL}
         >
-          {tr('common.cancel')}
+          {cancelLabel ?? tr('common.cancel')}
         </button>
         <button
           ref={confirmRef}

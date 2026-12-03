@@ -19495,3 +19495,63 @@ describe('App row menu', () => {
     expect(screen.getByTestId('track-menu-convert')).toHaveTextContent(/^Update$/)
   })
 })
+
+describe('App Suenan parecido activation', () => {
+  const similarApi = (over: Record<string, unknown>) => {
+    const enable = vi.fn<Api['similar']['enable']>().mockResolvedValue(undefined)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      similar: {
+        status: async () => ({ state: 'off' }),
+        onStatus: () => () => {},
+        enable,
+        missing: vi.fn().mockResolvedValue([]),
+      },
+      ...over,
+    })
+    return enable
+  }
+  const openMenuItem = async () => {
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await screen.findByTestId('track-row')
+    fireEvent.contextMenu(screen.getByTestId('track-row'))
+    fireEvent.click(await screen.findByTestId('track-menu-similar'))
+  }
+
+  // The download is 30 MB and the background listening is a cost; nothing starts until the
+  // user has said yes once.
+  it('asks before downloading and downloads nothing on "Ahora no"', async () => {
+    const enable = similarApi({})
+    await openMenuItem()
+    expect(await screen.findByTestId('confirm-ok')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('confirm-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('confirm-ok')).toBeNull())
+    expect(enable).not.toHaveBeenCalled()
+  })
+
+  it('closes the dialog at once on confirm and downloads, then refreshes settings', async () => {
+    let resolve: () => void = () => {}
+    const enable = similarApi({})
+    enable.mockImplementation(() => new Promise<undefined>((r) => (resolve = () => r(undefined))))
+    const getSettings = vi.fn().mockResolvedValue(settings({ similarSound: false }))
+    ;(window as unknown as { api: { getSettings: unknown } }).api.getSettings = getSettings
+    await openMenuItem()
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() => expect(screen.queryByTestId('confirm-ok')).toBeNull())
+    expect(enable).toHaveBeenCalledTimes(1)
+    const reads = getSettings.mock.calls.length
+    await act(async () => resolve())
+    await waitFor(() => expect(getSettings.mock.calls.length).toBeGreaterThan(reads))
+  })
+
+  it('does not ask again once the feature is on', async () => {
+    const enable = similarApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
+    })
+    await openMenuItem()
+    await act(async () => {})
+    expect(screen.queryByTestId('confirm-ok')).toBeNull()
+    expect(enable).not.toHaveBeenCalled()
+  })
+})
