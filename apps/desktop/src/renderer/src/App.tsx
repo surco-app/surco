@@ -4448,10 +4448,21 @@ export default function App(): React.JSX.Element {
     setSelection({ ids: [track.id], anchor: track.id })
   })
   // The download before it can take minutes, and a track of the tab left means nothing ranked
-  // against the one open by then.
+  // against the one open by then. The view opens then only if the DJ is still on the seed and
+  // the focus is on nothing a jump to the list would take from them; otherwise they ask again.
   const showSimilarIfStill = useStableCallback(
     (source: PlaylistSource | null, track: TrackItem) => {
-      if (browser.source === source) showSimilar(track)
+      if (browser.source !== source) return
+      const ids = selection.ids
+      if (ids.length > 1 || (ids.length === 1 && ids[0] !== track.id)) return
+      const at = document.activeElement
+      const free =
+        !at ||
+        at === document.body ||
+        columnOf(at) === 'list' ||
+        at.closest('[data-testid="matching-section"]') !== null
+      if (!free || ownsKeystroke(at)) return
+      showSimilar(track)
     },
   )
   const showSelectedSimilar = useStableCallback(() => {

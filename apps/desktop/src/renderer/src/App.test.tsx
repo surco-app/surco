@@ -20421,6 +20421,50 @@ describe('App Suenan parecido activation', () => {
     expect(screen.queryByTestId('active-filter-similar')).toBeNull()
   })
 
+  // Minutes after the yes, the view only opens if the DJ is still where they asked: the same
+  // track selected, and the focus on nothing that takes keys. Then it lands on the seed row.
+  describe('after the download', () => {
+    const downloading = async () => {
+      const enable = similarApi({})
+      let finish: (status: SimilarStatus) => void = () => {}
+      enable.mockImplementation(() => new Promise<SimilarStatus>((r) => (finish = r)))
+      await openMenuItem()
+      fireEvent.click(await screen.findByTestId('confirm-ok'))
+      await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
+      return async () => {
+        await act(async () => finish({ state: 'ready' }))
+        await act(async () => {})
+      }
+    }
+
+    it('opens on the seed row when the DJ is still on it', async () => {
+      const ready = await downloading()
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      await ready()
+      expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument()
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getAllByTestId('track-row')[0]),
+      )
+      fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByTestId('active-filter-similar')).toBeNull())
+    })
+
+    it('stays closed when the DJ selected another track meanwhile', async () => {
+      const ready = await downloading()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      await ready()
+      expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+    })
+
+    it('stays closed while the DJ is typing somewhere', async () => {
+      const ready = await downloading()
+      screen.getByTestId('track-search').focus()
+      await ready()
+      expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+      expect(screen.getByTestId('track-search')).toHaveFocus()
+    })
+  })
+
   it('does not ask again once the feature is on', async () => {
     const enable = similarApi({
       getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
