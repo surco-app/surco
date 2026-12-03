@@ -247,7 +247,7 @@ export function CoverPicker({
       if (!(e.metaKey || e.ctrlKey)) return
       const el = document.activeElement as HTMLElement | null
       if (!hoverRef.current && !(el && wellRef.current?.contains(el))) return
-      if (!window.getSelection()?.isCollapsed) return
+      if (window.getSelection()?.isCollapsed === false) return
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable))
         return
       const k = e.key.toLowerCase()
@@ -265,7 +265,7 @@ export function CoverPicker({
 
   // A selection whose covers differ has no one cover to copy or export, but they can
   // all be removed at once.
-  const canRemove = isMulti ? carried.length > 0 : Boolean(displayCover)
+  const canRemove = isMulti ? !!onRemoveCoverAll && carried.length > 0 : Boolean(displayCover)
 
   // Remove sits in the bar of the cover it takes away, so it unmounts under the keyboard
   // focus; once the empty well replaces the artwork, focus lands on its pick button.

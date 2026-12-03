@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -123,8 +124,6 @@ describe('CoverPicker copy/paste', () => {
     )
   })
 
-  // Gating on hover keeps the shortcut from hijacking a normal Cmd+C the user means
-  // for selected text elsewhere in the app.
   // Text selected elsewhere is what the user means to copy, even with the pointer resting
   // on the cover; taking ⌘C for the artwork would lose it.
   it('leaves Cmd+C to a text selection while the cover is hovered', () => {
@@ -144,6 +143,8 @@ describe('CoverPicker copy/paste', () => {
     expect(notPrevented).toBe(true)
   })
 
+  // Gating on hover keeps the shortcut from hijacking a normal Cmd+C the user means
+  // for selected text elsewhere in the app.
   it('ignores Cmd+C when the pointer is not over the cover', () => {
     renderPicker({ coverUrl: 'http://img/cover.jpg' })
     fireEvent.keyDown(document, { key: 'c', metaKey: true })
@@ -602,7 +603,14 @@ describe('CoverPicker multi-select', () => {
       onApplyCoverAll,
       onRemoveCoverAll,
     }
-    const { rerender } = render(<CoverPicker item={tracks[0]} selectedTracks={tracks} {...props} />)
+    const { rerender } = render(
+      <CoverPicker item={tracks[0]} selectedTracks={tracks} {...props} />,
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+        ),
+      },
+    )
     const reselect = (next: TrackItem[]) =>
       rerender(<CoverPicker item={next[0]} selectedTracks={next} {...props} />)
     return { onChange, onApplyCoverAll, onRemoveCoverAll, reselect }
@@ -623,6 +631,42 @@ describe('CoverPicker multi-select', () => {
     expect(onRemoveCoverAll).toHaveBeenCalledTimes(1)
     expect(confirm).not.toHaveBeenCalled()
     confirm.mockRestore()
+  })
+
+  it('copies the cover the whole selection shares, by button and by Cmd+C', () => {
+    renderMulti([
+      item({ coverUrl: 'http://shared/x.jpg' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'http://shared/x.jpg' }),
+    ])
+    fireEvent.click(screen.getByTestId('cover-copy'))
+    fireEvent.mouseEnter(screen.getByTestId('cover-dropzone'))
+    fireEvent.keyDown(document, { key: 'c', metaKey: true })
+    expect(api.copyCoverImage).toHaveBeenCalledTimes(2)
+    expect(api.copyCoverImage).toHaveBeenLastCalledWith({
+      coverUrl: 'http://shared/x.jpg',
+      coverPath: undefined,
+    })
+  })
+
+  // A Remove with nothing behind it would look like it worked and leave every cover.
+  it('offers no remove when there is nothing to remove the covers with', () => {
+    const tracks = [
+      item({ coverUrl: 'http://shared/x.jpg' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'http://shared/x.jpg' }),
+    ]
+    render(
+      <CoverPicker
+        item={tracks[0]}
+        isMulti
+        selectedTracks={tracks}
+        release={release}
+        coverDims={null}
+        setCoverDims={vi.fn()}
+        onChange={vi.fn()}
+        onApplyCoverAll={vi.fn()}
+      />,
+    )
+    expect(screen.queryByTestId('cover-remove')).toBeNull()
   })
 
   // Different covers have no single picture to copy or save, but they can all go at once.
@@ -686,6 +730,25 @@ describe('CoverPicker multi-select', () => {
     outside.remove()
     const [first, second] = onApplyCoverAll.mock.calls.map((c) => c[2])
     expect(second.group).not.toBe(first.group)
+  })
+
+  // The big viewer is the same browsing, only larger: moving between its arrows must not
+  // split the run into one undo step per press.
+  it('keeps one undo step while stepping in the big viewer', () => {
+    const { onApplyCoverAll } = renderMulti([
+      item({ coverUrl: 'http://shared/x.jpg' }),
+      item({ inputPath: '/music/b.flac', coverUrl: 'http://shared/x.jpg' }),
+    ])
+    fireEvent.click(screen.getByTestId('cover-zoom'))
+    const next = screen.getByTestId('cover-lightbox-next')
+    const prev = screen.getByTestId('cover-lightbox-prev')
+    next.focus()
+    fireEvent.click(next)
+    prev.focus()
+    fireEvent.click(prev)
+    const [first, second] = onApplyCoverAll.mock.calls.map((c) => c[2])
+    expect(first).toEqual({ group: expect.any(String) })
+    expect(second).toEqual(first)
   })
 
   // The same group over another selection would fold those tracks into the old step, so
