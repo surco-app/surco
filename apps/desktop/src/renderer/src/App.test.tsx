@@ -18053,16 +18053,16 @@ describe('App clean-up on load', () => {
     expect(window.api.applyListFixes).not.toHaveBeenCalled()
   })
 
-  it('says what was cleaned in the editor and puts the value as read back on undo', async () => {
+  it('says what was cleaned on the restore arrow and puts the value as read back with it', async () => {
     cleanApi({ autoCleanSpacing: true }, spaced)
     await renderApp()
     await load(2)
-    expect(await screen.findByTestId('field-cleaned-title')).toHaveTextContent(
-      'Cleaned joined repeated spaces',
+    expect(await screen.findByTestId('field-restore-title')).toHaveAccessibleDescription(
+      'joined repeated spaces',
     )
-    fireEvent.click(screen.getByTestId('field-cleaned-undo-title'))
+    fireEvent.click(screen.getByTestId('field-restore-title'))
     await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Alpha  Mix'))
-    expect(screen.queryByTestId('field-cleaned-title')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('field-restore-title')).not.toBeInTheDocument()
     expect(screen.queryByTestId('track-cleaned')).not.toBeInTheDocument()
   })
 
@@ -18130,8 +18130,8 @@ describe('App clean-up of a space the read already trimmed', () => {
     const { saveLastSession, processTrack } = spacedApi({ autoCleanSpacing: true })
     await renderApp()
     await load()
-    expect(await screen.findByTestId('field-cleaned-title')).toHaveTextContent(
-      'Cleaned removed a leading space · Undo',
+    expect(await screen.findByTestId('field-restore-title')).toHaveAccessibleDescription(
+      'removed a leading space',
     )
     await waitFor(
       () =>
@@ -18154,14 +18154,14 @@ describe('App clean-up of a space the read already trimmed', () => {
     await load()
     await waitFor(() => expect(saveLastSession).toHaveBeenCalled(), { timeout: 3000 })
     expect(lastEdits(saveLastSession)).toEqual({})
-    expect(screen.queryByTestId('field-cleaned-title')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('field-restore-title')).not.toBeInTheDocument()
   })
 
   it('undoes back to the file as it is, with nothing left to save', async () => {
     const { saveLastSession } = spacedApi({ autoCleanSpacing: true })
     await renderApp()
     await load()
-    fireEvent.click(await screen.findByTestId('field-cleaned-undo-title'))
+    fireEvent.click(await screen.findByTestId('field-restore-title'))
     await waitFor(() =>
       expect(screen.getByTestId('field-title')).toHaveValue(' Mayday (Original mix)'),
     )

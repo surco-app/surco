@@ -29,8 +29,9 @@ interface Props {
   // resolved and only passed when it changes something — a title already wearing
   // the pattern gets no row, so a second apply can never stack the prefix.
   formatResult?: string
-  // What the applied release replaced in this field. The editor's restore records its own
-  // Undo step and writes the value, so the row hands the pick to it instead of onChange.
+  // What a release or the load-time clean-up replaced in this field. The editor's restore
+  // records its own Undo step and writes the value, so the row hands the pick to it instead
+  // of onChange.
   restore?: FieldRestore
   inputRef: React.RefObject<HTMLInputElement | HTMLTextAreaElement | null>
   // Held by the field, which opens the menu with ↓ from the end of its box.

@@ -36,6 +36,7 @@ import type {
   FormatSetting,
   LibraryCopyAction,
   MetaTextKey,
+  MusicReviewField,
   NormalizeConfig,
   OutputFormat,
   PlaylistLibrary,
@@ -1596,28 +1597,6 @@ export const Editor = memo(function Editor({
     [customFields, onRevertMetaStep],
   )
 
-  const cleanedNotes = useMemo(
-    () =>
-      isMulti
-        ? undefined
-        : Object.fromEntries(
-            activeCleanups({ meta: item.meta, cleaned: item.cleaned }).map((field) => {
-              const record = item.cleaned?.[field] as FieldCleanup
-              const patch = undoCleanup({ meta: item.meta, cleaned: item.cleaned }, field)
-              return [
-                field,
-                {
-                  reasons: cleanReasons(record.raw, record.to)
-                    .map(({ reason, count }) => tr(`editor.cleaned.${reason}`, { count }))
-                    .join(', '),
-                  onUndo: patch && record.before !== record.to ? () => onChange(patch) : undefined,
-                },
-              ]
-            }),
-          ),
-    [isMulti, item.meta, item.cleaned, tr, onChange],
-  )
-
   // What the last applied release replaced and nobody has touched since: the fields that
   // still hold what it wrote and had another value before, empty included, so a field the
   // release filled goes back to empty. Offered as one action in More rather than as a line
@@ -1644,28 +1623,49 @@ export const Editor = memo(function Editor({
     onRecordUndo?.([item.id])
     setField(key, old)
   })
+  const restoreCleanup = useStableCallback((field: MusicReviewField): void => {
+    const patch = undoCleanup({ meta: item.meta, cleaned: item.cleaned }, field)
+    if (!patch) return
+    onRecordUndo?.([item.id])
+    onChange(patch)
+  })
   // Stricter than restorableRelease: a field the release filled from empty gets no arrow, or
   // every field a match filled would carry one. The id and address it stamped never do.
+  // A field the release replaced gives back what the DJ had before the match, even over a
+  // clean-up: the release already wrote over what the clean-up did.
   // item.meta moves on every keystroke in any field; each field's arrow is kept as long as
   // its value is, so the memoized fields without the keystroke are not repainted.
   const restoresKept = useRef(new Map<string, FieldRestore>())
   const restoreNotes = useMemo(() => {
-    if (isMulti || !item.appliedRelease) return undefined
-    const { before, wrote } = item.appliedRelease
+    if (isMulti) return undefined
     const notes = new Map<string, FieldRestore>()
-    for (const [key, value] of Object.entries(wrote) as [MetaTextKey, string][]) {
-      const old = before[key] ?? ''
-      if (!old || old === value || RELEASE_STAMPS.has(key) || (item.meta[key] ?? '') !== value)
-        continue
+    const keep = (key: string, value: string, onRestore: () => void, reasons?: string) => {
       const kept = restoresKept.current.get(key)
       notes.set(
         key,
-        kept?.value === old ? kept : { value: old, onRestore: () => restoreField(key, old) },
+        kept?.value === value && kept.reasons === reasons ? kept : { value, onRestore, reasons },
       )
+    }
+    if (item.appliedRelease) {
+      const { before, wrote } = item.appliedRelease
+      for (const [key, value] of Object.entries(wrote) as [MetaTextKey, string][]) {
+        const old = before[key] ?? ''
+        if (!old || old === value || RELEASE_STAMPS.has(key) || (item.meta[key] ?? '') !== value)
+          continue
+        keep(key, old, () => restoreField(key, old))
+      }
+    }
+    for (const field of activeCleanups({ meta: item.meta, cleaned: item.cleaned })) {
+      const record = item.cleaned?.[field] as FieldCleanup
+      if (notes.has(field) || record.before === record.to) continue
+      const reasons = cleanReasons(record.raw, record.to)
+        .map(({ reason, count }) => tr(`editor.cleaned.${reason}`, { count }))
+        .join(', ')
+      keep(field, record.before, () => restoreCleanup(field), reasons)
     }
     restoresKept.current = notes
     return Object.fromEntries(notes)
-  }, [isMulti, item.appliedRelease, item.meta, restoreField])
+  }, [isMulti, item.appliedRelease, item.meta, item.cleaned, tr, restoreField, restoreCleanup])
 
   const playlistTracks = useMemo(
     () => (isMulti && selectedTracks ? selectedTracks : [item]),
@@ -1730,7 +1730,6 @@ export const Editor = memo(function Editor({
         fullReleaseDate,
         onChangeTracksMeta,
         numberTracks: onNumberTracks,
-        cleanedNotes,
         restoreNotes,
         playlists: playlistsSpec,
         analyzedQuality: qualityAuto ? (resolvedMeta.quality ?? '') : undefined,
@@ -1764,7 +1763,6 @@ export const Editor = memo(function Editor({
       onChangeTracksMeta,
       onNumberTracks,
       fullReleaseDate,
-      cleanedNotes,
       restoreNotes,
       playlistsSpec,
       qualityAuto,

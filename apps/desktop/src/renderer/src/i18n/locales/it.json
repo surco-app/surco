@@ -830,7 +830,6 @@
     "qualityDamaged": "File danneggiato",
     "analyzing": "Analisi dello spettro…",
     "cleaned": {
-      "label": "Ripulito",
       "leading_one": "tolto uno spazio all'inizio",
       "leading_other": "tolti {{count}} spazi all'inizio",
       "trailing_one": "tolto uno spazio alla fine",
@@ -838,8 +837,7 @@
       "inner": "uniti gli spazi ripetuti",
       "invisible_one": "tolto un carattere invisibile",
       "invisible_other": "tolti {{count}} caratteri invisibili",
-      "case": "maiuscole e accenti come nella tua libreria",
-      "undo": "Annulla"
+      "case": "maiuscole e accenti come nella tua libreria"
     },
     "sectionForm": "Metadati",
     "groupMetadata": "File",

@@ -830,7 +830,6 @@
     "qualityDamaged": "Damaged",
     "analyzing": "Analyzing spectrum…",
     "cleaned": {
-      "label": "Cleaned",
       "leading_one": "removed a leading space",
       "leading_other": "removed {{count}} leading spaces",
       "trailing_one": "removed a trailing space",
@@ -838,8 +837,7 @@
       "inner": "joined repeated spaces",
       "invisible_one": "removed an invisible character",
       "invisible_other": "removed {{count}} invisible characters",
-      "case": "capitals and accents as in your library",
-      "undo": "Undo"
+      "case": "capitals and accents as in your library"
     },
     "sectionForm": "Metadata",
     "groupMetadata": "File",

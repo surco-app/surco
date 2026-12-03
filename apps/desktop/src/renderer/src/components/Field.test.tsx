@@ -342,22 +342,24 @@ describe('Field required state', () => {
 // drops as soon as the field is focused, so an empty field read as "no value on any track"
 // and typing into it looked harmless while it overwrites every track's own value.
 describe('Field cleaned note', () => {
-  // The spark already marks the cleanup and the reason says what changed; «Cleaned» beside
-  // them only named the spark. A screen reader cannot see the spark, so it keeps the word.
-  it('lets the spark speak for «Cleaned» and keeps the reason and its undo', () => {
+  // A cleaned field and a field a release rewrote go back the same way: one arrow, with
+  // what the clean-up changed in its tooltip instead of a second line of text under the box.
+  it('puts the clean-up reasons on the restore arrow instead of a line under the field', () => {
     render(
       <Field
         name="title"
         label="Title"
         value="Alpha"
         onChange={vi.fn()}
-        cleaned={{ reasons: 'removed a trailing space', onUndo: vi.fn() }}
+        restore={{ value: 'Alpha ', reasons: 'removed a trailing space', onRestore: vi.fn() }}
       />,
     )
-    expect(screen.getByText('Cleaned')).toBeInTheDocument()
-    expect(screen.getByTestId('field-cleaned-title')).toHaveTextContent(
-      'Cleaned removed a trailing space · Undo',
+    expect(screen.getByTestId('field-restore-title')).toHaveAccessibleDescription(
+      'removed a trailing space',
     )
+    act(() => screen.getByTestId('field-restore-title').focus())
+    expect(screen.getByRole('tooltip')).toHaveTextContent('removed a trailing space')
+    expect(screen.queryByTestId('field-cleaned-title')).toBeNull()
   })
 })
 

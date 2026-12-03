@@ -830,7 +830,6 @@
     "qualityDamaged": "Beschädigte Datei",
     "analyzing": "Spektrum wird analysiert…",
     "cleaned": {
-      "label": "Bereinigt",
       "leading_one": "ein Leerzeichen am Anfang entfernt",
       "leading_other": "{{count}} Leerzeichen am Anfang entfernt",
       "trailing_one": "ein Leerzeichen am Ende entfernt",
@@ -838,8 +837,7 @@
       "inner": "doppelte Leerzeichen zusammengefasst",
       "invisible_one": "ein unsichtbares Zeichen entfernt",
       "invisible_other": "{{count}} unsichtbare Zeichen entfernt",
-      "case": "Groß-/Kleinschreibung und Akzente wie in deiner Bibliothek",
-      "undo": "Rückgängig"
+      "case": "Groß-/Kleinschreibung und Akzente wie in deiner Bibliothek"
     },
     "sectionForm": "Metadaten",
     "groupMetadata": "Datei",

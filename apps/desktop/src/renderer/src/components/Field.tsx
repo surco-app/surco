@@ -7,12 +7,11 @@ import { useLatest } from '../hooks/useLatest'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import type { TagList } from '../lib/bulkEdit'
 import { csvHas, toggleCsv } from '../lib/csv'
-import type { FieldCleanedNote, FieldFormatAction, FieldRestore } from '../lib/fieldSpecs'
+import type { FieldFormatAction, FieldRestore } from '../lib/fieldSpecs'
 import type { FieldWidth } from '../lib/fields'
 import { caretAtEdge } from '../lib/keymap'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { holdPendingEdit } from '../lib/pendingEdits'
-import { CleanSpark } from './CleanSpark'
 import { FieldInsertMenu, type InsertSource } from './FieldInsertMenu'
 import { showOption } from './Select'
 import { SuggestionChips } from './SuggestionChips'
@@ -90,7 +89,6 @@ interface FieldProps {
   cleanResult?: string
   formatResult?: string
   formatAction?: FieldFormatAction
-  cleaned?: FieldCleanedNote
   restore?: FieldRestore
   // Filled by Surco from the analysis (Quality with its Auto on): shown, not typed into.
   readOnly?: boolean
@@ -126,7 +124,6 @@ export const Field = memo(function Field({
   cleanResult,
   formatResult,
   formatAction,
-  cleaned,
   restore,
   readOnly,
   readOnlyNote,
@@ -137,6 +134,7 @@ export const Field = memo(function Field({
   const requiredNoteId = useId()
   const mixedNoteId = useId()
   const readOnlyNoteId = useId()
+  const restoreNoteId = useId()
   const describedBy =
     [invalid && requiredNoteId, mixed && mixedNoteId, readOnly && readOnlyNoteId]
       .filter(Boolean)
@@ -359,9 +357,10 @@ export const Field = memo(function Field({
       type="button"
       data-testid={`field-restore-${name}`}
       aria-label={`${tr('editor.restoreField')} · ${restore.value}`}
+      aria-describedby={restore.reasons ? restoreNoteId : undefined}
       tabIndex={-1}
-      // A blur would commit what is typed, the field would stop holding what the release
-      // wrote and the arrow would unmount before its click.
+      // A blur would commit what is typed, the field would stop holding what was
+      // written and the arrow would unmount before its click.
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
         clearTimeout(timer.current)
@@ -379,7 +378,12 @@ export const Field = memo(function Field({
       }`}
     >
       <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-      <Tooltip label={`${tr('editor.restoreField')} · ${restore.value}`} />
+      <Tooltip label={`${tr('editor.restoreField')} · ${restore.value}`} hint={restore.reasons} />
+      {restore.reasons && (
+        <span id={restoreNoteId} className="sr-only">
+          {restore.reasons}
+        </span>
+      )}
     </button>
   )
   const labelEl = restoreAtLabel ? (
@@ -548,31 +552,6 @@ export const Field = memo(function Field({
           />
         )}
       </span>
-      {cleaned && (
-        <span
-          data-testid={`field-cleaned-${name}`}
-          className={`mt-1 block text-xs text-fg-faint ${width ? '' : 'beside:col-start-2 beside:-mt-1'}`}
-        >
-          <span className="inline-flex items-center gap-1 font-medium text-good">
-            <CleanSpark />
-            <span className="sr-only">{tr('editor.cleaned.label')}</span>
-          </span>
-          {` ${cleaned.reasons}`}
-          {cleaned.onUndo && (
-            <>
-              {' · '}
-              <button
-                type="button"
-                data-testid={`field-cleaned-undo-${name}`}
-                onClick={cleaned.onUndo}
-                className="press text-[var(--color-accent)] hover:underline"
-              >
-                {tr('editor.cleaned.undo')}
-              </button>
-            </>
-          )}
-        </span>
-      )}
       {invalid && (
         <span id={requiredNoteId} className="sr-only">
           {tr('editor.requiredEmpty')}

@@ -830,7 +830,6 @@
     "qualityDamaged": "Fichier endommagé",
     "analyzing": "Analyse du spectre…",
     "cleaned": {
-      "label": "Nettoyé",
       "leading_one": "espace en début supprimé",
       "leading_other": "{{count}} espaces en début supprimés",
       "trailing_one": "espace en fin supprimé",
@@ -838,8 +837,7 @@
       "inner": "espaces répétés fusionnés",
       "invisible_one": "caractère invisible supprimé",
       "invisible_other": "{{count}} caractères invisibles supprimés",
-      "case": "majuscules et accents comme dans ta bibliothèque",
-      "undo": "Annuler"
+      "case": "majuscules et accents comme dans ta bibliothèque"
     },
     "sectionForm": "Métadonnées",
     "groupMetadata": "Fichier",

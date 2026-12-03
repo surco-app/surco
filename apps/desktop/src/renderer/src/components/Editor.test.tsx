@@ -1108,6 +1108,45 @@ describe('Restoring one field a release replaced', () => {
   })
 })
 
+describe('Restoring a field the load-time clean-up changed', () => {
+  const cleaned = { title: { raw: 'Alpha  Mix', before: 'Alpha  Mix', to: 'Alpha Mix' } }
+
+  // The clean-up's way back is the same arrow as a release's, and like any edit it is one
+  // ⌘Z step: recorded before the change, or ⌘Z would skip it and undo the edit before.
+  it('offers the arrow and records the Undo step before putting the value as read back', () => {
+    const { onChange, onRecordUndo } = renderEditor(
+      { id: 'a', meta: { title: 'Alpha Mix' }, cleaned },
+      'wav',
+      { visibleFields: ['title'] },
+    )
+    fireEvent.click(screen.getByTestId('field-restore-title'))
+    expect(onRecordUndo).toHaveBeenCalledWith(['a'])
+    expect(onRecordUndo.mock.invocationCallOrder[0]).toBeLessThan(
+      onChange.mock.invocationCallOrder[0],
+    )
+    expect(onChange.mock.calls[0][0]).toMatchObject({
+      meta: { title: 'Alpha  Mix' },
+      cleaned: { title: { ...cleaned.title, undone: true } },
+    })
+  })
+
+  // A release applied over a cleaned title replaced it: the DJ's way back is the title they
+  // had before the match, not the clean-up the release already wrote over.
+  it('gives back the value from before the release when a release rewrote a cleaned field', () => {
+    renderEditor(
+      {
+        id: 'a',
+        meta: { title: 'Alpha Mix' },
+        cleaned,
+        appliedRelease: { before: { title: 'My Title' }, wrote: { title: 'Alpha Mix' } },
+      },
+      'wav',
+      { visibleFields: ['title'] },
+    )
+    expect(screen.getByTestId('field-restore-title')).toHaveAccessibleName(/My Title/)
+  })
+})
+
 describe('Editor metadata header', () => {
   // With a library tree and the results column open in the smallest window the editor is
   // 262 px wide: the two named actions ran over the section title and off the panel's edge.
