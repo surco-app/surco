@@ -2256,9 +2256,14 @@ export const Editor = memo(function Editor({
                   onChange={onCoverChange}
                   onApplyCoverAll={onApplyCoverAll}
                   // Over a selection the stars write every track, the way the bulk fields do.
-                  onRate={(v) =>
-                    isMulti ? onChangeAllMeta?.({ rating: v }) : setField('rating', v)
-                  }
+                  onRate={(v) => {
+                    if (isMulti) {
+                      onChangeAllMeta?.({ rating: v })
+                      return
+                    }
+                    onRecordUndo?.([item.id])
+                    setField('rating', v)
+                  }}
                   fields={fieldSpecs}
                 />
               </div>
@@ -2298,6 +2303,7 @@ export const Editor = memo(function Editor({
                             foreignRemoved={item.foreignRemoved ?? []}
                             onToggleRemove={(name) => {
                               const current = item.foreignRemoved ?? []
+                              onRecordUndo?.([item.id])
                               onChange({
                                 foreignRemoved: current.includes(name)
                                   ? current.filter((n) => n !== name)

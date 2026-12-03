@@ -2375,6 +2375,17 @@ export default function App(): React.JSX.Element {
   // the Tag buttons), so recording the undo snapshot at this seam covers them all. The
   // per-field bulk edit records its own in onChangeAllMeta, one step per field focus.
   const deriveTracksUndoable = useStableCallback(
+    (patches: { id: string; meta: Partial<TrackMetadata> }[]) => {
+      recordMetaUndo(patches.map((p) => p.id))
+      markHandEdited(patches)
+      deriveTracks(patches)
+      toastReporter.reportUndo(tr('notices.updatedMeta', { count: patches.length }), undoTags)
+    },
+  )
+  // The editor's own per-track writes (a field typed over the selection, one step per
+  // focus, and a chip on one row) take ⌘Z without a notice: a mixed field emptied again
+  // takes its step back, and an Undo left on screen would then reach the step below.
+  const changeTracksMeta = useStableCallback(
     (patches: { id: string; meta: Partial<TrackMetadata> }[], opts?: { group?: string }) => {
       recordMetaUndo(
         patches.map((p) => p.id),
@@ -2382,11 +2393,6 @@ export default function App(): React.JSX.Element {
       )
       markHandEdited(patches)
       deriveTracks(patches)
-      // A group is a field typed over the selection, one step per focus: like the shared
-      // fields it writes on every pause without a notice, since a mixed field emptied again
-      // takes its step back and an Undo left on screen would then reach the step below.
-      if (!opts?.group)
-        toastReporter.reportUndo(tr('notices.updatedMeta', { count: patches.length }), undoTags)
     },
   )
 
@@ -5701,7 +5707,7 @@ export default function App(): React.JSX.Element {
                               onChangeSelection={onChangeSelection}
                               onApplyCoverAll={onApplyCoverAll}
                               onDeriveTags={deriveTracksUndoable}
-                              onChangeTracksMeta={deriveTracksUndoable}
+                              onChangeTracksMeta={changeTracksMeta}
                               onNumberTracks={numberTracks}
                               onApplyTitleFormat={applyTitleFormat}
                               onRecordUndo={recordMetaUndo}

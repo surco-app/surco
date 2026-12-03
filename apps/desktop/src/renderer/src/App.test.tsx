@@ -19474,3 +19474,69 @@ describe('App mixed custom field taken back', () => {
     expect(screen.queryByTestId('app-notice-action')).not.toBeInTheDocument()
   })
 })
+
+describe('App custom field typed over a selection', () => {
+  // Each pause while typing writes both tracks, and a notice per pause piled up on screen.
+  // The edit is one undo step per focus, so one ⌘Z gives both old values back.
+  it('raises no notice per pause and one undo restores both tracks', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(
+        settings({
+          customFields: [{ key: 'vinylCondition', label: 'Vinyl condition' }],
+          visibleFields: ['title', 'vinylCondition'],
+        }),
+      ),
+      readMeta: vi.fn(async (path: string) => ({
+        tags: { ...emptyMetadata(), title: path === '/music/a.wav' ? 'Alpha' : 'Bravo' },
+        duration: 180,
+        cover: null,
+        foreignTags: [{ name: 'VINYLCONDITION', value: path === '/music/a.wav' ? 'NM' : 'VG+' }],
+      })),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    const field = await screen.findByTestId('field-vinylCondition')
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'x' } })
+    await new Promise((r) => setTimeout(r, 300))
+    fireEvent.change(field, { target: { value: 'xy' } })
+    await new Promise((r) => setTimeout(r, 300))
+    expect(screen.queryByTestId('app-notice-message')).not.toBeInTheDocument()
+    fireEvent.blur(field)
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Multiple values'))
+  })
+
+  // A chip on one track's row writes that track through the same seam, and is a deliberate
+  // click with its own undo step, so no notice follows it either.
+  it('raises no notice for a grouping chip picked on one track row', async () => {
+    setApi({
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(
+          settings({ visibleFields: ['title', 'grouping'], groupingPresets: ['Bases', 'Vocals'] }),
+        ),
+      readMeta: vi.fn(async (path: string) => ({
+        tags: { ...emptyMetadata(), title: path === '/music/a.wav' ? 'Alpha' : 'Bravo' },
+        duration: 180,
+        cover: null,
+      })),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('grouping-per-track-toggle'))
+    const ids = screen.getAllByTestId(/^chip-.*-Vocals$/)
+    fireEvent.click(ids[0])
+    expect(screen.queryByTestId('app-notice-message')).not.toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() =>
+      expect(screen.queryByTestId(ids[0].getAttribute('data-testid') ?? '')).not.toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    )
+  })
+})

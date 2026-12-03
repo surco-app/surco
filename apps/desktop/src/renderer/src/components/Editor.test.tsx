@@ -4242,6 +4242,29 @@ describe('Editor export control', () => {
     expect(onChange).toHaveBeenCalledWith({ foreignRemoved: ['SERATO_MARKERS_V2'] })
   })
 
+  // Marking a foreign tag for removal is an edit like any other: ⌘Z has to take it back.
+  it('records an undo step before a foreign tag is marked for removal', () => {
+    const { onChange, onRecordUndo } = renderEditor(
+      { id: 'a', foreignTags: [{ name: 'SERATO_MARKERS_V2', value: 'x' }], foreignRemoved: [] },
+      'wav',
+      {
+        editorSections: [
+          { id: 'form', open: true },
+          { id: 'otherTags', open: true },
+          { id: 'properties', open: false },
+          { id: 'quality', open: false },
+          { id: 'normalize', open: false },
+          { id: 'output', open: false },
+        ],
+      },
+    )
+    fireEvent.click(screen.getByTestId('foreign-tag-remove'))
+    expect(onRecordUndo).toHaveBeenCalledWith(['a'])
+    expect(onRecordUndo.mock.invocationCallOrder[0]).toBeLessThan(
+      onChange.mock.invocationCallOrder[0],
+    )
+  })
+
   // The bug this fixes: clicking an already-marked tag un-marks it (removes it from
   // foreignRemoved) instead of doing nothing, so a mis-click is reversible in place.
   it('un-marks a foreign tag already marked for removal', () => {
@@ -4747,6 +4770,16 @@ describe('Editor star rating', () => {
     fireEvent.click(screen.getByTestId('star-4'))
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ meta: expect.objectContaining({ rating: '4' }) }),
+    )
+  })
+
+  // A star click used to leave no undo step, so ⌘Z skipped the rating and reverted an earlier edit.
+  it('records an undo step before the rating changes', () => {
+    const { onChange, onRecordUndo } = renderEditor({ id: 'a' })
+    fireEvent.click(screen.getByTestId('star-4'))
+    expect(onRecordUndo).toHaveBeenCalledWith(['a'])
+    expect(onRecordUndo.mock.invocationCallOrder[0]).toBeLessThan(
+      onChange.mock.invocationCallOrder[0],
     )
   })
 
