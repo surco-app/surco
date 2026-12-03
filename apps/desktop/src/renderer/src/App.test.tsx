@@ -20387,11 +20387,17 @@ describe('App Suenan parecido activation', () => {
   // The download can take minutes; by then the DJ is somewhere else, so the yes only turns the
   // feature on and the view waits for them to ask again.
   it('does not open the Similar to list by itself once the download is ready', async () => {
-    const enable = similarApi({})
+    const getSettings = vi.fn().mockResolvedValue(settings({ similarSound: false }))
+    const enable = similarApi({ getSettings })
     await openMenuItem()
+    const reads = getSettings.mock.calls.length
+    getSettings.mockResolvedValue(settings({ similarSound: true }))
     fireEvent.click(await screen.findByTestId('confirm-ok'))
-    await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
-    await act(async () => {})
+    await waitFor(() => expect(getSettings.mock.calls.length).toBeGreaterThan(reads))
+    expect(enable).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await getSettings.mock.results.at(-1)?.value
+    })
     expect(screen.queryByTestId('active-filter-similar')).toBeNull()
   })
 
@@ -20692,9 +20698,18 @@ describe('App Similar to list', () => {
     await waitFor(() => expect(titles()).toEqual(['Bravo']))
     const search = screen.getByTestId('track-search')
     search.focus()
-    fireEvent.change(search, { target: { value: '' } })
-    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
-    await new Promise((r) => setTimeout(r, 100))
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    try {
+      fireEvent.change(search, { target: { value: '' } })
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+      act(() => {
+        for (let round = 0; round < 20 && frames.length > 0; round++)
+          for (const frame of frames.splice(0)) frame(0)
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
     expect(search).toHaveFocus()
   })
 
