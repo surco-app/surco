@@ -680,14 +680,17 @@ const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   queueChecks.settled(program, result)
   void autoMarker.settled(program, result)
 }
-// A discard drops the marks' ops without settling them: marking again releases them.
 const queueDiscarded = (program: CueProgram): void => {
   queueChecks.discarded(program)
-  void autoMarker.mark(program)
 }
 const programQueueDeps: ProgramQueueDeps = {
   broadcast,
   settled: queueSettled,
+  discarded: (program, ops) =>
+    autoMarker.discarded(
+      program,
+      ops.map((op) => op.id),
+    ),
   moments,
   serial: serialLibraryFlush,
   processes: DJ_PROCESSES,

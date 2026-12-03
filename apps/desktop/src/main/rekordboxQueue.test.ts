@@ -373,10 +373,24 @@ describe('rekordbox queue', () => {
     expect(onDiscard).not.toHaveBeenCalled()
     q.enqueue([], [a])
     q.discard()
-    expect(onDiscard).toHaveBeenLastCalledWith([a])
+    expect(onDiscard).toHaveBeenLastCalledWith([a], [])
     q.enqueue([rename], [b])
     q.discardCurrent()
-    expect(onDiscard).toHaveBeenLastCalledWith([b])
+    expect(onDiscard).toHaveBeenLastCalledWith([b], [rename])
+  })
+
+  // Surco's marks for a new track wait on their op: a discard forgets them, so whoever
+  // keeps them has to hear which ops went, even with no repoint among them.
+  it('hands the ops a discard or a restore drops to onDiscard too', () => {
+    const onDiscard = vi.fn()
+    const q = createRekordboxQueue(deps({ onDiscard }))
+    q.enqueue([rename])
+    q.discard()
+    expect(onDiscard).toHaveBeenLastCalledWith([], [rename])
+    q.enqueue([rename])
+    q.discardCurrent()
+    expect(onDiscard).toHaveBeenCalledTimes(2)
+    expect(onDiscard).toHaveBeenLastCalledWith([], [rename])
   })
 
   it('lifts the hold on this collection without discarding what waits for another', async () => {

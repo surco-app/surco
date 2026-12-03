@@ -9,6 +9,7 @@ export interface AutoMarker {
   mark(program: DjProgram): Promise<void>
   afterFlush(added: FlushOutcome['added']): Promise<void>
   settled(program: DjProgram, result: QueueApply | 'threw'): Promise<void>
+  discarded(program: DjProgram, opIds: string[]): void
   waiting(program: DjProgram): boolean
 }
 
@@ -61,6 +62,17 @@ export function createAutoMarker(
       }
       const waiting = new Set(pending.of(program).flatMap((m) => (m.opId ? [] : [m.path])))
       if (result.written.some((w) => waiting.has(w.path))) await mark(program)
+    },
+    // Discarding the queue throws Surco's marks away with it: the track is not marked again.
+    discarded(program, opIds) {
+      try {
+        for (const id of opIds) {
+          const mark = pending.byOp(id)
+          if (mark?.program === program) pending.remove(mark.path, program)
+        }
+      } catch (err) {
+        log.warn(`auto mark could not forget the discarded marks in ${program}: ${String(err)}`)
+      }
     },
     waiting(program) {
       // The setting may be turned off on another Mac, through synced settings, without the

@@ -253,6 +253,30 @@ describe('createAutoMarker', () => {
     expect(pending.all()).toEqual([])
   })
 
+  it('discarding Surco’s queued cues forgets the track, since the DJ threw those marks away', async () => {
+    const { marker, pending, queue } = setup()
+    pending.add([
+      { path: PATH, program: 'rekordbox', addedAt: 1 },
+      { path: '/music/b.mp3', program: 'rekordbox', addedAt: 1 },
+    ])
+    pending.queued(PATH, 'rekordbox', 'op-q')
+    pending.queued('/music/b.mp3', 'rekordbox', 'op-kept')
+    queue.enqueue([
+      {
+        id: 'op-kept',
+        kind: 'cues',
+        contentId: '102',
+        path: '/music/b.mp3',
+        label: 'b',
+        fingerprint: 'f',
+      },
+    ])
+    marker.discarded('rekordbox', ['op-q'])
+    await marker.mark('rekordbox')
+    expect(pending.all().map((m) => m.path)).toEqual(['/music/b.mp3'])
+    expect(queue.enqueue).toHaveBeenCalledTimes(1)
+  })
+
   it('never rejects into the flush or the queue when the waiting list cannot be saved', async () => {
     const store = memoryStore()
     const { marker } = setup({ store })

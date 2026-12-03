@@ -127,8 +127,8 @@ async function markOne(
   return true
 }
 
-// A mark whose op left the queue without settling (a save over it, an undo, a discard) would
-// wait forever. During an apply the queue drops its ops before they settle, so then it waits.
+// A mark whose op left the queue without settling (a save over it, an undo) would wait
+// forever. During an apply the queue drops its ops before they settle, so then it waits.
 function releaseLost(
   program: DjProgram,
   deps: AutoMarkDeps,

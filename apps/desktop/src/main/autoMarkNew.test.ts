@@ -287,7 +287,7 @@ describe('markPending', () => {
     expect(pending.all()).toEqual([])
   })
 
-  it('marks again a track whose queued cues left the queue without settling, since a save over them, an undo or a discard would leave it waiting forever', async () => {
+  it('marks again a track whose queued cues left the queue without settling, since a save over them or an undo would leave it waiting forever', async () => {
     const { deps, pending, queue } = setup('rekordbox')
     pending.queued(PATH, 'rekordbox', 'gone')
     await markPending('rekordbox', deps)
