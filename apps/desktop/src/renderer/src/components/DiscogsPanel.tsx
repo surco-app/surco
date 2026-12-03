@@ -155,6 +155,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     loading,
     busy,
     searchPending,
+    run,
     noResults,
     error,
     failedSources,
@@ -176,9 +177,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     choosingBest: liveChoosingBest,
   }
   const view = useRef(liveView)
-  const viewQuery = useRef(query)
-  const searchChanged = viewQuery.current !== query
-  viewQuery.current = query
+  const viewRun = useRef(run)
+  const searchChanged = viewRun.current !== run
+  viewRun.current = run
   if (!pointerIn || userActed.current || searchChanged) {
     view.current = liveView
     userActed.current = false

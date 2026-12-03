@@ -34,6 +34,7 @@ function browser(overrides: Partial<DiscogsBrowser>): DiscogsBrowser {
     loading: false,
     busy: false,
     searchPending: false,
+    run: 'r',
     noResults: false,
     error: '',
     failedSources: [],
@@ -1025,7 +1026,7 @@ describe('DiscogsPanel while the pointer is over the results', () => {
       }),
     )
     fireEvent.pointerEnter(screen.getByTestId('discogs-results'))
-    rerender(panel(browser({ query: 'y', results: [a, b] })))
+    rerender(panel(browser({ query: 'x', run: 'r2', results: [a, b] })))
     expect(screen.getAllByTestId('discogs-result')[0]).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByTestId('result-suggested')).toBeNull()
   })
