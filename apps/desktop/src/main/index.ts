@@ -105,6 +105,8 @@ import {
 } from './applemusic'
 import { appMenuTemplate } from './appMenu'
 import { registerAudioIpc } from './audioIpc'
+import { createAutoMarkPending } from './autoMarkPending'
+import { createAutoMarker } from './autoMarkWiring'
 import { bakenCommand } from './bakenPath'
 import { cachedBeatGrid, cachedGridAudit } from './beatGridCache'
 import { setBeatportSession } from './beatport'
@@ -168,7 +170,12 @@ import { createFileSignatures } from './fileSignatures'
 import { createMenuT, resolveMenuLocale } from './i18n'
 import { fileIdentity, isSameFile, removeRenamedOriginal } from './inplace'
 import { setLibraryBackupRoot } from './libraryBackups'
-import { libraryCopyInfo, libraryTracksOf, type RootLibraries } from './libraryFileUse'
+import {
+  type LibraryLocations,
+  libraryCopyInfo,
+  libraryTracksOf,
+  type RootLibraries,
+} from './libraryFileUse'
 import {
   conversionPrograms,
   currentLibraryStatus,
@@ -626,9 +633,53 @@ const traktorWritePath = (): string => {
   const path = getSettings().traktorNmlPath
   return path && existsSync(path) ? path : ''
 }
+const libraryLocations = (): LibraryLocations => ({
+  rekordbox: rekordboxCollectionPath(),
+  engine: getSettings().engineLibraryDir,
+  traktor: traktorReadPath(),
+  ...rootLibraries(),
+})
+const autoMarkPending = createAutoMarkPending(
+  fileStore(join(app.getPath('userData'), 'auto-mark-pending.json')),
+)
+const autoMarker = createAutoMarker({
+  enabled: () => getSettings().cueAutoMarkNew,
+  settings: getSettings,
+  pending: autoMarkPending,
+  trackOf: async (path, program) =>
+    (await libraryTracksOf(path, libraryLocations(), { realPath: (p: string) => realpathSync(p) }))[
+      program
+    ],
+  source: (program) => cueSources[program],
+  queue: (program) => {
+    const { queue, applyQuietly } = programQueues[program]
+    return {
+      enqueue: (ops) => queue.enqueue(ops),
+      queuedOps: () => queue.queuedOps(),
+      cuesOp: (contentId) => queue.cuesOp(contentId),
+      state: () => queue.state(),
+      applyQuietly: () => applyQuietly(),
+    }
+  },
+  taste: () => cueTaste.profile()?.taste ?? null,
+  unsaved: () => unsavedCueTracks,
+  provisional: { add: (entry) => provisionalCues.add(entry) },
+  review: replacedStore,
+  poke: (program) => programQueues[program].watch.poke(),
+})
+// A section is ready once the renderer has its queue: tracks still waiting from an earlier run
+// are tried then, the way rekordbox's provisional cues are adjusted at launch.
+const markAndPoke = (program: CueProgram) => () => {
+  void autoMarker.mark(program)
+  programQueues[program].watch.poke()
+}
+const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
+  queueChecks.settled(program, result)
+  void autoMarker.settled(program, result)
+}
 const programQueueDeps: ProgramQueueDeps = {
   broadcast,
-  settled: (program, result) => queueChecks.settled(program, result),
+  settled: queueSettled,
   moments,
   serial: serialLibraryFlush,
   processes: DJ_PROCESSES,
@@ -677,7 +728,10 @@ const programQueues = {
         stack: stackRepoint,
         onDiscard: (list) => leaveOutAndTell('rekordbox', discardLeftBehind(list)),
       },
-      alwaysWatch: () => getSettings().completeCuesOnClose || provisionalCues.all().length > 0,
+      alwaysWatch: () =>
+        getSettings().completeCuesOnClose ||
+        provisionalCues.all().length > 0 ||
+        autoMarker.waiting('rekordbox'),
       onClosed: () => {
         completeOnClose({
           enabled: () => getSettings().completeCuesOnClose,
@@ -687,6 +741,7 @@ const programQueues = {
           unsaved: () => unsavedCueTracks,
         })
         adjustProvisionalCues()
+        void autoMarker.mark('rekordbox')
       },
     },
     programQueueDeps,
@@ -715,6 +770,8 @@ const programQueues = {
         stack: stackRepoint,
         onDiscard: (list) => leaveOutAndTell('engine', discardLeftBehind(list)),
       },
+      alwaysWatch: () => autoMarker.waiting('engine'),
+      onClosed: () => void autoMarker.mark('engine'),
     },
     programQueueDeps,
   ),
@@ -750,6 +807,8 @@ const programQueues = {
         onDiscard: (patches) =>
           leaveOutAndTell('traktor', discardedRelocations(patches, bootVolumeName())),
       },
+      alwaysWatch: () => autoMarker.waiting('traktor'),
+      onClosed: () => void autoMarker.mark('traktor'),
     },
     programQueueDeps,
   ),
@@ -788,6 +847,8 @@ const programQueues = {
         addsTracks: false,
         onDiscard: (list) => leaveOutAndTell('serato', discardLeftBehind(list)),
       },
+      alwaysWatch: () => autoMarker.waiting('serato'),
+      onClosed: () => void autoMarker.mark('serato'),
     },
     programQueueDeps,
   ),
@@ -833,6 +894,8 @@ const programQueues = {
         stack: stackRepoint,
         onDiscard: (list) => leaveOutAndTell('virtualdj', discardLeftBehind(list)),
       },
+      alwaysWatch: () => autoMarker.waiting('virtualdj'),
+      onClosed: () => void autoMarker.mark('virtualdj'),
     },
     programQueueDeps,
   ),
@@ -894,6 +957,64 @@ const adjustProvisionalCuesOnLaunch = async (): Promise<void> => {
   if (provisionalCues.all().length > 0 && !(await DJ_PROCESSES.rekordbox.isRunning()))
     adjustProvisionalCues()
   rekordboxQueueWatch.poke()
+}
+const cueSourceHost = {
+  collection: rekordboxCollectionPath,
+  beatGrid: cachedBeatGrid,
+  gridAudit: cachedGridAudit,
+  words: cachedCueWaveWords,
+  fine: cachedCueWaveFine,
+}
+const cueSources = {
+  rekordbox: rekordboxCueSource({
+    ...cueSourceHost,
+    queue: rekordboxQueue,
+    applyQuietly: () => applyRekordboxQueueQuietly(),
+  }),
+  engine: engineCueSource(
+    {
+      libraryDir: () => getSettings().engineLibraryDir,
+      queue: engineCueQueue,
+      applyQuietly: () => applyEngineCueQueueQuietly(),
+      words: cachedCueWaveWords,
+    },
+    rekordboxCollectionPath,
+    cachedBeatGrid,
+    cachedGridAudit,
+  ),
+  traktor: traktorCueSource(
+    {
+      nml: traktorReadPath,
+      bootVolume: () => bootVolumeName(),
+      queue: traktorCueQueue,
+      applyQuietly: () => applyTraktorCueQueueQuietly(),
+      words: cachedCueWaveWords,
+      fine: cachedCueWaveFine,
+    },
+    rekordboxCollectionPath,
+    cachedBeatGrid,
+    cachedGridAudit,
+  ),
+  serato: seratoCueSource(
+    {
+      queue: seratoCueQueue,
+      applyQuietly: () => programQueues.serato.applyQuietly(),
+      words: cachedCueWaveWords,
+      fine: cachedCueWaveFine,
+    },
+    rekordboxCollectionPath,
+  ),
+  virtualdj: virtualdjCueSource(
+    {
+      roots: virtualdjRoots,
+      words: cachedCueWaveWords,
+      fine: cachedCueWaveFine,
+      beatGrid: cachedBeatGrid,
+      queue: virtualdjCueQueue,
+      applyQuietly: () => programQueues.virtualdj.applyQuietly(),
+    },
+    rekordboxCollectionPath,
+  ),
 }
 const followEngineSize = librarySizeFollower({
   enabled: () => getSettings().syncEngineDj,
@@ -1411,6 +1532,7 @@ function registerIpc(): void {
       if (win) buildAppMenu(win)
     }
     if (effects.pokeRekordboxWatch) rekordboxQueueWatch.poke()
+    if (effects.clearAutoMarkPending) autoMarkPending.clear()
     const queues = { rekordbox: rekordboxQueue, engine: engineCueQueue, traktor: traktorCueQueue }
     for (const program of effects.announce) queues[program].announce()
     return settingsForRenderer(next)
@@ -1725,9 +1847,12 @@ function registerIpc(): void {
       cueQueue: rekordboxQueueSection(rekordboxQueue, {
         isClosed: async () => !(await DJ_PROCESSES.rekordbox.isRunning()),
         onWaiting: rekordboxQueueWatch.poke,
-        onReady: () => void adjustProvisionalCuesOnLaunch(),
+        onReady: () => {
+          void adjustProvisionalCuesOnLaunch()
+          void autoMarker.mark('rekordbox')
+        },
         beginMoment: (reason) => moments.begin(reason, ['rekordbox']),
-        onSettled: (result) => queueChecks.settled('rekordbox', result),
+        onSettled: (result) => queueSettled('rekordbox', result),
         onDiscarded: () => queueChecks.discarded('rekordbox'),
       }),
     },
@@ -1753,9 +1878,9 @@ function registerIpc(): void {
       cueQueue: rekordboxQueueSection(engineCueQueue, {
         isClosed: async () => !(await DJ_PROCESSES.engine.isRunning()),
         onWaiting: engineCueQueueWatch.poke,
-        onReady: engineCueQueueWatch.poke,
+        onReady: markAndPoke('engine'),
         beginMoment: (reason) => moments.begin(reason, ['engine']),
-        onSettled: (result) => queueChecks.settled('engine', result),
+        onSettled: (result) => queueSettled('engine', result),
         onDiscarded: () => queueChecks.discarded('engine'),
       }),
     },
@@ -1780,9 +1905,9 @@ function registerIpc(): void {
       cueQueue: rekordboxQueueSection(traktorCueQueue, {
         isClosed: async () => !(await DJ_PROCESSES.traktor.isRunning()),
         onWaiting: traktorCueQueueWatch.poke,
-        onReady: traktorCueQueueWatch.poke,
+        onReady: markAndPoke('traktor'),
         beginMoment: (reason) => moments.begin(reason, ['traktor']),
-        onSettled: (result) => queueChecks.settled('traktor', result),
+        onSettled: (result) => queueSettled('traktor', result),
         onDiscarded: () => queueChecks.discarded('traktor'),
       }),
     },
@@ -1802,8 +1927,8 @@ function registerIpc(): void {
       cueQueue: waitingCueQueueSection(seratoCueQueue, {
         isRunning: DJ_PROCESSES.serato.isRunning,
         onWaiting: seratoCueQueueWatch.poke,
-        onReady: seratoCueQueueWatch.poke,
-        onSettled: (result) => queueChecks.settled('serato', result),
+        onReady: markAndPoke('serato'),
+        onSettled: (result) => queueSettled('serato', result),
         onDiscarded: () => queueChecks.discarded('serato'),
       }),
     },
@@ -1825,19 +1950,12 @@ function registerIpc(): void {
       cueQueue: waitingCueQueueSection(virtualdjCueQueue, {
         isRunning: DJ_PROCESSES.virtualdj.isRunning,
         onWaiting: virtualdjCueQueueWatch.poke,
-        onReady: virtualdjCueQueueWatch.poke,
-        onSettled: (result) => queueChecks.settled('virtualdj', result),
+        onReady: markAndPoke('virtualdj'),
+        onSettled: (result) => queueSettled('virtualdj', result),
         onDiscarded: () => queueChecks.discarded('virtualdj'),
       }),
     },
   })
-  const cueSourceHost = {
-    collection: rekordboxCollectionPath,
-    beatGrid: cachedBeatGrid,
-    gridAudit: cachedGridAudit,
-    words: cachedCueWaveWords,
-    fine: cachedCueWaveFine,
-  }
   registerCuesIpc({
     collection: rekordboxCollectionPath,
     beginMoment: moments.begin,
@@ -1854,67 +1972,8 @@ function registerIpc(): void {
         noteWritten: (p) => fileSignatures.changed(p),
       }),
     twins: (file) =>
-      libraryTracksOf(
-        file,
-        {
-          rekordbox: rekordboxCollectionPath(),
-          engine: getSettings().engineLibraryDir,
-          traktor: traktorReadPath(),
-          ...rootLibraries(),
-        },
-        { realPath: (p: string) => realpathSync(p) },
-      ),
-    sources: {
-      rekordbox: rekordboxCueSource({
-        ...cueSourceHost,
-        queue: rekordboxQueue,
-        applyQuietly: () => applyRekordboxQueueQuietly(),
-      }),
-      engine: engineCueSource(
-        {
-          libraryDir: () => getSettings().engineLibraryDir,
-          queue: engineCueQueue,
-          applyQuietly: () => applyEngineCueQueueQuietly(),
-          words: cachedCueWaveWords,
-        },
-        rekordboxCollectionPath,
-        cachedBeatGrid,
-        cachedGridAudit,
-      ),
-      traktor: traktorCueSource(
-        {
-          nml: traktorReadPath,
-          bootVolume: () => bootVolumeName(),
-          queue: traktorCueQueue,
-          applyQuietly: () => applyTraktorCueQueueQuietly(),
-          words: cachedCueWaveWords,
-          fine: cachedCueWaveFine,
-        },
-        rekordboxCollectionPath,
-        cachedBeatGrid,
-        cachedGridAudit,
-      ),
-      serato: seratoCueSource(
-        {
-          queue: seratoCueQueue,
-          applyQuietly: () => programQueues.serato.applyQuietly(),
-          words: cachedCueWaveWords,
-          fine: cachedCueWaveFine,
-        },
-        rekordboxCollectionPath,
-      ),
-      virtualdj: virtualdjCueSource(
-        {
-          roots: virtualdjRoots,
-          words: cachedCueWaveWords,
-          fine: cachedCueWaveFine,
-          beatGrid: cachedBeatGrid,
-          queue: virtualdjCueQueue,
-          applyQuietly: () => programQueues.virtualdj.applyQuietly(),
-        },
-        rekordboxCollectionPath,
-      ),
-    },
+      libraryTracksOf(file, libraryLocations(), { realPath: (p: string) => realpathSync(p) }),
+    sources: cueSources,
   })
   registerCueTasteIpc({
     taste: cueTaste,
@@ -2112,6 +2171,7 @@ function registerIpc(): void {
         leaveTraktorOutWhereStayed(outcome.traktor)
         for (const [program, paths] of Object.entries(outcome.stayed ?? {}))
           leaveOutAndTell(program as WritableProgram, paths)
+        void autoMarker.afterFlush(outcome.added)
       } finally {
         await verifyRegistry
           .afterFlush(outcome, upTo)

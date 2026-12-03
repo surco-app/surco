@@ -1,0 +1,199 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DropInput, DropProposal, DropTaste } from '../shared/autoCue'
+import { MIX_IN, normalizeCueFlows } from '../shared/cueFlows'
+import type { DjProgram } from '../shared/djProgram'
+import type { RekordboxQueueState, TrackCues } from '../shared/types'
+import type { AutoMarkDeps } from './autoMarkNew'
+import { createAutoMarkPending } from './autoMarkPending'
+import { createAutoMarker } from './autoMarkWiring'
+import type { CueSource } from './cueSource'
+import type { QueueApply, QueueStore } from './rekordboxQueue'
+
+const dropProposals = vi.hoisted(() =>
+  vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),
+)
+vi.mock('../shared/autoCue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../shared/autoCue')>()
+  return { ...actual, autoCue: { ...actual.autoCue, dropProposals } }
+})
+
+function memoryStore(): QueueStore {
+  let text: string | null = null
+  return {
+    read: () => text,
+    write: (t) => {
+      text = t
+    },
+    setAside: () => {
+      text = null
+    },
+  }
+}
+
+const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+const WORDS = new Uint16Array(3000)
+const EMPTY: RekordboxQueueState = { tracks: 0, changes: 0, items: [] }
+const PATH = '/music/Artist - Song.aiff'
+
+const read: TrackCues = {
+  contentId: '101',
+  analysed: true,
+  grid: GRID,
+  strong: [],
+  phrases: [],
+  cues: [],
+  wave: null,
+  durationMs: 400_000,
+  fingerprint: 'fp-1',
+  gridFingerprint: 'g-1',
+}
+
+function setup(over: { enabled?: boolean; trackOf?: AutoMarkDeps['trackOf'] } = {}) {
+  const pending = createAutoMarkPending(memoryStore())
+  const source = {
+    trackCues: vi.fn(async () => read),
+    waveDetail: vi.fn(async () => WORDS),
+    dropInput: vi.fn(async () => ({ grid: GRID, phrases: [], words: WORDS })),
+    surcoGrid: vi.fn(async () => null),
+  } as unknown as CueSource
+  const queue = {
+    enqueue: vi.fn(),
+    queuedOps: vi.fn(() => []),
+    cuesOp: vi.fn(() => undefined),
+    state: vi.fn(() => EMPTY),
+    applyQuietly: vi.fn(),
+  }
+  const review = { markedFor: vi.fn() }
+  const poke = vi.fn<(program: DjProgram) => void>()
+  let ids = 0
+  const trackOf = vi.fn(over.trackOf ?? (async () => '101'))
+  const marker = createAutoMarker({
+    enabled: () => over.enabled ?? true,
+    settings: () => ({
+      activeCueFlow: MIX_IN.id,
+      cueFlows: normalizeCueFlows(undefined),
+      cueQuantize: 'bar',
+      cueLettersByTime: false,
+    }),
+    pending,
+    trackOf,
+    source: () => source,
+    queue: () => queue,
+    taste: () => null,
+    unsaved: () => new Set(),
+    provisional: { add: vi.fn() },
+    newId: () => `op-${++ids}`,
+    review,
+    poke,
+    now: () => 7,
+  })
+  return { marker, pending, queue, review, poke, trackOf }
+}
+
+const applied = (over: Partial<Extract<QueueApply, { status: 'applied' }>> = {}): QueueApply => ({
+  status: 'applied',
+  tracks: 0,
+  changes: 0,
+  notices: [],
+  written: [],
+  outcomes: [],
+  ...over,
+})
+
+beforeEach(() => {
+  dropProposals.mockReset().mockReturnValue([{ ms: 64 * 2000, sure: true, quietBars: 8 }])
+})
+
+describe('createAutoMarker', () => {
+  it('keeps every track a flush added waiting in its program and marks the programs that got one', async () => {
+    const { marker, pending, poke, trackOf } = setup()
+    await marker.afterFlush({ rekordbox: [PATH], traktor: ['/music/b.mp3'], engine: [] })
+    expect(pending.all()).toEqual([
+      { path: PATH, program: 'rekordbox', addedAt: 7, opId: expect.any(String) },
+      { path: '/music/b.mp3', program: 'traktor', addedAt: 7, opId: expect.any(String) },
+    ])
+    expect(trackOf.mock.calls.map(([, program]) => program).sort()).toEqual([
+      'rekordbox',
+      'traktor',
+    ])
+    expect(poke.mock.calls.map(([program]) => program).sort()).toEqual(['rekordbox', 'traktor'])
+  })
+
+  it('keeps nothing from a flush while the setting is off, so no track is marked behind the DJ’s back', async () => {
+    const { marker, pending, trackOf } = setup({ enabled: false })
+    await marker.afterFlush({ rekordbox: [PATH] })
+    expect(pending.all()).toEqual([])
+    expect(trackOf).not.toHaveBeenCalled()
+  })
+
+  it('marks one program at a time, so a flush and a settle firing together queue a track once', async () => {
+    let release: (id: string) => void = () => {}
+    const first = new Promise<string>((resolve) => {
+      release = resolve
+    })
+    const { marker, pending, queue, trackOf } = setup({
+      trackOf: vi
+        .fn<AutoMarkDeps['trackOf']>()
+        .mockImplementationOnce(() => first)
+        .mockResolvedValue('101'),
+    })
+    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    const one = marker.mark('rekordbox')
+    const two = marker.mark('rekordbox')
+    await Promise.resolve()
+    expect(trackOf).toHaveBeenCalledTimes(1)
+    release('101')
+    await Promise.all([one, two])
+    expect(queue.enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('never rejects into the queue or the flush that called it', async () => {
+    const { marker, pending, queue } = setup()
+    pending.add([{ path: PATH, program: 'engine', addedAt: 1 }])
+    queue.state.mockImplementation(() => {
+      throw new Error('boom')
+    })
+    await expect(marker.mark('engine')).resolves.toBeUndefined()
+    queue.state.mockImplementation(() => EMPTY)
+    await marker.mark('engine')
+    expect(queue.enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('lists an applied mark in To review once the queue settles', async () => {
+    const { marker, pending, review } = setup()
+    pending.add([{ path: PATH, program: 'serato', addedAt: 1 }])
+    pending.queued(PATH, 'serato', 'op-9')
+    await marker.settled(
+      'serato',
+      applied({ outcomes: [{ id: 'op-9', applied: true, notices: [] }] }),
+    )
+    expect(review.markedFor).toHaveBeenCalledWith(PATH, 'serato')
+    expect(pending.all()).toEqual([])
+  })
+
+  it('marks a waiting track once its program’s queue has added it, since only then can it be found', async () => {
+    const { marker, pending, queue } = setup()
+    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    await marker.settled('rekordbox', applied({ written: [{ path: PATH, wanted: [] }] }))
+    expect(queue.enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads no library after an apply that added none of the waiting tracks', async () => {
+    const { marker, pending, trackOf } = setup()
+    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    await marker.settled(
+      'rekordbox',
+      applied({ written: [{ path: '/music/other.mp3', wanted: [] }] }),
+    )
+    await marker.settled('rekordbox', 'threw')
+    await marker.settled('rekordbox', { status: 'refused', reason: 'rekordbox-running' })
+    expect(trackOf).not.toHaveBeenCalled()
+  })
+
+  it('keeps watching a program while a track waits there, so its close can mark it', () => {
+    const { marker, pending } = setup()
+    pending.add([{ path: PATH, program: 'traktor', addedAt: 1 }])
+    expect(marker.waiting('traktor')).toBe(true)
+    expect(marker.waiting('engine')).toBe(false)
+  })
+})
