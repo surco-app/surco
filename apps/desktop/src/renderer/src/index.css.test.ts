@@ -855,17 +855,18 @@ describe('dropdown menu keyboard focus', () => {
   })
 })
 
-describe('forced colors (Windows High Contrast)', () => {
-  function block(open: string): string {
-    const start = css.indexOf(open)
-    if (start === -1) return ''
-    let depth = 0
-    for (let i = css.indexOf('{', start); i < css.length; i++) {
-      if (css[i] === '{') depth++
-      if (css[i] === '}' && --depth === 0) return css.slice(start, i + 1)
-    }
-    return ''
+function block(open: string): string {
+  const start = css.indexOf(open)
+  if (start === -1) return ''
+  let depth = 0
+  for (let i = css.indexOf('{', start); i < css.length; i++) {
+    if (css[i] === '{') depth++
+    if (css[i] === '}' && --depth === 0) return css.slice(start, i + 1)
   }
+  return ''
+}
+
+describe('forced colors (Windows High Contrast)', () => {
   const forced = block('@media (forced-colors: active)')
 
   it('draws the keyboard focus as an outline, since forced colors strips every shadow', () => {
@@ -1186,24 +1187,23 @@ describe('list row cursor', () => {
 // The section strip of the cue editor labels each run in text-label size, so its chips need
 // 4.5:1 on the editor panel in both themes. Measured in the app: light Chorus, white over the
 // accent at 70%, read 3.2:1; dark Chorus read 4.2:1 and dark Bridge 4.4:1. Each chip's fill is
-// resolved from its token here, so a palette change that drops a label below AA fails.
+// resolved from its theme's own block only, so a later scoped or media rule declaring the same
+// token is never mistaken for the theme's value.
 describe('cue section chips (WCAG 1.4.3 AA)', () => {
-  const blocks = { dark: css.slice(0, split), light: css.slice(split) }
+  const blocks = { dark: block('@theme {'), light: block(':root[data-theme="light"] {') }
   const palettes = { dark, light }
 
   const fillOf = (theme: keyof typeof blocks, kind: keyof typeof TONE): string => {
     const t = palettes[theme]
     const direct = TONE[kind].match(/bg-\[var\(--(color-[\w-]+)\)\]\/(\d+)/)
     if (direct) return blend(t[direct[1]], t['color-panel'], Number(direct[2]) / 100)
-    const token = TONE[kind].match(/bg-\[var\(--(color-phrase-[\w-]+)\)\]/)?.[1]
-    if (!token) throw new Error(`no fill for ${kind}`)
-    const decls = [...blocks[theme].matchAll(new RegExp(`--${token}:\\s*([^;]+);`, 'g'))]
-    const value = decls[decls.length - 1]?.[1]
-    const whole = value?.match(/^var\(--(color-[\w-]+)\)$/)
-    if (whole) return t[whole[1]]
-    const mixed = value?.match(/^color-mix\(in \w+, var\(--(color-[\w-]+)\) (\d+)%, transparent\)$/)
-    if (!mixed) throw new Error(`unreadable ${token} in ${theme}: ${value}`)
-    return blend(t[mixed[1]], t['color-panel'], Number(mixed[2]) / 100)
+    const mixed = TONE[kind].match(
+      /bg-\[color-mix\(in_\w+,var\(--(color-[\w-]+)\)_var\(--(phrase-[\w-]+)\),transparent\)\]/,
+    )
+    if (!mixed) throw new Error(`no fill for ${kind}`)
+    const share = blocks[theme].match(new RegExp(`--${mixed[2]}:\\s*(\\d+)%;`))?.[1]
+    if (!share) throw new Error(`no --${mixed[2]} in the ${theme} block`)
+    return blend(t[mixed[1]], t['color-panel'], Number(share) / 100)
   }
 
   const labelOf = (theme: keyof typeof blocks, kind: keyof typeof TONE): string => {
