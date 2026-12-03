@@ -55,10 +55,10 @@ export interface MatchingStep {
 
 export function useMatchingSteps(
   notify: (text: string, tone: 'neutral' | 'danger') => void,
-): (steps: MatchingStep[]) => Promise<RekordboxEditResult> {
+): (steps: MatchingStep[], undoable?: boolean) => Promise<RekordboxEditResult> {
   const finish = useMatchingFinish(notify)
   return useCallback(
-    async (steps) => {
+    async (steps, undoable = false) => {
       const inRekordbox = steps.some((s) => s.pair)
       let result: RekordboxEditResult = { applied: true }
       let telling: RekordboxEditResult | null = null
@@ -83,6 +83,7 @@ export function useMatchingSteps(
         inRekordbox,
         steps.some((s) => s.action === 'add'),
         telling ?? result,
+        undoable,
       )
     },
     [finish],
@@ -95,11 +96,12 @@ function useMatchingFinish(
   inRekordbox: boolean,
   adds: boolean,
   result: RekordboxEditResult,
+  undoable?: boolean,
 ) => Promise<RekordboxEditResult> {
   const queryClient = useQueryClient()
   const { t: tr } = useTranslation()
   return useCallback(
-    async (inRekordbox, adds, result) => {
+    async (inRekordbox, adds, result, undoable = false) => {
       void queryClient.invalidateQueries({ queryKey: MATCHING_PAIRS_QUERY })
       if (!inRekordbox) {
         if (adds) notify(tr('sources.matchingSaved'), 'neutral')
@@ -109,7 +111,9 @@ function useMatchingFinish(
         queryClient.invalidateQueries({ queryKey: ['source-tree', 'rekordbox'] }),
         queryClient.invalidateQueries({ queryKey: ['source-playlist', 'rekordbox'] }),
       ])
-      notifyResult(result, adds, notify, tr)
+      // The caller's Undo notice says what happened, and that it can be taken back while it
+      // waits; the line about rekordbox being open would only cover it.
+      if (!(undoable && 'queued' in result)) notifyResult(result, adds, notify, tr)
       return result
     },
     [queryClient, tr, notify],
@@ -146,10 +150,11 @@ export function useMatchingEdit(
   pair: [string, string] | null,
   label: string,
   paths: [string, string] | null,
+  undoable?: boolean,
 ) => Promise<RekordboxEditResult> {
   const runSteps = useMatchingSteps(notify)
   return useCallback(
-    (action, pair, label, paths) => runSteps([{ action, pair, label, paths }]),
+    (action, pair, label, paths, undoable) => runSteps([{ action, pair, label, paths }], undoable),
     [runSteps],
   )
 }

@@ -3921,7 +3921,7 @@ export default function App(): React.JSX.Element {
       inRekordbox && selectedContentId
         ? ([selectedContentId, partner.contentId] as [string, string])
         : rekordboxPairOf(paths)
-    void editMatching('remove', pair, label, paths).then((result) => {
+    void editMatching('remove', pair, label, paths, true).then((result) => {
       if (result.applied || 'queued' in result)
         offerUndo(tr('notices.matchingRemoved', { name: partner.title }), () => {
           void editMatching('add', pair, label, paths)
@@ -4060,15 +4060,24 @@ export default function App(): React.JSX.Element {
       const entryOf = new Map(
         (matchingEntries ?? []).flatMap((e) => (e.contentId ? [[e.contentId, e] as const] : [])),
       )
+      // A pair still waiting for rekordbox is seldom in its Matching playlist yet: the
+      // collection names and places that side, as it does for the editor's partners.
+      const sideOf = (id: string) => {
+        const e = entryOf.get(id)
+        const track = collectionById.get(id)
+        return e
+          ? { title: e.preview?.title ?? '', path: e.path }
+          : { title: track?.title ?? '', path: track?.path }
+      }
       const chosen = targets.flatMap((t) => playlistScope?.contentOf.get(t.id) ?? [])
       const pairs = pairsOfBlocks(matchingPairs ?? [], chosen)
       confirmRemoveFromMatching(
         pairs.map((pair) => {
-          const [a, b] = pair.map((id) => entryOf.get(id))
+          const [a, b] = pair.map(sideOf)
           return {
             pair,
-            label: [a, b].map((e) => e?.preview?.title ?? '').join(' · '),
-            paths: a?.path && b?.path ? [a.path, b.path] : null,
+            label: `${a.title} · ${b.title}`,
+            paths: a.path && b.path ? [a.path, b.path] : null,
           }
         }),
         new Set(pairs.flat()).size,

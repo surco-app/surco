@@ -6366,6 +6366,66 @@ describe('App source playlists', () => {
           ),
         )
       })
+
+      // The Undo notice already says the partner went; a second card saying rekordbox is open
+      // would cover it and the DJ would read two messages for one click.
+      it('tells an unpairing left waiting with its Undo notice alone', async () => {
+        const queue = waitingQueue()
+        await openFactory({ dj: playedReads(queue.reads) })
+        fireEvent.click(rowTitled('Alpha'))
+        fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+        await screen.findByTestId('app-notice-action')
+        expect(screen.queryByTestId('rekordbox-edit-notice')).not.toBeInTheDocument()
+      })
+
+      it('stops suggesting the waiting pair in the Matching playlist too', async () => {
+        const queue = waitingQueue()
+        await openFactory({ dj: playedReads(queue.reads) })
+        fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+        fireEvent.click(await screen.findByTestId('matching-suggestion-match'))
+        await waitFor(() => expect(queue.reads.match).toHaveBeenCalled())
+        await waitFor(() => expect(screen.queryByTestId('matching-suggestion')).toBeNull())
+      })
+
+      // A waiting partner is seldom in rekordbox's Matching playlist yet: unnamed and unplaced,
+      // its side was left out, and the pair Surco keeps by file outlived the removal.
+      it('removes from Matching a pair still waiting, by name and by file, though its partner is not in the playlist', async () => {
+        const queue = waitingQueue()
+        const matchAll = vi
+          .fn<ProgramReads['matchAll']>()
+          .mockImplementation(async (_action, pairs) => pairs.map(() => ({ applied: true })))
+        await openFactory({
+          dj: playedReads({
+            ...queue.reads,
+            matchAll,
+            cueQueue: async () => ({
+              tracks: 0,
+              changes: 1,
+              items: [
+                {
+                  key: 'match:w',
+                  label: 'Charlie · Bravo',
+                  parts: [{ kind: 'matching', action: 'add', pair: ['c-l3', 'c-l2'] }],
+                },
+              ],
+            }),
+          }),
+        })
+        fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+        await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+        fireEvent.contextMenu(rowTitled('Charlie'))
+        fireEvent.click(await screen.findByTestId('track-menu-remove'))
+        fireEvent.click(await screen.findByTestId('confirm-ok'))
+        await waitFor(() =>
+          expect(matchAll).toHaveBeenCalledWith(
+            'remove',
+            expect.arrayContaining([{ pair: ['c-l3', 'c-l2'], label: 'Charlie · Bravo' }]),
+          ),
+        )
+        expect(window.api.removeMatchingPairs).toHaveBeenCalledWith(
+          expect.arrayContaining([['/m/c.wav', '/m/b.wav']]),
+        )
+      })
     })
 
     it('offers no Undo for an unpairing rekordbox refused, since nothing changed to take back', async () => {
