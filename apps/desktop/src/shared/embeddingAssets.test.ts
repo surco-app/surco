@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { EMBEDDING_ASSETS, EMBEDDING_MODEL, EMBEDDING_TOTAL_MB } from './embeddingAssets'
 
-const BASE_URL = 'https://github.com/surco-app/surco-releases/releases/download/similar-v1/'
+const BASE_URL = 'https://raw.githubusercontent.com/surco-app/surco-releases/similar-assets/'
 
 describe('EMBEDDING_ASSETS', () => {
   it('pins the exact model and engine so a swapped or truncated download is rejected by size and hash', () => {

@@ -19,7 +19,7 @@
 - Activos (constantes en `src/shared/embeddingAssets.ts`):
   - `yamnet.onnx`, 16 093 417 bytes, sha256 `9405d78c29473acbba0f53f9eced551d5d80a7f6e588cc81178ac0628102853c`
   - `ort-wasm-simd-threaded.wasm`, 14 848 852 bytes, sha256 `4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d`
-  - URL base `https://github.com/surco-app/surco-releases/releases/download/similar-v1/`
+  - URL base `https://raw.githubusercontent.com/surco-app/surco-releases/similar-assets/`
 - El instalador no lleva ningún .wasm de onnxruntime-web: `electron-builder.yml` excluye `node_modules/onnxruntime-web/dist/*.wasm`.
 - Huella: 32 trozos de 2 s a 16 kHz mono, `start_i = round(i * (len - 32000) / 31)`, concatenados; media de las filas de `output_1`. Pista de menos de 2 s: un solo trozo con el audio completo relleno de ceros hasta 32 000 muestras.
 - Parecido: coseno entre huellas centradas en la media del conjunto candidato.
@@ -217,7 +217,7 @@
 
 ### Task 11: Comprobación en la app y cierre
 
-- [ ] **Step 1:** subir los dos activos a la release `similar-v1` de `surco-app/surco-releases` SOLO tras el sí explícito de Vicent (es público). Hasta entonces, probar con un servidor local que sirva los ficheros del scratchpad y `SURCO_SIMILAR_BASE_URL` apuntando a él (Task 6).
+- [ ] **Step 1:** subir los dos activos a la rama `similar-assets` de `surco-app/surco-releases` SOLO tras el sí explícito de Vicent (es público). Hasta entonces, probar con un servidor local que sirva los ficheros del scratchpad y `SURCO_SIMILAR_BASE_URL` apuntando a él (Task 6).
 - [ ] **Step 2:** con la skill `run-desktop` (la app nunca se activa: memoria «App en el Escritorio 2»), activar desde Ajustes, ver la descarga y la pastilla, abrir una pista de una colección de prueba de Traktor y ver el grupo; abrir la vista con clic derecho; desactivar y comprobar que `userData/embeddings` queda vacía.
 - [ ] **Step 3:** medir el ancho de la tarjeta de invitación, el grupo y el item del menú en los 8 idiomas a la anchura real de la ficha; nada cortado.
 - [ ] **Step 4:** revisión con `apple-design` del resultado en la app, skill `/code-review`, pasos de CI sobre el resultado (`npm run lint -w apps/desktop`, `npm run lint -w apps/web`, `npx tsc --build` desde `apps/desktop`, `npm test` con código 0).

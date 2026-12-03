@@ -5,7 +5,8 @@ export interface EmbeddingAsset {
   url: string
 }
 
-const BASE_URL = 'https://github.com/surco-app/surco-releases/releases/download/similar-v1/'
+// A release would be picked up by electron-updater for beta users on the atom feed, so the assets sit on a branch.
+const BASE_URL = 'https://raw.githubusercontent.com/surco-app/surco-releases/similar-assets/'
 
 const asset = (name: string, bytes: number, sha256: string): EmbeddingAsset => ({
   name,

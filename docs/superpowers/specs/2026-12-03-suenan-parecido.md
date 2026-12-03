@@ -16,7 +16,7 @@ Surco escucha las pistas de la colección del usuario y, para una pista, encuent
 ## Descarga, fuera del instalador
 
 - El instalador no lleva ni el modelo ni el .wasm. Al activar se descargan unos 30 MB: `yamnet.onnx` (16 MB) y `ort-wasm-simd-threaded.wasm` (14,8 MB, de la misma versión exacta de onnxruntime-web que lleva la app).
-- Alojados como adjuntos de una release del repo público `surco-app/surco-releases`. URL y SHA-256 fijados en el código; un fichero cuyo hash no coincide se borra y la activación falla.
+- Alojados en la rama `similar-assets` del repo público `surco-app/surco-releases`, servidos desde raw.githubusercontent.com (una release la recogería el actualizador de los usuarios beta). URL y SHA-256 fijados en el código; un fichero cuyo hash no coincide se borra y la activación falla.
 - Desactivar borra los ficheros descargados y todas las huellas.
 
 ## Dónde se activa (D1 + D2)
