@@ -1,25 +1,25 @@
 import { type DjProgram, programOf } from '../../../shared/djProgram'
-import type { ReplacedEntry } from '../../../shared/toReview'
+import { isMarked, type ToReviewEntry } from '../../../shared/toReview'
 import type { SaveCuesRequest, SourcePlaylistEntry } from '../../../shared/types'
 
 const nfc = (p: string) => p.normalize('NFC')
 
-function pendingHere(entry: ReplacedEntry, program: DjProgram): boolean {
+function pendingHere(entry: ToReviewEntry, program: DjProgram): boolean {
   return entry.pending.includes(program)
 }
 
 export function replacedEntryOf(
-  replaced: readonly ReplacedEntry[],
+  replaced: readonly ToReviewEntry[],
   path: string,
   program: DjProgram,
-): ReplacedEntry | undefined {
+): ToReviewEntry | undefined {
   const p = nfc(path)
   const here = replaced.filter((entry) => pendingHere(entry, program))
   // A file can be one track's new copy and another's old one: it is the first's.
   return (
     here.find((entry) => nfc(entry.newPath) === p) ??
-    here.find((entry) => entry.formerPaths?.some((f) => nfc(f) === p)) ??
-    here.find((entry) => nfc(entry.oldPath) === p)
+    here.find((entry) => !isMarked(entry) && entry.formerPaths?.some((f) => nfc(f) === p)) ??
+    here.find((entry) => !isMarked(entry) && nfc(entry.oldPath) === p)
   )
 }
 
@@ -42,7 +42,7 @@ function reviewableByPath(all: readonly SourcePlaylistEntry[]): Map<string, Sour
 
 export function toReviewEntriesFor(
   all: readonly SourcePlaylistEntry[],
-  replaced: readonly ReplacedEntry[],
+  replaced: readonly ToReviewEntry[],
   program: DjProgram,
 ): SourcePlaylistEntry[] {
   const byPath = reviewableByPath(all)
@@ -51,19 +51,21 @@ export function toReviewEntriesFor(
     .map((entry) => ({
       entry,
       now: nfc(entry.newPath),
-      before: [...(entry.formerPaths ?? []).map(nfc).reverse(), nfc(entry.oldPath)],
+      before: isMarked(entry)
+        ? []
+        : [...(entry.formerPaths ?? []).map(nfc).reverse(), nfc(entry.oldPath)],
     }))
   // A file that is one track's new copy and another's old one is listed for the first only.
   // Before the new copy come the paths a queued program may still show, latest first.
   const newCopies = new Set(here.map(({ now }) => now))
-  const listed: { row: SourcePlaylistEntry; entry: ReplacedEntry }[] = []
+  const listed: { row: SourcePlaylistEntry; entry: ToReviewEntry }[] = []
   for (const { entry, now, before } of here) {
     const row =
       byPath.get(now) ??
       before.map((p) => (newCopies.has(p) ? undefined : byPath.get(p))).find(Boolean)
     if (row) listed.push({ row, entry })
   }
-  const unmoved = (entry: ReplacedEntry) => ('unmoved' in entry.shift ? 0 : 1)
+  const unmoved = (entry: ToReviewEntry) => (!isMarked(entry) && 'unmoved' in entry.shift ? 0 : 1)
   return listed
     .sort((a, b) => unmoved(a.entry) - unmoved(b.entry) || b.entry.replacedAt - a.entry.replacedAt)
     .map(({ row }) => row)

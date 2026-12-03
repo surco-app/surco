@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import { DJ_PROGRAMS } from '../shared/djProgram'
-import type { ReplacedEntry } from '../shared/toReview'
+import type { MarkedEntry, ReplacedEntry } from '../shared/toReview'
 import {
   createReplacedStore,
   followingPrograms,
@@ -128,7 +128,7 @@ describe('createReplacedStore', () => {
     store.add(entry())
     store.movePath('/m/new.flac', '/m/new.aiff')
     expect(store.list()[0].newPath).toBe('/m/new.aiff')
-    expect(store.list()[0].oldPath).toBe('/m/old.mp3')
+    expect((store.list()[0] as ReplacedEntry).oldPath).toBe('/m/old.mp3')
   })
 
   // A program whose repoint waits in its queue still shows the file the track was at
@@ -185,7 +185,7 @@ describe('createReplacedStore', () => {
     store.add(entry({ newPath: '/m/other.flac', oldPath: '/m/other.mp3' }))
     store.movePath('/m/new.flac', '/m/other.flac')
     expect(store.list()).toHaveLength(1)
-    expect(store.list()[0].oldPath).toBe('/m/old.mp3')
+    expect((store.list()[0] as ReplacedEntry).oldPath).toBe('/m/old.mp3')
   })
 
   it('keeps the entry at the destination when nothing sits at the source', async () => {
@@ -222,6 +222,81 @@ describe('createReplacedStore', () => {
     const file = await fileIn()
     await writeFile(file, JSON.stringify({ version: 1, entries: [entry(), { newPath: 3 }, null] }))
     expect(createReplacedStore(file).list()).toEqual([entry()])
+  })
+})
+
+const marked = (over: Partial<MarkedEntry> = {}): MarkedEntry => ({
+  newPath: '/m/new.flac',
+  marked: true,
+  replacedAt: 1,
+  pending: ['rekordbox'],
+  ...over,
+})
+
+describe('createReplacedStore marked tracks', () => {
+  it('keeps a track Surco marked across restarts, so it is not lost before the DJ reviews it', async () => {
+    const file = await fileIn()
+    createReplacedStore(file).add(marked())
+    expect(createReplacedStore(file).list()).toEqual([marked()])
+  })
+
+  it('marking a converted track adds the program to its replacement entry instead of a second row', async () => {
+    const store = createReplacedStore(await fileIn())
+    store.add(entry({ pending: ['rekordbox'] }))
+    store.markedFor('/m/new.flac', 'traktor')
+    expect(store.list()).toEqual([entry({ pending: ['rekordbox', 'traktor'] })])
+  })
+
+  it('marking in Traktor after rekordbox joins the same pending list', async () => {
+    const store = createReplacedStore(await fileIn())
+    store.markedFor('/m/new.flac', 'rekordbox')
+    store.markedFor('/m/new.flac', 'traktor')
+    store.markedFor('/m/new.flac', 'traktor')
+    expect(store.list()).toHaveLength(1)
+    expect(store.list()[0].pending).toEqual(['rekordbox', 'traktor'])
+  })
+
+  it('a marked track opens its own entry when nothing else waits at the path', async () => {
+    const store = createReplacedStore(await fileIn())
+    store.markedFor('/m/a.flac', 'rekordbox')
+    expect(store.list()).toMatchObject([
+      { newPath: '/m/a.flac', marked: true, pending: ['rekordbox'] },
+    ])
+  })
+
+  it('Reviewed clears a marked entry and Undo puts it back whole', async () => {
+    const store = createReplacedStore(await fileIn())
+    store.add(marked())
+    const was = store.review('/m/new.flac', ['rekordbox'])
+    expect(store.list()).toEqual([])
+    store.restore(was as MarkedEntry)
+    expect(store.list()).toEqual([marked()])
+  })
+
+  it('a marked entry does not take the place of a replacement whose old file sits at its path', async () => {
+    const store = createReplacedStore(await fileIn())
+    store.add(entry({ newPath: '/m/b.flac', oldPath: '/m/a.mp3' }))
+    store.add(marked({ newPath: '/m/c.flac' }))
+    expect(store.list()).toHaveLength(2)
+  })
+
+  it('follows a marked file when a conversion moves it', async () => {
+    const store = createReplacedStore(await fileIn())
+    store.add(marked({ newPath: '/m/a.mp3' }))
+    store.movePath('/m/a.mp3', '/m/a.flac')
+    expect(store.list()[0].newPath).toBe('/m/a.flac')
+  })
+
+  it('a stored marked entry survives the file check', async () => {
+    const file = await fileIn()
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        entries: [marked(), { newPath: '/m/x', marked: true, pending: [] }],
+      }),
+    )
+    expect(createReplacedStore(file).list()).toEqual([marked()])
   })
 })
 
@@ -276,7 +351,7 @@ describe('recordReplacement', () => {
       ['rekordbox'],
       1,
     )
-    expect(store.list()[0].shift).toEqual({ unmoved: 'unreadable' })
+    expect((store.list()[0] as ReplacedEntry).shift).toEqual({ unmoved: 'unreadable' })
   })
 
   it('keeps the measured shift and the programs to review', async () => {
@@ -411,6 +486,7 @@ describe('keepReplacedForReview', () => {
         calls.push('add')
         if (fails === 'add') throw new Error('disk full')
       },
+      markedFor: () => {},
       review: () => null,
       restore: () => {},
       movePath: () => {
@@ -483,6 +559,7 @@ describe('leaveOutWhereStayed', () => {
       review: () => {
         throw new Error('disk full')
       },
+      markedFor: () => {},
       restore: () => {},
       movePath: () => {},
     }

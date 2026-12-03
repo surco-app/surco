@@ -65,7 +65,7 @@ import {
   shiftGrid,
 } from '../../../shared/gridEdit'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
-import type { ReplacedEntry } from '../../../shared/toReview'
+import { isMarked, type ToReviewEntry } from '../../../shared/toReview'
 import type {
   CueSaveThen,
   QueuedCues,
@@ -609,7 +609,7 @@ function Editing({
   headerSlot: HTMLElement | null
   saveEcho: ReturnType<typeof useCueSaveEcho>
   provisional?: SurcoGrid
-  replaced?: ReplacedEntry
+  replaced?: ToReviewEntry
   actionsRef?: { current: CueActions | null }
   saveThen: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
@@ -2481,16 +2481,26 @@ function Editing({
           >
             {/* The full editor has no section header, so a replaced track's state and its
             Reviewed live here. The notices keep their height when it goes: the wave stays. */}
-            {replaced && (
-              <ReplacedNotice shift={replaced.shift}>
-                <ReviewedButton
-                  path={replaced.newPath}
-                  name={track?.title || cue.label}
-                  onPress={focusEditor}
-                  inNotice
-                />
-              </ReplacedNotice>
-            )}
+            {replaced &&
+              (isMarked(replaced) ? (
+                <div className="flex h-7 shrink-0 items-center justify-end pr-1">
+                  <ReviewedButton
+                    path={replaced.newPath}
+                    name={track?.title || cue.label}
+                    onPress={focusEditor}
+                    inNotice
+                  />
+                </div>
+              ) : (
+                <ReplacedNotice shift={replaced.shift}>
+                  <ReviewedButton
+                    path={replaced.newPath}
+                    name={track?.title || cue.label}
+                    onPress={focusEditor}
+                    inNotice
+                  />
+                </ReplacedNotice>
+              ))}
             {offGridBar}
           </div>
           <div className="flex shrink-0 flex-col gap-1">
@@ -3125,10 +3135,10 @@ export function CuesSection({
             ...(colourHelp ? [tr(colourHelp)] : []),
           ].join(' ')}
           status={
-            unsaved || provisional || replaced || saveEcho.saved ? (
+            unsaved || provisional || (replaced && !isMarked(replaced)) || saveEcho.saved ? (
               <>
                 {provisional && <ProvisionalMark bpm={provisional.bpm} />}
-                {replaced && <ReplacedPill shift={replaced.shift} />}
+                {replaced && !isMarked(replaced) && <ReplacedPill shift={replaced.shift} />}
                 {unsaved ? <UnsavedMark /> : saveEcho.saved && <SavedMark />}
               </>
             ) : undefined
@@ -3154,7 +3164,7 @@ export function CuesSection({
             the page, so the keyboard keeps its place and ⌘Z there takes Reviewed back. */}
             {replaced && (
               <div className="mt-2 flex flex-col items-start gap-2">
-                <ReplacedReason shift={replaced.shift} />
+                {!isMarked(replaced) && <ReplacedReason shift={replaced.shift} />}
                 <ReviewedButton
                   path={replaced.newPath}
                   name={track?.title || cue.label}

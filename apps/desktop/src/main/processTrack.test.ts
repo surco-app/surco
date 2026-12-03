@@ -1,3 +1,4 @@
+import type { ReplacedEntry } from '../shared/toReview'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -3188,7 +3189,7 @@ describe('runProcessTrack — Apple Music only', () => {
     recordReplacement(store, replacing, result, ['rekordbox'], 1)
 
     expect(result.outputPath).toBe('')
-    expect(store.list().map((e) => [e.newPath, e.oldPath])).toEqual([
+    expect(store.list().map((e) => [e.newPath, (e as ReplacedEntry).oldPath])).toEqual([
       ['/Users/me/Music/Media/Artist - Title.aiff', '/m/old.mp3'],
     ])
   })

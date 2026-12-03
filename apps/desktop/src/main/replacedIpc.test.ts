@@ -40,6 +40,15 @@ describe('registerReplacedIpc', () => {
     expect(await handler('replaced:list')({})).toEqual([entry])
   })
 
+  it('restores a marked track too, so Undo of Reviewed reaches it', async () => {
+    const store = await setup()
+    const marked = { newPath: '/m/m.flac', marked: true, replacedAt: 2, pending: ['rekordbox'] }
+    store.add(marked as never)
+    await handler('replaced:review')({}, '/m/m.flac')
+    await handler('replaced:restore')({}, marked)
+    expect(await handler('replaced:list')({})).toEqual([marked])
+  })
+
   it('ignores a review that names no path or names programs that do not exist', async () => {
     const store = await setup()
     store.add(entry)

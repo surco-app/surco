@@ -1,14 +1,21 @@
 import { ipcMain } from 'electron'
 import { DJ_PROGRAMS, type DjProgram } from '../shared/djProgram'
-import type { ReplacedEntry } from '../shared/toReview'
+import type { ToReviewEntry } from '../shared/toReview'
 import type { ReplacedStore } from './replacedStore'
 
 const isProgramList = (v: unknown): v is DjProgram[] =>
   Array.isArray(v) && v.every((p) => DJ_PROGRAMS.includes(p))
 
-function isEntry(e: unknown): e is ReplacedEntry {
+function isEntry(e: unknown): e is ToReviewEntry {
   if (typeof e !== 'object' || e === null) return false
   const x = e as Record<string, unknown>
+  if (x.marked === true)
+    return (
+      typeof x.newPath === 'string' &&
+      x.newPath !== '' &&
+      typeof x.replacedAt === 'number' &&
+      isProgramList(x.pending)
+    )
   return (
     typeof x.newPath === 'string' &&
     x.newPath !== '' &&

@@ -49,7 +49,7 @@ import {
   wizardSettingsFrom,
 } from '../../shared/sessionSettings'
 import { resolveBindings } from '../../shared/shortcutDefaults'
-import { TO_REVIEW_ID } from '../../shared/toReview'
+import { isMarked, TO_REVIEW_ID } from '../../shared/toReview'
 import { TRASH_MAX_BYTES, TRASH_RETENTION_DAYS } from '../../shared/trash'
 import type {
   BpmResult,
@@ -3842,7 +3842,7 @@ export default function App(): React.JSX.Element {
     for (const t of scopeTracks) {
       const path = playlistScope?.rowPathOf.get(t.id) ?? t.inputPath
       const entry = replacedEntryOf(replacedEntries, path, sourceProgram)
-      if (entry) shifts.set(t.id, entry.shift)
+      if (entry && !isMarked(entry)) shifts.set(t.id, entry.shift)
     }
     return shifts
   }, [browser.playlist?.id, sourceProgram, scopeTracks, replacedEntries, playlistScope])

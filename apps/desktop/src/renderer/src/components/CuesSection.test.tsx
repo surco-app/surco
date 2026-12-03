@@ -1974,6 +1974,18 @@ describe('CuesSection replaced track', () => {
     pending,
   })
 
+  it('a marked entry shows no shift pill but keeps Reviewed, since Surco measured nothing to report', async () => {
+    setup(READ, null, undefined, {
+      replacedTracks: async () => [
+        { newPath: '/m/g.wav', marked: true, replacedAt: 1, pending: ['rekordbox'] },
+      ],
+    })
+    await ready()
+    expect(await screen.findByTestId('cues-reviewed')).toBeInTheDocument()
+    expect(screen.queryByTestId('cues-replaced-pill')).toBeNull()
+    expect(screen.queryByTestId('cues-replaced-reason')).toBeNull()
+  })
+
   it('shows the pill on a replaced track only while this program still has it to review', async () => {
     setup(READ, null, undefined, { replacedTracks: async () => [entry(['rekordbox'])] })
     await ready()

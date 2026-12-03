@@ -13,3 +13,16 @@ export interface ReplacedEntry {
   shift: ReplaceShift
   pending: DjProgram[]
 }
+
+// A track Surco marked with the DJ's cue flow on its own: no old file, so no shift to show
+// and nothing to match but where the track is now.
+export interface MarkedEntry {
+  newPath: string
+  marked: true
+  replacedAt: number
+  pending: DjProgram[]
+}
+
+export type ToReviewEntry = ReplacedEntry | MarkedEntry
+
+export const isMarked = (e: ToReviewEntry): e is MarkedEntry => 'marked' in e

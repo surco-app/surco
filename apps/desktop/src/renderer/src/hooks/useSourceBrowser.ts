@@ -5,7 +5,7 @@ import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import { DJ_PROGRAMS, type DjProgram, RAIL_PROGRAMS } from '../../../shared/djProgram'
 import { MATCHING_ID } from '../../../shared/matching'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
-import { type ReplacedEntry, TO_REVIEW_ID } from '../../../shared/toReview'
+import { type ToReviewEntry, TO_REVIEW_ID } from '../../../shared/toReview'
 import type { PlaylistSource, SourceNode, SourcePlaylistEntry } from '../../../shared/types'
 import {
   distinctTracks,
@@ -22,7 +22,7 @@ import { useProgramsAvailable } from './useProgramsAvailable'
 import { useRekordboxMatching } from './useRekordboxMatching'
 
 const NO_PAIRS: readonly (readonly [string, string])[] = []
-const NO_REPLACED: readonly ReplacedEntry[] = []
+const NO_REPLACED: readonly ToReviewEntry[] = []
 const NO_PATHS: ReadonlySet<string> = new Set()
 
 import { useStableCallback } from './useStableCallback'
@@ -126,7 +126,7 @@ export function useSourceBrowser({
   hiddenSources: PlaylistSource[]
   matchingPathPairs?: readonly (readonly [string, string])[]
   libraryFolders?: readonly string[] | null
-  replacedEntries?: readonly ReplacedEntry[]
+  replacedEntries?: readonly ToReviewEntry[]
   selectedPaths?: ReadonlySet<string>
 }): SourceBrowser {
   const queryClient = useQueryClient()
