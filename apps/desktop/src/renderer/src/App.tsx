@@ -4314,6 +4314,13 @@ export default function App(): React.JSX.Element {
     pendingRestoredReveal.current = track.id
     setSelection({ ids: [track.id], anchor: track.id })
   })
+  // The download before it can take minutes, and a track of the tab left means nothing ranked
+  // against the one open by then.
+  const showSimilarIfStill = useStableCallback(
+    (source: PlaylistSource | null, track: TrackItem) => {
+      if (browser.source === source) showSimilar(track)
+    },
+  )
   const showSelectedSimilar = useStableCallback(() => {
     if (selected) showSimilar(selected)
   })
@@ -4723,7 +4730,12 @@ export default function App(): React.JSX.Element {
                     : undefined)(matchPairOf(menu.track))
           }
           onFindSimilar={
-            browser.source === null ? undefined : () => askSimilar(() => showSimilar(menu.track))
+            browser.source === null
+              ? undefined
+              : () => {
+                  const source = browser.source
+                  askSimilar(() => showSimilarIfStill(source, menu.track))
+                }
           }
           matchesBlock={matchBlock !== null}
           onUnmatch={

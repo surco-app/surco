@@ -19585,6 +19585,21 @@ describe('App Suenan parecido activation', () => {
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
 
+  // The download can take minutes; a view opened then would rank a track of a tab the DJ has
+  // already left against whatever tab is open now.
+  it('does not open the list when the DJ moved to another tab during the download', async () => {
+    const enable = similarApi({})
+    let finish: (status: SimilarStatus) => void = () => {}
+    enable.mockImplementation(() => new Promise<SimilarStatus>((r) => (finish = r)))
+    await openMenuItem()
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
+    fireEvent.click(await screen.findByTestId('source-rail-tracks'))
+    await act(async () => finish({ state: 'ready' }))
+    await act(async () => {})
+    expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+  })
+
   it('does not ask again once the feature is on', async () => {
     const enable = similarApi({
       getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
