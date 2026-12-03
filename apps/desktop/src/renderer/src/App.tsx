@@ -5489,14 +5489,14 @@ export default function App(): React.JSX.Element {
     // restores it, and Escape must stop there — falling through would ALSO
     // clear the selection, unmounting the editor mid-review.
     if (maximized !== null) return
+    // An Esc in the editor belongs to what is open there (a cue menu, a hint, a field); the
+    // Similar to view is left from the editor through the Matching search instead.
+    if (columnOf(document.activeElement) === 'editor') return
     if (ownsKeystroke(document.activeElement)) return
-    // The view is the outermost layer left, so it closes wherever the focus sits; only the
-    // selection stays out of reach from the editor.
     if (similarTo) {
       closeSimilar()
       return
     }
-    if (columnOf(document.activeElement) === 'editor') return
     if (selection.ids.length > 0) setSelection({ ids: [], anchor: null })
   }
 

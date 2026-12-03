@@ -20593,6 +20593,23 @@ describe('App Similar to list', () => {
     expect(selectedRowIndexes()).toEqual([0])
   })
 
+  // An Esc in the editor belongs to what is open there (a cue menu, a hint): closing the view
+  // with it as well would lose the ranking under the DJ for a menu they only meant to shut.
+  it('keeps the view open on an Esc pressed elsewhere in the editor', async () => {
+    similarApi()
+    await openSaturday()
+    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
+    fireEvent.click(await screen.findByTestId('matching-similar-more'))
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    const header = within(screen.getByTestId('matching-section')).getByTestId('section-title')
+    const button = header.closest('[data-section-header]') as HTMLElement
+    button.focus()
+    expect(document.activeElement).toBe(button)
+    fireEvent.keyDown(button, { key: 'Escape' })
+    await act(async () => {})
+    expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
+  })
+
   // Pairing a sound-alike from the keyboard is a run: each one paired hands the focus to the
   // next. The ranking asked again for the new partner count must not empty the group meanwhile,
   // or the focus falls back to the search and the run breaks.
