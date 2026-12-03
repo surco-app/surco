@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { TONE } from './components/CuePhraseBand'
 
 // The dim/faint text tokens are used for hints and helper copy. WCAG 1.4.3 AA wants
 // 4.5:1 for that small text against the surface it sits on (the panel is the dominant
@@ -1179,5 +1180,32 @@ describe('list row cursor', () => {
     const pointer = css.indexOf('button:not(:disabled)')
     const rows = css.search(/button\[data-list-row\]\s*\{\s*cursor:\s*default;?\s*\}/)
     expect(rows).toBeGreaterThan(pointer)
+  })
+})
+
+// The section strip of the cue editor labels each run in text-label size, so its chips need
+// 4.5:1. Measured in the app on the light editor panel: Bridge 8.0:1 and Outro 7.1:1 pass,
+// but Chorus, white over the accent at 70%, read 3.2:1. Light fills it with the whole
+// accent; dark keeps its look.
+describe('cue section chips in light (WCAG 1.4.3 AA)', () => {
+  const lightBlock = css.slice(split)
+  const painted = (kind: keyof typeof TONE): { fill: string; label: string } => {
+    const m = TONE[kind].match(/bg-\[var\(--(color-[\w-]+)\)\]\/(\d+) text-(?:\[var\(--)?(color-[\w-]+|fg[\w-]*)/)
+    if (!m) throw new Error(`no tone for ${kind}`)
+    const label = m[3].startsWith('color-') ? m[3] : `color-${m[3]}`
+    return { fill: blend(light[m[1]], light['color-panel'], Number(m[2]) / 100), label: light[label] }
+  }
+
+  for (const kind of ['down', 'outro', 'intro', 'up'] as const) {
+    it(`labels the ${kind} chip at 4.5:1 on the editor panel`, () => {
+      const { fill, label } = painted(kind)
+      expect(contrast(label, fill)).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+
+  it('fills the chorus chip with the whole accent in light, so its white label reaches 4.5:1', () => {
+    expect(TONE.chorus).toContain('bg-[var(--color-phrase-chorus)]')
+    expect(lightBlock).toMatch(/--color-phrase-chorus:\s*var\(--color-accent\);/)
+    expect(contrast(light['color-on-accent'], light['color-accent'])).toBeGreaterThanOrEqual(4.5)
   })
 })
