@@ -20384,11 +20384,15 @@ describe('App Suenan parecido activation', () => {
     await waitFor(() => expect(getSettings.mock.calls.length).toBeGreaterThan(reads))
   })
 
-  it('opens the Similar to list once the download is ready', async () => {
-    similarApi({})
+  // The download can take minutes; by then the DJ is somewhere else, so the yes only turns the
+  // feature on and the view waits for them to ask again.
+  it('does not open the Similar to list by itself once the download is ready', async () => {
+    const enable = similarApi({})
     await openMenuItem()
     fireEvent.click(await screen.findByTestId('confirm-ok'))
-    expect(await screen.findByTestId('active-filter-similar')).toBeInTheDocument()
+    await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    expect(screen.queryByTestId('active-filter-similar')).toBeNull()
   })
 
   // A failed or cancelled download has no engine behind it: a list with only the starting
@@ -20404,65 +20408,6 @@ describe('App Suenan parecido activation', () => {
     await act(async () => {})
     expect(screen.queryByTestId('active-filter-similar')).toBeNull()
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
-  })
-
-  // The download can take minutes; a view opened then would rank a track of a tab the DJ has
-  // already left against whatever tab is open now.
-  it('does not open the list when the DJ moved to another tab during the download', async () => {
-    const enable = similarApi({})
-    let finish: (status: SimilarStatus) => void = () => {}
-    enable.mockImplementation(() => new Promise<SimilarStatus>((r) => (finish = r)))
-    await openMenuItem()
-    fireEvent.click(await screen.findByTestId('confirm-ok'))
-    await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
-    fireEvent.click(await screen.findByTestId('source-rail-tracks'))
-    await act(async () => finish({ state: 'ready' }))
-    await act(async () => {})
-    expect(screen.queryByTestId('active-filter-similar')).toBeNull()
-  })
-
-  // Minutes after the yes, the view only opens if the DJ is still where they asked: the same
-  // track selected, and the focus on nothing that takes keys. Then it lands on the seed row.
-  describe('after the download', () => {
-    const downloading = async () => {
-      const enable = similarApi({})
-      let finish: (status: SimilarStatus) => void = () => {}
-      enable.mockImplementation(() => new Promise<SimilarStatus>((r) => (finish = r)))
-      await openMenuItem()
-      fireEvent.click(await screen.findByTestId('confirm-ok'))
-      await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
-      return async () => {
-        await act(async () => finish({ state: 'ready' }))
-        await act(async () => {})
-      }
-    }
-
-    it('opens on the seed row when the DJ is still on it', async () => {
-      const ready = await downloading()
-      ;(document.activeElement as HTMLElement | null)?.blur()
-      await ready()
-      expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument()
-      await waitFor(() =>
-        expect(document.activeElement).toBe(screen.getAllByTestId('track-row')[0]),
-      )
-      fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
-      await waitFor(() => expect(screen.queryByTestId('active-filter-similar')).toBeNull())
-    })
-
-    it('stays closed when the DJ selected another track meanwhile', async () => {
-      const ready = await downloading()
-      fireEvent.click(screen.getAllByTestId('track-row')[1])
-      await ready()
-      expect(screen.queryByTestId('active-filter-similar')).toBeNull()
-    })
-
-    it('stays closed while the DJ is typing somewhere', async () => {
-      const ready = await downloading()
-      screen.getByTestId('track-search').focus()
-      await ready()
-      expect(screen.queryByTestId('active-filter-similar')).toBeNull()
-      expect(screen.getByTestId('track-search')).toHaveFocus()
-    })
   })
 
   it('does not ask again once the feature is on', async () => {
@@ -21030,14 +20975,33 @@ describe('App Similar to list', () => {
     }
   })
 
-  // The DJ asked for similar tracks; once the download is accepted the answer is the view,
-  // not a second right-click.
-  it('opens the view once the download is accepted', async () => {
-    similarApi({ on: false, status: 'off' })
+  // The yes only starts the download; once the engine is ready, asking again opens the view at
+  // once, on the seed row, and one Esc leaves it.
+  it('leaves the view closed after the download and opens it at once when asked again', async () => {
+    const listeners: ((status: SimilarStatus) => void)[] = []
+    similarApi({
+      on: false,
+      status: 'off',
+      onStatus: (cb) => {
+        listeners.push(cb)
+        return () => {}
+      },
+    })
     await openSaturday()
     await findSimilarOfAlpha()
     fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() => expect(screen.queryByTestId('confirm-ok')).toBeNull())
+    await act(async () => {})
+    expect(titles()).toEqual(['Alpha', 'Bravo'])
+    act(() => {
+      for (const cb of listeners) cb({ state: 'ready' } as SimilarStatus)
+    })
+    await findSimilarOfAlpha()
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    expect(screen.queryByTestId('confirm-ok')).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getAllByTestId('track-row')[0]))
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
   })
 })
 

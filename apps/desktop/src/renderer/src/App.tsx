@@ -4403,11 +4403,9 @@ export default function App(): React.JSX.Element {
     settings.similarInviteDismissed === false &&
     similarStatus.state !== 'downloading' &&
     similarStatus.state !== 'ready'
-  const askSimilar = useStableCallback((then: () => void) => {
-    if (settings?.similarSound === true || similarStatus.state === 'ready') {
-      then()
-      return
-    }
+  // The download takes minutes and the DJ is elsewhere by its end, so turning the feature on
+  // opens nothing: asked again, the view opens at once.
+  const enableSimilar = useStableCallback(() => {
     overlays.openConfirm({
       title: tr('confirm.similarTitle'),
       message: tr('confirm.similarMessage', { mb: EMBEDDING_TOTAL_MB }),
@@ -4415,7 +4413,7 @@ export default function App(): React.JSX.Element {
       cancelLabel: tr('confirm.similarCancel'),
       onConfirm: () => {
         void window.api.similar.enable().then(
-          (status) => {
+          () => {
             void window.api
               .getSettings()
               .then((fresh) =>
@@ -4423,14 +4421,12 @@ export default function App(): React.JSX.Element {
                   current ? { ...current, similarSound: fresh.similarSound } : current,
                 ),
               )
-            if (status.state === 'ready') then()
           },
           () => {},
         )
       },
     })
   })
-  const enableSimilar = useStableCallback(() => askSimilar(() => {}))
   const showSimilar = useStableCallback((track: TrackItem) => {
     sortBeforeSimilar.current ??= { sortBy: pickedSort, sortDir }
     setSortBy('import')
@@ -4447,24 +4443,12 @@ export default function App(): React.JSX.Element {
     focusRevealed.current = true
     setSelection({ ids: [track.id], anchor: track.id })
   })
-  // The download before it can take minutes, and a track of the tab left means nothing ranked
-  // against the one open by then. The view opens then only if the DJ is still on the seed and
-  // the focus is on nothing a jump to the list would take from them; otherwise they ask again.
-  const showSimilarIfStill = useStableCallback(
-    (source: PlaylistSource | null, track: TrackItem) => {
-      if (browser.source !== source) return
-      const ids = selection.ids
-      if (ids.length > 1 || (ids.length === 1 && ids[0] !== track.id)) return
-      const at = document.activeElement
-      const free =
-        !at ||
-        at === document.body ||
-        columnOf(at) === 'list' ||
-        at.closest('[data-testid="matching-section"]') !== null
-      if (!free || ownsKeystroke(at)) return
-      showSimilar(track)
-    },
-  )
+  // The engine's own status counts too: it answers before this window's copy of settings is
+  // refreshed after the switch was turned on elsewhere.
+  const findSimilar = useStableCallback((track: TrackItem) => {
+    if (settings?.similarSound === true || similarStatus.state === 'ready') showSimilar(track)
+    else enableSimilar()
+  })
   const showSelectedSimilar = useStableCallback(() => {
     if (selected) showSimilar(selected)
   })
@@ -5013,14 +4997,7 @@ export default function App(): React.JSX.Element {
                     ? () => void editMatching('add', m.pair, m.label, m.paths)
                     : undefined)(matchPairOf(menu.track))
           }
-          onFindSimilar={
-            browser.source === null
-              ? undefined
-              : () => {
-                  const source = browser.source
-                  askSimilar(() => showSimilarIfStill(source, menu.track))
-                }
-          }
+          onFindSimilar={browser.source === null ? undefined : () => findSimilar(menu.track)}
           matchesBlock={matchBlock !== null}
           onUnmatch={
             unmatch
