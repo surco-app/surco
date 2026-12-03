@@ -7,6 +7,7 @@ import {
   pairsAfterQueue,
   partnerSteps,
   partnersOf,
+  type QueuedMatch,
   queuedMatchesOf,
   sharedPartners,
 } from './matchingPartners'
@@ -183,6 +184,19 @@ describe('pairsAfterQueue', () => {
     expect(pairsAfterQueue([['3', '1']], [{ action: 'add', pair: ['1', '3'] }])).toEqual({
       pairs: [['3', '1']],
       waiting: [],
+    })
+  })
+
+  // rekordbox writes the queue in order, so a pairing undone before it closes leaves no pair,
+  // and one remade after unpairing ends paired: showing either the other way lies about the end.
+  it('lets the last queued action on a pair decide what it ends as', () => {
+    const add: QueuedMatch = { action: 'add', pair: ['1', '3'] }
+    const remove: QueuedMatch = { action: 'remove', pair: ['3', '1'] }
+    expect(pairsAfterQueue([], [add, remove])).toEqual({ pairs: [], waiting: [] })
+    expect(pairsAfterQueue([['3', '1']], [add, remove])).toEqual({ pairs: [], waiting: [] })
+    expect(pairsAfterQueue([['3', '1']], [remove, add])).toEqual({
+      pairs: [],
+      waiting: [['1', '3']],
     })
   })
 })

@@ -37,16 +37,22 @@ const samePair = ([a, b]: Pair, [c, d]: Pair): boolean =>
   (a === c && b === d) || (a === d && b === c)
 
 // rekordbox's pairs as they will be once what waits for it is written: the unpairings left out
-// and the pairings it does not have yet apart, to be shown as waiting.
+// and the pairings it does not have yet apart, to be shown as waiting. The queue is written in
+// order, so it is folded in order and the last action on a pair decides what it ends as.
 export function pairsAfterQueue(
   pairs: readonly [string, string][],
   queued: readonly QueuedMatch[],
 ): { pairs: [string, string][]; waiting: [string, string][] } {
-  const removed = queued.flatMap((q) => (q.action === 'remove' ? [q.pair] : []))
-  const kept = pairs.filter((p) => !removed.some((r) => samePair(r, p)))
-  const waiting = queued.flatMap((q) =>
-    q.action === 'add' && !kept.some((p) => samePair(p, q.pair)) ? [q.pair] : [],
-  )
+  let kept = [...pairs]
+  let waiting: [string, string][] = []
+  for (const q of queued) {
+    if (q.action === 'remove') {
+      kept = kept.filter((p) => !samePair(p, q.pair))
+      waiting = waiting.filter((p) => !samePair(p, q.pair))
+    } else if (![...kept, ...waiting].some((p) => samePair(p, q.pair))) {
+      waiting.push(q.pair)
+    }
+  }
   return { pairs: kept, waiting }
 }
 
