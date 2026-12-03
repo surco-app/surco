@@ -160,8 +160,12 @@ describe('traktorHasDjCues', () => {
     expect(traktorHasDjCues(traktorCueElements(analysed?.block as string))).toBe(false)
   })
 
+  it("a Traktor loop alone does not count as the DJ's cues", () => {
+    expect(hasCues([GRID, DJOTAS[1], DJOTAS[5]])).toBe(false)
+  })
+
   it('a hot cue on a button counts', () => {
-    expect(hasCues([GRID, DJOTAS[1], DJOTAS[2]])).toBe(true)
+    expect(hasCues([GRID, DJOTAS[1], DJOTAS[3]])).toBe(true)
   })
 
   it('a Traktor cue with no button counts, since the DJ placed it', () => {

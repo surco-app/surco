@@ -37,16 +37,12 @@ export function traktorCueElements(block: string): TraktorCueElement[] {
   }))
 }
 
-// Traktor writes the AutoGrid marker and its button-0 cue on analysis, so only the
-// button-0 cue named AutoGrid is its own. A cue with no button (HOTCUE -1) is the DJ's.
+// Only a plain cue (TYPE 0) is a mark of the DJ: grid markers, loops, fades and load markers
+// are read as loops, which never count. Traktor writes a button-0 cue named AutoGrid on analysis.
 export function traktorHasDjCues(elements: TraktorCueElement[]): boolean {
   return elements.some(({ element }) => {
-    if (Number(attr(element, 'TYPE')) === GRID_TYPE) return false
-    const analysis =
-      Number(attr(element, 'TYPE')) === CUE_TYPE &&
-      attr(element, 'HOTCUE') === '0' &&
-      attr(element, 'NAME') === 'AutoGrid'
-    return !analysis
+    if (Number(attr(element, 'TYPE')) !== CUE_TYPE) return false
+    return !(attr(element, 'HOTCUE') === '0' && attr(element, 'NAME') === 'AutoGrid')
   })
 }
 
