@@ -157,6 +157,7 @@ export function SegmentedControl<T extends string>({
             data-testid={`${testidPrefix}-${id}`}
             aria-pressed={value === id}
             aria-disabled={off || undefined}
+            tabIndex={off ? -1 : undefined}
             onClick={() => {
               if (!off) onChange(id)
             }}

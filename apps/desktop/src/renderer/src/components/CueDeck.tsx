@@ -356,7 +356,7 @@ export function CueMoves({
         options={CUE_QUANTIZE}
         value={quantize}
         onChange={(unit) => {
-          onQuantize(unit)
+          if (unit !== quantize) onQuantize(unit)
           onDone?.()
         }}
         labelFor={(u) =>

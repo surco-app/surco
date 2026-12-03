@@ -352,4 +352,20 @@ describe('SegmentedControl with an option off', () => {
     fireEvent.click(screen.getByTestId('seg-a'))
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  // Tab landing on an option that does nothing left the keyboard stuck there.
+  it('leaves the option that is off out of the Tab order', () => {
+    render(
+      <SegmentedControl
+        options={['a', 'b'] as const}
+        value="b"
+        onChange={vi.fn()}
+        testidPrefix="seg"
+        labelFor={(id) => id}
+        disabled={(id) => id === 'a'}
+      />,
+    )
+    expect(screen.getByTestId('seg-a')).toHaveAttribute('tabindex', '-1')
+    expect(screen.getByTestId('seg-b')).not.toHaveAttribute('tabindex')
+  })
 })

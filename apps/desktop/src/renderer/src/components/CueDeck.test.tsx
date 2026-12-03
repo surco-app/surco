@@ -225,6 +225,14 @@ describe('CueDeck', () => {
     expect(onDone).toHaveBeenCalledTimes(1)
   })
 
+  it('saves nothing when the unit already on is clicked, and still gives the keys back', () => {
+    const onDone = vi.fn()
+    const { onQuantize } = setupMoves({ onDone })
+    fireEvent.click(screen.getByTestId('cues-quantize-bar'))
+    expect(onQuantize).not.toHaveBeenCalled()
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps Bar in view but off when no bar can be told, and a click on it changes nothing', () => {
     const { onQuantize } = setupMoves({ quantize: 'beat', barQuantize: false })
     expect(screen.getByTestId('cues-quantize-bar')).toHaveAttribute('aria-disabled', 'true')
