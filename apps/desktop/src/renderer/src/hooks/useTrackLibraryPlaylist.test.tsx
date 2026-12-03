@@ -1826,3 +1826,55 @@ describe('the full-screen section across playlist reads', () => {
     expect(section.result.current.maximized).toBeNull()
   })
 })
+
+// A Music playlist read trusts one file per folder on a network share; the disk check the
+// list makes on opening finds every file that is gone, and asks Music whether it moved them.
+describe('Music tracks found gone when a playlist opens', () => {
+  const entry = (path: string, musicPersistentId: string) => ({
+    path,
+    separator: false,
+    meta: {},
+    musicPersistentId,
+  })
+  const playlist = [
+    entry('/Volumes/Old/a.aiff', 'A1'),
+    entry('/Volumes/Old/b.aiff', 'B2'),
+    entry('/Users/dj/c.aiff', 'C3'),
+  ]
+  const onDisk = (paths: string[]) => Promise.resolve(paths.filter((p) => p.endsWith('a.aiff')))
+  const open = async (onMusicFilesGone: (t: unknown) => Promise<string[]>) => {
+    const { result } = setup({ expandPaths: vi.fn(onDisk) }, { onMusicFilesGone })
+    let missing = -1
+    await act(async () => {
+      missing = await result.current.openSourcePlaylist(playlist, 'appleMusic')
+    })
+    return missing
+  }
+
+  it('hands Music the gone tracks with the files the list had', async () => {
+    const onMusicFilesGone = vi.fn(async () => [])
+    await open(onMusicFilesGone)
+    expect(onMusicFilesGone).toHaveBeenCalledExactlyOnceWith([
+      { persistentId: 'B2', path: '/Volumes/Old/b.aiff' },
+      { persistentId: 'C3', path: '/Users/dj/c.aiff' },
+    ])
+  })
+
+  // A file deleted next to ones Music moved is still gone, and the user is told.
+  it('counts as missing only the gone tracks Music has not moved', async () => {
+    expect(await open(vi.fn(async () => ['B2']))).toBe(1)
+  })
+
+  it('counts every gone track when asking Music fails', async () => {
+    expect(await open(vi.fn(async () => Promise.reject(new Error('busy'))))).toBe(2)
+  })
+
+  it('asks Music nothing when every file is there', async () => {
+    const onMusicFilesGone = vi.fn(async () => [])
+    const { result } = setup({}, { onMusicFilesGone })
+    await act(async () => {
+      await result.current.openSourcePlaylist(playlist, 'appleMusic')
+    })
+    expect(onMusicFilesGone).not.toHaveBeenCalled()
+  })
+})

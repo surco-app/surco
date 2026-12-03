@@ -32,6 +32,8 @@ import {
   readLibraryPlaylist,
   readMusicRecentCount,
   readPlaylistMembers,
+  relocateMusicTracks,
+  verifyMusicLocations,
 } from './appleMusicPlaylists'
 import {
   addToAppleMusic,
@@ -295,6 +297,33 @@ export function registerAppleMusicIpc(
           })
       : null,
   )
+
+  // The tracks of an opening playlist the list found gone from disk, with the files it had.
+  // Gives the ones Music has at a new file, so the playlist is read again; a failed ask moves
+  // none.
+  ipcMain.handle('applemusic:relocate', (_e, tracks: { persistentId: string; path: string }[]) =>
+    process.platform === 'darwin'
+      ? relocateMusicTracks(tracks).catch((err: unknown) => {
+          log.warn('relocating Music tracks failed', err)
+          return []
+        })
+      : [],
+  )
+
+  // Where Music has each track of an open playlist now, asked once it shows, behind the reads
+  // the DJ is waiting for. Gives each file that changed, granted, so its row follows it; null
+  // when Music could not be asked, so the playlist is asked about again next time.
+  ipcMain.handle('applemusic:verifyLocations', async (_e, persistentIds: string[]) => {
+    if (process.platform !== 'darwin') return []
+    try {
+      const moved = await musicReads.run(() => verifyMusicLocations(persistentIds), 'low')
+      for (const { to } of moved) deps.allowMedia?.(to)
+      return moved
+    } catch (err) {
+      log.warn('verifying Music locations failed', err)
+      return null
+    }
+  })
 
   // Recently added's count for the tree. None when the database cannot be read, so the tab
   // still opens.

@@ -27,7 +27,7 @@ import {
 } from '../lib/cuePlayhead'
 import { barLines, quantizePoints, withCutFirstBeat } from '../lib/cueWave'
 import { formatTime, signedMs } from '../lib/duration'
-import { grabbableLines, lineWithin, magnetDelta } from '../lib/gridDrag'
+import { lineWithin, magnetDelta } from '../lib/gridDrag'
 import { CueGridLoupe, LOUPE_HALF_SPAN_MS, LOUPE_WIDTH_PX } from './CueGridLoupe'
 import type { WaveCue } from './CueWave'
 import { Tooltip } from './Tooltip'
@@ -40,7 +40,6 @@ const STRIP_WINDOWS = 3
 const DRAG_PX = 3
 const SWIPE_SETTLE_MS = 200
 const MOMENTUM_STEPS = 4
-const GRAB_PX = 6
 const MAGNET_PX = 7
 const FINE_FACTOR = 0.25
 const DELTA_LABEL_GAP_PX = 14
@@ -253,7 +252,6 @@ export function CueWaveDetail({
     span: number
     left: number
     top: number
-    pick: number | null
     bar: boolean
   } | null>(null)
   const [gridMoved, setGridMoved] = useState<{
@@ -263,7 +261,27 @@ export function CueWaveDetail({
     x: number
     y: number
   } | null>(null)
-  const [nearLine, setNearLine] = useState(false)
+  const [altHeld, setAltHeld] = useState(false)
+  const overStage = useRef(false)
+  // ⌥ alone decides whether a press takes the grid, so the cursor and the cue ghost follow the
+  // key as it goes down or up, with the mouse still, through a drag and through a swipe.
+  useEffect(() => {
+    const onAlt = (e: KeyboardEvent) => {
+      if (e.key !== 'Alt') return
+      const down = e.type === 'keydown'
+      setAltHeld(down)
+      if (down && overStage.current) latest.current.onHover?.(null)
+    }
+    const blur = () => setAltHeld(false)
+    window.addEventListener('keydown', onAlt)
+    window.addEventListener('keyup', onAlt)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', onAlt)
+      window.removeEventListener('keyup', onAlt)
+      window.removeEventListener('blur', blur)
+    }
+  }, [])
   useEffect(() => {
     if (!gridGrab) return
     let started = false
@@ -304,12 +322,8 @@ export function CueWaveDetail({
       if (started) latest.current.gridDrag?.onEnd(cancelled)
       setGridMoved(null)
       setGridGrab(null)
-      setNearLine(false)
     }
-    const up = () => {
-      if (!started && gridGrab.pick !== null) latest.current.onPlace?.(gridGrab.pick)
-      finish(false)
-    }
+    const up = () => finish(false)
     const blur = () => finish(false)
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || !started) return
@@ -333,7 +347,6 @@ export function CueWaveDetail({
     if (!gridDragOff) return
     setGridGrab(null)
     setGridMoved(null)
-    setNearLine(false)
   }, [gridDragOff])
   const [markDrag, setMarkDrag] = useState<{
     key: string
@@ -416,17 +429,6 @@ export function CueWaveDetail({
       fromMs + ((clientX - rect.left) / rect.width) * span,
       (reach / rect.width) * span,
     )
-  const grabAt = (clientX: number, rect: DOMRect): number | null => {
-    const inWindow = (ms: number): boolean => ms >= fromMs && ms <= toMs
-    return lineWithin(
-      grabbableLines(
-        [drawn.map((b) => b.ms).filter(inWindow), lines.filter(inWindow)],
-        rect.width / span,
-      ),
-      fromMs + ((clientX - rect.left) / rect.width) * span,
-      (GRAB_PX / rect.width) * span,
-    )
-  }
   const grabbedMs =
     gridMoved === null || gridGrab === null ? gridGrab?.lineMs : gridGrab.lineMs + gridMoved.deltaMs
   const grabbedLine =
@@ -442,7 +444,7 @@ export function CueWaveDetail({
         ? kick
         : grabbedMs
   const loupeTone = gridGrab?.bar ? 'bar' : snapped ? 'snapped' : 'beat'
-  const gridCursor = gridDrag !== undefined && (gridDrag.armed || gridGrab !== null || nearLine)
+  const gridCursor = gridDrag !== undefined && (gridDrag.armed || gridGrab !== null || altHeld)
   const snapAt = (clientX: number, rect: DOMRect): number =>
     snapMs[nearestBeat(snapMs, fromMs + ((clientX - rect.left) / rect.width) * span)]
   // A line, a mark or the wave in hand turns the mouse into milliseconds with the window it was
@@ -494,7 +496,6 @@ export function CueWaveDetail({
       }
       swipe.carry = raw - ms
       latest.current.onHover?.(null)
-      setNearLine(false)
       latest.current.onScrub(ms)
     }
     stage.addEventListener('wheel', onWheel, { passive: false })
@@ -641,28 +642,23 @@ export function CueWaveDetail({
             if (!rect || rect.width <= 0) return
             const onMark = (e.target as HTMLElement).closest('[data-mark]') !== null
             onHover?.(null)
-            if (gridDrag && !onMark) {
-              const forced = e.altKey || gridDrag.armed
-              const line = forced
-                ? (lineAt(e.clientX, rect, Number.POSITIVE_INFINITY) ??
-                  fromMs + ((e.clientX - rect.left) / rect.width) * span)
-                : grabAt(e.clientX, rect)
-              if (line !== null) {
-                setGridGrab({
-                  x0: e.clientX,
-                  lineMs: line,
-                  width: rect.width,
-                  span,
-                  left: rect.left,
-                  top: rect.top,
-                  // With ⌥ or the mode on the wave belongs to the grid, so only a press that grabbed a
-                  // line by proximity can still place the cue when it does not move.
-                  pick: onPlace && !forced ? snapAt(e.clientX, rect) : null,
-                  // Decided at the grab: once the grid follows the pointer the line no longer matches an unmoved bar.
-                  bar: lines.includes(line),
-                })
-                return
-              }
+            // The grid is only taken with ⌥ or the mode on: its lines sit on the beats, where a
+            // click places a cue, and taking them by proximity turned that click into a grid move.
+            if (gridDrag && !onMark && (e.altKey || gridDrag.armed)) {
+              const line =
+                lineAt(e.clientX, rect, Number.POSITIVE_INFINITY) ??
+                fromMs + ((e.clientX - rect.left) / rect.width) * span
+              setGridGrab({
+                x0: e.clientX,
+                lineMs: line,
+                width: rect.width,
+                span,
+                left: rect.left,
+                top: rect.top,
+                // Decided at the grab: once the grid follows the pointer the line no longer matches an unmoved bar.
+                bar: lines.includes(line),
+              })
+              return
             }
             setDrag({
               x0: e.clientX,
@@ -692,8 +688,9 @@ export function CueWaveDetail({
           onMouseMove={(e) => {
             const rect = stageRef.current?.getBoundingClientRect()
             if (!rect || rect.width <= 0) return
+            overStage.current = true
             if (gridDrag && !gridGrab) {
-              setNearLine(e.altKey || grabAt(e.clientX, rect) !== null)
+              setAltHeld(e.altKey)
             }
             if (!onPlace || drag || markDrag) return
             // With a line in hand, ⌥ or the mode on, a click places no cue, so no ghost says it would.
@@ -704,7 +701,7 @@ export function CueWaveDetail({
             onHover?.(snapAt(e.clientX, rect))
           }}
           onMouseLeave={() => {
-            setNearLine(false)
+            overStage.current = false
             onHover?.(null)
           }}
           onContextMenu={(e) => {

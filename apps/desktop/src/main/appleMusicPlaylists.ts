@@ -3,6 +3,7 @@
 // crate anyone picks to work on, and the smart playlists Music ships with ("Recently
 // Added", "Top 25 Most Played") are queries, not selections.
 
+import { execFile } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { RECENTLY_ADDED_ID } from '../shared/recentlyAdded'
 import type {
@@ -13,6 +14,7 @@ import type {
 import {
   loadTrackLocations,
   saveTrackLocations,
+  type TrackLocations,
   trackLocationForgets,
 } from './appleMusicPlaylistCache'
 import { appleScriptString, runOsascript } from './applemusic'
@@ -395,6 +397,14 @@ export function buildLocationsScript(persistentIds: string[]): string {
 // file cached under the folder resolved again. The folder is Music's own (up to
 // Media.localized), or else a volume or home folder, coarse on purpose so files scattered
 // across many folders still cost a handful of checks, not one each.
+//
+// One file only stands for its folder on a network share, where each check goes over the
+// network. On a disk of this Mac, an external one included, every kept file is checked, at a
+// fraction of a millisecond each: a folder there can hold tracks Music kept in place next to
+// ones it moved to a NAS (02/12, the sample fell on a kept one and 270 of 275 rows were hidden
+// as files missing from disk). Music is still asked about one gone file per folder, so files
+// deleted in Finder cost one question on each open, not one each; when that one has moved,
+// the gone files of the folder are resolved again, not the ones still there.
 function mediaRoot(path: string): string {
   const at = path.indexOf('/Media.localized/')
   if (at >= 0) return path.slice(0, at + '/Media.localized/'.length)
@@ -416,10 +426,131 @@ export const fileExists = (path: string): Promise<boolean> =>
       .finally(() => clearTimeout(timer))
   })
 
+const NETWORK_FILESYSTEMS = new Set(['smbfs', 'afpfs', 'nfs', 'webdav'])
+
+export function parseNetworkMounts(stdout: string): string[] {
+  return stdout.split('\n').flatMap((line) => {
+    const m = / on (.+) \(([^,)]+)/.exec(line)
+    return m && NETWORK_FILESYSTEMS.has(m[2]) ? [m[1]] : []
+  })
+}
+
+// Without the list of mounts, every mounted volume is taken as a share, the cheaper mistake.
+export const networkMounts = (): Promise<string[]> =>
+  new Promise((resolve) => {
+    execFile('/sbin/mount', (err, stdout) =>
+      resolve(err ? ['/Volumes'] : parseNetworkMounts(stdout)),
+    )
+  })
+
+// The folders whose files Music moved, told by asking it about one gone track per folder: a
+// different location for that one says the folder moved, the same one says the file was deleted
+// or its disk is off.
+async function movedRootsOf(
+  gone: Iterable<string>,
+  pathOf: (persistentId: string) => string,
+  run: typeof runOsascript,
+): Promise<Set<string>> {
+  const probeOf = new Map<string, string>()
+  for (const pid of gone) {
+    const root = mediaRoot(pathOf(pid))
+    if (!probeOf.has(root)) probeOf.set(root, pid)
+  }
+  const movedRoots = new Set<string>()
+  if (probeOf.size === 0) return movedRoots
+  const probes = new Set(probeOf.values())
+  const answer = await run(buildLocationsScript([...probes]), {
+    maxBuffer: 64 * 1024 * 1024,
+    language: 'JavaScript',
+  })
+  for (const row of answer.replace(/\n$/, '').split(RS)) {
+    const [pid, path] = row.split(US)
+    if (pid && path && probes.has(pid) && path !== pathOf(pid))
+      movedRoots.add(mediaRoot(pathOf(pid)))
+  }
+  return movedRoots
+}
+
+// The ids travel inside the script, which osascript takes as an argument: a whole library of
+// tens of thousands of tracks would pass the argument limit of macOS.
+const LOCATIONS_BATCH = 2000
+
+// Resolves the given tracks again and keeps their files with the modified date each was read at.
+async function resolveAgain(
+  modifiedOf: Map<string, string>,
+  run: typeof runOsascript,
+): Promise<TrackLocations> {
+  const pids = [...modifiedOf.keys()]
+  const forgetsBefore = new Map(pids.map((pid) => [pid, trackLocationForgets(pid)]))
+  const stampedBefore = loadTrackLocations()
+  const answers: string[] = []
+  for (let at = 0; at < pids.length; at += LOCATIONS_BATCH) {
+    const answer = await run(buildLocationsScript(pids.slice(at, at + LOCATIONS_BATCH)), {
+      maxBuffer: 64 * 1024 * 1024,
+      language: 'JavaScript',
+    })
+    answers.push(answer.replace(/\n$/, ''))
+  }
+  // Read again after the wait: a relink that landed meanwhile forgot its track's file, and
+  // a location resolved before that relink is the file it left. A track another read stamped
+  // meanwhile is left as that read stored it.
+  const known = loadTrackLocations()
+  const restamped = (pid: string) => known[pid]?.modified !== stampedBefore[pid]?.modified
+  const ours = pids.filter((pid) => !restamped(pid))
+  for (const pid of ours) delete known[pid]
+  const mine = new Set(ours)
+  for (const row of answers.join(RS).split(RS)) {
+    const [pid, path] = row.split(US)
+    if (pid && path && mine.has(pid) && trackLocationForgets(pid) === forgetsBefore.get(pid))
+      known[pid] = { path, modified: modifiedOf.get(pid) ?? '' }
+  }
+  saveTrackLocations(known)
+  return known
+}
+
+// The tracks of a Music playlist the list found gone from disk when it opened, each with the
+// file the list had for it. A read trusts one file per folder on a network share, so a folder
+// Music moved only in part is caught here, by the disk check the list makes anyway. Gives the
+// tracks Music now has at another file; the rest stay gone.
+export async function relocateMusicTracks(
+  tracks: { persistentId: string; path: string }[],
+  run: typeof runOsascript = runOsascript,
+): Promise<string[]> {
+  const listed = new Map(tracks.map((t) => [t.persistentId, t.path]))
+  const pathOf = (pid: string) => listed.get(pid) ?? ''
+  const moved = await movedRootsOf(listed.keys(), pathOf, run)
+  const stale = [...listed.keys()].filter((pid) => moved.has(mediaRoot(pathOf(pid))))
+  if (stale.length === 0) return []
+  const before = loadTrackLocations()
+  const known = await resolveAgain(
+    new Map(stale.map((pid) => [pid, before[pid]?.modified ?? ''])),
+    run,
+  )
+  return stale.filter((pid) => known[pid]?.path && known[pid].path !== pathOf(pid))
+}
+
+// Where Music has each track of an open playlist now, against the file Surco kept for it.
+// Consolidate copies the files into Music's folder and leaves the originals, so a check of the
+// disk passes while Music and the DJ programs use the copies. Gives each file that changed.
+export async function verifyMusicLocations(
+  persistentIds: string[],
+  run: typeof runOsascript = runOsascript,
+): Promise<{ from: string; to: string }[]> {
+  const before = loadTrackLocations()
+  const kept = persistentIds.filter((pid) => before[pid]?.path)
+  if (kept.length === 0) return []
+  const after = await resolveAgain(new Map(kept.map((pid) => [pid, before[pid].modified])), run)
+  return kept.flatMap((pid) => {
+    const to = after[pid]?.path
+    return to && to !== before[pid].path ? [{ from: before[pid].path, to }] : []
+  })
+}
+
 export async function readLibraryPlaylist(
   persistentId: string,
   run: typeof runOsascript = runOsascript,
   exists: (path: string) => Promise<boolean> = fileExists,
+  mounts: () => Promise<string[]> = networkMounts,
 ): Promise<AppleMusicPlaylistTracks> {
   const stdout = await run(buildLibraryPlaylistScript(persistentId), {
     maxBuffer: 64 * 1024 * 1024,
@@ -434,51 +565,29 @@ export async function readLibraryPlaylist(
     .map((row) => row.split(US))
   let known = loadTrackLocations()
   const modifiedOf = new Map(rows.map((f) => [f[1], f[10] ?? '']))
-  const sampleOf = new Map<string, string>()
+  const shares = await mounts()
+  const onShare = (path: string) => shares.some((m) => path.startsWith(`${m}/`))
+  const checked: string[] = []
+  const sampled = new Set<string>()
   for (const [pid, modified] of modifiedOf) {
     const kept = known[pid]
-    if (kept?.path && kept.modified === modified && !sampleOf.has(mediaRoot(kept.path)))
-      sampleOf.set(mediaRoot(kept.path), pid)
-  }
-  const gone: string[] = []
-  await Promise.all(
-    [...sampleOf.values()].map(async (pid) => {
-      if (!(await exists(known[pid].path))) gone.push(pid)
-    }),
-  )
-  const movedRoots = new Set<string>()
-  if (gone.length > 0) {
-    const answer = await run(buildLocationsScript(gone), {
-      maxBuffer: 64 * 1024 * 1024,
-      language: 'JavaScript',
-    })
-    for (const row of answer.replace(/\n$/, '').split(RS)) {
-      const [pid, path] = row.split(US)
-      if (pid && path && gone.includes(pid) && path !== known[pid].path)
-        movedRoots.add(mediaRoot(known[pid].path))
+    if (!kept?.path || kept.modified !== modified) continue
+    const root = mediaRoot(kept.path)
+    if (!onShare(kept.path)) checked.push(pid)
+    else if (!sampled.has(root)) {
+      sampled.add(root)
+      checked.push(pid)
     }
   }
+  const there = await Promise.all(checked.map((pid) => exists(known[pid].path)))
+  const gone = new Set(checked.filter((_, i) => !there[i]))
+  const movedRoots = await movedRootsOf(gone, (pid) => known[pid].path, run)
   const stale = [...modifiedOf].filter(
     ([pid, modified]) =>
-      known[pid]?.modified !== modified || movedRoots.has(mediaRoot(known[pid].path)),
+      known[pid]?.modified !== modified ||
+      (movedRoots.has(mediaRoot(known[pid].path)) && (gone.has(pid) || onShare(known[pid].path))),
   )
-  if (stale.length > 0) {
-    const forgetsBefore = new Map(stale.map(([pid]) => [pid, trackLocationForgets(pid)]))
-    const resolved = await run(buildLocationsScript(stale.map(([pid]) => pid)), {
-      maxBuffer: 64 * 1024 * 1024,
-      language: 'JavaScript',
-    })
-    // Read again after the wait: a relink that landed meanwhile forgot its track's file, and
-    // a location resolved before that relink is the file it left.
-    known = loadTrackLocations()
-    for (const [pid] of stale) delete known[pid]
-    for (const row of resolved.replace(/\n$/, '').split(RS)) {
-      const [pid, path] = row.split(US)
-      if (pid && path && trackLocationForgets(pid) === forgetsBefore.get(pid))
-        known[pid] = { path, modified: modifiedOf.get(pid) ?? '' }
-    }
-    saveTrackLocations(known)
-  }
+  if (stale.length > 0) known = await resolveAgain(new Map(stale), run)
   const body = rows.map((f) => [known[f[1]]?.path ?? '', ...f.slice(1, 10)].join(US))
   return parsePlaylistTracks(`${stdout.slice(0, at + 1)}${body.join(RS)}`)
 }

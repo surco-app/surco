@@ -2619,19 +2619,20 @@ describe('CuesSection maximized grid', () => {
       expect(bars()).toEqual(before)
     })
 
-    it('grabs a line by proximity under a flow and moves the grid with a drag, placing no cue', async () => {
+    // The lines sit where a click places a CALL, so a line taken by proximity turned the click
+    // into a grid move (02/12): only ⌥ or the mode move the grid.
+    it('scrubs a drag near a line under a flow and leaves the grid where it was', async () => {
       setup()
       await maximize()
       seek(128000)
       fireEvent.click(screen.getByTestId('cue-zoom-in'))
       fireEvent.click(screen.getByTestId('cue-zoom-in'))
-      const at = position()
+      const before = bars()
       fireEvent.mouseDown(stage(), { button: 0, clientX: 203 })
       fireEvent.mouseMove(window, { clientX: 213 })
       fireEvent.mouseUp(window, { clientX: 213 })
-      expect(position()).toBe(at)
-      expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
-      expect(screen.queryAllByTestId(/^cue-wave-call-/)).toHaveLength(0)
+      expect(bars()).toEqual(before)
+      expect(screen.queryByTestId('cues-unsaved')).not.toBeInTheDocument()
     })
 
     it('places the cue on a click near a line that does not move, under a flow', async () => {

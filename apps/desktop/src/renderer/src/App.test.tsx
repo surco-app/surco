@@ -380,6 +380,8 @@ function setApi(over: Record<string, unknown> = {}): void {
     removeMatchingPairs: vi.fn<Api['removeMatchingPairs']>().mockResolvedValue(undefined),
     getSettings: vi.fn().mockResolvedValue(settings()),
     loadAppleMusicLibraryPlaylistTracks: vi.fn().mockResolvedValue(null),
+    relocateAppleMusicTracks: vi.fn().mockResolvedValue([]),
+    verifyAppleMusicLocations: vi.fn().mockResolvedValue([]),
     loadAppleMusicPlaylistsCached: vi.fn().mockResolvedValue(null),
     loadAppleMusicPlaylistCached: vi.fn().mockResolvedValue(null),
     keepsTrash: vi.fn().mockResolvedValue(true),
@@ -17213,6 +17215,114 @@ describe('App empty screen offers a single way in', () => {
       await openMusic([{ path: '/m/a.wav' }])
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
       expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
+    })
+ 
+    // A read trusts one file per folder on a NAS, so a folder Music moved only in part reached
+    // the list at old paths and the opening said they had no file. Music is asked about them
+    // and the playlist read again at the new files, and that read says what is still missing.
+    const relocating = async (onDisk: (p: string) => boolean) => {
+      const read = (b: string) => ({
+        paths: ['/m/a.wav', b],
+        persistentIds: { '/m/a.wav': 'A1', [b]: 'B2' },
+        meta: {},
+        missing: 0,
+      })
+      const relocateAppleMusicTracks = vi.fn().mockResolvedValueOnce(['B2']).mockResolvedValue([])
+      reviewApi({
+        loadAppleMusicPlaylists: vi
+          .fn()
+          .mockResolvedValue([{ persistentId: 'P1', name: 'Friday', folder: null, count: 2 }]),
+        loadAppleMusicPlaylistTracks: vi
+          .fn()
+          .mockResolvedValueOnce(read('/old/b.wav'))
+          .mockResolvedValue(read('/nas/b.wav')),
+        expandPaths: vi.fn(async (paths: string[]) => paths.filter(onDisk)),
+        relocateAppleMusicTracks,
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-appleMusic'))
+      fireEvent.click(await screen.findByTestId('source-node-P1'))
+      await waitFor(() => expect(window.api.loadAppleMusicPlaylistTracks).toHaveBeenCalledTimes(2))
+      return relocateAppleMusicTracks
+    }
+
+    it('reads the playlist again at the new files when Music moved the ones found gone', async () => {
+      const relocate = await relocating((p) => p !== '/old/b.wav')
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(relocate).toHaveBeenCalledWith([{ persistentId: 'B2', path: '/old/b.wav' }])
+      await act(async () => {})
+      expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
+    })
+
+    it('says a moved file is missing when the new one is not on disk either', async () => {
+      await relocating((p) => p === '/m/a.wav')
+      expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+        '1 track from “Friday” has no file on disk',
+      )
+    })
+  })
+
+  // Consolidate in Music copies the files and leaves the originals, so the disk check passes
+  // while Music uses the copies: once a playlist shows, Music is asked where each track is.
+  describe('Music locations checked once a playlist shows', () => {
+    const tracksAt = (a: string) => ({
+      paths: [a, '/m/b.wav'],
+      persistentIds: { [a]: 'A1', '/m/b.wav': 'B2' },
+      meta: {},
+      missing: 0,
+    })
+    const openFriday = async (verifyAppleMusicLocations: ReturnType<typeof vi.fn>) => {
+      reviewApi({
+        loadAppleMusicPlaylists: vi
+          .fn()
+          .mockResolvedValue([{ persistentId: 'P1', name: 'Friday', folder: null, count: 2 }]),
+        loadAppleMusicPlaylistTracks: vi
+          .fn()
+          .mockResolvedValueOnce(tracksAt('/m/a.wav'))
+          .mockResolvedValue(tracksAt('/nas/a.wav')),
+        verifyAppleMusicLocations,
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-appleMusic'))
+      fireEvent.click(await screen.findByTestId('source-node-P1'))
+      await waitFor(() => expect(verifyAppleMusicLocations).toHaveBeenCalled())
+    }
+    const reopen = async () => {
+      fireEvent.click(screen.getByTestId('source-rail-tracks'))
+      fireEvent.click(screen.getByTestId('source-rail-appleMusic'))
+      await waitFor(() => expect(window.api.loadAppleMusicPlaylistTracks).toHaveBeenCalledTimes(2))
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20))
+      })
+    }
+
+    // The row the DJ may be editing follows its track to the copy, instead of a fresh row
+    // taking the copy and the edits staying on a file nothing plays.
+    it('moves the row to the file Music now uses and reads the playlist again without a new row', async () => {
+      const verify = vi.fn().mockResolvedValue([{ from: '/m/a.wav', to: '/nas/a.wav' }])
+      await openFriday(verify)
+      expect(verify).toHaveBeenCalledWith(['A1', 'B2'])
+      await waitFor(() => expect(window.api.loadAppleMusicPlaylistTracks).toHaveBeenCalledTimes(2))
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20))
+      })
+      expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+      const reads = vi.mocked(window.api.readMeta).mock.calls.map(([p]) => p)
+      expect(reads).not.toContain('/nas/a.wav')
+    })
+
+    it('asks once per playlist and session, not on every opening', async () => {
+      const verify = vi.fn().mockResolvedValue([])
+      await openFriday(verify)
+      await reopen()
+      expect(verify).toHaveBeenCalledTimes(1)
+    })
+
+    it('asks again on the next opening when Music could not be asked', async () => {
+      const verify = vi.fn().mockResolvedValue(null)
+      await openFriday(verify)
+      await reopen()
+      await waitFor(() => expect(verify).toHaveBeenCalledTimes(2))
     })
   })
 

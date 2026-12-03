@@ -23,7 +23,11 @@ import {
   savePlaylistMembers,
   saveTrackLocations,
 } from './appleMusicPlaylistCache'
-import { readLibraryPlaylist } from './appleMusicPlaylists'
+import {
+  readLibraryPlaylist,
+  relocateMusicTracks,
+  verifyMusicLocations,
+} from './appleMusicPlaylists'
 
 afterAll(() => rmSync(app.getPath('userData'), { recursive: true, force: true }))
 
@@ -184,10 +188,11 @@ describe('a library read after Music moved its media folder', () => {
   const GS = '\u001d'
   const A = 'AAAAAAAAAAAAAAA1'
   const B = 'BBBBBBBBBBBBBBB2'
-  const OLD = '/Users/dj/Music/Music/Media.localized/'
+  const OLD = '/Volumes/Old/Music/Music/Media.localized/'
   const NEW = '/Volumes/Public/Music/Music/Media.localized/'
   const row = (pid: string) => ['', pid, '', '0', '', '0', '0', '0', '0', 'computed', 'M'].join(US)
   const listing = `2${GS}${row(A)}${RS}${row(B)}`
+  const shares = async () => ['/Volumes/Old', '/Volumes/Public']
 
   // Moving the library to a NAS rewrites every location without touching a modified date: the
   // cached files were all gone and the playlist said 273 of 275 tracks had no file on disk.
@@ -202,10 +207,64 @@ describe('a library read after Music moved its media folder', () => {
         : listing,
     )
 
-    const result = await readLibraryPlaylist('PLAYLIST', run, async () => false)
+    const result = await readLibraryPlaylist('PLAYLIST', run, async () => false, shares)
 
     expect(result.paths).toEqual([`${NEW}Music/X/a.wav`, `${NEW}Music/Y/b.wav`])
     expect(loadTrackLocations()[A]?.path).toBe(`${NEW}Music/X/a.wav`)
+  })
+
+  // Music moved 270 of the 275 tracks added lately to the NAS and left two at home (02/12): the
+  // sample fell on one of those two, the folder passed as unmoved and the list showed 5 rows.
+  // An external disk mounts under /Volumes like a NAS and can hold the same mix.
+  it.each([
+    ['home', '/Users/dj/Music/Music/Media.localized/'],
+    ['external disk', '/Volumes/SSD/Music/Media.localized/'],
+  ])(
+    'resolves again a moved file whose %s folder still holds tracks Music keeps there',
+    async (_, HOME) => {
+      saveTrackLocations({
+        [A]: { path: `${HOME}Music/X/a.wav`, modified: 'M' },
+        [B]: { path: `${HOME}Music/Y/b.wav`, modified: 'M' },
+      })
+      const scripts: string[] = []
+      const run = vi.fn(async (script: string) => {
+        scripts.push(script)
+        return script.includes('location.path')
+          ? `${A}${US}${HOME}Music/X/a.wav${RS}${B}${US}${NEW}Music/Y/b.wav`
+          : listing
+      })
+
+      const result = await readLibraryPlaylist(
+        'PLAYLIST',
+        run,
+        async (path) => path === `${HOME}Music/X/a.wav`,
+        shares,
+      )
+
+      expect(result.paths).toEqual([`${HOME}Music/X/a.wav`, `${NEW}Music/Y/b.wav`])
+      expect(scripts.slice(1).join()).not.toContain(A)
+    },
+  )
+
+  // A deleted file leaves Music pointing at the same path on every open: asking about each one
+  // would add a read of every dead file to each open of the playlist.
+  it('asks Music about one missing file per folder on this Mac', async () => {
+    const HOME = '/Users/dj/Music/Music/Media.localized/'
+    saveTrackLocations({
+      [A]: { path: `${HOME}Music/X/a.wav`, modified: 'M' },
+      [B]: { path: `${HOME}Music/Y/b.wav`, modified: 'M' },
+    })
+    const scripts: string[] = []
+    const run = vi.fn(async (script: string) => {
+      scripts.push(script)
+      return script.includes('location.path') ? `${A}${US}${HOME}Music/X/a.wav` : listing
+    })
+
+    await readLibraryPlaylist('PLAYLIST', run, async () => false, shares)
+
+    expect(scripts).toHaveLength(2)
+    expect(scripts[1]).toContain(A)
+    expect(scripts[1]).not.toContain(B)
   })
 
   // Checking every file cost 9 to 18 s on a NAS over wifi; one file tells for its whole folder.
@@ -217,7 +276,7 @@ describe('a library read after Music moved its media folder', () => {
     const run = vi.fn(async () => listing)
     const exists = vi.fn(async () => true)
 
-    const result = await readLibraryPlaylist('PLAYLIST', run, exists)
+    const result = await readLibraryPlaylist('PLAYLIST', run, exists, shares)
 
     expect(exists).toHaveBeenCalledTimes(1)
     expect(run).toHaveBeenCalledTimes(1)
@@ -238,7 +297,12 @@ describe('a library read after Music moved its media folder', () => {
       return script.includes('location.path') ? `${A}${US}${OLD}Music/X/a2.wav` : listing
     })
 
-    await readLibraryPlaylist('PLAYLIST', run, async (path) => path === `${OLD}Music/Y/b.wav`)
+    await readLibraryPlaylist(
+      'PLAYLIST',
+      run,
+      async (path) => path === `${OLD}Music/Y/b.wav`,
+      shares,
+    )
 
     expect(scripts[1]).toContain(A)
     expect(scripts[1]).not.toContain(B)
@@ -257,7 +321,7 @@ describe('a library read after Music moved its media folder', () => {
       return script.includes('location.path') ? `${A}${US}${OLD}Music/X/a.wav` : listing
     })
 
-    const result = await readLibraryPlaylist('PLAYLIST', run, async () => false)
+    const result = await readLibraryPlaylist('PLAYLIST', run, async () => false, shares)
 
     expect(scripts).toHaveLength(2)
     expect(scripts[1]).not.toContain(B)
@@ -273,8 +337,170 @@ describe('a library read after Music moved its media folder', () => {
     })
     const exists = vi.fn(async () => true)
 
-    await readLibraryPlaylist('PLAYLIST', async () => listing, exists)
+    await readLibraryPlaylist('PLAYLIST', async () => listing, exists, shares)
 
     expect(exists).toHaveBeenCalledTimes(1)
+  })
+})
+
+// A playlist read trusts one file per folder on a network share, as checking each one there
+// cost 9 to 18 s; the list's own disk check after it paints still finds every file that is
+// gone, and those come back here so a folder Music moved only in part is noticed too.
+describe('relocating the Music tracks the disk check found gone', () => {
+  const US = '\u001f'
+  const RS = '\u001e'
+  const A = 'AAAAAAAAAAAAAAA1'
+  const B = 'BBBBBBBBBBBBBBB2'
+  const C = 'CCCCCCCCCCCCCCC3'
+  const OLD = '/Volumes/Old/Music/Media.localized/'
+  const NEW = '/Volumes/Public/Music/Media.localized/'
+
+  it('takes the new file of a gone track Music moved, leaving the ones that stayed', async () => {
+    saveTrackLocations({
+      [A]: { path: `${OLD}Music/X/a.wav`, modified: 'M' },
+      [B]: { path: `${OLD}Music/Y/b.wav`, modified: 'M' },
+      [C]: { path: `${OLD}Music/Z/c.wav`, modified: 'M' },
+    })
+    const scripts: string[] = []
+    const run = vi.fn(async (script: string) => {
+      scripts.push(script)
+      return `${B}${US}${NEW}Music/Y/b.wav${RS}${C}${US}${NEW}Music/Z/c.wav`
+    })
+
+    expect(
+      await relocateMusicTracks(
+        [
+          { persistentId: B, path: `${OLD}Music/Y/b.wav` },
+          { persistentId: C, path: `${OLD}Music/Z/c.wav` },
+        ],
+        run,
+      ),
+    ).toEqual([B, C])
+
+    expect(loadTrackLocations()[B]).toEqual({ path: `${NEW}Music/Y/b.wav`, modified: 'M' })
+    expect(loadTrackLocations()[C]?.path).toBe(`${NEW}Music/Z/c.wav`)
+    expect(loadTrackLocations()[A]?.path).toBe(`${OLD}Music/X/a.wav`)
+    expect(scripts.join()).not.toContain(A)
+  })
+
+  // A deleted file leaves Music pointing at the same path on every open: one question per
+  // folder, not one per dead file, and nothing to read again.
+  it('asks about one gone track per folder and changes nothing when Music still has it there', async () => {
+    saveTrackLocations({
+      [B]: { path: `${OLD}Music/Y/b.wav`, modified: 'M' },
+      [C]: { path: `${OLD}Music/Z/c.wav`, modified: 'M' },
+    })
+    const scripts: string[] = []
+    const run = vi.fn(async (script: string) => {
+      scripts.push(script)
+      return `${B}${US}${OLD}Music/Y/b.wav`
+    })
+
+    expect(
+      await relocateMusicTracks(
+        [
+          { persistentId: B, path: `${OLD}Music/Y/b.wav` },
+          { persistentId: C, path: `${OLD}Music/Z/c.wav` },
+        ],
+        run,
+      ),
+    ).toEqual([])
+
+    expect(scripts).toHaveLength(1)
+    expect(scripts[0]).not.toContain(C)
+    expect(loadTrackLocations()[C]?.path).toBe(`${OLD}Music/Z/c.wav`)
+  })
+
+  // The list may have come from Music's own read or from a snapshot, not from the cache: Music
+  // giving the file the list already had is no move, whatever the cache held.
+  it('takes as moved only a file other than the one the list had', async () => {
+    saveTrackLocations({ [B]: { path: `${OLD}Music/Y/b.wav`, modified: 'M' } })
+    const run = vi.fn(async () => `${B}${US}${NEW}Music/Y/b.wav`)
+
+    const moved = await relocateMusicTracks([{ persistentId: B, path: `${NEW}Music/Y/b.wav` }], run)
+
+    expect(moved).toEqual([])
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Consolidate copies the files into Music's folder and leaves the originals, so every check that
+// looks at the disk passes while Music and the DJ programs use the copies: only asking Music
+// where each track is tells. Done once per playlist and session, after it shows.
+describe('verifying the files of an open Music playlist against Music', () => {
+  const US = '\u001f'
+  const RS = '\u001e'
+  const A = 'AAAAAAAAAAAAAAA1'
+  const B = 'BBBBBBBBBBBBBBB2'
+  const HOME = '/Users/dj/Music/'
+  const COPY = '/Volumes/Public/Music/Media.localized/'
+
+  it('keeps the file Music now uses for a track whose old file is still on disk, and says which', async () => {
+    saveTrackLocations({
+      [A]: { path: `${HOME}a.wav`, modified: 'M' },
+      [B]: { path: `${COPY}Music/b.wav`, modified: 'M' },
+    })
+    const run = vi.fn(async () => `${A}${US}${COPY}Music/a.wav${RS}${B}${US}${COPY}Music/b.wav`)
+
+    expect(await verifyMusicLocations([A, B], run)).toEqual([
+      { from: `${HOME}a.wav`, to: `${COPY}Music/a.wav` },
+    ])
+    expect(loadTrackLocations()[A]).toEqual({ path: `${COPY}Music/a.wav`, modified: 'M' })
+  })
+
+  it('says nothing moved when Music has every track where Surco has it', async () => {
+    saveTrackLocations({ [A]: { path: `${HOME}a.wav`, modified: 'M' } })
+    const run = vi.fn(async () => `${A}${US}${HOME}a.wav`)
+
+    expect(await verifyMusicLocations([A], run)).toEqual([])
+  })
+
+  // A track Music marks with "!" has no file to move a row to: the next read sorts it out.
+  it('takes no track Music gives no file for as moved', async () => {
+    saveTrackLocations({ [A]: { path: `${HOME}a.wav`, modified: 'M' } })
+    const run = vi.fn(async () => '')
+
+    expect(await verifyMusicLocations([A], run)).toEqual([])
+  })
+
+  it('asks Music nothing for tracks Surco never resolved, which the next read resolves anyway', async () => {
+    saveTrackLocations({})
+    const run = vi.fn(async () => '')
+
+    expect(await verifyMusicLocations([A], run)).toEqual([])
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  // The ids travel inside the script, which goes to osascript as an argument: tens of thousands
+  // of them passed the argument limit of macOS.
+  it('asks Music in batches, so a library of tens of thousands of tracks fits each call', async () => {
+    const ids = Array.from({ length: 4500 }, (_, i) => `ID${String(i).padStart(14, '0')}`)
+    saveTrackLocations(
+      Object.fromEntries(ids.map((id) => [id, { path: `${HOME}${id}.wav`, modified: 'M' }])),
+    )
+    const scripts: string[] = []
+    const run = vi.fn(async (script: string) => {
+      scripts.push(script)
+      return ''
+    })
+
+    await verifyMusicLocations(ids, run)
+
+    expect(scripts.length).toBeGreaterThan(1)
+    for (const script of scripts) expect(script.length).toBeLessThan(200_000)
+  })
+
+  // A read can store a newer stamp for a track while Music is being asked: keeping the older
+  // one would make the next read resolve the track again for nothing.
+  it('leaves a track another read stored meanwhile as that read left it', async () => {
+    saveTrackLocations({ [A]: { path: `${HOME}a.wav`, modified: 'M1' } })
+    const run = vi.fn(async () => {
+      saveTrackLocations({ [A]: { path: `${COPY}a.wav`, modified: 'M2' } })
+      return `${A}${US}${COPY}a.wav`
+    })
+
+    await verifyMusicLocations([A], run)
+
+    expect(loadTrackLocations()[A]).toEqual({ path: `${COPY}a.wav`, modified: 'M2' })
   })
 })

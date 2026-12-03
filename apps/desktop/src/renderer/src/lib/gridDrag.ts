@@ -26,16 +26,6 @@ export function nextGridGesture(): number {
   return gestureCounter
 }
 
-const GRAB_MIN_GAP_PX = 40
-
-// Lines closer than this to their neighbours would make a grab take most of the wave, so the
-// first set that keeps them apart is the one a press can grab, and a crowded wave grabs nothing.
-export function grabbableLines(candidates: number[][], pxPerMs: number): number[] {
-  const roomy = (lines: number[]): boolean =>
-    lines.every((ms, i) => i === 0 || (ms - lines[i - 1]) * pxPerMs >= GRAB_MIN_GAP_PX)
-  return candidates.find((lines) => lines.length > 0 && roomy(lines)) ?? []
-}
-
 export function lineWithin(lines: number[], ms: number, reachMs: number): number | null {
   if (lines.length === 0) return null
   const line = lines[nearestBeat(lines, ms)]

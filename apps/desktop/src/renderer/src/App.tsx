@@ -219,6 +219,7 @@ import { type Destination, fromDestination } from './lib/destination'
 import { createDragDepth } from './lib/dragDepth'
 import { onFeedbackRequested } from './lib/feedback'
 import { missingRequiredOf, requiredFieldsOf } from './lib/fields'
+import { parseFileName } from './lib/filename'
 import { fillMeasuredPatches } from './lib/fillMeasured'
 import { focusWhenMounted } from './lib/focusWhenMounted'
 import { gridNote } from './lib/gridNote'
@@ -897,6 +898,8 @@ export default function App(): React.JSX.Element {
   // gated on a token and only fires once a file's own metadata is read so the search
   // has a query. Queued visible-only, so a big folder probes the rows in view as they
   // scroll past rather than firing every file at the rate limit.
+  // The Music playlist read again after Music moved files it lacked: that read gives the notice.
+  const relocatingPlaylist = useRef<string | null>(null)
   const {
     tracks,
     pendingNew,
@@ -1018,6 +1021,22 @@ export default function App(): React.JSX.Element {
       pushImportNotice(store, 'meta-read-failed', tr('notices.metaReadFailed', { count })),
     onMetaFilesMissing: (count) =>
       pushImportNotice(store, 'meta-files-missing', tr('notices.metaFilesMissing', { count })),
+    // Music may have moved them, in a folder a read took as unmoved from one file: the open
+    // playlist is then read again at their new files, and that read says what is still missing.
+    // The snapshot painted while Music is read is left alone, so Music is not asked twice.
+    onMusicFilesGone: async (tracks) => {
+      const id = browser.playlist?.id
+      if (!id || browser.entriesFetching) return []
+      const relocated = await window.api.relocateAppleMusicTracks(tracks)
+      if (relocated.length > 0) {
+        relocatingPlaylist.current = `appleMusic:${id}`
+        void queryClient.invalidateQueries({
+          queryKey: ['source-playlist', 'appleMusic', id],
+          exact: true,
+        })
+      }
+      return relocated
+    },
     // Same card as the files missing when the playlist opened: the background check found
     // these gone later, since the files Surco knows are taken as there at the opening.
     onSourceFilesGone: (count) => {
@@ -1566,6 +1585,9 @@ export default function App(): React.JSX.Element {
   // has a reason; a refocus re-read of the same playlist is not a new opening. Missing
   // counts both rows the source has no file for and files it names that the disk lacks.
   const noticedPlaylist = useRef<string | null>(null)
+  // Music's own answer for where each track is, asked once per playlist and session after it
+  // shows: Consolidate copies the files and leaves the originals, which every disk check passes.
+  const verifiedMusic = useRef(new Set<string>())
   // The gaps of rows already loaded are filled from the playlist once per opening, the
   // same moment fresh rows get theirs; an edit's re-read is not an opening.
   const filledPlaylist = useRef<string | null>(null)
@@ -1604,6 +1626,46 @@ export default function App(): React.JSX.Element {
       const opened = `${sourceKind}:${sourcePlaylist.id}`
       if (opened !== showingOpening.current) return
       setCheckedPlaylist(opened)
+      const id = sourcePlaylist.id
+      // To review and Matching are built from All tracks, which is asked about on its own.
+      const ownList = id !== TO_REVIEW_ID && id !== MATCHING_ID
+      if (sourceKind === 'appleMusic' && ownList && !verifiedMusic.current.has(opened)) {
+        verifiedMusic.current.add(opened)
+        const ids = sourceEntries.flatMap((e) => (e.musicPersistentId ? [e.musicPersistentId] : []))
+        const unasked = () => verifiedMusic.current.delete(opened)
+        // A row follows its track to the file Music now uses before the playlist is read again,
+        // so what the DJ edited in it meanwhile stays with it.
+        const verify = () =>
+          void window.api
+            .verifyAppleMusicLocations(ids)
+            .then((moved) => {
+              if (moved === null) return unasked()
+              if (moved.length === 0) return
+              const to = new Map(moved.map((m) => [m.from.normalize('NFC'), m.to]))
+              mapTracks((t) => {
+                const next = to.get(t.inputPath.normalize('NFC'))
+                return next
+                  ? {
+                      ...t,
+                      inputPath: next,
+                      fileName: parseFileName(next).fileName,
+                      movedFrom: [...(t.movedFrom ?? []), t.inputPath],
+                    }
+                  : t
+              })
+              void queryClient.invalidateQueries({
+                queryKey: ['source-playlist', 'appleMusic', id],
+                exact: true,
+              })
+            })
+            .catch(unasked)
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(verify)
+        else setTimeout(verify, 0)
+      }
+      if (relocatingPlaylist.current === opened) {
+        relocatingPlaylist.current = null
+        return
+      }
       if (noticedPlaylist.current === opened) return
       noticedPlaylist.current = opened
       const noFile = sourceEntries.filter((e) => !e.separator && e.path === null).length
@@ -1624,6 +1686,8 @@ export default function App(): React.JSX.Element {
     sourcePlaylist,
     entriesFetching,
     openSourcePlaylistStable,
+    mapTracks,
+    queryClient,
     store,
     tr,
   ])
