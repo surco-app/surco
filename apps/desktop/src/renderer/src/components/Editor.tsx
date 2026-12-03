@@ -565,20 +565,6 @@ export const Editor = memo(function Editor({
   useLayoutEffect(() => () => focusChange.current?.([]), [focusChange])
   const revealIn = useLibraryReveals(item, isMulti ? [] : librarySources)
   const { ref: scrollRef, moreBelow } = useScrollAffordance()
-  const placeId = isMulti ? null : item.id
-  useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
-    const newTrack = editorPlace.trackId !== placeId
-    editorPlace.trackId = placeId
-    if (newTrack && prefersReducedMotion()) {
-      el.scrollTop = 0
-      return
-    }
-    el.scrollTop = editorPlace.scrollTop
-    // From where the last track was left up to the top: the glide says the track changed.
-    if (newTrack && editorPlace.scrollTop > 0) el.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [scrollRef, placeId])
   const [narrow, setNarrow] = useState(false)
   useLayoutEffect(() => {
     const el = scrollRef.current
@@ -621,6 +607,48 @@ export const Editor = memo(function Editor({
   // Escape, and the overlay sits under the z-50 modals so that dialog is the one on top.
   const { maximized, setMaximized } = useMaximizedSection()
   const maximizeMotion = useMaximizeMotion(maximized)
+  // The place belongs to what the editor shows: one track, or the selection as a set.
+  const placeId = isMulti
+    ? (selectedTracks ?? [])
+        .map((t) => t.id)
+        .sort()
+        .join('\n')
+    : item.id
+  const placedFor = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    // A run again on the same place (StrictMode, a section maximized) must not undo the glide.
+    if (!el || placedFor.current === placeId) return
+    placedFor.current = placeId
+    // The same track remounted, a step the editor took itself (save a cue, then the next
+    // track) and a maximized section reviewed track after track all keep the DJ's place.
+    const stay = editorPlace.trackId === placeId || editorPlace.steppedInPlace || maximized !== null
+    editorPlace.steppedInPlace = false
+    editorPlace.trackId = placeId
+    if (stay) {
+      el.scrollTop = editorPlace.scrollTop
+      return
+    }
+    const from = editorPlace.scrollTop
+    // Set here, not left to the scroll event: going to a top it is already at fires none.
+    editorPlace.scrollTop = 0
+    if (from === 0 || prefersReducedMotion()) {
+      el.scrollTop = 0
+      return
+    }
+    // From where the last track was left up to the top: the glide says the track changed.
+    el.scrollTop = from
+    el.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [scrollRef, placeId, maximized])
+  const stepTrackInPlace = useMemo(
+    () =>
+      onStepTrack &&
+      ((): void => {
+        editorPlace.steppedInPlace = true
+        onStepTrack()
+      }),
+    [onStepTrack],
+  )
   useEffect(() => {
     if (maximized === null) return
     const onKey = (e: KeyboardEvent): void => {
@@ -2436,7 +2464,7 @@ export const Editor = memo(function Editor({
                           actionsRef={cueActionsRef}
                           saveThen={cueSaveThen}
                           onSaveThen={onCueSaveThen}
-                          onStepTrack={onStepTrack}
+                          onStepTrack={stepTrackInPlace}
                           onSaved={onCuesSaved}
                           footer={
                             appSettings.cuePhrasesShown && (
