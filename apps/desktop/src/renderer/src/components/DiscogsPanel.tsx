@@ -298,9 +298,10 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   const [mountedKeys] = useState(() => new Set(results.map(resultKeyOf)))
   // Rows that Enter reveals (the rest button, the held button) answer a key, so they count as
   // already on screen and skip the entrance. Cleared once the list has changed, so the next
-  // search ramps in as usual.
+  // search ramps in as usual; the rows it let in join mountedKeys then, or the entrance would
+  // play on them at the next render.
   const revealedByKey = useRef(false)
-  if (revealedByKey.current) for (const r of results) mountedKeys.add(resultKeyOf(r))
+  const alreadyShown = (key: string): boolean => revealedByKey.current || mountedKeys.has(key)
   const openedByKey = useKeyedChange(openKey)
   const freshKeys = useMemo(() => {
     const keys = results.map(resultKeyOf)
@@ -340,6 +341,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     slidFor.current = results
     slidFolded.current = foldRest
     slidChoosing.current = choosingBest
+    if (revealedByKey.current) for (const r of results) mountedKeys.add(resultKeyOf(r))
     if (listChanged) revealedByKey.current = false
     shownKeys.current = new Set(results.map(resultKeyOf))
   })
@@ -456,8 +458,8 @@ export const DiscogsPanel = memo(function DiscogsPanel({
           style={{
             animationDelay: `${STAGGER_DELAYS_MS[i] ?? 0}ms`,
           }}
-          data-entering={mountedKeys.has(rk) ? 'false' : 'true'}
-          className={`${mountedKeys.has(rk) ? '' : 'result-in'} ${freshKeys.has(rk) ? 'result-new' : ''} group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors compact:py-1 is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
+          data-entering={alreadyShown(rk) ? 'false' : 'true'}
+          className={`${alreadyShown(rk) ? '' : 'result-in'} ${freshKeys.has(rk) ? 'result-new' : ''} group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors compact:py-1 is-cursor focus-visible:bg-[var(--color-row-selected)] focus-visible:shadow-none focus-visible:outline-none ${
             // The open card takes no fill: the tracklist unfolding under it already
             // says which one is open, and the applied track keeps the column's only fill.
             expanded ? '' : 'hover:bg-[var(--color-hover)]/85'

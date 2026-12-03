@@ -1655,6 +1655,18 @@ describe('DiscogsPanel keyboard answers without motion', () => {
     for (const row of rows) expect(row).toHaveAttribute('data-entering', 'false')
   })
 
+  // The flag that a key revealed them clears as soon as the list has changed; the rows must
+  // still count as on screen at the next render, or the entrance plays on them late.
+  it('keeps the rows Enter revealed still on the next render', () => {
+    fireEvent.pointerDown(window)
+    const { rerender } = renderFolded()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('discogs-show-rest'))
+    rerender(applied({}))
+    for (const row of screen.getAllByTestId('discogs-result'))
+      expect(row).toHaveAttribute('data-entering', 'false')
+  })
+
   it('keeps the entrance of the rows a click reveals', () => {
     fireEvent.keyDown(window, { key: 'Enter' })
     renderFolded()
