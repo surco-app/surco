@@ -463,6 +463,8 @@ export interface Settings {
   // Off for users staying on their version: no background check, no install on quit.
   // Machine-bound like the channel, so the gig machine can stay frozen alone.
   autoUpdates: boolean
+  similarSound: boolean
+  similarInviteDismissed: boolean
 }
 
 export interface LifetimeStats {

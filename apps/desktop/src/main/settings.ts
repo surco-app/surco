@@ -226,6 +226,8 @@ export const defaults: Settings = {
   lastSeenChangelogVersion: '',
   betaUpdates: false,
   autoUpdates: true,
+  similarSound: false,
+  similarInviteDismissed: false,
 }
 
 // Settings that never leave this machine, even when the user points the settings
@@ -271,6 +273,10 @@ export const LOCAL_KEYS = [
   // Playlist ids of this Mac's DJ library, the sessions Surco wrote there.
   'sessionsMade',
   'matchingDismissed',
+  // The engine download and the embeddings are this Mac's; syncing the switch would
+  // start a download on another Mac without asking.
+  'similarSound',
+  'similarInviteDismissed',
 ] as const satisfies readonly (keyof Settings)[]
 
 // Repairs any stored value into a valid format: a synced settings.json can carry an

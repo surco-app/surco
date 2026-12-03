@@ -322,6 +322,8 @@ function settings(over: Partial<Settings> = {}): Settings {
     silenceLossyWarning: false,
     // Matches setApi's version so unrelated tests never trigger the launch stamp.
     lastSeenChangelogVersion: '0.0.0-test',
+    similarSound: false,
+    similarInviteDismissed: false,
     ...over,
   }
 }

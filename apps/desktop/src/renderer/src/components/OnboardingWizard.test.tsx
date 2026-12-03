@@ -170,6 +170,8 @@ const settings: Settings = {
   silenceInPlaceWarning: false,
   silenceLossyWarning: false,
   lastSeenChangelogVersion: '',
+  similarSound: false,
+  similarInviteDismissed: false,
 }
 
 const STEP_MARK = {

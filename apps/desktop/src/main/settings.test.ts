@@ -167,6 +167,31 @@ describe('the update channel default', () => {
   })
 })
 
+describe('the Suenan parecido settings', () => {
+  // Off until the user opts in: turning it on starts a model download, so it can never be a surprise.
+  it('start off with the invite not dismissed on a fresh install', () => {
+    expect(getSettings().similarSound).toBe(false)
+    expect(getSettings().similarInviteDismissed).toBe(false)
+  })
+
+  // The engine and the embeddings live on this machine; syncing the switch would start a
+  // download on another Mac without asking.
+  it('stay on this machine', () => {
+    expect(LOCAL_KEYS).toContain('similarSound')
+    expect(LOCAL_KEYS).toContain('similarInviteDismissed')
+  })
+
+  // Settings written by a build without the feature must keep loading.
+  it('load as false from a settings file written before they existed', () => {
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ autoUpdates: false }),
+    )
+    expect(getSettings().similarSound).toBe(false)
+    expect(getSettings().similarInviteDismissed).toBe(false)
+  })
+})
+
 describe('recordConversion', () => {
   // The Stats tab is only as honest as this counter: each completed conversion
   // must bump the persisted total by exactly one and survive a reload.
