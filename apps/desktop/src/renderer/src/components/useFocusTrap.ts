@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
+import { FOCUSABLE } from '../lib/keymap'
 import { enterModal } from '../lib/modalPresence'
 
 let returningFocus = false
@@ -8,12 +9,11 @@ export function isReturningFocus(): boolean {
   return returningFocus
 }
 
-export const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const FOCUSABLE_SELECTOR = FOCUSABLE.join(', ')
 
 export function wrapTab(node: HTMLElement, e: KeyboardEvent | React.KeyboardEvent): void {
   if (e.key !== 'Tab') return
-  const els = Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE))
+  const els = Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
   if (els.length === 0) return
   const first = els[0]
   const last = els[els.length - 1]
@@ -37,7 +37,7 @@ export function useFocusTrap(ref: React.RefObject<HTMLElement | null>, active = 
     if (!node || !active) return
     const focusedAtOpen = document.activeElement as HTMLElement | null
     const focusables = (): HTMLElement[] =>
-      Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE))
+      Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
 
     // aria-modal alone leaves the app behind reachable to VoiceOver's cursor and to the
     // pointer, so everything outside the dialog's own overlay goes inert: each sibling on

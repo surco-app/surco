@@ -153,8 +153,14 @@ export function nextRegion(current: Region | null, delta: 1 | -1): Region {
   return REGIONS[(i + delta + REGIONS.length) % REGIONS.length]
 }
 
+// A maximized section is a modal dialog over the whole window: the keys that jump between
+// regions, columns or sections stay inside it, since what lies behind is hidden or inert.
+export function inMaximizedSection(el: Element | null): boolean {
+  return Boolean(el?.closest?.('[data-testid="section-maximized-overlay"]'))
+}
+
 export function cycleRegion(from: Element | null, delta: 1 | -1): void {
-  if (from?.closest?.('[data-testid="section-maximized-overlay"]')) return
+  if (inMaximizedSection(from)) return
   let region = regionOf(from)
   for (let tries = 0; tries < REGIONS.length; tries++) {
     region = nextRegion(region, delta)

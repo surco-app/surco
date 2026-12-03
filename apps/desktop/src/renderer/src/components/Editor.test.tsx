@@ -1,16 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type React from 'react'
 import { createRef, useLayoutEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,18 +19,14 @@ import type {
   TrackMetadata,
   TrackProperties,
 } from '../../../shared/types'
-import {
-  resetEditorSections,
-  seedEditorSections,
-  useMaximizedSection,
-} from '../hooks/useEditorSections'
+import { resetEditorSections, seedEditorSections } from '../hooks/useEditorSections'
 import i18n from '../i18n'
 import { type AppleMusicIndex, buildLibraryIndex } from '../lib/appleMusicLibrary'
 import { convertGate } from '../lib/batch'
 import { coverSourceOf } from '../lib/coverSource'
 import { trackSignature } from '../lib/dirty'
 import { resetEditorPlace } from '../lib/editorPlace'
-import { activeScope } from '../lib/keymap'
+import { activeScope, FOCUSABLE } from '../lib/keymap'
 import { OpenSettingsProvider } from '../lib/openSettingsContext'
 import type { PhrasedComment } from '../lib/phraseCountBatch'
 import { createQueryClient } from '../lib/queryClient'
@@ -56,7 +43,6 @@ vi.hoisted(() => {
 import { djReads, type ProgramReads } from '../test/api'
 import { hoverTooltip } from '../test/tooltip'
 import { Editor } from './Editor'
-import { FOCUSABLE } from './useFocusTrap'
 
 const { titleRestores } = vi.hoisted(() => ({ titleRestores: [] as unknown[] }))
 vi.mock('./Field', async (importOriginal) => {
@@ -530,6 +516,71 @@ describe('Editor cues section', () => {
     expect(header).toHaveTextContent('120 BPM')
     expect(header).toHaveTextContent('6A')
     expect(screen.getByTestId('section-maximized-overlay')).toContainElement(header)
+  })
+
+  it('names the full cue editor dialog after the section, though it draws its own header', async () => {
+    Object.assign((window as unknown as { api: { cues: object } }).api.cues, {
+      trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue({
+        contentId: '103',
+        analysed: true,
+        grid: Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 })),
+        strong: [],
+        phrases: [],
+        cues: [],
+        wave: null,
+        durationMs: 400000,
+        fingerprint: 'f0',
+        gridFingerprint: '',
+      }),
+    })
+    renderEditor({ id: 'a', meta: { title: 'Pray' } }, 'wav', {
+      rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
+    })
+    await waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
+    fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+    await screen.findByTestId('cues-header')
+    expect(screen.getByRole('dialog', { name: i18n.t('editor.cues.title') })).toBe(
+      screen.getByTestId('section-maximized-overlay'),
+    )
+  })
+
+  // The maximized section survives the per-track remount, but the next track may not have the
+  // section at all (no rekordbox cues): with no overlay drawn, the column must stay usable and
+  // Escape must still clear the maximized state without a button to give the focus back to.
+  it('leaves the editor usable when the next track cannot show the maximized cue editor', async () => {
+    Object.assign((window as unknown as { api: { cues: object } }).api.cues, {
+      trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue({
+        contentId: '103',
+        analysed: true,
+        grid: Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 })),
+        strong: [],
+        phrases: [],
+        cues: [],
+        wave: null,
+        durationMs: 400000,
+        fingerprint: 'f0',
+        gridFingerprint: '',
+      }),
+    })
+    const { unmount } = renderEditor({ id: 'a' }, 'wav', {
+      rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
+    })
+    await waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
+    fireEvent.click(within(screen.getByTestId('cues-section')).getByTestId('section-maximize'))
+    await screen.findByTestId('section-maximized-overlay')
+    unmount()
+    renderEditor({ id: 'b' })
+    expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+    const column = screen.getByTestId('editor-scroll').closest('[data-shortcut-scope="editor"]')
+    expect(column).not.toHaveAttribute('inert')
+    expect(() => fireEvent.keyDown(window, { key: 'Escape' })).not.toThrow()
+    expect(document.querySelector('[data-maximize-for="cues"]')).toBeNull()
+    expect(document.activeElement?.isConnected).toBe(true)
+    expect(document.activeElement?.closest('[inert]')).toBeNull()
+    const header = document.querySelector<HTMLElement>('[data-section-header]')
+    header?.focus()
+    expect(header).not.toBeNull()
+    expect(document.activeElement).toBe(header)
   })
 
   it('heads the full cue editor with the rekordbox artwork when the file carries none, as the list row does', async () => {
@@ -9123,13 +9174,13 @@ describe('Editor maximized section as a dialog', () => {
   it('moves the focus to the first control inside it', () => {
     renderEditor({ id: 'a' })
     const overlay = maximizeTrim()
-    expect(document.activeElement).toBe(overlay.querySelectorAll(FOCUSABLE)[0])
+    expect(document.activeElement).toBe(overlay.querySelectorAll(FOCUSABLE.join(', '))[0])
   })
 
   it('keeps Tab and Shift+Tab inside it', () => {
     renderEditor({ id: 'a' })
     const overlay = maximizeTrim()
-    const controls = Array.from(overlay.querySelectorAll<HTMLElement>(FOCUSABLE))
+    const controls = Array.from(overlay.querySelectorAll<HTMLElement>(FOCUSABLE.join(', ')))
     const first = controls[0]
     const last = controls[controls.length - 1]
     expect(controls.length).toBeGreaterThan(1)
@@ -9155,21 +9206,25 @@ describe('Editor maximized section as a dialog', () => {
     maximizeTrim()
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
     expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
-    expect(document.activeElement).toBe(
-      document.querySelector('[data-maximize-for="trim"]'),
-    )
+    expect(document.activeElement).toBe(document.querySelector('[data-maximize-for="trim"]'))
     expect(document.activeElement).toBe(
       within(screen.getByTestId('editor-trim')).getByTestId('section-maximize'),
     )
   })
 
-  it('closes quietly when the section it came from has no maximize button', () => {
+  // The keys that walk the editor stay in the overlay: the column behind it is inert, so a jump
+  // there would leave the focus on nothing the DJ can see.
+  it('keeps the section jumps inside it', () => {
     renderEditor({ id: 'a' })
-    const { result } = renderHook(() => useMaximizedSection())
-    act(() => result.current.setMaximized('form'))
-    expect(() => fireEvent.keyDown(window, { key: 'Escape' })).not.toThrow()
-    expect(result.current.maximized).toBeNull()
-    expect(document.querySelector('[data-maximize-for="form"]')).toBeNull()
+    const overlay = maximizeTrim()
+    act(() => {
+      runKeyClaim('section-next', { shift: false })
+    })
+    expect(overlay).toContainElement(document.activeElement as HTMLElement)
+    act(() => {
+      runKeyClaim('section-prev', { shift: false })
+    })
+    expect(overlay).toContainElement(document.activeElement as HTMLElement)
   })
 })
 
@@ -9278,6 +9333,28 @@ describe('Editor maximized section motion', () => {
     expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
     expect(inColumn()).toHaveLength(1)
     expect(screen.getAllByTestId('editor-trim')).toHaveLength(1)
+  })
+
+  // The focus goes back to the maximize button only when the exit left it on nothing: a field the
+  // DJ clicked while the section was still flying home keeps it.
+  it('gives the focus back after a clicked exit only if nothing else took it meanwhile', () => {
+    renderEditor({ id: 'a' })
+    let overlay = maximizeTrim()
+    act(() => animations[0].anim.onfinish?.())
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    const clicked = document.querySelector<HTMLElement>('[data-section-header="properties"]')
+    clicked?.focus()
+    act(() => animations[1].anim.onfinish?.())
+    expect(screen.queryByTestId('section-maximized-overlay')).toBeNull()
+    expect(clicked).not.toBeNull()
+    expect(document.activeElement).toBe(clicked)
+
+    fireEvent.pointerDown(window)
+    overlay = maximizeTrim()
+    act(() => animations[2].anim.onfinish?.())
+    fireEvent.click(within(overlay).getByTestId('section-maximize'))
+    act(() => animations[3].anim.onfinish?.())
+    expect(document.activeElement).toBe(document.querySelector('[data-maximize-for="trim"]'))
   })
 
   it('turns back from wherever it is when the DJ changes their mind mid-way', () => {

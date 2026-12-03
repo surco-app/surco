@@ -225,7 +225,14 @@ import { focusWhenMounted } from './lib/focusWhenMounted'
 import { gridNote } from './lib/gridNote'
 import { pushImportNotice } from './lib/importNotices'
 import { mainErrorMessage } from './lib/ipcError'
-import { columnOf, cycleRegion, FOCUSABLE, nextColumn, ownsKeystroke } from './lib/keymap'
+import {
+  columnOf,
+  cycleRegion,
+  FOCUSABLE,
+  inMaximizedSection,
+  nextColumn,
+  ownsKeystroke,
+} from './lib/keymap'
 import { lazyChunk, preloadLazyWhenIdle } from './lib/lazyChunk'
 import type { LibraryCopyRef } from './lib/libraryCopy'
 import { librarySourceOf } from './lib/librarySource'
@@ -4747,6 +4754,7 @@ export default function App(): React.JSX.Element {
   // El salto relativo se apoya en los tres saltos absolutos de arriba: resuelve a qué
   // columna toca ir mirando dónde está el foco ahora, y llama al que corresponda.
   const focusColumn = (delta: 1 | -1): void => {
+    if (inMaximizedSection(document.activeElement)) return
     const to = nextColumn(columnOf(document.activeElement), delta)
     if (to === 'list') focusList()
     else if (to === 'matches') focusMatches()

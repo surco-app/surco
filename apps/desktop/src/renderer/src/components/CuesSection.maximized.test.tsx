@@ -22,7 +22,7 @@ import type { CueQuantize } from '../../../shared/cueQuantize'
 import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { Settings, SurcoGrid, TrackCues } from '../../../shared/types'
-import '../i18n'
+import i18n from '../i18n'
 import { resetEditorSections, useMaximizedSection } from '../hooks/useEditorSections'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import type { Command, CueActions } from '../lib/commands'
@@ -47,6 +47,7 @@ import { type ApiOverrides, installApi } from '../test/api'
 import { auditHeard } from '../test/heardGrid'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
+import { MAXIMIZED_TITLE_ID } from './SectionHeader'
 
 vi.mock('../lib/cueDraft', async (importOriginal) => {
   const real = await importOriginal<typeof import('../lib/cueDraft')>()
@@ -194,6 +195,16 @@ describe('CuesSection maximized', () => {
     expect(screen.queryByTestId('cues-menu')).toBeNull()
     fireEvent.contextMenu(screen.getByTestId('cue-detail'), { clientX: 200, clientY: 40 })
     expect(screen.queryByTestId('cues-menu')).toBeNull()
+  })
+
+  // Full screen swaps the section header for the cue editor's own, and the overlay dialog
+  // takes its name from the title the header used to carry.
+  it('keeps the section title as the name of the full screen it opens', async () => {
+    setup()
+    await maximize()
+    expect(document.getElementById(MAXIMIZED_TITLE_ID)).toHaveTextContent(
+      i18n.t('editor.cues.title'),
+    )
   })
 
   it('opens the full editor with the track header, the zoomed wave and the deck', async () => {

@@ -12,8 +12,11 @@ import { claimKeys } from '../lib/spaceClaim'
 export function useSectionNavigation(): void {
   useEffect(() => {
     const jump = (dir: 1 | -1): void => {
+      // A maximized section is a dialog over an inert column: the jumps stay inside it.
+      const root =
+        document.activeElement?.closest('[data-testid="section-maximized-overlay"]') ?? document
       const headers = [
-        ...document.querySelectorAll<HTMLElement>(
+        ...root.querySelectorAll<HTMLElement>(
           '[data-shortcut-scope="editor"] [data-section-header]:not(:disabled)',
         ),
       ]

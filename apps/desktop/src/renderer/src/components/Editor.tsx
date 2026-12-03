@@ -126,7 +126,7 @@ import { exportButtonLabel } from '../lib/exportLabel'
 import { buildFieldSpecs, type FieldRestore, type PlaylistsSpec } from '../lib/fieldSpecs'
 import { FIELD_DEFS, labeledFields, PLAYLIST_FIELDS } from '../lib/fields'
 import { genreChips as buildGenreChips } from '../lib/genre'
-import { ownsKeystroke } from '../lib/keymap'
+import { FOCUSABLE, ownsKeystroke } from '../lib/keymap'
 import { LAYER } from '../lib/layers'
 import {
   comparedCopyOf,
@@ -194,7 +194,7 @@ import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
 import { SpectrumGlimpse } from './SpectrumGlimpse'
 import { Tooltip } from './Tooltip'
 import { TrimSection } from './TrimSection'
-import { FOCUSABLE, wrapTab } from './useFocusTrap'
+import { wrapTab } from './useFocusTrap'
 
 interface Props {
   item: TrackItem
@@ -628,15 +628,24 @@ export const Editor = memo(function Editor({
       maximizedReturn.current = maximized
       const overlay = maximizeMotion.overlayRef.current
       if (overlay && !overlay.contains(document.activeElement)) {
-        overlay.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+        overlay.querySelector<HTMLElement>(FOCUSABLE.join(', '))?.focus()
       }
       return
     }
     const back = maximizedReturn.current
     if (back === null || maximizeMotion.leaving !== null) return
     maximizedReturn.current = null
+    const left = document.activeElement
+    if (left && left !== document.body && left.isConnected) return
     document.querySelector<HTMLElement>(`[data-maximize-for="${back}"]`)?.focus()
   }, [maximized, maximizeMotion.leaving, maximizeMotion.overlayRef])
+  // The column goes inert only while the overlay is really drawn: a maximized section the
+  // current track cannot show (Cues on a track with no rekordbox cues) draws none, and an
+  // inert column with nothing over it would leave the editor dead.
+  const [overlayUp, setOverlayUp] = useState(false)
+  useLayoutEffect(() => {
+    setOverlayUp(maximized !== null && maximizeMotion.overlayRef.current !== null)
+  })
   const formOpen = sectionOpen.form
   const [lendOpening] = useState(() => ++lendOpenings)
   const formBodyId = useId()
@@ -2191,7 +2200,7 @@ export const Editor = memo(function Editor({
 
       <div
         data-shortcut-scope="editor"
-        inert={maximized !== null || undefined}
+        inert={overlayUp || undefined}
         className="flex min-w-0 flex-1 flex-col"
       >
         <div

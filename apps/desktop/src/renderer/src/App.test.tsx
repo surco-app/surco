@@ -7943,6 +7943,22 @@ describe('App source playlists', () => {
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true')
     })
 
+    // A maximized section is a dialog over the whole window: the column jumps would drop the
+    // focus on a list or results column the DJ cannot see behind it.
+    it('keeps the focus in a maximized section on a column jump', async () => {
+      await openFactory(reviewable())
+      await openCharlie()
+      fireEvent.click(
+        within(await screen.findByTestId('editor-trim')).getByTestId('section-maximize'),
+      )
+      const overlay = await screen.findByTestId('section-maximized-overlay')
+      await waitFor(() => expect(overlay).toContainElement(document.activeElement as HTMLElement))
+      fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowLeft', ctrlKey: true })
+      expect(overlay).toContainElement(document.activeElement as HTMLElement)
+      fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowRight', ctrlKey: true })
+      expect(overlay).toContainElement(document.activeElement as HTMLElement)
+    })
+
     // A real key press lets React finish the work one window listener left before the next one
     // runs: Settings, closed by the app's listener, was gone by the time the maximized section's
     // own listener looked for an open dialog, so it left full screen too. The listener between
