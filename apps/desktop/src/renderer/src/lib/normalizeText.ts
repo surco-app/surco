@@ -8,12 +8,13 @@ export function foldText(s: string): string {
     s
       .normalize('NFD')
       // NFD splits "á" into "a" + a combining accent; dropping U+0300-036F leaves "a". Only
-      // those accents go: the marks of kana, Hangul and Indic scripts are part of the letter.
+      // those accents go: the marks of kana, Hangul, Indic and Thai scripts are part of the
+      // word, which is why the separator class below keeps \p{M}.
       .replace(/[\u0300-\u036f]/g, '')
       .normalize('NFC')
       .toLowerCase()
       .replace(/&/g, ' and ')
-      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
       .trim()
   )
 }

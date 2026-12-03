@@ -33,4 +33,12 @@ describe('foldText', () => {
     expect(foldText('坂本龍一')).not.toBe(foldText('細野晴臣'))
     expect(foldText('かな')).not.toBe(foldText('がな'))
   })
+
+  it('keeps the vowel signs of Indic and Thai words so two different words stay apart', () => {
+    // Their vowel signs are combining marks; turning them into spaces made किताब and कीताब
+    // the same key (a false duplicate) and split a Thai word into pieces.
+    expect(foldText('किताब')).not.toBe(foldText('कीताब'))
+    expect(foldText('किताब')).toBe('किताब'.normalize('NFC'))
+    expect(foldText('สวัสดี')).toBe('สวัสดี'.normalize('NFC'))
+  })
 })
