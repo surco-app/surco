@@ -109,6 +109,9 @@ interface MetaUndo {
   // so the caller can word — or skip — its confirmation toast.
   undo: () => number
   redo: () => number
+  // Takes the newest step back when it belongs to the group, as if it never happened: no
+  // redo is left for it. A newer step of another group leaves everything as it is.
+  revert: (group: string) => void
   canUndo: () => boolean
   canRedo: () => boolean
   heldCovers: () => (string | undefined)[]
@@ -282,6 +285,16 @@ export function useMetaUndo(
       }),
     [step, flips],
   )
+  const revert = useCallback(
+    (group: string) => {
+      const entry = stack.current.at(-1)
+      if (!entry || topGroup.current !== group) return
+      stack.current.pop()
+      topGroup.current = undefined
+      restore(entry, { current: [] }, { toMatched: false, report: () => {} })
+    },
+    [restore],
+  )
   const canUndo = useCallback(() => stack.current.length > 0, [])
   const canRedo = useCallback(() => redoStack.current.length > 0, [])
   const heldCovers = useCallback(
@@ -289,5 +302,5 @@ export function useMetaUndo(
     [],
   )
 
-  return { record, undo, redo, canUndo, canRedo, heldCovers }
+  return { record, undo, redo, revert, canUndo, canRedo, heldCovers }
 }

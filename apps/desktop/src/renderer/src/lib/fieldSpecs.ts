@@ -87,6 +87,7 @@ export interface FieldSpec {
   label: string
   value: string
   onChange: (v: string) => void
+  onRevert?: () => void
   placeholder?: string
   // The placeholder spells out the values, or sits in a box too narrow for any of it, so a
   // tooltip adds the part the box cuts; a bare count in a full-width box says it all.
@@ -192,6 +193,9 @@ export interface BuildFieldSpecsParams {
   // reused across renders since setField/onChangeAllMeta are themselves stable.
   singleOnChange: ReadonlyMap<MetaTextKey, (v: string) => void>
   bulkOnChange: ReadonlyMap<MetaTextKey, (v: string) => void>
+  // Per key, the selection's custom fields as `custom.<key>`: takes back what a mixed field
+  // wrote when it is emptied again.
+  bulkOnRevert: ReadonlyMap<string, () => void>
   // The user's own fields: their settings entries, the value each holds on this track and
   // a stable writer per key, built once like singleOnChange.
   customFields: readonly CustomField[]
@@ -270,6 +274,7 @@ export function buildFieldSpecs({
   tr,
   singleOnChange,
   bulkOnChange,
+  bulkOnRevert,
   customFields,
   customValues,
   customOnChange,
@@ -321,6 +326,7 @@ export function buildFieldSpecs({
       mixed,
       mixedValues,
       onChange: bulkOnChange.get(key) ?? (() => {}),
+      onRevert: bulkOnRevert.get(key),
       suggestions:
         key === 'genre'
           ? genreChips
@@ -346,6 +352,7 @@ export function buildFieldSpecs({
       mixed: shared === undefined,
       mixedValues,
       onChange: customBulkOnChange.get(f.key) ?? (() => {}),
+      onRevert: bulkOnRevert.get(`custom.${f.key}`),
       ...requirement(f.key),
     }
   }

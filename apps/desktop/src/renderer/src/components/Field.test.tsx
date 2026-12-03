@@ -1037,3 +1037,112 @@ describe('Field marked as mixed', () => {
     vi.useRealTimers()
   })
 })
+
+// A field typed back to what it held is no edit: committing it anyway left a ⌘Z step that
+// changes nothing and threw away the redo the DJ still had.
+describe('Field typed back to its value', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('commits nothing when the text goes back to what the field held', () => {
+    const onChange = vi.fn()
+    render(<Field name="artist" label="Artist" value="Alpha" onChange={onChange} />)
+    const input = screen.getByTestId('field-artist')
+
+    fireEvent.change(input, { target: { value: 'Alphax' } })
+    fireEvent.change(input, { target: { value: 'Alpha' } })
+    act(() => vi.advanceTimersByTime(200))
+
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  // Three tracks with three artists show a blank box. Typing in it writes every track after
+  // the pause; deleting it again used to write that blank over all three, wiping the artists
+  // the DJ never meant to touch. Emptied, the box takes back what it wrote instead.
+  it('takes back its write instead of emptying every track when a mixed field is typed and emptied again', () => {
+    const onChange = vi.fn()
+    const onRevert = vi.fn()
+    const { rerender } = render(
+      <Field name="artist" label="Artist" value="" mixed onChange={onChange} onRevert={onRevert} />,
+    )
+    const input = screen.getByTestId('field-artist')
+
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'x' } })
+    act(() => vi.advanceTimersByTime(200))
+    expect(onChange).toHaveBeenCalledWith('x')
+    rerender(
+      <Field
+        name="artist"
+        label="Artist"
+        value="x"
+        mixed={false}
+        onChange={onChange}
+        onRevert={onRevert}
+      />,
+    )
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+
+    expect(onRevert).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalledWith('')
+  })
+
+  // Clear in all is the DJ asking for the blank on every track: a later emptied draft in the
+  // same visit keeps that choice instead of bringing back the values they cleared.
+  it('keeps a chosen Clear in all when the draft typed after it is emptied', () => {
+    const onChange = vi.fn()
+    const onRevert = vi.fn()
+    const values = [
+      { value: 'Alpha', count: 1 },
+      { value: 'Beta', count: 1 },
+    ]
+    const { rerender } = render(
+      <Field
+        name="artist"
+        label="Artist"
+        value=""
+        mixed
+        mixedValues={values}
+        onChange={onChange}
+        onRevert={onRevert}
+      />,
+    )
+    const input = screen.getByTestId('field-artist')
+
+    fireEvent.focus(input)
+    fireEvent.click(screen.getByTestId('field-values-artist'))
+    fireEvent.click(screen.getByTestId('field-values-clear-artist'))
+    expect(onChange).toHaveBeenLastCalledWith('')
+    rerender(
+      <Field name="artist" label="Artist" value="" onChange={onChange} onRevert={onRevert} />,
+    )
+    fireEvent.change(input, { target: { value: 'y' } })
+    act(() => vi.advanceTimersByTime(200))
+    rerender(
+      <Field name="artist" label="Artist" value="y" onChange={onChange} onRevert={onRevert} />,
+    )
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+
+    expect(onChange).toHaveBeenLastCalledWith('')
+    expect(onChange).toHaveBeenCalledTimes(3)
+    expect(onRevert).not.toHaveBeenCalled()
+  })
+
+  it('still empties a field the tracks agreed on when the DJ deletes it', () => {
+    const onChange = vi.fn()
+    const onRevert = vi.fn()
+    render(
+      <Field name="artist" label="Artist" value="Alpha" onChange={onChange} onRevert={onRevert} />,
+    )
+    const input = screen.getByTestId('field-artist')
+
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+
+    expect(onChange).toHaveBeenCalledWith('')
+    expect(onRevert).not.toHaveBeenCalled()
+  })
+})

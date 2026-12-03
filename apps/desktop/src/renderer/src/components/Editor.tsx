@@ -215,6 +215,8 @@ interface Props {
   // Multi-select writes: a field edited in the shared form goes to every selected track,
   // and a dropped/picked cover is stamped onto all of them.
   onChangeAllMeta?: (patch: Partial<TrackMetadata>, opts?: { group?: string }) => void
+  // Takes back the newest undo step when it is the given group's, leaving no redo.
+  onRevertMetaStep?: (group: string) => void
   // Stages a per-track setting (the volume) on every selected track, so a multi-select
   // pick reaches each of them and not only the anchor.
   onChangeSelection?: (patch: Partial<TrackItem>) => void
@@ -408,6 +410,7 @@ export const Editor = memo(function Editor({
   onProcessAll,
   onAddAllToAppleMusic,
   onChangeAllMeta,
+  onRevertMetaStep,
   onChangeSelection,
   onApplyCoverAll,
   onDeriveTags,
@@ -1529,6 +1532,16 @@ export const Editor = memo(function Editor({
       ),
     [onChangeAllMeta],
   )
+  const bulkOnRevert = useMemo(
+    () =>
+      new Map(
+        [...BULK_FIELDS, ...customFields.map((f) => `custom.${f.key}`)].map((key) => [
+          key,
+          () => onRevertMetaStep?.(fieldEdit(fieldFocus.current, key).group),
+        ]),
+      ),
+    [customFields, onRevertMetaStep],
+  )
 
   const cleanedNotes = useMemo(
     () =>
@@ -1656,6 +1669,7 @@ export const Editor = memo(function Editor({
         tr,
         singleOnChange,
         bulkOnChange,
+        bulkOnRevert,
         customFields,
         customValues: customValueMap,
         customOnChange,
@@ -1689,6 +1703,7 @@ export const Editor = memo(function Editor({
       tr,
       singleOnChange,
       bulkOnChange,
+      bulkOnRevert,
       customFields,
       customValueMap,
       customOnChange,

@@ -5693,6 +5693,7 @@ export default function App(): React.JSX.Element {
                               onProcessAll={onProcessAllSelected}
                               onAddAllToAppleMusic={onAddAllSelectedToAppleMusic}
                               onChangeAllMeta={onChangeAllMeta}
+                              onRevertMetaStep={metaUndo.revert}
                               onChangeSelection={onChangeSelection}
                               onApplyCoverAll={onApplyCoverAll}
                               onDeriveTags={deriveTracksUndoable}

@@ -816,4 +816,60 @@ describe('useMetaUndo', () => {
       expect(revoke).not.toHaveBeenCalledWith('blob:picked')
     })
   })
+
+  // A mixed field typed into and emptied again must leave the tracks as they were: its write
+  // is taken back without becoming a step the DJ could redo, since they never meant it.
+  it('takes back the top step of a group without leaving a redo', () => {
+    const { result } = setup([track('a', { artist: 'Alpha' }), track('b', { artist: 'Beta' })])
+    expect(result.current.canUndo()).toBe(false)
+    expect(result.current.canRedo()).toBe(false)
+    act(() => {
+      result.current.record(result.current.tracks, { group: 'g' })
+      result.current.setTracks((prev) =>
+        prev.map((t) => ({ ...t, meta: { ...t.meta, artist: 'x' } })),
+      )
+    })
+    act(() => {
+      result.current.revert('g')
+    })
+    expect(result.current.tracks.map((t) => t.meta.artist)).toEqual(['Alpha', 'Beta'])
+    expect(result.current.canUndo()).toBe(false)
+    expect(result.current.canRedo()).toBe(false)
+  })
+
+  // The field asking to take back its write may no longer own the newest step: another edit
+  // landed on top since, and taking that one back would undo work the DJ did not ask about.
+  it('leaves tracks and history alone when the top step belongs to another group', () => {
+    const { result } = setup([track('a', { artist: 'Alpha' })])
+    act(() => {
+      result.current.record(result.current.tracks, { group: 'g' })
+      result.current.setTracks((prev) =>
+        prev.map((t) => ({ ...t, meta: { ...t.meta, artist: 'x' } })),
+      )
+    })
+    act(() => {
+      result.current.record(result.current.tracks, { group: 'other' })
+      result.current.setTracks((prev) =>
+        prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'T' } })),
+      )
+    })
+    act(() => {
+      result.current.revert('g')
+    })
+    expect(result.current.tracks[0].meta.artist).toBe('x')
+    expect(result.current.tracks[0].meta.title).toBe('T')
+    let undone = 0
+    act(() => {
+      undone = result.current.undo()
+    })
+    expect(undone).toBe(1)
+    expect(result.current.tracks[0].meta.title).not.toBe('T')
+    expect(result.current.tracks[0].meta.artist).toBe('x')
+    act(() => {
+      undone = result.current.undo()
+    })
+    expect(undone).toBe(1)
+    expect(result.current.tracks[0].meta.artist).toBe('Alpha')
+    expect(result.current.canRedo()).toBe(true)
+  })
 })

@@ -50,6 +50,8 @@ interface FieldProps {
   label: string
   value: string
   onChange: (v: string) => void
+  // A mixed field typed into and emptied again takes back what it wrote to the selection.
+  onRevert?: () => void
   width?: FieldWidth
   multiline?: boolean
   // Joined onto a row after another bounded field: the label sits beside the box instead of
@@ -93,6 +95,7 @@ export const Field = memo(function Field({
   label,
   value,
   onChange,
+  onRevert,
   width,
   multiline,
   inline,
@@ -193,13 +196,35 @@ export const Field = memo(function Field({
     setDraft(next)
     onChange(next)
   }
+  // Typed text written on a pause, Enter, blur or flush. Text typed back to what the field
+  // held writes nothing, so it leaves no ⌘Z step and keeps the redo. A field that was mixed
+  // when it took the focus shows blank over values that differ: once a pause wrote one value
+  // over the selection, emptying it again takes that write back rather than blanking every
+  // track. Picking from the chips or the values list is a choice the DJ made, so it writes
+  // as asked and the field stops counting as mixed.
+  const mixedAtFocus = useRef(false)
+  function commitTyped(next: string): void {
+    const takeBack = mixedAtFocus.current && next === ''
+    if (!takeBack && next !== value) {
+      commit(next)
+      return
+    }
+    clearTimeout(timer.current)
+    dirty.current = false
+    setDraft(next)
+    if (takeBack) onRevert?.()
+  }
+  function pick(next: string): void {
+    mixedAtFocus.current = false
+    commit(next)
+  }
   const typed = useRef(value)
   function onType(next: string): void {
     dirty.current = true
     typed.current = next
     setDraft(next)
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => commit(next), COMMIT_DEBOUNCE_MS)
+    timer.current = setTimeout(() => commitTyped(next), COMMIT_DEBOUNCE_MS)
   }
   // The form is keyboard-first, so Enter commits what's typed at once (no waiting on the
   // pause-debounce) and moves to the next field — type→Enter→type walks a whole release
@@ -219,7 +244,7 @@ export const Field = memo(function Field({
     )
       return
     e.preventDefault()
-    if (dirty.current) commit(draft)
+    if (dirty.current) commitTyped(draft)
     focusFieldBeside(e.currentTarget, 1)
   }
   // A Tab from the field to its own arrow commits what was typed on the blur, the field
@@ -236,7 +261,7 @@ export const Field = memo(function Field({
   // Text still in its pause is committed when a command or a selection change asks for it,
   // and when the field goes away. The selection flushes before it moves, so by the time a
   // track switch unmounts the field it is clean and nothing lands on the next track.
-  const latestCommit = useLatest(commit)
+  const latestCommit = useLatest(commitTyped)
   useEffect(() => {
     const flush = () => {
       if (dirty.current) latestCommit.current(typed.current)
@@ -348,10 +373,13 @@ export const Field = memo(function Field({
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       onType(e.target.value),
     onKeyDown,
+    onFocus: () => {
+      mixedAtFocus.current = !!mixed
+    },
     onBlur: (e: React.FocusEvent) => {
       if (!dirty.current) return
       towardRestore.current = !!restoreRef.current && e.relatedTarget === restoreRef.current
-      commit(draft)
+      commitTyped(draft)
       // Only the render this commit brings: an arrow that stays keeps the focus it is given.
       queueMicrotask(() => {
         towardRestore.current = false
@@ -423,7 +451,7 @@ export const Field = memo(function Field({
                     data-testid={`field-values-${name}-option-${i}`}
                     onClick={() => {
                       setValuesOpen(false)
-                      commit(v)
+                      pick(v)
                     }}
                     className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
                   >
@@ -442,7 +470,7 @@ export const Field = memo(function Field({
                   data-testid={`field-values-clear-${name}`}
                   onClick={() => {
                     setValuesOpen(false)
-                    commit('')
+                    pick('')
                   }}
                   className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm text-fg-muted hover:bg-[var(--color-hover)]"
                 >
@@ -549,7 +577,7 @@ export const Field = memo(function Field({
             audioDerived={audioDerived}
             onPick={(s) =>
               !(audioDerived && draft === s) &&
-              commit(
+              pick(
                 tagList
                   ? toggleCsv(draft, s, tagList.whole, tagList.separator)
                   : draft === s

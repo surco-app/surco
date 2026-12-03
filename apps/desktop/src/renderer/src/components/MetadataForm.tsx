@@ -89,6 +89,7 @@ function renderField(
       placeholderTooltip={f.placeholderTooltip}
       placeholderHint={f.placeholderHint}
       onChange={f.onChange}
+      onRevert={f.onRevert}
       width={f.width}
       multiline={f.multiline}
       inline={row.inline}

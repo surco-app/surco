@@ -2256,6 +2256,7 @@ describe('Editor multi-select', () => {
     if (opts.platform)
       (window as unknown as { api: { platform: string } }).api.platform = opts.platform
     const onChangeAllMeta = vi.fn()
+    const onRevertMetaStep = vi.fn()
     const onClearAll = vi.fn()
     const onProcessAll = vi.fn()
     const onAddAllToAppleMusic = vi.fn()
@@ -2318,6 +2319,7 @@ describe('Editor multi-select', () => {
           onProcessAll={onProcessAll}
           onAddAllToAppleMusic={onAddAllToAppleMusic}
           onChangeAllMeta={onChangeAllMeta}
+          onRevertMetaStep={onRevertMetaStep}
           onClearAll={onClearAll}
           onApplyCoverAll={vi.fn()}
           onDeriveTags={onDeriveTags}
@@ -2353,6 +2355,7 @@ describe('Editor multi-select', () => {
     })
     return {
       onChangeAllMeta,
+      onRevertMetaStep,
       onClearAll,
       onProcessAll,
       onAddAllToAppleMusic,
@@ -2427,6 +2430,29 @@ describe('Editor multi-select', () => {
   it('drops the File heading above the multi-select form', () => {
     renderMulti()
     expect(screen.queryByTestId('editor-group-metadata')).toBeNull()
+  })
+
+  // Typing into a blank box over artists that differ writes every track; emptying it again
+  // must take that write back as one, not stamp the blank over every track's own artist.
+  it('takes back the step a mixed field opened when its text is emptied again', async () => {
+    const { onChangeAllMeta, onRevertMetaStep, rerenderTracks } = renderMulti({
+      visibleFields: ['title', 'artist', 'album'],
+      metaA: { artist: 'Alpha' },
+      metaB: { artist: 'Beta' },
+    })
+    const field = screen.getByTestId('field-artist')
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'x' } })
+    await waitFor(() =>
+      expect(onChangeAllMeta).toHaveBeenCalledWith({ artist: 'x' }, expect.anything()),
+    )
+    rerenderTracks({ metaA: { artist: 'x' }, metaB: { artist: 'x' } })
+    fireEvent.change(field, { target: { value: '' } })
+    fireEvent.blur(field)
+
+    expect(onChangeAllMeta).not.toHaveBeenCalledWith({ artist: '' }, expect.anything())
+    expect(onRevertMetaStep).toHaveBeenCalledTimes(1)
+    expect(onRevertMetaStep).toHaveBeenCalledWith(onChangeAllMeta.mock.calls[0][1].group)
   })
 
   // The rating is a field of the form like any other: a selection of several tracks used to
