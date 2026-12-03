@@ -1086,7 +1086,7 @@ function scenarioApi(
     similar: {
       status: async () => ({ state: 'off' }),
       onStatus: () => () => {},
-      enable: async () => {},
+      enable: async () => ({ state: 'off' }),
       disable: async () => {},
       compute: async () => false,
       missing: async () => [],

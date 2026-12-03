@@ -120,7 +120,7 @@ function renderSimilar(
   disable: ReturnType<typeof vi.fn>
   onChange: ReturnType<typeof vi.fn>
 } {
-  const enable = vi.fn().mockResolvedValue(undefined)
+  const enable = vi.fn().mockResolvedValue({ state: 'ready' })
   const disable = vi.fn().mockResolvedValue(undefined)
   const onChange = vi.fn()
   installApi({

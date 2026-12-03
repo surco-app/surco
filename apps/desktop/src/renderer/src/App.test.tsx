@@ -25,6 +25,7 @@ import { emptyMetadata } from '../../shared/metadata'
 import { withPhraseCount } from '../../shared/phraseCount'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import { DEFAULT_SESSION_WIZARD } from '../../shared/sessionSettings'
+import type { SimilarStatus } from '../../shared/similar'
 import { type ReplacedEntry, TO_REVIEW_ID } from '../../shared/toReview'
 import type {
   ActivityEvent,
@@ -19498,7 +19499,7 @@ describe('App row menu', () => {
 
 describe('App Suenan parecido activation', () => {
   const similarApi = (over: Record<string, unknown>) => {
-    const enable = vi.fn<Api['similar']['enable']>().mockResolvedValue(undefined)
+    const enable = vi.fn<Api['similar']['enable']>().mockResolvedValue({ state: 'ready' })
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
       dj: djReads({
@@ -19519,6 +19520,7 @@ describe('App Suenan parecido activation', () => {
         onStatus: () => () => {},
         enable,
         missing: vi.fn().mockResolvedValue([]),
+        rank: vi.fn().mockResolvedValue([]),
       },
       ...over,
     })
@@ -19552,7 +19554,9 @@ describe('App Suenan parecido activation', () => {
   it('closes the dialog at once on confirm and downloads, then refreshes settings', async () => {
     let resolve: () => void = () => {}
     const enable = similarApi({})
-    enable.mockImplementation(() => new Promise<undefined>((r) => (resolve = () => r(undefined))))
+    enable.mockImplementation(
+      () => new Promise<SimilarStatus>((r) => (resolve = () => r({ state: 'ready' }))),
+    )
     const getSettings = vi.fn().mockResolvedValue(settings({ similarSound: false }))
     ;(window as unknown as { api: { getSettings: unknown } }).api.getSettings = getSettings
     await openMenuItem()
@@ -19562,6 +19566,28 @@ describe('App Suenan parecido activation', () => {
     const reads = getSettings.mock.calls.length
     await act(async () => resolve())
     await waitFor(() => expect(getSettings.mock.calls.length).toBeGreaterThan(reads))
+  })
+
+  it('opens the Similar to list once the download is ready', async () => {
+    similarApi({})
+    await openMenuItem()
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    expect(await screen.findByTestId('active-filter-similar')).toBeInTheDocument()
+  })
+
+  // A failed or cancelled download has no engine behind it: a list with only the starting
+  // track would read as «nothing sounds like this».
+  it('stays in the playlist when the download fails or is cancelled', async () => {
+    const enable = similarApi({})
+    let finish: (status: SimilarStatus) => void = () => {}
+    enable.mockImplementation(() => new Promise<SimilarStatus>((r) => (finish = r)))
+    await openMenuItem()
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
+    await act(async () => finish({ state: 'failed' }))
+    await act(async () => {})
+    expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+    expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
 
   it('does not ask again once the feature is on', async () => {
@@ -19647,7 +19673,7 @@ describe('App Similar to list', () => {
       similar: {
         status: async () => ({ state: 'ready' }),
         onStatus,
-        enable: vi.fn<Api['similar']['enable']>().mockResolvedValue(undefined),
+        enable: vi.fn<Api['similar']['enable']>().mockResolvedValue({ state: 'ready' }),
         missing: vi.fn().mockResolvedValue([]),
         rank,
       },

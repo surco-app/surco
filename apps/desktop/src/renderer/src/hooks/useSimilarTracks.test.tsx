@@ -33,7 +33,7 @@ function withRank(rank: Rank): void {
     similar: {
       status: async () => ({ state: 'ready' }),
       onStatus: () => () => {},
-      enable: async () => {},
+      enable: async () => ({ state: 'off' as const }),
       disable: async () => {},
       compute: async () => false,
       missing: async () => [],

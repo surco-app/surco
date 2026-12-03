@@ -121,7 +121,7 @@ describe('similar:enable', () => {
     })
     await start()
 
-    await invoke('similar:enable')
+    expect(await invoke('similar:enable')).toEqual({ state: 'ready' })
 
     expect(downloadEmbeddingAssets).toHaveBeenCalledWith(assetsDir, expect.anything())
     expect(sent[0]).toEqual({ state: 'downloading', received: 0, total: 0 })
@@ -135,8 +135,7 @@ describe('similar:enable', () => {
     vi.mocked(downloadEmbeddingAssets).mockRejectedValue(new Error('offline'))
     await start()
 
-    await invoke('similar:enable')
-
+    expect(await invoke('similar:enable')).toEqual({ state: 'failed' })
     expect(await invoke('similar:status')).toEqual({ state: 'failed' })
     expect(getSettings().similarSound).toBe(false)
   })
@@ -168,7 +167,7 @@ describe('similar:disable', () => {
     await vi.waitFor(() => expect(seen).toBeDefined())
 
     await invoke('similar:disable')
-    await enabling
+    expect(await enabling).toEqual({ state: 'off' })
 
     expect(seen?.aborted).toBe(true)
     expect(removeEmbeddingAssets).toHaveBeenCalledWith(assetsDir)

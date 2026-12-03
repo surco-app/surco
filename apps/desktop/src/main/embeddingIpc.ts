@@ -128,10 +128,11 @@ export function registerEmbeddingIpc({ broadcast }: Deps) {
     const requested = epoch
     await started
     return serialized(async () => {
-      if (requested !== epoch || status.state === 'ready') return
+      if (requested !== epoch || status.state === 'ready') return status
       const controller = new AbortController()
       current = controller
       await runDownload(controller)
+      return status
     })
   })
 

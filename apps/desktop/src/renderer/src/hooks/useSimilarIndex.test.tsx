@@ -39,7 +39,7 @@ function setup(over: {
         push = cb
         return unsubscribe
       },
-      enable: async () => {},
+      enable: async () => ({ state: 'off' as const }),
       disable: async () => {},
       compute,
       missing,

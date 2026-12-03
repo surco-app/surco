@@ -124,7 +124,7 @@ export interface CuesApi {
 export interface SimilarApi {
   status: () => Promise<SimilarStatus>
   onStatus: (cb: (status: SimilarStatus) => void) => () => void
-  enable: () => Promise<void>
+  enable: () => Promise<SimilarStatus>
   disable: () => Promise<void>
   compute: (path: string) => Promise<boolean>
   missing: (paths: string[]) => Promise<string[]>

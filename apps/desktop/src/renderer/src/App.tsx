@@ -4247,7 +4247,7 @@ export default function App(): React.JSX.Element {
       cancelLabel: tr('confirm.similarCancel'),
       onConfirm: () => {
         void window.api.similar.enable().then(
-          () => {
+          (status) => {
             void window.api
               .getSettings()
               .then((fresh) =>
@@ -4255,7 +4255,7 @@ export default function App(): React.JSX.Element {
                   current ? { ...current, similarSound: fresh.similarSound } : current,
                 ),
               )
-            then()
+            if (status.state === 'ready') then()
           },
           () => {},
         )
