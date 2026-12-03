@@ -19,8 +19,14 @@ const sameMembers = (a: readonly string[], b: readonly string[]): boolean => {
 // Every read of the collection makes a new array; only a different set of tracks is a new run.
 function useSamePaths(paths: readonly string[] | undefined): readonly string[] | undefined {
   const kept = useRef(paths)
-  const before = kept.current
-  if (paths !== before && !(paths && before && sameMembers(paths, before))) kept.current = paths
+  // The last array compared, kept apart from the one returned: a same-members reread is
+  // compared once, not on every render that follows it.
+  const compared = useRef(paths)
+  if (paths !== compared.current) {
+    compared.current = paths
+    const before = kept.current
+    if (!(paths && before && sameMembers(paths, before))) kept.current = paths
+  }
   return kept.current
 }
 

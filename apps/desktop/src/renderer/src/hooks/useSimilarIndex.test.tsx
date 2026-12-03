@@ -191,6 +191,31 @@ describe('useSimilarIndex', () => {
     expect(api.compute).toHaveBeenLastCalledWith('/b')
   })
 
+  // App renders many times between two reads of the collection; comparing ten thousand paths
+  // on each of those renders is wasted work once the reread was found to hold the same tracks.
+  it('compares a reread collection once, not again on every later render', async () => {
+    setup({})
+    let reads = 0
+    const reread = new Proxy(['/b', '/a'], {
+      get(target, key, receiver) {
+        reads++
+        return Reflect.get(target, key, receiver)
+      },
+    })
+    const { rerender } = renderHook(({ p }) => useSimilarIndex('traktor', p), {
+      initialProps: { p: ['/a', '/b'] as readonly string[] },
+      wrapper,
+    })
+    rerender({ p: reread })
+    expect(reads).toBeGreaterThan(0)
+    reads = 0
+
+    rerender({ p: reread })
+    rerender({ p: reread })
+
+    expect(reads).toBe(0)
+  })
+
   // The DJ pressed Stop on this tab's listening; a reread of its collection on the next window
   // focus is not the DJ asking for it again. Another tab is.
   it('stays stopped for the tab when its collection is read again, and runs in another tab', async () => {
