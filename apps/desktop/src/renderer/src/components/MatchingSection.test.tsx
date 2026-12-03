@@ -507,7 +507,11 @@ describe('MatchingSection', () => {
   })
 
   describe('with several tracks selected', () => {
-    function several(onPair: (() => void) | null, partners: MatchingPartner[] = [TAKE]) {
+    function several(
+      onPair: (() => void) | null,
+      partners: MatchingPartner[] = [TAKE],
+      paired = onPair === null,
+    ) {
       const handlers = {
         onPick: vi.fn(),
         onRemove: vi.fn(),
@@ -522,7 +526,7 @@ describe('MatchingSection', () => {
           program="rekordbox"
           selfIds={['1', '3', '4', '6']}
           collection={COLLECTION}
-          pairSelection={{ count: 4, onPair }}
+          pairSelection={{ count: 4, onPair, paired }}
           {...handlers}
         />,
       )
@@ -550,7 +554,16 @@ describe('MatchingSection', () => {
       expect(button).toHaveFocus()
       expect(button).toHaveAttribute('aria-disabled', 'true')
       expect(button).toHaveAccessibleDescription('Already paired together')
-      fireEvent.click(button)
+    })
+
+    // Two rows of the same track have nothing to pair, but saying they are paired would be wrong.
+    it('keeps the pairing off without claiming the selection is paired when there is nothing to pair', () => {
+      several(null, [TAKE], false)
+      field().focus()
+      key('ArrowDown')
+      const button = screen.getByTestId('matching-pair-selection')
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).not.toHaveAccessibleDescription()
     })
 
     it('walks the pairing and then the shared partners with the arrows, leaving the search the one Tab stop', () => {

@@ -6239,6 +6239,51 @@ describe('App source playlists', () => {
         await waitFor(() => expect(match).toHaveBeenCalledTimes(6))
         expect(match).toHaveBeenLastCalledWith('add', ['c-l3', 'x9'], expect.any(String))
       })
+
+      // The pairs already gone stay gone when a later one fails, so their Undo must still be there.
+      it('offers to pair back the tracks it did unpair when rekordbox refuses one of them', async () => {
+        const match = vi
+          .fn<ProgramReads['match']>()
+          .mockResolvedValueOnce({ applied: true })
+          .mockResolvedValueOnce({ applied: false, reason: 'write-failed' })
+          .mockResolvedValue({ applied: true })
+        await openFactory({ dj: sharedReads({ match }) })
+        selectAll()
+        fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(2))
+        fireEvent.click(await screen.findByTestId('app-notice-action'))
+        await waitFor(() => expect(match).toHaveBeenCalledTimes(3))
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        expect(match).toHaveBeenLastCalledWith('add', ['c-l1', 'x9'], expect.any(String))
+        expect(match).toHaveBeenCalledTimes(3)
+      })
+
+      // The editor would otherwise speak for the one row in focus while several are selected.
+      it('shows no Matching when one of the selected tracks is not in the program', async () => {
+        await openFactory({
+          dj: djReads(matchingReads.dj, {
+            rekordbox: {
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockImplementation(async (id) =>
+                  id === MATCHING_ID
+                    ? [withPreview('/m/a.wav', 'c-l1'), withPreview('/m/c.wav', 'c-l3')]
+                    : FACTORY_ENTRIES.map((e) =>
+                        e.path === '/m/b.wav' ? { ...e, contentId: undefined } : e,
+                      ),
+                ),
+            },
+          }),
+        })
+        fireEvent.click(rowTitled('Alpha'))
+        expect(await screen.findByTestId('matching-section')).toBeInTheDocument()
+        fireEvent.click(rowTitled('Bravo'), { metaKey: true })
+        await screen.findByTestId('editor-scroll')
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        })
+        expect(screen.queryByTestId('matching-section')).not.toBeInTheDocument()
+      })
     })
 
     const playedReads = (extra: Partial<ProgramReads> = {}) =>
@@ -9093,6 +9138,19 @@ describe('App source playlists', () => {
           ['remove', ['r3', 'r4']],
           ['add', ['r1', 'r4']],
         ])
+      })
+
+      it('merges from the editor the two blocks the selection spans, as the row menu does', async () => {
+        const match = await openApartBlocks()
+        selectRows(0, 3)
+        fireEvent.click(await screen.findByTestId('matching-pair-selection'))
+        await waitFor(() =>
+          expect(calls(match)).toEqual([
+            ['remove', ['r5', 'r6']],
+            ['add', ['r1', 'r5']],
+            ['add', ['r1', 'r6']],
+          ]),
+        )
       })
 
       it('merges two separate blocks by moving the second head and its followers under the first head', async () => {

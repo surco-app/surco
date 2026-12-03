@@ -5,6 +5,7 @@ import type {
   RekordboxQueueState,
   SourcePlaylistEntry,
 } from '../../../shared/types'
+import type { MatchingAction, MatchingStep } from '../hooks/useMatchingEdit'
 import type { SourceBrowser } from '../hooks/useSourceBrowser'
 import { titleOf } from './matchingPaths'
 
@@ -105,6 +106,24 @@ export function sharedPartners(lists: readonly (readonly MatchingPartner[])[]): 
     const others = rest.map((list) => list.find((q) => q.contentId === p.contentId))
     if (others.some((q) => !q)) return []
     return [others.some((q) => q?.queued) ? { ...p, queued: true as const } : p]
+  })
+}
+
+// Each selected track paired with one partner. rekordbox's own tracks pair by their ids, so
+// `byPath` is null there and a partner it holds without a file still pairs; elsewhere the file
+// is what names a track, and `byPath` finds the rekordbox pair the two files make, if any.
+export function partnerSteps(
+  action: MatchingAction,
+  selves: readonly { track: { inputPath: string; listLabel: string }; id: string }[],
+  partner: { contentId: string; path: string | null; title: string },
+  byPath: ((paths: [string, string]) => [string, string] | null) | null,
+): MatchingStep[] {
+  return selves.flatMap(({ track, id }): MatchingStep[] => {
+    const label = `${track.listLabel} · ${partner.title}`
+    if (!partner.path)
+      return byPath ? [] : [{ action, pair: [id, partner.contentId], label, paths: null }]
+    const paths: [string, string] = [track.inputPath, partner.path]
+    return [{ action, pair: byPath ? byPath(paths) : [id, partner.contentId], label, paths }]
   })
 }
 

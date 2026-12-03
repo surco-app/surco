@@ -245,6 +245,7 @@ import {
   type MatchingPartner,
   matchingSuggestionSourceOf,
   pairsAfterQueue,
+  partnerSteps,
   partnersOf,
   sharedPartners,
 } from './lib/matchingPartners'
@@ -3938,11 +3939,9 @@ export default function App(): React.JSX.Element {
     if (!a || !b || a === b) return null
     return { pair: [a, b], label, paths }
   }
-  const matchPairOf = (track: TrackItem) => {
-    if (!cuesOpen) return null
-    const targets = menuTargets(track.id)
-    return targets.length === 2 ? pairOfTracks(targets[0], targets[1]) : null
-  }
+  const matchPairIn = (targets: TrackItem[]) =>
+    cuesOpen && targets.length === 2 ? pairOfTracks(targets[0], targets[1]) : null
+  const matchPairOf = (track: TrackItem) => matchPairIn(menuTargets(track.id))
   const unmatchPairOf = (menu: TrackMenuState) => {
     const chosen = tracks.find((t) => t.id === menu.chosenId)
     if (!chosen || !(inRekordbox || otherOpen)) return null
@@ -3964,10 +3963,8 @@ export default function App(): React.JSX.Element {
     })
     return found.length === steps.length ? found : null
   }
-  const matchBlockOf = (track: TrackItem) => {
-    if (!cuesOpen) return null
-    const targets = menuTargets(track.id)
-    if (targets.length < 3) return null
+  const matchBlockIn = (targets: TrackItem[]) => {
+    if (!cuesOpen || targets.length < 3) return null
     const shown = new Map(visibleTracksRef.current.map((t, i) => [t.id, i]))
     const [head, ...followers] = [...targets].sort(
       (a, b) => (shown.get(a.id) ?? 0) - (shown.get(b.id) ?? 0),
@@ -3976,6 +3973,7 @@ export default function App(): React.JSX.Element {
       followers.map((t): [MatchingAction, TrackItem, TrackItem] => ['add', head, t]),
     )
   }
+  const matchBlockOf = (track: TrackItem) => matchBlockIn(menuTargets(track.id))
   const editsBlocks = () =>
     sourceProgram !== null &&
     browser.playlist?.id === MATCHING_ID &&
@@ -4233,9 +4231,14 @@ export default function App(): React.JSX.Element {
   })
   // With several tracks selected the section speaks for all of them: the partners they all
   // share, and a pick or a removal reaches every one.
+  // The tracks the row menu would act on: the selected ones the search leaves in sight.
+  const matchingTargets = useMemo(() => {
+    const shown = new Set(visibleTracks.map((t) => t.id))
+    return selectedTracks.filter((t) => shown.has(t.id))
+  }, [selectedTracks, visibleTracks])
   const matchingSelves = useMemo(() => {
-    if (selectedTracks.length < 2) return null
-    const selves = selectedTracks.flatMap((track) => {
+    if (matchingTargets.length < 2) return null
+    const selves = matchingTargets.flatMap((track) => {
       const id = inRekordbox
         ? cuesOpen
           ? playlistScope?.contentOf.get(track.id)
@@ -4245,8 +4248,8 @@ export default function App(): React.JSX.Element {
           : undefined
       return id ? [{ track, id }] : []
     })
-    return selves.length === selectedTracks.length ? selves : null
-  }, [selectedTracks, inRekordbox, cuesOpen, playlistScope, otherOpen])
+    return selves.length === matchingTargets.length ? selves : null
+  }, [matchingTargets, inRekordbox, cuesOpen, playlistScope, otherOpen])
   const sharedMatchingPartners = useMemo(() => {
     if (!matchingSelves) return []
     if (!inRekordbox)
@@ -4274,6 +4277,8 @@ export default function App(): React.JSX.Element {
     writtenPairs,
     collectionById,
   ])
+  // matchingPairs holds rekordbox's pairs as they will be once its queue is written, so a pair
+  // still waiting counts as made and one waiting to go as gone.
   const isPaired = ({ pair, paths }: MatchingStep): boolean => {
     const [a, b] = inRekordbox ? (pair ?? []) : (paths ?? []).map((path) => path.normalize('NFC'))
     const pairs = (inRekordbox ? matchingPairs : matchingPathPairs) ?? []
@@ -4283,24 +4288,15 @@ export default function App(): React.JSX.Element {
     action: MatchingAction,
     partner: { contentId: string; path: string | null; title: string },
   ): MatchingStep[] =>
-    (matchingSelves ?? []).flatMap(({ track, id }) => {
-      if (!partner.path) return []
-      const paths: [string, string] = [track.inputPath, partner.path]
-      return [
-        {
-          action,
-          pair: inRekordbox ? [id, partner.contentId] : rekordboxPairOf(paths),
-          label: `${track.listLabel} · ${partner.title}`,
-          paths,
-        },
-      ]
-    })
+    partnerSteps(action, matchingSelves ?? [], partner, inRekordbox ? null : rekordboxPairOf)
   const removeSharedPartner = useStableCallback((partner: MatchingPartner) => {
-    const steps = stepsWithPartner('remove', partner)
-    void runMatchingEdits(steps, true).then((result) => {
-      if (result.applied || 'queued' in result)
+    const removed: MatchingStep[] = []
+    void runMatchingEdits(stepsWithPartner('remove', partner), true, (step) =>
+      removed.push(step),
+    ).then(() => {
+      if (removed.length > 0)
         offerUndo(tr('notices.matchingRemoved', { name: partner.title }), () => {
-          void runMatchingEdits(steps.map((step) => ({ ...step, action: 'add' })))
+          void runMatchingEdits(removed.map((step) => ({ ...step, action: 'add' })))
         })
     })
   })
@@ -4308,22 +4304,38 @@ export default function App(): React.JSX.Element {
     const steps = stepsWithPartner('add', track).filter((step) => !isPaired(step))
     if (steps.length > 0) void runMatchingEdits(steps)
   })
-  // The row menu's own pairing of the selection: a pair for two tracks, a block led by the
-  // first on screen for more.
-  const selectionMatch = (): MatchingStep[] | null => {
-    if (!selected) return null
-    const block = matchBlockOf(selected)
+  // The row menu's first offer for the same tracks: merging the blocks they span in the
+  // Matching playlist, otherwise a pair for two or a block led by the first on screen for more.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the plan helpers are recreated each render and read only the values listed.
+  const selectionPlan = useMemo(() => {
+    if (!matchingSelves) return null
+    const targets = matchingSelves.map(({ track }) => track)
+    const merge = matchingMergeEdits(targets)
+    if (merge) return merge
+    const block = matchBlockIn(targets)
     if (block) return block
-    const pair = matchPairOf(selected)
-    return pair ? [{ action: 'add', ...pair }] : null
-  }
+    const pair = matchPairIn(targets)
+    return pair ? [{ action: 'add' as const, ...pair }] : null
+  }, [
+    matchingSelves,
+    cuesOpen,
+    inRekordbox,
+    playlistScope,
+    rekordboxIdOfPath,
+    visibleTracks,
+    visibleRows,
+    shownSeparators,
+    sortBy,
+    hidesNone,
+    sourceProgram,
+    browser.playlist?.id,
+  ])
   const pairSelection = useStableCallback(() => {
-    const steps = selectionMatch()
-    if (steps) void runMatchingEdits(steps)
+    if (selectionPlan) void runMatchingEdits(selectionPlan)
   })
-  const selectionSteps = matchingSelves ? selectionMatch() : null
-  const selectionCount = matchingSelves ? menuTargets(selected?.id ?? '').length : 0
-  const selectionPairable = selectionSteps?.some((step) => !isPaired(step)) ?? false
+  const changes = (step: MatchingStep) => isPaired(step) === (step.action === 'remove')
+  const selectionPairable = selectionPlan?.some(changes) ?? false
+  const selectionPaired = selectionPlan !== null && !selectionPairable
   const editorMatching = useMemo(
     () =>
       matchingSelves
@@ -4337,43 +4349,47 @@ export default function App(): React.JSX.Element {
             onAdd: addSharedPartner,
             onDismiss: dismissSuggestion,
             pairSelection: {
-              count: selectionCount,
+              count: matchingSelves.length,
               onPair: selectionPairable ? pairSelection : null,
+              paired: selectionPaired,
             },
           }
-        : inRekordbox && selectedContentId
-          ? {
-              partners: matchingPartners,
-              program: LIBRARY_NAME.rekordbox,
-              selfIds: [selectedContentId],
-              collection: rekordboxCollection,
-              suggested: suggestedForSelected,
-              onPick: pickMatchingPartner,
-              onRemove: removeMatchingPartner,
-              onAdd: addMatchingPartner,
-              onDismiss: dismissSuggestion,
-            }
-          : otherOpen && matchingSelfPath
+        : selectedTracks.length > 1
+          ? undefined
+          : inRekordbox && selectedContentId
             ? {
-                partners: otherPartners,
-                program: sourceProgram ? LIBRARY_NAME[sourceProgram] : '',
-                selfIds: [matchingSelfPath],
-                collection: programCollection,
+                partners: matchingPartners,
+                program: LIBRARY_NAME.rekordbox,
+                selfIds: [selectedContentId],
+                collection: rekordboxCollection,
                 suggested: suggestedForSelected,
                 onPick: pickMatchingPartner,
                 onRemove: removeMatchingPartner,
                 onAdd: addMatchingPartner,
                 onDismiss: dismissSuggestion,
               }
-            : undefined,
+            : otherOpen && matchingSelfPath
+              ? {
+                  partners: otherPartners,
+                  program: sourceProgram ? LIBRARY_NAME[sourceProgram] : '',
+                  selfIds: [matchingSelfPath],
+                  collection: programCollection,
+                  suggested: suggestedForSelected,
+                  onPick: pickMatchingPartner,
+                  onRemove: removeMatchingPartner,
+                  onAdd: addMatchingPartner,
+                  onDismiss: dismissSuggestion,
+                }
+              : undefined,
     [
       matchingSelves,
       sharedMatchingPartners,
       removeSharedPartner,
       addSharedPartner,
-      selectionCount,
       selectionPairable,
+      selectionPaired,
       pairSelection,
+      selectedTracks,
       inRekordbox,
       selectedContentId,
       matchingPartners,

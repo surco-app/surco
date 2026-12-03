@@ -5,6 +5,7 @@ import {
   type MatchingSuggestionContext,
   matchingSuggestionSourceOf,
   pairsAfterQueue,
+  partnerSteps,
   partnersOf,
   queuedMatchesOf,
   sharedPartners,
@@ -209,5 +210,50 @@ describe('sharedPartners', () => {
   // A pair still waiting for rekordbox on any of the tracks is not saved for all of them yet.
   it('marks a shared partner as waiting when it waits for any of the tracks', () => {
     expect(sharedPartners([[partner('x')], [partner('x', true)]])).toEqual([partner('x', true)])
+  })
+})
+
+describe('partnerSteps', () => {
+  const selves = [
+    { track: { inputPath: '/m/a.wav', listLabel: 'Alpha' }, id: 'c1' },
+    { track: { inputPath: '/m/b.wav', listLabel: 'Bravo' }, id: 'c2' },
+  ]
+
+  // rekordbox pairs by its own ids, so a partner it holds without a file is still paired,
+  // only Surco's record by file is left out.
+  it('pairs a rekordbox partner with no file by its id alone', () => {
+    expect(
+      partnerSteps('add', selves, { contentId: 'x9', path: null, title: 'Xray' }, null),
+    ).toEqual([
+      { action: 'add', pair: ['c1', 'x9'], label: 'Alpha · Xray', paths: null },
+      { action: 'add', pair: ['c2', 'x9'], label: 'Bravo · Xray', paths: null },
+    ])
+  })
+
+  it('pairs by file outside rekordbox, naming the rekordbox pair when the files are there', () => {
+    const byPath = (paths: [string, string]) =>
+      paths[0] === '/m/a.wav' ? (['r1', 'r9'] as [string, string]) : null
+    expect(
+      partnerSteps(
+        'remove',
+        selves,
+        { contentId: '/m/x.wav', path: '/m/x.wav', title: 'Xray' },
+        byPath,
+      ),
+    ).toEqual([
+      {
+        action: 'remove',
+        pair: ['r1', 'r9'],
+        label: 'Alpha · Xray',
+        paths: ['/m/a.wav', '/m/x.wav'],
+      },
+      { action: 'remove', pair: null, label: 'Bravo · Xray', paths: ['/m/b.wav', '/m/x.wav'] },
+    ])
+  })
+
+  it('leaves a partner with no file out outside rekordbox, where only the file names it', () => {
+    expect(
+      partnerSteps('add', selves, { contentId: 'x', path: null, title: 'Xray' }, () => null),
+    ).toEqual([])
   })
 })

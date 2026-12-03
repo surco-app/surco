@@ -55,10 +55,14 @@ export interface MatchingStep {
 
 export function useMatchingSteps(
   notify: (text: string, tone: 'neutral' | 'danger') => void,
-): (steps: MatchingStep[], undoable?: boolean) => Promise<RekordboxEditResult> {
+): (
+  steps: MatchingStep[],
+  undoable?: boolean,
+  onApplied?: (step: MatchingStep) => void,
+) => Promise<RekordboxEditResult> {
   const finish = useMatchingFinish(notify)
   return useCallback(
-    async (steps, undoable = false) => {
+    async (steps, undoable = false, onApplied) => {
       const inRekordbox = steps.some((s) => s.pair)
       let result: RekordboxEditResult = { applied: true }
       let telling: RekordboxEditResult | null = null
@@ -75,6 +79,7 @@ export function useMatchingSteps(
               ? window.api.addMatchingPair(a, b)
               : window.api.removeMatchingPair(a, b))
           }
+          if (!pair || result.applied || 'queued' in result) onApplied?.(step)
         }
       } catch {
         result = { applied: false, reason: 'write-failed' }

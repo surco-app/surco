@@ -67,8 +67,8 @@ export function MatchingSection({
   onAdd: (track: CollectionTrack) => void
   onDismiss: (suggestion: PairSuggestion) => void
   // With several tracks selected: how many, and the pairing of them among themselves, null
-  // once they are all paired already.
-  pairSelection?: { count: number; onPair: (() => void) | null }
+  // when it would change nothing; `paired` tells that it is because they are paired already.
+  pairSelection?: { count: number; onPair: (() => void) | null; paired: boolean }
   open: boolean
   onToggle: () => void
 }): React.JSX.Element {
@@ -160,7 +160,7 @@ export function MatchingSection({
             >
               <MatchingIcon size={14} className="shrink-0 text-[var(--color-accent)]" />
               {tr('editor.matchingPairSelection')}
-              {pairSelection.onPair === null && <Tooltip label={tr('editor.matchingPairedAll')} />}
+              {pairSelection.paired && <Tooltip label={tr('editor.matchingPairedAll')} />}
             </button>
           )}
           {partners.length > 0 && (
