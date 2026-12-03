@@ -20473,6 +20473,7 @@ describe('App Similar to list', () => {
     ],
     onStatus = () => () => {},
     status = 'ready',
+    played = [],
     over = {},
   }: {
     on?: boolean
@@ -20481,6 +20482,7 @@ describe('App Similar to list', () => {
     collection?: string[]
     tree?: ProgramReads['tree']
     onStatus?: Api['similar']['onStatus']
+    played?: string[][]
     over?: Record<string, unknown>
   } = {}) => {
     const rank = vi.fn<Api['similar']['rank']>(async () =>
@@ -20501,6 +20503,7 @@ describe('App Similar to list', () => {
                 ? [entry('/m/c.wav')]
                 : [entry('/m/a.wav'), entry('/m/b.wav')],
           ),
+          playedTogether: vi.fn<ProgramReads['playedTogether']>().mockResolvedValue(played),
         },
       }),
       similar: {
@@ -20779,6 +20782,37 @@ describe('App Similar to list', () => {
     await act(async () => {})
     expect(screen.queryByTestId('confirm-ok')).toBeNull()
     expect(removeMatchingPairs).not.toHaveBeenCalled()
+  })
+
+  // The view lists a ranking: the suggestions above Matching's rows and a playlist built from
+  // its blocks belong to the pairs underneath, not to tracks ordered by how close they sound.
+  it('drops the suggestions, the blocks and the playlist from blocks in a view opened in Matching', async () => {
+    const played = Array.from({ length: 3 }, () => ['/m/c.wav', '/m/d.wav'])
+    similarApi({
+      played,
+      over: {
+        matchingPairs: vi.fn<Api['matchingPairs']>().mockResolvedValue([['/m/a.wav', '/m/b.wav']]),
+      },
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+    expect(await screen.findByTestId('matching-suggestions')).toBeInTheDocument()
+    expect(screen.getByTestId('matching-suggestions-toggle')).toBeInTheDocument()
+    expect(screen.getByTestId('matching-create-playlist')).toBeInTheDocument()
+    await findSimilarOfAlpha()
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    expect(screen.queryByTestId('matching-suggestions')).toBeNull()
+    expect(screen.queryByTestId('matching-suggestions-toggle')).toBeNull()
+    expect(screen.queryByTestId('matching-create-playlist')).toBeNull()
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[2])
+    expect(await screen.findByTestId('track-menu-info')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-reverse-match')).toBeNull()
+    expect(screen.queryByTestId('track-menu-leave-match')).toBeNull()
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Char' } })
+    await waitFor(() => expect(titles()).toEqual(['Charlie']))
   })
 
   // Reading a whole collection with previews on every alt-tab is what the tab avoids; the sound

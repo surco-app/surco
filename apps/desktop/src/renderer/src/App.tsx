@@ -2973,8 +2973,9 @@ export default function App(): React.JSX.Element {
     }
     const filtered = filterWithSticky(scopeRows, filterSelection, stickyIds.current, filterFacts)
     const shown = new Set(filtered)
+    // A Similar to view opened in Matching lists a ranking, not Matching's blocks.
     const found =
-      sourceProgram !== null && browser.playlist?.id === MATCHING_ID
+      sourceProgram !== null && browser.playlist?.id === MATCHING_ID && similarTo === null
         ? blocksWith(
             scopeRows,
             playlistScope?.separatorBefore,
@@ -3005,6 +3006,7 @@ export default function App(): React.JSX.Element {
     sortDir,
     sourceProgram,
     browser.playlist?.id,
+    similarTo,
     playlistScope?.separatorBefore,
     playlistScope?.addedOf,
   ])
@@ -4102,6 +4104,7 @@ export default function App(): React.JSX.Element {
   const editsBlocks = () =>
     sourceProgram !== null &&
     browser.playlist?.id === MATCHING_ID &&
+    similarTo === null &&
     sortBy === 'import' &&
     hidesNone
   const matchingBlockEdits = (menu: TrackMenuState, targets: TrackItem[]) => {
@@ -4290,9 +4293,13 @@ export default function App(): React.JSX.Element {
     },
   )
   // The block sits above the rows only unfolded and with no search typed; otherwise it takes
-  // no room, and the rows have nothing to wait for.
+  // no room, and the rows have nothing to wait for. A Similar to view lists no pairs to suggest
+  // beside.
   const suggestionsAboveRows =
-    sourceProgram !== null && browser.playlist?.id === MATCHING_ID && deferredSearch.trim() === ''
+    sourceProgram !== null &&
+    browser.playlist?.id === MATCHING_ID &&
+    similarTo === null &&
+    deferredSearch.trim() === ''
   const { suggestions: matchingSuggestions, waiting: suggestionsWaiting } = useMatchingSuggestions({
     program: sourceProgram,
     tree: browser.tree,
@@ -5853,6 +5860,7 @@ export default function App(): React.JSX.Element {
                           <TrackListHeader
                             viewAction={
                               inMatching &&
+                              similarTo === null &&
                               nameable(matchingSuggestions, suggestionTracks).length > 0 ? (
                                 <MatchingSuggestionsToggle
                                   open={suggestionsOpen}
@@ -5864,7 +5872,7 @@ export default function App(): React.JSX.Element {
                               ) : undefined
                             }
                             listAction={
-                              sourceProgram !== null && browser.playlist?.id === MATCHING_ID ? (
+                              matchingOpen && sourceProgram !== null ? (
                                 <MatchingCreate
                                   tracks={scopeTracks.length}
                                   selected={scopeTracks.some((t) => selectedIdSet.has(t.id))}
