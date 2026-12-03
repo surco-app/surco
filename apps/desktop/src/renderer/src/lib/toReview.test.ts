@@ -62,6 +62,14 @@ describe('toReviewEntriesFor marked tracks', () => {
     expect(list.map((r) => r.path)).toEqual(['/m/u.flac', '/m/m2.flac', '/m/mv.flac', '/m/m1.flac'])
   })
 
+  it('keeps a moved marked track listed and found where a program whose repoint is queued still shows it', () => {
+    const entries = [marked('/m/a.flac', { formerPaths: ['/m/a.mp3'] })]
+    expect(toReviewEntriesFor([row('/m/a.mp3')], entries, 'rekordbox').map((r) => r.path)).toEqual([
+      '/m/a.mp3',
+    ])
+    expect(replacedEntryOf(entries, '/m/a.mp3', 'rekordbox')).toBe(entries[0])
+  })
+
   it('finds a marked track by its path only', () => {
     const entries = [marked('/m/a.flac')]
     expect(replacedEntryOf(entries, '/m/a.flac', 'rekordbox')).toBe(entries[0])

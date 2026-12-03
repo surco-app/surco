@@ -30,7 +30,8 @@ function isEntry(e: unknown): e is ToReviewEntry {
       typeof x.newPath === 'string' &&
       typeof x.replacedAt === 'number' &&
       Array.isArray(x.pending) &&
-      x.pending.length > 0
+      x.pending.length > 0 &&
+      (x.formerPaths === undefined || Array.isArray(x.formerPaths))
     )
   return (
     typeof x.newPath === 'string' &&
@@ -43,24 +44,20 @@ function isEntry(e: unknown): e is ToReviewEntry {
   )
 }
 
-const formerPathsOf = (e: ToReviewEntry): string[] => (isMarked(e) ? [] : (e.formerPaths ?? []))
+const formerPathsOf = (e: ToReviewEntry): string[] => e.formerPaths ?? []
 
-const normalized = (e: ToReviewEntry): ToReviewEntry =>
-  isMarked(e)
-    ? { ...e, newPath: nfc(e.newPath) }
-    : {
-        ...e,
-        newPath: nfc(e.newPath),
-        oldPath: nfc(e.oldPath),
-        ...(e.formerPaths ? { formerPaths: e.formerPaths.map(nfc) } : {}),
-      }
+const normalized = (e: ToReviewEntry): ToReviewEntry => {
+  const paths = {
+    newPath: nfc(e.newPath),
+    ...(e.formerPaths ? { formerPaths: e.formerPaths.map(nfc) } : {}),
+  }
+  return isMarked(e) ? { ...e, ...paths } : { ...e, ...paths, oldPath: nfc(e.oldPath) }
+}
 
 // A file edited by hand may hold anything among the earlier paths, and every reader
 // normalizes them: only strings are kept.
 const withPathsOnly = (e: ToReviewEntry): ToReviewEntry =>
-  !isMarked(e) && e.formerPaths
-    ? { ...e, formerPaths: e.formerPaths.filter((p) => typeof p === 'string') }
-    : e
+  e.formerPaths ? { ...e, formerPaths: e.formerPaths.filter((p) => typeof p === 'string') } : e
 
 type Read = { entries: ToReviewEntry[]; state: 'ok' | 'absent' | 'corrupt' | 'unreadable' }
 
@@ -189,9 +186,7 @@ export function createReplacedStore(file: string): ReplacedStore {
             .filter((e) => e.newPath !== t || e.newPath === f || !all.some((x) => x.newPath === f))
             .map((e) =>
               e.newPath === f
-                ? isMarked(e)
-                  ? { ...e, newPath: t }
-                  : { ...e, newPath: t, formerPaths: [...(e.formerPaths ?? []), f] }
+                ? { ...e, newPath: t, formerPaths: [...(e.formerPaths ?? []), f] }
                 : e,
             ),
           out: undefined,

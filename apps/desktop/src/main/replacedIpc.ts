@@ -14,7 +14,9 @@ function isEntry(e: unknown): e is ToReviewEntry {
       typeof x.newPath === 'string' &&
       x.newPath !== '' &&
       typeof x.replacedAt === 'number' &&
-      isProgramList(x.pending)
+      isProgramList(x.pending) &&
+      (x.formerPaths === undefined ||
+        (Array.isArray(x.formerPaths) && x.formerPaths.every((p) => typeof p === 'string')))
     )
   return (
     typeof x.newPath === 'string' &&

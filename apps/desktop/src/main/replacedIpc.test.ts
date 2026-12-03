@@ -74,4 +74,13 @@ describe('registerReplacedIpc', () => {
     await handler('replaced:restore')({}, moved)
     expect(store.list()).toEqual([moved])
   })
+
+  it('restores a moved marked track with its earlier paths and refuses earlier paths that are not paths', async () => {
+    const store = await setup()
+    const marked = { newPath: '/m/m.flac', marked: true, replacedAt: 2, pending: ['rekordbox'] }
+    await handler('replaced:restore')({}, { ...marked, formerPaths: [3] })
+    expect(store.list()).toEqual([])
+    await handler('replaced:restore')({}, { ...marked, formerPaths: ['/m/m.mp3'] })
+    expect(store.list()).toEqual([{ ...marked, formerPaths: ['/m/m.mp3'] }])
+  })
 })

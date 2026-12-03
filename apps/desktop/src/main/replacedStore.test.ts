@@ -284,11 +284,21 @@ describe('createReplacedStore marked tracks', () => {
     expect(settled.list().map((e) => e.newPath)).toEqual(['/m/b.flac', '/m/a.mp3'])
   })
 
-  it('follows a marked file when a conversion moves it', async () => {
+  it('follows a marked file when a conversion moves it, and remembers where it was for a program whose repoint is still queued', async () => {
+    const file = await fileIn()
+    const store = createReplacedStore(file)
+    store.add(marked({ newPath: '/m/a.mp3' }))
+    store.movePath('/m/a.mp3', '/m/a.flac')
+    expect(store.list()).toEqual([marked({ newPath: '/m/a.flac', formerPaths: ['/m/a.mp3'] })])
+    expect(createReplacedStore(file).list()).toEqual(store.list())
+  })
+
+  it('Reviewed in a program still showing the marked file where it was finds its entry', async () => {
     const store = createReplacedStore(await fileIn())
     store.add(marked({ newPath: '/m/a.mp3' }))
     store.movePath('/m/a.mp3', '/m/a.flac')
-    expect(store.list()[0].newPath).toBe('/m/a.flac')
+    expect(store.review('/m/a.mp3', ['rekordbox'])).toMatchObject({ newPath: '/m/a.flac' })
+    expect(store.list()).toEqual([])
   })
 
   it('a stored marked entry survives the file check', async () => {

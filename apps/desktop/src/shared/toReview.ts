@@ -15,10 +15,11 @@ export interface ReplacedEntry {
 }
 
 // A track Surco marked with the DJ's cue flow on its own: no old file, so no shift to show
-// and nothing to match but where the track is now.
+// and nothing to match but where the track is now and where a later conversion moved it from.
 export interface MarkedEntry {
   newPath: string
   marked: true
+  formerPaths?: string[]
   replacedAt: number
   pending: DjProgram[]
 }

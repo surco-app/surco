@@ -18,7 +18,7 @@ export function replacedEntryOf(
   // A file can be one track's new copy and another's old one: it is the first's.
   return (
     here.find((entry) => nfc(entry.newPath) === p) ??
-    here.find((entry) => !isMarked(entry) && entry.formerPaths?.some((f) => nfc(f) === p)) ??
+    here.find((entry) => entry.formerPaths?.some((f) => nfc(f) === p)) ??
     here.find((entry) => !isMarked(entry) && nfc(entry.oldPath) === p)
   )
 }
@@ -51,9 +51,10 @@ export function toReviewEntriesFor(
     .map((entry) => ({
       entry,
       now: nfc(entry.newPath),
-      before: isMarked(entry)
-        ? []
-        : [...(entry.formerPaths ?? []).map(nfc).reverse(), nfc(entry.oldPath)],
+      before: [
+        ...(entry.formerPaths ?? []).map(nfc).reverse(),
+        ...(isMarked(entry) ? [] : [nfc(entry.oldPath)]),
+      ],
     }))
   // A file that is one track's new copy and another's old one is listed for the first only.
   // Before the new copy come the paths a queued program may still show, latest first.
