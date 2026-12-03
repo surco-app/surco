@@ -1494,14 +1494,14 @@ describe('DiscogsPanel once a match is applied', () => {
     tracklist: [{ position: '1', title: 'Cara A' }],
   }
 
-  function renderApplied(applied: boolean, found = results) {
-    return render(appliedPanel(applied, found))
+  function renderApplied(applied: boolean, found = results, state: Partial<DiscogsBrowser> = {}) {
+    return render(appliedPanel(applied, found, state))
   }
 
-  function appliedPanel(applied: boolean, found = results) {
+  function appliedPanel(applied: boolean, found = results, state: Partial<DiscogsBrowser> = {}) {
     return (
       <DiscogsPanel
-        browser={browser({ results: found, openKey: 'discogs:2', release: dos })}
+        browser={browser({ results: found, openKey: 'discogs:2', release: dos, ...state })}
         matchedTrack={undefined}
         matchTier={undefined}
         appliedTrack={applied ? dos.tracklist[0] : undefined}
@@ -1544,6 +1544,27 @@ describe('DiscogsPanel once a match is applied', () => {
     renderApplied(true, [results[1]])
     expect(screen.getAllByTestId('result-card')).toHaveLength(1)
     expect(screen.queryByTestId('discogs-show-rest')).toBeNull()
+  })
+
+  // A slow catalog answering after the rest folded put a second identical pill under the
+  // first: one pill lets in both, and its name counts both.
+  it('lets the late answers in with the folded rest behind one pill', () => {
+    const showHeld = vi.fn()
+    renderApplied(true, results, { held: { count: 2, providers: ['bandcamp'] }, showHeld })
+    expect(screen.queryByTestId('discogs-held')).toBeNull()
+    const rest = screen.getByTestId('discogs-show-rest')
+    expect(rest).toHaveAccessibleName('Show 5 more results')
+    fireEvent.click(rest)
+    expect(showHeld).toHaveBeenCalled()
+    expect(screen.getAllByTestId('result-card')).toHaveLength(4)
+  })
+
+  it('keeps a late answer behind its own pill once the rest is shown', () => {
+    const { rerender } = renderApplied(true)
+    fireEvent.click(screen.getByTestId('discogs-show-rest'))
+    rerender(appliedPanel(true, results, { held: { count: 2, providers: ['bandcamp'] } }))
+    expect(screen.queryByTestId('discogs-show-rest')).toBeNull()
+    expect(screen.getByTestId('discogs-held')).toHaveAccessibleName('2 more from Bandcamp')
   })
 
   it('shows every result once the button is pressed', () => {

@@ -276,7 +276,9 @@ export const DiscogsPanel = memo(function DiscogsPanel({
   const formatsLabel = formatsKnown
     ? (formatsShown ?? tr('settings.discogsFormats'))
     : tr('editor.formatFilterOff')
-  const restLabel = tr('editor.showRest', { count: listed.length - shown.length })
+  // Late answers wait behind the folded rest's pill instead of a second identical one under
+  // it, so that pill lets both in and counts both.
+  const restLabel = tr('editor.showRest', { count: listed.length - shown.length + held.count })
   // Settings can leave every catalog off; there is then nowhere to name.
   const noResultsText = catalogsNamed
     ? tr('editor.noResultsInCatalogs', { providers: catalogsNamed })
@@ -412,7 +414,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     count: held.count,
     providers: held.providers.map((p) => tr(`settings.provider.${p}`)).join(', '),
   })
-  const heldButton = held.count > 0 && (
+  const heldButton = held.count > 0 && !foldRest && (
     <div className="flex justify-center px-1.5 pt-1.5 pb-0.5">
       <button
         type="button"
@@ -940,6 +942,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
                       revealedByKey.current = lastInputWasKeyboard()
                       focusFirstNew()
                       setOpenedFor({ id: trackId })
+                      if (held.count > 0) showHeld()
                     }}
                     aria-label={restLabel}
                     className={`relative ${MORE_PILL}`}
