@@ -2154,6 +2154,15 @@ describe("CuesSection maximized on Surco's grid", () => {
     expect(kept?.kind === 'proposed' && kept.proposals.map((p) => p.ms)).toEqual([beatAt(130)])
   })
 
+  // A dash read as an unknown tempo, yet Surco measured it: the field shows that tempo, off
+  // like every other grid control, since only rekordbox's grid can be adjusted.
+  it("shows the tempo Surco measured in the grid's BPM field, off", async () => {
+    onSurcoGrid()
+    await maximize()
+    expect(screen.getByTestId('cues-grid-bpm')).toHaveTextContent(/^140.00$/)
+    expect(screen.getByTestId('cues-grid-bpm')).toBeDisabled()
+  })
+
   // The header already lists the tempo: the tag says only whose grid it is, and the tempo
   // listed is the one Surco measured, so the header names one BPM instead of two.
   it("names Surco's grid in the editor header with the tempo it measured, said once", async () => {

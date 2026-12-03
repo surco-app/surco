@@ -2842,6 +2842,7 @@ function Editing({
                         <CueGridControls
                           grid={state.grid}
                           disabledReason={gridOff}
+                          measuredBpm={provisional?.bpm}
                           fit={gridFit}
                           needsFix={needsFix}
                           playheadMs={playheadMs}
