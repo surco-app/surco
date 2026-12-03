@@ -28,6 +28,7 @@ import {
   programOf,
   WRITABLE_PROGRAMS,
 } from '../../shared/djProgram'
+import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
 import { MATCHING_ID } from '../../shared/matching'
 import { pairsOfBlocks } from '../../shared/matchingBlocks'
@@ -173,7 +174,6 @@ import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
 import { readPlaylist, useSourceBrowser } from './hooks/useSourceBrowser'
 import { spectrogramOptions } from './hooks/useSpectrogram'
-import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { useStableCallback } from './hooks/useStableCallback'
 import { useTrackLibrary } from './hooks/useTrackLibrary'
 import { useTrackProcessing } from './hooks/useTrackProcessing'
@@ -4186,7 +4186,6 @@ export default function App(): React.JSX.Element {
     })
   })
   const enableSimilar = useStableCallback(() => askSimilar(() => {}))
-  // Task 10 opens the sound-alike view here; the menu item is wired and gated already.
   const showSimilar = useStableCallback((_track: TrackItem) => {})
   const dismissSimilar = useStableCallback(() => saveSettings({ similarInviteDismissed: true }))
   const seedKey = matchingSeed?.key
@@ -4581,7 +4580,9 @@ export default function App(): React.JSX.Element {
                     ? () => void editMatching('add', m.pair, m.label, m.paths)
                     : undefined)(matchPairOf(menu.track))
           }
-          onFindSimilar={() => askSimilar(() => showSimilar(menu.track))}
+          onFindSimilar={
+            browser.source === null ? undefined : () => askSimilar(() => showSimilar(menu.track))
+          }
           matchesBlock={matchBlock !== null}
           onUnmatch={
             unmatch

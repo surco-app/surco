@@ -19500,7 +19500,20 @@ describe('App Suenan parecido activation', () => {
   const similarApi = (over: Record<string, unknown>) => {
     const enable = vi.fn<Api['similar']['enable']>().mockResolvedValue(undefined)
     setApi({
-      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/a.wav', separator: false, meta: {}, contentId: 'traktor:HD/:m/:a.wav' },
+            { path: '/m/b.wav', separator: false, meta: {}, contentId: 'traktor:HD/:m/:b.wav' },
+          ]),
+        },
+      }),
       similar: {
         status: async () => ({ state: 'off' }),
         onStatus: () => () => {},
@@ -19511,11 +19524,17 @@ describe('App Suenan parecido activation', () => {
     })
     return enable
   }
-  const openMenuItem = async () => {
+  const openProgramTab = async () => {
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
-    await screen.findByTestId('track-row')
-    fireEvent.contextMenu(screen.getByTestId('track-row'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId('source-node-u1'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+  }
+  const openMenuItem = async () => {
+    await openProgramTab()
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
     fireEvent.click(await screen.findByTestId('track-menu-similar'))
   }
 
@@ -19553,5 +19572,22 @@ describe('App Suenan parecido activation', () => {
     await act(async () => {})
     expect(screen.queryByTestId('confirm-ok')).toBeNull()
     expect(enable).not.toHaveBeenCalled()
+  })
+
+  // Nothing in the Tracks tab is indexed, so the item would lead to an empty view.
+  it('offers Find similar in a program tab but not in the Tracks tab', async () => {
+    similarApi({})
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    expect(await screen.findByTestId('track-menu-info')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-similar')).toBeNull()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId('source-node-u1'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    expect(await screen.findByTestId('track-menu-similar')).toBeInTheDocument()
   })
 })
