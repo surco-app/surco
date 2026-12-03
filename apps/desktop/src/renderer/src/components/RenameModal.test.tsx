@@ -8,6 +8,18 @@ import { RenameModal } from './RenameModal'
 
 afterEach(cleanup)
 
+const chips = (): string[] =>
+  screen.getAllByTestId('rename-chip').map((chip) => chip.textContent ?? '')
+
+function caretAt(node: Node, offset: number): void {
+  const range = document.createRange()
+  range.setStart(node, offset)
+  range.collapse(true)
+  const selection = window.getSelection()
+  selection?.removeAllRanges()
+  selection?.addRange(range)
+}
+
 const META = { artist: 'Aladino', title: 'Make It Right Now' } as TrackMetadata
 
 function renderModal(
@@ -66,7 +78,7 @@ describe('RenameModal', () => {
     expect(more).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByTestId('rename-group-catalog')).toHaveTextContent('Release and credits')
     fireEvent.click(screen.getByTestId('rename-token-isrc'))
-    expect(screen.getByTestId('rename-format')).toHaveValue('{artist} - {title}{isrc}')
+    expect(chips()).toEqual(['Artist', 'Title', 'ISRC'])
   })
 
   it('exposes an accessible name on the dialog', () => {
@@ -100,7 +112,7 @@ describe('RenameModal', () => {
   // and the preview proves what the name becomes for THIS track before committing.
   it('seeds the saved pattern and previews it against the track', () => {
     renderModal()
-    expect(screen.getByTestId('rename-format')).toHaveValue('{artist} - {title}')
+    expect(chips()).toEqual(['Artist', 'Title'])
     expect(screen.getByTestId('rename-preview')).toHaveTextContent(
       'Aladino - Make It Right Now.aiff',
     )
@@ -111,7 +123,64 @@ describe('RenameModal', () => {
   it('appends a field token when its chip is clicked', () => {
     renderModal({ initialFormat: '{artist}' })
     fireEvent.click(screen.getByTestId('rename-token-title'))
-    expect(screen.getByTestId('rename-format')).toHaveValue('{artist}{title}')
+    expect(chips()).toEqual(['Artist', 'Title'])
+    expect(screen.getByTestId('rename-preview')).toHaveTextContent('AladinoMake It Right Now.aiff')
+  })
+
+  // "{artist} - {title}" asked the user to read and type a template syntax; like Finder's
+  // Rename → Format, each field is one chip under its own name and only the free text is text.
+  it('shows each field of the pattern as a chip under its name, with the free text between them as text', () => {
+    renderModal()
+    const field = screen.getByTestId('rename-format')
+    expect(field).toHaveTextContent('Artist - Title')
+    expect(field).not.toHaveTextContent('{')
+  })
+
+  // A chip is one thing to the user, so one Backspace takes all of it; leaving "{artis" behind
+  // would hand them back the syntax the chips exist to hide.
+  it('removes a whole chip with one Backspace right after it', () => {
+    renderModal()
+    const field = screen.getByTestId('rename-format')
+    caretAt(field, field.childNodes.length)
+    fireEvent.keyDown(field, { key: 'Backspace' })
+    expect(chips()).toEqual(['Artist'])
+    expect(field.textContent).toBe('Artist - ')
+  })
+
+  // The field chips are how the user builds the name without typing braces, so one has to land
+  // where the caret is, not always at the end.
+  it('inserts a field chip at the caret', () => {
+    renderModal()
+    const field = screen.getByTestId('rename-format')
+    caretAt(field, 0)
+    fireEvent.click(screen.getByTestId('rename-token-bpm'))
+    expect(chips()).toEqual(['BPM', 'Artist', 'Title'])
+  })
+
+  // Free text is typed as usual and lands in the name as typed.
+  it('keeps typed text as text in the name', () => {
+    renderModal({ initialFormat: '{artist}' })
+    const field = screen.getByTestId('rename-format')
+    field.append(' (edit)')
+    fireEvent.input(field)
+    expect(chips()).toEqual(['Artist'])
+    expect(screen.getByTestId('rename-preview')).toHaveTextContent('Aladino (edit).aiff')
+  })
+
+  // Someone who knows the syntax can still type a field in braces; it becomes its chip.
+  it('turns a field typed in braces into its chip', () => {
+    renderModal({ initialFormat: '' })
+    const field = screen.getByTestId('rename-format')
+    field.append('{title}')
+    fireEvent.input(field)
+    expect(chips()).toEqual(['Title'])
+  })
+
+  // Enter means "apply" in a one-line name field; a line break can't be in a file name.
+  it('applies on Enter instead of breaking the line', () => {
+    const { onApply } = renderModal()
+    fireEvent.keyDown(screen.getByTestId('rename-format'), { key: 'Enter' })
+    expect(onApply).toHaveBeenCalledWith('Aladino - Make It Right Now')
   })
 
   // Apply is the whole point: it writes the rendered name back (without extension,

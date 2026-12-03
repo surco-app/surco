@@ -9,6 +9,7 @@ import {
   type PlaylistOption,
   targetKey,
 } from '../lib/rekordboxPlaylists'
+import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import { formatCount } from '../lib/stats'
 import { foldersHolding, playlistIdsUnder } from './CheckTree'
 import { Tooltip } from './Tooltip'
@@ -29,6 +30,7 @@ type Row =
       context?: true
     }
   | { kind: 'create'; name: string }
+  | { kind: 'separator'; id: string; depth: number }
 
 const ROW =
   'flex h-7 w-full items-center gap-2 rounded-md pr-2 text-left text-xs outline-none hover:bg-[var(--color-hover)] focus:bg-[var(--color-hover)]'
@@ -43,6 +45,7 @@ function treeRows(
 ): Row[] {
   const walk = (nodes: readonly SourceNode[], depth: number): Row[] =>
     nodes.flatMap((node): Row[] => {
+      if (!hits && isSeparatorPlaylist(node)) return [{ kind: 'separator', id: node.id, depth }]
       if (node.kind === 'playlist') {
         const own = !hits || hits.has(node.id)
         const row: Row = {
@@ -171,7 +174,10 @@ export function PlaylistTree({
       onEscape()
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      const to = Math.max(0, Math.min(rows.length, at + (e.key === 'ArrowDown' ? 1 : -1)))
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      let to = Math.max(0, Math.min(rows.length, at + step))
+      // A divider has no control to focus, so the arrows step over it.
+      while (to > 0 && to < rows.length && !rowRefs.current[to]) to += step
       rowRefs.current[to]?.focus()
     } else if (row?.kind === 'folder' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
       e.preventDefault()
@@ -207,6 +213,19 @@ export function PlaylistTree({
   }
 
   const draw = (row: Row, i: number): React.JSX.Element => {
+    if (row.kind === 'separator')
+      return (
+        <div
+          key={row.id}
+          style={{ paddingLeft: 8 + row.depth * 18 }}
+          className="flex h-3 items-center pr-2"
+        >
+          <hr
+            data-testid={`playlists-separator-${row.id}`}
+            className="h-px w-full border-0 bg-[var(--color-line)]"
+          />
+        </div>
+      )
     if (row.kind === 'create')
       return (
         <button

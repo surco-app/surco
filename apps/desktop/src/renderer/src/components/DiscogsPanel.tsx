@@ -149,6 +149,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
     choosingBest: liveChoosingBest,
     loading,
     busy,
+    searchPending,
     noResults,
     error,
     failedSources,
@@ -883,9 +884,10 @@ export const DiscogsPanel = memo(function DiscogsPanel({
               {renderCard(pinned, 0)}
             </>
           )}
-          {busy && listed.length === 0 ? (
+          {(busy || searchPending) && listed.length === 0 ? (
             // The list waits for every catalog before it shows, so nothing appears only to
-            // move: skeleton rows mirror the result-row shape.
+            // move: skeleton rows mirror the result-row shape. A search still held by the
+            // tag read or the typing pause is on its way too, so it waits the same way.
             <SkeletonRows testid="discogs-skeleton" count={4} />
           ) : discogsRetryAt !== null && listed.length === 0 ? (
             <div className="flex justify-center px-6 pt-12">

@@ -23,6 +23,7 @@ import type { NewPlaylist } from '../lib/commands'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { isPendingNode, subtreeCounts, subtreeIds } from '../lib/playlistEdits'
 import { carriesOnlyFiles, draggedRows, isTreeNodeDrag, TREE_NODE_TYPE } from '../lib/reorderDrag'
+import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import { formatCount } from '../lib/stats'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ModalExit } from './ModalShell'
@@ -73,6 +74,7 @@ export const SourceTree = memo(function SourceTree({
   fixed,
   onExportUsb,
   newPlaylistRef,
+  missingFiles,
 }: {
   width: number
   title: string
@@ -109,6 +111,8 @@ export const SourceTree = memo(function SourceTree({
   // The USB export, offered where it exists: rekordbox's tree on macOS and Windows.
   onExportUsb?: () => void
   newPlaylistRef?: { current: NewPlaylist | null }
+  // How many tracks of each opened playlist have no file on disk, keyed `source:id`.
+  missingFiles?: Record<string, number>
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [query, setQuery] = useState('')
@@ -398,6 +402,19 @@ export const SourceTree = memo(function SourceTree({
     trail?: string,
   ): React.JSX.Element => {
     const isFolder = node.kind === 'folder'
+    if (!hits && isSeparatorPlaylist(node))
+      return (
+        <li
+          key={node.id}
+          style={{ paddingLeft: 10 + indent(depth) }}
+          className="flex h-3 items-center pr-2.5"
+        >
+          <hr
+            data-testid={`source-node-separator-${node.id}`}
+            className="h-px w-full border-0 bg-[var(--color-line)]"
+          />
+        </li>
+      )
     const emptyFolder = isFolder && node.children?.length === 0
     const parentCrate =
       !hits && Boolean(edit?.crates) && !isFolder && (node.children?.length ?? 0) > 0
@@ -613,8 +630,17 @@ export const SourceTree = memo(function SourceTree({
               !isFolder && (
                 <span
                   data-testid={`source-node-count-${node.id}`}
-                  className="ml-auto text-xs tabular-nums text-fg-faint"
+                  className="ml-auto flex items-center gap-1.5 text-xs tabular-nums text-fg-faint"
                 >
+                  {missingFiles?.[`${source}:${node.id}`] ? (
+                    <MissingFilesDot
+                      testid={`source-node-missing-${node.id}`}
+                      label={tr('sources.missing', {
+                        count: missingFiles[`${source}:${node.id}`],
+                        name: node.name,
+                      })}
+                    />
+                  ) : null}
                   {node.count !== undefined && formatCount(node.count, i18n.language)}
                 </span>
               )
@@ -949,3 +975,13 @@ export const SourceTree = memo(function SourceTree({
     </div>
   )
 })
+
+// The pointer target is wider than the 6px dot, so its tooltip can be found by hovering.
+function MissingFilesDot({ testid, label }: { testid: string; label: string }): React.JSX.Element {
+  return (
+    <span data-testid={testid} role="img" aria-label={label} className="-m-1 p-1">
+      <span className="block h-1.5 w-1.5 rounded-full bg-warn" />
+      <Tooltip label={label} />
+    </span>
+  )
+}

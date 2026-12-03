@@ -43,6 +43,7 @@ export function SidebarPanel({
   treeUsbProgram,
   exportTreeToUsb,
   newPlaylistRef,
+  missingFiles,
 }: {
   showSidebar: boolean
   sidebarPeek: boolean
@@ -71,6 +72,7 @@ export function SidebarPanel({
   treeUsbProgram: ProgramEdits['treeUsbProgram']
   exportTreeToUsb: () => void
   newPlaylistRef: React.ComponentProps<typeof SourceTree>['newPlaylistRef']
+  missingFiles: Record<string, number>
 }): React.JSX.Element {
   return (
     <>
@@ -152,6 +154,7 @@ export function SidebarPanel({
             fixed={fixed}
             onExportUsb={treeUsbProgram ? exportTreeToUsb : undefined}
             newPlaylistRef={newPlaylistRef}
+            missingFiles={missingFiles}
           />
         )}
       </div>

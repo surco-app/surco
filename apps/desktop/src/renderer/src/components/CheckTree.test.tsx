@@ -57,6 +57,21 @@ describe('CheckTree', () => {
     expect([...onChange.mock.calls[1][0]]).toEqual([])
   })
 
+  // rekordbox users split the tree with empty playlists named "-----"; in the USB picker such
+  // a row with a checkbox read as one more playlist to tick, where they meant a line.
+  it('draws an empty playlist named only with line characters as a divider without a checkbox', () => {
+    render(
+      <CheckTree
+        nodes={[{ id: 'sep', name: '--------', kind: 'playlist', count: 0 }, NODES[1]]}
+        checked={new Set()}
+        onChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('separator')).toBe(screen.getByTestId('check-separator-sep'))
+    expect(screen.queryByTestId('check-node-sep')).toBeNull()
+    expect(screen.getByTestId('check-node-house')).toBeInTheDocument()
+  })
+
   it('shows a folder half ticked when only part of it is', () => {
     render(<CheckTree nodes={NODES} checked={new Set(['mak'])} onChange={() => {}} />)
     expect(screen.getByTestId('check-node-bases')).toHaveProperty('indeterminate', true)

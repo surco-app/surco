@@ -241,8 +241,47 @@ describe('CommandPalette', () => {
         onClose={() => {}}
       />,
     )
+    fireEvent.change(screen.getByTestId('palette-input'), { target: { value: 'add' } })
     fireEvent.click(screen.getByTestId('palette-item'))
     expect(run).not.toHaveBeenCalled()
+  })
+
+  // Browsing, the palette lists what can be done now: rows that do nothing, and whole
+  // sections of them, only lengthen the list the user scans.
+  it('hides the commands that do not apply now while browsing, and sections left empty', () => {
+    render(
+      <CommandPalette
+        commands={[
+          cmd({ id: 'fill-all', group: 'tags', enabled: false }),
+          cmd({ id: 'export', group: 'convert', enabled: false }),
+          cmd({ id: 'export-all', group: 'convert' }),
+          cmd({ id: 'help', group: 'app' }),
+        ]}
+        onClose={() => {}}
+      />,
+    )
+    expect(screen.getAllByTestId('palette-item').map((el) => el.textContent)).toEqual([
+      'export-all',
+      'help',
+    ])
+    expect(screen.getAllByTestId('palette-group-header').map((el) => el.textContent)).toEqual([
+      'Convert & export',
+      'Application',
+    ])
+  })
+
+  // Someone who types a command's name is looking for it: showing it dimmed says it exists
+  // and only doesn't apply now, where an empty list would say Surco can't do it.
+  it('shows a command that does not apply now, dimmed, when the query names it', () => {
+    render(
+      <CommandPalette
+        commands={[cmd({ id: 'fill-all', title: 'Fill all', group: 'tags', enabled: false })]}
+        onClose={() => {}}
+      />,
+    )
+    expect(screen.queryByTestId('palette-item')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('palette-input'), { target: { value: 'fill' } })
+    expect(screen.getByTestId('palette-item')).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('closes when the backdrop is clicked', () => {

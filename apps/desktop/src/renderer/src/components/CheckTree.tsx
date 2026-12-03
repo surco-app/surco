@@ -3,6 +3,7 @@ import type React from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SourceNode } from '../../../shared/types'
+import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import { flattenPlaylists } from './SourceTree'
 
 // The rekordbox tree with a checkbox per playlist and per folder, for choosing what goes on
@@ -80,6 +81,19 @@ export function CheckTree({
   }
 
   const row = (node: SourceNode, depth: number, trail?: string): React.JSX.Element => {
+    if (!hits && isSeparatorPlaylist(node))
+      return (
+        <li
+          key={node.id}
+          style={{ paddingLeft: 8 + depth * 18 }}
+          className="flex h-3 items-center pr-2"
+        >
+          <hr
+            data-testid={`check-separator-${node.id}`}
+            className="h-px w-full border-0 bg-[var(--color-line)]"
+          />
+        </li>
+      )
     const isFolder = hasFamily(node)
     const state = isFolder ? folderState(node, checked) : checked.has(node.id) ? 'all' : 'none'
     const open = opened.has(node.id)

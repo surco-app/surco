@@ -84,6 +84,61 @@ describe('SourceTree', () => {
     expect(screen.getByTestId('source-node-count-big')).toHaveTextContent(grouped)
   })
 
+  // A floating notice for the files a playlist lacks covered the sidebar it talked about;
+  // a dot beside that playlist's count says it where it belongs and stays out of the way.
+  it('marks a playlist with files missing on disk with a dot beside its count that names them', () => {
+    render(
+      <SourceTree
+        width={236}
+        title="rekordbox"
+        source="rekordbox"
+        nodes={[
+          { id: 'recent', name: 'Recently added', kind: 'playlist', count: 12 },
+          { id: 'house', name: 'House', kind: 'playlist', count: 32 },
+        ]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        missingFiles={{ 'rekordbox:recent': 3, 'appleMusic:house': 2 }}
+      />,
+    )
+    const dot = within(screen.getByTestId('source-node-count-recent')).getByTestId(
+      'source-node-missing-recent',
+    )
+    expect(dot).toHaveAttribute('aria-label', '3 tracks from “Recently added” have no file on disk')
+    expect(screen.getByTestId('source-node-count-recent')).toHaveTextContent('12')
+    expect(screen.queryByTestId('source-node-missing-house')).not.toBeInTheDocument()
+  })
+
+  // rekordbox has no dividers, so DJs make empty playlists named "-----" to split the tree
+  // into groups; drawn as a row it read as a playlist to open, drawn as a line it reads as
+  // the divider they meant.
+  it.each(['-----', '───', '— — —', '___', '===', '···', '***'])(
+    'draws an empty playlist named %s as a divider, not a row to open',
+    (name) => {
+      const onSelect = setup(null, false, [
+        { id: 'sep', name, kind: 'playlist', count: 0 },
+        { id: 'house', name: 'House', kind: 'playlist', count: 32 },
+      ])
+      expect(screen.getByRole('separator')).toBe(screen.getByTestId('source-node-separator-sep'))
+      expect(screen.queryByTestId('source-node-sep')).not.toBeInTheDocument()
+      expect(screen.getByTestId('source-node-house')).toBeInTheDocument()
+      expect(onSelect).not.toHaveBeenCalled()
+    },
+  )
+
+  // A playlist with tracks in it is a real playlist whatever its name, and a name of one or
+  // two dashes is too short to be meant as a line.
+  it.each([
+    { name: '-----', count: 4 },
+    { name: '--', count: 0 },
+    { name: '- A -', count: 0 },
+  ])('keeps $name with $count tracks as a playlist row', ({ name, count }) => {
+    setup(null, false, [{ id: 'p', name, kind: 'playlist', count }])
+    expect(screen.getByTestId('source-node-p')).toBeInTheDocument()
+    expect(screen.queryByTestId('source-node-separator-p')).not.toBeInTheDocument()
+  })
+
   it('marks each node as a list row so it shows the arrow cursor', () => {
     setup(null, false, [{ id: 'big', name: 'Big', kind: 'playlist', count: 3 }])
     expect(screen.getByTestId('source-node-big')).toHaveAttribute('data-list-row')

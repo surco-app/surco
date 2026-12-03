@@ -37,6 +37,37 @@ function renderTree(props: Partial<React.ComponentProps<typeof PlaylistTree>> = 
   return onToggle
 }
 
+describe('PlaylistTree separator playlists', () => {
+  const WITH_LINE: SourceNode[] = [
+    { id: 'mash', name: 'Mashups', kind: 'playlist', count: 9 },
+    { id: 'sep', name: '────────', kind: 'playlist', count: 0 },
+    { id: 'house', name: 'House', kind: 'playlist', count: 4 },
+  ]
+
+  // An empty "-----" playlist is the divider a rekordbox user drew in the tree; offering it
+  // a role or a checkbox asked them to put tracks in a line.
+  it('draws an empty line-named playlist as a divider, with no control', () => {
+    renderTree({
+      tree: WITH_LINE,
+      options: playlistOptions(WITH_LINE),
+      control: (t) => <button type="button" data-testid={`control-${t.id}`} />,
+    })
+    expect(screen.getByRole('separator')).toBe(screen.getByTestId('playlists-separator-sep'))
+    expect(screen.queryByTestId('control-sep')).toBeNull()
+    expect(screen.getByTestId('control-house')).toBeInTheDocument()
+  })
+
+  // The arrows walk the rows; a divider is not one, so they step over it.
+  it('steps over the divider with the arrow keys', () => {
+    renderTree({ tree: WITH_LINE, options: playlistOptions(WITH_LINE) })
+    screen.getByTestId('playlists-check-mash').focus()
+    fireEvent.keyDown(screen.getByTestId('playlists-check-mash'), { key: 'ArrowDown' })
+    expect(screen.getByTestId('playlists-check-house')).toHaveFocus()
+    fireEvent.keyDown(screen.getByTestId('playlists-check-house'), { key: 'ArrowUp' })
+    expect(screen.getByTestId('playlists-check-mash')).toHaveFocus()
+  })
+})
+
 describe('PlaylistTree track counts', () => {
   const BIG: SourceNode[] = [{ id: 'big', name: 'Big', kind: 'playlist', count: 30000 }]
 
