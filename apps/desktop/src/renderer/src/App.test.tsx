@@ -20410,6 +20410,19 @@ describe('App Suenan parecido activation', () => {
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
 
+  // A download already under way (started from Settings, its yes not yet in this window's
+  // settings) is not offered again: a second yes would start a second download.
+  it('does not ask while the download is under way', async () => {
+    const enable = similarApi({})
+    ;(window as unknown as { api: { similar: { status: unknown } } }).api.similar.status =
+      async () => ({ state: 'downloading', received: 0, total: 1 })
+    await openMenuItem()
+    await act(async () => {})
+    expect(screen.queryByTestId('confirm-ok')).toBeNull()
+    expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+    expect(enable).not.toHaveBeenCalled()
+  })
+
   it('does not ask again once the feature is on', async () => {
     const enable = similarApi({
       getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
