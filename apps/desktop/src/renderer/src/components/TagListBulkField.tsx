@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TrackMetadata } from '../../../shared/types'
+import { useLatest } from '../hooks/useLatest'
 import {
   addTagListAll,
   type TagList,
@@ -12,7 +13,6 @@ import {
   tagsOf,
   toggleTagListAll,
 } from '../lib/bulkEdit'
-import { useLatest } from '../hooks/useLatest'
 import { csvHas, toggleCsv } from '../lib/csv'
 import { holdPendingEdit } from '../lib/pendingEdits'
 import type { TrackItem } from '../types'
