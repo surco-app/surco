@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import type { CollectionTrack } from '../../../shared/types'
 import type { MatchingPartner } from '../lib/matchingPartners'
+import { SettingsProvider } from '../lib/settingsContext'
 import { MatchingSection } from './MatchingSection'
 
 afterEach(cleanup)
@@ -52,6 +53,25 @@ const search = (text: string) => {
 }
 
 describe('MatchingSection', () => {
+  it("shows a partner's key in the notation the user chose, like the list does", () => {
+    render(
+      <SettingsProvider settings={{ keyNotation: 'camelot' }}>
+        <MatchingSection
+          partners={[{ ...TAKE, key: 'Am' }]}
+          program="rekordbox"
+          open
+          selfId="1"
+          collection={COLLECTION}
+          onPick={vi.fn()}
+          onRemove={vi.fn()}
+          onToggle={vi.fn()}
+          onAdd={vi.fn()}
+        />
+      </SettingsProvider>,
+    )
+    expect(screen.getByTestId('matching-partner-key')).toHaveTextContent('8A')
+  })
+
   it('names the program being searched, not always rekordbox', () => {
     setup([], true, [], 'Traktor')
     expect(screen.getByTestId('matching-search')).toHaveAttribute('aria-label', 'Search Traktor')

@@ -2,9 +2,12 @@ import { Search } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { keyIn } from '../../../shared/camelot'
 import type { CollectionTrack } from '../../../shared/types'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { foldText } from '../lib/normalizeText'
+import { useAppSettings } from '../lib/settingsContext'
+import { PILL_TEXT } from './ListRow'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { MatchingIcon } from './SourceIcons'
@@ -53,6 +56,7 @@ export function MatchingSection({
   onToggle: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const { keyNotation } = useAppSettings()
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLDivElement>(null)
   const skip = useMemo(
@@ -97,9 +101,9 @@ export function MatchingSection({
                   {p.key && (
                     <span
                       data-testid="matching-partner-key"
-                      className="max-w-[5.5rem] shrink-0 truncate rounded border border-[var(--color-line-strong)] px-1 text-label text-fg-dim"
+                      className={`max-w-[5.5rem] shrink-0 truncate rounded px-[5px] text-fg-dim ring-1 ring-[var(--color-line-strong)] ring-inset ${PILL_TEXT}`}
                     >
-                      {p.key}
+                      {keyIn(p.key, keyNotation)}
                     </span>
                   )}
                 </button>
