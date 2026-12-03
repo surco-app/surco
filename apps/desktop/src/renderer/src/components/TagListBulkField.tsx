@@ -141,10 +141,6 @@ export function TagListBulkField({
           onChange={(e) => type(e.target.value)}
           onBlur={addDraft}
           onKeyDown={(e) => {
-            if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
-              type('')
-              return
-            }
             if (
               e.key !== 'Enter' ||
               e.metaKey ||

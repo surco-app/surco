@@ -348,15 +348,21 @@ describe('the text box above the chips', () => {
     expect(onChangeTracks).not.toHaveBeenCalled()
   })
 
-  // Escape takes back what was typed, so leaving the box afterwards has nothing to add.
-  it('drops what is typed on Escape, so leaving the box adds nothing', () => {
-    const { onChangeTracks } = renderField()
+  // With one track a field keeps what is typed through Escape and writes it on leaving; the
+  // box over several tracks behaves the same, so the two views never disagree on a key.
+  it('keeps what is typed through Escape and adds it when the box loses the focus', () => {
+    const { onChangeTracks } = renderField([a1, a2])
     const box = screen.getByTestId('field-grouping') as HTMLInputElement
     typed(box, 'Techno')
     fireEvent.keyDown(box, { key: 'Escape' })
-    expect(box.value).toBe('')
-    fireEvent.blur(box)
+    expect(box.value).toBe('Techno')
     expect(onChangeTracks).not.toHaveBeenCalled()
+    fireEvent.blur(box)
+    expect(onChangeTracks).toHaveBeenCalledTimes(1)
+    expect(onChangeTracks).toHaveBeenCalledWith([
+      { id: 'a1', meta: { grouping: 'Cantaditas, Discazos, Techno' } },
+      { id: 'a2', meta: { grouping: 'Cantaditas, Techno' } },
+    ])
   })
 
   // ⌘⏎ converts with what is on screen: the command asks every box with text in flight to
