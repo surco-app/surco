@@ -688,6 +688,25 @@ export default function App(): React.JSX.Element {
   // else that reveals a row, by closing the view, and by a search change, so a seed the search
   // hid never pulls the focus when the search is cleared later.
   const focusSeedId = useRef<string | null>(null)
+  const disarmSeedFocus = useRef<(() => void) | null>(null)
+  // A seed that shows late would pull the focus out from under a DJ already working elsewhere:
+  // the first press of a key or the pointer gives the focus up, and so does a second gone by.
+  // Capture listeners, added during the press that opened the view, never see that one.
+  const armSeedFocus = useCallback((id: string) => {
+    disarmSeedFocus.current?.()
+    focusSeedId.current = id
+    const disarm = () => {
+      if (focusSeedId.current === id) focusSeedId.current = null
+      clearTimeout(timer)
+      window.removeEventListener('pointerdown', disarm, true)
+      window.removeEventListener('keydown', disarm, true)
+      if (disarmSeedFocus.current === disarm) disarmSeedFocus.current = null
+    }
+    const timer = setTimeout(disarm, 1000)
+    window.addEventListener('pointerdown', disarm, true)
+    window.addEventListener('keydown', disarm, true)
+    disarmSeedFocus.current = disarm
+  }, [])
   const closeSimilar = useCallback(() => {
     focusSeedId.current = null
     setSimilarTo(null)
@@ -4450,7 +4469,7 @@ export default function App(): React.JSX.Element {
     // The view is entered from the sheet or the row menu; with the focus on the seed's row,
     // as the list takes it when a row is picked, one Esc leaves it. The row is the one the
     // reveal mounts: the view can draw it anew.
-    focusSeedId.current = track.id
+    armSeedFocus(track.id)
     setSelection({ ids: [track.id], anchor: track.id })
   })
   // Only the engine's own status opens the view: the switch is on before its files are all

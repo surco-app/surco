@@ -20664,9 +20664,7 @@ describe('App Similar to list', () => {
     expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
   })
 
-  // A seed missing from the view's first rows only for a moment (its tags still on their way,
-  // so the search does not find it yet) still takes the focus once its row shows.
-  it('lands the focus on a seed that shows a moment after the view opened', async () => {
+  const openWithSeedHeld = async () => {
     let tagsOfAlpha: () => void = () => {}
     similarApi({
       over: {
@@ -20689,11 +20687,64 @@ describe('App Similar to list', () => {
     const more = await screen.findByTestId('matching-similar-more')
     fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'mo' } })
     more.focus()
+    const timers = vi.spyOn(globalThis, 'setTimeout')
     fireEvent.click(more)
+    const setAtOpen = timers.mock.calls.map(([callback, ms]) => ({ callback, ms }))
+    timers.mockRestore()
     await waitFor(() => expect(rowOf('Bravo')).toBeDefined())
     expect(screen.getAllByTestId('track-row')).toHaveLength(1)
-    await act(async () => tagsOfAlpha())
-    await waitFor(() => expect(document.activeElement).toBe(rowOf('Alpha')))
+    const release = async () => {
+      const frames: FrameRequestCallback[] = []
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+      try {
+        await act(async () => tagsOfAlpha())
+        await waitFor(() => expect(rowOf('Alpha')).toBeDefined())
+        act(() => {
+          for (let round = 0; round < 20 && frames.length > 0; round++)
+            for (const frame of frames.splice(0)) frame(0)
+        })
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    }
+    return { more, rowOf, release, setAtOpen }
+  }
+
+  // A seed missing from the view's first rows only for a moment (its tags still on their way,
+  // so the search does not find it yet) still takes the focus once its row shows.
+  it('lands the focus on a seed that shows a moment after the view opened', async () => {
+    const { rowOf, release } = await openWithSeedHeld()
+    await release()
+    expect(document.activeElement).toBe(rowOf('Alpha'))
+  })
+
+  // The DJ who clicks into a field while the seed is on its way is working there; the row
+  // showing later must not pull the focus out from under the typing.
+  it('leaves the focus in a field the DJ clicked into before the seed showed', async () => {
+    const { release } = await openWithSeedHeld()
+    const field = screen.getByTestId('track-search')
+    fireEvent.pointerDown(field)
+    field.focus()
+    await release()
+    expect(field).toHaveFocus()
+  })
+
+  // A key pressed while the seed is on its way is the DJ already acting from where they are.
+  it('leaves the focus where it is after a key pressed before the seed showed', async () => {
+    const { more, release } = await openWithSeedHeld()
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Shift' })
+    await release()
+    expect(more).toHaveFocus()
+  })
+
+  // A seed that shows long after the view opened would move the focus out of the blue.
+  it('gives up the seed focus when the seed takes over a second to show', async () => {
+    const { more, release, setAtOpen } = await openWithSeedHeld()
+    const giveUp = setAtOpen.find(({ ms }) => ms === 1000)?.callback
+    expect(giveUp).toBeTypeOf('function')
+    act(() => (giveUp as () => void)())
+    await release()
+    expect(more).toHaveFocus()
   })
 
   // The focus moves only as the view opens: a seed the list search hides then never pulls the
