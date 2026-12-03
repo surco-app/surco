@@ -251,6 +251,60 @@ describe('markPending', () => {
     expect(pending.of('traktor')).toHaveLength(1)
   })
 
+  describe('while the track is read and analysed, which can take seconds', () => {
+    const meanwhile = (change: (deps: AutoMarkDeps) => void) => {
+      const { deps, pending, source, queue, provisional } = setup('rekordbox')
+      vi.mocked(source.waveDetail).mockImplementation(async () => {
+        change(deps)
+        return WORDS
+      })
+      return { deps, pending, queue, provisional }
+    }
+
+    it('queues nothing once the DJ opened the track in the editor, so their draft is not overwritten', async () => {
+      const { deps, pending, queue } = meanwhile((deps) => {
+        deps.unsaved = () => new Set(['101'])
+      })
+      await markPending('rekordbox', deps)
+      expect(queue.enqueue).not.toHaveBeenCalled()
+      expect(pending.of('rekordbox')).toEqual([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    })
+
+    it('queues nothing once the DJ queued cues for the track, so theirs are not replaced', async () => {
+      const { deps, queue } = meanwhile((deps) => {
+        vi.mocked(deps.queue('rekordbox').cuesOp).mockReturnValue({
+          id: 'dj',
+          kind: 'cues',
+          contentId: '101',
+          path: PATH,
+          label: 'x',
+          fingerprint: 'fp-1',
+        })
+      })
+      await markPending('rekordbox', deps)
+      expect(queue.enqueue).not.toHaveBeenCalled()
+    })
+
+    it('queues nothing once the setting was turned off, since the cues would land with no To review row', async () => {
+      const { deps, pending, queue, provisional } = meanwhile((deps) => {
+        deps.enabled = () => false
+        deps.pending.clearWaiting()
+      })
+      await markPending('rekordbox', deps)
+      expect(queue.enqueue).not.toHaveBeenCalled()
+      expect(provisional.add).not.toHaveBeenCalled()
+      expect(pending.all()).toEqual([])
+    })
+
+    it('queues nothing once the track left the waiting list', async () => {
+      const { deps, queue } = meanwhile((deps) => {
+        deps.pending.remove(PATH, 'rekordbox')
+      })
+      await markPending('rekordbox', deps)
+      expect(queue.enqueue).not.toHaveBeenCalled()
+    })
+  })
+
   it('waits while the queue is halted, so nothing piles on a queue the DJ has to sort out', async () => {
     const { deps, pending, queue } = setup('rekordbox', { state: { ...EMPTY, halted: true } })
     await markPending('rekordbox', deps)

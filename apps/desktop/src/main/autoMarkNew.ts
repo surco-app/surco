@@ -81,7 +81,8 @@ async function markOne(
   queue: ReturnType<AutoMarkDeps['queue']>,
 ): Promise<boolean> {
   const { pending } = deps
-  if (deps.unsaved().has(contentId) || queue.cuesOp(contentId)) return false
+  const free = () => !deps.unsaved().has(contentId) && !queue.cuesOp(contentId)
+  if (!free()) return false
   const source = deps.source(program)
   const read = await source.trackCues(contentId)
   if (!read) return false
@@ -107,6 +108,10 @@ async function markOne(
     pending.remove(mark.path, program)
     return false
   }
+  // Reading and analysing take seconds: meanwhile the DJ may have opened the track or queued
+  // cues for it, or turned the setting off, which forgets the track.
+  const waiting = pending.of(program).some((m) => m.path === mark.path && !m.opId)
+  if (!free() || !deps.enabled() || !waiting) return false
   const id = (deps.newId ?? randomUUID)()
   const label = basename(mark.path, extname(mark.path))
   queue.enqueue([
