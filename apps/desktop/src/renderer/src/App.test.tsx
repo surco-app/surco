@@ -44,6 +44,7 @@ import type {
 } from '../../shared/types'
 import { resetEditorSections } from './hooks/useEditorSections'
 import { resetGridChecks } from './hooks/useGridChecks'
+import { SUGGESTIONS_WAIT_MS } from './hooks/useMatchingSuggestions'
 import { MAX_META_UNDO } from './hooks/useMetaUndo'
 import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
@@ -6326,22 +6327,45 @@ describe('App source playlists', () => {
         .mockReturnValue(new Promise((resolve) => (answer = resolve)))
       await openFactory({ dj: playedReads({ playedTogether }) })
       expect(screen.getAllByTestId('track-row')).toHaveLength(3)
-      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
-      await screen.findByTestId('source-playlist-loading')
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 50))
-      })
-      expect(screen.getByTestId('source-playlist-loading')).toBeInTheDocument()
-      expect(screen.queryByTestId('track-row')).toBeNull()
-      act(() =>
-        answer([
-          ['c-l1', 'c-l2'],
-          ['c-l2', 'c-l1'],
-          ['x', 'c-l1', 'c-l2'],
-        ]),
-      )
-      await waitFor(() => expect(screen.queryAllByTestId('track-row')).not.toHaveLength(0))
-      expect(screen.getByTestId('matching-suggestions')).toBeInTheDocument()
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+        await act(() => vi.advanceTimersByTimeAsync(SUGGESTIONS_WAIT_MS - 500))
+        expect(screen.getByTestId('source-playlist-loading')).toBeInTheDocument()
+        expect(screen.queryByTestId('track-row')).toBeNull()
+        act(() =>
+          answer([
+            ['c-l1', 'c-l2'],
+            ['c-l2', 'c-l1'],
+            ['x', 'c-l1', 'c-l2'],
+          ]),
+        )
+        await waitFor(() => expect(screen.queryAllByTestId('track-row')).not.toHaveLength(0))
+        expect(screen.getByTestId('matching-suggestions')).toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    // A hung read must not keep the playlist out of reach: past the wait the rows come in,
+    // and the suggestions, if they ever answer, push them once.
+    it('lets the Matching rows in once the suggestions take longer than the wait', async () => {
+      const playedTogether = vi
+        .fn<ProgramReads['playedTogether']>()
+        .mockReturnValue(new Promise(() => {}))
+      await openFactory({ dj: playedReads({ playedTogether }) })
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+        await act(() => vi.advanceTimersByTimeAsync(SUGGESTIONS_WAIT_MS - 100))
+        expect(screen.getByTestId('source-playlist-loading')).toBeInTheDocument()
+        expect(screen.queryByTestId('track-row')).toBeNull()
+        await act(() => vi.advanceTimersByTimeAsync(200))
+        expect(screen.queryByTestId('source-playlist-loading')).toBeNull()
+        expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('lets the Matching rows in without suggestions when they cannot be read', async () => {

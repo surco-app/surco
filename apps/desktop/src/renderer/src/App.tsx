@@ -4165,6 +4165,7 @@ export default function App(): React.JSX.Element {
     made: sessionsMade,
     matched: matchedPairs,
     dismissed: matchingDismissed,
+    holding: browser.playlist?.id === MATCHING_ID && !browser.entriesLoading,
   })
   // In Matching the suggestions sit above the rows, so the rows wait for them in their
   // skeleton: arriving later, the block pushed every row down under the DJ's pointer.

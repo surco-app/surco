@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DjProgram } from '../../../shared/djProgram'
 import { type PairSuggestion, suggestPairs } from '../../../shared/matchingSuggestions'
 import type { SourceNode, SourcePlaylistEntry } from '../../../shared/types'
@@ -39,18 +39,22 @@ export async function playedTogether(program: DjProgram, mixed: string[]): Promi
   return pathSequences(rows)
 }
 
+export const SUGGESTIONS_WAIT_MS = 1500
+
 export function useMatchingSuggestions({
   program,
   tree,
   made,
   matched,
   dismissed,
+  holding,
 }: {
   program: DjProgram | null
   tree: readonly SourceNode[] | undefined
   made: readonly string[]
   matched: readonly (readonly [string, string])[] | undefined
   dismissed: readonly string[]
+  holding: boolean
 }): { suggestions: PairSuggestion[]; waiting: boolean } {
   const mixed = useMemo(
     () => (program && tree ? mixedPlaylistIds(tree, new Set(made)) : []),
@@ -73,7 +77,18 @@ export function useMatchingSuggestions({
   )
   // Only the program's first answer, read or failed, is waited for. A later read (after a
   // pair is made, or after a failed one) must not put the skeleton back over rows on screen.
-  const [answered, setAnswered] = useState<DjProgram | null>(null)
-  if (program && status !== 'pending' && answered !== program) setAnswered(program)
-  return { suggestions, waiting: isLoading && answered !== program }
+  const answered = useRef(new Set<DjProgram>())
+  if (program && status !== 'pending') answered.current.add(program)
+  // Rows held back by a slow or hung read are worse than a block that pushes them once, so
+  // the hold ends on its own and the answer, when it comes, lands as a later read.
+  const [late, setLate] = useState<DjProgram | null>(null)
+  const waiting =
+    isLoading && program !== null && !answered.current.has(program) && late !== program
+  const timing = holding && waiting
+  useEffect(() => {
+    if (!timing || !program) return
+    const timer = setTimeout(() => setLate(program), SUGGESTIONS_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [timing, program])
+  return { suggestions, waiting }
 }
