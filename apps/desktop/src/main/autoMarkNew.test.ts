@@ -68,7 +68,7 @@ function setup(
   } = {},
 ) {
   const pending = createAutoMarkPending(memoryStore())
-  pending.add([{ path: PATH, program, addedAt: 1 }])
+  pending.add([{ path: PATH, program }])
   const source = {
     trackCues: vi.fn(async () => (over.read === undefined ? read() : over.read)),
     waveDetail: vi.fn(async () => WORDS),
@@ -229,7 +229,7 @@ describe('markPending', () => {
 
   it('reads the program’s library once for all its waiting tracks, so a long list does not load the main process per track', async () => {
     const { deps, pending, queue } = setup('engine')
-    pending.add([{ path: '/music/Other.mp3', program: 'engine', addedAt: 2 }])
+    pending.add([{ path: '/music/Other.mp3', program: 'engine' }])
     await markPending('engine', deps)
     expect(deps.tracksOf).toHaveBeenCalledTimes(1)
     expect(deps.tracksOf).toHaveBeenCalledWith([PATH, '/music/Other.mp3'], 'engine')
@@ -300,7 +300,7 @@ describe('markPending', () => {
       })
       await markPending('rekordbox', deps)
       expect(queue.enqueue).not.toHaveBeenCalled()
-      expect(pending.of('rekordbox')).toEqual([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+      expect(pending.of('rekordbox')).toEqual([{ path: PATH, program: 'rekordbox' }])
     })
 
     it('queues nothing once the DJ queued cues for the track, so theirs are not replaced', async () => {
@@ -359,7 +359,7 @@ describe('markPending', () => {
         { id: 'q', kind: 'cues', contentId: '7', path: '/q.mp3', label: 'q', fingerprint: 'f' },
       ],
     })
-    pending.add([{ path: '/q.mp3', program: 'rekordbox', addedAt: 2 }])
+    pending.add([{ path: '/q.mp3', program: 'rekordbox' }])
     pending.queued('/q.mp3', 'rekordbox', 'q')
     await markPending('rekordbox', deps)
     expect(queue.enqueue).not.toHaveBeenCalled()
@@ -425,7 +425,7 @@ describe('markPending', () => {
 
   it('leaves an entry waiting when its read throws, so one bad track does not stop the rest', async () => {
     const { deps, pending, source, queue } = setup('rekordbox')
-    pending.add([{ path: '/music/Other.mp3', program: 'rekordbox', addedAt: 2 }])
+    pending.add([{ path: '/music/Other.mp3', program: 'rekordbox' }])
     vi.mocked(source.trackCues).mockRejectedValueOnce(new Error('locked'))
     await markPending('rekordbox', deps)
     expect(queue.enqueue).toHaveBeenCalledTimes(1)
@@ -456,7 +456,7 @@ describe('settleMarks', () => {
 
   it('settle lists an applied mark in To review, so the DJ checks what Surco marked alone', () => {
     const pending = createAutoMarkPending(memoryStore())
-    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    pending.add([{ path: PATH, program: 'rekordbox' }])
     pending.queued(PATH, 'rekordbox', 'op-1')
     const review = { markedFor: vi.fn() }
     settleMarks('rekordbox', [outcome()], { pending, review })
@@ -466,7 +466,7 @@ describe('settleMarks', () => {
 
   it('settle drops a mark the program refused as invalid without listing it, since writing it again would be refused again', () => {
     const pending = createAutoMarkPending(memoryStore())
-    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    pending.add([{ path: PATH, program: 'rekordbox' }])
     pending.queued(PATH, 'rekordbox', 'op-1')
     const review = { markedFor: vi.fn() }
     settleMarks(
@@ -480,7 +480,7 @@ describe('settleMarks', () => {
 
   it('settle keeps waiting a mark refused because the track’s cues changed, so the next read decides whether the DJ marked it or it still needs marking', () => {
     const pending = createAutoMarkPending(memoryStore())
-    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    pending.add([{ path: PATH, program: 'rekordbox' }])
     pending.queued(PATH, 'rekordbox', 'op-1')
     const review = { markedFor: vi.fn() }
     settleMarks(
@@ -489,12 +489,12 @@ describe('settleMarks', () => {
       { pending, review },
     )
     expect(review.markedFor).not.toHaveBeenCalled()
-    expect(pending.all()).toEqual([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    expect(pending.all()).toEqual([{ path: PATH, program: 'rekordbox' }])
   })
 
   it('settle ignores outcomes of ops it did not queue', () => {
     const pending = createAutoMarkPending(memoryStore())
-    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    pending.add([{ path: PATH, program: 'rekordbox' }])
     pending.queued(PATH, 'rekordbox', 'op-1')
     const review = { markedFor: vi.fn() }
     settleMarks('rekordbox', [outcome({ id: 'other' })], { pending, review })

@@ -101,7 +101,6 @@ function setup(
     review,
     listed,
     poke,
-    now: () => 7,
   })
   return { marker, pending, queue, review, listed, poke, tracksOf }
 }
@@ -125,8 +124,8 @@ describe('createAutoMarker', () => {
     const { marker, pending, poke, tracksOf } = setup()
     await marker.afterFlush({ rekordbox: [PATH], traktor: ['/music/b.mp3'], engine: [] })
     expect(pending.all()).toEqual([
-      { path: PATH, program: 'rekordbox', addedAt: 7, opId: expect.any(String) },
-      { path: '/music/b.mp3', program: 'traktor', addedAt: 7, opId: expect.any(String) },
+      { path: PATH, program: 'rekordbox', opId: expect.any(String) },
+      { path: '/music/b.mp3', program: 'traktor', opId: expect.any(String) },
     ])
     expect(tracksOf.mock.calls.map(([, program]) => program).sort()).toEqual([
       'rekordbox',
@@ -153,7 +152,7 @@ describe('createAutoMarker', () => {
         .mockImplementationOnce(() => first)
         .mockResolvedValue({ found: new Map([[PATH, '101']]), ambiguous: new Set() }),
     })
-    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    pending.add([{ path: PATH, program: 'rekordbox' }])
     const one = marker.mark('rekordbox')
     const two = marker.mark('rekordbox')
     await Promise.resolve()
@@ -165,7 +164,7 @@ describe('createAutoMarker', () => {
 
   it('never rejects into the queue or the flush that called it', async () => {
     const { marker, pending, queue } = setup()
-    pending.add([{ path: PATH, program: 'engine', addedAt: 1 }])
+    pending.add([{ path: PATH, program: 'engine' }])
     queue.state.mockImplementation(() => {
       throw new Error('boom')
     })
@@ -177,7 +176,7 @@ describe('createAutoMarker', () => {
 
   it('lists an applied mark in To review once the queue settles', async () => {
     const { marker, pending, review } = setup()
-    pending.add([{ path: PATH, program: 'serato', addedAt: 1 }])
+    pending.add([{ path: PATH, program: 'serato' }])
     pending.queued(PATH, 'serato', 'op-9')
     await marker.settled(
       'serato',
@@ -189,7 +188,7 @@ describe('createAutoMarker', () => {
 
   it('tells the window To review changed once a mark is listed, since it keeps its list until told', async () => {
     const { marker, pending, listed } = setup()
-    pending.add([{ path: PATH, program: 'serato', addedAt: 1 }])
+    pending.add([{ path: PATH, program: 'serato' }])
     pending.queued(PATH, 'serato', 'op-9')
     await marker.settled(
       'serato',
@@ -205,14 +204,14 @@ describe('createAutoMarker', () => {
 
   it('marks a waiting track once its program’s queue has added it, since only then can it be found', async () => {
     const { marker, pending, queue } = setup()
-    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    pending.add([{ path: PATH, program: 'rekordbox' }])
     await marker.settled('rekordbox', applied({ written: [{ path: PATH, wanted: [] }] }))
     expect(queue.enqueue).toHaveBeenCalledTimes(1)
   })
 
   it('reads no library after an apply that added none of the waiting tracks', async () => {
     const { marker, pending, tracksOf } = setup()
-    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    pending.add([{ path: PATH, program: 'rekordbox' }])
     await marker.settled(
       'rekordbox',
       applied({ written: [{ path: '/music/other.mp3', wanted: [] }] }),
@@ -224,7 +223,7 @@ describe('createAutoMarker', () => {
 
   it('keeps watching a program while a track waits there, so its close can mark it', () => {
     const { marker, pending } = setup()
-    pending.add([{ path: PATH, program: 'traktor', addedAt: 1 }])
+    pending.add([{ path: PATH, program: 'traktor' }])
     expect(marker.waiting('traktor')).toBe(true)
     expect(marker.waiting('engine')).toBe(false)
   })
@@ -242,8 +241,8 @@ describe('createAutoMarker', () => {
       },
     ])
     pending.add([
-      { path: PATH, program: 'traktor', addedAt: 1 },
-      { path: '/music/q.mp3', program: 'engine', addedAt: 1 },
+      { path: PATH, program: 'traktor' },
+      { path: '/music/q.mp3', program: 'engine' },
     ])
     pending.queued('/music/q.mp3', 'engine', 'op-q')
     expect(marker.waiting('traktor')).toBe(false)
@@ -252,7 +251,7 @@ describe('createAutoMarker', () => {
 
   it('with the setting off, a mark whose cues were discarded leaves the list and stops the watch', () => {
     const { marker, pending } = setup({ enabled: false })
-    pending.add([{ path: PATH, program: 'traktor', addedAt: 1 }])
+    pending.add([{ path: PATH, program: 'traktor' }])
     pending.queued(PATH, 'traktor', 'discarded')
     expect(marker.waiting('traktor')).toBe(false)
     expect(pending.all()).toEqual([])
@@ -261,8 +260,8 @@ describe('createAutoMarker', () => {
   it('discarding Surco’s queued cues forgets the track, since the DJ threw those marks away', async () => {
     const { marker, pending, queue } = setup()
     pending.add([
-      { path: PATH, program: 'rekordbox', addedAt: 1 },
-      { path: '/music/b.mp3', program: 'rekordbox', addedAt: 1 },
+      { path: PATH, program: 'rekordbox' },
+      { path: '/music/b.mp3', program: 'rekordbox' },
     ])
     pending.queued(PATH, 'rekordbox', 'op-q')
     pending.queued('/music/b.mp3', 'rekordbox', 'op-kept')

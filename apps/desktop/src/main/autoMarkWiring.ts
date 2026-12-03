@@ -19,7 +19,6 @@ export function createAutoMarker(
     // The window keeps To review until told it changed.
     listed: () => void
     poke: (program: DjProgram) => void
-    now?: () => number
   },
 ): AutoMarker {
   const { pending } = deps
@@ -37,13 +36,12 @@ export function createAutoMarker(
     mark,
     async afterFlush(added) {
       if (!deps.enabled()) return
-      const now = deps.now ?? Date.now
       const programs = (Object.entries(added ?? {}) as [DjProgram, string[]][]).filter(
         ([, paths]) => paths.length > 0,
       )
       try {
         for (const [program, paths] of programs)
-          pending.add(paths.map((path) => ({ path, program, addedAt: now() })))
+          pending.add(paths.map((path) => ({ path, program })))
       } catch (err) {
         log.warn(`auto mark could not keep the new tracks waiting: ${String(err)}`)
         return

@@ -19,7 +19,6 @@ function memoryStore(): QueueStore & { text: string | null } {
 const mark = (path: string, program: 'rekordbox' | 'traktor' = 'rekordbox') => ({
   path,
   program,
-  addedAt: 1000,
 })
 
 describe('auto mark pending list', () => {
@@ -75,7 +74,7 @@ describe('auto mark pending list', () => {
     expect(createAutoMarkPending(store).all()).toEqual([{ ...mark('/b.mp3'), opId: 'op' }])
   })
 
-  it('releases a queued entry back to waiting, so a mark whose op left the queue is tried again', () => {
+  it('releases a queued entry back to waiting, so a mark refused because the track’s cues changed is read again', () => {
     const store = memoryStore()
     const list = createAutoMarkPending(store)
     list.add([mark('/a.mp3')])
@@ -91,14 +90,24 @@ describe('auto mark pending list', () => {
     expect(createAutoMarkPending(store).all()).toEqual([])
   })
 
+  it('keeps the tracks a list from an earlier version stamped with when they were added, so updating Surco loses none', () => {
+    const store = memoryStore()
+    store.text = JSON.stringify({ version: 1, entries: [{ ...mark('/a.mp3'), addedAt: 1000 }] })
+    expect(
+      createAutoMarkPending(store)
+        .of('rekordbox')
+        .map((m) => m.path),
+    ).toEqual(['/a.mp3'])
+  })
+
   it('drops invalid entries on read and keeps the valid ones', () => {
     const store = memoryStore()
     store.text = JSON.stringify({
       version: 1,
       entries: [
         mark('/a.mp3'),
-        { path: 3, program: 'rekordbox', addedAt: 1 },
-        { path: '/b', program: 'nope', addedAt: 1 },
+        { path: 3, program: 'rekordbox' },
+        { path: '/b', program: 'nope' },
         null,
       ],
     })

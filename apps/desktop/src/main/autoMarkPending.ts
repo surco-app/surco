@@ -6,7 +6,6 @@ import type { QueueStore } from './rekordboxQueue'
 export interface PendingMark {
   path: string
   program: DjProgram
-  addedAt: number
   opId?: string
 }
 
@@ -28,7 +27,6 @@ function isPendingMark(value: unknown): value is PendingMark {
     typeof m.path === 'string' &&
     typeof m.program === 'string' &&
     Object.hasOwn(PROGRAM_CAN, m.program) &&
-    typeof m.addedAt === 'number' &&
     (m.opId === undefined || typeof m.opId === 'string')
   )
 }

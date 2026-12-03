@@ -383,7 +383,10 @@ type TracksOf = {
   ) => Promise<Lookup[]>
 }
 
-// Each reads its library once for the whole run of files, and throws when it cannot be read.
+// Each throws when its library cannot be read. Engine DJ, Serato and VirtualDJ read theirs once
+// for the whole run of files. rekordbox and Traktor are asked once per file on the collection
+// thread, which keeps the parsed library while its file is unchanged, so only the first file
+// reads it.
 const TRACKS_OF: TracksOf = {
   rekordbox: async (collection, paths, options) => {
     const key = await rekordboxRawKey(collection)
@@ -413,7 +416,6 @@ const TRACKS_OF: TracksOf = {
       db.close()
     }
   },
-  // The collection thread keeps the parsed collection while the file is unchanged.
   traktor: async (nmlPath, paths) => {
     const ids: Lookup[] = []
     for (const path of paths)
