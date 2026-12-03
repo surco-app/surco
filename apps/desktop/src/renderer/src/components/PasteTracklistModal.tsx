@@ -255,7 +255,7 @@ export function PasteTracklistModal({
       backdropTestId="paste-tracklist-backdrop"
       dialogTestId="paste-tracklist-dialog"
       labelledBy="paste-tracklist-title"
-      className={`${step === 'paste' ? 'w-[560px]' : 'w-[760px]'} max-w-[calc(100vw-32px)] rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6`}
+      className={`${step === 'paste' ? 'w-[560px]' : 'w-[760px]'} flex max-w-[calc(100vw-32px)] flex-col rounded-2xl border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-6`}
       onSubmit={submit}
     >
       <div className="-mx-6 -mt-6 mb-4 border-b border-[var(--color-line)] px-6 pt-5 pb-3">
@@ -284,26 +284,33 @@ export function PasteTracklistModal({
 
       {step === 'paste' ? (
         <>
-          {create && (
-            <label className="mb-3 block">
-              <span className="mb-1 block text-label text-fg-dim">{tr('pasteTracklist.name')}</span>
-              <input
-                data-testid="paste-tracklist-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
-              />
-            </label>
-          )}
-          <textarea
-            data-testid="paste-tracklist-text"
-            aria-label={tr('pasteTracklist.hint')}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            spellCheck={false}
-            rows={12}
-            className="w-full resize-y rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 font-mono text-xs leading-relaxed outline-none focus:border-[var(--color-accent)]"
-          />
+          <div
+            data-testid="paste-tracklist-body"
+            className="-mx-6 flex min-h-0 flex-1 flex-col overflow-y-auto px-6"
+          >
+            {create && (
+              <label className="mb-3 block">
+                <span className="mb-1 block text-label text-fg-dim">
+                  {tr('pasteTracklist.name')}
+                </span>
+                <input
+                  data-testid="paste-tracklist-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+                />
+              </label>
+            )}
+            <textarea
+              data-testid="paste-tracklist-text"
+              aria-label={tr('pasteTracklist.hint')}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              spellCheck={false}
+              rows={12}
+              className="w-full resize-y rounded-lg border border-[var(--color-input-border)] bg-[var(--color-field)] px-3 py-2 font-mono text-xs leading-relaxed outline-none focus:border-[var(--color-accent)]"
+            />
+          </div>
           <div className="mt-5 flex items-center gap-2">
             <span data-testid="paste-tracklist-count" className="mr-auto text-xs text-fg-dim">
               {tr('pasteTracklist.count', { count: parsed.lines.length })}
@@ -328,177 +335,185 @@ export function PasteTracklistModal({
         </>
       ) : (
         <>
-          {!settled ? (
-            <p className="py-8 text-center text-sm text-fg-dim">{tr('pasteTracklist.loading')}</p>
-          ) : (
-            <>
-              <div
-                data-testid="paste-tracklist-summary"
-                className="mb-2.5 flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-fg-dim"
-              >
-                <button
-                  type="button"
-                  data-testid="paste-tracklist-filter-all"
-                  aria-pressed={filter === 'all'}
-                  onClick={() => setFilter('all')}
-                  className={filter === 'all' ? FILTER_ON : FILTER_OFF}
+          <div
+            data-testid="paste-tracklist-body"
+            className="-mx-6 flex min-h-0 flex-1 flex-col px-6"
+          >
+            {!settled ? (
+              <p className="py-8 text-center text-sm text-fg-dim">{tr('pasteTracklist.loading')}</p>
+            ) : (
+              <>
+                <div
+                  data-testid="paste-tracklist-summary"
+                  className="mb-2.5 flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-fg-dim"
                 >
-                  {tr('pasteTracklist.total', { count: review?.length ?? 0 })}
-                </button>
-                {LEVELS.map((level) => (
-                  <button
-                    key={level}
-                    type="button"
-                    data-testid={`paste-tracklist-filter-${level}`}
-                    aria-pressed={filter === level}
-                    onClick={() => setFilter(level)}
-                    className={filter === level ? FILTER_ON : FILTER_OFF}
-                  >
-                    <span className={`mr-1.5 inline-block size-2 rounded-full ${DOT[level]}`} />
-                    {tr(`pasteTracklist.${level}`, { count: count(level) })}
-                  </button>
-                ))}
-                {review && count('absent') > 0 && (
                   <button
                     type="button"
-                    data-testid="paste-tracklist-copy-absent"
-                    onClick={() =>
-                      void window.api.copyText(absentLines(review.map((row) => row.match)))
-                    }
-                    aria-label={tr('pasteTracklist.copyAbsent')}
-                    className="press flex size-4 shrink-0 items-center justify-center rounded text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+                    data-testid="paste-tracklist-filter-all"
+                    aria-pressed={filter === 'all'}
+                    onClick={() => setFilter('all')}
+                    className={filter === 'all' ? FILTER_ON : FILTER_OFF}
                   >
-                    <Copy className="h-3 w-3" aria-hidden="true" />
-                    <Tooltip label={tr('pasteTracklist.copyAbsent')} />
+                    {tr('pasteTracklist.total', { count: review?.length ?? 0 })}
                   </button>
-                )}
-                <span
-                  data-testid="paste-tracklist-rules"
-                  role="note"
-                  className="relative ml-auto flex h-5 w-5 items-center justify-center text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg-muted"
-                >
-                  <Info className="h-3 w-3" aria-hidden="true" />
-                  <span className="sr-only">{tr('pasteTracklist.rules')}</span>
-                  <Tooltip label={tr('pasteTracklist.rules')} />
-                </span>
-              </div>
-              <ul className="max-h-[440px] overflow-y-auto rounded-[10px] border border-[var(--color-line)] bg-[var(--color-field)]">
-                {review?.map((row, i) => {
-                  const { match } = row
-                  const level = match.level
-                  if (filter !== 'all' && level !== filter) return null
-                  return (
-                    <li
-                      // biome-ignore lint/suspicious/noArrayIndexKey: a row is its place in the pasted set, which never reorders, and a set can repeat the same line
-                      key={`${i} ${match.line.raw}`}
-                      data-testid={`paste-tracklist-row-${i}`}
-                      className={`grid ${hasTimes ? 'grid-cols-[56px_8px_1fr_16px]' : 'grid-cols-[8px_1fr_16px]'} items-start gap-x-2.5 border-t border-[var(--color-line)] px-3 py-2 first:border-t-0${row.included ? '' : ' [&>*:not([data-control])]:opacity-45'}`}
+                  {LEVELS.map((level) => (
+                    <button
+                      key={level}
+                      type="button"
+                      data-testid={`paste-tracklist-filter-${level}`}
+                      aria-pressed={filter === level}
+                      onClick={() => setFilter(level)}
+                      className={filter === level ? FILTER_ON : FILTER_OFF}
                     >
-                      {hasTimes && (
-                        <span
-                          data-testid={`paste-tracklist-at-${i}`}
-                          className="font-mono text-label leading-[18px] text-fg-faint tabular-nums"
-                        >
-                          {match.line.at ?? ''}
-                        </span>
-                      )}
-                      <span className={`mt-[5px] size-2 rounded-full ${DOT[level]}`} />
-                      <div className="min-w-0">
-                        <div className="truncate text-section">
-                          {match.line.raw}
-                          {match.line.suggested && (
-                            <small className="ml-1.5 text-fg-faint">
-                              {tr('pasteTracklist.suggestedMark')}
-                            </small>
-                          )}
-                        </div>
-                        {match.candidates.length === 0 ? null : match.candidates.length === 1 ? (
-                          <div className="truncate text-xs text-fg-dim">
-                            <Candidate line={match.line.title} track={match.candidates[0]} />
-                            {level === 'similar' && splitArtists(match.line.artist).length > 0 && (
-                              <span className="text-fg-faint">
-                                {' '}
-                                · {tr('pasteTracklist.otherArtist')}
-                              </span>
+                      <span className={`mr-1.5 inline-block size-2 rounded-full ${DOT[level]}`} />
+                      {tr(`pasteTracklist.${level}`, { count: count(level) })}
+                    </button>
+                  ))}
+                  {review && count('absent') > 0 && (
+                    <button
+                      type="button"
+                      data-testid="paste-tracklist-copy-absent"
+                      onClick={() =>
+                        void window.api.copyText(absentLines(review.map((row) => row.match)))
+                      }
+                      aria-label={tr('pasteTracklist.copyAbsent')}
+                      className="press flex size-4 shrink-0 items-center justify-center rounded text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+                    >
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                      <Tooltip label={tr('pasteTracklist.copyAbsent')} />
+                    </button>
+                  )}
+                  <span
+                    data-testid="paste-tracklist-rules"
+                    role="note"
+                    className="relative ml-auto flex h-5 w-5 items-center justify-center text-fg-dim after:absolute after:-inset-0.5 after:content-[''] hover:text-fg-muted"
+                  >
+                    <Info className="h-3 w-3" aria-hidden="true" />
+                    <span className="sr-only">{tr('pasteTracklist.rules')}</span>
+                    <Tooltip label={tr('pasteTracklist.rules')} />
+                  </span>
+                </div>
+                <ul className="max-h-[440px] min-h-0 overflow-y-auto rounded-[10px] border border-[var(--color-line)] bg-[var(--color-field)]">
+                  {review?.map((row, i) => {
+                    const { match } = row
+                    const level = match.level
+                    if (filter !== 'all' && level !== filter) return null
+                    return (
+                      <li
+                        // biome-ignore lint/suspicious/noArrayIndexKey: a row is its place in the pasted set, which never reorders, and a set can repeat the same line
+                        key={`${i} ${match.line.raw}`}
+                        data-testid={`paste-tracklist-row-${i}`}
+                        className={`grid ${hasTimes ? 'grid-cols-[56px_8px_1fr_16px]' : 'grid-cols-[8px_1fr_16px]'} items-start gap-x-2.5 border-t border-[var(--color-line)] px-3 py-2 first:border-t-0${row.included ? '' : ' [&>*:not([data-control])]:opacity-45'}`}
+                      >
+                        {hasTimes && (
+                          <span
+                            data-testid={`paste-tracklist-at-${i}`}
+                            className="font-mono text-label leading-[18px] text-fg-faint tabular-nums"
+                          >
+                            {match.line.at ?? ''}
+                          </span>
+                        )}
+                        <span className={`mt-[5px] size-2 rounded-full ${DOT[level]}`} />
+                        <div className="min-w-0">
+                          <div className="truncate text-section">
+                            {match.line.raw}
+                            {match.line.suggested && (
+                              <small className="ml-1.5 text-fg-faint">
+                                {tr('pasteTracklist.suggestedMark')}
+                              </small>
                             )}
                           </div>
+                          {match.candidates.length === 0 ? null : match.candidates.length === 1 ? (
+                            <div className="truncate text-xs text-fg-dim">
+                              <Candidate line={match.line.title} track={match.candidates[0]} />
+                              {level === 'similar' &&
+                                splitArtists(match.line.artist).length > 0 && (
+                                  <span className="text-fg-faint">
+                                    {' '}
+                                    · {tr('pasteTracklist.otherArtist')}
+                                  </span>
+                                )}
+                            </div>
+                          ) : (
+                            <div className="mt-0.5 grid gap-0.5">
+                              {match.candidates.map((c, j) => (
+                                <label
+                                  key={c.contentId}
+                                  className="flex items-center gap-2 text-xs text-fg-dim"
+                                >
+                                  <input
+                                    type="radio"
+                                    data-testid={`paste-tracklist-pick-${i}-${j}`}
+                                    name={`paste-tracklist-pick-${i}`}
+                                    checked={row.picked === j}
+                                    onChange={() => update(i, { picked: j })}
+                                    className="accent-[var(--color-accent)]"
+                                  />
+                                  <span className="truncate">
+                                    <Candidate line={match.line.title} track={c} />
+                                  </span>
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        {level === 'absent' ? (
+                          <button
+                            type="button"
+                            ref={control(i)}
+                            data-control
+                            data-testid={`paste-tracklist-find-${i}`}
+                            aria-expanded={finding === i}
+                            aria-label={tr('pasteTracklist.findLine', {
+                              line: match.line.raw,
+                              program: tr(`sources.${program}`),
+                            })}
+                            onClick={() => (finding === i ? closeFind(i) : setFinding(i))}
+                            className="press mt-0.5 flex size-4 items-center justify-center rounded text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+                          >
+                            <Search className="h-3 w-3" aria-hidden="true" />
+                            <Tooltip
+                              label={tr('pasteTracklist.search', {
+                                program: tr(`sources.${program}`),
+                              })}
+                            />
+                          </button>
                         ) : (
-                          <div className="mt-0.5 grid gap-0.5">
-                            {match.candidates.map((c, j) => (
-                              <label
-                                key={c.contentId}
-                                className="flex items-center gap-2 text-xs text-fg-dim"
-                              >
-                                <input
-                                  type="radio"
-                                  data-testid={`paste-tracklist-pick-${i}-${j}`}
-                                  name={`paste-tracklist-pick-${i}`}
-                                  checked={row.picked === j}
-                                  onChange={() => update(i, { picked: j })}
-                                  className="accent-[var(--color-accent)]"
-                                />
-                                <span className="truncate">
-                                  <Candidate line={match.line.title} track={c} />
-                                </span>
-                              </label>
-                            ))}
-                          </div>
+                          <input
+                            type="checkbox"
+                            ref={control(i)}
+                            data-control
+                            data-testid={`paste-tracklist-include-${i}`}
+                            checked={row.included}
+                            onChange={(e) => update(i, { included: e.target.checked })}
+                            aria-label={tr('pasteTracklist.include', { line: match.line.raw })}
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                          />
                         )}
-                      </div>
-                      {level === 'absent' ? (
-                        <button
-                          type="button"
-                          ref={control(i)}
-                          data-control
-                          data-testid={`paste-tracklist-find-${i}`}
-                          aria-expanded={finding === i}
-                          aria-label={tr('pasteTracklist.findLine', {
-                            line: match.line.raw,
-                            program: tr(`sources.${program}`),
-                          })}
-                          onClick={() => (finding === i ? closeFind(i) : setFinding(i))}
-                          className="press mt-0.5 flex size-4 items-center justify-center rounded text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-                        >
-                          <Search className="h-3 w-3" aria-hidden="true" />
-                          <Tooltip
+                        {finding === i && (
+                          <FindTrack
+                            row={i}
+                            line={match.line}
+                            index={index}
+                            taken={taken}
                             label={tr('pasteTracklist.search', {
                               program: tr(`sources.${program}`),
                             })}
+                            clearLabel={tr('sidebar.search.clear')}
+                            onPick={(track) => {
+                              update(i, pickTrack(row, track))
+                              closeFind(i)
+                            }}
+                            onClose={() => closeFind(i)}
                           />
-                        </button>
-                      ) : (
-                        <input
-                          type="checkbox"
-                          ref={control(i)}
-                          data-control
-                          data-testid={`paste-tracklist-include-${i}`}
-                          checked={row.included}
-                          onChange={(e) => update(i, { included: e.target.checked })}
-                          aria-label={tr('pasteTracklist.include', { line: match.line.raw })}
-                          className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
-                        />
-                      )}
-                      {finding === i && (
-                        <FindTrack
-                          row={i}
-                          line={match.line}
-                          index={index}
-                          taken={taken}
-                          label={tr('pasteTracklist.search', { program: tr(`sources.${program}`) })}
-                          clearLabel={tr('sidebar.search.clear')}
-                          onPick={(track) => {
-                            update(i, pickTrack(row, track))
-                            closeFind(i)
-                          }}
-                          onClose={() => closeFind(i)}
-                        />
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            </>
-          )}
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </>
+            )}
+          </div>
           <div className="mt-5 flex items-center justify-end gap-2">
             <button
               type="button"

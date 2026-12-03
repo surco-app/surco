@@ -114,6 +114,22 @@ describe('PasteTracklistModal paste step', () => {
   })
 })
 
+describe('PasteTracklistModal height', () => {
+  // A long set ran the review past the window at 1080x620, hiding the title and Add. The
+  // title and the buttons stay put and only the body between them scrolls.
+  it('keeps the title and the buttons outside the part that scrolls, at both steps', async () => {
+    setup()
+    paste(SET1)
+    const body = () => screen.getByTestId('paste-tracklist-body')
+    expect(body()).toContainElement(screen.getByTestId('paste-tracklist-text'))
+    expect(body()).not.toContainElement(screen.getByTestId('paste-tracklist-search'))
+    await review()
+    expect(body()).toContainElement(screen.getByTestId('paste-tracklist-row-0'))
+    expect(body()).not.toContainElement(screen.getByTestId('paste-tracklist-add'))
+    expect(body()).not.toContainElement(screen.getByRole('heading', { level: 2 }))
+  })
+})
+
 describe('PasteTracklistModal review step', () => {
   it('sums up the levels, missing lines included', async () => {
     setup()

@@ -9,6 +9,29 @@ import { ToastStack } from './ToastStack'
 
 afterEach(cleanup)
 
+describe('ModalShell height', () => {
+  // At the smallest window the paste and session dialogs ran past the top and bottom, the
+  // title and the buttons out of reach. Every dialog stops short of the window edges, and
+  // its body scrolls inside.
+  it('caps every dialog to the window height with a margin above and below', () => {
+    render(
+      <ModalShell onClose={() => {}} backdropTestId="shell-backdrop" className="w-80">
+        <p>body</p>
+      </ModalShell>,
+    )
+    expect(screen.getByRole('dialog').style.maxHeight).toBe('calc(100vh - 48px)')
+  })
+
+  it('keeps the margin below a dialog that hangs from the top of the window', () => {
+    render(
+      <ModalShell onClose={() => {}} backdropTestId="shell-backdrop" className="w-80" align="top">
+        <p>body</p>
+      </ModalShell>,
+    )
+    expect(screen.getByRole('dialog').style.maxHeight).toBe('calc(92vh - 24px)')
+  })
+})
+
 describe('ModalShell background', () => {
   // aria-modal alone leaves the app behind reachable to VoiceOver's cursor and to a mouse
   // click through a gap: the rest of the window goes inert while the dialog is up. The

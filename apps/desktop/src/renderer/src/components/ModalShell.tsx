@@ -111,6 +111,10 @@ export function ModalShell({
         data-bare={bare}
         aria-labelledby={labelledBy}
         aria-label={label}
+        // 24px clear of the window above and below at any size: at the 1080x620 minimum
+        // the taller dialogs ran past both edges, title and buttons out of reach. A dialog
+        // that can grow lays itself out as a column whose body scrolls inside this cap.
+        style={{ maxHeight: align === 'top' ? 'calc(92vh - 24px)' : 'calc(100vh - 48px)' }}
         className={`${leaving ? 'animate-pop-out ' : bare ? '' : 'animate-pop '}relative z-10 shadow-modal ${className}`}
       >
         {body}

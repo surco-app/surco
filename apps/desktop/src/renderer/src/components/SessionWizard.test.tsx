@@ -97,6 +97,18 @@ const toCharacter = async () => {
   await screen.findByTestId('session-wizard-build')
 }
 
+describe('SessionWizard height', () => {
+  // At 1080x620 the wizard ran past the window, the title above it and Next below. The
+  // title and the footer stay put and only the step between them scrolls.
+  it('keeps the title and the footer outside the part that scrolls', () => {
+    setup()
+    const body = screen.getByTestId('session-wizard-body')
+    expect(body).toContainElement(screen.getByTestId('session-wizard-page'))
+    expect(body).not.toContainElement(screen.getByTestId('session-wizard-footer'))
+    expect(body).not.toContainElement(screen.getByRole('heading', { level: 2 }))
+  })
+})
+
 describe('SessionWizard steps', () => {
   it('goes back to a step already done by pressing its name, without stepping back one by one', async () => {
     setup({ b90: 'base' })
