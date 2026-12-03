@@ -79,7 +79,7 @@ export function rekordboxRead(
 }
 
 export interface RekordboxEditHost extends PlaylistEditHost {
-  queue: PlaylistEditHost['queue'] & Pick<RekordboxQueue, 'queuedOps'>
+  queue: PlaylistEditHost['queue'] & Pick<RekordboxQueue, 'queuedOps' | 'busy'>
 }
 
 // The collection path is resolved on every call, not captured once: the user can change
@@ -100,14 +100,17 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
   // rekordbox writes its own Matching while it is open and may no longer be as it was queued
   // against. Left as is, both would wait and the partner would show as pending until it closes.
   // Unread, nothing is taken back and the step waits behind the other, which still ends right.
+  // So too when a flush is under way once the read is back: it may have written the waiting
+  // step after the read, which then no longer says how rekordbox stands.
   const runMatches = async (
     path: string,
     action: MatchOp['action'],
     pairs: MatchingPairEdit[],
   ): Promise<RekordboxEditResult[]> => {
-    const written = pairs.some(({ pair }) => waitingOpposite(action, pair))
+    const read = pairs.some(({ pair }) => waitingOpposite(action, pair))
       ? await readRekordbox(path, await keyOf(path), 'matching', undefined).catch(() => null)
       : null
+    const written = host.queue.busy() ? null : read
     const firstOf = pairs.map(({ pair }, i) =>
       pairs.findIndex((other, j) => j <= i && samePair(other.pair, pair)),
     )

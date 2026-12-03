@@ -14,6 +14,10 @@ vi.mock('./rekordboxDb', async (importOriginal) => {
   const real = await importOriginal<typeof import('./rekordboxDb')>()
   return { ...real, openRekordboxDb: vi.fn(real.openRekordboxDb) }
 })
+vi.mock('./worker', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./worker')>()
+  return { ...real, readRekordbox: vi.fn(real.readRekordbox) }
+})
 
 import type { DjEditMain } from '../shared/djApi'
 import type {
@@ -38,6 +42,7 @@ import {
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
 import { createRekordboxQueue, type QueueApply, type RekordboxQueue } from './rekordboxQueue'
+import { readRekordbox } from './worker'
 
 describe('withCollection', () => {
   it('falls back when there is no collection, the normal case for a user without rekordbox', () => {
@@ -305,6 +310,74 @@ describe('rekordboxEdit Matching', () => {
     ])
   })
 
+  // In the app every flush and every Matching step wait their turn on the same library chain,
+  // but nothing in the take-back itself relied on it: a flush that wrote the waiting step while
+  // rekordbox's pairs were being read left a read from before the write, the waiting step was
+  // dropped as if it had never reached rekordbox, and the DJ's undo was answered as done while
+  // the pair stayed as the dropped step left it.
+  it('still writes the undo when a flush writes the waiting step while the pairs are read', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      matches: [{ ContentID1: '101', ContentID2: '102' }],
+    })
+    let running = true
+    let wrote: () => void = () => {}
+    const written = new Promise<void>((resolve) => {
+      wrote = resolve
+    })
+    let open: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    let text: string | null = null
+    const queue = createRekordboxQueue({
+      store: {
+        read: () => text,
+        write: (t) => {
+          text = t
+        },
+        setAside: () => {
+          text = null
+        },
+      },
+      collection: () => path,
+      applyBatch: async (c, ops, ensureClosed, stillQueued) => {
+        const result = await applyRekordboxBatch(c, ops, {
+          ensureClosed,
+          stillQueued,
+          sessionBackup: async () => {},
+        })
+        wrote()
+        await gate
+        return result
+      },
+      repoint: async () => [],
+      nodeStamps: async () => ({}),
+      onChange: () => {},
+    })
+    queue.enqueue([{ id: 'w', kind: 'match', action: 'remove', pair: ['101', '102'], label: 'x' }])
+    register(() => path, { isRunning: async () => running, queue })
+    const read = vi.mocked(readRekordbox).getMockImplementation()
+    vi.mocked(readRekordbox).mockImplementationOnce(async (...args) => {
+      const answer = await read?.(...args)
+      running = false
+      void queue.apply(async () => !running)
+      await written
+      return answer as never
+    })
+
+    const undoing = section.match?.('add', ['101', '102'], 'x')
+    await written
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    open()
+    await undoing
+    await queue.settled()
+
+    const db = openRekordboxDb(path, { readonly: true })
+    expect(db && readMatchingPairs(db)).toEqual([['101', '102']])
+  })
+
   it('answers a pair named twice in one step the same both times, writing it once', async () => {
     const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
     writeRekordboxPlaylistFixture(path, {
@@ -555,6 +628,7 @@ describe('rekordboxEdit', () => {
       drop: vi.fn(),
       outcomeOf: vi.fn(),
       queuedOps: () => [],
+      busy: () => false,
     }
     register(() => path, {
       isRunning: async () => false,
@@ -614,7 +688,13 @@ describe('rekordboxEdit', () => {
       }),
     )
     const ownId = (): string => applyNew.mock.calls[0][0][0].id
-    const queue = { applyNew, drop: vi.fn(), outcomeOf: vi.fn(), queuedOps: () => [] }
+    const queue = {
+      applyNew,
+      drop: vi.fn(),
+      outcomeOf: vi.fn(),
+      queuedOps: () => [],
+      busy: () => false,
+    }
     const onApplied = vi.fn()
     register(() => path, {
       isRunning: async () => false,
