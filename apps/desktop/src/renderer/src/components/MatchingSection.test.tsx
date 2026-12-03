@@ -719,4 +719,40 @@ describe('MatchingSection', () => {
     expect(screen.getByTestId('matching-similar-enable').tabIndex).toBe(-1)
     expect(screen.getByTestId('matching-similar-dismiss').tabIndex).toBe(-1)
   })
+
+  // The invite goes once answered; from the keyboard the focus would drop to the page, where
+  // the next key reaches the app's shortcuts instead of the section.
+  it('hands the focus to the search when the invite answered from the keyboard goes', () => {
+    const element = (invite: boolean) => (
+      <MatchingSection
+        partners={[]}
+        open
+        program="rekordbox"
+        selfIds={['1']}
+        collection={COLLECTION}
+        similarInvite={invite}
+        onEnableSimilar={vi.fn()}
+        onDismissSimilar={vi.fn()}
+        onPick={vi.fn()}
+        onRemove={vi.fn()}
+        onToggle={vi.fn()}
+        onAdd={vi.fn()}
+        onDismiss={vi.fn()}
+      />
+    )
+    for (const [steps, testid] of [
+      [1, 'matching-similar-enable'],
+      [2, 'matching-similar-dismiss'],
+    ] as const) {
+      const { rerender } = render(element(true))
+      screen.getByTestId('matching-search').focus()
+      for (let i = 0; i < steps; i++)
+        fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' })
+      expect(document.activeElement).toBe(screen.getByTestId(testid))
+      fireEvent.keyDown(document.activeElement as Element, { key: 'Enter' })
+      rerender(element(false))
+      expect(document.activeElement).toBe(screen.getByTestId('matching-search'))
+      cleanup()
+    }
+  })
 })

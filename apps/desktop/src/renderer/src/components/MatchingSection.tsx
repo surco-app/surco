@@ -300,6 +300,7 @@ export function MatchingSection({
           {similarInvite ? (
             <div
               data-testid="matching-similar-invite"
+              data-matching-row
               className="mt-4 flex items-center gap-3 rounded-lg border border-dashed border-[var(--color-accent)]/45 px-3 py-2"
             >
               <AudioWaveform
@@ -320,7 +321,10 @@ export function MatchingSection({
                 data-testid="matching-similar-enable"
                 data-matching-stop="invite"
                 tabIndex={-1}
-                onClick={onEnableSimilar}
+                onClick={(e) => {
+                  markLeaving(e.currentTarget)
+                  onEnableSimilar?.()
+                }}
                 className={`press shrink-0 rounded-md border border-[var(--color-accent)]/60 px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)] ${INSET_RING}`}
               >
                 {tr('editor.matchingSimilarEnable')}
@@ -330,7 +334,10 @@ export function MatchingSection({
                 data-testid="matching-similar-dismiss"
                 data-matching-stop="invite"
                 tabIndex={-1}
-                onClick={onDismissSimilar}
+                onClick={(e) => {
+                  markLeaving(e.currentTarget)
+                  onDismissSimilar?.()
+                }}
                 aria-label={tr('sources.matchingDismiss')}
                 className={`press relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg ${INSET_RING}`}
               >
