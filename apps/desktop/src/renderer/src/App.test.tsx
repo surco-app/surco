@@ -20423,6 +20423,16 @@ describe('App Suenan parecido activation', () => {
     expect(enable).not.toHaveBeenCalled()
   })
 
+  // With the switch on and the engine files not all there yet, the ranking has nothing behind
+  // it: the view would show only the starting track and read as «nothing sounds like this».
+  it('keeps the view closed until the engine is ready though the switch is on', async () => {
+    similarApi({ getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })) })
+    await openMenuItem()
+    await act(async () => {})
+    expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+    expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+  })
+
   it('does not ask again once the feature is on', async () => {
     const enable = similarApi({
       getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),

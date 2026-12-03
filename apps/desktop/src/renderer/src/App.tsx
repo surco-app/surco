@@ -4458,11 +4458,12 @@ export default function App(): React.JSX.Element {
     focusSeedId.current = track.id
     setSelection({ ids: [track.id], anchor: track.id })
   })
-  // The engine's own status counts too: it answers before this window's copy of settings is
-  // refreshed after the switch was turned on elsewhere.
+  // Only the engine's own status opens the view: the switch is on before its files are all
+  // there, and a view without them would list only the starting track. A download under way
+  // has nothing to ask.
   const findSimilar = useStableCallback((track: TrackItem) => {
-    if (settings?.similarSound === true || similarStatus.state === 'ready') showSimilar(track)
-    else enableSimilar()
+    if (similarStatus.state === 'ready') showSimilar(track)
+    else if (similarStatus.state !== 'downloading') enableSimilar()
   })
   const showSelectedSimilar = useStableCallback(() => {
     if (selected) showSimilar(selected)
