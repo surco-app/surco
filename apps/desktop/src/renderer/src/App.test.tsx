@@ -20575,9 +20575,9 @@ describe('App Similar to list', () => {
     expect(selectedRowIndexes()).toEqual([0])
   })
 
-  // The view is the outer layer whatever has the focus: an Esc with the focus left in the
-  // sheet, after «Mostrar más» for one, still has to take the DJ back to the playlist.
-  it('closes the view with Esc while the focus is in the sheet', async () => {
+  // The view was opened from the sheet, so Esc walks back out the way the sheet does: from a
+  // row to the Matching search, and from the empty search out of the view.
+  it('walks out of the sheet with Esc, back to the search and then out of the view', async () => {
     similarApi()
     await openSaturday()
     fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
@@ -20585,7 +20585,10 @@ describe('App Similar to list', () => {
     fireEvent.click(more)
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
     ;(await screen.findByTestId('matching-similar-more')).focus()
-    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    expect(document.activeElement).toBe(screen.getByTestId('matching-search'))
+    expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
     expect(selectedRowIndexes()).toEqual([0])
   })

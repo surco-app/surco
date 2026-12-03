@@ -4461,6 +4461,7 @@ export default function App(): React.JSX.Element {
       onEnableSimilar: enableSimilar,
       onDismissSimilar: dismissSimilar,
       onShowSimilar: showSelectedSimilar,
+      onLeave: similarTo ? closeSimilar : undefined,
     }),
     [
       similarTracks,
@@ -4470,6 +4471,8 @@ export default function App(): React.JSX.Element {
       enableSimilar,
       dismissSimilar,
       showSelectedSimilar,
+      similarTo,
+      closeSimilar,
     ],
   )
   // With several tracks selected the section speaks for all of them: the partners they all

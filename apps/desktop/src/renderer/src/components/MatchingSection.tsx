@@ -59,6 +59,7 @@ export function MatchingSection({
   onEnableSimilar,
   onDismissSimilar,
   onShowSimilar,
+  onLeave,
   onPick,
   onRemove,
   onAdd,
@@ -79,6 +80,9 @@ export function MatchingSection({
   onEnableSimilar?: () => void
   onDismissSimilar?: () => void
   onShowSimilar?: () => void
+  // Set while a view opened from the section is open: Esc in the empty search leaves it, the
+  // step after Esc from a row brought the focus back to the search.
+  onLeave?: () => void
   onPick: (partner: MatchingPartner) => void
   onRemove: (partner: MatchingPartner) => void
   onAdd: (track: CollectionTrack) => void
@@ -443,6 +447,12 @@ export function MatchingSection({
                   if (e.key === 'Escape' && query !== '') {
                     e.stopPropagation()
                     setQuery('')
+                    return
+                  }
+                  if (e.key === 'Escape' && onLeave) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    onLeave()
                     return
                   }
                   if (e.key === 'Enter' && results.length > 0) {

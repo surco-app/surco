@@ -750,4 +750,17 @@ describe('MatchingSection', () => {
       cleanup()
     }
   })
+
+  // A view opened from the section is left the way the section is walked: Esc from a row comes
+  // back to the search, and Esc in the empty search leaves the view.
+  it('leaves the open view with Esc in the empty search, and only then', () => {
+    const onLeave = vi.fn()
+    setup([], true, [], { onLeave })
+    const field = screen.getByTestId('matching-search')
+    search('acid')
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(onLeave).not.toHaveBeenCalled()
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(onLeave).toHaveBeenCalledTimes(1)
+  })
 })
