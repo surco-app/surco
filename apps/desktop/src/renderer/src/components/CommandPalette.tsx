@@ -44,7 +44,14 @@ export function CommandPalette({
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
-  const commandResults = filterCommands(commands, query, usage)
+  const browsing = query.trim() === ''
+  // Browsing lists only what can be done now; a query that names a command that doesn't
+  // apply still finds it, dimmed, so it reads as "not now" rather than "not in Surco".
+  const commandResults = filterCommands(
+    browsing ? commands.filter((c) => c.enabled) : commands,
+    query,
+    usage,
+  )
   const goToTrack = useStableCallback(onGoToTrack)
   const trackResults = useMemo(
     () => filterTrackCommands(tracks, query, goToTrack),
@@ -57,7 +64,6 @@ export function CommandPalette({
   // frecency filterCommands already applied), because a habitual command must lead
   // no matter which section owns it. Track jumps close the list either way. One
   // flat array keeps the index-based arrow/Enter navigation untouched.
-  const browsing = query.trim() === ''
   const results = [
     ...(browsing
       ? COMMAND_GROUP_ORDER.flatMap((g) => commandResults.filter((c) => c.group === g))
