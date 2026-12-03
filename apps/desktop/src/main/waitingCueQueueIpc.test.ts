@@ -102,10 +102,13 @@ describe('waitingCueQueueSection', () => {
     expect(source).toMatch(
       /const queueSettled: ProgramQueueDeps\['settled'\] = \(program, result\) => \{\s+queueChecks\.settled\(program, result\)/,
     )
+    expect(source).toMatch(
+      /const queueDiscarded = \(program: CueProgram\): void => \{\s+queueChecks\.discarded\(program\)/,
+    )
     for (const program of ['serato', 'virtualdj'])
       expect(source).toMatch(
         new RegExp(
-          `cueQueue: waitingCueQueueSection\\(${program}CueQueue, \\{[^}]*onSettled: \\(result\\) => queueSettled\\('${program}', result\\),\\s+onDiscarded: \\(\\) => queueChecks\\.discarded\\('${program}'\\),`,
+          `cueQueue: waitingCueQueueSection\\(${program}CueQueue, \\{[^}]*onSettled: \\(result\\) => queueSettled\\('${program}', result\\),\\s+onDiscarded: \\(\\) => queueDiscarded\\('${program}'\\),`,
         ),
       )
   })

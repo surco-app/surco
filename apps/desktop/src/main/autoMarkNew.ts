@@ -25,7 +25,7 @@ export interface AutoMarkDeps {
   source: (program: DjProgram) => CueSource
   queue: (program: DjProgram) => Pick<
     RekordboxQueue,
-    'enqueue' | 'queuedOps' | 'cuesOp' | 'state'
+    'enqueue' | 'queuedOps' | 'cuesOp' | 'state' | 'busy'
   > & {
     applyQuietly: () => void
   }
@@ -79,9 +79,11 @@ async function markOne(
   queue: ReturnType<AutoMarkDeps['queue']>,
 ): Promise<boolean> {
   const { pending } = deps
+  // Read before the library: an apply that writes the add while it is read would otherwise
+  // leave a track that is neither found nor queued, and it would be dropped unmarked.
+  const adding = queue.queuedOps().some((op) => op.kind === 'track' && op.path === mark.path)
   const contentId = await deps.trackOf(mark.path, program)
   if (!contentId) {
-    const adding = queue.queuedOps().some((op) => op.kind === 'track' && op.path === mark.path)
     if (!adding) pending.remove(mark.path, program)
     return false
   }
@@ -131,15 +133,32 @@ async function markOne(
   return true
 }
 
+// A mark whose op left the queue without settling (a save over it, an undo, a discard) would
+// wait forever. During an apply the queue drops its ops before they settle, so then it waits.
+function releaseLost(
+  program: DjProgram,
+  deps: AutoMarkDeps,
+  queue: ReturnType<AutoMarkDeps['queue']>,
+) {
+  if (queue.busy()) return
+  const queued = new Set(queue.queuedOps().map((op) => op.id))
+  for (const mark of deps.pending.of(program))
+    if (mark.opId && !queued.has(mark.opId)) deps.pending.release(mark.path, program)
+}
+
 export async function markPending(program: DjProgram, deps: AutoMarkDeps): Promise<void> {
-  if (!deps.enabled()) return
+  if (!deps.enabled()) {
+    if (deps.pending.all().some((m) => !m.opId)) deps.pending.clearWaiting()
+    return
+  }
+  const queue = deps.queue(program)
+  releaseLost(program, deps, queue)
   const waiting = deps.pending.of(program).filter((m) => !m.opId)
   // The manual flow never comes out of activeCueFlow, which falls back to another flow.
   if (deps.settings().activeCueFlow === MANUAL_CUE_FLOW) {
     for (const mark of waiting) deps.pending.remove(mark.path, program)
     return
   }
-  const queue = deps.queue(program)
   if (queue.state().halted) return
   let queued = false
   for (const mark of waiting) {

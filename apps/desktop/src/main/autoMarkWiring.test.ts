@@ -8,6 +8,7 @@ import { createAutoMarkPending } from './autoMarkPending'
 import { createAutoMarker } from './autoMarkWiring'
 import type { CueSource } from './cueSource'
 import type { QueueApply, QueueStore } from './rekordboxQueue'
+import type { QueueOp } from './rekordboxQueueOps'
 
 const dropProposals = vi.hoisted(() =>
   vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),
@@ -48,19 +49,25 @@ const read: TrackCues = {
   gridFingerprint: 'g-1',
 }
 
-function setup(over: { enabled?: boolean; trackOf?: AutoMarkDeps['trackOf'] } = {}) {
-  const pending = createAutoMarkPending(memoryStore())
+function setup(
+  over: { enabled?: boolean; trackOf?: AutoMarkDeps['trackOf']; store?: QueueStore } = {},
+) {
+  const pending = createAutoMarkPending(over.store ?? memoryStore())
   const source = {
     trackCues: vi.fn(async () => read),
     waveDetail: vi.fn(async () => WORDS),
     dropInput: vi.fn(async () => ({ grid: GRID, phrases: [], words: WORDS })),
     surcoGrid: vi.fn(async () => null),
   } as unknown as CueSource
+  const queued: QueueOp[] = []
   const queue = {
-    enqueue: vi.fn(),
-    queuedOps: vi.fn(() => []),
+    enqueue: vi.fn((ops: QueueOp[]) => {
+      queued.push(...ops)
+    }),
+    queuedOps: vi.fn(() => queued),
     cuesOp: vi.fn(() => undefined),
     state: vi.fn(() => EMPTY),
+    busy: vi.fn(() => false),
     applyQuietly: vi.fn(),
   }
   const review = { markedFor: vi.fn() }
@@ -195,5 +202,28 @@ describe('createAutoMarker', () => {
     pending.add([{ path: PATH, program: 'traktor', addedAt: 1 }])
     expect(marker.waiting('traktor')).toBe(true)
     expect(marker.waiting('engine')).toBe(false)
+  })
+
+  it('stops watching for a track once the setting was turned off, even on another Mac, but not for cues already queued', () => {
+    const { marker, pending } = setup({ enabled: false })
+    pending.add([
+      { path: PATH, program: 'traktor', addedAt: 1 },
+      { path: '/music/q.mp3', program: 'engine', addedAt: 1 },
+    ])
+    pending.queued('/music/q.mp3', 'engine', 'op-q')
+    expect(marker.waiting('traktor')).toBe(false)
+    expect(marker.waiting('engine')).toBe(true)
+  })
+
+  it('never rejects into the flush or the queue when the waiting list cannot be saved', async () => {
+    const store = memoryStore()
+    const { marker } = setup({ store })
+    store.write = () => {
+      throw new Error('disk full')
+    }
+    await expect(marker.afterFlush({ rekordbox: [PATH] })).resolves.toBeUndefined()
+    await expect(
+      marker.settled('rekordbox', applied({ written: [{ path: PATH, wanted: [] }] })),
+    ).resolves.toBeUndefined()
   })
 })

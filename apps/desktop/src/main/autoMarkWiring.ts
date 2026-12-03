@@ -38,8 +38,13 @@ export function createAutoMarker(
       const programs = (Object.entries(added ?? {}) as [DjProgram, string[]][]).filter(
         ([, paths]) => paths.length > 0,
       )
-      for (const [program, paths] of programs)
-        pending.add(paths.map((path) => ({ path, program, addedAt: now() })))
+      try {
+        for (const [program, paths] of programs)
+          pending.add(paths.map((path) => ({ path, program, addedAt: now() })))
+      } catch (err) {
+        log.warn(`auto mark could not keep the new tracks waiting: ${String(err)}`)
+        return
+      }
       // The watch only sees a program close while it runs, and the track may wait for the DJ
       // to analyse it there.
       for (const [program] of programs) deps.poke(program)
@@ -47,10 +52,25 @@ export function createAutoMarker(
     },
     async settled(program, result) {
       if (result === 'threw' || result.status !== 'applied') return
-      settleMarks(program, result.outcomes, { pending, review: deps.review })
+      try {
+        settleMarks(program, result.outcomes, { pending, review: deps.review })
+      } catch (err) {
+        log.warn(`auto mark could not settle in ${program}: ${String(err)}`)
+      }
       const waiting = new Set(pending.of(program).flatMap((m) => (m.opId ? [] : [m.path])))
       if (result.written.some((w) => waiting.has(w.path))) await mark(program)
     },
-    waiting: (program) => pending.of(program).length > 0,
+    waiting(program) {
+      // The setting may be turned off on another Mac, through synced settings, without the
+      // save that clears the list here.
+      if (!deps.enabled() && pending.all().some((m) => !m.opId)) {
+        try {
+          pending.clearWaiting()
+        } catch (err) {
+          log.warn(`auto mark could not forget the waiting tracks: ${String(err)}`)
+        }
+      }
+      return pending.of(program).length > 0
+    },
   }
 }

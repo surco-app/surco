@@ -66,12 +66,23 @@ describe('auto mark pending list', () => {
     expect(createAutoMarkPending(store).byOp('op-1')?.path).toBe('/a.mp3')
   })
 
-  it('forgets everything on clear', () => {
+  it('forgets only the tracks still waiting, so cues already queued still reach To review when they land', () => {
+    const store = memoryStore()
+    const list = createAutoMarkPending(store)
+    list.add([mark('/a.mp3'), mark('/b.mp3')])
+    list.queued('/b.mp3', 'rekordbox', 'op')
+    list.clearWaiting()
+    expect(createAutoMarkPending(store).all()).toEqual([{ ...mark('/b.mp3'), opId: 'op' }])
+  })
+
+  it('releases a queued entry back to waiting, so a mark whose op left the queue is tried again', () => {
     const store = memoryStore()
     const list = createAutoMarkPending(store)
     list.add([mark('/a.mp3')])
-    list.clear()
-    expect(createAutoMarkPending(store).all()).toEqual([])
+    list.queued('/a.mp3', 'rekordbox', 'op')
+    list.release('/a.mp3', 'rekordbox')
+    expect(createAutoMarkPending(store).all()).toEqual([mark('/a.mp3')])
+    expect(list.byOp('op')).toBeUndefined()
   })
 
   it('starts empty when the file is corrupt, so a bad file never blocks saving', () => {

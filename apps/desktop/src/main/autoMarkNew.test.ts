@@ -58,6 +58,7 @@ function setup(
     djCues?: boolean
     trackOf?: string | undefined
     queuedOps?: QueueOp[]
+    busy?: boolean
     cuesOp?: CuesOp
     unsaved?: string[]
     enabled?: boolean
@@ -79,6 +80,7 @@ function setup(
     queuedOps: vi.fn(() => over.queuedOps ?? []),
     cuesOp: vi.fn(() => over.cuesOp),
     state: vi.fn(() => over.state ?? EMPTY),
+    busy: vi.fn(() => over.busy ?? false),
     applyQuietly: vi.fn(),
   }
   const provisional = { add: vi.fn() }
@@ -241,10 +243,64 @@ describe('markPending', () => {
     expect(pending.all()).toEqual([])
   })
 
-  it('writes nothing when the setting is off and keeps the entry for when it is on', async () => {
-    const { deps, pending, queue } = setup('rekordbox', { enabled: false })
+  it('with the setting off forgets the tracks still waiting, even when it was turned off on another Mac, but keeps the queued ones so they still reach To review', async () => {
+    const { deps, pending, queue } = setup('rekordbox', {
+      enabled: false,
+      queuedOps: [
+        { id: 'q', kind: 'cues', contentId: '7', path: '/q.mp3', label: 'q', fingerprint: 'f' },
+      ],
+    })
+    pending.add([{ path: '/q.mp3', program: 'rekordbox', addedAt: 2 }])
+    pending.queued('/q.mp3', 'rekordbox', 'q')
     await markPending('rekordbox', deps)
     expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.all().map((m) => m.path)).toEqual(['/q.mp3'])
+  })
+
+  it('marks again a track whose queued cues left the queue without settling, since a save over them, an undo or a discard would leave it waiting forever', async () => {
+    const { deps, pending, queue } = setup('rekordbox')
+    pending.queued(PATH, 'rekordbox', 'gone')
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).toHaveBeenCalledTimes(1)
+    expect(pending.of('rekordbox')[0].opId).toBe('op-1')
+  })
+
+  it('forgets a track whose queued cues left the queue once the DJ’s own cues are there', async () => {
+    const { deps, pending, queue } = setup('rekordbox', { djCues: true })
+    pending.queued(PATH, 'rekordbox', 'gone')
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.all()).toEqual([])
+  })
+
+  it('keeps a queued mark while an apply runs, because the queue drops its ops before they settle', async () => {
+    const { deps, pending, queue } = setup('rekordbox', { busy: true })
+    pending.queued(PATH, 'rekordbox', 'writing')
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.of('rekordbox')[0].opId).toBe('writing')
+  })
+
+  it('keeps waiting when the queued add is written while the library is read, so the track found next time is still marked', async () => {
+    const add: QueueOp = {
+      id: 't',
+      kind: 'track',
+      path: PATH,
+      label: 'x',
+      facts: null,
+      wanted: [],
+      known: [],
+      stamps: {},
+      add: true,
+    }
+    const { deps, pending, queue } = setup('rekordbox')
+    let written = false
+    queue.queuedOps.mockImplementation(() => (written ? [] : [add]))
+    deps.trackOf = async () => {
+      written = true
+      return undefined
+    }
+    await markPending('rekordbox', deps)
     expect(pending.of('rekordbox')).toHaveLength(1)
   })
 
@@ -268,7 +324,11 @@ describe('markPending', () => {
   })
 
   it('skips an entry already queued, so a track is not marked twice', async () => {
-    const { deps, pending, queue, source } = setup('rekordbox')
+    const { deps, pending, queue, source } = setup('rekordbox', {
+      queuedOps: [
+        { id: 'earlier', kind: 'cues', contentId: '101', path: PATH, label: 'x', fingerprint: 'f' },
+      ],
+    })
     pending.queued(PATH, 'rekordbox', 'earlier')
     await markPending('rekordbox', deps)
     expect(source.trackCues).not.toHaveBeenCalled()

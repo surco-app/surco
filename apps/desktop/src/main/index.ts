@@ -174,6 +174,7 @@ import {
   type LibraryLocations,
   libraryCopyInfo,
   libraryTracksOf,
+  onlyLibrary,
   type RootLibraries,
 } from './libraryFileUse'
 import {
@@ -647,9 +648,11 @@ const autoMarker = createAutoMarker({
   settings: getSettings,
   pending: autoMarkPending,
   trackOf: async (path, program) =>
-    (await libraryTracksOf(path, libraryLocations(), { realPath: (p: string) => realpathSync(p) }))[
-      program
-    ],
+    (
+      await libraryTracksOf(path, onlyLibrary(libraryLocations(), program), {
+        realPath: (p: string) => realpathSync(p),
+      })
+    )[program],
   source: (program) => cueSources[program],
   queue: (program) => {
     const { queue, applyQuietly } = programQueues[program]
@@ -658,6 +661,7 @@ const autoMarker = createAutoMarker({
       queuedOps: () => queue.queuedOps(),
       cuesOp: (contentId) => queue.cuesOp(contentId),
       state: () => queue.state(),
+      busy: () => queue.busy(),
       applyQuietly: () => applyQuietly(),
     }
   },
@@ -676,6 +680,11 @@ const markAndPoke = (program: CueProgram) => () => {
 const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   queueChecks.settled(program, result)
   void autoMarker.settled(program, result)
+}
+// A discard drops the marks' ops without settling them: marking again releases them.
+const queueDiscarded = (program: CueProgram): void => {
+  queueChecks.discarded(program)
+  void autoMarker.mark(program)
 }
 const programQueueDeps: ProgramQueueDeps = {
   broadcast,
@@ -1532,7 +1541,7 @@ function registerIpc(): void {
       if (win) buildAppMenu(win)
     }
     if (effects.pokeRekordboxWatch) rekordboxQueueWatch.poke()
-    if (effects.clearAutoMarkPending) autoMarkPending.clear()
+    if (effects.clearAutoMarkPending) autoMarkPending.clearWaiting()
     const queues = { rekordbox: rekordboxQueue, engine: engineCueQueue, traktor: traktorCueQueue }
     for (const program of effects.announce) queues[program].announce()
     return settingsForRenderer(next)
@@ -1853,7 +1862,7 @@ function registerIpc(): void {
         },
         beginMoment: (reason) => moments.begin(reason, ['rekordbox']),
         onSettled: (result) => queueSettled('rekordbox', result),
-        onDiscarded: () => queueChecks.discarded('rekordbox'),
+        onDiscarded: () => queueDiscarded('rekordbox'),
       }),
     },
     engine: {
@@ -1881,7 +1890,7 @@ function registerIpc(): void {
         onReady: markAndPoke('engine'),
         beginMoment: (reason) => moments.begin(reason, ['engine']),
         onSettled: (result) => queueSettled('engine', result),
-        onDiscarded: () => queueChecks.discarded('engine'),
+        onDiscarded: () => queueDiscarded('engine'),
       }),
     },
     traktor: {
@@ -1908,7 +1917,7 @@ function registerIpc(): void {
         onReady: markAndPoke('traktor'),
         beginMoment: (reason) => moments.begin(reason, ['traktor']),
         onSettled: (result) => queueSettled('traktor', result),
-        onDiscarded: () => queueChecks.discarded('traktor'),
+        onDiscarded: () => queueDiscarded('traktor'),
       }),
     },
     serato: {
@@ -1929,7 +1938,7 @@ function registerIpc(): void {
         onWaiting: seratoCueQueueWatch.poke,
         onReady: markAndPoke('serato'),
         onSettled: (result) => queueSettled('serato', result),
-        onDiscarded: () => queueChecks.discarded('serato'),
+        onDiscarded: () => queueDiscarded('serato'),
       }),
     },
     virtualdj: {
@@ -1952,7 +1961,7 @@ function registerIpc(): void {
         onWaiting: virtualdjCueQueueWatch.poke,
         onReady: markAndPoke('virtualdj'),
         onSettled: (result) => queueSettled('virtualdj', result),
-        onDiscarded: () => queueChecks.discarded('virtualdj'),
+        onDiscarded: () => queueDiscarded('virtualdj'),
       }),
     },
   })
@@ -2771,7 +2780,7 @@ function registerIpc(): void {
         isRunning: DJ_PROCESSES.rekordbox.isRunning,
         pendingLog: rekordboxPendingLog,
         exclusive: (_path, task) => task(),
-        onDiscarded: () => queueChecks.discarded('rekordbox'),
+        onDiscarded: () => queueDiscarded('rekordbox'),
       },
       traktor: {
         collectionPath: () => traktorWritePath() || null,
@@ -2782,7 +2791,7 @@ function registerIpc(): void {
         isRunning: DJ_PROCESSES.traktor.isRunning,
         pendingLog: () => false,
         exclusive: (_path, task) => task(),
-        onDiscarded: () => queueChecks.discarded('traktor'),
+        onDiscarded: () => queueDiscarded('traktor'),
       },
       engine: {
         collectionPath: () => {
@@ -2796,7 +2805,7 @@ function registerIpc(): void {
         isRunning: DJ_PROCESSES.engine.isRunning,
         pendingLog: enginePendingLog,
         exclusive: withEngineDatabase,
-        onDiscarded: () => queueChecks.discarded('engine'),
+        onDiscarded: () => queueDiscarded('engine'),
       },
       virtualdj: {
         collectionPath: () => virtualdjCopyKey(virtualdjRoots()) || null,
@@ -2807,7 +2816,7 @@ function registerIpc(): void {
         isRunning: DJ_PROCESSES.virtualdj.isRunning,
         pendingLog: () => false,
         exclusive: (_path, task) => task(),
-        onDiscarded: () => queueChecks.discarded('virtualdj'),
+        onDiscarded: () => queueDiscarded('virtualdj'),
         history: {
           list: () => listVirtualdjCopies(virtualdjCopies()),
           recover: () => recoverVirtualdjCopies(virtualdjCopies()),

@@ -15,9 +15,10 @@ export interface AutoMarkPending {
   of(program: DjProgram): PendingMark[]
   add(marks: Omit<PendingMark, 'opId'>[]): void
   queued(path: string, program: DjProgram, opId: string): void
+  release(path: string, program: DjProgram): void
   byOp(opId: string): PendingMark | undefined
   remove(path: string, program: DjProgram): void
-  clear(): void
+  clearWaiting(): void
 }
 
 function isPendingMark(value: unknown): value is PendingMark {
@@ -57,13 +58,21 @@ export function createAutoMarkPending(store: QueueStore): AutoMarkPending {
       entries = entries.map((m) => (same(m, path, program) ? { ...m, opId } : m))
       save()
     },
+    release(path, program) {
+      entries = entries.map((m) => {
+        if (!same(m, path, program)) return m
+        const { opId: _, ...waiting } = m
+        return waiting
+      })
+      save()
+    },
     byOp: (opId) => entries.find((m) => m.opId === opId),
     remove(path, program) {
       entries = entries.filter((m) => !same(m, path, program))
       save()
     },
-    clear() {
-      entries = []
+    clearWaiting() {
+      entries = entries.filter((m) => m.opId)
       save()
     },
   }
