@@ -803,6 +803,30 @@ describe('useMetaUndo', () => {
       expect(result.current.tracks[0].coverUrl).toBe('blob:picked')
     })
 
+    it('keeps the blob of a redo a grouped step dropped until that step can no longer be taken back', () => {
+      const revoke = spyRevoke()
+      const { result } = setup([track('a', {}, { coverUrl: 'data:own' })])
+      coverStep(result, 'a', 'blob:picked')
+      act(() => {
+        result.current.undo()
+      })
+      act(() => {
+        result.current.record(result.current.tracks, { group: 'g' })
+        result.current.setTracks((prev) =>
+          prev.map((t) => ({ ...t, meta: { ...t.meta, artist: 'x' } })),
+        )
+      })
+      expect(revoke).not.toHaveBeenCalled()
+      expect(result.current.heldCovers()).toContain('blob:picked')
+      act(() => {
+        result.current.record(result.current.tracks, { group: 'other' })
+        result.current.setTracks((prev) =>
+          prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'T' } })),
+        )
+      })
+      expect(revoke).toHaveBeenCalledWith('blob:picked')
+    })
+
     it('frees the blob an undo took off a row once a new edit drops the redo step, and never the one undo put back', () => {
       const revoke = spyRevoke()
       const { result } = setup([track('a', {}, { coverUrl: 'data:own' })])
@@ -837,6 +861,39 @@ describe('useMetaUndo', () => {
     expect(result.current.tracks.map((t) => t.meta.artist)).toEqual(['Alpha', 'Beta'])
     expect(result.current.canUndo()).toBe(false)
     expect(result.current.canRedo()).toBe(false)
+  })
+
+  // The first pause of a typed edit drops the redo like any step. Taking that write back has
+  // to give the redo back too: the DJ never meant the write, so ⌘⇧Z must still be there.
+  it('gives back the redo the step it takes back had dropped', () => {
+    const { result } = setup([track('a', { artist: 'Alpha', title: 'One' })])
+    act(() => {
+      result.current.record(result.current.tracks)
+      result.current.setTracks((prev) =>
+        prev.map((t) => ({ ...t, meta: { ...t.meta, title: 'Two' } })),
+      )
+    })
+    act(() => {
+      result.current.undo()
+    })
+    expect(result.current.canRedo()).toBe(true)
+    act(() => {
+      result.current.record(result.current.tracks, { group: 'g' })
+      result.current.setTracks((prev) =>
+        prev.map((t) => ({ ...t, meta: { ...t.meta, artist: 'x' } })),
+      )
+    })
+    expect(result.current.canRedo()).toBe(false)
+    act(() => {
+      result.current.revert('g')
+    })
+    expect(result.current.canRedo()).toBe(true)
+    let redone = 0
+    act(() => {
+      redone = result.current.redo()
+    })
+    expect(redone).toBe(1)
+    expect(result.current.tracks[0].meta).toMatchObject({ artist: 'Alpha', title: 'Two' })
   })
 
   // The field asking to take back its write may no longer own the newest step: another edit
