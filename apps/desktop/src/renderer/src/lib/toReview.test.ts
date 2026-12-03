@@ -3,7 +3,13 @@ import type { DjProgram } from '../../../shared/djProgram'
 import type { MarkedEntry, ReplacedEntry } from '../../../shared/toReview'
 import { traktorContentId } from '../../../shared/traktorContent'
 import type { SourcePlaylistEntry } from '../../../shared/types'
-import { replacedEntryOf, savedReviews, shiftLabel, toReviewEntriesFor } from './toReview'
+import {
+  replacedEntryOf,
+  savedReviews,
+  shiftLabel,
+  shiftShownIn,
+  toReviewEntriesFor,
+} from './toReview'
 
 function row(path: string | null, extra: Partial<SourcePlaylistEntry> = {}): SourcePlaylistEntry {
   return {
@@ -68,6 +74,33 @@ describe('toReviewEntriesFor marked tracks', () => {
       '/m/a.mp3',
     ])
     expect(replacedEntryOf(entries, '/m/a.mp3', 'rekordbox')).toBe(entries[0])
+  })
+
+  it('shows a replaced track’s shift only in the programs Surco did not mark it in, since there its cues are Surco’s on the new file', () => {
+    const both = replaced('/m/a.flac', {
+      pending: ['rekordbox', 'engine'],
+      markedIn: ['rekordbox'],
+    })
+    expect(shiftShownIn(both, 'rekordbox')).toBeNull()
+    expect(shiftShownIn(both, 'engine')).toEqual({ moved: 10 })
+    expect(shiftShownIn(marked('/m/b.flac'), 'rekordbox')).toBeNull()
+  })
+
+  it('lists a replaced track Surco marked in this program with the moved ones, not first as unmoved', () => {
+    const rows = [row('/m/u.flac'), row('/m/n.flac')]
+    const list = toReviewEntriesFor(
+      rows,
+      [
+        replaced('/m/u.flac', {
+          shift: { unmoved: 'drift' },
+          replacedAt: 1,
+          markedIn: ['rekordbox'],
+        }),
+        replaced('/m/n.flac', { replacedAt: 5 }),
+      ],
+      'rekordbox',
+    )
+    expect(list.map((r) => r.path)).toEqual(['/m/n.flac', '/m/u.flac'])
   })
 
   it('finds a marked track by its path only', () => {

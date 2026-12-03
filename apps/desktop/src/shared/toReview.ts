@@ -12,6 +12,9 @@ export interface ReplacedEntry {
   replacedAt: number
   shift: ReplaceShift
   pending: DjProgram[]
+  // Programs the conversion left out, where Surco then added the new file and marked it: the
+  // cues there are Surco's, placed on the new file, so the shift says nothing about them.
+  markedIn?: DjProgram[]
 }
 
 // A track Surco marked with the DJ's cue flow on its own: no old file, so no shift to show

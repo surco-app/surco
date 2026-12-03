@@ -1,4 +1,5 @@
 import { type DjProgram, programOf } from '../../../shared/djProgram'
+import type { ReplaceShift } from '../../../shared/replaceShift'
 import { isMarked, type ToReviewEntry } from '../../../shared/toReview'
 import type { SaveCuesRequest, SourcePlaylistEntry } from '../../../shared/types'
 
@@ -6,6 +7,10 @@ const nfc = (p: string) => p.normalize('NFC')
 
 function pendingHere(entry: ToReviewEntry, program: DjProgram): boolean {
   return entry.pending.includes(program)
+}
+
+export function shiftShownIn(entry: ToReviewEntry, program: DjProgram): ReplaceShift | null {
+  return isMarked(entry) || entry.markedIn?.includes(program) ? null : entry.shift
 }
 
 export function replacedEntryOf(
@@ -66,7 +71,10 @@ export function toReviewEntriesFor(
       before.map((p) => (newCopies.has(p) ? undefined : byPath.get(p))).find(Boolean)
     if (row) listed.push({ row, entry })
   }
-  const unmoved = (entry: ToReviewEntry) => (!isMarked(entry) && 'unmoved' in entry.shift ? 0 : 1)
+  const unmoved = (entry: ToReviewEntry) => {
+    const shift = shiftShownIn(entry, program)
+    return shift && 'unmoved' in shift ? 0 : 1
+  }
   return listed
     .sort((a, b) => unmoved(a.entry) - unmoved(b.entry) || b.entry.replacedAt - a.entry.replacedAt)
     .map(({ row }) => row)

@@ -65,7 +65,7 @@ import {
   shiftGrid,
 } from '../../../shared/gridEdit'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
-import { isMarked, type ToReviewEntry } from '../../../shared/toReview'
+import type { ToReviewEntry } from '../../../shared/toReview'
 import type {
   CueSaveThen,
   QueuedCues,
@@ -153,7 +153,7 @@ import { useAppSettings } from '../lib/settingsContext'
 import { formatShortcut } from '../lib/shortcuts'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys } from '../lib/spaceClaim'
-import { replacedEntryOf, savedReviews } from '../lib/toReview'
+import { replacedEntryOf, savedReviews, shiftShownIn } from '../lib/toReview'
 import { CueDeck, CueMoves, CuePlayButton } from './CueDeck'
 import { CueGridControls } from './CueGridControls'
 import { CueGridStrip } from './CueGridStrip'
@@ -699,6 +699,7 @@ function Editing({
       (keptDraftOn(cue.contentId, read, queued) !== undefined && keptOnSurcoGrid(cue.contentId)),
   )
   const rekordboxGrid = programOf(cue.contentId) === 'rekordbox'
+  const replacedShift = replaced ? shiftShownIn(replaced, programOf(cue.contentId)) : null
   const gate = gridGate({
     contentId: cue.contentId,
     read: { analysed: provisional === undefined, clockLeadMs: read.clockLeadMs },
@@ -2483,7 +2484,7 @@ function Editing({
             {/* The full editor has no section header, so a replaced track's state and its
             Reviewed live here. The notices keep their height when it goes: the wave stays. */}
             {replaced &&
-              (isMarked(replaced) ? (
+              (replacedShift === null ? (
                 <div className="flex h-7 shrink-0 items-center justify-end pr-1">
                   <ReviewedButton
                     path={replaced.newPath}
@@ -2493,7 +2494,7 @@ function Editing({
                   />
                 </div>
               ) : (
-                <ReplacedNotice shift={replaced.shift}>
+                <ReplacedNotice shift={replacedShift}>
                   <ReviewedButton
                     path={replaced.newPath}
                     name={track?.title || cue.label}
@@ -2976,6 +2977,7 @@ export function CuesSection({
     cue.programPath ?? cue.path,
     programOf(cue.contentId),
   )
+  const replacedShift = replaced ? shiftShownIn(replaced, programOf(cue.contentId)) : null
   const shown = read && provisional ? { ...read, analysed: true, grid: provisional.grid } : read
   const { maximized: whole, setMaximized } = useMaximizedSection()
   const maximized = open && whole === 'cues'
@@ -3136,10 +3138,10 @@ export function CuesSection({
             ...(colourHelp ? [tr(colourHelp)] : []),
           ].join(' ')}
           status={
-            unsaved || provisional || (replaced && !isMarked(replaced)) || saveEcho.saved ? (
+            unsaved || provisional || replacedShift || saveEcho.saved ? (
               <>
                 {provisional && <ProvisionalMark bpm={provisional.bpm} />}
-                {replaced && !isMarked(replaced) && <ReplacedPill shift={replaced.shift} />}
+                {replacedShift && <ReplacedPill shift={replacedShift} />}
                 {unsaved ? <UnsavedMark /> : saveEcho.saved && <SavedMark />}
               </>
             ) : undefined
@@ -3172,7 +3174,7 @@ export function CuesSection({
             the page, so the keyboard keeps its place and ⌘Z there takes Reviewed back. */}
             {replaced && (
               <div className="mt-2 flex flex-col items-start gap-2">
-                {!isMarked(replaced) && <ReplacedReason shift={replaced.shift} />}
+                {replacedShift && <ReplacedReason shift={replacedShift} />}
                 <ReviewedButton
                   path={replaced.newPath}
                   name={track?.title || cue.label}

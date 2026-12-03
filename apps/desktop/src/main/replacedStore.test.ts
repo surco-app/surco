@@ -244,7 +244,30 @@ describe('createReplacedStore marked tracks', () => {
     const store = createReplacedStore(await fileIn())
     store.add(entry({ pending: ['rekordbox'] }))
     store.markedFor('/m/new.flac', 'traktor')
-    expect(store.list()).toEqual([entry({ pending: ['rekordbox', 'traktor'] })])
+    expect(store.list()).toEqual([
+      entry({ pending: ['rekordbox', 'traktor'], markedIn: ['traktor'] }),
+    ])
+  })
+
+  // The old file was never in rekordbox, so the flush left rekordbox out of the replacement
+  // and added the new file there: the cues rekordbox has are the ones Surco just placed, and
+  // the conversion's shift says nothing about them.
+  it('marking a replaced track in a program the conversion left out records Surco marked it there, so its shift is not shown for cues Surco placed', async () => {
+    const file = await fileIn()
+    const store = createReplacedStore(file)
+    store.add(entry({ pending: ['rekordbox', 'engine'] }))
+    leaveOutWhereStayed(store, 'rekordbox', ['/m/new.flac'])
+    store.markedFor('/m/new.flac', 'rekordbox')
+    expect(createReplacedStore(file).list()).toEqual([
+      entry({ pending: ['engine', 'rekordbox'], markedIn: ['rekordbox'] }),
+    ])
+  })
+
+  it('marking a replaced track in a program it is still pending in keeps that program’s shift, since the conversion moved the cues there', async () => {
+    const store = createReplacedStore(await fileIn())
+    store.add(entry({ pending: ['rekordbox'] }))
+    store.markedFor('/m/new.flac', 'rekordbox')
+    expect(store.list()).toEqual([entry({ pending: ['rekordbox'] })])
   })
 
   it('marking in Traktor after rekordbox joins the same pending list', async () => {

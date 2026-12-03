@@ -7830,6 +7830,25 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
     })
 
+    it('shows no shift on a To review row Surco marked in this program, since its cues there are Surco’s on the new file', async () => {
+      await openFactory({
+        replacedTracks: vi
+          .fn()
+          .mockResolvedValue([{ ...REPLACED[0], markedIn: ['rekordbox'] }, REPLACED[1]]),
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() =>
+        expect(titles()).toEqual([
+          expect.stringContaining('Charlie'),
+          expect.stringContaining('Alpha'),
+        ]),
+      )
+      const [charlie, alpha] = screen.getAllByTestId('track-row')
+      expect(within(charlie).queryByTestId('track-replaced')).toBeNull()
+      expect(within(alpha).getByTestId('track-replaced')).toHaveAttribute('data-state', 'moved')
+    })
+
     // Right after Update the row is the Tracks item that made the new file: its own path is
     // the download, and only the file it wrote is the one To review lists.
     it('marks and opens a track replaced in this session by the file the replacement wrote', async () => {

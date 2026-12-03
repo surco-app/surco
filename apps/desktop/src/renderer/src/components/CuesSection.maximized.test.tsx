@@ -4381,6 +4381,25 @@ describe('CuesSection maximized replaced track', () => {
     expect(screen.queryByTestId('cues-replaced-pill')).toBeNull()
   })
 
+  it('a replaced track Surco marked in this program has no moved-cues notice, yet Reviewed stays in the notices', async () => {
+    setup(null, READ, {
+      replacedTracks: async () => [
+        {
+          newPath: '/m/g.wav',
+          oldPath: '/m/g.mp3',
+          replacedAt: 1,
+          shift: { unmoved: 'noMatch' },
+          pending: ['rekordbox'],
+          markedIn: ['rekordbox'],
+        },
+      ],
+    })
+    await maximize()
+    await waitFor(() => within(screen.getByTestId('cues-notices')).getByTestId('cues-reviewed'))
+    expect(screen.queryByTestId('cues-replaced-notice')).toBeNull()
+    expect(screen.queryByTestId('cues-replaced-pill')).toBeNull()
+  })
+
   // The why of an unmoved track is a warning the DJ acts on, so it reads as one: the same
   // amber notice as off-grid cues, above the wave, and not a grey line that passes for help.
   // The header's pill would only repeat it.

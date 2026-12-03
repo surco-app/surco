@@ -40,7 +40,8 @@ function isEntry(e: unknown): e is ToReviewEntry {
     typeof x.shift === 'object' &&
     x.shift !== null &&
     Array.isArray(x.pending) &&
-    (x.formerPaths === undefined || Array.isArray(x.formerPaths))
+    (x.formerPaths === undefined || Array.isArray(x.formerPaths)) &&
+    (x.markedIn === undefined || Array.isArray(x.markedIn))
   )
 }
 
@@ -135,9 +136,15 @@ export function createReplacedStore(file: string): ReplacedStore {
         (all) => ({
           entries: all.some((e) => e.newPath === p)
             ? all.map((e) =>
-                e.newPath === p && !e.pending.includes(program)
-                  ? { ...e, pending: [...e.pending, program] }
-                  : e,
+                e.newPath !== p || e.pending.includes(program)
+                  ? e
+                  : isMarked(e)
+                    ? { ...e, pending: [...e.pending, program] }
+                    : {
+                        ...e,
+                        pending: [...e.pending, program],
+                        markedIn: [...(e.markedIn ?? []), program],
+                      },
               )
             : [...all, { newPath: p, marked: true, replacedAt: Date.now(), pending: [program] }],
           out: undefined,

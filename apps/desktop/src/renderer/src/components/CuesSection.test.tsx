@@ -1986,6 +1986,22 @@ describe('CuesSection replaced track', () => {
     expect(screen.queryByTestId('cues-replaced-reason')).toBeNull()
   })
 
+  it('a replaced track Surco marked in this program shows no shift pill or reason, since the cues there are Surco’s on the new file', async () => {
+    setup(READ, null, undefined, {
+      replacedTracks: async () => [{ ...entry(['rekordbox']), markedIn: ['rekordbox'] }],
+    })
+    await ready()
+    expect(await screen.findByTestId('cues-reviewed')).toBeInTheDocument()
+    expect(screen.queryByTestId('cues-replaced-pill')).toBeNull()
+    expect(screen.queryByTestId('cues-replaced-reason')).toBeNull()
+    cleanup()
+    setup(READ, null, undefined, {
+      replacedTracks: async () => [{ ...entry(['rekordbox', 'engine']), markedIn: ['engine'] }],
+    })
+    await ready()
+    expect(await screen.findByTestId('cues-replaced-pill')).toHaveTextContent('+120 ms')
+  })
+
   it('shows the pill on a replaced track only while this program still has it to review', async () => {
     setup(READ, null, undefined, { replacedTracks: async () => [entry(['rekordbox'])] })
     await ready()
