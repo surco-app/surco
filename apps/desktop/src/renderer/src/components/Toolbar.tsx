@@ -398,10 +398,12 @@ export function PrimaryAction({
   ready,
   onRun,
   onCancel,
+  sizers = [],
 }: {
   testid: string
   Icon: LucideIcon
   label: string
+  sizers?: string[]
   running: boolean
   runningLabel: React.ReactNode
   cancelLabel: string
@@ -435,7 +437,19 @@ export function PrimaryAction({
       ) : (
         <>
           <Icon className="h-4 w-4" aria-hidden="true" />
-          {label}
+          <span className="grid justify-items-center tabular-nums">
+            {[...new Set(sizers)].map((sizer) => (
+              <span
+                key={sizer}
+                data-testid={`${testid}-sizer`}
+                aria-hidden="true"
+                className="invisible [grid-area:1/1]"
+              >
+                {sizer}
+              </span>
+            ))}
+            <span className="[grid-area:1/1]">{label}</span>
+          </span>
         </>
       )}
       {(!running || onCancel) && <Tooltip label={running ? cancelLabel : label} />}

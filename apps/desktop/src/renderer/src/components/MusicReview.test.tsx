@@ -467,6 +467,27 @@ describe('MusicReview', () => {
     expect(screen.getByTestId('music-review-apply')).toHaveTextContent('Apply 0 changes')
   })
 
+  // The button's width followed its label, so every stage or unstage moved Commands and the
+  // toolbar icons; it sizes itself on the widest count it has shown, so it can only grow.
+  it('keeps Apply as wide as the widest count it has shown, so the toolbar never shifts back', () => {
+    const counted = (tracks: number) =>
+      review({
+        staged: new Set([group.key]),
+        summary: { tracks, byField: { artist: tracks }, duplicates: 0, damage: {} },
+      })
+    const sizers = () => screen.getAllByTestId('music-review-apply-sizer').map((s) => s.textContent)
+    const { rerender } = render(
+      <MusicReviewAction review={counted(1)} busy={false} onConfirm={vi.fn()} />,
+    )
+    expect(sizers()).toEqual(expect.arrayContaining(['Apply 0 changes']))
+    rerender(<MusicReviewAction review={counted(12)} busy={false} onConfirm={vi.fn()} />)
+    rerender(<MusicReviewAction review={counted(1)} busy={false} onConfirm={vi.fn()} />)
+    expect(screen.getByTestId('music-review-apply')).toHaveAccessibleName('Apply 1 change')
+    expect(sizers()).toEqual(expect.arrayContaining(['Apply 0 changes', 'Apply 12 changes']))
+    for (const sizer of screen.getAllByTestId('music-review-apply-sizer'))
+      expect(sizer).toHaveAttribute('aria-hidden', 'true')
+  })
+
   // A run (an undo included) has to be stoppable from the toolbar even with nothing staged.
   it('brings Apply in while a run goes even with no changes counted', () => {
     render(

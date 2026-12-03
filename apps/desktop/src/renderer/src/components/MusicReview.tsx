@@ -1490,6 +1490,11 @@ export function MusicReviewAction({
   // unstaging or applying back to 0 must not make the toolbar jump twice.
   const [shown, setShown] = useState(false)
   if (!shown && (changes > 0 || running)) setShown(true)
+  // The label sizes the button, so it is laid over the widest counts it has shown: every
+  // locale's plural is at least as long as its singular and the digits are tabular, so the
+  // label for 0 and the one for the highest count seen are never narrower than any other.
+  const [most, setMost] = useState(0)
+  if (changes > most) setMost(changes)
   return (
     <>
       <span role="status" className="sr-only">
@@ -1506,6 +1511,10 @@ export function MusicReviewAction({
             testid="music-review-apply"
             Icon={ListChecks}
             label={t('musicReview.applyCount', { count: changes })}
+            sizers={[
+              t('musicReview.applyCount', { count: 0 }),
+              t('musicReview.applyCount', { count: most }),
+            ]}
             running={running}
             runningLabel={
               <span key={review.phase?.name} className="animate-footer-swap inline-block">
