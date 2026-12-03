@@ -2004,7 +2004,7 @@ describe('CuesSection maximized point corrections', () => {
     ).toBeTruthy()
   })
 
-  it('keeps the countdown slot as wide as its longest text so the clock and grid offsets never shift while playing', async () => {
+  it('keeps the countdown slot as wide as three digits of bars so the clock beside it never shifts while playing', async () => {
     const calls: CueFlow = {
       id: 'calls16',
       name: 'CALLs',
@@ -2028,12 +2028,12 @@ describe('CuesSection maximized point corrections', () => {
     seek(80000)
     const slot = screen.getByTestId('cue-to-call-slot')
     expect(slot).toContainElement(screen.getByTestId('cue-detail-to-call'))
-    expect(screen.getByTestId('cue-to-call-sizer')).toHaveTextContent(/^88 to CALL$/)
+    expect(screen.getByTestId('cue-to-call-sizer')).toHaveTextContent(/^888 to CALL$/)
     expect(slot.style.textAlign).toBe('right')
     expect(slot.style.fontVariantNumeric).toBe('tabular-nums')
     seek(140000)
     expect(screen.queryByTestId('cue-detail-to-call')).not.toBeInTheDocument()
-    expect(screen.getByTestId('cue-to-call-sizer')).toHaveTextContent(/^88 to CALL$/)
+    expect(screen.getByTestId('cue-to-call-sizer')).toHaveTextContent(/^888 to CALL$/)
   })
 
   it('moves a hot cue with its CALL by dragging it on the zoomed wave, on the Quantize grid, undone in one step', async () => {
@@ -3508,29 +3508,30 @@ describe('CuesSection maximized grid', () => {
     expect(hoverTooltip(screen.getByTestId('cues-grid'))).toEqual(expect.stringMatching(/analy/i))
   })
 
-  it('gives each grid offset a fixed width, so a value going from +1 ms to −12 ms never shoves the grid buttons sideways', async () => {
+  // The width is held by an invisible widest value in the number's own semibold type, with the
+  // dot inside: a minimum width in the regular type let −123 grow the row while playing, and a
+  // width held by the number alone left a short value like +1 far from its own dot.
+  it('holds each grid offset as wide as −888 with its dot, so the digits change in place and the dot stays beside them', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(454) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toBeInTheDocument())
     for (const id of ['cues-grid-here', 'cues-grid-end']) {
       const slot = screen.getByTestId(`${id}-slot`)
-      expect(slot.style.minWidth).toBe('calc(4ch + 12px)')
-      expect(slot.style.display).toBe('inline-flex')
+      expect(screen.getByTestId(`${id}-sizer`)).toHaveTextContent(/^−888$/)
+      expect(slot).toContainElement(screen.getByTestId(`${id}-sizer`))
+      expect(screen.getByTestId(id)).toContainElement(screen.getByTestId(`${id}-dot`))
     }
   })
 
-  // The width is held by the dot and the number together: held by the number alone, a short
-  // value like +1 stood two digits away from its own dot and read as belonging to nothing.
-  it('grows each grid offset to the left with its dot, so the digits change in place and the dot stays beside them', async () => {
+  // The place is said once, in one sentence per offset; the hover label sits on what screen
+  // readers skip, or VoiceOver read the place twice.
+  it('reads each grid offset to screen readers as one sentence, its place said once', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(454) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toBeInTheDocument())
-    for (const id of ['cues-grid-here', 'cues-grid-end']) {
-      const slot = screen.getByTestId(`${id}-slot`)
-      expect(slot.style.justifyContent).toBe('flex-end')
-      expect(slot).toContainElement(screen.getByTestId(`${id}-dot`))
-      expect(slot).toContainElement(screen.getByTestId(id))
-    }
+    expect(screen.getByTestId('cues-grid-offsets')).toHaveTextContent('Grid here +46 ms')
+    for (const id of ['cues-grid-here', 'cues-grid-end'])
+      expect(screen.getByTestId(id)).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('keeps the clock as wide past ten minutes as before, so a long set does not shove the row when it gets there', async () => {

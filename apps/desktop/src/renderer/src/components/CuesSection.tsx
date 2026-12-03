@@ -2382,7 +2382,7 @@ function Editing({
                     aria-hidden="true"
                     className="invisible col-start-1 row-start-1"
                   >
-                    {tr('editor.cues.toCallShort', { count: 88 })}
+                    {tr('editor.cues.toCallShort', { count: 888 })}
                   </span>
                   {toCall !== null && (
                     <span data-testid="cue-detail-to-call" className="col-start-1 row-start-1">
@@ -2848,23 +2848,32 @@ function GridOffset({
   ms: number
   tolerance: number
 }): React.JSX.Element {
+  const value = signedWhole(ms)
   return (
     <span
       data-testid={`${testid}-slot`}
-      style={{ display: 'inline-flex', minWidth: 'calc(4ch + 12px)', justifyContent: 'flex-end' }}
-      className="items-center gap-1.5"
+      className="grid justify-items-end font-semibold tabular-nums"
     >
       <span
-        data-testid={`${testid}-dot`}
         aria-hidden="true"
-        className={`h-1.5 w-1.5 rounded-full ${Math.abs(ms) > tolerance ? 'bg-warn' : 'bg-good'}`}
-      />
-      <span className="sr-only">{label}</span>
-      <span data-testid={testid} className="relative font-semibold tabular-nums text-fg">
-        <Tooltip label={label} />
-        {signedWhole(ms)}
+        className="invisible col-start-1 row-start-1 flex items-center gap-1.5"
+      >
+        <span className="h-1.5 w-1.5" />
+        <span data-testid={`${testid}-sizer`}>−888</span>
       </span>
-      <span className="sr-only">ms</span>
+      <span
+        data-testid={testid}
+        aria-hidden="true"
+        className="relative col-start-1 row-start-1 flex items-center gap-1.5 text-fg"
+      >
+        <Tooltip label={label} />
+        <span
+          data-testid={`${testid}-dot`}
+          className={`h-1.5 w-1.5 rounded-full ${Math.abs(ms) > tolerance ? 'bg-warn' : 'bg-good'}`}
+        />
+        {value}
+      </span>
+      <span className="sr-only">{`${label} ${value} ms`}</span>
     </span>
   )
 }
