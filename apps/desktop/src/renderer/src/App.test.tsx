@@ -20474,6 +20474,7 @@ describe('App Similar to list', () => {
     onStatus = () => () => {},
     status = 'ready',
     played = [],
+    saturday = ['/m/a.wav', '/m/b.wav'],
     over = {},
   }: {
     on?: boolean
@@ -20483,6 +20484,7 @@ describe('App Similar to list', () => {
     tree?: ProgramReads['tree']
     onStatus?: Api['similar']['onStatus']
     played?: string[][]
+    saturday?: string[]
     over?: Record<string, unknown>
   } = {}) => {
     const rank = vi.fn<Api['similar']['rank']>(async () =>
@@ -20501,7 +20503,7 @@ describe('App Similar to list', () => {
               ? collection.map(entry)
               : id === 'u2'
                 ? [entry('/m/c.wav')]
-                : [entry('/m/a.wav'), entry('/m/b.wav')],
+                : saturday.map(entry),
           ),
           playedTogether: vi.fn<ProgramReads['playedTogether']>().mockResolvedValue(played),
         },
@@ -20629,6 +20631,41 @@ describe('App Similar to list', () => {
     fireEvent.keyDown(button, { key: 'Escape' })
     await act(async () => {})
     expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
+  })
+
+  // A long playlist draws its rows in a scrolled window and the short view draws them all, so
+  // the seed's row the DJ started from is replaced; the focus has to wait for the new one.
+  it('lands the focus on the seed row once the reveal mounts it in a long playlist', async () => {
+    const tall = function (this: HTMLElement) {
+      return this.dataset.testid === 'track-list-scroll' ? 600 : 0
+    }
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(tall)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(tall)
+    const filler = Array.from({ length: 600 }, (_, i) => `/m/filler-${i}.wav`)
+    similarApi({
+      saturday: [...filler, '/m/a.wav'],
+      collection: [...filler, ...Object.keys(TITLES)],
+      ranked: filler.slice(0, 100),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId('source-node-u1'))
+    const scroller = await screen.findByTestId('track-list-scroll')
+    await waitFor(() => expect(screen.getAllByTestId('track-row').length).toBeGreaterThan(1))
+    scroller.scrollTop = 100_000
+    fireEvent.scroll(scroller)
+    const alpha = await waitFor(() => {
+      const row = screen.getAllByTestId('track-row').find((r) => r.textContent?.includes('Alpha'))
+      expect(row).toBeDefined()
+      return row as HTMLElement
+    })
+    fireEvent.click(alpha)
+    const more = await screen.findByTestId('matching-similar-more')
+    more.focus()
+    fireEvent.click(more)
+    await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-testid', 'track-row'))
+    expect(document.activeElement?.textContent).toContain('Alpha')
   })
 
   // A section of the editor the DJ moved into on purpose keeps its Esc: the view is left with

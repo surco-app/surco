@@ -1737,6 +1737,7 @@ export default function App(): React.JSX.Element {
   // The reopened selection, and the one a source gives back on return, is scrolled to once
   // its row shows: under a library filter that waits for the row's verdict to come in.
   const pendingRestoredReveal = useRef<string | null>(null)
+  const focusRevealed = useRef(false)
   const selectedSourcePaths = useMemo(
     () =>
       (selectedIds.length > 1 ? tracks.filter((t) => selectedIdSet.has(t.id)) : []).map(
@@ -3120,11 +3121,14 @@ export default function App(): React.JSX.Element {
     if (!id) return
     if (selectedId !== id) {
       pendingRestoredReveal.current = null
+      focusRevealed.current = false
       return
     }
     if (!visibleTracks.some((t) => t.id === id)) return
     pendingRestoredReveal.current = null
     scrollToSelected()
+    if (focusRevealed.current) focusWhenMounted(rowEls.current, id)
+    focusRevealed.current = false
   }, [visibleTracks, selectedId, scrollToSelected])
   // 1-based position of the selected row within the current view, for the "54/200" pill —
   // so a DJ auditioning a crate one by one sees how far along they are. Null when nothing
@@ -4437,10 +4441,11 @@ export default function App(): React.JSX.Element {
       key: track.meta.key,
     })
     pendingRestoredReveal.current = track.id
-    setSelection({ ids: [track.id], anchor: track.id })
     // The view is entered from the sheet or the row menu; with the focus on the seed's row,
-    // as the list takes it when a row is picked, one Esc leaves it.
-    rowEls.current.get(track.id)?.focus({ preventScroll: true })
+    // as the list takes it when a row is picked, one Esc leaves it. The row is the one the
+    // reveal mounts: the view can draw it anew.
+    focusRevealed.current = true
+    setSelection({ ids: [track.id], anchor: track.id })
   })
   // The download before it can take minutes, and a track of the tab left means nothing ranked
   // against the one open by then.
