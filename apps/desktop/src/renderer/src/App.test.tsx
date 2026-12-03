@@ -20416,6 +20416,19 @@ describe('App Suenan parecido activation', () => {
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
 
+  // Before the engine has said where it stands, the item cannot know whether to open, ask or
+  // retry, so it waits greyed out, as during a download.
+  it('greys the item out until the engine has said where it stands', async () => {
+    const enable = similarApi({})
+    ;(window as unknown as { api: { similar: { status: unknown } } }).api.similar.status = () =>
+      new Promise(() => {})
+    await openMenuItem()
+    await act(async () => {})
+    expect(screen.getByTestId('track-menu-similar')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.queryByTestId('confirm-ok')).toBeNull()
+    expect(enable).not.toHaveBeenCalled()
+  })
+
   // A download already under way (started from Settings, its yes not yet in this window's
   // settings) is not offered again: a second yes would start a second download. The item stays,
   // greyed, so the menu does not change shape while the engine arrives.

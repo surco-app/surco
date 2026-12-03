@@ -64,7 +64,8 @@ describe('useSimilarStatus', () => {
   it('follows the engine state and stops listening on unmount', async () => {
     const api = setup({ status: { state: 'off' } })
     const { result, unmount } = renderHook(() => useSimilarStatus())
-    expect(result.current).toEqual({ state: 'off' })
+    expect(result.current).toEqual({ state: 'unknown' })
+    await waitFor(() => expect(result.current).toEqual({ state: 'off' }))
     act(() => api.push({ state: 'ready' }))
     expect(result.current).toEqual({ state: 'ready' })
     unmount()
