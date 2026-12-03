@@ -52,6 +52,9 @@ const PRESELECTED = new Set<DetectedDjLibrary['id']>(['rekordbox', 'traktor'])
 
 const onlyRead = (library: DetectedDjLibrary): boolean => !PROGRAM_CAN[library.id].reach
 const WIZARD_DESTINATIONS = ['folder', 'beside', 'appleMusic'] as const
+// One height for every step: a body that grew with its content pushed the footer down on
+// the longer steps and moved Next under the pointer. A long step scrolls inside it.
+const STEP_BODY_HEIGHT = 'min(70vh, 592px)'
 
 interface Props {
   settings: Settings
@@ -288,7 +291,8 @@ export function OnboardingWizard({
             key={step}
             data-testid="onboarding-step-body"
             data-dir={dir ?? undefined}
-            className={`-mx-1 min-h-[min(70vh,592px)] overflow-y-auto px-1 ${dir ? 'animate-step-in' : ''}`}
+            style={{ height: STEP_BODY_HEIGHT }}
+            className={`-mx-1 overflow-y-auto px-1 ${dir ? 'animate-step-in' : ''}`}
           >
             {STEPS[step] === 'mac' && (
               <>

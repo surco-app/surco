@@ -278,6 +278,22 @@ describe('OnboardingWizard step direction', () => {
   })
 })
 
+describe('OnboardingWizard card height', () => {
+  // A body that grew with its step pushed the footer down on the longer steps, so Next
+  // jumped under the pointer between clicks. Every step gets the same box and a long one
+  // scrolls inside it.
+  it('gives every step the same body height, so the footer and Next stay put between steps', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    const heights: string[] = []
+    for (let i = 0; i < 6; i++) {
+      heights.push(screen.getByTestId('onboarding-step-body').style.height)
+      if (i < 5) next()
+    }
+    expect(heights[0]).not.toBe('')
+    expect(new Set(heights).size).toBe(1)
+  })
+})
+
 describe('OnboardingWizard destination', () => {
   function openFormatStep(onFinish: (patch: Partial<Settings>) => void = () => {}) {
     render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
