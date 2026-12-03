@@ -18,6 +18,30 @@ function renderTooltip() {
   )
 }
 
+describe('Tooltip showIf', () => {
+  it('stays hidden when its trigger says there is nothing to reveal', () => {
+    vi.useFakeTimers()
+    try {
+      render(
+        <button type="button" data-testid="trigger">
+          Go
+          <Tooltip label="Helpful hint" showIf={() => false} />
+        </button>,
+      )
+      const trigger = screen.getByTestId('trigger')
+      fireEvent.pointerEnter(trigger, { clientX: 1, clientY: 1 })
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      fireEvent.focusIn(trigger)
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('Tooltip pointer listeners', () => {
   // A tooltip costs whatever it binds, times every row on screen. The track list carries
   // seven of them per row, so binding the full cursor-tracking machinery up front cost ~42

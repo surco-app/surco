@@ -84,6 +84,11 @@ describe('SourceTree', () => {
     expect(screen.getByTestId('source-node-count-big')).toHaveTextContent(grouped)
   })
 
+  it('marks each node as a list row so it shows the arrow cursor', () => {
+    setup(null, false, [{ id: 'big', name: 'Big', kind: 'playlist', count: 3 }])
+    expect(screen.getByTestId('source-node-big')).toHaveAttribute('data-list-row')
+  })
+
   it('draws placeholder rows in the shape of the playlists while the tree is read', () => {
     render(
       <SourceTree

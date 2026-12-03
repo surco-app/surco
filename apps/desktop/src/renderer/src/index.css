@@ -210,6 +210,9 @@ textarea {
   [role="button"] {
     cursor: pointer;
   }
+  button[data-list-row] {
+    cursor: default;
+  }
   input,
   textarea {
     font-variant-numeric: tabular-nums;

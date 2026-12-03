@@ -794,7 +794,7 @@
         "steps": [
           {
             "lead": "Busque.",
-            "text": "Digite o nome do release ou cole um release id do Discogs, e aperte “Buscar” ou a tecla /."
+            "text": "Digite o nome do release ou cole um release id do Discogs, e aperte Enter."
           },
           {
             "lead": "Escolha a prensagem.",
@@ -1207,7 +1207,7 @@
           }
         ],
         "points": [
-          "⌘F busca e substitui em todas as faixas, e avisa antes quantas vai mudar.",
+          "⌥⌘F busca e substitui em todas as faixas, e avisa antes quantas vai mudar.",
           "Exporte sua configuração para um arquivo, ou aponte a pasta dela para o iCloud Drive ou o Dropbox para compartilhar entre Macs.",
           "Nada passa por um servidor do Surco. Sem conta, sem nuvem, sem telemetria."
         ],
@@ -3037,7 +3037,7 @@
           },
           {
             "title": "Abra “Localizar e substituir”",
-            "text": "Com ⌘F, ou Ctrl+F no Windows."
+            "text": "Com ⌥⌘F, ou Ctrl+H no Windows."
           },
           {
             "title": "Digite o que procurar e pelo que trocar",

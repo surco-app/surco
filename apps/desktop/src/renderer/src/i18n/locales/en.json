@@ -587,6 +587,8 @@
     "rename": "Build file name…",
     "shortcuts": "Keyboard shortcuts…",
     "selectAll": "Select all",
+    "moveUp": "Move Up",
+    "moveDown": "Move Down",
     "trackMenu": "Open the track menu",
     "fillAll": "Fill from file name, whole list",
     "deriveTags": "Fill from file name, selected tracks",
@@ -1691,7 +1693,7 @@
       "conflict": "Two commands share a shortcut. Resolve it to save.",
       "conflictWith": "Same keys as {{command}}. Change one to save.",
       "conflictElsewhere": "Two commands share a shortcut. Fix it in Shortcuts to save.",
-      "fixedNav": "Always on (not rebindable): ↑↓ or j / k move through the track list and the search results, Home / End jump to the ends, and Page Up / Down move a page at a time.",
+      "fixedNav": "Always on (not rebindable): ↑↓ or j / k move through the track list and the search results, Home / End jump to the ends, and Page Up / Down move a page at a time. / also takes you to the list search.",
       "groupTrim": "Silence editor",
       "groupTrimHint": "While the trim section is open",
       "groupTrackList": "Track list",
@@ -3919,7 +3921,6 @@
     }
   },
   "view": {
-    "submenu": "View",
     "menu": "List view",
     "listWaves": "Show Waveforms",
     "listPositions": "Show Numbers",

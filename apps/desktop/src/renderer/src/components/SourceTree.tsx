@@ -502,6 +502,7 @@ export const SourceTree = memo(function SourceTree({
           <button
             type="button"
             data-testid={`source-node-${node.id}`}
+            data-list-row
             aria-expanded={isFolder && !emptyFolder ? open : undefined}
             aria-current={selected || undefined}
             onClick={() => {

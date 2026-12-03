@@ -10,6 +10,7 @@ import {
   movedEntries,
   PENDING_NODE,
   reopenedPlaylist,
+  stepBefore,
   subtreeCounts,
   subtreeIds,
 } from './playlistEdits'
@@ -45,6 +46,28 @@ describe('moveBefore', () => {
     expect(moveBefore(['a', 'b'], same, new Set(['a']), 'zz')).toBeNull()
     expect(moveBefore(['a', 'b'], same, new Set(['a']), 'a')).toBeNull()
   })
+})
+
+// ⌥⌘↑/↓ answers with the drop target a drag would use, so the key writes what a drag writes.
+// A separator is a line of the playlist like any row, so passing one takes its own press.
+describe('stepBefore', () => {
+  const order = ['a', 's1', 'b', 'c']
+  it('moves a row above the one before it', () =>
+    expect(stepBefore(order, new Set(['c']), -1)).toBe('b'))
+  it('moves a row past a separator, one place at a time', () =>
+    expect(stepBefore(order, new Set(['a']), 1)).toBe('b'))
+  it('moves the last but one row to the end', () =>
+    expect(stepBefore(order, new Set(['b']), 1)).toBeNull())
+  it('does not move past the top', () =>
+    expect(stepBefore(order, new Set(['a']), -1)).toBeUndefined())
+  it('does not move past the bottom', () =>
+    expect(stepBefore(order, new Set(['c']), 1)).toBeUndefined())
+  it('moves a block of rows together', () =>
+    expect(stepBefore(order, new Set(['b', 'c']), -1)).toBe('s1'))
+  it('gathers rows apart into one block above the line before the first, as a drop does', () =>
+    expect(stepBefore(['a', 'b', 'c', 'd'], new Set(['b', 'd']), -1)).toBe('a'))
+  it('does not move rows apart up when the first of them is already at the top', () =>
+    expect(stepBefore(['a', 'b', 'c'], new Set(['a', 'c']), -1)).toBeUndefined())
 })
 
 describe('movedEntries', () => {

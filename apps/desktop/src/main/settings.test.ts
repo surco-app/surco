@@ -64,6 +64,7 @@ import {
   LOCAL_KEYS,
   migrateBackupLimits,
   migrateBackupPolicy,
+  migrateFindReplaceKey,
   migrateImportFields,
   migrateMixInBars,
   migrateProviderDefaults,
@@ -1732,6 +1733,33 @@ describe('cue flows', () => {
     writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
     saveSettings({ activeCueFlow: 'manual' })
     expect(getSettings().activeCueFlow).toBe('manual')
+  })
+})
+
+// ⌘F was find & replace's own key until search took it, so a ⌘F saved for it then would
+// take search's key away. It is cleared once; a ⌘F the user gives it later stays.
+describe('the find & replace key', () => {
+  it('clears a ⌘F saved for find & replace, once, and keeps the other keys', () => {
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({
+        shortcutOverrides: {
+          'find-replace': ['mod', 'f'],
+          'toggle-sidebar': ['mod', 'shift', 'j'],
+        },
+      }),
+    )
+    migrateFindReplaceKey()
+    expect(getSettings().shortcutOverrides).toEqual({ 'toggle-sidebar': ['mod', 'shift', 'j'] })
+    expect(getSettings().findReplaceKeyMigrated).toBe(true)
+  })
+
+  it('keeps a ⌘F the user gives find & replace after the clear, on every later launch', () => {
+    writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
+    migrateFindReplaceKey()
+    saveSettings({ shortcutOverrides: { 'find-replace': ['mod', 'f'] } })
+    migrateFindReplaceKey()
+    expect(getSettings().shortcutOverrides).toEqual({ 'find-replace': ['mod', 'f'] })
   })
 })
 

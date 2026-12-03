@@ -403,6 +403,7 @@ export const DiscogsPanel = memo(function DiscogsPanel({
           <button
             type="button"
             data-testid="discogs-result"
+            data-list-row
             data-fresh={freshKeys.has(rk) || undefined}
             aria-expanded={expanded}
             onClick={() => previewRelease(r)}

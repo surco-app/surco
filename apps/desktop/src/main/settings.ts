@@ -32,6 +32,7 @@ import {
   normalizeSessionsMade,
   normalizeSessionWizard,
 } from '../shared/sessionSettings'
+import { chordEquals } from '../shared/shortcuts'
 import { TRASH_MAX_BYTES, TRASH_RETENTION_DAYS } from '../shared/trash'
 import type { FormatSetting, LanguagePref, NormalizeConfig, Settings } from '../shared/types'
 import { migratedSyncToggles } from './syncToggleMigration'
@@ -745,6 +746,19 @@ export function migrateMixInBars(): void {
   const cur = getSettings()
   if (cur.mixInBarsMigrated) return
   saveSettings({ cueFlows: fixShippedMixIn(cur.cueFlows), mixInBarsMigrated: true })
+}
+
+// ⌘F was find & replace's own key until search took it, so one saved for it from then would
+// take search's key away. Cleared once: a ⌘F the user gives it later is a choice, and
+// Settings shows its clash with search.
+export function migrateFindReplaceKey(): void {
+  const cur = getSettings()
+  if (cur.findReplaceKeyMigrated) return
+  const { 'find-replace': saved, ...others } = cur.shortcutOverrides
+  saveSettings({
+    shortcutOverrides: saved && chordEquals(saved, ['mod', 'f']) ? others : cur.shortcutOverrides,
+    findReplaceKeyMigrated: true,
+  })
 }
 
 export function migrateBackupLimits(): void {

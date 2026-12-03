@@ -18,7 +18,7 @@ try {
   await step(
     'find',
     async () => {
-      await key('Meta+f', '⌘ F')
+      await key('Meta+Alt+f', '⌥ ⌘ F')
       await page.waitForTimeout(500)
       zoomAt(720, 400, 1.7)
       await page.waitForTimeout(400)

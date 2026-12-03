@@ -587,6 +587,8 @@
     "rename": "Composer le nom du fichier…",
     "shortcuts": "Raccourcis clavier…",
     "selectAll": "Tout sélectionner",
+    "moveUp": "Monter d’un cran",
+    "moveDown": "Descendre d’un cran",
     "trackMenu": "Ouvrir le menu du morceau",
     "fillAll": "Remplir depuis le nom du fichier, toute la liste",
     "deriveTags": "Remplir depuis le nom du fichier, morceaux sélectionnés",
@@ -1691,7 +1693,7 @@
       "conflict": "Deux commandes partagent un raccourci. Résous-le pour enregistrer.",
       "conflictWith": "Mêmes touches que {{command}}. Changes-en un pour enregistrer.",
       "conflictElsewhere": "Deux commandes partagent un raccourci. Corrige-le dans Raccourcis pour enregistrer.",
-      "fixedNav": "Toujours actives (non modifiables) : ↑↓ ou j / k parcourent la liste des morceaux et les résultats de recherche, Début / Fin vont aux extrémités, et Page haut / bas avancent d’une page.",
+      "fixedNav": "Toujours actives (non modifiables) : ↑↓ ou j / k parcourent la liste des morceaux et les résultats de recherche, Début / Fin vont aux extrémités, et Page haut / bas avancent d’une page. / mène aussi à la recherche de la liste.",
       "groupTrim": "Éditeur de silences",
       "groupTrimHint": "Quand la section de rognage est ouverte",
       "groupTrackList": "Liste des morceaux",
@@ -3919,7 +3921,6 @@
     }
   },
   "view": {
-    "submenu": "Présentation",
     "menu": "Vue de la liste",
     "listWaves": "Afficher les formes d’onde",
     "listPositions": "Afficher les numéros",

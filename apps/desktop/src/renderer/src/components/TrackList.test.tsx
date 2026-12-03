@@ -145,6 +145,7 @@ function renderList(
     positions,
     replacedShifts,
     musicTab,
+    swipe = true,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -166,10 +167,12 @@ function renderList(
     positions?: readonly (number | undefined)[]
     replacedShifts?: ReadonlyMap<string, ReplaceShift>
     musicTab?: boolean
+    swipe?: boolean
   } = {},
 ) {
   const onSelect = vi.fn()
   const onActivate = vi.fn()
+  const onPlayKey = vi.fn()
   const onRemove = vi.fn((_id: string, onRemoved?: () => void) => onRemoved?.())
   const onSwipeRemove = vi.fn()
   const onAcceptReview = vi.fn()
@@ -190,8 +193,9 @@ function renderList(
       bindings={overrideBindings}
       onSelect={onSelect}
       onActivate={onActivate}
+      onPlayKey={onPlayKey}
       onRemove={onRemove}
-      onSwipeRemove={onSwipeRemove}
+      onSwipeRemove={swipe ? onSwipeRemove : undefined}
       onAcceptReview={onAcceptReview}
       onPrefetch={onPrefetch}
       duplicateRankById={duplicateRankById}
@@ -215,6 +219,10 @@ function renderList(
           x={menu.x}
           y={menu.y}
           onClose={close}
+          onPlay={onActivate}
+          convertLabel="Convert"
+          canConvert
+          onConvert={vi.fn()}
           onSearch={onSearch}
           onSearchWeb={onSearchWeb}
           onStartOver={onStartOver}
@@ -237,6 +245,7 @@ function renderList(
   return {
     onSelect,
     onActivate,
+    onPlayKey,
     onRemove,
     onSwipeRemove,
     onAcceptReview,
@@ -255,6 +264,11 @@ describe('TrackList', () => {
   it('renders one row per track', () => {
     renderList([track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c' })])
     expect(screen.getAllByTestId('track-row')).toHaveLength(3)
+  })
+
+  it('marks each row as a list row so it shows the arrow cursor', () => {
+    renderList([track({ id: 'a' })])
+    expect(screen.getByTestId('track-row')).toHaveAttribute('data-list-row')
   })
 
   // A DJ splits a set inside one playlist with blank separator tracks; drawing the break
@@ -355,6 +369,7 @@ describe('TrackList', () => {
           bindings={bindings}
           onSelect={vi.fn()}
           onActivate={vi.fn()}
+          onPlayKey={vi.fn()}
           onRemove={vi.fn()}
           onSwipeRemove={vi.fn()}
           onAcceptReview={vi.fn()}
@@ -470,8 +485,13 @@ describe('TrackList', () => {
   // separate tooltips that could both show as the pointer crossed between the stacked
   // lines. Title and artist now carry the same tooltip, each copy scoped to its text — not
   // the flex-1 layout slot, which stretches past a short title and used to fire the tooltip
-  // across the empty tail. Hovering either the frozen label or the artist reveals both.
-  it('reveals the label and artist by hovering either the title or the artist', () => {
+  // across the empty tail. Like Finder, the name is only repeated when the row cannot read
+  // it whole: with everything visible the tooltip would just echo the row.
+  it('names the row on hover only when its title or artist is cut', () => {
+    const cut = (el: HTMLElement) => {
+      Object.defineProperty(el, 'scrollWidth', { value: 300, configurable: true })
+      Object.defineProperty(el, 'clientWidth', { value: 100, configurable: true })
+    }
     renderList([
       track({
         id: 'a',
@@ -479,14 +499,10 @@ describe('TrackList', () => {
         meta: { title: 'Edited Title', artist: 'Boards of Canada' },
       }),
     ])
-    const titleTrigger = screen.getByText('Frozen Name')
-    fireEvent.focusIn(titleTrigger)
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Frozen Name · Boards of Canada')
-    fireEvent.focusOut(titleTrigger)
-
-    const artistTrigger = screen.getByTestId('track-artist')
-    fireEvent.focusIn(artistTrigger)
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Frozen Name · Boards of Canada')
+    expect(hoverTooltip(screen.getByTestId('track-title'))).toBeNull()
+    cut(screen.getByTestId('track-artist'))
+    expect(hoverTooltip(screen.getByTestId('track-title'))).toBe('Frozen Name · Boards of Canada')
+    expect(hoverTooltip(screen.getByTestId('track-artist'))).toBe('Frozen Name · Boards of Canada')
   })
 
   it('drags a row out to external apps using its source file and cover', () => {
@@ -1121,6 +1137,7 @@ describe('TrackList', () => {
         bindings={bindings}
         onSelect={vi.fn()}
         onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
         onRemove={vi.fn()}
         onSwipeRemove={vi.fn()}
         onAcceptReview={vi.fn()}
@@ -1189,6 +1206,26 @@ describe('TrackList', () => {
     const row = screen.getAllByTestId('track-row')[1]
     const notPrevented = fireEvent.keyDown(row, { key: 'Enter' })
     if (notPrevented) fireEvent.click(row)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  // Return sounds the focused row even when it isn't the editor's track.
+  it('plays the focused row on Enter without touching the selection', () => {
+    const { onPlayKey, onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a'])
+    const row = screen.getAllByTestId('track-row')[1]
+    const notPrevented = fireEvent.keyDown(row, { key: 'Enter' })
+    if (notPrevented) fireEvent.click(row)
+    expect(onPlayKey).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  // Holding Return fires keydown repeatedly, and the row is asked to play once, on the press.
+  it('ignores a held Enter so the row is asked to play only once', () => {
+    const { onPlayKey, onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a'])
+    const row = screen.getAllByTestId('track-row')[1]
+    const notPrevented = fireEvent.keyDown(row, { key: 'Enter', repeat: true })
+    if (notPrevented) fireEvent.click(row)
+    expect(onPlayKey).not.toHaveBeenCalled()
     expect(onSelect).not.toHaveBeenCalled()
   })
 
@@ -1373,6 +1410,75 @@ describe('TrackList context menu', () => {
     fireEvent.contextMenu(screen.getByTestId('track-row'))
     expect(screen.getByTestId('track-menu-reveal')).toHaveTextContent('Show in File Explorer')
     expect(screen.getByTestId('track-menu-trash')).toHaveTextContent('Move to Recycle Bin')
+  })
+})
+
+// The menu's backdrop covers the list, so a right click on another row lands on it. One
+// gesture has to move the menu there, as in Finder, not spend itself on closing the old one.
+describe('TrackList menu on another row', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'elementsFromPoint')
+  })
+
+  function reopenOnSecondRow() {
+    const handlers = renderList([track({ id: 'a' }), track({ id: 'b' })])
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.contextMenu(rows[0], { clientX: 5, clientY: 5 })
+    const backdrop = screen.getByTestId('track-menu-backdrop')
+    document.elementsFromPoint = vi.fn(() => [backdrop, rows[1]])
+    fireEvent.contextMenu(backdrop, { clientX: 5, clientY: 60 })
+    return { ...handlers, rows }
+  }
+
+  it('opens the menu on the row right-clicked while another menu is open', () => {
+    const { onSelect, onCopyPath } = reopenOnSecondRow()
+    expect(screen.getAllByTestId('track-menu')).toHaveLength(1)
+    expect(onSelect).toHaveBeenLastCalledWith('b', {})
+    fireEvent.click(screen.getByTestId('track-menu-copy'))
+    expect(onCopyPath).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
+  })
+
+  // The new menu starts afresh like one opened from scratch, so the arrows work from its
+  // first item, and Escape lands on the row it belongs to, not the one it left.
+  it('hands the focus back to the new row when that menu closes', () => {
+    const { rows } = reopenOnSecondRow()
+    expect(screen.getByTestId('track-menu-play')).toHaveFocus()
+    fireEvent.keyDown(screen.getByTestId('track-menu'), { key: 'Escape' })
+    expect(rows[1]).toHaveFocus()
+  })
+
+  // Only another row takes the menu over. A right click that falls on the rail, the tree or
+  // the waveform while the menu is open just closes it, as clicking outside does.
+  it('only closes the menu when the right click lands outside the rows', () => {
+    const { onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })])
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0], { clientX: 5, clientY: 5 })
+    onSelect.mockClear()
+    const outside = document.createElement('div')
+    const outsideMenu = vi.fn()
+    outside.addEventListener('contextmenu', outsideMenu)
+    document.body.appendChild(outside)
+    const backdrop = screen.getByTestId('track-menu-backdrop')
+    document.elementsFromPoint = vi.fn(() => [backdrop, outside])
+    fireEvent.contextMenu(backdrop, { clientX: 500, clientY: 5 })
+    expect(screen.queryByTestId('track-menu')).toBeNull()
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(outsideMenu).not.toHaveBeenCalled()
+    outside.remove()
+  })
+
+  // Moving the menu to a row already in the selection must keep the whole selection, so its
+  // actions still reach every selected track, as a first right click on that row does.
+  it('keeps a multi-selection when the menu moves to a row inside it', () => {
+    const { onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a', 'b'])
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.contextMenu(rows[0], { clientX: 5, clientY: 5 })
+    const backdrop = screen.getByTestId('track-menu-backdrop')
+    document.elementsFromPoint = vi.fn(() => [backdrop, rows[1]])
+    fireEvent.contextMenu(backdrop, { clientX: 5, clientY: 60 })
+    expect(screen.getAllByTestId('track-menu')).toHaveLength(1)
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(rows[0]).toHaveAttribute('aria-selected', 'true')
+    expect(rows[1]).toHaveAttribute('aria-selected', 'true')
   })
 })
 
@@ -1629,6 +1735,13 @@ describe('TrackList swipe to remove', () => {
 
   it('keeps the duration and the format in place when the pointer is on the row', () => {
     renderList([track({ id: 'a', inputPath: '/music/a.flac', duration: 200 })])
+    expect(screen.queryByRole('button', { name: i18n.t('trackList.remove') })).toBeNull()
+  })
+
+  it('does nothing on a swipe where the list cannot remove by swiping', () => {
+    renderList([track({ id: 'a' })], null, [], { swipe: false })
+    swipe(400)
+    expect(screen.getByTestId('track-row').style.transform).toBe('')
     expect(screen.queryByRole('button', { name: i18n.t('trackList.remove') })).toBeNull()
   })
 
@@ -1983,15 +2096,33 @@ describe('TrackList keyboard selection', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
-  // Plain Space plays the track, so toggling one row in or out of a multi-selection from
-  // the keyboard needs its own chord: ⌘Space / Ctrl+Space, the file-manager convention.
-  it('toggles the focused row in or out of the selection with Cmd/Ctrl+Space', () => {
+  // ⌘Space is Spotlight on the Mac, so there the skipping selection goes on ⇧Space, which
+  // Finder already uses to extend. With the focus on the row, the ⇧ no longer falls to play.
+  it('toggles the focused row in or out of the selection with Shift+Space on the Mac', () => {
     const { onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a')
     const rows = screen.getAllByTestId('track-row')
-    fireEvent.keyDown(rows[1], { key: ' ', metaKey: true })
+    expect(fireEvent.keyDown(rows[1], { key: ' ', shiftKey: true })).toBe(false)
     expect(onSelect).toHaveBeenCalledWith('b', { meta: true })
+    fireEvent.keyDown(rows[1], { key: ' ', metaKey: true })
+    expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
+  // A held key repeats, and each repeat would flip the row back and forth while the key is down.
+  it('toggles the row once while Shift+Space is held', () => {
+    const { onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a')
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.keyDown(rows[1], { key: ' ', shiftKey: true })
+    expect(fireEvent.keyDown(rows[1], { key: ' ', shiftKey: true, repeat: true })).toBe(false)
+    expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps Ctrl+Space for it on Windows and Linux', () => {
+    api.platform = 'win32'
+    const { onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a')
+    const rows = screen.getAllByTestId('track-row')
     fireEvent.keyDown(rows[1], { key: ' ', ctrlKey: true })
-    expect(onSelect).toHaveBeenCalledTimes(2)
+    expect(onSelect).toHaveBeenCalledWith('b', { meta: true })
+    expect(fireEvent.keyDown(rows[1], { key: ' ', shiftKey: true })).toBe(true)
   })
 })
 
@@ -2342,6 +2473,7 @@ function renderListWithBackups(tracks: TrackItem[], backups: Record<string, numb
       bindings={bindings}
       onSelect={onSelect}
       onActivate={vi.fn()}
+      onPlayKey={vi.fn()}
       onRemove={vi.fn()}
       onSwipeRemove={vi.fn()}
       onAcceptReview={vi.fn()}
@@ -2359,6 +2491,7 @@ describe('TrackList row positions', () => {
     selectedIds: new Set<string>(),
     onSelect: vi.fn(),
     onActivate: vi.fn(),
+    onPlayKey: vi.fn(),
     onRemove: vi.fn(),
     onSwipeRemove: vi.fn(),
     onAcceptReview: vi.fn(),
@@ -2412,6 +2545,7 @@ describe('TrackList row wave handoff', () => {
       bindings={bindings}
       onSelect={vi.fn()}
       onActivate={vi.fn()}
+      onPlayKey={vi.fn()}
       onRemove={vi.fn()}
       onSwipeRemove={vi.fn()}
       onAcceptReview={vi.fn()}
@@ -2447,6 +2581,7 @@ describe('TrackList rows the filter no longer matches', () => {
         bindings={bindings}
         onSelect={vi.fn()}
         onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
         onRemove={vi.fn()}
         onSwipeRemove={vi.fn()}
         onAcceptReview={vi.fn()}
@@ -2816,6 +2951,7 @@ describe('TrackList reorder', () => {
       bindings,
       onSelect: vi.fn(),
       onActivate: vi.fn(),
+      onPlayKey: vi.fn(),
       onRemove: vi.fn(),
       onSwipeRemove: vi.fn(),
       onAcceptReview: vi.fn(),
@@ -2878,6 +3014,7 @@ describe('TrackList row waves', () => {
         bindings={bindings}
         onSelect={vi.fn()}
         onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
         onRemove={vi.fn()}
         onSwipeRemove={vi.fn()}
         onAcceptReview={vi.fn()}
@@ -2911,6 +3048,7 @@ describe('TrackList row waves', () => {
         showWaves={false}
         onSelect={vi.fn()}
         onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
         onRemove={vi.fn()}
         onSwipeRemove={vi.fn()}
         onAcceptReview={vi.fn()}
@@ -2940,6 +3078,7 @@ describe('TrackList row waves', () => {
         bindings={bindings}
         onSelect={vi.fn()}
         onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
         onRemove={vi.fn()}
         onSwipeRemove={vi.fn()}
         onAcceptReview={vi.fn()}
@@ -3024,6 +3163,7 @@ describe('TrackList past a few hundred rows', () => {
           bindings={bindings}
           onSelect={vi.fn()}
           onActivate={vi.fn()}
+          onPlayKey={vi.fn()}
           onRemove={vi.fn()}
           onSwipeRemove={vi.fn()}
           onAcceptReview={vi.fn()}
@@ -3259,6 +3399,7 @@ describe('TrackList row notes', () => {
         bindings={bindings}
         onSelect={vi.fn()}
         onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
         onRemove={vi.fn()}
         onSwipeRemove={vi.fn()}
         onAcceptReview={vi.fn()}
@@ -3340,6 +3481,23 @@ describe('TrackList title of a versioned track', () => {
       for (const o of observed) o.fire()
     })
     expect(screen.getByTestId('track-title-fit')).toHaveTextContent(/… 2026\]$/)
+  })
+
+  it('names the row on hover when the title is cut in the middle, though its box holds it', () => {
+    renderList([
+      track({
+        id: 'a',
+        listLabel: 'Pray (W.I.P. In The Church Mix)',
+        meta: { title: 'Pray (W.I.P. In The Church Mix)', artist: 'B' },
+      }),
+    ])
+    act(() => {
+      for (const o of observed) o.fire()
+    })
+    expect(screen.getByTestId('track-title-fit')).toBeInTheDocument()
+    expect(hoverTooltip(screen.getByTestId('track-title'))).toBe(
+      'Pray (W.I.P. In The Church Mix) · B',
+    )
   })
 
   it('shows the whole title when it fits', () => {

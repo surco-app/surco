@@ -124,7 +124,7 @@ import { type CleanupOffer, useConfirmFlows } from './hooks/useConfirmFlows'
 import { useCopies } from './hooks/useCopies'
 import { useDockPlayingIndicator } from './hooks/useDockPlayingIndicator'
 import { useDuplicateRanks } from './hooks/useDuplicateRanks'
-import { useEditorPicks } from './hooks/useEditorPicks'
+import { LiveLabel, useEditorPicks } from './hooks/useEditorPicks'
 import { editorSectionOpen, useMaximizedSection } from './hooks/useEditorSections'
 import { useExitPresence } from './hooks/useExitPresence'
 import { useGridChecks } from './hooks/useGridChecks'
@@ -255,13 +255,14 @@ import {
   type SavedCues,
 } from './lib/phraseCountBatch'
 import { isMacOS } from './lib/platform'
-import { reopenedPlaylist } from './lib/playlistEdits'
+import { reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blocksOf,
   blocksWith,
   distinctById,
   listScopeFlags,
   openPlaylistEditsOf,
+  orderKeysOf,
   type PlaylistScope,
   playlistMembership,
   playlistPositions,
@@ -332,6 +333,7 @@ import {
   fitFilterToTab,
   formatBuckets,
   holdOrder,
+  initialSortDir,
   matchesFilter,
   outsideFilter,
   qualityCounts,
@@ -640,10 +642,10 @@ export default function App(): React.JSX.Element {
   // pass below keys off the deferred value so typing in a large crate never blocks paint.
   const deferredSearch = useDeferredValue(search)
   const pickedSort = useAppStore(store, (s) => s.sortBy)
-  // Picking a sort key resets to ascending, so a freshly-chosen column reads top-down
-  // rather than inheriting the previous column's reversed direction.
+  // Picking a sort key resets the direction to that field's natural one, so a freshly-chosen
+  // column shows what you look for first rather than inheriting the previous column's.
   const setSortBy = useCallback(
-    (v: TrackSort) => store.setState({ sortBy: v, sortDir: 'asc' }),
+    (v: TrackSort) => store.setState({ sortBy: v, sortDir: initialSortDir(v) }),
     [store],
   )
   const sortDir = useAppStore(store, (s) => s.sortDir)
@@ -808,6 +810,7 @@ export default function App(): React.JSX.Element {
     onNormalizeChange,
     onDeclickChange,
     onConvertLabelChange,
+    subscribeConvertLabel,
     rememberedPick,
     reset: resetEditorPicks,
   } = useEditorPicks(settings, saveSettings, selection.ids.length === 1 ? selection.anchor : null)
@@ -1997,12 +2000,6 @@ export default function App(): React.JSX.Element {
     // set without threading visibleTracks (declared below) into the function's closure.
     const visible = visibleTracksRef.current
     if (visible.length === 0) return
-    // Toggle: with every visible row already selected, a second press clears the selection
-    // rather than re-selecting the same set — one control both selects all and deselects all.
-    if (selectedIds.length === visible.length && visible.every((t) => selectedIds.includes(t.id))) {
-      setSelection({ ids: [], anchor: null })
-      return
-    }
     // Adding to the selection keeps the anchor, as a Cmd-click does: the track open in the
     // editor holds a Discogs search that jumping to the first row would throw away.
     const keepsAnchor = visible.some((t) => t.id === selection.anchor)
@@ -3452,6 +3449,33 @@ export default function App(): React.JSX.Element {
   const onLibraryRunChange = useStableCallback((run: ((onStarted?: () => void) => void) | null) => {
     editorLibraryRunRef.current = run
   })
+  // The row menu's convert is the editor's button for the rows the menu acts on, without the
+  // step to the next track that ⌘⏎ takes. A right-click outside the selection opens that row
+  // in the editor, so one target is always the editor's track and its library action holds.
+  const convertFromMenu = useStableCallback((track: TrackItem) => {
+    const targets = menuTargets(track.id)
+    if (targets.length > 1) {
+      askConvertAll(
+        targets,
+        editorFormatRef.current ?? undefined,
+        editorNormalizeRef.current ?? undefined,
+        editorDestinationPickRef.current ?? undefined,
+        editorDeclickRef.current ?? undefined,
+      )
+      return
+    }
+    if (editorLibraryRunRef.current) {
+      editorLibraryRunRef.current()
+      return
+    }
+    convertSelected(
+      track.id,
+      editorFormatRef.current ?? undefined,
+      editorNormalizeRef.current ?? undefined,
+      editorDestinationRef.current ?? undefined,
+      editorDeclickRef.current ?? undefined,
+    )
+  })
   const onCueStepTrack = useStableCallback(() => moveSelection(1))
   const onCueQuantize = useStableCallback((cueQuantize: CueQuantize) =>
     saveSettings({ cueQuantize }),
@@ -4360,6 +4384,18 @@ export default function App(): React.JSX.Element {
       reorderEnabled ? { onMove: moveInRekordbox, onRemoveSeparator: removeSeparator } : undefined,
     [reorderEnabled, moveInRekordbox, removeSeparator],
   )
+  // The keyboard twin of a drag: the same lines the list counts, the same keys it moves and
+  // the same write, so ⌥⌘↑/↓ lands where dropping the rows one line over would.
+  const moveSelectedRows = useStableCallback((dir: -1 | 1): void => {
+    const order = orderKeysOf(
+      rowKeys(visibleRows),
+      shownSeparators,
+      playlistScope?.trailingSeparators,
+    )
+    const moving = order.filter((k) => selectedIdSet.has(k))
+    const before = stepBefore(order, new Set(moving), dir)
+    if (before !== undefined) moveInRekordbox(moving, before)
+  })
   const tellReorderBlocked = useStableCallback((): void => {
     pushToast(store, {
       key: 'reorder-hint',
@@ -4411,9 +4447,26 @@ export default function App(): React.JSX.Element {
       onRemove: () => removeFromPlaylist(menuTargets(track.id)),
     }
   }
+  const loadedInPlayer = (track: TrackItem): boolean =>
+    playerVisible && playerTrack?.id === track.id
+  // On the loaded track the menu says Play or Pause, so it resumes or pauses it; the double
+  // click's toggle would close the player instead.
+  const playFromMenu = useStableCallback((track: TrackItem) => {
+    if (loadedInPlayer(track)) playPause()
+    else toggleTrack(track)
+  })
+  // Return never stops a track: on the loaded one it resumes a pause and leaves a sounding
+  // one alone, since the player already follows the selection; any other row starts.
+  const playFromKey = useStableCallback((track: TrackItem) => {
+    if (!loadedInPlayer(track)) toggleTrack(track)
+    else if (audioRef.current?.paused) playPause()
+  })
   // What the right-click menu offers is App's decision (its actions route through the
   // confirm dialog, the toasts and the clipboard state up here); when and where it opens
   // stays TrackList's. Stable so the memoized list never re-renders for a handler change.
+  const readConvertLabel = useStableCallback(
+    () => editorConvertLabelRef.current || tr('commands.processCurrent'),
+  )
   const renderTrackMenu = useStableCallback(
     (menu: TrackMenuState, close: () => void): React.ReactNode => {
       const unmatch = unmatchPairOf(menu)
@@ -4429,6 +4482,11 @@ export default function App(): React.JSX.Element {
           x={menu.x}
           y={menu.y}
           onClose={close}
+          onPlay={playFromMenu}
+          playing={loadedInPlayer(menu.track) && audioRef.current?.paused === false}
+          convertLabel={<LiveLabel subscribe={subscribeConvertLabel} read={readConvertLabel} />}
+          canConvert={targets.length > 1 ? canProcessAll : canProcessSelected}
+          onConvert={() => convertFromMenu(menu.track)}
           onSearch={onSearchTrack}
           onSearchWeb={searchTrackWeb}
           onStartOver={startOverTrack}
@@ -4463,26 +4521,6 @@ export default function App(): React.JSX.Element {
           hasBackup={backupAtByPath.has(menu.track.inputPath)}
           onOpenBackup={onOpenBackup}
           playlist={trackMenuPlaylist(menu.track)}
-          view={[
-            {
-              id: 'sidebar',
-              label: tr('view.sidebar'),
-              checked: showSidebar,
-              onToggle: toggleSidebar,
-            },
-            {
-              id: 'list-waves',
-              label: tr('view.listWaves'),
-              checked: showListWaves,
-              onToggle: toggleListWaves,
-            },
-            {
-              id: 'list-positions',
-              label: tr('view.listPositions'),
-              checked: showListPositions,
-              onToggle: toggleListPositions,
-            },
-          ]}
         />
       )
     },
@@ -4766,6 +4804,7 @@ export default function App(): React.JSX.Element {
       openUsbExport: usbAvailable ? () => openUsbExport() : undefined,
       openSessionWizard: sessionProgram ? () => openSessionAt('root') : undefined,
       selectAll,
+      moveRows: reorder ? moveSelectedRows : null,
       askFillAll: onFillAll,
       moveSelection,
       stepTrackInField,
@@ -5501,8 +5540,9 @@ export default function App(): React.JSX.Element {
                               bindings={bindings}
                               onSelect={onSelectTrack}
                               onActivate={toggleTrack}
+                              onPlayKey={playFromKey}
                               onRemove={removeFromList}
-                              onSwipeRemove={removeOne}
+                              onSwipeRemove={sourceProgram === null ? removeOne : undefined}
                               musicTab={browser.source === 'appleMusic'}
                               onAcceptReview={acceptReviewRow}
                               onPrefetch={handlePrefetch}

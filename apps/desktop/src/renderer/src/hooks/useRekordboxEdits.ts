@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { hashKey, type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
@@ -11,6 +11,19 @@ import type {
 import { markOwnRemovals, takeOwnRemoval } from '../lib/ownRemovals'
 import { editedTree, editMessage, movedEntries, subtreeIds } from '../lib/playlistEdits'
 import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
+
+// Moves still waiting for their write, per playlist query. Kept per client, not per hook,
+// because App edits through two of these hooks over the same cache.
+const pendingMoves = new WeakMap<QueryClient, Map<string, number>>()
+
+function movesOf(client: QueryClient): Map<string, number> {
+  let moves = pendingMoves.get(client)
+  if (!moves) {
+    moves = new Map()
+    pendingMoves.set(client, moves)
+  }
+  return moves
+}
 
 // Sends one edit to rekordbox and then re-reads what rekordbox holds: the collection is the
 // only truth, so the tree, the open playlist and the separator check are fetched again
@@ -30,44 +43,65 @@ export function useRekordboxEdits(
       const sourceEdit = SOURCE_PROGRAMS[source].edit
       if (sourceEdit?.kinds && !sourceEdit.kinds.has(edit.kind))
         return { applied: false, reason: 'read-only' }
-      if (edit.kind === 'move') {
-        const key = ['source-playlist', source, edit.playlistId]
-        // A re-read already in flight (a refocus) carries the order from before the move
-        // and would land over it; it is dropped, and the re-read after the write replaces it.
-        void queryClient.cancelQueries({ queryKey: key })
-        queryClient.setQueryData<SourcePlaylistEntry[]>(
-          key,
-          (prev) => prev && movedEntries(prev, edit.linkIds, edit.beforeLinkId),
-        )
-      }
-      const treeKey = ['source-tree', source]
-      const { crates } = SOURCE_PROGRAMS[source]
+      const moving = movesOf(queryClient)
+      const movingKey =
+        edit.kind === 'move' ? hashKey(['source-playlist', source, edit.playlistId]) : null
+      if (movingKey !== null) moving.set(movingKey, (moving.get(movingKey) ?? 0) + 1)
       let markedIds: string[] = []
-      void queryClient.cancelQueries({ queryKey: treeKey })
-      queryClient.setQueryData<SourceNode[]>(treeKey, (prev) => {
-        if (!prev) return prev
-        if (edit.kind === 'delete' || (edit.kind === 'moveNode' && crates)) {
-          markedIds = subtreeIds(prev, edit.playlistId)
-          markOwnRemovals(markedIds)
-        }
-        return editedTree(prev, edit, { crates }) ?? prev
-      })
       let result: RekordboxEditResult
+      // The count comes down however the edit ends, or the playlist is never read again.
       try {
-        if (beforeWrite) {
-          const turn = asks.current.then(beforeWrite)
-          asks.current = turn.catch(() => {})
-          await turn
+        if (edit.kind === 'move') {
+          const key = ['source-playlist', source, edit.playlistId]
+          // A re-read already in flight (a refocus) carries the order from before the move
+          // and would land over it; it is dropped, and the re-read after the write replaces it.
+          void queryClient.cancelQueries({ queryKey: key })
+          queryClient.setQueryData<SourcePlaylistEntry[]>(
+            key,
+            (prev) => prev && movedEntries(prev, edit.linkIds, edit.beforeLinkId),
+          )
         }
-        result = sourceEdit
-          ? await sourceEdit.save(edit, playlistName)
-          : { applied: false, reason: 'read-only' }
-      } catch {
-        result = { applied: false, reason: 'write-failed' }
+        const treeKey = ['source-tree', source]
+        const { crates } = SOURCE_PROGRAMS[source]
+        void queryClient.cancelQueries({ queryKey: treeKey })
+        queryClient.setQueryData<SourceNode[]>(treeKey, (prev) => {
+          if (!prev) return prev
+          if (edit.kind === 'delete' || (edit.kind === 'moveNode' && crates)) {
+            markedIds = subtreeIds(prev, edit.playlistId)
+            markOwnRemovals(markedIds)
+          }
+          return editedTree(prev, edit, { crates }) ?? prev
+        })
+        try {
+          if (beforeWrite) {
+            const turn = asks.current.then(beforeWrite)
+            asks.current = turn.catch(() => {})
+            await turn
+          }
+          result = sourceEdit
+            ? await sourceEdit.save(edit, playlistName)
+            : { applied: false, reason: 'read-only' }
+        } catch {
+          result = { applied: false, reason: 'write-failed' }
+        }
+      } finally {
+        if (movingKey !== null) {
+          const left = (moving.get(movingKey) ?? 1) - 1
+          if (left > 0) moving.set(movingKey, left)
+          else moving.delete(movingKey)
+        }
       }
+      // While moves of a playlist are still queued (a held ⌥⌘↑), a re-read would bring the
+      // order from before them and send the rows back a step; the last write's re-read
+      // brings them all. A refused write re-reads at once, so its row does not sit where
+      // the playlist no longer has it.
+      const refused = 'reason' in result
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['source-tree'] }),
-        queryClient.invalidateQueries({ queryKey: ['source-playlist'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['source-playlist'],
+          predicate: (q) => refused || !moving.has(q.queryHash),
+        }),
         queryClient.invalidateQueries({ queryKey: ['source-separator'] }),
         ...DJ_PROGRAMS.filter((p) => SOURCE_PROGRAMS[p].invalidatesOnEdit).map((p) =>
           queryClient.invalidateQueries({ queryKey: [SOURCE_PROGRAMS[p].membershipKey] }),

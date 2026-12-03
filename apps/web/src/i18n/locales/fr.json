@@ -794,7 +794,7 @@
         "steps": [
           {
             "lead": "Cherche.",
-            "text": "Tape le nom de la release ou colle un identifiant de release Discogs, puis appuie sur « Rechercher » ou la touche /."
+            "text": "Tape le nom de la release ou colle un identifiant de release Discogs, puis appuie sur Entrée."
           },
           {
             "lead": "Choisis le pressage.",
@@ -1209,7 +1209,7 @@
           }
         ],
         "points": [
-          "⌘F cherche et remplace dans tous les morceaux, et te dit d’abord combien il va en toucher.",
+          "⌥⌘F cherche et remplace dans tous les morceaux, et te dit d’abord combien il va en toucher.",
           "Exporte ta configuration dans un fichier, ou place son dossier dans iCloud Drive ou Dropbox pour la partager entre Macs.",
           "Rien ne passe par un serveur de Surco. Pas de compte, pas de cloud, pas de télémétrie."
         ],
@@ -3039,7 +3039,7 @@
           },
           {
             "title": "Ouvre « Rechercher et remplacer »",
-            "text": "Avec ⌘F, ou Ctrl+F sous Windows."
+            "text": "Avec ⌥⌘F, ou Ctrl+H sous Windows."
           },
           {
             "title": "Tape ce qu’il faut chercher et par quoi le remplacer",

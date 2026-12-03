@@ -186,6 +186,8 @@ export function keyToCommandId(
   if (!typing && chord.length === 1) {
     if (chord[0] === 'j') return 'next'
     if (chord[0] === 'k') return 'prev'
+    // / was the search key before ⌘F took it, and stays for whoever already uses it.
+    if (chord[0] === '/') return 'search'
     // Home/End/PageUp/PageDown are fixed list-navigation aliases too — standard on every
     // platform, so they stay out of the rebind UI rather than adding four editable rows.
     if (chord[0] === 'home') return 'list-top'

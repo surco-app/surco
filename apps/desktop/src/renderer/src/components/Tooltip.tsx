@@ -23,6 +23,7 @@ export function Tooltip({
   label,
   hint,
   hoverOnly = false,
+  showIf,
 }: {
   label: string
   // An optional keyboard chord (e.g. "⌘O"), shown dimmed after the label so a control's
@@ -34,6 +35,9 @@ export function Tooltip({
   // tooltip over the text the user is about to type, so opt out of it and stay a pure
   // hover hint. Hover (and Escape-to-dismiss) still work as usual.
   hoverOnly?: boolean
+  // Asked when the pointer or focus arrives, never while rendering, so a trigger can measure
+  // its own layout (is the text cut?) without every row paying for it up front.
+  showIf?: () => boolean
 }): React.JSX.Element {
   const markerRef = useRef<HTMLSpanElement>(null)
   const [pos, setPos] = useState<{ x: number; y: number; flipX: boolean } | null>(null)
@@ -43,6 +47,8 @@ export function Tooltip({
   // The mount effect's own hide, so the document-level Escape below resets the same
   // closure state the trigger's listeners do instead of only clearing the position.
   const hideRef = useRef<() => void>(() => setPos(null))
+  const showIfRef = useRef(showIf)
+  showIfRef.current = showIf
   const visible = pos !== null && label !== ''
 
   useEffect(() => {
@@ -115,6 +121,7 @@ export function Tooltip({
       trigger.removeEventListener('pointerdown', onLeave)
     }
     const onEnter = (e: PointerEvent): void => {
+      if (showIfRef.current && !showIfRef.current()) return
       if (!tracking) {
         tracking = true
         trigger.addEventListener('pointermove', onMove)
@@ -154,6 +161,7 @@ export function Tooltip({
     // skips the hover delay — the wait only earns its keep against an idle pointer.
     const onFocus = (): void => {
       if (pointerFocus || isReturningFocus()) return
+      if (showIfRef.current && !showIfRef.current()) return
       clearTimer()
       shown = true
       setInstant(true)

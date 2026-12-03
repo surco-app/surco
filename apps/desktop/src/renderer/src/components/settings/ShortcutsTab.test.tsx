@@ -15,6 +15,7 @@ import {
 } from '../../../../shared/shortcutDefaults'
 import i18n from '../../i18n'
 import type { SyncedDraft } from '../../lib/settingsDraft'
+import { isMacOS } from '../../lib/platform'
 import type { PatchSynced } from '../../lib/settingsTabs'
 import { ShortcutsTab } from './ShortcutsTab'
 
@@ -25,7 +26,7 @@ const synced: SyncedDraft = {
 } as SyncedDraft
 
 function renderTab(patch: PatchSynced = vi.fn()): void {
-  const bindings = resolveBindings(synced.shortcutOverrides)
+  const bindings = resolveBindings(synced.shortcutOverrides, isMacOS())
   const conflictIds = new Set(findConflicts(bindings).flat())
   render(
     <ShortcutsTab synced={synced} patch={patch} bindings={bindings} conflictIds={conflictIds} />,
@@ -39,7 +40,7 @@ describe('ShortcutsTab on Windows', () => {
     try {
       const patch = vi.fn()
       renderTab(patch)
-      expect(screen.getByTestId('shortcut-record-find-replace')).toHaveTextContent('Ctrl+F')
+      expect(screen.getByTestId('shortcut-record-find-replace')).toHaveTextContent('Ctrl+H')
       fireEvent.click(screen.getByTestId('shortcut-record-find-replace'))
       fireEvent.keyDown(screen.getByTestId('shortcut-record-find-replace'), {
         key: 'j',

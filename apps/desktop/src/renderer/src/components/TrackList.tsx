@@ -47,7 +47,7 @@ import { coastDistance, releaseVelocity, type TrailPoint } from '../lib/momentum
 import { prefersReducedMotion } from '../lib/motion'
 import { isMacOS } from '../lib/platform'
 import { moveBefore } from '../lib/playlistEdits'
-import { rowKeys } from '../lib/playlistView'
+import { orderKeysOf, rowKeys } from '../lib/playlistView'
 import { STAGE_PROGRESS } from '../lib/progress'
 import {
   clearDraggedRows,
@@ -58,6 +58,7 @@ import {
   setDraggedRows,
 } from '../lib/reorderDrag'
 import { rowDisplay } from '../lib/rowDisplay'
+import { rowTextCut } from '../lib/rowTextCut'
 import type { ClickMods } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
 import { useAppSettings } from '../lib/settingsContext'
@@ -97,11 +98,14 @@ interface Props {
   onSelect: (id: string, mods: ClickMods) => void
   // Double-clicking a row plays it: opens the floating player straight on that track.
   onActivate: (track: TrackItem) => void
+  // Return on a row plays it and never stops it, so it is not the double click's toggle.
+  onPlayKey: (track: TrackItem) => void
   onRemove: (id: string, onRemoved?: () => void) => void
   // The swipe's removal: that one row, never the selection around it. Outside the Music tab
   // it goes without asking, the way Mail's swipe deletes one message; ⌫ and the menu keep
-  // onRemove and its confirm.
-  onSwipeRemove: (id: string) => void
+  // onRemove and its confirm. Without it the list has no swipe at all: a DJ program's playlist
+  // is not ours to take tracks out of.
+  onSwipeRemove?: (id: string) => void
   // In the Music tab a row is its Music entry: the swipe is the Delete that asks first.
   musicTab?: boolean
   // Applies the row's pending review-tier suggestion — the mouse half of the
@@ -359,7 +363,8 @@ interface RowProps {
   position?: number
   onSelect: (id: string, mods: ClickMods) => void
   onActivate: (track: TrackItem) => void
-  onSwipeRemove: (id: string) => void
+  onPlayKey: (track: TrackItem) => void
+  onSwipeRemove?: (id: string) => void
   musicTab: boolean
   // The row has decided to go and starts its exit: the list starts swallowing the swipe's
   // tail now, not when the track is let go, since the row below rises into it.
@@ -437,6 +442,7 @@ const TrackRow = memo(function TrackRow({
   position,
   onSelect,
   onActivate,
+  onPlayKey,
   onSwipeRemove,
   musicTab,
   onSwipeRemoveStart,
@@ -530,7 +536,7 @@ const TrackRow = memo(function TrackRow({
   // A timer, not transitionend, lets the track go once the exit is over, as in ToastStack:
   // jsdom never fires transition events and a cut-short transition would leave the row hung.
   const startRemove = (): void => {
-    if (removingRef.current) return
+    if (removingRef.current || !onSwipeRemove) return
     // The Music tab's Delete asks first and a cancel keeps the row, so the row slides back and
     // hands its track over instead of leaving before the answer.
     if (musicTab) {
@@ -636,6 +642,7 @@ const TrackRow = memo(function TrackRow({
     : ''
   const shown = rowDisplay(t)
   const titleFit = useMiddleTruncatedTitle(shown.title)
+  const textRef = useRef<HTMLSpanElement>(null)
   const waveHandoff = useSkeletonHandoff(showWaves && shown.waiting, showWaves && !shown.waiting)
   const { keyNotation, density } = useAppSettings()
   const key = t.meta.key ? keyIn(t.meta.key, keyNotation) : ''
@@ -710,7 +717,7 @@ const TrackRow = memo(function TrackRow({
             : undefined
         }
         draggable
-        onWheel={onSwipeWheel}
+        onWheel={onSwipeRemove ? onSwipeWheel : undefined}
         onMouseLeave={closeSwipe}
         onDragStart={(e) => {
           // Hand the OS the untouched source file(s) so the row can be dropped onto Spek,
@@ -731,6 +738,8 @@ const TrackRow = memo(function TrackRow({
             else rowRegistry.current.delete(t.id)
           }}
           data-testid="track-row"
+          data-list-row
+          data-track-row
           data-outside-filter={outsideFilter || undefined}
           style={
             swipe > 0
@@ -783,18 +792,23 @@ const TrackRow = memo(function TrackRow({
               onExtendKey(t.id, e.key === 'ArrowDown' ? 1 : -1)
               return
             }
-            // Plain Space plays, so ⌘Space / Ctrl+Space toggles the focused row in or out of
-            // the selection without dropping the rest, like a ⌘-click.
-            if (e.key === ' ' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+            // Plain Space plays, so a modified Space toggles the focused row in or out of the
+            // selection without dropping the rest, like a ⌘-click. ⌘Space is Spotlight on the
+            // Mac, so there it is ⇧Space, which Finder already uses to extend; elsewhere Ctrl+Space.
+            const toggleChord = isMacOS()
+              ? e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey
+              : e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+            if (e.key === ' ' && toggleChord) {
               e.preventDefault()
-              onSelect(t.id, { meta: true })
+              if (!e.repeat) onSelect(t.id, { meta: true })
               return
             }
             // The browser turns a bare Enter on a button into a modifier-less click, which
-            // would collapse a multi-selection to this row. ⌘Enter and ⇧⌘Enter are the
-            // global process chords and are left alone.
+            // would collapse a multi-selection to this row, so Return plays it instead.
+            // ⌘Enter and ⇧⌘Enter are the global process chords and are left alone.
             if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
               e.preventDefault()
+              if (!e.repeat) onPlayKey(t)
               return
             }
             // Bare key only: ⌘⌫ belongs to the global remove command, and the list is a
@@ -807,6 +821,9 @@ const TrackRow = memo(function TrackRow({
           onDoubleClick={() => onActivate(t)}
           onContextMenu={(e) => {
             e.preventDefault()
+            // The menu hands the focus back to its row once it closes, and a right click
+            // made while another menu was open must give it this row, not that one's.
+            e.currentTarget.focus({ preventScroll: true })
             // Make the right-clicked row the editor's track unless it's already part of
             // the current selection, so the menu's single-track actions are unambiguous.
             if (!selected) onSelect(t.id, {})
@@ -890,12 +907,14 @@ const TrackRow = memo(function TrackRow({
             )}
           </span>
           {/* The row tooltip (frozen listLabel — not the editable meta.title — so it matches
-              what the row shows) is scoped to the text itself, not this flex-1 layout slot:
-              anchored to the slot, it fired across the whole empty tail to the right of a
-              short title. The title and the artist each carry their own copy, each width-fit to
-              its words, so hovering the gap beside the text, or the wave under it, raises
-              nothing. */}
+              what the row shows) only appears when the title or artist is cut, as in Finder,
+              where the name is repeated just when it cannot be read whole. It is scoped to the
+              text itself, not this flex-1 layout slot: anchored to the slot, it fired across
+              the whole empty tail to the right of a short title. The title and the artist each
+              carry their own copy, each width-fit to its words, so hovering the gap beside the
+              text, or the wave under it, raises nothing. */}
           <span
+            ref={textRef}
             data-fit
             className={`relative ml-0.5 flex min-w-0 flex-1 flex-col justify-between ${rowTextHeight(showWaves)}`}
           >
@@ -911,7 +930,7 @@ const TrackRow = memo(function TrackRow({
                     dir="auto"
                     className={ROW_TITLE}
                   >
-                    <Tooltip label={rowTooltip(t, tr)} />
+                    <Tooltip label={rowTooltip(t, tr)} showIf={() => rowTextCut(textRef.current)} />
                     {titleFit.text === shown.title ? (
                       shown.title
                     ) : (
@@ -937,7 +956,7 @@ const TrackRow = memo(function TrackRow({
                     dir="auto"
                     className="relative block w-fit max-w-full truncate"
                   >
-                    <Tooltip label={rowTooltip(t, tr)} />
+                    <Tooltip label={rowTooltip(t, tr)} showIf={() => rowTextCut(textRef.current)} />
                     {shown.artist || tr('trackList.noArtist')}
                   </span>
                 </span>
@@ -1384,6 +1403,7 @@ export const TrackList = memo(function TrackList({
   bindings,
   onSelect,
   onActivate,
+  onPlayKey,
   onRemove,
   onSwipeRemove,
   musicTab = false,
@@ -1458,10 +1478,7 @@ export const TrackList = memo(function TrackList({
   const [dropBefore, setDropBefore] = useState<string | null | undefined>(undefined)
   const keys = useMemo(() => rowKeys(tracks), [tracks])
   const orderKeys = useMemo(
-    () => [
-      ...keys.flatMap((key) => [...(separatorBefore?.get(key) ?? []), key]),
-      ...(trailingSeparators ?? []),
-    ],
+    () => orderKeysOf(keys, separatorBefore, trailingSeparators),
     [keys, separatorBefore, trailingSeparators],
   )
   const edgeScroll = useRef<{ step: number; frame: number | null }>({ step: 0, frame: null })
@@ -1656,7 +1673,7 @@ export const TrackList = memo(function TrackList({
   const startSwipeRemove = useStableCallback((): void => waitOutSwipeTail())
   const removeBySwipe = useStableCallback((id: string): void => {
     waitOutSwipeTail()
-    onSwipeRemove(id)
+    onSwipeRemove?.(id)
   })
   // The rows are real DOM (content-visibility, not windowing), but a screen reader still
   // benefits from an explicit "row 12 of 500" as filters shrink the set. Written straight
@@ -1750,7 +1767,8 @@ export const TrackList = memo(function TrackList({
         position={positions?.[i]}
         onSelect={onSelect}
         onActivate={onActivate}
-        onSwipeRemove={removeBySwipe}
+        onPlayKey={onPlayKey}
+        onSwipeRemove={onSwipeRemove ? removeBySwipe : undefined}
         musicTab={musicTab}
         onSwipeRemoveStart={startSwipeRemove}
         onAcceptReview={onAcceptReview}
@@ -1830,7 +1848,13 @@ export const TrackList = memo(function TrackList({
         )}
         {trailingSeparators?.map(separatorLine)}
       </div>
-      {menu && renderMenu(menu, closeMenu)}
+      {/* Keyed by row and place so a menu moved to another row mounts afresh: its own
+          position, the playlist submenu shut and the focus on its first item. */}
+      {menu && (
+        <Fragment key={`${menu.rowKey}@${menu.x},${menu.y}`}>
+          {renderMenu(menu, closeMenu)}
+        </Fragment>
+      )}
     </>
   )
 })

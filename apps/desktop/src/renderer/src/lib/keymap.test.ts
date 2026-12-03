@@ -19,8 +19,21 @@ import {
 
 function key(
   k: string,
-  mods: Partial<{ metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }> = {},
-): { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean } {
+  mods: Partial<{
+    metaKey: boolean
+    ctrlKey: boolean
+    shiftKey: boolean
+    altKey: boolean
+    code: string
+  }> = {},
+): {
+  key: string
+  metaKey: boolean
+  ctrlKey: boolean
+  shiftKey: boolean
+  altKey?: boolean
+  code?: string
+} {
   return { key: k, metaKey: false, ctrlKey: false, shiftKey: false, ...mods }
 }
 
@@ -138,12 +151,22 @@ describe('keyToCommandId', () => {
   })
 
   // Commands that used to live only in the menu/palette now resolve from the keymap too:
-  // ⌘R reveal, ⌘F find & replace, ⌘⇧M add to Apple Music, ? the shortcuts cheat-sheet.
+  // ⌘R reveal, ⌥⌘F find & replace, ⌘⇧M add to Apple Music, ? the shortcuts cheat-sheet.
   it('resolves the newly-bound commands', () => {
     expect(press(key('r', { metaKey: true }), false)).toBe('reveal')
-    expect(press(key('f', { metaKey: true }), false)).toBe('find-replace')
+    expect(press(key('ƒ', { metaKey: true, altKey: true, code: 'KeyF' }), false)).toBe(
+      'find-replace',
+    )
     expect(press(key('M', { metaKey: true, shiftKey: true }), false)).toBe('add-apple-music')
     expect(press(key('?', { shiftKey: true }), false)).toBe('shortcuts')
+  })
+
+  // ⌘F searches the list like every Mac app; / was the search key before it and still
+  // works for whoever learnt it, but never while a field takes the keystroke.
+  it('searches the list on ⌘F and keeps / as a fixed alias outside fields', () => {
+    expect(press(key('f', { metaKey: true }), false)).toBe('search')
+    expect(press(key('/'), false)).toBe('search')
+    expect(press(key('/'), true)).toBeNull()
   })
 
   it('returns null for unmapped keys', () => {

@@ -587,6 +587,8 @@
     "rename": "Gerar nome do arquivo…",
     "shortcuts": "Atalhos de teclado…",
     "selectAll": "Selecionar tudo",
+    "moveUp": "Mover para cima",
+    "moveDown": "Mover para baixo",
     "trackMenu": "Abrir o menu da faixa",
     "fillAll": "Preencher a partir do nome do arquivo, lista inteira",
     "deriveTags": "Preencher a partir do nome do arquivo, faixas selecionadas",
@@ -1691,7 +1693,7 @@
       "conflict": "Dois comandos compartilham um atalho. Resolva para salvar.",
       "conflictWith": "Mesmas teclas de {{command}}. Mude um deles para salvar.",
       "conflictElsewhere": "Dois comandos compartilham um atalho. Corrija em Atalhos para salvar.",
-      "fixedNav": "Sempre ativos (não reatribuíveis): ↑↓ ou j / k percorrem a lista de faixas e os resultados da busca, Home / End vão para as extremidades e Page Up / Down pulam uma página.",
+      "fixedNav": "Sempre ativos (não reatribuíveis): ↑↓ ou j / k percorrem a lista de faixas e os resultados da busca, Home / End vão para as extremidades e Page Up / Down pulam uma página. / também leva à busca da lista.",
       "groupTrim": "Editor de silêncio",
       "groupTrimHint": "Com a seção de corte aberta",
       "groupTrackList": "Lista de faixas",
@@ -3919,7 +3921,6 @@
     }
   },
   "view": {
-    "submenu": "Visualizar",
     "menu": "Vista da lista",
     "listWaves": "Mostrar ondas",
     "listPositions": "Mostrar números",

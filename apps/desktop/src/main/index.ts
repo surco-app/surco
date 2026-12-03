@@ -185,8 +185,8 @@ import {
   queueLeftBehind,
   rekordboxCollectionPath,
   rekordboxFlushDeps,
-  repointEngineQueued,
   removalLibraryDeps,
+  repointEngineQueued,
   repointRekordbox,
   SYNC_BLOCKED_KEY,
   SYNC_ISSUE_PROGRAMS,
@@ -285,6 +285,7 @@ import {
   getSettings,
   migrateBackupLimits,
   migrateBackupPolicy,
+  migrateFindReplaceKey,
   migrateImportFields,
   migrateMixInBars,
   migrateProviderDefaults,
@@ -2860,6 +2861,7 @@ app.whenReady().then(() => {
   migrateBackupLimits()
   migrateMixInBars()
   migrateImportFields()
+  migrateFindReplaceKey()
   // Deletes any .tmp-* conversions left behind by a crash or force-quit in the previous
   // run. Once the window is up and in the background: those temps sit in the user's own
   // folders, and a stale NAS mount there used to hold the launch on a black screen.

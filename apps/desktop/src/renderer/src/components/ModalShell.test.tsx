@@ -113,7 +113,7 @@ describe('ModalShell entrance', () => {
     )
   }
 
-  // ⌘, ⌘⇧R, ⌘F, ⌘I and ? open their dialogs from the keyboard, and a keystroke expects its
+  // ⌘, ⌘⇧R, ⌥⌘F, ⌘I and ? open their dialogs from the keyboard, and a keystroke expects its
   // answer on the next frame: an entrance there reads as input latency, the same reason the
   // palette opens bare. The pop stays for the click, where it shows where the dialog came from.
   it('opens without the entrance when a key opened it', () => {

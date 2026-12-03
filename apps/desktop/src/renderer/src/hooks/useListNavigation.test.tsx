@@ -233,3 +233,62 @@ describe('useListNavigation paging', () => {
     expect(setSelection).toHaveBeenLastCalledWith({ ids: ['t109'], anchor: 't109' })
   })
 })
+
+describe('useListNavigation scrolling', () => {
+  function scrollSetup(selectedId: string) {
+    const rowEls = { current: new Map<string, HTMLButtonElement>() }
+    const place = (id: string, top: number) => {
+      const el = document.createElement('button')
+      el.getBoundingClientRect = () => new DOMRect(0, top, 300, 36)
+      document.body.append(el)
+      rowEls.current.set(id, el)
+    }
+    place('t0', -500)
+    place('t1', 900)
+    for (let i = 2; i <= 12; i++) place(`t${i}`, i * 100)
+    const container = document.createElement('div')
+    Object.defineProperty(container, 'clientHeight', { value: 400 })
+    container.scrollTo = vi.fn()
+    const { result } = renderHook(() =>
+      useListNavigation({
+        visibleTracks: tracks,
+        selectedId,
+        selectedIds: new Set([selectedId]),
+        setSelection: vi.fn(),
+        continuousPlayback: false,
+        playerVisible: false,
+        playerTrack: null,
+        closePlayer: vi.fn(),
+        rowEls,
+        listScrollRef: { current: container },
+        qualityFilterRef: { current: null },
+      }),
+    )
+    return { result, container }
+  }
+
+  // A held arrow key repeats faster than a glide can finish, so the list must not animate.
+  it('jumps to the next row at once when the keyboard moves the selection', () => {
+    const { result, container } = scrollSetup('t0')
+    act(() => result.current.moveSelection(1))
+    expect(container.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'instant' }))
+  })
+
+  it('jumps to the first row at once on Home', () => {
+    const { result, container } = scrollSetup('t1')
+    act(() => result.current.jumpSelection('first'))
+    expect(container.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'instant' }))
+  })
+
+  it('jumps a page at once on Page Down', () => {
+    const { result, container } = scrollSetup('t0')
+    act(() => result.current.pageSelection(1))
+    expect(container.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'instant' }))
+  })
+
+  it('still glides back to the selected row when asked with a click', () => {
+    const { result, container } = scrollSetup('t1')
+    act(() => result.current.scrollToSelected())
+    expect(container.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }))
+  })
+})

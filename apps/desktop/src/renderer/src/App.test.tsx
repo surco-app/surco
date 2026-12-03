@@ -5756,6 +5756,18 @@ describe('App source playlists', () => {
     await screen.findByTestId('track-separator-s1')
   }
 
+  it('keeps the rows of a DJ playlist under a two-finger swipe', async () => {
+    await openFactory()
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300)
+    for (let i = 0; i < 7; i++) fireEvent.wheel(rowWrapper(0), { deltaX: 80 })
+    width.mockRestore()
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 400))
+    })
+    expect(screen.getAllByTestId('track-row')).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: i18n.t('trackList.remove') })).toBeNull()
+  })
+
   describe('Matching in the editor', () => {
     const withPreview = (path: string, contentId: string) => ({
       path,
@@ -5969,14 +5981,14 @@ describe('App source playlists', () => {
       )
     })
 
-    it('drops the one-track items from the menu of a multi-selection, like copying a single path', async () => {
+    it('greys out the one-track items in the menu of a multi-selection, like copying a single path', async () => {
       await openFactory(matchingReads)
       fireEvent.click(rowTitled('Alpha'))
       fireEvent.click(rowTitled('Bravo'), { metaKey: true })
       fireEvent.contextMenu(rowTitled('Bravo'))
       await screen.findByTestId('track-menu-add-to')
-      expect(screen.queryByTestId('track-menu-copy')).not.toBeInTheDocument()
-      expect(screen.queryByTestId('track-menu-info')).not.toBeInTheDocument()
+      expect(screen.getByTestId('track-menu-copy')).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.getByTestId('track-menu-info')).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('offers no unpairing on a track that is not a partner of the chosen one', async () => {
@@ -6734,6 +6746,111 @@ describe('App source playlists', () => {
         expect.stringContaining('Bravo'),
       ]),
     )
+  })
+
+  // The keyboard twin of the drag: one press moves the selection one line, and writes to
+  // rekordbox exactly what dropping it there would.
+  it('moves the selected row one place up with Opt+Cmd+Up, writing where a drag would', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({ platform: 'darwin', dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+    fireEvent.click(screen.getAllByTestId('track-row')[2])
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        { kind: 'move', playlistId: 'f', linkIds: ['l3'], beforeLinkId: 'l2' },
+        'Factory',
+      ),
+    )
+  })
+
+  // Windows has no ⌥⌘, and Ctrl+Alt is AltGr there. A row passes a separator one press at a
+  // time, as it would by dragging it just below.
+  it('moves the selected row one place down with Alt+Shift+Down on Windows', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({ platform: 'win32', dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.keyDown(window, { key: 'ArrowDown', altKey: true, shiftKey: true })
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        { kind: 'move', playlistId: 'f', linkIds: ['l1'], beforeLinkId: 'l2' },
+        'Factory',
+      ),
+    )
+  })
+
+  // Holding the key queues a write per repeat. The re-read after the first write still has
+  // the order from before the second, and landing it over the list sent the row back a step
+  // and made the next press write from the wrong place.
+  it('keeps every step of a held Opt+Cmd+Up while the earlier writes come back', async () => {
+    const answers: (() => void)[] = []
+    const edit = vi.fn<ProgramReads['editPlaylist']>(
+      () =>
+        new Promise((resolve) => {
+          answers.push(() => resolve({ applied: true }))
+        }),
+    )
+    const load = vi
+      .fn<ProgramReads['playlist']>()
+      .mockResolvedValueOnce(FACTORY_ENTRIES)
+      .mockResolvedValue([
+        FACTORY_ENTRIES[0],
+        FACTORY_ENTRIES[1],
+        FACTORY_ENTRIES[3],
+        FACTORY_ENTRIES[2],
+      ])
+    await openFactory({
+      platform: 'darwin',
+      dj: djReads({ rekordbox: { playlist: load, editPlaylist: edit } }),
+    })
+    fireEvent.click(screen.getAllByTestId('track-row')[2])
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true, repeat: true })
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(2))
+    expect(edit).toHaveBeenLastCalledWith(
+      { kind: 'move', playlistId: 'f', linkIds: ['l3'], beforeLinkId: 's1' },
+      'Factory',
+    )
+    await act(async () => answers[0]())
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true, repeat: true })
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(3))
+    expect(edit).toHaveBeenLastCalledWith(
+      { kind: 'move', playlistId: 'f', linkIds: ['l3'], beforeLinkId: 'l1' },
+      'Factory',
+    )
+    await act(async () => {
+      for (const answer of answers.slice(1)) answer()
+    })
+  })
+
+  // A press at the top has nowhere to go, and a write that changes nothing still rewrites
+  // the DJ's library.
+  it('writes nothing when the first row is moved up with Opt+Cmd+Up', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({ platform: 'darwin', dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+    await act(async () => {})
+    expect(edit).not.toHaveBeenCalled()
+  })
+
+  // Surco's own list has no order of its own to keep, so the keys there do nothing and the
+  // palette shows them off rather than offering a move that never happens.
+  it("leaves Surco's own list as it is under Opt+Cmd+Down", async () => {
+    setApi({ platform: 'darwin' })
+    await renderApp()
+    await addTwoTracks()
+    const names = () => screen.getAllByTestId('track-title').map((t) => t.textContent)
+    const before = names()
+    fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true })
+    await act(async () => {})
+    expect(names()).toEqual(before)
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    fireEvent.change(await screen.findByTestId('palette-input'), {
+      target: { value: 'Move Down' },
+    })
+    expect(screen.getByTestId('palette-item')).toHaveAttribute('aria-disabled', 'true')
   })
 
   // Sorted by artist, a drop between two rows means nothing in the playlist's own order.
@@ -10936,7 +11053,7 @@ describe('App multi-select convert', () => {
     await renderApp()
     await addTwoTracks()
     runMenu('select-all')
-    runMenu('select-all')
+    fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByTestId('field-title')).toBeNull())
     runMenu('process-all')
     const cancel = await screen.findByTestId('batch-run-cancel')
@@ -13216,12 +13333,23 @@ describe('App sort direction', () => {
     fireEvent.click(screen.getByTestId('track-sort'))
     fireEvent.click(screen.getByTestId('track-sort-option-name'))
     const toggle = screen.getByTestId('track-sort-direction')
-    // Ascending is the default a freshly-picked sort starts on.
+    // Name starts ascending when picked.
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('starts BPM descending and Name ascending when picked', async () => {
+    await renderApp()
+    await addTwoTracks()
+    fireEvent.click(screen.getByTestId('track-sort'))
+    fireEvent.click(screen.getByTestId('track-sort-option-bpm'))
+    expect(screen.getByTestId('track-sort-direction')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('track-sort'))
+    fireEvent.click(screen.getByTestId('track-sort-option-name'))
+    expect(screen.getByTestId('track-sort-direction')).toHaveAttribute('aria-pressed', 'false')
   })
 
   // A toggle speaks its state through aria-pressed, so its name must hold still: with the
@@ -13428,19 +13556,18 @@ describe('App filter selection', () => {
 })
 
 describe('App select all', () => {
-  // One control, two jobs: select-all selects every track, and pressing it again once they
-  // are all selected clears the selection instead of pointlessly re-selecting the same set.
-  it('toggles between selecting every track and clearing the selection', async () => {
+  // Cmd+A is always "everything you see"; deselecting is Escape. A second Cmd+A that emptied
+  // the selection undid the work of whoever pressed it just in case.
+  it('keeps every track selected on a second select-all, and Escape clears it', async () => {
     await renderApp()
     await addTwoTracks()
     runMenu('select-all')
-    let rows = screen.getAllByTestId('track-row')
-    expect(rows[0]).toHaveAttribute('aria-selected', 'true')
-    expect(rows[1]).toHaveAttribute('aria-selected', 'true')
     runMenu('select-all')
-    rows = screen.getAllByTestId('track-row')
-    expect(rows[0]).toHaveAttribute('aria-selected', 'false')
-    expect(rows[1]).toHaveAttribute('aria-selected', 'false')
+    for (const row of screen.getAllByTestId('track-row'))
+      expect(row).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    for (const row of screen.getAllByTestId('track-row'))
+      expect(row).toHaveAttribute('aria-selected', 'false')
   })
 
   // The track open in the editor carries a Discogs search; select-all jumping the editor to
@@ -14434,7 +14561,7 @@ describe('App metadata undo', () => {
     await renderApp()
     await addTwoTracks()
 
-    fireEvent.keyDown(window, { key: 'f', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'h', ctrlKey: true })
     fireEvent.change(await screen.findByTestId('find-replace-find'), { target: { value: 'Deep' } })
     fireEvent.change(screen.getByTestId('find-replace-replace'), { target: { value: 'Dub' } })
     fireEvent.click(screen.getByTestId('find-replace-apply'))
@@ -14451,6 +14578,19 @@ describe('App metadata undo', () => {
     expect(screen.getByText('Metadata restored on 2 tracks')).toBeInTheDocument()
   })
 
+  // ⌘F is where every Mac app puts its search, so it reaches the list search even while
+  // the cursor sits in a metadata field.
+  it('focuses the track search on ⌘F, also from a metadata field', async () => {
+    await renderApp()
+    await addTwoTracks()
+    const title = await screen.findByTestId('field-title')
+    title.focus()
+
+    fireEvent.keyDown(title, { key: 'f', ctrlKey: true })
+
+    expect(screen.getByTestId('track-search')).toHaveFocus()
+  })
+
   // The same field typed across a selection is one step too: every selected track gets its
   // own value back with one ⌘Z however many pauses the typing had, the sweep under it stays
   // until the next ⌘Z, and ⇧⌘Z puts it back.
@@ -14460,7 +14600,7 @@ describe('App metadata undo', () => {
     })
     await renderApp()
     const rows = await addTwoTracks()
-    fireEvent.keyDown(window, { key: 'f', ctrlKey: true })
+    fireEvent.keyDown(window, { key: 'h', ctrlKey: true })
     fireEvent.change(await screen.findByTestId('find-replace-find'), { target: { value: 'Deep' } })
     fireEvent.change(screen.getByTestId('find-replace-replace'), { target: { value: 'Dub' } })
     fireEvent.click(screen.getByTestId('find-replace-apply'))
@@ -14652,10 +14792,14 @@ describe('App metadata undo', () => {
     fireEvent.click(rows[1], { metaKey: true })
     fireEvent.change(await screen.findByTestId('discogs-query'), { target: { value: 'album' } })
     fireEvent.keyDown(screen.getByTestId('discogs-query'), { key: 'Enter' })
-    fireEvent.click(await screen.findByTestId('discogs-result'))
-    // The release opens across both selected tracks before its apply button shows, which on a
-    // loaded machine runs past findBy's default second.
-    fireEvent.click(await screen.findByTestId('match-apply', {}, { timeout: 3000 }))
+    // The search opens the release that holds both titles on its own; a click on it would
+    // close it again, and whether it still showed the album match then hung on timing.
+    await waitFor(() =>
+      expect(screen.getByTestId('discogs-result')).toHaveAttribute('aria-expanded', 'true'),
+    )
+    const apply = await screen.findByTestId('match-apply')
+    await waitFor(() => expect(apply).toBeEnabled())
+    fireEvent.click(apply)
     fireEvent.click(screen.getAllByTestId('track-row')[0])
     await waitFor(() =>
       expect(screen.getByTestId('cover-preview')).toHaveAttribute('src', 'https://img/release.jpg'),
@@ -18995,7 +19139,7 @@ describe('App from the search to the list', () => {
     const kick = await searchHidingTheSelection()
     fireEvent.click(kick, { metaKey: true })
     fireEvent.contextMenu(kick)
-    expect(screen.getByTestId('track-menu-info')).toBeInTheDocument()
+    expect(screen.getByTestId('track-menu-info')).not.toHaveAttribute('aria-disabled')
   })
 
   // ⌘⌫ acts on the selection, and a hidden one is a track the DJ cannot see leaving.
@@ -19012,5 +19156,285 @@ describe('App from the search to the list', () => {
     fireEvent.change(screen.getByTestId('track-search'), { target: { value: '' } })
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     expect(screen.getAllByTestId('track-row').map((r) => r.tabIndex)).toEqual([-1, 0])
+  })
+})
+
+// The row menu's Play and Convert are the double click and the editor's button, reached from
+// where a Finder user looks first; they act on the rows the menu speaks for.
+describe('App row menu', () => {
+  const tagged = vi.fn(async (path: string) => ({
+    title: path.includes('kick') ? 'Kick' : 'Snare',
+    artist: 'A',
+  }))
+
+  it('converts the visible selection from the row menu, with the verb the button shows', async () => {
+    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.aiff', inPlace: false })
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']),
+      readTags: tagged,
+      processTrack,
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.contextMenu(rows[1])
+    const convert = await screen.findByTestId('track-menu-convert')
+    expect(convert).toHaveTextContent(screen.getByTestId('process-btn').textContent ?? '')
+    fireEvent.click(convert)
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+  })
+
+  it('converts only the clicked row when the search hides the rest of the selection', async () => {
+    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.aiff', inPlace: false })
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']),
+      readTags: tagged,
+      processTrack,
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'kick' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByTestId('track-menu-convert'))
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    expect(processTrack).toHaveBeenCalledTimes(1)
+    expect(processTrack.mock.calls[0][0].inputPath).toBe('/music/kick.wav')
+  })
+
+  // jsdom never starts the audio, so whether it sounds is set on the element by hand.
+  function soundingIs(sounding: boolean): { mockRestore: () => void } {
+    return vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockReturnValue(!sounding)
+  }
+
+  it('plays the right-clicked row from its menu, and names Pause while it sounds', async () => {
+    setApi()
+    await renderApp()
+    const rows = await addTwoTracks()
+    expect(screen.queryByTestId('player')).toBeNull()
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-play'))
+    expect(await screen.findByTestId('player')).toBeInTheDocument()
+    const paused = soundingIs(true)
+    try {
+      fireEvent.contextMenu(rows[1])
+      expect(await screen.findByTestId('track-menu-play')).toHaveTextContent('Pause')
+    } finally {
+      paused.mockRestore()
+    }
+  })
+
+  // A track loaded in the player but paused is not playing: the menu offers to play it.
+  it('names Play on the loaded track while its audio is paused', async () => {
+    setApi()
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-play'))
+    expect(await screen.findByTestId('player')).toBeInTheDocument()
+    const paused = soundingIs(false)
+    try {
+      fireEvent.contextMenu(rows[1])
+      expect(await screen.findByTestId('track-menu-play')).toHaveTextContent(/^Play$/)
+    } finally {
+      paused.mockRestore()
+    }
+  })
+
+  // The entry says Play there, so it plays: the double click's toggle would shut the player.
+  it('resumes the paused track from its menu and keeps the player open', async () => {
+    setApi()
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-play'))
+    expect(await screen.findByTestId('player')).toBeInTheDocument()
+    const paused = soundingIs(false)
+    try {
+      vi.mocked(HTMLMediaElement.prototype.play).mockClear()
+      fireEvent.contextMenu(rows[1])
+      fireEvent.click(await screen.findByTestId('track-menu-play'))
+      await act(async () => {})
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('player')).not.toHaveAttribute('data-leaving')
+    } finally {
+      paused.mockRestore()
+    }
+  })
+
+  // The entry says Pause there, so it pauses: closing the player would lose the spot in the
+  // track and the card the DJ was listening from.
+  it('pauses the sounding track from its menu and keeps the player open', async () => {
+    setApi()
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-play'))
+    expect(await screen.findByTestId('player')).toBeInTheDocument()
+    const sounding = soundingIs(true)
+    try {
+      vi.mocked(HTMLMediaElement.prototype.pause).mockClear()
+      fireEvent.contextMenu(rows[1])
+      fireEvent.click(await screen.findByTestId('track-menu-play'))
+      await act(async () => {})
+      expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('player')).not.toHaveAttribute('data-leaving')
+    } finally {
+      sounding.mockRestore()
+    }
+  })
+
+  // With the player open, picking another row already starts it, so Return on it a moment
+  // later is the DJ asking to hear it, never to shut the player they are listening from.
+  it('keeps the followed row sounding when Return lands on it after a pause for thought', async () => {
+    setApi()
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-play'))
+    expect(await screen.findByTestId('player')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await act(async () => {})
+    const sounding = soundingIs(true)
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5000)
+    try {
+      vi.mocked(HTMLMediaElement.prototype.pause).mockClear()
+      fireEvent.keyDown(screen.getAllByTestId('track-row')[0], { key: 'Enter' })
+      await act(async () => {})
+      expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled()
+      expect(screen.getByTestId('player')).not.toHaveAttribute('data-leaving')
+    } finally {
+      later.mockRestore()
+      sounding.mockRestore()
+    }
+  })
+
+  // Return never stops: on the paused track it picks up where the DJ left it.
+  it('resumes the paused track on Return and keeps the player open', async () => {
+    setApi()
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.contextMenu(rows[1])
+    fireEvent.click(await screen.findByTestId('track-menu-play'))
+    expect(await screen.findByTestId('player')).toBeInTheDocument()
+    const paused = soundingIs(false)
+    try {
+      vi.mocked(HTMLMediaElement.prototype.play).mockClear()
+      fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Enter' })
+      await act(async () => {})
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('player')).not.toHaveAttribute('data-leaving')
+    } finally {
+      paused.mockRestore()
+    }
+  })
+
+  // With a copy of the track in Apple Music the editor's button updates that copy, so the
+  // menu's Convert must write the tags into the copy too and leave the original as it is.
+  it('runs the library action on the copy instead of converting the original', async () => {
+    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.aiff', inPlace: false })
+    setApi({
+      platform: 'darwin',
+      getSettings: vi.fn().mockResolvedValue(settings({ addToAppleMusic: true })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'My Song', artist: 'Artist' }),
+      loadAppleMusicLibrary: vi
+        .fn()
+        .mockResolvedValue([
+          { title: 'My Song', artist: 'Artist', persistentId: '0123456789ABCDEF' },
+        ]),
+      appleMusicEntryLocation: vi.fn().mockResolvedValue('/music/old/my-song.aiff'),
+      appleMusicEntryMeta: vi.fn<Api['appleMusicEntryMeta']>().mockResolvedValue(null),
+      fileExists: vi.fn().mockResolvedValue(true),
+      readCoverFull: vi.fn<Api['readCoverFull']>().mockResolvedValue(null),
+      properties: vi.fn().mockResolvedValue({
+        container: 'wav',
+        codec: 'pcm_s16le',
+        sampleRateHz: 44100,
+        bitDepth: 16,
+        channels: 2,
+        bitrateKbps: 1411,
+        sizeBytes: 9_000_000,
+        createdMs: null,
+        modifiedMs: null,
+        tagFormats: [],
+      }),
+      loudness: vi.fn().mockResolvedValue({
+        integratedLufs: -12.2,
+        truePeakDb: -0.5,
+        lra: 6,
+        channelBalanceDb: null,
+        dcOffset: null,
+        crestDb: 13.2,
+        noiseFloorDb: null,
+        peakCount: 2,
+      }),
+      fingerprint: vi.fn(async (path: string) => path),
+      comparePair: vi
+        .fn()
+        .mockResolvedValue({ correlation: 0.9956, residualDb: -20.5, gainDb: -2.2 }),
+      processTrack,
+    })
+    await renderApp()
+    const rows = await addOneTrack()
+    fireEvent.click(rows[0])
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/), {
+      timeout: 3000,
+    })
+    await screen.findByTestId('library-row')
+    fireEvent.contextMenu(rows[0])
+    const convert = await screen.findByTestId('track-menu-convert')
+    expect(convert).toHaveTextContent(/^Update$/)
+    fireEvent.click(convert)
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
+    expect(processTrack.mock.calls[0][0]).toMatchObject({
+      inputPath: '/music/old/my-song.aiff',
+      tagsInPlace: true,
+    })
+  })
+
+  // The right click opens the row in the editor, whose button reports its verb only once it
+  // has drawn. The menu is already up by then and must take that verb: left as it was drawn,
+  // it read "Convert current track", or the verb of the track open before.
+  it('names the verb of the right-clicked row once the editor opens it', async () => {
+    setApi({
+      platform: 'darwin',
+      getSettings: vi.fn().mockResolvedValue(settings({ addToAppleMusic: true })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']),
+      readTags: vi.fn(async (path: string) =>
+        path.includes('kick')
+          ? { title: 'Kick', artist: 'A' }
+          : { title: 'My Song', artist: 'Artist' },
+      ),
+      loadAppleMusicLibrary: vi
+        .fn()
+        .mockResolvedValue([
+          { title: 'My Song', artist: 'Artist', persistentId: '0123456789ABCDEF' },
+        ]),
+      appleMusicEntryLocation: vi.fn().mockResolvedValue('/music/old/my-song.aiff'),
+      appleMusicEntryMeta: vi.fn<Api['appleMusicEntryMeta']>().mockResolvedValue(null),
+      fileExists: vi.fn().mockResolvedValue(true),
+      readCoverFull: vi.fn<Api['readCoverFull']>().mockResolvedValue(null),
+      fingerprint: vi.fn(async (path: string) => path),
+      comparePair: vi
+        .fn()
+        .mockResolvedValue({ correlation: 0.9956, residualDb: -20.5, gainDb: -2.2 }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1])
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/), {
+      timeout: 3000,
+    })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.contextMenu(rows[1])
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/), {
+      timeout: 3000,
+    })
+    expect(screen.getByTestId('track-menu-convert')).toHaveTextContent(/^Update$/)
   })
 })

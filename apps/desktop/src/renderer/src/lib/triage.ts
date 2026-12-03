@@ -471,7 +471,7 @@ export function searchMatcher(query: string): (track: TrackItem) => boolean {
 
 // The list sort modes: the drop order ('import'), or by name, artist, length, source
 // format (which groups a mixed crate by container), album order (disc, then track), tempo,
-// key (around the Camelot wheel), year or quality verdict (worst first).
+// key (around the Camelot wheel), year or quality verdict.
 export type TrackSort =
   | 'import'
   | 'name'
@@ -491,6 +491,15 @@ export type TrackSort =
 // The sort direction. 'import' has none (it's the drop order), so the toggle is hidden
 // there; every other mode flips between ascending and descending.
 export type SortDir = 'asc' | 'desc'
+
+const DESCENDING_FIRST: ReadonlySet<TrackSort> = new Set(['bpm', 'quality', 'loudness'])
+
+// What you look for in these fields sits at the top of a descending list: the fastest, the
+// best and the loudest. Stars and date added keep their values negated in sortTracks, so
+// their ascending list already starts with the best rated and the newest.
+export function initialSortDir(sort: TrackSort): SortDir {
+  return DESCENDING_FIRST.has(sort) ? 'desc' : 'asc'
+}
 
 // One shared collator instead of per-comparison localeCompare: the sort re-runs on
 // every list-affecting render (each editor keystroke while a sort is active), and
