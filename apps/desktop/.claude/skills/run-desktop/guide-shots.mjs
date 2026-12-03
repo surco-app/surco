@@ -37,7 +37,7 @@ const WIDTH = 1440
 const HEIGHT = 867
 const outDir = join(webDir, 'public/guide')
 
-export async function launch(lang, extra = {}) {
+export async function launch(lang, extra = {}, env = {}) {
   const ud = join(tmpdir(), `surco-guide-shots-${lang}-${Date.now()}`)
   mkdirSync(ud, { recursive: true })
   writeFileSync(
@@ -58,7 +58,7 @@ export async function launch(lang, extra = {}) {
   const app = await electron.launch({
     executablePath: quiet.executablePath,
     args: [quiet.entry, '--force-device-scale-factor=1', `--user-data-dir=${ud}`],
-    env: { ...process.env, ...quiet.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
+    env: { ...process.env, ...quiet.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1', ...env },
   })
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
@@ -349,6 +349,11 @@ export const TRACKLIST_SCENE = {
   },
 }
 
+// Surco asks to quit rekordbox before writing whenever the program runs, whatever library
+// it is pointed at, and that question never shows over the hidden window. The session is
+// written to the clone, so the rekordbox check alone answers "closed" for this launch.
+const REKORDBOX_CLOSED = { PATH: `${join(here, 'fake-bin')}:${process.env.PATH}` }
+
 const FOLDER_ROLES = {
   BASES: 'base',
   CANTADITAS: 'vocal',
@@ -446,7 +451,11 @@ async function main() {
     if (want('sesion')) {
       const clone = join(tmpdir(), 'surco-guide-rekordbox')
       rmSync(clone, { recursive: true, force: true })
-      const { app, page } = await launch(lang, { rekordboxDbPath: rekordboxClone() })
+      const { app, page } = await launch(
+        lang,
+        { rekordboxDbPath: rekordboxClone() },
+        REKORDBOX_CLOSED,
+      )
       await shoot(app, page, lang, 'sesion', SESSION_SCENE)
       app.process().kill('SIGKILL')
       rmSync(clone, { recursive: true, force: true })

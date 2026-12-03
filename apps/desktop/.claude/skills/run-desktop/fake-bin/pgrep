@@ -1,0 +1,3 @@
+#!/bin/sh
+if [ "$*" = "-x rekordbox" ]; then exit 1; fi
+exec /usr/bin/pgrep "$@"
