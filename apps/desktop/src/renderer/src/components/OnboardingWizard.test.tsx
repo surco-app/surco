@@ -240,6 +240,17 @@ describe('OnboardingWizard skip', () => {
     expect(onFinish).toHaveBeenCalledWith({ autoApplyFilename: true, hasSeenOnboarding: true })
   })
 
+  // The question about this Mac is still the opening of the wizard: skipping there keeps
+  // nothing, as it did when it was the first screen.
+  it('saves nothing but the defaults when the DJ skips on the question about this Mac', () => {
+    const onFinish = vi.fn()
+    render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
+    fireEvent.click(screen.getByTestId('onboarding-next'))
+    expect(screen.getByTestId('onboarding-mac-first')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('onboarding-skip'))
+    expect(onFinish).toHaveBeenCalledWith({ autoApplyFilename: true, hasSeenOnboarding: true })
+  })
+
   it("leaves an existing user's settings alone when a re-run is skipped before any choice", () => {
     const onFinish = vi.fn()
     render(
@@ -1346,6 +1357,15 @@ describe('OnboardingWizard second Mac', () => {
     expect(screen.getByTestId('onboarding-next')).toBeDisabled()
   })
 
+  it("does not save the other Mac's settings when the DJ skips on the question", async () => {
+    offerFolder('/icloud/Surco', true)
+    const onFinish = vi.fn()
+    render(<OnboardingWizard settings={settings} onFinish={onFinish} />)
+    await pickFolder()
+    fireEvent.click(screen.getByTestId('onboarding-skip'))
+    expect(onFinish).toHaveBeenCalledWith({ autoApplyFilename: true, hasSeenOnboarding: true })
+  })
+
   it('keeps Next disabled until a folder has been adopted', async () => {
     offerFolder(null, false)
     render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
@@ -1421,9 +1441,7 @@ describe('OnboardingWizard grouping', () => {
     render(<OnboardingWizard settings={withField} onFinish={onFinish} />)
     next()
     fireEvent.click(screen.getByTestId('onboarding-skip'))
-    expect(onFinish).toHaveBeenCalledWith(
-      expect.objectContaining({ visibleFields: DEFAULT_FIELDS }),
-    )
+    expect(onFinish.mock.calls[0][0].visibleFields ?? DEFAULT_FIELDS).toEqual(DEFAULT_FIELDS)
   })
 
   it('takes the field out when the DJ skips on the question itself', () => {

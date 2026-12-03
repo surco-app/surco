@@ -198,6 +198,9 @@ export function OnboardingWizard({
       setFolderProblem('failed')
     }
   }
+  // The welcome and the question about this Mac open the wizard: skipping on either keeps
+  // nothing, the folder from another Mac included.
+  const lastOpeningStep = Math.max(0, STEPS.indexOf('mac'))
   function finish(): void {
     if (adoptedDir !== null) {
       onFinish(buildAdoptedPatch(local))
@@ -759,7 +762,9 @@ export function OnboardingWizard({
             <button
               type="button"
               data-testid="onboarding-skip"
-              onClick={() => (step > 0 ? finish() : onFinish(buildOnboardingPatch(null, settings)))}
+              onClick={() =>
+                step > lastOpeningStep ? finish() : onFinish(buildOnboardingPatch(null, settings))
+              }
               className="press rounded-lg px-3 py-2 text-sm text-fg-muted hover:text-fg"
             >
               {tr('onboarding.skip')}
