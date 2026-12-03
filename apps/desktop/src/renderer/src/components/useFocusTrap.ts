@@ -13,7 +13,11 @@ const FOCUSABLE_SELECTOR = FOCUSABLE.join(', ')
 
 export function wrapTab(node: HTMLElement, e: KeyboardEvent | React.KeyboardEvent): void {
   if (e.key !== 'Tab') return
-  const els = Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+  // A control out of the tab order (tabindex -1) can take the focus but is never where Tab
+  // stops, so it cannot be the end the wrap waits for.
+  const els = Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) => el.getAttribute('tabindex') !== '-1',
+  )
   if (els.length === 0) return
   const first = els[0]
   const last = els[els.length - 1]
