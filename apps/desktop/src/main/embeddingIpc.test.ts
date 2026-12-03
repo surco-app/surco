@@ -418,6 +418,46 @@ describe('tracks that cannot be embedded', () => {
   })
 })
 
+describe('switching off while tracks wait', () => {
+  // The inference thread ended with the switch; a decode that finishes afterwards must not
+  // start it again and load the model from the files being deleted.
+  it('does not start inference for a track whose decode ends after the switch went off', async () => {
+    let decoded: (pcm: Float32Array) => void = () => {}
+    vi.mocked(decodeMono16k).mockImplementation(
+      () => new Promise<Float32Array>((resolve) => (decoded = resolve)),
+    )
+    await start({ assetsPresent: true, setting: true })
+    const computing = invoke('similar:compute', await makeFile())
+    await vi.waitFor(() => expect(decodeMono16k).toHaveBeenCalled())
+
+    await invoke('similar:disable')
+    decoded(new Float32Array(32000))
+
+    expect(await computing).toBe(false)
+    expect(embedInWorker).not.toHaveBeenCalled()
+  })
+
+  it('does not decode a track still queued in the analysis lane when the switch goes off', async () => {
+    let queued: (() => unknown) | undefined
+    vi.mocked(analysisLimiter.run).mockImplementationOnce(
+      (fn: () => unknown) =>
+        new Promise((resolve) => {
+          queued = () => resolve(fn())
+        }) as never,
+    )
+    await start({ assetsPresent: true, setting: true })
+    const computing = invoke('similar:compute', await makeFile())
+    await vi.waitFor(() => expect(queued).toBeDefined())
+
+    await invoke('similar:disable')
+    queued?.()
+
+    expect(await computing).toBe(false)
+    expect(decodeMono16k).not.toHaveBeenCalled()
+    expect(embedInWorker).not.toHaveBeenCalled()
+  })
+})
+
 describe('a broken startup', () => {
   it('never rejects to the renderer when the asset check throws', async () => {
     vi.mocked(embeddingAssetsReady).mockRejectedValue(new Error('disk'))

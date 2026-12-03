@@ -103,10 +103,15 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
   }
 
   const embed = async (path: string, mtimeMs: number): Promise<boolean> => {
+    // A track queued in the low lane can start after the switch went off
+    if (status.state !== 'ready') return false
     const vectors = await store()
     const startedAt = epoch
     try {
       const pcm = await decodeMono16k(path)
+      // disable() ended the inference thread during the decode; calling it would start a new
+      // one that loads the model from the files being deleted
+      if (epoch !== startedAt) return false
       const vector = await embedInWorker(assetsDir, pcm)
       // disable() may have cleared the store while this track was decoding
       if (status.state !== 'ready') return false
