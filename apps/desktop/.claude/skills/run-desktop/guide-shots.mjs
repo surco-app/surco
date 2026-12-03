@@ -401,6 +401,19 @@ async function shoot(app, page, lang, id, scene) {
   console.log(`${id} ${lang}`)
 }
 
+// Killed rather than closed, so nothing is ever saved back, and killed even when a scene
+// throws, or the app outlives the script.
+async function onRekordboxClone(lang, run, env = {}) {
+  let app
+  try {
+    const launched = await launch(lang, { rekordboxDbPath: rekordboxClone() }, env)
+    app = launched.app
+    await run(launched.app, launched.page)
+  } finally {
+    app?.process().kill('SIGKILL')
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2)
   const langFlag = args.indexOf('--lang')
@@ -421,23 +434,20 @@ async function main() {
       for (const [id, scene] of plain) await shoot(app, page, lang, id, scene)
       await app.close()
     }
-    if (want('rekordbox')) {
-      const { app, page } = await launch(lang, { rekordboxDbPath: rekordboxClone() })
-      await shoot(app, page, lang, 'rekordbox', REKORDBOX_SCENE)
-      app.process().kill('SIGKILL')
-    }
-    if (want('tracklist')) {
-      const { app, page } = await launch(lang, { rekordboxDbPath: rekordboxClone() })
-      await shoot(app, page, lang, 'tracklist', TRACKLIST_SCENE)
-      app.process().kill('SIGKILL')
-    }
+    if (want('rekordbox'))
+      await onRekordboxClone(lang, (app, page) =>
+        shoot(app, page, lang, 'rekordbox', REKORDBOX_SCENE),
+      )
+    if (want('tracklist'))
+      await onRekordboxClone(lang, (app, page) =>
+        shoot(app, page, lang, 'tracklist', TRACKLIST_SCENE),
+      )
     const library = Object.entries(LIBRARY_SCENES).filter(([id]) => want(id))
-    if (library.length) {
-      const { app, page } = await launch(lang, { rekordboxDbPath: rekordboxClone() })
-      await loadRekordboxPlaylist(page)
-      for (const [id, scene] of library) await shoot(app, page, lang, id, scene)
-      app.process().kill('SIGKILL')
-    }
+    if (library.length)
+      await onRekordboxClone(lang, async (app, page) => {
+        await loadRekordboxPlaylist(page)
+        for (const [id, scene] of library) await shoot(app, page, lang, id, scene)
+      })
     const album = Object.entries(ALBUM_SCENES).filter(([id]) => want(id))
     if (album.length) {
       const { app, page } = await launch(lang)
@@ -451,14 +461,15 @@ async function main() {
     if (want('sesion')) {
       const clone = join(tmpdir(), 'surco-guide-rekordbox')
       rmSync(clone, { recursive: true, force: true })
-      const { app, page } = await launch(
-        lang,
-        { rekordboxDbPath: rekordboxClone() },
-        REKORDBOX_CLOSED,
-      )
-      await shoot(app, page, lang, 'sesion', SESSION_SCENE)
-      app.process().kill('SIGKILL')
-      rmSync(clone, { recursive: true, force: true })
+      try {
+        await onRekordboxClone(
+          lang,
+          (app, page) => shoot(app, page, lang, 'sesion', SESSION_SCENE),
+          REKORDBOX_CLOSED,
+        )
+      } finally {
+        rmSync(clone, { recursive: true, force: true })
+      }
     }
   }
 }
