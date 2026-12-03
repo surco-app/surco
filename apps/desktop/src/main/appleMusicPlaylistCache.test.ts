@@ -23,7 +23,7 @@ import {
   savePlaylistMembers,
   saveTrackLocations,
 } from './appleMusicPlaylistCache'
-import { readLibraryPlaylist } from './appleMusicPlaylists'
+import { readLibraryPlaylist, relocateMusicTracks } from './appleMusicPlaylists'
 
 afterAll(() => rmSync(app.getPath('userData'), { recursive: true, force: true }))
 
@@ -336,5 +336,86 @@ describe('a library read after Music moved its media folder', () => {
     await readLibraryPlaylist('PLAYLIST', async () => listing, exists, shares)
 
     expect(exists).toHaveBeenCalledTimes(1)
+  })
+})
+
+// A playlist read trusts one file per folder on a network share, as checking each one there
+// cost 9 to 18 s; the list's own disk check after it paints still finds every file that is
+// gone, and those come back here so a folder Music moved only in part is noticed too.
+describe('relocating the Music tracks the disk check found gone', () => {
+  const US = '\u001f'
+  const RS = '\u001e'
+  const A = 'AAAAAAAAAAAAAAA1'
+  const B = 'BBBBBBBBBBBBBBB2'
+  const C = 'CCCCCCCCCCCCCCC3'
+  const OLD = '/Volumes/Old/Music/Media.localized/'
+  const NEW = '/Volumes/Public/Music/Media.localized/'
+
+  it('takes the new file of a gone track Music moved, leaving the ones that stayed', async () => {
+    saveTrackLocations({
+      [A]: { path: `${OLD}Music/X/a.wav`, modified: 'M' },
+      [B]: { path: `${OLD}Music/Y/b.wav`, modified: 'M' },
+      [C]: { path: `${OLD}Music/Z/c.wav`, modified: 'M' },
+    })
+    const scripts: string[] = []
+    const run = vi.fn(async (script: string) => {
+      scripts.push(script)
+      return `${B}${US}${NEW}Music/Y/b.wav${RS}${C}${US}${NEW}Music/Z/c.wav`
+    })
+
+    expect(
+      await relocateMusicTracks(
+        [
+          { persistentId: B, path: `${OLD}Music/Y/b.wav` },
+          { persistentId: C, path: `${OLD}Music/Z/c.wav` },
+        ],
+        run,
+      ),
+    ).toEqual([B, C])
+
+    expect(loadTrackLocations()[B]).toEqual({ path: `${NEW}Music/Y/b.wav`, modified: 'M' })
+    expect(loadTrackLocations()[C]?.path).toBe(`${NEW}Music/Z/c.wav`)
+    expect(loadTrackLocations()[A]?.path).toBe(`${OLD}Music/X/a.wav`)
+    expect(scripts.join()).not.toContain(A)
+  })
+
+  // A deleted file leaves Music pointing at the same path on every open: one question per
+  // folder, not one per dead file, and nothing to read again.
+  it('asks about one gone track per folder and changes nothing when Music still has it there', async () => {
+    saveTrackLocations({
+      [B]: { path: `${OLD}Music/Y/b.wav`, modified: 'M' },
+      [C]: { path: `${OLD}Music/Z/c.wav`, modified: 'M' },
+    })
+    const scripts: string[] = []
+    const run = vi.fn(async (script: string) => {
+      scripts.push(script)
+      return `${B}${US}${OLD}Music/Y/b.wav`
+    })
+
+    expect(
+      await relocateMusicTracks(
+        [
+          { persistentId: B, path: `${OLD}Music/Y/b.wav` },
+          { persistentId: C, path: `${OLD}Music/Z/c.wav` },
+        ],
+        run,
+      ),
+    ).toEqual([])
+
+    expect(scripts).toHaveLength(1)
+    expect(scripts[0]).not.toContain(C)
+    expect(loadTrackLocations()[C]?.path).toBe(`${OLD}Music/Z/c.wav`)
+  })
+
+  // The list may have come from Music's own read or from a snapshot, not from the cache: Music
+  // giving the file the list already had is no move, whatever the cache held.
+  it('takes as moved only a file other than the one the list had', async () => {
+    saveTrackLocations({ [B]: { path: `${OLD}Music/Y/b.wav`, modified: 'M' } })
+    const run = vi.fn(async () => `${B}${US}${NEW}Music/Y/b.wav`)
+
+    const moved = await relocateMusicTracks([{ persistentId: B, path: `${NEW}Music/Y/b.wav` }], run)
+
+    expect(moved).toEqual([])
+    expect(run).toHaveBeenCalledTimes(1)
   })
 })

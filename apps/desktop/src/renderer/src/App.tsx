@@ -894,6 +894,8 @@ export default function App(): React.JSX.Element {
   // gated on a token and only fires once a file's own metadata is read so the search
   // has a query. Queued visible-only, so a big folder probes the rows in view as they
   // scroll past rather than firing every file at the rate limit.
+  // The Music playlist read again after Music moved files it lacked: that read gives the notice.
+  const relocatingPlaylist = useRef<string | null>(null)
   const {
     tracks,
     pendingNew,
@@ -1015,6 +1017,22 @@ export default function App(): React.JSX.Element {
       pushImportNotice(store, 'meta-read-failed', tr('notices.metaReadFailed', { count })),
     onMetaFilesMissing: (count) =>
       pushImportNotice(store, 'meta-files-missing', tr('notices.metaFilesMissing', { count })),
+    // Music may have moved them, in a folder a read took as unmoved from one file: the open
+    // playlist is then read again at their new files, and that read says what is still missing.
+    // The snapshot painted while Music is read is left alone, so Music is not asked twice.
+    onMusicFilesGone: async (tracks) => {
+      const id = browser.playlist?.id
+      if (!id || browser.entriesFetching) return []
+      const relocated = await window.api.relocateAppleMusicTracks(tracks)
+      if (relocated.length > 0) {
+        relocatingPlaylist.current = `appleMusic:${id}`
+        void queryClient.invalidateQueries({
+          queryKey: ['source-playlist', 'appleMusic', id],
+          exact: true,
+        })
+      }
+      return relocated
+    },
     // Same card as the files missing when the playlist opened: the background check found
     // these gone later, since the files Surco knows are taken as there at the opening.
     onSourceFilesGone: (count) => {
@@ -1601,6 +1619,10 @@ export default function App(): React.JSX.Element {
       const opened = `${sourceKind}:${sourcePlaylist.id}`
       if (opened !== showingOpening.current) return
       setCheckedPlaylist(opened)
+      if (relocatingPlaylist.current === opened) {
+        relocatingPlaylist.current = null
+        return
+      }
       if (noticedPlaylist.current === opened) return
       noticedPlaylist.current = opened
       const noFile = sourceEntries.filter((e) => !e.separator && e.path === null).length

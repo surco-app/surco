@@ -129,6 +129,9 @@ interface Params {
   // How many rows of an open playlist went because the background check found their files
   // gone, so App can say so as it does for the ones missing when the playlist opens.
   onSourceFilesGone?: (count: number) => void
+  // The Music tracks of a playlist being opened whose files the disk lacks, with those files.
+  // Gives the ones Music has at a new file: the playlist is read again, so they are not missing.
+  onMusicFilesGone?: (tracks: { persistentId: string; path: string }[]) => Promise<string[]>
   // Fired once per addPaths call with the deduped batch of genuinely new paths, right
   // after they're known and before their metadata reads resolve — App's hook for seeding
   // the disk-cached quality/clipping verdicts (seedCachedAnalyses) in one round trip so
@@ -225,6 +228,7 @@ export function useTrackLibrary({
   onMetaReadFailed,
   onMetaFilesMissing,
   onSourceFilesGone,
+  onMusicFilesGone,
   onPathsAdded,
   filesOpen = true,
 }: Params): TrackLibrary {
@@ -1254,7 +1258,23 @@ export function useTrackLibrary({
       if (firstKept)
         setSelection((s) => (s.anchor ? s : { ids: [firstKept.id], anchor: firstKept.id }))
     }
-    return gone.size + knownGone.size + (await goneElsewhere())
+    const goneTracks =
+      source === 'appleMusic'
+        ? fresh.flatMap((e) =>
+            gone.has(same(e.path)) && e.musicPersistentId
+              ? [{ persistentId: e.musicPersistentId, path: e.path }]
+              : [],
+          )
+        : []
+    const relocated = new Set(
+      goneTracks.length > 0 && onMusicFilesGone
+        ? await onMusicFilesGone(goneTracks).catch(() => [])
+        : [],
+    )
+    const moved = new Set(
+      goneTracks.filter((t) => relocated.has(t.persistentId)).map((t) => same(t.path)),
+    )
+    return gone.size - moved.size + knownGone.size + (await goneElsewhere())
   }
 
   // Publishes to the live crate as well as to state, for the same reason the import

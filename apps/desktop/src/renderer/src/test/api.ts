@@ -437,6 +437,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     loadAppleMusicPlaylistsCached: async () => null,
     loadAppleMusicPlaylistCached: async () => null,
     loadAppleMusicRecentCount: async () => 0,
+    relocateAppleMusicTracks: async () => [],
     loadEngineLibrary: async () => [],
     addToAppleMusic: async () => undefined,
     updateAppleMusic: async () => undefined,
