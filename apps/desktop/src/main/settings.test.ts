@@ -830,6 +830,24 @@ describe('replaceSettings', () => {
     expect(getSettings().conversionCount).toBe(before.conversionCount)
     expect(getSettings().stats.imported).toBe(before.stats.imported)
   })
+
+  // The engine and its vectors stay on this Mac through a restore: a switch rebuilt as off
+  // would make the next launch delete every vector, and one restored as on would claim an
+  // engine this Mac never downloaded.
+  it("keeps this machine's Suenan parecido switch and invitation whatever the backup says", () => {
+    saveSettings({ similarSound: true, similarInviteDismissed: true })
+
+    replaceSettings({ theme: 'dark', similarSound: false, similarInviteDismissed: false })
+
+    expect(getSettings().similarSound).toBe(true)
+    expect(getSettings().similarInviteDismissed).toBe(true)
+
+    saveSettings({ similarSound: false, similarInviteDismissed: false })
+    replaceSettings({ similarSound: true, similarInviteDismissed: true })
+
+    expect(getSettings().similarSound).toBe(false)
+    expect(getSettings().similarInviteDismissed).toBe(false)
+  })
 })
 
 describe('token sync', () => {

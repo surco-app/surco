@@ -637,10 +637,18 @@ const MACHINE_PATH_KEYS = [
   'virtualdjLibraryDir',
 ] as const satisfies readonly (keyof Settings)[]
 
+// The engine and its vectors are on this disk whatever a backup says: rebuilt as off, the
+// switch would make the next launch delete every vector while the engine stays ready.
+const MACHINE_STATE_KEYS = [
+  'similarSound',
+  'similarInviteDismissed',
+] as const satisfies readonly (keyof Settings)[]
+
 export function replaceSettings(imported: Partial<Settings>): Settings {
   const current = getSettings()
   const next = mergeSettings(defaults, sanitizeSettingsPatch(imported))
   for (const key of INTERNAL_ONLY_KEYS) next[key] = current[key] as never
+  for (const key of MACHINE_STATE_KEYS) next[key] = current[key] as never
   for (const key of MACHINE_PATH_KEYS) {
     const wanted = imported[key]
     if (!wanted || !(existsSync(wanted) || existsSync(dirname(wanted)))) next[key] = current[key]
