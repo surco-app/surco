@@ -796,7 +796,7 @@ const TrackRow = memo(function TrackRow({
               : e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
             if (e.key === ' ' && toggleChord) {
               e.preventDefault()
-              onSelect(t.id, { meta: true })
+              if (!e.repeat) onSelect(t.id, { meta: true })
               return
             }
             // The browser turns a bare Enter on a button into a modifier-less click, which

@@ -2106,6 +2106,15 @@ describe('TrackList keyboard selection', () => {
     expect(onSelect).toHaveBeenCalledTimes(1)
   })
 
+  // A held key repeats, and each repeat would flip the row back and forth while the key is down.
+  it('toggles the row once while Shift+Space is held', () => {
+    const { onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a')
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.keyDown(rows[1], { key: ' ', shiftKey: true })
+    expect(fireEvent.keyDown(rows[1], { key: ' ', shiftKey: true, repeat: true })).toBe(false)
+    expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps Ctrl+Space for it on Windows and Linux', () => {
     api.platform = 'win32'
     const { onSelect } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a')
