@@ -2667,13 +2667,6 @@ export default function App(): React.JSX.Element {
     sourceProgram,
     selectedTracks,
   })
-  const listHandoff = useSkeletonHandoff(
-    browser.entriesLoading,
-    review === null &&
-      !browser.entriesLoading &&
-      !(browser.entriesFailed && browser.source) &&
-      !(!(browser.source && browser.playlist) && listedCount === 0),
-  )
   // Whenever the open playlist's rows change (its arrival after a switch, a row removed
   // from it, a re-read after rekordbox changed it), the selection keeps only rows it shows:
   // the others stay in the collection, and selected they would reach the row menu and
@@ -4168,13 +4161,24 @@ export default function App(): React.JSX.Element {
       browser,
     },
   )
-  const matchingSuggestions = useMatchingSuggestions({
+  const { suggestions: matchingSuggestions, waiting: suggestionsWaiting } = useMatchingSuggestions({
     program: sourceProgram,
     tree: browser.tree,
     made: sessionsMade,
     matched: matchedPairs,
     dismissed: matchingDismissed,
   })
+  // In Matching the suggestions sit above the rows, so the rows wait for them in their
+  // skeleton: arriving later, the block pushed every row down under the DJ's pointer.
+  const listLoading =
+    browser.entriesLoading || (browser.playlist?.id === MATCHING_ID && suggestionsWaiting)
+  const listHandoff = useSkeletonHandoff(
+    listLoading,
+    review === null &&
+      !listLoading &&
+      !(browser.entriesFailed && browser.source) &&
+      !(!(browser.source && browser.playlist) && listedCount === 0),
+  )
   const suggestedForSelected = useMemo(
     () =>
       suggestionSelf
@@ -5545,7 +5549,7 @@ export default function App(): React.JSX.Element {
                           busy={reviewBusy}
                           scopeName={review?.source === 'list' ? review.name : undefined}
                         />
-                      ) : browser.entriesLoading ? (
+                      ) : listLoading ? (
                         // A playlist still being read is not an empty result: "No tracks
                         // match" here read as the playlist having nothing in it.
                         <TrackListSkeleton

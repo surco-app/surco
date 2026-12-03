@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { DjProgram } from '../../../shared/djProgram'
 import { type PairSuggestion, suggestPairs } from '../../../shared/matchingSuggestions'
 import type { SourceNode, SourcePlaylistEntry } from '../../../shared/types'
@@ -51,20 +51,29 @@ export function useMatchingSuggestions({
   made: readonly string[]
   matched: readonly (readonly [string, string])[] | undefined
   dismissed: readonly string[]
-}): PairSuggestion[] {
+}): { suggestions: PairSuggestion[]; waiting: boolean } {
   const mixed = useMemo(
     () => (program && tree ? mixedPlaylistIds(tree, new Set(made)) : []),
     [program, tree, made],
   )
-  const { data: sequences } = useQuery({
+  const {
+    data: sequences,
+    isLoading,
+    status,
+  } = useQuery({
     queryKey: ['source-tree', program, 'played', mixed],
     queryFn: () => playedTogether(program as DjProgram, mixed),
     enabled: program !== null && tree !== undefined,
     staleTime: Number.POSITIVE_INFINITY,
   })
-  return useMemo(
+  const suggestions = useMemo(
     () =>
       program && sequences && matched ? suggestPairs(sequences, matched, new Set(dismissed)) : [],
     [program, sequences, matched, dismissed],
   )
+  // Only the program's first answer, read or failed, is waited for. A later read (after a
+  // pair is made, or after a failed one) must not put the skeleton back over rows on screen.
+  const [answered, setAnswered] = useState<DjProgram | null>(null)
+  if (program && status !== 'pending' && answered !== program) setAnswered(program)
+  return { suggestions, waiting: isLoading && answered !== program }
 }

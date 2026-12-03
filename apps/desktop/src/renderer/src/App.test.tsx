@@ -6272,6 +6272,59 @@ describe('App source playlists', () => {
       expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/b.wav')
     })
 
+    // The suggestions sit above the rows: arriving after them, they pushed every row down
+    // under the pointer of a DJ already reaching for one.
+    it('keeps the Matching rows in their skeleton until the suggestions answer, then shows both at once', async () => {
+      let answer: (sequences: string[][]) => void = () => {}
+      const playedTogether = vi
+        .fn<ProgramReads['playedTogether']>()
+        .mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      await openFactory({ dj: playedReads({ playedTogether }) })
+      expect(screen.getAllByTestId('track-row')).toHaveLength(3)
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      await screen.findByTestId('source-playlist-loading')
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 50))
+      })
+      expect(screen.getByTestId('source-playlist-loading')).toBeInTheDocument()
+      expect(screen.queryByTestId('track-row')).toBeNull()
+      act(() =>
+        answer([
+          ['c-l1', 'c-l2'],
+          ['c-l2', 'c-l1'],
+          ['x', 'c-l1', 'c-l2'],
+        ]),
+      )
+      await waitFor(() => expect(screen.queryAllByTestId('track-row')).not.toHaveLength(0))
+      expect(screen.getByTestId('matching-suggestions')).toBeInTheDocument()
+    })
+
+    it('lets the Matching rows in without suggestions when they cannot be read', async () => {
+      const playedTogether = vi
+        .fn<ProgramReads['playedTogether']>()
+        .mockRejectedValue(new Error('unreadable'))
+      await openFactory({ dj: playedReads({ playedTogether }) })
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(screen.queryByTestId('matching-suggestions')).toBeNull()
+    })
+
+    it('never brings the skeleton back over the Matching rows when the suggestions are read again', async () => {
+      const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
+      const playedTogether = vi
+        .fn<ProgramReads['playedTogether']>()
+        .mockRejectedValueOnce(new Error('unreadable'))
+        .mockReturnValue(new Promise(() => {}))
+      await openFactory({ dj: playedReads({ playedTogether, match }) })
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.click(rowTitled('Alpha'))
+      fireEvent.click(await screen.findByTestId('matching-partner-remove'))
+      await waitFor(() => expect(playedTogether).toHaveBeenCalledTimes(2))
+      expect(screen.queryByTestId('source-playlist-loading')).toBeNull()
+      expect(screen.getAllByTestId('track-row')).not.toHaveLength(0)
+    })
+
     it('hides the suggestions while searching, so the blocks found are the first thing in view', async () => {
       await openFactory({ dj: playedReads() })
       fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
