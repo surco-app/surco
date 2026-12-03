@@ -384,7 +384,21 @@ describe('settleMarks', () => {
     expect(pending.all()).toEqual([])
   })
 
-  it('settle drops a refused mark without listing it, since the program kept its own cues', () => {
+  it('settle drops a mark the program refused as invalid without listing it, since writing it again would be refused again', () => {
+    const pending = createAutoMarkPending(memoryStore())
+    pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
+    pending.queued(PATH, 'rekordbox', 'op-1')
+    const review = { markedFor: vi.fn() }
+    settleMarks(
+      'rekordbox',
+      [outcome({ applied: false, notices: [{ code: 'cues-invalid', track: 'Song' }] })],
+      { pending, review },
+    )
+    expect(review.markedFor).not.toHaveBeenCalled()
+    expect(pending.all()).toEqual([])
+  })
+
+  it('settle keeps waiting a mark refused because the track’s cues changed, so the next read decides whether the DJ marked it or it still needs marking', () => {
     const pending = createAutoMarkPending(memoryStore())
     pending.add([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
     pending.queued(PATH, 'rekordbox', 'op-1')
@@ -392,13 +406,10 @@ describe('settleMarks', () => {
     settleMarks(
       'rekordbox',
       [outcome({ applied: false, notices: [{ code: 'cues-changed', track: 'Song' }] })],
-      {
-        pending,
-        review,
-      },
+      { pending, review },
     )
     expect(review.markedFor).not.toHaveBeenCalled()
-    expect(pending.all()).toEqual([])
+    expect(pending.all()).toEqual([{ path: PATH, program: 'rekordbox', addedAt: 1 }])
   })
 
   it('settle ignores outcomes of ops it did not queue', () => {

@@ -203,7 +203,11 @@ export function settleMarks(
       deps.review.markedFor(mark.path, program)
       listed = true
     }
-    deps.pending.remove(mark.path, program)
+    // The track's cues changed between the read and the write: the DJ may have marked it, or
+    // the program analysed it. The next read tells which.
+    if (!outcome.applied && outcome.notices.some((n) => n.code === 'cues-changed'))
+      deps.pending.release(mark.path, program)
+    else deps.pending.remove(mark.path, program)
   }
   return listed
 }
