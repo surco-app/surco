@@ -206,4 +206,25 @@ describe('wrapTab', () => {
     expect(carriedOn).toBe(false)
     expect(screen.getByTestId('last')).toHaveFocus()
   })
+
+  // A click on a control out of the tab order (a field's ↺) leaves the focus on it, past
+  // the last stop. Tab from there has nowhere further inside, so it wraps to the first.
+  it('wraps Tab from a control out of the tab order past the last stop', () => {
+    render(<Layer />)
+    screen.getByTestId('trail-out').focus()
+    const carriedOn = fireEvent.keyDown(screen.getByTestId('trail-out'), { key: 'Tab' })
+    expect(carriedOn).toBe(false)
+    expect(screen.getByTestId('first')).toHaveFocus()
+  })
+
+  it('wraps Shift+Tab from a control out of the tab order before the first stop', () => {
+    render(<Layer />)
+    screen.getByTestId('lead-out').focus()
+    const carriedOn = fireEvent.keyDown(screen.getByTestId('lead-out'), {
+      key: 'Tab',
+      shiftKey: true,
+    })
+    expect(carriedOn).toBe(false)
+    expect(screen.getByTestId('last')).toHaveFocus()
+  })
 })

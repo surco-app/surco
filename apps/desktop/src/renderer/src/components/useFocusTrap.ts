@@ -21,10 +21,16 @@ export function wrapTab(node: HTMLElement, e: KeyboardEvent | React.KeyboardEven
   if (els.length === 0) return
   const first = els[0]
   const last = els[els.length - 1]
-  if (e.shiftKey && document.activeElement === first) {
+  // The focus can also sit on one of those controls (a click on a field's ↺ puts it there),
+  // before the first stop or past the last, where Tab has nowhere further inside to go.
+  const at = document.activeElement
+  const follows = (a: Node, b: Node): boolean =>
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+  if (!at) return
+  if (e.shiftKey && (at === first || follows(at, first))) {
     e.preventDefault()
     last.focus()
-  } else if (!e.shiftKey && document.activeElement === last) {
+  } else if (!e.shiftKey && (at === last || follows(last, at))) {
     e.preventDefault()
     first.focus()
   }
