@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LIBRARY_PROGRAMS, type LibraryProgram, PROGRAM_CAN } from '../../../shared/djProgram'
 import type { Settings } from '../../../shared/types'
+import { useScrollAffordance } from '../hooks/useScrollAffordance'
 import { useStableCallback } from '../hooks/useStableCallback'
 import { type DESTINATIONS, fromDestination, toDestination } from '../lib/destination'
 import { type DetectedDjLibrary, detectedDjLibraries } from '../lib/djLibraries'
@@ -104,6 +105,17 @@ export function OnboardingWizard({
     ),
   )
   const [tokenOpen, setTokenOpen] = useState(() => settings.discogsToken !== '')
+  // The body keeps one height while a step's own choices grow or shrink what is inside
+  // it, so those choices recompute the fade along with the step.
+  const { ref: bodyRef, moreBelow } = useScrollAffordance([
+    step,
+    synced,
+    local,
+    audioIntents,
+    tokenOpen,
+    otherMac,
+    djLibraries,
+  ])
   // A detection landing after the user moved on would grow the wizard under them (the
   // count jumps and Finish turns into Next), so from the second step on the length holds.
   const movedOn = useRef(false)
@@ -290,6 +302,7 @@ export function OnboardingWizard({
         >
           <div
             key={step}
+            ref={bodyRef}
             data-testid="onboarding-step-body"
             data-dir={dir ?? undefined}
             style={{ height: STEP_BODY_HEIGHT }}
@@ -724,6 +737,14 @@ export function OnboardingWizard({
               </>
             )}
           </div>
+          {/* A sibling over the body's last lines, not a mask on it: a mask would also
+              fade the focus ring of a control sitting at the bottom edge. */}
+          <div
+            aria-hidden="true"
+            data-testid="onboarding-scroll-fade"
+            hidden={!moreBelow}
+            className="pointer-events-none relative -mt-10 h-10 shrink-0 bg-gradient-to-b from-transparent to-[var(--color-panel)]"
+          />
 
           <div className="mt-6 flex shrink-0 items-center justify-between border-t border-[var(--color-line)] pt-4">
             <button

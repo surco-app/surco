@@ -295,6 +295,46 @@ describe('OnboardingWizard card height', () => {
   })
 })
 
+describe('OnboardingWizard scroll edge', () => {
+  function scrolledTo(body: HTMLElement, scrollTop: number): void {
+    Object.defineProperty(body, 'clientHeight', { configurable: true, value: 400 })
+    Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 600 })
+    body.scrollTop = scrollTop
+    fireEvent.scroll(body)
+  }
+
+  // The format step ran past the bottom of the card and its last line sat cut by the
+  // edge, reading as the end of the step. The fade says it carries on below.
+  it('fades the step into the footer while there is more of it below', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    goTo('format')
+    scrolledTo(screen.getByTestId('onboarding-step-body'), 0)
+    expect(screen.getByTestId('onboarding-scroll-fade')).toBeVisible()
+  })
+
+  // The body holds its height while a choice grows what is inside it, so no scroll and no
+  // resize says the step now runs past the edge.
+  it('brings the fade back when a choice inside the step makes it run past the edge', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    goTo('search')
+    const body = screen.getByTestId('onboarding-step-body')
+    Object.defineProperty(body, 'clientHeight', { configurable: true, value: 400 })
+    Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 400 })
+    fireEvent.scroll(body)
+    expect(screen.getByTestId('onboarding-scroll-fade')).not.toBeVisible()
+    Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 600 })
+    fireEvent.click(screen.getByTestId('onboarding-token-add'))
+    expect(screen.getByTestId('onboarding-scroll-fade')).toBeVisible()
+  })
+
+  it('clears the fade once the end of the step is in view', () => {
+    render(<OnboardingWizard settings={settings} onFinish={() => {}} />)
+    goTo('format')
+    scrolledTo(screen.getByTestId('onboarding-step-body'), 200)
+    expect(screen.getByTestId('onboarding-scroll-fade')).not.toBeVisible()
+  })
+})
+
 describe('OnboardingWizard footer', () => {
   // Back appearing on the second step pushed the dots 76px to the left, so the first step
   // holds its place with a Back nobody can see, reach or hear.
