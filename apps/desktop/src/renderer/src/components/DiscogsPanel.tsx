@@ -1116,6 +1116,11 @@ function SkeletonRows({ testid, count }: { testid: string; count: number }): Rea
               <span className="mt-0.5 flex h-4 items-center">
                 <span className="skeleton-sweep h-2.5 w-1/2 rounded bg-[var(--color-panel-2)]" />
               </span>
+              {/* A Discogs card, the usual best match, carries the pressing line too: shaped
+                  like it, the best-match slot keeps its height when the pick lands. */}
+              <span className="mt-px flex h-4 items-center">
+                <span className="skeleton-sweep h-2.5 w-2/5 rounded bg-[var(--color-panel-2)]" />
+              </span>
             </span>
           </div>
         </div>
