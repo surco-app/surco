@@ -3513,18 +3513,24 @@ describe('CuesSection maximized grid', () => {
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toBeInTheDocument())
     for (const id of ['cues-grid-here', 'cues-grid-end']) {
-      const value = screen.getByTestId(id)
-      expect(value.style.minWidth).toBe('4ch')
-      expect(value.style.display).toBe('inline-block')
+      const slot = screen.getByTestId(`${id}-slot`)
+      expect(slot.style.minWidth).toBe('calc(4ch + 12px)')
+      expect(slot.style.display).toBe('inline-flex')
     }
   })
 
-  it('grows each grid offset to the left, so the digits change in place while the beat moves on', async () => {
+  // The width is held by the dot and the number together: held by the number alone, a short
+  // value like +1 stood two digits away from its own dot and read as belonging to nothing.
+  it('grows each grid offset to the left with its dot, so the digits change in place and the dot stays beside them', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(454) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toBeInTheDocument())
-    for (const id of ['cues-grid-here', 'cues-grid-end'])
-      expect(screen.getByTestId(id).style.textAlign).toBe('right')
+    for (const id of ['cues-grid-here', 'cues-grid-end']) {
+      const slot = screen.getByTestId(`${id}-slot`)
+      expect(slot.style.justifyContent).toBe('flex-end')
+      expect(slot).toContainElement(screen.getByTestId(`${id}-dot`))
+      expect(slot).toContainElement(screen.getByTestId(id))
+    }
   })
 
   it('keeps the clock as wide past ten minutes as before, so a long set does not shove the row when it gets there', async () => {

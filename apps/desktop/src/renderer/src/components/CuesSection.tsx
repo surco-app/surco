@@ -2849,17 +2849,18 @@ function GridOffset({
   tolerance: number
 }): React.JSX.Element {
   return (
-    <span className="flex items-center gap-1.5">
+    <span
+      data-testid={`${testid}-slot`}
+      style={{ display: 'inline-flex', minWidth: 'calc(4ch + 12px)', justifyContent: 'flex-end' }}
+      className="items-center gap-1.5"
+    >
       <span
+        data-testid={`${testid}-dot`}
         aria-hidden="true"
         className={`h-1.5 w-1.5 rounded-full ${Math.abs(ms) > tolerance ? 'bg-warn' : 'bg-good'}`}
       />
       <span className="sr-only">{label}</span>
-      <span
-        data-testid={testid}
-        style={{ display: 'inline-block', minWidth: '4ch', textAlign: 'right' }}
-        className="relative font-semibold tabular-nums text-fg"
-      >
+      <span data-testid={testid} className="relative font-semibold tabular-nums text-fg">
         <Tooltip label={label} />
         {signedWhole(ms)}
       </span>
