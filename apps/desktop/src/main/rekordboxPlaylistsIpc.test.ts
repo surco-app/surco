@@ -310,6 +310,28 @@ describe('rekordboxEdit Matching', () => {
     ])
   })
 
+  // A read that fails says nothing of how rekordbox stands, so the waiting step stays: taking
+  // it back blind could leave the pair opposite to what the DJ asked. The undo waits behind it
+  // and, written last, still leaves the pair as asked.
+  it('drops nothing when the pairs cannot be read, and queues the undo behind the waiting step', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      matches: [{ ContentID1: '101', ContentID2: '102' }],
+    })
+    const queue = waitingFor(path, 'remove')
+    vi.mocked(readRekordbox).mockRejectedValueOnce(new Error('database is locked'))
+    expect(await section.match?.('add', ['101', '102'], 'x')).toEqual({
+      applied: false,
+      queued: true,
+      opId: expect.any(String),
+    })
+    expect(queue.queuedOps()).toMatchObject([
+      { id: 'w', kind: 'match', action: 'remove' },
+      { kind: 'match', action: 'add', pair: ['101', '102'] },
+    ])
+  })
+
   // In the app every flush and every Matching step wait their turn on the same library chain,
   // but nothing in the take-back itself relied on it: a flush that wrote the waiting step while
   // rekordbox's pairs were being read left a read from before the write, the waiting step was

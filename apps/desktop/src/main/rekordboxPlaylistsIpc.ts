@@ -119,7 +119,7 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
     const opOf: number[] = []
     pairs.forEach(({ pair, label }, i) => {
       if (firstOf[i] !== i) return
-      const waiting = written && waitingOpposite(action, pair)
+      const waiting = waitingOpposite(action, pair)
       if (written && waiting) {
         host.queue.drop(waiting.id)
         if (written.some((p) => samePair(p, pair)) === (action === 'add')) {
