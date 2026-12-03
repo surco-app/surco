@@ -509,6 +509,20 @@ describe('a library on a network volume', () => {
     expect(await invoke('similar:missing', [back])).toEqual([back])
     expect(await invoke('similar:compute', back)).toBe(true)
   })
+
+  it('does not start inference when the switch goes off while the store is being opened', async () => {
+    await start({ assetsPresent: true, setting: true })
+    const file = await makeFile()
+    vi.mocked(analysisLimiter.run).mockImplementationOnce((fn: () => unknown) => {
+      const running = fn()
+      void invoke('similar:disable')
+      return running as never
+    })
+
+    expect(await invoke('similar:compute', file)).toBe(false)
+    expect(decodeMono16k).not.toHaveBeenCalled()
+    expect(embedInWorker).not.toHaveBeenCalled()
+  })
 })
 
 describe('a broken startup', () => {
