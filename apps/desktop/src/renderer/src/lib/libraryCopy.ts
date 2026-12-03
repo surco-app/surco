@@ -1,8 +1,8 @@
 import { VERSION_GAP_SEC } from '../../../shared/copyVersion'
-import { REPLACE_REACH_SECONDS } from '../../../shared/replaceShift'
 import type { DjProgram } from '../../../shared/djProgram'
 import { formatMatchesInput } from '../../../shared/format'
 import { OUTPUT_FORMATS } from '../../../shared/outputFormats'
+import { REPLACE_REACH_SECONDS } from '../../../shared/replaceShift'
 import type {
   LibraryCopyAction,
   OutputFormat,

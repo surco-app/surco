@@ -429,7 +429,9 @@ function barFrom(bars: EditableGrid | null, zone: EditableGrid, ms: number): num
   if (!bars) return zone.anchorMs
   const program = zoneAt(bars, ms)
   const beats = (zone.anchorMs - program.anchorMs) / periodOf(program.bpm)
-  return Math.abs(beats - 4 * Math.round(beats / 4)) < NUDGE_BEATS ? program.anchorMs : zone.anchorMs
+  return Math.abs(beats - 4 * Math.round(beats / 4)) < NUDGE_BEATS
+    ? program.anchorMs
+    : zone.anchorMs
 }
 
 export function fitGrid(

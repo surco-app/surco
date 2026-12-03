@@ -14,8 +14,8 @@ import {
   SHORTCUT_DEFAULTS,
 } from '../../../../shared/shortcutDefaults'
 import i18n from '../../i18n'
-import type { SyncedDraft } from '../../lib/settingsDraft'
 import { isMacOS } from '../../lib/platform'
+import type { SyncedDraft } from '../../lib/settingsDraft'
 import type { PatchSynced } from '../../lib/settingsTabs'
 import { ShortcutsTab } from './ShortcutsTab'
 

@@ -37,11 +37,11 @@ import {
   usedByDjLibrary,
 } from './libraryFileUse'
 import * as rekordboxDb from './rekordboxDb'
-import * as worker from './worker'
 import { REKORDBOX_KEY } from './rekordboxDb'
 import { concat, frame, track, utf16be } from './seratoDatabaseFixture'
 import { type SeratoLibraryRoot, seratoLibraryRoots } from './seratoLibrary'
 import { virtualdjLibraryRoots } from './virtualdjLibrary'
+import * as worker from './worker'
 
 const OFF = { rekordbox: '', engine: '', traktor: '', serato: [], virtualdj: [] }
 let root: string

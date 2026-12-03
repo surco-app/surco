@@ -4348,25 +4348,20 @@ describe('App source rail', () => {
     it.each([
       ['an empty working list', false],
       ['tracks in the working list', true],
-    ])(
-      'keeps the column and says the files cannot be found, with %s',
-      async (_, withTracks) => {
-        unplugged()
-        await renderApp()
-        if (withTracks) await addTwoTracks()
-        fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
-        fireEvent.click(await screen.findByTestId('source-node-f'))
+    ])('keeps the column and says the files cannot be found, with %s', async (_, withTracks) => {
+      unplugged()
+      await renderApp()
+      if (withTracks) await addTwoTracks()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.click(await screen.findByTestId('source-node-f'))
 
-        expect(await screen.findByTestId('source-playlist-away')).toHaveTextContent(
-          "Its files can't be found.",
-        )
-        expect(
-          within(screen.getByTestId('sidebar')).getByTestId('track-search'),
-        ).toBeInTheDocument()
-        expect(screen.queryByText('No tracks match.')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('reset-view')).not.toBeInTheDocument()
-      },
-    )
+      expect(await screen.findByTestId('source-playlist-away')).toHaveTextContent(
+        "Its files can't be found.",
+      )
+      expect(within(screen.getByTestId('sidebar')).getByTestId('track-search')).toBeInTheDocument()
+      expect(screen.queryByText('No tracks match.')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('reset-view')).not.toBeInTheDocument()
+    })
 
     it('keeps "No tracks match" and its reset for a search that hides every row', async () => {
       rekordboxWithFactory({

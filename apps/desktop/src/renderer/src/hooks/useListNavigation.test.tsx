@@ -271,19 +271,25 @@ describe('useListNavigation scrolling', () => {
   it('jumps to the next row at once when the keyboard moves the selection', () => {
     const { result, container } = scrollSetup('t0')
     act(() => result.current.moveSelection(1))
-    expect(container.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'instant' }))
+    expect(container.scrollTo).toHaveBeenCalledWith(
+      expect.objectContaining({ behavior: 'instant' }),
+    )
   })
 
   it('jumps to the first row at once on Home', () => {
     const { result, container } = scrollSetup('t1')
     act(() => result.current.jumpSelection('first'))
-    expect(container.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'instant' }))
+    expect(container.scrollTo).toHaveBeenCalledWith(
+      expect.objectContaining({ behavior: 'instant' }),
+    )
   })
 
   it('jumps a page at once on Page Down', () => {
     const { result, container } = scrollSetup('t0')
     act(() => result.current.pageSelection(1))
-    expect(container.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'instant' }))
+    expect(container.scrollTo).toHaveBeenCalledWith(
+      expect.objectContaining({ behavior: 'instant' }),
+    )
   })
 
   it('still glides back to the selected row when asked with a click', () => {

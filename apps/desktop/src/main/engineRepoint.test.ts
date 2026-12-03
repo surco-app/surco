@@ -30,13 +30,13 @@ import {
   repointEngineTracks,
 } from './engineRepoint'
 import { backupOf } from './libraryBackups'
-import { rekordboxRepointFor } from './rekordboxRepointFor'
 import {
   beginRekordboxBatch,
   endRekordboxBatch,
   type RekordboxRepoint,
   recordRekordboxRepoint,
 } from './rekordboxBatch'
+import { rekordboxRepointFor } from './rekordboxRepointFor'
 
 // The real probe shells out to pgrep/tasklist; tests pin it so they never depend on what
 // happens to be running on the machine (Engine DJ itself, for instance).

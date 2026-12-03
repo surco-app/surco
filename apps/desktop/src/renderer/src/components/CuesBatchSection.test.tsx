@@ -12,8 +12,8 @@ import type { LibraryTracks, Settings, TrackCues } from '../../../shared/types'
 import i18n from '../i18n'
 import { startDraft } from '../lib/cueDraft'
 import {
-  autoMarkOf,
   autoMarkAnswered,
+  autoMarkOf,
   cueDraftKey,
   keepAutoMark,
   keepDraft,
@@ -51,7 +51,6 @@ const TARGETS = [
   { contentId: '103', path: '/m/a.wav', label: 'Maniac' },
   { contentId: '104', path: '/m/b.wav', label: 'Summer Sky' },
 ]
-
 
 // Save shows up while the batch still reads the tracks, and stays disabled until it is done.
 // Under the load of the whole suite the click landed in that window and was lost.

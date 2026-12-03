@@ -7,8 +7,8 @@ import type {
   TrackProperties,
 } from '../../../shared/types'
 import { type CopyFacts, type CopyVerdict, compareCopies, wantsAudibleSpans } from '../lib/bestCopy'
-import { gatedWaveOptions, settledWave, withAudible } from './useAudibleSpan'
 import { libraryCopyFormat } from '../lib/properties'
+import { gatedWaveOptions, settledWave, withAudible } from './useAudibleSpan'
 import { copyDurationOptions, withDuration } from './useCopyDuration'
 import { copyFactsQueries, toCopyFacts, versionPairOptions } from './useCopyFacts'
 import { type PropertiesResult, useCopyReach } from './useCopyReach'
