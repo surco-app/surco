@@ -232,8 +232,11 @@ export function MusicReviewDetailPane({
 export function MusicReviewToolbarAction({ busy }: { busy: boolean }) {
   const shared = useContext(ReviewContext)
   if (!shared) return null
+  // Keyed on the review in hand, not the one asked for: the context still holds the old
+  // review for a render after the switch, and Apply's shown state and width are its own.
   return (
     <MusicReviewAction
+      key={shared.review.kind}
       review={shared.review}
       busy={busy}
       onConfirm={() => shared.setConfirming(true)}

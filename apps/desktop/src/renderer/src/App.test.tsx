@@ -16144,18 +16144,21 @@ describe('App Music review', () => {
   })
 
   // The review's batch is the screen's main action while it is open, so it takes the
-  // toolbar's main button.
-  it('puts Apply in the toolbar while the review is open', async () => {
+  // toolbar's main button, but only once there is something to apply: an empty slot would
+  // push the toolbar aside on entering a review that finds nothing.
+  it('puts Apply in the toolbar once the open review has something to apply', async () => {
     reviewApi(spellingFixture())
     await renderApp()
     await addOneTrack()
     runMenu('music-review')
+    await waitFor(() =>
+      expect(screen.getByTestId('music-review-detail')).toHaveTextContent('DJ Lara'),
+    )
+    expect(screen.queryByTestId('music-review-apply')).not.toBeInTheDocument()
+    await stageGroup()
     const apply = await screen.findByTestId('music-review-apply')
     expect(screen.getByTestId('open-settings').closest('header')).toContainElement(apply)
-    expect(apply).toHaveTextContent('Apply 0 changes')
-    expect(apply).toBeDisabled()
-    await stageGroup()
-    expect(apply).toHaveTextContent('Apply 1 change')
+    expect(apply).toHaveAccessibleName('Apply 1 change')
     expect(apply).toBeEnabled()
     fireEvent.click(apply)
     expect(await screen.findByTestId('music-review-confirm')).toBeInTheDocument()
@@ -16166,6 +16169,7 @@ describe('App Music review', () => {
     await renderApp()
     await addOneTrack()
     runMenu('music-review')
+    await stageGroup()
     await screen.findByTestId('music-review-apply')
     fireEvent.click(screen.getByTestId('music-review-close'))
     await waitFor(() => expect(screen.queryByTestId('music-review-apply')).not.toBeInTheDocument())
@@ -16637,10 +16641,10 @@ describe('App list review', () => {
     await addThree()
     runMenu('list-review')
     await stageGroup()
-    expect(screen.getByTestId('music-review-apply')).toHaveTextContent('Apply 1 change')
+    expect(screen.getByTestId('music-review-apply')).toHaveAccessibleName('Apply 1 change')
     runMenu('list-review')
     await act(async () => {})
-    expect(screen.getByTestId('music-review-apply')).toHaveTextContent('Apply 1 change')
+    expect(screen.getByTestId('music-review-apply')).toHaveAccessibleName('Apply 1 change')
     expect(window.api.libraryStatus).toHaveBeenCalledTimes(1)
   })
 
@@ -16660,6 +16664,24 @@ describe('App list review', () => {
     runMenu('list-review')
     await screen.findByTestId('list-review-scope')
     expect(screen.getByTestId('music-review-search')).toHaveValue('')
+  })
+
+  // Apply and its width belong to the review that showed them; the Music review replacing a
+  // list review with changes must not start with an Apply it has nothing for.
+  it('leaves Apply out when the Music review replaces a list review that had changes', async () => {
+    listApi({
+      platform: 'darwin',
+      loadMusicReview: vi.fn().mockResolvedValue([]),
+      appleMusicFileEntries: vi.fn().mockResolvedValue({ consulted: false, entries: {} }),
+    })
+    await renderApp()
+    await addThree()
+    runMenu('list-review')
+    await stageGroup()
+    await screen.findByTestId('music-review-apply')
+    runMenu('music-review')
+    await screen.findByTestId('music-review-empty')
+    expect(screen.queryByTestId('music-review-apply')).not.toBeInTheDocument()
   })
 
   it('saves what is ignored in the list apart from Music', async () => {
