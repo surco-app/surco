@@ -86,33 +86,48 @@ export interface RekordboxEditHost extends PlaylistEditHost {
 // the override in Settings while Surco runs.
 export function rekordboxEdit(collection: () => string, host: RekordboxEditHost): DjEditMain {
   const run = (path: string, ops: QueueOp[]) => applyEditOps(host, ops, path)
-  // A pair still waiting for rekordbox to close never reached it: the opposite step takes the
-  // waiting one out of the queue and is done, rather than waiting too and leaving the partner
-  // shown as pending until rekordbox closes.
-  const takeBack = (action: MatchOp['action'], [a, b]: [string, string]): boolean => {
-    const waiting = host.queue
+  const samePair = ([a, b]: [string, string], [c, d]: [string, string]): boolean =>
+    (a === c && b === d) || (a === d && b === c)
+  const waitingOpposite = (action: MatchOp['action'], pair: [string, string]) =>
+    host.queue
       .queuedOps()
       .find(
-        (op) =>
-          op.kind === 'match' &&
-          op.action !== action &&
-          ((op.pair[0] === a && op.pair[1] === b) || (op.pair[0] === b && op.pair[1] === a)),
+        (op): op is MatchOp =>
+          op.kind === 'match' && op.action !== action && samePair(op.pair, pair),
       )
-    if (waiting) host.queue.drop(waiting.id)
-    return waiting !== undefined
-  }
+  // A pair still waiting for rekordbox to close is taken back by the opposite step: the waiting
+  // one goes, and the new one is written only if rekordbox does not already stand as asked, since
+  // rekordbox writes its own Matching while it is open and may no longer be as it was queued
+  // against. Left as is, both would wait and the partner would show as pending until it closes.
+  // Unread, nothing is taken back and the step waits behind the other, which still ends right.
   const runMatches = async (
     path: string,
     action: MatchOp['action'],
     pairs: MatchingPairEdit[],
   ): Promise<RekordboxEditResult[]> => {
-    const takenBack = pairs.map(({ pair }) => takeBack(action, pair))
-    const ops = pairs.flatMap(({ pair, label }, i): MatchOp[] =>
-      takenBack[i] ? [] : [{ id: randomUUID(), kind: 'match', action, pair, label }],
+    const written = pairs.some(({ pair }) => waitingOpposite(action, pair))
+      ? await readRekordbox(path, await keyOf(path), 'matching', undefined).catch(() => null)
+      : null
+    const firstOf = pairs.map(({ pair }, i) =>
+      pairs.findIndex((other, j) => j <= i && samePair(other.pair, pair)),
     )
-    const written = ops.length > 0 ? await run(path, ops) : []
-    let at = 0
-    return takenBack.map((done) => (done ? { applied: true } : written[at++]))
+    const done: (RekordboxEditResult | undefined)[] = []
+    const ops: MatchOp[] = []
+    const opOf: number[] = []
+    pairs.forEach(({ pair, label }, i) => {
+      if (firstOf[i] !== i) return
+      const waiting = written && waitingOpposite(action, pair)
+      if (written && waiting) {
+        host.queue.drop(waiting.id)
+        if (written.some((p) => samePair(p, pair)) === (action === 'add')) {
+          done[i] = { applied: true }
+          return
+        }
+      }
+      opOf[i] = ops.push({ id: randomUUID(), kind: 'match', action, pair, label }) - 1
+    })
+    const results = ops.length > 0 ? await run(path, ops) : []
+    return firstOf.map((first) => done[first] ?? results[opOf[first]])
   }
   return {
     hasSeparator: async () => {

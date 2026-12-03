@@ -264,6 +264,63 @@ describe('rekordboxEdit Matching', () => {
       { kind: 'match', action: 'add', pair: ['103', '101'] },
     ])
   })
+  // rekordbox writes its own collection while it is open, so what waits may no longer match it:
+  // the DJ paired the tracks in rekordbox too after Surco queued the pair. Dropping the waiting
+  // add is then not the removal, which still has to be written when rekordbox closes.
+  const waitingFor = (path: string, action: 'add' | 'remove') => {
+    const queue = queueFor(path)
+    queue.enqueue([{ id: 'w', kind: 'match', action, pair: ['101', '102'], label: 'x' }])
+    register(() => path, { isRunning: async () => true, queue })
+    return queue
+  }
+
+  it('still unpairs a pair rekordbox has by now when an add for it was waiting', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      matches: [{ ContentID1: '101', ContentID2: '102' }],
+    })
+    const queue = waitingFor(path, 'add')
+    expect(await section.match?.('remove', ['101', '102'], 'x')).toEqual({
+      applied: false,
+      queued: true,
+      opId: expect.any(String),
+    })
+    expect(queue.queuedOps()).toMatchObject([
+      { kind: 'match', action: 'remove', pair: ['101', '102'] },
+    ])
+  })
+
+  it('still pairs a pair rekordbox no longer has when an unpairing for it was waiting', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, ORGANISE_FIXTURE)
+    const queue = waitingFor(path, 'remove')
+    expect(await section.match?.('add', ['102', '101'], 'x')).toEqual({
+      applied: false,
+      queued: true,
+      opId: expect.any(String),
+    })
+    expect(queue.queuedOps()).toMatchObject([
+      { kind: 'match', action: 'add', pair: ['102', '101'] },
+    ])
+  })
+
+  it('answers a pair named twice in one step the same both times, writing it once', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      matches: [{ ContentID1: '101', ContentID2: '102' }],
+    })
+    const queue = waitingFor(path, 'add')
+    const [first, second] =
+      (await section.matchAll?.('remove', [
+        { pair: ['101', '102'], label: 'a' },
+        { pair: ['102', '101'], label: 'b' },
+      ])) ?? []
+    expect(first).toEqual({ applied: false, queued: true, opId: expect.any(String) })
+    expect(second).toEqual(first)
+    expect(queue.queuedOps()).toMatchObject([{ kind: 'match', action: 'remove' }])
+  })
 })
 
 describe('rekordboxEdit', () => {
