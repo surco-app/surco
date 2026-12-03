@@ -75,18 +75,22 @@ vi.mock('./ffmpeg', () => ({
   convertTmpPath: (file: string) => `${file}.surco-tmp`,
 }))
 const fetchAppleMusicArtwork = vi.fn()
+const fetchOpenMusicArtwork = vi.fn(async (): Promise<{ path: string; url: string }[]> => [])
 const keptArtwork = vi.fn(async (): Promise<{ path: string; url: string }[]> => [])
-vi.mock('./appleMusicArtwork', () => ({
+vi.mock('./appleMusicArtwork', async (importOriginal) => ({
+  missingArtwork: (await importOriginal<typeof import('./appleMusicArtwork')>()).missingArtwork,
   artworkDir: async () => '/tmp/art',
   fetchAppleMusicArtwork: (...args: unknown[]) => fetchAppleMusicArtwork(...args),
+  fetchOpenMusicArtwork: (...args: unknown[]) => fetchOpenMusicArtwork(...(args as [])),
   keptArtwork: (...args: unknown[]) => keptArtwork(...(args as [])),
 }))
 const readAppleMusicPlaylist = vi.fn()
 const readLibraryPlaylist = vi.fn()
 const dumpAppleMusicPlaylists = vi.fn()
+const readAppleMusicEntry = vi.fn()
 vi.mock('./appleMusicPlaylists', () => ({
   dumpAppleMusicPlaylists: (...args: unknown[]) => dumpAppleMusicPlaylists(...args),
-  readAppleMusicEntry: vi.fn(),
+  readAppleMusicEntry: (...args: unknown[]) => readAppleMusicEntry(...args),
   readAppleMusicPlaylist: (...args: unknown[]) => readAppleMusicPlaylist(...args),
   readLibraryPlaylist: (...args: unknown[]) => readLibraryPlaylist(...args),
   readPlaylistMembers: vi.fn().mockResolvedValue({}),
@@ -649,5 +653,39 @@ describe('applemusic:entryLocation', () => {
     expect(await handlers.get('applemusic:entryLocation')?.(null, 'PID')).toBe('')
     expect(musicEntryLocationIfOpen).toHaveBeenCalledWith('PID')
     expect(appleMusicEntryLocation).not.toHaveBeenCalled()
+  })
+})
+
+describe('applemusic:entryMeta', () => {
+  const original = process.platform
+
+  beforeEach(() => {
+    handlers.clear()
+    readMeta.mockReset().mockResolvedValue({})
+    fetchAppleMusicArtwork.mockReset()
+    fetchOpenMusicArtwork.mockClear()
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: original, configurable: true })
+  })
+
+  // The cover of a track opened on its own is fetched right after its entry was read, and a
+  // plain fetch reopened a Music the user had just quit.
+  it('fetches a missing cover only from a Music that is still open', async () => {
+    readAppleMusicEntry.mockResolvedValue({
+      paths: ['/m/a.wav'],
+      persistentIds: { '/m/a.wav': 'A1B2C3D4E5F60718' },
+      meta: { '/m/a.wav': { grouping: 'Bases' } },
+      missing: 0,
+    })
+    const { registerAppleMusicIpc } = await import('./appleMusicIpc')
+    registerAppleMusicIpc({})
+
+    await handlers.get('applemusic:entryMeta')?.(null, '/m/a.wav', ['A1B2C3D4E5F60718'])
+
+    expect(fetchOpenMusicArtwork).toHaveBeenCalled()
+    expect(fetchAppleMusicArtwork).not.toHaveBeenCalled()
   })
 })

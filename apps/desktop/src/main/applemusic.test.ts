@@ -540,7 +540,7 @@ describe('musicEntryLocationIfOpen', () => {
 
     await musicEntryLocationIfOpen(PID, run, saved)
 
-    expect(run).toHaveBeenCalledWith(whileMusicOpen(buildLocationScript(PID)))
+    expect(run.mock.calls[0]?.[0]).toBe(whileMusicOpen(buildLocationScript(PID)))
     expect(run).toHaveBeenCalledTimes(1)
   })
 
