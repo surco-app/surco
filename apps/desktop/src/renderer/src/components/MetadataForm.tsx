@@ -142,7 +142,7 @@ interface MetadataFormProps {
   onChange: (patch: Partial<TrackItem>, opts?: { group?: string }) => void
   onApplyCoverAll?: (coverUrl: string, coverPath?: string, opts?: { group?: string }) => void
   onRemoveCoverAll?: () => void
-  onRate: (value: string) => void
+  onRate: (value: string, run?: number) => void
   fields: FieldSpec[]
 }
 

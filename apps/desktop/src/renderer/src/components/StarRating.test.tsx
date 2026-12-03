@@ -100,10 +100,10 @@ describe('StarRating', () => {
     render(<StarRating value="3" onChange={onChange} />)
     screen.getByTestId('star-3').focus()
     fireEvent.keyDown(screen.getByTestId('star-3'), { key: 'ArrowRight' })
-    expect(onChange).toHaveBeenLastCalledWith('4')
+    expect(onChange).toHaveBeenLastCalledWith('4', expect.any(Number))
     expect(screen.getByTestId('star-4')).toHaveFocus()
     fireEvent.keyDown(screen.getByTestId('star-4'), { key: 'ArrowLeft' })
-    expect(onChange).toHaveBeenLastCalledWith('3')
+    expect(onChange).toHaveBeenLastCalledWith('3', expect.any(Number))
   })
 
   it('stops at the first and the last star instead of wrapping', () => {
@@ -133,12 +133,12 @@ describe('StarRating', () => {
     const onChange = vi.fn()
     const { rerender } = render(<StarRating value="" onChange={onChange} />)
     fireEvent.keyDown(screen.getByTestId('star-1'), { key: 'ArrowRight' })
-    expect(onChange).toHaveBeenLastCalledWith('1')
+    expect(onChange).toHaveBeenLastCalledWith('1', expect.any(Number))
     expect(screen.getByTestId('star-1')).toHaveFocus()
     onChange.mockClear()
     rerender(<StarRating value="" onChange={onChange} />)
     fireEvent.keyDown(screen.getByTestId('star-1'), { key: 'ArrowUp' })
-    expect(onChange).toHaveBeenLastCalledWith('1')
+    expect(onChange).toHaveBeenLastCalledWith('1', expect.any(Number))
   })
 
   it('still clears the rating when the current star is clicked', () => {

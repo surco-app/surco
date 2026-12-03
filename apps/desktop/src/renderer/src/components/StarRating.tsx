@@ -1,7 +1,9 @@
 import { Star } from 'lucide-react'
 import type React from 'react'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+
+let arrowRuns = 0
 
 // A 0–5 star picker. Clicking a star sets that many; clicking the highest filled
 // star again clears the rating (back to none). Value is the "1"–"5"/"" string the
@@ -13,7 +15,9 @@ export function StarRating({
   mixed = false,
 }: {
   value: string
-  onChange: (v: string) => void
+  // A run of arrow presses carries one number, so the caller can record it as one undo step;
+  // the run ends when the focus leaves the stars or a click rates. A click carries none.
+  onChange: (v: string, run?: number) => void
   // The id of the caption the stars sit beside: the group's name, so the star counts
   // are read as a rating and not as five unrelated buttons.
   labelledBy?: string
@@ -35,6 +39,7 @@ export function StarRating({
   const [punched, setPunched] = useState(0)
   const stop = stars || 1
   const mixedNoteId = useId()
+  const run = useRef(0)
   const step = (e: React.KeyboardEvent<HTMLElement>, n: number): void => {
     const delta = ['ArrowRight', 'ArrowUp'].includes(e.key)
       ? 1
@@ -52,7 +57,8 @@ export function StarRating({
     }
     const next = stars === 0 && delta > 0 ? 1 : Math.min(5, Math.max(1, n + delta))
     if (stars === 0 ? delta < 0 : next === n) return
-    onChange(String(next))
+    if (!run.current) run.current = ++arrowRuns
+    onChange(String(next), run.current)
     e.currentTarget.parentElement
       ?.querySelector<HTMLElement>(`[data-testid="star-${next}"]`)
       ?.focus()
@@ -68,6 +74,9 @@ export function StarRating({
       data-mixed={mixed ? 'true' : undefined}
       className="flex items-center gap-0.5"
       onMouseLeave={() => setHovered(0)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) run.current = 0
+      }}
     >
       {mixed && (
         <span id={mixedNoteId} className="sr-only">
@@ -89,6 +98,7 @@ export function StarRating({
             aria-label={tr('editor.ratingStars', { count: n })}
             onClick={(e) => {
               const cleared = !mixed && n === stars
+              run.current = 0
               onChange(cleared ? '' : String(n))
               // Clearing a rating is an undo, not an achievement — it gets no flourish. Nor
               // does Space, whose click carries detail 0: a keystroke's answer is the next frame.

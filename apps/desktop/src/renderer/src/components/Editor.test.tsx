@@ -2606,6 +2606,18 @@ describe('Editor multi-select', () => {
     expect(onChangeAllMeta).toHaveBeenCalledWith({ rating: '4' })
   })
 
+  // Over a selection the arrows write every track, so their run is one step there too.
+  it('records a run of arrow presses over several tracks as one undo step', () => {
+    const { onChangeAllMeta } = renderMulti({ metaA: { rating: '2' }, metaB: { rating: '2' } })
+    screen.getByTestId('star-2').focus()
+    fireEvent.keyDown(screen.getByTestId('star-2'), { key: 'ArrowRight' })
+    fireEvent.keyDown(screen.getByTestId('star-3'), { key: 'ArrowRight' })
+    const groups = onChangeAllMeta.mock.calls.map((c) => c[1]?.group)
+    expect(groups).toHaveLength(2)
+    expect(groups[0]).toEqual(expect.any(String))
+    expect(groups[1]).toBe(groups[0])
+  })
+
   // Showing the first track's stars over a selection would claim all of them carry it, and
   // showing none would claim nobody rated it. The highest rating stands in, marked as mixed.
   it('shows the highest rating dimmed and marked mixed when the selected tracks rate differently', () => {
@@ -4928,6 +4940,31 @@ describe('Editor star rating', () => {
     expect(onRecordUndo.mock.invocationCallOrder[0]).toBeLessThan(
       onChange.mock.invocationCallOrder[0],
     )
+  })
+
+  // Walking the stars with the arrows writes a rating per press; ⌘Z has to take the whole
+  // walk back at once, not one star at a time.
+  it('records a run of arrow presses on the stars as one undo step', () => {
+    const { onRecordUndo } = renderEditor({ id: 'a', meta: { rating: '2' } })
+    screen.getByTestId('star-2').focus()
+    fireEvent.keyDown(screen.getByTestId('star-2'), { key: 'ArrowRight' })
+    fireEvent.keyDown(screen.getByTestId('star-3'), { key: 'ArrowRight' })
+    const groups = onRecordUndo.mock.calls.map((c) => c[1]?.group)
+    expect(groups).toHaveLength(2)
+    expect(groups[0]).toEqual(expect.any(String))
+    expect(groups[1]).toBe(groups[0])
+  })
+
+  it('starts a new undo step for the arrows once the focus has left the stars', () => {
+    const { onRecordUndo } = renderEditor({ id: 'a', meta: { rating: '2' } })
+    screen.getByTestId('star-2').focus()
+    fireEvent.keyDown(screen.getByTestId('star-2'), { key: 'ArrowRight' })
+    fireEvent.blur(screen.getByTestId('star-3'), { relatedTarget: document.body })
+    screen.getByTestId('star-3').focus()
+    fireEvent.keyDown(screen.getByTestId('star-3'), { key: 'ArrowRight' })
+    const groups = onRecordUndo.mock.calls.map((c) => c[1]?.group)
+    expect(groups).toHaveLength(2)
+    expect(groups[1]).not.toBe(groups[0])
   })
 
   // Clicking the highest filled star again clears the rating, so a misclick is undoable.
