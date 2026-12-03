@@ -52,14 +52,20 @@ describe('MatchingSuggestions', () => {
     expect(times).toHaveTextContent(i18n.t('sources.matchingTimes', { count: 27 }))
   })
 
-  it('names its two icon buttons, since neither carries a word', () => {
+  it('names its two icon buttons with both tracks, so rows of one list are told apart', () => {
     setup()
     expect(screen.getByTestId('matching-suggestion-match')).toHaveAccessibleName(
-      i18n.t('trackList.context.matching'),
+      `${i18n.t('trackList.context.matching')} · In The Evening · Get Down`,
     )
     expect(screen.getByTestId('matching-suggestion-dismiss')).toHaveAccessibleName(
-      i18n.t('sources.matchingDismiss'),
+      `${i18n.t('sources.matchingDismiss')} · In The Evening · Get Down`,
     )
+  })
+
+  it('gives each row buttons with a different name', () => {
+    setup(many.slice(0, 2))
+    const [first, second] = screen.getAllByTestId('matching-suggestion-match')
+    expect(first.getAttribute('aria-label')).not.toBe(second.getAttribute('aria-label'))
   })
 
   it('pairs the two tracks in one click', () => {

@@ -75,6 +75,8 @@ export function MatchingSuggestions({
   const [shown, setShown] = useState(STEP)
   const named = nameable(suggestions, tracks)
   if (named.length === 0) return null
+  const namedWith = (label: string, s: PairSuggestion): string =>
+    `${label} · ${(tracks.get(s.pair[0]) as CollectionTrack).title} · ${(tracks.get(s.pair[1]) as CollectionTrack).title}`
   return (
     <SectionBody open={open}>
       <section
@@ -115,7 +117,7 @@ export function MatchingSuggestions({
                   type="button"
                   data-testid="matching-suggestion-dismiss"
                   onClick={() => onDismiss(s)}
-                  aria-label={tr('sources.matchingDismiss')}
+                  aria-label={namedWith(tr('sources.matchingDismiss'), s)}
                   className="press relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim opacity-0 hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-hover/row:opacity-100"
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
@@ -125,7 +127,7 @@ export function MatchingSuggestions({
                   type="button"
                   data-testid="matching-suggestion-match"
                   onClick={() => onMatch(s)}
-                  aria-label={tr('trackList.context.matching')}
+                  aria-label={namedWith(tr('trackList.context.matching'), s)}
                   className="press relative ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-[var(--color-accent)] group-hover/row:border-[var(--color-accent)]/60 hover:bg-[var(--color-accent)] hover:text-[var(--color-on-accent)] focus-visible:border-[var(--color-accent)]/60"
                 >
                   <MatchingIcon size={15} />
