@@ -51,8 +51,17 @@ describe('HelpModal platform entries', () => {
 })
 
 describe('HelpModal answers', () => {
+  // The first answer opened by itself filled the panel, so the list of questions the user
+  // came to scan sat below the fold; collapsed, every question shows at once.
+  it('opens with every question collapsed so the whole list can be scanned', () => {
+    render(<HelpModal onClose={() => {}} />)
+    for (const id of ['token', 'quality', 'format', 'appleMusic'])
+      expect(screen.getByTestId(`help-q-${id}`)).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('keeps the answer being closed in the tree while it folds, so switching questions collapses one and grows the other instead of jumping', () => {
     render(<HelpModal onClose={() => {}} />)
+    fireEvent.click(screen.getByTestId('help-q-token'))
     expect(screen.getByTestId('help-a-token')).toBeVisible()
     fireEvent.click(screen.getByTestId('help-q-quality'))
     expect(screen.getByTestId('help-a-quality')).toBeInTheDocument()

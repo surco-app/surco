@@ -15,7 +15,7 @@ const ITEMS = ['token', 'quality', 'format'] as const
 
 export function HelpModal({ onClose }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const [open, setOpen] = useState<string | null>(ITEMS[0])
+  const [open, setOpen] = useState<string | null>(null)
   // The Apple Music FAQ describes a macOS-only integration, so off macOS it would
   // document a feature the app doesn't offer; Windows instead gets an entry on
   // what differs there (no Apple Music, WAV tags invisible to Explorer).
