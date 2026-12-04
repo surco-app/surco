@@ -322,7 +322,7 @@ const SAVED_FEEDBACK_MS = 2000
 // that reads audio, proposing on its own at once would queue a decode for every track passed.
 const AUTO_MARK_SETTLE_MS = 400
 // The full-screen slot over the overview holds its height whatever bar shows in it, so a bar
-// arriving or leaving never moves the waves; a bar in it is never taller than this.
+// arriving or leaving never moves the waves; its bars share one line no taller than this.
 const NOTICES_HEIGHT = '36px'
 // The phrase and grid rows under the overview are as tall as the bands drawn in them.
 const STRIP_ROW_HEIGHT = '20px'
@@ -2480,14 +2480,16 @@ function Editing({
           {toolbar}
           <div
             data-testid="cues-notices"
-            style={{ minHeight: NOTICES_HEIGHT }}
-            className="flex shrink-0 flex-col justify-center gap-1"
+            style={{ height: NOTICES_HEIGHT }}
+            className="flex shrink-0 items-center gap-2"
           >
             {/* The full editor has no section header, so a replaced track's state and its
-            Reviewed live here. The notices keep their height when it goes: the wave stays. */}
+            Reviewed live here. The notices keep their height when it goes: the wave stays.
+            A replaced track's notice and the off-grid bar share the one line, so the slot
+            never grows taller when both show. */}
             {replaced &&
               (replacedShift === null ? (
-                <div className="flex h-7 shrink-0 items-center justify-end pr-1">
+                <div className="order-last ml-auto flex h-7 shrink-0 items-center pr-1">
                   <ReviewedButton
                     path={replaced.newPath}
                     name={track?.title || cue.label}
@@ -2496,16 +2498,18 @@ function Editing({
                   />
                 </div>
               ) : (
-                <ReplacedNotice shift={replacedShift}>
-                  <ReviewedButton
-                    path={replaced.newPath}
-                    name={track?.title || cue.label}
-                    onPress={focusEditor}
-                    inNotice
-                  />
-                </ReplacedNotice>
+                <div className="min-w-0 flex-1">
+                  <ReplacedNotice shift={replacedShift}>
+                    <ReviewedButton
+                      path={replaced.newPath}
+                      name={track?.title || cue.label}
+                      onPress={focusEditor}
+                      inNotice
+                    />
+                  </ReplacedNotice>
+                </div>
               ))}
-            {offGridBar}
+            <div className="min-w-0 flex-1 empty:hidden">{offGridBar}</div>
           </div>
           <div className="flex shrink-0 flex-col gap-1">
             {strip}

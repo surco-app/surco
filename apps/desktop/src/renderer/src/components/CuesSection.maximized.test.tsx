@@ -4154,11 +4154,11 @@ describe('CuesSection maximized grid', () => {
     setup(null, offBeat)
     await maximize()
     const slot = screen.getByTestId('cues-notices')
-    expect(slot.style.minHeight).toBe('36px')
+    expect(slot.style.height).toBe('36px')
     expect(slot).toContainElement(screen.getByTestId('cues-offgrid'))
     fireEvent.click(screen.getByTestId('cues-offgrid-snap'))
     expect(screen.queryByTestId('cues-offgrid')).toBeNull()
-    expect(screen.getByTestId('cues-notices').style.minHeight).toBe('36px')
+    expect(screen.getByTestId('cues-notices').style.height).toBe('36px')
   })
 
   // The Auto mark suggestions arrive on every track opened without cues; in the toolbar, where
@@ -4171,7 +4171,7 @@ describe('CuesSection maximized grid', () => {
     const review = await screen.findByTestId('cues-auto-review')
     expect(screen.getByTestId('cues-toolbar')).toContainElement(review)
     expect(screen.getByTestId('cues-notices')).not.toContainElement(review)
-    expect(screen.getByTestId('cues-notices').style.minHeight).toBe('36px')
+    expect(screen.getByTestId('cues-notices').style.height).toBe('36px')
   })
 
   it('names the cue that misses its beat, jumps to it and brings it onto the beat', async () => {
@@ -4448,6 +4448,31 @@ describe('CuesSection maximized replaced track', () => {
   // The why of an unmoved track is a warning the DJ acts on, so it reads as one: the same
   // amber notice as off-grid cues, above the wave, and not a grey line that passes for help.
   // The header's pill would only repeat it.
+  // A replaced track with a cue off its beat showed both notices one under the other, and
+  // the slot grew under the DJ's hand, pushing the waves down. They share its one line.
+  it('keeps the replaced notice and the off-grid bar on one line in the fixed slot', async () => {
+    setup(
+      null,
+      { ...READ, cues: [{ id: 'c1', ms: 31986, kind: 0, color: null }] },
+      {
+        replacedTracks: async () => [
+          {
+            newPath: '/m/g.wav',
+            oldPath: '/m/g.mp3',
+            replacedAt: 1,
+            shift: { unmoved: 'noMatch' },
+            pending: ['rekordbox'],
+          },
+        ],
+      },
+    )
+    await maximize()
+    const slot = screen.getByTestId('cues-notices')
+    await waitFor(() => within(slot).getByTestId('cues-replaced-notice'))
+    expect(slot).toContainElement(screen.getByTestId('cues-offgrid'))
+    expect(slot.style.height).toBe('36px')
+  })
+
   it('warns of an unmoved track in the notices above the wave, not in the header', async () => {
     setup(null, READ, {
       replacedTracks: async () => [
