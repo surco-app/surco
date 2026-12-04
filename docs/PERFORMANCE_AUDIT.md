@@ -145,3 +145,28 @@ Las cifras de abajo son con una colección configurada en Ajustes.
 - `audio:waveform` lleva la onda completa al renderer en cada pista del barrido (~128 KB). Sale con `gcTime: 0` y no se retiene; quitarla obligaría a rehacer cómo la lista obtiene silencios y clipping.
 - El mayor coste que queda en el hilo del main al abrir es lanzar ffprobe (`spawn`, ~1,5 s de cada 8 s en `readMetaUncached`). Moverlo a un worker sería un cambio de arquitectura y no se propone, porque el IPC sigue respondiendo en menos de 4 ms en el p95.
 - IPC síncrono: solo `app:version` al arrancar y `session:set-sync` al cerrar la ventana.
+
+## Zona 5: disco, cachés e integraciones
+
+### Tamaños reales (Mac del desarrollador, solo lectura)
+
+`analysis-cache` tiene 27.728 entradas y 2,9 GB; `cover-thumbs`, 1.630. JSON más grandes: `discogs-lookup-cache.json` 4,3 MB, `bandcamp-lookup-cache.json` 1,5 MB, `session.json` 0,7 MB, `file-dates.json` 0,4 MB. Cada pista analizada deja unas diez entradas en la caché (onda, espectro, loudness, BPM, tonalidad, verdictos…), así que una biblioteca de 15.000 a 20.000 pistas analizada entera llega a unas 150.000.
+
+### D1. La poda de la caché bloqueaba el arranque (ALTA, ARREGLADO)
+
+`pruneAnalysisCache` se ejecuta al arrancar y cada 30 minutos. Lanzaba a la vez un `stat` por entrada (`Promise.all` sobre todo el directorio). `analysisCacheStats`, el tamaño que se ve en Ajustes, hacía lo mismo. Medido con cachés sintéticas en un perfil desechable (`prof-cache.mjs`, tres arranques por caso):
+
+| Entradas | UI usable antes | Después | Peor bloqueo del main antes | Después | RSS del main antes | Después |
+|---|---|---|---|---|---|---|
+| 0 | 384-482 ms | | 13-25 ms | | 239 MB | |
+| 30.000 | 528-554 ms | 376-408 ms | 12-24 ms | 9-25 ms | 328 MB | 272 MB |
+| 150.000 | 1.020-1.054 ms | 364-457 ms | 517-546 ms | 11-21 ms | 615-624 MB | 353-355 MB |
+
+Arreglo (4d694e2ab): las dos recorren la caché en tramos de 256 (`inSlices`), y los borrados también. Un test cuenta los `stat` en marcha a la vez; antes eran 3.000 de 3.000.
+
+### Medido y sin cambios
+
+- `cover-thumbs` se poda con el mismo patrón, pero tiene una entrada por carátula (1.630 aquí), del orden de ms.
+- Las cachés de búsquedas (Discogs, Bandcamp…) están acotadas a 300 búsquedas y 300 lanzamientos y se guardan como mucho cada 3 s. `file-dates.json` solo se escribe si cambió, cada 5 s; en el perfil del barrido las escrituras suman 9 ms de cada 8 s.
+- Traktor: abrir la pestaña y la playlist de 20.000 pistas deja el bucle del main con un peor retraso de 47-58 ms y 19-23 ms (dos pasadas).
+- Sin medir aquí, porque no hay bibliotecas sintéticas grandes y la de rekordbox no se toca: las lecturas de Engine, Serato y VirtualDJ en el main y la escritura en lote de rekordbox (6,7 s con 13.280 pistas, ya conocida). Siguen como pendientes que decide Vicent.
