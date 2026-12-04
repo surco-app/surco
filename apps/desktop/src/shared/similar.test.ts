@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rankSimilar } from './similar'
+import { isVocal } from './voice'
 
 const DIMS = 1024
 
@@ -127,11 +128,11 @@ describe('rankSimilar', () => {
         vec((i) => Math.sin(i * 0.37 + n * 1.13)),
       )
     }
-    expect(rankOneKind('t0', vectors, ids, 100)).toHaveLength(100)
+    expect(rankSimilar('t0', vectors, ids, 100, isVocal)).toHaveLength(100)
     // The best of several runs measures the ranking itself, not a busy machine running the rest of the suite
     const runs = Array.from({ length: 5 }, () => {
       const start = performance.now()
-      rankOneKind('t0', vectors, ids, 100)
+      rankSimilar('t0', vectors, ids, 100, isVocal)
       return performance.now() - start
     })
     expect(Math.min(...runs)).toBeLessThan(100)
@@ -139,49 +140,68 @@ describe('rankSimilar', () => {
   describe('with voices', () => {
     const vectors = new Map<string, Float32Array>()
     const ids: string[] = []
-    for (let n = 0; n < 60; n++) {
+    const N = 2500
+    const noise = (i: number, n: number) => {
+      const x = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453
+      return 20 * (x - Math.floor(x) - 0.5)
+    }
+    for (let n = 0; n < N; n++) {
       vectors.set(
         `t${n}`,
-        vec((i) => Math.cos(i * 0.01) * (60 - n) + Math.sin(i * (n + 1))),
+        vec((i) => Math.cos(i * 0.01) * (N - n) + noise(i, n)),
       )
       ids.push(`t${n}`)
     }
     vectors.set(
       'seed',
-      vec((i) => Math.cos(i * 0.01) * 70),
+      vec((i) => Math.cos(i * 0.01) * (N + 10)),
     )
-    const sung = new Set(['seed', 't0', 't1', 't2', 't4', 't7', 't55', 't56'])
-    const vocal = (v: Float32Array) => [...vectors].some(([id, x]) => x === v && sung.has(id))
-    const bySound = rankSimilar('seed', vectors, ids, 60, () => false).map((r) => r.id)
+    const kindOf = (instrumentals: string[]) => {
+      const bases = new Set(instrumentals.map((id) => vectors.get(id)))
+      return (v: Float32Array) => !bases.has(v)
+    }
+    const bySound = rankSimilar('seed', vectors, ids, N, () => false).map((r) => r.id)
+    const at = (...places: number[]) => places.map((k) => bySound[k])
+    const fewBases = kindOf(at(10, 20, 30, 40, 45, 60))
 
     // A DJ lays a sung track over an instrumental, never two voices at once: among the
     // tracks that sound close, the other kind comes first.
     it('brings up the instrumentals among the close ones for a sung track', () => {
-      const top = rankSimilar('seed', vectors, ids, 5, vocal).map((r) => r.id)
-      expect(top.every((id) => !sung.has(id))).toBe(true)
-      expect(top).toEqual(bySound.filter((id) => !sung.has(id)).slice(0, 5))
+      const top = rankSimilar('seed', vectors, ids, 5, fewBases).map((r) => r.id)
+      expect(top).toEqual(at(10, 20, 30, 40, 45))
     })
 
-    // Voices only reorder what already sounds close: a sung track far down the ranking
+    // Voices only reorder what already sounds close: an instrumental far down the ranking
     // never jumps over closer ones just for being the other kind.
-    it('keeps the tracks past the close ones in sound order', () => {
-      const all = rankSimilar('seed', vectors, ids, 60, vocal).map((r) => r.id)
+    it('keeps an instrumental past the close ones where its sound puts it', () => {
+      const all = rankSimilar('seed', vectors, ids, N, fewBases).map((r) => r.id)
+      expect(all.indexOf(bySound[60])).toBe(60)
       expect(all.slice(50)).toEqual(bySound.slice(50))
-      expect(all.indexOf('t55')).toBeGreaterThan(all.indexOf('t49'))
     })
 
-    // The sheet shows the head of the very list «Mostrar más» opens: both must agree.
-    it('gives the sheet the head of the same order the full view shows', () => {
-      const all = rankSimilar('seed', vectors, ids, 60, vocal).map((r) => r.id)
-      expect(rankSimilar('seed', vectors, ids, 5, vocal).map((r) => r.id)).toEqual(all.slice(0, 5))
+    // In a small collection every track is near the top: the pool shrinks with it, so the
+    // closest track is not pushed down by one that only shares the other kind.
+    it('keeps a small collection in sound order', () => {
+      const few = ids.slice(0, 30)
+      const fewBySound = rankSimilar('seed', vectors, few, 30, () => false).map((r) => r.id)
+      const ranked = rankSimilar('seed', vectors, few, 5, kindOf([fewBySound[29]]))
+      expect(ranked.map((r) => r.id)).toEqual(fewBySound.slice(0, 5))
+    })
+
+    // The sheet asks for a few and the full view for many: the reorder must not depend on how
+    // many are asked for, or the sheet would show a head the view does not start with.
+    it('orders the same whatever the limit', () => {
+      const all = rankSimilar('seed', vectors, ids, 100, fewBases).map((r) => r.id)
+      expect(rankSimilar('seed', vectors, ids, 5, fewBases).map((r) => r.id)).toEqual(
+        all.slice(0, 5),
+      )
     })
 
     it('brings up the sung ones first for an instrumental', () => {
-      const singers = new Set(['t3', 't9', 't20'])
-      const voiced = (v: Float32Array) => [...vectors].some(([id, x]) => x === v && singers.has(id))
+      const singers = new Set(at(3, 9, 20).map((id) => vectors.get(id)))
+      const voiced = (v: Float32Array) => singers.has(v)
       const top = rankSimilar('seed', vectors, ids, 3, voiced).map((r) => r.id)
-      expect(top).toEqual(['t3', 't9', 't20'])
-      expect(bySound.slice(0, 3)).not.toEqual(top)
+      expect(top).toEqual(at(3, 9, 20))
     })
   })
 })

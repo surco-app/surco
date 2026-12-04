@@ -2825,8 +2825,14 @@ una pista, encuentra las de esa misma colección que suenan parecido. No hay cat
   `QualityFilterBar.tsx:327-350`). La vista no tiene un título propio, la nombra esa pastilla.
 - **Cómo ordena.** Por el coseno entre huellas, restando antes la media de las pistas candidatas,
   porque todas comparten una parte común que juntaría todos los cosenos cerca de 1
-  (`rankSimilar`, `shared/similar.ts:7-57`). Solo entran pistas de la colección abierta que ya
+  (`rankSimilar`, `shared/similar.ts:17-75`). Solo entran pistas de la colección abierta que ya
   tienen huella.
+- **Bases y cantados.** Dentro del 2 % más cercano por sonido (como mucho 50 pistas) van primero
+  las del tipo contrario a la elegida: a un cantado le salen antes bases y a una base, cantados,
+  porque dos voces chocan en la mezcla. El resto sigue por sonido y una colección pequeña queda
+  igual (`VOICE_POOL`, `VOICE_SHARE`, `shared/similar.ts:14-15`). El tipo lo lee una sonda lineal
+  sobre la misma huella, sin volver a escuchar: 98 % de acierto en 200 pistas separadas a mano y
+  85 % frente a los títulos de 2.392 más (`isVocal`, `shared/voice.ts:105-109`).
 - **Al desactivarlo** se para la escucha, se termina el hilo y se borran el motor descargado y
   todas las huellas; volver a encenderlo descarga y escucha otra vez (`similar:disable`,
   `main/embeddingIpc.ts:227-245`). Un borrado que un cierre dejó a medias se termina al arrancar
