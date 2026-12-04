@@ -14,7 +14,6 @@ import {
   type FlowTrack,
   findDrops,
   flowOutcome,
-  proposeDrops,
   rejectedCues,
 } from './cueRules'
 
@@ -359,21 +358,6 @@ describe('diffCues', () => {
     expect(diffCues(existing, [{ id: 'a', ms: beat(16), kind: 2, color: 42 }]).update).toEqual([
       { id: 'a', kind: 2, color: 42 },
     ])
-  })
-})
-
-describe('proposeDrops', () => {
-  it('proposes where each strong part starts and nothing already marked', () => {
-    const strong = [
-      { start: beat(64), end: beat(96) },
-      { start: beat(128), end: beat(160) },
-      { start: beat(128), end: beat(144) },
-    ]
-    expect(proposeDrops(strong, [beat(64) + 20])).toEqual([beat(128)])
-  })
-
-  it('proposes nothing without phrase analysis', () => {
-    expect(proposeDrops([], [])).toEqual([])
   })
 })
 
