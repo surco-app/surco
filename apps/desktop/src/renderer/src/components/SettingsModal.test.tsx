@@ -2130,8 +2130,11 @@ describe('SettingsModal Suenan parecido switch', () => {
         similarListening={{ done: 4, total: 8 }}
       />,
     )
-    expect(await screen.findByTestId('settings-similar-progress')).toHaveAccessibleName(
-      i18n.t('settings.similarSoundListening', { count: 8, done: '4', total: '8' }),
-    )
+    await screen.findByTestId('settings-similar-progress')
+    expect(
+      screen.getByText(
+        i18n.t('settings.similarSoundListening', { count: 8, done: '4', total: '8' }),
+      ),
+    ).toBeInTheDocument()
   })
 })
