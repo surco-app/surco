@@ -102,25 +102,40 @@ describe('useTrackProcessing', () => {
 
   // A conversion may open Music (the cover it embeds, the copy it replaces, the add to Music)
   // with Surco still in front, so no focus tells the list Music is back; the conversion does.
-  it('tells the rest of Surco that Music may be open once a conversion ends', async () => {
-    setApi({
-      processTrack: vi
-        .fn<Api['processTrack']>()
-        .mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false }),
-    })
-    const back = vi.fn()
-    const off = onMusicMayBeBack(back)
-    const { result } = renderHook(
-      () =>
-        useTrackProcessing({ tracks: [track({ id: 'a' })], settings: null, updateTrack: vi.fn() }),
-      { wrapper: withClient() },
-    )
-    await act(async () => {
-      await result.current.processOne('a')
-    })
-    off()
-    expect(back).toHaveBeenCalled()
-  })
+  // One that never touches Music says nothing, or every loose file converted would send the
+  // list asking a closed Music again.
+  it.each([
+    ['a Music entry', { musicPersistentId: 'P1' }, true],
+    ['a loose file', {}, false],
+  ] as const)(
+    'tells the rest of Surco whether Music may be open once %s is converted',
+    async (_, over, told) => {
+      setApi({
+        processTrack: vi
+          .fn<Api['processTrack']>()
+          .mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false }),
+        appleMusicArtwork: vi
+          .fn<Api['appleMusicArtwork']>()
+          .mockResolvedValue({ covers: {}, askAgain: false }),
+      })
+      const back = vi.fn()
+      const off = onMusicMayBeBack(back)
+      const { result } = renderHook(
+        () =>
+          useTrackProcessing({
+            tracks: [track({ id: 'a', ...over })],
+            settings: null,
+            updateTrack: vi.fn(),
+          }),
+        { wrapper: withClient() },
+      )
+      await act(async () => {
+        await result.current.processOne('a')
+      })
+      off()
+      expect(back).toHaveBeenCalledTimes(told ? 1 : 0)
+    },
+  )
 
   // Main only re-exports over the previous output without asking while that file is still
   // the one this track wrote, which it can tell only from the identity the row hands back.
