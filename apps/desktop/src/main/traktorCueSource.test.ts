@@ -113,6 +113,15 @@ describe('traktorCueSource', () => {
     expect(bootVolume).toHaveBeenCalledTimes(1)
   })
 
+  it('asks for the startup disk again after an empty answer, so a moment /Volumes could not be read does not stay with the collection', async () => {
+    const bootVolume = vi.fn().mockReturnValueOnce('').mockReturnValue('Macintosh HD')
+    const cues = source(bootVolume)
+    for (const file of FILES.slice(0, 3)) {
+      await cues.trackCues(traktorContentId(keyOf(file)))
+    }
+    expect(bootVolume).toHaveBeenCalledTimes(2)
+  })
+
   it('answers a track listed twice from its first entry, the one Surco has always read', async () => {
     await writeFile(nmlPath, collection(entry('a.flac', 1000), entry('a.flac', 7000)))
     expect((await source().trackCues(traktorContentId(keyOf('a.flac'))))?.cues[0]?.ms).toBe(1000)
