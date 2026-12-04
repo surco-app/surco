@@ -993,6 +993,7 @@ export const Editor = memo(function Editor({
     replaceTargetPending,
     libraryCopyPath,
     libraryCopyPending,
+    libraryCopyUnknown,
     tiedCopies,
   } = useLibraryVerdict({
     item,
@@ -2045,6 +2046,7 @@ export const Editor = memo(function Editor({
             tiedCopies: tiedCopies.length,
             libraryCopyPath,
             libraryCopyPending,
+            libraryCopyUnknown,
             musicCopyReach,
             libraryCopyBetter,
             copyState,

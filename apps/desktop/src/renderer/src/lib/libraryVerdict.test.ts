@@ -103,6 +103,7 @@ describe('musicRowVerdict', () => {
     tiedCopies: 0,
     libraryCopyPath: '/music/song.mp3',
     libraryCopyPending: false,
+    libraryCopyUnknown: false,
     musicCopyReach: undefined,
     libraryCopyBetter: false,
     copyState: 'same',

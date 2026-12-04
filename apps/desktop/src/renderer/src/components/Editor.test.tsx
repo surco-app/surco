@@ -6980,7 +6980,7 @@ describe('Editor Apple Music library section', () => {
     platform?: string
     music?: boolean
     index?: AppleMusicIndex
-    location?: string
+    location?: string | null
     hereDuration?: number
     libraryDuration?: number | null
     resolved?: boolean
@@ -7895,6 +7895,20 @@ describe('Editor Apple Music library section', () => {
       const pill = await screen.findByTestId('library-row-state')
       expect(pill).toHaveAttribute('data-state', 'missing')
       expect(pill).toHaveAccessibleName('Not found')
+      expect(api.comparePair).not.toHaveBeenCalled()
+    })
+
+    // A closed Music answers null for an entry it was never asked about this session: not
+    // knowing where the file lives is no proof that it has none.
+    it('never says the Apple Music copy is not found when a closed Music could not say where it lives', async () => {
+      const { api } = renderWithLibraryCopy({
+        here: aifLoudness,
+        library: wavLoudness,
+        location: null,
+      })
+      await waitFor(() => expect(api.appleMusicEntryLocation).toHaveBeenCalled())
+      await settle()
+      expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'unmeasurable')
       expect(api.comparePair).not.toHaveBeenCalled()
     })
 

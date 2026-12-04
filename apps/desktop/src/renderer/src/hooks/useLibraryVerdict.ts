@@ -42,6 +42,7 @@ export interface LibraryVerdict {
   // found again on title and artist alone), read only to say what it is, never replaced.
   libraryCopyPath: string
   libraryCopyPending: boolean
+  libraryCopyUnknown: boolean
   // Music's entries tied at the top for this track, when more than one: none is the copy, so
   // each is shown on its own, named by its label until its file says what it is.
   tiedCopies: { persistentId: string; label: string }[]
@@ -232,6 +233,7 @@ export function useLibraryVerdict({
   const copyId = offeredId ?? describedId ?? ownId ?? null
   const [offeredPath, setOfferedPath] = useState<{ id: string; path: string } | null>(null)
   const [lookedUp, setLookedUp] = useState<string | null>(null)
+  const [unknownAt, setUnknownAt] = useState<string | null>(null)
   useEffect(() => {
     if (!copyId) return
     let cancelled = false
@@ -241,6 +243,9 @@ export function useLibraryVerdict({
       .then((path) => {
         if (cancelled) return
         if (path) setOfferedPath({ id: copyId, path })
+        // A closed Music answers null for an entry it never located this session, which
+        // says nothing about whether the entry has a file.
+        if (path === null) setUnknownAt(copyId)
         setLookedUp(copyId)
       })
     return () => {
@@ -263,6 +268,7 @@ export function useLibraryVerdict({
     replaceTargetPending: !!offeredId && lookedUp !== offeredId,
     libraryCopyPath: copyId && offeredPath?.id === copyId ? offeredPath.path : '',
     libraryCopyPending: !!copyId && lookedUp !== copyId,
+    libraryCopyUnknown: !!copyId && unknownAt === copyId,
     tiedCopies,
   }
 }

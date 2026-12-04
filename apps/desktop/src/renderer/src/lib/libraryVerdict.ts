@@ -26,6 +26,7 @@ export interface MusicRowVerdictContext {
   tiedCopies: number
   libraryCopyPath: string
   libraryCopyPending: boolean
+  libraryCopyUnknown: boolean
   musicCopyReach: CopyReach | undefined
   libraryCopyBetter: boolean
   copyState: LibraryVerdict
@@ -36,12 +37,14 @@ export function musicRowVerdict({
   tiedCopies,
   libraryCopyPath,
   libraryCopyPending,
+  libraryCopyUnknown,
   musicCopyReach,
   libraryCopyBetter,
   copyState,
 }: MusicRowVerdictContext): LibraryVerdict {
   if (musicHoldsFile) return 'thisFile'
   if (tiedCopies) return 'several'
+  if (libraryCopyUnknown) return 'unmeasurable'
   if ((!libraryCopyPath && !libraryCopyPending) || musicCopyReach?.missing) return 'missing'
   if (musicCopyReach?.unreadable) return 'unreadable'
   if (musicCopyReach?.checking) return 'measuring'
