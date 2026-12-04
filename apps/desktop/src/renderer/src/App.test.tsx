@@ -8165,7 +8165,14 @@ describe('App source playlists', () => {
     // After converting into rekordbox the footer offers to show the track there; the DJ
     // lands on it in Recently added, cues maximized, ready to set them.
     it('shows a converted track in rekordbox from the footer, cues maximized', async () => {
-      const processTrack = vi.fn().mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false })
+      // rekordbox lists the output only once the conversion has written it. Listed from the
+      // start, Recently added (the tab's starting playlist) could load it as a row of its own
+      // before Factory opened, and that row then won over the conversion's track.
+      let converted = false
+      const processTrack = vi.fn().mockImplementation(async () => {
+        converted = true
+        return { outputPath: '/out/a.aiff', inPlace: false }
+      })
       await openFactory({
         getSettings: vi.fn().mockResolvedValue(
           settings({
@@ -8181,7 +8188,11 @@ describe('App source playlists', () => {
             playlist: vi
               .fn<ProgramReads['playlist']>()
               .mockImplementation(async (id) =>
-                id === RECENTLY_ADDED_ID ? [fresh('/out/a.aiff', 'r9')] : FACTORY_ENTRIES,
+                id !== RECENTLY_ADDED_ID
+                  ? FACTORY_ENTRIES
+                  : converted
+                    ? [fresh('/out/a.aiff', 'r9')]
+                    : [],
               ),
           },
         }),
