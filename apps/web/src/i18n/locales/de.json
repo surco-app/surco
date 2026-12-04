@@ -1426,22 +1426,28 @@
     },
     "matching": {
       "title": "Die Tracks, die zusammenpassen, alle an einem Ort.",
-      "lede": "In rekordbox markierst du mit dem Matching-Button die Tracks, die gut zusammen klingen. Surco zeigt sie alle in einer Liste, nach Blöcken gruppiert, und macht mit einem Klick eine rekordbox-Playlist daraus.",
+      "lede": "Markiere die Tracks, die gut zusammenpassen, in rekordbox oder direkt in Surco. Surco zeigt dir deine Paare in Blöcken, schlägt dir die vor, die du schon hintereinander spielst, und findet in deiner Musik die Tracks, die ähnlich klingen. Mit einem Klick werden deine Blöcke zur Playlist.",
       "button": "Playlist erstellen",
       "playlist": "Playlist Matching",
       "points": {
-        "chains": {
-          "title": "In Blöcken",
-          "text": "Jeder Block ist ein Track mit den Tracks, die du mit ihm gepaart hast, in der Reihenfolge, in der du sie gespeichert hast."
+        "programs": {
+          "title": "In allen fünf Programmen",
+          "text": "rekordbox speichert deine Paare in seinem Matching. Für Traktor, Engine DJ, Serato und VirtualDJ speichert sie Surco, und sie bleiben, wenn du einen Track konvertierst."
         },
-        "track": {
-          "title": "Bei jedem Track",
-          "text": "Wähle einen Track und sieh seine Partner. In der Liste tragen die Partner die Ringe von rekordbox."
+        "mixes": {
+          "title": "Was du schon zusammen spielst",
+          "text": "Surco liest deine Mix-Playlists und schlägt dir die Paare vor, die du am häufigsten spielst. Du nimmst sie mit einem Klick an oder wählst mehrere Tracks und paarst sie untereinander."
         },
-        "session": {
-          "title": "Auch aus Surco",
-          "text": "Paare markieren und entfernen, ohne rekordbox zu öffnen, und die automatische Session spielt sie hintereinander."
+        "alike": {
+          "title": "Klingt ähnlich",
+          "text": "Schalte es ein und Surco hört sich deine Musik auf deinem Computer an, um die Tracks zu finden, die ähnlich klingen. Eine passende Tonart erscheint in Blau."
         }
+      },
+      "editor": {
+        "suggested": "Spielst du oft zusammen",
+        "alike": "Klingt ähnlich",
+        "more": "Mehr anzeigen",
+        "search": "In rekordbox suchen"
       }
     },
     "speed": {

@@ -1424,22 +1424,28 @@
     },
     "matching": {
       "title": "The tracks that mix well, all in one place.",
-      "lede": "In rekordbox you mark the tracks that sound good together with the Matching button. Surco shows them all in one list, grouped into blocks, and turns them into a rekordbox playlist in one click.",
+      "lede": "Mark the tracks that mix well in rekordbox or right in Surco. Surco shows your pairs in blocks, suggests the ones you already play back to back and finds the tracks in your music that sound alike. One click turns your blocks into a playlist.",
       "button": "Create playlist",
       "playlist": "Matching playlist",
       "points": {
-        "chains": {
-          "title": "In blocks",
-          "text": "Each block is a track and the ones you paired with it, in the order you saved them."
+        "programs": {
+          "title": "In all five programs",
+          "text": "rekordbox keeps your pairs in its Matching. For Traktor, Engine DJ, Serato and VirtualDJ, Surco keeps them, and they stay put when you convert a track."
         },
-        "track": {
-          "title": "On every track",
-          "text": "Pick a track and see its partners. In the list, partners carry the rekordbox rings."
+        "mixes": {
+          "title": "The ones you already play together",
+          "text": "Surco reads your mix playlists and suggests the pairs you repeat most. Accept one with a click, or select several tracks and pair them all."
         },
-        "session": {
-          "title": "From Surco too",
-          "text": "Pair and unpair tracks without opening rekordbox, and the automatic session plays pairs back to back."
+        "alike": {
+          "title": "Sound alike",
+          "text": "Turn it on and Surco listens to your music on your computer to find the tracks that sound alike. A key that fits shows in blue."
         }
+      },
+      "editor": {
+        "suggested": "You often play these together",
+        "alike": "Sound alike",
+        "more": "Show more",
+        "search": "Search rekordbox"
       }
     },
     "speed": {

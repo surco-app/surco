@@ -1424,22 +1424,28 @@
     },
     "matching": {
       "title": "Els temes que combinen, tots junts.",
-      "lede": "Marques a rekordbox, amb el botó de Matching, els temes que sonen bé junts. Surco te'ls ensenya tots en una llista, agrupats en blocs, i amb un clic els converteix en una playlist de rekordbox.",
+      "lede": "Marques els temes que sonen bé junts a rekordbox o des de Surco. Surco t’ensenya les teves parelles en blocs, et proposa les que ja punxes seguides i troba en la teva música les que sonen semblant. Amb un clic, els teus blocs són una playlist.",
       "button": "Crear playlist",
       "playlist": "Playlist Matching",
       "points": {
-        "chains": {
-          "title": "En blocs",
-          "text": "Cada bloc és un tema i els que hi vas aparellar, en l'ordre en què els vas desar."
+        "programs": {
+          "title": "Als teus cinc programes",
+          "text": "rekordbox guarda les teves parelles al seu Matching. A Traktor, Engine DJ, Serato i VirtualDJ les guarda Surco, i continuen allà quan converteixes una pista."
         },
-        "track": {
-          "title": "A cada pista",
-          "text": "Tries un tema i en veus les parelles. A la llista, les parelles porten els anells de rekordbox."
+        "mixes": {
+          "title": "Les que ja punxes juntes",
+          "text": "Surco llegeix les teves playlists de sessions i et proposa les parelles que més repeteixes. Les acceptes amb un clic, o tries diverses pistes i les aparelles entre si."
         },
-        "session": {
-          "title": "També des de Surco",
-          "text": "Marques i treus parelles sense obrir rekordbox, i la sessió automàtica les posa seguides."
+        "alike": {
+          "title": "Sonen semblant",
+          "text": "Activa-ho i Surco escolta la teva música al teu ordinador per trobar les pistes que sonen semblant. La tonalitat que encaixa surt en blau."
         }
+      },
+      "editor": {
+        "suggested": "Les punxes juntes sovint",
+        "alike": "Sonen semblant",
+        "more": "Mostra’n més",
+        "search": "Cerca a rekordbox"
       }
     },
     "speed": {

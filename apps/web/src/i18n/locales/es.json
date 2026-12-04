@@ -1424,22 +1424,28 @@
     },
     "matching": {
       "title": "Los temas que combinan, todos juntos.",
-      "lede": "Marcas en rekordbox, con el botón de Matching, los temas que suenan bien juntos. Surco te los enseña todos en una lista, agrupados en bloques, y con un clic los convierte en una playlist de rekordbox.",
+      "lede": "Marcas los temas que suenan bien juntos en rekordbox o desde Surco. Surco te enseña tus parejas en bloques, te propone las que ya pinchas seguidas y encuentra en tu música las que suenan parecido. Con un clic, tus bloques son una playlist.",
       "button": "Crear playlist",
       "playlist": "Playlist Matching",
       "points": {
-        "chains": {
-          "title": "En bloques",
-          "text": "Cada bloque es un tema y los que emparejaste con él, en el orden en que los guardaste."
+        "programs": {
+          "title": "En tus cinco programas",
+          "text": "rekordbox guarda tus parejas en su Matching. En Traktor, Engine DJ, Serato y VirtualDJ las guarda Surco, y siguen ahí cuando conviertes una pista."
         },
-        "track": {
-          "title": "En cada pista",
-          "text": "Eliges un tema y ves sus parejas. En la lista, las parejas llevan los anillos de rekordbox."
+        "mixes": {
+          "title": "Las que ya pinchas juntas",
+          "text": "Surco lee tus playlists de mezclas y te propone las parejas que más repites. Las aceptas con un clic, o eliges varias pistas y las emparejas entre sí."
         },
-        "session": {
-          "title": "También desde Surco",
-          "text": "Marcas y quitas parejas sin abrir rekordbox, y la sesión automática las pone seguidas."
+        "alike": {
+          "title": "Suenan parecido",
+          "text": "Actívalo y Surco escucha tu música en tu ordenador para encontrar las pistas que suenan parecido. La tonalidad que casa sale en azul."
         }
+      },
+      "editor": {
+        "suggested": "Las pinchas juntas a menudo",
+        "alike": "Suenan parecido",
+        "more": "Mostrar más",
+        "search": "Buscar en rekordbox"
       }
     },
     "speed": {
