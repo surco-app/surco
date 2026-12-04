@@ -27,7 +27,11 @@ export default function GridScene() {
   const onBeat = frame.cueMs === 0
 
   return (
-    <div ref={ref} data-testid="grid-scene" className="grid gap-4 md:grid-cols-[17rem_minmax(0,1fr)]">
+    <div
+      ref={ref}
+      data-testid="grid-scene"
+      className="grid gap-4 md:grid-cols-[17rem_minmax(0,1fr)]"
+    >
       <ul
         aria-hidden="true"
         className="self-start rounded-xl border border-line bg-bg p-1.5 text-left text-[13px]"

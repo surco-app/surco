@@ -32,6 +32,7 @@ export function traktorCueSource(
     size: number
     text: string
     blocks?: Map<string, string>
+    bootVolume?: string
   } | null = null
   const collectionOf = async () => {
     const path = traktor.nml()
@@ -56,8 +57,17 @@ export function traktorCueSource(
     }
     return current.blocks.get(key) ?? null
   }
-  const fileOfBlock = (block: string | null) =>
-    block ? traktorFileOf(block, traktor.bootVolume()) : null
+  // Named once per collection read: every row of the list asks for its cues, and reading
+  // /Volumes for each one took ~0.3 s of the main thread opening 20,000 tracks (04/12). It
+  // rides on the collection only to share its lifetime: a startup disk renamed while Surco
+  // runs is picked up once Traktor or Surco rewrites the collection. An empty answer (/Volumes unreadable for
+  // a moment) is not kept, so the next row asks again.
+  const bootVolume = (): string => {
+    if (!cached) return traktor.bootVolume()
+    if (!cached.bootVolume) cached.bootVolume = traktor.bootVolume()
+    return cached.bootVolume
+  }
+  const fileOfBlock = (block: string | null) => (block ? traktorFileOf(block, bootVolume()) : null)
   const traktorFile = async (contentId: string) => fileOfBlock(await blockOf(contentId))
   const leadOf = async (file: string | null): Promise<number | null> =>
     file ? traktorLeadOfFile(file) : null

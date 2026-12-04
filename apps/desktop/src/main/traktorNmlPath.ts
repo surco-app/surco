@@ -34,6 +34,23 @@ export function detectTraktorNmlPaths(home: string, readDir: (dir: string) => st
   return versioned.map((entry) => join(niDir, entry.name, 'collection.nml'))
 }
 
+// The detection kept while the Native Instruments folder keeps its date: the cue column asks
+// for the collection once per row, and without a collection in Settings each ask read the
+// folder on the main thread. A version folder added, removed or renamed changes that date.
+export function cachedTraktorDetection(
+  readDir: (dir: string) => string[],
+  stampOf: (dir: string) => number | null,
+): (home: string) => string[] {
+  let last: { dir: string; stamp: number | null; paths: string[] } | null = null
+  return (home) => {
+    const dir = join(home, 'Documents', 'Native Instruments')
+    const stamp = stampOf(dir)
+    if (last?.dir === dir && last.stamp === stamp) return last.paths
+    last = { dir, stamp, paths: detectTraktorNmlPaths(home, readDir) }
+    return last.paths
+  }
+}
+
 const ROOT_ENTRY = /<Entry Name="Browser\.Dir\.Root" Type="\d+" Value="([^"]*)"/
 
 function decodeXml(text: string): string {

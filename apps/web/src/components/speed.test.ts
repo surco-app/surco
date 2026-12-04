@@ -23,7 +23,11 @@ afterEach(async () => {
 
 type Position = 'below' | 'inView'
 
-async function renderSpeed(language: Language, reducedMotion = false, position: Position = 'below') {
+async function renderSpeed(
+  language: Language,
+  reducedMotion = false,
+  position: Position = 'below',
+) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
     'IntersectionObserver',

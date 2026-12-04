@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  cachedTraktorDetection,
   collectionsTraktorUses,
   collectionTraktorUses,
   detectTraktorNmlPaths,
@@ -32,6 +33,34 @@ describe('detectTraktorNmlPaths', () => {
   // elegirá su .nml a mano si lo tiene fuera del sitio estándar.
   it('finds nothing when there is no Traktor folder', () => {
     expect(detectTraktorNmlPaths('/Users/dj', () => [])).toEqual([])
+  })
+})
+
+describe('cachedTraktorDetection', () => {
+  it('reads the Native Instruments folder again only once its date changes, since the cue column asks for the collection once per row', () => {
+    const readDir = vi.fn(() => ['Traktor 4.4.1'])
+    let stamp: number | null = 1
+    const detect = cachedTraktorDetection(readDir, () => stamp)
+    detect('/Users/dj')
+    detect('/Users/dj')
+    expect(readDir).toHaveBeenCalledTimes(1)
+    readDir.mockReturnValue(['Traktor 4.4.1', 'Traktor 4.5.0'])
+    stamp = 2
+    expect(detect('/Users/dj')[0]).toContain('Traktor 4.5.0')
+    expect(readDir).toHaveBeenCalledTimes(2)
+  })
+
+  it('finds a Traktor installed after the folder was missing', () => {
+    let stamp: number | null = null
+    let dirs: string[] = []
+    const detect = cachedTraktorDetection(
+      () => dirs,
+      () => stamp,
+    )
+    expect(detect('/Users/dj')).toEqual([])
+    dirs = ['Traktor 4.5.0']
+    stamp = 3
+    expect(detect('/Users/dj')).toHaveLength(1)
   })
 })
 

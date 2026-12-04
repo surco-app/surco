@@ -61,11 +61,11 @@ const FILES = ['a.flac', 'b.flac', 'c.flac', 'd.flac', 'e.flac']
 let dir: string
 let nmlPath: string
 
-const source = () =>
+const source = (bootVolume = () => 'Macintosh HD') =>
   traktorCueSource(
     {
       nml: () => nmlPath,
-      bootVolume: () => 'Macintosh HD',
+      bootVolume,
       queue: { cuesOp: vi.fn(), drop: vi.fn(), enqueue: vi.fn() },
       applyQuietly: vi.fn(),
       words: async () => null,
@@ -102,6 +102,24 @@ describe('traktorCueSource', () => {
       await cues.trackCues(traktorContentId(keyOf(file)))
     }
     expect(reads.scans).toBe(1)
+  })
+
+  it('names the startup disk once per collection read, since reading /Volumes for every track took ~0.3 s of the main thread opening 20,000 tracks', async () => {
+    const bootVolume = vi.fn(() => 'Macintosh HD')
+    const cues = source(bootVolume)
+    for (const file of FILES) {
+      await cues.trackCues(traktorContentId(keyOf(file)))
+    }
+    expect(bootVolume).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for the startup disk again after an empty answer, so a moment /Volumes could not be read does not stay with the collection', async () => {
+    const bootVolume = vi.fn().mockReturnValueOnce('').mockReturnValue('Macintosh HD')
+    const cues = source(bootVolume)
+    for (const file of FILES.slice(0, 3)) {
+      await cues.trackCues(traktorContentId(keyOf(file)))
+    }
+    expect(bootVolume).toHaveBeenCalledTimes(2)
   })
 
   it('answers a track listed twice from its first entry, the one Surco has always read', async () => {

@@ -107,3 +107,85 @@ Tests: uno nuevo fija el primer pintado inmediato, la tanda y que un render ajen
 
 - R2 (zona 1) y lo que queda de P1: cada repintado sigue costando lo mismo (O(n)); ahora ocurre como mucho dos veces por segundo. Hacer `playlistView` y los contadores incrementales lo bajaría más, con más riesgo.
 - Sin medir: conversión en lote (lo medido es el barrido) y el coste por pista con audio real, porque los tonos sintéticos no representan el decode de un FLAC de 6 minutos.
+
+## Zona 4: IPC
+
+### Medido (20.000 pistas, análisis automático encendido, `prof-ipc.mjs` y `prof-mainthread.mjs`)
+
+Cada `ipcMain.handle` envuelto para contar llamadas, tiempo hasta la respuesta y tamaño aproximado de lo que entra y sale; `webContents.send` también. El hilo del main se perfila desde dentro con `inspector.Session`. Para la respuesta que nota el usuario, el renderer lanza cada 100 ms una llamada barata (`trash:list`) y mide la ida y vuelta.
+
+| Tramo | Llamadas | Las que más |
+|---|---|---|
+| Arranque y reposo, 8 s | 3,5/s | `dj:available`, `dj:cueQueue` (sondeos baratos) |
+| Abrir la lista, primeros 10 s | ~5.000/s | 20.000 `files:expanded`, `cues:trackCues` y `cues:queued` (una por pista), `audio:metaLight` |
+| Barrido, 30 s | ~1.000/s | `audio:metaLight` 441/s, `cues:trackCues` 285/s; ondas 13 MB y espectros 2 MB por 30 s |
+
+Coste para el usuario: la ida y vuelta de una llamada barata tiene una mediana de 0,1 a 0,3 ms y un p95 de 1 a 4 ms, también mientras se abren las 20.000 pistas. El máximo da saltos sueltos de 5 a 115 ms en las dos versiones, así que es ruido. En el renderer, `invoke` suma 69 ms de 8 s. El volumen de llamadas es alto, pero el IPC no es un cuello de botella.
+
+### I1. Cada lectura de cues de Traktor leía el disco de forma síncrona (MEDIA, ARREGLADO)
+
+La columna de cues pide `cues:trackCues` para cada fila. Cada llamada resolvía la ruta del NML con `detectTraktorNmlPaths`, que hace un `readdirSync` de la carpeta de Native Instruments aunque Ajustes ya tenga una colección válida, y con `bootVolumeName`, que hace un `readdirSync` de `/Volumes` y un `readlink`. Todo en el hilo del main.
+
+- cc8db3e4d: `nmlPath` recibe la detección como función y solo la ejecuta si la colección de Ajustes no existe.
+- 3801ed6e9: sin colección en Ajustes, que es lo que hay por defecto, la detección se guarda mientras la carpeta de Native Instruments mantenga su fecha. Instalar, borrar o renombrar una versión de Traktor cambia esa fecha. Cada fila cuesta un `statSync`, el mismo criterio que la caché de Ajustes. Cubierto por tests y sin medir en la app, porque la biblioteca sintética no está en la carpeta estándar.
+- 8c0eac434 y b19ca830a: el disco de arranque se lee una vez por cada carga de la colección, junto al índice de bloques que ya se guardaba. Una respuesta vacía no se guarda. Si se renombra el disco con Surco abierto, el nombre nuevo se recoge cuando Traktor o Surco reescriben la colección.
+
+Las cifras de abajo son con una colección configurada en Ajustes.
+
+| Tres muestras por lado | Antes | Después |
+|---|---|---|
+| `trackCues` en el hilo del main, primeros 8 s | 701-705 ms | 188-203 ms |
+| Hilo del main ocupado, primeros 8 s | 3,68-3,73 s | 3,21-3,25 s |
+| Ida y vuelta IPC, mediana | 0,1-0,2 ms | 0,1 ms |
+
+### Medido y sin cambios
+
+- `files:expanded`: al abrir una lista con rutas ya conocidas se manda un mensaje por archivo (20.000). Todo el handler tarda 53 ms y `addPaths` no aparece en el perfil del renderer, así que no compensa agruparlos.
+- `dj:playlist` se pide dos veces al abrir una playlist de Traktor: la playlist y la colección entera, cada una de 7 MB y unos 240 ms en el main. La segunda la necesita Matching (`programCollection`), una vez por pestaña.
+- `audio:waveform` lleva la onda completa al renderer en cada pista del barrido (~128 KB). Sale con `gcTime: 0` y no se retiene; quitarla obligaría a rehacer cómo la lista obtiene silencios y clipping.
+- El mayor coste que queda en el hilo del main al abrir es lanzar ffprobe (`spawn`, ~1,5 s de cada 8 s en `readMetaUncached`). Moverlo a un worker sería un cambio de arquitectura y no se propone, porque el IPC sigue respondiendo en menos de 4 ms en el p95.
+- IPC síncrono: solo `app:version` al arrancar y `session:set-sync` al cerrar la ventana.
+
+## Zona 5: disco, cachés e integraciones
+
+### Tamaños reales (Mac del desarrollador, solo lectura)
+
+`analysis-cache` tiene 27.728 entradas y 2,9 GB; `cover-thumbs`, 1.630. JSON más grandes: `discogs-lookup-cache.json` 4,3 MB, `bandcamp-lookup-cache.json` 1,5 MB, `session.json` 0,7 MB, `file-dates.json` 0,4 MB. Cada pista analizada deja unas diez entradas en la caché (onda, espectro, loudness, BPM, tonalidad, verdictos…), así que una biblioteca de 15.000 a 20.000 pistas analizada entera llega a unas 150.000.
+
+### D1. La poda de la caché bloqueaba el arranque (ALTA, ARREGLADO)
+
+`pruneAnalysisCache` se ejecuta al arrancar y cada 30 minutos. Lanzaba a la vez un `stat` por entrada (`Promise.all` sobre todo el directorio). `analysisCacheStats`, el tamaño que se ve en Ajustes, hacía lo mismo. Medido con cachés sintéticas en un perfil desechable (`prof-cache.mjs`, tres arranques por caso):
+
+| Entradas | UI usable antes | Después | Peor bloqueo del main antes | Después | RSS del main antes | Después |
+|---|---|---|---|---|---|---|
+| 0 | 384-482 ms | 382-521 ms | 13-25 ms | 9-29 ms | 239 MB | 239 MB |
+| 30.000 | 528-554 ms | 376-408 ms | 12-24 ms | 9-25 ms | 328 MB | 272 MB |
+| 150.000 | 1.020-1.054 ms | 357-457 ms | 517-546 ms | 11-30 ms | 615-624 MB | 353-358 MB |
+
+Arreglo (4d694e2ab): las dos recorren la caché en tramos de 256 (`inSlices`), y los borrados también. Un test cuenta los `stat` en marcha a la vez; antes eran 3.000 de 3.000. La fila de 150.000 incluye también el arreglo siguiente.
+
+Con el recorrido por tramos, podar 150.000 entradas dura segundos, y aparecieron dos fallos que ya existían (89549b1fb):
+
+- Si una entrada desaparecía durante el recorrido (un reanálisis o el botón de vaciar de Ajustes), su `stat` fallaba y se cancelaba toda la poda: la caché seguía por encima del presupuesto. Ahora esa entrada se salta.
+- Una entrada leída después de tomar su fecha se borraba con la fecha vieja, y la lista tenía que volver a medir lo que acababa de enseñar. Ahora se vuelve a mirar la fecha justo antes de borrar.
+
+### Medido y sin cambios
+
+- `cover-thumbs` se poda con el mismo patrón, pero tiene una entrada por carátula (1.630 aquí), del orden de ms.
+- Las cachés de búsquedas (Discogs, Bandcamp…) están acotadas a 300 búsquedas y 300 lanzamientos y se guardan como mucho cada 3 s. `file-dates.json` solo se escribe si cambió, cada 5 s; en el perfil del barrido las escrituras suman 9 ms de cada 8 s.
+- Traktor: abrir la pestaña y la playlist de 20.000 pistas deja el bucle del main con un peor retraso de 47-58 ms y 19-23 ms (dos pasadas).
+- Sin medir aquí, porque no hay bibliotecas sintéticas grandes y la de rekordbox no se toca: las lecturas de Engine, Serato y VirtualDJ en el main y la escritura en lote de rekordbox (6,7 s con 13.280 pistas, ya conocida). Siguen como pendientes que decide Vicent.
+
+## Zona 6: build y dependencias
+
+### Medido
+
+- App instalada 1.47.0 (arm64): 347 MB. 246 MB son el framework de Electron, 22 MB `app.asar` y 66 MB los binarios que van fuera del asar (ffmpeg 44 MB, ffprobe 17 MB, el addon de SQLite 4,6 MB). `electron-builder.yml` ya deja fuera los source maps, las fuentes de TypeScript, las variantes de sql.js que no se cargan y casi todo onnxruntime-web.
+- Renderer: entrada de 1,36 MB minificada, con source maps ocultos y el Editor, Ajustes y cada idioma en trozos aparte. Por fuentes, sobre todo es código propio (lib, componentes, hooks y App, unos 2,2 MB antes de minificar) más react-dom (620 KB), TanStack Query y Virtual, i18next y los iconos de lucide, que solo incluyen los que se usan. No hay ninguna librería desproporcionada.
+- Carga del renderer al arrancar (tres arranques): DOMContentLoaded a los 60-72 ms de empezar la navegación y primer pintado a los ~130 ms. El resto, hasta los ~400 ms en que la UI es usable, es lanzar Electron, el proceso principal y la ventana.
+- Main: 1,45 MB sin minificar, que se mantiene legible para las trazas de los logs. Al arrancar carga en caliente `node-taglib-sharp` (~23 ms), `electron-updater` (~19 ms), `electron-log` (~6 ms) y el resto en menos de 5 ms (tres medidas cada uno).
+- Las nueve dependencias de producción se usan todas en el código.
+
+### Conclusión
+
+No se cambia nada. Cargar `electron-updater` más tarde ahorraría unos 20 ms de los ~400, pero obligaría a mover cuándo se configura el actualizador. `node-taglib-sharp` hace falta en la primera lectura de etiquetas, justo al arrancar. Sin medir: el arranque en frío tras reiniciar el Mac (hace falta vaciar la caché de disco del sistema) y el tamaño de los instaladores de Windows y Linux.
