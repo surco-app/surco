@@ -2115,4 +2115,23 @@ describe('SettingsModal Suenan parecido switch', () => {
     await waitFor(() => expect(replace).toHaveBeenCalled())
     expect(current).toEqual({ ...settings, language: 'fr', similarSound: true })
   })
+  // The listening run lives in App; Settings shows that same run rather than starting its own.
+  it('shows the listening run the app is doing', async () => {
+    const similar = (window.api as unknown as Record<string, Record<string, unknown>>).similar
+    similar.status = async () => ({ state: 'ready' })
+    render(
+      <SettingsModal
+        settings={{ ...settings, similarSound: true }}
+        onClose={() => {}}
+        onSave={() => {}}
+        onPreviewTheme={() => {}}
+        onSettingsReplaced={() => {}}
+        initialTab="editor"
+        similarListening={{ done: 4, total: 8 }}
+      />,
+    )
+    expect(await screen.findByTestId('settings-similar-progress')).toHaveAccessibleName(
+      i18n.t('settings.similarSoundListening', { count: 8, done: '4', total: '8' }),
+    )
+  })
 })

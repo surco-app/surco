@@ -37,6 +37,7 @@ function withRank(rank: Rank): void {
       disable: async () => {},
       compute: async () => false,
       missing: async () => [],
+      heard: async () => 0,
       rank,
     },
   })

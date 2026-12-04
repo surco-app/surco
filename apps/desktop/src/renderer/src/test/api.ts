@@ -333,6 +333,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       disable: async () => {},
       compute: async () => false,
       missing: async () => [],
+      heard: async () => 0,
       rank: async () => [],
     },
     storeBuild: false,

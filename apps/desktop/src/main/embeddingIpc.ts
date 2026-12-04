@@ -295,6 +295,15 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     }
   })
 
+  ipcMain.handle('similar:heard', async () => {
+    try {
+      return (await store()).entries().size
+    } catch (error) {
+      log.warn('similar: heard failed', String(error))
+      return 0
+    }
+  })
+
   ipcMain.handle(
     'similar:rank',
     async (_event, seedPath: string, paths: string[], limit: number) => {

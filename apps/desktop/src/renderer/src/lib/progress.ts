@@ -68,6 +68,11 @@ export function sweepTasks({
   return tasks
 }
 
+// Whole megabytes: the received part rounds down so it never reads complete before it is
+export function downloadMegabytes({ done, total }: SweepProgress): SweepProgress {
+  return { done: Math.floor(done / 1_000_000), total: Math.round(total / 1_000_000) }
+}
+
 // The engine download runs before any listening can start, so the two never overlap and share
 // the sound task. The first progress report carries no total yet; the pinned size stands in.
 export function similarSweep(

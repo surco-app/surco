@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
 import { LAYER } from '../lib/layers'
-import type { SweepTask } from '../lib/progress'
+import { downloadMegabytes, type SweepTask } from '../lib/progress'
 import { formatCount } from '../lib/stats'
 
 export function sweepText(
@@ -28,11 +28,12 @@ export function sweepText(
             : task.stage === 'details'
               ? tr('header.sweepAnalyzeDetails')
               : tr('header.sweepAnalyze')
+  const megabytes = downloadMegabytes(task)
   const count =
     task.kind === 'similar' && task.stage === 'download'
       ? tr('header.sweepMegabytes', {
-          done: formatCount(Math.floor(task.done / 1_000_000), language),
-          total: formatCount(Math.round(task.total / 1_000_000), language),
+          done: formatCount(megabytes.done, language),
+          total: formatCount(megabytes.total, language),
         })
       : tr('header.sweepCount', {
           done: formatCount(task.done, language),

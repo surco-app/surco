@@ -237,6 +237,7 @@ const api: Api = {
     disable: () => ipcRenderer.invoke('similar:disable'),
     compute: (path: string) => ipcRenderer.invoke('similar:compute', path),
     missing: (paths: string[]) => ipcRenderer.invoke('similar:missing', paths),
+    heard: () => ipcRenderer.invoke('similar:heard'),
     rank: (seedPath: string, paths: string[], limit: number) =>
       ipcRenderer.invoke('similar:rank', seedPath, paths, limit),
   },

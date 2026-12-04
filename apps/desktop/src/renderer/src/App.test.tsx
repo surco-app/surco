@@ -1514,6 +1514,7 @@ describe('App Traktor cues', () => {
           disable: vi.fn(),
           compute: vi.fn().mockResolvedValue(true),
           missing: vi.fn().mockResolvedValue([]),
+          heard: vi.fn().mockResolvedValue(0),
           rank,
         },
         dj: djReads({

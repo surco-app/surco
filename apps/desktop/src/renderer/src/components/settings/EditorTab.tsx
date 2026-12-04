@@ -1,12 +1,15 @@
-import { RefreshCw } from 'lucide-react'
+import { Check, RefreshCw } from 'lucide-react'
 import type React from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EMBEDDING_TOTAL_MB } from '../../../../shared/embeddingAssets'
 import type { TrackMetadata } from '../../../../shared/types'
 import { useSimilarStatus } from '../../hooks/useSimilarStatus'
 import { renderTitle } from '../../lib/outputName'
+import { downloadMegabytes, similarSweep } from '../../lib/progress'
 import type { SyncedDraft } from '../../lib/settingsDraft'
 import type { PatchSynced } from '../../lib/settingsTabs'
+import { formatCount } from '../../lib/stats'
 import { SegmentedControl } from '../SegmentedControl'
 import { Tooltip } from '../Tooltip'
 import { FormatField, SAMPLE_META } from './FormatField'
@@ -22,6 +25,43 @@ interface Props {
   patch: PatchSynced
   similarSound: boolean
   onSimilarSound: () => void
+  listening: { done: number; total: number } | null
+}
+
+const RING_RADIUS = 6
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS
+
+function ProgressRing({ fraction, label }: { fraction: number; label: string }): React.JSX.Element {
+  return (
+    <svg
+      data-testid="settings-similar-progress"
+      role="img"
+      aria-label={label}
+      viewBox="0 0 16 16"
+      className="h-4 w-4 -rotate-90"
+    >
+      <circle
+        cx="8"
+        cy="8"
+        r={RING_RADIUS}
+        fill="none"
+        stroke="var(--color-line-strong)"
+        strokeWidth="2"
+      />
+      <circle
+        cx="8"
+        cy="8"
+        r={RING_RADIUS}
+        fill="none"
+        stroke="var(--color-accent)"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeDasharray={RING_LENGTH}
+        strokeDashoffset={RING_LENGTH * (1 - fraction)}
+        className="transition-[stroke-dashoffset] duration-200 ease-standard"
+      />
+    </svg>
+  )
 }
 
 export function EditorTab({
@@ -29,10 +69,88 @@ export function EditorTab({
   patch,
   similarSound,
   onSimilarSound,
+  listening,
 }: Props): React.JSX.Element {
-  const { t: tr } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
   const similarStatus = useSimilarStatus()
   const similarOn = similarSound || similarStatus.state === 'downloading'
+  const ready = similarStatus.state === 'ready'
+  const running = listening !== null
+  const [heard, setHeard] = useState(0)
+  // Counted again when a listening run ends, so the number includes what it just heard
+  useEffect(() => {
+    if (!ready || running) return
+    let live = true
+    void window.api.similar
+      .heard()
+      .then((count) => {
+        if (live) setHeard(count)
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [ready, running])
+  const sweep = similarSweep(similarStatus, listening)
+  const similar = ((): { hint: React.ReactNode; slot: React.ReactNode } => {
+    if (sweep?.stage === 'download') {
+      const { done, total } = downloadMegabytes(sweep)
+      const hint = tr('settings.similarSoundDownloading', {
+        done: formatCount(done, i18n.language),
+        total: formatCount(total, i18n.language),
+      })
+      return { hint, slot: <ProgressRing fraction={sweep.done / sweep.total} label={hint} /> }
+    }
+    if (ready && sweep) {
+      const hint = tr('settings.similarSoundListening', {
+        count: sweep.total,
+        done: formatCount(sweep.done, i18n.language),
+        total: formatCount(sweep.total, i18n.language),
+      })
+      return { hint, slot: <ProgressRing fraction={sweep.done / sweep.total} label={hint} /> }
+    }
+    if (ready)
+      return {
+        hint:
+          heard > 0
+            ? tr('settings.similarSoundHeard', {
+                count: heard,
+                formatted: formatCount(heard, i18n.language),
+              })
+            : tr('settings.similarSoundDownloaded'),
+        slot: (
+          <Check
+            data-testid="settings-similar-ready"
+            role="img"
+            aria-label={tr('settings.similarSoundReady')}
+            className="h-4 w-4 text-[var(--color-good)]"
+          />
+        ),
+      }
+    if (similarStatus.state === 'failed')
+      return {
+        hint: <span className="text-danger">{tr('settings.similarSoundFailed')}</span>,
+        // Unticking to try again would delete every vector; the retry only downloads
+        slot: similarSound && (
+          <button
+            type="button"
+            data-testid="settings-similar-retry"
+            aria-label={tr('settings.similarSoundRetry')}
+            onClick={() =>
+              void window.api.similar
+                .enable()
+                .catch(() => undefined)
+                .finally(onSimilarSound)
+            }
+            className="press group relative flex h-7 w-7 items-center justify-center rounded-md text-danger hover:bg-[var(--color-hover)]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <Tooltip label={tr('settings.similarSoundRetry')} />
+          </button>
+        ),
+      }
+    return { hint: tr('settings.similarSoundHint', { mb: EMBEDDING_TOTAL_MB }), slot: null }
+  })()
   const sample: TrackMetadata = {
     ...SAMPLE_META,
     custom: Object.fromEntries(synced.customFields.map((f) => [f.key, f.label])),
@@ -146,27 +264,15 @@ export function EditorTab({
             }}
             label={tr('settings.similarSound')}
             searchId="similarSound"
-            hint={tr('settings.similarSoundHint', { mb: EMBEDDING_TOTAL_MB })}
+            hint={similar.hint}
             action={
-              // Unticking to try again would delete every vector; the retry only downloads
-              similarSound &&
-              similarStatus.state === 'failed' && (
-                <button
-                  type="button"
-                  data-testid="settings-similar-retry"
-                  aria-label={tr('settings.similarSoundRetry')}
-                  onClick={() =>
-                    void window.api.similar
-                      .enable()
-                      .catch(() => undefined)
-                      .finally(onSimilarSound)
-                  }
-                  className="press group relative flex h-7 w-7 items-center justify-center rounded-md text-danger hover:bg-[var(--color-hover)]"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <Tooltip label={tr('settings.similarSoundRetry')} />
-                </button>
-              )
+              // Reserved in every state, so the ring, the tick and the retry never resize the row
+              <span
+                data-testid="settings-similar-slot"
+                className="flex h-7 w-7 items-center justify-center"
+              >
+                {similar.slot}
+              </span>
             }
           />
           <SettingsCheckboxField

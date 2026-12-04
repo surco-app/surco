@@ -6450,6 +6450,7 @@ export default function App(): React.JSX.Element {
               playlistLibraries={playlistLibraries}
               cueTrack={cueTrack}
               cueProgram={sourceProgram ?? undefined}
+              similarListening={similarProgress}
             />
 
             <ToastStack toasts={toasts} onExpire={expireToast} onClose={closeToast} />
