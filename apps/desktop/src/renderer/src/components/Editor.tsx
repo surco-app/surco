@@ -1096,7 +1096,7 @@ export const Editor = memo(function Editor({
   })
   const tiedUnknown = useRef<(() => void)[]>([])
   tiedUnknown.current = tiedLocations.flatMap((q) =>
-    q.data === null || q.isError ? [() => void q.refetch()] : [],
+    q.data === null || (q.isError && q.data === undefined) ? [() => void q.refetch()] : [],
   )
   // A closed or busy Music could not say where these live; they are asked again once it may
   // answer.
@@ -2029,7 +2029,7 @@ export const Editor = memo(function Editor({
       format: path.split(/[/\\]/).at(-2) ?? '',
       verdict: location.isPending
         ? 'measuring'
-        : location.data === null || location.isError
+        : location.data === null || (location.isError && location.data === undefined)
           ? 'unmeasurable'
           : !path
             ? 'missing'

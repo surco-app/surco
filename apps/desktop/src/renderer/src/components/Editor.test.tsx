@@ -6789,6 +6789,33 @@ describe('Editor Apple Music library section', () => {
     await waitFor(() => expect(api.appleMusicEntryLocation).toHaveBeenCalledTimes(2))
   })
 
+  // React Query keeps the last path when a later lookup fails, and the comparison still uses
+  // it; the row must not call that same copy unmeasurable beside its own comparison.
+  it('keeps a tied copy it already located when asking Music again fails', async () => {
+    setApi('darwin')
+    const api = window.api as unknown as Record<string, unknown>
+    api.appleMusicEntryLocation = vi.fn().mockResolvedValue('/Music/Strobe.wav')
+    const strobe = { id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }
+    const { rerenderItem } = renderEditor(strobe, 'wav', {
+      libraryIndex: buildLibraryIndex([
+        { title: 'Strobe', artist: 'deadmau5', persistentId: '0123456789ABCDEF' },
+        { title: 'Strobe', artist: 'deadmau5', persistentId: 'FEDCBA9876543210' },
+      ]),
+    })
+    fireEvent.click(await screen.findByTestId('library-row'))
+    const states = () =>
+      screen
+        .getAllByTestId('library-copy-row')
+        .map((copy) => within(copy).queryByTestId('library-row-state')?.getAttribute('data-state'))
+    await waitFor(() => expect(api.appleMusicEntryLocation).toHaveBeenCalledTimes(2))
+    api.appleMusicEntryLocation = vi.fn().mockRejectedValue(new Error('-54'))
+    rerenderItem({ id: 'b', meta: { title: 'Ghosts', artist: 'deadmau5' } })
+    rerenderItem(strobe)
+    await waitFor(() => expect(api.appleMusicEntryLocation).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    expect(states()).not.toContain('unmeasurable')
+  })
+
   // Music failing once (-1728, -54) is passing, and a replacement repoints an entry at a new
   // file: a tied copy kept as «Not found», or at its old folder, for the whole session would be
   // a lie. The next time the track is shown, Music is asked again.
