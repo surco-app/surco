@@ -409,7 +409,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     detectTraktorNmlPath: vi.fn().mockResolvedValue(null),
     appleMusicArtwork: vi
       .fn<Api['appleMusicArtwork']>()
-      .mockResolvedValue({ covers: {}, musicClosed: false }),
+      .mockResolvedValue({ covers: {}, askAgain: false }),
     recallAutoMatches: vi.fn<Api['recallAutoMatches']>().mockResolvedValue({}),
     rememberAutoMatch: vi.fn<Api['rememberAutoMatch']>().mockResolvedValue(null),
     onMenuCommand: (cb: (id: string) => void) => {
@@ -5234,7 +5234,7 @@ describe('App source playlists', () => {
     it('fills the cover a file lacks from Music, and asks only for that one', async () => {
       musicPlaylist(async () => ({
         covers: { PB: { coverPath: '/art/PB.jpg', coverUrl: 'thumb://pb' } },
-        musicClosed: false,
+        askAgain: false,
       }))
       await openFriday()
       await waitFor(() =>
@@ -5252,10 +5252,10 @@ describe('App source playlists', () => {
     it('asks Music again for the covers it could not ask about once the DJ comes back to Surco', async () => {
       const artwork = vi
         .fn<Api['appleMusicArtwork']>()
-        .mockResolvedValueOnce({ covers: {}, musicClosed: true })
+        .mockResolvedValueOnce({ covers: {}, askAgain: true })
         .mockResolvedValue({
           covers: { PB: { coverPath: '/art/PB.jpg', coverUrl: 'thumb://pb' } },
-          musicClosed: false,
+          askAgain: false,
         })
       musicPlaylist(artwork)
       await openFriday()

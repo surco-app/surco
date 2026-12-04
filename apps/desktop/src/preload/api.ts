@@ -299,13 +299,13 @@ export interface Api {
     persistentIds: string[],
   ) => Promise<{ from: string; to: string }[] | null>
   // A conversion may open Music for the cover it embeds; the list never does, and is told
-  // when Music was closed so it can ask again once Music is back.
+  // to ask again later when Music was closed or did not answer.
   appleMusicArtwork: (
     persistentIds: string[],
     opensMusic?: boolean,
   ) => Promise<{
     covers: Record<string, { coverPath: string; coverUrl: string }>
-    musicClosed: boolean
+    askAgain: boolean
   }>
   dj: DjApi
   cues: CuesApi

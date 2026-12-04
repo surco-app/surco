@@ -22,6 +22,10 @@ interface Params {
 
 export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }: Params): void {
   const asked = useRef(new Set<string>())
+  // Tracks Music could not answer for (closed, or too slow). Asking again on every track
+  // update would only find it closed again; the DJ opens Music in another window and comes
+  // back, so Surco's window regaining focus asks for them again.
+  const later = useRef(new Set<string>())
   const running = useRef(false)
   const latest = useRef({ tracks, inScope })
   latest.current = { tracks, inScope }
@@ -39,12 +43,12 @@ export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }:
           ...wanting.filter((t) => !onScreen(t.id)),
         ].slice(0, BATCH)
         for (const t of batch) asked.current.add(t.id)
-        const { covers, musicClosed } = await window.api
+        const { covers, askAgain } = await window.api
           .appleMusicArtwork(batch.map((t) => t.musicPersistentId as string))
           .catch(
             (): Awaited<ReturnType<typeof window.api.appleMusicArtwork>> => ({
               covers: {},
-              musicClosed: false,
+              askAgain: true,
             }),
           )
         for (const t of batch) {
@@ -52,11 +56,8 @@ export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }:
           const now = latest.current.tracks.find((x) => x.id === t.id)
           const patch = cover && now ? appleMusicFillPatch(now, cover) : null
           if (patch) updateTrack(t.id, patch)
-          if (musicClosed && !cover) asked.current.delete(t.id)
+          if (askAgain && !cover) later.current.add(t.id)
         }
-        // Asking again at once would only find Music closed again; the DJ opens Music in
-        // another window and comes back, so Surco's window regaining focus asks again.
-        if (musicClosed) return
       }
     } finally {
       running.current = false
@@ -66,7 +67,12 @@ export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }:
     if (tracks.some((t) => lacksMusicCover(t) && inScope(t))) void pump()
   }, [tracks, inScope, pump])
   useEffect(() => {
-    const again = (): void => void pump()
+    const again = (): void => {
+      if (later.current.size === 0) return
+      for (const id of later.current) asked.current.delete(id)
+      later.current.clear()
+      void pump()
+    }
     window.addEventListener('focus', again)
     return () => window.removeEventListener('focus', again)
   }, [pump])

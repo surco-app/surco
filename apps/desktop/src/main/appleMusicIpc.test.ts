@@ -563,7 +563,7 @@ describe('applemusic:artwork', () => {
     )
     expect(out).toEqual({
       covers: { PB: { coverPath: '/tmp/art/PB.jpg', coverUrl: 'thumb://pb' } },
-      musicClosed: false,
+      askAgain: false,
     })
   })
 
@@ -587,12 +587,12 @@ describe('applemusic:artwork', () => {
         PA: { coverPath: '/tmp/art/PA.jpg', coverUrl: 'thumb://pa' },
         PB: { coverPath: '/tmp/art/PB.jpg', coverUrl: 'thumb://pb' },
       },
-      musicClosed: false,
+      askAgain: false,
     })
   })
 
   // A batch that times out may already have written some covers; those and the ones kept
-  // from before must still reach the rows, or they stay empty for the session.
+  // from before must still reach the rows, and the rest are asked for again later.
   it('still hands back every cover on disk when asking Music fails', async () => {
     keptArtwork
       .mockResolvedValueOnce([{ path: '/tmp/art/PA.jpg', url: 'thumb://pa' }])
@@ -610,7 +610,7 @@ describe('applemusic:artwork', () => {
         PA: { coverPath: '/tmp/art/PA.jpg', coverUrl: 'thumb://pa' },
         PB: { coverPath: '/tmp/art/PB.jpg', coverUrl: 'thumb://pb' },
       },
-      musicClosed: false,
+      askAgain: true,
     })
   })
 
@@ -633,7 +633,7 @@ describe('applemusic:artwork', () => {
 
     const out = await handlers.get('applemusic:artwork')?.({}, ['PA'])
 
-    expect(out).toEqual({ covers: {}, musicClosed: true })
+    expect(out).toEqual({ covers: {}, askAgain: true })
   })
 
   it('asks Music nothing when every cover has its copy', async () => {
