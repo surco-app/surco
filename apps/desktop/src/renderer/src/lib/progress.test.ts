@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { sweepTasks, topBarProgress } from './progress'
+import { EMBEDDING_TOTAL_BYTES } from '../../../shared/embeddingAssets'
+import { similarSweep, sweepTasks, topBarProgress } from './progress'
 
 describe('topBarProgress', () => {
   it('is null when nothing is running so the top bar stays hidden', () => {
@@ -107,5 +108,28 @@ describe('sweepTasks similar', () => {
         similar: { done: 0, total: 0 },
       }),
     ).toEqual([])
+  })
+})
+
+// The engine download is the first stage of the sound sweep: without it in the pill the DJ ticks
+// the switch and sees nothing happen for the whole 31 MB.
+describe('similarSweep', () => {
+  it('carries the download as the sound task, measured in bytes', () => {
+    expect(
+      similarSweep({ state: 'downloading', received: 12_000_000, total: 31_000_000 }, null),
+    ).toEqual({ done: 12_000_000, total: 31_000_000, stage: 'download' })
+  })
+
+  it('measures against the pinned size before the first byte arrives, so the pill never reads empty or NaN', () => {
+    const sweep = similarSweep({ state: 'downloading', received: 0, total: 0 }, null)
+    expect(sweep).toEqual({ done: 0, total: EMBEDDING_TOTAL_BYTES, stage: 'download' })
+    expect(sweepTasks({ importing: null, analysis: null, matching: null, similar: sweep })).toEqual(
+      [{ kind: 'similar', done: 0, total: EMBEDDING_TOTAL_BYTES, stage: 'download' }],
+    )
+  })
+
+  it('hands over to the listening run once the engine is ready', () => {
+    expect(similarSweep({ state: 'ready' }, { done: 3, total: 10 })).toEqual({ done: 3, total: 10 })
+    expect(similarSweep({ state: 'ready' }, null)).toBeNull()
   })
 })

@@ -68,6 +68,7 @@ interface Props {
   playlistLibraries?: PlaylistLibrary[]
   cueTrack?: { contentId: string; label: string }
   cueProgram?: DjProgram
+  similarListening?: { done: number; total: number } | null
 }
 
 export function SettingsModal({
@@ -81,6 +82,7 @@ export function SettingsModal({
   playlistLibraries,
   cueTrack,
   cueProgram,
+  similarListening = null,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'general')
@@ -598,6 +600,7 @@ export function SettingsModal({
                   patch={patch}
                   similarSound={settings.similarSound}
                   onSimilarSound={refreshSimilarSound}
+                  listening={similarListening}
                 />
               )}
               {tab === 'layout' && <LayoutTab synced={synced} patch={patch} />}

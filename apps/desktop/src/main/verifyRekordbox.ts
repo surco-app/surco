@@ -5,10 +5,10 @@ import type { PlaceCheck, VerifyDetailKey } from '../shared/verification'
 import {
   FILE_TYPES,
   type FindOptions,
-  fileNameForms,
   rekordboxPathKey,
   SAME_FILE_NAME,
   STREAMING_FILE_TYPE,
+  sameFileNameArgs,
   sameFileOnDisk,
 } from './rekordboxDb'
 import type { RepointVerdict } from './rekordboxLibrary'
@@ -74,7 +74,7 @@ function rowsOn(db: RekordboxDb, path: string, find: FindOptions): Row[] {
           AND FileType <> ?
           AND ${LIVE}`,
     )
-    .all(...fileNameForms(path), STREAMING_FILE_TYPE) as Row[]
+    .all(...sameFileNameArgs(path), STREAMING_FILE_TYPE) as Row[]
   const target = key(path)
   return rows.filter((r) => key(r.FolderPath) === target)
 }

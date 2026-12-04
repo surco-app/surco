@@ -1093,6 +1093,7 @@ function scenarioApi(
       disable: async () => {},
       compute: async () => false,
       missing: async () => [],
+      heard: async () => 0,
       rank: async () => [],
     },
     rowWaves: async () => ({}),

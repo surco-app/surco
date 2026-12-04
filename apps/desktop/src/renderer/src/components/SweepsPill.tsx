@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeyedChange } from '../hooks/useKeyedChange'
 import { LAYER } from '../lib/layers'
-import type { SweepTask } from '../lib/progress'
+import { downloadMegabytes, type SweepTask } from '../lib/progress'
 import { formatCount } from '../lib/stats'
 
 export function sweepText(
@@ -20,16 +20,25 @@ export function sweepText(
       : task.kind === 'match'
         ? tr('header.sweepMatch')
         : task.kind === 'similar'
-          ? tr('header.sweepSimilar')
+          ? task.stage === 'download'
+            ? tr('header.sweepSimilarDownload')
+            : tr('header.sweepSimilar')
           : slowed
             ? tr('header.sweepAnalyzeSlowed')
             : task.stage === 'details'
               ? tr('header.sweepAnalyzeDetails')
               : tr('header.sweepAnalyze')
-  const count = tr('header.sweepCount', {
-    done: formatCount(task.done, language),
-    total: formatCount(task.total, language),
-  })
+  const megabytes = downloadMegabytes(task)
+  const count =
+    task.kind === 'similar' && task.stage === 'download'
+      ? tr('header.sweepMegabytes', {
+          done: formatCount(megabytes.done, language),
+          total: formatCount(megabytes.total, language),
+        })
+      : tr('header.sweepCount', {
+          done: formatCount(task.done, language),
+          total: formatCount(task.total, language),
+        })
   return { label, count }
 }
 
@@ -130,14 +139,25 @@ export function SweepsPill({
                 className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5"
               >
                 <span className="truncate font-medium text-fg">{label}</span>
-                <button
-                  type="button"
-                  data-testid={`sweep-${task.kind}-stop`}
-                  onClick={onStop[task.kind]}
-                  className="press row-span-3 rounded-md border border-[var(--color-line-strong)] px-2 py-1 text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-                >
-                  {tr('header.sweepStop')}
-                </button>
+                {task.kind === 'similar' && task.stage === 'download' ? (
+                  // Stopping the download is the Settings switch; the blank keeps the bar as
+                  // wide as when the listening's Stop takes this place.
+                  <span
+                    aria-hidden="true"
+                    className="invisible row-span-3 rounded-md border px-2 py-1"
+                  >
+                    {tr('header.sweepStop')}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid={`sweep-${task.kind}-stop`}
+                    onClick={onStop[task.kind]}
+                    className="press row-span-3 rounded-md border border-[var(--color-line-strong)] px-2 py-1 text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+                  >
+                    {tr('header.sweepStop')}
+                  </button>
+                )}
                 <span className="relative h-1 overflow-hidden rounded-full bg-[var(--color-line-strong)]">
                   {task.kind === 'match' && (
                     <span

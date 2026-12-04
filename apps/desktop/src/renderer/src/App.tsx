@@ -291,7 +291,7 @@ import {
   toolbarScopeFlags,
 } from './lib/playlistView'
 import { needsDiscogsPrefetch } from './lib/prefetch'
-import { sweepTasks, topBarProgress } from './lib/progress'
+import { similarSweep, sweepTasks, topBarProgress } from './lib/progress'
 import { withCachedQualityTag } from './lib/qualityTag'
 import {
   clearWrittenPlaylists,
@@ -549,6 +549,7 @@ export default function App(): React.JSX.Element {
           key,
           tone: 'neutral',
           message,
+          done: true,
           duration: 6000,
           testid: 'app-notice',
           action: {
@@ -2179,6 +2180,7 @@ export default function App(): React.JSX.Element {
       pushToast(store, {
         tone: 'neutral',
         message: tr('verify.plainLine.tagsUpdated'),
+        done: true,
         duration: 4000,
         testid: 'library-copy-updated',
       }),
@@ -2484,6 +2486,7 @@ export default function App(): React.JSX.Element {
       pushToast(store, {
         tone: 'neutral',
         message: tr('editor.oldCopyRemoved'),
+        done: true,
         duration: 4000,
         testid: 'old-copy-removed',
       })
@@ -3677,6 +3680,7 @@ export default function App(): React.JSX.Element {
     pushToast(store, {
       tone: 'neutral',
       message: tr('notices.trimApplied', { count: cut.length }),
+      done: true,
       duration: 4000,
       testid: 'app-notice',
       action: {
@@ -5670,9 +5674,15 @@ export default function App(): React.JSX.Element {
     review,
     playerMounted: player.mounted,
   })
+  const similarSweepProgress = similarSweep(similarStatus, similarProgress)
   const progress = topBarProgress(
     [
-      ...sweepTasks({ importing: importProgress, analysis, matching, similar: similarProgress }),
+      ...sweepTasks({
+        importing: importProgress,
+        analysis,
+        matching,
+        similar: similarSweepProgress,
+      }),
       batchProgress,
     ],
     anyLoadingMeta,
@@ -5752,7 +5762,7 @@ export default function App(): React.JSX.Element {
                   analysisSlowed={analysisSlowed}
                   allAnalyzed={allAnalyzed}
                   matching={matching}
-                  similar={similarProgress}
+                  similar={similarSweepProgress}
                   canAutoMatch={!!settings && autoMatchAvailable(settings)}
                   needsToken={needsToken}
                   tokenMissing={tokenMissing}
@@ -6444,6 +6454,7 @@ export default function App(): React.JSX.Element {
               playlistLibraries={playlistLibraries}
               cueTrack={cueTrack}
               cueProgram={sourceProgram ?? undefined}
+              similarListening={similarProgress}
             />
 
             <ToastStack toasts={toasts} onExpire={expireToast} onClose={closeToast} />
