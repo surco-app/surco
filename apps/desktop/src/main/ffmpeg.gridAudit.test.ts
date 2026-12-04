@@ -1,4 +1,4 @@
-import { mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,7 @@ vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 const decodes: string[] = []
+const failDecode = new Set<string>()
 vi.mock('node:child_process', () => ({
   execFile: (
     _file: string,
@@ -14,7 +15,13 @@ vi.mock('node:child_process', () => ({
     _opts: unknown,
     cb: (err: unknown, out: { stdout: Buffer; stderr: string }) => void,
   ) => {
-    decodes.push(args[args.indexOf('-i') + 1])
+    const input = args[args.indexOf('-i') + 1]
+    decodes.push(input)
+    if (failDecode.has(input)) {
+      rmSync(input)
+      cb(new Error(`${input}: No such file or directory`), { stdout: Buffer.alloc(0), stderr: '' })
+      return
+    }
     cb(null, { stdout: Buffer.from(new Float32Array(11025).buffer), stderr: '' })
   },
 }))
@@ -63,5 +70,18 @@ describe('measureGridAudit', () => {
     const gone = join(mkdtempSync(join(tmpdir(), 'surco-audit-pcm-')), 'gone.wav')
     await expect(measureGridAudit(gone, [0, 500], 0, true)).resolves.toBeNull()
     expect(decodes).toEqual([])
+  })
+
+  // A folder of the path replaced by a file reads as ENOTDIR, not ENOENT: still gone.
+  it('has nothing to measure when a folder of the path is now a file', async () => {
+    const file = track()
+    await expect(measureGridAudit(join(file, 'gone.wav'), [0, 500], 0, true)).resolves.toBeNull()
+  })
+
+  // The share can drop between the look at the file and its decode.
+  it('has nothing to measure when the file goes while it is being decoded', async () => {
+    const file = track()
+    failDecode.add(file)
+    await expect(measureGridAudit(file, [0, 500], 0, true)).resolves.toBeNull()
   })
 })

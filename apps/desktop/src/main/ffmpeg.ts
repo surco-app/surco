@@ -4776,10 +4776,13 @@ export async function measureBeatGrid(input: string): Promise<BeatGridFit | null
 
 let lastAuditPcm: { key: string; pcm: Float32Array } | null = null
 
+const isGone = (e: NodeJS.ErrnoException): boolean => e.code === 'ENOENT' || e.code === 'ENOTDIR'
+
 async function auditPcm(input: string): Promise<Float32Array | null> {
-  // A file deleted since the track was listed leaves nothing to measure, as an unreadable one.
+  // A file deleted since the track was listed, or gone while it decodes (a share that drops),
+  // leaves nothing to measure, as an unreadable one does.
   const found = await stat(input).catch((e: NodeJS.ErrnoException) => {
-    if (e.code === 'ENOENT') return null
+    if (isGone(e)) return null
     throw e
   })
   if (found === null) return null
@@ -4787,8 +4790,9 @@ async function auditPcm(input: string): Promise<Float32Array | null> {
   const key = `${input}|${mtimeMs}|${size}`
   if (lastAuditPcm?.key === key) return lastAuditPcm.pcm
   const pcm = await decodePcm(input, { sampleRate: TEMPO_SAMPLE_RATE, maxBufferMb: 96 }).catch(
-    (err) => {
+    async (err) => {
       if (isPcmOverrun(err)) return null
+      if (await stat(input).then(() => false, isGone)) return null
       throw err
     },
   )
