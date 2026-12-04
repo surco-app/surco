@@ -10306,6 +10306,18 @@ describe('App import skeleton', () => {
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
 
+  // The check reads as "done" before a word is read; an Undo notice reports an action that
+  // went through, a notice about nothing found does not, and a check there would lie.
+  it('leads an Undo notice with the check of a finished action', async () => {
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.contextMenu(rows[0])
+    fireEvent.click(screen.getByTestId('track-menu-remove'))
+    const action = await screen.findByTestId('app-notice-action')
+    const notice = action.closest('[data-testid="app-notice"]') as HTMLElement
+    expect(within(notice).getByTestId('toast-done')).toBeInTheDocument()
+  })
+
   it('tells the user when an opened folder holds no audio at all, instead of doing nothing visible', async () => {
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/music/no-audio']),
@@ -10316,6 +10328,7 @@ describe('App import skeleton', () => {
     expect(await screen.findByTestId('app-notice')).toHaveTextContent(
       i18n.t('notices.noAudioFound'),
     )
+    expect(within(screen.getByTestId('app-notice')).queryByTestId('toast-done')).toBeNull()
   })
 
   // A Tracks row reopened from last session whose file was deleted or moved since was

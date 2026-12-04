@@ -113,6 +113,14 @@
   --shadow-modal:
     0 24px 56px -12px color-mix(in srgb, var(--color-scrim) 55%, transparent),
     0 2px 6px color-mix(in srgb, var(--color-scrim) 18%, transparent), 0 0 0 1px var(--color-line);
+  /* The toast's frosted capsule: almost opaque, so its text keeps 4.5:1 even over a bright
+     cover, with the solid tone for reduced transparency and more contrast. */
+  --color-toast: rgba(65, 72, 104, 0.94);
+  --color-toast-solid: #3b4261;
+  --shadow-toast:
+    inset 0 1px 0 color-mix(in srgb, var(--color-fg) 14%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--color-scrim) 45%, transparent),
+    0 16px 36px -10px color-mix(in srgb, var(--color-scrim) 75%, transparent);
 }
 
 :root[data-theme="light"] {
@@ -139,6 +147,11 @@
   --color-warn-label: color-mix(in srgb, var(--color-warn) 64%, var(--color-fg));
   --color-danger-label: color-mix(in srgb, var(--color-danger) 68%, var(--color-fg));
   --color-on-accent: #ffffff;
+  --color-toast: rgba(255, 255, 255, 0.94);
+  --color-toast-solid: #f5f5f7;
+  --shadow-toast:
+    inset 0 1px 0 var(--color-panel), 0 0 0 1px var(--color-line),
+    0 16px 36px -10px color-mix(in srgb, var(--color-scrim) 28%, transparent);
   /* White over the accent at 70% read 3.2:1 on the light panel; the whole accent reads 5.6:1. */
   --phrase-chorus: 100%;
   --phrase-bridge: 40%;
@@ -929,6 +942,38 @@ button:hover > .process-fill {
 
 .animate-toast-leave {
   animation: toast-leave var(--duration-state) var(--ease-standard) forwards;
+}
+
+/* A toast is the one surface that floats over the list and the player, so it is the lightest
+   layer on screen: a frosted capsule with a lit top edge and a deep shadow. On the panel
+   colour of the cards it sat on, with a 12 px shadow that vanishes on dark, it read as one
+   more row. The faint greys drop under 4.5:1 on the frosted grey, so inside the card they
+   take the muted tone. */
+.toast-material {
+  background: var(--color-toast);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+  box-shadow: var(--shadow-toast);
+  --color-fg-dim: var(--color-fg-muted);
+  --color-fg-faint: var(--color-fg-muted);
+  --color-hover: color-mix(in srgb, var(--color-fg) 10%, transparent);
+  color: var(--color-fg);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .toast-material {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--color-toast-solid);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .toast-material {
+    box-shadow:
+      0 0 0 1px var(--color-input-border),
+      var(--shadow-toast);
+  }
 }
 
 /* Keyboard focus on a trim handle: a solid 2px accent ring around the grip, held off it by

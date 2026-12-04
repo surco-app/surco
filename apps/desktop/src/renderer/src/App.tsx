@@ -549,6 +549,7 @@ export default function App(): React.JSX.Element {
           key,
           tone: 'neutral',
           message,
+          done: true,
           duration: 6000,
           testid: 'app-notice',
           action: {
@@ -2179,6 +2180,7 @@ export default function App(): React.JSX.Element {
       pushToast(store, {
         tone: 'neutral',
         message: tr('verify.plainLine.tagsUpdated'),
+        done: true,
         duration: 4000,
         testid: 'library-copy-updated',
       }),
@@ -2484,6 +2486,7 @@ export default function App(): React.JSX.Element {
       pushToast(store, {
         tone: 'neutral',
         message: tr('editor.oldCopyRemoved'),
+        done: true,
         duration: 4000,
         testid: 'old-copy-removed',
       })
@@ -3677,6 +3680,7 @@ export default function App(): React.JSX.Element {
     pushToast(store, {
       tone: 'neutral',
       message: tr('notices.trimApplied', { count: cut.length }),
+      done: true,
       duration: 4000,
       testid: 'app-notice',
       action: {
