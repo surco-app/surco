@@ -374,6 +374,7 @@ import { repointVirtualdjTracks, virtualdjBitrateKbps } from './virtualdjTrackWr
 import { waitingCueQueueSection } from './waitingCueQueueIpc'
 import { onWatchedFilesChanged } from './watchedFiles'
 import { dirRoots, FolderWatcher } from './watcher'
+import { createWindowConfirm } from './windowConfirm'
 import { loadWindowState, resolveWindowBounds, saveWindowState } from './windowState'
 import { runInWorker } from './worker'
 import { zoomFit } from './zoomFit'
@@ -1175,8 +1176,13 @@ function menuLocale(): string {
 
 const ensureClosed = createEnsureClosed({
   processes: DJ_PROCESSES,
-  ask: (win, opts) =>
-    (win ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts)).then((r) => r.response),
+  ask: createWindowConfirm({
+    ipc: ipcMain,
+    native: (win, opts) =>
+      (win ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts)).then(
+        (r) => r.response,
+      ),
+  }),
   t: (key) => createMenuT(menuLocale())(key),
 })
 

@@ -71,6 +71,16 @@ export type DjMainTable = Record<DjProgram, DjMainProgram>
 export const DJ_CUE_QUEUE_CHANGED = 'dj:cueQueueChanged'
 export const DJ_CUE_QUEUE_APPLIED = 'dj:cueQueueApplied'
 export const DJ_SYNC_ISSUE = 'dj:syncIssue'
+export const DJ_CONFIRM_CLOSE = 'dj:confirm-close'
+export const DJ_CONFIRM_CLOSE_REPLY = 'dj:confirm-close-reply'
+
+export interface DjConfirmClose {
+  id: number
+  title: string
+  message: string
+  confirmLabel: string
+  cancelLabel: string
+}
 
 export interface DjEvent<T> {
   program: DjProgram
@@ -118,5 +128,7 @@ export interface DjApi {
   running(p: DjProgram): Promise<boolean>
   askToApply(programs: CueProgram[]): Promise<Partial<Record<CueProgram, ApplyAnswer>>>
   quitProgram(program: CueProgram): Promise<boolean>
+  onConfirmClose(cb: (question: DjConfirmClose) => void): () => void
+  answerConfirmClose(id: number, confirmed: boolean): void
   onSyncIssue(p: DjProgram, cb: (issue: RekordboxSyncIssue) => void): () => void
 }

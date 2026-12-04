@@ -83,6 +83,7 @@ import { WINDOW_MIN_SIZE } from '../../shared/windowSize'
 import { LiveActivityPanel } from './components/ActivityPanel'
 import { BatchRun } from './components/BatchRun'
 import { Confetti } from './components/Confetti'
+import { DjCloseConfirm } from './components/DjCloseConfirm'
 import { EmptyDisc } from './components/EmptyDisc'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { MatchingCreate } from './components/MatchingCreate'
@@ -6551,6 +6552,8 @@ export default function App(): React.JSX.Element {
                 )}
               </ModalExit>
             </Suspense>
+            {/* After every other dialog, so a close question raised by one of them sits on top. */}
+            <DjCloseConfirm />
             {confettiBurst > 0 && <Confetti key={confettiBurst} />}
           </div>
         </ToastProvider>

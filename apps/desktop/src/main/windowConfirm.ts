@@ -1,0 +1,42 @@
+import type { BrowserWindow, IpcMain, MessageBoxOptions } from 'electron'
+import { DJ_CONFIRM_CLOSE, DJ_CONFIRM_CLOSE_REPLY, type DjConfirmClose } from '../shared/djApi'
+
+type Ask = (win: BrowserWindow | null, opts: MessageBoxOptions) => Promise<number>
+
+// Keeps the showMessageBox shape (answer = index of the button) so every caller of
+// ensureClosed and its sharedPrompt stay as they are; only where the question shows changes.
+// The native box is the last resort for writes that have no window to ask in.
+export function createWindowConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: Ask }): Ask {
+  const waiting = new Map<number, (confirmed: boolean) => void>()
+  let nextId = 0
+  deps.ipc.on(DJ_CONFIRM_CLOSE_REPLY, (_e, id: unknown, confirmed: unknown) => {
+    if (typeof id === 'number') waiting.get(id)?.(confirmed === true)
+  })
+
+  return (win, opts) => {
+    if (!win || win.isDestroyed()) return deps.native(null, opts)
+    const id = nextId++
+    const confirmIndex = opts.defaultId ?? 0
+    const cancelIndex = opts.cancelId ?? 1
+    return new Promise<number>((resolve) => {
+      const settle = (confirmed: boolean): void => {
+        waiting.delete(id)
+        win.removeListener('closed', onClosed)
+        resolve(confirmed ? confirmIndex : cancelIndex)
+      }
+      // A window closed with the question up can never answer it; the write it guards must
+      // not hang, and closing is not a yes.
+      const onClosed = (): void => settle(false)
+      waiting.set(id, settle)
+      win.once('closed', onClosed)
+      const question: DjConfirmClose = {
+        id,
+        title: opts.message,
+        message: opts.detail ?? '',
+        confirmLabel: opts.buttons?.[confirmIndex] ?? '',
+        cancelLabel: opts.buttons?.[cancelIndex] ?? '',
+      }
+      win.webContents.send(DJ_CONFIRM_CLOSE, question)
+    })
+  }
+}

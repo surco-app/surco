@@ -1028,6 +1028,8 @@ function wiredDj(): DjApi {
       djAsk?.close(p)
       return true
     },
+    onConfirmClose: () => () => {},
+    answerConfirmClose: () => {},
     onSyncIssue: () => () => {},
   }
 }
