@@ -3386,7 +3386,10 @@ export async function convertAudio(
     // Measured once, on the temp's finished audio and before the rename can land on the
     // old file's path. The decodes run in ffmpeg and the correlation in the worker; a cancel
     // kills them, any other failure moves nothing.
-    const measureShiftFrom = async (old: string): Promise<ReplaceShift> => {
+    const measureShiftFrom = async (
+      old: string,
+      kind: 'replace' | 'review',
+    ): Promise<ReplaceShift> => {
       const measuringShift = new AbortController()
       const watchShiftCancel = setInterval(() => {
         if (isCancelled?.()) measuringShift.abort()
@@ -3395,7 +3398,7 @@ export async function convertAudio(
         return await measureReplaceShift(old, tmp, measuringShift.signal)
       } catch (err) {
         if (isCancelled?.()) throw errorWithKey('conversionCancelled')
-        log.warn(`shift against ${basename(old)} not measured for ${basename(output)}: ${err}`)
+        log.warn(`${kind} shift not measured for ${basename(output)}: ${err}`)
         return { unmoved: 'unreadable' }
       } finally {
         clearInterval(watchShiftCancel)
@@ -3403,17 +3406,18 @@ export async function convertAudio(
     }
     const inputTrimMs = trimAf !== undefined ? Math.round((trim?.startSec ?? 0) * 1000) : 0
     // A replacement's shift is handed to every program. The copy to review against only
-    // reports, so it is kept apart from the shift the cue writing below reads; a conversion in
-    // place has no entry in "To review" and is not measured at all.
+    // reports, so it is kept apart from the shift the cue writing below reads. Only the
+    // program's own copy is measured: its entry follows the file, while another copy found by
+    // title keeps its entry and the new file lands beside it, so a measure would say nothing
+    // about the cues the DJ sees. A conversion in place has no entry in "To review".
     if (replacesPath) {
-      replaceShift = await measureShiftFrom(replacesPath)
+      replaceShift = await measureShiftFrom(replacesPath, 'replace')
       if (isCancelled?.()) throw errorWithKey('conversionCancelled')
-    } else if (reviewAgainst && !inPlace) {
-      // A stream copy of the program's own copy keeps every sample, so nothing can be off and
-      // an Update of a whole library decodes nothing.
-      if (codec === 'copy' && trimAf === undefined && (await isSameFile(input, reviewAgainst)))
-        reviewShift = { lined: true }
-      else reviewShift = reviewShiftOf(await measureShiftFrom(reviewAgainst), inputTrimMs)
+    } else if (reviewAgainst && !inPlace && (await isSameFile(input, reviewAgainst))) {
+      // A stream copy keeps every sample, so nothing can be off and an Update of a whole
+      // library decodes nothing.
+      if (codec === 'copy' && trimAf === undefined) reviewShift = { lined: true }
+      else reviewShift = reviewShiftOf(await measureShiftFrom(reviewAgainst, 'review'), inputTrimMs)
       if (isCancelled?.()) throw errorWithKey('conversionCancelled')
     }
     // A replacement's download never was in Serato: the cues the DJ set live in the file it
