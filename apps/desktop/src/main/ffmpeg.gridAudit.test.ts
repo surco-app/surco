@@ -56,4 +56,12 @@ describe('measureGridAudit', () => {
     await measureGridAudit(file, [0, 500], 0, true)
     expect(decodes).toEqual([file, file])
   })
+
+  // A rekordbox entry whose file was deleted still opens in the cue editor; its grid has
+  // nothing to be measured against, which is an answer, not a failure to log.
+  it('has nothing to measure on a track whose file is gone', async () => {
+    const gone = join(mkdtempSync(join(tmpdir(), 'surco-audit-pcm-')), 'gone.wav')
+    await expect(measureGridAudit(gone, [0, 500], 0, true)).resolves.toBeNull()
+    expect(decodes).toEqual([])
+  })
 })

@@ -4777,7 +4777,13 @@ export async function measureBeatGrid(input: string): Promise<BeatGridFit | null
 let lastAuditPcm: { key: string; pcm: Float32Array } | null = null
 
 async function auditPcm(input: string): Promise<Float32Array | null> {
-  const { mtimeMs, size } = await stat(input)
+  // A file deleted since the track was listed leaves nothing to measure, as an unreadable one.
+  const found = await stat(input).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === 'ENOENT') return null
+    throw e
+  })
+  if (found === null) return null
+  const { mtimeMs, size } = found
   const key = `${input}|${mtimeMs}|${size}`
   if (lastAuditPcm?.key === key) return lastAuditPcm.pcm
   const pcm = await decodePcm(input, { sampleRate: TEMPO_SAMPLE_RATE, maxBufferMb: 96 }).catch(
