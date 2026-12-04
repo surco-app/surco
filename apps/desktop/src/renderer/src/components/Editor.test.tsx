@@ -6761,6 +6761,34 @@ describe('Editor Apple Music library section', () => {
     await waitFor(() => expect(folders()).toEqual(['Music', 'Music']))
   })
 
+  // A lookup that failed (-1728, -54 from a busy Music) says nothing about the file either:
+  // the copy is not called gone, and it is asked about again once Music may answer.
+  it('never says a tied Music copy is not found when Music failed to say where it lives, and asks again', async () => {
+    setApi('darwin')
+    const api = window.api as unknown as Record<string, unknown>
+    api.appleMusicEntryLocation = vi.fn().mockRejectedValue(new Error('-1728'))
+    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
+      libraryIndex: buildLibraryIndex([
+        { title: 'Strobe', artist: 'deadmau5', persistentId: '0123456789ABCDEF' },
+        { title: 'Strobe', artist: 'deadmau5', persistentId: 'FEDCBA9876543210' },
+      ]),
+    })
+    fireEvent.click(await screen.findByTestId('library-row'))
+    for (const copy of screen.getAllByTestId('library-copy-row')) {
+      await waitFor(() =>
+        expect(within(copy).getByTestId('library-row-state')).toHaveAttribute(
+          'data-state',
+          'unmeasurable',
+        ),
+      )
+    }
+    api.appleMusicEntryLocation = vi.fn().mockResolvedValue('/Music/Strobe.wav')
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await waitFor(() => expect(api.appleMusicEntryLocation).toHaveBeenCalledTimes(2))
+  })
+
   // Music failing once (-1728, -54) is passing, and a replacement repoints an entry at a new
   // file: a tied copy kept as «Not found», or at its old folder, for the whole session would be
   // a lie. The next time the track is shown, Music is asked again.
