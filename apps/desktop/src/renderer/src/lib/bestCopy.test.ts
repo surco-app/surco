@@ -331,6 +331,46 @@ describe('compareCopies', () => {
     })
   })
 
+  // Greta, Summer Of Love: a FLAC beside a 288 kbps AAC of the same master, cutoff, loudness,
+  // crest and peaks all equal. Nothing a DJ hears sets them apart, so calling the FLAC better
+  // claimed a quality the measurements never showed.
+  it('reads a lossless copy and a lossy one with no codec lowpass as the same quality', () => {
+    const flac = { ...netzwerkAif, ext: 'flac', fingerprint: 'f' }
+    const aac = { ...netzwerkAif, ext: 'aac', fingerprint: 'g' }
+    expect(compareCopies(flac, aac, sameMaster)).toEqual({ winner: 'tie' })
+    expect(compareCopies(aac, flac, sameMaster)).toEqual({ winner: 'tie' })
+  })
+
+  // A knee-free taper can still stop early, and a processed spectrum hides the knee it had:
+  // neither kept the bands a lossless copy holds, so the container still decides.
+  it('still prefers lossless over a knee-free lossy copy that stops early or was processed', () => {
+    const flac = { ...netzwerkAif, ext: 'flac', fingerprint: 'f' }
+    const aac = { ...netzwerkAif, ext: 'aac', fingerprint: 'g' }
+    const lossless = { winner: 'a', reason: 'lossless' }
+    expect(compareCopies(flac, { ...aac, cutoffHz: 16000 }, sameMaster)).toEqual(lossless)
+    expect(compareCopies(flac, { ...aac, processed: true }, sameMaster)).toEqual(lossless)
+  })
+
+  // The pair probe decodes both at 16-bit 44.1 kHz, so it cannot see the rate or depth a
+  // hi-res master is kept for.
+  it('still prefers a hi-res lossless copy over a full-band lossy one', () => {
+    const aac = { ...netzwerkAif, ext: 'aac', fingerprint: 'g', sampleRateHz: 44100 }
+    const lossless = { winner: 'a', reason: 'lossless' }
+    const hiRes = { ...netzwerkAif, ext: 'flac', fingerprint: 'f', sampleRateHz: 96000 }
+    const deep = { ...netzwerkAif, ext: 'flac', fingerprint: 'f', bitsUsage: 'full' as const }
+    expect(compareCopies(hiRes, aac, sameMaster)).toEqual(lossless)
+    expect(compareCopies(deep, aac, sameMaster)).toEqual(lossless)
+  })
+
+  it('still ranks a full-band lossy copy by what the pair probe measures', () => {
+    const flac = { ...netzwerkAif, ext: 'flac', fingerprint: 'f' }
+    const crushedAac = { ...netzwerkWav, ext: 'aac', fingerprint: 'g' }
+    expect(compareCopies(flac, crushedAac, sameMaster)).toEqual({
+      winner: 'a',
+      reason: 'peakCount',
+    })
+  })
+
   it('prefers the lossy copy with the clearly higher cutoff', () => {
     expect(
       compareCopies(

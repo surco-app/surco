@@ -1437,6 +1437,9 @@
     "libraryStateSeveral_other": "{{count}} copies",
     "libraryStateEven": "Same quality",
     "libraryStateMeasuring": "Comparing",
+    "libraryStateSearching": "Searching",
+    "libraryStateAbsent": "You don't have it",
+    "libraryStateAbsentEverywhere": "Not in your library",
     "libraryVerdictWithReason": "{{verdict}}. {{reason}}"
   },
   "fields": {

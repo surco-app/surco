@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import {
   Braces,
   ClipboardCopy,
@@ -67,7 +67,7 @@ import { useLatest } from '../hooks/useLatest'
 import { useLibraryReveals } from '../hooks/useLibraryReveals'
 import { useLibraryVerdict } from '../hooks/useLibraryVerdict'
 import { useMaximizeMotion } from '../hooks/useMaximizeMotion'
-import { useProgramCopies, useSelectionCopies } from '../hooks/useProgramCopies'
+import { type ProgramCopy, useProgramCopies, useSelectionCopies } from '../hooks/useProgramCopies'
 import { usePlaylistsSpec } from '../hooks/useRekordboxPlaylists'
 import { useReplacedCopyFill } from '../hooks/useReplacedCopyFill'
 import { useSameFile } from '../hooks/useSameFile'
@@ -81,6 +81,7 @@ import { useVersionCopyPlaylists } from '../hooks/useVersionCopyPlaylists'
 import type { AppleMusicIndex } from '../lib/appleMusicLibrary'
 import { entryDurationSec, isAmbiguousCandidate } from '../lib/appleMusicLibrary'
 import { activeCleanups, cleanReasons, undoCleanup } from '../lib/autoClean'
+import { baseName } from '../lib/baseName'
 import {
   clearedTrackPatch,
   matchTargetOf,
@@ -399,6 +400,22 @@ const patternName = (
 ): string =>
   (autoNamesFile(autoApplyFilename, track) && renderOutputName(filenameFormat, meta)) ||
   track.fileName
+
+// A library the DJ sends to keeps its row while it is searched and once it lacks the track,
+// so the section never vanishes and pulls the editor up; that row holds no copy to weigh.
+const rowWithoutCopy = (
+  id: PlaylistSource,
+  name: string,
+  verdict: 'searching' | 'absent' | 'missing',
+): LibraryRow => ({
+  id,
+  name,
+  format: '',
+  verdict,
+  comparable: false,
+  comparisonOpen: false,
+  onToggleComparison: () => {},
+})
 
 // What a release writes about where it came from rather than about the music.
 const RELEASE_STAMPS: ReadonlySet<string> = new Set(['discogsReleaseId', 'discogsUrl'])
@@ -1041,7 +1058,11 @@ export const Editor = memo(function Editor({
       spectrumInHand,
       replacedCopySpectrum,
     })
-  const { copies: programCopies, pending: programCollectionsPending } = useProgramCopies({
+  const {
+    copies: programCopies,
+    pending: programCollectionsPending,
+    libraries: programLibraries,
+  } = useProgramCopies({
     inputPath: item.inputPath,
     meta: item.meta,
     durationSec: item.duration,
@@ -1060,6 +1081,21 @@ export const Editor = memo(function Editor({
     item.inputPath,
     comparedProgramCopies.map((copy) => copy.path),
   )
+  // Where each tied Music entry keeps its file, so every one of them is weighed like a copy.
+  // Asked again each time the track is shown, as the single copy's location is: Music failing
+  // once (-1728, -54) is passing, and a replacement repoints an entry at a new file, so neither
+  // answer may stand for the whole session.
+  const tiedLocations = useQueries({
+    queries: tiedCopies.map(({ persistentId }) => ({
+      queryKey: ['apple-music-entry-location', persistentId],
+      queryFn: () => window.api.appleMusicEntryLocation(persistentId),
+      staleTime: 0,
+    })),
+  })
+  const tiedPaths = tiedLocations.map(({ data }) =>
+    data && pathKey(data) !== pathKey(item.inputPath) ? data : '',
+  )
+  const tiedVerdicts = useCopyVerdicts(item.inputPath, tiedPaths)
   const copyRows = comparedProgramCopies.map((copy, i) => ({
     program: copy.program,
     path: copy.path,
@@ -1110,6 +1146,13 @@ export const Editor = memo(function Editor({
     ) as Record<DjProgram, ((track: TrackItem) => string | undefined) | undefined>
   }, [isMulti, selectionCopies, copyTargets, itemId])
   const [programOpenFor, setProgramOpenFor] = useState<ReadonlySet<string>>(new Set())
+  const toggleOpen = (key: string, open: boolean) =>
+    setProgramOpenFor((opened) => {
+      const next = new Set(opened)
+      if (open) next.delete(key)
+      else next.add(key)
+      return next
+    })
   // What Music holds for this file when it is in the library: grouping and artwork, which
   // a WAV cannot carry. The entry to ask is the track's own copy or the one it matched. A
   // matched entry whose file is another one is the library copy, which the copy fill below
@@ -1944,17 +1987,62 @@ export const Editor = memo(function Editor({
     verdict && 'reason' in verdict && here && library
       ? copySentence(verdict, here, library, libraryName, tr, i18n.language)
       : undefined
+  const tiedRows = tiedCopies.map(({ persistentId: id, label }, i): LibraryRow => {
+    const location = tiedLocations[i]
+    const path = location.data ?? ''
+    const state = tiedVerdicts[i]
+    const isThisFile = !!path && !tiedPaths[i]
+    const openKey = `appleMusic\n${item.inputPath}\n${id}`
+    const comparison =
+      !tiedPaths[i] || state.missing || state.unreadable
+        ? undefined
+        : renderComparison({
+            verdict: state.verdict,
+            here: state.here,
+            library: state.copy,
+            copyPath: path,
+            libraryName: 'Apple Music',
+            libraryLabel: state.format,
+          })
+    const comparisonOpen = !!comparison && programOpenFor.has(openKey)
+    return {
+      id: 'appleMusic',
+      // Under the Music row the library goes without saying: a tied copy is told apart by its
+      // format first, and by the folder it lives in. Until its file is read, or when it is
+      // this file, its file name or Music's label names it so the row never goes blank.
+      name: state.format || (path ? baseName(path) : label),
+      format: path.split(/[/\\]/).at(-2) ?? '',
+      verdict: location.isPending
+        ? 'measuring'
+        : !path
+          ? 'missing'
+          : isThisFile
+            ? 'thisFile'
+            : rowVerdict(state),
+      comparable: !isThisFile,
+      durationSec: state.copy?.durationSec,
+      detail: reasonFor(state.verdict, state.here, state.copy, 'Apple Music'),
+      comparison,
+      comparisonOpen,
+      onToggleComparison: () => toggleOpen(openKey, comparisonOpen),
+    }
+  })
+  const tiedOpenKey = `tied\n${item.inputPath}`
   const musicRow: LibraryRow | null =
     librarySource === 'appleMusic' && inLibrary === 'yes'
       ? {
           id: 'appleMusic',
           name: 'Apple Music',
           format: replacedCopyFormat,
-          comparable: !musicHoldsFile && (libraryCopyPending || !!comparedCopyPath),
-          copies: tiedCopies,
+          comparable:
+            !musicHoldsFile &&
+            (libraryCopyPending || !!comparedCopyPath || tiedRows.some((row) => row.comparable)),
+          copies: tiedRows.length ? tiedRows : undefined,
+          copiesOpen: programOpenFor.has(tiedOpenKey),
+          onToggleCopies: () => toggleOpen(tiedOpenKey, programOpenFor.has(tiedOpenKey)),
           verdict: musicRowVerdict({
             musicHoldsFile,
-            tiedCopies,
+            tiedCopies: tiedCopies.length,
             libraryCopyPath,
             libraryCopyPending,
             musicCopyReach,
@@ -1978,7 +2066,7 @@ export const Editor = memo(function Editor({
             setCopyOpenFor(copyOpen ? '' : `${item.inputPath}\n${libraryCopyPath}`),
         }
       : null
-  const programRows = programCopies.map((copy): LibraryRow => {
+  const programRowOf = (copy: ProgramCopy): LibraryRow => {
     const name = LIBRARY_NAME[copy.program]
     const state = copy.isThisFile ? undefined : programVerdicts[comparedProgramCopies.indexOf(copy)]
     if (!state) {
@@ -2015,16 +2103,37 @@ export const Editor = memo(function Editor({
       detail: reasonFor(state.verdict, state.here, state.copy, name),
       comparison,
       comparisonOpen,
-      onToggleComparison: () =>
-        setProgramOpenFor((open) => {
-          const next = new Set(open)
-          if (comparisonOpen) next.delete(openKey)
-          else next.add(openKey)
-          return next
-        }),
+      onToggleComparison: () => toggleOpen(openKey, comparisonOpen),
     }
+  }
+  // A confident Discogs suggestion can still find the track under its release's spelling, so
+  // a library with no match yet is still searched while Discogs is: saying the DJ lacks it
+  // then could be taken back a moment later.
+  const discogsSettling = browser.busy || browser.searchPending || browser.discogsRetryAt !== null
+  // A program holding the track only without a file (a streaming entry) has it: its copy is
+  // not found, as Music says of an entry it cannot locate, never that the DJ lacks the track.
+  const programRows = programLibraries.map(({ program, searching, fileless }) => {
+    const copy = programCopies.find((found) => found.program === program)
+    return copy
+      ? programRowOf(copy)
+      : rowWithoutCopy(
+          program,
+          LIBRARY_NAME[program],
+          searching || discogsSettling ? 'searching' : fileless ? 'missing' : 'absent',
+        )
   })
-  const libraryRows = [...(musicRow ? [musicRow] : []), ...programRows]
+  // Music is a library only while its snapshot is on its way or in: one that failed, or that
+  // App never asked for, can say nothing about the track.
+  const musicLibraryRow =
+    musicRow ??
+    (librarySource === 'appleMusic' && (inLibrary === 'no' || libraryLoading)
+      ? rowWithoutCopy(
+          'appleMusic',
+          'Apple Music',
+          inLibrary === 'idle' || discogsSettling ? 'searching' : 'absent',
+        )
+      : null)
+  const libraryRows = [...(musicLibraryRow ? [musicLibraryRow] : []), ...programRows]
   const showLibrary = libraryShown && libraryRows.length > 0
   const musicEntryId =
     replaceTarget && !isAmbiguousCandidate(replaceTarget) ? replaceTarget.persistentId : ''

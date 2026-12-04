@@ -1246,3 +1246,16 @@ describe('cue section chips (WCAG 1.4.3 AA)', () => {
     }
   }
 })
+
+describe('empty state rings', () => {
+  const rule = css.match(/\.empty-disc-ping\s*\{[^}]*animation:\s*([^;]+);/)?.[1] ?? ''
+
+  it('stop after a few pulses, since a ring left running kept the GPU busy on an idle, even minimised, window', () => {
+    expect(rule).not.toMatch(/\binfinite\b/)
+    expect(rule).toMatch(/\s3\s/)
+  })
+
+  it('hold their last, faded frame once they stop, or each would settle back as a full blue ring on the rim', () => {
+    expect(rule).toMatch(/\bboth\b/)
+  })
+})

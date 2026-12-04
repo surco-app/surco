@@ -454,7 +454,13 @@ describe('LibrarySection', () => {
   it('says how many copies the library holds on its own row, never hoisted', () => {
     mount(
       {},
-      { verdict: 'several', copies: 2, format: '', comparable: false, comparison: undefined },
+      {
+        verdict: 'several',
+        copies: [row({ verdict: null }), row({ verdict: null })],
+        format: '',
+        comparable: false,
+        comparison: undefined,
+      },
     )
     const pill = screen.getByTestId('library-row-state')
     expect(pill).toHaveTextContent('2 copias')
@@ -471,7 +477,7 @@ describe('LibrarySection', () => {
       rows: [
         row({
           verdict: 'several',
-          copies: 2,
+          copies: [row({ verdict: null }), row({ verdict: null })],
           format: '',
           comparable: false,
           comparison: undefined,
@@ -689,5 +695,302 @@ describe('LibrarySection', () => {
     fireEvent.click(rekordboxRow)
     expect(rekordbox.onToggleComparison).toHaveBeenCalledTimes(1)
     expect(music.onToggleComparison).not.toHaveBeenCalled()
+  })
+
+  describe('a library without the track', () => {
+    const absent = (over: Partial<LibraryRow> = {}) =>
+      row({ verdict: 'absent', format: '', comparable: false, comparison: undefined, ...over })
+    const searching = (over: Partial<LibraryRow> = {}) =>
+      row({ verdict: 'searching', format: '', comparable: false, comparison: undefined, ...over })
+
+    // A library the DJ sends to but that lacks the track still answers, so the section never
+    // vanishes and drags the editor up: the row says it plainly, with nothing to weigh.
+    it('says on its row that the DJ does not have it, with no format, comparison or chevron', () => {
+      mount({
+        rows: [
+          absent({ id: 'appleMusic', name: 'Apple Music' }),
+          row({ id: 'rekordbox', name: 'rekordbox', verdict: 'same' }),
+        ],
+      })
+      const libraryRow = screen.getAllByTestId('library-row')[0]
+      const state = within(libraryRow).getByTestId('library-row-state')
+      expect(state).toHaveAttribute('data-state', 'absent')
+      expect(state).toHaveTextContent(/^No la tienes$/)
+      expect(state).toHaveAccessibleName('No la tienes')
+      expect(libraryRow.tagName).not.toBe('BUTTON')
+      expect(within(libraryRow).queryByTestId('library-row-format')).toBeNull()
+      expect(
+        within(libraryRow).getByTestId('library-row-chevron-slot').querySelector('svg'),
+      ).toBeNull()
+    })
+
+    // Rows keep their shape while the search lands: the state place, the chevron place and the
+    // second line are all there whether the row ends up with a copy or without one.
+    it.each([
+      ['searching', searching],
+      ['absent', absent],
+    ])('keeps every place of a %s row so the card never changes size', (_, make) => {
+      mount({ rows: [make({ id: 'appleMusic', name: 'Apple Music' })] })
+      const libraryRow = screen.getByTestId('library-row')
+      expect(within(libraryRow).getByTestId('library-row-state-slot')).toBeInTheDocument()
+      expect(within(libraryRow).getByTestId('library-row-chevron-slot')).toBeInTheDocument()
+      expect(within(libraryRow).getByTestId('library-row-meta')).toBeInTheDocument()
+    })
+
+    // Searching is a row's own wait: the boceto keeps the header empty, and «Comparing» in the
+    // header would claim a copy was found.
+    it('shows a spinner on each searching row, named for a screen reader, and none in the header', () => {
+      mount({
+        rows: [
+          searching({ id: 'appleMusic', name: 'Apple Music' }),
+          searching({ id: 'rekordbox', name: 'rekordbox' }),
+        ],
+      })
+      const states = screen.getAllByTestId('library-row-state')
+      expect(states).toHaveLength(2)
+      for (const state of states) {
+        expect(state).toHaveTextContent(/^$/)
+        expect(state).toHaveAccessibleName('Buscando')
+        expect(state.querySelector('svg')).not.toBeNull()
+      }
+      expect(screen.queryByTestId('library-verdict')).toBeNull()
+      expect(screen.getByTestId('library-verdict-slot')).toBeInTheDocument()
+    })
+
+    // Only when no library has it does the section say so as a whole, open or folded.
+    it.each([true, false])(
+      'says in the header that the track is not in the library when every row lacks it (open %s)',
+      (open) => {
+        mount({
+          open,
+          rows: [
+            absent({ id: 'appleMusic', name: 'Apple Music' }),
+            absent({ id: 'rekordbox', name: 'rekordbox' }),
+          ],
+        })
+        const header = screen.getByTestId('library-verdict')
+        expect(header).toHaveAttribute('data-state', 'absent')
+        expect(header).toHaveTextContent(/^No está en tu biblioteca$/)
+        if (open) {
+          for (const state of screen.getAllByTestId('library-row-state')) {
+            expect(state).toHaveTextContent(/^No la tienes$/)
+          }
+        }
+      },
+    )
+
+    // A library still searching may yet lack the track too, and then the header says so: its
+    // place stays so the title does not grow when the last search lands.
+    it('keeps the header place while one library searches and the others lack the track', () => {
+      mount({
+        rows: [
+          absent({ id: 'appleMusic', name: 'Apple Music' }),
+          searching({ id: 'rekordbox', name: 'rekordbox' }),
+        ],
+      })
+      expect(screen.getByTestId('library-verdict-slot')).toBeInTheDocument()
+      expect(screen.queryByTestId('library-verdict')).toBeNull()
+    })
+
+    // One library lacking the track says nothing about the copy another holds, so the header
+    // speaks for the copy that is there.
+    it('leaves a lacking library out of the folded header when another row has a verdict', () => {
+      mount({
+        open: false,
+        rows: [
+          absent({ id: 'appleMusic', name: 'Apple Music' }),
+          row({ id: 'rekordbox', name: 'rekordbox', verdict: 'same' }),
+        ],
+      })
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'same')
+    })
+
+    it('keeps each row its own state open when only some libraries lack the track', () => {
+      mount({
+        rows: [
+          absent({ id: 'appleMusic', name: 'Apple Music' }),
+          row({ id: 'rekordbox', name: 'rekordbox', verdict: 'same' }),
+        ],
+      })
+      expect(screen.getAllByTestId('library-row-state')).toHaveLength(2)
+      expect(screen.queryByTestId('library-verdict')).toBeNull()
+    })
+
+    // The new words land in places already as wide as them, so nothing beside them moves.
+    it('reserves the width of the new words in the row and the header', () => {
+      mount({
+        rows: [
+          searching({ id: 'appleMusic', name: 'Apple Music' }),
+          searching({ id: 'rekordbox', name: 'rekordbox' }),
+        ],
+      })
+      const rowSizers = within(screen.getAllByTestId('library-row')[0]).getAllByTestId(
+        'library-row-state-sizer',
+      )
+      expect(rowSizers.map((sizer) => sizer.textContent)).toContain('No la tienes')
+      const headerSizers = screen.getAllByTestId('library-verdict-sizer')
+      expect(headerSizers.map((sizer) => sizer.textContent)).toContain('No está en tu biblioteca')
+    })
+  })
+
+  describe('tied Music copies', () => {
+    function copy(over: Partial<LibraryRow> = {}): LibraryRow {
+      return row({ name: 'AIFF 16/44,1', format: 'Strobe EP', verdict: 'same', ...over })
+    }
+
+    function tied(copies: LibraryRow[], over: Partial<LibraryRow> = {}): LibraryRow {
+      return row({
+        name: 'Apple Music',
+        format: '',
+        verdict: 'several',
+        comparison: undefined,
+        copies,
+        copiesOpen: false,
+        onToggleCopies: vi.fn(),
+        ...over,
+      })
+    }
+
+    // Music holding the track twice used to end on «2 copies» with nothing to open: the DJ
+    // could not learn which copy was better. The row now unfolds into its copies.
+    it('unfolds the tied copies from their row', () => {
+      const group = tied([copy(), copy()])
+      mount({ rows: [group] })
+      const button = screen.getByTestId('library-row')
+      expect(button.tagName).toBe('BUTTON')
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByTestId('library-copy-row')).toBeNull()
+      fireEvent.click(button)
+      expect(group.onToggleCopies).toHaveBeenCalledTimes(1)
+    })
+
+    // Each copy is told apart by what it is and where it lives, and weighed on its own.
+    it('lists each copy with its format, folder and state once unfolded', () => {
+      mount({
+        rows: [
+          tied(
+            [
+              copy({ name: 'AIFF 16/44,1', format: 'Strobe EP', verdict: 'library' }),
+              copy({ name: 'MP3 320', format: 'Descargas', verdict: 'here' }),
+            ],
+            { copiesOpen: true },
+          ),
+        ],
+      })
+      expect(screen.getByTestId('library-row')).toHaveAttribute('aria-expanded', 'true')
+      const [aiff, mp3] = screen.getAllByTestId('library-copy-row')
+      expect(aiff).toHaveTextContent('AIFF 16/44,1')
+      expect(within(aiff).getByTestId('library-row-format')).toHaveTextContent('Strobe EP')
+      expect(within(aiff).getByTestId('library-row-state')).toHaveAttribute('data-state', 'library')
+      expect(within(aiff).queryByTestId('library-row-icon')).toBeNull()
+      expect(mp3).toHaveTextContent('MP3 320')
+      expect(within(mp3).getByTestId('library-row-state')).toHaveAttribute('data-state', 'here')
+    })
+
+    it('opens the comparison of one copy right under it', () => {
+      const first = copy({
+        comparison: <div data-testid="comparison-first">first</div>,
+        comparisonOpen: true,
+      })
+      const second = copy({ comparison: <div data-testid="comparison-second">second</div> })
+      mount({ rows: [tied([first, second], { copiesOpen: true })] })
+      const [firstRow, secondRow] = screen.getAllByTestId('library-copy-row')
+      expect(firstRow).toHaveAttribute('aria-expanded', 'true')
+      const box = document.getElementById(firstRow.getAttribute('aria-controls') ?? '')
+      expect(box).toContainElement(screen.getByTestId('comparison-first'))
+      expect(firstRow.nextElementSibling).toBe(box)
+      expect(screen.queryByTestId('comparison-second')).toBeNull()
+      fireEvent.click(secondRow)
+      expect(second.onToggleComparison).toHaveBeenCalledTimes(1)
+      expect(first.onToggleComparison).not.toHaveBeenCalled()
+    })
+
+    // Beside a row in another state, the tied row keeps a pill of its own instead of handing
+    // its state to the header.
+    function tiedState(copies: LibraryRow[]): HTMLElement {
+      mount({
+        rows: [tied(copies), row({ id: 'rekordbox', name: 'rekordbox', verdict: 'unmeasurable' })],
+      })
+      return within(screen.getAllByTestId('library-row')[0]).getByTestId('library-row-state')
+    }
+
+    // Folded, the row says what matters: a better copy anywhere in Music is worth unfolding for.
+    it('says the new one is worse while folded when any copy is better', () => {
+      const pill = tiedState([copy({ verdict: 'here' }), copy({ verdict: 'library' })])
+      expect(pill).toHaveAttribute('data-state', 'library')
+    })
+
+    it('says the state every copy shares while folded', () => {
+      const pill = tiedState([copy({ verdict: 'here' }), copy({ verdict: 'here' })])
+      expect(pill).toHaveAttribute('data-state', 'here')
+    })
+
+    it.each([
+      ['the copies disagree', 'here', 'even'],
+      ['the copies are still being compared', 'measuring', 'measuring'],
+    ] as const)('counts the copies while folded when %s', (_, a, b) => {
+      const pill = tiedState([copy({ verdict: a }), copy({ verdict: b })])
+      expect(pill).toHaveAttribute('data-state', 'several')
+      expect(pill).toHaveTextContent('2 copias')
+    })
+
+    // Folded, the header is all the DJ reads: a better copy said without why, or another
+    // version without its length, leaves them unfolding to learn what the header should say.
+    it('takes the reason of the better tied copy up to the folded header', () => {
+      mount({
+        open: false,
+        rows: [
+          tied([
+            copy({ verdict: 'here' }),
+            copy({ verdict: 'library', detail: 'La nueva tiene pérdida (MP3).' }),
+          ]),
+        ],
+      })
+      expect(screen.getByTestId('library-verdict')).toHaveAccessibleName(
+        /La nueva tiene pérdida \(MP3\)\.$/,
+      )
+    })
+
+    it('takes the length the tied copies share up to the folded header as another version', () => {
+      mount({
+        open: false,
+        rows: [
+          tied([
+            copy({ verdict: 'different', durationSec: 448 }),
+            copy({ verdict: 'different', durationSec: 448 }),
+          ]),
+        ],
+      })
+      expect(screen.getByTestId('library-verdict')).toHaveTextContent('7:28')
+    })
+
+    it('leaves the length out when the tied copies are other versions of different lengths', () => {
+      mount({
+        open: false,
+        rows: [
+          tied([
+            copy({ verdict: 'different', durationSec: 448 }),
+            copy({ verdict: 'different', durationSec: 300 }),
+          ]),
+        ],
+      })
+      const pill = screen.getByTestId('library-verdict')
+      expect(pill).toHaveAttribute('data-state', 'different')
+      expect(pill).not.toHaveTextContent(/\d:\d\d/)
+    })
+
+    // The header sums up every library, so a better copy among the tied ones reaches it too.
+    it('takes the better copy among the tied ones up to the folded header', () => {
+      mount({
+        open: false,
+        rows: [
+          tied([copy({ verdict: 'same' }), copy({ verdict: 'library' })]),
+          row({ id: 'rekordbox', name: 'rekordbox', verdict: 'here' }),
+        ],
+      })
+      expect(screen.getByTestId('library-verdict')).toHaveTextContent(
+        /^Mejor copia en Apple Music$/,
+      )
+    })
   })
 })
