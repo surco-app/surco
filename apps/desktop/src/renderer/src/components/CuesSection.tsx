@@ -465,9 +465,11 @@ function CueKeys({
 function TwinRows({
   plans,
   onOverwrite,
+  floating = false,
 }: {
   plans: TwinPlan[]
   onOverwrite: (contentId: string) => void
+  floating?: boolean
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   if (plans.length === 0) return null
@@ -475,7 +477,12 @@ function TwinRows({
     <section
       data-testid="cues-twins"
       aria-label={tr('editor.cues.twins.title')}
-      className="mt-3 shrink-0 rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-xs"
+      style={floating ? { position: 'absolute' } : undefined}
+      className={`shrink-0 rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-xs ${
+        floating
+          ? 'bottom-3 left-1/2 z-10 -translate-x-1/2 bg-[var(--color-panel-2)] shadow-[var(--shadow-float)]'
+          : 'mt-3'
+      }`}
     >
       <p className="text-fg-dim">{tr('editor.cues.twins.title')}</p>
       <ul className="mt-2 grid gap-1.5">
@@ -2551,8 +2558,12 @@ function Editing({
               </div>
             )}
           </div>
-          {detail}
-          <TwinRows plans={twins} onOverwrite={overwriteTwin} />
+          {/* The twins come in after the first change; over the foot of the wave they leave
+              its size alone instead of taking their height from under the DJ's hand. */}
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {detail}
+            <TwinRows plans={twins} onOverwrite={overwriteTwin} floating />
+          </div>
         </>
       ) : (
         <>

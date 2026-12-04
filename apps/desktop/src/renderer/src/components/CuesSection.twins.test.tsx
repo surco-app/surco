@@ -321,6 +321,19 @@ describe('a flow placed in the cue editor reaches the other DJ programs', () => 
     expect(listener).toHaveBeenCalledTimes(1)
   })
 
+  // Full screen the twins came in under the wave after the first change and took its height
+  // from under the DJ's hand. They float over the foot of the wave, which keeps its size.
+  it('floats the twins over the foot of the wave in the full editor, so the wave keeps its size', async () => {
+    setup()
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-right')).toBeEnabled())
+    markAt(bar(64))
+    const twins = await screen.findByTestId('cues-twins')
+    expect(twins.style.position).toBe('absolute')
+    expect(twins.parentElement).toContainElement(screen.getByTestId('cue-detail'))
+  })
+
   it('keeps the moved grid to the track it was moved on and never sends it to the other program', async () => {
     const { saveRekordboxCues } = setup()
     await ready()
