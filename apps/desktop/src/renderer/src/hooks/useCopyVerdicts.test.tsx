@@ -50,7 +50,7 @@ function spectrumFor(path: string) {
     cutoffHz: cutoffs[path],
     sampleRateHz: 44100,
     processed: false,
-    hasKnee: false,
+    hasKnee: path.endsWith('.mp3'),
   }
 }
 

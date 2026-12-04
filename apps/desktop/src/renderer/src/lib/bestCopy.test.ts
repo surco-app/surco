@@ -331,6 +331,25 @@ describe('compareCopies', () => {
     })
   })
 
+  // Greta, Summer Of Love: a FLAC beside a 288 kbps AAC of the same master, cutoff, loudness,
+  // crest and peaks all equal. Nothing a DJ hears sets them apart, so calling the FLAC better
+  // claimed a quality the measurements never showed.
+  it('reads a lossless copy and a lossy one with no codec lowpass as the same quality', () => {
+    const flac = { ...netzwerkAif, ext: 'flac', fingerprint: 'f' }
+    const aac = { ...netzwerkAif, ext: 'aac', fingerprint: 'g' }
+    expect(compareCopies(flac, aac, sameMaster)).toEqual({ winner: 'tie' })
+    expect(compareCopies(aac, flac, sameMaster)).toEqual({ winner: 'tie' })
+  })
+
+  it('still ranks a full-band lossy copy by what the pair probe measures', () => {
+    const flac = { ...netzwerkAif, ext: 'flac', fingerprint: 'f' }
+    const crushedAac = { ...netzwerkWav, ext: 'aac', fingerprint: 'g' }
+    expect(compareCopies(flac, crushedAac, sameMaster)).toEqual({
+      winner: 'a',
+      reason: 'peakCount',
+    })
+  })
+
   it('prefers the lossy copy with the clearly higher cutoff', () => {
     expect(
       compareCopies(

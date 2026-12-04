@@ -8478,7 +8478,7 @@ describe('Editor Apple Music library section', () => {
       it('converts as before when that copy is in a format Surco cannot update', async () => {
         renderWithPrograms({
           ...eightLater,
-          rekordbox: { ...eightLater.rekordbox, path: '/r/Strobe.ogg' },
+          rekordbox: { ...eightLater.rekordbox, path: '/r/Strobe.ogg', lossy: true },
           waves: { '/music/Strobe.aif': here, '/r/Strobe.ogg': [8.2, 428.9, 429] },
         })
         // An Ogg is lossy, so this file wins the comparison.
