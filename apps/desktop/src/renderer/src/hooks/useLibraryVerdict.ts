@@ -245,7 +245,7 @@ export function useLibraryVerdict({
         if (path) setOfferedPath({ id: copyId, path })
         // A closed Music answers null for an entry it never located this session, which
         // says nothing about whether the entry has a file.
-        if (path === null) setUnknownAt(copyId)
+        setUnknownAt(path === null ? copyId : null)
         setLookedUp(copyId)
       })
     return () => {

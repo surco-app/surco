@@ -6996,6 +6996,7 @@ describe('Editor Apple Music library section', () => {
     onChange: ReturnType<typeof vi.fn>
     onUpdateLibraryCopy: ReturnType<typeof vi.fn>
     setFilesOpen: (filesOpen: boolean) => void
+    rerenderItem: ReturnType<typeof renderEditor>['rerenderItem']
   } {
     setApi(platform)
     const api = window.api as unknown as Record<string, unknown>
@@ -7035,7 +7036,7 @@ describe('Editor Apple Music library section', () => {
     api.readDuration = vi.fn(async (path: string) =>
       path === '/Music/Strobe.wav' ? libraryDuration : (hereDuration ?? null),
     )
-    const { onProcess, onChange, onUpdateLibraryCopy, setFilesOpen } = renderEditor(
+    const { onProcess, onChange, onUpdateLibraryCopy, setFilesOpen, rerenderItem } = renderEditor(
       {
         id: 'a',
         inputPath: herePath,
@@ -7055,7 +7056,7 @@ describe('Editor Apple Music library section', () => {
         libraryCopyAction,
       },
     )
-    return { api, onProcess, onChange, onUpdateLibraryCopy, setFilesOpen }
+    return { api, onProcess, onChange, onUpdateLibraryCopy, setFilesOpen, rerenderItem }
   }
 
   // An exact match beside a weaker «(Radio Edit)» is no tie: the exact entry is the copy, so
@@ -7910,6 +7911,34 @@ describe('Editor Apple Music library section', () => {
       await settle()
       expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'unmeasurable')
       expect(api.comparePair).not.toHaveBeenCalled()
+    })
+
+    // The DJ opens Music after a track read as unknown; coming back to it, Music now says
+    // where the file is, and the copy must be compared instead of staying unmeasurable.
+    it('compares the Apple Music copy once Music says where it lives after not knowing', async () => {
+      const { api, rerenderItem } = renderWithLibraryCopy({
+        here: aifLoudness,
+        library: wavLoudness,
+        location: null,
+      })
+      await waitFor(() => expect(api.appleMusicEntryLocation).toHaveBeenCalledTimes(1))
+      await settle()
+      api.appleMusicEntryLocation = vi.fn().mockResolvedValue('/Music/Strobe.wav')
+      rerenderItem({
+        id: 'b',
+        inputPath: '/music/Other.aif',
+        meta: { title: 'Other', artist: 'Nobody' },
+      })
+      await settle()
+      rerenderItem({
+        id: 'a',
+        inputPath: '/music/Strobe.aif',
+        meta: { title: 'Strobe', artist: 'deadmau5' },
+      })
+      await waitFor(() => expect(api.comparePair).toHaveBeenCalled())
+      expect(screen.queryByTestId('library-row-state')?.getAttribute('data-state')).not.toBe(
+        'unmeasurable',
+      )
     })
 
     it('says nothing off macOS, where there is no Apple Music', async () => {
