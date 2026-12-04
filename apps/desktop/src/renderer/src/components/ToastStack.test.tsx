@@ -169,6 +169,42 @@ describe('ToastStack', () => {
       expect(pile().style.bottom).toBe('12px')
     })
 
+    // The pile is a box as wide as the longest notice, but a short capsule fills only its
+    // middle. Climbing for a player under the empty sides moved the notice away from where
+    // it was expected for nothing it would have covered.
+    it('stays at the bottom when the player reaches only the empty side of the box, not the capsule', () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(180)
+      marked('data-toast-anchor', { right: 76 })
+      marked('data-toast-lift', { left: 380, right: 760, top: 500 })
+      show()
+      expect(pile().style.bottom).toBe('12px')
+    })
+
+    // The capsule fills only the middle of the pile; clicks on the list beside a short notice
+    // must reach the row there, and the pointer passing by must not spread the pile.
+    it('lets clicks beside a short capsule through to the list under the pile', () => {
+      show([toast({ id: 'a', testid: 'short', message: 'ok' })])
+      expect(pile().style.pointerEvents).toBe('none')
+      expect(screen.getByTestId('short').style.pointerEvents).toBe('auto')
+    })
+
+    // A wider older notice tucked behind a short new one stuck out on both sides instead of
+    // peeking along the top edge only, so the one behind takes the front capsule's width.
+    it('narrows a wider notice behind to the capsule in front, so only its top edge peeks out', () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.textContent?.includes('a much longer older notice') ? 300 : 180
+      })
+      show([
+        toast({ id: 'a', message: 'a much longer older notice' }),
+        toast({ id: 'b', message: 'short' }),
+      ])
+      const [front, behind] = slots()
+      expect(front.style.width).toBe('')
+      expect(behind.style.width).toBe('180px')
+    })
+
     it('keeps the close button at the far end of the card however short the message, so it is always in the same place', () => {
       show([toast({ id: 'a', testid: 'short', message: 'ok' })])
       expect(screen.getByTestId('short').lastElementChild).toBe(screen.getByTestId('short-dismiss'))

@@ -36,7 +36,7 @@ type PileAnchor = { left: number; bottom: number; width: number }
 // Where the pile stands: at the foot of the track list column, centred in it, so it never
 // covers the playlists in the sidebar, and above the mini-player that opens at the foot of
 // the same column. With no list column on screen it stands beside the source rail.
-function usePileAnchor(watching: boolean): PileAnchor | undefined {
+function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | undefined {
   const [anchor, setAnchor] = useState<PileAnchor>()
   useLayoutEffect(() => {
     if (!watching) return
@@ -60,7 +60,11 @@ function usePileAnchor(watching: boolean): PileAnchor | undefined {
         lifting = player
       }
       const box = player?.getBoundingClientRect()
-      const under = box !== undefined && box.left < left + width && box.right > left
+      // A short capsule stands in the middle of the pile, so only the part it fills counts;
+      // before it is measured the whole width does.
+      const filled = capsuleWidth > 0 ? Math.min(capsuleWidth, width) : width
+      const from = left + (width - filled) / 2
+      const under = box !== undefined && box.left < from + filled && box.right > from
       // The card slides in on a transform, so where it rests is read from the layout, not
       // from where it is drawn mid-slide.
       const restsAt =
@@ -107,7 +111,7 @@ function usePileAnchor(watching: boolean): PileAnchor | undefined {
       resized?.disconnect()
       mounted.disconnect()
     }
-  }, [watching])
+  }, [watching, capsuleWidth])
   return anchor
 }
 
@@ -183,28 +187,36 @@ export function ToastStack({
     }, SWIPE_SETTLE_MS)
   }
   useEffect(() => () => clearTimeout(swipeTailRef.current), [])
-  const anchor = usePileAnchor(toasts.length > 0)
   // Hovering the pile or tabbing into it spreads it into a list, so every notice can be read
   // and reached; left alone it folds back to the newest one with the older ones peeking.
   const [spread, setSpread] = useState(false)
   const slots = useRef(new Map<string, HTMLDivElement>())
   const [heights, setHeights] = useState<Record<string, number>>({})
+  const [widths, setWidths] = useState<Record<string, number>>({})
   useLayoutEffect(() => {
     for (const key of placed.current.keys()) if (!slots.current.has(key)) placed.current.delete(key)
     const next: Record<string, number> = {}
-    for (const [key, slot] of slots.current)
-      next[key] = (slot.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0
-    setHeights((was) => {
-      const keys = Object.keys(next)
-      const same = keys.length === Object.keys(was).length && keys.every((k) => was[k] === next[k])
-      return same ? was : next
-    })
+    const across: Record<string, number> = {}
+    for (const [key, slot] of slots.current) {
+      const card = slot.firstElementChild as HTMLElement | null
+      next[key] = card?.offsetHeight ?? 0
+      if (!slot.hasAttribute('data-behind')) across[key] = card?.offsetWidth ?? 0
+    }
+    const keep = (was: Record<string, number>, now: Record<string, number>) => {
+      const keys = Object.keys(now)
+      const same = keys.length === Object.keys(was).length && keys.every((k) => was[k] === now[k])
+      return same ? was : now
+    }
+    setHeights((was) => keep(was, next))
+    setWidths((was) => keep(was, across))
   })
   const placed = useRef(new Map<string, React.CSSProperties>())
   const shown = [...cards].reverse()
   const standing = shown.filter(({ toast, leaving }) => !leaving && !(modalOpen && !toast.action))
   const keyOf = (toast: Toast): string => toast.key ?? toast.id
   const frontHeight = standing[0] ? (heights[keyOf(standing[0].toast)] ?? 0) : 0
+  const frontWidth = standing[0] ? (widths[keyOf(standing[0].toast)] ?? 0) : 0
+  const anchor = usePileAnchor(toasts.length > 0, frontWidth)
   const listHeight = standing.reduce(
     (sum, { toast }, i) => sum + (heights[keyOf(toast)] ?? 0) + (i > 0 ? PILE_GAP_PX : 0),
     0,
@@ -230,6 +242,7 @@ export function ToastStack({
         bottom: anchor?.bottom ?? PILE_MARGIN_PX,
         width: anchor?.width ?? PILE_WIDTH_PX,
         height: pileHeight,
+        pointerEvents: 'none',
       }}
       className="fixed z-50 transition-[bottom,height] duration-200 ease-standard motion-reduce:transition-none"
       onPointerEnter={() => setSpread(true)}
@@ -257,6 +270,7 @@ export function ToastStack({
             transform: `translateY(${-rise}px) scale(${spread ? 1 : 1 - depth * PILE_SHRINK})`,
             opacity: spread || at < PILE_SHOWN ? undefined : 0,
             height: behind ? frontHeight : undefined,
+            width: behind && frontWidth > 0 ? frontWidth : undefined,
             zIndex: shown.length - at,
           }
           placed.current.set(key, place)
@@ -278,9 +292,9 @@ export function ToastStack({
             aria-hidden={stepAside || undefined}
             inert={behind || undefined}
             style={{ ...place, ...(stepAside ? { visibility: 'hidden' } : null) }}
-            className={`absolute bottom-0 left-0 w-full origin-bottom rounded-[22px] transition-[transform,opacity,height] duration-200 ease-standard motion-reduce:transition-none ${
+            className={`absolute inset-x-0 bottom-0 mx-auto w-full origin-bottom rounded-[22px] transition-[transform,opacity,height,width] duration-200 ease-standard motion-reduce:transition-none ${
               behind ? 'overflow-hidden' : ''
-            } ${stepAside || leaving ? 'pointer-events-none' : ''}`}
+            }`}
           >
             <ToastCard
               toast={toast}
@@ -463,13 +477,14 @@ function ToastCard({
               ? `translateX(${swipe.x}px)`
               : undefined,
         opacity: exitTo !== undefined ? 0 : swipe.opacity < 1 ? swipe.opacity : undefined,
+        pointerEvents: leaving ? 'none' : 'auto',
         transition: tracking
           ? 'none'
           : exitTo !== undefined
             ? 'transform var(--duration-state) var(--ease-standard), opacity var(--duration-state) var(--ease-standard)'
             : 'transform var(--duration-fast) var(--ease-standard), opacity var(--duration-fast) var(--ease-standard)',
       }}
-      className={`${leaving ? `${exitTo === undefined ? 'animate-toast-leave ' : ''}pointer-events-none` : 'animate-toast-in'} ${behind ? '[&>*]:opacity-0' : ''} toast-material relative flex overflow-hidden rounded-[22px] text-section ${rows.length > 0 ? 'w-full flex-col px-3.5 py-2' : `mx-auto w-fit max-w-full ${align} min-h-11 gap-2.5 py-1.5 pl-3.5 pr-2`}`}
+      className={`${leaving ? (exitTo === undefined ? 'animate-toast-leave' : '') : 'animate-toast-in'} ${behind ? '[&>*]:opacity-0' : ''} toast-material relative flex overflow-hidden rounded-[22px] text-section ${rows.length > 0 ? 'w-full flex-col px-3.5 py-2' : `mx-auto w-fit max-w-full ${align} min-h-11 gap-2.5 py-1.5 pl-3.5 pr-2`}`}
     >
       {rows.length > 0 ? (
         <>
@@ -532,7 +547,10 @@ function ToastCard({
       ) : (
         <>
           {danger && (
-            <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
+            <CircleAlert
+              className={`${align === 'items-start' ? 'mt-0.5 ' : ''}h-4 w-4 shrink-0 text-danger`}
+              aria-hidden="true"
+            />
           )}
           {toast.done && (
             <Check
