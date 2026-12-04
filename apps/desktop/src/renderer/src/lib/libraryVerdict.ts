@@ -44,7 +44,7 @@ export function musicRowVerdict({
 }: MusicRowVerdictContext): LibraryVerdict {
   if (musicHoldsFile) return 'thisFile'
   if (tiedCopies) return 'several'
-  if (libraryCopyUnknown) return 'unmeasurable'
+  if (libraryCopyUnknown && !libraryCopyPath) return 'unmeasurable'
   if ((!libraryCopyPath && !libraryCopyPending) || musicCopyReach?.missing) return 'missing'
   if (musicCopyReach?.unreadable) return 'unreadable'
   if (musicCopyReach?.checking) return 'measuring'

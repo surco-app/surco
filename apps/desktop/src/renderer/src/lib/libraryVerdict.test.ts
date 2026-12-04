@@ -131,6 +131,18 @@ describe('musicRowVerdict', () => {
     ).toBe('several')
   })
 
+  // A lookup that failed after the copy was located says nothing new; the row keeps the copy
+  // it is already comparing rather than calling it unmeasurable beside that comparison.
+  it('keeps the verdict of a copy already located when asking Music again could not say', () => {
+    expect(musicRowVerdict({ ...settled, libraryCopyUnknown: true })).toBe('same')
+  })
+
+  it('says unmeasurable when Music could not say where a copy it never located lives', () => {
+    expect(musicRowVerdict({ ...settled, libraryCopyPath: '', libraryCopyUnknown: true })).toBe(
+      'unmeasurable',
+    )
+  })
+
   it('says missing when Music has no copy and none is being looked up', () => {
     expect(musicRowVerdict({ ...settled, libraryCopyPath: '' })).toBe('missing')
   })
