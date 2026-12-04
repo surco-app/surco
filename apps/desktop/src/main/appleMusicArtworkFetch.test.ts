@@ -98,12 +98,13 @@ describe('fetchAppleMusicArtwork', () => {
   })
 
   // The cover being written when Music quit, or when the fetch ran out of time, is cut short;
-  // served, it would show broken and be embedded broken in a conversion.
+  // served, it would show broken and be embedded broken in a conversion. A whole JPEG may
+  // carry padding after its end marker, and must stay.
   it('drops a cover cut short by a fetch that did not finish, and keeps the whole ones', async () => {
     const whole = join(out, 'PID6.jpg')
     const torn = join(out, 'PID7.jpg')
     const png = join(out, 'PID8.jpg')
-    writeFileSync(whole, Buffer.from([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]))
+    writeFileSync(whole, Buffer.from([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9, 0, 0, 0]))
     writeFileSync(torn, Buffer.from([0xff, 0xd8, 1, 2, 3]))
     writeFileSync(
       png,

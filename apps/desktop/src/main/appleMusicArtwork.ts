@@ -78,19 +78,23 @@ const JPEG_START = Buffer.from([0xff, 0xd8])
 const JPEG_END = Buffer.from([0xff, 0xd9])
 const PNG_START = Buffer.from([0x89, 0x50, 0x4e, 0x47])
 const PNG_END = Buffer.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82])
+// A whole image may carry padding after its end marker, so the marker is looked for near the
+// end rather than at it.
+const TAIL_BYTES = 4096
 
 // A fetch that stopped mid-batch (Music quit, or osascript killed on its timeout) may have
 // left the cover it was writing cut short. Kept, it would show broken and be embedded broken
-// in a conversion, so a JPEG or PNG missing its end marker goes; any other format is kept,
-// as there is no end to check.
+// in a conversion, so a JPEG or PNG with no end marker near its end goes; any other format is
+// kept, as there is no end to check.
 async function dropTornCovers(jobs: { outPath: string }[]): Promise<void> {
   await Promise.all(
     jobs.map(async ({ outPath }) => {
       const bytes = await readFile(outPath).catch(() => null)
       if (!bytes) return
+      const tail = bytes.subarray(-TAIL_BYTES)
       const torn =
-        (bytes.subarray(0, 2).equals(JPEG_START) && !bytes.subarray(-2).equals(JPEG_END)) ||
-        (bytes.subarray(0, 4).equals(PNG_START) && !bytes.subarray(-8).equals(PNG_END))
+        (bytes.subarray(0, 2).equals(JPEG_START) && !tail.includes(JPEG_END)) ||
+        (bytes.subarray(0, 4).equals(PNG_START) && !tail.includes(PNG_END))
       if (torn) await rm(outPath, { force: true })
     }),
   )
