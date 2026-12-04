@@ -10,7 +10,26 @@ vi.mock('electron', () => {
   return { app: { getPath: () => dir } }
 })
 
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+// Counts the stats in flight, for the whole-cache walks: launching one per entry at once
+// held the main thread for ~0.5 s at startup with 150,000 entries (measured 04/12).
+const statFlight = vi.hoisted(() => ({ now: 0, max: 0 }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...real,
+    stat: async (...args: Parameters<typeof real.stat>) => {
+      statFlight.now += 1
+      statFlight.max = Math.max(statFlight.max, statFlight.now)
+      try {
+        return await real.stat(...args)
+      } finally {
+        statFlight.now -= 1
+      }
+    },
+  }
+})
+
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { readdir, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -365,6 +384,29 @@ describe('analysisCacheStats', () => {
     const stats = await analysisCacheStats()
     expect(stats.files).toBe(files.length)
     expect(stats.bytes).toBeGreaterThan(0)
+  })
+})
+
+describe('walking a big cache', () => {
+  const ENTRIES = 3000
+  beforeEach(() => {
+    const dir = join(app.getPath('userData'), 'analysis-cache')
+    rmSync(dir, { recursive: true, force: true })
+    mkdirSync(dir, { recursive: true })
+    for (let i = 0; i < ENTRIES; i++) writeFileSync(join(dir, `${i}.json`), '{}')
+    statFlight.max = 0
+  })
+
+  it('prunes a few hundred entries at a time, as one stat per entry at once held the main thread for half a second at startup', async () => {
+    await pruneAnalysisCache()
+    expect(statFlight.max).toBeGreaterThan(0)
+    expect(statFlight.max).toBeLessThanOrEqual(ENTRIES / 4)
+    expect(await readdir(join(app.getPath('userData'), 'analysis-cache'))).toHaveLength(ENTRIES)
+  })
+
+  it('sizes the cache for Settings a few hundred entries at a time, for the same reason', async () => {
+    expect(await analysisCacheStats()).toEqual({ files: ENTRIES, bytes: ENTRIES * 2 })
+    expect(statFlight.max).toBeLessThanOrEqual(ENTRIES / 4)
   })
 })
 
