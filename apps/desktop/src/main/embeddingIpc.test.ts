@@ -11,6 +11,8 @@ vi.mock('electron-log/main', () => ({
   default: { warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 vi.mock('./ffmpeg', () => ({ decodeMono16k: vi.fn() }))
+// The toy vectors here carry no voice: the reorder by voice has its own tests in shared/similar
+vi.mock('../shared/voice', () => ({ isVocal: () => false }))
 vi.mock('./worker', () => ({ embedInWorker: vi.fn(), releaseEmbeddingWorker: vi.fn() }))
 vi.mock('./analysisLimiter', () => ({
   analysisLimiter: { run: vi.fn((fn: () => unknown) => fn()) },

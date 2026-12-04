@@ -5,6 +5,7 @@ import { app, ipcMain } from 'electron'
 import log from 'electron-log/main'
 import { EMBEDDING_ASSETS, EMBEDDING_MODEL } from '../shared/embeddingAssets'
 import { rankSimilar, type SimilarStatus } from '../shared/similar'
+import { isVocal } from '../shared/voice'
 import { analysisLimiter } from './analysisLimiter'
 import {
   downloadEmbeddingAssets,
@@ -308,7 +309,7 @@ export function registerEmbeddingIpc({ broadcast, dates }: Deps) {
     'similar:rank',
     async (_event, seedPath: string, paths: string[], limit: number) => {
       try {
-        return rankSimilar(seedPath, (await store()).entries(), paths, limit).map(
+        return rankSimilar(seedPath, (await store()).entries(), paths, limit, isVocal).map(
           ({ id, score }) => ({ path: id, score }),
         )
       } catch (error) {

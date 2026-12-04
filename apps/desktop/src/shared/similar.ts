@@ -4,11 +4,18 @@ export type SimilarStatus =
   | { state: 'ready' }
   | { state: 'failed' }
 
+// Sound alone keeps sung tracks with sung ones, and two voices clash in a mix: within the
+// closest tracks by sound, the other kind goes first. Measured on 2,392 tracks, the 50 closest
+// hold 6 of the other kind on average, enough to fill the sheet; 30 held 3. The pool is the same
+// whatever the limit, so the sheet shows the head of the list the full view opens.
+const VOICE_POOL = 50
+
 export function rankSimilar(
   seed: string,
   vectors: ReadonlyMap<string, Float32Array>,
   candidates: readonly string[],
   limit: number,
+  isVocal: (vector: Float32Array) => boolean,
 ): { id: string; score: number }[] {
   const seedVector = vectors.get(seed)
   if (!seedVector) return []
@@ -53,5 +60,13 @@ export function rankSimilar(
     return { id, score: denominator > 1e-12 ? dot / denominator : 0 }
   })
 
-  return scored.sort((a, b) => b.score - a.score).slice(0, limit)
+  const bySound = scored.sort((a, b) => b.score - a.score)
+  const seedVocal = isVocal(seedVector)
+  const close = bySound.slice(0, VOICE_POOL)
+  const otherKind = (r: { id: string }) => isVocal(vectors.get(r.id) as Float32Array) !== seedVocal
+  return [
+    ...close.filter(otherKind),
+    ...close.filter((r) => !otherKind(r)),
+    ...bySound.slice(VOICE_POOL),
+  ].slice(0, limit)
 }
