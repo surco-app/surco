@@ -42,6 +42,10 @@ afterAll(() => {
 // every track whose file carries none (half a real library). It used to cross to the
 // renderer and sit in each track's state as a base64 data URL; it now travels as a short
 // URL to a copy in the thumbnail store, like the files' own embedded covers.
+// Each build names its side file afresh, so scripts are compared without that name.
+const sameRun = (script: unknown): string =>
+  String(script).replace(/\.[0-9a-f]{8}\.part"/g, '.part"')
+
 describe('fetchAppleMusicArtwork', () => {
   beforeEach(() => {
     execFile.mockClear()
@@ -66,7 +70,9 @@ describe('fetchAppleMusicArtwork', () => {
     const jobs = [{ persistentId: 'PID2', outPath: join(out, 'PID2.jpg') }]
     execFile.mockImplementationOnce((_f, _a, _o, cb) => cb(null, { stdout: `${MUSIC_CLOSED}\n` }))
     const { musicClosed } = await fetchAppleMusicArtwork(jobs)
-    expect(execFile.mock.calls[0]?.[1]).toEqual(['-e', whileMusicOpen(buildArtworkScript(jobs))])
+    expect(sameRun(execFile.mock.calls[0]?.[1][1])).toBe(
+      sameRun(whileMusicOpen(buildArtworkScript(jobs))),
+    )
     expect(musicClosed).toBe(true)
   })
 
@@ -75,7 +81,7 @@ describe('fetchAppleMusicArtwork', () => {
   it('opens Music for the covers a conversion needs', async () => {
     const jobs = [{ persistentId: 'PID5', outPath: join(out, 'PID5.jpg') }]
     const { musicClosed } = await fetchAppleMusicArtwork(jobs, { opensMusic: true })
-    expect(execFile.mock.calls[0]?.[1]).toEqual(['-e', buildArtworkScript(jobs)])
+    expect(sameRun(execFile.mock.calls[0]?.[1][1])).toBe(sameRun(buildArtworkScript(jobs)))
     expect(musicClosed).toBe(false)
   })
 

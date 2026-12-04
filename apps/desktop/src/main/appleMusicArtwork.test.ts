@@ -7,6 +7,10 @@ import { MUSIC_CLOSED, whileMusicOpen } from './applemusic'
 // Music holds the artwork for the very same track. Those are the ones that imported with
 // an empty cover slot.
 
+// Each build names its side file afresh, so scripts are compared without that name.
+const sameRun = (script: unknown): string =>
+  String(script).replace(/\.[0-9a-f]{8}\.part"/g, '.part"')
+
 describe('missingArtwork', () => {
   it('asks for the tracks whose file carries no picture', async () => {
     const hasEmbedded = vi.fn(async (p: string) => p.endsWith('.mp3'))
@@ -63,11 +67,20 @@ describe('buildArtworkScript', () => {
     const open = lines.findIndex((line) => line.startsWith('set theFile to (open for access'))
     const close = lines.indexOf('close access theFile')
     const move = lines.findIndex((line) => line.includes('do shell script'))
-    expect(lines[open]).toContain('"/tmp/a/it\'s.jpg.part"')
+    const part = lines[open].match(/"(\/tmp\/a\/it's\.jpg\.[^"]+\.part)"/)?.[1]
+    expect(part).toBeDefined()
     expect(move).toBeGreaterThan(close)
     expect(lines[move]).toBe(
-      'tell current application to do shell script "mv -f " & quoted form of "/tmp/a/it\'s.jpg.part" & " " & quoted form of "/tmp/a/it\'s.jpg"',
+      `tell current application to do shell script "mv -f " & quoted form of "${part}" & " " & quoted form of "/tmp/a/it's.jpg"`,
     )
+  })
+
+  // The editor's fetch runs outside the list's queue; two fetches of one cover writing the
+  // same side file could move one's half-written bytes into place.
+  it('writes each fetch beside its path under a name of its own', () => {
+    const job = [{ persistentId: 'PID1', outPath: '/tmp/a/PID1.jpg' }]
+    const partOf = (script: string) => script.match(/"(\/tmp\/a\/PID1\.jpg\.[^"]+\.part)"/)?.[1]
+    expect(partOf(buildArtworkScript(job))).not.toBe(partOf(buildArtworkScript(job)))
   })
 
   it('writes the picture of each track to its own file, addressed by persistent ID', () => {
@@ -120,7 +133,7 @@ describe('fetchOpenMusicArtwork', () => {
     const run = vi.fn(async (_script: string) => MUSIC_CLOSED)
 
     expect(await fetchOpenMusicArtwork(jobs, run)).toEqual([])
-    expect(run.mock.calls[0]?.[0]).toBe(whileMusicOpen(buildArtworkScript(jobs)))
+    expect(sameRun(run.mock.calls[0]?.[0])).toBe(sameRun(whileMusicOpen(buildArtworkScript(jobs))))
   })
 
   it('fetches nothing from a Music quitting mid-fetch', async () => {

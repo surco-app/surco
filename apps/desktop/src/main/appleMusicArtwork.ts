@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -118,6 +119,9 @@ export async function keptArtwork(
 // Each track gets its own try block, so one whose artwork vanished between the listing and
 // the fetch costs its own cover and not the rest of the batch.
 export function buildArtworkScript(jobs: { persistentId: string; outPath: string }[]): string {
+  // Each fetch has a side file of its own: the editor's fetch runs outside the list's queue,
+  // and two fetches of one cover sharing it could move one's half-written bytes into place.
+  const run = randomUUID().slice(0, 8)
   const body = jobs.flatMap(({ persistentId, outPath }) => [
     '  try',
     `    set theMatches to (every track of library playlist 1 whose persistent ID is ${appleScriptString(persistentId)})`,
@@ -125,14 +129,14 @@ export function buildArtworkScript(jobs: { persistentId: string; outPath: string
     '      set theTrack to item 1 of theMatches',
     '      if (count of artworks of theTrack) > 0 then',
     '        set theData to raw data of artwork 1 of theTrack',
-    `        set theFile to (open for access ${appleScriptString(`${outPath}.part`)} with write permission)`,
+    `        set theFile to (open for access ${appleScriptString(`${outPath}.${run}.part`)} with write permission)`,
     '        set eof theFile to 0',
     '        write theData to theFile',
     '        close access theFile',
     // Written beside its path and moved in only once whole: a fetch cut short (Music quit, a
     // failed write, osascript killed on its timeout) never leaves a half cover under the
     // name that is served and embedded. The shell runs in osascript, not in Music.
-    `        tell current application to do shell script "mv -f " & quoted form of ${appleScriptString(`${outPath}.part`)} & " " & quoted form of ${appleScriptString(outPath)}`,
+    `        tell current application to do shell script "mv -f " & quoted form of ${appleScriptString(`${outPath}.${run}.part`)} & " " & quoted form of ${appleScriptString(outPath)}`,
     '      end if',
     '    end if',
     '  on error errText number errNum',
