@@ -29,8 +29,8 @@ function setup() {
   const ask = createWindowConfirm({ ipc: ipc as unknown as Pick<IpcMain, 'on'>, native })
   const win = fakeWindow()
   const sent = (): DjConfirmClose => win.webContents.send.mock.calls[0][1]
-  const reply = (id: number, confirmed: boolean) =>
-    ipc.emit(DJ_CONFIRM_CLOSE_REPLY, {}, id, confirmed)
+  const reply = (id: number, confirmed: boolean, sender: unknown = win.webContents) =>
+    ipc.emit(DJ_CONFIRM_CLOSE_REPLY, { sender }, id, confirmed)
   return { ask, native, win: win as unknown as BrowserWindow, rawWin: win, sent, reply }
 }
 
@@ -65,6 +65,20 @@ describe('createWindowConfirm', () => {
       return r
     })
     reply(sent().id + 1, true)
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    reply(sent().id, false)
+    expect(await answer).toBe(1)
+  })
+
+  it('ignores an answer from another window, so only the page that showed the question can close the program', async () => {
+    const { ask, win, sent, reply } = setup()
+    let settled = false
+    const answer = ask(win, OPTS).then((r) => {
+      settled = true
+      return r
+    })
+    reply(sent().id, true, fakeWindow().webContents)
     await Promise.resolve()
     expect(settled).toBe(false)
     reply(sent().id, false)

@@ -11,6 +11,7 @@ import {
   anyDjProgramRunning,
   createAskToApply,
   createEnsureClosed,
+  createQuitProgram,
   DJ_PROCESSES,
   type ProgramProcess,
   QUIT_REASONS,
@@ -362,5 +363,27 @@ describe('createAskToApply', () => {
   it('answers each program on its own, so an open one does not hold back the closed ones', async () => {
     const { askToApply } = askToApplyWith({ serato: true })
     expect(await askToApply(['traktor', 'serato'])).toEqual({ traktor: 'now', serato: 'later' })
+  })
+})
+
+describe('createQuitProgram', () => {
+  it('quits the program the renderer named, so Close now closes it', async () => {
+    const rekordbox = fakeProcess(true)
+    const quitProgram = createQuitProgram({ processes: { ...DJ_PROCESSES, rekordbox } })
+    expect(await quitProgram('rekordbox')).toBe(true)
+    expect(rekordbox.quit).toHaveBeenCalledTimes(1)
+  })
+  it('answers false for a name that is no program, so a bad message never throws in main', async () => {
+    const quitProgram = createQuitProgram({ processes: DJ_PROCESSES })
+    expect(await quitProgram('winamp')).toBe(false)
+    expect(await quitProgram('toString')).toBe(false)
+  })
+  it('answers false when quitting fails, so the renderer can tell the DJ', async () => {
+    const rekordbox = {
+      isRunning: async () => true,
+      quit: vi.fn(async () => Promise.reject(new Error('x'))),
+    }
+    const quitProgram = createQuitProgram({ processes: { ...DJ_PROCESSES, rekordbox } })
+    expect(await quitProgram('rekordbox')).toBe(false)
   })
 })

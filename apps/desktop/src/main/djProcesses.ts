@@ -194,3 +194,14 @@ export function createAskToApply(deps: {
     return Object.fromEntries(answers)
   }
 }
+
+// The program name comes from the renderer, so one that is not a program answers false
+// instead of throwing inside the IPC handler.
+export function createQuitProgram(deps: {
+  processes: Record<CueProgram, ProgramProcess>
+}): (program: unknown) => Promise<boolean> {
+  return async (program) => {
+    if (typeof program !== 'string' || !Object.hasOwn(deps.processes, program)) return false
+    return deps.processes[program as CueProgram].quit().catch(() => false)
+  }
+}

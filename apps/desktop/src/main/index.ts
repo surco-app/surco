@@ -143,6 +143,7 @@ import {
   anyDjProgramRunning,
   createAskToApply,
   createEnsureClosed,
+  createQuitProgram,
   DJ_PROCESSES,
   reasonOfDetail,
 } from './djProcesses'
@@ -1187,6 +1188,7 @@ const ensureClosed = createEnsureClosed({
 })
 
 const askToApply = createAskToApply({ processes: DJ_PROCESSES })
+const quitProgram = createQuitProgram({ processes: DJ_PROCESSES })
 
 // Set while a user-triggered update check is in flight so the updater's result
 // events surface a dialog or toast; the silent startup check leaves it false and
@@ -1842,9 +1844,7 @@ function registerIpc(): void {
       return canceled ? null : filePaths[0]
     }
   ipcMain.handle('dj:ask-to-apply', (_e, programs: CueProgram[]) => askToApply(programs))
-  ipcMain.handle('dj:quit-program', (_e, program: CueProgram) =>
-    DJ_PROCESSES[program].quit().catch(() => false),
-  )
+  ipcMain.handle('dj:quit-program', (_e, program: unknown) => quitProgram(program))
   registerMatchingIpc(matchingStore)
   registerReplacedIpc(replacedStore)
   registerDjIpc({
