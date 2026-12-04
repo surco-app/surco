@@ -96,6 +96,7 @@ interface Props {
   playlistLibraries?: PlaylistLibrary[]
   cueTrack?: { contentId: string; label: string }
   cueProgram?: DjProgram
+  similarListening?: { done: number; total: number } | null
 }
 
 // Every overlay the app can raise, and the one place that decides which is up. Split out of
@@ -125,6 +126,7 @@ export function Overlays({
   playlistLibraries,
   cueTrack,
   cueProgram,
+  similarListening,
 }: Props): React.JSX.Element {
   const queryClient = useQueryClient()
   // App hands over the visible list itself when nothing is multi-selected.
@@ -159,6 +161,7 @@ export function Overlays({
             playlistLibraries={playlistLibraries}
             cueTrack={cueTrack}
             cueProgram={cueProgram}
+            similarListening={similarListening}
           />
         )}
       </ModalExit>

@@ -8,8 +8,10 @@ import { EMBEDDING_TOTAL_MB } from '../../../../shared/embeddingAssets'
 import type { SimilarStatus } from '../../../../shared/similar'
 import i18n from '../../i18n'
 import type { SyncedDraft } from '../../lib/settingsDraft'
+import { formatCount } from '../../lib/stats'
 import { installApi } from '../../test/api'
 import { EditorTab } from './EditorTab'
+import { SettingsHintsVisible } from './SettingsPrimitives'
 
 afterEach(cleanup)
 
@@ -108,6 +110,7 @@ function renderTab(over: Partial<SyncedDraft> = {}): ReturnType<typeof vi.fn> {
       patch={patch}
       similarSound={false}
       onSimilarSound={vi.fn()}
+      listening={null}
     />,
   )
   return patch
@@ -116,13 +119,17 @@ function renderTab(over: Partial<SyncedDraft> = {}): ReturnType<typeof vi.fn> {
 function renderSimilar(
   status: SimilarStatus,
   similarSound: boolean,
+  { listening = null, heardCount = 0 }: { listening?: Listening; heardCount?: number } = {},
 ): {
   enable: ReturnType<typeof vi.fn>
   disable: ReturnType<typeof vi.fn>
   onChange: ReturnType<typeof vi.fn>
+  heard: ReturnType<typeof vi.fn>
+  rerender: (listening: Listening) => void
 } {
   const enable = vi.fn().mockResolvedValue({ state: 'ready' })
   const disable = vi.fn().mockResolvedValue(undefined)
+  const heard = vi.fn().mockResolvedValue(heardCount)
   const onChange = vi.fn()
   installApi({
     similar: {
@@ -133,18 +140,23 @@ function renderSimilar(
       compute: async () => false,
       missing: async () => [],
       rank: async () => [],
+      heard,
     },
   })
-  render(
+  const tab = (at: Listening) => (
     <EditorTab
       synced={synced}
       patch={vi.fn()}
       similarSound={similarSound}
       onSimilarSound={onChange}
-    />,
+      listening={at}
+    />
   )
-  return { enable, disable, onChange }
+  const { rerender } = render(tab(listening))
+  return { enable, disable, onChange, heard, rerender: (at) => rerender(tab(at)) }
 }
+
+type Listening = { done: number; total: number } | null
 
 // The Editor tab holds the editor's behaviour preferences; the section layout lives in
 // its own Sections tab now (see LayoutTab.test).
@@ -309,5 +321,135 @@ describe('EditorTab sound engine checkbox', () => {
     const hint = i18n.t('settings.similarSoundHint', { mb: EMBEDDING_TOTAL_MB })
     expect(hint).toContain(String(EMBEDDING_TOTAL_MB))
     expect(screen.getByText(hint)).toBeInTheDocument()
+  })
+
+  // The row reserves its action slot in every state, so the ring, the tick and the retry
+  // trade places without the row ever changing size.
+  it('keeps the action slot in place even with nothing to show', async () => {
+    renderSimilar({ state: 'off' }, false)
+    await screen.findByTestId('settings-similar-sound')
+    expect(screen.getByTestId('settings-similar-slot')).toBeEmptyDOMElement()
+  })
+
+  it('shows the download filling a ring and the megabytes in the hint, since the DJ ticked it and must see it working', async () => {
+    renderSimilar({ state: 'downloading', received: 12_400_000, total: 30_942_269 }, true)
+    const hint = i18n.t('settings.similarSoundDownloading', { done: '12', total: '31' })
+    const ring = await screen.findByTestId('settings-similar-progress')
+    // The words are in the hint; the ring stays out of the screen reader so it is heard once
+    expect(ring).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('settings-similar-slot')).toContainElement(ring)
+    expect(screen.getByText(hint)).toBeInTheDocument()
+  })
+
+  it('follows the listening run with the same ring once the engine is ready', async () => {
+    renderSimilar({ state: 'ready' }, true, { listening: { done: 3, total: 10 } })
+    const hint = i18n.t('settings.similarSoundListening', { count: 10, done: '3', total: '10' })
+    await screen.findByTestId('settings-similar-progress')
+    expect(screen.getByText(hint)).toBeInTheDocument()
+  })
+
+  it('says how many tracks the engine has heard once nothing is running, so the DJ knows it finished', async () => {
+    renderSimilar({ state: 'ready' }, true, { heardCount: 1234 })
+    expect(await screen.findByTestId('settings-similar-ready')).toHaveAccessibleName(
+      i18n.t('settings.similarSoundReady'),
+    )
+    expect(
+      await screen.findByText(
+        i18n.t('settings.similarSoundHeard', {
+          count: 1234,
+          formatted: formatCount(1234, i18n.language),
+        }),
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('settings-similar-progress')).toBeNull()
+  })
+
+  it('keeps the status line with explanations off, since it is the only place that says the engine finished', async () => {
+    installApi({
+      similar: {
+        status: async () => ({ state: 'ready' }),
+        onStatus: () => () => {},
+        enable: vi.fn(),
+        disable: vi.fn(),
+        compute: async () => false,
+        missing: async () => [],
+        rank: async () => [],
+        heard: vi.fn().mockResolvedValue(0),
+      },
+    })
+    render(
+      <SettingsHintsVisible value={false}>
+        <EditorTab
+          synced={synced}
+          patch={vi.fn()}
+          similarSound
+          onSimilarSound={vi.fn()}
+          listening={null}
+        />
+      </SettingsHintsVisible>,
+    )
+    await screen.findByTestId('settings-similar-ready')
+    expect(await screen.findByText(i18n.t('settings.similarSoundDownloaded'))).toBeInTheDocument()
+  })
+
+  it('forgets the count once the engine goes off, since switching off deletes every vector', async () => {
+    let push: (status: SimilarStatus) => void = () => {}
+    installApi({
+      similar: {
+        status: async () => ({ state: 'ready' }),
+        onStatus: (listener: (status: SimilarStatus) => void) => {
+          push = listener
+          return () => {}
+        },
+        enable: vi.fn(),
+        disable: vi.fn(),
+        compute: async () => false,
+        missing: async () => [],
+        rank: async () => [],
+        heard: vi.fn().mockResolvedValueOnce(500).mockResolvedValue(0),
+      },
+    })
+    render(
+      <EditorTab
+        synced={synced}
+        patch={vi.fn()}
+        similarSound
+        onSimilarSound={vi.fn()}
+        listening={null}
+      />,
+    )
+    const heard500 = i18n.t('settings.similarSoundHeard', {
+      count: 500,
+      formatted: formatCount(500, i18n.language),
+    })
+    expect(await screen.findByText(heard500)).toBeInTheDocument()
+    act(() => push({ state: 'off' }))
+    act(() => push({ state: 'ready' }))
+    expect(screen.queryByText(heard500)).toBeNull()
+  })
+
+  it('names only the engine when no track has been heard yet', async () => {
+    renderSimilar({ state: 'ready' }, true)
+    await screen.findByTestId('settings-similar-ready')
+    expect(await screen.findByText(i18n.t('settings.similarSoundDownloaded'))).toBeInTheDocument()
+  })
+
+  it('counts again when a listening run ends, so the number grows with what was just heard', async () => {
+    const { heard, rerender } = renderSimilar({ state: 'ready' }, true, {
+      listening: { done: 9, total: 10 },
+    })
+    await screen.findByTestId('settings-similar-progress')
+    heard.mockResolvedValue(10)
+    rerender(null)
+    await waitFor(() => expect(heard).toHaveBeenCalled())
+    expect(
+      await screen.findByText(i18n.t('settings.similarSoundHeard', { count: 10, formatted: '10' })),
+    ).toBeInTheDocument()
+  })
+
+  it('says the download failed beside the retry', async () => {
+    renderSimilar({ state: 'failed' }, true)
+    await screen.findByTestId('settings-similar-retry')
+    expect(screen.getByText(i18n.t('settings.similarSoundFailed'))).toBeInTheDocument()
   })
 })

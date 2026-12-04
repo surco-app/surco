@@ -128,6 +128,7 @@ export interface SimilarApi {
   disable: () => Promise<void>
   compute: (path: string) => Promise<boolean>
   missing: (paths: string[]) => Promise<string[]>
+  heard: () => Promise<number>
   rank: (
     seedPath: string,
     paths: string[],

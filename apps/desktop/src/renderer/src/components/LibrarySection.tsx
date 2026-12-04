@@ -23,6 +23,8 @@ export type LibraryVerdict =
   | 'unmeasurable'
   | 'several'
   | 'even'
+  | 'searching'
+  | 'absent'
 
 // Each copy's relation to this file in a short word: a glyph alone did not read as "the same
 // copy". Plain text, not a pill: only a verdict that asks the DJ to act takes a colour, and its
@@ -43,6 +45,8 @@ const STATE: Record<LibraryVerdict, { label: string; tone: string; mark?: boolea
   several: { label: 'editor.libraryStateSeveral', tone: 'text-fg-faint' },
   even: { label: 'editor.libraryStateEven', tone: 'text-fg-dim' },
   measuring: { label: 'editor.libraryStateMeasuring', tone: 'text-fg-faint' },
+  searching: { label: 'editor.libraryStateSearching', tone: 'text-fg-faint' },
+  absent: { label: 'editor.libraryStateAbsent', tone: 'text-fg-faint' },
 }
 
 export interface LibraryRow {
@@ -54,7 +58,10 @@ export interface LibraryRow {
   comparable: boolean
   // The library copy's length, which tells another version apart at a glance.
   durationSec?: number
-  copies?: number
+  // Music's tied entries for the track, each weighed on its own, unfolded under this row.
+  copies?: LibraryRow[]
+  copiesOpen?: boolean
+  onToggleCopies?: () => void
   // Why the winning copy won, said with the state: the table below shows only the figures.
   detail?: string
   comparison?: React.ReactNode
@@ -91,7 +98,7 @@ function StateContent({
   words: string
   still?: boolean
 }) {
-  if (verdict === 'measuring') {
+  if (verdict === 'measuring' || verdict === 'searching') {
     return (
       <Loader2
         className={`h-3 w-3 shrink-0 ${still ? '' : 'animate-spin motion-reduce:animate-none'}`}
@@ -151,6 +158,8 @@ const RESERVED_STATES = [
   'unreadable',
   'unmeasurable',
   'several',
+  'searching',
+  'absent',
 ] as const
 
 // Every state a place can take, unseen in one cell: the place is as wide as the widest in
@@ -182,20 +191,33 @@ function StateSizers({ program, testid }: { program?: string; testid: string }) 
         </span>
       ))}
       {program && (
-        <span aria-hidden="true" className={`invisible col-start-1 row-start-1 ${STATE_TEXT}`}>
-          <StateContent
-            verdict="library"
-            words={tr('editor.libraryStateLibraryIn', { program })}
-            still
-          />
-        </span>
+        <>
+          <span aria-hidden="true" className={`invisible col-start-1 row-start-1 ${STATE_TEXT}`}>
+            <StateContent
+              verdict="library"
+              words={tr('editor.libraryStateLibraryIn', { program })}
+              still
+            />
+          </span>
+          <span
+            data-testid={testid}
+            aria-hidden="true"
+            className={`invisible col-start-1 row-start-1 ${STATE_TEXT}`}
+          >
+            {tr(ABSENT_EVERYWHERE)}
+          </span>
+        </>
       )}
     </>
   )
 }
 
+// Said by the header only, when no library has the track: one row lacking it says nothing
+// about the copies the others hold.
+const ABSENT_EVERYWHERE = 'editor.libraryStateAbsentEverywhere'
+
 function rowWords(row: LibraryRow, verdict: LibraryVerdict, tr: TFunction): string {
-  if (verdict === 'several') return tr(STATE.several.label, { count: row.copies ?? 2 })
+  if (verdict === 'several') return tr(STATE.several.label, { count: row.copies?.length ?? 2 })
   return tr(STATE[verdict].label)
 }
 
@@ -212,40 +234,57 @@ function headerWordsOf(row: LibraryRow, verdict: LibraryVerdict, open: boolean, 
 // under the format; the break is set by the panel's width, never by the state, so a row keeps
 // its shape while the measurement lands.
 const rowClass =
-  'flex w-full items-center gap-x-2.5 gap-y-1 px-3 py-2 text-left text-xs @max-[22rem]:flex-wrap'
+  'flex w-full items-center gap-x-2.5 gap-y-1 pr-3 py-2 text-left text-xs @max-[22rem]:flex-wrap'
 // A hairline between programs, never between a row and its own comparison below it.
 const ruled = 'border-t border-[var(--color-line)]'
 
+// A row still searching may land a copy with a format, and one that lacks the track keeps the
+// line too, so the card is as tall before the search as after it. A copy not found keeps it
+// for the same reason: a search can end there too.
+const waitsOrLacks = (verdict: LibraryVerdict | null): boolean =>
+  verdict === 'searching' || verdict === 'absent'
+
+// A tied copy has no icon of its own: it sits under its library's row, in line with its name.
 function LibraryRowItem({
   row,
   showState,
   first,
+  nested = false,
 }: {
   row: LibraryRow
   showState: boolean
   first: boolean
+  nested?: boolean
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const comparisonId = useId()
-  const { verdict, comparison, comparisonOpen } = row
+  const { verdict, comparison, copies } = row
+  const opens = !!comparison || !!copies
+  const open = copies ? !!row.copiesOpen : row.comparisonOpen
   const LibraryIcon = SOURCE_ICON[row.id]
   // The same length as this file says nothing; another version is told apart by it.
   const duration =
     verdict === 'different' && row.durationSec != null ? formatTime(row.durationSec) : null
   const rowContent = (
     <>
-      <span
-        data-testid="library-row-icon"
-        data-source={row.id}
-        role="img"
-        aria-label={row.name}
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-fg-dim"
-      >
-        <LibraryIcon size={14} />
-      </span>
+      {!nested && (
+        <span
+          data-testid="library-row-icon"
+          data-source={row.id}
+          role="img"
+          aria-label={row.name}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-fg-dim"
+        >
+          <LibraryIcon size={14} />
+        </span>
+      )}
       <span className="grid min-w-0 flex-1 leading-[1.3]">
-        <span className="truncate text-fg">{row.name}</span>
-        {(row.format || duration || row.comparable) && (
+        <span className="min-h-[1.3em] truncate text-fg">{row.name}</span>
+        {(row.format ||
+          duration ||
+          row.comparable ||
+          waitsOrLacks(verdict) ||
+          verdict === 'missing') && (
           <span
             data-testid="library-row-meta"
             className="min-h-[1.3em] truncate text-label text-fg-faint tabular-nums"
@@ -263,7 +302,7 @@ function LibraryRowItem({
       {showState && (verdict || row.comparable) && (
         <span
           data-testid="library-row-state-slot"
-          className="grid min-h-4 shrink-0 justify-items-end @max-[22rem]:order-last @max-[22rem]:basis-full @max-[22rem]:justify-items-start @max-[22rem]:pl-[34px]"
+          className={`grid min-h-4 shrink-0 justify-items-end @max-[22rem]:order-last @max-[22rem]:basis-full @max-[22rem]:justify-items-start ${nested ? '' : '@max-[22rem]:pl-[34px]'}`}
         >
           <StateSizers testid="library-row-state-sizer" />
           {verdict && (
@@ -276,11 +315,11 @@ function LibraryRowItem({
           )}
         </span>
       )}
-      {(comparison || verdict || row.comparable) && (
+      {(opens || verdict || row.comparable) && (
         <span data-testid="library-row-chevron-slot" className="flex h-3 w-3 shrink-0">
-          {comparison && (
+          {opens && (
             <ChevronRight
-              className={`h-3 w-3 text-fg-faint transition-transform ${comparisonOpen ? 'rotate-90' : ''}`}
+              className={`h-3 w-3 text-fg-faint transition-transform ${open ? 'rotate-90' : ''}`}
               aria-hidden="true"
             />
           )}
@@ -288,40 +327,92 @@ function LibraryRowItem({
       )}
     </>
   )
+  const testid = nested ? 'library-copy-row' : 'library-row'
+  // 12px of padding, the 24px icon and the 10px gap: a tied copy starts where its library's
+  // name does, and its comparison with it.
+  const inset = nested ? 'pl-[46px]' : 'pl-3'
   return (
     <>
-      {comparison ? (
+      {opens ? (
         <button
           type="button"
-          data-testid="library-row"
+          data-testid={testid}
           data-row={row.id}
-          aria-expanded={comparisonOpen}
+          aria-expanded={open}
           aria-controls={comparisonId}
-          onClick={row.onToggleComparison}
-          className={`hover:bg-[var(--color-hover)] focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent)] ${first ? '' : ruled} ${rowClass}`}
+          onClick={copies ? row.onToggleCopies : row.onToggleComparison}
+          className={`hover:bg-[var(--color-hover)] focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent)] ${first ? '' : ruled} ${inset} ${rowClass}`}
         >
           {rowContent}
         </button>
       ) : (
         <div
-          data-testid="library-row"
+          data-testid={testid}
           data-row={row.id}
-          className={`${first ? '' : ruled} ${rowClass}`}
+          className={`${first ? '' : ruled} ${inset} ${rowClass}`}
         >
           {rowContent}
         </div>
       )}
-      {comparison && comparisonOpen && (
-        <div id={comparisonId} className="pr-3 pb-3">
+      {comparison && row.comparisonOpen && (
+        <div id={comparisonId} className={`pr-3 pb-3 ${nested ? 'pl-[34px]' : ''}`}>
           {comparison}
+        </div>
+      )}
+      {copies && open && (
+        <div id={comparisonId}>
+          {copies.map((copy, index) => (
+            <LibraryRowItem
+              // biome-ignore lint/suspicious/noArrayIndexKey: tied copies have no key of their own here and never reorder.
+              key={index}
+              row={copy}
+              showState
+              first={false}
+              nested
+            />
+          ))}
         </div>
       )}
     </>
   )
 }
 
+// Folded, the tied copies say the state that matters: a better copy in any of them, or the
+// state they all share once settled. Otherwise the row counts them. The state goes up with
+// its reason, and another version with the length the copies share, as a single copy's would.
+function tiedState(row: LibraryRow): Pick<LibraryRow, 'verdict' | 'detail' | 'durationSec'> {
+  const copies = row.copies ?? []
+  const better = copies.find((copy) => copy.verdict === 'library')
+  if (better) return { verdict: 'library', detail: better.detail, durationSec: undefined }
+  const [first] = copies
+  if (
+    !first?.verdict ||
+    first.verdict === 'measuring' ||
+    copies.some((copy) => copy.verdict !== first.verdict)
+  )
+    return row
+  const lengths = new Set(
+    copies.map((copy) => (copy.durationSec == null ? undefined : formatTime(copy.durationSec))),
+  )
+  return {
+    verdict: first.verdict,
+    detail:
+      [...new Set(copies.map((copy) => copy.detail).filter((d): d is string => !!d))].join(' ') ||
+      undefined,
+    durationSec: lengths.size === 1 ? first.durationSec : undefined,
+  }
+}
+
 // States about one copy rather than about the open file never ride up to the header.
-const ROW_ONLY: LibraryVerdict[] = ['thisFile', 'missing', 'unreadable', 'unmeasurable', 'several']
+const ROW_ONLY: LibraryVerdict[] = [
+  'thisFile',
+  'missing',
+  'unreadable',
+  'unmeasurable',
+  'several',
+  'searching',
+  'absent',
+]
 
 // The state every copy shares, with the length when it is another version of one length, as
 // it is shown. «Comparing» is shared only when every copy is comparing, so the common case of
@@ -341,40 +432,49 @@ function sharedState(rows: LibraryRow[]): LibraryRow | null {
   return same ? first : null
 }
 
-export function LibrarySection({ open, onToggle, rows }: Props): React.JSX.Element {
+export function LibrarySection({ open, onToggle, rows: given }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const rows = given.map((row) => (row.copies ? { ...row, ...tiedState(row) } : row))
   const shared = sharedState(rows)
-  const verdict = shared?.verdict ?? aggregateLibraryVerdict(rows.map((row) => row.verdict))
+  const absentEverywhere = rows.every((row) => row.verdict === 'absent')
+  const verdict = absentEverywhere
+    ? 'absent'
+    : (shared?.verdict ?? aggregateLibraryVerdict(rows.map((row) => row.verdict)))
   const leading = shared ?? rows.find((row) => row.verdict === verdict)
   // Rows that went up to the header lose their pills, so their reasons go up with them.
   const detail = shared
     ? [...new Set(rows.map((row) => row.detail).filter((d): d is string => !!d))].join(' ') ||
       undefined
     : leading?.detail
-  const canCarryState = rows.some((row) => row.comparable)
+  const canCarryState = rows.some((row) => row.comparable || waitsOrLacks(row.verdict))
   // Open with settled rows in different states, no state will ever go up to the header, and
   // the place kept for it showed as an empty gap under the title in a narrow panel. While a
   // row is still pending and the settled ones agree, the rows may yet agree, so the place
   // stays and nothing grows later.
-  const pending = (row: LibraryRow): boolean => row.verdict === null || row.verdict === 'measuring'
+  const pending = (row: LibraryRow): boolean =>
+    row.verdict === null || row.verdict === 'measuring' || row.verdict === 'searching'
   const settled = new Set(rows.filter((row) => !pending(row)).map((row) => row.verdict))
   const headerMayCarryState =
     shared !== null ||
+    absentEverywhere ||
     !open ||
-    (settled.size <= 1 && rows.some((row) => row.comparable && pending(row)))
+    (settled.size <= 1 &&
+      rows.some((row) => (row.comparable || row.verdict === 'searching') && pending(row)))
   const longestName = rows.reduce(
     (long, row) => (row.name.length > long.length ? row.name : long),
     '',
   )
   // A state every copy shares is said once, here, open or folded. Otherwise each row says its
   // own and, folded, the header says the state that most needs the reader.
-  const headerWords = shared
-    ? headerWordsOf(shared, shared.verdict as LibraryVerdict, open, tr)
-    : verdict === 'library' && leading
-      ? tr('editor.libraryStateLibraryIn', { program: leading.name })
-      : verdict
-        ? tr(STATE[verdict].label)
-        : ''
+  const headerWords = absentEverywhere
+    ? tr(ABSENT_EVERYWHERE)
+    : shared
+      ? headerWordsOf(shared, shared.verdict as LibraryVerdict, open, tr)
+      : verdict === 'library' && leading
+        ? tr('editor.libraryStateLibraryIn', { program: leading.name })
+        : verdict
+          ? tr(STATE[verdict].label)
+          : ''
   return (
     <div data-testid="library-section" className="relative">
       <SectionHeader
@@ -387,7 +487,7 @@ export function LibrarySection({ open, onToggle, rows }: Props): React.JSX.Eleme
           headerMayCarryState && (
             <span data-testid="library-verdict-slot" className="grid justify-items-start">
               <StateSizers testid="library-verdict-sizer" program={longestName} />
-              {(shared || !open) && verdict && (
+              {(shared || absentEverywhere || !open) && verdict && (
                 <StatePill
                   testid="library-verdict"
                   verdict={verdict}

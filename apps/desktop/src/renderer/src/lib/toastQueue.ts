@@ -25,6 +25,10 @@ export interface Toast {
   copyText?: ToastText
   action?: { label: ToastText; onAction: () => void }
   rows?: ToastRow[]
+  // The toast reports an action that went through (tags saved, tracks added, a copy
+  // removed). Only then does the card lead with a check: on a hint or a prompt it would
+  // claim an outcome that did not happen.
+  done?: boolean
   duration?: number
   testid?: string
   // Extra cleanup to run when this toast is dismissed (by the ✕, its timer, or an action),

@@ -1,5 +1,6 @@
 import { beyondVersionReach, VERSION_GAP_SEC } from '../../../shared/copyVersion'
 import type { PairFacts, PairProbe } from '../../../shared/types'
+import { GOOD_CUTOFF_HZ, isLosslessContainer, isLossyContainer } from './quality'
 import { type ReplaceSide, replaceWarning } from './replaceWarning'
 
 export interface CopyFacts {
@@ -222,8 +223,8 @@ function weighCopies(
   margins: CopyMargins,
 ): CopyVerdict {
   const pair = probe === undefined ? undefined : aligned(probe)
-  const bWorse = replaceWarning(side(a), side(b))
-  const aWorse = replaceWarning(side(b), side(a))
+  const bWorse = audibleLoss(a, b)
+  const aWorse = audibleLoss(b, a)
   if (bWorse && !aWorse) return { winner: 'a', reason: REASON[bWorse.reason] }
   if (aWorse && !bWorse) return { winner: 'b', reason: REASON[aWorse.reason] }
   const cleaner =
@@ -233,6 +234,32 @@ function weighCopies(
   if (pair === null || pair.correlation < margins.sameMasterCorrelation) return { winner: 'tie' }
   return (
     byPeakCount(a, b, margins.peakCountRatio) ??
-    byCrest(a, b, margins.crestDb) ?? { winner: 'tie', sameMaster: true }
+    byCrest(a, b, margins.crestDb) ??
+    (losslessBesideLossy(a, b) ? { winner: 'tie' } : { winner: 'tie', sameMaster: true })
+  )
+}
+
+// A lossy copy with no codec lowpass (no knee), reaching as high as a full lossless one, at
+// the same rate and against a lossless copy that carries no more than 16 bits, kept every
+// band the lossless one has: the container alone then says nothing a DJ hears, and the pair
+// probe decides, as between two lossless copies. A processed spectrum hides its knee, and the
+// probe's 16-bit 44.1 kHz decode cannot see a hi-res master, so those keep the container rule.
+// A lossless and a lossy file are never «the same» though, only the same quality.
+function audibleLoss(kept: CopyFacts, replaced: CopyFacts) {
+  const warning = replaceWarning(side(kept), side(replaced))
+  const fullBand =
+    replaced.hasKnee === false &&
+    !replaced.processed &&
+    (replaced.cutoffHz ?? 0) >= GOOD_CUTOFF_HZ &&
+    kept.sampleRateHz === replaced.sampleRateHz &&
+    bitsClass(kept) === '16'
+  if (warning?.reason === 'lossless-to-lossy' && fullBand) return null
+  return warning
+}
+
+function losslessBesideLossy(a: CopyFacts, b: CopyFacts): boolean {
+  return (
+    (isLosslessContainer(a.ext) && isLossyContainer(b.ext)) ||
+    (isLossyContainer(a.ext) && isLosslessContainer(b.ext))
   )
 }

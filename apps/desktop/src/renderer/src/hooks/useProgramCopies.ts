@@ -48,12 +48,38 @@ function lookupFor(tracks: CollectionTrack[]): CollectionLookup {
   return lookup
 }
 
+const filelessByCollection = new WeakMap<CollectionTrack[], AppleMusicIndex>()
+
+// Entries with no file, such as streaming ones: the program holds the track with nothing to
+// weigh or point a copy at. Built only when a track has no copy with a file there, which is
+// rare, so the common open costs no second index.
+function filelessIndexFor(tracks: CollectionTrack[]): AppleMusicIndex {
+  const cached = filelessByCollection.get(tracks)
+  if (cached) return cached
+  const index = buildLibraryIndex(
+    tracks.flatMap(({ title, artist, durationSec, path }) =>
+      path ? [] : [{ title, artist, durationSec }],
+    ),
+  )
+  filelessByCollection.set(tracks, index)
+  return index
+}
+
+interface ProgramLibrary {
+  program: DjProgram
+  searching: boolean
+  // It holds the track only in entries with no file, so it has the track but no copy.
+  fileless?: boolean
+}
+
 // The collections of the programs Surco sends to, read only while enabled. A switched-off
 // program shows no copy even when its collection is cached by its tab. Pending while an
-// enabled program's collection is still being read; one that failed will not arrive.
+// enabled program's collection is still being read; one that failed will not arrive, so it
+// is no library the section can speak for.
 function useActiveCollections(enabled: boolean): {
   collections: (CollectionTrack[] | undefined)[]
   pending: boolean
+  libraries: ProgramLibrary[]
 } {
   const settings = useAppSettings()
   const active = useMemo(
@@ -78,7 +104,16 @@ function useActiveCollections(enabled: boolean): {
     () => data.map((tracks, i) => (enabled && active[i] ? tracks : undefined)),
     [data, enabled, active],
   )
-  return { collections, pending: enabled && loading.some((isPending, i) => isPending && active[i]) }
+  const libraries = enabled
+    ? DJ_PROGRAMS.flatMap((program, i) =>
+        active[i] && (loading[i] || collections[i]) ? [{ program, searching: loading[i] }] : [],
+      )
+    : []
+  return {
+    collections,
+    pending: enabled && loading.some((isPending, i) => isPending && active[i]),
+    libraries,
+  }
 }
 
 // A selected track has no audio comparison behind it, so only an entry of the same title,
@@ -160,42 +195,50 @@ export function useSelectionCopies(
 export function useProgramCopies({ inputPath, meta, durationSec, suggestedMeta, enabled }: Args): {
   copies: ProgramCopy[]
   pending: boolean
+  libraries: ProgramLibrary[]
 } {
-  const { collections, pending } = useActiveCollections(enabled)
+  const { collections, pending, libraries } = useActiveCollections(enabled)
   const { title, artist } = meta
   const suggestedTitle = suggestedMeta?.title
   const suggestedArtist = suggestedMeta?.artist
   const thisKey = pathKey(inputPath)
-  const copies = useMemo(
+  const { copies, fileless } = useMemo(() => {
+    // Without the length as a last resort: a copy of another edit is still that title in that
+    // library, and its row says so (another version) instead of hiding it.
+    const entryIn = (index: AppleMusicIndex) =>
+      findLibraryEntry(index, { title, artist }, durationSec) ??
+      (suggestedTitle !== undefined && suggestedArtist !== undefined
+        ? findLibraryEntry(index, { title: suggestedTitle, artist: suggestedArtist }, durationSec)
+        : null) ??
+      findLibraryEntry(index, { title, artist })
+    const fileless = new Set<DjProgram>()
+    const copies = DJ_PROGRAMS.flatMap((program, i): ProgramCopy[] => {
+      const tracks = collections[i]
+      if (!tracks) return []
+      const lookup = lookupFor(tracks)
+      if (lookup.pathKeys.has(thisKey)) return [{ program, path: inputPath, isThisFile: true }]
+      const entry = entryIn(lookup.index)
+      if (!entry?.path) {
+        if (entryIn(filelessIndexFor(tracks))) fileless.add(program)
+        return []
+      }
+      return [
+        {
+          program,
+          path: entry.path,
+          isThisFile: pathKey(entry.path) === thisKey,
+          durationSec: entry.durationSec,
+        },
+      ]
+    })
+    return { copies, fileless }
+  }, [collections, title, artist, durationSec, suggestedTitle, suggestedArtist, inputPath, thisKey])
+  const held = useMemo(
     () =>
-      DJ_PROGRAMS.flatMap((program, i): ProgramCopy[] => {
-        const tracks = collections[i]
-        if (!tracks) return []
-        const { index, pathKeys } = lookupFor(tracks)
-        if (pathKeys.has(thisKey)) return [{ program, path: inputPath, isThisFile: true }]
-        // Without the length as a last resort: a copy of another edit is still that title
-        // in that library, and its row says so (another version) instead of hiding it.
-        const entry =
-          findLibraryEntry(index, { title, artist }, durationSec) ??
-          (suggestedTitle !== undefined && suggestedArtist !== undefined
-            ? findLibraryEntry(
-                index,
-                { title: suggestedTitle, artist: suggestedArtist },
-                durationSec,
-              )
-            : null) ??
-          findLibraryEntry(index, { title, artist })
-        if (!entry?.path) return []
-        return [
-          {
-            program,
-            path: entry.path,
-            isThisFile: pathKey(entry.path) === thisKey,
-            durationSec: entry.durationSec,
-          },
-        ]
-      }),
-    [collections, title, artist, durationSec, suggestedTitle, suggestedArtist, inputPath, thisKey],
+      libraries.map((library) =>
+        fileless.has(library.program) ? { ...library, fileless: true } : library,
+      ),
+    [libraries, fileless],
   )
-  return { copies, pending }
+  return { copies, pending, libraries: held }
 }

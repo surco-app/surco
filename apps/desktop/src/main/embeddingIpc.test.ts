@@ -321,6 +321,20 @@ describe('similar:disable', () => {
   })
 })
 
+// Settings tells the DJ how much of the library the engine has heard, so the finished state
+// says something more than a tick.
+describe('similar:heard', () => {
+  it('counts the tracks with a vector, and none once the switch-off cleared them', async () => {
+    await start({ assetsPresent: true, setting: true })
+    expect(await invoke('similar:heard')).toBe(0)
+    await invoke('similar:compute', await makeFile())
+    await invoke('similar:compute', await makeFile())
+    expect(await invoke('similar:heard')).toBe(2)
+    await invoke('similar:disable')
+    expect(await invoke('similar:heard')).toBe(0)
+  })
+})
+
 describe('startup', () => {
   it('comes up ready when the switch was on and the assets are still there', async () => {
     await start({ assetsPresent: true, setting: true })

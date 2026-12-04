@@ -41,7 +41,7 @@ interface Props {
   // Progress of the auto-match sweep (null when idle), whether its sources can run (see
   // autoMatchAvailable), and how many tracks are still matchable (zero disables the button).
   matching: { done: number; total: number } | null
-  similar: { done: number; total: number } | null
+  similar: { done: number; total: number; stage?: 'download' } | null
   canAutoMatch: boolean
   // Auto-match is on in Settings but the provider it needs can't run (no Discogs token) —
   // so the sweep would silently do nothing. The button then reads as a live "add a token"
