@@ -239,7 +239,8 @@ const rowClass =
 const ruled = 'border-t border-[var(--color-line)]'
 
 // A row still searching may land a copy with a format, and one that lacks the track keeps the
-// line too, so the card is as tall before the search as after it.
+// line too, so the card is as tall before the search as after it. A copy not found keeps it
+// for the same reason: a search can end there too.
 const waitsOrLacks = (verdict: LibraryVerdict | null): boolean =>
   verdict === 'searching' || verdict === 'absent'
 
@@ -279,7 +280,11 @@ function LibraryRowItem({
       )}
       <span className="grid min-w-0 flex-1 leading-[1.3]">
         <span className="min-h-[1.3em] truncate text-fg">{row.name}</span>
-        {(row.format || duration || row.comparable || waitsOrLacks(verdict)) && (
+        {(row.format ||
+          duration ||
+          row.comparable ||
+          waitsOrLacks(verdict) ||
+          verdict === 'missing') && (
           <span
             data-testid="library-row-meta"
             className="min-h-[1.3em] truncate text-label text-fg-faint tabular-nums"

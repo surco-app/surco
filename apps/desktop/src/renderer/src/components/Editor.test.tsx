@@ -7965,7 +7965,8 @@ describe('Editor Apple Music library section', () => {
       waves = {},
       outputDir,
     }: {
-      rekordbox?: Copy | 'other'
+      // 'streaming' holds the track with no file, as a streaming entry does.
+      rekordbox?: Copy | 'other' | 'streaming'
       traktor?: Copy
       serato?: Copy
       here?: LoudnessResult
@@ -8010,7 +8011,9 @@ describe('Editor Apple Music library section', () => {
     }): Record<string, unknown> {
       setApi(music ? 'darwin' : 'win32')
       const api = window.api as unknown as Record<string, unknown>
-      const copies = [rekordbox, traktor, serato].filter((c): c is Copy => !!c && c !== 'other')
+      const copies = [rekordbox, traktor, serato].filter(
+        (c): c is Copy => !!c && c !== 'other' && c !== 'streaming',
+      )
       const copyAt = (path: string) => copies.find((c) => c.path === path)
       const entry = (path: string, title = 'Strobe') => [
         {
@@ -8045,7 +8048,9 @@ describe('Editor Apple Music library section', () => {
           collection: async () =>
             rekordbox === 'other'
               ? entry('/r/Other.wav', 'Other')
-              : rekordbox
+              : rekordbox === 'streaming'
+                ? [{ contentId: 'stream', path: null, title: 'Strobe', artist: 'deadmau5' }]
+                : rekordbox
                 ? entry(rekordbox.path)
                 : [],
           ...(rekordboxPlaylists && {
@@ -8330,6 +8335,23 @@ describe('Editor Apple Music library section', () => {
       }
       expect(dj.collection).not.toHaveBeenCalledWith('traktor')
       expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Replace|Update/)
+    })
+
+    // A streaming entry holds the track with no file: the program has it, so «You don't have
+    // it» would be false. With no file to weigh, the row says the copy is not found, as Music
+    // does for an entry it cannot locate.
+    it('says a program holding the track without a file has it but its copy is not found', async () => {
+      renderWithPrograms({ rekordbox: 'streaming' })
+      const row = screen.getByTestId('library-row')
+      await waitFor(() =>
+        expect(within(row).getByTestId('library-row-state')).not.toHaveAttribute(
+          'data-state',
+          'searching',
+        ),
+      )
+      expect(within(row).getByTestId('library-row-state')).toHaveAttribute('data-state', 'missing')
+      expect(within(row).getByTestId('library-row-meta')).toBeInTheDocument()
+      expect(screen.queryByTestId('library-verdict')).toBeNull()
     })
 
     // The rows are there from the first moment, one per enabled library, each with a spinner

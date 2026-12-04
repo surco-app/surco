@@ -403,11 +403,15 @@ const patternName = (
 
 // A library the DJ sends to keeps its row while it is searched and once it lacks the track,
 // so the section never vanishes and pulls the editor up; that row holds no copy to weigh.
-const rowWithoutCopy = (id: PlaylistSource, name: string, searching: boolean): LibraryRow => ({
+const rowWithoutCopy = (
+  id: PlaylistSource,
+  name: string,
+  verdict: 'searching' | 'absent' | 'missing',
+): LibraryRow => ({
   id,
   name,
   format: '',
-  verdict: searching ? 'searching' : 'absent',
+  verdict,
   comparable: false,
   comparisonOpen: false,
   onToggleComparison: () => {},
@@ -2102,16 +2106,24 @@ export const Editor = memo(function Editor({
       onToggleComparison: () => toggleOpen(openKey, comparisonOpen),
     }
   }
-  const programRows = programLibraries.map(({ program, searching }) => {
+  // A program holding the track only without a file (a streaming entry) has it: its copy is
+  // not found, as Music says of an entry it cannot locate, never that the DJ lacks the track.
+  const programRows = programLibraries.map(({ program, searching, fileless }) => {
     const copy = programCopies.find((found) => found.program === program)
-    return copy ? programRowOf(copy) : rowWithoutCopy(program, LIBRARY_NAME[program], searching)
+    return copy
+      ? programRowOf(copy)
+      : rowWithoutCopy(
+          program,
+          LIBRARY_NAME[program],
+          searching ? 'searching' : fileless ? 'missing' : 'absent',
+        )
   })
   // Music is a library only while its snapshot is on its way or in: one that failed, or that
   // App never asked for, can say nothing about the track.
   const musicLibraryRow =
     musicRow ??
     (librarySource === 'appleMusic' && (inLibrary === 'no' || libraryLoading)
-      ? rowWithoutCopy('appleMusic', 'Apple Music', inLibrary === 'idle')
+      ? rowWithoutCopy('appleMusic', 'Apple Music', inLibrary === 'idle' ? 'searching' : 'absent')
       : null)
   const libraryRows = [...(musicLibraryRow ? [musicLibraryRow] : []), ...programRows]
   const showLibrary = libraryShown && libraryRows.length > 0
