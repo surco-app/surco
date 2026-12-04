@@ -1353,12 +1353,13 @@
       "replaced": {
         "moved": "Die Cues wurden an die neue Datei angepasst.",
         "notMoved": "nicht verschoben",
-        "noMatch": "Surco konnte die neue Datei nicht mit der alten vergleichen. Hör dir die Cues an und drück auf Geprüft.",
-        "drift": "Anfang und Ende haben sich unterschiedlich verschoben. Hör dir die Cues an und drück auf Geprüft.",
-        "unreadable": "Die alte Datei konnte nicht gelesen werden. Hör dir die Cues an und drück auf Geprüft.",
+        "noMatch": "Surco konnte die beiden Dateien nicht vergleichen. Hör dir die Cues an.",
+        "drift": "Anfang und Ende haben sich unterschiedlich verschoben. Hör dir die Cues an.",
+        "unreadable": "Die alte Datei konnte nicht gelesen werden. Hör dir die Cues an.",
         "lined": "deckungsgleich",
-        "offByLater": "Das neue Audio beginnt {{ms}} ms später als das alte. Surco hat die Cues nicht verschoben. Hör sie dir an und drück auf Geprüft.",
-        "offByEarlier": "Das neue Audio beginnt {{ms}} ms früher als das alte. Surco hat die Cues nicht verschoben. Hör sie dir an und drück auf Geprüft.",
+        "linedNotice": "Die neue Datei ist deckungsgleich mit der alten.",
+        "offByLater": "Das neue Audio beginnt {{ms}} ms später. Hör dir die Cues an.",
+        "offByEarlier": "Das neue Audio beginnt {{ms}} ms früher. Hör dir die Cues an.",
         "reviewed": "Geprüft"
       },
       "twins": {

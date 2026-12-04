@@ -87,7 +87,7 @@ describe('ReplacedPill', () => {
   it('gives an old noMatch entry the new text', () => {
     render(<ReplacedReason shift={{ unmoved: 'noMatch' }} />)
     expect(screen.getByTestId('cues-replaced-reason')).toHaveTextContent(
-      "Surco couldn't compare the new file with the old one.",
+      "Surco couldn't compare the two files.",
     )
   })
 

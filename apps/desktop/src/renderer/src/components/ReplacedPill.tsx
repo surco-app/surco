@@ -102,7 +102,7 @@ export function ReplacedNotice({
       )}
       <span className="min-w-0 truncate text-fg">
         {'moved' in shift && tr('editor.cues.replaced.moved')}
-        {'lined' in shift && tr('editor.cues.replaced.lined')}
+        {'lined' in shift && tr('editor.cues.replaced.linedNotice')}
         {'offBy' in shift && tr(offByReasonKey(shift.offBy), { ms: Math.abs(shift.offBy) })}
         {'unmoved' in shift && tr(`editor.cues.replaced.${shift.unmoved}`)}
       </span>

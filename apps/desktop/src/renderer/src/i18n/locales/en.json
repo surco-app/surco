@@ -1353,12 +1353,13 @@
       "replaced": {
         "moved": "Cues moved to the new file.",
         "notMoved": "not moved",
-        "noMatch": "Surco couldn't compare the new file with the old one. Listen to the cues and press Reviewed.",
-        "drift": "The start and the end moved differently. Listen to the cues and press Reviewed.",
-        "unreadable": "The old file couldn't be read. Listen to the cues and press Reviewed.",
+        "noMatch": "Surco couldn't compare the two files. Listen to the cues.",
+        "drift": "The start and the end moved differently. Listen to the cues.",
+        "unreadable": "The old file couldn't be read. Listen to the cues.",
         "lined": "in line",
-        "offByLater": "The new audio starts {{ms}} ms later than the old one. Surco didn't move the cues. Listen to them and press Reviewed.",
-        "offByEarlier": "The new audio starts {{ms}} ms earlier than the old one. Surco didn't move the cues. Listen to them and press Reviewed.",
+        "linedNotice": "The new file lines up with the old one.",
+        "offByLater": "The new audio starts {{ms}} ms later. Listen to the cues.",
+        "offByEarlier": "The new audio starts {{ms}} ms earlier. Listen to the cues.",
         "reviewed": "Reviewed"
       },
       "twins": {
