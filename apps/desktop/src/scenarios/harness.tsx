@@ -1029,6 +1029,7 @@ function wiredDj(): DjApi {
       return true
     },
     onConfirmClose: () => () => {},
+    onConfirmCloseWithdrawn: () => () => {},
     answerConfirmClose: () => {},
     onSyncIssue: () => () => {},
   }

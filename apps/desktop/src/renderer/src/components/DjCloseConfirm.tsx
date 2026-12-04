@@ -12,6 +12,14 @@ export function DjCloseConfirm(): React.JSX.Element {
   const current = queue[0]
 
   useEffect(() => window.api.dj.onConfirmClose((question) => setQueue((q) => [...q, question])), [])
+  useEffect(
+    () =>
+      window.api.dj.onConfirmCloseWithdrawn((id) => {
+        answered.current.add(id)
+        setQueue((q) => q.filter((question) => question.id !== id))
+      }),
+    [],
+  )
 
   // ConfirmDialog closes right after confirming, so the second call of a confirm is dropped.
   const answer = useCallback((id: number, confirmed: boolean): void => {

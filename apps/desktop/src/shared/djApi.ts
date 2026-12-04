@@ -75,6 +75,7 @@ export const DJ_SYNC_ISSUE = 'dj:syncIssue'
 export const DJ_CONFIRM_CLOSE = 'dj:confirm-close'
 export const DJ_CONFIRM_CLOSE_REPLY = 'dj:confirm-close-reply'
 export const DJ_CONFIRM_CLOSE_SEEN = 'dj:confirm-close-seen'
+export const DJ_CONFIRM_CLOSE_WITHDRAWN = 'dj:confirm-close-withdrawn'
 
 export interface DjConfirmClose {
   id: number
@@ -131,6 +132,7 @@ export interface DjApi {
   askToApply(programs: CueProgram[]): Promise<Partial<Record<CueProgram, ApplyAnswer>>>
   quitProgram(program: CueProgram): Promise<boolean>
   onConfirmClose(cb: (question: DjConfirmClose) => void): () => void
+  onConfirmCloseWithdrawn(cb: (id: number) => void): () => void
   answerConfirmClose(id: number, confirmed: boolean): void
   onSyncIssue(p: DjProgram, cb: (issue: RekordboxSyncIssue) => void): () => void
 }

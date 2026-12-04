@@ -3,6 +3,7 @@ import {
   DJ_CONFIRM_CLOSE,
   DJ_CONFIRM_CLOSE_REPLY,
   DJ_CONFIRM_CLOSE_SEEN,
+  DJ_CONFIRM_CLOSE_WITHDRAWN,
   DJ_CUE_QUEUE_APPLIED,
   DJ_CUE_QUEUE_CHANGED,
   DJ_SYNC_ISSUE,
@@ -149,6 +150,18 @@ describe('createDjApi', () => {
     listener({}, { id: 3, title: 't', message: 'm', confirmLabel: 'c', cancelLabel: 'x' })
     expect(ipc.send).toHaveBeenCalledWith(DJ_CONFIRM_CLOSE_SEEN, 3)
     off()
+  })
+
+  it('hands the renderer a question the main process took back, so the dialog stops asking it', () => {
+    const ipc = fakeIpc()
+    const cb = vi.fn()
+    const off = createDjApi(ipc).onConfirmCloseWithdrawn(cb)
+    const [channel, listener] = ipc.on.mock.calls[0]
+    expect(channel).toBe(DJ_CONFIRM_CLOSE_WITHDRAWN)
+    listener({}, 3)
+    expect(cb).toHaveBeenCalledWith(3)
+    off()
+    expect(ipc.removeListener).toHaveBeenCalledWith(DJ_CONFIRM_CLOSE_WITHDRAWN, listener)
   })
 
   it('sends the answer back with the question id, so the main process resumes the write that asked', () => {

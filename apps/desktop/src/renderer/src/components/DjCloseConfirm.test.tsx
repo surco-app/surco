@@ -10,6 +10,7 @@ import { DjCloseConfirm } from './DjCloseConfirm'
 afterEach(cleanup)
 
 let ask: (question: DjConfirmClose) => void = () => {}
+let withdraw: (id: number) => void = () => {}
 const answer = vi.fn<DjApi['answerConfirmClose']>()
 
 beforeEach(() => {
@@ -21,6 +22,12 @@ beforeEach(() => {
         ask = cb
         return () => {
           ask = () => {}
+        }
+      },
+      onConfirmCloseWithdrawn: (cb) => {
+        withdraw = cb
+        return () => {
+          withdraw = () => {}
         }
       },
       answerConfirmClose: answer,
@@ -61,6 +68,15 @@ describe('DjCloseConfirm', () => {
     expect(answer).toHaveBeenCalledTimes(1)
     expect(answer).toHaveBeenCalledWith(7, true)
     await waitFor(() => expect(screen.queryByText('Close rekordbox?')).not.toBeInTheDocument())
+  })
+
+  // A page too busy to show the question in time gets it after the native box already
+  // answered it; showing it then would ask twice and its answer would close nothing.
+  it('drops a question the main process took back, without answering it', async () => {
+    askNow()
+    act(() => withdraw(7))
+    await waitFor(() => expect(screen.queryByText('Close rekordbox?')).not.toBeInTheDocument())
+    expect(answer).not.toHaveBeenCalled()
   })
 
   it('answers no when the DJ cancels, so the program keeps playing', () => {

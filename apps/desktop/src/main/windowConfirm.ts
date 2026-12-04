@@ -3,6 +3,7 @@ import {
   DJ_CONFIRM_CLOSE,
   DJ_CONFIRM_CLOSE_REPLY,
   DJ_CONFIRM_CLOSE_SEEN,
+  DJ_CONFIRM_CLOSE_WITHDRAWN,
   type DjConfirmClose,
 } from '../shared/djApi'
 
@@ -53,10 +54,13 @@ export function createWindowConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: As
       const answer = (confirmed: boolean): void => settle(confirmed ? confirmIndex : cancelIndex)
       // A page with no dialog to show it in, like the error screen, never says it got the
       // question, and the write would wait until the window closed.
-      const unseen = setTimeout(
-        () => settle(deps.native(win.isDestroyed() ? null : win, opts)),
-        SEEN_WITHIN_MS,
-      )
+      // A page that was only busy still gets the question later, so it is taken back there
+      // and the DJ answers it once, in the native box.
+      const unseen = setTimeout(() => {
+        if (win.isDestroyed()) return settle(deps.native(null, opts))
+        win.webContents.send(DJ_CONFIRM_CLOSE_WITHDRAWN, id)
+        settle(deps.native(win, opts))
+      }, SEEN_WITHIN_MS)
       // A window closed with the question up can never answer it; the write it guards must
       // not hang, and closing is not a yes.
       const onClosed = (): void => answer(false)

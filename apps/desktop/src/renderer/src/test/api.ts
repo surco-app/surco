@@ -265,6 +265,7 @@ export function djReads(...layers: (DjReads | DjApi | undefined)[]): DjApi {
     ),
     quitProgram: vi.fn(async () => true),
     onConfirmClose: vi.fn(() => () => {}),
+    onConfirmCloseWithdrawn: vi.fn(() => () => {}),
     answerConfirmClose: vi.fn(),
     onSyncIssue: vi.fn((p, cb) => of(p).onSyncIssue(cb)),
   }

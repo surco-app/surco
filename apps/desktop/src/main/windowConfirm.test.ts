@@ -5,6 +5,7 @@ import {
   DJ_CONFIRM_CLOSE,
   DJ_CONFIRM_CLOSE_REPLY,
   DJ_CONFIRM_CLOSE_SEEN,
+  DJ_CONFIRM_CLOSE_WITHDRAWN,
   type DjConfirmClose,
 } from '../shared/djApi'
 import { createWindowConfirm } from './windowConfirm'
@@ -152,6 +153,16 @@ describe('createWindowConfirm', () => {
     expect(await answer).toBe(1)
     reply(sent().id, true)
     expect(native).toHaveBeenCalledTimes(1)
+  })
+
+  // A page busy for longer than the wait still shows the question once it catches up, and
+  // the DJ would face it twice, with the second one answering nothing.
+  it('takes the question back from the page when it falls back to the native dialog', async () => {
+    vi.useFakeTimers()
+    const { ask, win, rawWin, sent } = setup()
+    void ask(win, OPTS)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(rawWin.webContents.send).toHaveBeenLastCalledWith(DJ_CONFIRM_CLOSE_WITHDRAWN, sent().id)
   })
 
   it('keeps the question in its own dialog once the page says it got it', async () => {

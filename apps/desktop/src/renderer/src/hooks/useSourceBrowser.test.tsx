@@ -57,6 +57,9 @@ function stubbedOnly(...layers: DjReads[]): DjApi {
     onConfirmClose: vi.fn(() => {
       throw new TypeError('onConfirmClose is not stubbed')
     }),
+    onConfirmCloseWithdrawn: vi.fn(() => {
+      throw new TypeError('onConfirmCloseWithdrawn is not stubbed')
+    }),
     answerConfirmClose: vi.fn(() => {
       throw new TypeError('answerConfirmClose is not stubbed')
     }),

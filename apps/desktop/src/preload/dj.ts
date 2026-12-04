@@ -3,6 +3,7 @@ import {
   DJ_CONFIRM_CLOSE,
   DJ_CONFIRM_CLOSE_REPLY,
   DJ_CONFIRM_CLOSE_SEEN,
+  DJ_CONFIRM_CLOSE_WITHDRAWN,
   DJ_CUE_QUEUE_APPLIED,
   DJ_CUE_QUEUE_CHANGED,
   DJ_SYNC_ISSUE,
@@ -58,6 +59,13 @@ export function createDjApi(ipc: DjIpc): DjApi {
       ipc.on(DJ_CONFIRM_CLOSE, listener)
       return () => {
         ipc.removeListener(DJ_CONFIRM_CLOSE, listener)
+      }
+    },
+    onConfirmCloseWithdrawn: (cb) => {
+      const listener = (_event: unknown, id: number): void => cb(id)
+      ipc.on(DJ_CONFIRM_CLOSE_WITHDRAWN, listener)
+      return () => {
+        ipc.removeListener(DJ_CONFIRM_CLOSE_WITHDRAWN, listener)
       }
     },
     answerConfirmClose: (id, confirmed) => ipc.send(DJ_CONFIRM_CLOSE_REPLY, id, confirmed),
