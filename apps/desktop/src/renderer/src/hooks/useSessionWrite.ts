@@ -5,6 +5,7 @@ import type {
   RekordboxEditResult,
   RekordboxPlaylistEdit,
 } from '../../../shared/types'
+import { askToApply } from '../lib/appliesLater'
 
 type Edit = (edit: RekordboxPlaylistEdit, playlistName: string) => Promise<RekordboxEditResult>
 
@@ -25,7 +26,7 @@ export interface SessionWriter {
 
 export function useSessionWrite(edit: Edit, program: DjProgram): SessionWriter {
   return useMemo(() => {
-    const ask = () => window.api.dj.askToApply([program])
+    const ask = () => askToApply([program])
     const write = async (
       parentId: string,
       name: string,

@@ -178,65 +178,31 @@ export function createEnsureClosed(deps: {
 
 export type { ApplyAnswer }
 
-const APPLY_TEXT = {
-  rekordbox: {
-    message: 'rekordboxQuitMessage',
-    detail: 'rekordboxApplyDetail',
-    now: 'rekordboxApplyNow',
-  },
-  traktor: { message: 'traktorQuitMessage', detail: 'traktorApplyDetail', now: 'traktorApplyNow' },
-  engine: { message: 'engineQuitMessage', detail: 'engineApplyDetail', now: 'engineApplyNow' },
-  serato: { message: 'seratoQuitMessage', detail: 'seratoApplyDetail', now: 'seratoApplyNow' },
-  virtualdj: {
-    message: 'virtualdjQuitMessage',
-    detail: 'virtualdjApplyDetail',
-    now: 'virtualdjApplyNow',
-  },
-} as const satisfies Record<CueProgram, { message: MenuKey; detail: MenuKey; now: MenuKey }>
-
+// An open program never gets a prompt: the change waits in its queue, which is applied when
+// the program closes, so saving never interrupts a DJ. A failed check answers unknown, so
+// the renderer does not tell the DJ a program is open when it may be closed; the write
+// itself still checks before it touches the library.
 export function createAskToApply(deps: {
   processes: Record<CueProgram, ProgramProcess>
-  ask: (win: BrowserWindow | null, opts: MessageBoxOptions) => Promise<number>
-  t: (key: MenuKey) => string
-}): (program: CueProgram, win: BrowserWindow | null) => Promise<ApplyAnswer> {
-  function asker(program: CueProgram) {
-    const text = APPLY_TEXT[program]
-    const prompt = sharedPrompt(async (_key: null, win: BrowserWindow | null) => {
-      const response = await deps.ask(win, {
-        type: 'warning',
-        message: deps.t(text.message),
-        detail: deps.t(text.detail),
-        buttons: [deps.t('applyLater'), deps.t(text.now)],
-        defaultId: 0,
-        cancelId: 0,
-      })
-      if (response !== 1) return false
-      return deps.processes[program].quit().catch(() => false)
-    })
-    return async (win: BrowserWindow | null): Promise<ApplyAnswer> => {
-      const running = await deps.processes[program].isRunning().catch(() => true)
-      if (!running) return 'now'
-      return (await prompt(null, win)) ? 'now' : 'later'
-    }
+}): (programs: CueProgram[]) => Promise<Partial<Record<CueProgram, ApplyAnswer>>> {
+  return async (programs) => {
+    const answers = await Promise.all(
+      programs.map(async (program) => {
+        const running = await deps.processes[program].isRunning().catch(() => null)
+        return [program, running === null ? 'unknown' : running ? 'later' : 'now'] as const
+      }),
+    )
+    return Object.fromEntries(answers)
   }
-
-  const askers: Record<CueProgram, (win: BrowserWindow | null) => Promise<ApplyAnswer>> = {
-    rekordbox: asker('rekordbox'),
-    traktor: asker('traktor'),
-    engine: asker('engine'),
-    serato: asker('serato'),
-    virtualdj: asker('virtualdj'),
-  }
-
-  return (program, win) => askers[program](win)
 }
 
-export async function askInOrder(
-  asker: (program: CueProgram, win: BrowserWindow | null) => Promise<ApplyAnswer>,
-  programs: CueProgram[],
-  win: BrowserWindow | null,
-): Promise<Partial<Record<CueProgram, ApplyAnswer>>> {
-  const answers: Partial<Record<CueProgram, ApplyAnswer>> = {}
-  for (const program of programs) answers[program] = await asker(program, win)
-  return answers
+// The program name comes from the renderer, so one that is not a program answers false
+// instead of throwing inside the IPC handler.
+export function createQuitProgram(deps: {
+  processes: Record<CueProgram, ProgramProcess>
+}): (program: unknown) => Promise<boolean> {
+  return async (program) => {
+    if (typeof program !== 'string' || !Object.hasOwn(deps.processes, program)) return false
+    return deps.processes[program as CueProgram].quit().catch(() => false)
+  }
 }

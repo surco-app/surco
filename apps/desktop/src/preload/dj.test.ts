@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DJ_CUE_QUEUE_APPLIED, DJ_CUE_QUEUE_CHANGED, DJ_SYNC_ISSUE } from '../shared/djApi'
+import {
+  DJ_CONFIRM_CLOSE,
+  DJ_CONFIRM_CLOSE_REPLY,
+  DJ_CONFIRM_CLOSE_SEEN,
+  DJ_CUE_QUEUE_APPLIED,
+  DJ_CUE_QUEUE_CHANGED,
+  DJ_SYNC_ISSUE,
+} from '../shared/djApi'
 import { createDjApi } from './dj'
 
 const OLD_READ_METHODS = [
@@ -67,7 +74,12 @@ const OLD_PROGRAM_METHODS = [
 ]
 
 function fakeIpc() {
-  return { invoke: vi.fn(async () => undefined), on: vi.fn(), removeListener: vi.fn() }
+  return {
+    invoke: vi.fn(async () => undefined),
+    on: vi.fn(),
+    removeListener: vi.fn(),
+    send: vi.fn(),
+  }
 }
 
 describe('createDjApi', () => {
@@ -107,6 +119,42 @@ describe('createDjApi', () => {
     const ipc = fakeIpc()
     await createDjApi(ipc).askToApply(['traktor', 'serato'])
     expect(ipc.invoke).toHaveBeenCalledWith('dj:ask-to-apply', ['traktor', 'serato'])
+  })
+
+  it('asks the main process to close the program, so a waiting change can be applied without leaving Surco', async () => {
+    const ipc = fakeIpc()
+    await createDjApi(ipc).quitProgram('rekordbox')
+    expect(ipc.invoke).toHaveBeenCalledWith('dj:quit-program', 'rekordbox')
+  })
+
+  it("hands the main process's close question to the renderer and stops after unsubscribing, so a closed dialog never answers twice", () => {
+    const ipc = fakeIpc()
+    const cb = vi.fn()
+    const off = createDjApi(ipc).onConfirmClose(cb)
+    const [channel, listener] = ipc.on.mock.calls[0]
+    expect(channel).toBe(DJ_CONFIRM_CLOSE)
+    const question = { id: 3, title: 't', message: 'm', confirmLabel: 'c', cancelLabel: 'x' }
+    listener({}, question)
+    expect(cb).toHaveBeenCalledWith(question)
+    off()
+    expect(ipc.removeListener).toHaveBeenCalledWith(DJ_CONFIRM_CLOSE, listener)
+  })
+
+  // Only a mounted dialog listens, so the main process learns the page can show the question
+  // and does not fall back to the native one.
+  it('tells the main process the question arrived only while a dialog listens for it', () => {
+    const ipc = fakeIpc()
+    const off = createDjApi(ipc).onConfirmClose(vi.fn())
+    const [, listener] = ipc.on.mock.calls[0]
+    listener({}, { id: 3, title: 't', message: 'm', confirmLabel: 'c', cancelLabel: 'x' })
+    expect(ipc.send).toHaveBeenCalledWith(DJ_CONFIRM_CLOSE_SEEN, 3)
+    off()
+  })
+
+  it('sends the answer back with the question id, so the main process resumes the write that asked', () => {
+    const ipc = fakeIpc()
+    createDjApi(ipc).answerConfirmClose(3, true)
+    expect(ipc.send).toHaveBeenCalledWith(DJ_CONFIRM_CLOSE_REPLY, 3, true)
   })
 })
 

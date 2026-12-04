@@ -5,6 +5,7 @@ import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RekordboxEditResult, SourceNode, SourcePlaylistEntry } from '../../../shared/types'
 import '../i18n'
+import { onAppliesLater } from '../lib/appliesLater'
 import { takeOwnRemoval } from '../lib/ownRemovals'
 import { djReads, type ProgramReads } from '../test/api'
 import { useRekordboxEdits } from './useRekordboxEdits'
@@ -234,6 +235,20 @@ describe('useRekordboxEdits', () => {
       '1 track added to “House”. 1 is not in the rekordbox collection',
       'neutral',
     )
+  })
+
+  // The check before the write found rekordbox closed, but it opened before the write and the
+  // edit was queued. The DJ is told it waits, with the way to close it, even so.
+  it('says a queued edit waits for the program to close, even when the check before it found it closed', async () => {
+    const { result, notify } = setup(Promise.resolve({ applied: false, queued: true, opId: 'o' }))
+    const announced = vi.fn()
+    const stop = onAppliesLater(announced)
+    await act(async () => {
+      await result.current.edit({ kind: 'add', playlistId: 'h', tracks: [] }, 'House')
+    })
+    stop()
+    expect(announced).toHaveBeenCalledExactlyOnceWith('rekordbox')
+    expect(notify).not.toHaveBeenCalled()
   })
 
   // A held ⌥⌘↑ queues a move per repeat. The re-read after the first would bring the order

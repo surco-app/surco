@@ -1,14 +1,18 @@
 import type { IpcRenderer } from 'electron'
 import {
+  DJ_CONFIRM_CLOSE,
+  DJ_CONFIRM_CLOSE_REPLY,
+  DJ_CONFIRM_CLOSE_SEEN,
   DJ_CUE_QUEUE_APPLIED,
   DJ_CUE_QUEUE_CHANGED,
   DJ_SYNC_ISSUE,
   type DjApi,
+  type DjConfirmClose,
   type DjEvent,
 } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
 
-type DjIpc = Pick<IpcRenderer, 'invoke' | 'on' | 'removeListener'>
+type DjIpc = Pick<IpcRenderer, 'invoke' | 'on' | 'removeListener' | 'send'>
 
 function subscribe<T>(ipc: DjIpc, channel: string, program: DjProgram, cb: (value: T) => void) {
   const listener = (_event: unknown, payload: DjEvent<T>): void => {
@@ -45,6 +49,18 @@ export function createDjApi(ipc: DjIpc): DjApi {
     pickLibraryPath: (p) => ipc.invoke('dj:pickLibraryPath', p),
     running: (p) => ipc.invoke('dj:running', p),
     askToApply: (programs) => ipc.invoke('dj:ask-to-apply', programs),
+    quitProgram: (program) => ipc.invoke('dj:quit-program', program),
+    onConfirmClose: (cb) => {
+      const listener = (_event: unknown, question: DjConfirmClose): void => {
+        ipc.send(DJ_CONFIRM_CLOSE_SEEN, question.id)
+        cb(question)
+      }
+      ipc.on(DJ_CONFIRM_CLOSE, listener)
+      return () => {
+        ipc.removeListener(DJ_CONFIRM_CLOSE, listener)
+      }
+    },
+    answerConfirmClose: (id, confirmed) => ipc.send(DJ_CONFIRM_CLOSE_REPLY, id, confirmed),
     onSyncIssue: (p, cb) => subscribe(ipc, DJ_SYNC_ISSUE, p, cb),
   }
 }

@@ -10,7 +10,8 @@ import type {
   SourcePlaylistEntry,
 } from './types'
 
-export type ApplyAnswer = 'now' | 'later'
+// unknown means the running check failed, so nobody knows whether the program is open.
+export type ApplyAnswer = 'now' | 'later' | 'unknown'
 
 type Awaitable<T> = T | Promise<T>
 
@@ -71,6 +72,17 @@ export type DjMainTable = Record<DjProgram, DjMainProgram>
 export const DJ_CUE_QUEUE_CHANGED = 'dj:cueQueueChanged'
 export const DJ_CUE_QUEUE_APPLIED = 'dj:cueQueueApplied'
 export const DJ_SYNC_ISSUE = 'dj:syncIssue'
+export const DJ_CONFIRM_CLOSE = 'dj:confirm-close'
+export const DJ_CONFIRM_CLOSE_REPLY = 'dj:confirm-close-reply'
+export const DJ_CONFIRM_CLOSE_SEEN = 'dj:confirm-close-seen'
+
+export interface DjConfirmClose {
+  id: number
+  title: string
+  message: string
+  confirmLabel: string
+  cancelLabel: string
+}
 
 export interface DjEvent<T> {
   program: DjProgram
@@ -117,5 +129,8 @@ export interface DjApi {
   pickLibraryPath(p: DjProgram): Promise<string | null>
   running(p: DjProgram): Promise<boolean>
   askToApply(programs: CueProgram[]): Promise<Partial<Record<CueProgram, ApplyAnswer>>>
+  quitProgram(program: CueProgram): Promise<boolean>
+  onConfirmClose(cb: (question: DjConfirmClose) => void): () => void
+  answerConfirmClose(id: number, confirmed: boolean): void
   onSyncIssue(p: DjProgram, cb: (issue: RekordboxSyncIssue) => void): () => void
 }

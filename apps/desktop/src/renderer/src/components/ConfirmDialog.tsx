@@ -14,6 +14,7 @@ interface Props {
   // convention that warns before the user commits.
   destructive?: boolean
   dontAskAgainLabel?: string
+  backdropCloses?: boolean
   onConfirm: (dontAskAgain: boolean) => void
   onClose: () => void
 }
@@ -39,6 +40,7 @@ export function ConfirmDialog({
   confirmDisabled,
   destructive,
   dontAskAgainLabel,
+  backdropCloses,
   onConfirm,
   onClose,
 }: Props): React.JSX.Element {
@@ -60,6 +62,7 @@ export function ConfirmDialog({
     <ModalShell
       onClose={onClose}
       backdropTestId="confirm-backdrop"
+      backdropCloses={backdropCloses}
       labelledBy="confirm-title"
       className={DIALOG_PANEL}
       onSubmit={() => {

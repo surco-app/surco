@@ -23,6 +23,7 @@ import type {
   TrackMetadata,
 } from '../../../shared/types'
 import { removeAnalysisQueries } from '../lib/analysisQueries'
+import { askToApply } from '../lib/appliesLater'
 import { baseName } from '../lib/baseName'
 import {
   type BatchOutcome,
@@ -702,7 +703,7 @@ export function useTrackProcessing({
       return track ? [track.inputPath, ...(track.replacesPath ? [track.replacesPath] : [])] : []
     })
     const programs = await window.api.conversionPrograms(paths).catch(() => [])
-    if (programs.length > 0) await window.api.dj.askToApply(programs).catch(() => {})
+    if (programs.length > 0) await askToApply(programs).catch(() => {})
   })
 
   // The Editor's convert button and ⌘⏎ call this directly — the only entry point that
@@ -758,7 +759,7 @@ export function useTrackProcessing({
       // the DJ likes, and a conversion run on the row meanwhile must find it processing, and
       // its result must not be painted over by a state read before it.
       const programs = await window.api.conversionPrograms([copy.path]).catch(() => [])
-      if (programs.length > 0) await window.api.dj.askToApply(programs).catch(() => {})
+      if (programs.length > 0) await askToApply(programs).catch(() => {})
       window.api.beginConversionBatch()
       try {
         const ready = await readyTrack(id)
@@ -1067,7 +1068,7 @@ export function useTrackProcessing({
         ? [c.place]
         : [],
     )
-    if (!converts && writes.length > 0) await window.api.dj.askToApply(writes)
+    if (!converts && writes.length > 0) await askToApply(writes)
     const answer = await window.api.retryVerification(id)
     if (answer !== 'rerun-job') return
     const track = tracksRef.current.find((t) => t.id === id)

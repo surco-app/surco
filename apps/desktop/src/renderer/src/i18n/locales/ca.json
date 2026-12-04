@@ -517,7 +517,9 @@
     "metaReadFailed_one": "No s'han pogut llegir les metadades de {{count}} fitxer, així que només se'n mostra el nom.",
     "metaReadFailed_other": "No s'han pogut llegir les metadades de {{count}} fitxers, així que només se'n mostren els noms.",
     "metaFilesMissing_one": "{{count}} fitxer ja no és on era. Potser s'ha mogut o se n'ha canviat el nom.",
-    "metaFilesMissing_other": "{{count}} fitxers ja no són on eren. Potser s'han mogut o se n'ha canviat el nom."
+    "metaFilesMissing_other": "{{count}} fitxers ja no són on eren. Potser s'han mogut o se n'ha canviat el nom.",
+    "appliesLater": "S'aplica en tancar {{program}}",
+    "closeNow": "Tancar ara"
   },
   "newTracks": {
     "prompt_one": "{{count}} pista nova a «{{folder}}»",

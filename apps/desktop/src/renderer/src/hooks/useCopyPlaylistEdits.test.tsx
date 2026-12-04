@@ -10,6 +10,7 @@ import type {
   SourcePlaylistEntry,
 } from '../../../shared/types'
 import '../i18n'
+import { onAppliesLater } from '../lib/appliesLater'
 import type { Membership } from '../lib/rekordboxPlaylists'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { ToastProvider } from '../lib/toastContext'
@@ -349,8 +350,12 @@ describe('useCopyPlaylistEdits', () => {
       edits: [{ applied: false, queued: true, opId: 'o' }],
       membership: { [COPY]: [] },
     })
+    const announced = vi.fn()
+    const stop = onAppliesLater(announced)
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
-    expect(reportNotice).toHaveBeenCalled()
+    stop()
+    expect(announced).toHaveBeenCalledWith('rekordbox')
+    expect(reportNotice).not.toHaveBeenCalled()
     expect(reportUndo).not.toHaveBeenCalled()
     expect(hook.result.current.queued.get(queuedKey(COPY, 'p1'))).toBe(true)
     hook.rerender({ membership: { [COPY]: ['p2'] } })

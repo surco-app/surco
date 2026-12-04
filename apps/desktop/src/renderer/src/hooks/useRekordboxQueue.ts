@@ -8,6 +8,7 @@ import type {
   RekordboxQueueState,
   RekordboxQueueWritten,
 } from '../../../shared/types'
+import { askToApply } from '../lib/appliesLater'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import {
   appliedMessage,
@@ -44,8 +45,11 @@ function queueSource(p: CueProgram, name: string, words: QueueWords): QueueSourc
     onChanged: (cb) => window.api.dj.onCueQueueChanged(p, cb),
     onApplied: (cb) => window.api.dj.onCueQueueApplied(p, cb),
     ready: () => window.api.dj.cueQueueReady(p),
+    // An open program would only refuse the write; the waiting notice askToApply raises
+    // already says so and offers Close now.
     applyNow: async () => {
-      await window.api.dj.askToApply([p])
+      const answers = await askToApply([p])
+      if (answers[p] === 'later') return null
       return window.api.dj.applyCueQueue(p)
     },
     discard: () => window.api.dj.discardCueQueue(p),

@@ -130,6 +130,7 @@ import {
   type StaleLibraryCopy,
 } from '../renderer/src/lib/appleMusicLibrary'
 import { musicEntries } from '../renderer/src/lib/appleMusicSource'
+import { onAppliesLater } from '../renderer/src/lib/appliesLater'
 import { acceptReviewPatch } from '../renderer/src/lib/autoMatch'
 import type { BatchSummary } from '../renderer/src/lib/batch'
 import { type Destination, fromDestination, toDestination } from '../renderer/src/lib/destination'
@@ -145,7 +146,7 @@ import { detectTrim } from '../renderer/src/lib/trim'
 import type { TrackItem } from '../renderer/src/types'
 import { trashLimits } from '../shared/backupPolicy'
 import { normalizeImportFields } from '../shared/defaults'
-import type { ApplyAnswer, DjApi } from '../shared/djApi'
+import type { DjApi } from '../shared/djApi'
 import type { DjProgram, WritableProgram } from '../shared/djProgram'
 import { resolveJobFormat } from '../shared/format'
 import { keepsOwnFormat } from '../shared/trackOrigin'
@@ -180,7 +181,6 @@ export interface ScenarioOptions {
 
 export interface DjAsk {
   open: DjProgram[]
-  answer: ApplyAnswer
   close: (program: DjProgram) => void
 }
 
@@ -576,7 +576,10 @@ const WATCH_DEBOUNCE_MS = 500
 const WATCH_SWEEP_MS = 1_000
 let watcher: FolderWatcher | undefined
 let djAsk: DjAsk | undefined
+let stillOpen = new Set<DjProgram>()
 let asked: DjProgram[][] = []
+let announced: DjProgram[] = []
+onAppliesLater((program) => announced.push(program))
 
 // The IPC handlers are registered once, so the file follower reaches the Engine queue of
 // whichever scenario is running, as index.ts's reaches the app's.
@@ -1016,10 +1019,17 @@ function wiredDj(): DjApi {
     running: (p) => notWiredDj('running', p),
     askToApply: async (programs) => {
       asked.push(programs)
-      const answer = djAsk?.answer ?? 'now'
-      if (answer === 'now') for (const program of programs) djAsk?.close(program)
-      return Object.fromEntries(programs.map((p) => [p, answer]))
+      return Object.fromEntries(
+        programs.map((p) => [p, stillOpen.has(p) ? 'later' : 'now'] as const),
+      )
     },
+    quitProgram: async (p) => {
+      stillOpen.delete(p)
+      djAsk?.close(p)
+      return true
+    },
+    onConfirmClose: () => () => {},
+    answerConfirmClose: () => {},
     onSyncIssue: () => () => {},
   }
 }
@@ -1407,6 +1417,8 @@ export interface Scenario {
   settled: () => Promise<void>
   queues: Queues
   asked: () => DjProgram[][]
+  // The programs the DJ was told a change waits for until they close.
+  announced: () => DjProgram[]
 }
 
 // The main process every scenario runs against: settings, the backup store, the real IPC
@@ -1428,7 +1440,9 @@ const consoleLevel = log.transports.console.level
 export function bootMain(options: ScenarioOptions): MainBoot {
   log.transports.console.level = consoleLevel
   djAsk = options.djAsk
+  stillOpen = new Set(options.djAsk?.open)
   asked = []
+  announced = []
   const settings = replaceSettings({
     ...options.settings,
     ...(options.destination && fromDestination(options.destination)),
@@ -1820,6 +1834,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
     sentToAppleMusic,
     queues,
     asked: () => asked,
+    announced: () => announced,
     rekordboxWaiting: () => queues.rekordbox.state().tracks,
     rekordboxClosed: () => applyOnClose(queues, 'rekordbox', verify?.checks),
     engineQueue: () => queues.engine.state(),

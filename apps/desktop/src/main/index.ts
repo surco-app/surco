@@ -142,9 +142,9 @@ import { damageDeps } from './damageWiring'
 import { registerDjIpc } from './djIpc'
 import {
   anyDjProgramRunning,
-  askInOrder,
   createAskToApply,
   createEnsureClosed,
+  createQuitProgram,
   DJ_PROCESSES,
   reasonOfDetail,
 } from './djProcesses'
@@ -377,6 +377,7 @@ import { repointVirtualdjTracks, virtualdjBitrateKbps } from './virtualdjTrackWr
 import { waitingCueQueueSection } from './waitingCueQueueIpc'
 import { onWatchedFilesChanged } from './watchedFiles'
 import { dirRoots, FolderWatcher } from './watcher'
+import { createWindowConfirm } from './windowConfirm'
 import { loadWindowState, resolveWindowBounds, saveWindowState } from './windowState'
 import { runInWorker } from './worker'
 import { zoomFit } from './zoomFit'
@@ -1188,17 +1189,18 @@ function menuLocale(): string {
 
 const ensureClosed = createEnsureClosed({
   processes: DJ_PROCESSES,
-  ask: (win, opts) =>
-    (win ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts)).then((r) => r.response),
+  ask: createWindowConfirm({
+    ipc: ipcMain,
+    native: (win, opts) =>
+      (win ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts)).then(
+        (r) => r.response,
+      ),
+  }),
   t: (key) => createMenuT(menuLocale())(key),
 })
 
-const askToApply = createAskToApply({
-  processes: DJ_PROCESSES,
-  ask: (win, opts) =>
-    (win ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts)).then((r) => r.response),
-  t: (key) => createMenuT(menuLocale())(key),
-})
+const askToApply = createAskToApply({ processes: DJ_PROCESSES })
+const quitProgram = createQuitProgram({ processes: DJ_PROCESSES })
 
 // Set while a user-triggered update check is in flight so the updater's result
 // events surface a dialog or toast; the silent startup check leaves it false and
@@ -1853,9 +1855,8 @@ function registerIpc(): void {
       })
       return canceled ? null : filePaths[0]
     }
-  ipcMain.handle('dj:ask-to-apply', (e, programs: CueProgram[]) =>
-    askInOrder(askToApply, programs, BrowserWindow.fromWebContents(e.sender)),
-  )
+  ipcMain.handle('dj:ask-to-apply', (_e, programs: CueProgram[]) => askToApply(programs))
+  ipcMain.handle('dj:quit-program', (_e, program: unknown) => quitProgram(program))
   registerMatchingIpc(matchingStore)
   registerReplacedIpc(replacedStore)
   registerDjIpc({

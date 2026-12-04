@@ -83,6 +83,7 @@ import { WINDOW_MIN_SIZE } from '../../shared/windowSize'
 import { LiveActivityPanel } from './components/ActivityPanel'
 import { BatchRun } from './components/BatchRun'
 import { Confetti } from './components/Confetti'
+import { DjCloseConfirm } from './components/DjCloseConfirm'
 import { EmptyDisc } from './components/EmptyDisc'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { MatchingCreate } from './components/MatchingCreate'
@@ -120,6 +121,7 @@ import { UsbExportPill } from './components/UsbExportPill'
 import { UsbTopProgress } from './components/UsbTopProgress'
 import { useActivityLog } from './hooks/useActivityLog'
 import { useAppleMusicArtwork } from './hooks/useAppleMusicArtwork'
+import { useAppliesLaterToasts } from './hooks/useAppliesLaterToasts'
 import { useAppNotifications } from './hooks/useAppNotifications'
 import { useAutoMatch } from './hooks/useAutoMatch'
 import { useCheckedPlaylist } from './hooks/useCheckedPlaylist'
@@ -191,6 +193,7 @@ import { useZoomFit } from './hooks/useZoomFit'
 import { nextLocale } from './i18n/locale'
 import { analysisKey, removeAnalysisQueries, seedCachedAnalyses } from './lib/analysisQueries'
 import type { AppleMusicIndex } from './lib/appleMusicLibrary'
+import { askToApply } from './lib/appliesLater'
 import { type AppError, type AppStore, createAppStore, useAppStore } from './lib/appStore'
 import { cleanupPatcher, planAutoClean } from './lib/autoClean'
 import {
@@ -1252,9 +1255,7 @@ export default function App(): React.JSX.Element {
     browser,
     platform: window.api.platform,
   })
-  const askToApplyEdit = useStableCallback(() =>
-    window.api.dj.askToApply([editableSource ?? 'rekordbox']),
-  )
+  const askToApplyEdit = useStableCallback(() => askToApply([editableSource ?? 'rekordbox']))
   const editRekordboxRaw = useRekordboxEdits(notifyEdit, editProgram)
   const editRekordboxAsking = useRekordboxEdits(notifyEdit, editProgram, askToApplyEdit)
   const dropDiscardedPlaylists = useStableCallback((paths: string[]) =>
@@ -1436,6 +1437,7 @@ export default function App(): React.JSX.Element {
     enabled: usbModal !== null,
     staleTime: Number.POSITIVE_INFINITY,
   })
+  useAppliesLaterToasts(store)
   useUsbExportToasts({
     store,
     usbVolumes,
@@ -6554,6 +6556,8 @@ export default function App(): React.JSX.Element {
                 )}
               </ModalExit>
             </Suspense>
+            {/* After every other dialog, so a close question raised by one of them sits on top. */}
+            <DjCloseConfirm />
             {confettiBurst > 0 && <Confetti key={confettiBurst} />}
           </div>
         </ToastProvider>
