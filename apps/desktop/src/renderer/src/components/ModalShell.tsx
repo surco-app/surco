@@ -46,6 +46,9 @@ interface Props {
   instant?: boolean
   // A tighter cap of the dialog's own, like "80vh"; the window margin below still applies.
   cap?: string
+  // Off for a question whose every answer does something, so a stray click beside the
+  // dialog never answers it for the user.
+  backdropCloses?: boolean
   children: React.ReactNode
 }
 
@@ -65,6 +68,7 @@ export function ModalShell({
   onSubmit,
   instant = false,
   cap,
+  backdropCloses = true,
   children,
 }: Props): React.JSX.Element | null {
   const { t: tr } = useTranslation()
@@ -89,6 +93,7 @@ export function ModalShell({
     children
   )
   const edge = align === 'top' ? 'calc(92vh - 24px)' : 'calc(100vh - 48px)'
+  const backdropClass = `${leaving ? 'animate-overlay-out ' : bare ? '' : 'animate-overlay '}absolute inset-0 bg-scrim/60 backdrop-blur-sm`
   // A key closed it, or it is a surface that opens bare: the answer is the next frame.
   if (leaving && (instant || lastInputWasKeyboard())) return null
   return (
@@ -99,14 +104,18 @@ export function ModalShell({
         align === 'top' ? 'items-start pt-[8vh]' : 'items-center'
       }${leaving ? ' pointer-events-none' : ''}`}
     >
-      <button
-        type="button"
-        data-testid={backdropTestId}
-        data-bare={bare}
-        aria-label={tr('common.close')}
-        onClick={onClose}
-        className={`${leaving ? 'animate-overlay-out ' : bare ? '' : 'animate-overlay '}absolute inset-0 bg-scrim/60 backdrop-blur-sm`}
-      />
+      {backdropCloses ? (
+        <button
+          type="button"
+          data-testid={backdropTestId}
+          data-bare={bare}
+          aria-label={tr('common.close')}
+          onClick={onClose}
+          className={backdropClass}
+        />
+      ) : (
+        <div data-testid={backdropTestId} data-bare={bare} className={backdropClass} />
+      )}
       <div
         ref={dialogRef}
         role="dialog"

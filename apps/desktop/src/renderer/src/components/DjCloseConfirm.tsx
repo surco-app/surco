@@ -44,6 +44,7 @@ export function DjCloseConfirm(): React.JSX.Element {
           message={current.message}
           confirmLabel={current.confirmLabel}
           cancelLabel={current.cancelLabel}
+          backdropCloses={false}
           onConfirm={() => answer(current.id, true)}
           onClose={() => answer(current.id, false)}
         />

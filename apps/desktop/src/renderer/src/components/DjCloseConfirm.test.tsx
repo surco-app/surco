@@ -76,10 +76,13 @@ describe('DjCloseConfirm', () => {
     expect(answer).toHaveBeenCalledWith(7, false)
   })
 
-  it('answers no on a click outside the dialog, as dismissing is not a yes', () => {
+  // A no cancels the export or the restore that asked, so a stray click beside the dialog
+  // must not answer for the DJ; only the two buttons and Escape do.
+  it('keeps the question up on a click outside the dialog', () => {
     askNow()
     fireEvent.click(screen.getByTestId('confirm-backdrop'))
-    expect(answer).toHaveBeenCalledWith(7, false)
+    expect(answer).not.toHaveBeenCalled()
+    expect(screen.getByText('Close rekordbox?')).toBeInTheDocument()
   })
 
   it('asks a second question after the first is answered, so two programs never share one answer', async () => {
