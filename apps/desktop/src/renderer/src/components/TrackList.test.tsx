@@ -450,9 +450,9 @@ describe('TrackList', () => {
     expect(screen.getAllByTestId('track-meta-failed')).toHaveLength(1)
   })
 
-  // A track whose file is gone (a rekordbox entry whose folder was deleted) can't be played,
-  // converted or analysed; the row says so by itself, dimmed like rekordbox's own, instead of
-  // a notice that counted them without saying which.
+  // A Tracks row whose file is gone since (its folder deleted or renamed) can't be played,
+  // converted or analysed; the row says so by itself, dimmed as rekordbox dims its own,
+  // instead of a notice that counted them without saying which.
   it('dims the row of a track whose file is gone, and only that row', () => {
     renderList([
       track({ id: 'a', metaReadFailed: true, metaFileMissing: true }),
