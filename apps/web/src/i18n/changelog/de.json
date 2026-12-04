@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.48",
+    "date": "December 4, 2026",
+    "title": "Klingt ähnlich",
+    "items": [
+      {
+        "text": "Neu in Matching ist „Klingt ähnlich“. Es zeigt dir die Tracks deiner Sammlung, die wie der geöffnete klingen, mit Tonart und BPM, damit du siehst, ob sie sich mixen lassen.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Schalte es in den Einstellungen mit „Tracks finden, die ähnlich klingen“ ein. Surco lädt YAMNet, ein Klangmodell von Google, und hört deine Musik im Hintergrund an. Alles bleibt auf deinem Computer.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Per Rechtsklick sortiert „Ähnliche suchen“ die Liste danach, wie nah jeder Track an diesem klingt.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Wähl mehrere Tracks aus, und Matching zeigt dir ihre gemeinsamen Partner, mit einem Button, der sie untereinander paart.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Ist dein DJ-Programm offen, behält Surco deine Änderungen ohne Nachfrage und überträgt sie, wenn du es schließt. Der Hinweis hat „Jetzt schließen“, falls du nicht warten willst.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Mit „Neue Tracks mit meinem Ablauf markieren“ in Einstellungen, Cues setzt Surco deinen Ablauf beim Speichern auf jeden neuen Track und legt ihn unter „Zu prüfen“ ab.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "„In deiner Bibliothek“ ist immer da, mit einer Zeile für jede Bibliothek, an die du Musik schickst. Fehlt der Track dort, steht da „Hast du nicht“.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Hat Apple Music den Track zweimal, klappst du beide Kopien auf und siehst jede neben deiner Datei. Beim Durchsehen deiner Listen öffnet Surco Music nicht mehr von selbst, um Cover oder Kopien zu suchen.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Tipp ein Genre oder eine Gruppierung bei mehreren ausgewählten Tracks ein, und es kommt zu allen dazu.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Such Titel in jedem Alphabet, etwa Kyrillisch, Japanisch oder Thai.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Eine leere Playlist, deren Name nur aus Strichen besteht, erscheint als Trenner in deinem Playlist-Baum.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "rekordbox-Tracks, die nach dem Umbenennen ihrer Datei verschwunden waren, sind wieder da. Und der Hinweis, der nur zählte, wie viele Dateien fehlen, ist weg.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Surco ist leichter. Ein ruhendes Fenster verbraucht nichts, die Liste zeichnet sich beim Analysieren nicht mehr ständig neu, und mit viel analysierter Musik startet es schneller.",
+        "in": "1.48.0"
+      }
+    ]
+  },
+  {
     "version": "1.47",
     "date": "December 2, 2026",
     "title": "Das Raster, von Hand",

@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.48",
+    "date": "December 4, 2026",
+    "title": "Sound alike",
+    "items": [
+      {
+        "text": "New “Sound alike” in Matching. It shows the tracks in your collection that sound like the one you have open, with their key and BPM so you can see if they mix.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Turn it on in Settings with “Find tracks that sound alike”. Surco downloads YAMNet, a sound model from Google, and listens to your music in the background. Everything stays on your computer.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Right-click and “Find similar” sorts the list by how close each track sounds to that one.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Select several tracks and Matching shows the partners they share, with a button that pairs them among themselves.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "If your DJ program is open, Surco keeps your changes without asking and applies them when you close it. The notice has “Close now” in case you don't want to wait.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "With “Mark new tracks with my flow”, in Settings, Cues, Surco places your flow on each new track when you save it and leaves it in “To review”.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "“In your library” always shows, with a row for every library you send music to. If the track is missing there, it says “You don't have it”.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "When Apple Music holds the track twice, unfold both copies and see each one against your file. While you browse your lists, Surco no longer opens Music on its own to look for covers or copies.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Type a genre or a grouping with several tracks selected and it is added to all of them.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Search titles in any alphabet, such as Cyrillic, Japanese or Thai.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "An empty playlist named only with lines shows as a divider in your playlist tree.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "rekordbox tracks that disappeared after their file was renamed show up again. And the notice that only counted how many files were missing is gone.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Surco is lighter. An idle window uses nothing, the list no longer redraws nonstop while it analyses, and it starts faster with lots of analysed music.",
+        "in": "1.48.0"
+      }
+    ]
+  },
+  {
     "version": "1.47",
     "date": "December 2, 2026",
     "title": "The grid, by hand",

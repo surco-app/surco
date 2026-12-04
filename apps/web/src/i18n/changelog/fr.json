@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.48",
+    "date": "December 4, 2026",
+    "title": "Sonnent pareil",
+    "items": [
+      {
+        "text": "Nouveau « Sonnent pareil » dans Matching. Il te montre les morceaux de ta collection qui sonnent comme celui que tu as ouvert, avec leur tonalité et leur BPM pour voir s’ils se mixent.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Active-le dans Réglages avec « Trouver des morceaux qui sonnent pareil ». Surco télécharge YAMNet, un modèle de son de Google, et écoute ta musique en arrière-plan. Tout reste sur ton ordinateur.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Avec un clic droit, « Trouver des similaires » trie la liste selon ce que chaque morceau a de proche de celui-là.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Sélectionne plusieurs morceaux et Matching te montre les partenaires qu’ils partagent, avec un bouton pour les associer entre eux.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Si ton programme DJ est ouvert, Surco garde tes changements sans rien demander et les applique quand tu le fermes. L’avis propose « Fermer maintenant » si tu ne veux pas attendre.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Avec « Marquer les nouveaux morceaux avec mon flux », dans Réglages, Cues, Surco pose ton flux sur chaque nouveau morceau quand tu l’enregistres et le laisse dans « À vérifier ».",
+        "in": "1.48.0"
+      },
+      {
+        "text": "« Dans ta bibliothèque » s’affiche toujours, avec une ligne pour chaque bibliothèque où tu envoies ta musique. Si le morceau y manque, il te dit « Tu ne l’as pas ».",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Quand Apple Music a le morceau deux fois, tu déplies les deux copies et vois chacune face à ton fichier. Quand tu parcours tes listes, Surco n’ouvre plus Music de lui-même pour chercher les pochettes ou les copies.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Tape un genre ou un regroupement avec plusieurs morceaux sélectionnés et il s’ajoute à tous.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Cherche des titres dans n’importe quel alphabet, comme le cyrillique, le japonais ou le thaï.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Une playlist vide dont le nom n’est fait que de traits s’affiche comme séparateur dans ton arbre de playlists.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Les morceaux rekordbox qui disparaissaient après avoir renommé leur fichier reviennent. Et l’avis qui ne faisait que compter les fichiers manquants n’est plus là.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Surco est plus léger. Une fenêtre au repos ne consomme rien, la liste ne se redessine plus sans arrêt pendant l’analyse, et il démarre plus vite avec beaucoup de musique analysée.",
+        "in": "1.48.0"
+      }
+    ]
+  },
+  {
     "version": "1.47",
     "date": "December 2, 2026",
     "title": "La grille, à la main",

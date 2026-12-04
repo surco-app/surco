@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.48",
+    "date": "December 4, 2026",
+    "title": "Suonano simili",
+    "items": [
+      {
+        "text": "Nuovo «Suonano simili» in Matching. Ti mostra i brani della tua collezione che suonano come quello che hai aperto, con tonalità e BPM per vedere se si mixano.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Attivalo in Impostazioni con «Trova brani che suonano simili». Surco scarica YAMNet, un modello sonoro di Google, e ascolta la tua musica in background. Tutto resta sul tuo computer.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Con il clic destro, «Trova simili» ordina la lista in base a quanto ogni brano suona vicino a quello.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Seleziona più brani e Matching ti mostra i partner che hanno in comune, con un pulsante per abbinarli tra loro.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Se il tuo programma DJ è aperto, Surco tiene le modifiche senza chiedere e le applica quando lo chiudi. L’avviso ha «Chiudi ora» se non vuoi aspettare.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Con «Segna i brani nuovi con il mio flusso», in Impostazioni, Cue, Surco mette il tuo flusso su ogni brano nuovo quando lo salvi e lo lascia in «Da rivedere».",
+        "in": "1.48.0"
+      },
+      {
+        "text": "«Nella tua libreria» c’è sempre, con una riga per ogni libreria a cui mandi musica. Se lì manca il brano, ti dice «Non ce l’hai».",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Quando Apple Music ha il brano due volte, apri entrambe le copie e vedi ciascuna accanto al tuo file. Mentre guardi le tue liste, Surco non apre più Music da solo per cercare copertine o copie.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Scrivi un genere o un raggruppamento con più brani selezionati e si aggiunge a tutti.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Cerca titoli in qualsiasi alfabeto, come cirillico, giapponese o thai.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Una playlist vuota con solo trattini nel nome appare come separatore nel tuo albero delle playlist.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "I brani di rekordbox che sparivano dopo aver rinominato il file tornano a vedersi. E non compare più l’avviso che contava solo quanti file mancavano.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Surco è più leggero. Una finestra a riposo non consuma nulla, la lista non si ridisegna di continuo durante l’analisi e si avvia prima con tanta musica analizzata.",
+        "in": "1.48.0"
+      }
+    ]
+  },
+  {
     "version": "1.47",
     "date": "December 2, 2026",
     "title": "La griglia, a mano",

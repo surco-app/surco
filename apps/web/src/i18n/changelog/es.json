@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.48",
+    "date": "4 de diciembre de 2026",
+    "title": "Suenan parecido",
+    "items": [
+      {
+        "text": "Nuevo «Suenan parecido» en Matching. Te enseña las pistas de tu colección que suenan como la que tienes abierta, con su tono y su BPM para que veas si mezclan.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Actívalo en Ajustes con «Buscar pistas que suenan parecido». Surco descarga YAMNet, un modelo de sonido de Google, y escucha tu música en segundo plano. Todo se queda en tu ordenador.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Con clic derecho, «Buscar parecidas» ordena la lista por lo que se parece cada pista a esa.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Selecciona varias pistas y Matching te enseña las parejas que comparten, con un botón para emparejarlas entre sí.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Si tu programa DJ está abierto, Surco guarda los cambios sin preguntar y los aplica cuando lo cierras. El aviso trae «Cerrar ahora» por si no quieres esperar.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Con «Marcar las pistas nuevas con mi flujo», en Ajustes, Cues, Surco pone tu flujo en cada pista nueva al guardarla y te la deja en «Para revisar».",
+        "in": "1.48.0"
+      },
+      {
+        "text": "«En tu biblioteca» sale siempre, con una fila por cada biblioteca a la que mandas música. Si allí falta la pista, te dice «No la tienes».",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Si Apple Music tiene la pista dos veces, despliegas las dos copias y ves cada una frente a tu archivo. Mientras miras tus listas, Surco ya no abre Music por su cuenta para buscar carátulas o copias.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Escribe un género o una agrupación con varias pistas seleccionadas y se añade a todas.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Busca títulos en cualquier alfabeto, como cirílico, japonés o tailandés.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Una playlist vacía que solo tiene rayas en el nombre se dibuja como separador en tu árbol de playlists.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Las pistas de rekordbox que dejaban de verse tras renombrar su archivo vuelven a salir. Y ya no salta el aviso que solo contaba cuántos archivos faltaban.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Surco va más ligero. La ventana en reposo no gasta nada, la lista no se redibuja sin parar mientras analiza y arranca antes con mucha música analizada.",
+        "in": "1.48.0"
+      }
+    ]
+  },
+  {
     "version": "1.47",
     "date": "2 de diciembre de 2026",
     "title": "La rejilla, a mano",

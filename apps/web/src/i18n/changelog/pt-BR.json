@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.48",
+    "date": "December 4, 2026",
+    "title": "Soam parecido",
+    "items": [
+      {
+        "text": "Novo “Soam parecido” no Matching. Ele mostra as faixas da sua coleção que soam como a que você tem aberta, com tom e BPM para você ver se mixam.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Ative em Ajustes com “Buscar faixas que soam parecido”. O Surco baixa o YAMNet, um modelo de som do Google, e escuta sua música em segundo plano. Tudo fica no seu computador.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Com o clique direito, “Buscar parecidas” ordena a lista pelo quanto cada faixa soa parecida com aquela.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Selecione várias faixas e o Matching mostra os pares que elas têm em comum, com um botão para emparelhar umas com as outras.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Se o seu programa DJ estiver aberto, o Surco guarda as mudanças sem perguntar e aplica quando você fecha. O aviso tem “Fechar agora” se você não quiser esperar.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Com “Marcar as faixas novas com o meu fluxo”, em Ajustes, Cues, o Surco coloca seu fluxo em cada faixa nova ao salvar e deixa ela em “Para revisar”.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "“Na sua biblioteca” aparece sempre, com uma linha para cada biblioteca para onde você manda música. Se a faixa não estiver lá, diz “Você não tem”.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Quando o Apple Music tem a faixa duas vezes, você abre as duas cópias e vê cada uma frente ao seu arquivo. Enquanto você olha suas listas, o Surco não abre mais o Music sozinho para buscar capas ou cópias.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Digite um gênero ou um agrupamento com várias faixas selecionadas e ele é adicionado a todas.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Busque títulos em qualquer alfabeto, como cirílico, japonês ou tailandês.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Uma playlist vazia cujo nome tem só traços aparece como separador na sua árvore de playlists.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "As faixas do rekordbox que sumiam depois de renomear o arquivo voltam a aparecer. E o aviso que só contava quantos arquivos faltavam não aparece mais.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "O Surco ficou mais leve. Uma janela parada não gasta nada, a lista não se redesenha sem parar enquanto analisa, e ele abre mais rápido com muita música analisada.",
+        "in": "1.48.0"
+      }
+    ]
+  },
+  {
     "version": "1.47",
     "date": "December 2, 2026",
     "title": "A grade, à mão",

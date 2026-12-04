@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.48",
+    "date": "December 4, 2026",
+    "title": "Sonen semblant",
+    "items": [
+      {
+        "text": "Nou «Sonen semblant» a Matching. Et mostra les pistes de la teva col·lecció que sonen com la que tens oberta, amb el to i el BPM perquè vegis si mesclen.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Activa-ho a Configuració amb «Cerca pistes que sonen semblant». Surco descarrega YAMNet, un model de so de Google, i escolta la teva música en segon pla. Tot es queda al teu ordinador.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Amb el clic dret, «Cercar semblants» ordena la llista segons com s’assembla cada pista a aquesta.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Selecciona diverses pistes i Matching et mostra les parelles que comparteixen, amb un botó per aparellar-les entre elles.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Si el teu programa DJ és obert, Surco guarda els canvis sense preguntar i els aplica quan el tanques. L’avís porta «Tancar ara» per si no vols esperar.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Amb «Marca les pistes noves amb el meu flux», a Configuració, Cues, Surco posa el teu flux a cada pista nova en desar-la i te la deixa a «Per revisar».",
+        "in": "1.48.0"
+      },
+      {
+        "text": "«A la teva biblioteca» surt sempre, amb una fila per cada biblioteca on envies música. Si hi falta la pista, et diu «No la tens».",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Si Apple Music té la pista dues vegades, desplegues les dues còpies i veus cadascuna davant el teu fitxer. Mentre mires les teves llistes, Surco ja no obre Music pel seu compte per buscar caràtules o còpies.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Escriu un gènere o una agrupació amb diverses pistes seleccionades i s’afegeix a totes.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Cerca títols en qualsevol alfabet, com el ciríl·lic, el japonès o el tai.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Una playlist buida que només té ratlles al nom es dibuixa com a separador al teu arbre de playlists.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Les pistes de rekordbox que deixaven de veure’s en canviar el nom del fitxer tornen a sortir. I ja no salta l’avís que només comptava quants fitxers faltaven.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Surco va més lleuger. La finestra en repòs no gasta res, la llista no es redibuixa sense parar mentre analitza i arrenca abans amb molta música analitzada.",
+        "in": "1.48.0"
+      }
+    ]
+  },
+  {
     "version": "1.47",
     "date": "December 2, 2026",
     "title": "La graella, a mà",
