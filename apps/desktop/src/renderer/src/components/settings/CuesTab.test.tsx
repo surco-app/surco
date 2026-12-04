@@ -528,7 +528,7 @@ describe('CuesTab', () => {
   it('explains in a hint that hiding To review keeps the tracks listed', () => {
     render(<Harness />)
     expect(screen.getByTestId('settings-to-review-shown-hint')).toHaveTextContent(
-      'Tracks that changed format in a conversion and tracks Surco marked with your flow go here, so you can check their cues. If you hide it, Surco keeps listing them.',
+      'Tracks Surco converted or replaced and tracks it marked with your flow go here, so you can check their cues. If you hide it, Surco keeps them.',
     )
   })
 

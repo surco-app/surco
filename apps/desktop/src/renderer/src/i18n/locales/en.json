@@ -500,6 +500,7 @@
     "reviewed": "Reviewed · {{name}}",
     "matchingRemoved": "Matching pair removed · {{name}}",
     "suggestionDismissed": "Suggestion dismissed",
+    "toReviewHidden": "To review hidden",
     "clearedMeta_one": "Metadata cleared on {{count}} track",
     "clearedMeta_other": "Metadata cleared on {{count}} tracks",
     "filledMeasured_one": "{{count}} track filled in",
@@ -2297,7 +2298,7 @@
       "autoMarkNew": "Mark new tracks with my flow",
       "autoMarkNewHint": "After saving a new track, Surco places your flow on it and lists it in To review.",
       "toReviewShown": "Show To review",
-      "toReviewShownHint": "Tracks that changed format in a conversion and tracks Surco marked with your flow go here, so you can check their cues. If you hide it, Surco keeps listing them.",
+      "toReviewShownHint": "Tracks Surco converted or replaced and tracks it marked with your flow go here, so you can check their cues. If you hide it, Surco keeps them.",
       "lettersByTimeHint": "A is always the first cue of the track. Turn it off if each letter is a fixed pad for you.",
       "autoMarkOnOpen": "Suggest marks when a track without cues opens",
       "phrases": {

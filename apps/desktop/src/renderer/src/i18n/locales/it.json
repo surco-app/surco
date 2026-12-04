@@ -500,6 +500,7 @@
     "reviewed": "Rivisto · {{name}}",
     "matchingRemoved": "Matching rimosso · {{name}}",
     "suggestionDismissed": "Suggerimento ignorato",
+    "toReviewHidden": "Da rivedere nascosta",
     "clearedMeta_one": "Metadati cancellati in {{count}} brano",
     "clearedMeta_other": "Metadati cancellati in {{count}} brani",
     "filledMeasured_one": "{{count}} brano compilato",
@@ -2297,7 +2298,7 @@
       "autoMarkNew": "Segna i brani nuovi con il mio flusso",
       "autoMarkNewHint": "Dopo aver salvato un brano nuovo, Surco ci mette il tuo flusso e lo lascia in Da rivedere.",
       "toReviewShown": "Mostra Da rivedere",
-      "toReviewShownHint": "Qui finiscono i brani che hanno cambiato formato nella conversione e quelli che Surco ha segnato con il tuo flusso, così puoi controllare i loro cue. Se la nascondi, Surco continua a registrarli.",
+      "toReviewShownHint": "Qui finiscono i brani che Surco ha convertito o sostituito e quelli che ha segnato con il tuo flusso, così puoi controllare i loro cue. Se la nascondi, Surco li conserva.",
       "lettersByTimeHint": "La A è sempre il primo cue del brano. Disattivalo se per te ogni lettera è un pad fisso.",
       "autoMarkOnOpen": "Suggerisci segni quando apri un brano senza cue",
       "phrases": {

@@ -245,6 +245,7 @@ export const SourceTree = memo(function SourceTree({
   const menuRef = useRef<HTMLDivElement | null>(null)
   const [menuAt, setMenuAt] = useState({ x: 0, y: 0 })
   const menuOpener = useRef<HTMLElement | null>(null)
+  const treeRef = useRef<HTMLDivElement>(null)
   const menuOpen = menu !== null
   useEffect(() => {
     if (!menuOpen) return
@@ -745,6 +746,7 @@ export const SourceTree = memo(function SourceTree({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: swallows drops that miss a playlist; nothing to operate here
     <div
+      ref={treeRef}
       data-testid="source-tree"
       onDrop={(e) => {
         // A drop that misses a playlist (a folder, the gaps, the title, the search box) must
@@ -875,6 +877,13 @@ export const SourceTree = memo(function SourceTree({
                 role="menuitem"
                 data-testid="source-tree-hide-to-review"
                 onClick={() => {
+                  // The row the menu came from goes with the list, so the focus lands on the
+                  // row after it (or before, at the end) rather than dropping to the page.
+                  const rows = [
+                    ...(treeRef.current?.querySelectorAll<HTMLElement>('[data-list-row]') ?? []),
+                  ]
+                  const at = menuOpener.current ? rows.indexOf(menuOpener.current) : -1
+                  menuOpener.current = rows[at + 1] ?? rows[at - 1] ?? treeRef.current
                   onHideToReview?.()
                   setMenu(null)
                 }}

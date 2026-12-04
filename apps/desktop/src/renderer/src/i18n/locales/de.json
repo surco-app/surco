@@ -500,6 +500,7 @@
     "reviewed": "Geprüft · {{name}}",
     "matchingRemoved": "Matching entfernt · {{name}}",
     "suggestionDismissed": "Vorschlag verworfen",
+    "toReviewHidden": "Zu prüfen ausgeblendet",
     "clearedMeta_one": "Metadaten in {{count}} Track gelöscht",
     "clearedMeta_other": "Metadaten in {{count}} Tracks gelöscht",
     "filledMeasured_one": "{{count}} Track ausgefüllt",
@@ -2297,7 +2298,7 @@
       "autoMarkNew": "Neue Tracks mit meinem Ablauf markieren",
       "autoMarkNewHint": "Nach dem Speichern eines neuen Tracks setzt Surco deinen Ablauf darauf und führt ihn unter Zu prüfen auf.",
       "toReviewShown": "Zu prüfen anzeigen",
-      "toReviewShownHint": "Hier landen Tracks, die bei der Konvertierung das Format gewechselt haben, und Tracks, die Surco mit deinem Ablauf markiert hat, damit du ihre Cues prüfen kannst. Wenn du die Liste ausblendest, führt Surco sie trotzdem weiter.",
+      "toReviewShownHint": "Hier landen Tracks, die Surco konvertiert oder ersetzt hat, und Tracks, die es mit deinem Ablauf markiert hat, damit du ihre Cues prüfen kannst. Wenn du die Liste ausblendest, behält Surco sie.",
       "lettersByTimeHint": "A ist immer der erste Cue im Track. Schalte es aus, wenn jeder Buchstabe für dich ein festes Pad ist.",
       "autoMarkOnOpen": "Marken vorschlagen, wenn ein Track ohne Cues geöffnet wird",
       "phrases": {

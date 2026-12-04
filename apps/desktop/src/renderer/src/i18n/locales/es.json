@@ -500,6 +500,7 @@
     "reviewed": "Revisada · {{name}}",
     "matchingRemoved": "Matching quitado · {{name}}",
     "suggestionDismissed": "Sugerencia descartada",
+    "toReviewHidden": "Para revisar oculta",
     "clearedMeta_one": "Metadatos borrados en {{count}} pista",
     "clearedMeta_other": "Metadatos borrados en {{count}} pistas",
     "filledMeasured_one": "{{count}} pista rellenada",
@@ -2297,7 +2298,7 @@
       "autoMarkNew": "Marcar las pistas nuevas con mi flujo",
       "autoMarkNewHint": "Al guardar una pista nueva, Surco le pone tu flujo y la deja en Para revisar.",
       "toReviewShown": "Mostrar Para revisar",
-      "toReviewShownHint": "Aquí van las pistas que cambiaron de formato al convertirlas y las que Surco marcó con tu flujo, para que compruebes sus cues. Si la ocultas, Surco las sigue apuntando.",
+      "toReviewShownHint": "Aquí van las pistas que Surco convirtió o sustituyó y las que marcó con tu flujo, para que compruebes sus cues. Si la ocultas, Surco las sigue guardando.",
       "lettersByTimeHint": "La A siempre es el primer cue de la pista. Apágalo si cada letra es un pad fijo para ti.",
       "autoMarkOnOpen": "Sugerir marcas al abrir una pista sin cues",
       "phrases": {

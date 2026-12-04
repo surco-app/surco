@@ -770,6 +770,7 @@ export default function App(): React.JSX.Element {
     matchingDismissed,
     suggestionsOpen,
     showListWaves,
+    toReviewShown,
   } = viewPrefsOf(settings)
   // Refs so the prefetch callback can stay stable (memoized rows depend on it)
   // while still reading the latest spectrum/token settings on each hover.
@@ -944,7 +945,7 @@ export default function App(): React.JSX.Element {
     replacedEntries,
     selectedPaths,
     hiddenSources,
-    toReviewShown: settings?.toReviewShown !== false,
+    toReviewShown,
     libraryFolders: settings && [
       settings.rekordboxDbPath,
       settings.engineLibraryDir,
@@ -5213,7 +5214,10 @@ export default function App(): React.JSX.Element {
   )
   const toggleRailNames = useStableCallback(() => saveSettings({ showRailNames: !showRailNames }))
   const toggleSidebar = useStableCallback(() => saveSettings({ showSidebar: !showSidebar }))
-  const hideToReview = useStableCallback(() => saveSettings({ toReviewShown: false }))
+  const hideToReview = useStableCallback(() => {
+    saveSettings({ toReviewShown: false })
+    offerUndo(tr('notices.toReviewHidden'), () => saveSettings({ toReviewShown: true }))
+  })
   // A remount-keyed confetti burst: bumping the key mounts a fresh <Confetti>, so the ⌘K
   // command can fire it again and again. The burst tears itself down once it settles.
   const [confettiBurst, setConfettiBurst] = useState(0)

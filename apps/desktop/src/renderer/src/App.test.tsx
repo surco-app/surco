@@ -8916,7 +8916,31 @@ describe('App source playlists', () => {
         ]),
       )
       expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
-      expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
+      expect(screen.getAllByTestId('app-notice').map((n) => n.textContent)).toEqual([
+        expect.stringContaining(i18n.t('notices.toReviewHidden')),
+      ])
+    })
+
+    // Hiding from a right click is one slip away from a click on the row: the notice says
+    // what happened and takes it back, instead of sending the DJ to Settings to find it.
+    it('brings To review back from the Undo of the notice that hiding it shows', async () => {
+      const base = settings()
+      const saveSettings = vi.fn((patch: Partial<Settings>) =>
+        Promise.resolve({ ...base, ...patch }),
+      )
+      await openFactory({
+        saveSettings,
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: reviewReads(),
+      })
+      fireEvent.contextMenu(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      fireEvent.click(await screen.findByTestId('source-tree-hide-to-review'))
+      await waitFor(() =>
+        expect(screen.queryByTestId(`source-node-${TO_REVIEW_ID}`)).not.toBeInTheDocument(),
+      )
+      fireEvent.click(await screen.findByTestId('app-notice-action'))
+      expect(saveSettings.mock.calls.at(-1)?.[0]).toEqual({ toReviewShown: true })
+      expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
     })
 
     // Hiding is only the sidebar row: Surco keeps listing the tracks, and the editor still

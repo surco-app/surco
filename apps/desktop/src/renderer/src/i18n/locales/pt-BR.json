@@ -500,6 +500,7 @@
     "reviewed": "Revisada · {{name}}",
     "matchingRemoved": "Matching removido · {{name}}",
     "suggestionDismissed": "Sugestão descartada",
+    "toReviewHidden": "Para revisar oculta",
     "clearedMeta_one": "Metadados apagados em {{count}} faixa",
     "clearedMeta_other": "Metadados apagados em {{count}} faixas",
     "filledMeasured_one": "{{count}} faixa preenchida",
@@ -2297,7 +2298,7 @@
       "autoMarkNew": "Marcar as faixas novas com o meu fluxo",
       "autoMarkNewHint": "Ao salvar uma faixa nova, o Surco aplica o seu fluxo nela e a deixa em Para revisar.",
       "toReviewShown": "Mostrar Para revisar",
-      "toReviewShownHint": "Aqui entram as faixas que mudaram de formato na conversão e as que o Surco marcou com o seu fluxo, para você conferir os cues. Se você ocultar, o Surco continua listando.",
+      "toReviewShownHint": "Aqui entram as faixas que o Surco converteu ou substituiu e as que ele marcou com o seu fluxo, para você conferir os cues. Se você ocultar, o Surco continua guardando.",
       "lettersByTimeHint": "A é sempre o primeiro cue da faixa. Desligue se cada letra for um pad fixo para você.",
       "autoMarkOnOpen": "Sugerir marcas ao abrir uma faixa sem cues",
       "phrases": {

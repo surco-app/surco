@@ -1197,6 +1197,32 @@ describe('SourceTree To review', () => {
     expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
   })
 
+  // The row the menu came from is gone once hidden: the focus moves to the next row instead
+  // of dropping to the page, so the keyboard carries on in the tree.
+  it('moves the focus to the next row once To review is hidden', () => {
+    function Tree() {
+      const [nodes, setNodes] = useState([REVIEW, ...NODES])
+      return (
+        <SourceTree
+          width={236}
+          title="rekordbox"
+          source="rekordbox"
+          nodes={nodes}
+          failed={false}
+          selectedId={null}
+          onSelect={vi.fn()}
+          onHideToReview={() => setNodes(NODES)}
+        />
+      )
+    }
+    render(<Tree />)
+    node().focus()
+    fireEvent.contextMenu(node(), { clientX: 10, clientY: 10 })
+    fireEvent.click(screen.getByTestId('source-tree-hide-to-review'))
+    expect(screen.queryByTestId(`source-node-${TO_REVIEW_ID}`)).not.toBeInTheDocument()
+    expect(screen.getByTestId('source-node-cant')).toHaveFocus()
+  })
+
   it('opens no menu on To review when nothing can hide it', () => {
     setup(null, true, [REVIEW, ...NODES])
     fireEvent.contextMenu(node(), { clientX: 10, clientY: 10 })

@@ -500,6 +500,7 @@
     "reviewed": "確認済み · {{name}}",
     "matchingRemoved": "Matchingを解除 · {{name}}",
     "suggestionDismissed": "候補を無視",
+    "toReviewHidden": "要確認を非表示",
     "clearedMeta_one": "{{count}} トラックのメタデータを消去しました",
     "clearedMeta_other": "{{count}} トラックのメタデータを消去しました",
     "filledMeasured_one": "{{count}} トラックに入力しました",
@@ -2297,7 +2298,7 @@
       "autoMarkNew": "新しいトラックを自分のフローでマーク",
       "autoMarkNewHint": "新しいトラックを保存すると、Surco があなたのフローを配置し、要確認に追加します。",
       "toReviewShown": "要確認を表示",
-      "toReviewShownHint": "変換でフォーマットが変わったトラックと、Surco があなたのフローでマークしたトラックがここに入ります。キューを確認できます。非表示にしても、Surco は記録を続けます。",
+      "toReviewShownHint": "Surco が変換または置き換えたトラックと、あなたのフローでマークしたトラックがここに入ります。キューを確認できます。非表示にしても、Surco は保持し続けます。",
       "lettersByTimeHint": "A は常にトラックの最初のキューになります。各文字を固定のパッドとして使っている場合はオフにしてください。",
       "autoMarkOnOpen": "キューのないトラックを開いたときにマークを提案",
       "phrases": {

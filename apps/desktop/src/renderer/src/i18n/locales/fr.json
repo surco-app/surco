@@ -500,6 +500,7 @@
     "reviewed": "Vérifié · {{name}}",
     "matchingRemoved": "Matching retiré · {{name}}",
     "suggestionDismissed": "Suggestion ignorée",
+    "toReviewHidden": "À vérifier masquée",
     "clearedMeta_one": "Métadonnées effacées sur {{count}} morceau",
     "clearedMeta_other": "Métadonnées effacées sur {{count}} morceaux",
     "filledMeasured_one": "{{count}} morceau rempli",
@@ -2297,7 +2298,7 @@
       "autoMarkNew": "Marquer les nouveaux morceaux avec mon flux",
       "autoMarkNewHint": "Après l’enregistrement d’un nouveau morceau, Surco y place ton flux et le range dans À vérifier.",
       "toReviewShown": "Afficher À vérifier",
-      "toReviewShownHint": "Ici arrivent les morceaux dont le format a changé à la conversion et ceux que Surco a marqués avec ton flux, pour que tu vérifies leurs cues. Si tu la masques, Surco continue de les noter.",
+      "toReviewShownHint": "Ici arrivent les morceaux que Surco a convertis ou remplacés et ceux qu’il a marqués avec ton flux, pour que tu vérifies leurs cues. Si tu la masques, Surco les garde.",
       "lettersByTimeHint": "A est toujours le premier cue du morceau. Désactive-le si chaque lettre est un pad fixe pour toi.",
       "autoMarkOnOpen": "Suggérer des marques à l’ouverture d’un morceau sans cues",
       "phrases": {
