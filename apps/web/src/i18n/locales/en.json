@@ -1305,7 +1305,7 @@
     },
     "replace": {
       "title": "Upgrade the file. Your playlists never notice.",
-      "lede": "If the track is already in your Apple Music, the button reads “Replace”. Surco swaps the file and every program points to the new one, so you never add the track back to each playlist by hand.",
+      "lede": "If the track is already in your Apple Music or your DJ program, the button offers “Replace”. Surco swaps the file and every program points to the new one, so you never add the track back to each playlist by hand.",
       "convertAll": "Convert 1 track",
       "search": "Search tracks",
       "file": "File",
@@ -1315,8 +1315,8 @@
       "fieldAlbum": "Album",
       "button": "Replace",
       "converting": "Converting to AIFF…",
-      "appleMusic": "Adding to Apple Music…",
-      "added": "✓ Added to Apple Music",
+      "appleMusic": "Replacing in Apple Music…",
+      "added": "✓ Replaced in Apple Music",
       "activity": "Activity",
       "activityRow": "Updating rekordbox's collection",
       "activityDetail": "1 track now points at the new file",
@@ -1335,11 +1335,11 @@
         },
         "playlists": {
           "title": "Playlists, untouched",
-          "text": "The track stays in every playlist it was in, cues included."
+          "text": "The track stays in every playlist it was in, and its cues move with the audio if the new copy starts a little earlier or later."
         },
         "programs": {
           "title": "In every program",
-          "text": "Apple Music, and rekordbox, Engine DJ and Traktor too if you sync them."
+          "text": "Apple Music, plus rekordbox, Engine DJ, Traktor, Serato and VirtualDJ if you sync them."
         }
       }
     },

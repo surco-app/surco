@@ -1307,7 +1307,7 @@
     },
     "replace": {
       "title": "ファイルをアップグレード。プレイリストはそのまま。",
-      "lede": "すでにApple Musicにあるトラックなら、ボタンは「置き換え」に変わります。Surcoがファイルを差し替え、各アプリが新しいファイルを参照するので、プレイリストごとに手作業で追加し直す必要はありません。",
+      "lede": "トラックがすでにApple MusicやDJアプリに入っていれば、ボタンに「置き換え」が出ます。Surcoがファイルを差し替え、各アプリが新しいファイルを参照するので、プレイリストごとに入れ直す必要はありません。",
       "convertAll": "1 トラックを変換",
       "search": "トラックを検索",
       "file": "ファイル",
@@ -1317,8 +1317,8 @@
       "fieldAlbum": "アルバム",
       "button": "置き換え",
       "converting": "AIFFに変換中…",
-      "appleMusic": "Apple Music に追加中…",
-      "added": "✓ Apple Music に追加されました",
+      "appleMusic": "Apple Music で置き換え中…",
+      "added": "✓ Apple Music で置き換えました",
       "activity": "アクティビティ",
       "activityRow": "rekordboxのコレクションを更新しています",
       "activityDetail": "1 トラックが新しいファイルを指すようになりました",
@@ -1337,11 +1337,11 @@
         },
         "playlists": {
           "title": "プレイリストはそのまま",
-          "text": "トラックは元のすべてのプレイリストに、キューごと残ります。"
+          "text": "トラックは元のすべてのプレイリストに残り、新しいファイルの始まりが少し前後していても、キューは音に合わせて移動します。"
         },
         "programs": {
           "title": "すべてのアプリで",
-          "text": "Apple Musicに加え、同期していればrekordbox、Engine DJ、Traktorも。"
+          "text": "Apple Musicに加え、同期していればrekordbox、Engine DJ、Traktor、Serato、VirtualDJにも反映されます。"
         }
       }
     },

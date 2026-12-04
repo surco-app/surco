@@ -1305,7 +1305,7 @@
     },
     "replace": {
       "title": "Melhore o arquivo. Suas playlists nem percebem.",
-      "lede": "Se a faixa já está no seu Apple Music, o botão diz “Substituir”. O Surco troca o arquivo e cada programa passa a apontar para o novo, então você nunca precisa adicionar a faixa de novo, na mão, em cada playlist.",
+      "lede": "Se a faixa já está no seu Apple Music ou no seu programa de DJ, o botão oferece “Substituir”. O Surco troca o arquivo e cada programa passa a apontar para o novo, então você não precisa colocar a faixa de volta em cada playlist à mão.",
       "convertAll": "Converter 1 faixa",
       "search": "Buscar faixas",
       "file": "Arquivo",
@@ -1315,8 +1315,8 @@
       "fieldAlbum": "Álbum",
       "button": "Substituir",
       "converting": "Convertendo para AIFF…",
-      "appleMusic": "Adicionando ao Apple Music…",
-      "added": "✓ Adicionada ao Apple Music",
+      "appleMusic": "Substituindo no Apple Music…",
+      "added": "✓ Substituída no Apple Music",
       "activity": "Atividade",
       "activityRow": "Atualizando a coleção do rekordbox",
       "activityDetail": "1 faixa agora aponta para o arquivo novo",
@@ -1335,11 +1335,11 @@
         },
         "playlists": {
           "title": "Playlists intactas",
-          "text": "A faixa continua em todas as playlists em que estava, com os cues."
+          "text": "A faixa continua em todas as playlists onde estava, e os cues acompanham o áudio se a nova cópia começar um pouco antes ou depois."
         },
         "programs": {
           "title": "Em todos os seus programas",
-          "text": "Apple Music, e também rekordbox, Engine DJ e Traktor se você os sincroniza."
+          "text": "Apple Music, e também rekordbox, Engine DJ, Traktor, Serato e VirtualDJ se você sincronizar."
         }
       }
     },

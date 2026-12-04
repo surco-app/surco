@@ -1307,7 +1307,7 @@
     },
     "replace": {
       "title": "Verbessere die Datei. Deine Playlists merken nichts.",
-      "lede": "Ist der Track schon in deinem Apple Music, heißt der Button „Ersetzen“. Surco tauscht die Datei aus und jedes Programm zeigt auf die neue, du musst den Track also nie wieder von Hand in jede Playlist legen.",
+      "lede": "Ist der Track schon in deinem Apple Music oder deinem DJ-Programm, bietet dir der Button „Ersetzen“ an. Surco tauscht die Datei aus und jedes Programm zeigt auf die neue, du musst den Track also nicht in jeder Playlist neu einfügen.",
       "convertAll": "1 Track konvertieren",
       "search": "Tracks suchen",
       "file": "Datei",
@@ -1317,8 +1317,8 @@
       "fieldAlbum": "Album",
       "button": "Ersetzen",
       "converting": "Wird in AIFF konvertiert…",
-      "appleMusic": "Wird zu Apple Music hinzugefügt…",
-      "added": "✓ Zu Apple Music hinzugefügt",
+      "appleMusic": "Wird in Apple Music ersetzt…",
+      "added": "✓ In Apple Music ersetzt",
       "activity": "Aktivität",
       "activityRow": "rekordbox-Sammlung wird aktualisiert",
       "activityDetail": "1 Track zeigt jetzt auf die neue Datei",
@@ -1337,11 +1337,11 @@
         },
         "playlists": {
           "title": "Playlists, unberührt",
-          "text": "Der Track bleibt in allen Playlists, in denen er war, samt Cues."
+          "text": "Der Track bleibt in allen Playlists, in denen er war, und seine Cues wandern mit dem Audio, wenn die neue Kopie etwas früher oder später beginnt."
         },
         "programs": {
           "title": "In all deinen Programmen",
-          "text": "Apple Music und auch rekordbox, Engine DJ und Traktor, wenn du sie synchronisierst."
+          "text": "Apple Music und auch rekordbox, Engine DJ, Traktor, Serato und VirtualDJ, wenn du sie synchronisierst."
         }
       }
     },

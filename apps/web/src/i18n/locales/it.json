@@ -1305,7 +1305,7 @@
     },
     "replace": {
       "title": "Migliora il file. Le tue playlist non se ne accorgono.",
-      "lede": "Se il brano è già nel tuo Apple Music, il pulsante diventa «Sostituisci». Surco cambia il file e ogni programma punta a quello nuovo, così non devi rimettere a mano il brano in ogni playlist.",
+      "lede": "Se il brano è già nel tuo Apple Music o nel tuo programma DJ, il pulsante ti propone «Sostituisci». Surco cambia il file e ogni programma punta al nuovo, così non devi rimettere il brano a mano in ogni playlist.",
       "convertAll": "Converti 1 brano",
       "search": "Cerca brani",
       "file": "File",
@@ -1315,8 +1315,8 @@
       "fieldAlbum": "Album",
       "button": "Sostituisci",
       "converting": "Conversione in AIFF…",
-      "appleMusic": "Aggiunta ad Apple Music…",
-      "added": "✓ Aggiunto ad Apple Music",
+      "appleMusic": "Sostituzione in Apple Music…",
+      "added": "✓ Sostituito in Apple Music",
       "activity": "Attività",
       "activityRow": "Aggiornamento della collezione di rekordbox",
       "activityDetail": "1 brano ora punta al file nuovo",
@@ -1335,11 +1335,11 @@
         },
         "playlists": {
           "title": "Le playlist, intatte",
-          "text": "Il brano resta in tutte le playlist in cui era, con i suoi cue."
+          "text": "Il brano resta in tutte le playlist in cui era, e i suoi cue si spostano con l’audio se la nuova copia inizia un po’ prima o dopo."
         },
         "programs": {
           "title": "In tutti i tuoi programmi",
-          "text": "Apple Music, e anche rekordbox, Engine DJ e Traktor se li sincronizzi."
+          "text": "Apple Music, e anche rekordbox, Engine DJ, Traktor, Serato e VirtualDJ se li sincronizzi."
         }
       }
     },

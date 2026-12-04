@@ -1305,7 +1305,7 @@
     },
     "replace": {
       "title": "Millora el fitxer. Les teves playlists ni se n'assabenten.",
-      "lede": "Si la pista ja és al teu Apple Music, el botó passa a dir «Substituir». Surco canvia el fitxer i cada programa apunta al nou, així que no has de tornar a ficar la pista a mà a cada playlist.",
+      "lede": "Si la pista ja és al teu Apple Music o al teu programa de DJ, el botó t’ofereix «Substituir». Surco canvia el fitxer i cada programa apunta al nou, així que no has de tornar a posar la pista a mà a cada playlist.",
       "convertAll": "Convertir 1 pista",
       "search": "Cercar pistes",
       "file": "Fitxer",
@@ -1315,8 +1315,8 @@
       "fieldAlbum": "Àlbum",
       "button": "Substituir",
       "converting": "Convertint a AIFF…",
-      "appleMusic": "Afegint a Apple Music…",
-      "added": "✓ Afegida a Apple Music",
+      "appleMusic": "Substituint a Apple Music…",
+      "added": "✓ Substituït a Apple Music",
       "activity": "Activitat",
       "activityRow": "Actualitzant la col·lecció de rekordbox",
       "activityDetail": "1 pista apuntada al fitxer nou",
@@ -1335,11 +1335,11 @@
         },
         "playlists": {
           "title": "Les playlists, intactes",
-          "text": "La pista continua a totes les playlists on era, amb els seus cues."
+          "text": "La pista continua a totes les playlists on era, i els seus cues es mouen amb l’àudio si la còpia nova comença una mica abans o després."
         },
         "programs": {
           "title": "A tots els teus programes",
-          "text": "Apple Music, i també rekordbox, Engine DJ i Traktor si els sincronitzes."
+          "text": "Apple Music, i també rekordbox, Engine DJ, Traktor, Serato i VirtualDJ si els sincronitzes."
         }
       }
     },

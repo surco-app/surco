@@ -1305,7 +1305,7 @@
     },
     "replace": {
       "title": "Mejora el archivo. Tus playlists ni se enteran.",
-      "lede": "Si la pista ya está en tu Apple Music, el botón pasa a decir «Sustituir». Surco cambia el archivo y cada programa apunta al nuevo, así que no tienes que volver a meter la pista a mano en cada playlist.",
+      "lede": "Si la pista ya está en tu Apple Music o en tu programa DJ, el botón te ofrece «Sustituir». Surco cambia el archivo y cada programa apunta al nuevo, así que no tienes que volver a meter la pista a mano en cada playlist.",
       "convertAll": "Convertir 1 pista",
       "search": "Buscar pistas",
       "file": "Archivo",
@@ -1315,8 +1315,8 @@
       "fieldAlbum": "Álbum",
       "button": "Sustituir",
       "converting": "Convirtiendo a AIFF…",
-      "appleMusic": "Añadiendo a Apple Music…",
-      "added": "✓ Añadido a Apple Music",
+      "appleMusic": "Sustituyendo en Apple Music…",
+      "added": "✓ Sustituido en Apple Music",
       "activity": "Actividad",
       "activityRow": "Actualizando la colección de rekordbox",
       "activityDetail": "1 pista reapuntada al archivo nuevo",
@@ -1335,11 +1335,11 @@
         },
         "playlists": {
           "title": "Las playlists, intactas",
-          "text": "La pista sigue en todas las playlists donde estaba, con sus cues."
+          "text": "La pista sigue en todas las playlists donde estaba, y sus cues se mueven con el audio si la copia nueva empieza antes o después."
         },
         "programs": {
           "title": "En todos tus programas",
-          "text": "Apple Music, y también rekordbox, Engine DJ y Traktor si los sincronizas."
+          "text": "Apple Music, y también rekordbox, Engine DJ, Traktor, Serato y VirtualDJ si los sincronizas."
         }
       }
     },
