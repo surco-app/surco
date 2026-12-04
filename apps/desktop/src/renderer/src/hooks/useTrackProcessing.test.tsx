@@ -303,9 +303,10 @@ describe('useTrackProcessing', () => {
     )
   })
 
-  // Only the copy a program holds as this very file is measured: its entry follows the file.
-  // rekordbox holding another copy by title must not hide that Traktor holds the file itself.
-  it("prefers a program holding the converted file itself over another program's copy", async () => {
+  // To review keeps one old file and one shift for every program the track is pending in. With
+  // rekordbox holding another copy by title, the first program's copy is the one named, so main
+  // measures nothing and rekordbox's row is not handed a shift taken against Traktor's file.
+  it("names the first followed program's copy even when a later one holds the file itself", async () => {
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.aiff' })
     setApi({ processTrack })
     const client = new QueryClient()
@@ -326,7 +327,7 @@ describe('useTrackProcessing', () => {
     await act(async () => {
       await result.current.processAll(tracks)
     })
-    expect(processTrack.mock.calls[0][0].reviewAgainst).toBe('/m/a.wav')
+    expect(processTrack.mock.calls[0][0].reviewAgainst).toBe('/r/old.mp3')
   })
 
   it('names no copy for a program Surco does not follow', async () => {

@@ -579,6 +579,20 @@ describe('a conversion measured against the copy its programs held', () => {
     expect(wholeDecodes.filter((args) => !args.includes('-ss'))).toEqual([])
   }, 120_000)
 
+  // A trim that keeps less than the head window's usual depth would leave both windows outside
+  // what the new file holds, so they go a third and two thirds into what was kept.
+  it('lines up a conversion that keeps only a short stretch', async () => {
+    const copy = fresh('short.wav')
+    derive(oldWav, copy, ['-t', '180'])
+
+    const { written } = await replace(copy, fresh('Song.aiff'), undefined, {
+      reviewAgainst: copy,
+      trim: { startSec: 60, endSec: 140 },
+    })
+
+    expect(written.replaceShift).toEqual({ lined: true })
+  }, 120_000)
+
   // ffmpeg skips a LAME MP3's header frame and encoder delay and keeps a header-less MP3's, so
   // the new file holds exactly what the measure decodes from the old one. What rekordbox and
   // Traktor draw ahead of that decode is the codec rule's to correct on the cues, not a shift of
@@ -662,7 +676,9 @@ describe('a conversion measured against the copy its programs held', () => {
     expect(written.replaceShift).toBeUndefined()
   }, 120_000)
 
-  // The DJ asked for the new file: a measure that fails only costs the report.
+  // The DJ asked for the new file: a measure that fails only costs the report. The old file is
+  // the input the conversion just read, so "couldn't be read" would not be true: Surco could not
+  // compare them.
   it('finishes the conversion when the measure fails', async () => {
     const copy = programCopy('old.wav')
     watch.shiftWorkerFails = true
@@ -671,7 +687,7 @@ describe('a conversion measured against the copy its programs held', () => {
     const { written } = await replace(copy, out, undefined, { reviewAgainst: copy })
 
     expect(existsSync(out)).toBe(true)
-    expect(written.replaceShift).toEqual({ unmoved: 'unreadable' })
+    expect(written.replaceShift).toEqual({ unmoved: 'noMatch' })
   }, 120_000)
 
   it('stops on a cancel during the measure', async () => {

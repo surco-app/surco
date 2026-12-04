@@ -3400,7 +3400,8 @@ export async function convertAudio(
       } catch (err) {
         if (isCancelled?.()) throw errorWithKey('conversionCancelled')
         log.warn(`${kind} shift not measured for ${basename(output)}: ${err}`)
-        return { unmoved: 'unreadable' }
+        // Under review the old file is the input this conversion just read, so it was readable.
+        return { unmoved: kind === 'replace' ? 'unreadable' : 'noMatch' }
       } finally {
         clearInterval(watchShiftCancel)
       }
@@ -4379,8 +4380,16 @@ export async function measureReplaceShift(
   const keptEnd = Math.min(duration, trimmed?.endSec ?? duration)
   const width = REPLACE_WINDOW_SECONDS * PAIR_RATE
   const wide = width + 2 * REPLACE_REACH_SECONDS * PAIR_RATE
-  const headAt = startSec + REPLACE_HEAD_AT_SECONDS
-  const tailAt = keptEnd - REPLACE_TAIL_BEFORE_END_SECONDS - REPLACE_WINDOW_SECONDS
+  let headAt = startSec + REPLACE_HEAD_AT_SECONDS
+  let tailAt = keptEnd - REPLACE_TAIL_BEFORE_END_SECONDS - REPLACE_WINDOW_SECONDS
+  // A conversion of the copy itself holds the same audio, so the depth that keeps a replacement's
+  // windows out of looped intros buys nothing when a trim keeps too little for both: they go a
+  // third and two thirds into what was kept instead of giving up.
+  if (trimmed && tailAt < headAt + REPLACE_WINDOW_SECONDS) {
+    const kept = keptEnd - startSec
+    headAt = startSec + kept / 3 - REPLACE_WINDOW_SECONDS / 2
+    tailAt = startSec + (2 * kept) / 3 - REPLACE_WINDOW_SECONDS / 2
+  }
   const tailWanted = tailAt >= headAt + REPLACE_WINDOW_SECONDS
   const windowAt = (t: number) => ({
     old: decodeReplaceWindow(old, t, width, false, signal),
