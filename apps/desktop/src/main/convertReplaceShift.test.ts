@@ -21,7 +21,10 @@ const watch = vi.hoisted(() => ({
   traktorCueOffsetMs: 0,
   killDelayMs: 0,
   shiftWorkerFails: false,
-  shiftWorkerAnswer: undefined as { moved: number } | { unmoved: 'noMatch' } | undefined,
+  shiftWorkerAnswer: undefined as
+    | { moved: number }
+    | { unmoved: 'noMatch' | 'unreadable' }
+    | undefined,
 }))
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
@@ -687,6 +690,17 @@ describe('a conversion measured against the copy its programs held', () => {
     const { written } = await replace(copy, out, undefined, { reviewAgainst: copy })
 
     expect(existsSync(out)).toBe(true)
+    expect(written.replaceShift).toEqual({ unmoved: 'noMatch' })
+  }, 120_000)
+
+  it('says it could not compare when the measure reads the old file as unreadable', async () => {
+    const copy = programCopy('old.wav')
+    watch.shiftWorkerAnswer = { unmoved: 'unreadable' }
+
+    const { written } = await replace(copy, fresh('Song.aiff'), undefined, {
+      reviewAgainst: copy,
+    })
+
     expect(written.replaceShift).toEqual({ unmoved: 'noMatch' })
   }, 120_000)
 

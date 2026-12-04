@@ -3395,13 +3395,16 @@ export async function convertAudio(
       const watchShiftCancel = setInterval(() => {
         if (isCancelled?.()) measuringShift.abort()
       }, CANCEL_POLL_MS)
+      // Under review the old file is the input this conversion just read, so it was readable:
+      // whatever failed, Surco could not compare the two.
+      const unreadable: ReplaceShift = { unmoved: kind === 'replace' ? 'unreadable' : 'noMatch' }
       try {
-        return await measureReplaceShift(old, tmp, measuringShift.signal, trimmed)
+        const shift = await measureReplaceShift(old, tmp, measuringShift.signal, trimmed)
+        return 'unmoved' in shift && shift.unmoved === 'unreadable' ? unreadable : shift
       } catch (err) {
         if (isCancelled?.()) throw errorWithKey('conversionCancelled')
         log.warn(`${kind} shift not measured for ${basename(output)}: ${err}`)
-        // Under review the old file is the input this conversion just read, so it was readable.
-        return { unmoved: kind === 'replace' ? 'unreadable' : 'noMatch' }
+        return unreadable
       } finally {
         clearInterval(watchShiftCancel)
       }

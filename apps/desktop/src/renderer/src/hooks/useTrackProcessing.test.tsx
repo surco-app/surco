@@ -330,6 +330,43 @@ describe('useTrackProcessing', () => {
     expect(processTrack.mock.calls[0][0].reviewAgainst).toBe('/r/old.mp3')
   })
 
+  // To review keeps one shift for every program the track is pending in, and main measures only
+  // when the copy named is the converted file itself: that shift has to be true for each one.
+  describe('with two programs following the track', () => {
+    const named = async (rekordbox: string, traktor: string) => {
+      const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.aiff' })
+      setApi({ processTrack })
+      const client = new QueryClient()
+      const row = (contentId: string, path: string) => [
+        { contentId, path, title: 'Title', artist: 'Artist', durationSec: 312 },
+      ]
+      client.setQueryData(['source-collection', 'rekordbox'], row('1', rekordbox))
+      client.setQueryData(['source-collection', 'traktor'], row('2', traktor))
+      const tracks = [track({ id: 'a', duration: 312 })]
+      const followed = { syncRekordbox: true, syncTraktor: true } as Settings
+      const { result } = renderHook(
+        () => useTrackProcessing({ tracks, settings: followed, updateTrack: vi.fn() }),
+        { wrapper: withClient(client) },
+      )
+      await act(async () => {
+        await result.current.processAll(tracks)
+      })
+      return processTrack.mock.calls[0][0].reviewAgainst
+    }
+
+    it('names the other copy when only the first program holds the file itself', async () => {
+      expect(await named('/m/a.wav', '/t/old.mp3')).toBe('/t/old.mp3')
+    })
+
+    it('names the other copy when only a later program holds the file itself', async () => {
+      expect(await named('/t/old.mp3', '/m/a.wav')).toBe('/t/old.mp3')
+    })
+
+    it('names the file itself when every program holds it', async () => {
+      expect(await named('/m/a.wav', '/m/a.wav')).toBe('/m/a.wav')
+    })
+  })
+
   it('names no copy for a program Surco does not follow', async () => {
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.aiff' })
     setApi({ processTrack })
