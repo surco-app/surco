@@ -147,7 +147,7 @@ function candidateRows(db: RekordboxDb, path: string): ContentRow[] {
           AND FileType <> ?
           AND (rb_local_deleted IS NULL OR rb_local_deleted = 0)`,
     )
-    .all(...fileNameForms(path), STREAMING_FILE_TYPE) as ContentRow[]
+    .all(...sameFileNameArgs(path), STREAMING_FILE_TYPE) as ContentRow[]
 }
 
 // Finds the collection entry for a file Surco is about to replace.
@@ -173,7 +173,17 @@ export const rekordboxPathKey = (options: PathMatchOptions = {}): ((path: string
 // SQLite's NOCASE folds neither case beyond ASCII nor Unicode forms, and macOS and the NAS
 // hand Surco decomposed names while rekordbox keeps whichever form it was given. The name
 // is asked for in both forms; rekordboxPathKey compares what comes back.
-export const SAME_FILE_NAME = 'FileNameL COLLATE NOCASE IN (?, ?)'
+// rekordbox repoints FolderPath when a file is renamed but leaves FileNameL behind (87 of
+// the DJ's 2366 rows, renamed "01 Title.wav" by Music), so the end of FolderPath is asked
+// too. LIKE reads "_" and "%" in a name as wildcards: that only lets extra rows through to
+// the full path comparison, never a wrong one past it.
+export const SAME_FILE_NAME =
+  '(FileNameL COLLATE NOCASE IN (?, ?) OR FolderPath LIKE ? OR FolderPath LIKE ?)'
+
+export function sameFileNameArgs(path: string): [string, string, string, string] {
+  const [nfc, nfd] = fileNameForms(path)
+  return [nfc, nfd, `%/${nfc}`, `%/${nfd}`]
+}
 
 // A UNC path (\\NAS\share\...) keeps its backslashes, so its name starts after the last
 // of either separator. Only there: on macOS a backslash can be part of a file name.
@@ -213,15 +223,17 @@ export function trackFinder(db: RekordboxDb): TrackFinder {
     )
     .all(STREAMING_FILE_TYPE) as ContentRow[]
   for (const row of rows) {
-    const name = asciiFolded(row.FileNameL)
-    const sameName = byName.get(name)
-    if (sameName) sameName.push(row)
-    else byName.set(name, [row])
+    const names = new Set([row.FileNameL, fileNameForms(row.FolderPath)[0]].map(asciiFolded))
+    for (const name of names) {
+      const sameName = byName.get(name)
+      if (sameName) sameName.push(row)
+      else byName.set(name, [row])
+    }
   }
   return (path, options = {}) => {
     const names = new Set(fileNameForms(path).map(asciiFolded))
     return matchOf(
-      [...names].flatMap((name) => byName.get(name) ?? []),
+      [...new Set([...names].flatMap((name) => byName.get(name) ?? []))],
       path,
       options,
     )

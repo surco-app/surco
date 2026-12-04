@@ -358,6 +358,41 @@ describe.each([
     expect(single(found).id).toBe('700000002')
     db.close()
   })
+
+  // rekordbox repoints FolderPath when a file moves but leaves FileNameL as it was: Music
+  // renamed 87 of the DJ's 2366 files to "01 Title.wav" and their rows still say
+  // "Title.wav". Looked up by FileNameL alone, their playlists, tags and cues were out of
+  // reach, so the playlists field of a FLAC beside one of them came up empty.
+  it('finds a row whose FileNameL was left behind when its file was renamed', async () => {
+    const stalePath = join(await mkdtemp(join(tmpdir(), 'surco-rb-stale-')), 'master.db')
+    const writer = new Database(stalePath)
+    writer.pragma(`cipher='sqlcipher'`)
+    writer.pragma('legacy=4')
+    writer.pragma(`key='${REKORDBOX_KEY}'`)
+    writer.exec(
+      'CREATE TABLE djmdContent (ID VARCHAR(255) PRIMARY KEY, FolderPath VARCHAR(255), FileNameL VARCHAR(255), FileType INTEGER, FileSize INTEGER, rb_local_deleted TINYINT(1) DEFAULT 0)',
+    )
+    writer
+      .prepare(
+        'INSERT INTO djmdContent (ID, FolderPath, FileNameL, FileType, FileSize) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(
+        '32477609',
+        '/Volumes/Public/Music/Gilly B_/Tonight/01 Tonight (Alternative Mix).wav',
+        'Tonight (Alternative Mix).wav',
+        11,
+        54568550,
+      )
+    writer.close()
+    const db = openRekordboxDb(stalePath)
+    if (!db) throw new Error('fixture did not decrypt')
+    const found = find(
+      db,
+      '/Volumes/Public/Music/Gilly B_/Tonight/01 Tonight (Alternative Mix).wav',
+    )
+    expect(single(found).id).toBe('32477609')
+    db.close()
+  })
 })
 
 describe('findTrackByPath quiet', () => {
