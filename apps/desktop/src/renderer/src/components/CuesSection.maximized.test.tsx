@@ -4443,9 +4443,6 @@ describe('CuesSection maximized replaced track', () => {
     expect(screen.queryByTestId('cues-replaced-pill')).toBeNull()
   })
 
-  // The why of an unmoved track is a warning the DJ acts on, so it reads as one: the same
-  // amber notice as off-grid cues, above the wave, and not a grey line that passes for help.
-  // The header's pill would only repeat it.
   // A replaced track with a cue off its beat showed both notices one under the other, and
   // the slot grew under the DJ's hand, pushing the waves down. They share its one line.
   it('keeps the replaced notice and the off-grid bar on one line in the fixed slot', async () => {
@@ -4471,6 +4468,9 @@ describe('CuesSection maximized replaced track', () => {
     expect(slot.style.height).toBe('36px')
   })
 
+  // The why of an unmoved track is a warning the DJ acts on, so it reads as one: the same
+  // amber notice as off-grid cues, above the wave, and not a grey line that passes for help.
+  // The header's pill would only repeat it.
   it('warns of an unmoved track in the notices above the wave, not in the header', async () => {
     setup(null, READ, {
       replacedTracks: async () => [
