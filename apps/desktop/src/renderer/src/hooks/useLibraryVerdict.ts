@@ -248,7 +248,8 @@ export function useLibraryVerdict({
     let cancelled = false
     void window.api
       .appleMusicEntryLocation(copyId)
-      .catch(() => '')
+      // A busy Music failing (-54, -1728) says no more about the file than a closed one.
+      .catch(() => null)
       .then((path) => {
         if (cancelled) return
         if (path) setOfferedPath({ id: copyId, path })

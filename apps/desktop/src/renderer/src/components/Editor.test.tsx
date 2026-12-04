@@ -7081,7 +7081,7 @@ describe('Editor Apple Music library section', () => {
     platform?: string
     music?: boolean
     index?: AppleMusicIndex
-    location?: string | null
+    location?: string | null | Error
     hereDuration?: number
     libraryDuration?: number | null
     resolved?: boolean
@@ -7104,7 +7104,9 @@ describe('Editor Apple Music library section', () => {
     api.appleMusicEntryLocation =
       location === 'pending'
         ? vi.fn(() => new Promise<string>(() => {}))
-        : vi.fn().mockResolvedValue(location)
+        : location instanceof Error
+          ? vi.fn().mockRejectedValue(location)
+          : vi.fn().mockResolvedValue(location)
     const readable = libraryProperties ?? {
       ...mp3Copy,
       container: 'wav',
@@ -8052,6 +8054,24 @@ describe('Editor Apple Music library section', () => {
       })
       await waitFor(() => expect(api.appleMusicEntryLocation).toHaveBeenCalledTimes(1))
       await settle()
+      api.appleMusicEntryLocation = vi.fn().mockResolvedValue('/Music/Strobe.wav')
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      await waitFor(() => expect(api.comparePair).toHaveBeenCalled())
+    })
+
+    // A busy Music answering -54 says nothing about the file; the copy is not called gone,
+    // and it is asked about again once Music may answer.
+    it('never says the Apple Music copy is not found when Music failed to say where it lives, and asks again', async () => {
+      const { api } = renderWithLibraryCopy({
+        here: aifLoudness,
+        library: wavLoudness,
+        location: new Error('-54'),
+      })
+      await waitFor(() => expect(api.appleMusicEntryLocation).toHaveBeenCalledTimes(1))
+      await settle()
+      expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'unmeasurable')
       api.appleMusicEntryLocation = vi.fn().mockResolvedValue('/Music/Strobe.wav')
       act(() => {
         window.dispatchEvent(new Event('focus'))
