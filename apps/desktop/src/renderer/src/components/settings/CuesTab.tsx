@@ -656,6 +656,26 @@ export function CuesTab({
             </button>
           </div>
           <div
+            data-search-id="cueFlows.toReviewShown"
+            className="flex items-center gap-1.5 px-3.5 py-2.5"
+          >
+            <CheckboxRow
+              testid="settings-to-review-shown"
+              checked={synced.toReviewShown}
+              onChange={(v) => patch('toReviewShown', v)}
+              label={tr('settings.cueFlows.toReviewShown')}
+            />
+            <button
+              type="button"
+              data-testid="settings-to-review-shown-hint"
+              className="press relative inline-flex rounded text-fg-faint hover:text-fg focus-visible:text-fg"
+            >
+              <Info className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="sr-only">{tr('settings.cueFlows.toReviewShownHint')}</span>
+              <Tooltip label={tr('settings.cueFlows.toReviewShownHint')} />
+            </button>
+          </div>
+          <div
             data-testid="cue-letters"
             data-search-id="cueFlows.lettersByTime"
             className="flex items-center gap-1.5 px-3.5 py-2.5"

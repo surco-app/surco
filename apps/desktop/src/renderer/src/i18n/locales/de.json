@@ -2296,6 +2296,8 @@
       "lettersByTime": "Buchstaben nach Position im Track",
       "autoMarkNew": "Neue Tracks mit meinem Ablauf markieren",
       "autoMarkNewHint": "Nach dem Speichern eines neuen Tracks setzt Surco deinen Ablauf darauf und führt ihn unter Zu prüfen auf.",
+      "toReviewShown": "Zu prüfen anzeigen",
+      "toReviewShownHint": "Hier landen Tracks, die bei der Konvertierung das Format gewechselt haben, und Tracks, die Surco mit deinem Ablauf markiert hat, damit du ihre Cues prüfen kannst. Wenn du die Liste ausblendest, führt Surco sie trotzdem weiter.",
       "lettersByTimeHint": "A ist immer der erste Cue im Track. Schalte es aus, wenn jeder Buchstabe für dich ein festes Pad ist.",
       "autoMarkOnOpen": "Marken vorschlagen, wenn ein Track ohne Cues geöffnet wird",
       "phrases": {

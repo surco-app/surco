@@ -2296,6 +2296,8 @@
       "lettersByTime": "Letras na ordem da faixa",
       "autoMarkNew": "Marcar as faixas novas com o meu fluxo",
       "autoMarkNewHint": "Ao salvar uma faixa nova, o Surco aplica o seu fluxo nela e a deixa em Para revisar.",
+      "toReviewShown": "Mostrar Para revisar",
+      "toReviewShownHint": "Aqui entram as faixas que mudaram de formato na conversão e as que o Surco marcou com o seu fluxo, para você conferir os cues. Se você ocultar, o Surco continua listando.",
       "lettersByTimeHint": "A é sempre o primeiro cue da faixa. Desligue se cada letra for um pad fixo para você.",
       "autoMarkOnOpen": "Sugerir marcas ao abrir uma faixa sem cues",
       "phrases": {

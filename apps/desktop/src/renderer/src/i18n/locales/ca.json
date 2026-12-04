@@ -2296,6 +2296,8 @@
       "lettersByTime": "Lletres en l'ordre de la pista",
       "autoMarkNew": "Marca les pistes noves amb el meu flux",
       "autoMarkNewHint": "En desar una pista nova, Surco hi posa el teu flux i la deixa a Per revisar.",
+      "toReviewShown": "Mostra Per revisar",
+      "toReviewShownHint": "Aquí van les pistes que han canviat de format en convertir-les i les que Surco ha marcat amb el teu flux, perquè comprovis els cues. Si l’amagues, Surco les continua apuntant.",
       "lettersByTimeHint": "L'A sempre és el primer cue de la pista. Apaga-ho si per a tu cada lletra és un pad fix.",
       "autoMarkOnOpen": "Suggerir marques en obrir una pista sense cues",
       "phrases": {

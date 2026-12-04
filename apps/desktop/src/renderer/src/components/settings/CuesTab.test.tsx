@@ -68,6 +68,7 @@ let last: Pick<
   | 'cuePhrasesAuto'
   | 'cueAutoMarkOnOpen'
   | 'cueAutoMarkNew'
+  | 'toReviewShown'
   | 'cueFlowToRekordbox'
   | 'cueFlowToTraktor'
   | 'cueFlowToEngine'
@@ -116,6 +117,7 @@ function Harness({
     cuePhrasesAuto: false,
     cueAutoMarkOnOpen: true,
     cueAutoMarkNew: false,
+    toReviewShown: true,
     cueFlowToRekordbox: true,
     cueFlowToTraktor: true,
     cueFlowToEngine: true,
@@ -508,6 +510,26 @@ describe('CuesTab', () => {
     const toggle = screen.getByTestId('settings-cue-auto-mark-new')
     expect(toggle).toBeVisible()
     expect(toggle).toBeDisabled()
+  })
+
+  it('shows To review by default and lets the DJ hide it', () => {
+    render(<Harness />)
+    const toggle = screen.getByTestId('settings-to-review-shown')
+    expect(toggle).toBeChecked()
+    fireEvent.click(toggle)
+    expect(last?.toReviewShown).toBe(false)
+  })
+
+  it('keeps the To review switch enabled with the Manual flow and with new-track marking off, since hiding the list does not depend on either', () => {
+    render(<Harness active="manual" />)
+    expect(screen.getByTestId('settings-to-review-shown')).toBeEnabled()
+  })
+
+  it('explains in a hint that hiding To review keeps the tracks listed', () => {
+    render(<Harness />)
+    expect(screen.getByTestId('settings-to-review-shown-hint')).toHaveTextContent(
+      'Tracks that changed format in a conversion and tracks Surco marked with your flow go here, so you can check their cues. If you hide it, Surco keeps listing them.',
+    )
   })
 
   it('explains in a hint that a new track gets the flow and lands in To review', () => {
