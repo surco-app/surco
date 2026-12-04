@@ -10,7 +10,8 @@ import type {
   SourcePlaylistEntry,
 } from './types'
 
-export type ApplyAnswer = 'now' | 'later'
+// unknown means the running check failed, so nobody knows whether the program is open.
+export type ApplyAnswer = 'now' | 'later' | 'unknown'
 
 type Awaitable<T> = T | Promise<T>
 

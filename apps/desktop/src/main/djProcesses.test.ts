@@ -356,9 +356,11 @@ describe('createAskToApply', () => {
     expect(await askToApply(['rekordbox'])).toEqual({ rekordbox: 'later' })
     expect(quit).not.toHaveBeenCalled()
   })
-  it('answers later when the running check fails, so a change never writes into a program that may be open', async () => {
+  // The write itself still checks before touching the library; only the notice that the
+  // change waits must not claim a program is open when nobody knows.
+  it('answers unknown when the running check fails, so the DJ is not told a closed program is open', async () => {
     const { askToApply } = askToApplyWith({ engine: 'throws' })
-    expect(await askToApply(['engine'])).toEqual({ engine: 'later' })
+    expect(await askToApply(['engine'])).toEqual({ engine: 'unknown' })
   })
   it('answers each program on its own, so an open one does not hold back the closed ones', async () => {
     const { askToApply } = askToApplyWith({ serato: true })

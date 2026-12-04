@@ -103,6 +103,13 @@ describe('useAppliesLaterToasts', () => {
     expect(screen.queryByTestId('applies-later-rekordbox')).not.toBeInTheDocument()
   })
 
+  it('says nothing when nobody knows whether the program is open, so a closed one is never called open', async () => {
+    askToApplyApi.mockResolvedValueOnce({ rekordbox: 'unknown' })
+    mount()
+    await act(() => askToApply(['rekordbox']))
+    expect(screen.queryByTestId('applies-later-rekordbox')).not.toBeInTheDocument()
+  })
+
   it('hands the answers back to the caller as the bridge gave them', async () => {
     mount()
     await expect(askToApply(['serato'])).resolves.toEqual({ serato: 'later' })

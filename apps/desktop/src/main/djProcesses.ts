@@ -179,16 +179,17 @@ export function createEnsureClosed(deps: {
 export type { ApplyAnswer }
 
 // An open program never gets a prompt: the change waits in its queue, which is applied when
-// the program closes, so saving never interrupts a DJ. A failed check counts as open, as
-// writing into a running program can lose the change.
+// the program closes, so saving never interrupts a DJ. A failed check answers unknown, so
+// the renderer does not tell the DJ a program is open when it may be closed; the write
+// itself still checks before it touches the library.
 export function createAskToApply(deps: {
   processes: Record<CueProgram, ProgramProcess>
 }): (programs: CueProgram[]) => Promise<Partial<Record<CueProgram, ApplyAnswer>>> {
   return async (programs) => {
     const answers = await Promise.all(
       programs.map(async (program) => {
-        const running = await deps.processes[program].isRunning().catch(() => true)
-        return [program, running ? 'later' : 'now'] as const
+        const running = await deps.processes[program].isRunning().catch(() => null)
+        return [program, running === null ? 'unknown' : running ? 'later' : 'now'] as const
       }),
     )
     return Object.fromEntries(answers)
