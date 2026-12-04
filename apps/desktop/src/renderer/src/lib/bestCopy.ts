@@ -1,6 +1,6 @@
 import { beyondVersionReach, VERSION_GAP_SEC } from '../../../shared/copyVersion'
 import type { PairFacts, PairProbe } from '../../../shared/types'
-import { isLosslessContainer, isLossyContainer } from './quality'
+import { GOOD_CUTOFF_HZ, isLosslessContainer, isLossyContainer } from './quality'
 import { type ReplaceSide, replaceWarning } from './replaceWarning'
 
 export interface CopyFacts {
@@ -239,12 +239,21 @@ function weighCopies(
   )
 }
 
-// A lossy copy with no codec lowpass (no knee) kept every band the lossless one has, so the
-// container alone says nothing a DJ hears: the pair probe decides, as between two lossless
-// copies. A lossless and a lossy file are never «the same» though, only the same quality.
+// A lossy copy with no codec lowpass (no knee), reaching as high as a full lossless one, at
+// the same rate and against a lossless copy that carries no more than 16 bits, kept every
+// band the lossless one has: the container alone then says nothing a DJ hears, and the pair
+// probe decides, as between two lossless copies. A processed spectrum hides its knee, and the
+// probe's 16-bit 44.1 kHz decode cannot see a hi-res master, so those keep the container rule.
+// A lossless and a lossy file are never «the same» though, only the same quality.
 function audibleLoss(kept: CopyFacts, replaced: CopyFacts) {
   const warning = replaceWarning(side(kept), side(replaced))
-  if (warning?.reason === 'lossless-to-lossy' && replaced.hasKnee === false) return null
+  const fullBand =
+    replaced.hasKnee === false &&
+    !replaced.processed &&
+    (replaced.cutoffHz ?? 0) >= GOOD_CUTOFF_HZ &&
+    kept.sampleRateHz === replaced.sampleRateHz &&
+    bitsClass(kept) === '16'
+  if (warning?.reason === 'lossless-to-lossy' && fullBand) return null
   return warning
 }
 

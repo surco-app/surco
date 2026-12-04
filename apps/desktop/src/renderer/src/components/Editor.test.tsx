@@ -8481,7 +8481,7 @@ describe('Editor Apple Music library section', () => {
           rekordbox: { ...eightLater.rekordbox, path: '/r/Strobe.ogg', lossy: true },
           waves: { '/music/Strobe.aif': here, '/r/Strobe.ogg': [8.2, 428.9, 429] },
         })
-        // An Ogg is lossy, so this file wins the comparison.
+        // An Ogg with its codec lowpass is a lossy copy that lost bands, so this file wins.
         await settled('here')
         expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert$/)
       })
