@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -95,5 +95,45 @@ describe('fetchAppleMusicArtwork', () => {
 
     expect(covers.map((c) => c.path)).toEqual([outPath])
     expect(musicClosed).toBe(true)
+  })
+
+  // The cover being written when Music quit, or when the fetch ran out of time, is cut short;
+  // served, it would show broken and be embedded broken in a conversion.
+  it('drops a cover cut short by a fetch that did not finish, and keeps the whole ones', async () => {
+    const whole = join(out, 'PID6.jpg')
+    const torn = join(out, 'PID7.jpg')
+    const png = join(out, 'PID8.jpg')
+    writeFileSync(whole, Buffer.from([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]))
+    writeFileSync(torn, Buffer.from([0xff, 0xd8, 1, 2, 3]))
+    writeFileSync(
+      png,
+      Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]),
+        Buffer.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]),
+      ]),
+    )
+    execFile.mockImplementationOnce((_f, _a, _o, cb) =>
+      cb(new Error('execution error: Music got an error: Connection is invalid. (-609)')),
+    )
+
+    const { covers } = await fetchAppleMusicArtwork([
+      { persistentId: 'PID6', outPath: whole },
+      { persistentId: 'PID7', outPath: torn },
+      { persistentId: 'PID8', outPath: png },
+    ])
+
+    expect(covers.map((c) => c.path)).toEqual([whole, png])
+    expect(existsSync(torn)).toBe(false)
+  })
+
+  it('drops a cover cut short when the fetch runs out of time', async () => {
+    const torn = join(out, 'PID9.jpg')
+    writeFileSync(torn, Buffer.from([0xff, 0xd8, 1, 2, 3]))
+    execFile.mockImplementationOnce((_f, _a, _o, cb) => cb(new Error('Command failed: timed out')))
+
+    await expect(
+      fetchAppleMusicArtwork([{ persistentId: 'PID9', outPath: torn }]),
+    ).rejects.toThrow()
+    expect(existsSync(torn)).toBe(false)
   })
 })

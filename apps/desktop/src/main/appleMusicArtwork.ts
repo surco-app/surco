@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, readFile, stat } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { app } from 'electron'
@@ -65,12 +65,35 @@ export async function fetchAppleMusicArtwork(
     { maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs },
   ).then(
     ({ stdout }) => String(stdout).trim() === MUSIC_CLOSED,
-    (err: unknown) => {
+    async (err: unknown) => {
+      await dropTornCovers(jobs)
       if (!musicQuit(err)) throw err
       return true
     },
   )
   return { covers: await keptArtwork(jobs), musicClosed }
+}
+
+const JPEG_START = Buffer.from([0xff, 0xd8])
+const JPEG_END = Buffer.from([0xff, 0xd9])
+const PNG_START = Buffer.from([0x89, 0x50, 0x4e, 0x47])
+const PNG_END = Buffer.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82])
+
+// A fetch that stopped mid-batch (Music quit, or osascript killed on its timeout) may have
+// left the cover it was writing cut short. Kept, it would show broken and be embedded broken
+// in a conversion, so a JPEG or PNG missing its end marker goes; any other format is kept,
+// as there is no end to check.
+async function dropTornCovers(jobs: { outPath: string }[]): Promise<void> {
+  await Promise.all(
+    jobs.map(async ({ outPath }) => {
+      const bytes = await readFile(outPath).catch(() => null)
+      if (!bytes) return
+      const torn =
+        (bytes.subarray(0, 2).equals(JPEG_START) && !bytes.subarray(-2).equals(JPEG_END)) ||
+        (bytes.subarray(0, 4).equals(PNG_START) && !bytes.subarray(-8).equals(PNG_END))
+      if (torn) await rm(outPath, { force: true })
+    }),
+  )
 }
 
 // The cover of a track opened on its own, fetched right after its entry was read: a Music
