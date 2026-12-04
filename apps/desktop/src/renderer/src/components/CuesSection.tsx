@@ -2546,7 +2546,8 @@ function Editing({
             {/* The full editor has no section header, so a replaced track's state and its
             Reviewed live here. The notices keep their height when it goes: the wave stays.
             A replaced track's notice and the off-grid bar share the one line, so the slot
-            never grows taller when both show. */}
+            never grows taller when both show; the bar the DJ acts on keeps its width and the
+            notice gives way first, each clipped to its own box rather than run into the other. */}
             {replaced &&
               (replacedShift === null ? (
                 <div className="order-last ml-auto flex h-7 shrink-0 items-center pr-1">
@@ -2558,7 +2559,7 @@ function Editing({
                   />
                 </div>
               ) : (
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 overflow-hidden">
                   <ReplacedNotice shift={replacedShift}>
                     <ReviewedButton
                       path={replaced.newPath}
@@ -2569,7 +2570,7 @@ function Editing({
                   </ReplacedNotice>
                 </div>
               ))}
-            <div className="min-w-0 flex-1 empty:hidden">{offGridBar}</div>
+            <div className="min-w-0 flex-auto overflow-hidden empty:hidden">{offGridBar}</div>
             <TwinChip plans={twins} onOverwrite={overwriteTwin} />
           </div>
           <div className="flex shrink-0 flex-col gap-1">
