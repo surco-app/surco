@@ -35,3 +35,23 @@ export function mixPlan(a: MixSide, b: MixSide, bars: number): MixPlan {
 export function candidateAt(plan: MixPlan, aTime: number): number {
   return Math.max(0, plan.startB + (aTime - plan.startA) * plan.rate)
 }
+
+// Beats counted along a grid (program ms of each beat), fractions included. The grid's
+// first and last beats carry on outside it, so a place before or past the analysis still
+// has a beat.
+export function beatAt(beats: readonly number[], ms: number): number {
+  let i = 0
+  while (i < beats.length - 2 && beats[i + 1] <= ms) i++
+  return i + (ms - beats[i]) / (beats[i + 1] - beats[i])
+}
+
+function msAtBeat(beats: readonly number[], beat: number): number {
+  const i = Math.min(Math.max(Math.floor(beat), 0), beats.length - 2)
+  return beats[i] + (beat - i) * (beats[i + 1] - beats[i])
+}
+
+// The place nearest `ms` that is `phase` of the way into a beat: 0 is on the beat.
+export function quantizeTo(beats: readonly number[], ms: number, phase: number): number {
+  if (beats.length < 2) return ms
+  return msAtBeat(beats, Math.round(beatAt(beats, ms) - phase) + phase)
+}

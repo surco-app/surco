@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TrackCueRow } from '../../../shared/types'
-import { candidateAt, dropsOf, mixPlan } from './mixTest'
+import { beatAt, candidateAt, dropsOf, mixPlan, quantizeTo } from './mixTest'
 
 const cue = (ms: number, kind: number): TrackCueRow => ({ id: `${ms}-${kind}`, ms, kind, color: null })
 
@@ -69,5 +69,42 @@ describe('mixPlan', () => {
 
   it('keeps the candidate at its own tempo when either tempo is unknown', () => {
     expect(mixPlan({ dropMs: 0, leadMs: 0 }, { dropMs: 0, bpm: 137, leadMs: 0 }, 0).rate).toBe(1)
+  })
+})
+
+const every500 = Array.from({ length: 10 }, (_, i) => i * 500)
+
+describe('beatAt', () => {
+  // A deck's place in the music is how far it is between two beats of its own grid, which
+  // is what two decks have to share to sound like one groove.
+  it('counts beats along the grid, fractions included', () => {
+    expect(beatAt(every500, 1250)).toBeCloseTo(2.5, 6)
+    expect(beatAt([0, 500, 1100], 800)).toBeCloseTo(1.5, 6)
+  })
+
+  // A jump past the last analysed beat still needs a beat to land on.
+  it('carries the edge beats on before and after the grid', () => {
+    expect(beatAt(every500, 5000)).toBeCloseTo(10, 6)
+    expect(beatAt(every500, -250)).toBeCloseTo(-0.5, 6)
+  })
+})
+
+describe('quantizeTo', () => {
+  // Quantize on a CDJ: a jump lands on the beat nearest to where the DJ aimed, never in
+  // between two kicks.
+  it('snaps to the nearest beat when nothing else sets the phase', () => {
+    expect(quantizeTo(every500, 1240, 0)).toBe(1000)
+    expect(quantizeTo(every500, 1260, 0)).toBe(1500)
+  })
+
+  // With the other deck playing, the jump has to land as far into its beat as the other
+  // deck is into its own, or the kicks of the two flam.
+  it('lands as far into the beat as the other deck is', () => {
+    expect(quantizeTo(every500, 1240, 0.2)).toBe(1100)
+    expect(quantizeTo(every500, 1400, 0.9)).toBe(1450)
+  })
+
+  it('leaves the aim alone without a grid to snap to', () => {
+    expect(quantizeTo([1000], 1240, 0.2)).toBe(1240)
   })
 })

@@ -9,7 +9,7 @@ import { keysFit, tempoNear } from '../../../shared/mixable'
 import type { CollectionTrack } from '../../../shared/types'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useFocusAfterRemoval } from '../hooks/useFocusAfterRemoval'
-import type { MixTest } from '../hooks/useMixTest'
+import type { MixDecks } from '../hooks/useMixDecks'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { menuItems, menuStep } from '../lib/menuStep'
@@ -128,7 +128,7 @@ export function MatchingSection({
   mixPlayingId?: string | null
   onMix?: (track: CollectionTrack) => void
   // The mix the section opens full screen, against the track in the editor.
-  mix?: MixTest
+  mix?: MixDecks
   mixSeed?: CollectionTrack
   onPick: (partner: MatchingPartner) => void
   onRemove: (partner: MatchingPartner) => void

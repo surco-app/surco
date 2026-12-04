@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionTrack } from '../../../shared/types'
 import { clearMaximizedSection } from '../hooks/useEditorSections'
-import type { MixTest } from '../hooks/useMixTest'
+import type { MixDeckControls, MixDecks } from '../hooks/useMixDecks'
 import i18n from '../i18n'
 import { MatchingSection } from './MatchingSection'
 
@@ -22,20 +22,46 @@ const ALIKE: CollectionTrack[] = [
   { contentId: '12', path: '/m/c.wav', title: 'Natjwa', artist: 'D Sigual', bpm: 140 },
 ]
 
-function mixOf(over: Partial<MixTest> = {}): MixTest {
+function deckOf(drops: number[]): MixDeckControls {
   return {
-    playingId: null,
+    track: undefined,
+    playing: false,
+    cues: [],
+    grid: [],
+    durationMs: 0,
+    bpm: undefined,
+    drops,
+    rate: 1,
+    play: vi.fn(),
+    pause: vi.fn(),
     toggle: vi.fn(),
+    seek: vi.fn(),
+    cue: vi.fn(),
+    jumpCall: vi.fn(),
+    jumpHot: vi.fn(),
+    position: () => 0,
+  }
+}
+
+function mixOf(over: Partial<MixDecks> = {}): MixDecks {
+  return {
+    a: deckOf([120_000, 240_000]),
+    b: deckOf([90_000]),
+    playingId: null,
+    load: vi.fn(),
+    mix: vi.fn(),
     bars: 16,
     setBars: vi.fn(),
-    drops: { a: [120, 240], b: [90] },
     dropIndex: { a: 0, b: 0 },
     stepDrop: vi.fn(),
-    fade: 0.5,
-    setFade: vi.fn(),
+    quantize: true,
+    setQuantize: vi.fn(),
+    sync: true,
+    setSync: vi.fn(),
     keyLock: true,
     setKeyLock: vi.fn(),
-    untilDrop: () => null,
+    fade: 0.5,
+    setFade: vi.fn(),
     ...over,
   }
 }
@@ -52,7 +78,7 @@ afterEach(() => {
   clearMaximizedSection()
 })
 
-function renderSection(mix: MixTest, onMix = vi.fn(), onAdd = vi.fn()) {
+function renderSection(mix: MixDecks, onMix = vi.fn(), onAdd = vi.fn()) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MatchingSection
@@ -127,7 +153,7 @@ describe('the mix full screen', () => {
     const { onAdd } = renderSection(mix)
     maximize()
     fireEvent.click(screen.getByTestId('mix-play'))
-    expect(mix.toggle).toHaveBeenCalledWith(ALIKE[0])
+    expect(mix.mix).toHaveBeenCalledWith(ALIKE[0])
     fireEvent.click(screen.getByTestId('mix-match'))
     expect(onAdd).toHaveBeenCalledWith(ALIKE[0])
   })

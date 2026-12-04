@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { keyIn } from '../../../shared/camelot'
 import type { CollectionTrack } from '../../../shared/types'
-import type { MixTest, RunUpBars } from '../hooks/useMixTest'
+import type { MixDecks, RunUpBars } from '../hooks/useMixDecks'
 import { useWaveform } from '../hooks/useWaveform'
 import { useAppSettings } from '../lib/settingsContext'
 import { PILL_TEXT } from './ListRow'
@@ -150,7 +150,7 @@ export function MixDeck({
 }: {
   seed: CollectionTrack
   candidate: CollectionTrack | undefined
-  mix: MixTest
+  mix: MixDecks
   onMatch: (track: CollectionTrack) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -158,8 +158,10 @@ export function MixDeck({
   const rate = seed.bpm && candidate?.bpm ? seed.bpm / candidate.bpm : 1
   const before = BARS_BEFORE * barSec(seed.bpm)
   const span = (BARS_BEFORE + BARS_AFTER) * barSec(seed.bpm)
-  const dropA = mix.drops.a[mix.dropIndex.a]
-  const dropB = mix.drops.b[mix.dropIndex.b]
+  const msA = mix.a.drops[mix.dropIndex.a]
+  const msB = mix.b.drops[mix.dropIndex.b]
+  const dropA = msA === undefined ? undefined : msA / 1000
+  const dropB = msB === undefined ? undefined : msB / 1000
   const secondsA = useMemo(
     () => (i: number) => (dropA ?? 0) - before + (i / COLUMNS) * span,
     [dropA, before, span],
@@ -176,7 +178,7 @@ export function MixDeck({
     if (!playing) return
     let frame = 0
     const draw = (): void => {
-      const until = mix.untilDrop()
+      const until = dropA === undefined ? null : dropA - mix.a.position() / 1000
       if (head.current && count.current && until !== null) {
         const x = Math.min(1, Math.max(0, (before - until) / span))
         head.current.style.left = `${x * 100}%`
@@ -187,7 +189,7 @@ export function MixDeck({
     }
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
-  }, [playing, mix, before, span, seed.bpm])
+  }, [playing, mix, dropA, before, span, seed.bpm])
   const dropLeft = `${(before / span) * 100}%`
   return (
     <div data-testid="mix-deck" className="flex min-w-0 flex-col gap-5">
@@ -195,7 +197,7 @@ export function MixDeck({
         letter="A"
         track={seed}
         tempo={seed.bpm ? seed.bpm.toFixed(1) : ''}
-        drops={mix.drops.a.length}
+        drops={mix.a.drops.length}
         index={mix.dropIndex.a}
         onStep={(step) => mix.stepDrop('a', step)}
         letterTone="bg-[var(--color-accent)] text-[var(--color-on-accent)]"
@@ -250,7 +252,7 @@ export function MixDeck({
                 ? String(Math.round(candidate.bpm))
                 : ''
           }
-          drops={mix.drops.b.length}
+          drops={mix.b.drops.length}
           index={mix.dropIndex.b}
           onStep={(step) => mix.stepDrop('b', step)}
           letterTone="bg-[var(--color-warn)] text-[var(--color-on-accent)]"
@@ -264,7 +266,7 @@ export function MixDeck({
           data-testid="mix-play"
           aria-disabled={!candidate || undefined}
           aria-label={tr(playing ? 'editor.matchingMixStop' : 'editor.matchingMix')}
-          onClick={() => candidate && mix.toggle(candidate)}
+          onClick={() => candidate && mix.mix(candidate)}
           className="press relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-fg text-[var(--color-panel)] aria-disabled:opacity-40"
         >
           {playing ? (
