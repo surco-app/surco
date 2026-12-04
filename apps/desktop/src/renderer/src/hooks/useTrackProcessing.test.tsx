@@ -8,6 +8,7 @@ import { errorWithKey, NAME_LEFT_MARKED } from '../../../shared/errorKeys'
 import type { ProcessResult, Settings, TrackMetadata } from '../../../shared/types'
 import type { PlaceCheck, Verification } from '../../../shared/verification'
 import i18n from '../i18n'
+import { onMusicMayBeBack } from '../lib/musicMayBeBack'
 import { replacePatch } from '../lib/replaceBeforeConvert'
 import type { TrackItem } from '../types'
 import { useTrackProcessing } from './useTrackProcessing'
@@ -97,6 +98,28 @@ describe('useTrackProcessing', () => {
     })
     expect(outcome).toBe('converted')
     expect(updateTrack).toHaveBeenCalledWith('a', expect.objectContaining({ status: 'processing' }))
+  })
+
+  // A conversion may open Music (the cover it embeds, the copy it replaces, the add to Music)
+  // with Surco still in front, so no focus tells the list Music is back; the conversion does.
+  it('tells the rest of Surco that Music may be open once a conversion ends', async () => {
+    setApi({
+      processTrack: vi
+        .fn<Api['processTrack']>()
+        .mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false }),
+    })
+    const back = vi.fn()
+    const off = onMusicMayBeBack(back)
+    const { result } = renderHook(
+      () =>
+        useTrackProcessing({ tracks: [track({ id: 'a' })], settings: null, updateTrack: vi.fn() }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await result.current.processOne('a')
+    })
+    off()
+    expect(back).toHaveBeenCalled()
   })
 
   // Main only re-exports over the previous output without asking while that file is still

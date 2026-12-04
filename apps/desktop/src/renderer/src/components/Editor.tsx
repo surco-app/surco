@@ -151,6 +151,7 @@ import { musicRowVerdict, rowVerdict, verdictState } from '../lib/libraryVerdict
 import { moreItems } from '../lib/metaMenu'
 import { missingSummary } from '../lib/missingSummary'
 import { prefersReducedMotion } from '../lib/motion'
+import { onMusicMayBeBack } from '../lib/musicMayBeBack'
 import { autoNamesFile, renderOutputName, titleFormatState } from '../lib/outputName'
 import { pathKey } from '../lib/pathKey'
 import type { PhrasedComment, SavedCues } from '../lib/phraseCountBatch'
@@ -1097,14 +1098,14 @@ export const Editor = memo(function Editor({
   tiedUnknown.current = tiedLocations.flatMap((q) =>
     q.data === null ? [() => void q.refetch()] : [],
   )
-  // A closed Music could not say where these live; the DJ opens Music and comes back.
-  useEffect(() => {
-    const again = (): void => {
-      for (const refetch of tiedUnknown.current) refetch()
-    }
-    window.addEventListener('focus', again)
-    return () => window.removeEventListener('focus', again)
-  }, [])
+  // A closed Music could not say where these live; they are asked again once it may be open.
+  useEffect(
+    () =>
+      onMusicMayBeBack(() => {
+        for (const refetch of tiedUnknown.current) refetch()
+      }),
+    [],
+  )
   const tiedPaths = tiedLocations.map(({ data }) =>
     data && pathKey(data) !== pathKey(item.inputPath) ? data : '',
   )

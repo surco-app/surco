@@ -41,6 +41,7 @@ import { missingRequiredOf, requiredFieldsOf } from '../lib/fields'
 import { clearHiddenProvenance, sanitizeMeta } from '../lib/hygiene'
 import { cleanIpcError, errorKeyOf, isFileInUseMessage, mainErrorMessage } from '../lib/ipcError'
 import { keptFormatOf, type LibraryCopyRef } from '../lib/libraryCopy'
+import { musicMayBeBack } from '../lib/musicMayBeBack'
 import { autoNamesFile, renderOutputName } from '../lib/outputName'
 import { withCachedQualityTag } from '../lib/qualityTag'
 import { declickFor, declickForJob, jobAudio, normalizeFor, normalizeForJob } from '../lib/reapply'
@@ -523,54 +524,56 @@ export function useTrackProcessing({
       const reviewAgainst = replacesPath ? undefined : await formerCopyOf(track)
       let moved = false
       try {
-        const result = await window.api.processTrack({
-          id: track.id,
-          inputPath: track.inputPath,
-          outputName,
-          meta,
-          ...coverSourceOf(withCover),
-          removeCover: track.coverRemoved,
-          clearExtras: track.metaCleared,
-          foreignRemoved:
-            stray.length > 0 ? [...(track.foreignRemoved ?? []), ...stray] : track.foreignRemoved,
-          metaUnread: track.metaReadFailed || undefined,
-          format: jobFormat,
-          normalize: normalizeForJob(track, normalizeFor(track, normalizeOverride)),
-          declick: declickForJob(track, declickFor(track, declickOverride)),
-          trim: track.trim,
-          // Said for every row: main may find a loose-looking row is a library file, and then
-          // keeps its name unless the DJ typed one.
-          ...(typedName && { outputNameByHand: true as const }),
-          ...(library
-            ? {
-                library: true as const,
-                // Never a new Music entry from the library button. One the track already
-                // has keeps being updated through its id, under the Settings word.
-                ...(!track.musicPersistentId && { addToAppleMusic: false }),
-                ...(lossyReplaceConfirmed && { lossyReplaceConfirmed: true as const }),
-              }
-            : {
-                overwriteOriginal: overwriteOverride ?? destination?.overwriteOriginal,
-                addToAppleMusic: destination?.addToAppleMusic,
-                keepOutputCopy:
-                  destination &&
-                  (destination.keepOutputCopy ||
-                    (destination.addToAppleMusic &&
-                      !!settings?.addToAppleMusic &&
-                      !!settings.keepOutputCopy)),
-                convertBesideOriginal: destination?.convertBesideOriginal,
-              }),
-          previousOutputPath: track.outputPath,
-          previousOutputIdentity: track.outputIdentity,
-          musicPersistentId: track.musicPersistentId,
-          // Where the copy being replaced lives, so rekordbox repoints from the path it
-          // has indexed rather than from a download folder it has never seen.
-          replacesPath,
-          reviewAgainst,
-          replacesLabel: track.replacesLabel,
-          ...jobPlaylists(track),
-          programs: track.programs,
-        })
+        const result = await window.api
+          .processTrack({
+            id: track.id,
+            inputPath: track.inputPath,
+            outputName,
+            meta,
+            ...coverSourceOf(withCover),
+            removeCover: track.coverRemoved,
+            clearExtras: track.metaCleared,
+            foreignRemoved:
+              stray.length > 0 ? [...(track.foreignRemoved ?? []), ...stray] : track.foreignRemoved,
+            metaUnread: track.metaReadFailed || undefined,
+            format: jobFormat,
+            normalize: normalizeForJob(track, normalizeFor(track, normalizeOverride)),
+            declick: declickForJob(track, declickFor(track, declickOverride)),
+            trim: track.trim,
+            // Said for every row: main may find a loose-looking row is a library file, and then
+            // keeps its name unless the DJ typed one.
+            ...(typedName && { outputNameByHand: true as const }),
+            ...(library
+              ? {
+                  library: true as const,
+                  // Never a new Music entry from the library button. One the track already
+                  // has keeps being updated through its id, under the Settings word.
+                  ...(!track.musicPersistentId && { addToAppleMusic: false }),
+                  ...(lossyReplaceConfirmed && { lossyReplaceConfirmed: true as const }),
+                }
+              : {
+                  overwriteOriginal: overwriteOverride ?? destination?.overwriteOriginal,
+                  addToAppleMusic: destination?.addToAppleMusic,
+                  keepOutputCopy:
+                    destination &&
+                    (destination.keepOutputCopy ||
+                      (destination.addToAppleMusic &&
+                        !!settings?.addToAppleMusic &&
+                        !!settings.keepOutputCopy)),
+                  convertBesideOriginal: destination?.convertBesideOriginal,
+                }),
+            previousOutputPath: track.outputPath,
+            previousOutputIdentity: track.outputIdentity,
+            musicPersistentId: track.musicPersistentId,
+            // Where the copy being replaced lives, so rekordbox repoints from the path it
+            // has indexed rather than from a download folder it has never seen.
+            replacesPath,
+            reviewAgainst,
+            replacesLabel: track.replacesLabel,
+            ...jobPlaylists(track),
+            programs: track.programs,
+          })
+          .finally(musicMayBeBack)
         // The user declined to overwrite a conflicting file: nothing was written, so
         // leave the track convertible (idle) rather than marking it done or failed.
         if (result.skipped) {
@@ -771,33 +774,35 @@ export function useTrackProcessing({
         try {
           await releaseFile?.(copy.path)
           const withCover = await withMusicCover(track, updateTrack)
-          const result = await window.api.processTrack({
-            id: track.id,
-            inputPath: copy.path,
-            outputName: baseName(copy.path).replace(/\.[^.]+$/, ''),
-            meta: jobMetaOf(track),
-            ...coverSourceOf(withCover),
-            removeCover: track.coverRemoved,
-            format,
-            tagsInPlace: true,
-            // The settings' own fallback (main/settings.ts) keeps the shape main expects; only
-            // the mode matters, and it never measures or changes the copy's level.
-            normalize: {
-              ...(settings?.normalize ?? {
+          const result = await window.api
+            .processTrack({
+              id: track.id,
+              inputPath: copy.path,
+              outputName: baseName(copy.path).replace(/\.[^.]+$/, ''),
+              meta: jobMetaOf(track),
+              ...coverSourceOf(withCover),
+              removeCover: track.coverRemoved,
+              format,
+              tagsInPlace: true,
+              // The settings' own fallback (main/settings.ts) keeps the shape main expects; only
+              // the mode matters, and it never measures or changes the copy's level.
+              normalize: {
+                ...(settings?.normalize ?? {
+                  mode: 'none',
+                  targetLufs: -14,
+                  truePeakDb: -1,
+                  peakDb: -1,
+                }),
                 mode: 'none',
-                targetLufs: -14,
-                truePeakDb: -1,
-                peakDb: -1,
-              }),
-              mode: 'none',
-            },
-            declick: { mode: 'off', noise: 'off' },
-            overwriteOriginal: false,
-            convertBesideOriginal: false,
-            keepOutputCopy: true,
-            addToAppleMusic: !!copy.musicPersistentId,
-            musicPersistentId: copy.musicPersistentId,
-          })
+              },
+              declick: { mode: 'off', noise: 'off' },
+              overwriteOriginal: false,
+              convertBesideOriginal: false,
+              keepOutputCopy: true,
+              addToAppleMusic: !!copy.musicPersistentId,
+              musicPersistentId: copy.musicPersistentId,
+            })
+            .finally(musicMayBeBack)
           restore()
           if (result.skipped) return 'skipped'
           wroteRef.current += 1

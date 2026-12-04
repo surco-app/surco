@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { appleMusicFillPatch } from '../lib/appleMusicFill'
+import { onMusicMayBeBack } from '../lib/musicMayBeBack'
 import type { TrackItem } from '../types'
 import { useStableCallback } from './useStableCallback'
 
@@ -22,9 +23,8 @@ interface Params {
 
 export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }: Params): void {
   const asked = useRef(new Set<string>())
-  // Tracks a closed Music could not answer for. Asking again on every track
-  // update would only find it closed again; the DJ opens Music in another window and comes
-  // back, so Surco's window regaining focus asks for them again.
+  // Tracks a closed Music could not answer for. Asking again on every track update would only
+  // find it closed again, so they wait until Music may be back.
   const later = useRef(new Set<string>())
   const running = useRef(false)
   const latest = useRef({ tracks, inScope })
@@ -66,16 +66,16 @@ export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }:
   useEffect(() => {
     if (tracks.some((t) => lacksMusicCover(t) && inScope(t))) void pump()
   }, [tracks, inScope, pump])
-  useEffect(() => {
-    const again = (): void => {
-      if (later.current.size === 0) return
-      for (const id of later.current) asked.current.delete(id)
-      later.current.clear()
-      void pump()
-    }
-    window.addEventListener('focus', again)
-    return () => window.removeEventListener('focus', again)
-  }, [pump])
+  useEffect(
+    () =>
+      onMusicMayBeBack(() => {
+        if (later.current.size === 0) return
+        for (const id of later.current) asked.current.delete(id)
+        later.current.clear()
+        void pump()
+      }),
+    [pump],
+  )
 }
 
 export async function withMusicCover(

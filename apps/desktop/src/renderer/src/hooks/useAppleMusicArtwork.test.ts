@@ -2,6 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { musicMayBeBack } from '../lib/musicMayBeBack'
 import { installApi } from '../test/api'
 import type { TrackItem } from '../types'
 import { useAppleMusicArtwork, withMusicCover } from './useAppleMusicArtwork'
@@ -89,6 +90,16 @@ describe('useAppleMusicArtwork', () => {
     })
     await waitFor(() => expect(artwork).toHaveBeenCalledTimes(2))
     expect(artwork).toHaveBeenLastCalledWith(['P1', 'P2'])
+  })
+
+  // A conversion opens Music with Surco still in front; the covers it could not get while
+  // closed must come once the conversion says Music may be back, not at the next focus.
+  it('asks again for the covers a closed Music could not give once a conversion may have opened it', async () => {
+    const artwork = closedMusic([])
+    mount([track(1)])
+    await waitFor(() => expect(artwork).toHaveBeenCalledTimes(1))
+    act(() => musicMayBeBack())
+    await waitFor(() => expect(artwork).toHaveBeenCalledTimes(2))
   })
 
   // A Music that hung holds its one read at a time for the whole timeout; asking again on

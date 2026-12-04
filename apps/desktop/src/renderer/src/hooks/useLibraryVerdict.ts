@@ -10,6 +10,7 @@ import {
   topLibraryEntries,
 } from '../lib/appleMusicLibrary'
 import { type LibrarySource, libraryMembership } from '../lib/librarySource'
+import { onMusicMayBeBack } from '../lib/musicMayBeBack'
 import type { TrackItem } from '../types'
 
 interface Params {
@@ -236,13 +237,10 @@ export function useLibraryVerdict({
   const [unknownAt, setUnknownAt] = useState<string | null>(null)
   const [askedAgain, setAskedAgain] = useState(0)
   const unknown = !!copyId && unknownAt === copyId
-  // The DJ opens Music in its own window and comes back; only then can Music say where a copy
-  // it could not locate while closed lives.
+  // A copy a closed Music could not locate is asked about again once Music may be open.
   useEffect(() => {
     if (!unknown) return
-    const again = (): void => setAskedAgain((n) => n + 1)
-    window.addEventListener('focus', again)
-    return () => window.removeEventListener('focus', again)
+    return onMusicMayBeBack(() => setAskedAgain((n) => n + 1))
   }, [unknown])
   useEffect(() => {
     void askedAgain
