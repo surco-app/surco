@@ -21064,6 +21064,8 @@ describe('App Similar to list', () => {
 
   // A long playlist draws its rows in a scrolled window and the short view draws them all, so
   // the seed's row the DJ started from is replaced; the focus has to wait for the new one.
+  // Six hundred rows are rendered, scrolled and filtered twice: with the whole suite running
+  // in parallel that alone passed the default 5 s on a busy Mac, while it takes 1-2 s idle.
   it('lands the focus on the seed row once the reveal mounts it in a long playlist', async () => {
     const tall = function (this: HTMLElement) {
       return this.dataset.testid === 'track-list-scroll' ? 600 : 0
@@ -21095,7 +21097,7 @@ describe('App Similar to list', () => {
     await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
     await waitFor(() => expect(document.activeElement).toHaveAttribute('data-testid', 'track-row'))
     expect(document.activeElement?.textContent).toContain('Alpha')
-  })
+  }, 20_000)
 
   // A section of the editor the DJ moved into on purpose keeps its Esc: the view is left with
   // the pill's ✕, the list, or Esc from the Matching search, and the seed stays selected.
