@@ -91,24 +91,17 @@ describe('useAppleMusicArtwork', () => {
     expect(artwork).toHaveBeenLastCalledWith(['P1', 'P2'])
   })
 
-  // A batch that failed (Music too slow, a timeout) left its rows empty for the session.
-  it('asks again for a batch that failed once the window gains focus again', async () => {
-    const artwork = vi
-      .fn<Api['appleMusicArtwork']>()
-      .mockRejectedValueOnce(new Error('timed out'))
-      .mockResolvedValue({ covers: { P1: coverOf('P1') }, askAgain: false })
+  // A Music that hung holds its one read at a time for the whole timeout; asking again on
+  // every return to Surco would freeze the playlists queued behind it.
+  it('does not ask again for a batch that failed when the window gains focus', async () => {
+    const artwork = vi.fn<Api['appleMusicArtwork']>().mockRejectedValue(new Error('timed out'))
     installApi({ appleMusicArtwork: artwork })
-    const updateTrack = vi.fn()
-    mount([track(1)], updateTrack)
+    mount([track(1)])
     await waitFor(() => expect(artwork).toHaveBeenCalledTimes(1))
     act(() => {
       window.dispatchEvent(new Event('focus'))
     })
-    await waitFor(() =>
-      expect(updateTrack).toHaveBeenCalledWith(
-        't1',
-        expect.objectContaining({ coverPath: '/art/P1.jpg' }),
-      ),
-    )
+    await act(async () => {})
+    expect(artwork).toHaveBeenCalledTimes(1)
   })
 })

@@ -374,11 +374,11 @@ export function registerAppleMusicIpc(
             .run(() => fetchAppleMusicArtwork(missing, { opensMusic }), 'low')
             .then(
               ({ covers, musicClosed }) => ({ covers, askAgain: musicClosed }),
-              // Music not answering leaves the rest to be asked for again later, rather than
-              // leaving those rows empty for the session.
+              // A Music that hung is not asked again on its own: each retry would hold
+              // Music's one read at a time for the whole timeout.
               async (err: unknown) => {
                 log.warn('Music artwork fetch failed, handing back the covers on disk', err)
-                return { covers: await keptArtwork(missing), askAgain: true }
+                return { covers: await keptArtwork(missing), askAgain: false }
               },
             )
         : { covers: [], askAgain: false }

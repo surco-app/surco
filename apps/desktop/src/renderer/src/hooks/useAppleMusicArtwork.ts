@@ -22,7 +22,7 @@ interface Params {
 
 export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }: Params): void {
   const asked = useRef(new Set<string>())
-  // Tracks Music could not answer for (closed, or too slow). Asking again on every track
+  // Tracks a closed Music could not answer for. Asking again on every track
   // update would only find it closed again; the DJ opens Music in another window and comes
   // back, so Surco's window regaining focus asks for them again.
   const later = useRef(new Set<string>())
@@ -48,7 +48,7 @@ export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }:
           .catch(
             (): Awaited<ReturnType<typeof window.api.appleMusicArtwork>> => ({
               covers: {},
-              askAgain: true,
+              askAgain: false,
             }),
           )
         for (const t of batch) {

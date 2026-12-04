@@ -592,7 +592,8 @@ describe('applemusic:artwork', () => {
   })
 
   // A batch that times out may already have written some covers; those and the ones kept
-  // from before must still reach the rows, and the rest are asked for again later.
+  // from before must still reach the rows. A Music that hung is not asked again on its own:
+  // each retry would hold Music's one read at a time for the whole timeout.
   it('still hands back every cover on disk when asking Music fails', async () => {
     keptArtwork
       .mockResolvedValueOnce([{ path: '/tmp/art/PA.jpg', url: 'thumb://pa' }])
@@ -610,7 +611,7 @@ describe('applemusic:artwork', () => {
         PA: { coverPath: '/tmp/art/PA.jpg', coverUrl: 'thumb://pa' },
         PB: { coverPath: '/tmp/art/PB.jpg', coverUrl: 'thumb://pb' },
       },
-      askAgain: true,
+      askAgain: false,
     })
   })
 
