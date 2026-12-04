@@ -214,6 +214,8 @@
     "sweepAnalyzeSlowed": "Plus lent tant qu’un logiciel DJ est ouvert",
     "sweepMatch": "Association auto",
     "sweepSimilar": "Sonnent pareil",
+    "sweepSimilarDownload": "Téléchargement de YAMNet",
+    "sweepMegabytes": "{{done}} sur {{total}} Mo",
     "moreActions": "Plus d’actions",
     "menu": {
       "review": "Vérifier les métadonnées",

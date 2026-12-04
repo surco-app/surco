@@ -22,7 +22,11 @@ const asset = (name: string, bytes: number, sha256: string): EmbeddingAsset => (
 // another version of the package needs the new file committed to the similar-assets branch, that
 // commit pinned in BASE_URL and a new hash here.
 export const EMBEDDING_ASSETS: readonly EmbeddingAsset[] = [
-  asset('yamnet.onnx', 16093417, '9405d78c29473acbba0f53f9eced551d5d80a7f6e588cc81178ac0628102853c'),
+  asset(
+    'yamnet.onnx',
+    16093417,
+    '9405d78c29473acbba0f53f9eced551d5d80a7f6e588cc81178ac0628102853c',
+  ),
   asset(
     'ort-wasm-simd-threaded.wasm',
     14848852,
@@ -30,8 +34,8 @@ export const EMBEDDING_ASSETS: readonly EmbeddingAsset[] = [
   ),
 ]
 
-export const EMBEDDING_TOTAL_MB = Math.round(
-  EMBEDDING_ASSETS.reduce((sum, { bytes }) => sum + bytes, 0) / 1_000_000,
-)
+export const EMBEDDING_TOTAL_BYTES = EMBEDDING_ASSETS.reduce((sum, { bytes }) => sum + bytes, 0)
+
+export const EMBEDDING_TOTAL_MB = Math.round(EMBEDDING_TOTAL_BYTES / 1_000_000)
 
 export const EMBEDDING_MODEL = 'yamnet-v1'

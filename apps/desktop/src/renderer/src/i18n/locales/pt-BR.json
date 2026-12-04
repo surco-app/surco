@@ -214,6 +214,8 @@
     "sweepAnalyzeSlowed": "Mais lento enquanto um programa de DJ está aberto",
     "sweepMatch": "Auto-associando",
     "sweepSimilar": "Soam parecido",
+    "sweepSimilarDownload": "Baixando o YAMNet",
+    "sweepMegabytes": "{{done}} de {{total}} MB",
     "moreActions": "Mais ações",
     "menu": {
       "review": "Revisar metadados",

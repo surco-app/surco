@@ -1,4 +1,6 @@
+import { EMBEDDING_TOTAL_BYTES } from '../../../shared/embeddingAssets'
 import type { ProcessStage } from '../../../shared/types'
+import type { SeenSimilarStatus } from '../hooks/useSimilarStatus'
 
 // How far the per-item bar has advanced when each export phase begins. Honest
 // *phase* progress, not byte progress — the AIFF encode and the Apple Music
@@ -37,7 +39,7 @@ export type SweepTask =
   | { kind: 'import'; done: number; total: number }
   | { kind: 'analyze'; done: number; total: number; stage?: 'quality' | 'details' }
   | { kind: 'match'; done: number; total: number; waiting: number }
-  | { kind: 'similar'; done: number; total: number }
+  | { kind: 'similar'; done: number; total: number; stage?: 'download' }
 
 export function sweepTasks({
   importing,
@@ -48,7 +50,7 @@ export function sweepTasks({
   importing: SweepProgress | null
   analysis: (SweepProgress & { stage?: 'quality' | 'details' }) | null
   matching: SweepProgress | null
-  similar?: SweepProgress | null
+  similar?: (SweepProgress & { stage?: 'download' }) | null
 }): SweepTask[] {
   const tasks: SweepTask[] = []
   const unread = importing && importing.total > 0 ? importing.total - importing.done : 0
@@ -64,4 +66,18 @@ export function sweepTasks({
   }
   if (similar && similar.total > 0) tasks.push({ kind: 'similar', ...similar })
   return tasks
+}
+
+// The engine download runs before any listening can start, so the two never overlap and share
+// the sound task. The first progress report carries no total yet; the pinned size stands in.
+export function similarSweep(
+  status: SeenSimilarStatus,
+  listening: SweepProgress | null,
+): (SweepProgress & { stage?: 'download' }) | null {
+  if (status.state !== 'downloading') return listening
+  return {
+    done: status.received,
+    total: status.total > 0 ? status.total : EMBEDDING_TOTAL_BYTES,
+    stage: 'download',
+  }
 }

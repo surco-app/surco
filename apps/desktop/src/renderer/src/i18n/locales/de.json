@@ -214,6 +214,8 @@
     "sweepAnalyzeSlowed": "Langsamer, solange eine DJ-Software geöffnet ist",
     "sweepMatch": "Automatischer Abgleich",
     "sweepSimilar": "Klingt ähnlich",
+    "sweepSimilarDownload": "YAMNet wird heruntergeladen",
+    "sweepMegabytes": "{{done}} von {{total}} MB",
     "moreActions": "Weitere Aktionen",
     "menu": {
       "review": "Metadaten prüfen",

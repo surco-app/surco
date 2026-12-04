@@ -214,6 +214,8 @@
     "sweepAnalyzeSlowed": "DJソフトが開いている間は低速で分析",
     "sweepMatch": "自動マッチング中",
     "sweepSimilar": "似た響きの曲",
+    "sweepSimilarDownload": "YAMNetをダウンロード中",
+    "sweepMegabytes": "{{done}} / {{total}} MB",
     "moreActions": "その他の操作",
     "menu": {
       "review": "メタデータを確認",

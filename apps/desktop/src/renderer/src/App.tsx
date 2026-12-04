@@ -291,7 +291,7 @@ import {
   toolbarScopeFlags,
 } from './lib/playlistView'
 import { needsDiscogsPrefetch } from './lib/prefetch'
-import { sweepTasks, topBarProgress } from './lib/progress'
+import { similarSweep, sweepTasks, topBarProgress } from './lib/progress'
 import { withCachedQualityTag } from './lib/qualityTag'
 import {
   clearWrittenPlaylists,
@@ -5670,9 +5670,15 @@ export default function App(): React.JSX.Element {
     review,
     playerMounted: player.mounted,
   })
+  const similarSweepProgress = similarSweep(similarStatus, similarProgress)
   const progress = topBarProgress(
     [
-      ...sweepTasks({ importing: importProgress, analysis, matching, similar: similarProgress }),
+      ...sweepTasks({
+        importing: importProgress,
+        analysis,
+        matching,
+        similar: similarSweepProgress,
+      }),
       batchProgress,
     ],
     anyLoadingMeta,
@@ -5752,7 +5758,7 @@ export default function App(): React.JSX.Element {
                   analysisSlowed={analysisSlowed}
                   allAnalyzed={allAnalyzed}
                   matching={matching}
-                  similar={similarProgress}
+                  similar={similarSweepProgress}
                   canAutoMatch={!!settings && autoMatchAvailable(settings)}
                   needsToken={needsToken}
                   tokenMissing={tokenMissing}

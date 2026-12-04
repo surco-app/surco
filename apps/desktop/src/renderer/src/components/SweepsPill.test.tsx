@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import i18n from '../i18n'
 import { SweepsPill } from './SweepsPill'
 import { TopProgressBar } from './TopProgressBar'
 
@@ -43,6 +44,26 @@ describe('SweepsPill', () => {
     expect(screen.getByTestId('sweep-similar')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('sweep-similar-stop'))
     expect(similar).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Stopping the download is the Settings switch: a Stop here would leave the switch on over an
+// engine that never arrived.
+describe('SweepsPill engine download', () => {
+  it('names the engine and counts whole megabytes, with no Stop', () => {
+    render(
+      <SweepsPill
+        tasks={[{ kind: 'similar', done: 12_400_000, total: 30_942_269, stage: 'download' }]}
+        slowed={false}
+        onStop={{ import: vi.fn(), analyze: vi.fn(), match: vi.fn(), similar: vi.fn() }}
+      />,
+    )
+    expect(screen.getByTestId('sweeps-percent')).toHaveTextContent('40%')
+    fireEvent.click(screen.getByTestId('sweeps-pill'))
+    const row = screen.getByTestId('sweep-similar')
+    expect(row).toHaveTextContent(i18n.t('header.sweepSimilarDownload'))
+    expect(row).toHaveTextContent(i18n.t('header.sweepMegabytes', { done: '12', total: '31' }))
+    expect(screen.queryByTestId('sweep-similar-stop')).toBeNull()
   })
 })
 
