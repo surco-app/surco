@@ -246,6 +246,93 @@ describe('ToastStack', () => {
       vi.unstubAllGlobals()
     })
 
+    describe('over the maximized cue editor', () => {
+      const playerIn = (column: HTMLElement): void => {
+        const player = document.createElement('div')
+        player.setAttribute('data-toast-lift', '')
+        player.getBoundingClientRect = () => ({ left: 308, right: 692, top: 500 }) as DOMRect
+        Object.defineProperty(player, 'offsetParent', { value: column })
+        Object.defineProperty(player, 'offsetTop', { value: 440 })
+        column.append(player)
+      }
+      const editor = (overlayTop: () => number = () => 0): HTMLElement => {
+        const overlay = document.createElement('div')
+        overlay.setAttribute('data-testid', 'section-maximized-overlay')
+        overlay.getBoundingClientRect = () => ({ top: overlayTop() }) as DOMRect
+        const deck = document.createElement('div')
+        deck.setAttribute('data-toast-lift', '')
+        deck.getBoundingClientRect = () => ({ left: 32, right: 992, top: 700 }) as DOMRect
+        Object.defineProperty(deck, 'offsetParent', { value: overlay })
+        Object.defineProperty(deck, 'offsetTop', { value: 700 })
+        overlay.append(deck)
+        return overlay
+      }
+      const shell = document.createElement('div')
+      beforeEach(() => {
+        const column = document.createElement('div')
+        column.setAttribute('data-toast-lift-within', '')
+        column.getBoundingClientRect = () =>
+          ({ left: 300, right: 700, width: 400, top: 60 }) as DOMRect
+        shell.append(column)
+        document.body.append(shell)
+        playerIn(column)
+      })
+      afterEach(() => {
+        document.querySelector('[data-testid="section-maximized-overlay"]')?.remove()
+        shell.replaceChildren()
+        shell.remove()
+      })
+
+      // The full editor spans the window with its pads and tools along the foot. The pile
+      // stood on them and hid the buttons; it climbs above that bar as it does above the
+      // player, and the player hidden under the editor no longer counts.
+      it('climbs above the bar at the foot of the editor, not above the player it covers', () => {
+        document.body.append(editor())
+        show()
+        expect(pile().style.bottom).toBe(`${window.innerHeight - 700 + 8}px`)
+      })
+
+      it('climbs when the editor opens under a notice already up and comes down when it closes', async () => {
+        show()
+        expect(pile().style.bottom).toBe(`${window.innerHeight - 500 + 8}px`)
+        const overlay = editor()
+        await act(async () => {
+          document.body.append(overlay)
+          await Promise.resolve()
+        })
+        expect(pile().style.bottom).toBe(`${window.innerHeight - 700 + 8}px`)
+        await act(async () => {
+          overlay.remove()
+          await Promise.resolve()
+        })
+        expect(pile().style.bottom).toBe(`${window.innerHeight - 500 + 8}px`)
+      })
+
+      // The editor grows out of its section on an animation, so its bar is drawn higher up
+      // than where it ends. The pile settles where the bar rests once the growth is over.
+      it('settles above the bar once the editor has finished growing into the window', async () => {
+        let growing = true
+        let grown = (): void => {}
+        const finished = new Promise<void>((resolve) => {
+          grown = resolve
+        })
+        const overlay = editor(() => (growing ? -300 : 0))
+        Object.defineProperty(document, 'getAnimations', {
+          configurable: true,
+          value: () => (growing ? [{ effect: { target: overlay }, finished }] : []),
+        })
+        document.body.append(overlay)
+        show()
+        await act(async () => {
+          growing = false
+          grown()
+          await finished
+        })
+        expect(pile().style.bottom).toBe(`${window.innerHeight - 700 + 8}px`)
+        Reflect.deleteProperty(document, 'getAnimations')
+      })
+    })
+
     it('stays at the bottom when the mini-player is open somewhere the pile does not reach', () => {
       marked('data-toast-anchor', { right: 76 })
       marked('data-toast-lift', { left: 460, right: 840, top: 500 })

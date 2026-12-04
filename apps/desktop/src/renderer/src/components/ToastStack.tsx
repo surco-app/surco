@@ -36,9 +36,12 @@ const ROW_ICONS = { list: ListX, cue: Flag, tag: Tag } satisfies Record<ToastRow
 
 type PileAnchor = { left: number; bottom: number; width: number }
 
+const MAXIMIZED_SECTION = '[data-testid="section-maximized-overlay"]'
+
 // Where the pile stands: at the foot of the track list column, centred in it, so it never
 // covers the playlists in the sidebar, and above the mini-player that opens at the foot of
-// the same column. With no list column on screen it stands beside the source rail.
+// the same column. With no list column on screen it stands beside the source rail. A section
+// maximized over the window lifts it above the bar at its foot instead.
 function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | undefined {
   const [anchor, setAnchor] = useState<PileAnchor>()
   useLayoutEffect(() => {
@@ -46,7 +49,9 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
     const rail = document.querySelector('[data-toast-anchor]')
     const resized =
       typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure())
-    let lifting: Element | null = null
+    let lifting: HTMLElement[] = []
+    let ended = false
+    const awaited = new WeakSet<Animation>()
     const measure = (): void => {
       const column = document.querySelector('[data-toast-lift-within]')?.getBoundingClientRect()
       const inColumn = column !== undefined && column.width > 0
@@ -56,25 +61,44 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
       const left = inColumn
         ? Math.round(column.left + (column.width - width) / 2)
         : (rail ? Math.round(rail.getBoundingClientRect().right) : 0) + PILE_MARGIN_PX
-      const player = document.querySelector<HTMLElement>('[data-toast-lift]')
-      if (player !== lifting) {
-        if (lifting) resized?.unobserve(lifting)
-        if (player) resized?.observe(player)
-        lifting = player
-      }
-      const box = player?.getBoundingClientRect()
+      // A maximized section covers the whole window, the player included, so only what is
+      // drawn on it can stand under the pile.
+      const lifts = [
+        ...(document.querySelector(MAXIMIZED_SECTION) ?? document).querySelectorAll<HTMLElement>(
+          '[data-toast-lift]',
+        ),
+      ]
+      for (const el of lifting) if (!lifts.includes(el)) resized?.unobserve(el)
+      for (const el of lifts) if (!lifting.includes(el)) resized?.observe(el)
+      lifting = lifts
       // A short capsule stands in the middle of the pile, so only the part it fills counts;
       // before it is measured the whole width does.
       const filled = capsuleWidth > 0 ? Math.min(capsuleWidth, width) : width
       const from = left + (width - filled) / 2
-      const under = box !== undefined && box.left < from + filled && box.right > from
-      // The card slides in on a transform, so where it rests is read from the layout, not
-      // from where it is drawn mid-slide.
-      const restsAt =
-        (player?.offsetParent?.getBoundingClientRect().top ?? 0) + (player?.offsetTop ?? 0)
-      const bottom = under
+      let restsAt = Number.POSITIVE_INFINITY
+      for (const lift of lifts) {
+        const box = lift.getBoundingClientRect()
+        if (box.left >= from + filled || box.right <= from) continue
+        // The player slides in on a transform, so where it rests is read from the layout, not
+        // from where it is drawn mid-slide.
+        const top = (lift.offsetParent?.getBoundingClientRect().top ?? 0) + lift.offsetTop
+        restsAt = Math.min(restsAt, top)
+      }
+      const bottom = Number.isFinite(restsAt)
         ? Math.round(window.innerHeight - restsAt) + PLAYER_CLEARANCE_PX
         : PILE_MARGIN_PX
+      // A maximized section grows out of its place in the editor on an animation that moves
+      // its whole frame, the layout read above included; the pile settles once it ends.
+      const running = typeof document.getAnimations === 'function' ? document.getAnimations() : []
+      for (const run of running) {
+        const target = (run.effect as KeyframeEffect | null)?.target
+        if (!target || awaited.has(run) || !lifts.some((lift) => target.contains(lift))) continue
+        awaited.add(run)
+        const again = (): void => {
+          if (!ended) measure()
+        }
+        void run.finished.then(again, again)
+      }
       setAnchor((was) =>
         was?.left === left && was.bottom === bottom && was.width === width
           ? was
@@ -92,7 +116,8 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
       const now = document.querySelector('[data-toast-lift-within]')
       if (now === watched) return
       mounted.disconnect()
-      for (const el of neighbours) if (el !== rail && el !== lifting) resized?.unobserve(el)
+      for (const el of neighbours)
+        if (el !== rail && !lifting.includes(el as HTMLElement)) resized?.unobserve(el)
       neighbours = []
       watched = now
       // With no column on screen the whole page is watched for it to arrive; the empty screen
@@ -102,6 +127,8 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
         return
       }
       mounted.observe(now, { childList: true })
+      // A maximized section is drawn straight into the body, outside the column.
+      mounted.observe(document.body, { childList: true })
       if (now.parentElement) mounted.observe(now.parentElement, { childList: true })
       // Resizing the sidebar moves the column without resizing it, so its neighbours are
       // watched as well as the column itself.
@@ -123,6 +150,7 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
     })
     follow()
     return () => {
+      ended = true
       cancelAnimationFrame(frame)
       window.removeEventListener('resize', measure)
       resized?.disconnect()

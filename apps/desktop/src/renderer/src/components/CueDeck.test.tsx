@@ -46,6 +46,13 @@ function setupMoves(over: Partial<React.ComponentProps<typeof CueMoves>> = {}) {
 }
 
 describe('CueDeck', () => {
+  // The deck runs along the foot of the maximized editor; a notice standing there hid its
+  // pads and tools, so the bar tells the toast pile to climb above it.
+  it('lifts the toast pile above the bar', () => {
+    setup()
+    expect(screen.getByTestId('cues-deck')).toHaveAttribute('data-toast-lift')
+  })
+
   it('opens no palette on a pad where the library keeps no colour (Traktor)', () => {
     setup({ onRecolour: undefined })
     fireEvent.contextMenu(screen.getByTestId('cues-pad-A'))
