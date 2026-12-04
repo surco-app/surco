@@ -106,10 +106,12 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
       for (const el of neighbours) resized?.observe(el)
     }
     // With no column the whole page is watched, and it changes many times a second during
-    // analysis; the layout is read once a frame, not on every change.
+    // analysis; the layout is read once a frame, not on every change. Inside a column the
+    // changes are few and the pile must move at once, even in a window drawing no frames.
     let frame = 0
     const mounted = new MutationObserver(() => {
       follow()
+      if (watched) return measure()
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0

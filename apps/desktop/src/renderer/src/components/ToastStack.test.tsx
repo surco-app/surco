@@ -178,6 +178,30 @@ describe('ToastStack', () => {
       expect(read.mock.calls.length).toBeLessThanOrEqual(1)
     })
 
+    // Inside the column the changes are few and each one matters (the player opening), and a
+    // hidden window draws no frames: there the pile moves at once, not a frame later.
+    it('climbs above a player opening in the column without waiting for the next frame', async () => {
+      const column = marked('data-toast-lift-within', {
+        left: 300,
+        right: 700,
+        width: 400,
+        top: 60,
+      })
+      show()
+      const frame = vi.spyOn(window, 'requestAnimationFrame')
+      const player = document.createElement('div')
+      player.setAttribute('data-toast-lift', '')
+      player.getBoundingClientRect = () => ({ left: 308, right: 692, top: 500 }) as DOMRect
+      Object.defineProperty(player, 'offsetParent', { value: column })
+      Object.defineProperty(player, 'offsetTop', { value: 440 })
+      await act(async () => {
+        column.append(player)
+        await Promise.resolve()
+      })
+      expect(pile().style.bottom).toBe(`${window.innerHeight - 500 + 8}px`)
+      expect(frame).not.toHaveBeenCalled()
+    })
+
     // Each source change mounts a new column; its old neighbours stayed watched, detached,
     // until the last notice went.
     it('stops watching the old column and its neighbours once a new column replaces it', async () => {
