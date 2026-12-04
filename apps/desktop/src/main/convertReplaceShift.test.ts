@@ -20,6 +20,7 @@ const watch = vi.hoisted(() => ({
     | undefined,
   traktorCueOffsetMs: 0,
   killDelayMs: 0,
+  shiftWorkerFails: false,
 }))
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
@@ -32,6 +33,16 @@ vi.mock('./settings', () => ({
 }))
 vi.mock('./rekordboxBatch', () => ({ recordRekordboxRepoint: vi.fn() }))
 vi.mock('./nmlBatch', () => ({ recordNmlPatch: vi.fn() }))
+vi.mock('./worker', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./worker')>()
+  return {
+    ...real,
+    runInWorker: vi.fn(async (job: Parameters<typeof real.runInWorker>[0], transfer) => {
+      if (watch.shiftWorkerFails && job.type === 'replaceShift') throw new Error('worker gone')
+      return real.runInWorker(job, transfer)
+    }),
+  }
+})
 vi.mock('node:child_process', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:child_process')>()
   const { promisify } = await import('node:util')
@@ -154,6 +165,7 @@ function replace(
     isCancelled?: () => boolean
     onTmp?: (p: string) => void
     format?: OutputFormat
+    reviewAgainst?: string
   } = {},
 ) {
   return convertAudio(
@@ -174,6 +186,10 @@ function replace(
     undefined,
     replacesPath,
     extra.isCancelled,
+    undefined,
+    undefined,
+    undefined,
+    extra.reviewAgainst,
   )
 }
 
@@ -197,6 +213,7 @@ beforeEach(() => {
   watch.traktorCueOffsetMs = 0
   watch.onDecode = undefined
   watch.killDelayMs = 0
+  watch.shiftWorkerFails = false
 })
 
 describe('a replacement measured in the conversion', () => {
@@ -455,5 +472,120 @@ describe('a replacement measured in the conversion', () => {
     const { written } = await replace(later, fresh('Song.aiff'), undefined)
 
     expect(written.replaceShift).toBeUndefined()
+  }, 120_000)
+})
+
+// An ordinary conversion of a track a DJ program already holds lands beside that copy and moves
+// no cue. Its cues were set on the old copy, so "To review" has to say whether the new audio
+// still lines up with them, measured like a replacement but only reported.
+describe('a conversion measured against the copy its programs held', () => {
+  const decodesOf = (path: string) => {
+    const seen: string[][] = []
+    watch.onDecode = (args) => {
+      if (args.includes(path) && args.includes('f32le')) seen.push(args)
+    }
+    return seen
+  }
+
+  it('says the cues line up when the new file is the same audio', async () => {
+    const same = fresh('same.flac')
+    derive(oldWav, same, [])
+
+    const { written } = await replace(same, fresh('Song.aiff'), undefined, {
+      reviewAgainst: oldWav,
+    })
+
+    expect(written.replaceShift).toEqual({ lined: true })
+  }, 120_000)
+
+  it('reports how much later the new audio starts and moves no cue for it', async () => {
+    const { written } = await replace(later, fresh('Song.aiff'), undefined, {
+      reviewAgainst: oldWav,
+    })
+
+    near((written.replaceShift as { offBy: number }).offBy, 1500)
+    expect(repoint()?.audio).toBeUndefined()
+    expect(repoint()?.engineShift).toBeUndefined()
+    expect(patch()?.cueShift).toBeUndefined()
+  }, 120_000)
+
+  // The trim makes the same audio sound half a second earlier, and the conversion already moved
+  // the cues back by it: what is left is no shift at all.
+  it('lines up a trimmed conversion of the same audio', async () => {
+    const same = fresh('same.flac')
+    derive(oldWav, same, [])
+
+    const { written } = await replace(same, fresh('Song.aiff'), undefined, {
+      reviewAgainst: oldWav,
+      trim: { startSec: 0.5 },
+    })
+
+    expect(written.replaceShift).toEqual({ lined: true })
+  }, 120_000)
+
+  // A replacement already measures its old file and every program's cues follow that measure:
+  // the copy to review against must not take its place.
+  it('leaves a replacement exactly as it was', async () => {
+    const { written } = await replace(later, fresh('Song.aiff'), oldWav, { reviewAgainst: oldWav })
+
+    near((written.replaceShift as { moved: number }).moved, 1500)
+    near(repoint()?.audio?.cueShiftMs, 1500)
+    near(patch()?.cueShift?.shiftMs, -1500)
+  }, 120_000)
+
+  it('measures nothing without a copy to review against', async () => {
+    const seen = decodesOf(oldWav)
+
+    const { written } = await replace(later, fresh('Song.aiff'), undefined)
+
+    expect(seen).toEqual([])
+    expect(written.replaceShift).toBeUndefined()
+  }, 120_000)
+
+  // A conversion in place has no entry in "To review", so the four decodes would be time lost.
+  it('measures nothing on a conversion in place', async () => {
+    const song = fresh('Song.aiff')
+    derive(later, song, [])
+    const seen = decodesOf(oldWav)
+
+    const { written } = await replace(song, song, undefined, { reviewAgainst: oldWav })
+
+    expect(seen).toEqual([])
+    expect(written.replaceShift).toBeUndefined()
+  }, 120_000)
+
+  // The DJ asked for the new file: a measure that fails only costs the report.
+  it('finishes the conversion when the measure fails', async () => {
+    watch.shiftWorkerFails = true
+    const out = fresh('Song.aiff')
+
+    const { written } = await replace(later, out, undefined, { reviewAgainst: oldWav })
+
+    expect(existsSync(out)).toBe(true)
+    expect(written.replaceShift).toEqual({ unmoved: 'unreadable' })
+  }, 120_000)
+
+  it('stops on a cancel during the measure', async () => {
+    const oldFile = fresh('old.wav')
+    copyFileSync(oldWav, oldFile)
+    let cancelled = false
+    let tmp = ''
+    watch.killDelayMs = 300
+    watch.onDecode = (args) => {
+      if (args.includes(oldFile) && args.includes('f32le')) cancelled = true
+    }
+
+    await expect(
+      replace(later, fresh('Song.aiff'), undefined, {
+        reviewAgainst: oldFile,
+        isCancelled: () => cancelled,
+        onTmp: (p) => {
+          tmp = p
+        },
+      }),
+    ).rejects.toThrow(/^SURCO_ERR:conversionCancelled$/)
+
+    expect(cancelled).toBe(true)
+    expect(existsSync(tmp)).toBe(false)
   }, 120_000)
 })

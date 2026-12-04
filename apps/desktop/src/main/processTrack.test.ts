@@ -5815,6 +5815,38 @@ describe('runProcessTrack — replacement shift', () => {
     expect(result.seratoCarryFailed).toBe(true)
   })
 
+  // A conversion beside a copy a DJ program held is measured against that copy, and "To
+  // review" only learns whether its cues line up if the copy reaches the converter and the
+  // verdict comes back.
+  it('measures against the copy its programs held and hands the verdict back', async () => {
+    const deps = makeDeps({
+      convertAudio: vi.fn<ProcessTrackDeps['convertAudio']>(async () => ({
+        normalizeSkipped: false,
+        written: { ...written, replaceShift: { offBy: 30 } },
+      })),
+    })
+    const result = await runProcessTrack(job({ reviewAgainst: '/m/old.mp3' }), deps)
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0].at(-1)).toBe('/m/old.mp3')
+    expect(vi.mocked(deps.convertAudio).mock.calls[0]).toHaveLength(19)
+    expect(result.replaceShift).toEqual({ offBy: 30 })
+  })
+
+  it('keeps the depth and rate of a library file it measures', async () => {
+    const deps = makeDeps({
+      settings: settings({ outputBitDepth: 'corrected' }),
+      libraryHolds: vi.fn(async () => 'listed' as const),
+    })
+    await runProcessTrack(
+      job({ overwriteOriginal: true, format: 'wav', reviewAgainst: '/m/old.mp3' }),
+      deps,
+    )
+
+    const call = vi.mocked(deps.convertAudio).mock.calls[0]
+    expect(call[17]).toBe(true)
+    expect(call[18]).toBe('/m/old.mp3')
+  })
+
   // An ordinary conversion replaced nothing, so it must not look like a measured one.
   it('says nothing about a shift on an ordinary conversion', async () => {
     const result = await runProcessTrack(job(), withShift())

@@ -34,7 +34,7 @@ export function ReplacedPill({ shift }: { shift: ReplaceShift }): React.JSX.Elem
 // what Surco could not do without guessing at figures it never measured.
 export function ReplacedReason({ shift }: { shift: ReplaceShift }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
-  if ('moved' in shift) return null
+  if (!('unmoved' in shift)) return null
   return (
     <p data-testid="cues-replaced-reason" className="text-xs text-fg-dim">
       {tr(`editor.cues.replaced.${shift.unmoved}`)}
@@ -72,7 +72,11 @@ export function ReplacedNotice({
         </span>
       )}
       <span className="min-w-0 truncate text-fg">
-        {moved ? tr('editor.cues.replaced.moved') : tr(`editor.cues.replaced.${shift.unmoved}`)}
+        {moved
+          ? tr('editor.cues.replaced.moved')
+          : 'unmoved' in shift
+            ? tr(`editor.cues.replaced.${shift.unmoved}`)
+            : tr('editor.cues.replaced.notMoved')}
       </span>
       <span className="flex-1" />
       {children}

@@ -111,6 +111,7 @@ export interface ProcessTrackDeps {
     // A library track keeps its depth and rate: the global pins are for files on their way
     // into the collection, not for one its cues and analysis were made on.
     sourceQuality?: boolean,
+    reviewAgainst?: string,
   ) => Promise<{ normalizeSkipped: boolean; declickedSamples?: number; written: ConversionWritten }>
   // Lets a cancel reach the encode already in flight for this job, not just ones
   // not yet started. Registered around the convertAudio call and unregistered in
@@ -1429,6 +1430,15 @@ export async function runProcessTrack(
     let declickedSamples: number | undefined
     let written: ConversionWritten
     let tmpPath: string | undefined
+    // Left out unless set: the call every other conversion makes stays exactly as it was.
+    // keepAudio already keeps an Update's depth and rate.
+    const keepAudioArgs: [keepAudio?: true, sourceQuality?: true] = job.tagsInPlace
+      ? [true]
+      : held || analysedElsewhere
+        ? [undefined, true]
+        : []
+    const tailArgs: [keepAudio?: true, sourceQuality?: true, reviewAgainst?: string] =
+      job.reviewAgainst ? [keepAudioArgs[0], keepAudioArgs[1], job.reviewAgainst] : keepAudioArgs
     try {
       ;({ normalizeSkipped, declickedSamples, written } = await deps.convertAudio(
         job.inputPath,
@@ -1450,13 +1460,7 @@ export async function runProcessTrack(
         job.replacesPath,
         keepOverwritten,
         rewritesSource,
-        // Left out unless set: the call every other conversion makes stays exactly as it was.
-        // keepAudio already keeps an Update's depth and rate.
-        ...(job.tagsInPlace
-          ? ([true] as const)
-          : held || analysedElsewhere
-            ? ([undefined, true] as const)
-            : ([] as const)),
+        ...tailArgs,
       ))
     } catch (e) {
       // convertAudio deletes the temp on failure and says so when it couldn't: that is

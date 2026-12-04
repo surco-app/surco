@@ -125,6 +125,7 @@ import {
   REPLACE_TAIL_BEFORE_END_SECONDS,
   REPLACE_WINDOW_SECONDS,
   type ReplaceWindow,
+  reviewShiftOf,
 } from './replaceShiftMeasure'
 import { carryRiffChunks } from './riffCarry'
 import type { SeratoCarryOutcome } from './seratoTags'
@@ -2404,7 +2405,8 @@ export interface ConversionWritten {
   // delivered: a check that finds the same bytes needs no decode of its own.
   proven?: DecodeProof
   // How far a replacement moved the audio against the file it replaces, present exactly
-  // when the conversion replaced one.
+  // when the conversion replaced one. A conversion beside the copy a program held carries
+  // `lined` or `offBy` (or why it could not tell) here instead, for "To review" only.
   replaceShift?: ReplaceShift
   seratoCarryFailed?: true
 }
@@ -3185,6 +3187,9 @@ export async function convertAudio(
   // samples, so only the tags may change. The quality pins are set aside and anything
   // short of a stream copy fails instead of being written.
   keepAudio?: boolean,
+  // The copy a DJ program already held, which this conversion lands beside without replacing:
+  // its cues were set on that audio, so "To review" says whether the new file still lines up.
+  reviewAgainst?: string,
 ): Promise<{
   normalizeSkipped: boolean
   declickedSamples?: number
@@ -3286,6 +3291,7 @@ export async function convertAudio(
   let codecCueOffsetMs = 0
   let seratoAnalysisKept = false
   let replaceShift: ReplaceShift | undefined
+  let reviewShift: ReplaceShift | undefined
   let seratoCarryFailed = false
   const inPlace = await isSameFile(input, output)
   // Read before any cue is written: the DJ's offset depends on it (see cueShiftFor).
@@ -3378,29 +3384,38 @@ export async function convertAudio(
     const carrySerato =
       !clearExtras && !foreignRemoved?.some((name) => name.toUpperCase() === SERATO_FLAC_MARKERS)
     // Measured once, on the temp's finished audio and before the rename can land on the
-    // replaced file's path, and handed to every program. The decodes run in ffmpeg and the
-    // correlation in the worker; a cancel kills them, any other failure moves nothing.
-    if (replacesPath) {
+    // old file's path. The decodes run in ffmpeg and the correlation in the worker; a cancel
+    // kills them, any other failure moves nothing.
+    const measureShiftFrom = async (old: string): Promise<ReplaceShift> => {
       const measuringShift = new AbortController()
       const watchShiftCancel = setInterval(() => {
         if (isCancelled?.()) measuringShift.abort()
       }, CANCEL_POLL_MS)
       try {
-        replaceShift = await measureReplaceShift(replacesPath, tmp, measuringShift.signal)
+        return await measureReplaceShift(old, tmp, measuringShift.signal)
       } catch (err) {
         if (isCancelled?.()) throw errorWithKey('conversionCancelled')
-        log.warn(`replace shift not measured for ${basename(output)}: ${err}`)
-        replaceShift = { unmoved: 'unreadable' }
+        log.warn(`shift against ${basename(old)} not measured for ${basename(output)}: ${err}`)
+        return { unmoved: 'unreadable' }
       } finally {
         clearInterval(watchShiftCancel)
       }
+    }
+    const inputTrimMs = trimAf !== undefined ? Math.round((trim?.startSec ?? 0) * 1000) : 0
+    // A replacement's shift is handed to every program. The copy to review against only
+    // reports, so it is kept apart from the shift the cue writing below reads; a conversion in
+    // place has no entry in "To review" and is not measured at all.
+    if (replacesPath) {
+      replaceShift = await measureShiftFrom(replacesPath)
+      if (isCancelled?.()) throw errorWithKey('conversionCancelled')
+    } else if (reviewAgainst && !inPlace) {
+      reviewShift = reviewShiftOf(await measureShiftFrom(reviewAgainst), inputTrimMs)
       if (isCancelled?.()) throw errorWithKey('conversionCancelled')
     }
     // A replacement's download never was in Serato: the cues the DJ set live in the file it
     // replaces, so they come from there. The trim is not taken off them: the measure of the
     // shift is taken on the finished file, which already includes it.
     const replaceCueShiftMs = replaceShift && 'moved' in replaceShift ? replaceShift.moved : 0
-    const inputTrimMs = trimAf !== undefined ? Math.round((trim?.startSec ?? 0) * 1000) : 0
     // A replacement always runs it: with the carry off it still has to say whether the
     // replaced file held Serato data the copy now lacks.
     if (carrySerato || !seratoAnalysisKept || replacesPath)
@@ -3617,7 +3632,7 @@ export async function convertAudio(
       },
       ...(sourceDurationSec !== undefined ? { sourceDurationSec } : {}),
       ...(proven ? { proven } : {}),
-      ...(replaceShift ? { replaceShift } : {}),
+      ...(replaceShift ? { replaceShift } : reviewShift ? { replaceShift: reviewShift } : {}),
       ...(seratoCarryFailed ? { seratoCarryFailed: true as const } : {}),
       trimmedSec: trimAf !== undefined ? Math.max(0, trim?.startSec ?? 0) + cutTail : 0,
     },

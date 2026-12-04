@@ -11,6 +11,7 @@ import {
   REPLACE_WINDOW_SECONDS,
   type ReplaceWindow,
   replaceShiftOf,
+  reviewShiftOf,
 } from './replaceShiftMeasure'
 
 // When a DJ swaps a file for a better master, the cues they placed on the old one only stay on
@@ -320,5 +321,39 @@ describe('masterShiftOf', () => {
   // them in place would change the rule for every later measure without anyone re-running it.
   it('exposes the window edges read-only', () => {
     expectTypeOf(MASTER_EDGES_SECONDS).not.toHaveProperty('push')
+  })
+})
+
+// A conversion that lands beside the copy a DJ program already held moves no cue: Surco only
+// tells the DJ whether the new audio still lines up with the cues set on the old one. The start
+// trim is already taken off those cues, so only what nobody corrected is left to report.
+describe('reviewShiftOf', () => {
+  it('says the cues line up when the new audio is within the tolerance of the old', () => {
+    expect(reviewShiftOf({ moved: 1 }, 0)).toEqual({ lined: true })
+    expect(reviewShiftOf({ moved: -REPLACE_TOLERANCE_MS }, 0)).toEqual({ lined: true })
+  })
+
+  it('reports how far off the cues are, with the sign of the measure', () => {
+    expect(reviewShiftOf({ moved: 30 }, 0)).toEqual({ offBy: 30 })
+    expect(reviewShiftOf({ moved: -30 }, 0)).toEqual({ offBy: -30 })
+  })
+
+  // A start trim makes the same audio sound earlier by exactly the trim (the conversion test
+  // "lines up a trimmed conversion of the same audio" measures it), and the cues were already
+  // moved back by it: reading it as a shift would flag every trimmed track.
+  it('takes off the start trim the conversion already applied to the cues', () => {
+    expect(reviewShiftOf({ moved: -500 }, 500)).toEqual({ lined: true })
+    expect(reviewShiftOf({ moved: 500 }, 500)).toEqual({ offBy: 1000 })
+    expect(reviewShiftOf({ moved: 1000 }, 500)).toEqual({ offBy: 1500 })
+  })
+
+  it('treats a shift found on another master the same way', () => {
+    expect(reviewShiftOf({ moved: -275, master: 'other' }, 0)).toEqual({ offBy: -275 })
+    expect(reviewShiftOf({ moved: 0, master: 'other' }, 0)).toEqual({ lined: true })
+  })
+
+  it('keeps a measure that could not line the files up as it was', () => {
+    expect(reviewShiftOf({ unmoved: 'drift' }, 500)).toEqual({ unmoved: 'drift' })
+    expect(reviewShiftOf({ unmoved: 'noMatch' }, 0)).toEqual({ unmoved: 'noMatch' })
   })
 })
