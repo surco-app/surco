@@ -4478,6 +4478,9 @@ export default function App(): React.JSX.Element {
   const showSimilar = useStableCallback((track: TrackItem) => {
     sortBeforeSimilar.current ??= { sortBy: pickedSort, sortDir }
     setSortBy('import')
+    // The search that found the starting track would hide everything that sounds like it. One
+    // that does not find it was typed for the view's own rows, and stays.
+    if (searchMatcher(store.getState().search)(track)) setSearch('')
     setSimilarTo({
       seedId: track.id,
       seedPath: playlistScope?.rowPathOf.get(track.id) ?? track.inputPath,

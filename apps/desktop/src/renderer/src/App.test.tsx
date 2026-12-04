@@ -20899,6 +20899,19 @@ describe('App Similar to list', () => {
     expect(selectedRowIndexes()).toEqual([0])
   })
 
+  // The search the DJ typed found the starting track and nothing else: kept in the view it
+  // hides every track that sounds alike, and «Mostrar más» looks like it did nothing.
+  it('drops the search that found the starting track, so the view shows what sounds alike', async () => {
+    similarApi()
+    await openSaturday()
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Alpha' } })
+    await waitFor(() => expect(titles()).toEqual(['Alpha']))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByTestId('matching-similar-more'))
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+    expect(screen.getByTestId('track-search')).toHaveValue('')
+  })
+
   // «Mostrar más» and «Buscar parecidas» are the ways in, so one Esc is the way out: the view
   // opens with the focus on the seed's row, as the list takes it when a row is picked.
   it('opens with the focus on the seed row, so one Esc leaves it from either way in', async () => {
