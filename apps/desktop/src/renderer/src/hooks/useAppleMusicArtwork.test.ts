@@ -2,7 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import { musicMayBeBack } from '../lib/musicMayBeBack'
+import { musicMayBeBack, onMusicMayBeBack } from '../lib/musicMayBeBack'
 import { installApi } from '../test/api'
 import type { TrackItem } from '../types'
 import { useAppleMusicArtwork, withMusicCover } from './useAppleMusicArtwork'
@@ -101,6 +101,56 @@ describe('useAppleMusicArtwork', () => {
     await waitFor(() => expect(artwork).toHaveBeenCalledTimes(1))
     act(() => musicMayBeBack())
     await waitFor(() => expect(artwork).toHaveBeenCalledTimes(2))
+  })
+
+  // The DJ opened Music and came back while a pass was still going through its batches; the
+  // signal used to be dropped, and the covers waited for another focus with Music open.
+  it('asks Music again in the pass already running when Music may be back mid-pass', async () => {
+    let answerSecond: (value: Awaited<ReturnType<Api['appleMusicArtwork']>>) => void = () => {}
+    const artwork = vi
+      .fn<Api['appleMusicArtwork']>()
+      .mockResolvedValueOnce({ covers: {}, askAgain: true })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerSecond = resolve
+        }),
+      )
+      .mockImplementation(async (pids) => ({
+        covers: Object.fromEntries(pids.map((p) => [p, coverOf(p)])),
+        askAgain: false,
+      }))
+    installApi({ appleMusicArtwork: artwork })
+    const updateTrack = vi.fn()
+    mount(
+      Array.from({ length: 20 }, (_, i) => track(i + 1)),
+      updateTrack,
+    )
+    await waitFor(() => expect(artwork).toHaveBeenCalledTimes(2))
+    act(() => musicMayBeBack())
+    answerSecond({ covers: {}, askAgain: true })
+    await waitFor(() =>
+      expect(updateTrack).toHaveBeenCalledWith(
+        't20',
+        expect.objectContaining({ coverPath: '/art/P20.jpg' }),
+      ),
+    )
+    expect(updateTrack).toHaveBeenCalledWith(
+      't1',
+      expect.objectContaining({ coverPath: '/art/P1.jpg' }),
+    )
+  })
+
+  it('says Music may be back after a conversion asked Music for its cover', async () => {
+    installApi({
+      appleMusicArtwork: vi
+        .fn<Api['appleMusicArtwork']>()
+        .mockResolvedValue({ covers: {}, askAgain: false }),
+    })
+    const back = vi.fn()
+    const off = onMusicMayBeBack(back)
+    await withMusicCover(track(1), vi.fn())
+    off()
+    expect(back).toHaveBeenCalledTimes(1)
   })
 
   // A Music that hung holds its one read at a time for the whole timeout; asking again on
