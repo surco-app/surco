@@ -137,6 +137,32 @@ describe('useTrackProcessing', () => {
     },
   )
 
+  // With no destination picked, main adds the file to Music on the setting alone, opening it
+  // with Surco in front; that conversion has to say Music may be back too.
+  it('tells the rest of Surco that Music may be open after a conversion adds to Music on the setting', async () => {
+    setApi({
+      processTrack: vi
+        .fn<Api['processTrack']>()
+        .mockResolvedValue({ outputPath: '/out/a.aiff', inPlace: false }),
+    })
+    const back = vi.fn()
+    const off = onMusicMayBeBack(back)
+    const { result } = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks: [track({ id: 'a' })],
+          settings: { addToAppleMusic: true } as Settings,
+          updateTrack: vi.fn(),
+        }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await result.current.processOne('a')
+    })
+    off()
+    expect(back).toHaveBeenCalledTimes(1)
+  })
+
   // Main only re-exports over the previous output without asking while that file is still
   // the one this track wrote, which it can tell only from the identity the row hands back.
   it('sends the identity of its previous output with the job', async () => {
