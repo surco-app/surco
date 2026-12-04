@@ -84,10 +84,13 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
     // Changing source mounts the list column again, so the parent is watched too and the
     // watch moves to whichever column is there now, or a player opened in it goes unseen.
     let watched: Element | null | undefined
+    let neighbours: Element[] = []
     const follow = (): void => {
       const now = document.querySelector('[data-toast-lift-within]')
       if (now === watched) return
       mounted.disconnect()
+      for (const el of neighbours) if (el !== rail && el !== lifting) resized?.unobserve(el)
+      neighbours = []
       watched = now
       // With no column on screen the whole page is watched for it to arrive; the empty screen
       // changes little, and the narrow watch below takes over once the column is there.
@@ -99,14 +102,23 @@ function usePileAnchor(watching: boolean, capsuleWidth: number): PileAnchor | un
       if (now.parentElement) mounted.observe(now.parentElement, { childList: true })
       // Resizing the sidebar moves the column without resizing it, so its neighbours are
       // watched as well as the column itself.
-      for (const el of now.parentElement?.children ?? [now]) resized?.observe(el)
+      neighbours = [...(now.parentElement?.children ?? [now])]
+      for (const el of neighbours) resized?.observe(el)
     }
+    // With no column the whole page is watched, and it changes many times a second during
+    // analysis; the layout is read once a frame, not on every change.
+    let frame = 0
     const mounted = new MutationObserver(() => {
       follow()
-      measure()
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        measure()
+      })
     })
     follow()
     return () => {
+      cancelAnimationFrame(frame)
       window.removeEventListener('resize', measure)
       resized?.disconnect()
       mounted.disconnect()

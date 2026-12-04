@@ -162,6 +162,66 @@ describe('ToastStack', () => {
       await waitFor(() => expect(pile().style.left).toBe('520px'))
     })
 
+    // With no list column the whole page is watched, and analysis progress changes it many
+    // times a second; reading the layout on each change works against an instant Surco.
+    it('reads the layout at most once a frame while the page changes under a notice with no column', async () => {
+      const rail = marked('data-toast-anchor', { right: 76 })
+      const read = vi.spyOn(rail, 'getBoundingClientRect')
+      show()
+      read.mockClear()
+      for (let i = 0; i < 5; i++) {
+        document.body.append(document.createElement('span'))
+        await Promise.resolve()
+      }
+      await new Promise((r) => requestAnimationFrame(r))
+      await new Promise((r) => requestAnimationFrame(r))
+      expect(read.mock.calls.length).toBeLessThanOrEqual(1)
+    })
+
+    // Each source change mounts a new column; its old neighbours stayed watched, detached,
+    // until the last notice went.
+    it('stops watching the old column and its neighbours once a new column replaces it', async () => {
+      const watched = new Set<Element>()
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe(el: Element) {
+            watched.add(el)
+          }
+          unobserve(el: Element) {
+            watched.delete(el)
+          }
+          disconnect() {
+            watched.clear()
+          }
+        },
+      )
+      const shell = document.createElement('div')
+      document.body.append(shell)
+      const first = document.createElement('div')
+      first.setAttribute('data-toast-lift-within', '')
+      first.getBoundingClientRect = () =>
+        ({ left: 300, right: 700, width: 400, top: 60 }) as DOMRect
+      const sidebar = document.createElement('aside')
+      shell.append(sidebar, first)
+      show()
+      expect(watched).toContain(sidebar)
+      first.remove()
+      await waitFor(() => expect(pile().style.left).toBe('12px'))
+      const column = marked('data-toast-lift-within', {
+        left: 500,
+        right: 900,
+        width: 400,
+        top: 60,
+      })
+      await waitFor(() => expect(pile().style.left).toBe('520px'))
+      expect(watched).toContain(column)
+      expect(watched).not.toContain(first)
+      expect(watched).not.toContain(sidebar)
+      shell.remove()
+      vi.unstubAllGlobals()
+    })
+
     it('stays at the bottom when the mini-player is open somewhere the pile does not reach', () => {
       marked('data-toast-anchor', { right: 76 })
       marked('data-toast-lift', { left: 460, right: 840, top: 500 })
