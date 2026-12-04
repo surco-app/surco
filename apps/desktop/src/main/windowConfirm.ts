@@ -22,13 +22,23 @@ export function createWindowConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: As
       const settle = (confirmed: boolean): void => {
         waiting.delete(id)
         win.removeListener('closed', onClosed)
+        win.webContents.removeListener('did-start-navigation', onNavigated)
+        win.webContents.removeListener('render-process-gone', onGone)
         resolve(confirmed ? confirmIndex : cancelIndex)
       }
       // A window closed with the question up can never answer it; the write it guards must
       // not hang, and closing is not a yes.
       const onClosed = (): void => settle(false)
+      // A reload or a crash brings up a page that never got the question, so it would wait
+      // until the window closes.
+      const onNavigated = (details: { isMainFrame: boolean; isSameDocument: boolean }): void => {
+        if (details.isMainFrame && !details.isSameDocument) settle(false)
+      }
+      const onGone = (): void => settle(false)
       waiting.set(id, settle)
       win.once('closed', onClosed)
+      win.webContents.on('did-start-navigation', onNavigated)
+      win.webContents.once('render-process-gone', onGone)
       const question: DjConfirmClose = {
         id,
         title: opts.message,

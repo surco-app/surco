@@ -16,10 +16,10 @@ const OPTS: MessageBoxOptions = {
 function fakeWindow() {
   const win = new EventEmitter() as EventEmitter & {
     isDestroyed: () => boolean
-    webContents: { send: ReturnType<typeof vi.fn> }
+    webContents: EventEmitter & { send: ReturnType<typeof vi.fn> }
   }
   win.isDestroyed = () => false
-  win.webContents = { send: vi.fn() }
+  win.webContents = Object.assign(new EventEmitter(), { send: vi.fn() })
   return win
 }
 
@@ -91,5 +91,27 @@ describe('createWindowConfirm', () => {
     rawWin.emit('closed')
     expect(await answer).toBe(1)
     expect(native).not.toHaveBeenCalled()
+  })
+
+  it('cancels when the page reloads with the question up, as the new page never saw it', async () => {
+    const { ask, rawWin } = setup()
+    const answer = ask(rawWin as unknown as BrowserWindow, OPTS)
+    rawWin.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    expect(await answer).toBe(1)
+  })
+
+  it('keeps waiting through an in-page navigation, which leaves the dialog up', async () => {
+    const { ask, rawWin, reply, sent } = setup()
+    const answer = ask(rawWin as unknown as BrowserWindow, OPTS)
+    rawWin.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
+    reply(sent().id, true)
+    expect(await answer).toBe(0)
+  })
+
+  it('cancels when the page crashes with the question up', async () => {
+    const { ask, rawWin } = setup()
+    const answer = ask(rawWin as unknown as BrowserWindow, OPTS)
+    rawWin.webContents.emit('render-process-gone', {}, { reason: 'crashed' })
+    expect(await answer).toBe(1)
   })
 })
