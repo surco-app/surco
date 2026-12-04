@@ -1264,7 +1264,7 @@ function scenarioApi(
       verifyAppleMusicLocations: async () => [],
       loadAppleMusicPlaylistsCached: () => invokeMain('applemusic:playlistsCached'),
       loadAppleMusicPlaylistCached: (pid) => invokeMain('applemusic:playlistCached', pid),
-      appleMusicArtwork: (pids) => invokeMain('applemusic:artwork', pids),
+      appleMusicArtwork: (pids, opensMusic) => invokeMain('applemusic:artwork', pids, opensMusic),
       addToAppleMusic: (job) => invokeMain('applemusic:add', job),
       updateAppleMusic: (job) => invokeMain('applemusic:update', job),
       deleteAppleMusic: (pid, track) => invokeMain('applemusic:delete', pid, track),

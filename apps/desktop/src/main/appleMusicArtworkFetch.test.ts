@@ -11,16 +11,25 @@ vi.mock('electron', () => {
   return { app: { getPath: () => dir } }
 })
 const execFile = vi.fn(
-  (_file: string, _args: string[], _opts: unknown, cb: (err: unknown) => void) => cb(null),
+  (
+    _file: string,
+    _args: string[],
+    _opts: unknown,
+    cb: (err: unknown, out?: { stdout: string }) => void,
+  ) => cb(null, { stdout: '' }),
 )
 vi.mock('node:child_process', () => ({
-  execFile: (file: string, args: string[], opts: unknown, cb: (err: unknown) => void) =>
-    execFile(file, args, opts, cb),
+  execFile: (
+    file: string,
+    args: string[],
+    opts: unknown,
+    cb: (err: unknown, out?: { stdout: string }) => void,
+  ) => execFile(file, args, opts, cb),
 }))
 
 import { app } from 'electron'
 import { buildArtworkScript, fetchAppleMusicArtwork } from './appleMusicArtwork'
-import { whileMusicOpen } from './applemusic'
+import { MUSIC_CLOSED, whileMusicOpen } from './applemusic'
 import { coverThumbPathOf } from './coverThumbs'
 
 const out = mkdtempSync(join(tmpdir(), 'surco-music-art-out-'))
@@ -42,7 +51,9 @@ describe('fetchAppleMusicArtwork', () => {
     const outPath = join(out, 'PID1.jpg')
     writeFileSync(outPath, Buffer.alloc(4000, 5))
 
-    const [cover] = await fetchAppleMusicArtwork([{ persistentId: 'PID1', outPath }])
+    const {
+      covers: [cover],
+    } = await fetchAppleMusicArtwork([{ persistentId: 'PID1', outPath }])
 
     expect(cover.path).toBe(outPath)
     expect(cover.url).toMatch(/^surco:\/\/cover\//)
@@ -51,10 +62,21 @@ describe('fetchAppleMusicArtwork', () => {
 
   // The covers of a playlist shown from its saved copy are fetched with Music closed, and a
   // plain tell would open it on the DJ.
-  it('asks Music for covers only while it is open', async () => {
+  it('asks Music for covers only while it is open, and says when it was closed', async () => {
     const jobs = [{ persistentId: 'PID2', outPath: join(out, 'PID2.jpg') }]
-    await fetchAppleMusicArtwork(jobs)
+    execFile.mockImplementationOnce((_f, _a, _o, cb) => cb(null, { stdout: `${MUSIC_CLOSED}\n` }))
+    const { musicClosed } = await fetchAppleMusicArtwork(jobs)
     expect(execFile.mock.calls[0]?.[1]).toEqual(['-e', whileMusicOpen(buildArtworkScript(jobs))])
+    expect(musicClosed).toBe(true)
+  })
+
+  // A conversion embeds the cover Music holds and opens Music for the rest of the job anyway,
+  // so its fetch may open Music too rather than write a file without its picture.
+  it('opens Music for the covers a conversion needs', async () => {
+    const jobs = [{ persistentId: 'PID5', outPath: join(out, 'PID5.jpg') }]
+    const { musicClosed } = await fetchAppleMusicArtwork(jobs, { opensMusic: true })
+    expect(execFile.mock.calls[0]?.[1]).toEqual(['-e', buildArtworkScript(jobs)])
+    expect(musicClosed).toBe(false)
   })
 
   // Quitting Music halfway through a batch used to fail the whole fetch, and the covers
@@ -66,11 +88,12 @@ describe('fetchAppleMusicArtwork', () => {
       cb(new Error('execution error: Music got an error: Connection is invalid. (-609)')),
     )
 
-    const covers = await fetchAppleMusicArtwork([
+    const { covers, musicClosed } = await fetchAppleMusicArtwork([
       { persistentId: 'PID3', outPath },
       { persistentId: 'PID4', outPath: join(out, 'PID4.jpg') },
     ])
 
     expect(covers.map((c) => c.path)).toEqual([outPath])
+    expect(musicClosed).toBe(true)
   })
 })

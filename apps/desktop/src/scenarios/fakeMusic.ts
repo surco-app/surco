@@ -642,7 +642,9 @@ export async function playlistsModule(): Promise<Playlists> {
 export function artworkModule(real: Artwork): Artwork {
   return {
     ...real,
-    fetchAppleMusicArtwork: async (jobs) => {
+    fetchAppleMusicArtwork: async (jobs, { opensMusic = false } = {}) => {
+      if (!state.running && !opensMusic) return { covers: [], musicClosed: true }
+      state.running = true
       for (const { persistentId, outPath } of jobs) {
         const artwork = live(persistentId)?.artwork
         if (artwork) await writeFile(outPath, artwork).catch(() => {})
@@ -657,7 +659,10 @@ export function artworkModule(real: Artwork): Artwork {
           }
         }),
       )
-      return landed.filter((cover): cover is { path: string; url: string } => cover !== null)
+      return {
+        covers: landed.filter((cover): cover is { path: string; url: string } => cover !== null),
+        musicClosed: false,
+      }
     },
   }
 }

@@ -7,6 +7,7 @@ import {
   appleScriptString,
   askWhileMusicOpen,
   MUSIC_CLOSED,
+  musicQuit,
   RETHROW_QUIT,
   runOsascript,
   whileMusicOpen,
@@ -46,21 +47,30 @@ const ARTWORK_TIMEOUT_MS = 60_000
 // Runs the script and reports which files really landed. A track whose artwork vanished
 // between the listing and the fetch writes nothing, and the caller must not hand on a path
 // that was never created.
+//
+// The list asks with Music possibly closed (a playlist shown from its saved copy) and must
+// not open it; a conversion opens Music for the rest of the job anyway and needs the cover
+// it embeds, so it may open Music. A Music quit mid-batch still leaves the covers written
+// before it.
 export async function fetchAppleMusicArtwork(
   jobs: { persistentId: string; outPath: string }[],
-  timeoutMs = ARTWORK_TIMEOUT_MS,
-): Promise<{ path: string; url: string }[]> {
+  { opensMusic = false, timeoutMs = ARTWORK_TIMEOUT_MS } = {},
+): Promise<{ covers: { path: string; url: string }[]; musicClosed: boolean }> {
+  const script = buildArtworkScript(jobs)
   // The raw data of a few hundred covers can outgrow execFile's 1 MB default; the pictures
   // themselves land in files, but osascript's own output still has to fit.
-  // A playlist shown from its saved copy asks for covers with Music closed, and a plain tell
-  // would open it. A Music quit mid-batch (-609) still leaves the covers written before it.
-  await promisify(execFile)('osascript', ['-e', whileMusicOpen(buildArtworkScript(jobs))], {
-    maxBuffer: 64 * 1024 * 1024,
-    timeout: timeoutMs,
-  }).catch((err: unknown) => {
-    if (!String(err instanceof Error ? err.message : err).includes('(-609)')) throw err
-  })
-  return keptArtwork(jobs)
+  const musicClosed = await promisify(execFile)(
+    'osascript',
+    ['-e', opensMusic ? script : whileMusicOpen(script)],
+    { maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs },
+  ).then(
+    ({ stdout }) => String(stdout).trim() === MUSIC_CLOSED,
+    (err: unknown) => {
+      if (!musicQuit(err)) throw err
+      return true
+    },
+  )
+  return { covers: await keptArtwork(jobs), musicClosed }
 }
 
 // The cover of a track opened on its own, fetched right after its entry was read: a Music

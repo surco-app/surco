@@ -39,15 +39,24 @@ export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }:
           ...wanting.filter((t) => !onScreen(t.id)),
         ].slice(0, BATCH)
         for (const t of batch) asked.current.add(t.id)
-        const covers = await window.api
+        const { covers, musicClosed } = await window.api
           .appleMusicArtwork(batch.map((t) => t.musicPersistentId as string))
-          .catch(() => ({}) as Awaited<ReturnType<typeof window.api.appleMusicArtwork>>)
+          .catch(
+            (): Awaited<ReturnType<typeof window.api.appleMusicArtwork>> => ({
+              covers: {},
+              musicClosed: false,
+            }),
+          )
         for (const t of batch) {
           const cover = covers[t.musicPersistentId as string]
           const now = latest.current.tracks.find((x) => x.id === t.id)
           const patch = cover && now ? appleMusicFillPatch(now, cover) : null
           if (patch) updateTrack(t.id, patch)
+          if (musicClosed && !cover) asked.current.delete(t.id)
         }
+        // Asking again at once would only find Music closed again; the DJ opens Music in
+        // another window and comes back, so Surco's window regaining focus asks again.
+        if (musicClosed) return
       }
     } finally {
       running.current = false
@@ -56,6 +65,11 @@ export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }:
   useEffect(() => {
     if (tracks.some((t) => lacksMusicCover(t) && inScope(t))) void pump()
   }, [tracks, inScope, pump])
+  useEffect(() => {
+    const again = (): void => void pump()
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [pump])
 }
 
 export async function withMusicCover(
@@ -64,7 +78,7 @@ export async function withMusicCover(
 ): Promise<TrackItem> {
   if (!lacksMusicCover(track)) return track
   const pid = track.musicPersistentId as string
-  const cover = (await window.api.appleMusicArtwork([pid]).catch(() => null))?.[pid]
+  const cover = (await window.api.appleMusicArtwork([pid], true).catch(() => null))?.covers[pid]
   const patch = cover ? appleMusicFillPatch(track, cover) : null
   if (!patch) return track
   updateTrack(track.id, patch)

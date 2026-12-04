@@ -269,7 +269,9 @@ describe('the fake Music library answers like the real scripts', () => {
   it('writes the entry artwork to the job path and hands back a thumbnail url', async () => {
     const entry = music.addEntry({ location: file('c.aiff'), artwork: file('cover.jpg') })
     const outPath = join(dir, 'out.jpg')
-    const [cover] = await artwork.fetchAppleMusicArtwork([
+    const {
+      covers: [cover],
+    } = await artwork.fetchAppleMusicArtwork([
       { persistentId: entry.persistentId, outPath },
       { persistentId: '00000000000000FF', outPath: join(dir, 'none.jpg') },
     ])

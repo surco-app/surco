@@ -407,7 +407,9 @@ function setApi(over: Record<string, unknown> = {}): void {
     cacheStats: vi.fn().mockResolvedValue({ files: 0, bytes: 0 }),
     clearCache: vi.fn().mockResolvedValue(undefined),
     detectTraktorNmlPath: vi.fn().mockResolvedValue(null),
-    appleMusicArtwork: vi.fn<Api['appleMusicArtwork']>().mockResolvedValue({}),
+    appleMusicArtwork: vi
+      .fn<Api['appleMusicArtwork']>()
+      .mockResolvedValue({ covers: {}, musicClosed: false }),
     recallAutoMatches: vi.fn<Api['recallAutoMatches']>().mockResolvedValue({}),
     rememberAutoMatch: vi.fn<Api['rememberAutoMatch']>().mockResolvedValue(null),
     onMenuCommand: (cb: (id: string) => void) => {
@@ -5230,7 +5232,10 @@ describe('App source playlists', () => {
     })
 
     it('fills the cover a file lacks from Music, and asks only for that one', async () => {
-      musicPlaylist(async () => ({ PB: { coverPath: '/art/PB.jpg', coverUrl: 'thumb://pb' } }))
+      musicPlaylist(async () => ({
+        covers: { PB: { coverPath: '/art/PB.jpg', coverUrl: 'thumb://pb' } },
+        musicClosed: false,
+      }))
       await openFriday()
       await waitFor(() =>
         expect(screen.getAllByTestId('track-cover').map((c) => c.getAttribute('src'))).toEqual([
@@ -5240,6 +5245,33 @@ describe('App source playlists', () => {
       )
       expect(window.api.appleMusicArtwork).toHaveBeenCalledTimes(1)
       expect(window.api.appleMusicArtwork).toHaveBeenCalledWith(['PB'])
+    })
+
+    // A playlist shown from its saved copy with Music closed gets no covers, and the list
+    // used to never ask again: the DJ opening Music and coming back still saw empty slots.
+    it('asks Music again for the covers it could not ask about once the DJ comes back to Surco', async () => {
+      const artwork = vi
+        .fn<Api['appleMusicArtwork']>()
+        .mockResolvedValueOnce({ covers: {}, musicClosed: true })
+        .mockResolvedValue({
+          covers: { PB: { coverPath: '/art/PB.jpg', coverUrl: 'thumb://pb' } },
+          musicClosed: false,
+        })
+      musicPlaylist(artwork)
+      await openFriday()
+      await waitFor(() => expect(window.api.appleMusicArtwork).toHaveBeenCalledTimes(1))
+      await act(async () => {})
+      expect(window.api.appleMusicArtwork).toHaveBeenCalledTimes(1)
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      await waitFor(() =>
+        expect(screen.getAllByTestId('track-cover').map((c) => c.getAttribute('src'))).toEqual([
+          'thumb://own',
+          'thumb://pb',
+        ]),
+      )
+      expect(window.api.appleMusicArtwork).toHaveBeenCalledTimes(2)
     })
   })
 

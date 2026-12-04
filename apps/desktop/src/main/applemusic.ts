@@ -1021,15 +1021,20 @@ export function whileMusicOpen(script: string): string {
   ].join('\n')
 }
 
+// -609, connection invalid: Music quit while the script was talking to it.
+export function musicQuit(err: unknown): boolean {
+  return String(err instanceof Error ? err.message : err).includes('(-609)')
+}
+
 // A question that must not open Music: asked only while Music is open, and a Music that quit
-// once the check passed (-609, connection invalid) answers MUSIC_CLOSED too.
+// once the check passed answers MUSIC_CLOSED too.
 export async function askWhileMusicOpen(
   script: string,
   run: typeof runOsascript = runOsascript,
   options?: Parameters<typeof runOsascript>[1],
 ): Promise<string> {
   return run(whileMusicOpen(script), options).catch((err: unknown) => {
-    if (String(err instanceof Error ? err.message : err).includes('(-609)')) return MUSIC_CLOSED
+    if (musicQuit(err)) return MUSIC_CLOSED
     throw err
   })
 }

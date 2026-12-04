@@ -358,8 +358,8 @@ export function registerAppleMusicIpc(
       : null,
   )
 
-  ipcMain.handle('applemusic:artwork', async (_e, persistentIds: string[]) => {
-    if (process.platform !== 'darwin') return {}
+  ipcMain.handle('applemusic:artwork', async (_e, persistentIds: string[], opensMusic = false) => {
+    if (process.platform !== 'darwin') return { covers: {}, musicClosed: false }
     const dir = await artworkDir()
     const jobs = persistentIds.map((persistentId) => ({
       persistentId,
@@ -371,19 +371,19 @@ export function registerAppleMusicIpc(
     const fetched =
       missing.length > 0
         ? await musicReads
-            .run(() => fetchAppleMusicArtwork(missing), 'low')
-            .catch((err: unknown) => {
-              log.warn('Music artwork fetch failed, handing back only the kept covers', err)
-              return []
+            .run(() => fetchAppleMusicArtwork(missing, { opensMusic }), 'low')
+            .catch(async (err: unknown) => {
+              log.warn('Music artwork fetch failed, handing back the covers on disk', err)
+              return { covers: await keptArtwork(missing), musicClosed: false }
             })
-        : []
-    const landed = new Map([...kept, ...fetched].map((c) => [c.path, c.url]))
+        : { covers: [], musicClosed: false }
+    const landed = new Map([...kept, ...fetched.covers].map((c) => [c.path, c.url]))
     const covers: Record<string, { coverPath: string; coverUrl: string }> = {}
     for (const { persistentId, outPath } of jobs) {
       const url = landed.get(outPath)
       if (url) covers[persistentId] = { coverPath: outPath, coverUrl: url }
     }
-    return covers
+    return { covers, musicClosed: fetched.musicClosed }
   })
 
   // What Music holds for a file loaded on its own rather than imported from a playlist:

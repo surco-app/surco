@@ -549,40 +549,91 @@ describe('applemusic:artwork', () => {
   })
 
   it('hands back the covers Music held, by entry, and nothing for one without', async () => {
-    fetchAppleMusicArtwork.mockResolvedValue([{ path: '/tmp/art/PB.jpg', url: 'thumb://pb' }])
+    fetchAppleMusicArtwork.mockResolvedValue({
+      covers: [{ path: '/tmp/art/PB.jpg', url: 'thumb://pb' }],
+      musicClosed: false,
+    })
     const out = await handlers.get('applemusic:artwork')?.({}, ['PA', 'PB'])
-    expect(fetchAppleMusicArtwork).toHaveBeenCalledWith([
-      { persistentId: 'PA', outPath: '/tmp/art/PA.jpg' },
-      { persistentId: 'PB', outPath: '/tmp/art/PB.jpg' },
-    ])
-    expect(out).toEqual({ PB: { coverPath: '/tmp/art/PB.jpg', coverUrl: 'thumb://pb' } })
+    expect(fetchAppleMusicArtwork).toHaveBeenCalledWith(
+      [
+        { persistentId: 'PA', outPath: '/tmp/art/PA.jpg' },
+        { persistentId: 'PB', outPath: '/tmp/art/PB.jpg' },
+      ],
+      { opensMusic: false },
+    )
+    expect(out).toEqual({
+      covers: { PB: { coverPath: '/tmp/art/PB.jpg', coverUrl: 'thumb://pb' } },
+      musicClosed: false,
+    })
   })
 
   // Measured 01/11: 109 scripts on every launch, holding Music's one-at-a-time queue for
   // 143 s, to fetch covers already sitting in the artwork folder.
   it('serves a cover already fetched from its copy and asks Music only for the rest', async () => {
     keptArtwork.mockResolvedValueOnce([{ path: '/tmp/art/PA.jpg', url: 'thumb://pa' }])
-    fetchAppleMusicArtwork.mockResolvedValue([{ path: '/tmp/art/PB.jpg', url: 'thumb://pb' }])
+    fetchAppleMusicArtwork.mockResolvedValue({
+      covers: [{ path: '/tmp/art/PB.jpg', url: 'thumb://pb' }],
+      musicClosed: false,
+    })
 
     const out = await handlers.get('applemusic:artwork')?.({}, ['PA', 'PB'])
 
-    expect(fetchAppleMusicArtwork).toHaveBeenCalledExactlyOnceWith([
-      { persistentId: 'PB', outPath: '/tmp/art/PB.jpg' },
-    ])
+    expect(fetchAppleMusicArtwork).toHaveBeenCalledExactlyOnceWith(
+      [{ persistentId: 'PB', outPath: '/tmp/art/PB.jpg' }],
+      { opensMusic: false },
+    )
     expect(out).toEqual({
-      PA: { coverPath: '/tmp/art/PA.jpg', coverUrl: 'thumb://pa' },
-      PB: { coverPath: '/tmp/art/PB.jpg', coverUrl: 'thumb://pb' },
+      covers: {
+        PA: { coverPath: '/tmp/art/PA.jpg', coverUrl: 'thumb://pa' },
+        PB: { coverPath: '/tmp/art/PB.jpg', coverUrl: 'thumb://pb' },
+      },
+      musicClosed: false,
     })
   })
 
-  // A fetch that times out must not cost the covers already sitting in the artwork folder.
-  it('still hands back the covers it kept when asking Music fails', async () => {
-    keptArtwork.mockResolvedValueOnce([{ path: '/tmp/art/PA.jpg', url: 'thumb://pa' }])
+  // A batch that times out may already have written some covers; those and the ones kept
+  // from before must still reach the rows, or they stay empty for the session.
+  it('still hands back every cover on disk when asking Music fails', async () => {
+    keptArtwork
+      .mockResolvedValueOnce([{ path: '/tmp/art/PA.jpg', url: 'thumb://pa' }])
+      .mockResolvedValueOnce([{ path: '/tmp/art/PB.jpg', url: 'thumb://pb' }])
     fetchAppleMusicArtwork.mockRejectedValue(new Error('timed out'))
 
-    const out = await handlers.get('applemusic:artwork')?.({}, ['PA', 'PB'])
+    const out = await handlers.get('applemusic:artwork')?.({}, ['PA', 'PB', 'PC'])
 
-    expect(out).toEqual({ PA: { coverPath: '/tmp/art/PA.jpg', coverUrl: 'thumb://pa' } })
+    expect(keptArtwork).toHaveBeenLastCalledWith([
+      { persistentId: 'PB', outPath: '/tmp/art/PB.jpg' },
+      { persistentId: 'PC', outPath: '/tmp/art/PC.jpg' },
+    ])
+    expect(out).toEqual({
+      covers: {
+        PA: { coverPath: '/tmp/art/PA.jpg', coverUrl: 'thumb://pa' },
+        PB: { coverPath: '/tmp/art/PB.jpg', coverUrl: 'thumb://pb' },
+      },
+      musicClosed: false,
+    })
+  })
+
+  // A conversion embeds the cover Music holds, so it may open Music to fetch it.
+  it('opens Music for the covers a conversion asks for', async () => {
+    fetchAppleMusicArtwork.mockResolvedValue({ covers: [], musicClosed: false })
+
+    await handlers.get('applemusic:artwork')?.({}, ['PA'], true)
+
+    expect(fetchAppleMusicArtwork).toHaveBeenCalledWith(
+      [{ persistentId: 'PA', outPath: '/tmp/art/PA.jpg' }],
+      { opensMusic: true },
+    )
+  })
+
+  // The list cannot tell a track Music has no cover for from one it could not ask about,
+  // so a closed Music is said, and the list asks again once Music is back.
+  it('says when Music was closed and could not be asked', async () => {
+    fetchAppleMusicArtwork.mockResolvedValue({ covers: [], musicClosed: true })
+
+    const out = await handlers.get('applemusic:artwork')?.({}, ['PA'])
+
+    expect(out).toEqual({ covers: {}, musicClosed: true })
   })
 
   it('asks Music nothing when every cover has its copy', async () => {
@@ -666,7 +717,7 @@ describe('reading Apple Music', () => {
   it('opens a playlist ahead of the covers still waiting', async () => {
     const first = deferred<typeof empty>()
     readAppleMusicPlaylist.mockReturnValueOnce(first.promise).mockResolvedValue(empty)
-    fetchAppleMusicArtwork.mockResolvedValue([])
+    fetchAppleMusicArtwork.mockResolvedValue({ covers: [], musicClosed: false })
     const order: string[] = []
     const a = invoke('applemusic:playlistTracks', 'A')
     await settle()

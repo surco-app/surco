@@ -36,7 +36,9 @@ describe('fetchAppleMusicArtwork', () => {
     async () => {
       const started = Date.now()
       await expect(
-        fetchAppleMusicArtwork([{ persistentId: 'PID1', outPath: join(bin, 'PID1.jpg') }], 300),
+        fetchAppleMusicArtwork([{ persistentId: 'PID1', outPath: join(bin, 'PID1.jpg') }], {
+          timeoutMs: 300,
+        }),
       ).rejects.toThrow()
       expect(Date.now() - started).toBeLessThan(3000)
     },

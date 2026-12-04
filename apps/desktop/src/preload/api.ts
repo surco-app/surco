@@ -298,9 +298,15 @@ export interface Api {
   verifyAppleMusicLocations: (
     persistentIds: string[],
   ) => Promise<{ from: string; to: string }[] | null>
+  // A conversion may open Music for the cover it embeds; the list never does, and is told
+  // when Music was closed so it can ask again once Music is back.
   appleMusicArtwork: (
     persistentIds: string[],
-  ) => Promise<Record<string, { coverPath: string; coverUrl: string }>>
+    opensMusic?: boolean,
+  ) => Promise<{
+    covers: Record<string, { coverPath: string; coverUrl: string }>
+    musicClosed: boolean
+  }>
   dj: DjApi
   cues: CuesApi
   similar: SimilarApi

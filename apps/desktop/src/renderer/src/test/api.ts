@@ -376,7 +376,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     rekordboxCollection: async () => '',
     appleMusicEntryLocation: async () => '',
     appleMusicEntryMeta: async () => null,
-    appleMusicArtwork: async () => ({}),
+    appleMusicArtwork: async () => ({ covers: {}, musicClosed: false }),
     search: async () => [],
     getRelease: async () => {
       throw new Error('stubApi: this test needs its own getRelease')
