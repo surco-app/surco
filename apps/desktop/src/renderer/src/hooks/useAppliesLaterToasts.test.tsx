@@ -67,6 +67,21 @@ describe('useAppliesLaterToasts', () => {
     expect(store.getState().toasts).toEqual([])
   })
 
+  // quitProgram answers false when the program stayed open, say it refused or the DJ kept it
+  // playing; the change still waits, so the notice has to come back rather than vanish.
+  it('brings the notice back when the program did not close', async () => {
+    quitProgram.mockResolvedValueOnce(false)
+    const store = mount()
+    await act(() => askToApply(['rekordbox']))
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('applies-later-rekordbox-action'))
+    })
+    expect(quitProgram).toHaveBeenCalledExactlyOnceWith('rekordbox')
+    expect(store.getState().toasts).toEqual([
+      expect.objectContaining({ key: 'applies-later-rekordbox' }),
+    ])
+  })
+
   // Serato's and VirtualDJ's quit only waits for the DJ to close them, so a Close now
   // there would be a button that does nothing.
   it.each(['serato', 'virtualdj'] as const)(
