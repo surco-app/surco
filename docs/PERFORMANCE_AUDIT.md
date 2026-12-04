@@ -107,3 +107,38 @@ Tests: uno nuevo fija el primer pintado inmediato, la tanda y que un render ajen
 
 - R2 (zona 1) y lo que queda de P1: cada repintado sigue costando lo mismo (O(n)); ahora ocurre como mucho dos veces por segundo. Hacer `playlistView` y los contadores incrementales lo bajaría más, con más riesgo.
 - Sin medir: conversión en lote (lo medido es el barrido) y el coste por pista con audio real, porque los tonos sintéticos no representan el decode de un FLAC de 6 minutos.
+
+## Zona 4: IPC
+
+### Medido (20.000 pistas, análisis automático encendido, `prof-ipc.mjs` y `prof-mainthread.mjs`)
+
+Cada `ipcMain.handle` envuelto para contar llamadas, tiempo hasta la respuesta y tamaño aproximado de lo que entra y sale; `webContents.send` también. El hilo del main se perfila desde dentro con `inspector.Session`. Para la respuesta que nota el usuario, el renderer lanza cada 100 ms una llamada barata (`trash:list`) y mide la ida y vuelta.
+
+| Tramo | Llamadas | Las que más |
+|---|---|---|
+| Arranque y reposo, 8 s | 3,5/s | `dj:available`, `dj:cueQueue` (sondeos baratos) |
+| Abrir la lista, primeros 10 s | ~5.000/s | 20.000 `files:expanded`, `cues:trackCues` y `cues:queued` (una por pista), `audio:metaLight` |
+| Barrido, 30 s | ~1.000/s | `audio:metaLight` 441/s, `cues:trackCues` 285/s; ondas 13 MB y espectros 2 MB por 30 s |
+
+Coste para el usuario: la ida y vuelta de una llamada barata tiene una mediana de 0,1 a 0,3 ms y un p95 de 1 a 4 ms, también mientras se abren las 20.000 pistas. El máximo da saltos sueltos de 5 a 115 ms en las dos versiones, así que es ruido. En el renderer, `invoke` suma 69 ms de 8 s. El volumen de llamadas es alto, pero el IPC no es un cuello de botella.
+
+### I1. Cada lectura de cues de Traktor leía el disco de forma síncrona (MEDIA, ARREGLADO)
+
+La columna de cues pide `cues:trackCues` para cada fila. Cada llamada resolvía la ruta del NML con `detectTraktorNmlPaths`, que hace un `readdirSync` de la carpeta de Native Instruments aunque Ajustes ya tenga una colección válida, y con `bootVolumeName`, que hace un `readdirSync` de `/Volumes` y un `readlink`. Todo en el hilo del main.
+
+- cc8db3e4d: `nmlPath` recibe la detección como función y solo la ejecuta si la colección de Ajustes no existe.
+- 8c0eac434: el disco de arranque se lee una vez por cada carga de la colección, junto al índice de bloques que ya se guardaba.
+
+| Tres muestras por lado | Antes | Después |
+|---|---|---|
+| `trackCues` en el hilo del main, primeros 8 s | 701-705 ms | 188-203 ms |
+| Hilo del main ocupado, primeros 8 s | 3,68-3,73 s | 3,21-3,25 s |
+| Ida y vuelta IPC, mediana | 0,1-0,2 ms | 0,1 ms |
+
+### Medido y sin cambios
+
+- `files:expanded`: al abrir una lista con rutas ya conocidas se manda un mensaje por archivo (20.000). Todo el handler tarda 53 ms y `addPaths` no aparece en el perfil del renderer, así que no compensa agruparlos.
+- `dj:playlist` se pide dos veces al abrir una playlist de Traktor: la playlist y la colección entera, cada una de 7 MB y unos 240 ms en el main. La segunda la necesita Matching (`programCollection`), una vez por pestaña.
+- `audio:waveform` lleva la onda completa al renderer en cada pista del barrido (~128 KB). Sale con `gcTime: 0` y no se retiene; quitarla obligaría a rehacer cómo la lista obtiene silencios y clipping.
+- El mayor coste que queda en el hilo del main al abrir es lanzar ffprobe (`spawn`, ~1,5 s de cada 8 s en `readMetaUncached`). Moverlo a un worker sería un cambio de arquitectura y no se propone, porque el IPC sigue respondiendo en menos de 4 ms en el p95.
+- IPC síncrono: solo `app:version` al arrancar y `session:set-sync` al cerrar la ventana.
