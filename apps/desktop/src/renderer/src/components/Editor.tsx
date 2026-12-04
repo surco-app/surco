@@ -81,13 +81,13 @@ import { useVersionCopyPlaylists } from '../hooks/useVersionCopyPlaylists'
 import type { AppleMusicIndex } from '../lib/appleMusicLibrary'
 import { entryDurationSec, isAmbiguousCandidate } from '../lib/appleMusicLibrary'
 import { activeCleanups, cleanReasons, undoCleanup } from '../lib/autoClean'
-import { baseName } from '../lib/baseName'
 import {
   clearedTrackPatch,
   matchTargetOf,
   shouldAutoApplyMatch,
   suggestionOf,
 } from '../lib/autoMatch'
+import { baseName } from '../lib/baseName'
 import {
   type BatchPick,
   batchFormats,
