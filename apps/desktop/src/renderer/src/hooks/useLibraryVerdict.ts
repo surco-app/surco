@@ -43,8 +43,8 @@ export interface LibraryVerdict {
   libraryCopyPath: string
   libraryCopyPending: boolean
   // Music's entries tied at the top for this track, when more than one: none is the copy, so
-  // each is shown on its own.
-  tiedCopyIds: string[]
+  // each is shown on its own, named by its label until its file says what it is.
+  tiedCopies: { persistentId: string; label: string }[]
 }
 
 // Whether the destination library (Apple Music or Engine DJ) already owns this track, and
@@ -219,10 +219,12 @@ export function useLibraryVerdict({
     item.duration,
     suggestedMeta,
   ])
-  const tiedCopyIds = useMemo(
+  const tiedCopies = useMemo(
     () =>
       topEntries.length > 1
-        ? topEntries.flatMap((entry) => (entry.persistentId ? [entry.persistentId] : []))
+        ? topEntries.flatMap(({ persistentId, label }) =>
+            persistentId ? [{ persistentId, label }] : [],
+          )
         : [],
     [topEntries],
   )
@@ -261,6 +263,6 @@ export function useLibraryVerdict({
     replaceTargetPending: !!offeredId && lookedUp !== offeredId,
     libraryCopyPath: copyId && offeredPath?.id === copyId ? offeredPath.path : '',
     libraryCopyPending: !!copyId && lookedUp !== copyId,
-    tiedCopyIds,
+    tiedCopies,
   }
 }

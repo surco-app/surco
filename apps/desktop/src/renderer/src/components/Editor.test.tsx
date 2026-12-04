@@ -6667,6 +6667,32 @@ describe('Editor Apple Music library section', () => {
     expect(screen.queryByTestId('library-verdict')).toBeNull()
   })
 
+  // A tied copy is named by its format, which needs its file read. Until then, or when it is
+  // this very file, the row went blank: a reader saw a state with nothing it belonged to.
+  it('names a tied copy by its entry or its file while it has no format', async () => {
+    setApi('darwin')
+    const api = window.api as unknown as Record<string, unknown>
+    api.appleMusicEntryLocation = vi.fn((id: string) =>
+      id === '0123456789ABCDEF' ? new Promise<string>(() => {}) : Promise.resolve('/music/a.wav'),
+    )
+    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
+      libraryIndex: buildLibraryIndex([
+        { title: 'Strobe', artist: 'deadmau5', persistentId: '0123456789ABCDEF' },
+        { title: 'Strobe', artist: 'deadmau5', persistentId: 'FEDCBA9876543210' },
+      ]),
+    })
+    fireEvent.click(await screen.findByTestId('library-row'))
+    const [waiting, thisFile] = screen.getAllByTestId('library-copy-row')
+    expect(waiting).toHaveTextContent('deadmau5 - Strobe')
+    await waitFor(() =>
+      expect(within(thisFile).getByTestId('library-row-state')).toHaveAttribute(
+        'data-state',
+        'thisFile',
+      ),
+    )
+    expect(thisFile).toHaveTextContent('a.wav')
+  })
+
   // A tied entry Music cannot locate never gets compared, so waiting on it would spin forever.
   it('says a tied Music copy is not found when Music cannot locate it', async () => {
     setApi('darwin')

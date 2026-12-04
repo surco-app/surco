@@ -81,6 +81,7 @@ import { useVersionCopyPlaylists } from '../hooks/useVersionCopyPlaylists'
 import type { AppleMusicIndex } from '../lib/appleMusicLibrary'
 import { entryDurationSec, isAmbiguousCandidate } from '../lib/appleMusicLibrary'
 import { activeCleanups, cleanReasons, undoCleanup } from '../lib/autoClean'
+import { baseName } from '../lib/baseName'
 import {
   clearedTrackPatch,
   matchTargetOf,
@@ -988,7 +989,7 @@ export const Editor = memo(function Editor({
     replaceTargetPending,
     libraryCopyPath,
     libraryCopyPending,
-    tiedCopyIds,
+    tiedCopies,
   } = useLibraryVerdict({
     item,
     libraryIndex,
@@ -1081,9 +1082,9 @@ export const Editor = memo(function Editor({
   // once (-1728, -54) is passing, and a replacement repoints an entry at a new file, so neither
   // answer may stand for the whole session.
   const tiedLocations = useQueries({
-    queries: tiedCopyIds.map((id) => ({
-      queryKey: ['apple-music-entry-location', id],
-      queryFn: () => window.api.appleMusicEntryLocation(id),
+    queries: tiedCopies.map(({ persistentId }) => ({
+      queryKey: ['apple-music-entry-location', persistentId],
+      queryFn: () => window.api.appleMusicEntryLocation(persistentId),
       staleTime: 0,
     })),
   })
@@ -1982,7 +1983,7 @@ export const Editor = memo(function Editor({
     verdict && 'reason' in verdict && here && library
       ? copySentence(verdict, here, library, libraryName, tr, i18n.language)
       : undefined
-  const tiedRows = tiedCopyIds.map((id, i): LibraryRow => {
+  const tiedRows = tiedCopies.map(({ persistentId: id, label }, i): LibraryRow => {
     const location = tiedLocations[i]
     const path = location.data ?? ''
     const state = tiedVerdicts[i]
@@ -2003,8 +2004,9 @@ export const Editor = memo(function Editor({
     return {
       id: 'appleMusic',
       // Under the Music row the library goes without saying: a tied copy is told apart by its
-      // format first, and by the folder it lives in.
-      name: state.format,
+      // format first, and by the folder it lives in. Until its file is read, or when it is
+      // this file, its file name or Music's label names it so the row never goes blank.
+      name: state.format || (path ? baseName(path) : label),
       format: path.split(/[/\\]/).at(-2) ?? '',
       verdict: location.isPending
         ? 'measuring'
@@ -2036,7 +2038,7 @@ export const Editor = memo(function Editor({
           onToggleCopies: () => toggleOpen(tiedOpenKey, programOpenFor.has(tiedOpenKey)),
           verdict: musicRowVerdict({
             musicHoldsFile,
-            tiedCopies: tiedCopyIds.length,
+            tiedCopies: tiedCopies.length,
             libraryCopyPath,
             libraryCopyPending,
             musicCopyReach,
