@@ -1291,10 +1291,14 @@ button:hover > .process-fill {
    run, and without it they hold their UNANIMATED state through that wait — full size, full
    opacity — so all three sit stacked on the rim as one thick blue ring until the stagger
    finally clears. Measured in the running app, not guessed: the delayed rings reported
-   transform:none and opacity:1. `backwards` applies the 0% keyframe during the delay. */
+   transform:none and opacity:1. `backwards` applies the 0% keyframe during the delay.
+   Three pulses, not infinite: a ring that never stops kept the compositor busy on an idle
+   window, minimised too (measured 3.5% GPU and 1.3% renderer, 0% with the rings paused).
+   `forwards`, the other half of `both`, holds the faded last frame once they stop; without
+   it each ring falls back to that same full, opaque state and stays on the rim. */
 .empty-disc-ping {
   transform-origin: 512px 512px;
-  animation: empty-disc-ping 2.6s cubic-bezier(0, 0, 0.2, 1) infinite backwards;
+  animation: empty-disc-ping 2.6s cubic-bezier(0, 0, 0.2, 1) 3 both;
 }
 
 /* Without the rings the record is simply itself — rim, grooves, label and waveform are all
