@@ -1402,6 +1402,74 @@ describe('runProcessTrack — a loose FLAC copied to the output folder', () => {
 const retiredOther = (deps: ProcessTrackDeps): boolean =>
   vi.mocked(deps.removeRenamedOriginal).mock.calls.some(([from, to]) => from !== to)
 
+describe('runProcessTrack — Edit the original that only updates the tags', () => {
+  const pinned = settings({ outputBitDepth: 'corrected', outputSampleRate: '48000' })
+  const update = job({ overwriteOriginal: true, format: 'wav' })
+
+  // The button reads Update: the DJ only edited tags. "Corrected" re-encoded a 32-bit file
+  // rekordbox had analysed, and Surco then emptied that analysis to make rekordbox redo it.
+  it('keeps the source depth and rate of a file a DJ program uses', async () => {
+    const libraryHolds = vi.fn(async () => 'listed' as const)
+    const deps = makeDeps({ settings: pinned, libraryHolds })
+    await runProcessTrack(update, deps)
+
+    expect(libraryHolds).toHaveBeenCalledWith('/in/song.wav', expect.anything(), false)
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][17]).toBe(true)
+  })
+
+  // A library that can't be read would otherwise turn Corrected off for every loose file.
+  it('applies the pins when a library could not be checked', async () => {
+    const deps = makeDeps({
+      settings: pinned,
+      libraryHolds: vi.fn(async () => 'unverified' as const),
+    })
+    await runProcessTrack(update, deps)
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0]).toHaveLength(16)
+  })
+
+  // A failed read is no reason to fail the Update itself.
+  it('applies the pins when reading the libraries fails', async () => {
+    const deps = makeDeps({
+      settings: pinned,
+      libraryHolds: vi.fn(async () => {
+        throw new Error('locked')
+      }),
+    })
+    await runProcessTrack(update, deps)
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0]).toHaveLength(16)
+  })
+
+  // Corrected is how a loose 32-bit WAV becomes one a CDJ-3000 loads, written where it is.
+  it('applies the pins to a file no DJ program uses', async () => {
+    const deps = makeDeps({ settings: pinned, libraryHolds: vi.fn(async () => false as const) })
+    await runProcessTrack(update, deps)
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0]).toHaveLength(16)
+  })
+
+  // Reading every collection costs seconds on a big one: only asked when a pin could matter.
+  it('reads no library when the settings keep the source', async () => {
+    const libraryHolds = vi.fn(async () => 'listed' as const)
+    const kept = settings({ outputBitDepth: 'source', outputSampleRate: 'source' })
+    await runProcessTrack(update, makeDeps({ settings: kept, libraryHolds }))
+
+    expect(libraryHolds).not.toHaveBeenCalled()
+  })
+
+  // An MP3 kept as MP3 is stream-copied whatever the pins say.
+  it('reads no library for an MP3', async () => {
+    const libraryHolds = vi.fn(async () => 'listed' as const)
+    await runProcessTrack(
+      job({ inputPath: '/in/song.mp3', overwriteOriginal: true, format: 'mp3' }),
+      makeDeps({ settings: pinned, libraryHolds }),
+    )
+
+    expect(libraryHolds).not.toHaveBeenCalled()
+  })
+})
+
 // A track a DJ program or Music uses is only ever updated where it is: the libraries hold it
 // by its path, its format and its samples (cues, grids and analysis were made on them).
 describe('runProcessTrack — a library track', () => {
