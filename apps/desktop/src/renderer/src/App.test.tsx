@@ -5244,7 +5244,7 @@ describe('App source playlists', () => {
         ]),
       )
       expect(window.api.appleMusicArtwork).toHaveBeenCalledTimes(1)
-      expect(window.api.appleMusicArtwork).toHaveBeenCalledWith(['PB'])
+      expect(window.api.appleMusicArtwork).toHaveBeenCalledWith(['PB'], undefined)
     })
 
     // A playlist shown from its saved copy with Music closed gets no covers, and the list

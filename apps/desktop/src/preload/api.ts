@@ -299,10 +299,10 @@ export interface Api {
     persistentIds: string[],
   ) => Promise<{ from: string; to: string }[] | null>
   // A conversion may open Music for the cover it embeds; the list never does, and is told
-  // to ask again later when Music was closed or did not answer.
+  // to ask again later when Music was closed. keptOnly hands back only the covers on disk.
   appleMusicArtwork: (
     persistentIds: string[],
-    opensMusic?: boolean,
+    how?: { opensMusic?: boolean; keptOnly?: boolean },
   ) => Promise<{
     covers: Record<string, { coverPath: string; coverUrl: string }>
     askAgain: boolean

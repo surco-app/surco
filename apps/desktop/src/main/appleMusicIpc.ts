@@ -358,38 +358,46 @@ export function registerAppleMusicIpc(
       : null,
   )
 
-  ipcMain.handle('applemusic:artwork', async (_e, persistentIds: string[], opensMusic = false) => {
-    if (process.platform !== 'darwin') return { covers: {}, askAgain: false }
-    const dir = await artworkDir()
-    const jobs = persistentIds.map((persistentId) => ({
-      persistentId,
-      outPath: join(dir, `${persistentId}.jpg`),
-    }))
-    const kept = await keptArtwork(jobs)
-    const held = new Set(kept.map((c) => c.path))
-    const missing = jobs.filter((job) => !held.has(job.outPath))
-    const fetched =
-      missing.length > 0
-        ? await musicReads
-            .run(() => fetchAppleMusicArtwork(missing, { opensMusic }), 'low')
-            .then(
-              ({ covers, musicClosed }) => ({ covers, askAgain: musicClosed }),
-              // A Music that hung is not asked again on its own: each retry would hold
-              // Music's one read at a time for the whole timeout.
-              async (err: unknown) => {
-                log.warn('Music artwork fetch failed, handing back the covers on disk', err)
-                return { covers: await keptArtwork(missing), askAgain: false }
-              },
-            )
-        : { covers: [], askAgain: false }
-    const landed = new Map([...kept, ...fetched.covers].map((c) => [c.path, c.url]))
-    const covers: Record<string, { coverPath: string; coverUrl: string }> = {}
-    for (const { persistentId, outPath } of jobs) {
-      const url = landed.get(outPath)
-      if (url) covers[persistentId] = { coverPath: outPath, coverUrl: url }
-    }
-    return { covers, askAgain: fetched.askAgain }
-  })
+  ipcMain.handle(
+    'applemusic:artwork',
+    async (
+      _e,
+      persistentIds: string[],
+      { opensMusic = false, keptOnly = false }: { opensMusic?: boolean; keptOnly?: boolean } = {},
+    ) => {
+      if (process.platform !== 'darwin') return { covers: {}, askAgain: false }
+      const dir = await artworkDir()
+      const jobs = persistentIds.map((persistentId) => ({
+        persistentId,
+        outPath: join(dir, `${persistentId}.jpg`),
+      }))
+      const kept = await keptArtwork(jobs)
+      const held = new Set(kept.map((c) => c.path))
+      const missing = jobs.filter((job) => !held.has(job.outPath))
+      const fetched = keptOnly
+        ? { covers: [], askAgain: missing.length > 0 }
+        : missing.length > 0
+          ? await musicReads
+              .run(() => fetchAppleMusicArtwork(missing, { opensMusic }), 'low')
+              .then(
+                ({ covers, musicClosed }) => ({ covers, askAgain: musicClosed }),
+                // A Music that hung is not asked again on its own: each retry would hold
+                // Music's one read at a time for the whole timeout.
+                async (err: unknown) => {
+                  log.warn('Music artwork fetch failed, handing back the covers on disk', err)
+                  return { covers: await keptArtwork(missing), askAgain: false }
+                },
+              )
+          : { covers: [], askAgain: false }
+      const landed = new Map([...kept, ...fetched.covers].map((c) => [c.path, c.url]))
+      const covers: Record<string, { coverPath: string; coverUrl: string }> = {}
+      for (const { persistentId, outPath } of jobs) {
+        const url = landed.get(outPath)
+        if (url) covers[persistentId] = { coverPath: outPath, coverUrl: url }
+      }
+      return { covers, askAgain: fetched.askAgain }
+    },
+  )
 
   // What Music holds for a file loaded on its own rather than imported from a playlist:
   // the same fill and the same missing artwork the import gives, for the candidate entries

@@ -32,6 +32,9 @@ export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }:
   const pump = useStableCallback(async (): Promise<void> => {
     if (running.current) return
     running.current = true
+    // Once Music answered closed, the other batches take only the covers on disk: asking it
+    // again batch after batch would run one osascript per ten tracks for nothing.
+    let closed = false
     try {
       for (;;) {
         const wanting = latest.current.tracks.filter(
@@ -44,7 +47,10 @@ export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }:
         ].slice(0, BATCH)
         for (const t of batch) asked.current.add(t.id)
         const { covers, askAgain } = await window.api
-          .appleMusicArtwork(batch.map((t) => t.musicPersistentId as string))
+          .appleMusicArtwork(
+            batch.map((t) => t.musicPersistentId as string),
+            closed ? { keptOnly: true } : undefined,
+          )
           .catch(
             (): Awaited<ReturnType<typeof window.api.appleMusicArtwork>> => ({
               covers: {},
@@ -58,6 +64,7 @@ export function useAppleMusicArtwork({ tracks, inScope, onScreen, updateTrack }:
           if (patch) updateTrack(t.id, patch)
           if (askAgain && !cover) later.current.add(t.id)
         }
+        if (askAgain) closed = true
       }
     } finally {
       running.current = false
@@ -84,7 +91,8 @@ export async function withMusicCover(
 ): Promise<TrackItem> {
   if (!lacksMusicCover(track)) return track
   const pid = track.musicPersistentId as string
-  const cover = (await window.api.appleMusicArtwork([pid], true).catch(() => null))?.covers[pid]
+  const cover = (await window.api.appleMusicArtwork([pid], { opensMusic: true }).catch(() => null))
+    ?.covers[pid]
   const patch = cover ? appleMusicFillPatch(track, cover) : null
   if (!patch) return track
   updateTrack(track.id, patch)

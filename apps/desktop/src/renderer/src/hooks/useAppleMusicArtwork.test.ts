@@ -29,7 +29,7 @@ describe('withMusicCover', () => {
 
     const ready = await withMusicCover(track(1), vi.fn())
 
-    expect(artwork).toHaveBeenCalledWith(['P1'], true)
+    expect(artwork).toHaveBeenCalledWith(['P1'], { opensMusic: true })
     expect(ready.coverPath).toBe('/art/P1.jpg')
   })
 })
@@ -59,8 +59,8 @@ describe('useAppleMusicArtwork', () => {
       { initialProps: { list: tracks } },
     )
 
-  it('serves the covers on disk past the first batch while Music is closed', async () => {
-    closedMusic(['P15'])
+  it('serves the covers on disk past the first batch while Music is closed, asking Music once', async () => {
+    const artwork = closedMusic(['P15'])
     const updateTrack = vi.fn()
     mount(
       Array.from({ length: 20 }, (_, i) => track(i + 1)),
@@ -72,6 +72,7 @@ describe('useAppleMusicArtwork', () => {
         expect.objectContaining({ coverPath: '/art/P15.jpg' }),
       ),
     )
+    expect(artwork.mock.calls.map(([, how]) => how)).toEqual([undefined, { keptOnly: true }])
   })
 
   // Analysis progress updates the tracks many times a second; each update used to send the
@@ -89,7 +90,7 @@ describe('useAppleMusicArtwork', () => {
       window.dispatchEvent(new Event('focus'))
     })
     await waitFor(() => expect(artwork).toHaveBeenCalledTimes(2))
-    expect(artwork).toHaveBeenLastCalledWith(['P1', 'P2'])
+    expect(artwork).toHaveBeenLastCalledWith(['P1', 'P2'], undefined)
   })
 
   // A conversion opens Music with Surco still in front; the covers it could not get while

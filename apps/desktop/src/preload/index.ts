@@ -220,8 +220,8 @@ const api: Api = {
     persistentIds: string[],
   ): Promise<{ from: string; to: string }[] | null> =>
     ipcRenderer.invoke('applemusic:verifyLocations', persistentIds),
-  appleMusicArtwork: (persistentIds, opensMusic) =>
-    ipcRenderer.invoke('applemusic:artwork', persistentIds, opensMusic),
+  appleMusicArtwork: (persistentIds, how) =>
+    ipcRenderer.invoke('applemusic:artwork', persistentIds, how),
   dj: createDjApi(ipcRenderer),
   cues: createCuesApi(ipcRenderer),
   similar: {

@@ -615,11 +615,25 @@ describe('applemusic:artwork', () => {
     })
   })
 
+  // Once Music was found closed, the list's other batches take only what is on disk: asking a
+  // closed Music again for each batch of ten would run one osascript per batch for nothing.
+  it('hands back only the covers on disk when asked for those alone, and asks Music nothing', async () => {
+    keptArtwork.mockResolvedValueOnce([{ path: '/tmp/art/PA.jpg', url: 'thumb://pa' }])
+
+    const out = await handlers.get('applemusic:artwork')?.({}, ['PA', 'PB'], { keptOnly: true })
+
+    expect(fetchAppleMusicArtwork).not.toHaveBeenCalled()
+    expect(out).toEqual({
+      covers: { PA: { coverPath: '/tmp/art/PA.jpg', coverUrl: 'thumb://pa' } },
+      askAgain: true,
+    })
+  })
+
   // A conversion embeds the cover Music holds, so it may open Music to fetch it.
   it('opens Music for the covers a conversion asks for', async () => {
     fetchAppleMusicArtwork.mockResolvedValue({ covers: [], musicClosed: false })
 
-    await handlers.get('applemusic:artwork')?.({}, ['PA'], true)
+    await handlers.get('applemusic:artwork')?.({}, ['PA'], { opensMusic: true })
 
     expect(fetchAppleMusicArtwork).toHaveBeenCalledWith(
       [{ persistentId: 'PA', outPath: '/tmp/art/PA.jpg' }],
