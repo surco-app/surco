@@ -629,26 +629,6 @@ describe('applemusic:artwork', () => {
     })
   })
 
-  // A cover still being written by a fetch is cut short on disk; served as kept to a second
-  // request (a conversion right then), it would be embedded broken.
-  it('does not serve as kept a cover another fetch is still writing', async () => {
-    let finish: (value: { covers: never[]; musicClosed: boolean }) => void = () => {}
-    fetchAppleMusicArtwork.mockReturnValueOnce(
-      new Promise((resolve) => {
-        finish = resolve
-      }),
-    )
-    const first = handlers.get('applemusic:artwork')?.({}, ['PX'])
-    await vi.waitFor(() => expect(fetchAppleMusicArtwork).toHaveBeenCalledTimes(1))
-    fetchAppleMusicArtwork.mockResolvedValue({ covers: [], musicClosed: false })
-    const second = handlers.get('applemusic:artwork')?.({}, ['PX'], { opensMusic: true })
-    await new Promise((r) => setTimeout(r, 0))
-    expect(keptArtwork).toHaveBeenLastCalledWith([])
-    finish({ covers: [], musicClosed: false })
-    await first
-    await second
-  })
-
   // A conversion embeds the cover Music holds, so it may open Music to fetch it.
   it('opens Music for the covers a conversion asks for', async () => {
     fetchAppleMusicArtwork.mockResolvedValue({ covers: [], musicClosed: false })

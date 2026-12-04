@@ -54,6 +54,22 @@ describe('missingArtwork', () => {
 })
 
 describe('buildArtworkScript', () => {
+  // A fetch cut short (Music quit, a write that failed, osascript killed on its timeout) left
+  // a half-written cover under its final name, served as kept and embedded broken. The cover
+  // is written beside it and takes its name only once whole.
+  it('writes each cover beside its path and moves it into place only once written', () => {
+    const script = buildArtworkScript([{ persistentId: 'PID1', outPath: "/tmp/a/it's.jpg" }])
+    const lines = script.split('\n').map((line) => line.trim())
+    const open = lines.findIndex((line) => line.startsWith('set theFile to (open for access'))
+    const close = lines.indexOf('close access theFile')
+    const move = lines.findIndex((line) => line.includes('do shell script'))
+    expect(lines[open]).toContain('"/tmp/a/it\'s.jpg.part"')
+    expect(move).toBeGreaterThan(close)
+    expect(lines[move]).toBe(
+      'tell current application to do shell script "mv -f " & quoted form of "/tmp/a/it\'s.jpg.part" & " " & quoted form of "/tmp/a/it\'s.jpg"',
+    )
+  })
+
   it('writes the picture of each track to its own file, addressed by persistent ID', () => {
     const script = buildArtworkScript([{ persistentId: 'PID1', outPath: '/tmp/a/PID1.bin' }])
 

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { app } from 'electron'
@@ -65,39 +65,12 @@ export async function fetchAppleMusicArtwork(
     { maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs },
   ).then(
     ({ stdout }) => String(stdout).trim() === MUSIC_CLOSED,
-    async (err: unknown) => {
-      await dropTornCovers(jobs)
+    (err: unknown) => {
       if (!musicQuit(err)) throw err
       return true
     },
   )
   return { covers: await keptArtwork(jobs), musicClosed }
-}
-
-const JPEG_START = Buffer.from([0xff, 0xd8])
-const JPEG_END = Buffer.from([0xff, 0xd9])
-const PNG_START = Buffer.from([0x89, 0x50, 0x4e, 0x47])
-const PNG_END = Buffer.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82])
-// A whole image may carry padding after its end marker, so the marker is looked for near the
-// end rather than at it.
-const TAIL_BYTES = 4096
-
-// A fetch that stopped mid-batch (Music quit, or osascript killed on its timeout) may have
-// left the cover it was writing cut short. Kept, it would show broken and be embedded broken
-// in a conversion, so a JPEG or PNG with no end marker near its end goes; any other format is
-// kept, as there is no end to check.
-async function dropTornCovers(jobs: { outPath: string }[]): Promise<void> {
-  await Promise.all(
-    jobs.map(async ({ outPath }) => {
-      const bytes = await readFile(outPath).catch(() => null)
-      if (!bytes) return
-      const tail = bytes.subarray(-TAIL_BYTES)
-      const torn =
-        (bytes.subarray(0, 2).equals(JPEG_START) && !tail.includes(JPEG_END)) ||
-        (bytes.subarray(0, 4).equals(PNG_START) && !tail.includes(PNG_END))
-      if (torn) await rm(outPath, { force: true })
-    }),
-  )
 }
 
 // The cover of a track opened on its own, fetched right after its entry was read: a Music
@@ -152,10 +125,14 @@ export function buildArtworkScript(jobs: { persistentId: string; outPath: string
     '      set theTrack to item 1 of theMatches',
     '      if (count of artworks of theTrack) > 0 then',
     '        set theData to raw data of artwork 1 of theTrack',
-    `        set theFile to (open for access ${appleScriptString(outPath)} with write permission)`,
+    `        set theFile to (open for access ${appleScriptString(`${outPath}.part`)} with write permission)`,
     '        set eof theFile to 0',
     '        write theData to theFile',
     '        close access theFile',
+    // Written beside its path and moved in only once whole: a fetch cut short (Music quit, a
+    // failed write, osascript killed on its timeout) never leaves a half cover under the
+    // name that is served and embedded. The shell runs in osascript, not in Music.
+    `        tell current application to do shell script "mv -f " & quoted form of ${appleScriptString(`${outPath}.part`)} & " " & quoted form of ${appleScriptString(outPath)}`,
     '      end if',
     '    end if',
     '  on error errText number errNum',

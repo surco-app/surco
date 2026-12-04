@@ -358,7 +358,6 @@ export function registerAppleMusicIpc(
       : null,
   )
 
-  const writing = new Set<string>()
   ipcMain.handle(
     'applemusic:artwork',
     async (
@@ -372,23 +371,14 @@ export function registerAppleMusicIpc(
         persistentId,
         outPath: join(dir, `${persistentId}.jpg`),
       }))
-      // A cover still being written by a fetch is cut short on disk, so it is never served as
-      // kept; this request fetches it again once that fetch is done.
-      const kept = await keptArtwork(jobs.filter((job) => !writing.has(job.outPath)))
+      const kept = await keptArtwork(jobs)
       const held = new Set(kept.map((c) => c.path))
       const missing = jobs.filter((job) => !held.has(job.outPath))
       const fetched = keptOnly
         ? { covers: [], askAgain: missing.length > 0 }
         : missing.length > 0
           ? await musicReads
-              .run(async () => {
-                for (const job of missing) writing.add(job.outPath)
-                try {
-                  return await fetchAppleMusicArtwork(missing, { opensMusic })
-                } finally {
-                  for (const job of missing) writing.delete(job.outPath)
-                }
-              }, 'low')
+              .run(() => fetchAppleMusicArtwork(missing, { opensMusic }), 'low')
               .then(
                 ({ covers, musicClosed }) => ({ covers, askAgain: musicClosed }),
                 // A Music that hung is not asked again on its own: each retry would hold
