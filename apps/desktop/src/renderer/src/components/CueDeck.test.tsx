@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { CueJumpBars } from '../../../shared/cueJump'
@@ -8,6 +8,7 @@ import type { CueQuantize } from '../../../shared/cueQuantize'
 import i18n from '../i18n'
 import { hoverTooltip } from '../test/tooltip'
 import { CueDeck, CueMoves, CuePlayButton } from './CueDeck'
+import { LIFT_MOVED } from './ToastStack'
 
 function setup(over: Partial<React.ComponentProps<typeof CueDeck>> = {}) {
   const handlers = {
@@ -48,9 +49,15 @@ function setupMoves(over: Partial<React.ComponentProps<typeof CueMoves>> = {}) {
 describe('CueDeck', () => {
   // The deck runs along the foot of the maximized editor; a notice standing there hid its
   // pads and tools, so the bar tells the toast pile to climb above it.
-  it('lifts the toast pile above the bar', () => {
+  it('lifts the toast pile above the bar, telling it when the bar comes and goes', () => {
+    const moved = vi.fn()
+    window.addEventListener(LIFT_MOVED, moved)
     setup()
     expect(screen.getByTestId('cues-deck')).toHaveAttribute('data-toast-lift')
+    expect(moved).toHaveBeenCalledTimes(1)
+    cleanup()
+    expect(moved).toHaveBeenCalledTimes(2)
+    window.removeEventListener(LIFT_MOVED, moved)
   })
 
   it('opens no palette on a pad where the library keeps no colour (Traktor)', () => {

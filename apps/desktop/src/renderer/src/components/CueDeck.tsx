@@ -21,6 +21,7 @@ import { CueDeleteBadge } from './CueDeleteBadge'
 import { CuePalette } from './CuePalette'
 import { SegmentedControl } from './SegmentedControl'
 import { Select } from './Select'
+import { useLiftsToasts } from './ToastStack'
 import { Tooltip } from './Tooltip'
 
 export interface DeckCue {
@@ -127,6 +128,7 @@ export function CueDeck({
   gridControls?: React.ReactNode
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
+  useLiftsToasts()
   const [colouring, setColouring] = useState<string | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
   const popoverRef = useRef<HTMLDivElement>(null)

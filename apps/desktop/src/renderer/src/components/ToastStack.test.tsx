@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type React from 'react'
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../i18n'
 import type { Toast, ToastRow } from '../lib/toastQueue'
 import { ModalShell } from './ModalShell'
-import { ToastStack } from './ToastStack'
+import { ToastStack, useLiftsToasts } from './ToastStack'
 
 afterEach(cleanup)
 
@@ -62,6 +64,7 @@ describe('ToastStack', () => {
       vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(tall)
     })
     afterEach(() => {
+      vi.useRealTimers()
       vi.restoreAllMocks()
       for (const el of document.body.querySelectorAll(
         '[data-toast-anchor], [data-toast-lift], [data-toast-lift-within]',
@@ -255,17 +258,36 @@ describe('ToastStack', () => {
         Object.defineProperty(player, 'offsetTop', { value: 440 })
         column.append(player)
       }
-      const editor = (overlayTop: () => number = () => 0): HTMLElement => {
+      const restsAt = (bar: HTMLElement, overlay: HTMLElement, top: number): void => {
+        Object.defineProperty(bar, 'offsetParent', { value: overlay, configurable: true })
+        Object.defineProperty(bar, 'offsetTop', { value: top, configurable: true })
+        Object.defineProperty(bar, 'offsetLeft', { value: 32, configurable: true })
+        Object.defineProperty(bar, 'offsetWidth', { value: 960, configurable: true })
+      }
+      const editor = (): HTMLElement => {
         const overlay = document.createElement('div')
         overlay.setAttribute('data-testid', 'section-maximized-overlay')
-        overlay.getBoundingClientRect = () => ({ top: overlayTop() }) as DOMRect
-        const deck = document.createElement('div')
-        deck.setAttribute('data-toast-lift', '')
-        deck.getBoundingClientRect = () => ({ left: 32, right: 992, top: 700 }) as DOMRect
-        Object.defineProperty(deck, 'offsetParent', { value: overlay })
-        Object.defineProperty(deck, 'offsetTop', { value: 700 })
-        overlay.append(deck)
+        document.body.append(overlay)
         return overlay
+      }
+      const barIn = (overlay: HTMLElement, top = 700): HTMLElement => {
+        const bar = document.createElement('div')
+        bar.setAttribute('data-toast-lift', '')
+        restsAt(bar, overlay, top)
+        overlay.append(bar)
+        return bar
+      }
+      function Bar({ into }: { into: HTMLElement }): React.ReactPortal {
+        useLiftsToasts()
+        return createPortal(
+          <div
+            data-toast-lift
+            ref={(el) => {
+              if (el) restsAt(el, into, 700)
+            }}
+          />,
+          into,
+        )
       }
       const shell = document.createElement('div')
       beforeEach(() => {
@@ -287,49 +309,48 @@ describe('ToastStack', () => {
       // stood on them and hid the buttons; it climbs above that bar as it does above the
       // player, and the player hidden under the editor no longer counts.
       it('climbs above the bar at the foot of the editor, not above the player it covers', () => {
-        document.body.append(editor())
+        barIn(editor())
         show()
         expect(pile().style.bottom).toBe(`${window.innerHeight - 700 + 8}px`)
       })
 
-      it('climbs when the editor opens under a notice already up and comes down when it closes', async () => {
+      // The editor grows out of its section on a transform, drawing its bar small and far
+      // from the pile on the way. Read from where it is drawn, the pile dropped to the foot
+      // of the window and jumped back up once the growth ended.
+      it('stands where the bar will rest while the editor is still growing into the window', () => {
+        const bar = barIn(editor())
+        bar.getBoundingClientRect = () => ({ left: 900, right: 1000, top: 300 }) as DOMRect
         show()
-        expect(pile().style.bottom).toBe(`${window.innerHeight - 500 + 8}px`)
+        expect(pile().style.bottom).toBe(`${window.innerHeight - 700 + 8}px`)
+      })
+
+      // The cues load after the editor has opened, so the bar arrives inside it later, and a
+      // track change takes it away again.
+      it('climbs when the bar comes up in an editor already open and comes down when it goes', () => {
         const overlay = editor()
-        await act(async () => {
-          document.body.append(overlay)
-          await Promise.resolve()
-        })
+        show()
+        expect(pile().style.bottom).toBe('12px')
+        const bar = render(<Bar into={overlay} />)
         expect(pile().style.bottom).toBe(`${window.innerHeight - 700 + 8}px`)
-        await act(async () => {
-          overlay.remove()
-          await Promise.resolve()
-        })
-        expect(pile().style.bottom).toBe(`${window.innerHeight - 500 + 8}px`)
+        bar.unmount()
+        expect(pile().style.bottom).toBe('12px')
       })
 
-      // The editor grows out of its section on an animation, so its bar is drawn higher up
-      // than where it ends. The pile settles where the bar rests once the growth is over.
-      it('settles above the bar once the editor has finished growing into the window', async () => {
-        let growing = true
-        let grown = (): void => {}
-        const finished = new Promise<void>((resolve) => {
-          grown = resolve
-        })
-        const overlay = editor(() => (growing ? -300 : 0))
-        Object.defineProperty(document, 'getAnimations', {
-          configurable: true,
-          value: () => (growing ? [{ effect: { target: overlay }, finished }] : []),
-        })
-        document.body.append(overlay)
+      it('follows the bar when the editor scrolls', () => {
+        const overlay = editor()
+        barIn(overlay)
         show()
-        await act(async () => {
-          growing = false
-          grown()
-          await finished
-        })
-        expect(pile().style.bottom).toBe(`${window.innerHeight - 700 + 8}px`)
-        Reflect.deleteProperty(document, 'getAnimations')
+        overlay.scrollTop = 100
+        fireEvent.scroll(overlay)
+        expect(pile().style.bottom).toBe(`${window.innerHeight - 600 + 8}px`)
+      })
+
+      // With many notes in a short window the bar rests below the fold, where the pile
+      // climbing after it would leave the window.
+      it('stays at the foot of the window while the bar is scrolled out below it', () => {
+        barIn(editor(), window.innerHeight + 50)
+        show()
+        expect(pile().style.bottom).toBe('12px')
       })
     })
 
@@ -412,7 +433,6 @@ describe('ToastStack', () => {
       vi.useFakeTimers()
       fireEvent.pointerLeave(pile())
       act(() => vi.advanceTimersByTime(250))
-      vi.useRealTimers()
       expect(slots()[1]).toHaveAttribute('data-behind')
     })
 
@@ -764,6 +784,24 @@ describe('ToastStack', () => {
       fireEvent.pointerLeave(pile)
       act(() => vi.advanceTimersByTime(300))
       expect(pile).not.toHaveAttribute('data-spread')
+    })
+
+    // A click on a card's button takes the focus into the pile just as the pointer may be
+    // leaving it; folding then would tuck the focused card behind the front one.
+    it('stays spread when the focus comes in while the pointer is on its way out', () => {
+      render(
+        <ToastStack
+          toasts={[toast({ id: 'a' }), toast({ id: 'b', testid: 'older' })]}
+          onExpire={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      )
+      const pile = screen.getByTestId('toast-pile')
+      fireEvent.pointerEnter(pile)
+      fireEvent.pointerLeave(pile)
+      fireEvent.focus(within(screen.getByTestId('older')).getAllByRole('button')[0])
+      act(() => vi.advanceTimersByTime(300))
+      expect(pile).toHaveAttribute('data-spread', 'true')
     })
 
     // The re-push brings a fresh deadline, so the clock starts over even though the card
