@@ -267,6 +267,11 @@
             "d": "Surten agrupades en blocs a la font de rekordbox i amb un clic les converteixes en una playlist. A la fitxa veus les parelles de cada tema, les marques o les treus des de Surco, i la sessió automàtica les posa seguides. A Traktor, Engine DJ, Serato i VirtualDJ, que no el tenen, Surco guarda les teves parelles. També et suggereix les que punxes seguides en tres sets o més."
           },
           {
+            "t": "Sonen semblant",
+            "s": "Troba a la teva col·lecció les pistes que sonen com la que tens oberta.",
+            "d": "L’actives a Configuració amb «Cerca pistes que sonen semblant». Surco descarrega YAMNet, un model de so de Google d’uns 31 MB, i escolta la teva música en segon pla. A la secció Matching de la fitxa surten les pistes que més s’hi assemblen, amb el to i el BPM marcats si mesclen. Amb el clic dret, «Cercar semblants» ordena la llista pel so. Només busca entre les teves pistes, no en un catàleg, i tot es queda al teu ordinador."
+          },
+          {
             "t": "Cues de rekordbox",
             "s": "Posa hot cues sobre l'ona de rekordbox, a mà o amb el teu flux de marcatge.",
             "d": "Hot cues de la A a la H i CALL, sobre l'ona i la graella de rekordbox. Els arrossegues, s'ajusten al compàs o al cop i pots desfer. Quan amplies l'ona veus cada cop amb detall, mesurat del mateix àudio, i el Play sona a l'instant. Tries un flux, com Mix in 64, Mix in 32 o un de teu fet per blocs o après de la teva col·lecció, i quan passes el ratolí per l'ona veus en transparent el que hi posaria. Un clic el col·loca i et diu el que no hi cap. «Marcar automàticament» et proposa on trenca cada pista, també en diverses alhora. Aprèn la teva manera de marcar dels cues que ja has posat i dels que deses, i separa el que veu segur del que és dubtós. I si marques els CALL a rekordbox, Surco hi posa els hot cues del teu flux quan el tanques. En una pista que rekordbox encara no ha analitzat treballes sobre la graella de Surco, i quan rekordbox l'analitza, els teus cues s'ajusten a la seva. Les lletres segueixen l'ordre de la pista, i si per a tu cada lletra és un pad fix, ho desactives a Configuració. Si la mateixa pista és a Traktor, Engine DJ, Serato o VirtualDJ, quan deses el flux també hi arriba, posat amb la seva graella i els seus cues. S'escriuen a rekordbox amb una còpia de seguretat abans."
@@ -1084,7 +1089,7 @@
         "points": [
           "Les línies no trobades surten atenuades. La seva lupa les busca a la teva col·lecció.",
           "Si dues línies cauen a la mateixa pista, entra un sol cop.",
-          "Si rekordbox és obert, Surco et demana que el tanquis.",
+          "Si rekordbox és obert, les pistes esperen i entren quan el tanques.",
           "Mesurat amb un set real de 31 pistes. 28 van entrar soles i 3 amb un clic."
         ],
         "shotCaption": "La revisió del tracklist abans d'afegir, amb les trobades, les dubtoses i les semblants.",

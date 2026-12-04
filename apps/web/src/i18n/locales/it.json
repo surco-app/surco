@@ -267,6 +267,11 @@
             "d": "Compaiono raggruppate in blocchi nella sorgente rekordbox e con un clic diventano una playlist. Nella scheda vedi le coppie di ogni brano, le crei o le togli da Surco, e la sessione automatica le mette una dopo l'altra. In Traktor, Engine DJ, Serato e VirtualDJ, che non ce l'hanno, Surco conserva le tue coppie. Ti suggerisce anche quelle che suoni una dopo l'altra in tre set o più."
           },
           {
+            "t": "Suonano simili",
+            "s": "Trova nella tua collezione i brani che suonano come quello che hai aperto.",
+            "d": "Lo attivi in Impostazioni con «Trova brani che suonano simili». Surco scarica YAMNet, un modello sonoro di Google di circa 31 MB, e ascolta la tua musica in background. Nella sezione Matching della scheda compaiono i brani più vicini, con tonalità e BPM segnati quando si mixano. Con il clic destro, «Trova simili» ordina la lista per suono. Cerca solo tra i tuoi brani, non in un catalogo, e tutto resta sul tuo computer."
+          },
+          {
             "t": "Cue di rekordbox",
             "s": "Metti hot cue sulla forma d'onda di rekordbox, a mano o con il tuo flusso di marcatura.",
             "d": "Hot cue dalla A alla H e CALL, sulla forma d'onda e sulla griglia di rekordbox. Li trascini, si agganciano alla battuta o al beat e puoi annullare. Ingrandendo la forma d'onda vedi ogni beat nel dettaglio, misurato dall'audio stesso, e Play suona all'istante. Scegli un flusso, come Mix in 64, Mix in 32 o uno tuo fatto a blocchi o imparato dalla tua collezione, e passando il mouse sulla forma d'onda vedi in trasparenza cosa metterebbe. Un clic lo piazza e ti dice cosa non ci sta. «Marcatura automatica» ti propone dove parte ogni brano, anche su più brani alla volta. Impara il tuo modo di marcare dai cue che hai già messo e da quelli che salvi, e separa ciò che vede sicuro da ciò che è dubbio. E se metti i CALL in rekordbox, Surco mette gli hot cue del tuo flusso quando lo chiudi. Su un brano che rekordbox non ha ancora analizzato lavori sulla griglia di Surco, e quando rekordbox lo analizza i tuoi cue si allineano alla sua. Le lettere seguono l'ordine del brano, e se per te ogni lettera è un pad fisso, lo disattivi in Impostazioni. Se lo stesso brano è in Traktor, Engine DJ, Serato o VirtualDJ, quando salvi il flusso arriva anche lì, posato sulla sua griglia e con i suoi cue. Vengono scritti in rekordbox con una copia di sicurezza prima."
@@ -1084,7 +1089,7 @@
         "points": [
           "Le righe non trovate restano, attenuate. La loro lente le cerca nella tua collezione.",
           "Se due righe finiscono sullo stesso brano, entra una volta sola.",
-          "Se rekordbox è aperto, Surco ti chiede di chiuderlo.",
+          "Se rekordbox è aperto, i brani aspettano ed entrano quando lo chiudi.",
           "Misurato con un set reale di 31 brani. 28 sono entrati da soli e 3 con un clic."
         ],
         "shotCaption": "La revisione della tracklist prima di aggiungere, con trovati, dubbi e simili.",

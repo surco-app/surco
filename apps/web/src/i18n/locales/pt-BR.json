@@ -267,6 +267,11 @@
             "d": "Eles aparecem agrupados em blocos na fonte do rekordbox e com um clique viram uma playlist. Na ficha você vê os pares de cada faixa, marca ou tira pelo Surco, e a sessão automática coloca uma depois da outra. No Traktor, Engine DJ, Serato e VirtualDJ, que não têm isso, o Surco guarda seus pares. Ele também sugere os que você toca em sequência em três sets ou mais."
           },
           {
+            "t": "Soam parecido",
+            "s": "Encontra na sua coleção as faixas que soam como a que você tem aberta.",
+            "d": "Você ativa em Ajustes com “Buscar faixas que soam parecido”. O Surco baixa o YAMNet, um modelo de som do Google com uns 31 MB, e escuta sua música em segundo plano. A seção Matching da ficha mostra as faixas mais parecidas, com tom e BPM marcados quando mixam. Com o clique direito, “Buscar parecidas” ordena a lista pelo som. Ele só busca entre as suas faixas, não num catálogo, e tudo fica no seu computador."
+          },
+          {
             "t": "Cues do rekordbox",
             "s": "Coloque hot cues sobre a onda do rekordbox, à mão ou com o seu fluxo.",
             "d": "Hot cues de A a H e CALLs, sobre a onda e a grade do rekordbox. Arraste-os, eles se encaixam no compasso ou no tempo, e você pode desfazer. Ao ampliar a onda você vê cada batida em detalhe, medida no próprio áudio, e o Play começa na hora. Escolha um fluxo, como Mix in 64, Mix in 32 ou um seu, montado com blocos ou aprendido da sua coleção, e passar o mouse sobre a onda mostra uma sombra do que ele colocaria. Um clique o coloca e diz o que não cabe. O Marcar automático sugere onde cada faixa explode, em várias de uma vez também. Ele aprende seu jeito de marcar com os cues que você já colocou e os que você salva, e separa o que vê como certo do que é duvidoso. E se você marcar os CALLs no rekordbox, o Surco coloca os hot cues do seu fluxo quando você o fecha. Numa faixa que o rekordbox ainda não analisou você trabalha sobre a grade do Surco, e quando o rekordbox a analisa, seus cues passam para a grade dele. As letras seguem a ordem da faixa, e se cada letra for um pad fixo para você, desative isso em Ajustes. Se a mesma faixa estiver no Traktor, no Engine DJ, no Serato ou no VirtualDJ, salvar coloca o fluxo lá também, sobre a grade dele e em volta dos cues dele. Gravado no rekordbox depois de um backup."
@@ -1084,7 +1089,7 @@
         "points": [
           "As linhas não encontradas aparecem esmaecidas. A lupa delas busca na sua coleção.",
           "Se duas linhas caem na mesma faixa, ela entra uma vez.",
-          "Se o rekordbox estiver aberto, o Surco pede para fechá-lo, como em qualquer mudança de playlist.",
+          "Se o rekordbox estiver aberto, as faixas esperam e entram quando você fecha, como em qualquer mudança de playlist.",
           "Medido num set real de 31 faixas: 28 entraram sozinhas e 3 com um clique."
         ],
         "shotCaption": "A revisão da tracklist antes de adicionar: encontradas, duvidosas e parecidas.",

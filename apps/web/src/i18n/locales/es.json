@@ -267,6 +267,11 @@
             "d": "Salen agrupadas en bloques en la fuente de rekordbox y con un clic las conviertes en una playlist. En la ficha ves las parejas de cada tema, las marcas o las quitas desde Surco, y la sesión automática las pone seguidas. En Traktor, Engine DJ, Serato y VirtualDJ, que no lo tienen, Surco guarda tus parejas. También te sugiere las que pinchas seguidas en tres sets o más."
           },
           {
+            "t": "Suenan parecido",
+            "s": "Encuentra en tu colección las pistas que suenan como la que tienes abierta.",
+            "d": "Lo activas en Ajustes con «Buscar pistas que suenan parecido». Surco descarga YAMNet, un modelo de sonido de Google de unos 31 MB, y escucha tu música en segundo plano. En la sección Matching de la ficha salen las pistas que más se parecen, con su tono y su BPM marcados si mezclan. Con clic derecho, «Buscar parecidas» ordena la lista por sonido. Solo busca entre tus pistas, no en un catálogo, y todo se queda en tu ordenador."
+          },
+          {
             "t": "Cues de rekordbox",
             "s": "Pon hot cues sobre la onda de rekordbox, a mano o con tu flujo de marcado.",
             "d": "Hot cues de la A a la H y CALL, sobre la onda y la rejilla de rekordbox. Los arrastras, se ajustan al compás o al golpe y puedes deshacer. Al ampliar la onda ves cada golpe con detalle, medido del propio audio, y Play suena al instante. Eliges un flujo, como Mix in 64, Mix in 32 o uno tuyo hecho por bloques o aprendido de tu colección, y al pasar el ratón por la onda ves en transparente lo que pondría. Un clic lo coloca y te dice lo que no cabe. Auto marcar te propone dónde rompe cada pista, también en varias a la vez. Aprende tu forma de marcar de los cues que ya pusiste y de los que guardas, y separa lo que ve seguro de lo dudoso. Y si marcas los CALL en rekordbox, Surco pone los hot cues de tu flujo al cerrarlo. En una pista que rekordbox aún no ha analizado trabajas sobre la rejilla de Surco, y cuando rekordbox la analiza, tus cues se ajustan a la suya. Las letras siguen el orden de la pista, y si cada letra es un pad fijo para ti, lo apagas en Ajustes. Si la misma pista está en Traktor, Engine DJ, Serato o VirtualDJ, al guardar el flujo llega también allí, puesto con su rejilla y sus cues. Se escriben en rekordbox con copia de seguridad antes."
@@ -1084,7 +1089,7 @@
         "points": [
           "Las líneas sin encontrar salen atenuadas. Su lupa las busca en tu colección.",
           "Si dos líneas caen en la misma pista, entra una vez.",
-          "Si rekordbox está abierto, Surco te pide cerrarlo.",
+          "Con rekordbox abierto, las pistas entran al cerrarlo.",
           "Medido con un set real de 31 pistas: 28 entraron solas y 3 con un clic."
         ],
         "shotCaption": "La revisión del tracklist antes de añadir: encontradas, dudosas y parecidas.",

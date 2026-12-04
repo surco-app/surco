@@ -267,6 +267,11 @@
             "d": "Elles apparaissent regroupées en blocs dans la source rekordbox et un clic en fait une playlist. La fiche montre les partenaires de chaque morceau, tu les crées ou les retires depuis Surco, et la session automatique les enchaîne. Dans Traktor, Engine DJ, Serato et VirtualDJ, qui ne l'ont pas, Surco garde tes paires. Il te propose aussi celles que tu passes à la suite dans trois sets ou plus."
           },
           {
+            "t": "Sonnent pareil",
+            "s": "Trouve dans ta collection les morceaux qui sonnent comme celui que tu as ouvert.",
+            "d": "Tu l’actives dans Réglages avec « Trouver des morceaux qui sonnent pareil ». Surco télécharge YAMNet, un modèle de son de Google d’environ 31 Mo, et écoute ta musique en arrière-plan. La section Matching de la fiche montre les morceaux les plus proches, avec leur tonalité et leur BPM marqués quand ils se mixent. Avec un clic droit, « Trouver des similaires » trie la liste par son. Il ne cherche que parmi tes morceaux, pas dans un catalogue, et tout reste sur ton ordinateur."
+          },
+          {
             "t": "Cues rekordbox",
             "s": "Place des hot cues sur la forme d’onde de rekordbox, à la main ou avec ton flux.",
             "d": "Hot cues de A à H et CALL, sur la forme d’onde et la grille de rekordbox. Fais-les glisser, ils s’aimantent à la mesure ou au temps, et tu peux annuler. En zoomant, tu vois chaque temps en détail, mesuré sur l’audio lui-même, et Play démarre tout de suite. Choisis un flux, comme Mix in 64, Mix in 32 ou l’un des tiens, monté à partir de blocs ou appris de ta collection, et en survolant la forme d’onde tu vois un fantôme de ce qu’il placerait. Un clic le place et te dit ce qui ne rentre pas. Le marquage auto suggère où chaque morceau décolle, aussi sur plusieurs à la fois. Il apprend ta façon de marquer à partir des cues que tu as déjà posés et de ceux que tu enregistres, et sépare ce dont il est sûr de ce dont il doute. Et si tu marques les CALL dans rekordbox, Surco place les hot cues de ton flux quand tu le fermes. Sur un morceau que rekordbox n’a pas encore analysé, tu travailles sur la grille de Surco, et une fois que rekordbox l’analyse, tes cues passent sur la sienne. Les lettres suivent l’ordre du morceau, et si chaque lettre est un pad fixe pour toi, désactive-le dans les Réglages. Si le même morceau est dans Traktor, Engine DJ, Serato ou VirtualDJ, l’enregistrement y place aussi le flux, sur sa grille et autour de ses cues. Écrit dans rekordbox après une sauvegarde."
@@ -1086,7 +1091,7 @@
         "points": [
           "Les lignes introuvables restent, grisées. Leur loupe les cherche dans ta collection.",
           "Si deux lignes tombent sur le même morceau, il n'entre qu'une fois.",
-          "Si rekordbox est ouvert, Surco te demande de le fermer, comme pour tout changement de playlist.",
+          "Si rekordbox est ouvert, les morceaux attendent et entrent quand tu le fermes, comme pour tout changement de playlist.",
           "Mesuré sur un vrai set de 31 morceaux : 28 sont entrés tout seuls et 3 avec un clic."
         ],
         "shotCaption": "La vérification de la tracklist avant d'ajouter : trouvés, douteux et proches.",

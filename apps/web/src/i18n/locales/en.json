@@ -267,6 +267,11 @@
             "d": "They show up grouped into blocks in the rekordbox source, and one click turns them into a playlist. The editor shows each track's partners, you pair or unpair them from Surco, and the automatic session plays them back to back. In Traktor, Engine DJ, Serato and VirtualDJ, which don't have it, Surco keeps your pairs. It also suggests the ones you play back to back in three sets or more."
           },
           {
+            "t": "Sound alike",
+            "s": "Find the tracks in your collection that sound like the one you have open.",
+            "d": "Turn it on in Settings with “Find tracks that sound alike”. Surco downloads YAMNet, a sound model from Google of about 31 MB, and listens to your music in the background. The sheet's Matching section shows the closest tracks, with their key and BPM marked when they mix. Right-click and “Find similar” sorts the list by sound. It only looks through your own tracks, not a catalogue, and everything stays on your computer."
+          },
+          {
             "t": "rekordbox cues",
             "s": "Set hot cues on rekordbox's waveform, by hand or with your marking flow.",
             "d": "Hot cues A to H and CALLs, on rekordbox's waveform and grid. Drag them, they snap to the bar or the beat, and you can undo. Zooming in shows every beat in detail, measured from the audio itself, and Play starts at once. Pick a flow, like Mix in 64, Mix in 32 or one of your own built from blocks or learned from your collection, and hovering over the waveform shows a ghost of what it would place. One click places it and tells you what doesn't fit. Auto mark suggests where each track drops, on several at once too. It learns how you mark from the cues you already placed and the ones you save, and sets what it's sure of apart from what it doubts. And if you mark the CALLs in rekordbox, Surco places your flow's hot cues when you close it. On a track rekordbox hasn't analyzed yet you work on Surco's grid, and once rekordbox analyzes it, your cues move onto its own. Letters follow track order, and if each letter is a fixed pad for you, turn it off in Settings. If the same track is in Traktor, Engine DJ, Serato or VirtualDJ, saving places the flow there too, on its grid and around its cues. Written to rekordbox after a backup."
@@ -1084,7 +1089,7 @@
         "points": [
           "Lines Surco doesn’t find show greyed out. Their magnifier searches your collection for them.",
           "If two lines land on the same track, it goes in once.",
-          "If rekordbox is open, Surco asks you to close it, as with any playlist change.",
+          "With rekordbox open, the tracks go in when you close it, as with any playlist change.",
           "Measured on a real 31-track set: 28 went in by themselves and 3 with one click."
         ],
         "shotCaption": "The tracklist review before adding: found, doubtful and similar.",

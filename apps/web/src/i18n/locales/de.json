@@ -267,6 +267,11 @@
             "d": "Sie erscheinen nach Blöcken gruppiert in der rekordbox-Quelle, und ein Klick macht eine Playlist daraus. Im Editor siehst du die Partner jedes Tracks, markierst oder entfernst sie aus Surco, und die automatische Session spielt sie hintereinander. In Traktor, Engine DJ, Serato und VirtualDJ, die es nicht haben, speichert Surco deine Paare. Außerdem schlägt es dir die vor, die du in drei Sets oder mehr direkt hintereinander spielst."
           },
           {
+            "t": "Klingt ähnlich",
+            "s": "Findet die Tracks deiner Sammlung, die wie der geöffnete klingen.",
+            "d": "Du schaltest es in den Einstellungen mit „Tracks finden, die ähnlich klingen“ ein. Surco lädt YAMNet, ein Klangmodell von Google mit etwa 31 MB, und hört deine Musik im Hintergrund an. Im Bereich Matching der Karte stehen die ähnlichsten Tracks, Tonart und BPM markiert, wenn sie sich mixen lassen. Per Rechtsklick sortiert „Ähnliche suchen“ die Liste nach Klang. Es sucht nur unter deinen Tracks, nicht in einem Katalog, und alles bleibt auf deinem Computer."
+          },
+          {
             "t": "rekordbox-Cues",
             "s": "Setz Hot Cues auf die Wellenform von rekordbox, von Hand oder mit deinem Ablauf.",
             "d": "Hot Cues A bis H und CALLs, auf der Wellenform und dem Raster von rekordbox. Zieh sie, sie rasten am Takt oder Beat ein, und du kannst alles rückgängig machen. Beim Hineinzoomen siehst du jeden Schlag im Detail, gemessen am Audio selbst, und Play startet sofort. Wähle einen Ablauf, etwa Mix in 64, Mix in 32 oder einen eigenen, aus Blöcken gebaut oder aus deiner Sammlung gelernt, und fährst du über die Wellenform, zeigt ein Schatten, was er setzen würde. Ein Klick setzt ihn und sagt dir, was nicht passt. Auto-Markieren schlägt vor, wo jeder Track droppt, auch bei mehreren auf einmal. Es lernt aus den Cues, die du schon gesetzt hast und die du speicherst, wie du markierst, und trennt, was es sicher sieht, von dem, was es bezweifelt. Und markierst du die CALLs in rekordbox, setzt Surco beim Schließen die Hot Cues deines Ablaufs. Bei einem Track, den rekordbox noch nicht analysiert hat, arbeitest du auf dem Raster von Surco, und sobald rekordbox ihn analysiert, wandern deine Cues auf dessen Raster. Die Buchstaben folgen der Reihenfolge im Track, und ist jeder Buchstabe für dich ein festes Pad, schalte das in den Einstellungen aus. Ist derselbe Track in Traktor, Engine DJ, Serato oder VirtualDJ, setzt das Speichern den Ablauf auch dort, auf deren Raster und um deren Cues herum. Geschrieben wird in rekordbox erst nach einer Sicherung."
@@ -1086,7 +1091,7 @@
         "points": [
           "Nicht gefundene Zeilen erscheinen ausgegraut. Ihre Lupe sucht sie in deiner Sammlung.",
           "Treffen zwei Zeilen denselben Track, kommt er einmal rein.",
-          "Ist rekordbox offen, bittet Surco dich, es zu schließen, wie bei jeder Playlist-Änderung.",
+          "Ist rekordbox offen, warten die Tracks und kommen beim Schließen hinein, wie bei jeder Playlist-Änderung.",
           "Gemessen an einem echten Set mit 31 Tracks: 28 kamen von selbst rein und 3 mit einem Klick."
         ],
         "shotCaption": "Die Prüfung der Tracklist vor dem Hinzufügen: gefunden, zweifelhaft und ähnlich.",
