@@ -61,7 +61,9 @@ export function createWindowConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: As
       // and the DJ answers it once, in the native box.
       const unseen = setTimeout(() => {
         if (win.isDestroyed()) return settle(deps.native(null, opts))
-        contents.send(DJ_CONFIRM_CLOSE_WITHDRAWN, id)
+        // A page torn down while its window is still closing throws on send, and the write
+        // behind the question must get its answer all the same.
+        if (!contents.isDestroyed()) contents.send(DJ_CONFIRM_CLOSE_WITHDRAWN, id)
         settle(deps.native(win, opts))
       }, SEEN_WITHIN_MS)
       // A window closed with the question up can never answer it; the write it guards must

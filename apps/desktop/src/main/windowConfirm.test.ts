@@ -22,10 +22,10 @@ const OPTS: MessageBoxOptions = {
 function fakeWindow() {
   const win = new EventEmitter() as EventEmitter & {
     isDestroyed: () => boolean
-    webContents: EventEmitter & { send: ReturnType<typeof vi.fn> }
+    webContents: EventEmitter & { send: ReturnType<typeof vi.fn>; isDestroyed: () => boolean }
   }
   win.isDestroyed = () => false
-  win.webContents = Object.assign(new EventEmitter(), { send: vi.fn() })
+  win.webContents = Object.assign(new EventEmitter(), { send: vi.fn(), isDestroyed: () => false })
   return win
 }
 
@@ -181,6 +181,22 @@ describe('createWindowConfirm', () => {
     void ask(win, OPTS)
     await vi.advanceTimersByTimeAsync(1500)
     expect(rawWin.webContents.send).toHaveBeenLastCalledWith(DJ_CONFIRM_CLOSE_WITHDRAWN, sent().id)
+  })
+
+  // Electron throws on send to a page already torn down while its window is still closing;
+  // the write behind the question must still get its answer.
+  it('still asks natively when the page is gone before its window says it closed', async () => {
+    vi.useFakeTimers()
+    const { ask, native, rawWin } = setup()
+    const contents = rawWin.webContents
+    const answer = ask(rawWin as unknown as BrowserWindow, OPTS)
+    contents.isDestroyed = () => true
+    contents.send.mockImplementation(() => {
+      throw new TypeError('Object has been destroyed')
+    })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(native).toHaveBeenCalled()
+    expect(await answer).toBe(0)
   })
 
   it('keeps the question in its own dialog once the page says it got it', async () => {
