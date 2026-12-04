@@ -161,7 +161,7 @@ import { CueGridStrip } from './CueGridStrip'
 import { CueOffGridBar } from './CueOffGridBar'
 import { CuePalette } from './CuePalette'
 import { CuePhraseBand } from './CuePhraseBand'
-import { CuesSkeleton } from './CuesSkeleton'
+import { CuesSkeleton, STRIP_ROW_HEIGHT } from './CuesSkeleton'
 import { CueWave } from './CueWave'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
@@ -324,8 +324,6 @@ const AUTO_MARK_SETTLE_MS = 400
 // The full-screen slot over the overview holds its height whatever bar shows in it, so a bar
 // arriving or leaving never moves the waves; its bars share one line no taller than this.
 const NOTICES_HEIGHT = '36px'
-// The phrase and grid rows under the overview are as tall as the bands drawn in them.
-const STRIP_ROW_HEIGHT = '20px'
 const GRID_SETTLE_MS = 250
 // Below this a line is on its kick for any ear, and the jump has nothing to move or to undo.
 const JUMP_MIN_MS = 0.05
@@ -2520,43 +2518,37 @@ function Editing({
           </div>
           <div className="flex shrink-0 flex-col gap-1">
             {strip}
-            {/* rekordbox brings the phrases once it analyses the track, maybe while the editor
-                is open, so their row waits for them and the wave below never steps down. */}
-            {((read.sections?.length ?? 0) > 0 || (rekordboxGrid && provisional !== undefined)) && (
-              <div
-                data-testid="cue-phrases-row"
-                style={{ height: STRIP_ROW_HEIGHT }}
-                className="shrink-0"
-              >
-                <CuePhraseBand sections={read.sections ?? []} durationMs={read.durationMs} />
-              </div>
-            )}
-            {/* The grid is measured after the editor opens, so its row is held from the start
-                on any track whose grid can be measured. */}
-            {state.grid && gridOff === null && (
-              <div
-                data-testid="cues-grid-row"
-                style={{ height: STRIP_ROW_HEIGHT }}
-                className="shrink-0"
-              >
-                {audit && (
-                  <AtHead head={head} of={atMs}>
-                    {(playheadMs) => (
-                      <CueGridStrip
-                        audit={audit}
-                        kicks={programBeats}
-                        durationMs={read.durationMs}
-                        tolerance={tolerance}
-                        playheadMs={playheadMs}
-                        pins={pins}
-                        shiftMs={shiftMs}
-                        onSeek={seekTo}
-                      />
-                    )}
-                  </AtHead>
-                )}
-              </div>
-            )}
+            {/* Phrases and grid figures arrive late or never, so both rows are always held
+                and the wave below stands at the same height on every track. */}
+            <div
+              data-testid="cue-phrases-row"
+              style={{ height: STRIP_ROW_HEIGHT }}
+              className="shrink-0"
+            >
+              <CuePhraseBand sections={read.sections ?? []} durationMs={read.durationMs} />
+            </div>
+            <div
+              data-testid="cues-grid-row"
+              style={{ height: STRIP_ROW_HEIGHT }}
+              className="shrink-0"
+            >
+              {audit && state.grid && gridOff === null && (
+                <AtHead head={head} of={atMs}>
+                  {(playheadMs) => (
+                    <CueGridStrip
+                      audit={audit}
+                      kicks={programBeats}
+                      durationMs={read.durationMs}
+                      tolerance={tolerance}
+                      playheadMs={playheadMs}
+                      pins={pins}
+                      shiftMs={shiftMs}
+                      onSeek={seekTo}
+                    />
+                  )}
+                </AtHead>
+              )}
+            </div>
           </div>
           {/* The twins come in after the first change; over the foot of the wave they leave
               its size alone instead of taking their height from under the DJ's hand. */}

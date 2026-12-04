@@ -403,12 +403,6 @@ describe('CuesSection maximized', () => {
     expect(screen.getByTestId('cues-grid-row')).toBe(row)
   })
 
-  it('holds no row for phrases on an analysed track that has none', async () => {
-    setup()
-    await maximize()
-    expect(screen.queryByTestId('cue-phrases-row')).toBeNull()
-  })
-
   it('keeps the phrases out of the folded section, which has no room for another row', async () => {
     setup(null, {
       ...READ,
@@ -2161,20 +2155,15 @@ describe("CuesSection maximized on Surco's grid", () => {
       { cues: { surcoGrid: vi.fn<Api['cues']['surcoGrid']>(async () => SURCO) } },
     )
 
-  // Surco's own grid is never measured against the kicks, and a held row would leave a dead
-  // band over the wave for good.
-  it("holds no row for how the grid sits on Surco's grid, which is never measured", async () => {
-    onSurcoGrid()
-    await maximize()
-    expect(screen.queryByTestId('cues-grid-row')).toBeNull()
-  })
-
-  // rekordbox brings the phrases when it analyses the track, maybe while the editor is open.
-  it('holds the row for the phrases rekordbox brings once it analyses the track', async () => {
+  // Whether a track gets phrases or grid figures is only known once they arrive, if ever;
+  // rows that came and went with them moved the wave. Every track holds both.
+  it('holds the phrase and grid rows on a track that has neither, so the wave stands where it does on any other', async () => {
     onSurcoGrid()
     await maximize()
     expect(screen.getByTestId('cue-phrases-row').style.height).toBe('20px')
+    expect(screen.getByTestId('cues-grid-row').style.height).toBe('20px')
     expect(screen.queryByTestId('cue-phrases')).toBeNull()
+    expect(screen.queryByTestId('cues-grid-windows')).toBeNull()
   })
 
   it('keeps Bar in view but off, since only rekordbox can tell where a bar starts', async () => {
@@ -4279,6 +4268,15 @@ describe('CuesSection while the track loads', () => {
     expect(screen.queryByTestId('section-title')).toBeNull()
     expect(screen.getByTestId('cues-skeleton-strip')).toBeInTheDocument()
     expect(screen.getByTestId('cues-skeleton-detail')).toBeInTheDocument()
+  })
+
+  // The editor cuts in over the skeleton; rows the skeleton lacked dropped the wave there.
+  it('holds the phrase and grid rows the editor has, so the wave stays put when the editor cuts in', async () => {
+    blowUp()
+    setup(null, READ, reading)
+    await screen.findByTestId('cues-skeleton')
+    expect(screen.getByTestId('cues-skeleton-phrases-row').style.height).toBe('20px')
+    expect(screen.getByTestId('cues-skeleton-grid-row').style.height).toBe('20px')
   })
 
   it('shows the title and artist it already knows from the list instead of greying them out', async () => {

@@ -5,6 +5,10 @@ import { useTranslation } from 'react-i18next'
 import type { CueTrackInfo } from './CuesSection'
 import { WaveformSkeleton } from './WaveformSkeleton'
 
+// The full editor holds a row for the phrases and one for how the grid sits under its
+// overview, as tall as the bands drawn in them; the skeleton holds them too.
+export const STRIP_ROW_HEIGHT = '20px'
+
 function Pill({ className }: { className: string }): React.JSX.Element {
   return (
     <span
@@ -94,8 +98,20 @@ function Maximized({
       <div style={{ minHeight: '36px' }} className="flex shrink-0 flex-col justify-center gap-1">
         {measuring && <Measuring />}
       </div>
-      <div className="relative h-11 shrink-0 overflow-hidden rounded-md bg-[var(--color-panel-2)]">
-        <WaveformSkeleton testid="cues-skeleton-strip" />
+      <div className="flex shrink-0 flex-col gap-1">
+        <div className="relative h-11 shrink-0 overflow-hidden rounded-md bg-[var(--color-panel-2)]">
+          <WaveformSkeleton testid="cues-skeleton-strip" />
+        </div>
+        <div
+          data-testid="cues-skeleton-phrases-row"
+          style={{ height: STRIP_ROW_HEIGHT }}
+          className="shrink-0"
+        />
+        <div
+          data-testid="cues-skeleton-grid-row"
+          style={{ height: STRIP_ROW_HEIGHT }}
+          className="shrink-0"
+        />
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col" style={{ maxHeight: '360px' }}>
         <div className="relative flex-1" style={{ minHeight: '160px' }}>
