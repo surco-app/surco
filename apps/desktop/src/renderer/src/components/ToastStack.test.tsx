@@ -77,9 +77,9 @@ describe('ToastStack', () => {
       marked('data-toast-anchor', { right: 76 })
       marked('data-toast-lift-within', { left: 300, right: 700, width: 400, top: 60 })
       show()
-      expect(pile().style.left).toBe('364px')
+      expect(pile().style.left).toBe('320px')
       expect(pile().style.bottom).toBe('12px')
-      expect(pile().style.width).toBe('272px')
+      expect(pile().style.width).toBe('360px')
     })
 
     it('narrows to the column with a margin each side when the column is narrower than a notice', () => {
@@ -111,7 +111,7 @@ describe('ToastStack', () => {
       show()
       expect(pile().style.left).toBe('88px')
       expect(pile().style.bottom).toBe('12px')
-      expect(pile().style.width).toBe('272px')
+      expect(pile().style.width).toBe('360px')
     })
 
     it('climbs above where the mini-player rests when it is open under the pile, even while the player is still sliding in from below', () => {
@@ -155,16 +155,16 @@ describe('ToastStack', () => {
         width: 400,
         top: 60,
       })
-      await waitFor(() => expect(pile().style.left).toBe('364px'))
+      await waitFor(() => expect(pile().style.left).toBe('320px'))
       column.remove()
       await waitFor(() => expect(pile().style.left).toBe('88px'))
       marked('data-toast-lift-within', { left: 500, right: 900, width: 400, top: 60 })
-      await waitFor(() => expect(pile().style.left).toBe('564px'))
+      await waitFor(() => expect(pile().style.left).toBe('520px'))
     })
 
     it('stays at the bottom when the mini-player is open somewhere the pile does not reach', () => {
       marked('data-toast-anchor', { right: 76 })
-      marked('data-toast-lift', { left: 400, right: 780, top: 500 })
+      marked('data-toast-lift', { left: 460, right: 840, top: 500 })
       show()
       expect(pile().style.bottom).toBe('12px')
     })
@@ -315,6 +315,24 @@ describe('ToastStack', () => {
       expect(screen.getAllByTestId('edit-row')).toHaveLength(5)
       expect(screen.queryByRole('button', { name: '2 more' })).toBeNull()
     })
+  })
+
+  // A green check says the action went through before a word is read, so a short notice is
+  // understood at a glance. A hint or a prompt is not an outcome, and a check on it would
+  // claim something that did not happen.
+  it('marks a finished action with a check, and leaves hints and prompts without one', () => {
+    render(
+      <ToastStack
+        toasts={[
+          toast({ id: 'a', testid: 'saved', message: 'Tags updated', done: true }),
+          toast({ id: 'b', testid: 'hint', message: 'Drag to reorder' }),
+        ]}
+        onExpire={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    expect(within(screen.getByTestId('saved')).getByTestId('toast-done')).toBeInTheDocument()
+    expect(within(screen.getByTestId('hint')).queryByTestId('toast-done')).toBeNull()
   })
 
   it('shows an action button that fires the toast action', () => {
