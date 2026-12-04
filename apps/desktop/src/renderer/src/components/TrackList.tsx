@@ -746,6 +746,7 @@ const TrackRow = memo(function TrackRow({
           data-list-row
           data-track-row
           data-outside-filter={outsideFilter || undefined}
+          data-file-missing={t.metaFileMissing || undefined}
           style={
             swipe > 0
               ? {
@@ -842,7 +843,7 @@ const TrackRow = memo(function TrackRow({
           // settle to Remove or back to 0: while a swipe's wheel events arrive the row follows
           // the fingers with no easing (inline transition: none).
           data-waves={showWaves ? 'true' : 'false'}
-          className={`${listRowClass(primary, selected, !showWaves)}${outsideFilter && !selected ? ' opacity-50' : ''}`}
+          className={`${listRowClass(primary, selected, !showWaves)}${(outsideFilter || t.metaFileMissing) && !selected ? ' opacity-50' : ''}`}
         >
           {/* Severity stripe at the left edge: ambient, scannable — a page of rows shows which
               ones want attention before you read a single glyph. Hidden on the primary row,
