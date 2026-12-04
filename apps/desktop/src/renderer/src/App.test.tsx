@@ -6710,10 +6710,13 @@ describe('App source playlists', () => {
       it('tells an unpairing left waiting with its Undo notice alone', async () => {
         const queue = waitingQueue()
         await openFactory({ dj: playedReads(queue.reads) })
+        vi.mocked(window.api.dj.askToApply).mockResolvedValue({ rekordbox: 'later' })
         fireEvent.click(rowTitled('Alpha'))
         fireEvent.click(await screen.findByTestId('matching-partner-remove'))
         await screen.findByTestId('app-notice-action')
+        await act(async () => {})
         expect(screen.queryByTestId('rekordbox-edit-notice')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('applies-later-rekordbox')).not.toBeInTheDocument()
       })
 
       it('stops suggesting the waiting pair in the Matching playlist too', async () => {

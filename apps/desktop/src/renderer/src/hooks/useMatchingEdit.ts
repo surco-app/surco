@@ -68,7 +68,9 @@ export function useMatchingSteps(
       let result: RekordboxEditResult = { applied: true }
       let telling: RekordboxEditResult | null = null
       try {
-        if (inRekordbox) await askToApply(['rekordbox'])
+        // An undoable edit's own Undo notice is the one line about it, so it skips the
+        // waiting notice askToApply would raise; nothing else depends on its answer.
+        if (inRekordbox && !undoable) await askToApply(['rekordbox'])
         for (const step of steps) {
           const { action, pair, label, paths } = step
           if (pair) result = await window.api.dj.match('rekordbox', action, pair, label)
