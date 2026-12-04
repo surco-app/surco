@@ -175,3 +175,17 @@ Con el recorrido por tramos, podar 150.000 entradas dura segundos, y aparecieron
 - Las cachés de búsquedas (Discogs, Bandcamp…) están acotadas a 300 búsquedas y 300 lanzamientos y se guardan como mucho cada 3 s. `file-dates.json` solo se escribe si cambió, cada 5 s; en el perfil del barrido las escrituras suman 9 ms de cada 8 s.
 - Traktor: abrir la pestaña y la playlist de 20.000 pistas deja el bucle del main con un peor retraso de 47-58 ms y 19-23 ms (dos pasadas).
 - Sin medir aquí, porque no hay bibliotecas sintéticas grandes y la de rekordbox no se toca: las lecturas de Engine, Serato y VirtualDJ en el main y la escritura en lote de rekordbox (6,7 s con 13.280 pistas, ya conocida). Siguen como pendientes que decide Vicent.
+
+## Zona 6: build y dependencias
+
+### Medido
+
+- App instalada 1.47.0 (arm64): 347 MB. 246 MB son el framework de Electron, 22 MB `app.asar` y 66 MB los binarios que van fuera del asar (ffmpeg 44 MB, ffprobe 17 MB, el addon de SQLite 4,6 MB). `electron-builder.yml` ya deja fuera los source maps, las fuentes de TypeScript, las variantes de sql.js que no se cargan y casi todo onnxruntime-web.
+- Renderer: entrada de 1,36 MB minificada, con source maps ocultos y el Editor, Ajustes y cada idioma en trozos aparte. Por fuentes, sobre todo es código propio (lib, componentes, hooks y App, unos 2,2 MB antes de minificar) más react-dom (620 KB), TanStack Query y Virtual, i18next y los iconos de lucide, que solo incluyen los que se usan. No hay ninguna librería desproporcionada.
+- Carga del renderer al arrancar (tres arranques): DOMContentLoaded a los 60-72 ms de empezar la navegación y primer pintado a los ~130 ms. El resto, hasta los ~400 ms en que la UI es usable, es lanzar Electron, el proceso principal y la ventana.
+- Main: 1,45 MB sin minificar, que se mantiene legible para las trazas de los logs. Al arrancar carga en caliente `node-taglib-sharp` (~23 ms), `electron-updater` (~19 ms), `electron-log` (~6 ms) y el resto en menos de 5 ms (tres medidas cada uno).
+- Las nueve dependencias de producción se usan todas en el código.
+
+### Conclusión
+
+No se cambia nada. Cargar `electron-updater` más tarde ahorraría unos 20 ms de los ~400, pero obligaría a mover cuándo se configura el actualizador. `node-taglib-sharp` hace falta en la primera lectura de etiquetas, justo al arrancar. Sin medir: el arranque en frío tras reiniciar el Mac (hace falta vaciar la caché de disco del sistema) y el tamaño de los instaladores de Windows y Linux.
