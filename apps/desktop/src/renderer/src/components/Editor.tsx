@@ -67,7 +67,7 @@ import { useLatest } from '../hooks/useLatest'
 import { useLibraryReveals } from '../hooks/useLibraryReveals'
 import { useLibraryVerdict } from '../hooks/useLibraryVerdict'
 import { useMaximizeMotion } from '../hooks/useMaximizeMotion'
-import { useProgramCopies, useSelectionCopies } from '../hooks/useProgramCopies'
+import { type ProgramCopy, useProgramCopies, useSelectionCopies } from '../hooks/useProgramCopies'
 import { usePlaylistsSpec } from '../hooks/useRekordboxPlaylists'
 import { useReplacedCopyFill } from '../hooks/useReplacedCopyFill'
 import { useSameFile } from '../hooks/useSameFile'
@@ -399,6 +399,18 @@ const patternName = (
 ): string =>
   (autoNamesFile(autoApplyFilename, track) && renderOutputName(filenameFormat, meta)) ||
   track.fileName
+
+// A library the DJ sends to keeps its row while it is searched and once it lacks the track,
+// so the section never vanishes and pulls the editor up; that row holds no copy to weigh.
+const rowWithoutCopy = (id: PlaylistSource, name: string, searching: boolean): LibraryRow => ({
+  id,
+  name,
+  format: '',
+  verdict: searching ? 'searching' : 'absent',
+  comparable: false,
+  comparisonOpen: false,
+  onToggleComparison: () => {},
+})
 
 // What a release writes about where it came from rather than about the music.
 const RELEASE_STAMPS: ReadonlySet<string> = new Set(['discogsReleaseId', 'discogsUrl'])
@@ -1041,7 +1053,11 @@ export const Editor = memo(function Editor({
       spectrumInHand,
       replacedCopySpectrum,
     })
-  const { copies: programCopies, pending: programCollectionsPending } = useProgramCopies({
+  const {
+    copies: programCopies,
+    pending: programCollectionsPending,
+    libraries: programLibraries,
+  } = useProgramCopies({
     inputPath: item.inputPath,
     meta: item.meta,
     durationSec: item.duration,
@@ -2040,7 +2056,7 @@ export const Editor = memo(function Editor({
             setCopyOpenFor(copyOpen ? '' : `${item.inputPath}\n${libraryCopyPath}`),
         }
       : null
-  const programRows = programCopies.map((copy): LibraryRow => {
+  const programRowOf = (copy: ProgramCopy): LibraryRow => {
     const name = LIBRARY_NAME[copy.program]
     const state = copy.isThisFile ? undefined : programVerdicts[comparedProgramCopies.indexOf(copy)]
     if (!state) {
@@ -2079,8 +2095,19 @@ export const Editor = memo(function Editor({
       comparisonOpen,
       onToggleComparison: () => toggleOpen(openKey, comparisonOpen),
     }
+  }
+  const programRows = programLibraries.map(({ program, searching }) => {
+    const copy = programCopies.find((found) => found.program === program)
+    return copy ? programRowOf(copy) : rowWithoutCopy(program, LIBRARY_NAME[program], searching)
   })
-  const libraryRows = [...(musicRow ? [musicRow] : []), ...programRows]
+  // Music is a library only while its snapshot is on its way or in: one that failed, or that
+  // App never asked for, can say nothing about the track.
+  const musicLibraryRow =
+    musicRow ??
+    (librarySource === 'appleMusic' && (inLibrary === 'no' || libraryLoading)
+      ? rowWithoutCopy('appleMusic', 'Apple Music', inLibrary === 'idle')
+      : null)
+  const libraryRows = [...(musicLibraryRow ? [musicLibraryRow] : []), ...programRows]
   const showLibrary = libraryShown && libraryRows.length > 0
   const musicEntryId =
     replaceTarget && !isAmbiguousCandidate(replaceTarget) ? replaceTarget.persistentId : ''

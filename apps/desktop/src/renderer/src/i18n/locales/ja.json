@@ -1433,6 +1433,9 @@
     "libraryStateSeveral_other": "{{count}}件",
     "libraryStateEven": "同じ品質",
     "libraryStateMeasuring": "比較中",
+    "libraryStateSearching": "検索中",
+    "libraryStateAbsent": "持っていません",
+    "libraryStateAbsentEverywhere": "ライブラリにありません",
     "libraryVerdictWithReason": "{{verdict}}。{{reason}}"
   },
   "fields": {

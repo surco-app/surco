@@ -48,12 +48,19 @@ function lookupFor(tracks: CollectionTrack[]): CollectionLookup {
   return lookup
 }
 
+interface ProgramLibrary {
+  program: DjProgram
+  searching: boolean
+}
+
 // The collections of the programs Surco sends to, read only while enabled. A switched-off
 // program shows no copy even when its collection is cached by its tab. Pending while an
-// enabled program's collection is still being read; one that failed will not arrive.
+// enabled program's collection is still being read; one that failed will not arrive, so it
+// is no library the section can speak for.
 function useActiveCollections(enabled: boolean): {
   collections: (CollectionTrack[] | undefined)[]
   pending: boolean
+  libraries: ProgramLibrary[]
 } {
   const settings = useAppSettings()
   const active = useMemo(
@@ -78,7 +85,16 @@ function useActiveCollections(enabled: boolean): {
     () => data.map((tracks, i) => (enabled && active[i] ? tracks : undefined)),
     [data, enabled, active],
   )
-  return { collections, pending: enabled && loading.some((isPending, i) => isPending && active[i]) }
+  const libraries = enabled
+    ? DJ_PROGRAMS.flatMap((program, i) =>
+        active[i] && (loading[i] || collections[i]) ? [{ program, searching: loading[i] }] : [],
+      )
+    : []
+  return {
+    collections,
+    pending: enabled && loading.some((isPending, i) => isPending && active[i]),
+    libraries,
+  }
 }
 
 // A selected track has no audio comparison behind it, so only an entry of the same title,
@@ -160,8 +176,9 @@ export function useSelectionCopies(
 export function useProgramCopies({ inputPath, meta, durationSec, suggestedMeta, enabled }: Args): {
   copies: ProgramCopy[]
   pending: boolean
+  libraries: ProgramLibrary[]
 } {
-  const { collections, pending } = useActiveCollections(enabled)
+  const { collections, pending, libraries } = useActiveCollections(enabled)
   const { title, artist } = meta
   const suggestedTitle = suggestedMeta?.title
   const suggestedArtist = suggestedMeta?.artist
@@ -197,5 +214,5 @@ export function useProgramCopies({ inputPath, meta, durationSec, suggestedMeta, 
       }),
     [collections, title, artist, durationSec, suggestedTitle, suggestedArtist, inputPath, thisKey],
   )
-  return { copies, pending }
+  return { copies, pending, libraries }
 }

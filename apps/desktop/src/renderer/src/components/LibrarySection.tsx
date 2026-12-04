@@ -23,6 +23,8 @@ export type LibraryVerdict =
   | 'unmeasurable'
   | 'several'
   | 'even'
+  | 'searching'
+  | 'absent'
 
 // Each copy's relation to this file in a short word: a glyph alone did not read as "the same
 // copy". Plain text, not a pill: only a verdict that asks the DJ to act takes a colour, and its
@@ -43,6 +45,8 @@ const STATE: Record<LibraryVerdict, { label: string; tone: string; mark?: boolea
   several: { label: 'editor.libraryStateSeveral', tone: 'text-fg-faint' },
   even: { label: 'editor.libraryStateEven', tone: 'text-fg-dim' },
   measuring: { label: 'editor.libraryStateMeasuring', tone: 'text-fg-faint' },
+  searching: { label: 'editor.libraryStateSearching', tone: 'text-fg-faint' },
+  absent: { label: 'editor.libraryStateAbsent', tone: 'text-fg-faint' },
 }
 
 export interface LibraryRow {
@@ -94,7 +98,7 @@ function StateContent({
   words: string
   still?: boolean
 }) {
-  if (verdict === 'measuring') {
+  if (verdict === 'measuring' || verdict === 'searching') {
     return (
       <Loader2
         className={`h-3 w-3 shrink-0 ${still ? '' : 'animate-spin motion-reduce:animate-none'}`}
@@ -154,6 +158,8 @@ const RESERVED_STATES = [
   'unreadable',
   'unmeasurable',
   'several',
+  'searching',
+  'absent',
 ] as const
 
 // Every state a place can take, unseen in one cell: the place is as wide as the widest in
@@ -185,17 +191,30 @@ function StateSizers({ program, testid }: { program?: string; testid: string }) 
         </span>
       ))}
       {program && (
-        <span aria-hidden="true" className={`invisible col-start-1 row-start-1 ${STATE_TEXT}`}>
-          <StateContent
-            verdict="library"
-            words={tr('editor.libraryStateLibraryIn', { program })}
-            still
-          />
-        </span>
+        <>
+          <span aria-hidden="true" className={`invisible col-start-1 row-start-1 ${STATE_TEXT}`}>
+            <StateContent
+              verdict="library"
+              words={tr('editor.libraryStateLibraryIn', { program })}
+              still
+            />
+          </span>
+          <span
+            data-testid={testid}
+            aria-hidden="true"
+            className={`invisible col-start-1 row-start-1 ${STATE_TEXT}`}
+          >
+            {tr(ABSENT_EVERYWHERE)}
+          </span>
+        </>
       )}
     </>
   )
 }
+
+// Said by the header only, when no library has the track: one row lacking it says nothing
+// about the copies the others hold.
+const ABSENT_EVERYWHERE = 'editor.libraryStateAbsentEverywhere'
 
 function rowWords(row: LibraryRow, verdict: LibraryVerdict, tr: TFunction): string {
   if (verdict === 'several') return tr(STATE.several.label, { count: row.copies?.length ?? 2 })
@@ -218,6 +237,11 @@ const rowClass =
   'flex w-full items-center gap-x-2.5 gap-y-1 pr-3 py-2 text-left text-xs @max-[22rem]:flex-wrap'
 // A hairline between programs, never between a row and its own comparison below it.
 const ruled = 'border-t border-[var(--color-line)]'
+
+// A row still searching may land a copy with a format, and one that lacks the track keeps the
+// line too, so the card is as tall before the search as after it.
+const waitsOrLacks = (verdict: LibraryVerdict | null): boolean =>
+  verdict === 'searching' || verdict === 'absent'
 
 // A tied copy has no icon of its own: it sits under its library's row, in line with its name.
 function LibraryRowItem({
@@ -255,7 +279,7 @@ function LibraryRowItem({
       )}
       <span className="grid min-w-0 flex-1 leading-[1.3]">
         <span className="min-h-[1.3em] truncate text-fg">{row.name}</span>
-        {(row.format || duration || row.comparable) && (
+        {(row.format || duration || row.comparable || waitsOrLacks(verdict)) && (
           <span
             data-testid="library-row-meta"
             className="min-h-[1.3em] truncate text-label text-fg-faint tabular-nums"
@@ -360,7 +384,15 @@ function tiedVerdict(row: LibraryRow): LibraryVerdict | null {
 }
 
 // States about one copy rather than about the open file never ride up to the header.
-const ROW_ONLY: LibraryVerdict[] = ['thisFile', 'missing', 'unreadable', 'unmeasurable', 'several']
+const ROW_ONLY: LibraryVerdict[] = [
+  'thisFile',
+  'missing',
+  'unreadable',
+  'unmeasurable',
+  'several',
+  'searching',
+  'absent',
+]
 
 // The state every copy shares, with the length when it is another version of one length, as
 // it is shown. «Comparing» is shared only when every copy is comparing, so the common case of
@@ -384,37 +416,45 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
   const { t: tr } = useTranslation()
   const rows = given.map((row) => (row.copies ? { ...row, verdict: tiedVerdict(row) } : row))
   const shared = sharedState(rows)
-  const verdict = shared?.verdict ?? aggregateLibraryVerdict(rows.map((row) => row.verdict))
+  const absentEverywhere = rows.every((row) => row.verdict === 'absent')
+  const verdict = absentEverywhere
+    ? 'absent'
+    : (shared?.verdict ?? aggregateLibraryVerdict(rows.map((row) => row.verdict)))
   const leading = shared ?? rows.find((row) => row.verdict === verdict)
   // Rows that went up to the header lose their pills, so their reasons go up with them.
   const detail = shared
     ? [...new Set(rows.map((row) => row.detail).filter((d): d is string => !!d))].join(' ') ||
       undefined
     : leading?.detail
-  const canCarryState = rows.some((row) => row.comparable)
+  const canCarryState = rows.some((row) => row.comparable || waitsOrLacks(row.verdict))
   // Open with settled rows in different states, no state will ever go up to the header, and
   // the place kept for it showed as an empty gap under the title in a narrow panel. While a
   // row is still pending and the settled ones agree, the rows may yet agree, so the place
   // stays and nothing grows later.
-  const pending = (row: LibraryRow): boolean => row.verdict === null || row.verdict === 'measuring'
+  const pending = (row: LibraryRow): boolean =>
+    row.verdict === null || row.verdict === 'measuring' || row.verdict === 'searching'
   const settled = new Set(rows.filter((row) => !pending(row)).map((row) => row.verdict))
   const headerMayCarryState =
     shared !== null ||
+    absentEverywhere ||
     !open ||
-    (settled.size <= 1 && rows.some((row) => row.comparable && pending(row)))
+    (settled.size <= 1 &&
+      rows.some((row) => (row.comparable || row.verdict === 'searching') && pending(row)))
   const longestName = rows.reduce(
     (long, row) => (row.name.length > long.length ? row.name : long),
     '',
   )
   // A state every copy shares is said once, here, open or folded. Otherwise each row says its
   // own and, folded, the header says the state that most needs the reader.
-  const headerWords = shared
-    ? headerWordsOf(shared, shared.verdict as LibraryVerdict, open, tr)
-    : verdict === 'library' && leading
-      ? tr('editor.libraryStateLibraryIn', { program: leading.name })
-      : verdict
-        ? tr(STATE[verdict].label)
-        : ''
+  const headerWords = absentEverywhere
+    ? tr(ABSENT_EVERYWHERE)
+    : shared
+      ? headerWordsOf(shared, shared.verdict as LibraryVerdict, open, tr)
+      : verdict === 'library' && leading
+        ? tr('editor.libraryStateLibraryIn', { program: leading.name })
+        : verdict
+          ? tr(STATE[verdict].label)
+          : ''
   return (
     <div data-testid="library-section" className="relative">
       <SectionHeader
@@ -427,7 +467,7 @@ export function LibrarySection({ open, onToggle, rows: given }: Props): React.JS
           headerMayCarryState && (
             <span data-testid="library-verdict-slot" className="grid justify-items-start">
               <StateSizers testid="library-verdict-sizer" program={longestName} />
-              {(shared || !open) && verdict && (
+              {(shared || absentEverywhere || !open) && verdict && (
                 <StatePill
                   testid="library-verdict"
                   verdict={verdict}

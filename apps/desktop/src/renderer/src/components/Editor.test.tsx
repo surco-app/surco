@@ -6583,14 +6583,34 @@ describe('Editor Apple Music library section', () => {
     expect(editPlaylist).not.toHaveBeenCalled()
   })
 
-  // The complement: a song not found in the snapshot shows nothing, because the editor
-  // only speaks about what the track has, never about what it lacks.
-  it('shows no section for a track that is not in the library', () => {
+  // The section used to vanish for a song the snapshot lacks and pull the whole editor up
+  // under the reader. Music is where the DJ sends it, so its row stays and says it plainly,
+  // with no copy to describe, weigh or replace.
+  it('says Music lacks the track instead of hiding the section', () => {
     setApi('darwin')
     renderEditor({ id: 'a', meta: { title: 'Unknown', artist: 'Nobody' } }, 'wav', {
       libraryIndex: owned,
     })
-    expect(screen.queryByTestId('library-section')).toBeNull()
+    const row = screen.getByTestId('library-row')
+    expect(row).toHaveTextContent('Apple Music')
+    expect(within(row).getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
+    expect(within(row).queryByTestId('library-row-format')).toBeNull()
+    expect(row.tagName).not.toBe('BUTTON')
+    expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Not in your library$/)
+    expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Replace|Update/)
+  })
+
+  // The Music row is there while the snapshot is still read, so the section does not pop in
+  // and push the editor down when it lands.
+  it('shows the Music row searching while the snapshot is still being read', () => {
+    setApi('darwin')
+    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
+      libraryIndex: null,
+      libraryLoading: true,
+    })
+    const state = within(screen.getByTestId('library-row')).getByTestId('library-row-state')
+    expect(state).toHaveAttribute('data-state', 'searching')
+    expect(screen.queryByTestId('library-verdict')).toBeNull()
   })
 
   // A track Surco itself added carries its library copy's persistent ID, so it reads as
@@ -6698,9 +6718,9 @@ describe('Editor Apple Music library section', () => {
     expect(state).toHaveAccessibleName('Not found')
   })
 
-  // Until the snapshot arrives there is no verdict to show, so the section stays hidden
-  // rather than guessing — the slot fills once the library has loaded.
-  it('hides the section until the snapshot has loaded', () => {
+  // With no snapshot on its way (Music refused the dump, or App never asked) Music can say
+  // nothing about the track, so it has no row rather than a guess.
+  it('hides the section while no snapshot is on its way', () => {
     setApi('darwin')
     renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
       libraryIndex: null,
@@ -6764,7 +6784,7 @@ describe('Editor Apple Music library section', () => {
     expect(screen.getByTestId('metadata-block')).toHaveAttribute('data-separated', 'true')
     cleanup()
     renderEditor({ id: 'a', meta: { title: 'Unknown', artist: 'Nobody' } }, 'wav', {
-      libraryIndex: owned,
+      libraryIndex: null,
     })
     expect(screen.getByTestId('metadata-block')).toHaveAttribute('data-separated', 'false')
   })
@@ -7795,7 +7815,7 @@ describe('Editor Apple Music library section', () => {
       expect(api.comparePair).not.toHaveBeenCalled()
     })
 
-    it('says nothing when the track is not in Apple Music', async () => {
+    it('compares nothing and only says Music lacks the track when it is not in Apple Music', async () => {
       const { api } = renderWithLibraryCopy({
         here: aifLoudness,
         library: wavLoudness,
@@ -7804,8 +7824,8 @@ describe('Editor Apple Music library section', () => {
         ]),
       })
       await settle()
-      expect(screen.queryByTestId('library-section')).toBeNull()
-      expect(screen.queryByTestId('library-verdict')).toBeNull()
+      expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'absent')
       expect(api.comparePair).not.toHaveBeenCalled()
     })
 
@@ -7867,7 +7887,7 @@ describe('Editor Apple Music library section', () => {
       here = aifLoudness,
       herePath = '/music/Strobe.aif',
       hereDuration,
-      syncTraktor = true,
+      syncTraktor,
       index,
       filesOpen,
       tags = {},
@@ -8045,8 +8065,8 @@ describe('Editor Apple Music library section', () => {
           libraryLoading,
           showLoudness: true,
           addToAppleMusic: !!music,
-          syncRekordbox: true,
-          syncTraktor,
+          syncRekordbox: rekordbox !== undefined || !!rekordboxPlaylists,
+          syncTraktor: syncTraktor ?? (traktor !== undefined || traktorLoading),
           syncSerato: !!serato,
           filesOpen,
           libraryCopyAction,
@@ -8231,18 +8251,82 @@ describe('Editor Apple Music library section', () => {
       expect(row).not.toHaveAttribute('aria-expanded')
     })
 
-    it('shows no section when no enabled program holds the track and it is not in Apple Music', async () => {
+    // The section used to vanish when no library held the track and pull the editor up. Every
+    // library the DJ sends to keeps its row and says it lacks the track; a program switched
+    // off has no row and its collection is never read.
+    it('keeps a row per enabled library saying it lacks the track when none holds it', async () => {
       const api = renderWithPrograms({
         rekordbox: 'other',
         traktor: { path: '/t/Strobe.wav', loudness: wavLoudness },
         syncTraktor: false,
+        music: '/m/Strobe.wav',
         index: buildLibraryIndex([{ title: 'Other', artist: 'Someone' }]),
       })
       const dj = api.dj as { collection: ReturnType<typeof vi.fn> }
       await waitFor(() => expect(dj.collection).toHaveBeenCalledWith('rekordbox'))
-      await new Promise((r) => setTimeout(r, 50))
-      expect(screen.queryByTestId('library-section')).toBeNull()
+      await waitFor(() =>
+        expect(screen.getByTestId('library-verdict')).toHaveTextContent(/^Not in your library$/),
+      )
+      const rows = screen.getAllByTestId('library-row')
+      expect(rows.map((row) => row.getAttribute('data-row'))).toEqual(['appleMusic', 'rekordbox'])
+      for (const row of rows) {
+        expect(within(row).getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
+        expect(within(row).queryByTestId('library-row-format')).toBeNull()
+      }
       expect(dj.collection).not.toHaveBeenCalledWith('traktor')
+      expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Replace|Update/)
+    })
+
+    // The rows are there from the first moment, one per enabled library, each with a spinner
+    // while its collection is read: the card keeps its rows and only their states change.
+    it('shows every enabled library row from the start and never changes their number', async () => {
+      renderWithPrograms({
+        rekordbox: { path: '/r/Strobe.wav', loudness: wavLoudness },
+        traktorLoading: true,
+      })
+      const first = screen.getAllByTestId('library-row')
+      expect(first.map((row) => row.getAttribute('data-row'))).toEqual(['rekordbox', 'traktor'])
+      for (const row of first) {
+        expect(within(row).getByTestId('library-row-state')).toHaveAttribute(
+          'data-state',
+          'searching',
+        )
+      }
+      await waitFor(() =>
+        expect(
+          within(screen.getAllByTestId('library-row')[0]).getByTestId('library-row-state'),
+        ).not.toHaveAttribute('data-state', 'searching'),
+      )
+      const rows = screen.getAllByTestId('library-row')
+      expect(rows.map((row) => row.getAttribute('data-row'))).toEqual(['rekordbox', 'traktor'])
+      expect(within(rows[1]).getByTestId('library-row-state')).toHaveAttribute(
+        'data-state',
+        'searching',
+      )
+    })
+
+    // A library lacking the track says nothing about the copy another one holds: the folded
+    // header speaks for that copy, and open, each row says its own.
+    it('leaves a library that lacks the track out of the folded header', async () => {
+      renderWithPrograms({
+        rekordbox: { path: '/r/Strobe.wav', loudness: wavLoudness },
+        traktor: undefined,
+        syncTraktor: true,
+        identicalPair: true,
+      })
+      await waitFor(() =>
+        expect(
+          within(screen.getAllByTestId('library-row')[1]).getByTestId('library-row-state'),
+        ).toHaveAttribute('data-state', 'absent'),
+      )
+      await waitFor(() =>
+        expect(
+          within(screen.getAllByTestId('library-row')[0]).getByTestId('library-row-state'),
+        ).toHaveAttribute('data-state', 'same'),
+      )
+      expect(screen.queryByTestId('library-verdict')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'In your library' }))
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'same')
     })
 
     // With one program row its state goes up to the header, so these tests read the verdict there.
@@ -8557,7 +8641,9 @@ describe('Editor Apple Music library section', () => {
         tags: { '/r/Strobe.wav': { grouping: 'Bases' } },
       })
       await waitFor(() =>
-        expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'different'),
+        expect(
+          within(screen.getAllByTestId('library-row')[0]).getByTestId('library-row-state'),
+        ).toHaveAttribute('data-state', 'different'),
       )
       expect(api.readTags).not.toHaveBeenCalledWith('/r/Strobe.wav')
       expect(filledPatches()).toEqual([])
@@ -9126,10 +9212,9 @@ describe('Editor Apple Music library section', () => {
         tags: { '/r/Strobe.wav': copyTags },
       })
       await waitFor(() =>
-        expect(screen.getByTestId('library-verdict')).not.toHaveAttribute(
-          'data-state',
-          'measuring',
-        ),
+        expect(
+          within(screen.getAllByTestId('library-row')[1]).getByTestId('library-row-state'),
+        ).not.toHaveAttribute('data-state', expect.stringMatching(/^(searching|measuring)$/)),
       )
       await new Promise((r) => setTimeout(r, 50))
       expect(api.readTags).not.toHaveBeenCalledWith('/r/Strobe.wav')
@@ -9223,8 +9308,8 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
         libraryIndex: owned,
       },
     )
-    // The file's own artist tag isn't in the library, so there is no section yet.
-    expect(screen.queryByTestId('library-section')).toBeNull()
+    // The file's own artist tag isn't in the library, so Music says it lacks the track yet.
+    expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
     fireEvent.change(screen.getByTestId('discogs-query'), { target: { value: 'some album' } })
     const queryInput = screen.getByTestId('discogs-query')
     queryInput.focus()
@@ -9234,14 +9319,17 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
     await waitFor(() => expect(result).toHaveAttribute('aria-expanded', 'true'))
     await screen.findAllByTestId('discogs-track')
     expect(document.activeElement).toBe(queryInput)
-    // The release's canonical "The Artist — Track Two (Remix)" is owned, so the section shows
-    // even though the file tag never matched on its own.
-    expect(await screen.findByTestId('library-row')).toHaveTextContent('Apple Music')
+    // The release's canonical "The Artist — Track Two (Remix)" is owned, so the row holds the
+    // copy even though the file tag never matched on its own.
+    await waitFor(() =>
+      expect(screen.getByTestId('library-row-state')).not.toHaveAttribute('data-state', 'absent'),
+    )
+    expect(screen.getByTestId('library-row')).toHaveTextContent('Apple Music')
   })
 
   // The suggestion must not manufacture a false positive: an owned-looking release whose
-  // canonical name still isn't in the library leaves the section off.
-  it('keeps the section off when the suggestion is not in the library either', async () => {
+  // canonical name still isn't in the library leaves Music without the track.
+  it('keeps Music without the track when the suggestion is not in the library either', async () => {
     setApi()
     const owned = buildLibraryIndex([{ title: 'Something Else', artist: 'Nobody' }])
     renderEditor(
@@ -9257,12 +9345,12 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
     // The auto-probe opens the only result; a click racing it would toggle the row shut.
     await waitFor(() => expect(result).toHaveAttribute('aria-expanded', 'true'))
     await screen.findAllByTestId('discogs-track')
-    expect(screen.queryByTestId('library-section')).toBeNull()
+    expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
   })
 
-  // A track the library lacks shows no section while Discogs is still searching; Discogs may
-  // still flip it to owned later.
-  it('shows no section while Discogs is still searching for a track the library lacks', async () => {
+  // A track the library lacks says so while Discogs is still searching; Discogs may still
+  // flip it to owned later.
+  it('says Music lacks the track while Discogs is still searching for it', async () => {
     setApi()
     let release_: () => void = () => {}
     const gate = new Promise<unknown[]>((res) => {
@@ -9281,12 +9369,12 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
     )
     fireEvent.keyDown(screen.getByTestId('discogs-query'), { key: 'Enter' })
     await waitFor(() => expect(window.api.search).toHaveBeenCalled())
-    expect(screen.queryByTestId('library-section')).toBeNull()
+    expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
     release_()
   })
 
-  // Once the search settles with no owning match, the section stays off.
-  it('stays off once the search settles without an owning match', async () => {
+  // Once the search settles with no owning match, Music still lacks the track.
+  it('keeps Music without the track once the search settles without an owning match', async () => {
     setApi()
     const owned = buildLibraryIndex([{ title: 'Something Else', artist: 'Nobody' }])
     renderEditor(
@@ -9300,7 +9388,7 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
     fireEvent.keyDown(screen.getByTestId('discogs-query'), { key: 'Enter' })
     await screen.findByTestId('discogs-result')
     await new Promise((r) => setTimeout(r, 50))
-    expect(screen.queryByTestId('library-section')).toBeNull()
+    expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
   })
 })
 
