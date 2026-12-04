@@ -21,7 +21,7 @@ const watch = vi.hoisted(() => ({
   traktorCueOffsetMs: 0,
   killDelayMs: 0,
   shiftWorkerFails: false,
-  shiftWorkerAnswer: undefined as { moved: number } | undefined,
+  shiftWorkerAnswer: undefined as { moved: number } | { unmoved: 'noMatch' } | undefined,
 }))
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
@@ -163,7 +163,7 @@ function replace(
   output: string,
   replacesPath: string | undefined,
   extra: {
-    trim?: { startSec: number }
+    trim?: { startSec: number; endSec?: number }
     isCancelled?: () => boolean
     onTmp?: (p: string) => void
     format?: OutputFormat
@@ -530,6 +530,53 @@ describe('a conversion measured against the copy its programs held', () => {
     })
 
     expect(written.replaceShift).toEqual({ lined: true })
+  }, 120_000)
+
+  // The search reaches 5 s either way, and a DJ trims a long silent intro: the new file's
+  // windows sit where the trim says the same music is, and the whole-file search for another
+  // master, which the trim alone would send it to, never runs.
+  it('lines up a conversion trimmed by more than the search reaches', async () => {
+    const copy = programCopy('old.wav')
+    const wholeDecodes = decodesOf(copy)
+
+    const { written } = await replace(copy, fresh('Song.aiff'), undefined, {
+      reviewAgainst: copy,
+      trim: { startSec: 6 },
+    })
+
+    expect(written.replaceShift).toEqual({ lined: true })
+    expect(wholeDecodes.filter((args) => !args.includes('-ss'))).toEqual([])
+  }, 120_000)
+
+  // Cutting the end takes away the old file's tail window, so the tail is taken where both files
+  // still have the music.
+  it('lines up a conversion whose end trim cut away the old tail window', async () => {
+    const copy = fresh('long.wav')
+    execFileSync(FF, ['-y', '-v', 'error', '-stream_loop', '1', '-i', oldWav, '-c', 'copy', copy])
+    const wholeDecodes = decodesOf(copy)
+
+    const { written } = await replace(copy, fresh('Song.aiff'), undefined, {
+      reviewAgainst: copy,
+      trim: { startSec: 0.5, endSec: 300 },
+    })
+
+    expect(written.replaceShift).toEqual({ lined: true })
+    expect(wholeDecodes.filter((args) => !args.includes('-ss'))).toEqual([])
+  }, 120_000)
+
+  // The new file is the program's own copy converted, so it cannot be another master: a miss is
+  // reported as it is instead of decoding both whole files for a search that cannot help.
+  it('never searches for another master of the copy itself', async () => {
+    const copy = programCopy('old.wav')
+    watch.shiftWorkerAnswer = { unmoved: 'noMatch' }
+    const wholeDecodes = decodesOf(copy)
+
+    const { written } = await replace(copy, fresh('Song.aiff'), undefined, {
+      reviewAgainst: copy,
+    })
+
+    expect(written.replaceShift).toEqual({ unmoved: 'noMatch' })
+    expect(wholeDecodes.filter((args) => !args.includes('-ss'))).toEqual([])
   }, 120_000)
 
   // ffmpeg skips a LAME MP3's header frame and encoder delay and keeps a header-less MP3's, so

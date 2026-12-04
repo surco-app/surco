@@ -3389,13 +3389,14 @@ export async function convertAudio(
     const measureShiftFrom = async (
       old: string,
       kind: 'replace' | 'review',
+      trimmed?: TrimRange,
     ): Promise<ReplaceShift> => {
       const measuringShift = new AbortController()
       const watchShiftCancel = setInterval(() => {
         if (isCancelled?.()) measuringShift.abort()
       }, CANCEL_POLL_MS)
       try {
-        return await measureReplaceShift(old, tmp, measuringShift.signal)
+        return await measureReplaceShift(old, tmp, measuringShift.signal, trimmed)
       } catch (err) {
         if (isCancelled?.()) throw errorWithKey('conversionCancelled')
         log.warn(`${kind} shift not measured for ${basename(output)}: ${err}`)
@@ -3417,7 +3418,11 @@ export async function convertAudio(
       // A stream copy keeps every sample, so nothing can be off and an Update of a whole
       // library decodes nothing.
       if (codec === 'copy' && trimAf === undefined) reviewShift = { lined: true }
-      else reviewShift = reviewShiftOf(await measureShiftFrom(reviewAgainst, 'review'), inputTrimMs)
+      else
+        reviewShift = reviewShiftOf(
+          await measureShiftFrom(reviewAgainst, 'review', trimAf !== undefined ? (trim ?? {}) : {}),
+          inputTrimMs,
+        )
       if (isCancelled?.()) throw errorWithKey('conversionCancelled')
     }
     // A replacement's download never was in Serato: the cues the DJ set live in the file it
@@ -4356,23 +4361,30 @@ async function decodeReplaceWindow(
 // since a 2^21-point FFT on the main process blocks it past 100 ms. A measurement that fails
 // never throws, only a cancel does. A cancel kills every ffmpeg of the measurement; a failed
 // decode does not stop the others, which all settle before it answers.
+// `trimmed` is the stretch of `old` that `current` was cut from, when `current` is a conversion
+// of `old` itself: a trim can move the music further than the search reaches and cut the old
+// tail window away, so the windows go where the trim says the music is, the shift still comes
+// out against `old`, and nothing is left for another master to explain.
 export async function measureReplaceShift(
   old: string,
   current: string,
   signal?: AbortSignal,
+  trimmed?: TrimRange,
 ): Promise<ReplaceShift> {
   signal?.throwIfAborted()
   const duration = await probeDuration(old, signal)
   signal?.throwIfAborted()
   if (duration === null) return { unmoved: 'unreadable' }
+  const startSec = trimmed?.startSec ?? 0
+  const keptEnd = Math.min(duration, trimmed?.endSec ?? duration)
   const width = REPLACE_WINDOW_SECONDS * PAIR_RATE
   const wide = width + 2 * REPLACE_REACH_SECONDS * PAIR_RATE
-  const headAt = REPLACE_HEAD_AT_SECONDS
-  const tailAt = duration - REPLACE_TAIL_BEFORE_END_SECONDS - REPLACE_WINDOW_SECONDS
+  const headAt = startSec + REPLACE_HEAD_AT_SECONDS
+  const tailAt = keptEnd - REPLACE_TAIL_BEFORE_END_SECONDS - REPLACE_WINDOW_SECONDS
   const tailWanted = tailAt >= headAt + REPLACE_WINDOW_SECONDS
   const windowAt = (t: number) => ({
     old: decodeReplaceWindow(old, t, width, false, signal),
-    new: decodeReplaceWindow(current, t - REPLACE_REACH_SECONDS, wide, true, signal),
+    new: decodeReplaceWindow(current, t - startSec - REPLACE_REACH_SECONDS, wide, true, signal),
   })
   const head = windowAt(headAt)
   const tail = tailWanted ? windowAt(tailAt) : null
@@ -4396,10 +4408,13 @@ export async function measureReplaceShift(
   const transfer = [headWindow, tailWindow].flatMap((w) =>
     w ? [w.old.buffer as ArrayBuffer, w.new.buffer as ArrayBuffer] : [],
   )
-  const exact = await runInWorker<ReplaceShift>(
+  const measured = await runInWorker<ReplaceShift>(
     { type: 'replaceShift', head: headWindow, tail: tailWindow },
     transfer,
   )
+  const exact: ReplaceShift =
+    'moved' in measured ? { moved: Math.round(measured.moved - startSec * 1000) } : measured
+  if (trimmed) return exact
   // The exact measure needs the same master; another one (other lead-in, EQ or clock) never lines
   // up sample by sample, and leaving it unmoved puts the cues hundreds of ms off. Its loudness
   // contour still lines up, so that is measured instead, but never on a drift (a step between

@@ -303,6 +303,32 @@ describe('useTrackProcessing', () => {
     )
   })
 
+  // Only the copy a program holds as this very file is measured: its entry follows the file.
+  // rekordbox holding another copy by title must not hide that Traktor holds the file itself.
+  it("prefers a program holding the converted file itself over another program's copy", async () => {
+    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.aiff' })
+    setApi({ processTrack })
+    const client = new QueryClient()
+    client.setQueryData(
+      ['source-collection', 'rekordbox'],
+      [{ contentId: '1', path: '/r/old.mp3', title: 'Title', artist: 'Artist', durationSec: 287 }],
+    )
+    client.setQueryData(
+      ['source-collection', 'traktor'],
+      [{ contentId: '2', path: '/m/a.wav', title: 'Title', artist: 'Artist', durationSec: 312 }],
+    )
+    const tracks = [track({ id: 'a', duration: 312 })]
+    const followed = { syncRekordbox: true, syncTraktor: true } as Settings
+    const { result } = renderHook(
+      () => useTrackProcessing({ tracks, settings: followed, updateTrack: vi.fn() }),
+      { wrapper: withClient(client) },
+    )
+    await act(async () => {
+      await result.current.processAll(tracks)
+    })
+    expect(processTrack.mock.calls[0][0].reviewAgainst).toBe('/m/a.wav')
+  })
+
   it('names no copy for a program Surco does not follow', async () => {
     const processTrack = vi.fn().mockResolvedValue({ outputPath: '/m/a.aiff' })
     setApi({ processTrack })
