@@ -5993,6 +5993,43 @@ describe('App source playlists', () => {
       expect(await screen.findByTestId('matching-partner')).toHaveTextContent('Charlie')
     })
 
+    // «Mostrar más» under «Suenan parecido» is the way from the sheet to the whole ranking:
+    // a rekordbox DJ picks the track in the list and presses it from the editor.
+    it('opens the Similar to view from the sheet’s Show more in rekordbox', async () => {
+      await openFactory({
+        getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
+        similar: {
+          status: async () => ({ state: 'ready' }) as SimilarStatus,
+          onStatus: () => () => {},
+          enable: vi.fn<Api['similar']['enable']>().mockResolvedValue({ state: 'ready' }),
+          missing: vi.fn().mockResolvedValue([]),
+          rank: vi.fn<Api['similar']['rank']>(async () => [
+            { path: '/m/c.wav', score: 0.9 },
+            { path: '/m/b.wav', score: 0.8 },
+          ]),
+        },
+        dj: djReads(matchingReads.dj, {
+          rekordbox: {
+            collection: vi.fn<ProgramReads['collection']>().mockResolvedValue([
+              { contentId: 'c-l1', path: '/m/a.wav', title: 'Alpha', artist: 'DJ' },
+              { contentId: 'c-l2', path: '/m/b.wav', title: 'Bravo', artist: 'DJ' },
+              { contentId: 'c-l3', path: '/m/c.wav', title: 'Charlie', artist: 'DJ' },
+            ]),
+          },
+        }),
+      })
+      fireEvent.click(rowTitled('Alpha'))
+      fireEvent.click(await screen.findByTestId('matching-similar-more'))
+      expect(await screen.findByTestId('active-filter-similar')).toHaveTextContent('Alpha')
+      await waitFor(() =>
+        expect(titles().map((t) => t.match(/Alpha|Bravo|Charlie/)?.[0])).toEqual([
+          'Alpha',
+          'Charlie',
+          'Bravo',
+        ]),
+      )
+    })
+
     it('marks the partners of the chosen track in the list with the Matching rings', async () => {
       await openFactory(matchingReads)
       fireEvent.click(rowTitled('Alpha'))
