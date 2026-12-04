@@ -358,7 +358,69 @@ describe.each([
     expect(single(found).id).toBe('700000002')
     db.close()
   })
+
+  // rekordbox repoints FolderPath when a file moves but leaves FileNameL as it was: Music
+  // renamed 87 of the DJ's 2366 files to "01 Title.wav" and their rows still say
+  // "Title.wav". Looked up by FileNameL alone, their playlists, tags and cues were out of
+  // reach, so the playlists field of a FLAC beside one of them came up empty.
+  it('finds a row whose FileNameL was left behind when its file was renamed', async () => {
+    const db = await collectionOf([
+      [
+        '32477609',
+        '/Volumes/Public/Music/Gilly B_/Tonight/01 Tonight (Alternative Mix).wav',
+        'Tonight (Alternative Mix).wav',
+      ],
+    ])
+    const found = find(
+      db,
+      '/Volumes/Public/Music/Gilly B_/Tonight/01 Tonight (Alternative Mix).wav',
+    )
+    expect(single(found).id).toBe('32477609')
+    db.close()
+  })
+
+  it('finds a renamed row on a UNC network path, which keeps its backslashes', async () => {
+    const db = await collectionOf([['600000003', '\\\\NAS\\Musica\\01 pista.wav', 'pista.wav']])
+    expect(single(find(db, '\\\\NAS\\Musica\\01 pista.wav')).id).toBe('600000003')
+    db.close()
+  })
+
+  // The writer looks up through trackFinder and the check through SQL: a row one sees and
+  // the other does not reads as a conversion that left a second row behind.
+  it('finds a row rekordbox left without a FileNameL by its FolderPath', async () => {
+    const db = await collectionOf([['600000004', '/Music/sin nombre.wav', null]])
+    expect(single(find(db, '/Music/sin nombre.wav')).id).toBe('600000004')
+    db.close()
+  })
+
+  it('still finds a track when another row has no FolderPath', async () => {
+    const db = await collectionOf([
+      ['600000005', null, 'roto.wav'],
+      ['600000006', '/Music/bien.wav', 'bien.wav'],
+    ])
+    expect(single(find(db, '/Music/bien.wav')).id).toBe('600000006')
+    db.close()
+  })
 })
+
+async function collectionOf(rows: [string, string | null, string | null][]) {
+  const path = join(await mkdtemp(join(tmpdir(), 'surco-rb-rows-')), 'master.db')
+  const writer = new Database(path)
+  writer.pragma(`cipher='sqlcipher'`)
+  writer.pragma('legacy=4')
+  writer.pragma(`key='${REKORDBOX_KEY}'`)
+  writer.exec(
+    'CREATE TABLE djmdContent (ID VARCHAR(255) PRIMARY KEY, FolderPath VARCHAR(255), FileNameL VARCHAR(255), FileType INTEGER, FileSize INTEGER, rb_local_deleted TINYINT(1) DEFAULT 0)',
+  )
+  const insert = writer.prepare(
+    'INSERT INTO djmdContent (ID, FolderPath, FileNameL, FileType, FileSize) VALUES (?, ?, ?, 11, 1000)',
+  )
+  for (const row of rows) insert.run(...row)
+  writer.close()
+  const db = openRekordboxDb(path)
+  if (!db) throw new Error('fixture did not decrypt')
+  return db
+}
 
 describe('findTrackByPath quiet', () => {
   it('logs no miss when asked to be quiet, because the membership read asks for every row and most were never in rekordbox', () => {
