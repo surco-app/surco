@@ -934,6 +934,51 @@ describe('LibrarySection', () => {
       expect(pill).toHaveTextContent('2 copias')
     })
 
+    // Folded, the header is all the DJ reads: a better copy said without why, or another
+    // version without its length, leaves them unfolding to learn what the header should say.
+    it('takes the reason of the better tied copy up to the folded header', () => {
+      mount({
+        open: false,
+        rows: [
+          tied([
+            copy({ verdict: 'here' }),
+            copy({ verdict: 'library', detail: 'La nueva tiene pérdida (MP3).' }),
+          ]),
+        ],
+      })
+      expect(screen.getByTestId('library-verdict')).toHaveAccessibleName(
+        /La nueva tiene pérdida \(MP3\)\.$/,
+      )
+    })
+
+    it('takes the length the tied copies share up to the folded header as another version', () => {
+      mount({
+        open: false,
+        rows: [
+          tied([
+            copy({ verdict: 'different', durationSec: 448 }),
+            copy({ verdict: 'different', durationSec: 448 }),
+          ]),
+        ],
+      })
+      expect(screen.getByTestId('library-verdict')).toHaveTextContent('7:28')
+    })
+
+    it('leaves the length out when the tied copies are other versions of different lengths', () => {
+      mount({
+        open: false,
+        rows: [
+          tied([
+            copy({ verdict: 'different', durationSec: 448 }),
+            copy({ verdict: 'different', durationSec: 300 }),
+          ]),
+        ],
+      })
+      const pill = screen.getByTestId('library-verdict')
+      expect(pill).toHaveAttribute('data-state', 'different')
+      expect(pill).not.toHaveTextContent(/\d:\d\d/)
+    })
+
     // The header sums up every library, so a better copy among the tied ones reaches it too.
     it('takes the better copy among the tied ones up to the folded header', () => {
       mount({

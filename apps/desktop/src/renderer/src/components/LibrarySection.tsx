@@ -373,14 +373,29 @@ function LibraryRowItem({
 }
 
 // Folded, the tied copies say the state that matters: a better copy in any of them, or the
-// state they all share once settled. Otherwise the row counts them.
-function tiedVerdict(row: LibraryRow): LibraryVerdict | null {
-  if (!row.copies) return row.verdict
-  const verdicts = row.copies.map((copy) => copy.verdict)
-  if (verdicts.includes('library')) return 'library'
-  const [first] = verdicts
-  if (first && first !== 'measuring' && verdicts.every((verdict) => verdict === first)) return first
-  return row.verdict
+// state they all share once settled. Otherwise the row counts them. The state goes up with
+// its reason, and another version with the length the copies share, as a single copy's would.
+function tiedState(row: LibraryRow): Pick<LibraryRow, 'verdict' | 'detail' | 'durationSec'> {
+  const copies = row.copies ?? []
+  const better = copies.find((copy) => copy.verdict === 'library')
+  if (better) return { verdict: 'library', detail: better.detail, durationSec: undefined }
+  const [first] = copies
+  if (
+    !first?.verdict ||
+    first.verdict === 'measuring' ||
+    copies.some((copy) => copy.verdict !== first.verdict)
+  )
+    return row
+  const lengths = new Set(
+    copies.map((copy) => (copy.durationSec == null ? undefined : formatTime(copy.durationSec))),
+  )
+  return {
+    verdict: first.verdict,
+    detail:
+      [...new Set(copies.map((copy) => copy.detail).filter((d): d is string => !!d))].join(' ') ||
+      undefined,
+    durationSec: lengths.size === 1 ? first.durationSec : undefined,
+  }
 }
 
 // States about one copy rather than about the open file never ride up to the header.
@@ -414,7 +429,7 @@ function sharedState(rows: LibraryRow[]): LibraryRow | null {
 
 export function LibrarySection({ open, onToggle, rows: given }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const rows = given.map((row) => (row.copies ? { ...row, verdict: tiedVerdict(row) } : row))
+  const rows = given.map((row) => (row.copies ? { ...row, ...tiedState(row) } : row))
   const shared = sharedState(rows)
   const absentEverywhere = rows.every((row) => row.verdict === 'absent')
   const verdict = absentEverywhere
