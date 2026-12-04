@@ -8051,8 +8051,8 @@ describe('Editor Apple Music library section', () => {
               : rekordbox === 'streaming'
                 ? [{ contentId: 'stream', path: null, title: 'Strobe', artist: 'deadmau5' }]
                 : rekordbox
-                ? entry(rekordbox.path)
-                : [],
+                  ? entry(rekordbox.path)
+                  : [],
           ...(rekordboxPlaylists && {
             available: async () => true,
             tree: async () => [{ id: '3000', name: 'Makina', kind: 'playlist', count: 1 }],
