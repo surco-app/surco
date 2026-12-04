@@ -13,7 +13,7 @@ import { createQueryClient } from '../lib/queryClient'
 import type { TrackItem } from '../types'
 import * as snapshot from './tracksSnapshot'
 import { spectrogramOptions } from './useSpectrogram'
-import { useTracksView, type ViewCacheEntry } from './useTracksView'
+import { LIST_REFRESH_MS, useTracksView, type ViewCacheEntry } from './useTracksView'
 import { waveformOptions, waveformScanOptions } from './useWaveform'
 
 function setApi(): void {
@@ -183,19 +183,21 @@ describe('useTracksView', () => {
   // tick hands back a new `scans` identity with `waves` untouched — and with scans
   // missing from the memo's deps, the fold never re-ran and the fact never reached the
   // list. The user analyzed a crate and the clipping filter stayed empty.
-  it('picks up clipping when the scan probe lands after the wave', () => {
+  it('picks up clipping when the scan probe lands after the wave', async () => {
     const client = createQueryClient()
     const peaks = Array.from({ length: 200 }, () => 0.5)
     const clipped = peaks.map((_, i) => i === 100)
     // Only the wave so far, which is the state right after fetchQuery(waveformOptions).
     client.setQueryData(['waveform', '/music/a.wav'], { peaks, durationSec: 100 })
     const tracks = [track('a')]
-    const { result, rerender } = setup(tracks, client)
+    const { result } = setup(tracks, client)
     expect(result.current.tracksView[0].audioIssues).toEqual({ silence: false, clipping: false })
 
-    // The scan resolves one await later and the list re-renders with the same tracks.
-    client.setQueryData(['waveformScan', '/music/a.wav'], { clipped })
-    rerender({ tracks })
+    // The scan resolves one await later and the list paints it on the next frame.
+    await act(async () => {
+      client.setQueryData(['waveformScan', '/music/a.wav'], { clipped })
+      await new Promise(requestAnimationFrame)
+    })
 
     expect(result.current.tracksView[0].audioIssues).toEqual({ silence: false, clipping: true })
   })
@@ -362,18 +364,20 @@ describe('useTracksView', () => {
     expect(result.current.tracksView[1].lufs).toBeUndefined()
   })
 
-  it('puts the loudness measured this session on the row, and only its integrated number', () => {
+  it('puts the loudness measured this session on the row, and only its integrated number', async () => {
     const client = new QueryClient()
     const tracks = [track('a')]
-    const { result, rerender } = setup(tracks, client)
+    const { result } = setup(tracks, client)
     expect(result.current.tracksView[0].lufs).toBeUndefined()
 
-    client.setQueryData(['loudness', '/music/a.wav'], {
-      integratedLufs: -7.2,
-      truePeakDb: -0.1,
-      lra: 4,
+    await act(async () => {
+      client.setQueryData(['loudness', '/music/a.wav'], {
+        integratedLufs: -7.2,
+        truePeakDb: -0.1,
+        lra: 4,
+      })
+      await new Promise(requestAnimationFrame)
     })
-    rerender({ tracks })
 
     expect(result.current.tracksView[0].lufs).toBe(-7.2)
     expect(result.current.tracksView[0]).not.toHaveProperty('loudness')
@@ -465,6 +469,62 @@ describe('useTracksView', () => {
     act(() => vi.advanceTimersToNextFrame())
 
     expect(renders - before).toBe(1)
+    expect(result.current.tracksView.map((t) => t.spectrum)).toEqual([spectrum, spectrum, spectrum])
+    vi.useRealTimers()
+  })
+
+  // Each repaint reruns the whole list chain (playlist view, filters, sort, counts), and a
+  // sweep over 20,000 tracks landing a probe nearly every frame kept the renderer busy half
+  // the time. The first verdict still shows on the next frame, so a row hovered on its own
+  // answers at once; the ones that follow within LIST_REFRESH_MS wait and paint together.
+  it('paints a lone verdict at once but gathers the ones right after it into one repaint', () => {
+    vi.useFakeTimers({
+      toFake: [
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'setTimeout',
+        'clearTimeout',
+        'Date',
+      ],
+    })
+    setApi()
+    const client = new QueryClient()
+    const tracks = ['a', 'b', 'c'].map((id) => track(id))
+    let renders = 0
+    const { result, rerender } = renderHook(
+      () => {
+        renders += 1
+        const viewCache = useRef(new Map<string, ViewCacheEntry>())
+        return useTracksView(tracks, viewCache, 'appleMusic')
+      },
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    )
+    const before = renders
+
+    act(() => client.setQueryData(['spectrogram', '/music/a.wav'], spectrum))
+    act(() => vi.advanceTimersToNextFrame())
+    expect(renders - before).toBe(1)
+    expect(result.current.tracksView[0].spectrum).toEqual(spectrum)
+
+    act(() => client.setQueryData(['spectrogram', '/music/b.wav'], spectrum))
+    act(() => vi.advanceTimersToNextFrame())
+    act(() => client.setQueryData(['spectrogram', '/music/c.wav'], spectrum))
+    act(() => vi.advanceTimersToNextFrame())
+    expect(renders - before).toBe(1)
+    expect(result.current.tracksView[1].spectrum).toBeUndefined()
+    // App re-renders for its own reasons all through a sweep (the progress count ticks per
+    // track); one of those must not carry the held verdicts in and rerun the chain early.
+    rerender()
+    expect(result.current.tracksView[1].spectrum).toBeUndefined()
+    const afterRerender = renders
+
+    act(() => vi.advanceTimersByTime(LIST_REFRESH_MS))
+    act(() => vi.advanceTimersToNextFrame())
+    expect(renders - afterRerender).toBe(1)
     expect(result.current.tracksView.map((t) => t.spectrum)).toEqual([spectrum, spectrum, spectrum])
     vi.useRealTimers()
   })

@@ -24,6 +24,12 @@ export interface ViewCacheEntry {
   view: TrackItem
 }
 
+// How often a burst of analysis results may repaint the list. Each repaint reruns the whole
+// list chain in App (playlist view, filter, sort, counts), linear in the crate: a sweep over
+// 20,000 tracks landing results every frame kept the renderer busy half the time. The first
+// result after a quiet spell still paints on the next frame.
+export const LIST_REFRESH_MS = 500
+
 // Merges each track's cached spectrum and destination-library "already owned" verdict
 // onto it, preserving object identity so the memoized list rows only re-render when
 // their own data lands. The identity cache is owned by App (so its track-removal
@@ -50,10 +56,14 @@ export function useTracksView(
   const client = useQueryClient()
   // The snapshot plus what it was built from: the tracks array it aligns with (identity, so a
   // new array means the set changed and the snapshot must be rebuilt) and a path→index map so
-  // a cache event can find the one slot to patch without walking all N.
+  // a cache event can find the one slot to patch without walking all N. Events patch
+  // `snapshot`; renders read `shown`, which catches up only when a paint is due. Returning the
+  // patched one let any re-render of App (the sweep's progress count ticks per track) carry the
+  // held results in and rerun the whole list chain between paints.
   const stateRef = useRef<{
     tracks: TrackItem[]
     snapshot: snapshot.CacheSnapshot
+    shown: snapshot.CacheSnapshot
     indexByPath: Map<string, number>
   } | null>(null)
   // useSyncExternalStore calls this on every render and demands the SAME reference back when
@@ -64,18 +74,18 @@ export function useTracksView(
   // keyed on paths alone.
   const getSnapshot = useCallback((): snapshot.CacheSnapshot => {
     const cur = stateRef.current
-    if (cur && cur.tracks === tracks) return cur.snapshot
+    if (cur && cur.tracks === tracks) return cur.shown
     if (
       cur &&
       cur.indexByPath.size === tracks.length &&
       tracks.every((t, i) => cur.indexByPath.get(t.inputPath) === i)
     ) {
       cur.tracks = tracks
-      return cur.snapshot
+      return cur.shown
     }
     const built = snapshot.buildCacheSnapshot(tracks, snapshot.cacheLookup(client))
     const indexByPath = new Map(tracks.map((t, i) => [t.inputPath, i]))
-    stateRef.current = { tracks, snapshot: built, indexByPath }
+    stateRef.current = { tracks, snapshot: built, shown: built, indexByPath }
     return built
   }, [tracks, client])
   // A cache event carries the one query that changed. If it belongs to a family this list
@@ -85,12 +95,27 @@ export function useTracksView(
   const subscribe = useCallback(
     (onChange: () => void) => {
       let frame = 0
-      const notify = (): void => {
-        if (frame) return
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let lastPaint = Number.NEGATIVE_INFINITY
+      const paint = (): void => {
         frame = requestAnimationFrame(() => {
           frame = 0
+          lastPaint = Date.now()
+          if (stateRef.current) stateRef.current.shown = stateRef.current.snapshot
           onChange()
         })
+      }
+      const notify = (): void => {
+        if (frame || timer) return
+        const wait = lastPaint + LIST_REFRESH_MS - Date.now()
+        if (wait <= 0) {
+          paint()
+          return
+        }
+        timer = setTimeout(() => {
+          timer = undefined
+          paint()
+        }, wait)
       }
       const unsubscribe = client.getQueryCache().subscribe((event) => {
         const state = stateRef.current
@@ -111,6 +136,7 @@ export function useTracksView(
       })
       return () => {
         cancelAnimationFrame(frame)
+        clearTimeout(timer)
         unsubscribe()
       }
     },
