@@ -43,3 +43,29 @@ Cuánto molesta: unos 1,4 s de congelaciones cortas, repartidos en los 30 s post
 
 - El scroll a ~20 fps con 20.000 pistas que se vio en octubre ya no se reproduce: ahora va a 55 fps.
 - En reposo real el main y el renderer no hacen nada (0% y 1%, que pasa a 0% sin la animación de R1).
+
+## Zona 2: arranque y proceso principal
+
+### Medido (build de la rama, 20.000 pistas, script `prof-main.mjs`)
+
+Tiempos desde que se lanza el proceso, contando la sobrecarga de Playwright. «Perfil nuevo» es un userData vacío, no un arranque en frío del sistema: la caché de disco de macOS ya estaba caliente.
+
+| Arranque | Ventana | UI usable (barra de fuentes) | Primeras filas tras abrir la lista |
+|---|---|---|---|
+| Perfil nuevo | 478 ms | 653 ms | 963 ms |
+| Perfil reutilizado | 445 ms | 570 ms | 970 ms |
+
+Retraso del bucle de eventos del main, con un temporizador de 20 ms durante 40 s tras abrir las 20.000 pistas:
+
+| Arranque | Retrasos >50 ms | >100 ms | Peor |
+|---|---|---|---|
+| Perfil nuevo | 1 | 0 | 56 ms |
+| Perfil reutilizado | 0 | 0 | 45 ms |
+
+En reposo el main está al 0% de CPU (zona 1). Hay pocos temporizadores: `index.ts:548` (firmas, 5 s), `index.ts:2902` (vigilancia de caídas, 30 s), `index.ts:2937` (poda, 30 min) y `updateRecheck.ts`; todos baratos y casi todos con `unref`.
+
+### Conclusión
+
+No hay nada que arreglar con lo medido. El 85% de CPU del main al abrir una lista grande es orquestación asíncrona de los ffprobe y de la caché, y no bloquea el bucle: el peor retraso es de 56 ms. El arranque cumple los objetivos del encargo (menos de 1 s hasta la UI usable).
+
+Siguen abiertos los pendientes ya conocidos y que decide Vicent: la escritura de rekordbox en lote bloquea el main unos 6,7 s con 13.280 pistas (transacción síncrona), y las lecturas `FILE_USE`/`TRACK_OF`/`libraryGenresOf` de Engine, Serato y VirtualDJ siguen en el main. No se han vuelto a medir aquí.
