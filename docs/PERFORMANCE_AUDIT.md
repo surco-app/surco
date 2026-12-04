@@ -69,3 +69,41 @@ En reposo el main está al 0% de CPU (zona 1). Hay pocos temporizadores: `index.
 No hay nada que arreglar con lo medido. El 85% de CPU del main al abrir una lista grande es orquestación asíncrona de los ffprobe y de la caché, y no bloquea el bucle: el peor retraso es de 56 ms. El arranque cumple los objetivos del encargo (menos de 1 s hasta la UI usable).
 
 Siguen abiertos los pendientes ya conocidos y que decide Vicent: la escritura de rekordbox en lote bloquea el main unos 6,7 s con 13.280 pistas (transacción síncrona), y las lecturas `FILE_USE`/`TRACK_OF`/`libraryGenresOf` de Engine, Serato y VirtualDJ siguen en el main. No se han vuelto a medir aquí.
+
+## Zona 3: pipeline de audio y barrido de calidad
+
+### Arquitectura (leída del código)
+
+- `analysisLimiter.ts:80`: como máximo la mitad de los núcleos lógicos en análisis (mínimo 2); 7 en el Mac de pruebas, de 14 núcleos.
+- `ffmpeg.ts:180`: en el carril de fondo, ffmpeg con `-threads 1` y prioridad baja (`niceDecode`); la cancelación espera a que el proceso hijo termine de verdad.
+- `worker.ts:53`: hilos worker dentro del proceso principal (núcleos / 4), por eso el main aparece con más del 100% de CPU durante el barrido.
+- `useQualityAnalysis.ts`: tres trabajadores en el renderer encadenan espectro, onda, loudness, clics, BPM, tonalidad y propiedades por pista.
+
+### Medido (20.000 pistas, análisis automático encendido, tramos de 15 s, `prof-sweep.mjs`)
+
+Régimen estable, de 45 a 120 s:
+
+| | Antes | Solo el límite de 500 ms | Límite + snapshot publicado |
+|---|---|---|---|
+| CPU del renderer | ~60% | ~42% | ~17% |
+| RSS del renderer | 0,9-1 GB | ~1 GB | 0,6-0,7 GB |
+| Tareas largas del renderer / 15 s | 2 | 0 | 0 |
+| Entradas de caché nuevas / 15 s (ritmo del análisis) | ~470 | ~470 | ~540 (+15%) |
+| Proceso principal con sus workers | ~290% | ~290% | ~325% |
+| Peor retraso del bucle del main | 18 ms | 12 ms | 8 ms |
+
+### P1. La lista entera se recalculaba con cada resultado del barrido (ALTA, ARREGLADO)
+
+Perfil del renderer durante el barrido: el 51% del tiempo ocupado en la cadena de la lista de App, es decir `playlistView`, filtrar, buscar, ordenar y los contadores (`qualityCounts`, `formatBuckets`, `facetCounts`), todos lineales sobre las 20.000 pistas. Dos causas:
+
+1. `useTracksView` avisaba a React en cada fotograma en que llegaba un resultado.
+2. Al limitar solo el aviso, cualquier otro render de App (el contador de progreso del barrido cambia con cada pista) recogía igualmente el snapshot ya parcheado. Una sonda temporal contó 89 recálculos de la vista en 10 s con el límite ya puesto.
+
+Arreglo (52275d35d, decisión de Vicent: 500 ms): el primer resultado tras un rato en calma se pinta en el siguiente fotograma, y los que llegan justo después esperan juntos a la siguiente tanda (`LIST_REFRESH_MS`). Los eventos parchean un snapshot de trabajo, y los renders leen uno publicado que solo avanza al pintar. El editor no cambia, porque lee sus propias consultas.
+
+Tests: uno nuevo fija el primer pintado inmediato, la tanda y que un render ajeno no adelante los resultados. Otros dos (clipping que llega tras la onda, loudness de la sesión) ahora esperan al siguiente fotograma en lugar de forzar un render; lo que afirman no cambia. Suite entera verde en la segunda pasada. En la primera falló un test que no llegué a identificar, porque la salida se recortó; en este Mac hay fallos intermitentes conocidos (watcher y FSEvents).
+
+### Pendiente
+
+- R2 (zona 1) y lo que queda de P1: cada repintado sigue costando lo mismo (O(n)); ahora ocurre como mucho dos veces por segundo. Hacer `playlistView` y los contadores incrementales lo bajaría más, con más riesgo.
+- Sin medir: conversión en lote (lo medido es el barrido) y el coste por pista con audio real, porque los tonos sintéticos no representan el decode de un FLAC de 6 minutos.
