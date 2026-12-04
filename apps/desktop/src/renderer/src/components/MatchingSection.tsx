@@ -7,7 +7,9 @@ import { EMBEDDING_TOTAL_MB } from '../../../shared/embeddingAssets'
 import type { PairSuggestion } from '../../../shared/matchingSuggestions'
 import { keysFit, tempoNear } from '../../../shared/mixable'
 import type { CollectionTrack } from '../../../shared/types'
+import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useFocusAfterRemoval } from '../hooks/useFocusAfterRemoval'
+import type { MixTest } from '../hooks/useMixTest'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { menuItems, menuStep } from '../lib/menuStep'
@@ -17,6 +19,7 @@ import { PILL_TEXT } from './ListRow'
 import { SuggestionActions, TrackLine } from './MatchingSuggestions'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
+import { MixDeck } from './MixDeck'
 import { MatchingIcon } from './SourceIcons'
 import { Tooltip } from './Tooltip'
 
@@ -96,7 +99,9 @@ export function MatchingSection({
   onShowSimilar,
   onLeave,
   mixPlayingId = null,
-  onMix,
+  onMix: mixTrack,
+  mix,
+  mixSeed,
   onPick,
   onRemove,
   onAdd,
@@ -122,6 +127,9 @@ export function MatchingSection({
   onLeave?: () => void
   mixPlayingId?: string | null
   onMix?: (track: CollectionTrack) => void
+  // The mix the section opens full screen, against the track in the editor.
+  mix?: MixTest
+  mixSeed?: CollectionTrack
   onPick: (partner: MatchingPartner) => void
   onRemove: (partner: MatchingPartner) => void
   onAdd: (track: CollectionTrack) => void
@@ -135,6 +143,15 @@ export function MatchingSection({
   const { t: tr } = useTranslation()
   const { keyNotation } = useAppSettings()
   const [query, setQuery] = useState('')
+  const { maximized } = useMaximizedSection()
+  const full = maximized === 'matching' && mix !== undefined && mixSeed !== undefined
+  const [mixed, setMixed] = useState<CollectionTrack>()
+  const onMix = mixTrack
+    ? (track: CollectionTrack) => {
+        setMixed(track)
+        mixTrack(track)
+      }
+    : undefined
   const searchRef = useRef<HTMLDivElement>(null)
   const skip = useMemo(
     () =>
@@ -203,6 +220,13 @@ export function MatchingSection({
     e.stopPropagation()
     if (e.key === 'Enter') stop.click()
     else next.focus()
+    // Full screen the rows are the mix's candidates: walking them while the mix plays
+    // swaps the one heard, on the same beat, so the DJ compares them one after another.
+    if (full && mixPlayingId !== null && next !== stop)
+      next
+        .closest('[data-matching-row]')
+        ?.querySelector<HTMLElement>('[data-testid="matching-mix"]')
+        ?.click()
   }
   function pickResult(track: CollectionTrack): void {
     setQuery('')
@@ -219,349 +243,364 @@ export function MatchingSection({
         title={tr('editor.matchingTitle')}
         open={open}
         onToggle={onToggle}
+        maximizable={mix !== undefined && mixSeed !== undefined}
       />
-      <SectionBody open={open}>
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys belong to the rows inside, walked in one place */}
-        <div ref={bodyRef} onKeyDown={onStopKeyDown} onFocus={handoff.forget}>
-          {pairSelection && (
-            <button
-              type="button"
-              data-testid="matching-pair-selection"
-              data-matching-stop="pair"
-              tabIndex={-1}
-              aria-disabled={pairSelection.onPair === null || undefined}
-              aria-label={tr('editor.matchingPairSelectionCount', { count: pairSelection.count })}
-              onClick={() => pairSelection.onPair?.()}
-              className="press relative mt-4 flex items-center gap-2 rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 py-1 text-sm text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-field)]"
-            >
-              <MatchingIcon size={14} className="shrink-0 text-[var(--color-accent)]" />
-              {tr('editor.matchingPairSelection')}
-              {pairSelection.paired && <Tooltip label={tr('editor.matchingPairedAll')} />}
-            </button>
+      <SectionBody open={open || full}>
+        <div
+          className={
+            full ? 'mt-6 grid grid-cols-[minmax(0,1fr)_380px] items-start gap-10' : undefined
+          }
+        >
+          {full && mix && mixSeed && (
+            <MixDeck
+              seed={mixSeed}
+              candidate={mixed ?? suggested[0]?.track ?? alike[0]}
+              mix={mix}
+              onMatch={onAdd}
+            />
           )}
-          {partners.length > 0 && (
-            <ul className="mt-4 flex flex-col gap-px overflow-hidden rounded-lg bg-[var(--color-line)]">
-              {partners.map((p) => (
-                <li
-                  key={p.contentId}
-                  data-matching-row
-                  className="group flex items-center bg-[var(--color-panel)] hover:bg-[var(--color-hover)]"
-                >
-                  <button
-                    type="button"
-                    data-testid="matching-partner"
-                    data-matching-stop="partner"
-                    data-queued={p.queued}
-                    tabIndex={-1}
-                    onClick={() => onPick(p)}
-                    onKeyDown={(e) => {
-                      if (e.key !== 'Delete' && e.key !== 'Backspace') return
-                      e.preventDefault()
-                      e.stopPropagation()
-                      markLeaving(e.currentTarget)
-                      onRemove(p)
-                    }}
-                    className={`press flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left ${INSET_RING}`}
-                  >
-                    {p.queued ? (
-                      <span
-                        role="img"
-                        aria-label={tr('editor.matchingQueued')}
-                        className="relative flex shrink-0 text-fg-dim"
-                      >
-                        <Clock size={14} aria-hidden="true" />
-                        <Tooltip label={tr('editor.matchingQueued')} />
-                      </span>
-                    ) : (
-                      <MatchingIcon size={14} className="shrink-0 text-[var(--color-accent)]" />
-                    )}
-                    <span className={`min-w-0 flex-1 ${p.queued ? 'opacity-50' : ''}`}>
-                      <span className="block truncate text-sm text-fg">{p.title}</span>
-                      <span className="block truncate text-xs text-fg-dim">{p.artist}</span>
-                    </span>
-                    {p.key && (
-                      <span
-                        data-testid="matching-partner-key"
-                        className={`max-w-[5.5rem] shrink-0 truncate rounded px-[5px] text-fg-dim ring-1 ring-[var(--color-line-strong)] ring-inset ${PILL_TEXT}`}
-                      >
-                        {keyIn(p.key, keyNotation)}
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="matching-partner-remove"
-                    tabIndex={-1}
-                    aria-label={`${tr('editor.matchingRemove')} · ${p.title}`}
-                    onClick={(e) => {
-                      markLeaving(e.currentTarget)
-                      onRemove(p)
-                    }}
-                    className="press relative mr-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim opacity-0 hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                    <Tooltip label={tr('editor.matchingRemove')} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {suggested.length > 0 && (
-            <div className="mt-4 flex flex-col">
-              <h4 className="py-1 text-xs font-medium text-fg-dim">
-                {tr('sources.matchingSuggested')}
-              </h4>
-              <div className="flex flex-col gap-0.5 pt-1">
-                {suggested.map((s) => (
-                  <div
-                    key={s.track.contentId}
-                    data-testid="matching-suggested"
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys belong to the rows inside, walked in one place */}
+          <div ref={bodyRef} onKeyDown={onStopKeyDown} onFocus={handoff.forget}>
+            {pairSelection && (
+              <button
+                type="button"
+                data-testid="matching-pair-selection"
+                data-matching-stop="pair"
+                tabIndex={-1}
+                aria-disabled={pairSelection.onPair === null || undefined}
+                aria-label={tr('editor.matchingPairSelectionCount', { count: pairSelection.count })}
+                onClick={() => pairSelection.onPair?.()}
+                className="press relative mt-4 flex items-center gap-2 rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 py-1 text-sm text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-field)]"
+              >
+                <MatchingIcon size={14} className="shrink-0 text-[var(--color-accent)]" />
+                {tr('editor.matchingPairSelection')}
+                {pairSelection.paired && <Tooltip label={tr('editor.matchingPairedAll')} />}
+              </button>
+            )}
+            {partners.length > 0 && (
+              <ul className="mt-4 flex flex-col gap-px overflow-hidden rounded-lg bg-[var(--color-line)]">
+                {partners.map((p) => (
+                  <li
+                    key={p.contentId}
                     data-matching-row
-                    className="group/row flex items-center gap-2.5 rounded-lg py-1.5 pr-1.5 pl-3 hover:bg-[var(--color-hover)]/85"
+                    className="group flex items-center bg-[var(--color-panel)] hover:bg-[var(--color-hover)]"
                   >
-                    <span className="min-w-0 flex-1">
-                      <TrackLine track={s.track} />
-                    </span>
-                    {onMix && (
-                      <MixButton
-                        track={s.track}
-                        playing={mixPlayingId === s.track.contentId}
-                        onMix={onMix}
-                      />
-                    )}
-                    <SuggestionActions
-                      times={s.times}
-                      names={s.track.title}
-                      walked
-                      onDismiss={(el) => {
-                        markLeaving(el)
-                        onDismiss(s)
+                    <button
+                      type="button"
+                      data-testid="matching-partner"
+                      data-matching-stop="partner"
+                      data-queued={p.queued}
+                      tabIndex={-1}
+                      onClick={() => onPick(p)}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Delete' && e.key !== 'Backspace') return
+                        e.preventDefault()
+                        e.stopPropagation()
+                        markLeaving(e.currentTarget)
+                        onRemove(p)
                       }}
-                      onMatch={(el) => {
-                        markLeaving(el)
-                        onAdd(s.track)
+                      className={`press flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left ${INSET_RING}`}
+                    >
+                      {p.queued ? (
+                        <span
+                          role="img"
+                          aria-label={tr('editor.matchingQueued')}
+                          className="relative flex shrink-0 text-fg-dim"
+                        >
+                          <Clock size={14} aria-hidden="true" />
+                          <Tooltip label={tr('editor.matchingQueued')} />
+                        </span>
+                      ) : (
+                        <MatchingIcon size={14} className="shrink-0 text-[var(--color-accent)]" />
+                      )}
+                      <span className={`min-w-0 flex-1 ${p.queued ? 'opacity-50' : ''}`}>
+                        <span className="block truncate text-sm text-fg">{p.title}</span>
+                        <span className="block truncate text-xs text-fg-dim">{p.artist}</span>
+                      </span>
+                      {p.key && (
+                        <span
+                          data-testid="matching-partner-key"
+                          className={`max-w-[5.5rem] shrink-0 truncate rounded px-[5px] text-fg-dim ring-1 ring-[var(--color-line-strong)] ring-inset ${PILL_TEXT}`}
+                        >
+                          {keyIn(p.key, keyNotation)}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="matching-partner-remove"
+                      tabIndex={-1}
+                      aria-label={`${tr('editor.matchingRemove')} · ${p.title}`}
+                      onClick={(e) => {
+                        markLeaving(e.currentTarget)
+                        onRemove(p)
                       }}
-                    />
-                  </div>
+                      className="press relative mr-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim opacity-0 hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                      <Tooltip label={tr('editor.matchingRemove')} />
+                    </button>
+                  </li>
                 ))}
-              </div>
-            </div>
-          )}
-          {similarInvite ? (
-            <div
-              data-testid="matching-similar-invite"
-              className="mt-4 flex items-center gap-3 rounded-lg border border-dashed border-[var(--color-accent)]/45 px-3 py-2"
-            >
-              <AudioWaveform
-                size={14}
-                className="shrink-0 text-[var(--color-accent)]"
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm text-fg">
-                  {tr('editor.matchingSimilar')}
-                </span>
-                <span className="block truncate text-xs text-fg-dim">
-                  {tr('editor.matchingSimilarSize', { mb: EMBEDDING_TOTAL_MB })}
-                </span>
-              </span>
-              <button
-                type="button"
-                data-testid="matching-similar-enable"
-                data-matching-stop="invite"
-                tabIndex={-1}
-                onClick={() => {
-                  onEnableSimilar?.()
-                  if (lastInputWasKeyboard()) inputRef.current?.focus()
-                }}
-                className={`press shrink-0 rounded-md border border-[var(--color-accent)]/60 px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)] ${INSET_RING}`}
-              >
-                {tr('editor.matchingSimilarEnable')}
-              </button>
-              <button
-                type="button"
-                data-testid="matching-similar-dismiss"
-                data-matching-stop="invite"
-                tabIndex={-1}
-                onClick={() => {
-                  onDismissSimilar?.()
-                  if (lastInputWasKeyboard()) inputRef.current?.focus()
-                }}
-                aria-label={tr('sources.matchingDismiss')}
-                className={`press relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg ${INSET_RING}`}
-              >
-                <X className="h-3 w-3" aria-hidden="true" />
-                <Tooltip label={tr('sources.matchingDismiss')} />
-              </button>
-            </div>
-          ) : (
-            alike.length > 0 && (
-              <div data-testid="matching-similar" className="mt-4 flex flex-col">
+              </ul>
+            )}
+            {suggested.length > 0 && (
+              <div className="mt-4 flex flex-col">
                 <h4 className="py-1 text-xs font-medium text-fg-dim">
-                  {tr('editor.matchingSimilar')}
+                  {tr('sources.matchingSuggested')}
                 </h4>
                 <div className="flex flex-col gap-0.5 pt-1">
-                  {alike.map((track) => {
-                    const fits = keysFit(track.key, seedKey)
-                    const near = tempoNear(track.bpm, seedBpm)
-                    return (
-                      <div
-                        key={track.contentId}
-                        data-matching-row
-                        className="group/row flex items-center gap-2.5 rounded-lg py-1.5 pr-1.5 pl-3 hover:bg-[var(--color-hover)]/85"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <TrackLine track={track} />
-                        </span>
-                        {/* 40px holds the widest key either notation writes (G#m, 36px) and the
+                  {suggested.map((s) => (
+                    <div
+                      key={s.track.contentId}
+                      data-testid="matching-suggested"
+                      data-matching-row
+                      className="group/row flex items-center gap-2.5 rounded-lg py-1.5 pr-1.5 pl-3 hover:bg-[var(--color-hover)]/85"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <TrackLine track={s.track} />
+                      </span>
+                      {onMix && (
+                        <MixButton
+                          track={s.track}
+                          playing={mixPlayingId === s.track.contentId}
+                          onMix={onMix}
+                        />
+                      )}
+                      <SuggestionActions
+                        times={s.times}
+                        names={s.track.title}
+                        walked
+                        onDismiss={(el) => {
+                          markLeaving(el)
+                          onDismiss(s)
+                        }}
+                        onMatch={(el) => {
+                          markLeaving(el)
+                          onAdd(s.track)
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {similarInvite ? (
+              <div
+                data-testid="matching-similar-invite"
+                className="mt-4 flex items-center gap-3 rounded-lg border border-dashed border-[var(--color-accent)]/45 px-3 py-2"
+              >
+                <AudioWaveform
+                  size={14}
+                  className="shrink-0 text-[var(--color-accent)]"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-fg">
+                    {tr('editor.matchingSimilar')}
+                  </span>
+                  <span className="block truncate text-xs text-fg-dim">
+                    {tr('editor.matchingSimilarSize', { mb: EMBEDDING_TOTAL_MB })}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  data-testid="matching-similar-enable"
+                  data-matching-stop="invite"
+                  tabIndex={-1}
+                  onClick={() => {
+                    onEnableSimilar?.()
+                    if (lastInputWasKeyboard()) inputRef.current?.focus()
+                  }}
+                  className={`press shrink-0 rounded-md border border-[var(--color-accent)]/60 px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)] ${INSET_RING}`}
+                >
+                  {tr('editor.matchingSimilarEnable')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="matching-similar-dismiss"
+                  data-matching-stop="invite"
+                  tabIndex={-1}
+                  onClick={() => {
+                    onDismissSimilar?.()
+                    if (lastInputWasKeyboard()) inputRef.current?.focus()
+                  }}
+                  aria-label={tr('sources.matchingDismiss')}
+                  className={`press relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg ${INSET_RING}`}
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                  <Tooltip label={tr('sources.matchingDismiss')} />
+                </button>
+              </div>
+            ) : (
+              alike.length > 0 && (
+                <div data-testid="matching-similar" className="mt-4 flex flex-col">
+                  <h4 className="py-1 text-xs font-medium text-fg-dim">
+                    {tr('editor.matchingSimilar')}
+                  </h4>
+                  <div className="flex flex-col gap-0.5 pt-1">
+                    {alike.map((track) => {
+                      const fits = keysFit(track.key, seedKey)
+                      const near = tempoNear(track.bpm, seedBpm)
+                      return (
+                        <div
+                          key={track.contentId}
+                          data-matching-row
+                          className="group/row flex items-center gap-2.5 rounded-lg py-1.5 pr-1.5 pl-3 hover:bg-[var(--color-hover)]/85"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <TrackLine track={track} />
+                          </span>
+                          {/* 40px holds the widest key either notation writes (G#m, 36px) and the
                             Open Key or ♯/♭ spellings a tag can carry as is (12m, G♯m), so rows
                             with and without a key keep their tempo in one column. Only a free-text
                             tag is cut, and its tooltip reads it whole. */}
-                        <span className="flex w-10 shrink-0 justify-end">
-                          {track.key && (
-                            <span
-                              data-testid="matching-similar-key"
-                              data-fits={fits}
-                              className={`max-w-10 truncate rounded px-[5px] ring-1 ring-inset ${PILL_TEXT} ${
-                                fits
-                                  ? 'text-[var(--color-accent)] ring-[var(--color-accent)]/60'
-                                  : 'text-fg-dim ring-[var(--color-line-strong)]'
-                              }`}
-                            >
-                              {camelotOf(track.key) === null && (
-                                <Tooltip label={track.key} align="end" scope="dot" />
-                              )}
-                              {keyIn(track.key, keyNotation)}
-                            </span>
+                          <span className="flex w-10 shrink-0 justify-end">
+                            {track.key && (
+                              <span
+                                data-testid="matching-similar-key"
+                                data-fits={fits}
+                                className={`max-w-10 truncate rounded px-[5px] ring-1 ring-inset ${PILL_TEXT} ${
+                                  fits
+                                    ? 'text-[var(--color-accent)] ring-[var(--color-accent)]/60'
+                                    : 'text-fg-dim ring-[var(--color-line-strong)]'
+                                }`}
+                              >
+                                {camelotOf(track.key) === null && (
+                                  <Tooltip label={track.key} align="end" scope="dot" />
+                                )}
+                                {keyIn(track.key, keyNotation)}
+                              </span>
+                            )}
+                          </span>
+                          <span
+                            data-testid="matching-similar-bpm"
+                            data-near={near}
+                            className={`w-[26px] shrink-0 text-right text-xs tabular-nums ${
+                              near ? 'text-fg-dim' : 'text-fg-faint'
+                            }`}
+                          >
+                            {track.bpm ? Math.round(track.bpm) : ''}
+                          </span>
+                          {onMix && (
+                            <MixButton
+                              track={track}
+                              playing={mixPlayingId === track.contentId}
+                              onMix={onMix}
+                            />
                           )}
-                        </span>
-                        <span
-                          data-testid="matching-similar-bpm"
-                          data-near={near}
-                          className={`w-[26px] shrink-0 text-right text-xs tabular-nums ${
-                            near ? 'text-fg-dim' : 'text-fg-faint'
-                          }`}
-                        >
-                          {track.bpm ? Math.round(track.bpm) : ''}
-                        </span>
-                        {onMix && (
-                          <MixButton
-                            track={track}
-                            playing={mixPlayingId === track.contentId}
-                            onMix={onMix}
-                          />
-                        )}
-                        <button
-                          type="button"
-                          data-testid="matching-similar-match"
-                          data-matching-stop="similar"
-                          tabIndex={-1}
-                          onClick={(e) => {
-                            markLeaving(e.currentTarget)
-                            onAdd(track)
-                          }}
-                          aria-label={`${tr('trackList.context.matching')} · ${track.title}`}
-                          className="press relative ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-[var(--color-accent)] group-hover/row:border-[var(--color-accent)]/60 hover:bg-[var(--color-accent)] hover:text-[var(--color-on-accent)] focus-visible:border-[var(--color-accent)]/60"
-                        >
-                          <MatchingIcon size={15} />
-                          <Tooltip label={tr('trackList.context.matching')} />
-                        </button>
-                      </div>
-                    )
-                  })}
+                          <button
+                            type="button"
+                            data-testid="matching-similar-match"
+                            data-matching-stop="similar"
+                            tabIndex={-1}
+                            onClick={(e) => {
+                              markLeaving(e.currentTarget)
+                              onAdd(track)
+                            }}
+                            aria-label={`${tr('trackList.context.matching')} · ${track.title}`}
+                            className="press relative ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-[var(--color-accent)] group-hover/row:border-[var(--color-accent)]/60 hover:bg-[var(--color-accent)] hover:text-[var(--color-on-accent)] focus-visible:border-[var(--color-accent)]/60"
+                          >
+                            <MatchingIcon size={15} />
+                            <Tooltip label={tr('trackList.context.matching')} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  {onShowSimilar && (
+                    <button
+                      type="button"
+                      data-testid="matching-similar-more"
+                      data-matching-stop="more"
+                      tabIndex={-1}
+                      onClick={onShowSimilar}
+                      className={`press self-start rounded px-3 py-0.5 text-xs text-fg-dim hover:text-fg ${INSET_RING}`}
+                    >
+                      {tr('sources.matchingMore')}
+                    </button>
+                  )}
                 </div>
-                {onShowSimilar && (
-                  <button
-                    type="button"
-                    data-testid="matching-similar-more"
-                    data-matching-stop="more"
-                    tabIndex={-1}
-                    onClick={onShowSimilar}
-                    className={`press self-start rounded px-3 py-0.5 text-xs text-fg-dim hover:text-fg ${INSET_RING}`}
-                  >
-                    {tr('sources.matchingMore')}
-                  </button>
-                )}
-              </div>
-            )
-          )}
-          <div ref={searchRef} className="mt-3 flex flex-col gap-1.5">
-            <label className="flex items-center gap-2 rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 py-1.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-accent)]">
-              <Search size={14} className="shrink-0 text-fg-faint" aria-hidden="true" />
-              <input
-                ref={inputRef}
-                data-testid="matching-search"
-                role="combobox"
-                aria-autocomplete="list"
-                aria-controls={results.length > 0 ? resultsId : undefined}
-                aria-expanded={results.length > 0}
-                aria-label={tr('editor.matchingSearch', { program })}
-                placeholder={tr('editor.matchingSearch', { program })}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing) return
-                  if (e.key === 'Escape' && query !== '') {
-                    e.stopPropagation()
-                    setQuery('')
-                    return
-                  }
-                  if (e.key === 'Escape' && onLeave) {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    onLeave()
-                    return
-                  }
-                  if (e.key === 'Enter' && results.length > 0) {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    pickResult(results[0])
-                    return
-                  }
-                  // ⌥↓ stays the step to the next track, as in every field of the editor.
-                  if (e.key !== 'ArrowDown' || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey)
-                    return
-                  const first = stops()[0]
-                  if (!first) return
-                  e.preventDefault()
-                  e.stopPropagation()
-                  first.focus()
-                }}
-                // ⌘Tab to another app blurs the field too, and the DJ comes back to the
-                // search they left, as a macOS search field keeps it.
-                onBlur={(e) => {
-                  if (!document.hasFocus()) return
-                  if (!searchRef.current?.contains(e.relatedTarget)) setQuery('')
-                }}
-                className="min-w-0 flex-1 bg-transparent text-sm text-fg outline-none focus-visible:shadow-none placeholder:text-fg-faint"
-              />
-            </label>
-            {results.length > 0 && (
-              <div
-                ref={resultsRef}
-                id={resultsId}
-                role="listbox"
-                aria-label={tr('editor.matchingSearch', { program })}
-                className="flex flex-col overflow-hidden rounded-lg border border-[var(--color-line)]"
-              >
-                {results.map((track) => (
-                  <button
-                    key={track.contentId}
-                    type="button"
-                    role="option"
-                    aria-selected={false}
-                    data-testid="matching-result"
-                    data-matching-stop="result"
-                    tabIndex={-1}
-                    onClick={() => pickResult(track)}
-                    className={`press flex w-full min-w-0 flex-col px-3 py-1.5 text-left hover:bg-[var(--color-hover)] ${INSET_RING}`}
-                  >
-                    <span className="truncate text-sm text-fg">{track.title}</span>
-                    <span className="truncate text-xs text-fg-dim">{track.artist}</span>
-                  </button>
-                ))}
-              </div>
+              )
             )}
+            <div ref={searchRef} className="mt-3 flex flex-col gap-1.5">
+              <label className="flex items-center gap-2 rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] px-2.5 py-1.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-accent)]">
+                <Search size={14} className="shrink-0 text-fg-faint" aria-hidden="true" />
+                <input
+                  ref={inputRef}
+                  data-testid="matching-search"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-controls={results.length > 0 ? resultsId : undefined}
+                  aria-expanded={results.length > 0}
+                  aria-label={tr('editor.matchingSearch', { program })}
+                  placeholder={tr('editor.matchingSearch', { program })}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return
+                    if (e.key === 'Escape' && query !== '') {
+                      e.stopPropagation()
+                      setQuery('')
+                      return
+                    }
+                    if (e.key === 'Escape' && onLeave) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      onLeave()
+                      return
+                    }
+                    if (e.key === 'Enter' && results.length > 0) {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      pickResult(results[0])
+                      return
+                    }
+                    // ⌥↓ stays the step to the next track, as in every field of the editor.
+                    if (e.key !== 'ArrowDown' || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey)
+                      return
+                    const first = stops()[0]
+                    if (!first) return
+                    e.preventDefault()
+                    e.stopPropagation()
+                    first.focus()
+                  }}
+                  // ⌘Tab to another app blurs the field too, and the DJ comes back to the
+                  // search they left, as a macOS search field keeps it.
+                  onBlur={(e) => {
+                    if (!document.hasFocus()) return
+                    if (!searchRef.current?.contains(e.relatedTarget)) setQuery('')
+                  }}
+                  className="min-w-0 flex-1 bg-transparent text-sm text-fg outline-none focus-visible:shadow-none placeholder:text-fg-faint"
+                />
+              </label>
+              {results.length > 0 && (
+                <div
+                  ref={resultsRef}
+                  id={resultsId}
+                  role="listbox"
+                  aria-label={tr('editor.matchingSearch', { program })}
+                  className="flex flex-col overflow-hidden rounded-lg border border-[var(--color-line)]"
+                >
+                  {results.map((track) => (
+                    <button
+                      key={track.contentId}
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      data-testid="matching-result"
+                      data-matching-stop="result"
+                      tabIndex={-1}
+                      onClick={() => pickResult(track)}
+                      className={`press flex w-full min-w-0 flex-col px-3 py-1.5 text-left hover:bg-[var(--color-hover)] ${INSET_RING}`}
+                    >
+                      <span className="truncate text-sm text-fg">{track.title}</span>
+                      <span className="truncate text-xs text-fg-dim">{track.artist}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </SectionBody>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mediaUrl } from '../../../shared/media'
 import type { CollectionTrack } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
@@ -31,7 +31,6 @@ export interface MixTest {
   setKeyLock: (on: boolean) => void
   // Seconds until the editor track's drop, null with nothing lined up.
   untilDrop: () => number | null
-  plan: () => MixPlan | null
 }
 
 async function sideOf(track: CollectionTrack): Promise<Side> {
@@ -277,21 +276,34 @@ export function useMixTest(seed: CollectionTrack | undefined, onStart: () => voi
     return drop - s.legA.currentTime
   }, [])
 
-  const plan = useCallback(() => (session.current ? planOf(session.current) : null), [planOf])
-
-  return {
-    playingId,
-    toggle,
-    bars,
-    setBars,
-    drops,
-    dropIndex,
-    stepDrop,
-    fade,
-    setFade,
-    keyLock,
-    setKeyLock,
-    untilDrop,
-    plan,
-  }
+  return useMemo(
+    () => ({
+      playingId,
+      toggle,
+      bars,
+      setBars,
+      drops,
+      dropIndex,
+      stepDrop,
+      fade,
+      setFade,
+      keyLock,
+      setKeyLock,
+      untilDrop,
+    }),
+    [
+      playingId,
+      toggle,
+      bars,
+      setBars,
+      drops,
+      dropIndex,
+      stepDrop,
+      fade,
+      setFade,
+      keyLock,
+      setKeyLock,
+      untilDrop,
+    ],
+  )
 }
