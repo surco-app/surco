@@ -127,7 +127,10 @@ Coste para el usuario: la ida y vuelta de una llamada barata tiene una mediana d
 La columna de cues pide `cues:trackCues` para cada fila. Cada llamada resolvía la ruta del NML con `detectTraktorNmlPaths`, que hace un `readdirSync` de la carpeta de Native Instruments aunque Ajustes ya tenga una colección válida, y con `bootVolumeName`, que hace un `readdirSync` de `/Volumes` y un `readlink`. Todo en el hilo del main.
 
 - cc8db3e4d: `nmlPath` recibe la detección como función y solo la ejecuta si la colección de Ajustes no existe.
-- 8c0eac434: el disco de arranque se lee una vez por cada carga de la colección, junto al índice de bloques que ya se guardaba.
+- 3801ed6e9: sin colección en Ajustes, que es lo que hay por defecto, la detección se guarda mientras la carpeta de Native Instruments mantenga su fecha. Instalar, borrar o renombrar una versión de Traktor cambia esa fecha. Cada fila cuesta un `statSync`, el mismo criterio que la caché de Ajustes. Cubierto por tests y sin medir en la app, porque la biblioteca sintética no está en la carpeta estándar.
+- 8c0eac434 y b19ca830a: el disco de arranque se lee una vez por cada carga de la colección, junto al índice de bloques que ya se guardaba. Una respuesta vacía no se guarda. Si se renombra el disco con Surco abierto, el nombre nuevo se recoge cuando Traktor o Surco reescriben la colección.
+
+Las cifras de abajo son con una colección configurada en Ajustes.
 
 | Tres muestras por lado | Antes | Después |
 |---|---|---|
