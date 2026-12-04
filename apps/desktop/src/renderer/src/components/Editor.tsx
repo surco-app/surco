@@ -1093,6 +1093,18 @@ export const Editor = memo(function Editor({
       staleTime: 0,
     })),
   })
+  const tiedUnknown = useRef<(() => void)[]>([])
+  tiedUnknown.current = tiedLocations.flatMap((q) =>
+    q.data === null ? [() => void q.refetch()] : [],
+  )
+  // A closed Music could not say where these live; the DJ opens Music and comes back.
+  useEffect(() => {
+    const again = (): void => {
+      for (const refetch of tiedUnknown.current) refetch()
+    }
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [])
   const tiedPaths = tiedLocations.map(({ data }) =>
     data && pathKey(data) !== pathKey(item.inputPath) ? data : '',
   )

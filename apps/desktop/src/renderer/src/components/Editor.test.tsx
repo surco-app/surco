@@ -6738,6 +6738,29 @@ describe('Editor Apple Music library section', () => {
     }
   })
 
+  it('asks Music again where the tied copies live when the DJ comes back to Surco after it could not say', async () => {
+    setApi('darwin')
+    const api = window.api as unknown as Record<string, unknown>
+    api.appleMusicEntryLocation = vi.fn().mockResolvedValue(null)
+    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
+      libraryIndex: buildLibraryIndex([
+        { title: 'Strobe', artist: 'deadmau5', persistentId: '0123456789ABCDEF' },
+        { title: 'Strobe', artist: 'deadmau5', persistentId: 'FEDCBA9876543210' },
+      ]),
+    })
+    fireEvent.click(await screen.findByTestId('library-row'))
+    const folders = () =>
+      screen
+        .getAllByTestId('library-copy-row')
+        .map((copy) => within(copy).queryByTestId('library-row-format')?.textContent ?? '')
+    await waitFor(() => expect(api.appleMusicEntryLocation).toHaveBeenCalledTimes(2))
+    api.appleMusicEntryLocation = vi.fn().mockResolvedValue('/Music/Strobe.wav')
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await waitFor(() => expect(folders()).toEqual(['Music', 'Music']))
+  })
+
   // Music failing once (-1728, -54) is passing, and a replacement repoints an entry at a new
   // file: a tied copy kept as «Not found», or at its old folder, for the whole session would be
   // a lie. The next time the track is shown, Music is asked again.
@@ -7962,6 +7985,23 @@ describe('Editor Apple Music library section', () => {
       expect(screen.queryByTestId('library-row-state')?.getAttribute('data-state')).not.toBe(
         'unmeasurable',
       )
+    })
+
+    // The DJ opens Music and comes back to the same track: the row must not stay
+    // unmeasurable until another track is picked.
+    it('asks Music again where its copy lives when the DJ comes back to Surco after it could not say', async () => {
+      const { api } = renderWithLibraryCopy({
+        here: aifLoudness,
+        library: wavLoudness,
+        location: null,
+      })
+      await waitFor(() => expect(api.appleMusicEntryLocation).toHaveBeenCalledTimes(1))
+      await settle()
+      api.appleMusicEntryLocation = vi.fn().mockResolvedValue('/Music/Strobe.wav')
+      act(() => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      await waitFor(() => expect(api.comparePair).toHaveBeenCalled())
     })
 
     it('says nothing off macOS, where there is no Apple Music', async () => {

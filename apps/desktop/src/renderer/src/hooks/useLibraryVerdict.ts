@@ -234,7 +234,18 @@ export function useLibraryVerdict({
   const [offeredPath, setOfferedPath] = useState<{ id: string; path: string } | null>(null)
   const [lookedUp, setLookedUp] = useState<string | null>(null)
   const [unknownAt, setUnknownAt] = useState<string | null>(null)
+  const [askedAgain, setAskedAgain] = useState(0)
+  const unknown = !!copyId && unknownAt === copyId
+  // The DJ opens Music in its own window and comes back; only then can Music say where a copy
+  // it could not locate while closed lives.
   useEffect(() => {
+    if (!unknown) return
+    const again = (): void => setAskedAgain((n) => n + 1)
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [unknown])
+  useEffect(() => {
+    void askedAgain
     if (!copyId) return
     let cancelled = false
     void window.api
@@ -251,7 +262,7 @@ export function useLibraryVerdict({
     return () => {
       cancelled = true
     }
-  }, [copyId])
+  }, [copyId, askedAgain])
 
   const replaceTargetWithPath = useMemo(
     () =>
@@ -268,7 +279,7 @@ export function useLibraryVerdict({
     replaceTargetPending: !!offeredId && lookedUp !== offeredId,
     libraryCopyPath: copyId && offeredPath?.id === copyId ? offeredPath.path : '',
     libraryCopyPending: !!copyId && lookedUp !== copyId,
-    libraryCopyUnknown: !!copyId && unknownAt === copyId,
+    libraryCopyUnknown: unknown,
     tiedCopies,
   }
 }
