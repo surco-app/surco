@@ -1262,7 +1262,7 @@
     },
     "batch": {
       "title": "Et il atterrit dans ton Apple Music.",
-      "lede": "Choisis un format et une destination et convertis tout le dossier. Avec Apple Music et Engine DJ, tu n’importes rien : le morceau apparaît dans ta bibliothèque avec sa pochette, et dans Engine DJ, avec sa note et sa playlist. Pour le reste, chacun reçoit le fichier qu’il attend.",
+      "lede": "Choisis le format et la destination et convertis le dossier entier. Tu n’importes rien. Le morceau apparaît dans Apple Music avec sa pochette, dans Engine DJ avec sa note et sa playlist, et dans rekordbox, Traktor, Serato et VirtualDJ si tu les synchronises.",
       "stage": "Conversion en AIFF…",
       "converting": "Conversion… {{done}}/{{total}}",
       "converted": "{{count}} convertis",

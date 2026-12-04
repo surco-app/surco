@@ -1260,7 +1260,7 @@
     },
     "batch": {
       "title": "E compare da sola nel tuo Apple Music.",
-      "lede": "Scegli formato e destinazione e converti l'intera cartella. In Apple Music ed Engine DJ non importi niente. Il brano compare nella tua libreria con la copertina, e in Engine DJ anche con valutazione e playlist. Agli altri lascia il file che si aspettano.",
+      "lede": "Scegli formato e destinazione e converti l’intera cartella. Non importi niente. Il brano compare in Apple Music con la copertina, in Engine DJ con valutazione e playlist, e in rekordbox, Traktor, Serato e VirtualDJ se li sincronizzi.",
       "stage": "Conversione in AIFF…",
       "converting": "Conversione… {{done}}/{{total}}",
       "converted": "{{count}} convertiti",

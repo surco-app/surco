@@ -1262,7 +1262,7 @@
     },
     "batch": {
       "title": "Und er landet in deinem Apple Music.",
-      "lede": "Wähl ein Format und ein Ziel und konvertiere den ganzen Ordner. Bei Apple Music und Engine DJ importierst du nichts: Der Track erscheint mit Cover in deiner Bibliothek, und in Engine DJ mit Bewertung und Playlist. Alle anderen bekommen die Datei, die sie erwarten.",
+      "lede": "Wähle Format und Ziel und konvertiere den ganzen Ordner. Du importierst nichts. Der Track erscheint in Apple Music mit Cover, in Engine DJ mit Bewertung und Playlist, und in rekordbox, Traktor, Serato und VirtualDJ, wenn du sie synchronisierst.",
       "stage": "Wird in AIFF konvertiert…",
       "converting": "Wird konvertiert… {{done}}/{{total}}",
       "converted": "{{count}} konvertiert",

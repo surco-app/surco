@@ -1260,7 +1260,7 @@
     },
     "batch": {
       "title": "I apareix sola al teu Apple Music.",
-      "lede": "Tria el format i la destinació i converteix la carpeta sencera. A Apple Music i a Engine DJ no has d'importar res. La pista apareix a la teva biblioteca amb la caràtula posada, i a Engine DJ, amb puntuació i playlist. Als altres els deixa el fitxer que esperen.",
+      "lede": "Tria el format i la destinació i converteix la carpeta sencera. No importes res. La pista apareix a Apple Music amb la caràtula posada, a Engine DJ amb puntuació i playlist, i a rekordbox, Traktor, Serato i VirtualDJ si els sincronitzes.",
       "stage": "Convertint a AIFF…",
       "converting": "Convertint… {{done}}/{{total}}",
       "converted": "{{count}} convertides",

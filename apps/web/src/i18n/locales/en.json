@@ -1260,7 +1260,7 @@
     },
     "batch": {
       "title": "And it lands in your Apple Music.",
-      "lede": "Pick a format and a destination and convert the whole folder. With Apple Music and Engine DJ you import nothing: the track shows up in your library with its artwork on, and on Engine DJ, with rating and playlist. Everything else gets the file it expects.",
+      "lede": "Pick a format and a destination and convert the whole folder. You import nothing. The track shows up in Apple Music with its artwork on, in Engine DJ with rating and playlist, and in rekordbox, Traktor, Serato and VirtualDJ if you sync them.",
       "stage": "Converting to AIFF…",
       "converting": "Converting… {{done}}/{{total}}",
       "converted": "{{count}} converted",

@@ -1262,7 +1262,7 @@
     },
     "batch": {
       "title": "そのままApple Musicへ。",
-      "lede": "フォーマットと保存先を選び、フォルダー全体を変換。Apple MusicやEngine DJなら、別途インポートする必要はありません。アートワーク付きでライブラリに追加され、Engine DJには評価とプレイリストも反映されます。他のアプリ向けにも、対応するファイルを出力できます。",
+      "lede": "フォーマットと保存先を選び、フォルダー全体を変換。インポートは不要です。Apple Musicにはアートワーク付きで、Engine DJには評価とプレイリスト付きで追加され、同期していればrekordbox、Traktor、Serato、VirtualDJにも入ります。",
       "stage": "AIFFに変換中…",
       "converting": "変換中… {{done}}/{{total}}",
       "converted": "{{count}} 件変換済み",

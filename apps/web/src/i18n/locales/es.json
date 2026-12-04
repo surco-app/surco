@@ -1260,7 +1260,7 @@
     },
     "batch": {
       "title": "Y aparece sola en tu Apple Music.",
-      "lede": "Elige formato y destino y convierte la carpeta entera. En Apple Music y Engine DJ no importas nada: la pista aparece en tu biblioteca con la carátula puesta, y en Engine DJ, con puntuación y playlist. A los demás les deja el archivo que esperan.",
+      "lede": "Elige formato y destino y convierte la carpeta entera. No importas nada. La pista aparece en Apple Music con la carátula puesta, en Engine DJ con puntuación y playlist, y en rekordbox, Traktor, Serato y VirtualDJ si los sincronizas.",
       "stage": "Convirtiendo a AIFF…",
       "converting": "Convirtiendo… {{done}}/{{total}}",
       "converted": "{{count}} convertidas",

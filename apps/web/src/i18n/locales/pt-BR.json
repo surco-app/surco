@@ -1260,7 +1260,7 @@
     },
     "batch": {
       "title": "E cai direto no seu Apple Music.",
-      "lede": "Escolha um formato e um destino e converta a pasta inteira. Com o Apple Music e o Engine DJ você não importa nada: a faixa aparece na sua biblioteca com a capa e, no Engine DJ, com avaliação e playlist. Todo o resto recebe o arquivo que espera.",
+      "lede": "Escolha formato e destino e converta a pasta inteira. Você não importa nada. A faixa aparece no Apple Music com a capa, no Engine DJ com nota e playlist, e no rekordbox, Traktor, Serato e VirtualDJ se você sincronizar.",
       "stage": "Convertendo para AIFF…",
       "converting": "Convertendo… {{done}}/{{total}}",
       "converted": "{{count}} convertidas",
