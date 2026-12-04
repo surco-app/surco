@@ -383,13 +383,13 @@ describe('CuesSection maximized', () => {
   // The grid is measured after the editor opens; a row that only came in with the figures
   // pushed the wave down a step under the DJ's eyes. The row holds its place from the start.
   it('holds the row for how the grid sits before it is measured, so the wave never moves down', async () => {
-    let fit: (grid: { bpm: number; firstMs: number }) => void = () => {}
+    let landFit: (grid: { bpm: number; firstMs: number }) => void = () => {}
     setup(null, READ, {
       cues: {
         gridFit: vi.fn<Api['cues']['gridFit']>(
           () =>
             new Promise((resolve) => {
-              fit = resolve
+              landFit = resolve
             }),
         ),
       },
@@ -398,7 +398,7 @@ describe('CuesSection maximized', () => {
     const row = screen.getByTestId('cues-grid-row')
     expect(screen.queryByTestId('cues-grid-windows')).toBeNull()
     expect(row.style.height).toBe('20px')
-    await act(async () => fit({ bpm: 120, firstMs: 46 }))
+    await act(async () => landFit({ bpm: 120, firstMs: 46 }))
     expect(row).toContainElement(await screen.findByTestId('cues-grid-windows'))
     expect(screen.getByTestId('cues-grid-row')).toBe(row)
   })

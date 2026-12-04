@@ -4016,12 +4016,13 @@ export default function App(): React.JSX.Element {
     similarPaths,
   )
   const matchingSelfPath = selected ? selected.inputPath.normalize('NFC') : null
+  const pathPartnersOf = useMemo(
+    () => (programAll ? pathPartners(matchingPathPairs, programAll) : null),
+    [programAll, matchingPathPairs],
+  )
   const otherPartners = useMemo(
-    () =>
-      otherOpen && matchingSelfPath && programAll
-        ? pathPartners(matchingPathPairs, matchingSelfPath, programAll)
-        : [],
-    [otherOpen, matchingSelfPath, programAll, matchingPathPairs],
+    () => (otherOpen && matchingSelfPath && pathPartnersOf ? pathPartnersOf(matchingSelfPath) : []),
+    [otherOpen, matchingSelfPath, pathPartnersOf],
   )
   const programCollection = useMemo(
     () =>
@@ -4549,10 +4550,8 @@ export default function App(): React.JSX.Element {
   const sharedMatchingPartners = useMemo(() => {
     if (!matchingSelves) return []
     if (!inRekordbox)
-      return programAll
-        ? sharedPartners(
-            matchingSelves.map(({ id }) => pathPartners(matchingPathPairs, id, programAll)),
-          )
+      return pathPartnersOf
+        ? sharedPartners(matchingSelves.map(({ id }) => pathPartnersOf(id)))
         : []
     if (!afterQueue || (!matchingEntries && writtenPairs?.length)) return []
     return sharedPartners(
@@ -4566,8 +4565,7 @@ export default function App(): React.JSX.Element {
   }, [
     matchingSelves,
     inRekordbox,
-    programAll,
-    matchingPathPairs,
+    pathPartnersOf,
     afterQueue,
     matchingEntries,
     writtenPairs,
