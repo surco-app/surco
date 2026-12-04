@@ -372,12 +372,41 @@ describe('CuesSection maximized', () => {
     await maximize()
     const checks = await screen.findByTestId('cues-grid-windows')
     const phrases = screen.getByTestId('cue-phrases')
-    expect(screen.getByTestId('cue-wave').nextElementSibling).toBe(phrases)
-    expect(phrases.nextElementSibling).toBe(checks)
+    expect(screen.getByTestId('cue-wave').nextElementSibling).toContainElement(phrases)
+    expect(phrases.parentElement?.nextElementSibling).toContainElement(checks)
     expect(screen.getAllByTestId('cue-phrase').map((l) => l.textContent)).toEqual([
       'Intro',
       'Chorus',
     ])
+  })
+
+  // The grid is measured after the editor opens; a row that only came in with the figures
+  // pushed the wave down a step under the DJ's eyes. The row holds its place from the start.
+  it('holds the row for how the grid sits before it is measured, so the wave never moves down', async () => {
+    let fit: (grid: { bpm: number; firstMs: number }) => void = () => {}
+    setup(null, READ, {
+      cues: {
+        gridFit: vi.fn<Api['cues']['gridFit']>(
+          () =>
+            new Promise((resolve) => {
+              fit = resolve
+            }),
+        ),
+      },
+    })
+    await maximize()
+    const row = screen.getByTestId('cues-grid-row')
+    expect(screen.queryByTestId('cues-grid-windows')).toBeNull()
+    expect(row.style.height).toBe('20px')
+    await act(async () => fit({ bpm: 120, firstMs: 46 }))
+    expect(row).toContainElement(await screen.findByTestId('cues-grid-windows'))
+    expect(screen.getByTestId('cues-grid-row')).toBe(row)
+  })
+
+  it('holds no row for phrases on an analysed track that has none', async () => {
+    setup()
+    await maximize()
+    expect(screen.queryByTestId('cue-phrases-row')).toBeNull()
   })
 
   it('keeps the phrases out of the folded section, which has no room for another row', async () => {
@@ -2131,6 +2160,22 @@ describe("CuesSection maximized on Surco's grid", () => {
       { ...READ, analysed: false, grid: [] },
       { cues: { surcoGrid: vi.fn<Api['cues']['surcoGrid']>(async () => SURCO) } },
     )
+
+  // Surco's own grid is never measured against the kicks, and a held row would leave a dead
+  // band over the wave for good.
+  it("holds no row for how the grid sits on Surco's grid, which is never measured", async () => {
+    onSurcoGrid()
+    await maximize()
+    expect(screen.queryByTestId('cues-grid-row')).toBeNull()
+  })
+
+  // rekordbox brings the phrases when it analyses the track, maybe while the editor is open.
+  it('holds the row for the phrases rekordbox brings once it analyses the track', async () => {
+    onSurcoGrid()
+    await maximize()
+    expect(screen.getByTestId('cue-phrases-row').style.height).toBe('20px')
+    expect(screen.queryByTestId('cue-phrases')).toBeNull()
+  })
 
   it('keeps Bar in view but off, since only rekordbox can tell where a bar starts', async () => {
     onSurcoGrid({ cueQuantize: 'bar' })
