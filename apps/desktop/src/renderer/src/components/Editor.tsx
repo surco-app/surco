@@ -1077,10 +1077,14 @@ export const Editor = memo(function Editor({
     comparedProgramCopies.map((copy) => copy.path),
   )
   // Where each tied Music entry keeps its file, so every one of them is weighed like a copy.
+  // Asked again each time the track is shown, as the single copy's location is: Music failing
+  // once (-1728, -54) is passing, and a replacement repoints an entry at a new file, so neither
+  // answer may stand for the whole session.
   const tiedLocations = useQueries({
     queries: tiedCopyIds.map((id) => ({
       queryKey: ['apple-music-entry-location', id],
-      queryFn: () => window.api.appleMusicEntryLocation(id).catch(() => ''),
+      queryFn: () => window.api.appleMusicEntryLocation(id),
+      staleTime: 0,
     })),
   })
   const tiedPaths = tiedLocations.map(({ data }) =>

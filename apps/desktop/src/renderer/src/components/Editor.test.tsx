@@ -6689,6 +6689,35 @@ describe('Editor Apple Music library section', () => {
     }
   })
 
+  // Music failing once (-1728, -54) is passing, and a replacement repoints an entry at a new
+  // file: a tied copy kept as «Not found», or at its old folder, for the whole session would be
+  // a lie. The next time the track is shown, Music is asked again.
+  it('asks Music again where the tied copies are the next time the track is shown', async () => {
+    setApi('darwin')
+    const api = window.api as unknown as Record<string, unknown>
+    api.appleMusicEntryLocation = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('-1728'))
+      .mockResolvedValueOnce('/Old/Strobe.wav')
+      .mockResolvedValue('/Music/Strobe.wav')
+    const strobe = { id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }
+    const { rerenderItem } = renderEditor(strobe, 'wav', {
+      libraryIndex: buildLibraryIndex([
+        { title: 'Strobe', artist: 'deadmau5', persistentId: '0123456789ABCDEF' },
+        { title: 'Strobe', artist: 'deadmau5', persistentId: 'FEDCBA9876543210' },
+      ]),
+    })
+    fireEvent.click(await screen.findByTestId('library-row'))
+    const folders = () =>
+      screen
+        .getAllByTestId('library-copy-row')
+        .map((copy) => within(copy).queryByTestId('library-row-format')?.textContent ?? '')
+    await waitFor(() => expect(folders()).toEqual(['', 'Old']))
+    rerenderItem({ id: 'b', meta: { title: 'Ghosts', artist: 'deadmau5' } })
+    rerenderItem(strobe)
+    await waitFor(() => expect(folders()).toEqual(['Music', 'Music']))
+  })
+
   // A matched entry Music gives no ID for cannot be located at all: that copy is not found.
   it('says the Music copy is not found when the matched entry cannot be located', async () => {
     setApi('darwin')
