@@ -92,7 +92,7 @@ export function EditorTab({
     }
   }, [ready, running])
   const sweep = similarSweep(similarStatus, listening)
-  const similar = ((): { hint: React.ReactNode; slot: React.ReactNode } => {
+  const similar = ((): { hint: React.ReactNode; slot: React.ReactNode; explains?: boolean } => {
     if (sweep?.stage === 'download') {
       const { done, total } = downloadMegabytes(sweep)
       const hint = tr('settings.similarSoundDownloading', {
@@ -149,7 +149,11 @@ export function EditorTab({
           </button>
         ),
       }
-    return { hint: tr('settings.similarSoundHint', { mb: EMBEDDING_TOTAL_MB }), slot: null }
+    return {
+      hint: tr('settings.similarSoundHint', { mb: EMBEDDING_TOTAL_MB }),
+      slot: null,
+      explains: true,
+    }
   })()
   const sample: TrackMetadata = {
     ...SAMPLE_META,
@@ -265,6 +269,8 @@ export function EditorTab({
             label={tr('settings.similarSound')}
             searchId="similarSound"
             hint={similar.hint}
+            // The status line is the only place that says the engine finished, so it is not an explanation to hide
+            hintAlways={!similar.explains}
             action={
               // Reserved in every state, so the ring, the tick and the retry never resize the row
               <span

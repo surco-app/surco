@@ -11,6 +11,7 @@ import type { SyncedDraft } from '../../lib/settingsDraft'
 import { formatCount } from '../../lib/stats'
 import { installApi } from '../../test/api'
 import { EditorTab } from './EditorTab'
+import { SettingsHintsVisible } from './SettingsPrimitives'
 
 afterEach(cleanup)
 
@@ -361,6 +362,34 @@ describe('EditorTab sound engine checkbox', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByTestId('settings-similar-progress')).toBeNull()
+  })
+
+  it('keeps the status line with explanations off, since it is the only place that says the engine finished', async () => {
+    installApi({
+      similar: {
+        status: async () => ({ state: 'ready' }),
+        onStatus: () => () => {},
+        enable: vi.fn(),
+        disable: vi.fn(),
+        compute: async () => false,
+        missing: async () => [],
+        rank: async () => [],
+        heard: vi.fn().mockResolvedValue(0),
+      },
+    })
+    render(
+      <SettingsHintsVisible value={false}>
+        <EditorTab
+          synced={synced}
+          patch={vi.fn()}
+          similarSound
+          onSimilarSound={vi.fn()}
+          listening={null}
+        />
+      </SettingsHintsVisible>,
+    )
+    await screen.findByTestId('settings-similar-ready')
+    expect(await screen.findByText(i18n.t('settings.similarSoundDownloaded'))).toBeInTheDocument()
   })
 
   it('names only the engine when no track has been heard yet', async () => {
