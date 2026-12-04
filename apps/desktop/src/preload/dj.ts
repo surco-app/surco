@@ -2,6 +2,7 @@ import type { IpcRenderer } from 'electron'
 import {
   DJ_CONFIRM_CLOSE,
   DJ_CONFIRM_CLOSE_REPLY,
+  DJ_CONFIRM_CLOSE_SEEN,
   DJ_CUE_QUEUE_APPLIED,
   DJ_CUE_QUEUE_CHANGED,
   DJ_SYNC_ISSUE,
@@ -50,7 +51,10 @@ export function createDjApi(ipc: DjIpc): DjApi {
     askToApply: (programs) => ipc.invoke('dj:ask-to-apply', programs),
     quitProgram: (program) => ipc.invoke('dj:quit-program', program),
     onConfirmClose: (cb) => {
-      const listener = (_event: unknown, question: DjConfirmClose): void => cb(question)
+      const listener = (_event: unknown, question: DjConfirmClose): void => {
+        ipc.send(DJ_CONFIRM_CLOSE_SEEN, question.id)
+        cb(question)
+      }
       ipc.on(DJ_CONFIRM_CLOSE, listener)
       return () => {
         ipc.removeListener(DJ_CONFIRM_CLOSE, listener)

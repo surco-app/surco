@@ -1,7 +1,12 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow, IpcMain, MessageBoxOptions } from 'electron'
-import { describe, expect, it, vi } from 'vitest'
-import { DJ_CONFIRM_CLOSE, DJ_CONFIRM_CLOSE_REPLY, type DjConfirmClose } from '../shared/djApi'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  DJ_CONFIRM_CLOSE,
+  DJ_CONFIRM_CLOSE_REPLY,
+  DJ_CONFIRM_CLOSE_SEEN,
+  type DjConfirmClose,
+} from '../shared/djApi'
 import { createWindowConfirm } from './windowConfirm'
 
 const OPTS: MessageBoxOptions = {
@@ -31,8 +36,14 @@ function setup() {
   const sent = (): DjConfirmClose => win.webContents.send.mock.calls[0][1]
   const reply = (id: number, confirmed: boolean, sender: unknown = win.webContents) =>
     ipc.emit(DJ_CONFIRM_CLOSE_REPLY, { sender }, id, confirmed)
-  return { ask, native, win: win as unknown as BrowserWindow, rawWin: win, sent, reply }
+  const seen = (id: number, sender: unknown = win.webContents) =>
+    ipc.emit(DJ_CONFIRM_CLOSE_SEEN, { sender }, id)
+  return { ask, native, win: win as unknown as BrowserWindow, rawWin: win, sent, reply, seen }
 }
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('createWindowConfirm', () => {
   it("asks in Surco's own dialog with the native wording, so the question looks like the rest of the app", async () => {
@@ -127,5 +138,39 @@ describe('createWindowConfirm', () => {
     const answer = ask(rawWin as unknown as BrowserWindow, OPTS)
     rawWin.webContents.emit('render-process-gone', {}, { reason: 'crashed' })
     expect(await answer).toBe(1)
+  })
+
+  // A page showing its error screen has no dialog to show the question in, and the write
+  // that asked would wait until the window closed.
+  it('asks in the native dialog when the page never says it got the question', async () => {
+    vi.useFakeTimers()
+    const { ask, native, win, sent, reply } = setup()
+    native.mockResolvedValue(1)
+    const answer = ask(win, OPTS)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(native).toHaveBeenCalledWith(win, OPTS)
+    expect(await answer).toBe(1)
+    reply(sent().id, true)
+    expect(native).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the question in its own dialog once the page says it got it', async () => {
+    vi.useFakeTimers()
+    const { ask, native, win, sent, reply, seen } = setup()
+    const answer = ask(win, OPTS)
+    seen(sent().id)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(native).not.toHaveBeenCalled()
+    reply(sent().id, true)
+    expect(await answer).toBe(0)
+  })
+
+  it('does not take another window saying it got the question as this page having it', async () => {
+    vi.useFakeTimers()
+    const { ask, native, win, sent, seen } = setup()
+    void ask(win, OPTS)
+    seen(sent().id, fakeWindow().webContents)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(native).toHaveBeenCalledWith(win, OPTS)
   })
 })

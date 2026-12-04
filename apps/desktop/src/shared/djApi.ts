@@ -73,6 +73,7 @@ export const DJ_CUE_QUEUE_APPLIED = 'dj:cueQueueApplied'
 export const DJ_SYNC_ISSUE = 'dj:syncIssue'
 export const DJ_CONFIRM_CLOSE = 'dj:confirm-close'
 export const DJ_CONFIRM_CLOSE_REPLY = 'dj:confirm-close-reply'
+export const DJ_CONFIRM_CLOSE_SEEN = 'dj:confirm-close-seen'
 
 export interface DjConfirmClose {
   id: number
