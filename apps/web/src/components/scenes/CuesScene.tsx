@@ -170,14 +170,31 @@ export default function CuesScene() {
                 {t('home.cues.discard')}
               </span>
               <span
-                ref={save}
-                className="flex h-8 items-center rounded-lg border border-line bg-surface2 px-3 text-xs font-semibold whitespace-nowrap text-fg transition-[opacity,transform] duration-200"
+                className="flex h-8 text-xs font-semibold whitespace-nowrap transition-[opacity,transform] duration-200"
                 style={{
                   opacity: unsaved ? 1 : 0.4,
                   transform: frame.savePressed ? 'scale(0.96)' : 'none',
                 }}
               >
-                {t('home.cues.save')}
+                <span
+                  ref={save}
+                  className={`flex items-center rounded-l-lg border px-3 transition-colors duration-200 ${
+                    unsaved
+                      ? 'border-transparent bg-blue/15 text-blue'
+                      : 'border-line bg-surface2 text-fg'
+                  }`}
+                >
+                  {t('home.cues.save')}
+                </span>
+                <span
+                  className={`flex items-center rounded-r-lg border border-l-0 pr-2 pl-1.5 transition-colors duration-200 ${
+                    unsaved
+                      ? 'border-transparent bg-blue/15 text-blue'
+                      : 'border-line bg-surface2 text-muted'
+                  }`}
+                >
+                  <Glyph size={12}>{ICONS.chevron}</Glyph>
+                </span>
               </span>
             </span>
           </div>
@@ -206,20 +223,19 @@ export default function CuesScene() {
                 transition: VIEW_SLIDE,
               }}
             >
-              {ZOOM_LINES.map((bar) => (
-                <i
-                  key={bar}
-                  className={`absolute inset-y-0 block w-px ${bar % 16 === 0 ? 'bg-faint/25' : bar % 4 === 0 ? 'bg-faint/15' : 'bg-faint/[0.07]'}`}
-                  style={{ left: `${at(bar, CUES_ZOOM.from, CUES_ZOOM.span)}%` }}
-                >
-                  {bar % 4 === 0 && (
-                    <i className="absolute top-0 left-0 block h-1.5 w-px bg-red/60" />
-                  )}
-                </i>
-              ))}
               <span className="absolute inset-x-0 top-6 bottom-2">
                 <AppWave values={CUES_ZOOM_ENVELOPE} />
               </span>
+              {/* As the app draws a zoomed-out grid since 1.47: each bar's first beat in red
+                  over the wave, the beats too close together to draw, and one bar in eight
+                  where even the bars crowd, as on a phone. */}
+              {ZOOM_LINES.map((bar) => (
+                <i
+                  key={bar}
+                  className={`absolute top-5 bottom-0 w-px bg-red opacity-90 ${bar % 8 === 0 ? 'block' : 'hidden sm:block'}`}
+                  style={{ left: `${at(bar, CUES_ZOOM.from, CUES_ZOOM.span)}%` }}
+                />
+              ))}
               {shown && (
                 <i
                   className={`absolute top-4 bottom-0 block border-l ${frame.pressed ? 'border-solid border-fg' : 'border-dashed border-fg/70'}`}
