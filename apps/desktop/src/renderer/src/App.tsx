@@ -1091,8 +1091,6 @@ export default function App(): React.JSX.Element {
     onNoAudioFound: reportNoAudioFound,
     onMetaReadFailed: (count) =>
       pushImportNotice(store, 'meta-read-failed', tr('notices.metaReadFailed', { count })),
-    onMetaFilesMissing: (count) =>
-      pushImportNotice(store, 'meta-files-missing', tr('notices.metaFilesMissing', { count })),
     // Music may have moved them, in a folder a read took as unmoved from one file: the open
     // playlist is then read again at their new files, and that read says what is still missing.
     // The snapshot painted while Music is read is left alone, so Music is not asked twice.

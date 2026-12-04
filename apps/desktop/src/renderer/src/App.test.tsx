@@ -10379,8 +10379,9 @@ describe('App import skeleton', () => {
 
   // A Tracks row reopened from last session whose file was deleted or moved since was
   // reported as a file whose tags could not be read, which sends the DJ to retag a file
-  // that is not damaged, only gone.
-  it('says a reopened file is no longer where it was instead of saying its tags could not be read', async () => {
+  // that is not damaged, only gone. Its row says so; a notice counting the gone files
+  // without naming them only sent the DJ looking for which.
+  it('marks a reopened file that is gone on its row, with no notice', async () => {
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/music/gone.mp3']),
       expandPaths: vi.fn().mockResolvedValue(['/music/gone.mp3']),
@@ -10395,12 +10396,10 @@ describe('App import skeleton', () => {
     })
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
-    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
-      i18n.t('notices.metaFilesMissing', { count: 1 }),
+    await waitFor(() =>
+      expect(screen.getByTestId('track-row')).toHaveAttribute('data-file-missing', 'true'),
     )
-    expect(screen.getByTestId('app-notice')).not.toHaveTextContent(
-      i18n.t('notices.metaReadFailed', { count: 1 }),
-    )
+    expect(screen.queryByTestId('app-notice')).toBeNull()
   })
 
   // The rows are editable from the instant they land, so a slow read (cloud folder) can

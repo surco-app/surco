@@ -123,11 +123,8 @@ interface Params {
   // say so — those rows silently showing only file-name data used to read as "this
   // file has no tags" when the real tags were just unreadable.
   onMetaReadFailed: (count: number) => void
-  // How many of those failed because no file was at the path any more, told apart so the
-  // notice sends the DJ looking for a moved file instead of blaming its tags.
-  onMetaFilesMissing?: (count: number) => void
   // How many rows of an open playlist went because the background check found their files
-  // gone, so App can say so as it does for the ones missing when the playlist opens.
+  // gone, so App can count them with the ones missing when the playlist opens.
   onSourceFilesGone?: (count: number) => void
   // The Music tracks of a playlist being opened whose files the disk lacks, with those files.
   // Gives the ones Music has at a new file: the playlist is read again, so they are not missing.
@@ -226,7 +223,6 @@ export function useTrackLibrary({
   onDuplicatesSkipped,
   onNoAudioFound,
   onMetaReadFailed,
-  onMetaFilesMissing,
   onSourceFilesGone,
   onMusicFilesGone,
   onPathsAdded,
@@ -309,8 +305,6 @@ export function useTrackLibrary({
   onNoAudioFoundRef.current = onNoAudioFound
   const onMetaReadFailedRef = useRef(onMetaReadFailed)
   onMetaReadFailedRef.current = onMetaReadFailed
-  const onMetaFilesMissingRef = useRef(onMetaFilesMissing)
-  onMetaFilesMissingRef.current = onMetaFilesMissing
   const onPathsAddedRef = useRef(onPathsAdded)
   onPathsAddedRef.current = onPathsAdded
 
@@ -562,12 +556,12 @@ export function useTrackLibrary({
             // the pill's end, not a moment after it.
             flushMetaPatches()
             const failedRows = tracksRef.current.filter((t) => importFailed.current.has(t.id))
+            // A file that is gone is not a file whose tags could not be read; its row says so.
             const missing = failedRows.filter((t) => importMissing.current.has(t.id)).length
             const failed = failedRows.length - missing
             importFailed.current = new Set()
             importMissing.current = new Set()
             if (failed > 0) onMetaReadFailedRef.current(failed)
-            if (missing > 0) onMetaFilesMissingRef.current?.(missing)
           } else {
             progressPending.current = true
             scheduleMetaFlush()

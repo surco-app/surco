@@ -1936,10 +1936,9 @@ describe('useTrackLibrary meta read failures', () => {
 
   // A Tracks row restored from last session whose file was deleted or moved since fails
   // its read like a damaged file, and the notice said the tags could not be read. The file
-  // is not damaged, it is gone, and the DJ needs to look for it, not retag it.
-  it('reports a file that is no longer there apart from a file it could not read', async () => {
+  // is not damaged, it is gone: its row says so, and it is no file the notice counts.
+  it('marks a file that is no longer there apart from a file it could not read', async () => {
     const onMetaReadFailed = vi.fn()
-    const onMetaFilesMissing = vi.fn()
     setApi({
       readMeta: vi.fn((path: string) =>
         Promise.resolve({
@@ -1962,7 +1961,6 @@ describe('useTrackLibrary meta read failures', () => {
         onDuplicatesSkipped: vi.fn(),
         onNoAudioFound: vi.fn(),
         onMetaReadFailed,
-        onMetaFilesMissing,
       }),
     )
     await act(() =>
@@ -1973,7 +1971,6 @@ describe('useTrackLibrary meta read failures', () => {
     const bad = result.current.tracks.find((t) => t.fileName.includes('bad'))
     expect(gone?.metaFileMissing).toBe(true)
     expect(bad?.metaFileMissing).toBeUndefined()
-    expect(onMetaFilesMissing).toHaveBeenCalledExactlyOnceWith(2)
     expect(onMetaReadFailed).toHaveBeenCalledExactlyOnceWith(1)
   })
 
