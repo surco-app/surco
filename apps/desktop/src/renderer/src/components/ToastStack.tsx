@@ -26,6 +26,9 @@ const PILE_PEEK_PX = 7
 const PILE_SHRINK = 0.05
 const PILE_SHOWN = 3
 const PILE_GAP_PX = 6
+// Clicks fall through the gaps between spread cards, so the pointer leaves the pile on its way
+// from one card to the next; the fold waits long enough for it to arrive.
+const PILE_FOLD_DELAY_MS = 250
 const PLAYER_CLEARANCE_PX = 8
 const ROWS_SHOWN = 3
 
@@ -204,6 +207,8 @@ export function ToastStack({
   // Hovering the pile or tabbing into it spreads it into a list, so every notice can be read
   // and reached; left alone it folds back to the newest one with the older ones peeking.
   const [spread, setSpread] = useState(false)
+  const foldTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(foldTimer.current), [])
   const slots = useRef(new Map<string, HTMLDivElement>())
   const [heights, setHeights] = useState<Record<string, number>>({})
   const [widths, setWidths] = useState<Record<string, number>>({})
@@ -259,8 +264,14 @@ export function ToastStack({
         pointerEvents: 'none',
       }}
       className="fixed z-50 transition-[bottom,height] duration-200 ease-standard motion-reduce:transition-none"
-      onPointerEnter={() => setSpread(true)}
-      onPointerLeave={() => setSpread(false)}
+      onPointerEnter={() => {
+        clearTimeout(foldTimer.current)
+        setSpread(true)
+      }}
+      onPointerLeave={() => {
+        clearTimeout(foldTimer.current)
+        foldTimer.current = setTimeout(() => setSpread(false), PILE_FOLD_DELAY_MS)
+      }}
       onFocus={() => setSpread(true)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setSpread(false)

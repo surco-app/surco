@@ -322,7 +322,10 @@ describe('ToastStack', () => {
         expect(slot).not.toHaveAttribute('inert')
       }
       expect(pile().style.height).toBe(`${3 * tall + 12}px`)
+      vi.useFakeTimers()
       fireEvent.pointerLeave(pile())
+      act(() => vi.advanceTimersByTime(250))
+      vi.useRealTimers()
       expect(slots()[1]).toHaveAttribute('data-behind')
     })
 
@@ -646,9 +649,34 @@ describe('ToastStack', () => {
       act(() => vi.advanceTimersByTime(10_000))
       expect(onExpire).not.toHaveBeenCalled()
       fireEvent.pointerLeave(screen.getByTestId('toast-pile'))
+      act(() => vi.advanceTimersByTime(250))
       act(() => vi.advanceTimersByTime(4000))
       expect(onExpire).toHaveBeenCalledWith('a')
       expect(onExpire).toHaveBeenCalledWith('b')
+    })
+
+    // The pile lets clicks through the gaps between its cards, so the pointer leaves it on its
+    // way from one card up to the next. Folding right then tucked the card being reached for
+    // behind the front one, and its button (rekordbox's Close now) could never be pressed.
+    it('stays spread while the pointer crosses the gap between two notices', () => {
+      render(
+        <ToastStack
+          toasts={[toast({ id: 'a' }), toast({ id: 'b' })]}
+          onExpire={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      )
+      const pile = screen.getByTestId('toast-pile')
+      fireEvent.pointerEnter(pile)
+      fireEvent.pointerLeave(pile)
+      expect(pile).toHaveAttribute('data-spread', 'true')
+      act(() => vi.advanceTimersByTime(100))
+      fireEvent.pointerEnter(pile)
+      act(() => vi.advanceTimersByTime(1000))
+      expect(pile).toHaveAttribute('data-spread', 'true')
+      fireEvent.pointerLeave(pile)
+      act(() => vi.advanceTimersByTime(300))
+      expect(pile).not.toHaveAttribute('data-spread')
     })
 
     // The re-push brings a fresh deadline, so the clock starts over even though the card
@@ -709,6 +737,7 @@ describe('ToastStack', () => {
       act(() => vi.advanceTimersByTime(10_000))
       expect(onExpire).not.toHaveBeenCalled()
       fireEvent.pointerLeave(screen.getByTestId('app-notice'))
+      act(() => vi.advanceTimersByTime(250))
       act(() => vi.advanceTimersByTime(2999))
       expect(onExpire).not.toHaveBeenCalled()
       act(() => vi.advanceTimersByTime(1))
