@@ -724,8 +724,8 @@ describe('LibrarySection', () => {
       ).toBeNull()
     })
 
-    // Rows keep their shape while the search lands: the state place, the chevron place and the
-    // second line are all there whether the row ends up with a copy or without one.
+    // Rows keep their shape while the search lands: the state place and the chevron place are
+    // there whether the row ends up with a copy or without one.
     it.each([
       ['searching', searching],
       ['absent', absent],
@@ -734,7 +734,27 @@ describe('LibrarySection', () => {
       const libraryRow = screen.getByTestId('library-row')
       expect(within(libraryRow).getByTestId('library-row-state-slot')).toBeInTheDocument()
       expect(within(libraryRow).getByTestId('library-row-chevron-slot')).toBeInTheDocument()
-      expect(within(libraryRow).getByTestId('library-row-meta')).toBeInTheDocument()
+    })
+
+    // A search still running may land a format, so its second line waits for it.
+    it('keeps the second line of a searching row for the format that may land', () => {
+      mount({ rows: [searching({ id: 'appleMusic', name: 'Apple Music' })] })
+      expect(screen.getByTestId('library-row-meta')).toBeInTheDocument()
+    })
+
+    // A settled row with nothing to say under its name left an empty line there, and the name
+    // sat high beside a centred state. The name now fills both lines' height, centred.
+    it.each([
+      ['absent', 'absent'],
+      ['missing', 'missing'],
+    ] as const)('leaves no empty line under the name of a %s row', (_, verdict) => {
+      mount({ rows: [absent({ id: 'appleMusic', name: 'Apple Music', verdict })] })
+      const libraryRow = screen.getByTestId('library-row')
+      expect(within(libraryRow).queryByTestId('library-row-meta')).toBeNull()
+      expect(within(libraryRow).getByTestId('library-row-name')).toHaveAttribute(
+        'data-centred',
+        'true',
+      )
     })
 
     // Searching is a row's own wait: the boceto keeps the header empty, and «Comparing» in the

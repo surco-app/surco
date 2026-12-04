@@ -238,9 +238,8 @@ const rowClass =
 // A hairline between programs, never between a row and its own comparison below it.
 const ruled = 'border-t border-[var(--color-line)]'
 
-// A row still searching may land a copy with a format, and one that lacks the track keeps the
-// line too, so the card is as tall before the search as after it. A copy not found keeps it
-// for the same reason: a search can end there too.
+// A row still searching, or one that lacks the track, has a state to say even with no copy to
+// compare, so the header keeps a place for it.
 const waitsOrLacks = (verdict: LibraryVerdict | null): boolean =>
   verdict === 'searching' || verdict === 'absent'
 
@@ -265,6 +264,10 @@ function LibraryRowItem({
   // The same length as this file says nothing; another version is told apart by it.
   const duration =
     verdict === 'different' && row.durationSec != null ? formatTime(row.durationSec) : null
+  // A settled row with nothing under its name keeps the two lines' height, so the card stays
+  // as tall as before the search (the name's line and the smaller format's), but drops the empty
+  // line and centres the name beside its state.
+  const nameOnly = !row.format && !duration && (verdict === 'absent' || verdict === 'missing')
   const rowContent = (
     <>
       {!nested && (
@@ -278,13 +281,13 @@ function LibraryRowItem({
           <LibraryIcon size={14} />
         </span>
       )}
-      <span className="grid min-w-0 flex-1 leading-[1.3]">
+      <span
+        data-testid="library-row-name"
+        data-centred={nameOnly}
+        className={`grid min-w-0 flex-1 leading-[1.3] ${nameOnly ? 'min-h-[calc(1.3em+1.3*var(--text-label))] content-center' : ''}`}
+      >
         <span className="min-h-[1.3em] truncate text-fg">{row.name}</span>
-        {(row.format ||
-          duration ||
-          row.comparable ||
-          waitsOrLacks(verdict) ||
-          verdict === 'missing') && (
+        {!nameOnly && (row.format || duration || row.comparable || verdict === 'searching') && (
           <span
             data-testid="library-row-meta"
             className="min-h-[1.3em] truncate text-label text-fg-faint tabular-nums"
