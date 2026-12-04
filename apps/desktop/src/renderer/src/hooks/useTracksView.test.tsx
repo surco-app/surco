@@ -63,7 +63,10 @@ function setup(
   return { ...rendered, client }
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('useTracksView', () => {
   // The list's verdict dots read from the same query cache the hover prefetch, the
@@ -477,6 +480,35 @@ describe('useTracksView', () => {
   // sweep over 20,000 tracks landing a probe nearly every frame kept the renderer busy half
   // the time. The first verdict still shows on the next frame, so a row hovered on its own
   // answers at once; the ones that follow within LIST_REFRESH_MS wait and paint together.
+  // Hovering a row starts its fetch and lands the cached result a moment later. Marking the
+  // row as analysing is no reason to spend the immediate paint: it would hold the result
+  // that follows for the rest of the window, and the dot would trail the hover by 500 ms.
+  it('shows a hovered row’s result on the next frame, not held behind its own analysing mark', async () => {
+    vi.useFakeTimers({
+      toFake: [
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'setTimeout',
+        'clearTimeout',
+        'performance',
+      ],
+    })
+    const client = new QueryClient()
+    const { result } = setup([track('a')], client)
+
+    await act(async () => {
+      void client.fetchQuery({
+        queryKey: ['spectrogram', '/music/a.wav'],
+        queryFn: () => new Promise((resolve) => setTimeout(() => resolve(spectrum), 150)),
+      })
+      vi.advanceTimersToNextFrame()
+      await vi.advanceTimersByTimeAsync(150)
+      vi.advanceTimersToNextFrame()
+    })
+
+    expect(result.current.tracksView[0].spectrum).toEqual(spectrum)
+  })
+
   it('paints a lone verdict at once but gathers the ones right after it into one repaint', () => {
     vi.useFakeTimers({
       toFake: [

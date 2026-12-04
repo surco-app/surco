@@ -96,18 +96,31 @@ export function useTracksView(
     (onChange: () => void) => {
       let frame = 0
       let timer: ReturnType<typeof setTimeout> | undefined
+      // performance.now, not Date.now: a wall clock set back (or stepped by NTP on wake) would
+      // arm a wait as long as the step and freeze the list until it ran out.
       let lastPaint = Number.NEGATIVE_INFINITY
+      const publish = (): void => {
+        if (stateRef.current) stateRef.current.shown = stateRef.current.snapshot
+      }
       const paint = (): void => {
         frame = requestAnimationFrame(() => {
           frame = 0
-          lastPaint = Date.now()
-          if (stateRef.current) stateRef.current.shown = stateRef.current.snapshot
+          lastPaint = performance.now()
+          publish()
           onChange()
         })
       }
-      const notify = (): void => {
-        if (frame || timer) return
-        const wait = lastPaint + LIST_REFRESH_MS - Date.now()
+      // A slot that only started fetching waits for the next batch and leaves the immediate
+      // paint alone: a hovered row marks itself analysing a moment before its result lands,
+      // and spending the paint on the mark held the result for the rest of the window.
+      const notify = (result: boolean): void => {
+        if (frame) return
+        const wait = result ? lastPaint + LIST_REFRESH_MS - performance.now() : LIST_REFRESH_MS
+        if (timer) {
+          if (!result || wait > 0) return
+          clearTimeout(timer)
+          timer = undefined
+        }
         if (wait <= 0) {
           paint()
           return
@@ -124,17 +137,29 @@ export function useTracksView(
         if (!(snapshot.SNAPSHOT_FAMILIES as readonly string[]).includes(name)) return
         const index = state.indexByPath.get(path)
         if (index === undefined) return
-        const patched = snapshot.patchSnapshot(
-          state.snapshot,
-          index,
-          path,
-          snapshot.cacheLookup(client),
-        )
-        if (patched === state.snapshot) return
+        const prev = state.snapshot
+        const patched = snapshot.patchSnapshot(prev, index, path, snapshot.cacheLookup(client))
+        if (patched === prev) return
         state.snapshot = patched
-        notify()
+        notify(
+          patched.spectra[index].data !== prev.spectra[index].data ||
+            patched.waves !== prev.waves ||
+            patched.scans !== prev.scans ||
+            patched.lufs !== prev.lufs,
+        )
       })
+      // The snapshot was built during render, before this subscription existed: a result that
+      // landed in between fired no event this list heard, and an unchanged set never rebuilds.
+      const state = stateRef.current
+      if (state) {
+        state.snapshot = snapshot.buildCacheSnapshot(state.tracks, snapshot.cacheLookup(client))
+        publish()
+        onChange()
+      }
       return () => {
+        // A batch still waiting goes out with the next render rather than being dropped: a
+        // new subscription would otherwise start from the old shown snapshot.
+        if (frame || timer) publish()
         cancelAnimationFrame(frame)
         clearTimeout(timer)
         unsubscribe()
