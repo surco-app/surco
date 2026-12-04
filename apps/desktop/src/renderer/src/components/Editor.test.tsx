@@ -9425,9 +9425,9 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
     expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
   })
 
-  // A track the library lacks says so while Discogs is still searching; Discogs may still
-  // flip it to owned later.
-  it('says Music lacks the track while Discogs is still searching for it', async () => {
+  // Discogs may still flip a track the library lacks to owned, so while it searches the row
+  // is searching too: «You don't have it» said then could be taken back a moment later.
+  it('keeps Music searching while Discogs is still searching for the track', async () => {
     setApi()
     let release_: () => void = () => {}
     const gate = new Promise<unknown[]>((res) => {
@@ -9446,8 +9446,40 @@ describe('Editor Apple Music section via the Discogs suggestion', () => {
     )
     fireEvent.keyDown(screen.getByTestId('discogs-query'), { key: 'Enter' })
     await waitFor(() => expect(window.api.search).toHaveBeenCalled())
-    expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'absent')
+    expect(screen.getByTestId('library-row-state')).toHaveAttribute('data-state', 'searching')
+    expect(screen.queryByTestId('library-verdict')).toBeNull()
     release_()
+  })
+
+  // A DJ program is looked up with the suggestion's spelling too, so it waits on Discogs the
+  // same way before saying the DJ lacks the track.
+  it('keeps a DJ program searching while Discogs is still searching for the track', async () => {
+    setApi()
+    let release_: () => void = () => {}
+    const gate = new Promise<unknown[]>((res) => {
+      release_ = () => res([])
+    })
+    const api = window.api as unknown as Record<string, unknown>
+    api.search = vi.fn(() => gate)
+    api.dj = djReads({
+      rekordbox: {
+        collection: async () => [
+          { contentId: '1', path: '/r/Other.wav', title: 'Other', artist: 'Someone' },
+        ],
+      },
+    })
+    renderEditor(
+      { id: 'a', query: 'some album', meta: { title: 'track two remix', artist: 'Nobody' } },
+      'wav',
+      { addToAppleMusic: false, syncRekordbox: true },
+    )
+    fireEvent.keyDown(screen.getByTestId('discogs-query'), { key: 'Enter' })
+    await waitFor(() => expect(window.api.search).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 50))
+    const state = () => within(screen.getByTestId('library-row')).getByTestId('library-row-state')
+    expect(state()).toHaveAttribute('data-state', 'searching')
+    release_()
+    await waitFor(() => expect(state()).toHaveAttribute('data-state', 'absent'))
   })
 
   // Once the search settles with no owning match, Music still lacks the track.

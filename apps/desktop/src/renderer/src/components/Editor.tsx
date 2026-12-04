@@ -2106,6 +2106,10 @@ export const Editor = memo(function Editor({
       onToggleComparison: () => toggleOpen(openKey, comparisonOpen),
     }
   }
+  // A confident Discogs suggestion can still find the track under its release's spelling, so
+  // a library with no match yet is still searched while Discogs is: saying the DJ lacks it
+  // then could be taken back a moment later.
+  const discogsSettling = browser.busy || browser.searchPending || browser.discogsRetryAt !== null
   // A program holding the track only without a file (a streaming entry) has it: its copy is
   // not found, as Music says of an entry it cannot locate, never that the DJ lacks the track.
   const programRows = programLibraries.map(({ program, searching, fileless }) => {
@@ -2115,7 +2119,7 @@ export const Editor = memo(function Editor({
       : rowWithoutCopy(
           program,
           LIBRARY_NAME[program],
-          searching ? 'searching' : fileless ? 'missing' : 'absent',
+          searching || discogsSettling ? 'searching' : fileless ? 'missing' : 'absent',
         )
   })
   // Music is a library only while its snapshot is on its way or in: one that failed, or that
@@ -2123,7 +2127,11 @@ export const Editor = memo(function Editor({
   const musicLibraryRow =
     musicRow ??
     (librarySource === 'appleMusic' && (inLibrary === 'no' || libraryLoading)
-      ? rowWithoutCopy('appleMusic', 'Apple Music', inLibrary === 'idle' ? 'searching' : 'absent')
+      ? rowWithoutCopy(
+          'appleMusic',
+          'Apple Music',
+          inLibrary === 'idle' || discogsSettling ? 'searching' : 'absent',
+        )
       : null)
   const libraryRows = [...(musicLibraryRow ? [musicLibraryRow] : []), ...programRows]
   const showLibrary = libraryShown && libraryRows.length > 0
