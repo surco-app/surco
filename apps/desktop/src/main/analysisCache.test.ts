@@ -12,7 +12,13 @@ vi.mock('electron', () => {
 
 // Counts the stats in flight, for the whole-cache walks: launching one per entry at once
 // held the main thread for ~0.5 s at startup with 150,000 entries (measured 04/12).
-const statFlight = vi.hoisted(() => ({ now: 0, max: 0 }))
+// The hooks stand in for another part of the app touching an entry during the walk.
+const statFlight = vi.hoisted(() => ({
+  now: 0,
+  max: 0,
+  gone: (_path: string): boolean => false,
+  after: async (_path: string): Promise<void> => {},
+}))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs/promises')>()
   return {
@@ -21,7 +27,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       statFlight.now += 1
       statFlight.max = Math.max(statFlight.max, statFlight.now)
       try {
-        return await real.stat(...args)
+        if (statFlight.gone(String(args[0])))
+          throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+        const result = await real.stat(...args)
+        await statFlight.after(String(args[0]))
+        return result
       } finally {
         statFlight.now -= 1
       }
@@ -406,6 +416,7 @@ describe('walking a big cache', () => {
 
   it('sizes the cache for Settings a few hundred entries at a time, for the same reason', async () => {
     expect(await analysisCacheStats()).toEqual({ files: ENTRIES, bytes: ENTRIES * 2 })
+    expect(statFlight.max).toBeGreaterThan(0)
     expect(statFlight.max).toBeLessThanOrEqual(ENTRIES / 4)
   })
 })
@@ -413,6 +424,8 @@ describe('walking a big cache', () => {
 describe('pruneAnalysisCache', () => {
   beforeEach(() => {
     rmSync(join(app.getPath('userData'), 'analysis-cache'), { recursive: true, force: true })
+    statFlight.gone = () => false
+    statFlight.after = async () => {}
   })
 
   const cacheDir = (): string => join(app.getPath('userData'), 'analysis-cache')
@@ -444,6 +457,42 @@ describe('pruneAnalysisCache', () => {
     await cachedAnalysis('demo', files[1], recompute)
     await cachedAnalysis('demo', files[2], recompute)
     expect(recompute).toHaveBeenCalledTimes(2)
+  })
+
+  // The walk over a big cache takes seconds, and the app keeps dropping entries meanwhile
+  // (a re-analysis, a recompute's projection, Settings' empty cache): one of them gone
+  // must not cancel the whole run and leave the cache over its budget.
+  it('still prunes when an entry disappears during the walk', async () => {
+    const files = await Promise.all([makeFile(), makeFile(), makeFile()])
+    const vanished = await entryAged(files[0], 10)
+    const oldest = await entryAged(files[1], 30)
+    const kept = await entryAged(files[2], 20)
+    const oneEntry = (await stat(kept)).size
+    statFlight.gone = (path) => path === vanished
+
+    await pruneAnalysisCache(oneEntry, undefined, 0)
+
+    expect(existsSync(oldest)).toBe(false)
+    expect(existsSync(kept)).toBe(true)
+  })
+
+  // A hit during the walk makes the entry recent after its date was taken: evicting it on
+  // that old date threw away what the list had just shown.
+  it('keeps an entry read after the walk took its date', async () => {
+    const [old, newer] = await Promise.all([makeFile(), makeFile()])
+    const oldEntry = await entryAged(old, 100)
+    await entryAged(newer, 50)
+    const oneEntry = (await stat(oldEntry)).size
+    statFlight.after = async (path) => {
+      if (path !== oldEntry) return
+      statFlight.after = async () => {}
+      const now = new Date()
+      await utimes(oldEntry, now, now)
+    }
+
+    await pruneAnalysisCache(oneEntry, undefined, 0)
+
+    expect(existsSync(oldEntry)).toBe(true)
   })
 
   // Reading an entry is what makes it worth keeping. Ordering by write time alone
