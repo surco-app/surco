@@ -280,6 +280,21 @@ describe('the fake Music library answers like the real scripts', () => {
     expect(readFileSync(outPath, 'utf8')).toBe('cover.jpg')
   })
 
+  // The real fetch hands back the covers already on disk with Music closed; a fake that hands
+  // back none would let a scenario pass on what the app never does.
+  it('hands back the covers already on disk and opens nothing while Music is closed', async () => {
+    const entry = music.addEntry({ location: file('d.aiff'), artwork: file('cover.jpg') })
+    const kept = join(dir, 'kept.jpg')
+    writeFileSync(kept, 'kept')
+    music.state.running = false
+    const { covers, musicClosed } = await artwork.fetchAppleMusicArtwork([
+      { persistentId: entry.persistentId, outPath: kept },
+    ])
+    expect(covers.map((c) => c.path)).toEqual([kept])
+    expect(musicClosed).toBe(true)
+    expect(music.state.running).toBe(false)
+  })
+
   it('fails loud on any osascript the fake does not answer', async () => {
     await expect(fake.runOsascript('tell application "Music" to play')).rejects.toThrow(
       'scenario: unexpected osascript',

@@ -643,11 +643,13 @@ export function artworkModule(real: Artwork): Artwork {
   return {
     ...real,
     fetchAppleMusicArtwork: async (jobs, { opensMusic = false } = {}) => {
-      if (!state.running && !opensMusic) return { covers: [], musicClosed: true }
-      state.running = true
-      for (const { persistentId, outPath } of jobs) {
-        const artwork = live(persistentId)?.artwork
-        if (artwork) await writeFile(outPath, artwork).catch(() => {})
+      const musicClosed = !state.running && !opensMusic
+      if (!musicClosed) {
+        state.running = true
+        for (const { persistentId, outPath } of jobs) {
+          const artwork = live(persistentId)?.artwork
+          if (artwork) await writeFile(outPath, artwork).catch(() => {})
+        }
       }
       const landed = await Promise.all(
         jobs.map(async ({ outPath }) => {
@@ -661,7 +663,7 @@ export function artworkModule(real: Artwork): Artwork {
       )
       return {
         covers: landed.filter((cover): cover is { path: string; url: string } => cover !== null),
-        musicClosed: false,
+        musicClosed,
       }
     },
   }
