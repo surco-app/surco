@@ -656,6 +656,7 @@
     "matchingPartner": "Fa Matching con il brano scelto",
     "cuesMoved": "Cue spostati",
     "cuesNotMoved": "Cue non spostati",
+    "cuesLined": "Cue allineati",
     "keptInPlace": {
       "listed": "Aggiornato al suo posto perché una libreria usa il file",
       "unverified": "Aggiornato al suo posto perché non è stato possibile controllare una libreria",

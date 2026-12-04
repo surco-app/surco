@@ -1153,7 +1153,7 @@ const TrackRow = memo(function TrackRow({
                         'moved' in replaced
                           ? 'trackList.cuesMoved'
                           : 'lined' in replaced
-                            ? 'editor.cues.replaced.lined'
+                            ? 'trackList.cuesLined'
                             : 'trackList.cuesNotMoved',
                       )}
                       data-state={
@@ -1170,7 +1170,7 @@ const TrackRow = memo(function TrackRow({
                         'moved' in replaced
                           ? 'trackList.cuesMoved'
                           : 'lined' in replaced
-                            ? 'editor.cues.replaced.lined'
+                            ? 'trackList.cuesLined'
                             : 'trackList.cuesNotMoved',
                       )}
                       className="flex shrink-0 items-center"

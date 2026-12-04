@@ -4,9 +4,6 @@ import { useTranslation } from 'react-i18next'
 import type { ReplaceShift } from '../../../shared/replaceShift'
 import { shiftLabel } from '../lib/toReview'
 
-// Shaped like the cue section's other marks (the provisional grid's chip), so a replaced
-// track reads as one more state of the section. The shift stays in ms, untranslated: it is
-// the measured audio offset, a figure, and its sign says which way the cues went.
 type ShiftState = 'moved' | 'lined' | 'offBy' | 'unmoved'
 
 function stateOf(shift: ReplaceShift): ShiftState {
@@ -23,6 +20,10 @@ function offByReasonKey(offBy: number): string {
   return offBy > 0 ? 'editor.cues.replaced.offByLater' : 'editor.cues.replaced.offByEarlier'
 }
 
+// Shaped like the cue section's other marks (the provisional grid's chip), so a replaced
+// track reads as one more state of the section. The shift stays in ms, untranslated: it is
+// the measured figure. For a moved track its sign says which way the cues went; for an
+// offBy track it says how the new audio sits against the old one, as the cues never moved.
 export function ReplacedPill({ shift }: { shift: ReplaceShift }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const state = stateOf(shift)

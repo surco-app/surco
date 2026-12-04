@@ -656,6 +656,7 @@
     "matchingPartner": "Matching mit dem gewählten Track",
     "cuesMoved": "Cues verschoben",
     "cuesNotMoved": "Cues nicht verschoben",
+    "cuesLined": "Cues deckungsgleich",
     "keptInPlace": {
       "listed": "Vor Ort aktualisiert, weil eine Bibliothek die Datei nutzt",
       "unverified": "Vor Ort aktualisiert, weil eine Bibliothek nicht prüfbar war",
@@ -1355,7 +1356,7 @@
         "noMatch": "Surco konnte die neue Datei nicht mit der alten vergleichen. Hör dir die Cues an und drück auf Geprüft.",
         "drift": "Anfang und Ende haben sich unterschiedlich verschoben. Hör dir die Cues an und drück auf Geprüft.",
         "unreadable": "Die alte Datei konnte nicht gelesen werden. Hör dir die Cues an und drück auf Geprüft.",
-        "lined": "im Takt",
+        "lined": "deckungsgleich",
         "offByLater": "Das neue Audio beginnt {{ms}} ms später als das alte. Surco hat die Cues nicht verschoben. Hör sie dir an und drück auf Geprüft.",
         "offByEarlier": "Das neue Audio beginnt {{ms}} ms früher als das alte. Surco hat die Cues nicht verschoben. Hör sie dir an und drück auf Geprüft.",
         "reviewed": "Geprüft"

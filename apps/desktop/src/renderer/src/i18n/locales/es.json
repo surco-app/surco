@@ -656,6 +656,7 @@
     "matchingPartner": "Hace Matching con la pista elegida",
     "cuesMoved": "Cues movidos",
     "cuesNotMoved": "Cues sin mover",
+    "cuesLined": "Cues en su sitio",
     "keptInPlace": {
       "listed": "Actualizada en su sitio porque una biblioteca usa el archivo",
       "unverified": "Actualizada en su sitio porque no se pudo comprobar una biblioteca",

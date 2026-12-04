@@ -656,6 +656,7 @@
     "matchingPartner": "Fa Matching amb la pista triada",
     "cuesMoved": "Cues moguts",
     "cuesNotMoved": "Cues sense moure",
+    "cuesLined": "Cues al seu lloc",
     "keptInPlace": {
       "listed": "Actualitzada al seu lloc perquè una biblioteca fa servir el fitxer",
       "unverified": "Actualitzada al seu lloc perquè no s'ha pogut comprovar una biblioteca",

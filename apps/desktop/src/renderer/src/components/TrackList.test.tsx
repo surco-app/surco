@@ -2365,6 +2365,26 @@ describe('TrackList replaced mark', () => {
     expect(mark).toHaveAttribute('aria-label', 'Cues not moved')
   })
 
+  it('marks a track whose audio already lined up in green, naming the cues', () => {
+    renderList([track({ id: 'a' })], null, [], {
+      replacedShifts: new Map<string, ReplaceShift>([['a', { lined: true }]]),
+    })
+    const mark = screen.getByTestId('track-replaced')
+    expect(mark).toHaveAttribute('data-state', 'lined')
+    expect(mark).toHaveAttribute('aria-label', 'Cues in line')
+    expect(mark).toHaveAttribute('data-mark-label', 'Cues in line')
+  })
+
+  it('marks a track whose audio is off by a measured amount in amber as not moved', () => {
+    renderList([track({ id: 'a' })], null, [], {
+      replacedShifts: new Map<string, ReplaceShift>([['a', { offBy: 30 }]]),
+    })
+    const mark = screen.getByTestId('track-replaced')
+    expect(mark).toHaveAttribute('data-state', 'offBy')
+    expect(mark).toHaveAttribute('aria-label', 'Cues not moved')
+    expect(mark).toHaveAttribute('data-mark-label', 'Cues not moved')
+  })
+
   it('shows no review icon outside the list, so other rows stay as they were', () => {
     renderList([track({ id: 'a' })])
     expect(screen.queryByTestId('track-replaced')).toBeNull()

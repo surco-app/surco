@@ -656,6 +656,7 @@
     "matchingPartner": "Faz Matching com a faixa escolhida",
     "cuesMoved": "Cues movidos",
     "cuesNotMoved": "Cues não movidos",
+    "cuesLined": "Cues no lugar",
     "keptInPlace": {
       "listed": "Atualizada no lugar porque uma biblioteca usa o arquivo",
       "unverified": "Atualizada no lugar porque não deu para verificar uma biblioteca",

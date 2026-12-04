@@ -656,6 +656,7 @@
     "matchingPartner": "Matching avec le morceau choisi",
     "cuesMoved": "Cues déplacés",
     "cuesNotMoved": "Cues non déplacés",
+    "cuesLined": "Cues alignés",
     "keptInPlace": {
       "listed": "Mis à jour sur place car une bibliothèque utilise le fichier",
       "unverified": "Mis à jour sur place car une bibliothèque n’a pas pu être vérifiée",
