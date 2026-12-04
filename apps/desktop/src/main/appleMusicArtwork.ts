@@ -9,6 +9,7 @@ import {
   MUSIC_CLOSED,
   RETHROW_QUIT,
   runOsascript,
+  whileMusicOpen,
 } from './applemusic'
 import { coverThumbUrlForBytes } from './coverThumbs'
 
@@ -51,9 +52,13 @@ export async function fetchAppleMusicArtwork(
 ): Promise<{ path: string; url: string }[]> {
   // The raw data of a few hundred covers can outgrow execFile's 1 MB default; the pictures
   // themselves land in files, but osascript's own output still has to fit.
-  await promisify(execFile)('osascript', ['-e', buildArtworkScript(jobs)], {
+  // A playlist shown from its saved copy asks for covers with Music closed, and a plain tell
+  // would open it. A Music quit mid-batch (-609) still leaves the covers written before it.
+  await promisify(execFile)('osascript', ['-e', whileMusicOpen(buildArtworkScript(jobs))], {
     maxBuffer: 64 * 1024 * 1024,
     timeout: timeoutMs,
+  }).catch((err: unknown) => {
+    if (!String(err instanceof Error ? err.message : err).includes('(-609)')) throw err
   })
   return keptArtwork(jobs)
 }

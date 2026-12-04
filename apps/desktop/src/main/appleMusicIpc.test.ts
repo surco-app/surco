@@ -575,6 +575,16 @@ describe('applemusic:artwork', () => {
     })
   })
 
+  // A fetch that times out must not cost the covers already sitting in the artwork folder.
+  it('still hands back the covers it kept when asking Music fails', async () => {
+    keptArtwork.mockResolvedValueOnce([{ path: '/tmp/art/PA.jpg', url: 'thumb://pa' }])
+    fetchAppleMusicArtwork.mockRejectedValue(new Error('timed out'))
+
+    const out = await handlers.get('applemusic:artwork')?.({}, ['PA', 'PB'])
+
+    expect(out).toEqual({ PA: { coverPath: '/tmp/art/PA.jpg', coverUrl: 'thumb://pa' } })
+  })
+
   it('asks Music nothing when every cover has its copy', async () => {
     keptArtwork.mockResolvedValueOnce([{ path: '/tmp/art/PA.jpg', url: 'thumb://pa' }])
 

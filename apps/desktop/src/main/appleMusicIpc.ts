@@ -369,7 +369,14 @@ export function registerAppleMusicIpc(
     const held = new Set(kept.map((c) => c.path))
     const missing = jobs.filter((job) => !held.has(job.outPath))
     const fetched =
-      missing.length > 0 ? await musicReads.run(() => fetchAppleMusicArtwork(missing), 'low') : []
+      missing.length > 0
+        ? await musicReads
+            .run(() => fetchAppleMusicArtwork(missing), 'low')
+            .catch((err: unknown) => {
+              log.warn('Music artwork fetch failed, handing back only the kept covers', err)
+              return []
+            })
+        : []
     const landed = new Map([...kept, ...fetched].map((c) => [c.path, c.url]))
     const covers: Record<string, { coverPath: string; coverUrl: string }> = {}
     for (const { persistentId, outPath } of jobs) {
