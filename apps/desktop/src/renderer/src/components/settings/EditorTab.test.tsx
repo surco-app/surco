@@ -335,8 +335,8 @@ describe('EditorTab sound engine checkbox', () => {
     renderSimilar({ state: 'downloading', received: 12_400_000, total: 30_942_269 }, true)
     const hint = i18n.t('settings.similarSoundDownloading', { done: '12', total: '31' })
     const ring = await screen.findByTestId('settings-similar-progress')
-    expect(ring).toHaveAttribute('role', 'img')
-    expect(ring).toHaveAccessibleName(hint)
+    // The words are in the hint; the ring stays out of the screen reader so it is heard once
+    expect(ring).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByTestId('settings-similar-slot')).toContainElement(ring)
     expect(screen.getByText(hint)).toBeInTheDocument()
   })
@@ -344,7 +344,7 @@ describe('EditorTab sound engine checkbox', () => {
   it('follows the listening run with the same ring once the engine is ready', async () => {
     renderSimilar({ state: 'ready' }, true, { listening: { done: 3, total: 10 } })
     const hint = i18n.t('settings.similarSoundListening', { count: 10, done: '3', total: '10' })
-    expect(await screen.findByTestId('settings-similar-progress')).toHaveAccessibleName(hint)
+    await screen.findByTestId('settings-similar-progress')
     expect(screen.getByText(hint)).toBeInTheDocument()
   })
 
@@ -390,6 +390,42 @@ describe('EditorTab sound engine checkbox', () => {
     )
     await screen.findByTestId('settings-similar-ready')
     expect(await screen.findByText(i18n.t('settings.similarSoundDownloaded'))).toBeInTheDocument()
+  })
+
+  it('forgets the count once the engine goes off, since switching off deletes every vector', async () => {
+    let push: (status: SimilarStatus) => void = () => {}
+    installApi({
+      similar: {
+        status: async () => ({ state: 'ready' }),
+        onStatus: (listener: (status: SimilarStatus) => void) => {
+          push = listener
+          return () => {}
+        },
+        enable: vi.fn(),
+        disable: vi.fn(),
+        compute: async () => false,
+        missing: async () => [],
+        rank: async () => [],
+        heard: vi.fn().mockResolvedValueOnce(500).mockResolvedValue(0),
+      },
+    })
+    render(
+      <EditorTab
+        synced={synced}
+        patch={vi.fn()}
+        similarSound
+        onSimilarSound={vi.fn()}
+        listening={null}
+      />,
+    )
+    const heard500 = i18n.t('settings.similarSoundHeard', {
+      count: 500,
+      formatted: formatCount(500, i18n.language),
+    })
+    expect(await screen.findByText(heard500)).toBeInTheDocument()
+    act(() => push({ state: 'off' }))
+    act(() => push({ state: 'ready' }))
+    expect(screen.queryByText(heard500)).toBeNull()
   })
 
   it('names only the engine when no track has been heard yet', async () => {

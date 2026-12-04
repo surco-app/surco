@@ -28,15 +28,19 @@ interface Props {
   listening: { done: number; total: number } | null
 }
 
+// The last count Settings saw, so reopening it shows the number at once instead of growing
+// the line when the answer lands
+let lastHeard = 0
+
 const RING_RADIUS = 6
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS
 
-function ProgressRing({ fraction, label }: { fraction: number; label: string }): React.JSX.Element {
+// The status line beside it already says the same in words, so a screen reader hears it once
+function ProgressRing({ fraction }: { fraction: number }): React.JSX.Element {
   return (
     <svg
       data-testid="settings-similar-progress"
-      role="img"
-      aria-label={label}
+      aria-hidden="true"
       viewBox="0 0 16 16"
       className="h-4 w-4 -rotate-90"
     >
@@ -76,14 +80,21 @@ export function EditorTab({
   const similarOn = similarSound || similarStatus.state === 'downloading'
   const ready = similarStatus.state === 'ready'
   const running = listening !== null
-  const [heard, setHeard] = useState(0)
+  const [heard, setHeard] = useState(lastHeard)
   // Counted again when a listening run ends, so the number includes what it just heard
   useEffect(() => {
-    if (!ready || running) return
+    if (!ready) {
+      // Switching off deletes every vector: a count kept from before would greet the next download
+      lastHeard = 0
+      setHeard(0)
+      return
+    }
+    if (running) return
     let live = true
     void window.api.similar
       .heard()
       .then((count) => {
+        lastHeard = count
         if (live) setHeard(count)
       })
       .catch(() => undefined)
@@ -99,7 +110,7 @@ export function EditorTab({
         done: formatCount(done, i18n.language),
         total: formatCount(total, i18n.language),
       })
-      return { hint, slot: <ProgressRing fraction={sweep.done / sweep.total} label={hint} /> }
+      return { hint, slot: <ProgressRing fraction={sweep.done / sweep.total} /> }
     }
     if (ready && sweep) {
       const hint = tr('settings.similarSoundListening', {
@@ -107,7 +118,7 @@ export function EditorTab({
         done: formatCount(sweep.done, i18n.language),
         total: formatCount(sweep.total, i18n.language),
       })
-      return { hint, slot: <ProgressRing fraction={sweep.done / sweep.total} label={hint} /> }
+      return { hint, slot: <ProgressRing fraction={sweep.done / sweep.total} /> }
     }
     if (ready)
       return {

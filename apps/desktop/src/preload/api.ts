@@ -128,7 +128,6 @@ export interface SimilarApi {
   disable: () => Promise<void>
   compute: (path: string) => Promise<boolean>
   missing: (paths: string[]) => Promise<string[]>
-  // How many tracks have a vector: the ones the engine has listened to
   heard: () => Promise<number>
   rank: (
     seedPath: string,
