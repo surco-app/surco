@@ -119,6 +119,24 @@ describe('createWindowConfirm', () => {
     expect(native).not.toHaveBeenCalled()
   })
 
+  // Electron throws "Object has been destroyed" on any read of a closed window, so the
+  // answer must not depend on reaching its page again.
+  it('cancels when the window closes even though the closed window can no longer be read', async () => {
+    const { ask, rawWin } = setup()
+    const answer = ask(rawWin as unknown as BrowserWindow, OPTS)
+    const contents = rawWin.webContents
+    Object.defineProperty(rawWin, 'webContents', {
+      get: () => {
+        throw new TypeError('Object has been destroyed')
+      },
+    })
+    rawWin.isDestroyed = () => true
+    rawWin.emit('closed')
+    expect(await answer).toBe(1)
+    expect(contents.listenerCount('did-start-navigation')).toBe(0)
+    expect(contents.listenerCount('render-process-gone')).toBe(0)
+  })
+
   it('cancels when the page reloads with the question up, as the new page never saw it', async () => {
     const { ask, rawWin } = setup()
     const answer = ask(rawWin as unknown as BrowserWindow, OPTS)

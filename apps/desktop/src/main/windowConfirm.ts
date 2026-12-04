@@ -42,13 +42,16 @@ export function createWindowConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: As
     const id = nextId++
     const confirmIndex = opts.defaultId ?? 0
     const cancelIndex = opts.cancelId ?? 1
+    // Read now, as Electron throws on any read of the window once it has closed, and that is
+    // one of the moments the question must still settle.
+    const contents = win.webContents
     return new Promise<number>((resolve) => {
       const settle = (answer: number | Promise<number>): void => {
         waiting.delete(id)
         clearTimeout(unseen)
-        win.removeListener('closed', onClosed)
-        win.webContents.removeListener('did-start-navigation', onNavigated)
-        win.webContents.removeListener('render-process-gone', onGone)
+        if (!win.isDestroyed()) win.removeListener('closed', onClosed)
+        contents.removeListener('did-start-navigation', onNavigated)
+        contents.removeListener('render-process-gone', onGone)
         resolve(answer)
       }
       const answer = (confirmed: boolean): void => settle(confirmed ? confirmIndex : cancelIndex)
@@ -58,7 +61,7 @@ export function createWindowConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: As
       // and the DJ answers it once, in the native box.
       const unseen = setTimeout(() => {
         if (win.isDestroyed()) return settle(deps.native(null, opts))
-        win.webContents.send(DJ_CONFIRM_CLOSE_WITHDRAWN, id)
+        contents.send(DJ_CONFIRM_CLOSE_WITHDRAWN, id)
         settle(deps.native(win, opts))
       }, SEEN_WITHIN_MS)
       // A window closed with the question up can never answer it; the write it guards must
@@ -70,10 +73,10 @@ export function createWindowConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: As
         if (details.isMainFrame && !details.isSameDocument) answer(false)
       }
       const onGone = (): void => answer(false)
-      waiting.set(id, { asked: win.webContents, answer, seen: () => clearTimeout(unseen) })
+      waiting.set(id, { asked: contents, answer, seen: () => clearTimeout(unseen) })
       win.once('closed', onClosed)
-      win.webContents.on('did-start-navigation', onNavigated)
-      win.webContents.once('render-process-gone', onGone)
+      contents.on('did-start-navigation', onNavigated)
+      contents.once('render-process-gone', onGone)
       const question: DjConfirmClose = {
         id,
         title: opts.message,
@@ -81,7 +84,7 @@ export function createWindowConfirm(deps: { ipc: Pick<IpcMain, 'on'>; native: As
         confirmLabel: opts.buttons?.[confirmIndex] ?? '',
         cancelLabel: opts.buttons?.[cancelIndex] ?? '',
       }
-      win.webContents.send(DJ_CONFIRM_CLOSE, question)
+      contents.send(DJ_CONFIRM_CLOSE, question)
     })
   }
 }
