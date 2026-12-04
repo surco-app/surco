@@ -3409,7 +3409,11 @@ export async function convertAudio(
       replaceShift = await measureShiftFrom(replacesPath)
       if (isCancelled?.()) throw errorWithKey('conversionCancelled')
     } else if (reviewAgainst && !inPlace) {
-      reviewShift = reviewShiftOf(await measureShiftFrom(reviewAgainst), inputTrimMs)
+      // A stream copy of the program's own copy keeps every sample, so nothing can be off and
+      // an Update of a whole library decodes nothing.
+      if (codec === 'copy' && trimAf === undefined && (await isSameFile(input, reviewAgainst)))
+        reviewShift = { lined: true }
+      else reviewShift = reviewShiftOf(await measureShiftFrom(reviewAgainst), inputTrimMs)
       if (isCancelled?.()) throw errorWithKey('conversionCancelled')
     }
     // A replacement's download never was in Serato: the cues the DJ set live in the file it

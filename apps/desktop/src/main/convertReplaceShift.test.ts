@@ -523,6 +523,58 @@ describe('a conversion measured against the copy its programs held', () => {
     expect(written.replaceShift).toEqual({ lined: true })
   }, 120_000)
 
+  // A program's copy converted to lossless: ffmpeg skips a LAME MP3's header frame and encoder
+  // delay and keeps a header-less MP3's, so the new file holds exactly what the measure decodes
+  // from the old one. What rekordbox and Traktor draw ahead of that decode is the codec rule's
+  // to correct on the cues, not a shift of the audio: taking it off here again would flag every
+  // LAME MP3 by 51 ms.
+  it('lines up a LAME MP3 and a header-less MP3 with their own lossless conversions', async () => {
+    const lame = fresh('lame.mp3')
+    lameMp3(oldWav, lame)
+    const bare = fresh('bare.mp3')
+    derive(oldWav, bare, ['-c:a', 'libmp3lame', '-b:a', '320k', '-write_xing', '0'])
+
+    const fromLame = await replace(lame, fresh('Song.aiff'), undefined, { reviewAgainst: lame })
+    const fromBare = await replace(bare, fresh('Song.m4a'), undefined, {
+      reviewAgainst: bare,
+      format: 'alac',
+    })
+
+    expect(fromLame.written.replaceShift).toEqual({ lined: true })
+    expect(fromBare.written.replaceShift).toEqual({ lined: true })
+  }, 120_000)
+
+  // A stream copy keeps every sample of the program's copy, so there is nothing to decode: an
+  // Update of a whole library stays as fast as it was.
+  it('lines up a stream copy of the copy itself without measuring', async () => {
+    const bare = fresh('bare.mp3')
+    derive(oldWav, bare, ['-c:a', 'libmp3lame', '-b:a', '320k', '-write_xing', '0'])
+    const seen = decodesOf(bare)
+
+    const { written } = await replace(bare, fresh('Song.mp3'), undefined, {
+      reviewAgainst: bare,
+      format: 'mp3',
+    })
+
+    expect(written.plan.codec).toBe('copy')
+    expect(seen).toEqual([])
+    expect(written.replaceShift).toEqual({ lined: true })
+  }, 120_000)
+
+  // The samples a stream copy keeps are the input's: another copy of the track still has to be
+  // measured. ffmpeg keeps a header-less MP3's encoder delay, and so do rekordbox and Traktor.
+  it('still measures a stream copy of another file against the copy the programs held', async () => {
+    const bare = fresh('bare.mp3')
+    derive(oldWav, bare, ['-c:a', 'libmp3lame', '-b:a', '320k', '-write_xing', '0'])
+
+    const { written } = await replace(bare, fresh('Song.mp3'), undefined, {
+      reviewAgainst: oldWav,
+      format: 'mp3',
+    })
+
+    near((written.replaceShift as { offBy: number }).offBy, 25)
+  }, 120_000)
+
   // A replacement already measures its old file and every program's cues follow that measure:
   // the copy to review against must not take its place.
   it('leaves a replacement exactly as it was', async () => {
