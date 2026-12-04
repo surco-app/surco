@@ -54,7 +54,10 @@ export interface LibraryRow {
   comparable: boolean
   // The library copy's length, which tells another version apart at a glance.
   durationSec?: number
-  copies?: number
+  // Music's tied entries for the track, each weighed on its own, unfolded under this row.
+  copies?: LibraryRow[]
+  copiesOpen?: boolean
+  onToggleCopies?: () => void
   // Why the winning copy won, said with the state: the table below shows only the figures.
   detail?: string
   comparison?: React.ReactNode
@@ -195,7 +198,7 @@ function StateSizers({ program, testid }: { program?: string; testid: string }) 
 }
 
 function rowWords(row: LibraryRow, verdict: LibraryVerdict, tr: TFunction): string {
-  if (verdict === 'several') return tr(STATE.several.label, { count: row.copies ?? 2 })
+  if (verdict === 'several') return tr(STATE.several.label, { count: row.copies?.length ?? 2 })
   return tr(STATE[verdict].label)
 }
 
@@ -212,39 +215,46 @@ function headerWordsOf(row: LibraryRow, verdict: LibraryVerdict, open: boolean, 
 // under the format; the break is set by the panel's width, never by the state, so a row keeps
 // its shape while the measurement lands.
 const rowClass =
-  'flex w-full items-center gap-x-2.5 gap-y-1 px-3 py-2 text-left text-xs @max-[22rem]:flex-wrap'
+  'flex w-full items-center gap-x-2.5 gap-y-1 pr-3 py-2 text-left text-xs @max-[22rem]:flex-wrap'
 // A hairline between programs, never between a row and its own comparison below it.
 const ruled = 'border-t border-[var(--color-line)]'
 
+// A tied copy has no icon of its own: it sits under its library's row, in line with its name.
 function LibraryRowItem({
   row,
   showState,
   first,
+  nested = false,
 }: {
   row: LibraryRow
   showState: boolean
   first: boolean
+  nested?: boolean
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const comparisonId = useId()
-  const { verdict, comparison, comparisonOpen } = row
+  const { verdict, comparison, copies } = row
+  const opens = !!comparison || !!copies
+  const open = copies ? !!row.copiesOpen : row.comparisonOpen
   const LibraryIcon = SOURCE_ICON[row.id]
   // The same length as this file says nothing; another version is told apart by it.
   const duration =
     verdict === 'different' && row.durationSec != null ? formatTime(row.durationSec) : null
   const rowContent = (
     <>
-      <span
-        data-testid="library-row-icon"
-        data-source={row.id}
-        role="img"
-        aria-label={row.name}
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-fg-dim"
-      >
-        <LibraryIcon size={14} />
-      </span>
+      {!nested && (
+        <span
+          data-testid="library-row-icon"
+          data-source={row.id}
+          role="img"
+          aria-label={row.name}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-fg-dim"
+        >
+          <LibraryIcon size={14} />
+        </span>
+      )}
       <span className="grid min-w-0 flex-1 leading-[1.3]">
-        <span className="truncate text-fg">{row.name}</span>
+        <span className="min-h-[1.3em] truncate text-fg">{row.name}</span>
         {(row.format || duration || row.comparable) && (
           <span
             data-testid="library-row-meta"
@@ -263,7 +273,7 @@ function LibraryRowItem({
       {showState && (verdict || row.comparable) && (
         <span
           data-testid="library-row-state-slot"
-          className="grid min-h-4 shrink-0 justify-items-end @max-[22rem]:order-last @max-[22rem]:basis-full @max-[22rem]:justify-items-start @max-[22rem]:pl-[34px]"
+          className={`grid min-h-4 shrink-0 justify-items-end @max-[22rem]:order-last @max-[22rem]:basis-full @max-[22rem]:justify-items-start ${nested ? '' : '@max-[22rem]:pl-[34px]'}`}
         >
           <StateSizers testid="library-row-state-sizer" />
           {verdict && (
@@ -276,11 +286,11 @@ function LibraryRowItem({
           )}
         </span>
       )}
-      {(comparison || verdict || row.comparable) && (
+      {(opens || verdict || row.comparable) && (
         <span data-testid="library-row-chevron-slot" className="flex h-3 w-3 shrink-0">
-          {comparison && (
+          {opens && (
             <ChevronRight
-              className={`h-3 w-3 text-fg-faint transition-transform ${comparisonOpen ? 'rotate-90' : ''}`}
+              className={`h-3 w-3 text-fg-faint transition-transform ${open ? 'rotate-90' : ''}`}
               aria-hidden="true"
             />
           )}
@@ -288,36 +298,65 @@ function LibraryRowItem({
       )}
     </>
   )
+  const testid = nested ? 'library-copy-row' : 'library-row'
+  // 12px of padding, the 24px icon and the 10px gap: a tied copy starts where its library's
+  // name does, and its comparison with it.
+  const inset = nested ? 'pl-[46px]' : 'pl-3'
   return (
     <>
-      {comparison ? (
+      {opens ? (
         <button
           type="button"
-          data-testid="library-row"
+          data-testid={testid}
           data-row={row.id}
-          aria-expanded={comparisonOpen}
+          aria-expanded={open}
           aria-controls={comparisonId}
-          onClick={row.onToggleComparison}
-          className={`hover:bg-[var(--color-hover)] focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent)] ${first ? '' : ruled} ${rowClass}`}
+          onClick={copies ? row.onToggleCopies : row.onToggleComparison}
+          className={`hover:bg-[var(--color-hover)] focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent)] ${first ? '' : ruled} ${inset} ${rowClass}`}
         >
           {rowContent}
         </button>
       ) : (
         <div
-          data-testid="library-row"
+          data-testid={testid}
           data-row={row.id}
-          className={`${first ? '' : ruled} ${rowClass}`}
+          className={`${first ? '' : ruled} ${inset} ${rowClass}`}
         >
           {rowContent}
         </div>
       )}
-      {comparison && comparisonOpen && (
-        <div id={comparisonId} className="pr-3 pb-3">
+      {comparison && row.comparisonOpen && (
+        <div id={comparisonId} className={`pr-3 pb-3 ${nested ? 'pl-[34px]' : ''}`}>
           {comparison}
+        </div>
+      )}
+      {copies && open && (
+        <div id={comparisonId}>
+          {copies.map((copy, index) => (
+            <LibraryRowItem
+              // biome-ignore lint/suspicious/noArrayIndexKey: tied copies have no key of their own here and never reorder.
+              key={index}
+              row={copy}
+              showState
+              first={false}
+              nested
+            />
+          ))}
         </div>
       )}
     </>
   )
+}
+
+// Folded, the tied copies say the state that matters: a better copy in any of them, or the
+// state they all share once settled. Otherwise the row counts them.
+function tiedVerdict(row: LibraryRow): LibraryVerdict | null {
+  if (!row.copies) return row.verdict
+  const verdicts = row.copies.map((copy) => copy.verdict)
+  if (verdicts.includes('library')) return 'library'
+  const [first] = verdicts
+  if (first && first !== 'measuring' && verdicts.every((verdict) => verdict === first)) return first
+  return row.verdict
 }
 
 // States about one copy rather than about the open file never ride up to the header.
@@ -341,8 +380,9 @@ function sharedState(rows: LibraryRow[]): LibraryRow | null {
   return same ? first : null
 }
 
-export function LibrarySection({ open, onToggle, rows }: Props): React.JSX.Element {
+export function LibrarySection({ open, onToggle, rows: given }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const rows = given.map((row) => (row.copies ? { ...row, verdict: tiedVerdict(row) } : row))
   const shared = sharedState(rows)
   const verdict = shared?.verdict ?? aggregateLibraryVerdict(rows.map((row) => row.verdict))
   const leading = shared ?? rows.find((row) => row.verdict === verdict)

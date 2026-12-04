@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import {
   Braces,
   ClipboardCopy,
@@ -976,7 +976,7 @@ export const Editor = memo(function Editor({
     replaceTargetPending,
     libraryCopyPath,
     libraryCopyPending,
-    tiedCopies,
+    tiedCopyIds,
   } = useLibraryVerdict({
     item,
     libraryIndex,
@@ -1060,6 +1060,17 @@ export const Editor = memo(function Editor({
     item.inputPath,
     comparedProgramCopies.map((copy) => copy.path),
   )
+  // Where each tied Music entry keeps its file, so every one of them is weighed like a copy.
+  const tiedLocations = useQueries({
+    queries: tiedCopyIds.map((id) => ({
+      queryKey: ['apple-music-entry-location', id],
+      queryFn: () => window.api.appleMusicEntryLocation(id).catch(() => ''),
+    })),
+  })
+  const tiedPaths = tiedLocations.map(({ data }) =>
+    data && pathKey(data) !== pathKey(item.inputPath) ? data : '',
+  )
+  const tiedVerdicts = useCopyVerdicts(item.inputPath, tiedPaths)
   const copyRows = comparedProgramCopies.map((copy, i) => ({
     program: copy.program,
     path: copy.path,
@@ -1110,6 +1121,13 @@ export const Editor = memo(function Editor({
     ) as Record<DjProgram, ((track: TrackItem) => string | undefined) | undefined>
   }, [isMulti, selectionCopies, copyTargets, itemId])
   const [programOpenFor, setProgramOpenFor] = useState<ReadonlySet<string>>(new Set())
+  const toggleOpen = (key: string, open: boolean) =>
+    setProgramOpenFor((opened) => {
+      const next = new Set(opened)
+      if (open) next.delete(key)
+      else next.add(key)
+      return next
+    })
   // What Music holds for this file when it is in the library: grouping and artwork, which
   // a WAV cannot carry. The entry to ask is the track's own copy or the one it matched. A
   // matched entry whose file is another one is the library copy, which the copy fill below
@@ -1944,17 +1962,61 @@ export const Editor = memo(function Editor({
     verdict && 'reason' in verdict && here && library
       ? copySentence(verdict, here, library, libraryName, tr, i18n.language)
       : undefined
+  const tiedRows = tiedCopyIds.map((id, i): LibraryRow => {
+    const location = tiedLocations[i]
+    const path = location.data ?? ''
+    const state = tiedVerdicts[i]
+    const isThisFile = !!path && !tiedPaths[i]
+    const openKey = `appleMusic\n${item.inputPath}\n${id}`
+    const comparison =
+      !tiedPaths[i] || state.missing || state.unreadable
+        ? undefined
+        : renderComparison({
+            verdict: state.verdict,
+            here: state.here,
+            library: state.copy,
+            copyPath: path,
+            libraryName: 'Apple Music',
+            libraryLabel: state.format,
+          })
+    const comparisonOpen = !!comparison && programOpenFor.has(openKey)
+    return {
+      id: 'appleMusic',
+      // Under the Music row the library goes without saying: a tied copy is told apart by its
+      // format first, and by the folder it lives in.
+      name: state.format,
+      format: path.split(/[/\\]/).at(-2) ?? '',
+      verdict: location.isPending
+        ? 'measuring'
+        : !path
+          ? 'missing'
+          : isThisFile
+            ? 'thisFile'
+            : rowVerdict(state),
+      comparable: !isThisFile,
+      durationSec: state.copy?.durationSec,
+      detail: reasonFor(state.verdict, state.here, state.copy, 'Apple Music'),
+      comparison,
+      comparisonOpen,
+      onToggleComparison: () => toggleOpen(openKey, comparisonOpen),
+    }
+  })
+  const tiedOpenKey = `tied\n${item.inputPath}`
   const musicRow: LibraryRow | null =
     librarySource === 'appleMusic' && inLibrary === 'yes'
       ? {
           id: 'appleMusic',
           name: 'Apple Music',
           format: replacedCopyFormat,
-          comparable: !musicHoldsFile && (libraryCopyPending || !!comparedCopyPath),
-          copies: tiedCopies,
+          comparable:
+            !musicHoldsFile &&
+            (libraryCopyPending || !!comparedCopyPath || tiedRows.some((row) => row.comparable)),
+          copies: tiedRows.length ? tiedRows : undefined,
+          copiesOpen: programOpenFor.has(tiedOpenKey),
+          onToggleCopies: () => toggleOpen(tiedOpenKey, programOpenFor.has(tiedOpenKey)),
           verdict: musicRowVerdict({
             musicHoldsFile,
-            tiedCopies,
+            tiedCopies: tiedCopyIds.length,
             libraryCopyPath,
             libraryCopyPending,
             musicCopyReach,
@@ -2015,13 +2077,7 @@ export const Editor = memo(function Editor({
       detail: reasonFor(state.verdict, state.here, state.copy, name),
       comparison,
       comparisonOpen,
-      onToggleComparison: () =>
-        setProgramOpenFor((open) => {
-          const next = new Set(open)
-          if (comparisonOpen) next.delete(openKey)
-          else next.add(openKey)
-          return next
-        }),
+      onToggleComparison: () => toggleOpen(openKey, comparisonOpen),
     }
   })
   const libraryRows = [...(musicRow ? [musicRow] : []), ...programRows]

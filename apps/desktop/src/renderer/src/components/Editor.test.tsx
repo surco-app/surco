@@ -6630,6 +6630,8 @@ describe('Editor Apple Music library section', () => {
   // library holds it twice, and the row says so with no format or comparison it cannot back.
   it('says how many copies Music holds when it cannot tell which one is this track', async () => {
     setApi('darwin')
+    const api = window.api as unknown as Record<string, unknown>
+    api.appleMusicEntryLocation = vi.fn(() => new Promise<string>(() => {}))
     renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
       libraryIndex: buildLibraryIndex([
         { title: 'Strobe', artist: 'deadmau5', persistentId: '0123456789ABCDEF' },
@@ -6641,8 +6643,30 @@ describe('Editor Apple Music library section', () => {
     expect(state).toHaveAttribute('data-state', 'several')
     expect(state).toHaveAccessibleName('2 copies')
     expect(within(row).queryByTestId('library-row-format')).toBeNull()
-    expect(row.tagName).not.toBe('BUTTON')
+    expect(row).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByTestId('library-verdict')).toBeNull()
+  })
+
+  // A tied entry Music cannot locate never gets compared, so waiting on it would spin forever.
+  it('says a tied Music copy is not found when Music cannot locate it', async () => {
+    setApi('darwin')
+    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
+      libraryIndex: buildLibraryIndex([
+        { title: 'Strobe', artist: 'deadmau5', persistentId: '0123456789ABCDEF' },
+        { title: 'Strobe', artist: 'deadmau5', persistentId: 'FEDCBA9876543210' },
+      ]),
+    })
+    fireEvent.click(await screen.findByTestId('library-row'))
+    const copies = screen.getAllByTestId('library-copy-row')
+    expect(copies).toHaveLength(2)
+    for (const copy of copies) {
+      await waitFor(() =>
+        expect(within(copy).getByTestId('library-row-state')).toHaveAttribute(
+          'data-state',
+          'missing',
+        ),
+      )
+    }
   })
 
   // A matched entry Music gives no ID for cannot be located at all: that copy is not found.
@@ -6984,6 +7008,40 @@ describe('Editor Apple Music library section', () => {
     expect(api.appleMusicEntryLocation).toHaveBeenCalledWith('AAAA000000000001')
     expect(api.appleMusicEntryLocation).not.toHaveBeenCalledWith('BBBB000000000002')
     expect(screen.getByTestId('library-row-format')).toHaveTextContent('WAV 16/44.1')
+    expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Replace/)
+  })
+
+  // Music holding the track twice used to stop at «2 copies», with nothing to open. Each tied
+  // copy is now weighed on its own and a better one among them warns as a single copy would,
+  // while replacing still waits for one copy Surco can name.
+  it('weighs each tied Music copy on its own and warns when one of them is better', async () => {
+    const { api } = renderWithLibraryCopy({
+      here: wavLoudness,
+      library: aifLoudness,
+      index: buildLibraryIndex([
+        { title: 'Strobe', artist: 'deadmau5', persistentId: '0123456789ABCDEF' },
+        { title: 'Strobe', artist: 'deadmau5', persistentId: 'FEDCBA9876543210' },
+      ]),
+    })
+    await waitFor(() =>
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'library'),
+    )
+    expect(api.appleMusicEntryLocation).toHaveBeenCalledWith('0123456789ABCDEF')
+    expect(api.appleMusicEntryLocation).toHaveBeenCalledWith('FEDCBA9876543210')
+    const group = screen.getByTestId('library-row')
+    expect(group).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(group)
+    const copies = screen.getAllByTestId('library-copy-row')
+    expect(copies).toHaveLength(2)
+    for (const copy of copies) {
+      expect(copy).toHaveTextContent('WAV 16/44.1')
+      expect(within(copy).getByTestId('library-row-format')).toHaveTextContent(/^Music$/)
+      expect(within(copy).getByTestId('library-row-state')).toHaveAttribute('data-state', 'library')
+    }
+    expect(screen.queryByTestId('copy-comparison')).toBeNull()
+    fireEvent.click(copies[1])
+    expect(copies[1]).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByTestId('copy-comparison')).toBeInTheDocument()
     expect(screen.getByTestId('process-btn')).not.toHaveTextContent(/Replace/)
   })
 
@@ -7637,9 +7695,10 @@ describe('Editor Apple Music library section', () => {
   })
 
   // Two Music entries match equally: picking one would describe a copy that may not be the
-  // one the section means, so the row claims nothing.
-  it('describes no copy when the library holds two that match equally', async () => {
-    const { api } = renderWithLibraryCopy({
+  // one the section means, so the Music row names no copy of its own; its copies speak each
+  // for itself under it.
+  it('describes no single copy when the library holds two that match equally', async () => {
+    renderWithLibraryCopy({
       here: aifLoudness,
       library: wavLoudness,
       index: buildLibraryIndex([
@@ -7647,10 +7706,12 @@ describe('Editor Apple Music library section', () => {
         { title: 'Strobe', artist: 'deadmau5', persistentId: 'FEDCBA9876543210' },
       ]),
     })
-    await waitFor(() => expect(screen.getByTestId('library-row')).toBeInTheDocument())
-    await new Promise((r) => setTimeout(r, 50))
-    expect(api.appleMusicEntryLocation).not.toHaveBeenCalled()
-    expect(screen.queryByTestId('library-verdict')).toBeNull()
+    await waitFor(() =>
+      expect(screen.getByTestId('library-verdict')).toHaveAttribute('data-state', 'here'),
+    )
+    const row = screen.getByTestId('library-row')
+    expect(within(row).queryByTestId('library-row-format')).toBeNull()
+    expect(within(row).queryByTestId('copy-comparison')).toBeNull()
   })
 
   // One master and nothing measurable between the copies: for a DJ that is the same track at

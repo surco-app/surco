@@ -454,7 +454,13 @@ describe('LibrarySection', () => {
   it('says how many copies the library holds on its own row, never hoisted', () => {
     mount(
       {},
-      { verdict: 'several', copies: 2, format: '', comparable: false, comparison: undefined },
+      {
+        verdict: 'several',
+        copies: [row({ verdict: null }), row({ verdict: null })],
+        format: '',
+        comparable: false,
+        comparison: undefined,
+      },
     )
     const pill = screen.getByTestId('library-row-state')
     expect(pill).toHaveTextContent('2 copias')
@@ -471,7 +477,7 @@ describe('LibrarySection', () => {
       rows: [
         row({
           verdict: 'several',
-          copies: 2,
+          copies: [row({ verdict: null }), row({ verdict: null })],
           format: '',
           comparable: false,
           comparison: undefined,
@@ -689,5 +695,121 @@ describe('LibrarySection', () => {
     fireEvent.click(rekordboxRow)
     expect(rekordbox.onToggleComparison).toHaveBeenCalledTimes(1)
     expect(music.onToggleComparison).not.toHaveBeenCalled()
+  })
+
+  describe('tied Music copies', () => {
+    function copy(over: Partial<LibraryRow> = {}): LibraryRow {
+      return row({ name: 'AIFF 16/44,1', format: 'Strobe EP', verdict: 'same', ...over })
+    }
+
+    function tied(copies: LibraryRow[], over: Partial<LibraryRow> = {}): LibraryRow {
+      return row({
+        name: 'Apple Music',
+        format: '',
+        verdict: 'several',
+        comparison: undefined,
+        copies,
+        copiesOpen: false,
+        onToggleCopies: vi.fn(),
+        ...over,
+      })
+    }
+
+    // Music holding the track twice used to end on «2 copies» with nothing to open: the DJ
+    // could not learn which copy was better. The row now unfolds into its copies.
+    it('unfolds the tied copies from their row', () => {
+      const group = tied([copy(), copy()])
+      mount({ rows: [group] })
+      const button = screen.getByTestId('library-row')
+      expect(button.tagName).toBe('BUTTON')
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByTestId('library-copy-row')).toBeNull()
+      fireEvent.click(button)
+      expect(group.onToggleCopies).toHaveBeenCalledTimes(1)
+    })
+
+    // Each copy is told apart by what it is and where it lives, and weighed on its own.
+    it('lists each copy with its format, folder and state once unfolded', () => {
+      mount({
+        rows: [
+          tied(
+            [
+              copy({ name: 'AIFF 16/44,1', format: 'Strobe EP', verdict: 'library' }),
+              copy({ name: 'MP3 320', format: 'Descargas', verdict: 'here' }),
+            ],
+            { copiesOpen: true },
+          ),
+        ],
+      })
+      expect(screen.getByTestId('library-row')).toHaveAttribute('aria-expanded', 'true')
+      const [aiff, mp3] = screen.getAllByTestId('library-copy-row')
+      expect(aiff).toHaveTextContent('AIFF 16/44,1')
+      expect(within(aiff).getByTestId('library-row-format')).toHaveTextContent('Strobe EP')
+      expect(within(aiff).getByTestId('library-row-state')).toHaveAttribute('data-state', 'library')
+      expect(within(aiff).queryByTestId('library-row-icon')).toBeNull()
+      expect(mp3).toHaveTextContent('MP3 320')
+      expect(within(mp3).getByTestId('library-row-state')).toHaveAttribute('data-state', 'here')
+    })
+
+    it('opens the comparison of one copy right under it', () => {
+      const first = copy({
+        comparison: <div data-testid="comparison-first">first</div>,
+        comparisonOpen: true,
+      })
+      const second = copy({ comparison: <div data-testid="comparison-second">second</div> })
+      mount({ rows: [tied([first, second], { copiesOpen: true })] })
+      const [firstRow, secondRow] = screen.getAllByTestId('library-copy-row')
+      expect(firstRow).toHaveAttribute('aria-expanded', 'true')
+      const box = document.getElementById(firstRow.getAttribute('aria-controls') ?? '')
+      expect(box).toContainElement(screen.getByTestId('comparison-first'))
+      expect(firstRow.nextElementSibling).toBe(box)
+      expect(screen.queryByTestId('comparison-second')).toBeNull()
+      fireEvent.click(secondRow)
+      expect(second.onToggleComparison).toHaveBeenCalledTimes(1)
+      expect(first.onToggleComparison).not.toHaveBeenCalled()
+    })
+
+    // Beside a row in another state, the tied row keeps a pill of its own instead of handing
+    // its state to the header.
+    function tiedState(copies: LibraryRow[]): HTMLElement {
+      mount({
+        rows: [tied(copies), row({ id: 'rekordbox', name: 'rekordbox', verdict: 'unmeasurable' })],
+      })
+      return within(screen.getAllByTestId('library-row')[0]).getByTestId('library-row-state')
+    }
+
+    // Folded, the row says what matters: a better copy anywhere in Music is worth unfolding for.
+    it('says the new one is worse while folded when any copy is better', () => {
+      const pill = tiedState([copy({ verdict: 'here' }), copy({ verdict: 'library' })])
+      expect(pill).toHaveAttribute('data-state', 'library')
+    })
+
+    it('says the state every copy shares while folded', () => {
+      const pill = tiedState([copy({ verdict: 'here' }), copy({ verdict: 'here' })])
+      expect(pill).toHaveAttribute('data-state', 'here')
+    })
+
+    it.each([
+      ['the copies disagree', 'here', 'even'],
+      ['the copies are still being compared', 'measuring', 'measuring'],
+    ] as const)('counts the copies while folded when %s', (_, a, b) => {
+      const pill = tiedState([copy({ verdict: a }), copy({ verdict: b })])
+      expect(pill).toHaveAttribute('data-state', 'several')
+      expect(pill).toHaveTextContent('2 copias')
+    })
+
+    // The header sums up every library, so a better copy among the tied ones reaches it too.
+    it('takes the better copy among the tied ones up to the folded header', () => {
+      mount({
+        open: false,
+        rows: [
+          tied([copy({ verdict: 'same' }), copy({ verdict: 'library' })]),
+          row({ id: 'rekordbox', name: 'rekordbox', verdict: 'here' }),
+        ],
+      })
+      expect(screen.getByTestId('library-verdict')).toHaveTextContent(
+        /^Mejor copia en Apple Music$/,
+      )
+    })
   })
 })
