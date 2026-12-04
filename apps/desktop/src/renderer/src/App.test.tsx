@@ -8846,19 +8846,25 @@ describe('App source playlists', () => {
 
     // A DJ who checks cues in the editor alone asked for the row out of the sidebar; the
     // setting decides whether it is drawn at all, pending tracks or not.
-    it('leaves To review out of the sidebar when its setting is off', async () => {
+    // The whole collection is read only to count the row, so with the row hidden that read
+    // would be a cost for nothing on every visit to the program.
+    it('leaves To review out of the sidebar, and its collection unread, when its setting is off', async () => {
       const playlist = vi
         .fn<ProgramReads['playlist']>()
         .mockImplementation(async (id) => (id === ALL_TRACKS_ID ? ALL_ENTRIES : FACTORY_ENTRIES))
+      const replacedTracks = vi.fn().mockResolvedValue(REPLACED)
       await openFactory({
         getSettings: vi.fn().mockResolvedValue(settings({ toReviewShown: false })),
-        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        replacedTracks,
         dj: djReads({ rekordbox: { playlist } }),
       })
-      await waitFor(() => expect(playlist).toHaveBeenCalledWith(ALL_TRACKS_ID))
-      await act(async () => {})
+      await waitFor(() => expect(replacedTracks).toHaveBeenCalled())
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 50))
+      })
       expect(screen.getByTestId('source-node-h')).toBeInTheDocument()
       expect(screen.queryByTestId(`source-node-${TO_REVIEW_ID}`)).not.toBeInTheDocument()
+      expect(playlist).not.toHaveBeenCalledWith(ALL_TRACKS_ID)
     })
 
     it('shows To review in the sidebar when its setting is on', async () => {

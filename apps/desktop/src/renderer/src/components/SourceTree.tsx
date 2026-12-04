@@ -536,7 +536,13 @@ export const SourceTree = memo(function SourceTree({
               if (!menuEdit && !pasteOnly && !hideOnly) return
               e.preventDefault()
               menuOpener.current = e.currentTarget
-              setMenu({ node, x: e.clientX, y: e.clientY, pasteOnly: !menuEdit, hideOnly })
+              setMenu({
+                node,
+                x: e.clientX,
+                y: e.clientY,
+                pasteOnly: !menuEdit && !hideOnly,
+                hideOnly,
+              })
             }}
             data-drop-target={dropOn?.id === node.id || insideHere || undefined}
             onDragOver={dragOver}

@@ -186,9 +186,11 @@ export function useSourceBrowser({
   const matching = useRekordboxMatching(program === 'rekordbox')
   const otherProgram = program !== null && program !== 'rekordbox'
   // To review lists rows of All tracks, so the collection is read once for both lists, and
-  // only while a replaced track is still to review in this program.
+  // only while a replaced track is still to review in this program and the row is shown.
   const reviewHere =
-    program !== null && replacedEntries.some((entry) => entry.pending.includes(program))
+    toReviewShown &&
+    program !== null &&
+    replacedEntries.some((entry) => entry.pending.includes(program))
   const allForMatching = useQuery({
     queryKey: ['source-playlist', source, ALL_TRACKS_ID],
     queryFn: () => readPlaylist(source as PlaylistSource, ALL_TRACKS_ID),
