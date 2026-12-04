@@ -307,6 +307,10 @@ export function useTrackLibrary({
   onMetaReadFailedRef.current = onMetaReadFailed
   const onPathsAddedRef = useRef(onPathsAdded)
   onPathsAddedRef.current = onPathsAdded
+  // Read through a ref like the others: captured as is, it ties every closure this hook makes
+  // to App's render, so each read still queued kept that render's whole playlist view alive.
+  const onMusicFilesGoneRef = useRef(onMusicFilesGone)
+  onMusicFilesGoneRef.current = onMusicFilesGone
 
   // Staged edits from the reopened session, waiting for their track's metadata read
   // to land so the restore can be overlaid on top of the fresh file read. Keyed by
@@ -1261,8 +1265,8 @@ export function useTrackLibrary({
           )
         : []
     const relocated = new Set(
-      goneTracks.length > 0 && onMusicFilesGone
-        ? await onMusicFilesGone(goneTracks).catch(() => [])
+      goneTracks.length > 0 && onMusicFilesGoneRef.current
+        ? await onMusicFilesGoneRef.current(goneTracks).catch(() => [])
         : [],
     )
     const moved = new Set(
