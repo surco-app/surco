@@ -40,11 +40,11 @@ export const TRAKTOR_TYPE_COLOR: Record<number, string> = {
 // is how the tab knows Traktor is installed at all.
 export function nmlPath(
   configured: string,
-  detected: string[],
+  detected: () => string[],
   exists: (path: string) => boolean,
 ): string {
   if (configured !== '' && exists(configured)) return configured
-  return detected.find(exists) ?? ''
+  return detected().find(exists) ?? ''
 }
 
 function toTree(nodes: ModelNode[]): SourceNode[] {

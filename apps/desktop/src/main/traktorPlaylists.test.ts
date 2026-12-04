@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
 import { camelotOf } from '../shared/camelot'
 import { HOT_KINDS } from '../shared/cueRules'
@@ -377,17 +377,27 @@ describe('all tracks', () => {
 
 describe('nmlPath', () => {
   it('reads the collection the DJ set in Settings, since it may not live where Traktor puts it', () => {
-    expect(nmlPath('/local/collection.nml', ['/docs/collection.nml'], () => true)).toBe(
-      '/local/collection.nml',
-    )
+    expect(
+      nmlPath(
+        '/local/collection.nml',
+        () => ['/docs/collection.nml'],
+        () => true,
+      ),
+    ).toBe('/local/collection.nml')
+  })
+
+  it('does not look for other Traktors while the collection set in Settings is there, as it is asked once per track', () => {
+    const detect = vi.fn(() => ['/docs/collection.nml'])
+    nmlPath('/local/collection.nml', detect, () => true)
+    expect(detect).not.toHaveBeenCalled()
   })
 
   it('falls back to the newest Traktor found on the machine when none is set or it is gone', () => {
     const exists = (p: string) => p !== '/gone.nml' && p !== '/docs/4.5/collection.nml'
     expect(
-      nmlPath('/gone.nml', ['/docs/4.5/collection.nml', '/docs/4.4/collection.nml'], exists),
+      nmlPath('/gone.nml', () => ['/docs/4.5/collection.nml', '/docs/4.4/collection.nml'], exists),
     ).toBe('/docs/4.4/collection.nml')
-    expect(nmlPath('', [], exists)).toBe('')
+    expect(nmlPath('', () => [], exists)).toBe('')
   })
 })
 

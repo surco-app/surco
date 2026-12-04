@@ -551,16 +551,20 @@ const engineLibraryPath = (): string =>
   currentLibraryStatus().engine.found ? getSettings().engineLibraryDir : ''
 // The tab reads the collection Settings names or, without one, the newest Traktor found;
 // cues are written only to the one the DJ confirmed in Settings (see traktorNmlPath.ts).
+// Detection runs only without a usable collection in Settings: the cue column asks for this
+// path once per row, and reading the Native Instruments folder each time took ~0.5 s of the
+// main thread while a 20,000-track playlist opened (measured 04/12).
 const traktorReadPath = (): string =>
   nmlPath(
     getSettings().traktorNmlPath,
-    detectTraktorNmlPaths(app.getPath('home'), (dir) => {
-      try {
-        return readdirSync(dir)
-      } catch {
-        return []
-      }
-    }),
+    () =>
+      detectTraktorNmlPaths(app.getPath('home'), (dir) => {
+        try {
+          return readdirSync(dir)
+        } catch {
+          return []
+        }
+      }),
     existsSync,
   )
 // Whether a DJ program or Music uses the file. Music counts too: an entry on this path would
