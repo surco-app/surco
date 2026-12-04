@@ -76,6 +76,24 @@ describe('DjCloseConfirm', () => {
     expect(answer).toHaveBeenCalledWith(7, false)
   })
 
+  // The question can come from a write started in a sheet (Copies, Music review) whose own
+  // Escape listens on window in capture too; one Escape must answer only the question.
+  it('keeps Escape from also closing the sheet the question came from', () => {
+    render(<DjCloseConfirm />)
+    const sheet = vi.fn()
+    window.addEventListener('keydown', sheet, true)
+    try {
+      act(() => ask(QUESTION))
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      expect(answer).toHaveBeenCalledWith(7, false)
+      expect(sheet).not.toHaveBeenCalled()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(sheet).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener('keydown', sheet, true)
+    }
+  })
+
   // A no cancels the export or the restore that asked, so a stray click beside the dialog
   // must not answer for the DJ; only the two buttons and Escape do.
   it('keeps the question up on a click outside the dialog', () => {

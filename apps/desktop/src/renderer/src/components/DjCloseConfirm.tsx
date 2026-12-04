@@ -21,19 +21,22 @@ export function DjCloseConfirm(): React.JSX.Element {
     setQueue((q) => q.filter((question) => question.id !== id))
   }, [])
 
-  const currentId = current?.id
+  const currentId = useRef<number | undefined>(undefined)
+  currentId.current = current?.id
+  // Listening from mount, before any sheet that adds its own capture listener on window
+  // once opened, lets stopImmediatePropagation keep those from running. So one Escape
+  // answers only the question and never also closes the sheet the write came from.
   useEffect(() => {
-    if (currentId === undefined) return
-    // Capture and stop, so this Escape only answers the question and never also closes
-    // whatever dialog the write came from.
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      answer(currentId, false)
+      const id = currentId.current
+      if (e.key !== 'Escape' || id === undefined) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      answer(id, false)
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [currentId, answer])
+  }, [answer])
 
   return (
     <ModalExit>
