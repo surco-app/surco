@@ -1352,9 +1352,12 @@
       "replaced": {
         "moved": "I cue sono stati spostati sul nuovo file.",
         "notMoved": "non spostati",
-        "noMatch": "Surco non è riuscito ad allineare il nuovo file con quello vecchio. I cue restano com'erano.",
-        "drift": "L'inizio e la fine si sono spostati in modo diverso. I cue restano com'erano.",
-        "unreadable": "Non è stato possibile leggere il vecchio file. I cue restano com'erano.",
+        "noMatch": "Surco non è riuscito a confrontare il nuovo file con quello vecchio. Ascolta i cue e premi Rivisto.",
+        "drift": "L'inizio e la fine si sono spostati in modo diverso. Ascolta i cue e premi Rivisto.",
+        "unreadable": "Non è stato possibile leggere il vecchio file. Ascolta i cue e premi Rivisto.",
+        "lined": "allineati",
+        "offByLater": "Il nuovo audio inizia {{ms}} ms dopo quello vecchio. Surco non ha spostato i cue. Ascoltali e premi Rivisto.",
+        "offByEarlier": "Il nuovo audio inizia {{ms}} ms prima di quello vecchio. Surco non ha spostato i cue. Ascoltali e premi Rivisto.",
         "reviewed": "Rivisto"
       },
       "twins": {

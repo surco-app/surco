@@ -44,6 +44,53 @@ describe('ReplacedPill', () => {
     expect(new Set(texts).size).toBe(3)
   })
 
+  it('says in line in green with no reason, since nothing needs checking', () => {
+    render(
+      <>
+        <ReplacedPill shift={{ lined: true }} />
+        <ReplacedReason shift={{ lined: true }} />
+      </>,
+    )
+    const pill = screen.getByTestId('cues-replaced-pill')
+    expect(pill).toHaveTextContent('in line')
+    expect(pill).toHaveAttribute('data-state', 'lined')
+    expect(screen.queryByTestId('cues-replaced-reason')).toBeNull()
+  })
+
+  it('shows the measured offset in amber with the direction in the reason', () => {
+    render(
+      <>
+        <ReplacedPill shift={{ offBy: 30 }} />
+        <ReplacedReason shift={{ offBy: 30 }} />
+      </>,
+    )
+    expect(screen.getByTestId('cues-replaced-pill')).toHaveTextContent('+30 ms')
+    expect(screen.getByTestId('cues-replaced-pill')).toHaveAttribute('data-state', 'offBy')
+    expect(screen.getByTestId('cues-replaced-reason')).toHaveTextContent(
+      en.editor.cues.replaced.offByLater.replace('{{ms}}', '30'),
+    )
+  })
+
+  it('says earlier with the absolute ms when the new audio starts sooner', () => {
+    render(
+      <>
+        <ReplacedPill shift={{ offBy: -30 }} />
+        <ReplacedReason shift={{ offBy: -30 }} />
+      </>,
+    )
+    expect(screen.getByTestId('cues-replaced-pill')).toHaveTextContent('−30 ms')
+    expect(screen.getByTestId('cues-replaced-reason')).toHaveTextContent(
+      en.editor.cues.replaced.offByEarlier.replace('{{ms}}', '30'),
+    )
+  })
+
+  it('gives an old noMatch entry the new text', () => {
+    render(<ReplacedReason shift={{ unmoved: 'noMatch' }} />)
+    expect(screen.getByTestId('cues-replaced-reason')).toHaveTextContent(
+      "Surco couldn't compare the new file with the old one.",
+    )
+  })
+
   it('adds no reason when the cues moved, since there is nothing to explain', () => {
     render(<ReplacedReason shift={{ moved: 0 }} />)
     expect(screen.queryByTestId('cues-replaced-reason')).toBeNull()

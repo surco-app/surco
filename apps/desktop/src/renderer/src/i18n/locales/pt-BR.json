@@ -1352,9 +1352,12 @@
       "replaced": {
         "moved": "Os cues foram movidos para o arquivo novo.",
         "notMoved": "não movidos",
-        "noMatch": "O Surco não conseguiu alinhar o arquivo novo com o antigo. Os cues continuam como estavam.",
-        "drift": "O início e o fim se moveram de forma diferente. Os cues continuam como estavam.",
-        "unreadable": "Não foi possível ler o arquivo antigo. Os cues continuam como estavam.",
+        "noMatch": "O Surco não conseguiu comparar o arquivo novo com o antigo. Ouça os cues e toque em Revisada.",
+        "drift": "O início e o fim se moveram de forma diferente. Ouça os cues e toque em Revisada.",
+        "unreadable": "Não foi possível ler o arquivo antigo. Ouça os cues e toque em Revisada.",
+        "lined": "alinhados",
+        "offByLater": "O áudio novo começa {{ms}} ms depois do antigo. O Surco não moveu os cues. Ouça-os e toque em Revisada.",
+        "offByEarlier": "O áudio novo começa {{ms}} ms antes do antigo. O Surco não moveu os cues. Ouça-os e toque em Revisada.",
         "reviewed": "Revisada"
       },
       "twins": {

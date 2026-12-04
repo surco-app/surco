@@ -1150,16 +1150,32 @@ const TrackRow = memo(function TrackRow({
                     <span
                       data-testid="track-replaced"
                       data-mark-label={tr(
-                        'moved' in replaced ? 'trackList.cuesMoved' : 'trackList.cuesNotMoved',
+                        'moved' in replaced
+                          ? 'trackList.cuesMoved'
+                          : 'lined' in replaced
+                            ? 'editor.cues.replaced.lined'
+                            : 'trackList.cuesNotMoved',
                       )}
-                      data-state={'moved' in replaced ? 'moved' : 'unmoved'}
+                      data-state={
+                        'moved' in replaced
+                          ? 'moved'
+                          : 'lined' in replaced
+                            ? 'lined'
+                            : 'offBy' in replaced
+                              ? 'offBy'
+                              : 'unmoved'
+                      }
                       role="img"
                       aria-label={tr(
-                        'moved' in replaced ? 'trackList.cuesMoved' : 'trackList.cuesNotMoved',
+                        'moved' in replaced
+                          ? 'trackList.cuesMoved'
+                          : 'lined' in replaced
+                            ? 'editor.cues.replaced.lined'
+                            : 'trackList.cuesNotMoved',
                       )}
                       className="flex shrink-0 items-center"
                     >
-                      {'moved' in replaced ? (
+                      {'moved' in replaced || 'lined' in replaced ? (
                         <CircleCheck className="h-3 w-3 text-good" aria-hidden="true" />
                       ) : (
                         <CircleAlert className="h-3 w-3 text-warn" aria-hidden="true" />

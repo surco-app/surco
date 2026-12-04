@@ -68,6 +68,20 @@ describe('toReviewEntriesFor marked tracks', () => {
     expect(list.map((r) => r.path)).toEqual(['/m/u.flac', '/m/m2.flac', '/m/mv.flac', '/m/m1.flac'])
   })
 
+  it('puts a track whose cues are off by a measured amount with the unmoved, and a lined one with the fine ones', () => {
+    const rows = [row('/m/off.flac'), row('/m/ok.flac'), row('/m/line.flac')]
+    const list = toReviewEntriesFor(
+      rows,
+      [
+        replaced('/m/line.flac', { shift: { lined: true }, replacedAt: 9 }),
+        replaced('/m/ok.flac', { replacedAt: 5 }),
+        replaced('/m/off.flac', { shift: { offBy: 30 }, replacedAt: 1 }),
+      ],
+      'rekordbox',
+    )
+    expect(list.map((r) => r.path)).toEqual(['/m/off.flac', '/m/line.flac', '/m/ok.flac'])
+  })
+
   it('keeps a moved marked track listed and found where a program whose repoint is queued still shows it', () => {
     const entries = [marked('/m/a.flac', { formerPaths: ['/m/a.mp3'] })]
     expect(toReviewEntriesFor([row('/m/a.mp3')], entries, 'rekordbox').map((r) => r.path)).toEqual([

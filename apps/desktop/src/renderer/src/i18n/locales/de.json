@@ -1352,9 +1352,12 @@
       "replaced": {
         "moved": "Die Cues wurden an die neue Datei angepasst.",
         "notMoved": "nicht verschoben",
-        "noMatch": "Surco konnte die neue Datei nicht an der alten ausrichten. Die Cues bleiben, wie sie waren.",
-        "drift": "Anfang und Ende haben sich unterschiedlich verschoben. Die Cues bleiben, wie sie waren.",
-        "unreadable": "Die alte Datei konnte nicht gelesen werden. Die Cues bleiben, wie sie waren.",
+        "noMatch": "Surco konnte die neue Datei nicht mit der alten vergleichen. Hör dir die Cues an und drück auf Geprüft.",
+        "drift": "Anfang und Ende haben sich unterschiedlich verschoben. Hör dir die Cues an und drück auf Geprüft.",
+        "unreadable": "Die alte Datei konnte nicht gelesen werden. Hör dir die Cues an und drück auf Geprüft.",
+        "lined": "im Takt",
+        "offByLater": "Das neue Audio beginnt {{ms}} ms später als das alte. Surco hat die Cues nicht verschoben. Hör sie dir an und drück auf Geprüft.",
+        "offByEarlier": "Das neue Audio beginnt {{ms}} ms früher als das alte. Surco hat die Cues nicht verschoben. Hör sie dir an und drück auf Geprüft.",
         "reviewed": "Geprüft"
       },
       "twins": {

@@ -4488,7 +4488,7 @@ describe('CuesSection maximized replaced track', () => {
       within(screen.getByTestId('cues-notices')).getByTestId('cues-replaced-notice'),
     )
     expect(notice).toHaveAttribute('data-state', 'unmoved')
-    expect(notice).toHaveTextContent("Surco couldn't line up the new file with the old one.")
+    expect(notice).toHaveTextContent("Surco couldn't compare the new file with the old one.")
     expect(screen.queryByTestId('cues-replaced-pill')).toBeNull()
   })
 

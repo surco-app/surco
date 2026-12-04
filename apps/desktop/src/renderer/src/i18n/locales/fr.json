@@ -1352,9 +1352,12 @@
       "replaced": {
         "moved": "Les cues ont été déplacés vers le nouveau fichier.",
         "notMoved": "non déplacés",
-        "noMatch": "Surco n’a pas pu aligner le nouveau fichier sur l’ancien. Les cues restent comme ils étaient.",
-        "drift": "Le début et la fin se sont décalés différemment. Les cues restent comme ils étaient.",
-        "unreadable": "L’ancien fichier n’a pas pu être lu. Les cues restent comme ils étaient.",
+        "noMatch": "Surco n’a pas pu comparer le nouveau fichier avec l’ancien. Écoute les cues et appuie sur Vérifié.",
+        "drift": "Le début et la fin se sont décalés différemment. Écoute les cues et appuie sur Vérifié.",
+        "unreadable": "L’ancien fichier n’a pas pu être lu. Écoute les cues et appuie sur Vérifié.",
+        "lined": "alignés",
+        "offByLater": "Le nouvel audio commence {{ms}} ms plus tard que l’ancien. Surco n’a pas déplacé les cues. Écoute-les et appuie sur Vérifié.",
+        "offByEarlier": "Le nouvel audio commence {{ms}} ms plus tôt que l’ancien. Surco n’a pas déplacé les cues. Écoute-les et appuie sur Vérifié.",
         "reviewed": "Vérifié"
       },
       "twins": {

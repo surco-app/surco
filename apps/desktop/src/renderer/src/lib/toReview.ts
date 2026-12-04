@@ -73,7 +73,7 @@ export function toReviewEntriesFor(
   }
   const unmoved = (entry: ToReviewEntry) => {
     const shift = shiftShownIn(entry, program)
-    return shift && 'unmoved' in shift ? 0 : 1
+    return shift && ('unmoved' in shift || 'offBy' in shift) ? 0 : 1
   }
   return listed
     .sort((a, b) => unmoved(a.entry) - unmoved(b.entry) || b.entry.replacedAt - a.entry.replacedAt)
