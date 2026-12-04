@@ -1035,6 +1035,8 @@
     "matchingSimilar": "Suenan parecido",
     "matchingSimilarSize": "{{mb}} MB",
     "matchingSimilarEnable": "Activar",
+    "matchingMix": "Probar la mezcla",
+    "matchingMixStop": "Parar la mezcla",
     "otherTagsSummary": "{{count}} etiquetas",
     "otherTagsRemove": "Borrar {{name}}",
     "otherTagsRestore": "Restaurar {{name}}",

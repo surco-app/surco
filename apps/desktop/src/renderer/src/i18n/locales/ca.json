@@ -1035,6 +1035,8 @@
     "matchingSimilar": "Sonen semblant",
     "matchingSimilarSize": "{{mb}} MB",
     "matchingSimilarEnable": "Activa",
+    "matchingMix": "Prova la mescla",
+    "matchingMixStop": "Atura la mescla",
     "otherTagsSummary": "{{count}} etiquetes",
     "otherTagsRemove": "Esborrar {{name}}",
     "otherTagsRestore": "Restaurar {{name}}",

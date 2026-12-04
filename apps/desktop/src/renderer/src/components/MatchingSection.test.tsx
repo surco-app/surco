@@ -634,6 +634,31 @@ describe('MatchingSection', () => {
     expect(group).toHaveTextContent('Alike F')
   })
 
+  // To know whether a track mixes, the DJ has to hear it against the one in the editor,
+  // from the row itself, without losing the editor's track.
+  it('tries the mix of a sound-alike or a suggestion from its row, and stops it from there', () => {
+    const onMix = vi.fn()
+    setup([], true, [suggest(COLLECTION[2], 3)], {
+      similar: ALIKE,
+      onMix,
+      mixPlayingId: ALIKE[1].contentId,
+    })
+    const buttons = screen.getAllByTestId('matching-mix')
+    expect(buttons).toHaveLength(6)
+    expect(buttons[0]).toHaveAccessibleName(`${i18n.t('editor.matchingMix')} · Acid Groove`)
+    fireEvent.click(buttons[0])
+    expect(onMix).toHaveBeenCalledWith(COLLECTION[2])
+    expect(buttons[2]).toHaveAttribute('data-playing', 'true')
+    expect(buttons[2]).toHaveAccessibleName(`${i18n.t('editor.matchingMixStop')} · Alike B`)
+    fireEvent.click(buttons[2])
+    expect(onMix).toHaveBeenLastCalledWith(ALIKE[1])
+  })
+
+  it('offers no mix where there is no track to mix with', () => {
+    setup([], true, [], { similar: ALIKE })
+    expect(screen.queryByTestId('matching-mix')).not.toBeInTheDocument()
+  })
+
   it('pairs a sound-alike with one click', () => {
     const { onAdd } = setup([], true, [], { similar: ALIKE })
     fireEvent.click(screen.getAllByTestId('matching-similar-match')[1])

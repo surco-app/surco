@@ -1,4 +1,4 @@
-import { AudioWaveform, Clock, Search, X } from 'lucide-react'
+import { AudioWaveform, Clock, Pause, Play, Search, X } from 'lucide-react'
 import type React from 'react'
 import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +27,41 @@ const STOP = '[data-matching-stop]'
 
 // The rows sit in an overflow-hidden list that cuts the ring drawn outside them.
 const INSET_RING = 'focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent)]'
+
+function MixButton({
+  track,
+  playing,
+  onMix,
+}: {
+  track: CollectionTrack
+  playing: boolean
+  onMix: (track: CollectionTrack) => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const label = tr(playing ? 'editor.matchingMixStop' : 'editor.matchingMix')
+  return (
+    <button
+      type="button"
+      data-testid="matching-mix"
+      data-playing={playing}
+      tabIndex={-1}
+      onClick={() => onMix(track)}
+      aria-label={`${label} · ${track.title}`}
+      className={`press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${
+        playing
+          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)]'
+          : 'text-fg-dim opacity-0 hover:bg-[var(--color-hover)] hover:text-fg focus-visible:opacity-100 group-focus-within/row:opacity-100 group-hover/row:opacity-100'
+      }`}
+    >
+      {playing ? (
+        <Pause size={13} fill="currentColor" aria-hidden="true" />
+      ) : (
+        <Play size={13} fill="currentColor" aria-hidden="true" />
+      )}
+      <Tooltip label={label} />
+    </button>
+  )
+}
 
 function searchCollection(
   collection: readonly CollectionTrack[],
@@ -60,6 +95,8 @@ export function MatchingSection({
   onDismissSimilar,
   onShowSimilar,
   onLeave,
+  mixPlayingId = null,
+  onMix,
   onPick,
   onRemove,
   onAdd,
@@ -83,6 +120,8 @@ export function MatchingSection({
   // Set while a view opened from the section is open: Esc in the empty search leaves it, the
   // step after Esc from a row brought the focus back to the search.
   onLeave?: () => void
+  mixPlayingId?: string | null
+  onMix?: (track: CollectionTrack) => void
   onPick: (partner: MatchingPartner) => void
   onRemove: (partner: MatchingPartner) => void
   onAdd: (track: CollectionTrack) => void
@@ -283,6 +322,13 @@ export function MatchingSection({
                     <span className="min-w-0 flex-1">
                       <TrackLine track={s.track} />
                     </span>
+                    {onMix && (
+                      <MixButton
+                        track={s.track}
+                        playing={mixPlayingId === s.track.contentId}
+                        onMix={onMix}
+                      />
+                    )}
                     <SuggestionActions
                       times={s.times}
                       names={s.track.title}
@@ -398,6 +444,13 @@ export function MatchingSection({
                         >
                           {track.bpm ? Math.round(track.bpm) : ''}
                         </span>
+                        {onMix && (
+                          <MixButton
+                            track={track}
+                            playing={mixPlayingId === track.contentId}
+                            onMix={onMix}
+                          />
+                        )}
                         <button
                           type="button"
                           data-testid="matching-similar-match"

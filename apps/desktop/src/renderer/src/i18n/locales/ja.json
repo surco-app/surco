@@ -1035,6 +1035,8 @@
     "matchingSimilar": "似た響きの曲",
     "matchingSimilarSize": "{{mb}} MB",
     "matchingSimilarEnable": "オンにする",
+    "matchingMix": "ミックスを試す",
+    "matchingMixStop": "ミックスを止める",
     "otherTagsSummary": "{{count}} 件のタグ",
     "otherTagsRemove": "{{name}} を削除",
     "otherTagsRestore": "{{name}} を復元",
