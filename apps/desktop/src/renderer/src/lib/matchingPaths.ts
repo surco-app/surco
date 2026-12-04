@@ -51,30 +51,36 @@ export function matchingEntriesFor(
   )
 }
 
+// Indexes the collection and the pairs once, so asking for every file of a ⌘A selection costs
+// one lookup each instead of a walk over the whole collection each.
 export function pathPartners(
   pairs: readonly (readonly [string, string])[],
-  path: string,
   entries: readonly SourcePlaylistEntry[],
-): MatchingPartner[] {
-  const self = nfc(path)
+): (path: string) => MatchingPartner[] {
   const here = byPath(entries)
-  const others = new Set(
-    pairs.flatMap(([a, b]) => {
-      const [x, y] = [nfc(a), nfc(b)]
-      return x === self ? [y] : y === self ? [x] : []
-    }),
-  )
-  return [...others].flatMap((p) => {
-    const e = here.get(p)
-    if (!e) return []
-    return [
-      {
-        contentId: p,
-        path: p,
-        title: titleOf(e),
-        artist: e.preview?.artist ?? '',
-        key: e.meta.key ?? '',
-      },
-    ]
-  })
+  const othersOf = new Map<string, Set<string>>()
+  const link = (from: string, to: string): void => {
+    const others = othersOf.get(from) ?? new Set<string>()
+    others.add(to)
+    othersOf.set(from, others)
+  }
+  for (const [a, b] of pairs) {
+    const [x, y] = [nfc(a), nfc(b)]
+    link(x, y)
+    link(y, x)
+  }
+  return (path) =>
+    [...(othersOf.get(nfc(path)) ?? [])].flatMap((p) => {
+      const e = here.get(p)
+      if (!e) return []
+      return [
+        {
+          contentId: p,
+          path: p,
+          title: titleOf(e),
+          artist: e.preview?.artist ?? '',
+          key: e.meta.key ?? '',
+        },
+      ]
+    })
 }

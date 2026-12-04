@@ -75,6 +75,7 @@ export const SourceTree = memo(function SourceTree({
   onExportUsb,
   newPlaylistRef,
   missingFiles,
+  onHideToReview,
 }: {
   width: number
   title: string
@@ -113,6 +114,7 @@ export const SourceTree = memo(function SourceTree({
   newPlaylistRef?: { current: NewPlaylist | null }
   // How many tracks of each opened playlist have no file on disk, keyed `source:id`.
   missingFiles?: Record<string, number>
+  onHideToReview?: () => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [query, setQuery] = useState('')
@@ -236,12 +238,14 @@ export const SourceTree = memo(function SourceTree({
     x: number
     y: number
     pasteOnly: boolean
+    hideOnly: boolean
   } | null>(null)
   // Opened at the click, then pulled back inside the window once its size is known: from a
   // folder low in a long tree its items ran past the bottom, as the track menu's did.
   const menuRef = useRef<HTMLDivElement | null>(null)
   const [menuAt, setMenuAt] = useState({ x: 0, y: 0 })
   const menuOpener = useRef<HTMLElement | null>(null)
+  const treeRef = useRef<HTMLDivElement>(null)
   const menuOpen = menu !== null
   useEffect(() => {
     if (!menuOpen) return
@@ -529,10 +533,17 @@ export const SourceTree = memo(function SourceTree({
             onFocus={(e) => measureName(e.currentTarget, node.id)}
             data-dragging={dragging === node.id || undefined}
             onContextMenu={(e) => {
-              if (!menuEdit && !pasteOnly) return
+              const hideOnly = review && onHideToReview !== undefined
+              if (!menuEdit && !pasteOnly && !hideOnly) return
               e.preventDefault()
               menuOpener.current = e.currentTarget
-              setMenu({ node, x: e.clientX, y: e.clientY, pasteOnly: !menuEdit })
+              setMenu({
+                node,
+                x: e.clientX,
+                y: e.clientY,
+                pasteOnly: !menuEdit && !hideOnly,
+                hideOnly,
+              })
             }}
             data-drop-target={dropOn?.id === node.id || insideHere || undefined}
             onDragOver={dragOver}
@@ -735,6 +746,7 @@ export const SourceTree = memo(function SourceTree({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: swallows drops that miss a playlist; nothing to operate here
     <div
+      ref={treeRef}
       data-testid="source-tree"
       onDrop={(e) => {
         // A drop that misses a playlist (a folder, the gaps, the title, the search box) must
@@ -859,105 +871,133 @@ export const SourceTree = memo(function SourceTree({
             style={{ top: menuAt.y, left: menuAt.x }}
             className="absolute min-w-[190px] rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] p-1 shadow-[var(--shadow-float)]"
           >
-            {!menu.pasteOnly && (menu.node.kind === 'folder' || edit?.crates) && (
+            {menu.hideOnly ? (
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="source-tree-hide-to-review"
+                onClick={() => {
+                  // The row the menu came from goes with the list, so the focus lands on the
+                  // row after it (or before, at the end) rather than dropping to the page.
+                  const rows = [
+                    ...(treeRef.current?.querySelectorAll<HTMLElement>('[data-list-row]') ?? []),
+                  ]
+                  const at = menuOpener.current ? rows.indexOf(menuOpener.current) : -1
+                  menuOpener.current = rows[at + 1] ?? rows[at - 1] ?? treeRef.current
+                  onHideToReview?.()
+                  setMenu(null)
+                }}
+                className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+              >
+                {tr('sources.tree.hideToReview')}
+              </button>
+            ) : (
               <>
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid="source-tree-new-playlist-inside"
-                  onClick={() => createInside(menu.node, false)}
-                  className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
-                >
-                  {tr(
-                    edit?.crates ? 'sources.tree.newCrateInside' : 'sources.tree.newPlaylistInside',
-                  )}
-                </button>
-                {!edit?.crates && edit?.folders !== false && (
+                {!menu.pasteOnly && (menu.node.kind === 'folder' || edit?.crates) && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="source-tree-new-playlist-inside"
+                      onClick={() => createInside(menu.node, false)}
+                      className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                    >
+                      {tr(
+                        edit?.crates
+                          ? 'sources.tree.newCrateInside'
+                          : 'sources.tree.newPlaylistInside',
+                      )}
+                    </button>
+                    {!edit?.crates && edit?.folders !== false && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="source-tree-new-folder-inside"
+                        onClick={() => createInside(menu.node, true)}
+                        className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                      >
+                        {tr('sources.tree.newFolderInside')}
+                      </button>
+                    )}
+                  </>
+                )}
+                {edit?.onPasteTracklist && !menu.node.smart && (
                   <button
                     type="button"
                     role="menuitem"
-                    data-testid="source-tree-new-folder-inside"
-                    onClick={() => createInside(menu.node, true)}
+                    data-testid="source-tree-paste-tracklist"
+                    onClick={() => {
+                      edit.onPasteTracklist?.(menu.node, menu.node.kind === 'folder')
+                      setMenu(null)
+                    }}
                     className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
                   >
-                    {tr('sources.tree.newFolderInside')}
+                    {tr(
+                      menu.node.kind === 'folder'
+                        ? 'sources.tree.newPlaylistFromTracklist'
+                        : 'sources.tree.pasteTracklist',
+                    )}
+                  </button>
+                )}
+                {edit?.onSession &&
+                  !menu.pasteOnly &&
+                  (menu.node.kind === 'folder' || edit.crates) && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="source-tree-session"
+                      onClick={() => {
+                        edit.onSession?.(menu.node)
+                        setMenu(null)
+                      }}
+                      className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                    >
+                      {tr('sources.tree.newSession')}
+                    </button>
+                  )}
+                {edit?.onFill &&
+                  !menu.pasteOnly &&
+                  menu.node.kind === 'playlist' &&
+                  menu.node.count === 0 && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="source-tree-fill-session"
+                      onClick={() => {
+                        edit.onFill?.(menu.node)
+                        setMenu(null)
+                      }}
+                      className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                    >
+                      {tr('sources.tree.fillSession')}
+                    </button>
+                  )}
+                {!menu.pasteOnly && edit?.onRename && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="source-tree-rename"
+                    onClick={() => startRename(menu.node)}
+                    className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                  >
+                    {tr('sources.tree.rename')}
+                  </button>
+                )}
+                {!menu.pasteOnly && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="source-tree-delete"
+                    onClick={() => {
+                      setDeleting(menu.node)
+                      setMenu(null)
+                    }}
+                    className="block w-full rounded px-3 py-1.5 text-left text-sm text-danger hover:bg-[var(--color-hover)]"
+                  >
+                    {tr('sources.tree.delete')}
                   </button>
                 )}
               </>
-            )}
-            {edit?.onPasteTracklist && !menu.node.smart && (
-              <button
-                type="button"
-                role="menuitem"
-                data-testid="source-tree-paste-tracklist"
-                onClick={() => {
-                  edit.onPasteTracklist?.(menu.node, menu.node.kind === 'folder')
-                  setMenu(null)
-                }}
-                className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
-              >
-                {tr(
-                  menu.node.kind === 'folder'
-                    ? 'sources.tree.newPlaylistFromTracklist'
-                    : 'sources.tree.pasteTracklist',
-                )}
-              </button>
-            )}
-            {edit?.onSession && !menu.pasteOnly && (menu.node.kind === 'folder' || edit.crates) && (
-              <button
-                type="button"
-                role="menuitem"
-                data-testid="source-tree-session"
-                onClick={() => {
-                  edit.onSession?.(menu.node)
-                  setMenu(null)
-                }}
-                className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
-              >
-                {tr('sources.tree.newSession')}
-              </button>
-            )}
-            {edit?.onFill &&
-              !menu.pasteOnly &&
-              menu.node.kind === 'playlist' &&
-              menu.node.count === 0 && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid="source-tree-fill-session"
-                  onClick={() => {
-                    edit.onFill?.(menu.node)
-                    setMenu(null)
-                  }}
-                  className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
-                >
-                  {tr('sources.tree.fillSession')}
-                </button>
-              )}
-            {!menu.pasteOnly && edit?.onRename && (
-              <button
-                type="button"
-                role="menuitem"
-                data-testid="source-tree-rename"
-                onClick={() => startRename(menu.node)}
-                className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
-              >
-                {tr('sources.tree.rename')}
-              </button>
-            )}
-            {!menu.pasteOnly && (
-              <button
-                type="button"
-                role="menuitem"
-                data-testid="source-tree-delete"
-                onClick={() => {
-                  setDeleting(menu.node)
-                  setMenu(null)
-                }}
-                className="block w-full rounded px-3 py-1.5 text-left text-sm text-danger hover:bg-[var(--color-hover)]"
-              >
-                {tr('sources.tree.delete')}
-              </button>
             )}
           </div>
         </div>

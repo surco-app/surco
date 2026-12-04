@@ -3870,8 +3870,16 @@ mueve solo por lo medido, sin el retardo de libmp3lame encima.
 
 **«Para revisar»** (`sources.toReview`). Nodo fijo en la pestaña de cada programa de DJ, debajo de
 «Añadidas recientemente», que se esconde cuando está vacío y lleva su recuento
-(`useSourceBrowser.ts:253-263`; `toReviewEntriesFor`, `lib/toReview.ts:43`). Como los otros nodos
+(`useSourceBrowser.ts:259-270`; `toReviewEntriesFor`, `lib/toReview.ts:43`). Como los otros nodos
 fijos, no se edita, no se arrastra y no recibe pistas.
+- **Mostrar u ocultar.** «Mostrar Para revisar» en Ajustes › Cues, encendido de serie y
+  sincronizado entre Macs con los demás ajustes (`toReviewShown`, `CuesTab.tsx:659`). El clic
+  derecho sobre el nodo ofrece solo «Ocultar», sin renombrar, borrar ni pegar
+  (`sources.tree.hideToReview`, `SourceTree.tsx:874`), que apaga ese ajuste y saca un aviso
+  «Para revisar oculta» con «Deshacer» o ⌘Z (`notices.toReviewHidden`, `App.tsx:5217`). Si la
+  lista estaba abierta, la vista vuelve a la playlist de inicio. Ocultarla no borra nada. Surco
+  sigue apuntando las pistas y el editor sigue mostrando su pastilla. Mientras está oculta, Surco
+  no lee la colección entera solo para contarlas (`useSourceBrowser.ts:190-193`).
 - **Qué entra.** Toda pista sustituida, se haya movido o no, en cada programa al que Surco llegó
   (`recordReplacement`, `replacedStore.ts:191`). Un programa se queda fuera si su entrada no pudo
   seguir al fichero (no tenía la pista, el movimiento se descartó, la entrada se quedó en el viejo

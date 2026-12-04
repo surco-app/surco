@@ -125,6 +125,7 @@ import {
   REPLACE_TAIL_BEFORE_END_SECONDS,
   REPLACE_WINDOW_SECONDS,
   type ReplaceWindow,
+  reviewShiftOf,
 } from './replaceShiftMeasure'
 import { carryRiffChunks } from './riffCarry'
 import type { SeratoCarryOutcome } from './seratoTags'
@@ -2404,7 +2405,8 @@ export interface ConversionWritten {
   // delivered: a check that finds the same bytes needs no decode of its own.
   proven?: DecodeProof
   // How far a replacement moved the audio against the file it replaces, present exactly
-  // when the conversion replaced one.
+  // when the conversion replaced one. A conversion beside the copy a program held carries
+  // `lined` or `offBy` (or why it could not tell) here instead, for "To review" only.
   replaceShift?: ReplaceShift
   seratoCarryFailed?: true
 }
@@ -3185,6 +3187,9 @@ export async function convertAudio(
   // samples, so only the tags may change. The quality pins are set aside and anything
   // short of a stream copy fails instead of being written.
   keepAudio?: boolean,
+  // The copy a DJ program already held, which this conversion lands beside without replacing:
+  // its cues were set on that audio, so "To review" says whether the new file still lines up.
+  reviewAgainst?: string,
 ): Promise<{
   normalizeSkipped: boolean
   declickedSamples?: number
@@ -3286,6 +3291,7 @@ export async function convertAudio(
   let codecCueOffsetMs = 0
   let seratoAnalysisKept = false
   let replaceShift: ReplaceShift | undefined
+  let reviewShift: ReplaceShift | undefined
   let seratoCarryFailed = false
   const inPlace = await isSameFile(input, output)
   // Read before any cue is written: the DJ's offset depends on it (see cueShiftFor).
@@ -3378,29 +3384,55 @@ export async function convertAudio(
     const carrySerato =
       !clearExtras && !foreignRemoved?.some((name) => name.toUpperCase() === SERATO_FLAC_MARKERS)
     // Measured once, on the temp's finished audio and before the rename can land on the
-    // replaced file's path, and handed to every program. The decodes run in ffmpeg and the
-    // correlation in the worker; a cancel kills them, any other failure moves nothing.
-    if (replacesPath) {
+    // old file's path. The decodes run in ffmpeg and the correlation in the worker; a cancel
+    // kills them, any other failure moves nothing.
+    const measureShiftFrom = async (
+      old: string,
+      kind: 'replace' | 'review',
+      trimmed?: TrimRange,
+    ): Promise<ReplaceShift> => {
       const measuringShift = new AbortController()
       const watchShiftCancel = setInterval(() => {
         if (isCancelled?.()) measuringShift.abort()
       }, CANCEL_POLL_MS)
+      // Under review the old file is the input this conversion just read, so it was readable:
+      // whatever failed, Surco could not compare the two.
+      const unreadable: ReplaceShift = { unmoved: kind === 'replace' ? 'unreadable' : 'noMatch' }
       try {
-        replaceShift = await measureReplaceShift(replacesPath, tmp, measuringShift.signal)
+        const shift = await measureReplaceShift(old, tmp, measuringShift.signal, trimmed)
+        return 'unmoved' in shift && shift.unmoved === 'unreadable' ? unreadable : shift
       } catch (err) {
         if (isCancelled?.()) throw errorWithKey('conversionCancelled')
-        log.warn(`replace shift not measured for ${basename(output)}: ${err}`)
-        replaceShift = { unmoved: 'unreadable' }
+        log.warn(`${kind} shift not measured for ${basename(output)}: ${err}`)
+        return unreadable
       } finally {
         clearInterval(watchShiftCancel)
       }
+    }
+    const inputTrimMs = trimAf !== undefined ? Math.round((trim?.startSec ?? 0) * 1000) : 0
+    // A replacement's shift is handed to every program. The copy to review against only
+    // reports, so it is kept apart from the shift the cue writing below reads. Only the
+    // program's own copy is measured: its entry follows the file, while another copy found by
+    // title keeps its entry and the new file lands beside it, so a measure would say nothing
+    // about the cues the DJ sees. A conversion in place has no entry in "To review".
+    if (replacesPath) {
+      replaceShift = await measureShiftFrom(replacesPath, 'replace')
+      if (isCancelled?.()) throw errorWithKey('conversionCancelled')
+    } else if (reviewAgainst && !inPlace && (await isSameFile(input, reviewAgainst))) {
+      // A stream copy keeps every sample, so nothing can be off and an Update of a whole
+      // library decodes nothing.
+      if (codec === 'copy' && trimAf === undefined) reviewShift = { lined: true }
+      else
+        reviewShift = reviewShiftOf(
+          await measureShiftFrom(reviewAgainst, 'review', trimAf !== undefined ? (trim ?? {}) : {}),
+          inputTrimMs,
+        )
       if (isCancelled?.()) throw errorWithKey('conversionCancelled')
     }
     // A replacement's download never was in Serato: the cues the DJ set live in the file it
     // replaces, so they come from there. The trim is not taken off them: the measure of the
     // shift is taken on the finished file, which already includes it.
     const replaceCueShiftMs = replaceShift && 'moved' in replaceShift ? replaceShift.moved : 0
-    const inputTrimMs = trimAf !== undefined ? Math.round((trim?.startSec ?? 0) * 1000) : 0
     // A replacement always runs it: with the carry off it still has to say whether the
     // replaced file held Serato data the copy now lacks.
     if (carrySerato || !seratoAnalysisKept || replacesPath)
@@ -3617,7 +3649,7 @@ export async function convertAudio(
       },
       ...(sourceDurationSec !== undefined ? { sourceDurationSec } : {}),
       ...(proven ? { proven } : {}),
-      ...(replaceShift ? { replaceShift } : {}),
+      ...(replaceShift ? { replaceShift } : reviewShift ? { replaceShift: reviewShift } : {}),
       ...(seratoCarryFailed ? { seratoCarryFailed: true as const } : {}),
       trimmedSec: trimAf !== undefined ? Math.max(0, trim?.startSec ?? 0) + cutTail : 0,
     },
@@ -4333,23 +4365,38 @@ async function decodeReplaceWindow(
 // since a 2^21-point FFT on the main process blocks it past 100 ms. A measurement that fails
 // never throws, only a cancel does. A cancel kills every ffmpeg of the measurement; a failed
 // decode does not stop the others, which all settle before it answers.
+// `trimmed` is the stretch of `old` that `current` was cut from, when `current` is a conversion
+// of `old` itself: a trim can move the music further than the search reaches and cut the old
+// tail window away, so the windows go where the trim says the music is, the shift still comes
+// out against `old`, and nothing is left for another master to explain.
 export async function measureReplaceShift(
   old: string,
   current: string,
   signal?: AbortSignal,
+  trimmed?: TrimRange,
 ): Promise<ReplaceShift> {
   signal?.throwIfAborted()
   const duration = await probeDuration(old, signal)
   signal?.throwIfAborted()
   if (duration === null) return { unmoved: 'unreadable' }
+  const startSec = trimmed?.startSec ?? 0
+  const keptEnd = Math.min(duration, trimmed?.endSec ?? duration)
   const width = REPLACE_WINDOW_SECONDS * PAIR_RATE
   const wide = width + 2 * REPLACE_REACH_SECONDS * PAIR_RATE
-  const headAt = REPLACE_HEAD_AT_SECONDS
-  const tailAt = duration - REPLACE_TAIL_BEFORE_END_SECONDS - REPLACE_WINDOW_SECONDS
+  let headAt = startSec + REPLACE_HEAD_AT_SECONDS
+  let tailAt = keptEnd - REPLACE_TAIL_BEFORE_END_SECONDS - REPLACE_WINDOW_SECONDS
+  // A conversion of the copy itself holds the same audio, so the depth that keeps a replacement's
+  // windows out of looped intros buys nothing when a trim keeps too little for both: they go a
+  // third and two thirds into what was kept instead of giving up.
+  if (trimmed && tailAt < headAt + REPLACE_WINDOW_SECONDS) {
+    const kept = keptEnd - startSec
+    headAt = startSec + kept / 3 - REPLACE_WINDOW_SECONDS / 2
+    tailAt = startSec + (2 * kept) / 3 - REPLACE_WINDOW_SECONDS / 2
+  }
   const tailWanted = tailAt >= headAt + REPLACE_WINDOW_SECONDS
   const windowAt = (t: number) => ({
     old: decodeReplaceWindow(old, t, width, false, signal),
-    new: decodeReplaceWindow(current, t - REPLACE_REACH_SECONDS, wide, true, signal),
+    new: decodeReplaceWindow(current, t - startSec - REPLACE_REACH_SECONDS, wide, true, signal),
   })
   const head = windowAt(headAt)
   const tail = tailWanted ? windowAt(tailAt) : null
@@ -4373,10 +4420,13 @@ export async function measureReplaceShift(
   const transfer = [headWindow, tailWindow].flatMap((w) =>
     w ? [w.old.buffer as ArrayBuffer, w.new.buffer as ArrayBuffer] : [],
   )
-  const exact = await runInWorker<ReplaceShift>(
+  const measured = await runInWorker<ReplaceShift>(
     { type: 'replaceShift', head: headWindow, tail: tailWindow },
     transfer,
   )
+  const exact: ReplaceShift =
+    'moved' in measured ? { moved: Math.round(measured.moved - startSec * 1000) } : measured
+  if (trimmed) return exact
   // The exact measure needs the same master; another one (other lead-in, EQ or clock) never lines
   // up sample by sample, and leaving it unmoved puts the cues hundreds of ms off. Its loudness
   // contour still lines up, so that is measured instead, but never on a drift (a step between

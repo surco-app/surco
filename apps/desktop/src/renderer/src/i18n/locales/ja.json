@@ -500,6 +500,7 @@
     "reviewed": "確認済み · {{name}}",
     "matchingRemoved": "Matchingを解除 · {{name}}",
     "suggestionDismissed": "候補を無視",
+    "toReviewHidden": "要確認を非表示",
     "clearedMeta_one": "{{count}} トラックのメタデータを消去しました",
     "clearedMeta_other": "{{count}} トラックのメタデータを消去しました",
     "filledMeasured_one": "{{count}} トラックに入力しました",
@@ -655,6 +656,7 @@
     "matchingPartner": "選択したトラックとMatching",
     "cuesMoved": "キューを移動しました",
     "cuesNotMoved": "キューは移動していません",
+    "cuesLined": "キューはずれなし",
     "keptInPlace": {
       "listed": "ライブラリが使用中のため、その場で更新しました",
       "unverified": "ライブラリを確認できなかったため、その場で更新しました",
@@ -1351,9 +1353,13 @@
       "replaced": {
         "moved": "キューを新しいファイルに合わせて移動しました。",
         "notMoved": "移動なし",
-        "noMatch": "Surco は新しいファイルを古いファイルに合わせられませんでした。キューは元のままです。",
-        "drift": "曲の始まりと終わりでずれ方が違いました。キューは元のままです。",
-        "unreadable": "古いファイルを読み込めませんでした。キューは元のままです。",
+        "noMatch": "Surco は2つのファイルを比較できませんでした。キューを聴いてください。",
+        "drift": "曲の始まりと終わりでずれ方が違いました。キューを聴いてください。",
+        "unreadable": "古いファイルを読み込めませんでした。キューを聴いてください。",
+        "lined": "ずれなし",
+        "linedNotice": "新しいファイルは古いファイルとずれていません。",
+        "offByLater": "新しい音声は {{ms}} ms 遅れて始まります。キューを聴いてください。",
+        "offByEarlier": "新しい音声は {{ms}} ms 早く始まります。キューを聴いてください。",
         "reviewed": "確認済み"
       },
       "twins": {
@@ -2296,6 +2302,8 @@
       "lettersByTime": "文字をトラック順に割り当て",
       "autoMarkNew": "新しいトラックを自分のフローでマーク",
       "autoMarkNewHint": "新しいトラックを保存すると、Surco があなたのフローを配置し、要確認に追加します。",
+      "toReviewShown": "要確認を表示",
+      "toReviewShownHint": "Surco が変換または置き換えたトラックと、あなたのフローでマークしたトラックがここに入ります。キューを確認できます。非表示にしても、Surco は保持し続けます。",
       "lettersByTimeHint": "A は常にトラックの最初のキューになります。各文字を固定のパッドとして使っている場合はオフにしてください。",
       "autoMarkOnOpen": "キューのないトラックを開いたときにマークを提案",
       "phrases": {
@@ -2986,6 +2994,7 @@
       "newSession": "自動セッション…",
       "fillSession": "セッションで埋める…",
       "delete": "削除",
+      "hideToReview": "非表示にする",
       "menu": "プレイリストの操作",
       "deleteTitle": "rekordbox から削除",
       "deletePlaylist": "プレイリスト「{{name}}」を削除しますか？トラックはコレクションに残ります。",

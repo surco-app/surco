@@ -500,6 +500,7 @@
     "reviewed": "Rivisto · {{name}}",
     "matchingRemoved": "Matching rimosso · {{name}}",
     "suggestionDismissed": "Suggerimento ignorato",
+    "toReviewHidden": "Da rivedere nascosta",
     "clearedMeta_one": "Metadati cancellati in {{count}} brano",
     "clearedMeta_other": "Metadati cancellati in {{count}} brani",
     "filledMeasured_one": "{{count}} brano compilato",
@@ -655,6 +656,7 @@
     "matchingPartner": "Fa Matching con il brano scelto",
     "cuesMoved": "Cue spostati",
     "cuesNotMoved": "Cue non spostati",
+    "cuesLined": "Cue allineati",
     "keptInPlace": {
       "listed": "Aggiornato al suo posto perché una libreria usa il file",
       "unverified": "Aggiornato al suo posto perché non è stato possibile controllare una libreria",
@@ -1351,9 +1353,13 @@
       "replaced": {
         "moved": "I cue sono stati spostati sul nuovo file.",
         "notMoved": "non spostati",
-        "noMatch": "Surco non è riuscito ad allineare il nuovo file con quello vecchio. I cue restano com'erano.",
-        "drift": "L'inizio e la fine si sono spostati in modo diverso. I cue restano com'erano.",
-        "unreadable": "Non è stato possibile leggere il vecchio file. I cue restano com'erano.",
+        "noMatch": "Surco non è riuscito a confrontare i due file. Ascolta i cue.",
+        "drift": "L'inizio e la fine si sono spostati in modo diverso. Ascolta i cue.",
+        "unreadable": "Non è stato possibile leggere il vecchio file. Ascolta i cue.",
+        "lined": "allineati",
+        "linedNotice": "Il nuovo file è allineato con quello vecchio.",
+        "offByLater": "Il nuovo audio inizia {{ms}} ms dopo. Ascolta i cue.",
+        "offByEarlier": "Il nuovo audio inizia {{ms}} ms prima. Ascolta i cue.",
         "reviewed": "Rivisto"
       },
       "twins": {
@@ -2296,6 +2302,8 @@
       "lettersByTime": "Lettere in ordine di brano",
       "autoMarkNew": "Segna i brani nuovi con il mio flusso",
       "autoMarkNewHint": "Dopo aver salvato un brano nuovo, Surco ci mette il tuo flusso e lo lascia in Da rivedere.",
+      "toReviewShown": "Mostra Da rivedere",
+      "toReviewShownHint": "Qui finiscono i brani che Surco ha convertito o sostituito e quelli che ha segnato con il tuo flusso, così puoi controllare i loro cue. Se la nascondi, Surco li conserva.",
       "lettersByTimeHint": "La A è sempre il primo cue del brano. Disattivalo se per te ogni lettera è un pad fisso.",
       "autoMarkOnOpen": "Suggerisci segni quando apri un brano senza cue",
       "phrases": {
@@ -2986,6 +2994,7 @@
       "newSession": "Sessione automatica…",
       "fillSession": "Riempi con una sessione…",
       "delete": "Elimina",
+      "hideToReview": "Nascondi",
       "menu": "Azioni della playlist",
       "deleteTitle": "Elimina da rekordbox",
       "deletePlaylist": "Eliminare la playlist «{{name}}»? I brani restano nella collezione.",

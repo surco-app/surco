@@ -72,6 +72,17 @@ export function replaceShiftOf(
   return { moved: Math.round(headMs) }
 }
 
+// The cues a program held were set on the old copy and the conversion already moved them back
+// by the start trim, which also makes the finished file sound that much earlier: adding it
+// back leaves only the shift nobody corrected.
+export function reviewShiftOf(measured: ReplaceShift, trimmedStartMs: number): ReplaceShift {
+  if (!('moved' in measured)) return measured
+  const residual = measured.moved + trimmedStartMs
+  return Math.abs(residual) <= REPLACE_TOLERANCE_MS
+    ? { lined: true }
+    : { offBy: Math.round(residual) }
+}
+
 // Another master of the same track (other lead-in, other EQ, a clock a little off) never lines up
 // sample by sample, but its loudness contour does. Fixed by a prototype (24/11) on the pairs of
 // replaceShiftSweep.test.ts: 163 the exact measure already aligns, 58 same-track pairs it does

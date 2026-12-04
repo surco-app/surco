@@ -1474,6 +1474,21 @@ describe('cue flows', () => {
     expect(getSettings().cueAutoMarkNew).toBe(false)
   })
 
+  it('shows To review unless the DJ hides it, and repairs a value that is not a boolean', () => {
+    writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
+    expect(getSettings().toReviewShown).toBe(true)
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ toReviewShown: false }),
+    )
+    expect(getSettings().toReviewShown).toBe(false)
+    writeFileSync(
+      join(app.getPath('userData'), 'settings.json'),
+      JSON.stringify({ toReviewShown: 'x' }),
+    )
+    expect(getSettings().toReviewShown).toBe(true)
+  })
+
   it('defaults phrase comments to the file and rekordbox, prepended, and repairs a hand-edited value', () => {
     writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
     expect(getSettings()).toMatchObject({ commentsToFile: true, commentsReplace: false })

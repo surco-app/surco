@@ -53,6 +53,7 @@ const SETTINGS_IDS: [SettingsTab, string[]][] = [
       'cueFlows.manual.gridTolerance',
       'cueFlows.autoMarkOnOpen',
       'cueFlows.autoMarkNew',
+      'cueFlows.toReviewShown',
       'cueFlows.lettersByTime',
       'cueFlows.phrases.show',
       'cueFlows.phrases.auto',

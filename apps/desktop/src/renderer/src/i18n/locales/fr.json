@@ -500,6 +500,7 @@
     "reviewed": "Vérifié · {{name}}",
     "matchingRemoved": "Matching retiré · {{name}}",
     "suggestionDismissed": "Suggestion ignorée",
+    "toReviewHidden": "À vérifier masquée",
     "clearedMeta_one": "Métadonnées effacées sur {{count}} morceau",
     "clearedMeta_other": "Métadonnées effacées sur {{count}} morceaux",
     "filledMeasured_one": "{{count}} morceau rempli",
@@ -655,6 +656,7 @@
     "matchingPartner": "Matching avec le morceau choisi",
     "cuesMoved": "Cues déplacés",
     "cuesNotMoved": "Cues non déplacés",
+    "cuesLined": "Cues alignés",
     "keptInPlace": {
       "listed": "Mis à jour sur place car une bibliothèque utilise le fichier",
       "unverified": "Mis à jour sur place car une bibliothèque n’a pas pu être vérifiée",
@@ -1351,9 +1353,13 @@
       "replaced": {
         "moved": "Les cues ont été déplacés vers le nouveau fichier.",
         "notMoved": "non déplacés",
-        "noMatch": "Surco n’a pas pu aligner le nouveau fichier sur l’ancien. Les cues restent comme ils étaient.",
-        "drift": "Le début et la fin se sont décalés différemment. Les cues restent comme ils étaient.",
-        "unreadable": "L’ancien fichier n’a pas pu être lu. Les cues restent comme ils étaient.",
+        "noMatch": "Surco n’a pas pu comparer les deux fichiers. Écoute les cues.",
+        "drift": "Le début et la fin se sont décalés différemment. Écoute les cues.",
+        "unreadable": "L’ancien fichier n’a pas pu être lu. Écoute les cues.",
+        "lined": "alignés",
+        "linedNotice": "Le nouveau fichier est aligné sur l’ancien.",
+        "offByLater": "Le nouvel audio commence {{ms}} ms plus tard. Écoute les cues.",
+        "offByEarlier": "Le nouvel audio commence {{ms}} ms plus tôt. Écoute les cues.",
         "reviewed": "Vérifié"
       },
       "twins": {
@@ -2296,6 +2302,8 @@
       "lettersByTime": "Lettres dans l’ordre du morceau",
       "autoMarkNew": "Marquer les nouveaux morceaux avec mon flux",
       "autoMarkNewHint": "Après l’enregistrement d’un nouveau morceau, Surco y place ton flux et le range dans À vérifier.",
+      "toReviewShown": "Afficher À vérifier",
+      "toReviewShownHint": "Ici arrivent les morceaux que Surco a convertis ou remplacés et ceux qu’il a marqués avec ton flux, pour que tu vérifies leurs cues. Si tu la masques, Surco les garde.",
       "lettersByTimeHint": "A est toujours le premier cue du morceau. Désactive-le si chaque lettre est un pad fixe pour toi.",
       "autoMarkOnOpen": "Suggérer des marques à l’ouverture d’un morceau sans cues",
       "phrases": {
@@ -2986,6 +2994,7 @@
       "newSession": "Session automatique…",
       "fillSession": "Remplir avec une session…",
       "delete": "Supprimer",
+      "hideToReview": "Masquer",
       "menu": "Actions de la playlist",
       "deleteTitle": "Supprimer de rekordbox",
       "deletePlaylist": "Supprimer la playlist « {{name}} » ? Les morceaux restent dans la collection.",

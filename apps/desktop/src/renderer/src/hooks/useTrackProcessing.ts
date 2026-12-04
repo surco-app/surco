@@ -261,7 +261,11 @@ export function useTrackProcessing({
   // it lands, Engine DJ's row was still on the old file and stayed so in the editor.
   // The copy a followed program already holds, for To review: every format change is reviewed
   // (26/11). A collection that cannot be read names none rather than holding the conversion.
+  // To review keeps one shift for every program the track is pending in, and main measures only
+  // the converted file itself: it is named only when every program that matched holds it, or a
+  // shift measured on it would be read as true for a program holding another copy.
   const formerCopyOf = async (track: TrackItem): Promise<string | undefined> => {
+    let itself: string | undefined
     for (const program of DJ_PROGRAMS) {
       const { sync, add } = DJ_REACH_SETTINGS[program]
       if (!settings?.[sync] && !settings?.[add]) continue
@@ -269,9 +273,11 @@ export function useTrackProcessing({
         .ensureQueryData(sourceCollectionOptions(program))
         .catch(() => undefined)
       const path = tracks && formerCopyIn(tracks, track)
-      if (path) return path
+      if (!path) continue
+      if (path !== track.inputPath) return path
+      itself = path
     }
-    return undefined
+    return itself
   }
   const rereadReachedCollections = (flushed: Promise<boolean>): void => {
     const upTo = wroteRef.current

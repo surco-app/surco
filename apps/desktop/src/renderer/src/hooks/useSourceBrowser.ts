@@ -121,6 +121,7 @@ export function useSourceBrowser({
   libraryFolders = null,
   replacedEntries = NO_REPLACED,
   selectedPaths = NO_PATHS,
+  toReviewShown = true,
 }: {
   onPlaylistGone: (name: string, source: PlaylistSource) => void
   hiddenSources: PlaylistSource[]
@@ -128,6 +129,7 @@ export function useSourceBrowser({
   libraryFolders?: readonly string[] | null
   replacedEntries?: readonly ToReviewEntry[]
   selectedPaths?: ReadonlySet<string>
+  toReviewShown?: boolean
 }): SourceBrowser {
   const queryClient = useQueryClient()
   const { t: tr } = useTranslation()
@@ -184,9 +186,11 @@ export function useSourceBrowser({
   const matching = useRekordboxMatching(program === 'rekordbox')
   const otherProgram = program !== null && program !== 'rekordbox'
   // To review lists rows of All tracks, so the collection is read once for both lists, and
-  // only while a replaced track is still to review in this program.
+  // only while a replaced track is still to review in this program and the row is shown.
   const reviewHere =
-    program !== null && replacedEntries.some((entry) => entry.pending.includes(program))
+    toReviewShown &&
+    program !== null &&
+    replacedEntries.some((entry) => entry.pending.includes(program))
   const allForMatching = useQuery({
     queryKey: ['source-playlist', source, ALL_TRACKS_ID],
     queryFn: () => readPlaylist(source as PlaylistSource, ALL_TRACKS_ID),
@@ -254,7 +258,7 @@ export function useSourceBrowser({
                   },
                 ]
               : []),
-            ...((reviewRows?.length ?? 0) > 0
+            ...(toReviewShown && (reviewRows?.length ?? 0) > 0
               ? [
                   {
                     id: TO_REVIEW_ID,
@@ -287,7 +291,17 @@ export function useSourceBrowser({
             ...tree.data,
           ]
         : tree.data,
-    [hasRecent, tree.data, all.data, recent.data, reviewRows, reviewCount, matchingCount, tr],
+    [
+      hasRecent,
+      tree.data,
+      all.data,
+      recent.data,
+      toReviewShown,
+      reviewRows,
+      reviewCount,
+      matchingCount,
+      tr,
+    ],
   )
   const otherMatchingOpen = otherProgram && playlist?.id === MATCHING_ID
   const entriesKey = ['source-playlist', source, playlist?.id]

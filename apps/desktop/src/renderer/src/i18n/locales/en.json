@@ -500,6 +500,7 @@
     "reviewed": "Reviewed · {{name}}",
     "matchingRemoved": "Matching pair removed · {{name}}",
     "suggestionDismissed": "Suggestion dismissed",
+    "toReviewHidden": "To review hidden",
     "clearedMeta_one": "Metadata cleared on {{count}} track",
     "clearedMeta_other": "Metadata cleared on {{count}} tracks",
     "filledMeasured_one": "{{count}} track filled in",
@@ -655,6 +656,7 @@
     "matchingPartner": "Matches the chosen track",
     "cuesMoved": "Cues moved",
     "cuesNotMoved": "Cues not moved",
+    "cuesLined": "Cues in line",
     "keptInPlace": {
       "listed": "Updated in place because a library uses the file",
       "unverified": "Updated in place because a library could not be checked",
@@ -1351,9 +1353,13 @@
       "replaced": {
         "moved": "Cues moved to the new file.",
         "notMoved": "not moved",
-        "noMatch": "Surco couldn't line up the new file with the old one. Cues left as they were.",
-        "drift": "The start and the end moved by different amounts. Cues left as they were.",
-        "unreadable": "The old file couldn't be read. Cues left as they were.",
+        "noMatch": "Surco couldn't compare the two files. Listen to the cues.",
+        "drift": "The start and the end moved differently. Listen to the cues.",
+        "unreadable": "The old file couldn't be read. Listen to the cues.",
+        "lined": "in line",
+        "linedNotice": "The new file lines up with the old one.",
+        "offByLater": "The new audio starts {{ms}} ms later. Listen to the cues.",
+        "offByEarlier": "The new audio starts {{ms}} ms earlier. Listen to the cues.",
         "reviewed": "Reviewed"
       },
       "twins": {
@@ -2296,6 +2302,8 @@
       "lettersByTime": "Letters in track order",
       "autoMarkNew": "Mark new tracks with my flow",
       "autoMarkNewHint": "After saving a new track, Surco places your flow on it and lists it in To review.",
+      "toReviewShown": "Show To review",
+      "toReviewShownHint": "Tracks Surco converted or replaced and tracks it marked with your flow go here, so you can check their cues. If you hide it, Surco keeps them.",
       "lettersByTimeHint": "A is always the first cue of the track. Turn it off if each letter is a fixed pad for you.",
       "autoMarkOnOpen": "Suggest marks when a track without cues opens",
       "phrases": {
@@ -2986,6 +2994,7 @@
       "newSession": "Automatic session…",
       "fillSession": "Fill with a session…",
       "delete": "Delete",
+      "hideToReview": "Hide",
       "menu": "Playlist actions",
       "deleteTitle": "Delete from rekordbox",
       "deletePlaylist": "Delete the playlist “{{name}}”? The tracks stay in the collection.",

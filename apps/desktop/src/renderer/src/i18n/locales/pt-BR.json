@@ -500,6 +500,7 @@
     "reviewed": "Revisada · {{name}}",
     "matchingRemoved": "Matching removido · {{name}}",
     "suggestionDismissed": "Sugestão descartada",
+    "toReviewHidden": "Para revisar oculta",
     "clearedMeta_one": "Metadados apagados em {{count}} faixa",
     "clearedMeta_other": "Metadados apagados em {{count}} faixas",
     "filledMeasured_one": "{{count}} faixa preenchida",
@@ -655,6 +656,7 @@
     "matchingPartner": "Faz Matching com a faixa escolhida",
     "cuesMoved": "Cues movidos",
     "cuesNotMoved": "Cues não movidos",
+    "cuesLined": "Cues no lugar",
     "keptInPlace": {
       "listed": "Atualizada no lugar porque uma biblioteca usa o arquivo",
       "unverified": "Atualizada no lugar porque não deu para verificar uma biblioteca",
@@ -1351,9 +1353,13 @@
       "replaced": {
         "moved": "Os cues foram movidos para o arquivo novo.",
         "notMoved": "não movidos",
-        "noMatch": "O Surco não conseguiu alinhar o arquivo novo com o antigo. Os cues continuam como estavam.",
-        "drift": "O início e o fim se moveram de forma diferente. Os cues continuam como estavam.",
-        "unreadable": "Não foi possível ler o arquivo antigo. Os cues continuam como estavam.",
+        "noMatch": "O Surco não conseguiu comparar os dois arquivos. Ouça os cues.",
+        "drift": "O início e o fim se moveram de forma diferente. Ouça os cues.",
+        "unreadable": "Não foi possível ler o arquivo antigo. Ouça os cues.",
+        "lined": "alinhados",
+        "linedNotice": "O arquivo novo está alinhado com o antigo.",
+        "offByLater": "O áudio novo começa {{ms}} ms depois. Ouça os cues.",
+        "offByEarlier": "O áudio novo começa {{ms}} ms antes. Ouça os cues.",
         "reviewed": "Revisada"
       },
       "twins": {
@@ -2296,6 +2302,8 @@
       "lettersByTime": "Letras na ordem da faixa",
       "autoMarkNew": "Marcar as faixas novas com o meu fluxo",
       "autoMarkNewHint": "Ao salvar uma faixa nova, o Surco aplica o seu fluxo nela e a deixa em Para revisar.",
+      "toReviewShown": "Mostrar Para revisar",
+      "toReviewShownHint": "Aqui entram as faixas que o Surco converteu ou substituiu e as que ele marcou com o seu fluxo, para você conferir os cues. Se você ocultar, o Surco continua guardando.",
       "lettersByTimeHint": "A é sempre o primeiro cue da faixa. Desligue se cada letra for um pad fixo para você.",
       "autoMarkOnOpen": "Sugerir marcas ao abrir uma faixa sem cues",
       "phrases": {
@@ -2986,6 +2994,7 @@
       "newSession": "Sessão automática…",
       "fillSession": "Preencher com uma sessão…",
       "delete": "Apagar",
+      "hideToReview": "Ocultar",
       "menu": "Ações da playlist",
       "deleteTitle": "Apagar do rekordbox",
       "deletePlaylist": "Apagar a playlist “{{name}}”? As faixas continuam na coleção.",

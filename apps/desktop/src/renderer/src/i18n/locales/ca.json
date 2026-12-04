@@ -500,6 +500,7 @@
     "reviewed": "Revisada · {{name}}",
     "matchingRemoved": "Matching tret · {{name}}",
     "suggestionDismissed": "Suggeriment descartat",
+    "toReviewHidden": "Per revisar amagada",
     "clearedMeta_one": "Metadades esborrades en {{count}} pista",
     "clearedMeta_other": "Metadades esborrades en {{count}} pistes",
     "filledMeasured_one": "{{count}} pista omplerta",
@@ -655,6 +656,7 @@
     "matchingPartner": "Fa Matching amb la pista triada",
     "cuesMoved": "Cues moguts",
     "cuesNotMoved": "Cues sense moure",
+    "cuesLined": "Cues al seu lloc",
     "keptInPlace": {
       "listed": "Actualitzada al seu lloc perquè una biblioteca fa servir el fitxer",
       "unverified": "Actualitzada al seu lloc perquè no s'ha pogut comprovar una biblioteca",
@@ -1351,9 +1353,13 @@
       "replaced": {
         "moved": "Els cues s'han mogut al fitxer nou.",
         "notMoved": "sense moure",
-        "noMatch": "Surco no ha pogut alinear el fitxer nou amb el vell. Els cues continuen com estaven.",
-        "drift": "El principi i el final s'han mogut de manera diferent. Els cues continuen com estaven.",
-        "unreadable": "No s'ha pogut llegir el fitxer vell. Els cues continuen com estaven.",
+        "noMatch": "Surco no ha pogut comparar els dos fitxers. Escolta els cues.",
+        "drift": "El principi i el final s'han mogut de manera diferent. Escolta els cues.",
+        "unreadable": "No s'ha pogut llegir el fitxer vell. Escolta els cues.",
+        "lined": "quadren",
+        "linedNotice": "El fitxer nou quadra amb el vell.",
+        "offByLater": "L'àudio nou comença {{ms}} ms després. Escolta els cues.",
+        "offByEarlier": "L'àudio nou comença {{ms}} ms abans. Escolta els cues.",
         "reviewed": "Revisada"
       },
       "twins": {
@@ -2296,6 +2302,8 @@
       "lettersByTime": "Lletres en l'ordre de la pista",
       "autoMarkNew": "Marca les pistes noves amb el meu flux",
       "autoMarkNewHint": "En desar una pista nova, Surco hi posa el teu flux i la deixa a Per revisar.",
+      "toReviewShown": "Mostra Per revisar",
+      "toReviewShownHint": "Aquí van les pistes que Surco ha convertit o substituït i les que ha marcat amb el teu flux, perquè comprovis els cues. Si l’amagues, Surco les continua guardant.",
       "lettersByTimeHint": "L'A sempre és el primer cue de la pista. Apaga-ho si per a tu cada lletra és un pad fix.",
       "autoMarkOnOpen": "Suggerir marques en obrir una pista sense cues",
       "phrases": {
@@ -2986,6 +2994,7 @@
       "newSession": "Sessió automàtica…",
       "fillSession": "Omplir amb una sessió…",
       "delete": "Esborrar",
+      "hideToReview": "Amagar",
       "menu": "Accions de la playlist",
       "deleteTitle": "Esborrar de rekordbox",
       "deletePlaylist": "Vols esborrar la playlist «{{name}}»? Les pistes continuen a la col·lecció.",

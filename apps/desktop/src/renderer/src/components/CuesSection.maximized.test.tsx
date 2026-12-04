@@ -383,13 +383,13 @@ describe('CuesSection maximized', () => {
   // The grid is measured after the editor opens; a row that only came in with the figures
   // pushed the wave down a step under the DJ's eyes. The row holds its place from the start.
   it('holds the row for how the grid sits before it is measured, so the wave never moves down', async () => {
-    let fit: (grid: { bpm: number; firstMs: number }) => void = () => {}
+    let landFit: (grid: { bpm: number; firstMs: number }) => void = () => {}
     setup(null, READ, {
       cues: {
         gridFit: vi.fn<Api['cues']['gridFit']>(
           () =>
             new Promise((resolve) => {
-              fit = resolve
+              landFit = resolve
             }),
         ),
       },
@@ -398,7 +398,7 @@ describe('CuesSection maximized', () => {
     const row = screen.getByTestId('cues-grid-row')
     expect(screen.queryByTestId('cues-grid-windows')).toBeNull()
     expect(row.style.height).toBe('20px')
-    await act(async () => fit({ bpm: 120, firstMs: 46 }))
+    await act(async () => landFit({ bpm: 120, firstMs: 46 }))
     expect(row).toContainElement(await screen.findByTestId('cues-grid-windows'))
     expect(screen.getByTestId('cues-grid-row')).toBe(row)
   })
@@ -4488,7 +4488,7 @@ describe('CuesSection maximized replaced track', () => {
       within(screen.getByTestId('cues-notices')).getByTestId('cues-replaced-notice'),
     )
     expect(notice).toHaveAttribute('data-state', 'unmoved')
-    expect(notice).toHaveTextContent("Surco couldn't line up the new file with the old one.")
+    expect(notice).toHaveTextContent("Surco couldn't compare the two files.")
     expect(screen.queryByTestId('cues-replaced-pill')).toBeNull()
   })
 
@@ -4513,6 +4513,26 @@ describe('CuesSection maximized replaced track', () => {
     expect(notice).toHaveAttribute('data-state', 'moved')
     expect(notice).toHaveTextContent('+12 ms')
     expect(notice).toHaveTextContent('Cues moved to the new file.')
+  })
+
+  it('says in the notice that a lined file lines up, not just the pill word', async () => {
+    setup(null, READ, {
+      replacedTracks: async () => [
+        {
+          newPath: '/m/g.wav',
+          oldPath: '/m/g.mp3',
+          replacedAt: 1,
+          shift: { lined: true },
+          pending: ['rekordbox'],
+        },
+      ],
+    })
+    await maximize()
+    const notice = await waitFor(() =>
+      within(screen.getByTestId('cues-notices')).getByTestId('cues-replaced-notice'),
+    )
+    expect(notice).toHaveAttribute('data-state', 'lined')
+    expect(notice).toHaveTextContent('The new file lines up with the old one.')
   })
 
   // The maximized editor is where the DJ checks the cues by ear; making them fold it back

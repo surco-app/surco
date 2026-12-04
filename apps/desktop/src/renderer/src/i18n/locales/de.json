@@ -500,6 +500,7 @@
     "reviewed": "Geprüft · {{name}}",
     "matchingRemoved": "Matching entfernt · {{name}}",
     "suggestionDismissed": "Vorschlag verworfen",
+    "toReviewHidden": "Zu prüfen ausgeblendet",
     "clearedMeta_one": "Metadaten in {{count}} Track gelöscht",
     "clearedMeta_other": "Metadaten in {{count}} Tracks gelöscht",
     "filledMeasured_one": "{{count}} Track ausgefüllt",
@@ -655,6 +656,7 @@
     "matchingPartner": "Matching mit dem gewählten Track",
     "cuesMoved": "Cues verschoben",
     "cuesNotMoved": "Cues nicht verschoben",
+    "cuesLined": "Cues deckungsgleich",
     "keptInPlace": {
       "listed": "Vor Ort aktualisiert, weil eine Bibliothek die Datei nutzt",
       "unverified": "Vor Ort aktualisiert, weil eine Bibliothek nicht prüfbar war",
@@ -1351,9 +1353,13 @@
       "replaced": {
         "moved": "Die Cues wurden an die neue Datei angepasst.",
         "notMoved": "nicht verschoben",
-        "noMatch": "Surco konnte die neue Datei nicht an der alten ausrichten. Die Cues bleiben, wie sie waren.",
-        "drift": "Anfang und Ende haben sich unterschiedlich verschoben. Die Cues bleiben, wie sie waren.",
-        "unreadable": "Die alte Datei konnte nicht gelesen werden. Die Cues bleiben, wie sie waren.",
+        "noMatch": "Surco konnte die beiden Dateien nicht vergleichen. Hör dir die Cues an.",
+        "drift": "Anfang und Ende haben sich unterschiedlich verschoben. Hör dir die Cues an.",
+        "unreadable": "Die alte Datei konnte nicht gelesen werden. Hör dir die Cues an.",
+        "lined": "deckungsgleich",
+        "linedNotice": "Die neue Datei ist deckungsgleich mit der alten.",
+        "offByLater": "Das neue Audio beginnt {{ms}} ms später. Hör dir die Cues an.",
+        "offByEarlier": "Das neue Audio beginnt {{ms}} ms früher. Hör dir die Cues an.",
         "reviewed": "Geprüft"
       },
       "twins": {
@@ -2296,6 +2302,8 @@
       "lettersByTime": "Buchstaben nach Position im Track",
       "autoMarkNew": "Neue Tracks mit meinem Ablauf markieren",
       "autoMarkNewHint": "Nach dem Speichern eines neuen Tracks setzt Surco deinen Ablauf darauf und führt ihn unter Zu prüfen auf.",
+      "toReviewShown": "Zu prüfen anzeigen",
+      "toReviewShownHint": "Hier landen Tracks, die Surco konvertiert oder ersetzt hat, und Tracks, die es mit deinem Ablauf markiert hat, damit du ihre Cues prüfen kannst. Wenn du die Liste ausblendest, behält Surco sie.",
       "lettersByTimeHint": "A ist immer der erste Cue im Track. Schalte es aus, wenn jeder Buchstabe für dich ein festes Pad ist.",
       "autoMarkOnOpen": "Marken vorschlagen, wenn ein Track ohne Cues geöffnet wird",
       "phrases": {
@@ -2986,6 +2994,7 @@
       "newSession": "Automatische Session…",
       "fillSession": "Mit einer Session füllen…",
       "delete": "Löschen",
+      "hideToReview": "Ausblenden",
       "menu": "Playlist-Aktionen",
       "deleteTitle": "Aus rekordbox löschen",
       "deletePlaylist": "Playlist „{{name}}“ löschen? Die Tracks bleiben in der Sammlung.",

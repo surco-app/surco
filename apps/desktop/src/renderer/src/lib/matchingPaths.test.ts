@@ -70,8 +70,20 @@ describe('matchingEntriesFor', () => {
 describe('pathPartners', () => {
   it("names the chosen file's partners with what the program shows for them", () => {
     const ALL = [entry('/m/a.wav', 'Alpha'), entry('/m/b.wav', 'Bravo', '8A')]
-    expect(pathPartners([['/m/b.wav', '/m/a.wav']], '/m/a.wav', ALL)).toEqual([
+    expect(pathPartners([['/m/b.wav', '/m/a.wav']], ALL)('/m/a.wav')).toEqual([
       { contentId: '/m/b.wav', path: '/m/b.wav', title: 'Bravo', artist: 'DJ', key: '8A' },
     ])
+  })
+
+  // ⌘A on a 25,000-track Engine, Serato or VirtualDJ list asks for every selected file's
+  // partners: walking the whole collection once per file took over 20 s on 04/12/2026.
+  it('answers for every file of a big selection at once', () => {
+    const ALL = Array.from({ length: 20000 }, (_, i) => entry(`/m/${i}.wav`, `T${i}`))
+    const pairs = Array.from({ length: 500 }, (_, i) => [`/m/${i}.wav`, `/m/${i + 1}.wav`] as const)
+    const start = performance.now()
+    const partnersOf = pathPartners(pairs, ALL)
+    const lists = ALL.map((e) => partnersOf(e.path as string))
+    expect(performance.now() - start).toBeLessThan(1000)
+    expect(lists[1].map((p) => p.path)).toEqual(['/m/0.wav', '/m/2.wav'])
   })
 })

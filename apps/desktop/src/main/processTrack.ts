@@ -111,6 +111,7 @@ export interface ProcessTrackDeps {
     // A library track keeps its depth and rate: the global pins are for files on their way
     // into the collection, not for one its cues and analysis were made on.
     sourceQuality?: boolean,
+    reviewAgainst?: string,
   ) => Promise<{ normalizeSkipped: boolean; declickedSamples?: number; written: ConversionWritten }>
   // Lets a cancel reach the encode already in flight for this job, not just ones
   // not yet started. Registered around the convertAudio call and unregistered in
@@ -562,6 +563,25 @@ const sentToMusic = (
 // by definition.
 const markedLibrary = (job: ProcessJob): boolean =>
   !!job.tagsInPlace || !!job.library || keepsOwnFormat(job)
+
+// An Update in place on a loose-looking file: the button promises tags only, yet the depth and
+// rate pins re-encoded it, and a DJ program that had analysed the file lost that analysis (Surco
+// empties it after a re-encode so rekordbox redoes it). A file no program uses still takes the
+// pins: Corrected is how a loose 32-bit WAV becomes one a CDJ-3000 loads. Only a program that
+// lists the file counts: a library that can't be read would turn the pins off for every file,
+// with no word to the DJ. Asked only when a pin could change the samples: an MP3 is
+// stream-copied whatever they say, and reading every collection costs seconds.
+async function djProgramKeepsFile(
+  job: ProcessJob,
+  format: OutputFormat,
+  settings: Settings,
+  deps: ProcessTrackDeps,
+): Promise<boolean> {
+  if (!deps.libraryHolds || format === 'mp3') return false
+  if (settings.outputBitDepth === 'source' && settings.outputSampleRate === 'source') return false
+  const hold = await deps.libraryHolds(job.inputPath, job.meta, false).catch(() => false)
+  return hold === 'listed'
+}
 
 // `diskHold` is main's own reading of the libraries for a job the renderer did not mark (see
 // libraryHoldOf). A library track has no destination: kept in its format it is updated where
@@ -1237,6 +1257,8 @@ export async function runProcessTrack(
       library,
     } = planDestination(job, settings, diskHold, deps.platform, inOutputFolder)
     stage(tagsOnly ? 'tags' : 'converting')
+    const analysedElsewhere =
+      !held && tagsOnly && (await djProgramKeepsFile(job, format, settings, deps))
     const resolved = job.tagsInPlace
       ? { outputPath: job.inputPath, inPlace: true }
       : resolveOutputTarget(
@@ -1408,6 +1430,15 @@ export async function runProcessTrack(
     let declickedSamples: number | undefined
     let written: ConversionWritten
     let tmpPath: string | undefined
+    // Left out unless set: the call every other conversion makes stays exactly as it was.
+    // keepAudio already keeps an Update's depth and rate.
+    const keepAudioArgs: [keepAudio?: true, sourceQuality?: true] = job.tagsInPlace
+      ? [true]
+      : held || analysedElsewhere
+        ? [undefined, true]
+        : []
+    const tailArgs: [keepAudio?: true, sourceQuality?: true, reviewAgainst?: string] =
+      job.reviewAgainst ? [keepAudioArgs[0], keepAudioArgs[1], job.reviewAgainst] : keepAudioArgs
     try {
       ;({ normalizeSkipped, declickedSamples, written } = await deps.convertAudio(
         job.inputPath,
@@ -1429,13 +1460,7 @@ export async function runProcessTrack(
         job.replacesPath,
         keepOverwritten,
         rewritesSource,
-        // Left out unless set: the call every other conversion makes stays exactly as it was.
-        // keepAudio already keeps an Update's depth and rate.
-        ...(job.tagsInPlace
-          ? ([true] as const)
-          : held
-            ? ([undefined, true] as const)
-            : ([] as const)),
+        ...tailArgs,
       ))
     } catch (e) {
       // convertAudio deletes the temp on failure and says so when it couldn't: that is
