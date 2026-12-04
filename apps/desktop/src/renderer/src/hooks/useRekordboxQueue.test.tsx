@@ -260,6 +260,17 @@ describe('useRekordboxQueue', () => {
     expect(calls).toEqual(['ask', 'apply'])
   })
 
+  // With rekordbox open the write would only be refused and add a red line under the
+  // notice that already says the queue waits for it to close and offers to close it.
+  it('leaves Apply now to the waiting notice while rekordbox is open', async () => {
+    const applyCueQueue = vi.fn<ProgramReads['applyCueQueue']>(async () => null)
+    const { hook, api, notify } = setup({ applyCueQueue })
+    vi.mocked(api.dj.askToApply).mockResolvedValue({ rekordbox: 'later' })
+    await act(() => hook.result.current.applyNow())
+    expect(applyCueQueue).not.toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   it('asks before Apply now in Serato and VirtualDJ, which only checked silently before', async () => {
     const applyCueQueue = vi.fn<ProgramReads['applyCueQueue']>(async () => null)
     const api = installApi({
