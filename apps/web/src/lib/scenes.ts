@@ -495,3 +495,83 @@ export function matchingFrame(t: number): MatchingFrame {
     added: count(MATCHING_PRESS + 0.6, MATCHING_ADD_GAP),
   }
 }
+
+/* ------------------------------------------------------- 11b · matching in the editor */
+
+// The Matching section of the editor for the first block's lead track: its partners,
+// one suggestion from the DJ's mix playlists and the tracks that sound like it. A
+// sound-alike is paired first, then the suggestion, the two ways in that the section
+// gained after the blocks. The sound-alike paired is not the one whose key fits, so the
+// blue key the copy promises is still there in the last frame, the one a visitor with
+// reduced motion gets.
+export const PAIRING_TRACK = 'sash'
+export const PAIRING_PARTNERS = ['milk', 'sylver'] as const
+export const PAIRING_SUGGESTED = ['lasgo'] as const
+export const PAIRING_ALIKE = ['transfer', 'lasgo2', 'bullet'] as const
+export const PAIRING_SECONDS = 8
+
+// Key and tempo as rekordbox analysed these files in the DJ's own library, rounded as the
+// app rounds a tempo.
+export const PAIRING_TONES = {
+  sash: { key: '10A', bpm: 134 },
+  milk: { key: '10A', bpm: 139 },
+  sylver: { key: '8B', bpm: 141 },
+  lasgo: { key: '6A', bpm: 140 },
+  transfer: { key: '10A', bpm: 136 },
+  lasgo2: { key: '8B', bpm: 140 },
+  bullet: { key: '2A', bpm: 147 },
+} as const
+
+const camelot = (key: string) => ({ n: Number.parseInt(key, 10), letter: key.slice(-1) })
+
+// The app's rule: the same key, one step round the wheel in the same letter, or the
+// relative key in the other letter.
+export function pairingKeyFits(key: string, seed: string): boolean {
+  const a = camelot(key)
+  const b = camelot(seed)
+  const gap = Math.abs(a.n - b.n)
+  const steps = Math.min(gap, 12 - gap)
+  return a.letter === b.letter ? steps <= 1 : steps === 0
+}
+
+export function pairingTempoNear(bpm: number, seed: number): boolean {
+  return Math.abs(bpm - seed) / seed <= 0.06
+}
+
+type PairingKey =
+  | (typeof PAIRING_PARTNERS)[number]
+  | (typeof PAIRING_SUGGESTED)[number]
+  | (typeof PAIRING_ALIKE)[number]
+
+export interface PairingFrame {
+  partners: PairingKey[]
+  suggested: PairingKey[]
+  alike: PairingKey[]
+  hover: PairingKey | null
+  pressed: PairingKey | null
+}
+
+export const PAIRING_PICKS = [PAIRING_ALIKE[1], PAIRING_SUGGESTED[0]] as const
+
+const PAIRING_STEPS = [
+  { key: PAIRING_PICKS[0], hover: 1.6, press: 2.4 },
+  { key: PAIRING_PICKS[1], hover: 4.2, press: 5 },
+] as const
+const PAIRING_PRESS_HOLD = 0.2
+
+export function pairingFrame(t: number): PairingFrame {
+  const s = clamp(t) * PAIRING_SECONDS
+  const paired: PairingKey[] = PAIRING_STEPS.filter(
+    (step) => s >= step.press + PAIRING_PRESS_HOLD,
+  ).map((step) => step.key)
+  const step = PAIRING_STEPS.find((st) => s >= st.hover && s < st.press + PAIRING_PRESS_HOLD)
+  const pressing = step && s >= step.press ? step.key : null
+  const left = (keys: readonly PairingKey[]) => keys.filter((k) => !paired.includes(k))
+  return {
+    partners: [...PAIRING_PARTNERS, ...paired],
+    suggested: left(PAIRING_SUGGESTED),
+    alike: left(PAIRING_ALIKE),
+    hover: step ? step.key : null,
+    pressed: pressing,
+  }
+}

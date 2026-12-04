@@ -1260,7 +1260,7 @@
     },
     "batch": {
       "title": "Y aparece sola en tu Apple Music.",
-      "lede": "Elige formato y destino y convierte la carpeta entera. En Apple Music y Engine DJ no importas nada: la pista aparece en tu biblioteca con la carátula puesta, y en Engine DJ, con puntuación y playlist. A los demás les deja el archivo que esperan.",
+      "lede": "Elige formato y destino y convierte la carpeta entera. No importas nada. La pista aparece en Apple Music con la carátula puesta, en Engine DJ con puntuación y playlist, y en rekordbox, Traktor, Serato y VirtualDJ si los sincronizas.",
       "stage": "Convirtiendo a AIFF…",
       "converting": "Convirtiendo… {{done}}/{{total}}",
       "converted": "{{count}} convertidas",
@@ -1305,7 +1305,7 @@
     },
     "replace": {
       "title": "Mejora el archivo. Tus playlists ni se enteran.",
-      "lede": "Si la pista ya está en tu Apple Music, el botón pasa a decir «Sustituir». Surco cambia el archivo y cada programa apunta al nuevo, así que no tienes que volver a meter la pista a mano en cada playlist.",
+      "lede": "Si la pista ya está en tu Apple Music o en tu programa DJ, el botón te ofrece «Sustituir». Surco cambia el archivo y cada programa apunta al nuevo, así que no tienes que volver a meter la pista a mano en cada playlist.",
       "convertAll": "Convertir 1 pista",
       "search": "Buscar pistas",
       "file": "Archivo",
@@ -1315,8 +1315,8 @@
       "fieldAlbum": "Álbum",
       "button": "Sustituir",
       "converting": "Convirtiendo a AIFF…",
-      "appleMusic": "Añadiendo a Apple Music…",
-      "added": "✓ Añadido a Apple Music",
+      "appleMusic": "Sustituyendo en Apple Music…",
+      "added": "✓ Sustituido en Apple Music",
       "activity": "Actividad",
       "activityRow": "Actualizando la colección de rekordbox",
       "activityDetail": "1 pista reapuntada al archivo nuevo",
@@ -1335,11 +1335,11 @@
         },
         "playlists": {
           "title": "Las playlists, intactas",
-          "text": "La pista sigue en todas las playlists donde estaba, con sus cues."
+          "text": "La pista sigue en todas las playlists donde estaba, y sus cues se mueven con el audio si la copia nueva empieza antes o después."
         },
         "programs": {
           "title": "En todos tus programas",
-          "text": "Apple Music, y también rekordbox, Engine DJ y Traktor si los sincronizas."
+          "text": "Apple Music, y también rekordbox, Engine DJ, Traktor, Serato y VirtualDJ si los sincronizas."
         }
       }
     },
@@ -1396,7 +1396,7 @@
       },
       "grid": {
         "title": "Encuentra los cues que no caen en el golpe.",
-        "text": "En rekordbox, Engine DJ y Traktor, Surco mide cada cue contra la rejilla y te saca las pistas que se pasan. Borras y das a Auto marcar. Tú eliges desde cuántos ms cuenta.",
+        "text": "En rekordbox, Engine DJ y Traktor, Surco mide cada cue contra la rejilla y te saca las pistas que se pasan. Si lo que falla es la rejilla, la arrastras con ⌥ y «Imán al golpe» la pega al bombo. Tú eliges desde cuántos ms cuenta.",
         "clearAll": "Borrar todos los cues",
         "miss": "a {{ms}} ms del golpe",
         "hit": "en el golpe",
@@ -1424,22 +1424,28 @@
     },
     "matching": {
       "title": "Los temas que combinan, todos juntos.",
-      "lede": "Marcas en rekordbox, con el botón de Matching, los temas que suenan bien juntos. Surco te los enseña todos en una lista, agrupados en bloques, y con un clic los convierte en una playlist de rekordbox.",
+      "lede": "Marcas los temas que suenan bien juntos en rekordbox o desde Surco. Surco te enseña tus parejas en bloques, te propone las que ya pinchas seguidas y encuentra en tu música las que suenan parecido. Con un clic, tus bloques son una playlist.",
       "button": "Crear playlist",
       "playlist": "Playlist Matching",
       "points": {
-        "chains": {
-          "title": "En bloques",
-          "text": "Cada bloque es un tema y los que emparejaste con él, en el orden en que los guardaste."
+        "programs": {
+          "title": "En tus cinco programas",
+          "text": "rekordbox guarda tus parejas en su Matching. En Traktor, Engine DJ, Serato y VirtualDJ las guarda Surco, y siguen ahí cuando conviertes una pista."
         },
-        "track": {
-          "title": "En cada pista",
-          "text": "Eliges un tema y ves sus parejas. En la lista, las parejas llevan los anillos de rekordbox."
+        "mixes": {
+          "title": "Las que ya pinchas juntas",
+          "text": "Surco lee tus playlists de mezclas y te propone las parejas que más repites. Las aceptas con un clic, o eliges varias pistas y las emparejas entre sí."
         },
-        "session": {
-          "title": "También desde Surco",
-          "text": "Marcas y quitas parejas sin abrir rekordbox, y la sesión automática las pone seguidas."
+        "alike": {
+          "title": "Suenan parecido",
+          "text": "Actívalo y Surco escucha tu música en tu ordenador para encontrar las pistas que suenan parecido. La tonalidad que casa sale en azul."
         }
+      },
+      "editor": {
+        "suggested": "Las pinchas juntas a menudo",
+        "alike": "Suenan parecido",
+        "more": "Mostrar más",
+        "search": "Buscar en rekordbox"
       }
     },
     "speed": {

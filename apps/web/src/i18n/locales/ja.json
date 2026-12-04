@@ -1262,7 +1262,7 @@
     },
     "batch": {
       "title": "そのままApple Musicへ。",
-      "lede": "フォーマットと保存先を選び、フォルダー全体を変換。Apple MusicやEngine DJなら、別途インポートする必要はありません。アートワーク付きでライブラリに追加され、Engine DJには評価とプレイリストも反映されます。他のアプリ向けにも、対応するファイルを出力できます。",
+      "lede": "フォーマットと保存先を選び、フォルダー全体を変換。インポートは不要です。Apple Musicにはアートワーク付きで、Engine DJには評価とプレイリスト付きで追加され、同期していればrekordbox、Traktor、Serato、VirtualDJにも入ります。",
       "stage": "AIFFに変換中…",
       "converting": "変換中… {{done}}/{{total}}",
       "converted": "{{count}} 件変換済み",
@@ -1307,7 +1307,7 @@
     },
     "replace": {
       "title": "ファイルをアップグレード。プレイリストはそのまま。",
-      "lede": "すでにApple Musicにあるトラックなら、ボタンは「置き換え」に変わります。Surcoがファイルを差し替え、各アプリが新しいファイルを参照するので、プレイリストごとに手作業で追加し直す必要はありません。",
+      "lede": "トラックがすでにApple MusicやDJアプリに入っていれば、ボタンに「置き換え」が出ます。Surcoがファイルを差し替え、各アプリが新しいファイルを参照するので、プレイリストごとに入れ直す必要はありません。",
       "convertAll": "1 トラックを変換",
       "search": "トラックを検索",
       "file": "ファイル",
@@ -1317,8 +1317,8 @@
       "fieldAlbum": "アルバム",
       "button": "置き換え",
       "converting": "AIFFに変換中…",
-      "appleMusic": "Apple Music に追加中…",
-      "added": "✓ Apple Music に追加されました",
+      "appleMusic": "Apple Music で置き換え中…",
+      "added": "✓ Apple Music で置き換えました",
       "activity": "アクティビティ",
       "activityRow": "rekordboxのコレクションを更新しています",
       "activityDetail": "1 トラックが新しいファイルを指すようになりました",
@@ -1337,11 +1337,11 @@
         },
         "playlists": {
           "title": "プレイリストはそのまま",
-          "text": "トラックは元のすべてのプレイリストに、キューごと残ります。"
+          "text": "トラックは元のすべてのプレイリストに残り、新しいファイルの始まりが少し前後していても、キューは音に合わせて移動します。"
         },
         "programs": {
           "title": "すべてのアプリで",
-          "text": "Apple Musicに加え、同期していればrekordbox、Engine DJ、Traktorも。"
+          "text": "Apple Musicに加え、同期していればrekordbox、Engine DJ、Traktor、Serato、VirtualDJにも反映されます。"
         }
       }
     },
@@ -1398,7 +1398,7 @@
       },
       "grid": {
         "title": "拍からずれたキューを見つける。",
-        "text": "rekordbox、Engine DJ、Traktor のすべてのキューを Surco がグリッドと照らし合わせ、ずれているトラックを抜き出します。削除して自動マークを押すだけ。何 ms からずれとみなすかは自分で決められます。",
+        "text": "rekordbox、Engine DJ、Traktor のすべてのキューを Surco がグリッドと照らし合わせ、ずれているトラックを抜き出します。ずれているのがグリッドなら、⌥ でドラッグし、「キックにスナップ」でキックに合わせます。何 ms からずれとみなすかは自分で決められます。",
         "clearAll": "すべてのキューを削除",
         "miss": "拍から {{ms}} ms ずれ",
         "hit": "拍ぴったり",
@@ -1426,22 +1426,28 @@
     },
     "matching": {
       "title": "相性のいいトラックを、ひとつにまとめて。",
-      "lede": "rekordboxのMatchingボタンで、一緒に鳴らすと気持ちいいトラックを登録しておけば、Surcoがそれらをブロックごとにまとめて一覧にし、ワンクリックでrekordboxのプレイリストにします。",
+      "lede": "一緒にかけると気持ちいいトラックを、rekordboxでもSurcoでも登録できます。Surcoはペアをブロックごとに見せ、いつも続けてかけている組み合わせを提案し、ライブラリから似た響きの曲も見つけます。ブロックはワンクリックでプレイリストに。",
       "button": "プレイリストを作成",
       "playlist": "Matchingプレイリスト",
       "points": {
-        "chains": {
-          "title": "ブロックで",
-          "text": "各ブロックは 1 曲と、その曲とペアにした曲が保存した順に並びます。"
+        "programs": {
+          "title": "5つのアプリすべてで",
+          "text": "rekordboxではペアがMatchingに保存されます。Traktor、Engine DJ、Serato、VirtualDJではSurcoがペアを保存し、トラックを変換してもそのまま残ります。"
         },
-        "track": {
-          "title": "トラックごとに",
-          "text": "トラックを選ぶと相性のいい曲が表示され、リストではrekordboxのリングが付きます。"
+        "mixes": {
+          "title": "いつも続けてかける組み合わせ",
+          "text": "Surcoがミックス用のプレイリストを読み取り、よく繰り返すペアを提案します。ワンクリックで登録でき、複数のトラックを選んでまとめてペアにすることもできます。"
         },
-        "session": {
-          "title": "Surcoからも",
-          "text": "rekordboxを開かずにペアを登録・解除でき、自動セッションはペアを続けて並べます。"
+        "alike": {
+          "title": "似た響きの曲",
+          "text": "オンにすると、Surcoがお使いのコンピューター上で音楽を聴き、似た響きの曲を見つけます。キーが合う曲は青で表示されます。"
         }
+      },
+      "editor": {
+        "suggested": "よく続けてかける組み合わせ",
+        "alike": "似た響きの曲",
+        "more": "もっと見る",
+        "search": "rekordboxで検索"
       }
     },
     "speed": {

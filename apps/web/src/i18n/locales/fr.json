@@ -1262,7 +1262,7 @@
     },
     "batch": {
       "title": "Et il atterrit dans ton Apple Music.",
-      "lede": "Choisis un format et une destination et convertis tout le dossier. Avec Apple Music et Engine DJ, tu n’importes rien : le morceau apparaît dans ta bibliothèque avec sa pochette, et dans Engine DJ, avec sa note et sa playlist. Pour le reste, chacun reçoit le fichier qu’il attend.",
+      "lede": "Choisis le format et la destination et convertis le dossier entier. Tu n’importes rien. Le morceau apparaît dans Apple Music avec sa pochette, dans Engine DJ avec sa note et sa playlist, et dans rekordbox, Traktor, Serato et VirtualDJ si tu les synchronises.",
       "stage": "Conversion en AIFF…",
       "converting": "Conversion… {{done}}/{{total}}",
       "converted": "{{count}} convertis",
@@ -1307,7 +1307,7 @@
     },
     "replace": {
       "title": "Améliore le fichier. Tes playlists n’y voient que du feu.",
-      "lede": "Si le morceau est déjà dans ton Apple Music, le bouton indique « Remplacer ». Surco change le fichier et chaque logiciel pointe vers le nouveau, alors tu n’as jamais à rajouter le morceau à la main dans chaque playlist.",
+      "lede": "Si le morceau est déjà dans ton Apple Music ou ton logiciel DJ, le bouton te propose « Remplacer ». Surco change le fichier et chaque logiciel pointe vers le nouveau, donc tu n’as pas à remettre le morceau à la main dans chaque playlist.",
       "convertAll": "Convertir 1 morceau",
       "search": "Rechercher des morceaux",
       "file": "Fichier",
@@ -1317,8 +1317,8 @@
       "fieldAlbum": "Album",
       "button": "Remplacer",
       "converting": "Conversion en AIFF…",
-      "appleMusic": "Ajout à Apple Music…",
-      "added": "✓ Ajouté à Apple Music",
+      "appleMusic": "Remplacement dans Apple Music…",
+      "added": "✓ Remplacé dans Apple Music",
       "activity": "Activité",
       "activityRow": "Mise à jour de la collection rekordbox",
       "activityDetail": "1 morceau pointe désormais vers le nouveau fichier",
@@ -1337,11 +1337,11 @@
         },
         "playlists": {
           "title": "Playlists intactes",
-          "text": "Le morceau reste dans toutes les playlists où il était, cues compris."
+          "text": "Le morceau reste dans toutes les playlists où il était, et ses cues suivent l’audio si la nouvelle copie commence un peu avant ou après."
         },
         "programs": {
           "title": "Dans tous tes logiciels",
-          "text": "Apple Music, et aussi rekordbox, Engine DJ et Traktor si tu les synchronises."
+          "text": "Apple Music, et aussi rekordbox, Engine DJ, Traktor, Serato et VirtualDJ si tu les synchronises."
         }
       }
     },
@@ -1398,7 +1398,7 @@
       },
       "grid": {
         "title": "Trouve les cues qui tombent à côté du temps.",
-        "text": "Dans rekordbox, Engine DJ et Traktor, Surco mesure chaque cue par rapport à la grille et te sort les morceaux qui dérivent. Tu les effaces et tu lances Marquage auto. Tu choisis à partir de combien de ms ça compte.",
+        "text": "Dans rekordbox, Engine DJ et Traktor, Surco mesure chaque cue par rapport à la grille et te sort les morceaux qui dépassent. Si c’est la grille qui est décalée, tu la fais glisser avec ⌥ et « Aimanter sur le kick » la colle à la grosse caisse. C’est toi qui choisis à partir de combien de ms.",
         "clearAll": "Effacer tous les cues",
         "miss": "à {{ms}} ms du temps",
         "hit": "sur le temps",
@@ -1426,22 +1426,28 @@
     },
     "matching": {
       "title": "Les morceaux qui se mixent bien, tous réunis.",
-      "lede": "Dans rekordbox, tu marques avec le bouton Matching les morceaux qui sonnent bien ensemble. Surco te les montre tous dans une liste, regroupés en blocs, et en fait une playlist rekordbox en un clic.",
+      "lede": "Marque les morceaux qui se mixent bien dans rekordbox ou directement dans Surco. Surco te montre tes paires en blocs, te propose celles que tu enchaînes déjà et trouve dans ta musique les morceaux qui sonnent pareil. En un clic, tes blocs deviennent une playlist.",
       "button": "Créer une playlist",
       "playlist": "Playlist Matching",
       "points": {
-        "chains": {
-          "title": "En blocs",
-          "text": "Chaque bloc est un morceau et ceux que tu as associés à lui, dans l'ordre où tu les as enregistrés."
+        "programs": {
+          "title": "Dans tes cinq logiciels",
+          "text": "rekordbox garde tes paires dans son Matching. Pour Traktor, Engine DJ, Serato et VirtualDJ, c’est Surco qui les garde, et elles restent quand tu convertis un morceau."
         },
-        "track": {
-          "title": "Sur chaque morceau",
-          "text": "Choisis un morceau et vois ses partenaires. Dans la liste, ils portent les anneaux de rekordbox."
+        "mixes": {
+          "title": "Ceux que tu enchaînes déjà",
+          "text": "Surco lit tes playlists de mix et te propose les paires que tu répètes le plus. Tu les acceptes en un clic, ou tu choisis plusieurs morceaux et tu les associes entre eux."
         },
-        "session": {
-          "title": "Depuis Surco aussi",
-          "text": "Tu crées et retires des paires sans ouvrir rekordbox, et la session automatique les enchaîne."
+        "alike": {
+          "title": "Sonnent pareil",
+          "text": "Active-le et Surco écoute ta musique sur ton ordinateur pour trouver les morceaux qui sonnent pareil. Une tonalité compatible s’affiche en bleu."
         }
+      },
+      "editor": {
+        "suggested": "Tu les enchaînes souvent",
+        "alike": "Sonnent pareil",
+        "more": "Afficher plus",
+        "search": "Rechercher dans rekordbox"
       }
     },
     "speed": {
