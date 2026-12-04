@@ -1020,6 +1020,7 @@ function wiredDj(): DjApi {
       if (answer === 'now') for (const program of programs) djAsk?.close(program)
       return Object.fromEntries(programs.map((p) => [p, answer]))
     },
+    quitProgram: (p) => notWiredDj('quitProgram', p),
     onSyncIssue: () => () => {},
   }
 }

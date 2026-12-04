@@ -9,7 +9,6 @@ vi.mock('./virtualdjProcess', async (original) => ({
 import type { CueProgram, WritableProgram } from '../shared/djProgram'
 import {
   anyDjProgramRunning,
-  askInOrder,
   createAskToApply,
   createEnsureClosed,
   DJ_PROCESSES,
@@ -18,7 +17,6 @@ import {
   QUIT_TEXT,
   reasonOfDetail,
 } from './djProcesses'
-import { createMenuT } from './i18n'
 import { isVirtualdjRunning, waitForVirtualdjExit } from './virtualdjProcess'
 
 function deferred<T>() {
@@ -328,110 +326,41 @@ describe('anyDjProgramRunning', () => {
   })
 })
 
-function askToApplyWith(opts: {
-  running: boolean | 'throws'
-  ask: (win: unknown, opts: unknown) => Promise<number>
-  quit?: () => Promise<boolean>
-}) {
-  const process = {
+function askToApplyWith(running: Partial<Record<CueProgram, boolean | 'throws'>>) {
+  const quit = vi.fn(async () => true)
+  const process = (program: CueProgram): ProgramProcess => ({
     isRunning: async () => {
-      if (opts.running === 'throws') throw new Error('probe failed')
-      return opts.running
+      if (running[program] === 'throws') throw new Error('probe failed')
+      return running[program] ?? false
     },
-    quit: opts.quit ?? (async () => true),
-  }
+    quit,
+  })
   const processes: Record<CueProgram, ProgramProcess> = {
-    rekordbox: process,
-    traktor: process,
-    engine: process,
-    serato: process,
-    virtualdj: process,
+    rekordbox: process('rekordbox'),
+    traktor: process('traktor'),
+    engine: process('engine'),
+    serato: process('serato'),
+    virtualdj: process('virtualdj'),
   }
-  return createAskToApply({ processes, ask: opts.ask, t: createMenuT('es') })
+  return { askToApply: createAskToApply({ processes }), quit }
 }
 
 describe('createAskToApply', () => {
-  it('answers now without asking when the program is closed, so a closed program never shows a prompt', async () => {
-    const ask = vi.fn()
-    const answer = await askToApplyWith({ running: false, ask })('traktor', null)
-    expect(answer).toBe('now')
-    expect(ask).not.toHaveBeenCalled()
+  it('answers now for a closed program, so the change is written straight away', async () => {
+    const { askToApply } = askToApplyWith({})
+    expect(await askToApply(['traktor'])).toEqual({ traktor: 'now' })
   })
-  it('puts Apply when it closes first and as both Enter and Escape, so a habitual Enter never closes Traktor mid-set', async () => {
-    const ask = vi.fn().mockResolvedValue(0)
-    expect(await askToApplyWith({ running: true, ask })('traktor', null)).toBe('later')
-    expect(ask.mock.calls[0][1]).toMatchObject({
-      buttons: ['Aplicar al cerrarlo', 'Cerrar Traktor y aplicar'],
-      defaultId: 0,
-      cancelId: 0,
-    })
+  it('answers later for an open program without closing it, so saving never interrupts a DJ mid-set', async () => {
+    const { askToApply, quit } = askToApplyWith({ rekordbox: true })
+    expect(await askToApply(['rekordbox'])).toEqual({ rekordbox: 'later' })
+    expect(quit).not.toHaveBeenCalled()
   })
-  it('closes the program and answers now when the DJ picks Close and apply', async () => {
-    const quit = vi.fn().mockResolvedValue(true)
-    expect(
-      await askToApplyWith({ running: true, ask: async () => 1, quit })('rekordbox', null),
-    ).toBe('now')
-    expect(quit).toHaveBeenCalledOnce()
+  it('answers later when the running check fails, so a change never writes into a program that may be open', async () => {
+    const { askToApply } = askToApplyWith({ engine: 'throws' })
+    expect(await askToApply(['engine'])).toEqual({ engine: 'later' })
   })
-  it('answers later when the program would not close, so the change waits instead of being lost', async () => {
-    expect(
-      await askToApplyWith({ running: true, ask: async () => 1, quit: async () => false })(
-        'virtualdj',
-        null,
-      ),
-    ).toBe('later')
-  })
-  it('answers later when closing the program throws, so the DJ action still goes on and the change waits', async () => {
-    const quit = async () => {
-      throw new Error('quit failed')
-    }
-    expect(await askToApplyWith({ running: true, ask: async () => 1, quit })('traktor', null)).toBe(
-      'later',
-    )
-  })
-  it('asks when the running check fails, as the quiet path counts it as open', async () => {
-    const ask = vi.fn().mockResolvedValue(0)
-    await askToApplyWith({ running: 'throws', ask })('engine', null)
-    expect(ask).toHaveBeenCalledOnce()
-  })
-  it('shares one prompt between two asks for the same program at once', async () => {
-    const ask = vi.fn().mockResolvedValue(0)
-    const asker = askToApplyWith({ running: true, ask })
-    await Promise.all([asker('traktor', null), asker('traktor', null)])
-    expect(ask).toHaveBeenCalledOnce()
-  })
-  it('offers I closed it, apply for Serato and VirtualDJ, which Surco cannot close itself', async () => {
-    const ask = vi.fn().mockResolvedValue(0)
-    await askToApplyWith({ running: true, ask })('serato', null)
-    expect(ask.mock.calls[0][1].buttons).toEqual(['Aplicar al cerrarlo', 'Lo he cerrado, aplicar'])
-  })
-})
-
-describe('askInOrder', () => {
-  it('asks the programs one after another in the given order, so two prompts never stack, and collects each answer', async () => {
-    const win = {} as BrowserWindow
-    const first = deferred<'now' | 'later'>()
-    const second = deferred<'now' | 'later'>()
-    const pending: Record<CueProgram, Promise<'now' | 'later'>> = {
-      traktor: first.promise,
-      serato: second.promise,
-      rekordbox: Promise.resolve('now'),
-      engine: Promise.resolve('now'),
-      virtualdj: Promise.resolve('now'),
-    }
-    const asked: CueProgram[] = []
-    const asker = vi.fn((program: CueProgram, _win: BrowserWindow | null) => {
-      asked.push(program)
-      return pending[program]
-    })
-    const answers = askInOrder(asker, ['traktor', 'serato'], win)
-    await Promise.resolve()
-    expect(asked).toEqual(['traktor'])
-    first.resolve('later')
-    await vi.waitFor(() => expect(asked).toEqual(['traktor', 'serato']))
-    second.resolve('now')
-    expect(await answers).toEqual({ traktor: 'later', serato: 'now' })
-    expect(asker).toHaveBeenCalledWith('traktor', win)
-    expect(asker).toHaveBeenCalledWith('serato', win)
+  it('answers each program on its own, so an open one does not hold back the closed ones', async () => {
+    const { askToApply } = askToApplyWith({ serato: true })
+    expect(await askToApply(['traktor', 'serato'])).toEqual({ traktor: 'now', serato: 'later' })
   })
 })

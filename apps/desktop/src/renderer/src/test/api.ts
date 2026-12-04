@@ -263,6 +263,7 @@ export function djReads(...layers: (DjReads | DjApi | undefined)[]): DjApi {
     askToApply: vi.fn(async (programs: CueProgram[]) =>
       Object.fromEntries(programs.map((p) => [p, 'now' as const])),
     ),
+    quitProgram: vi.fn(async () => true),
     onSyncIssue: vi.fn((p, cb) => of(p).onSyncIssue(cb)),
   }
   layersOf.set(api, flat)

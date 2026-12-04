@@ -51,6 +51,9 @@ function stubbedOnly(...layers: DjReads[]): DjApi {
     askToApply: vi.fn(async () => {
       throw new TypeError('askToApply is not stubbed')
     }),
+    quitProgram: vi.fn(async () => {
+      throw new TypeError('quitProgram is not stubbed')
+    }),
     onSyncIssue: vi.fn((p, cb) => pick(p, 'onSyncIssue')(cb)),
   }
 }

@@ -117,5 +117,6 @@ export interface DjApi {
   pickLibraryPath(p: DjProgram): Promise<string | null>
   running(p: DjProgram): Promise<boolean>
   askToApply(programs: CueProgram[]): Promise<Partial<Record<CueProgram, ApplyAnswer>>>
+  quitProgram(program: CueProgram): Promise<boolean>
   onSyncIssue(p: DjProgram, cb: (issue: RekordboxSyncIssue) => void): () => void
 }

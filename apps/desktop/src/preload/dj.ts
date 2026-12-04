@@ -45,6 +45,7 @@ export function createDjApi(ipc: DjIpc): DjApi {
     pickLibraryPath: (p) => ipc.invoke('dj:pickLibraryPath', p),
     running: (p) => ipc.invoke('dj:running', p),
     askToApply: (programs) => ipc.invoke('dj:ask-to-apply', programs),
+    quitProgram: (program) => ipc.invoke('dj:quit-program', program),
     onSyncIssue: (p, cb) => subscribe(ipc, DJ_SYNC_ISSUE, p, cb),
   }
 }

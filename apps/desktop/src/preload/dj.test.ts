@@ -108,6 +108,12 @@ describe('createDjApi', () => {
     await createDjApi(ipc).askToApply(['traktor', 'serato'])
     expect(ipc.invoke).toHaveBeenCalledWith('dj:ask-to-apply', ['traktor', 'serato'])
   })
+
+  it('asks the main process to close the program, so a waiting change can be applied without leaving Surco', async () => {
+    const ipc = fakeIpc()
+    await createDjApi(ipc).quitProgram('rekordbox')
+    expect(ipc.invoke).toHaveBeenCalledWith('dj:quit-program', 'rekordbox')
+  })
 })
 
 describe.each([
