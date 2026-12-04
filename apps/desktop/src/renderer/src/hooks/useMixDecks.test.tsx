@@ -141,6 +141,31 @@ describe('useMixDecks: two decks', () => {
   })
 
   // The view draws both tracks with their cues and beats, and the tempo B is brought to.
+  // Full screen shows the editor track's wave and cues before anything plays or any
+  // candidate is there to load, so the DJ sees where the track breaks from the start.
+  it('opens the editor track alone when there is no candidate to load', async () => {
+    const hook = renderHook(() => useMixDecks(ga, () => {}))
+    act(() => hook.result.current.load(undefined))
+    await waitFor(() => expect(hook.result.current.a.durationMs).toBe(300_000))
+    expect(created).toHaveLength(1)
+    expect(hook.result.current.b.track).toBeUndefined()
+  })
+
+  // The full screen loads the candidate a row's ▶ has just started mixing; loading it again
+  // before its cues are read must not tear down the mix on its way.
+  it('keeps the candidate on its way when it is loaded again', async () => {
+    const hook = renderHook(() => useMixDecks(seed, () => {}))
+    act(() => {
+      hook.result.current.mix(cand)
+      hook.result.current.load(cand)
+    })
+    await waitFor(() => expect(created).toHaveLength(2))
+    act(() => {
+      for (const el of created) el.onloadedmetadata?.()
+    })
+    await waitFor(() => expect(hook.result.current.playingId).toBe('cand'))
+  })
+
   it('shows each deck with its cues, grid, length and tempo', async () => {
     const hook = await loaded()
     const { a, b } = hook.result.current
@@ -409,18 +434,6 @@ describe('useMixDecks: mix', () => {
     act(() => hook.result.current.setBars(8))
     expect(a.currentTime).toBeCloseTo(120 - runUp(8), 3)
     expect(b.currentTime + runUp(8) * b.playbackRate).toBeCloseTo(90, 3)
-  })
-
-  // A track breaks more than once; the DJ may want to try the second drop with the vocal.
-  it('lines up the next drop of the editor track when the DJ steps to it', async () => {
-    const hook = await startMix()
-    const [a, b] = [audioOf('seed'), audioOf('cand')]
-    act(() => hook.result.current.stepDrop('a', 1))
-    expect(hook.result.current.dropIndex.a).toBe(1)
-    expect(a.currentTime).toBeCloseTo(240 - runUp(16), 3)
-    expect(b.currentTime + runUp(16) * b.playbackRate).toBeCloseTo(90, 3)
-    act(() => hook.result.current.stepDrop('a', 1))
-    expect(hook.result.current.dropIndex.a).toBe(1)
   })
 
   // Trying candidates one after another is the point: the editor track keeps playing and

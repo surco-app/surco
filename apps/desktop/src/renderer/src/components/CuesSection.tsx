@@ -614,7 +614,7 @@ function TwinChip({
 
 const atMs = (ms: number): number => ms
 
-function AtHead<T>({
+export function AtHead<T>({
   head,
   of,
   children,

@@ -42,11 +42,14 @@ export function CuePlayButton({
   loading,
   onClick,
   className,
+  disabled,
 }: {
   playing: boolean
   loading: boolean
   onClick: () => void
   className: string
+  // A mix deck with no track loaded keeps its button in place, off.
+  disabled?: boolean
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
@@ -55,8 +58,9 @@ export function CuePlayButton({
       data-testid="cues-play"
       aria-label={playing ? tr('editor.cues.pause') : tr('editor.cues.play')}
       aria-busy={loading || undefined}
-      onClick={onClick}
-      className={`press relative flex shrink-0 items-center justify-center rounded-md text-fg ${className}`}
+      aria-disabled={disabled || undefined}
+      onClick={disabled ? undefined : onClick}
+      className={`press relative flex shrink-0 items-center justify-center rounded-md text-fg aria-disabled:opacity-40 ${className}`}
     >
       {loading && (
         <Loader2

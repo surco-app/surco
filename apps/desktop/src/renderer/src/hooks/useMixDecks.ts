@@ -55,13 +55,11 @@ export interface MixDecks {
   b: MixDeckControls
   // Deck B's track while it plays: the row whose ▶ shows as playing.
   playingId: string | null
-  load: (candidate: CollectionTrack) => void
+  // Without a candidate only the editor track is opened.
+  load: (candidate?: CollectionTrack) => void
   mix: (candidate: CollectionTrack) => void
   bars: RunUpBars
   setBars: (bars: RunUpBars) => void
-  // The drop of each deck the last mix lined up.
-  dropIndex: Record<Which, number>
-  stepDrop: (which: Which, step: number) => void
   quantize: boolean
   setQuantize: (on: boolean) => void
   sync: boolean
@@ -74,6 +72,8 @@ export interface MixDecks {
 
 interface Deck {
   which: Which
+  // Known before its cues are read, so a deck on its way is told apart from another track.
+  contentId: string
   path: string
   closed: boolean
   info: DeckInfo | null
@@ -119,12 +119,12 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
   const [info, setInfo] = useState<Record<Which, DeckInfo | null>>({ a: null, b: null })
   const [playing, setPlaying] = useState<Record<Which, boolean>>({ a: false, b: false })
   const [bars, setBarsState] = useState<RunUpBars>(16)
-  const [dropIndex, setDropIndex] = useState<Record<Which, number>>({ a: 0, b: 0 })
   const [quantize, setQuantizeState] = useState(true)
   const [sync, setSyncState] = useState(true)
   const [keyLock, setKeyLockState] = useState(true)
   const [fade, setFadeState] = useState(0.5)
-  const settings = useRef({ bars, dropIndex, quantize, sync, keyLock, fade })
+  // The drop of each deck the last mix lined up.
+  const settings = useRef({ bars, dropIndex: { a: 0, b: 0 }, quantize, sync, keyLock, fade })
   const decks = useRef<Record<Which, Deck | null>>({ a: null, b: null })
   const seedRef = useRef(seed)
   seedRef.current = seed
@@ -230,6 +230,7 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
       if (!path) return null
       const deck: Deck = {
         which,
+        contentId: track.contentId,
         path,
         closed: false,
         info: null,
@@ -462,14 +463,14 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
 
   const pickDrops = useCallback((index: Record<Which, number>) => {
     settings.current.dropIndex = index
-    setDropIndex(index)
   }, [])
 
   const load = useCallback(
-    (candidate: CollectionTrack): Deck | null => {
+    (candidate: CollectionTrack | undefined): Deck | null => {
       deckOf('a')
+      if (!candidate) return null
       const current = decks.current.b
-      if (current?.info?.track.contentId === candidate.contentId) return current
+      if (current?.contentId === candidate.contentId) return current
       close('b')
       return open('b', candidate)
     },
@@ -537,19 +538,6 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
       if (rolling(decks.current.b)) lineUp(true)
     },
     [lineUp],
-  )
-
-  const stepDrop = useCallback(
-    (which: Which, step: number) => {
-      const deck = decks.current[which]
-      const count = deck?.info?.drops.length ?? 0
-      const at = settings.current.dropIndex[which]
-      const to = Math.min(Math.max(at + step, 0), count - 1)
-      if (to === at || to < 0) return
-      pickDrops({ ...settings.current.dropIndex, [which]: to })
-      lineUp(rolling(decks.current.b))
-    },
-    [pickDrops, lineUp],
   )
 
   const setQuantize = useCallback((on: boolean) => {
@@ -633,14 +621,12 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
       a,
       b,
       playingId,
-      load: (candidate: CollectionTrack) => {
+      load: (candidate?: CollectionTrack) => {
         load(candidate)
       },
       mix,
       bars,
       setBars,
-      dropIndex,
-      stepDrop,
       quantize,
       setQuantize,
       sync,
@@ -658,8 +644,6 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
       mix,
       bars,
       setBars,
-      dropIndex,
-      stepDrop,
       quantize,
       setQuantize,
       sync,

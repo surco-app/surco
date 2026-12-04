@@ -9,7 +9,7 @@ import { keysFit, tempoNear } from '../../../shared/mixable'
 import type { CollectionTrack } from '../../../shared/types'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useFocusAfterRemoval } from '../hooks/useFocusAfterRemoval'
-import type { MixDecks } from '../hooks/useMixDecks'
+import type { MixDecks as Mix } from '../hooks/useMixDecks'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { menuItems, menuStep } from '../lib/menuStep'
@@ -17,9 +17,9 @@ import { foldText } from '../lib/normalizeText'
 import { useAppSettings } from '../lib/settingsContext'
 import { PILL_TEXT } from './ListRow'
 import { SuggestionActions, TrackLine } from './MatchingSuggestions'
+import { MixDecks } from './MixDecks'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
-import { MixDeck } from './MixDeck'
 import { MatchingIcon } from './SourceIcons'
 import { Tooltip } from './Tooltip'
 
@@ -128,7 +128,7 @@ export function MatchingSection({
   mixPlayingId?: string | null
   onMix?: (track: CollectionTrack) => void
   // The mix the section opens full screen, against the track in the editor.
-  mix?: MixDecks
+  mix?: Mix
   mixSeed?: CollectionTrack
   onPick: (partner: MatchingPartner) => void
   onRemove: (partner: MatchingPartner) => void
@@ -252,7 +252,7 @@ export function MatchingSection({
           }
         >
           {full && mix && mixSeed && (
-            <MixDeck
+            <MixDecks
               seed={mixSeed}
               candidate={mixed ?? suggested[0]?.track ?? alike[0]}
               mix={mix}
