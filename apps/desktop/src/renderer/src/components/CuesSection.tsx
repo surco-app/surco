@@ -95,6 +95,7 @@ import {
   useSurcoGrid,
   useTrackCues,
 } from '../hooks/useTrackCues'
+import { askToApply } from '../lib/appliesLater'
 import type { CueActions } from '../lib/commands'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import { forgetStaleDrafts } from '../lib/cueDrafts'
@@ -1580,8 +1581,7 @@ function Editing({
   const send = async (reqs: SaveCuesRequest[], draft: CueDraft): Promise<boolean> => {
     await handingOver
     saveEcho.expectSave(reqs)
-    const saved = await window.api.dj
-      .askToApply(programsOfSave(reqs))
+    const saved = await askToApply(programsOfSave(reqs))
       .then(() => window.api.cues.save(reqs))
       .then(
         () => true,

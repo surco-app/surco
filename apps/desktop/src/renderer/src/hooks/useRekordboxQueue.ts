@@ -8,6 +8,7 @@ import type {
   RekordboxQueueState,
   RekordboxQueueWritten,
 } from '../../../shared/types'
+import { askToApply } from '../lib/appliesLater'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import {
   appliedMessage,
@@ -45,7 +46,7 @@ function queueSource(p: CueProgram, name: string, words: QueueWords): QueueSourc
     onApplied: (cb) => window.api.dj.onCueQueueApplied(p, cb),
     ready: () => window.api.dj.cueQueueReady(p),
     applyNow: async () => {
-      await window.api.dj.askToApply([p])
+      await askToApply([p])
       return window.api.dj.applyCueQueue(p)
     },
     discard: () => window.api.dj.discardCueQueue(p),

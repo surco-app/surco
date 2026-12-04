@@ -90,7 +90,7 @@ export function refusalKey(reason: Exclude<RekordboxEditRefusal, 'nothing-to-add
 
 // The line the user reads after an edit, or null when the list itself already shows what
 // happened. An add always reports, because tracks it could not add vanish from the gesture
-// with no other trace.
+// with no other trace. A queued edit has its own notice, which can close the program.
 export function editMessage(
   tr: TFunction,
   edit: RekordboxPlaylistEdit,
@@ -99,8 +99,7 @@ export function editMessage(
   messagePrefix: EditMessagePrefix = 'sources.edit.',
 ): { text: string; tone: 'neutral' | 'danger' } | null {
   const own = (key: string): string => key.replace('sources.edit.', messagePrefix)
-  if (!result.applied && 'queued' in result)
-    return { text: tr(own(REFUSED.cancelled)), tone: 'neutral' }
+  if (!result.applied && 'queued' in result) return null
   if (!result.applied && result.reason !== 'nothing-to-add')
     return {
       text: tr(own(REFUSED[result.reason])),

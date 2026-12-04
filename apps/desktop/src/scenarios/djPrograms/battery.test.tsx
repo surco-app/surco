@@ -46,6 +46,7 @@ import { isSeratoRunning } from '../../main/seratoProcess'
 import { isTraktorRunning } from '../../main/traktorProcess'
 import { isVirtualdjRunning } from '../../main/virtualdjProcess'
 import { USB_PROGRAM_VIEW } from '../../renderer/src/components/UsbExportModal'
+import { CLOSE_NOW } from '../../renderer/src/lib/appliesLater'
 import { fromDestination } from '../../renderer/src/lib/destination'
 import { SOURCE_PROGRAMS, SOURCE_READ } from '../../renderer/src/lib/sourcePrograms'
 import { HOT_KINDS } from '../../shared/cueRules'
@@ -452,11 +453,11 @@ describe('Con el programa abierto', () => {
   const applyWhenClosed = (program: DjProgram) =>
     serialLibraryFlush(() => surco.queues[program].apply(async () => true))
 
-  const updateTitle = async (program: DjProgram, answer: DjAsk['answer'], title: string) => {
+  const updateTitle = async (program: DjProgram, title: string) => {
     RUNNING[program].mockResolvedValue(true)
     await open(
       { ...fromDestination('overwrite'), outputFormat: 'aiff', autoApplyFilename: false },
-      { open: [program], answer, close: closing },
+      { open: [program], close: closing },
     )
     await surco.drop(tracks[UPDATED].path)
     surco.editMeta(basename(tracks[UPDATED].path), { title })
@@ -468,11 +469,12 @@ describe('Con el programa abierto', () => {
   })
 
   describe.each(DJ_PROGRAMS)('%s', (program) => {
-    it('leaves the change waiting when the DJ picks Apply when it closes, and writes it once the program closes', async () => {
+    it('leaves the change waiting without asking while the program is open, says so, and writes it once the program closes', async () => {
       const title = `${program} después`
       const was = await titleOf(program, tracks[UPDATED].path)
-      await updateTitle(program, 'later', title)
+      await updateTitle(program, title)
       expect(surco.asked()).toEqual([[program]])
+      expect(surco.announced()).toEqual([program])
       expect(await titleOf(program, tracks[UPDATED].path)).toBe(was)
       expect(surco.queues[program].isEmpty()).toBe(false)
       RUNNING[program].mockResolvedValue(false)
@@ -482,19 +484,24 @@ describe('Con el programa abierto', () => {
       expect(surco.asked()).toEqual([[program]])
     })
 
-    it('writes at once when the DJ picks Close and apply', async () => {
-      const title = `${program} aplicado al cerrar`
-      await updateTitle(program, 'now', title)
-      expect(surco.asked()).toEqual([[program]])
-      expect(await titleOf(program, tracks[UPDATED].path)).toBe(title)
-      expect(surco.queues[program].isEmpty()).toBe(true)
-    })
+    it.skipIf(!CLOSE_NOW.has(program))(
+      'writes the waiting change once Close now has closed the program',
+      async () => {
+        const title = `${program} aplicado al cerrar`
+        await updateTitle(program, title)
+        expect(await window.api.dj.quitProgram(program)).toBe(true)
+        expect(await RUNNING[program]()).toBe(false)
+        await applyWhenClosed(program)
+        expect(await titleOf(program, tracks[UPDATED].path)).toBe(title)
+        expect(surco.queues[program].isEmpty()).toBe(true)
+      },
+    )
 
     it.skipIf(!FOLLOWS_SIZE.has(program))(
       'never asks for a write that follows on its own',
       async () => {
         RUNNING[program].mockResolvedValue(true)
-        await open(fromDestination('folder'), { open: [program], answer: 'later', close: closing })
+        await open(fromDestination('folder'), { open: [program], close: closing })
         followLibrariesSize(tracks[UPDATED].path, 1)
         expect(surco.asked()).toEqual([])
         expect(surco.queues[program].isEmpty()).toBe(false)
@@ -506,7 +513,7 @@ describe('Con el programa abierto', () => {
     const title = 'Pista wav renombrada con Traktor abierto'
     const was = await titleOf('traktor', tracks[RETAGGED].path)
     RUNNING.traktor.mockResolvedValue(true)
-    await open(fromDestination('folder'), { open: ['traktor'], answer: 'later', close: closing })
+    await open(fromDestination('folder'), { open: ['traktor'], close: closing })
     await window.api.syncLibraryTags([
       { path: tracks[RETAGGED].path, fields: { title: { from: was ?? '', to: title } } },
     ])

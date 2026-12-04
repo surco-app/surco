@@ -283,7 +283,7 @@ describe.skipIf(process.platform !== 'darwin')('FLAC a MP3 y luego al USB', () =
     })
   })
 
-  describe('2. rekordbox abierto al convertir, «aplicar al cerrar», y luego exportar', () => {
+  describe('2. rekordbox abierto al convertir, el cambio espera, y luego exportar', () => {
     let lib: ReturnType<typeof library>
     let whileOpen: Row[]
     let waiting: number
@@ -297,7 +297,6 @@ describe.skipIf(process.platform !== 'darwin')('FLAC a MP3 y luego al USB', () =
       running.mockResolvedValue(true)
       const surco = await convert(lib, lib.flacs, 'beside', {
         open: ['rekordbox'],
-        answer: 'later',
         close: () => running.mockResolvedValue(false),
       })
       whileOpen = rowsOf(lib.db)
@@ -335,7 +334,7 @@ describe.skipIf(process.platform !== 'darwin')('FLAC a MP3 y luego al USB', () =
     })
   })
 
-  describe('2b. rekordbox abierto al convertir, «cerrar y aplicar»', () => {
+  describe('2b. rekordbox abierto al convertir, «Close now» en el aviso', () => {
     let lib: ReturnType<typeof library>
     let after: Row[]
     let list: StickList | null
@@ -343,11 +342,12 @@ describe.skipIf(process.platform !== 'darwin')('FLAC a MP3 y luego al USB', () =
     beforeAll(async () => {
       lib = library('flac-mp3-open-now', 1)
       running.mockResolvedValue(true)
-      await convert(lib, lib.flacs, 'beside', {
+      const surco = await convert(lib, lib.flacs, 'beside', {
         open: ['rekordbox'],
-        answer: 'now',
         close: () => running.mockResolvedValue(false),
       })
+      await window.api.dj.quitProgram('rekordbox')
+      await surco.rekordboxClosed()
       after = rowsOf(lib.db)
       list = await exportStick(lib.stick)
     }, 120_000)
@@ -491,7 +491,6 @@ describe.skipIf(process.platform !== 'darwin')('FLAC a MP3 y luego al USB', () =
       running.mockResolvedValue(true)
       await convert(lib, lib.flacs, 'overwrite', {
         open: ['rekordbox'],
-        answer: 'later',
         close: () => running.mockResolvedValue(false),
       })
       warnings = await summary(lib.stick)

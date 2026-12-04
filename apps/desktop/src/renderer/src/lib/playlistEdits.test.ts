@@ -95,17 +95,14 @@ describe('editMessage', () => {
   // user is told to put the copy back, which file it is and where Surco keeps it. This state comes from a -wal
   // that still holds frames: copied back beside it, SQLite would replay them over the copy,
   // so the -wal and -shm have to go aside first.
-  it('says a queued edit will be written once the program closes, as a note and not an error', () => {
+  it('leaves a queued edit to the notice that says it waits for the program to close, so it is not told twice', () => {
     const create: RekordboxPlaylistEdit = {
       kind: 'create',
       parentId: 'root',
       name: 'S',
       folder: false,
     }
-    expect(editMessage(tr, create, { applied: false, queued: true, opId: 'op1' }, 'S')).toEqual({
-      text: tr('sources.edit.refused.cancelled'),
-      tone: 'neutral',
-    })
+    expect(editMessage(tr, create, { applied: false, queued: true, opId: 'op1' }, 'S')).toBeNull()
   })
 
   it('tells the user to restore the copy when the collection state is unknown', () => {

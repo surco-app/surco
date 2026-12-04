@@ -18,6 +18,7 @@ import type {
   ReviewOutcome,
   ReviewWriteField,
 } from '../../../shared/types'
+import { askToApply } from '../lib/appliesLater'
 import { copyQuality, qualityRank } from '../lib/copyQuality'
 import {
   damageKey,
@@ -747,7 +748,7 @@ export function useMusicReview({
       let tagSync: LibraryTagSyncReport | undefined
       if (updates.length) {
         const queued = reviewAsks.filter((p) => p === 'serato' || p === 'virtualdj')
-        if (queued.length) await window.api.dj.askToApply(queued).catch(() => {})
+        if (queued.length) await askToApply(queued).catch(() => {})
         const synced = await window.api.syncLibraryTags(updates).then(
           (report) => {
             tagSync = report

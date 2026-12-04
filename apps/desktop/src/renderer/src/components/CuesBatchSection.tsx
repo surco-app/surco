@@ -9,6 +9,7 @@ import type { GridCheck } from '../../../shared/gridAudit'
 import type { CommentMode } from '../../../shared/phraseCount'
 import type { CueLibrary, Settings, TrackCues } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
+import { askToApply } from '../lib/appliesLater'
 import {
   type AutoMarkTarget,
   acceptAutoMarks,
@@ -152,8 +153,7 @@ export function CuesBatchSection({
     setBusy(true)
     try {
       const toFile = settings.commentsToFile
-      const result = await window.api.dj
-        .askToApply(['rekordbox'])
+      const result = await askToApply(['rekordbox'])
         .then(() => {
           if (toFile) setProgress({ done: 0, total: unsavedComments.length })
           return window.api.cues.saveComments(
@@ -343,8 +343,7 @@ export function CuesBatchSection({
           p.status === 'planned' && savable(p.contentId) ? [p.request] : [],
         ),
       ]
-      const saved = await window.api.dj
-        .askToApply(programsOfSave(reqs))
+      const saved = await askToApply(programsOfSave(reqs))
         .then(() => window.api.cues.save(reqs))
         .then(
           () => true,

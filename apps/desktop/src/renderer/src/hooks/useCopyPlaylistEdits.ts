@@ -7,6 +7,7 @@ import type {
   RekordboxPlaylistTarget,
   SourcePlaylistEntry,
 } from '../../../shared/types'
+import { askToApply } from '../lib/appliesLater'
 import { linkAfter, linkIdsOf, type Membership } from '../lib/rekordboxPlaylists'
 import { offerShortcutUndo } from '../lib/shortcutUndo'
 import { canEdit, SOURCE_PROGRAMS } from '../lib/sourcePrograms'
@@ -72,7 +73,7 @@ export function useCopyPlaylistEdits(
   const notify = useCallback((text: string, tone: 'neutral' | 'danger') => {
     said.current = { text, tone }
   }, [])
-  const beforeWrite = useCallback(() => window.api.dj.askToApply([library]), [library])
+  const beforeWrite = useCallback(() => askToApply([library]), [library])
   const edit = useRekordboxEdits(notify, library, beforeWrite)
   const sourceEdit = SOURCE_PROGRAMS[library].edit
   const canRemove = canEdit(sourceEdit, 'remove')

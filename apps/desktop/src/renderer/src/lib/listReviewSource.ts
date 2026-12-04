@@ -12,6 +12,7 @@ import type {
   ReviewedFileUpdate,
 } from '../../../shared/types'
 import type { TrackItem } from '../types'
+import { askToApply } from './appliesLater'
 import { duplicateGroups } from './duplicates'
 import { type IncompleteRowDeps, incompleteOfRows } from './incompleteReview'
 import { listReviewEntries, withListChanges } from './listReviewEntries'
@@ -204,7 +205,7 @@ export function listReviewSource(deps: ListSourceDeps): ReviewSource {
           !reviewAsks.includes(repair.target)
         )
           programs.add(repair.target)
-      if (programs.size > 0) await window.api.dj.askToApply([...programs])
+      if (programs.size > 0) await askToApply([...programs])
       return window.api.repairDamage(items)
     },
     settle: (updates, trashed) => {

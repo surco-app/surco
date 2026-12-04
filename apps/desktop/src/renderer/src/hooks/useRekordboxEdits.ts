@@ -8,6 +8,7 @@ import type {
   SourceNode,
   SourcePlaylistEntry,
 } from '../../../shared/types'
+import { announceAppliesLater } from '../lib/appliesLater'
 import { markOwnRemovals, takeOwnRemoval } from '../lib/ownRemovals'
 import { editedTree, editMessage, movedEntries, subtreeIds } from '../lib/playlistEdits'
 import { SOURCE_PROGRAMS } from '../lib/sourcePrograms'
@@ -108,6 +109,8 @@ export function useRekordboxEdits(
         ),
       ])
       for (const id of markedIds) takeOwnRemoval(id)
+      // The ask before the write already says so, but the program can open between the two.
+      if (!result.applied && 'queued' in result) announceAppliesLater(source)
       const message = editMessage(tr, edit, result, playlistName, sourceEdit?.messagePrefix)
       if (message) notify(message.text, message.tone)
       return result

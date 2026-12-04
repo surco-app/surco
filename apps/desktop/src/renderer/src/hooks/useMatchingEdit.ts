@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxEditResult } from '../../../shared/types'
+import { announceAppliesLater, askToApply } from '../lib/appliesLater'
 import { refusalKey } from '../lib/playlistEdits'
 import { MATCHING_PAIRS_QUERY } from './useMatchingPathPairs'
 
@@ -23,7 +24,7 @@ export function useMatchingEdits(
       let result: RekordboxEditResult = { applied: true }
       let telling: RekordboxEditResult | null = null
       try {
-        if (inRekordbox.length > 0) await window.api.dj.askToApply(['rekordbox'])
+        if (inRekordbox.length > 0) await askToApply(['rekordbox'])
         const written =
           inRekordbox.length > 0
             ? await window.api.dj.matchAll('rekordbox', action, inRekordbox)
@@ -67,7 +68,7 @@ export function useMatchingSteps(
       let result: RekordboxEditResult = { applied: true }
       let telling: RekordboxEditResult | null = null
       try {
-        if (inRekordbox) await window.api.dj.askToApply(['rekordbox'])
+        if (inRekordbox) await askToApply(['rekordbox'])
         for (const step of steps) {
           const { action, pair, label, paths } = step
           if (pair) result = await window.api.dj.match('rekordbox', action, pair, label)
@@ -139,7 +140,7 @@ function notifyResult(
   notify: (text: string, tone: 'neutral' | 'danger') => void,
   tr: (key: string) => string,
 ): void {
-  if (!result.applied && 'queued' in result) notify(tr(refusalKey('cancelled')), 'neutral')
+  if (!result.applied && 'queued' in result) announceAppliesLater('rekordbox')
   else if (!result.applied && result.reason !== 'nothing-to-add')
     notify(
       tr(refusalKey(result.reason)),
