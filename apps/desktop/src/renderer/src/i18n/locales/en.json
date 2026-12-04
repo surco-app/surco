@@ -2988,6 +2988,7 @@
       "newSession": "Automatic session…",
       "fillSession": "Fill with a session…",
       "delete": "Delete",
+      "hideToReview": "Hide",
       "menu": "Playlist actions",
       "deleteTitle": "Delete from rekordbox",
       "deletePlaylist": "Delete the playlist “{{name}}”? The tracks stay in the collection.",

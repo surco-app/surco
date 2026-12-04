@@ -1160,6 +1160,49 @@ describe('SourceTree To review', () => {
     expect(edit.onMove).not.toHaveBeenCalled()
   })
 
+  // Hiding is all a DJ can do to Surco's own list: rename, delete or paste would reach a
+  // playlist the DJ program does not have.
+  it('offers only Hide on To review, and closes once it hides the list', () => {
+    const onHideToReview = vi.fn()
+    render(
+      <SourceTree
+        width={236}
+        title="rekordbox"
+        source="rekordbox"
+        nodes={[REVIEW, ...NODES]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        edit={{
+          onCreate: vi.fn(),
+          onDropTracks: vi.fn(),
+          onRename: vi.fn(),
+          onDelete: vi.fn(),
+          onPasteTracklist: vi.fn(),
+          onSession: vi.fn(),
+          onFill: vi.fn(),
+        }}
+        onHideToReview={onHideToReview}
+      />,
+    )
+    fireEvent.contextMenu(node(), { clientX: 10, clientY: 10 })
+    const menu = screen.getByTestId('source-tree-menu')
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((el) => el.dataset.testid),
+    ).toEqual(['source-tree-hide-to-review'])
+    fireEvent.click(within(menu).getByTestId('source-tree-hide-to-review'))
+    expect(onHideToReview).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
+  })
+
+  it('opens no menu on To review when nothing can hide it', () => {
+    setup(null, true, [REVIEW, ...NODES])
+    fireEvent.contextMenu(node(), { clientX: 10, clientY: 10 })
+    expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
+  })
+
   it("marks To review with its own icon so it reads as Surco's list, not a playlist", () => {
     setup(null, true, [REVIEW, ...NODES])
     expect(within(node()).getByTestId('source-node-review-icon')).toBeInTheDocument()

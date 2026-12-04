@@ -2988,6 +2988,7 @@
       "newSession": "Sessione automatica…",
       "fillSession": "Riempi con una sessione…",
       "delete": "Elimina",
+      "hideToReview": "Nascondi",
       "menu": "Azioni della playlist",
       "deleteTitle": "Elimina da rekordbox",
       "deletePlaylist": "Eliminare la playlist «{{name}}»? I brani restano nella collezione.",

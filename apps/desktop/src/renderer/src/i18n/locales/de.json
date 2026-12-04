@@ -2988,6 +2988,7 @@
       "newSession": "Automatische Session…",
       "fillSession": "Mit einer Session füllen…",
       "delete": "Löschen",
+      "hideToReview": "Ausblenden",
       "menu": "Playlist-Aktionen",
       "deleteTitle": "Aus rekordbox löschen",
       "deletePlaylist": "Playlist „{{name}}“ löschen? Die Tracks bleiben in der Sammlung.",

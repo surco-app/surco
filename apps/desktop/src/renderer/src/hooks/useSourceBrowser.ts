@@ -121,6 +121,7 @@ export function useSourceBrowser({
   libraryFolders = null,
   replacedEntries = NO_REPLACED,
   selectedPaths = NO_PATHS,
+  toReviewShown = true,
 }: {
   onPlaylistGone: (name: string, source: PlaylistSource) => void
   hiddenSources: PlaylistSource[]
@@ -128,6 +129,7 @@ export function useSourceBrowser({
   libraryFolders?: readonly string[] | null
   replacedEntries?: readonly ToReviewEntry[]
   selectedPaths?: ReadonlySet<string>
+  toReviewShown?: boolean
 }): SourceBrowser {
   const queryClient = useQueryClient()
   const { t: tr } = useTranslation()
@@ -254,7 +256,7 @@ export function useSourceBrowser({
                   },
                 ]
               : []),
-            ...((reviewRows?.length ?? 0) > 0
+            ...(toReviewShown && (reviewRows?.length ?? 0) > 0
               ? [
                   {
                     id: TO_REVIEW_ID,
@@ -287,7 +289,17 @@ export function useSourceBrowser({
             ...tree.data,
           ]
         : tree.data,
-    [hasRecent, tree.data, all.data, recent.data, reviewRows, reviewCount, matchingCount, tr],
+    [
+      hasRecent,
+      tree.data,
+      all.data,
+      recent.data,
+      toReviewShown,
+      reviewRows,
+      reviewCount,
+      matchingCount,
+      tr,
+    ],
   )
   const otherMatchingOpen = otherProgram && playlist?.id === MATCHING_ID
   const entriesKey = ['source-playlist', source, playlist?.id]

@@ -944,6 +944,7 @@ export default function App(): React.JSX.Element {
     replacedEntries,
     selectedPaths,
     hiddenSources,
+    toReviewShown: settings?.toReviewShown !== false,
     libraryFolders: settings && [
       settings.rekordboxDbPath,
       settings.engineLibraryDir,
@@ -5212,6 +5213,7 @@ export default function App(): React.JSX.Element {
   )
   const toggleRailNames = useStableCallback(() => saveSettings({ showRailNames: !showRailNames }))
   const toggleSidebar = useStableCallback(() => saveSettings({ showSidebar: !showSidebar }))
+  const hideToReview = useStableCallback(() => saveSettings({ toReviewShown: false }))
   // A remount-keyed confetti burst: bumping the key mounts a fresh <Confetti>, so the ⌘K
   // command can fire it again and again. The burst tears itself down once it settles.
   const [confettiBurst, setConfettiBurst] = useState(0)
@@ -5819,6 +5821,7 @@ export default function App(): React.JSX.Element {
                   exportTreeToUsb={exportTreeToUsb}
                   newPlaylistRef={newPlaylistRef}
                   missingFiles={missingFiles}
+                  hideToReview={hideToReview}
                 />
                 {copiesOpen && (
                   <div className="flex min-w-0 flex-1 flex-col">

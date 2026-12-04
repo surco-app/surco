@@ -2988,6 +2988,7 @@
       "newSession": "自動セッション…",
       "fillSession": "セッションで埋める…",
       "delete": "削除",
+      "hideToReview": "非表示にする",
       "menu": "プレイリストの操作",
       "deleteTitle": "rekordbox から削除",
       "deletePlaylist": "プレイリスト「{{name}}」を削除しますか？トラックはコレクションに残ります。",

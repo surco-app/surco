@@ -8843,6 +8843,92 @@ describe('App source playlists', () => {
       expect(screen.getByTestId('track-menu-playlist-h')).toBeInTheDocument()
       expect(screen.queryByTestId(`track-menu-playlist-${TO_REVIEW_ID}`)).not.toBeInTheDocument()
     })
+
+    // A DJ who checks cues in the editor alone asked for the row out of the sidebar; the
+    // setting decides whether it is drawn at all, pending tracks or not.
+    it('leaves To review out of the sidebar when its setting is off', async () => {
+      const playlist = vi
+        .fn<ProgramReads['playlist']>()
+        .mockImplementation(async (id) => (id === ALL_TRACKS_ID ? ALL_ENTRIES : FACTORY_ENTRIES))
+      await openFactory({
+        getSettings: vi.fn().mockResolvedValue(settings({ toReviewShown: false })),
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: djReads({ rekordbox: { playlist } }),
+      })
+      await waitFor(() => expect(playlist).toHaveBeenCalledWith(ALL_TRACKS_ID))
+      await act(async () => {})
+      expect(screen.getByTestId('source-node-h')).toBeInTheDocument()
+      expect(screen.queryByTestId(`source-node-${TO_REVIEW_ID}`)).not.toBeInTheDocument()
+    })
+
+    it('shows To review in the sidebar when its setting is on', async () => {
+      await openFactory({
+        getSettings: vi.fn().mockResolvedValue(settings({ toReviewShown: true })),
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: reviewReads(),
+      })
+      expect(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`)).toBeInTheDocument()
+    })
+
+    // Hiding the list that is open must not leave the DJ before a blank list: it goes back
+    // where a fresh visit starts, as when the last track to review is reviewed.
+    it('hides To review from its right-click menu and goes back to the starting playlist', async () => {
+      const base = settings()
+      const saveSettings = vi.fn((patch: Partial<Settings>) =>
+        Promise.resolve({ ...base, ...patch }),
+      )
+      await openFactory({
+        saveSettings,
+        replacedTracks: vi.fn().mockResolvedValue(REPLACED),
+        dj: djReads({
+          rekordbox: {
+            trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(2),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === ALL_TRACKS_ID ? ALL_ENTRIES : FACTORY_ENTRIES,
+              ),
+          },
+        }),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-replaced')).toHaveLength(2))
+      fireEvent.contextMenu(screen.getByTestId(`source-node-${TO_REVIEW_ID}`))
+      fireEvent.click(await screen.findByTestId('source-tree-hide-to-review'))
+      expect(saveSettings.mock.calls.at(-1)?.[0]).toEqual({ toReviewShown: false })
+      await waitFor(() =>
+        expect(screen.queryByTestId(`source-node-${TO_REVIEW_ID}`)).not.toBeInTheDocument(),
+      )
+      expect(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`)).toHaveAttribute(
+        'aria-current',
+        'true',
+      )
+      await waitFor(() =>
+        expect(titles()).toEqual([
+          expect.stringContaining('Charlie'),
+          expect.stringContaining('Alpha'),
+        ]),
+      )
+      expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('app-notice')).not.toBeInTheDocument()
+    })
+
+    // Hiding is only the sidebar row: Surco keeps listing the tracks, and the editor still
+    // tells the DJ which ones to check.
+    it('still marks a pending track in the cue editor with To review hidden', async () => {
+      await openFactory({
+        ...reviewable(),
+        getSettings: vi.fn().mockResolvedValue(settings({ toReviewShown: false })),
+      })
+      fireEvent.click(
+        screen
+          .getAllByTestId('track-row')
+          .find((r) => r.textContent?.includes('Charlie')) as HTMLElement,
+      )
+      await waitFor(() => expect(screen.getByTestId('field-title')).toHaveValue('Charlie'))
+      expect(await screen.findByTestId('cues-replaced-pill')).toBeInTheDocument()
+      expect(screen.queryByTestId(`source-node-${TO_REVIEW_ID}`)).not.toBeInTheDocument()
+    })
   })
 
   describe('All tracks', () => {

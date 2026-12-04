@@ -2988,6 +2988,7 @@
       "newSession": "Sessió automàtica…",
       "fillSession": "Omplir amb una sessió…",
       "delete": "Esborrar",
+      "hideToReview": "Amagar",
       "menu": "Accions de la playlist",
       "deleteTitle": "Esborrar de rekordbox",
       "deletePlaylist": "Vols esborrar la playlist «{{name}}»? Les pistes continuen a la col·lecció.",

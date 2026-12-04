@@ -2988,6 +2988,7 @@
       "newSession": "Sessão automática…",
       "fillSession": "Preencher com uma sessão…",
       "delete": "Apagar",
+      "hideToReview": "Ocultar",
       "menu": "Ações da playlist",
       "deleteTitle": "Apagar do rekordbox",
       "deletePlaylist": "Apagar a playlist “{{name}}”? As faixas continuam na coleção.",
