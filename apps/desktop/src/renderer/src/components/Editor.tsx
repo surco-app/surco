@@ -2015,11 +2015,13 @@ export const Editor = memo(function Editor({
       format: path.split(/[/\\]/).at(-2) ?? '',
       verdict: location.isPending
         ? 'measuring'
-        : !path
-          ? 'missing'
-          : isThisFile
-            ? 'thisFile'
-            : rowVerdict(state),
+        : location.data === null
+          ? 'unmeasurable'
+          : !path
+            ? 'missing'
+            : isThisFile
+              ? 'thisFile'
+              : rowVerdict(state),
       comparable: !isThisFile,
       durationSec: state.copy?.durationSec,
       detail: reasonFor(state.verdict, state.here, state.copy, 'Apple Music'),

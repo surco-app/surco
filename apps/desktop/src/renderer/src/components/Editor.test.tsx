@@ -6715,6 +6715,29 @@ describe('Editor Apple Music library section', () => {
     }
   })
 
+  // A closed Music answers null for an entry it never located this session: that says
+  // nothing about the file, so neither tied copy may be called not found.
+  it('never says a tied Music copy is not found when a closed Music could not say where it lives', async () => {
+    setApi('darwin')
+    const api = window.api as unknown as Record<string, unknown>
+    api.appleMusicEntryLocation = vi.fn().mockResolvedValue(null)
+    renderEditor({ id: 'a', meta: { title: 'Strobe', artist: 'deadmau5' } }, 'wav', {
+      libraryIndex: buildLibraryIndex([
+        { title: 'Strobe', artist: 'deadmau5', persistentId: '0123456789ABCDEF' },
+        { title: 'Strobe', artist: 'deadmau5', persistentId: 'FEDCBA9876543210' },
+      ]),
+    })
+    fireEvent.click(await screen.findByTestId('library-row'))
+    for (const copy of screen.getAllByTestId('library-copy-row')) {
+      await waitFor(() =>
+        expect(within(copy).getByTestId('library-row-state')).toHaveAttribute(
+          'data-state',
+          'unmeasurable',
+        ),
+      )
+    }
+  })
+
   // Music failing once (-1728, -54) is passing, and a replacement repoints an entry at a new
   // file: a tied copy kept as «Not found», or at its old folder, for the whole session would be
   // a lie. The next time the track is shown, Music is asked again.
