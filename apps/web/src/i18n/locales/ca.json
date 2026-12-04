@@ -1396,7 +1396,7 @@
       },
       "grid": {
         "title": "Troba els cues que no cauen al cop.",
-        "text": "A rekordbox, Engine DJ i Traktor, Surco mesura cada cue respecte de la graella i et mostra les pistes que se'n desvien. Esborres i fas clic a «Marcar automàticament». Tu tries a partir de quants ms compta.",
+        "text": "A rekordbox, Engine DJ i Traktor, Surco mesura cada cue respecte de la graella i et mostra les pistes que se’n desvien. Si el que falla és la graella, l’arrossegues amb ⌥ i «Imant al cop» l’enganxa al bombo. Tu tries a partir de quants ms compta.",
         "clearAll": "Esborrar tots els cues",
         "miss": "a {{ms}} ms del cop",
         "hit": "al cop",

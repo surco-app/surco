@@ -1396,7 +1396,7 @@
       },
       "grid": {
         "title": "Find the cues that miss the beat.",
-        "text": "In rekordbox, Engine DJ and Traktor, Surco measures every cue against the grid and pulls out the tracks that drift. Clear them and hit Auto mark. You choose how many ms counts.",
+        "text": "In rekordbox, Engine DJ and Traktor, Surco measures every cue against the grid and pulls out the tracks that drift. If the grid is what’s off, drag it with ⌥ and “Snap to the kick” locks it on. You choose how many ms counts.",
         "clearAll": "Clear all cues",
         "miss": "{{ms}} ms off the beat",
         "hit": "on the beat",

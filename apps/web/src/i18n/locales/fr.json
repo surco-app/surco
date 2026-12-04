@@ -1398,7 +1398,7 @@
       },
       "grid": {
         "title": "Trouve les cues qui tombent à côté du temps.",
-        "text": "Dans rekordbox, Engine DJ et Traktor, Surco mesure chaque cue par rapport à la grille et te sort les morceaux qui dérivent. Tu les effaces et tu lances Marquage auto. Tu choisis à partir de combien de ms ça compte.",
+        "text": "Dans rekordbox, Engine DJ et Traktor, Surco mesure chaque cue par rapport à la grille et te sort les morceaux qui dépassent. Si c’est la grille qui est décalée, tu la fais glisser avec ⌥ et « Aimanter sur le kick » la colle à la grosse caisse. C’est toi qui choisis à partir de combien de ms.",
         "clearAll": "Effacer tous les cues",
         "miss": "à {{ms}} ms du temps",
         "hit": "sur le temps",

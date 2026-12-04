@@ -1398,7 +1398,7 @@
       },
       "grid": {
         "title": "Finde die Cues, die nicht auf dem Beat sitzen.",
-        "text": "In rekordbox, Engine DJ und Traktor misst Surco jeden Cue am Raster und zeigt dir die Tracks, die danebenliegen. Du löschst sie und drückst Auto-Markieren. Ab wie vielen ms es zählt, entscheidest du.",
+        "text": "In rekordbox, Engine DJ und Traktor misst Surco jeden Cue am Raster und zeigt dir die Tracks, die danebenliegen. Liegt das Raster daneben, ziehst du es mit ⌥ und „Am Kick einrasten“ legt es auf die Bassdrum. Ab wie vielen ms es zählt, bestimmst du.",
         "clearAll": "Alle Cues löschen",
         "miss": "{{ms}} ms neben dem Beat",
         "hit": "auf dem Beat",

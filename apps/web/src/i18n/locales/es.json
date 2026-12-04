@@ -1396,7 +1396,7 @@
       },
       "grid": {
         "title": "Encuentra los cues que no caen en el golpe.",
-        "text": "En rekordbox, Engine DJ y Traktor, Surco mide cada cue contra la rejilla y te saca las pistas que se pasan. Borras y das a Auto marcar. Tú eliges desde cuántos ms cuenta.",
+        "text": "En rekordbox, Engine DJ y Traktor, Surco mide cada cue contra la rejilla y te saca las pistas que se pasan. Si lo que falla es la rejilla, la arrastras con ⌥ y «Imán al golpe» la pega al bombo. Tú eliges desde cuántos ms cuenta.",
         "clearAll": "Borrar todos los cues",
         "miss": "a {{ms}} ms del golpe",
         "hit": "en el golpe",

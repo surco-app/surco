@@ -1396,7 +1396,7 @@
       },
       "grid": {
         "title": "Trova i cue che non cadono sul beat.",
-        "text": "In rekordbox, Engine DJ e Traktor, Surco misura ogni cue rispetto alla griglia e ti mostra i brani fuori tempo. Li elimini e premi Segna in automatico. Scegli tu da quanti ms conta.",
+        "text": "In rekordbox, Engine DJ e Traktor, Surco misura ogni cue rispetto alla griglia e ti tira fuori i brani che sforano. Se a sbagliare è la griglia, la trascini con ⌥ e «Calamita sul colpo» la aggancia alla cassa. Decidi tu da quanti ms conta.",
         "clearAll": "Elimina tutti i cue",
         "miss": "a {{ms}} ms dal beat",
         "hit": "sul beat",

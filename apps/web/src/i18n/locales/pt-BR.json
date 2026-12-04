@@ -1396,7 +1396,7 @@
       },
       "grid": {
         "title": "Encontre os cues que não caem na batida.",
-        "text": "No rekordbox, no Engine DJ e no Traktor, o Surco mede cada cue contra a grade e separa as faixas que passam do ponto. Você apaga e clica em Marcar automático. Você escolhe a partir de quantos ms conta.",
+        "text": "No rekordbox, Engine DJ e Traktor, o Surco mede cada cue contra a grade e separa as faixas que escapam. Se quem está fora é a grade, arraste com ⌥ e “Ímã na batida” prende ela no bumbo. Você escolhe a partir de quantos ms conta.",
         "clearAll": "Apagar todos os cues",
         "miss": "a {{ms}} ms da batida",
         "hit": "na batida",
