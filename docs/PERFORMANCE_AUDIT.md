@@ -158,11 +158,16 @@ Las cifras de abajo son con una colección configurada en Ajustes.
 
 | Entradas | UI usable antes | Después | Peor bloqueo del main antes | Después | RSS del main antes | Después |
 |---|---|---|---|---|---|---|
-| 0 | 384-482 ms | | 13-25 ms | | 239 MB | |
+| 0 | 384-482 ms | 382-521 ms | 13-25 ms | 9-29 ms | 239 MB | 239 MB |
 | 30.000 | 528-554 ms | 376-408 ms | 12-24 ms | 9-25 ms | 328 MB | 272 MB |
-| 150.000 | 1.020-1.054 ms | 364-457 ms | 517-546 ms | 11-21 ms | 615-624 MB | 353-355 MB |
+| 150.000 | 1.020-1.054 ms | 357-457 ms | 517-546 ms | 11-30 ms | 615-624 MB | 353-358 MB |
 
-Arreglo (4d694e2ab): las dos recorren la caché en tramos de 256 (`inSlices`), y los borrados también. Un test cuenta los `stat` en marcha a la vez; antes eran 3.000 de 3.000.
+Arreglo (4d694e2ab): las dos recorren la caché en tramos de 256 (`inSlices`), y los borrados también. Un test cuenta los `stat` en marcha a la vez; antes eran 3.000 de 3.000. La fila de 150.000 incluye también el arreglo siguiente.
+
+Con el recorrido por tramos, podar 150.000 entradas dura segundos, y aparecieron dos fallos que ya existían (89549b1fb):
+
+- Si una entrada desaparecía durante el recorrido (un reanálisis o el botón de vaciar de Ajustes), su `stat` fallaba y se cancelaba toda la poda: la caché seguía por encima del presupuesto. Ahora esa entrada se salta.
+- Una entrada leída después de tomar su fecha se borraba con la fecha vieja, y la lista tenía que volver a medir lo que acababa de enseñar. Ahora se vuelve a mirar la fecha justo antes de borrar.
 
 ### Medido y sin cambios
 
