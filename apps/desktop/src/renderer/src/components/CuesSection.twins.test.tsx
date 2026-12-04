@@ -322,16 +322,26 @@ describe('a flow placed in the cue editor reaches the other DJ programs', () => 
   })
 
   // Full screen the twins came in under the wave after the first change and took its height
-  // from under the DJ's hand. They float over the foot of the wave, which keeps its size.
-  it('floats the twins over the foot of the wave in the full editor, so the wave keeps its size', async () => {
+  // from under the DJ's hand; floating over it they hid its foot and took its clicks. A chip
+  // in the fixed line of notices names the programs and opens the detail on demand.
+  it('names the other programs in a chip in the notices of the full editor and opens the detail from it', async () => {
     setup()
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-grid-right')).toBeEnabled())
     markAt(bar(64))
-    const twins = await screen.findByTestId('cues-twins')
-    expect(twins.style.position).toBe('absolute')
-    expect(twins.parentElement).toContainElement(screen.getByTestId('cue-detail'))
+    const chip = await screen.findByTestId('cues-twins-chip')
+    expect(screen.getByTestId('cues-notices')).toContainElement(chip)
+    expect(chip).toHaveTextContent('Traktor')
+    expect(screen.queryByTestId('cues-twins')).toBeNull()
+    fireEvent.click(chip)
+    expect(screen.getByTestId('cues-twin-traktor')).toBeInTheDocument()
+    const onWindowKey = vi.fn<(e: KeyboardEvent) => void>()
+    window.addEventListener('keydown', onWindowKey)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    window.removeEventListener('keydown', onWindowKey)
+    expect(screen.queryByTestId('cues-twins')).toBeNull()
+    expect(onWindowKey).not.toHaveBeenCalled()
   })
 
   it('keeps the moved grid to the track it was moved on and never sends it to the other program', async () => {
@@ -341,7 +351,7 @@ describe('a flow placed in the cue editor reaches the other DJ programs', () => 
     await waitFor(() => expect(screen.getByTestId('cues-grid-right')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-grid-right'))
     markAt(bar(64))
-    await screen.findByTestId('cues-twin-traktor')
+    await screen.findByTestId('cues-twins-chip')
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
     const [own, twin] = saveRekordboxCues.mock.calls[0][0]

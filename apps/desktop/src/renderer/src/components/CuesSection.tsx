@@ -463,11 +463,11 @@ function CueKeys({
 function TwinRows({
   plans,
   onOverwrite,
-  floating = false,
+  bare = false,
 }: {
   plans: TwinPlan[]
   onOverwrite: (contentId: string) => void
-  floating?: boolean
+  bare?: boolean
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   if (plans.length === 0) return null
@@ -475,12 +475,7 @@ function TwinRows({
     <section
       data-testid="cues-twins"
       aria-label={tr('editor.cues.twins.title')}
-      style={floating ? { position: 'absolute' } : undefined}
-      className={`shrink-0 rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-xs ${
-        floating
-          ? 'bottom-3 left-1/2 z-10 -translate-x-1/2 bg-[var(--color-panel-2)] shadow-[var(--shadow-float)]'
-          : 'mt-3'
-      }`}
+      className={`text-xs ${bare ? 'px-3 py-2.5' : 'mt-3 shrink-0 rounded-lg border border-[var(--color-line)] px-3 py-2.5'}`}
     >
       <p className="text-fg-dim">{tr('editor.cues.twins.title')}</p>
       <ul className="mt-2 grid gap-1.5">
@@ -554,6 +549,66 @@ function TwinRows({
         })}
       </ul>
     </section>
+  )
+}
+
+// Full screen the twins sit in the fixed line of notices as a chip naming the programs, and
+// their detail opens under it on demand: under the wave they took its height after the first
+// change, and over it they hid its foot and its clicks.
+function TwinChip({
+  plans,
+  onOverwrite,
+}: {
+  plans: TwinPlan[]
+  onOverwrite: (contentId: string) => void
+}): React.JSX.Element | null {
+  const { t: tr } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    // The maximized section closes on Escape from a window listener, so the key is kept
+    // from it while the detail is open.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setOpen(false)
+    }
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onDown)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onDown)
+    }
+  }, [open])
+  if (plans.length === 0) return null
+  const warn = plans.some((p) => p.status !== 'planned' || p.left > 0)
+  return (
+    <div ref={ref} className="relative order-last shrink-0">
+      <button
+        type="button"
+        data-testid="cues-twins-chip"
+        aria-label={tr('editor.cues.twins.title')}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="press flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-line)] px-2.5 text-xs text-fg-dim hover:text-fg aria-expanded:text-fg"
+      >
+        <span
+          aria-hidden="true"
+          className={`h-1.5 w-1.5 shrink-0 rounded-full ${warn ? 'bg-warn' : 'bg-good'}`}
+        />
+        {[...new Set(plans.map((p) => LIBRARY_NAME[p.library]))].join(' · ')}
+        <ChevronDown className="h-3 w-3" aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="animate-pop-flat absolute top-full right-0 z-30 mt-1 w-80 origin-top-right rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-panel)] shadow-[var(--shadow-float)]">
+          <TwinRows plans={plans} onOverwrite={onOverwrite} bare />
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -2515,6 +2570,7 @@ function Editing({
                 </div>
               ))}
             <div className="min-w-0 flex-1 empty:hidden">{offGridBar}</div>
+            <TwinChip plans={twins} onOverwrite={overwriteTwin} />
           </div>
           <div className="flex shrink-0 flex-col gap-1">
             {strip}
@@ -2550,12 +2606,7 @@ function Editing({
               )}
             </div>
           </div>
-          {/* The twins come in after the first change; over the foot of the wave they leave
-              its size alone instead of taking their height from under the DJ's hand. */}
-          <div className="relative flex min-h-0 flex-1 flex-col">
-            {detail}
-            <TwinRows plans={twins} onOverwrite={overwriteTwin} floating />
-          </div>
+          {detail}
         </>
       ) : (
         <>
