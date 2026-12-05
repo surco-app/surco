@@ -683,7 +683,9 @@ function Platter({
       if (!el) return
       const played = Math.min(1, Math.max(0, head.get() / Math.max(durationMs, 1)))
       el.dataset.progress = played.toFixed(2)
-      el.style.background = `conic-gradient(${TONE[letter]} ${played * 360}deg, var(--color-panel-2) 0)`
+      // Ring, gap and disc each take a token that differs from its neighbours in both themes:
+      // in the light one the field and the panel are both white, and the gap vanished.
+      el.style.background = `conic-gradient(${TONE[letter]} ${played * 360}deg, var(--color-line-strong) 0)`
       if (mark.current) mark.current.style.transform = `rotate(${played * 360}deg)`
     }
     paint()
@@ -704,7 +706,7 @@ function Platter({
       }}
       className="relative shrink-0 rounded-full p-[3px] transition-shadow duration-240 motion-reduce:transition-none"
     >
-      <div className="relative flex size-full items-center justify-center rounded-full bg-[var(--color-field)]">
+      <div className="relative flex size-full items-center justify-center rounded-full bg-[var(--color-ink)]">
         <div
           style={{ width: '72%', height: '72%' }}
           className="flex flex-col items-center justify-center gap-px rounded-full bg-[var(--color-panel)] text-fg"
