@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { TrackCueRow } from '../../../shared/types'
 import {
+  barBeat,
   barsToDrop,
   beatAt,
-  beatPhase,
   candidateAt,
   dropMeeting,
   dropsOf,
@@ -231,24 +231,21 @@ describe('dropMeeting', () => {
   })
 })
 
-describe('beatPhase', () => {
-  // The phase meter: B's kick against the master's, centred when they hit together, so a
-  // DJ riding the nudge sees which way to push.
-  it('is zero when both decks are on the same part of the beat', () => {
-    expect(beatPhase({ beats: BEATS, ms: 1_000 }, { beats: BEATS, ms: 7_000 })).toBeCloseTo(0, 6)
+describe('barBeat', () => {
+  const GRID = Array.from({ length: 8 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+
+  // The meter shows where in the bar a deck is, so the DJ can put both 1s together by eye.
+  it('gives the beat of the last grid hit at or before the time', () => {
+    expect(barBeat(GRID, 0)).toBe(1)
+    expect(barBeat(GRID, 500)).toBe(2)
+    expect(barBeat(GRID, 999)).toBe(2)
+    expect(barBeat(GRID, 2_000)).toBe(1)
   })
 
-  it('is positive when B is ahead of the master and negative when behind', () => {
-    expect(beatPhase({ beats: BEATS, ms: 1_000 }, { beats: BEATS, ms: 7_100 })).toBeCloseTo(0.2, 6)
-    expect(beatPhase({ beats: BEATS, ms: 1_000 }, { beats: BEATS, ms: 6_900 })).toBeCloseTo(-0.2, 6)
-  })
-
-  // Three quarters of a beat ahead is a quarter behind: the meter shows the short way round.
-  it('wraps to the nearer side of the beat', () => {
-    expect(beatPhase({ beats: BEATS, ms: 1_000 }, { beats: BEATS, ms: 7_375 })).toBeCloseTo(
-      -0.25,
-      6,
-    )
+  // Before the first hit or with no grid the deck has no bar to show, so its row stays dark.
+  it('has no beat before the grid or without one', () => {
+    expect(barBeat(GRID, -10)).toBeNull()
+    expect(barBeat([], 1_000)).toBeNull()
   })
 })
 

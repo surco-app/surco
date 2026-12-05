@@ -118,18 +118,19 @@ export function dropMeeting(a: DropSide, b: DropSide): DropMeeting | null {
   return { together: false, beats }
 }
 
-// How far into its beat B is against the master, the short way round: 0 is the kicks
-// together, positive B ahead.
-export function beatPhase(
-  master: { beats: readonly number[]; ms: number },
-  other: { beats: readonly number[]; ms: number },
-): number {
-  const frac = (side: { beats: readonly number[]; ms: number }): number => {
-    const at = beatAt(side.beats, side.ms)
-    return at - Math.floor(at)
+// Where in the bar a deck is: the beat number of the last grid hit at or before ms.
+export function barBeat(
+  grid: readonly { ms: number; beat: number }[],
+  ms: number,
+): 1 | 2 | 3 | 4 | null {
+  let lo = 0
+  let hi = grid.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (grid[mid].ms <= ms) lo = mid + 1
+    else hi = mid
   }
-  const d = frac(other) - frac(master)
-  return d - Math.round(d)
+  return lo === 0 ? null : (grid[lo - 1].beat as 1 | 2 | 3 | 4)
 }
 
 export function keyHint(

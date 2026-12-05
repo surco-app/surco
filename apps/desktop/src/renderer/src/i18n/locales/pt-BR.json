@@ -1050,7 +1050,7 @@
     "matchingMixLate": "B {{beats}} tempos atrasado",
     "matchingMixEarly": "B {{beats}} tempos adiantado",
     "matchingMixLineUp": "Alinhar os drops",
-    "matchingMixPhase": "Fase do beat de B em relação ao master",
+    "mixBeatOf": "{{deck}}, tempo {{beat}}",
     "matchingMixFits": "Combina",
     "matchingMixClashes": "Destoa",
     "matchingMixJumpBack": "Voltar",

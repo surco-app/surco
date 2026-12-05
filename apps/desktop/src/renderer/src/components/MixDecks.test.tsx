@@ -586,24 +586,29 @@ describe('the two decks full screen', () => {
     expect(screen.getByTestId('mix-drops')).toBeEmptyDOMElement()
   })
 
-  // The phase meter: B's kick against the master's while both play, so the DJ sees which
-  // way to nudge before they hear the flam.
-  it('shows the beat phase of B against the master while both play', async () => {
-    const mix = mixOf()
-    mix.a = { ...mix.a, playing: true, position: () => 1_000 }
-    mix.b = { ...mix.b, playing: true, position: () => 7_100 }
+  // The CDJ shows the beat of the bar, so the DJ puts both decks' 1 together by eye; a deck
+  // with no grid has no bar to read and its row stays dark.
+  it('shows on which beat of the bar each deck is, the 1 on the red bar line', async () => {
+    const mix = mixOf({ b: { ...deckOf(ALIKE[0]), grid: [] } })
+    mix.a = { ...mix.a, position: () => 1_000 }
     renderSection(mix)
     maximize()
     await waitFor(() =>
-      expect(screen.getByTestId('mix-phase')).toHaveAttribute('data-phase', '0.2'),
+      expect(screen.getByTestId('mix-beat-a-3')).toHaveAttribute('data-on', 'true'),
     )
-    expect(screen.getByTestId('mix-phase')).not.toHaveClass('invisible')
+    expect(screen.getByTestId('mix-beat-a')).toHaveAttribute('aria-label', 'A, beat 3')
+    for (const n of [1, 2, 3, 4])
+      expect(screen.getByTestId(`mix-beat-b-${n}`)).not.toHaveAttribute('data-on', 'true')
   })
 
-  it('hides the phase meter in its place while a deck is stopped', () => {
-    renderSection(mixOf())
+  it('lights B on its own beat of the bar', async () => {
+    const mix = mixOf()
+    mix.b = { ...mix.b, position: () => 1_500 }
+    renderSection(mix)
     maximize()
-    expect(screen.getByTestId('mix-phase')).toHaveClass('invisible')
+    await waitFor(() =>
+      expect(screen.getByTestId('mix-beat-b-4')).toHaveAttribute('data-on', 'true'),
+    )
   })
 
   // Harmonic mixing at a glance: each deck says whether its key sits with the other's.

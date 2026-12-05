@@ -1050,7 +1050,7 @@
     "matchingMixLate": "B {{beats}} beats late",
     "matchingMixEarly": "B {{beats}} beats early",
     "matchingMixLineUp": "Line up the drops",
-    "matchingMixPhase": "Beat phase of B against the master",
+    "mixBeatOf": "{{deck}}, beat {{beat}}",
     "matchingMixFits": "Fits",
     "matchingMixClashes": "Clashes",
     "matchingMixJumpBack": "Jump back",

@@ -22,13 +22,7 @@ import { keyIn } from '../../../shared/camelot'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { hotCueColor, PAD_LETTER_COLOR } from '../../../shared/rekordboxCueColors'
 import type { CollectionTrack, CueWaveColumn } from '../../../shared/types'
-import type {
-  Beats,
-  MixDecks as Decks,
-  MixDeckControls,
-  TempoRange,
-  Which,
-} from '../hooks/useMixDecks'
+import type { Beats, MixDecks as Decks, MixDeckControls, TempoRange } from '../hooks/useMixDecks'
 import { useCueWaveDetail, useCueWaveFine, useTrackCues } from '../hooks/useTrackCues'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import {
@@ -42,7 +36,7 @@ import {
 import { cueProgramOf } from '../lib/cuePrograms'
 import { formatTime } from '../lib/duration'
 import { isTypingTarget } from '../lib/keymap'
-import { barsToDrop, beatPhase, dropMeeting, keyHint } from '../lib/mixTest'
+import { barBeat, barsToDrop, dropMeeting, keyHint } from '../lib/mixTest'
 import { formatFixed } from '../lib/numberFormat'
 import { cueLetter } from '../lib/rowCues'
 import { useAppSettings } from '../lib/settingsContext'
@@ -67,8 +61,6 @@ const RANGES = ['6', '10', '16'] as const
 const TEMPO_STEP = 0.02
 // How near the middle a dragged pitch slider falls into its detent, in % of its range.
 const DETENT = 0.01
-// The phase meter reads B on the beat within this much of one, a flam no ear catches.
-const IN_PHASE = 0.03
 // The DJM's trim reaches +9 dB and its EQ +6 dB at full right.
 const TRIM_TOP_DB = 9
 const EQ_TOP_DB = 6
@@ -316,32 +308,24 @@ function Lane({
 }
 
 // What the two decks say to each other while both play: whether their drops land together,
-// above the waves, and B's beat against the master's, between them.
-function useMeeting(a: DeckView, b: DeckView, master: Which): { drops: string; phase: number } {
+// above the waves.
+function useMeeting(a: DeckView, b: DeckView): string {
   const both = a.deck.playing && b.deck.playing
-  return {
-    drops: useBothHeads(a.head, b.head, (aMs, bMs) => {
-      if (!both)
-        return a.loaded &&
-          b.loaded &&
-          a.deck.drops.some((d) => d > aMs) &&
-          b.deck.drops.some((d) => d > bMs)
-          ? 'l'
-          : ''
-      const meeting = dropMeeting(
-        { beats: a.beats, drops: a.deck.drops, ms: aMs, rate: 1 + a.deck.pitch / 100 },
-        { beats: b.beats, drops: b.deck.drops, ms: bMs, rate: 1 + b.deck.pitch / 100 },
-      )
-      if (!meeting) return ''
-      return meeting.together ? `t${meeting.bars}` : `o${Math.round(meeting.beats * 10) / 10}`
-    }),
-    phase: useBothHeads(a.head, b.head, (aMs, bMs) => {
-      if (!both || a.beats.length < 2 || b.beats.length < 2) return Number.NaN
-      const sides = { a: { beats: a.beats, ms: aMs }, b: { beats: b.beats, ms: bMs } }
-      const other = master === 'a' ? 'b' : 'a'
-      return Math.round(beatPhase(sides[master], sides[other]) * 100) / 100
-    }),
-  }
+  return useBothHeads(a.head, b.head, (aMs, bMs) => {
+    if (!both)
+      return a.loaded &&
+        b.loaded &&
+        a.deck.drops.some((d) => d > aMs) &&
+        b.deck.drops.some((d) => d > bMs)
+        ? 'l'
+        : ''
+    const meeting = dropMeeting(
+      { beats: a.beats, drops: a.deck.drops, ms: aMs, rate: 1 + a.deck.pitch / 100 },
+      { beats: b.beats, drops: b.deck.drops, ms: bMs, rate: 1 + b.deck.pitch / 100 },
+    )
+    if (!meeting) return ''
+    return meeting.together ? `t${meeting.bars}` : `o${Math.round(meeting.beats * 10) / 10}`
+  })
 }
 
 const PILL = 'flex h-6 items-center rounded-full px-2.5 text-xs font-semibold empty:hidden'
@@ -389,27 +373,48 @@ function DropsPill({ drops, onAlign }: { drops: string; onAlign: () => void }): 
   )
 }
 
-function PhaseMeter({ phase }: { phase: number }): React.JSX.Element {
+type BarBeat = 1 | 2 | 3 | 4 | null
+
+// Each deck's place in its bar, read from the playheads so only a change of beat draws again.
+function useBarBeats(a: DeckView, b: DeckView): { a: BarBeat; b: BarBeat } {
+  const key = useBothHeads(
+    a.head,
+    b.head,
+    (aMs, bMs) => `${barBeat(a.deck.grid, aMs) ?? 0}${barBeat(b.deck.grid, bMs) ?? 0}`,
+  )
+  const beat = (c: string): BarBeat => (c === '0' ? null : (Number(c) as BarBeat))
+  return { a: beat(key[0]), b: beat(key[1]) }
+}
+
+function BeatMeter({ a, b }: { a: BarBeat; b: BarBeat }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const shown = !Number.isNaN(phase)
-  const on = shown && Math.abs(phase) <= IN_PHASE
-  return (
-    <div className="col-start-2 flex h-1.5 justify-center">
+  const row = (letter: Letter, beat: BarBeat): React.JSX.Element => {
+    const id = letter.toLowerCase()
+    return (
       <div
-        data-testid="mix-phase"
-        data-phase={shown ? phase : undefined}
+        data-testid={`mix-beat-${id}`}
         role="img"
-        aria-label={tr('editor.matchingMixPhase')}
-        aria-hidden={!shown || undefined}
-        className={`relative h-1.5 w-60 rounded-full bg-[var(--color-line)] ${shown ? '' : 'invisible'}`}
+        aria-label={beat === null ? undefined : tr('editor.mixBeatOf', { deck: letter, beat })}
+        className="grid h-[11px] grid-cols-[1.25fr_1fr_1fr_1fr] gap-[3px]"
       >
-        <span className="absolute top-[-2px] left-1/2 h-2.5 w-px bg-[var(--color-fg-faint)]" />
-        <span
-          style={{ left: `${50 + (shown ? phase : 0) * 100}%` }}
-          className={`absolute inset-y-0 -ml-2 w-4 rounded-full ${
-            on ? 'bg-[var(--color-good)]' : 'bg-[var(--color-warn)]'
-          }`}
-        />
+        {[1, 2, 3, 4].map((n) => (
+          <span
+            key={n}
+            data-testid={`mix-beat-${id}-${n}`}
+            data-on={beat === n || undefined}
+            className={`rounded-[3px] ${
+              beat === n ? BADGE[letter] : 'bg-[var(--color-line)]'
+            } ${n === 1 ? 'border border-[var(--color-danger)]/40' : ''}`}
+          />
+        ))}
+      </div>
+    )
+  }
+  return (
+    <div className="col-start-2 flex justify-center">
+      <div className="flex h-[25px] w-[132px] flex-col justify-between">
+        {row('A', a)}
+        {row('B', b)}
       </div>
     </div>
   )
@@ -1041,7 +1046,8 @@ export function MixDecks({
   useEffect(() => load.current(candidate), [candidateId])
   const a = useDeckView('A', mix.a, mix.a.track ?? seed)
   const b = useDeckView('B', mix.b, mix.b.track ?? candidate)
-  const { drops, phase } = useMeeting(a, b, mix.master)
+  const drops = useMeeting(a, b)
+  const beats = useBarBeats(a, b)
   const root = useRef<HTMLDivElement>(null)
   useMixKeys(mix, root)
   const latest = useRef(mix)
@@ -1060,7 +1066,7 @@ export function MixDecks({
       <div className="grid min-h-[216px] flex-1 grid-cols-[7rem_minmax(0,1fr)] grid-rows-[auto_minmax(88px,1fr)_auto_minmax(88px,1fr)] gap-x-3 gap-y-1.5">
         <DropsPill drops={drops} onAlign={mix.alignDrops} />
         <Lane view={a} zoom={zoom} onZoom={onZoom} />
-        <PhaseMeter phase={phase} />
+        <BeatMeter a={beats.a} b={beats.b} />
         <Lane view={b} zoom={zoom} onZoom={onZoom} />
       </div>
       <div className="mt-5 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-5">

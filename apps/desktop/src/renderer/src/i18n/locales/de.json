@@ -1050,7 +1050,7 @@
     "matchingMixLate": "B {{beats}} Schläge zu spät",
     "matchingMixEarly": "B {{beats}} Schläge zu früh",
     "matchingMixLineUp": "Drops ausrichten",
-    "matchingMixPhase": "Beat-Phase von B zum Master",
+    "mixBeatOf": "{{deck}}, Schlag {{beat}}",
     "matchingMixFits": "Passt",
     "matchingMixClashes": "Beißt sich",
     "matchingMixJumpBack": "Zurückspringen",

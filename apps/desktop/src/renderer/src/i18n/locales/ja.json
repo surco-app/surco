@@ -1050,7 +1050,7 @@
     "matchingMixLate": "B が {{beats}} 拍遅い",
     "matchingMixEarly": "B が {{beats}} 拍早い",
     "matchingMixLineUp": "ドロップを揃える",
-    "matchingMixPhase": "マスターに対する B のビート位相",
+    "mixBeatOf": "{{deck}}、{{beat}}拍目",
     "matchingMixFits": "合う",
     "matchingMixClashes": "合わない",
     "matchingMixJumpBack": "後ろへジャンプ",
