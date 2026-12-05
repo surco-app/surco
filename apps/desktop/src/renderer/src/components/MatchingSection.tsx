@@ -66,6 +66,12 @@ function MixButton({
   )
 }
 
+// Full screen the decks grow into the window's height, which the folding body's measured
+// height would not let them.
+function FullBody({ children }: { open: boolean; children: React.ReactNode }): React.JSX.Element {
+  return <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+}
+
 function searchCollection(
   collection: readonly CollectionTrack[],
   query: string,
@@ -145,6 +151,7 @@ export function MatchingSection({
   const [query, setQuery] = useState('')
   const { maximized } = useMaximizedSection()
   const full = maximized === 'matching' && mix !== undefined && mixSeed !== undefined
+  const Body = full ? FullBody : SectionBody
   const [mixed, setMixed] = useState<CollectionTrack>()
   const onMix = mixTrack
     ? (track: CollectionTrack) => {
@@ -236,7 +243,11 @@ export function MatchingSection({
   return (
     <div
       data-testid="matching-section"
-      className="mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3"
+      className={
+        full
+          ? 'flex h-full flex-col pt-6'
+          : 'mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3'
+      }
     >
       <SectionHeader
         sectionId="matching"
@@ -245,10 +256,12 @@ export function MatchingSection({
         onToggle={onToggle}
         maximizable={mix !== undefined && mixSeed !== undefined}
       />
-      <SectionBody open={open || full}>
+      <Body open={open || full}>
         <div
           className={
-            full ? 'mt-6 grid grid-cols-[minmax(0,1fr)_380px] items-start gap-10' : undefined
+            full
+              ? 'mt-6 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] items-start gap-10'
+              : undefined
           }
         >
           {full && mix && mixSeed && (
@@ -603,7 +616,7 @@ export function MatchingSection({
             </div>
           </div>
         </div>
-      </SectionBody>
+      </Body>
     </div>
   )
 }

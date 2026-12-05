@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionTrack, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
+import { mixPlan } from '../lib/mixTest'
 import { useMixDecks } from './useMixDecks'
 
 class FakeAudio {
@@ -350,6 +351,48 @@ describe('useMixDecks: two decks', () => {
     act(() => b.onloadedmetadata?.())
     expect(b.currentTime).toBe(12)
     expect(b.paused).toBe(false)
+  })
+})
+
+describe('useMixDecks: the play of both decks', () => {
+  // Full screen there is one play: what the DJ tries is the two tracks breaking together, so
+  // with nothing moved yet both start the bars before their first drops.
+  it('starts both the bars before their drops when the DJ has moved neither', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.toggle())
+    await waitFor(() => expect(hook.result.current.playing).toBe(true))
+    const plan = mixPlan(
+      { dropMs: 30_000, bpm: 120, leadMs: 0 },
+      { dropMs: 20_000, bpm: 150, leadMs: 0 },
+      16,
+    )
+    expect(audioOf('ga').paused).toBe(false)
+    expect(audioOf('gb').paused).toBe(false)
+    expect(audioOf('ga').currentTime).toBeCloseTo(plan.startA)
+    expect(audioOf('gb').currentTime).toBeCloseTo(plan.startB)
+  })
+
+  // Once the DJ has placed the decks with cues, CALLs or the waves, that placement is the mix
+  // they want to hear: the play must not throw it away.
+  it('starts both from where the DJ left them', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.seek(10_000))
+    act(() => hook.result.current.b.seek(40_000))
+    act(() => hook.result.current.toggle())
+    await waitFor(() => expect(hook.result.current.playing).toBe(true))
+    expect(audioOf('ga').currentTime).toBeCloseTo(10)
+    expect(audioOf('gb').currentTime).toBeCloseTo(40)
+  })
+
+  // The same button stops the pair, so the DJ never hunts for the deck still playing.
+  it('stops both with the same button', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.toggle())
+    await waitFor(() => expect(hook.result.current.playing).toBe(true))
+    act(() => hook.result.current.toggle())
+    expect(audioOf('ga').paused).toBe(true)
+    expect(audioOf('gb').paused).toBe(true)
+    expect(hook.result.current.playing).toBe(false)
   })
 })
 

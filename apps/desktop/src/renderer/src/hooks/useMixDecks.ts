@@ -58,6 +58,11 @@ export interface MixDecks {
   // Without a candidate only the editor track is opened.
   load: (candidate?: CollectionTrack) => void
   mix: (candidate: CollectionTrack) => void
+  // Either deck playing: the full-screen play shows pause.
+  playing: boolean
+  // The full-screen play: both decks together, from where the DJ placed them, or lined up on
+  // their first drops when neither was moved.
+  toggle: () => void
   bars: RunUpBars
   setBars: (bars: RunUpBars) => void
   quantize: boolean
@@ -85,6 +90,8 @@ interface Deck {
   at: number
   // Program ms CUE takes the deck back to.
   cueMs: number
+  // Moved by the DJ or by a line-up since it opened: the pair's play keeps it there.
+  placed: boolean
   queue: (() => void)[]
   unhold: () => void
 }
@@ -240,6 +247,7 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
         released: false,
         at: 0,
         cueMs: 0,
+        placed: false,
         queue: [],
         unhold: () => {},
       }
@@ -330,6 +338,7 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
   const place = useCallback((deck: Deck, ms: number) => {
     if (!deck.el) return
     deck.el.currentTime = Math.max(0, ms - deck.leadMs) / 1000
+    deck.placed = true
     if (deck.el.paused) deck.cueMs = ms
   }, [])
 
@@ -451,6 +460,8 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
       b.el.currentTime = plan.startB
       a.cueMs = positionOf(a)
       b.cueMs = positionOf(b)
+      a.placed = true
+      b.placed = true
       setAnchor()
       if (andPlay) {
         start(a)
@@ -530,6 +541,32 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
     },
     [deckOf, load, whenReady, halt, place, start, pickDrops, lineUp, pause],
   )
+
+  const togglePair = useCallback(() => {
+    const { a, b } = decks.current
+    if (rolling(a) || rolling(b)) {
+      pause('a')
+      pause('b')
+      return
+    }
+    const first = deckOf('a')
+    if (!first) return
+    const second = decks.current.b
+    if (!second) {
+      start(first)
+      return
+    }
+    whenReady(first, () =>
+      whenReady(second, () => {
+        if (!first.placed && !second.placed) {
+          pickDrops({ a: 0, b: 0 })
+          if (lineUp(true)) return
+        }
+        start(first)
+        start(second)
+      }),
+    )
+  }, [deckOf, whenReady, start, pause, pickDrops, lineUp])
 
   const setBars = useCallback(
     (next: RunUpBars) => {
@@ -625,6 +662,8 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
         load(candidate)
       },
       mix,
+      playing: playing.a || playing.b,
+      toggle: togglePair,
       bars,
       setBars,
       quantize,
@@ -642,6 +681,9 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
       playingId,
       load,
       mix,
+      playing.a,
+      playing.b,
+      togglePair,
       bars,
       setBars,
       quantize,

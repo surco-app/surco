@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionTrack, TrackCueRow } from '../../../shared/types'
 import { clearMaximizedSection } from '../hooks/useEditorSections'
@@ -59,6 +60,8 @@ function mixOf(over: Partial<MixDecks> = {}): MixDecks {
     playingId: null,
     load: vi.fn(),
     mix: vi.fn(),
+    playing: false,
+    toggle: vi.fn(),
     bars: 16,
     setBars: vi.fn(),
     quantize: true,
@@ -87,6 +90,7 @@ beforeEach(() => {
         durationMs: 300_000,
       })),
       waveDetail: vi.fn(async () => null),
+      waveFine: vi.fn(async () => null),
     },
   } as unknown as typeof window.api
 })
@@ -98,28 +102,31 @@ afterEach(() => {
 
 function renderSection(
   mix: MixDecks,
-  { onMix = vi.fn(), onAdd = vi.fn(), similar = ALIKE } = {},
+  { onMix = vi.fn(), onAdd = vi.fn(), similar = ALIKE, strict = false } = {},
 ): { onMix: typeof onMix; onAdd: typeof onAdd } {
+  const Wrap = strict ? StrictMode : 'div'
   render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MatchingSection
-        partners={[]}
-        open
-        program="rekordbox"
-        selfIds={['1']}
-        collection={[SEED, ...ALIKE]}
-        similar={similar}
-        mix={mix}
-        mixSeed={SEED}
-        mixPlayingId={mix.playingId}
-        onMix={onMix}
-        onPick={vi.fn()}
-        onRemove={vi.fn()}
-        onToggle={vi.fn()}
-        onAdd={onAdd}
-        onDismiss={vi.fn()}
-      />
-    </QueryClientProvider>,
+    <Wrap>
+      <QueryClientProvider client={new QueryClient()}>
+        <MatchingSection
+          partners={[]}
+          open
+          program="rekordbox"
+          selfIds={['1']}
+          collection={[SEED, ...ALIKE]}
+          similar={similar}
+          mix={mix}
+          mixSeed={SEED}
+          mixPlayingId={mix.playingId}
+          onMix={onMix}
+          onPick={vi.fn()}
+          onRemove={vi.fn()}
+          onToggle={vi.fn()}
+          onAdd={onAdd}
+          onDismiss={vi.fn()}
+        />
+      </QueryClientProvider>
+    </Wrap>,
   )
   return { onMix, onAdd }
 }
@@ -175,18 +182,20 @@ describe('the two decks full screen', () => {
     expect(deck('b').getByTestId('mix-deck-empty')).toHaveTextContent(
       i18n.t('editor.matchingMixEmpty'),
     )
-    expect(deck('b').getByTestId('cues-play')).toHaveAttribute('aria-disabled', 'true')
+    expect(deck('b').getByTestId('mix-cue')).toHaveAttribute('aria-disabled', 'true')
     expect(deck('b').getByTestId('mix-detail-slot')).toBeInTheDocument()
   })
 
-  // Each deck is a CDJ of its own: its buttons move that deck and never the other.
-  it('plays, cues and jumps the deck whose buttons are pressed', () => {
+  // What the DJ tries is both tracks breaking together, so there is one play for the pair;
+  // CUE, the CALLs and the pads still move each deck on its own.
+  it('plays both decks with one button and cues and jumps the deck whose buttons are pressed', () => {
     const mix = mixOf()
     renderSection(mix)
     maximize()
-    fireEvent.click(deck('a').getByTestId('cues-play'))
-    expect(mix.a.toggle).toHaveBeenCalled()
-    expect(mix.b.toggle).not.toHaveBeenCalled()
+    expect(deck('a').queryByTestId('cues-play')).not.toBeInTheDocument()
+    expect(deck('b').queryByTestId('cues-play')).not.toBeInTheDocument()
+    fireEvent.click(within(screen.getByTestId('mix-bar')).getByTestId('cues-play'))
+    expect(mix.toggle).toHaveBeenCalled()
     fireEvent.click(deck('b').getByTestId('mix-cue'))
     expect(mix.b.cue).toHaveBeenCalled()
     fireEvent.click(deck('b').getByTestId('mix-call-prev'))
@@ -210,6 +219,19 @@ describe('the two decks full screen', () => {
   })
 
   // Clicking the whole track moves the deck there, as on a CDJ's needle search.
+  // The app runs under StrictMode, which mounts every component twice: a deck whose playhead
+  // stopped following its clock there left the waves standing still while the music played.
+  it('moves the playhead with the deck while it plays', async () => {
+    let at = 0
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, position: () => at }
+    renderSection(mix, { strict: true })
+    maximize()
+    expect(deck('a').getByTestId('mix-remaining')).toHaveTextContent('5:00.0')
+    at = 60_000
+    await waitFor(() => expect(deck('a').getByTestId('mix-remaining')).toHaveTextContent('4:00.0'))
+  })
+
   it('seeks the deck from its overview', () => {
     const mix = mixOf()
     renderSection(mix)
@@ -248,6 +270,36 @@ describe('the two decks full screen', () => {
     expect(mix.setBars).toHaveBeenCalledWith(8)
     fireEvent.click(screen.getByTestId('mix-match'))
     expect(onAdd).toHaveBeenCalledWith(ALIKE[0])
+  })
+
+  // The decks draw the fine wave the cue editor shows full screen; the rows never ask for
+  // it, so walking the candidates reads it only for the track loaded on B.
+  it('reads the fine wave for the two loaded decks only', async () => {
+    renderSection(mixOf())
+    maximize()
+    await waitFor(() => expect(window.api.cues.waveFine).toHaveBeenCalledWith('10'))
+    expect(window.api.cues.waveFine).toHaveBeenCalledWith('1')
+    expect(window.api.cues.waveFine).not.toHaveBeenCalledWith('11')
+    expect(window.api.cues.waveFine).not.toHaveBeenCalledWith('12')
+  })
+
+  // Turning SYNC on or off must not move the tempo the DJ reads, and A's tempo stands right
+  // above B's: both headers hold the pitch slot at its widest, and A holds the room of B's
+  // SYNC and key lock.
+  it('holds the tempo columns still and aligned on both decks', () => {
+    renderSection(mixOf())
+    maximize()
+    for (const letter of ['a', 'b'] as const) {
+      const sizer = deck(letter).getByTestId('mix-pitch-sizer')
+      expect(sizer).toHaveTextContent('+88.88%')
+      expect(deck(letter).getByTestId('mix-pitch-slot')).toContainElement(sizer)
+      expect(deck(letter).getByTestId('mix-bpm-sizer')).toHaveTextContent('888.88')
+    }
+    expect(deck('b').queryByTestId('mix-pitch')).toBeNull()
+    const ghost = deck('a').getByTestId('mix-sync-placeholder')
+    expect(ghost).toHaveAttribute('aria-hidden', 'true')
+    expect(ghost).toHaveClass('invisible')
+    expect(deck('b').queryByTestId('mix-sync-placeholder')).toBeNull()
   })
 
   // Walking the candidates with the arrows while the mix plays swaps the one heard, so the
