@@ -943,7 +943,8 @@ function DeckPanel({
           ) : (
             <span
               data-testid="mix-deck-empty"
-              className="min-w-0 flex-1 truncate text-xs text-fg-faint"
+              // Two lines fit the head's 40 px, so a narrow deck still reads the whole hint.
+              className="line-clamp-2 min-w-0 flex-1 text-xs leading-4 text-fg-faint"
             >
               {tr('editor.matchingMixEmpty')}
             </span>
