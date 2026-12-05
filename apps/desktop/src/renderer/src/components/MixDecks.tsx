@@ -577,6 +577,7 @@ function DeckPlay({
           : 'bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-hover)]'
       }`}
     >
+      <Tooltip label={tr('editor.cues.play')} />
       {playing ? (
         <Pause className="h-5 w-5" fill="currentColor" strokeWidth={0} aria-hidden="true" />
       ) : (
@@ -772,8 +773,10 @@ function DeckPanel({
           loading && <WaveformSkeleton testid="mix-skeleton-overview" />
         )}
       </div>
-      <div className="flex h-7 min-w-0 items-center gap-1.5">
-        <div className="flex shrink-0 gap-1">
+      {/* At the smallest window the column is about 260 px, room for the 252 px of pads only, so
+          the jump and loop wrap under them there rather than spill out of the card. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-2">
+        <div className="flex h-7 shrink-0 gap-1">
           {HOT_KINDS.map((kind, index) => {
             const hot = view.cues.find((c) => c.kind === kind)
             const padLetter = cueLetter(kind)
@@ -795,64 +798,65 @@ function DeckPanel({
                 className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-label font-semibold ${
                   hot
                     ? 'transition-[filter] hover:brightness-110 motion-reduce:transition-none'
-                    : 'border border-dashed border-[var(--color-line-strong)]'
+                    : 'border border-dashed border-[var(--color-line-strong)] text-[var(--color-fg-faint)]'
                 }`}
               >
-                {hot && padLetter}
+                {padLetter}
               </button>
             )
           })}
         </div>
-        <span className="flex-1" />
-        <div className={GROUP}>
-          <button
-            type="button"
-            data-testid="mix-jump-back"
-            aria-label={tr('editor.matchingMixJumpBack')}
-            aria-disabled={off || undefined}
-            onClick={off ? undefined : moved(() => deck.jump(-deck.beatJump))}
-            className={STEP}
-          >
-            <Tooltip label={tr('editor.matchingMixJumpBack')} />
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <SizeSelect
-            testid="mix-jump-size"
-            label={tr('editor.matchingMixJumpSize')}
-            value={deck.beatJump}
-            onChange={deck.setBeatJump}
-          />
-          <button
-            type="button"
-            data-testid="mix-jump-ahead"
-            aria-label={tr('editor.matchingMixJumpAhead')}
-            aria-disabled={off || undefined}
-            onClick={off ? undefined : moved(() => deck.jump(deck.beatJump))}
-            className={STEP}
-          >
-            <Tooltip label={tr('editor.matchingMixJumpAhead')} />
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
-        <div className={GROUP}>
-          <button
-            type="button"
-            data-testid="mix-loop"
-            aria-pressed={deck.loopState.on}
-            aria-label={tr('editor.matchingMixLoop')}
-            aria-disabled={off || undefined}
-            onClick={off ? undefined : deck.loop}
-            className={`${TOGGLE} w-7`}
-          >
-            <Tooltip label={tr('editor.matchingMixLoop')} />
-            <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <SizeSelect
-            testid="mix-loop-size"
-            label={tr('editor.matchingMixLoopSize')}
-            value={deck.loopState.beats}
-            onChange={deck.setLoopBeats}
-          />
+        <div className="ml-auto flex shrink-0 gap-1.5">
+          <div className={GROUP}>
+            <button
+              type="button"
+              data-testid="mix-jump-back"
+              aria-label={tr('editor.matchingMixJumpBack')}
+              aria-disabled={off || undefined}
+              onClick={off ? undefined : moved(() => deck.jump(-deck.beatJump))}
+              className={STEP}
+            >
+              <Tooltip label={tr('editor.matchingMixJumpBack')} />
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <SizeSelect
+              testid="mix-jump-size"
+              label={tr('editor.matchingMixJumpSize')}
+              value={deck.beatJump}
+              onChange={deck.setBeatJump}
+            />
+            <button
+              type="button"
+              data-testid="mix-jump-ahead"
+              aria-label={tr('editor.matchingMixJumpAhead')}
+              aria-disabled={off || undefined}
+              onClick={off ? undefined : moved(() => deck.jump(deck.beatJump))}
+              className={STEP}
+            >
+              <Tooltip label={tr('editor.matchingMixJumpAhead')} />
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className={GROUP}>
+            <button
+              type="button"
+              data-testid="mix-loop"
+              aria-pressed={deck.loopState.on}
+              aria-label={tr('editor.matchingMixLoop')}
+              aria-disabled={off || undefined}
+              onClick={off ? undefined : deck.loop}
+              className={`${TOGGLE} w-7`}
+            >
+              <Tooltip label={tr('editor.matchingMixLoop')} />
+              <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <SizeSelect
+              testid="mix-loop-size"
+              label={tr('editor.matchingMixLoopSize')}
+              value={deck.loopState.beats}
+              onChange={deck.setLoopBeats}
+            />
+          </div>
         </div>
       </div>
       <div className="flex h-7 items-center gap-1.5">

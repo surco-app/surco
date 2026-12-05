@@ -414,7 +414,8 @@ describe('the two decks full screen', () => {
   })
 
   // The pads are the DJ's hot cues at a glance: each in its colour, where it sits a hover
-  // away, so all eight fit one row beside the jump and loop.
+  // away, so all eight fit one row; an empty one keeps its faint letter so the DJ sees which
+  // slot is free.
   it('shows each pad with its colour and time, and leaves the empty ones off', () => {
     const mix = mixOf()
     renderSection(mix)
@@ -426,6 +427,7 @@ describe('the two decks full screen', () => {
     expect(deck('a').getAllByTestId(/^mix-pad-[A-H]$/)).toHaveLength(8)
     const empty = deck('a').getByTestId('mix-pad-B')
     expect(empty).toBeDisabled()
+    expect(empty).toHaveTextContent('B')
     fireEvent.click(empty)
     expect(mix.a.jumpHot).not.toHaveBeenCalled()
   })
