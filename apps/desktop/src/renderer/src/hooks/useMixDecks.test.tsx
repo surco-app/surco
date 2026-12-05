@@ -524,15 +524,6 @@ describe('useMixDecks: mix', () => {
 
   const runUp = (bars: number) => (bars * 4 * 60) / 140
 
-  // The run-up is the DJ's: 32, 16 or 8 bars before the drop, the way they would cue it.
-  it('starts again from the bars the DJ picks, still breaking together', async () => {
-    const hook = await startMix()
-    const [a, b] = [audioOf('seed'), audioOf('cand')]
-    act(() => hook.result.current.setBars(8))
-    expect(a.currentTime).toBeCloseTo(120 - runUp(8), 3)
-    expect(b.currentTime + runUp(8) * b.playbackRate).toBeCloseTo(90, 3)
-  })
-
   // Trying candidates one after another is the point: the editor track keeps playing and
   // the next one comes in on the same beat, so the DJ compares them at the same moment.
   it('swaps B without stopping the editor track, still on its beat', async () => {

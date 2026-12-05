@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { TrackCueRow } from '../../../shared/types'
 import {
+  barsToDrop,
   beatAt,
+  beatPhase,
   candidateAt,
+  dropMeeting,
   dropsOf,
+  keyHint,
   knobDb,
   mixPlan,
   msAtBeat,
@@ -11,7 +15,12 @@ import {
   tempoRate,
 } from './mixTest'
 
-const cue = (ms: number, kind: number): TrackCueRow => ({ id: `${ms}-${kind}`, ms, kind, color: null })
+const cue = (ms: number, kind: number): TrackCueRow => ({
+  id: `${ms}-${kind}`,
+  ms,
+  kind,
+  color: null,
+})
 
 describe('dropsOf', () => {
   // A DJ marks the drop as a CALL alone; a CALL sitting on a hot cue is the hot cue's own
@@ -156,5 +165,107 @@ describe('knobDb', () => {
     expect(knobDb(0, 6)).toBeLessThanOrEqual(-26)
     expect(knobDb(0.75, 6)).toBeCloseTo(3, 6)
     expect(knobDb(0.25, 6)).toBeLessThan(0)
+  })
+})
+
+// A beat every 500 ms: 120 BPM, a bar every 2 s.
+const BEATS = Array.from({ length: 400 }, (_, i) => i * 500)
+
+describe('barsToDrop', () => {
+  // The countdown a DJ reads to the next drop: how long they have to bring the other
+  // track in, in the bars they count in their head.
+  it('counts the bars from the playhead to the next drop ahead, fractions included', () => {
+    expect(barsToDrop(BEATS, [10_000, 40_000], 4_000)).toBeCloseTo(3, 6)
+    expect(barsToDrop(BEATS, [10_000, 40_000], 9_000)).toBeCloseTo(0.5, 6)
+    expect(barsToDrop(BEATS, [10_000, 40_000], 10_000)).toBeCloseTo(15, 6)
+  })
+
+  // Past the last drop, or on a track with no grid, there is nothing to count down to.
+  it('has nothing to count past the last drop or without a grid', () => {
+    expect(barsToDrop(BEATS, [10_000], 12_000)).toBeNull()
+    expect(barsToDrop(BEATS, [], 0)).toBeNull()
+    expect(barsToDrop([], [10_000], 0)).toBeNull()
+  })
+})
+
+describe('dropMeeting', () => {
+  const side = (ms: number, drops: number[], rate = 1) => ({ beats: BEATS, drops, ms, rate })
+
+  // The point of trying a mix: both tracks breaking on the same beat. Within a beat of each
+  // other the DJ hears them land together and is told how far off that is.
+  it('tells the drops land together within a beat, and in how many bars', () => {
+    expect(dropMeeting(side(4_000, [20_000]), side(1_000, [17_300]))).toEqual({
+      together: true,
+      bars: 8,
+    })
+  })
+
+  // Further apart the DJ needs to know which way to move B: late means B's drop comes after
+  // A's, counted in A's beats as heard.
+  it('says how many beats late or early B would land', () => {
+    expect(dropMeeting(side(4_000, [20_000]), side(1_000, [17_750]))).toEqual({
+      together: false,
+      beats: 1.5,
+    })
+    expect(dropMeeting(side(4_000, [20_000]), side(1_000, [16_000]))).toEqual({
+      together: false,
+      beats: -2,
+    })
+  })
+
+  // B pitched up reaches its drop sooner than its own clock says: the tempo heard counts.
+  it('counts each deck at the tempo it plays at', () => {
+    expect(dropMeeting(side(4_000, [20_000]), side(0, [19_200], 1.2))).toEqual({
+      together: true,
+      bars: 8,
+    })
+    expect(dropMeeting(side(4_000, [20_000], 2), side(0, [16_000]))).toEqual({
+      together: false,
+      beats: 32,
+    })
+  })
+
+  it('has nothing to say when either deck has no drop ahead', () => {
+    expect(dropMeeting(side(4_000, [20_000]), side(1_000, []))).toBeNull()
+    expect(dropMeeting(side(24_000, [20_000]), side(1_000, [17_000]))).toBeNull()
+  })
+})
+
+describe('beatPhase', () => {
+  // The phase meter: B's kick against the master's, centred when they hit together, so a
+  // DJ riding the nudge sees which way to push.
+  it('is zero when both decks are on the same part of the beat', () => {
+    expect(beatPhase({ beats: BEATS, ms: 1_000 }, { beats: BEATS, ms: 7_000 })).toBeCloseTo(0, 6)
+  })
+
+  it('is positive when B is ahead of the master and negative when behind', () => {
+    expect(beatPhase({ beats: BEATS, ms: 1_000 }, { beats: BEATS, ms: 7_100 })).toBeCloseTo(0.2, 6)
+    expect(beatPhase({ beats: BEATS, ms: 1_000 }, { beats: BEATS, ms: 6_900 })).toBeCloseTo(-0.2, 6)
+  })
+
+  // Three quarters of a beat ahead is a quarter behind: the meter shows the short way round.
+  it('wraps to the nearer side of the beat', () => {
+    expect(beatPhase({ beats: BEATS, ms: 1_000 }, { beats: BEATS, ms: 7_375 })).toBeCloseTo(
+      -0.25,
+      6,
+    )
+  })
+})
+
+describe('keyHint', () => {
+  // Harmonic mixing on the Camelot wheel: the same key, a step round the wheel or its
+  // relative major/minor sound right together; anything else clashes.
+  it('fits the same key, a step round the wheel and the relative key', () => {
+    expect(keyHint('8A', '8A')).toBe('fits')
+    expect(keyHint('8A', '9A')).toBe('fits')
+    expect(keyHint('8A', '7A')).toBe('fits')
+    expect(keyHint('8A', '8B')).toBe('fits')
+    expect(keyHint('Am', '12A')).toBe('clashes')
+    expect(keyHint('8A', '9B')).toBe('clashes')
+  })
+
+  it('says nothing when either key is unknown', () => {
+    expect(keyHint('8A', undefined)).toBeNull()
+    expect(keyHint('mystery', '8A')).toBeNull()
   })
 })

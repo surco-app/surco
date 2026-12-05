@@ -14,7 +14,6 @@ import {
   tempoRate,
 } from '../lib/mixTest'
 
-export type RunUpBars = 32 | 16 | 8
 export type Which = 'a' | 'b'
 export type TempoRange = 6 | 10 | 16
 export type Beats = 1 | 2 | 4 | 8 | 16 | 32
@@ -22,6 +21,9 @@ export type Beats = 1 | 2 | 4 | 8 | 16 | 32
 // The same tolerance as the declick A/B: a beat slipped by more than this is heard as two
 // kicks, and re-seeking more often than this would stutter deck B.
 const MAX_DRIFT_SEC = 0.02
+// How far before the drops the rows' ▶ cues both decks: long enough to hear B's beat sit
+// under A's before they break.
+const RUN_UP_BARS = 16
 const MEMORY = 0
 // A quantized jump lands up to half a beat from the CALL it was aimed at, so a CALL nearer
 // than this is the one the deck is on: stepping from it has to reach the one beyond.
@@ -112,8 +114,6 @@ export interface MixDecks {
   // The deck a synced deck follows.
   master: Which
   setMaster: (which: Which) => void
-  bars: RunUpBars
-  setBars: (bars: RunUpBars) => void
   quantize: boolean
   setQuantize: (on: boolean) => void
   fade: number
@@ -251,7 +251,6 @@ const NO_DECK = { cues: [], grid: [], durationMs: 0, bpm: undefined, drops: [] }
 export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => void): MixDecks {
   const [info, setInfo] = useState<Record<Which, DeckInfo | null>>({ a: null, b: null })
   const [playing, setPlaying] = useState<Record<Which, boolean>>({ a: false, b: false })
-  const [bars, setBarsState] = useState<RunUpBars>(16)
   const [quantize, setQuantizeState] = useState(true)
   const [fade, setFadeState] = useState(0.5)
   const [pair, setPair] = useState<PairSettings>(() => ({
@@ -260,7 +259,7 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
   }))
   const [loops, setLoops] = useState<Record<Which, boolean>>({ a: false, b: false })
   // The drop of each deck the last mix lined up.
-  const settings = useRef({ bars, dropIndex: { a: 0, b: 0 }, quantize, fade, pair: pairOf(pair) })
+  const settings = useRef({ dropIndex: { a: 0, b: 0 }, quantize, fade, pair: pairOf(pair) })
   const nudging = useRef<Record<Which, 0 | 1 | -1>>({ a: 0, b: 0 })
   const context = useRef<AudioContext | null>(null)
   // A media element feeds one source node in its whole life, so a deck that lets go of its
@@ -762,7 +761,7 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
       const plan = mixPlan(
         { dropMs: dropA, bpm: a.info.bpm, leadMs: a.leadMs },
         { dropMs: dropB, bpm: a.info.bpm && a.info.bpm / ratioBA(), leadMs: b.leadMs },
-        settings.current.bars,
+        RUN_UP_BARS,
       )
       a.el.currentTime = plan.startA
       b.el.currentTime = plan.startB
@@ -846,15 +845,6 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
       )
     },
     [deckOf, load, whenReady, halt, place, start, pickDrops, lineUp, pause, ratioBA],
-  )
-
-  const setBars = useCallback(
-    (next: RunUpBars) => {
-      settings.current.bars = next
-      setBarsState(next)
-      if (rolling(decks.current.b)) lineUp(true)
-    },
-    [lineUp],
   )
 
   const setQuantize = useCallback((on: boolean) => {
@@ -1043,27 +1033,11 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
       mix,
       master: pair.master,
       setMaster,
-      bars,
-      setBars,
       quantize,
       setQuantize,
       fade,
       setFade,
     }),
-    [
-      a,
-      b,
-      playingId,
-      load,
-      mix,
-      pair.master,
-      setMaster,
-      bars,
-      setBars,
-      quantize,
-      setQuantize,
-      fade,
-      setFade,
-    ],
+    [a, b, playingId, load, mix, pair.master, setMaster, quantize, setQuantize, fade, setFade],
   )
 }

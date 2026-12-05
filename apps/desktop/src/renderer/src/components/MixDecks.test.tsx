@@ -88,8 +88,6 @@ function mixOf(over: Partial<MixDecks> = {}): MixDecks {
     mix: vi.fn(),
     master: 'a',
     setMaster: vi.fn(),
-    bars: 16,
-    setBars: vi.fn(),
     quantize: true,
     setQuantize: vi.fn(),
     fade: 0.5,
@@ -124,7 +122,7 @@ afterEach(() => {
 
 function renderSection(
   mix: MixDecks,
-  { onMix = vi.fn(), onAdd = vi.fn(), similar = ALIKE, strict = false } = {},
+  { onMix = vi.fn(), onAdd = vi.fn(), similar = ALIKE, strict = false, seed = SEED } = {},
 ): { onMix: typeof onMix; onAdd: typeof onAdd } {
   const Wrap = strict ? StrictMode : 'div'
   render(
@@ -138,7 +136,7 @@ function renderSection(
           collection={[SEED, ...ALIKE]}
           similar={similar}
           mix={mix}
-          mixSeed={SEED}
+          mixSeed={seed}
           mixPlayingId={mix.playingId}
           onMix={onMix}
           onPick={vi.fn()}
@@ -159,6 +157,16 @@ const maximize = () =>
   })
 
 const deck = (letter: 'a' | 'b') => within(screen.getByTestId(`mix-deck-${letter}`))
+const lane = (letter: 'a' | 'b') => within(screen.getByTestId(`mix-lane-${letter}`))
+
+// jsdom has no PointerEvent: a mouse event under the pointer's name carries the coordinates.
+const pointer = (type: string, el: HTMLElement, clientY = 0) =>
+  fireEvent(el, new MouseEvent(type, { bubbles: true, clientY, button: 0 }))
+
+const pick = (trigger: HTMLElement, option: string) => {
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByTestId(option))
+}
 
 describe('the two decks full screen', () => {
   // The decks need the whole window, as the cue editor does; folded, the section stays a list.
@@ -170,16 +178,27 @@ describe('the two decks full screen', () => {
     expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Kisses Of Fire')
   })
 
-  // The DJ mixes from where each track's cues are: both decks draw their hot cues and CALLs
-  // the way the cue editor does, on the zoomed wave and on the whole track.
+  // Full screen the strip under the decks offers the candidates; the list beside them would
+  // only say it twice and squeeze the decks.
+  it('trades the candidate list for the strip under the decks', () => {
+    renderSection(mixOf())
+    expect(screen.getByTestId('matching-similar')).toBeInTheDocument()
+    maximize()
+    expect(screen.queryByTestId('matching-similar')).toBeNull()
+    expect(screen.queryByTestId('matching-search')).toBeNull()
+    expect(screen.getByTestId('mix-next')).toBeInTheDocument()
+  })
+
+  // The DJ lines the beats up by eye: both zoomed waves stacked at the top, each with its
+  // own cues, and each deck's whole track on its panel.
   it('draws each track with its own hot cues and CALLs', () => {
     renderSection(mixOf())
     maximize()
-    expect(deck('a').getByTestId('cue-detail-hot-A')).toBeInTheDocument()
-    expect(deck('a').getByTestId('cue-detail-call-4000')).toBeInTheDocument()
+    expect(lane('a').getByTestId('cue-detail-hot-A')).toBeInTheDocument()
+    expect(lane('a').getByTestId('cue-detail-call-4000')).toBeInTheDocument()
     expect(deck('a').getByTestId('cue-wave-hot-A')).toBeInTheDocument()
     expect(deck('a').getByTestId('cue-wave-call-4000')).toBeInTheDocument()
-    expect(deck('b').getByTestId('cue-detail-hot-B')).toBeInTheDocument()
+    expect(lane('b').getByTestId('cue-detail-hot-B')).toBeInTheDocument()
     expect(deck('b').getByTestId('cue-wave-call-6000')).toBeInTheDocument()
     expect(deck('b').queryByTestId('cue-wave-call-4000')).toBeNull()
   })
@@ -205,7 +224,7 @@ describe('the two decks full screen', () => {
       i18n.t('editor.matchingMixEmpty'),
     )
     expect(deck('b').getByTestId('mix-cue')).toHaveAttribute('aria-disabled', 'true')
-    expect(deck('b').getByTestId('mix-detail-slot')).toBeInTheDocument()
+    expect(lane('b').getByTestId('mix-detail-slot')).toBeInTheDocument()
   })
 
   // Each deck is a CDJ of its own: its buttons move that deck and never the other.
@@ -216,7 +235,9 @@ describe('the two decks full screen', () => {
     fireEvent.click(deck('a').getByTestId('cues-play'))
     expect(mix.a.toggle).toHaveBeenCalled()
     expect(mix.b.toggle).not.toHaveBeenCalled()
-    expect(within(screen.getByTestId('mix-bar')).queryByTestId('cues-play')).toBeNull()
+    fireEvent.click(deck('b').getByTestId('cues-play'))
+    expect(mix.b.toggle).toHaveBeenCalled()
+    expect(within(screen.getByTestId('mix-mixer')).queryByTestId('cues-play')).toBeNull()
     fireEvent.click(deck('b').getByTestId('mix-cue'))
     expect(mix.b.cue).toHaveBeenCalled()
     fireEvent.click(deck('b').getByTestId('mix-call-prev'))
@@ -227,19 +248,21 @@ describe('the two decks full screen', () => {
     expect(mix.b.jumpHot).toHaveBeenCalledWith(1)
   })
 
-  // A pad with no hot cue behind it has nowhere to go: it shows dimmed and does nothing.
-  it('leaves the pads without a hot cue off', () => {
+  // The pads are the DJ's hot cues at a glance: each in its colour with where it sits.
+  it('shows each pad with its colour and time, and leaves the empty ones off', () => {
     const mix = mixOf()
     renderSection(mix)
     maximize()
-    expect(deck('a').getByTestId('mix-pad-A')).toHaveAttribute('data-set', 'true')
+    const set = deck('a').getByTestId('mix-pad-A')
+    expect(set).toHaveAttribute('data-set', 'true')
+    expect(set).toHaveTextContent('0:08')
+    expect(deck('a').getAllByTestId(/^mix-pad-[A-H]$/)).toHaveLength(8)
     const empty = deck('a').getByTestId('mix-pad-B')
     expect(empty).toBeDisabled()
     fireEvent.click(empty)
     expect(mix.a.jumpHot).not.toHaveBeenCalled()
   })
 
-  // Clicking the whole track moves the deck there, as on a CDJ's needle search.
   // The app runs under StrictMode, which mounts every component twice: a deck whose playhead
   // stopped following its clock there left the waves standing still while the music played.
   it('moves the playhead with the deck while it plays', async () => {
@@ -253,6 +276,7 @@ describe('the two decks full screen', () => {
     await waitFor(() => expect(deck('a').getByTestId('mix-remaining')).toHaveTextContent('4:00.0'))
   })
 
+  // Clicking the whole track moves the deck there, as on a CDJ's needle search.
   it('seeks the deck from its overview', () => {
     const mix = mixOf()
     renderSection(mix)
@@ -263,7 +287,7 @@ describe('the two decks full screen', () => {
   })
 
   // Synced, B plays at A's tempo: the DJ reads the tempo heard and how far B was pitched.
-  it('shows B at the tempo it plays and hands sync and key lock to the mix', () => {
+  it('shows each deck at the tempo it plays and how far it is pitched', () => {
     const mix = mixOf({
       b: { ...deckOf(ALIKE[0]), sync: true, liveBpm: 140, pitch: (140 / 137 - 1) * 100 },
     })
@@ -272,30 +296,322 @@ describe('the two decks full screen', () => {
     expect(deck('b').getByTestId('mix-bpm')).toHaveTextContent('140.00')
     expect(deck('b').getByTestId('mix-pitch')).toHaveTextContent('+2.19%')
     expect(deck('a').getByTestId('mix-bpm')).toHaveTextContent('140.00')
-    expect(deck('a').queryByTestId('mix-sync')).toBeNull()
+    expect(deck('a').getByTestId('mix-pitch')).toHaveTextContent('0.00%')
+  })
+
+  // The master leads the tempo and a synced deck follows it: the DJ hands the lead over by
+  // pressing MASTER on the other deck, as on rekordbox, and the master has nothing to follow.
+  it('hands master, sync and key lock to the deck pressed', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    maximize()
+    expect(deck('a').getByTestId('mix-master')).toHaveAttribute('aria-pressed', 'true')
+    expect(deck('b').getByTestId('mix-master')).toHaveAttribute('aria-pressed', 'false')
+    expect(deck('a').getByTestId('mix-sync')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(deck('a').getByTestId('mix-sync'))
+    expect(mix.a.setSync).not.toHaveBeenCalled()
+    fireEvent.click(deck('b').getByTestId('mix-master'))
+    expect(mix.setMaster).toHaveBeenCalledWith('b')
     fireEvent.click(deck('b').getByTestId('mix-sync'))
     expect(mix.b.setSync).toHaveBeenCalledWith(false)
     fireEvent.click(deck('b').getByTestId('mix-key-lock'))
     expect(mix.b.setKeyLock).toHaveBeenCalledWith(false)
   })
 
-  // Quantize, the crossfader and the run-up the rows' ▶ cues from belong to both decks.
-  it('hands quantize, the crossfader, the run-up and the pairing to the mix', () => {
+  // A CDJ's beat jump and loop: the DJ moves a whole phrase or holds the bars they are on
+  // while the other track comes in, in the length they pick.
+  it('jumps and loops the deck in the lengths picked', () => {
     const mix = mixOf()
-    const { onAdd } = renderSection(mix)
+    mix.b = { ...mix.b, loopState: { on: true, beats: 8 } }
+    renderSection(mix)
+    maximize()
+    fireEvent.click(deck('a').getByTestId('mix-jump-back'))
+    expect(mix.a.jump).toHaveBeenCalledWith(-16)
+    fireEvent.click(deck('a').getByTestId('mix-jump-ahead'))
+    expect(mix.a.jump).toHaveBeenCalledWith(16)
+    pick(deck('a').getByTestId('mix-jump-size'), 'mix-jump-size-option-4')
+    expect(mix.a.setBeatJump).toHaveBeenCalledWith(4)
+    expect(deck('a').getByTestId('mix-loop')).toHaveAttribute('aria-pressed', 'false')
+    expect(deck('b').getByTestId('mix-loop')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(deck('b').getByTestId('mix-loop'))
+    expect(mix.b.loop).toHaveBeenCalled()
+    pick(deck('b').getByTestId('mix-loop-size'), 'mix-loop-size-option-2')
+    expect(mix.b.setLoopBeats).toHaveBeenCalledWith(2)
+    expect(mix.a.loop).not.toHaveBeenCalled()
+  })
+
+  // Nudging is held, as on a jog wheel: the deck runs off tempo only while the button is down.
+  it('nudges the deck while the button is held', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    maximize()
+    const back = deck('b').getByTestId('mix-nudge-back')
+    pointer('pointerdown', back)
+    expect(mix.b.nudge).toHaveBeenLastCalledWith(-1, true)
+    pointer('pointerup', back)
+    expect(mix.b.nudge).toHaveBeenLastCalledWith(-1, false)
+    fireEvent.pointerLeave(back)
+    expect(mix.b.nudge).toHaveBeenCalledTimes(2)
+    const ahead = deck('a').getByTestId('mix-nudge-ahead')
+    pointer('pointerdown', ahead)
+    fireEvent.pointerLeave(ahead)
+    expect(mix.a.nudge).toHaveBeenNthCalledWith(1, 1, true)
+    expect(mix.a.nudge).toHaveBeenNthCalledWith(2, 1, false)
+  })
+
+  // The pitch slider within the range the DJ picks, in the fine steps a CDJ moves, with the
+  // centre one gesture away so a deck goes back to its own tempo.
+  it('sets the tempo with the slider, resets it and changes its range', () => {
+    const mix = mixOf()
+    mix.b = { ...mix.b, tempo: 2.5 }
+    renderSection(mix)
+    maximize()
+    const slider = deck('b').getByTestId('mix-tempo')
+    expect(slider).toHaveAttribute('min', '-10')
+    expect(slider).toHaveAttribute('max', '10')
+    expect(slider).toHaveAttribute('step', '0.02')
+    expect(slider).toHaveValue('2.5')
+    fireEvent.change(slider, { target: { value: '-3.4' } })
+    expect(mix.b.setTempo).toHaveBeenLastCalledWith(-3.4)
+    fireEvent.doubleClick(slider)
+    expect(mix.b.setTempo).toHaveBeenLastCalledWith(0)
+    fireEvent.click(deck('b').getByTestId('mix-range-16'))
+    expect(mix.b.setRange).toHaveBeenCalledWith(16)
+    expect(mix.a.setTempo).not.toHaveBeenCalled()
+  })
+
+  // Dragged near the middle the slider settles on 0, the detent of a CDJ's pitch fader.
+  it('settles a dragged slider on the centre detent', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    maximize()
+    const slider = deck('a').getByTestId('mix-tempo')
+    pointer('pointerdown', slider)
+    fireEvent.change(slider, { target: { value: '0.06' } })
+    expect(mix.a.setTempo).toHaveBeenLastCalledWith(0)
+    pointer('pointerup', slider)
+    fireEvent.change(slider, { target: { value: '0.06' } })
+    expect(mix.a.setTempo).toHaveBeenLastCalledWith(0.06)
+  })
+
+  // A DJM channel: trim and three EQ bands turned like knobs, each channel's own.
+  it('turns each channel knob of the deck it belongs to', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    maximize()
+    const mixer = within(screen.getByTestId('mix-mixer'))
+    const hi = mixer.getByTestId('mix-knob-b-hi')
+    pointer('pointerdown', hi, 200)
+    pointer('pointermove', hi, 120)
+    pointer('pointerup', hi, 120)
+    expect(vi.mocked(mix.b.setHi).mock.lastCall?.[0]).toBeGreaterThan(0.5)
+    fireEvent.keyDown(mixer.getByTestId('mix-knob-a-trim'), { key: 'ArrowUp' })
+    expect(vi.mocked(mix.a.setTrim).mock.lastCall?.[0]).toBeCloseTo(0.55, 6)
+    fireEvent.keyDown(mixer.getByTestId('mix-knob-a-mid'), { key: 'ArrowDown' })
+    expect(vi.mocked(mix.a.setMid).mock.lastCall?.[0]).toBeCloseTo(0.45, 6)
+    fireEvent.doubleClick(mixer.getByTestId('mix-knob-b-low'))
+    expect(mix.b.setLow).toHaveBeenCalledWith(0.5)
+    expect(mix.a.setHi).not.toHaveBeenCalled()
+    expect(mixer.getByTestId('mix-knob-a-low')).toHaveAccessibleName(
+      i18n.t('editor.matchingMixOnDeck', { control: 'LOW', letter: 'A' }),
+    )
+  })
+
+  // The channel faders ride each deck's level; the crossfader blends the two.
+  it('hands the channel faders and the crossfader to the mix', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    maximize()
+    fireEvent.change(screen.getByTestId('mix-channel-b'), { target: { value: '40' } })
+    expect(mix.b.setFader).toHaveBeenCalledWith(0.4)
+    expect(mix.a.setFader).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByTestId('mix-fader'), { target: { value: '25' } })
+    expect(mix.setFade).toHaveBeenCalledWith(0.25)
+  })
+
+  // Quantize belongs to both decks, so it sits in the header over them.
+  it('hands quantize to the mix from the header', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    expect(screen.queryByTestId('mix-quantize')).toBeNull()
     maximize()
     expect(screen.getByTestId('mix-quantize')).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(screen.getByTestId('mix-quantize'))
     expect(mix.setQuantize).toHaveBeenCalledWith(false)
-    fireEvent.change(screen.getByTestId('mix-fader'), { target: { value: '25' } })
-    expect(mix.setFade).toHaveBeenCalledWith(0.25)
-    fireEvent.click(screen.getByTestId('mix-run-up-8'))
-    expect(mix.setBars).toHaveBeenCalledWith(8)
+  })
+
+  // The countdown a DJ reads before bringing the other track in: bars to this deck's next
+  // drop, gone once the last one has passed.
+  it('counts each lane down to its next drop', async () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, drops: [20_000], position: () => 4_000 }
+    mix.b = { ...mix.b, drops: [2_000], position: () => 4_000 }
+    renderSection(mix)
+    maximize()
+    await waitFor(() => expect(lane('a').getByTestId('mix-to-drop')).toHaveTextContent('−8.0 bars'))
+    expect(lane('b').queryByTestId('mix-to-drop')).toBeNull()
+    expect(lane('b').getByTestId('mix-to-drop-sizer')).toBeInTheDocument()
+  })
+
+  // Both drops breaking together is what the DJ is trying: told so while both play, or how
+  // far off B is so they know which way to move it.
+  it('tells whether the two drops land together while both play', async () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
+    mix.b = { ...mix.b, playing: true, drops: [17_300], position: () => 1_000 }
+    renderSection(mix)
+    maximize()
+    await waitFor(() =>
+      expect(screen.getByTestId('mix-drops')).toHaveTextContent(
+        i18n.t('editor.matchingMixTogether', { count: 8 }),
+      ),
+    )
+    expect(screen.getByTestId('mix-drops')).toHaveAttribute('data-together', 'true')
+  })
+
+  it('says how late B lands when the drops are apart', async () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
+    mix.b = { ...mix.b, playing: true, drops: [17_750], position: () => 1_000 }
+    renderSection(mix)
+    maximize()
+    await waitFor(() =>
+      expect(screen.getByTestId('mix-drops')).toHaveTextContent(
+        i18n.t('editor.matchingMixLate', { beats: '1.5' }),
+      ),
+    )
+    expect(screen.getByTestId('mix-drops')).toHaveAttribute('data-together', 'false')
+  })
+
+  it('says nothing about the drops unless both decks play', async () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
+    mix.b = { ...mix.b, drops: [17_300], position: () => 1_000 }
+    renderSection(mix)
+    maximize()
+    await waitFor(() => expect(deck('a').getByTestId('mix-remaining')).toHaveTextContent('4:56.0'))
+    expect(screen.getByTestId('mix-drops')).toBeEmptyDOMElement()
+  })
+
+  // The phase meter: B's kick against the master's while both play, so the DJ sees which
+  // way to nudge before they hear the flam.
+  it('shows the beat phase of B against the master while both play', async () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, position: () => 1_000 }
+    mix.b = { ...mix.b, playing: true, position: () => 7_100 }
+    renderSection(mix)
+    maximize()
+    await waitFor(() =>
+      expect(screen.getByTestId('mix-phase')).toHaveAttribute('data-phase', '0.2'),
+    )
+    expect(screen.getByTestId('mix-phase')).not.toHaveClass('invisible')
+  })
+
+  it('hides the phase meter in its place while a deck is stopped', () => {
+    renderSection(mixOf())
+    maximize()
+    expect(screen.getByTestId('mix-phase')).toHaveClass('invisible')
+  })
+
+  // Harmonic mixing at a glance: each deck says whether its key sits with the other's.
+  it('tells whether each key fits the other deck', () => {
+    const fits = mixOf({ b: deckOf({ ...ALIKE[0], key: '9A' }) })
+    renderSection(fits)
+    maximize()
+    expect(deck('a').getByTestId('mix-key')).toHaveTextContent('8A')
+    expect(deck('b').getByTestId('mix-key-hint')).toHaveTextContent(
+      i18n.t('editor.matchingMixFits'),
+    )
+    expect(deck('a').getByTestId('mix-key-hint')).toHaveAttribute('data-fits', 'true')
+    cleanup()
+    clearMaximizedSection()
+    renderSection(mixOf({ b: deckOf({ ...ALIKE[0], key: '2B' }) }))
+    maximize()
+    expect(deck('b').getByTestId('mix-key-hint')).toHaveTextContent(
+      i18n.t('editor.matchingMixClashes'),
+    )
+    expect(deck('b').getByTestId('mix-key-hint')).toHaveAttribute('data-fits', 'false')
+  })
+
+  it('gives no key hint when a key is unknown', () => {
+    renderSection(mixOf())
+    maximize()
+    expect(deck('a').queryByTestId('mix-key-hint')).toBeNull()
+    expect(deck('b').queryByTestId('mix-key')).toBeNull()
+  })
+
+  // Any track can go on B, not only the ones offered: the search finds it in the library
+  // and loads it, stopped, for the DJ to place.
+  it('loads a track found by the search onto B', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    maximize()
+    const search = screen.getByTestId('mix-search')
+    expect(search).toHaveAccessibleName(i18n.t('editor.matchingSearch', { program: 'rekordbox' }))
+    fireEvent.change(search, { target: { value: 'rico' } })
+    fireEvent.click(screen.getByTestId('mix-result'))
+    expect(mix.load).toHaveBeenLastCalledWith(ALIKE[1])
+    expect(mix.mix).not.toHaveBeenCalled()
+    expect(search).toHaveValue('')
+  })
+
+  it('loads the first track found on Enter', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    maximize()
+    const search = screen.getByTestId('mix-search')
+    fireEvent.change(search, { target: { value: 'natjwa' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(mix.load).toHaveBeenLastCalledWith(ALIKE[2])
+  })
+
+  // The offered candidates sit under the decks as chips, the one on B marked, one click from
+  // being the next to try.
+  it('loads a candidate chip onto B and marks the one loaded', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    maximize()
+    const chips = screen.getAllByTestId('mix-chip')
+    expect(chips.map((c) => c.textContent)).toEqual(
+      ALIKE.map((t) => expect.stringContaining(t.title)),
+    )
+    expect(chips[0]).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(chips[2])
+    expect(mix.load).toHaveBeenLastCalledWith(ALIKE[2])
+  })
+
+  // Walking the candidates with the arrows while the mix plays swaps the one heard, so the
+  // DJ compares them one after another on the same beat.
+  it('swaps the candidate heard as the arrows walk the chips while it plays', () => {
+    const { onMix } = renderSection(mixOf({ playingId: '10' }))
+    maximize()
+    const chips = screen.getAllByTestId('mix-chip')
+    chips[0].focus()
+    fireEvent.keyDown(chips[0], { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(chips[1])
+    expect(onMix).toHaveBeenLastCalledWith(ALIKE[1])
+  })
+
+  it('leaves the mix alone when the arrows walk the chips with nothing playing', () => {
+    const { onMix } = renderSection(mixOf())
+    maximize()
+    const chips = screen.getAllByTestId('mix-chip')
+    chips[0].focus()
+    fireEvent.keyDown(chips[0], { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(chips[1])
+    expect(onMix).not.toHaveBeenCalled()
+  })
+
+  // Saving the pair is the reason to try the mix: the track on B becomes a Matching partner.
+  it('saves the track on B as a pair', () => {
+    const { onAdd } = renderSection(mixOf())
+    maximize()
+    expect(screen.getByTestId('mix-match')).toHaveTextContent(i18n.t('editor.matchingMixSave'))
     fireEvent.click(screen.getByTestId('mix-match'))
     expect(onAdd).toHaveBeenCalledWith(ALIKE[0])
   })
 
-  // The decks draw the fine wave the cue editor shows full screen; the rows never ask for
+  // The decks draw the fine wave the cue editor shows full screen; the chips never ask for
   // it, so walking the candidates reads it only for the track loaded on B.
   it('reads the fine wave for the two loaded decks only', async () => {
     renderSection(mixOf())
@@ -306,10 +622,9 @@ describe('the two decks full screen', () => {
     expect(window.api.cues.waveFine).not.toHaveBeenCalledWith('12')
   })
 
-  // Turning SYNC on or off must not move the tempo the DJ reads, and A's tempo stands right
-  // above B's: both headers hold the pitch slot at its widest, and A holds the room of B's
-  // SYNC and key lock.
-  it('holds the tempo columns still and aligned on both decks', () => {
+  // Values that change as the deck plays must not move what stands beside them: the tempo
+  // and the pitch hold their widest room on both decks.
+  it('holds the tempo columns still on both decks', () => {
     renderSection(mixOf())
     maximize()
     for (const letter of ['a', 'b'] as const) {
@@ -318,34 +633,6 @@ describe('the two decks full screen', () => {
       expect(deck(letter).getByTestId('mix-pitch-slot')).toContainElement(sizer)
       expect(deck(letter).getByTestId('mix-bpm-sizer')).toHaveTextContent('888.88')
     }
-    expect(deck('b').queryByTestId('mix-pitch')).toBeNull()
-    const ghost = deck('a').getByTestId('mix-sync-placeholder')
-    expect(ghost).toHaveAttribute('aria-hidden', 'true')
-    expect(ghost).toHaveClass('invisible')
-    expect(deck('b').queryByTestId('mix-sync-placeholder')).toBeNull()
-  })
-
-  // Walking the candidates with the arrows while the mix plays swaps the one heard, so the
-  // DJ compares them one after another on the same beat.
-  it('swaps the candidate heard as the arrows walk the rows while it plays', () => {
-    const { onMix } = renderSection(mixOf({ playingId: '10' }))
-    maximize()
-    const rows = within(screen.getByTestId('matching-similar')).getAllByTestId(
-      'matching-similar-match',
-    )
-    rows[0].focus()
-    fireEvent.keyDown(rows[0], { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(rows[1])
-    expect(onMix).toHaveBeenLastCalledWith(ALIKE[1])
-  })
-
-  it('leaves the mix alone when the arrows walk the rows with nothing playing', () => {
-    const { onMix } = renderSection(mixOf())
-    maximize()
-    const rows = screen.getAllByTestId('matching-similar-match')
-    rows[0].focus()
-    fireEvent.keyDown(rows[0], { key: 'ArrowDown' })
-    expect(onMix).not.toHaveBeenCalled()
   })
 
   it('names its controls', () => {
@@ -355,6 +642,18 @@ describe('the two decks full screen', () => {
     expect(deck('b').getByTestId('mix-sync')).toHaveAccessibleName(i18n.t('editor.matchingMixSync'))
     expect(deck('b').getByTestId('mix-key-lock')).toHaveAccessibleName(
       i18n.t('editor.matchingMixKeyLock'),
+    )
+    expect(deck('b').getByTestId('mix-nudge-back')).toHaveAccessibleName(
+      i18n.t('editor.matchingMixNudgeBack'),
+    )
+    expect(deck('b').getByTestId('mix-tempo')).toHaveAccessibleName(
+      i18n.t('editor.matchingMixTempo'),
+    )
+    expect(screen.getByTestId('mix-channel-a')).toHaveAccessibleName(
+      i18n.t('editor.matchingMixOnDeck', {
+        control: i18n.t('editor.matchingMixChannel'),
+        letter: 'A',
+      }),
     )
     expect(screen.getByTestId('mix-deck-b')).toHaveAccessibleName(
       i18n.t('editor.matchingMixDeck', { letter: 'B' }),

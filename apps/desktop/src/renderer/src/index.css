@@ -606,6 +606,42 @@ textarea {
   box-shadow: var(--ring);
 }
 
+/* The mix's faders: the track is drawn by the component behind a transparent one, so the
+   tempo slider can fill from its centre detent, and the thumb is a fader cap rather than a
+   dot. A vertical one (the channel fader) turns the cap across its track. */
+.mix-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+.mix-range::-webkit-slider-runnable-track {
+  height: 100%;
+  background: transparent;
+}
+.mix-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  width: 10px;
+  border-radius: 3px;
+  background: var(--color-fg);
+}
+.mix-range-vertical::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 100%;
+}
+.mix-range-vertical::-webkit-slider-thumb {
+  height: 10px;
+  width: 18px;
+}
+.mix-range:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.mix-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: var(--ring);
+}
+
 .animate-pop {
   animation: pop-in var(--duration-panel) var(--ease-standard);
 }
