@@ -13355,6 +13355,32 @@ describe('App player mode', () => {
     expect(read).not.toHaveBeenCalledWith('/m/a.wav')
   })
 
+  // One Esc is one step: back to the list with the row still picked, not also deselected.
+  it('goes back to the list with Escape from the player, keeping the picked row', async () => {
+    openTraktor()
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    toPlayer()
+    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+    expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
+  })
+
+  // Files shows the list even in player mode; back in a program tab the player returns, and
+  // with A empty it takes the picked track as when the switch is pressed.
+  it('loads the picked track on A when the player comes back with A empty', async () => {
+    const read = openTraktor()
+    await openPlaylist()
+    toPlayer()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    await waitFor(() => expect(screen.queryByTestId('mix-decks')).toBeNull())
+    expect(read).not.toHaveBeenCalledWith('/m/b.wav')
+    fireEvent.click(screen.getByTestId('source-rail-traktor'))
+    await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
+  })
+
   // The switch has a key like the sidebar's, so the DJ flips views without the mouse.
   it('toggles the player with ⌘⇧P', async () => {
     openTraktor()

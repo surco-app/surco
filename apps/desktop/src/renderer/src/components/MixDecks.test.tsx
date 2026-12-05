@@ -1231,20 +1231,6 @@ describe('the decks in the player', () => {
     expect(onList).toHaveBeenCalledTimes(1)
   })
 
-  // Esc leaves the player as it left full screen, but a field keeps it, so clearing a search
-  // never drops the DJ out of the decks.
-  it('goes back to the list with Escape from the player', () => {
-    const { onList } = renderPlayer(mixOf())
-    fireEvent.keyDown(document.body, { key: 'Escape' })
-    expect(onList).toHaveBeenCalledTimes(1)
-    const field = document.createElement('input')
-    document.body.append(field)
-    field.focus()
-    fireEvent.keyDown(field, { key: 'Escape' })
-    expect(onList).toHaveBeenCalledTimes(1)
-    field.remove()
-  })
-
   // The list sits under the decks in the player and is how the DJ finds the next track, so
   // its arrows and its rows' Return stay its own; Space still starts both decks.
   it('leaves the list its keys and keeps Space for both decks', () => {

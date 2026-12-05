@@ -1355,14 +1355,13 @@ const IGNORED = {
   'derive-tags': ignore,
 }
 const OWN_RETURN = 'button, a, [role="button"], [role="option"]'
-const OVER_THE_PLAYER = '[aria-modal="true"], [role="menu"]'
 
 // Full screen the window is the mix, so its keys are the mix's. Space and Return start or
 // stop both decks, to hear the blend, while each deck's ▶ stays its own. The list stays
 // mounted behind: its Return opens the mini player and its arrows would change the track
 // on A, so they never get there. A control in the mix keeps its own Return.
 // In the player the list is in view under the decks and is how the next track is found, so
-// it keeps its keys and every control keeps its Return; Esc goes back to the list.
+// it keeps its keys and every control keeps its Return.
 function useMixKeys(
   mix: Decks,
   root: React.RefObject<HTMLDivElement | null>,
@@ -1378,8 +1377,6 @@ function useMixKeys(
       mix.b.play()
     }
   }
-  const toList = useRef(onList)
-  toList.current = onList
   const player = onList !== undefined
   useEffect(() => {
     const play = () => both.current()
@@ -1395,20 +1392,10 @@ function useMixKeys(
       e.stopPropagation()
       if (!e.repeat) both.current()
     }
-    // Heard after the page's own handlers, so an Esc that closed something there stays theirs.
-    const onEscape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return
-      const at = e.target instanceof Element ? e.target : null
-      if (isTypingTarget(at as HTMLElement | null)) return
-      if (document.querySelector(OVER_THE_PLAYER) || at?.closest(OVER_THE_PLAYER)) return
-      toList.current?.()
-    }
     window.addEventListener('keydown', onKey, true)
-    if (player) window.addEventListener('keydown', onEscape)
     return () => {
       release()
       window.removeEventListener('keydown', onKey, true)
-      window.removeEventListener('keydown', onEscape)
     }
   }, [root, player])
 }

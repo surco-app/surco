@@ -4522,12 +4522,14 @@ export default function App(): React.JSX.Element {
   const [playerMode, setPlayerMode] = useState(false)
   const playerOff = sourceProgram === null ? tr('player.needsLibrary') : undefined
   const inPlayer = playerMode && playerOff === undefined
-  const setPlayer = useStableCallback((on: boolean) => {
-    if (on && !mix.a.track && mixSeed) mix.loadA(mixSeed)
-    setPlayerMode(on)
-  })
-  const togglePlayer = useStableCallback(() => setPlayer(!inPlayer))
-  const toList = useStableCallback(() => setPlayer(false))
+  // Coming into the player, from the switch or back from a tab that cannot show it, the
+  // picked track goes on an empty A; picking rows while in it loads nothing.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only arriving in the player loads; the track and the decks are read as they are then.
+  useEffect(() => {
+    if (inPlayer && !mix.a.track && mixSeed) mix.loadA(mixSeed)
+  }, [inPlayer])
+  const togglePlayer = useStableCallback(() => setPlayerMode(!inPlayer))
+  const toList = useStableCallback(() => setPlayerMode(false))
   const seedKey = matchingSeed?.key
   const seedBpm = matchingSeed?.bpm
   const similarProps = useMemo(
@@ -5566,6 +5568,11 @@ export default function App(): React.JSX.Element {
       return
     }
     if (review !== null) return
+    // The player hides the editor, so its Esc is one step back to the list and keeps the row.
+    if (inPlayer) {
+      if (!ownsKeystroke(document.activeElement)) setPlayerMode(false)
+      return
+    }
     // A maximized editor section is an overlay layer too: its own listener
     // restores it, and Escape must stop there — falling through would ALSO
     // clear the selection, unmounting the editor mid-review.
@@ -5824,7 +5831,7 @@ export default function App(): React.JSX.Element {
                   usbPill={usbPill}
                   queuePill={queuePill}
                   player={inPlayer}
-                  onPlayer={setPlayer}
+                  onPlayer={setPlayerMode}
                   playerOff={playerOff}
                 />
               </div>
