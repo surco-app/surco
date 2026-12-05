@@ -13624,12 +13624,13 @@ describe('App player mode', () => {
       fingerprint: 'f0',
       gridFingerprint: '',
     })
-    // b.wav on A, playing.
-    async function playA(): Promise<HTMLAudioElement> {
+    // b.wav on A, playing; with `heard`, b.wav was first started in the small player.
+    async function playA({ heard = false } = {}): Promise<HTMLAudioElement> {
       openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
       Object.assign(window.api, { onCueProfileChanged: () => () => {} })
       await openPlaylist()
       fireEvent.click(screen.getAllByTestId('track-row')[1])
+      if (heard) fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
       toPlayer()
       await waitFor(() => expect(elements.length).toBeGreaterThan(0))
       act(() => {
@@ -13675,6 +13676,22 @@ describe('App player mode', () => {
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[0])
       expect(deckA.paused).toBe(true)
       await waitFor(() => expect(screen.queryByTestId('player-pill')).toBeNull())
+    })
+
+    // ↓ picks the next row and ↵ puts it on B over A: that walk is the player's core flow, so
+    // the small player's card, left open, must not follow it and stop A by starting.
+    it('picking rows in the player never starts the small player, so A keeps playing', async () => {
+      const deckA = await playA({ heard: true })
+      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
+      expect(small.src).toContain('b.wav')
+      expect(small.paused).toBe(true)
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      await waitFor(() =>
+        expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true'),
+      )
+      expect(small.src).not.toContain('a.wav')
+      expect(small.paused).toBe(true)
+      expect(deckA.paused).toBe(false)
     })
 
     // The editor is in Lista: Editar takes the deck's track there, picked and open, and the

@@ -16,6 +16,9 @@ interface Params {
   onListened?: (path: string) => void
   // Called whenever the DJ starts it, so App stops the mix decks: the two never sound at once.
   onStart?: () => void
+  // False while picking a row is about something else (the mix decks' player), so the open
+  // card stays on its track instead of starting the picked one.
+  follows?: () => boolean
 }
 
 // How long a track has to actually sound before it counts as heard: a stray double-click
@@ -68,7 +71,14 @@ export interface Player {
 
 // The floating player follows the selection: while it's open, picking another
 // track plays it. Space toggles its visibility; the X (or Space again) closes.
-export function usePlayer({ tracks, selected, selectedId, onListened, onStart }: Params): Player {
+export function usePlayer({
+  tracks,
+  selected,
+  selectedId,
+  onListened,
+  onStart,
+  follows,
+}: Params): Player {
   const audioRef = useRef<HTMLAudioElement>(null)
   const [playerVisible, setPlayerVisible] = useState(false)
   // A synchronous mirror of playerVisible. The selection-follow effect reads it instead of
@@ -92,6 +102,8 @@ export function usePlayer({ tracks, selected, selectedId, onListened, onStart }:
   onListenedRef.current = onListened
   const onStartRef = useRef(onStart)
   onStartRef.current = onStart
+  const followsRef = useRef(follows)
+  followsRef.current = follows
   // The error episode in course and the reload budget (see the error effect below). A start
   // the DJ asks for clears both, so a track that came to rest is never locked out of them.
   const episodeRef = useRef<{
@@ -444,6 +456,7 @@ export function usePlayer({ tracks, selected, selectedId, onListened, onStart }:
   // track. Guarded against re-playing the one already loaded.
   // biome-ignore lint/correctness/useExhaustiveDependencies: selectedId is the trigger; `selected` is read fresh, and depending on it would re-fire every render.
   useEffect(() => {
+    if (followsRef.current?.() === false) return
     if (playerVisibleRef.current && selected && selected.id !== playingIdRef.current) {
       followedRef.current = { id: selected.id, at: Date.now() }
       startPlayback(selected)

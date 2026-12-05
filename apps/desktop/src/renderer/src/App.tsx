@@ -816,6 +816,8 @@ export default function App(): React.JSX.Element {
   const reclaimFileRef = useRef<(path: string) => void>(() => {})
   // The mix decks, declared below the player that has to stop them when it starts.
   const stopDecksRef = useRef<() => void>(() => {})
+  // In the player picking a row is choosing the next B, so the small player does not follow it.
+  const inPlayerRef = useRef(false)
   // The same for the session, declared above the player: it saves where the playing track
   // is and hands a reopened spot back.
   const playbackPositionRef = useRef<() => { path: string; time: number } | null>(() => null)
@@ -2578,6 +2580,7 @@ export default function App(): React.JSX.Element {
     selectedId,
     onListened: markListened,
     onStart: () => stopDecksRef.current(),
+    follows: () => !inPlayerRef.current,
   })
   releaseFileRef.current = releaseFile
   reclaimFileRef.current = reclaimFile
@@ -4574,6 +4577,7 @@ export default function App(): React.JSX.Element {
   const [playerMode, setPlayerMode] = useState(false)
   const playerOff = sourceProgram === null ? tr('player.needsLibrary') : undefined
   const inPlayer = playerMode && playerOff === undefined
+  inPlayerRef.current = inPlayer
   // Coming into the player, from the switch or back from a tab that cannot show it, the
   // picked track goes on an empty A; picking rows while in it loads nothing.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only arriving in the player loads; the track and the decks are read as they are then.
