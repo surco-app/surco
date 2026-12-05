@@ -153,6 +153,7 @@ function renderList(
     onDeckB,
     offDeck,
     deckA,
+    pairedWithA,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -181,6 +182,7 @@ function renderList(
     onDeckB?: string
     offDeck?: ReadonlySet<string>
     deckA?: { bpm?: number; key?: string }
+    pairedWithA?: ReadonlySet<string>
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -233,6 +235,7 @@ function renderList(
       onDeckB={onDeckB}
       offDeck={offDeck}
       deckA={deckA}
+      pairedWithA={pairedWithA}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -1386,6 +1389,23 @@ describe('TrackList', () => {
     expect(within(bare).queryByTestId('row-bpm-shift')).toBeNull()
     expect(within(bare).queryByTestId('row-key-fit')).toBeNull()
     expect(screen.getAllByTestId('row-bpm-slot')).toHaveLength(3)
+  })
+
+  // A pair already saved with A is a B the DJ knows works: the row says so, and every row
+  // keeps the mark's room so nothing in the list shifts as A changes.
+  it('marks the rows already paired with A', () => {
+    renderList(
+      [track({ id: 'paired', meta: { key: '8A' } }), track({ id: 'other', meta: { key: '8A' } })],
+      null,
+      [],
+      { player: true, deckA: { key: '8A' }, pairedWithA: new Set(['paired']) },
+    )
+    const [paired, other] = screen.getAllByTestId('track-row')
+    expect(within(paired).getByTestId('row-pair')).toHaveAccessibleName(
+      i18n.t('player.pairedWithA'),
+    )
+    expect(within(other).queryByTestId('row-pair')).toBeNull()
+    expect(screen.getAllByTestId('row-pair-slot')).toHaveLength(2)
   })
 
   // Half or double tempo is a different question than pitching: past ±99 % the row says so in

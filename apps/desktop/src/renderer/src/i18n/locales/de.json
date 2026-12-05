@@ -560,7 +560,13 @@
     "onB": "Auf B",
     "otherPrograms": "Sie sind in verschiedenen Programmen",
     "filterKeyFits": "Tonart, die zu A passt",
-    "filterBpmNear": "BPM bis ±6 % von A"
+    "filterBpmNear": "BPM bis ±6 % von A",
+    "soundsLike": "Klingt wie",
+    "pairs": "Paare",
+    "pairsOf": "Paare von {{title}}",
+    "needsA": "Lade einen Track auf A",
+    "similarSeed": "Ähnlich wie",
+    "pairedWithA": "Paar mit A"
   },
   "commands": {
     "add": "Dateien hinzufügen",

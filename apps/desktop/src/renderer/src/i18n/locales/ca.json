@@ -560,7 +560,13 @@
     "onB": "Al B",
     "otherPrograms": "Són en programes diferents",
     "filterKeyFits": "To que encaixa amb A",
-    "filterBpmNear": "BPM a ±6 % d’A"
+    "filterBpmNear": "BPM a ±6 % d’A",
+    "soundsLike": "Sonen com",
+    "pairs": "Parelles",
+    "pairsOf": "Parelles de {{title}}",
+    "needsA": "Carrega una pista a l’A",
+    "similarSeed": "Semblants a",
+    "pairedWithA": "Parella de l’A"
   },
   "commands": {
     "add": "Afegir fitxers",

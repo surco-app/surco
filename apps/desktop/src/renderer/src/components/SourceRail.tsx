@@ -1,4 +1,4 @@
-import { Check, ListMusic, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { AudioWaveform, Check, ListMusic, ShieldAlert, ShieldCheck } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,6 +7,7 @@ import { menuItems, menuStep } from '../lib/menuStep'
 import {
   AppleMusicIcon,
   EngineIcon,
+  MatchingIcon,
   RekordboxIcon,
   SeratoIcon,
   TraktorIcon,
@@ -42,6 +43,7 @@ export function SourceRail({
   sidebarShown,
   onToggleSidebar,
   dropsInTracks = false,
+  player,
 }: {
   sources: PlaylistSource[]
   active: PlaylistSource | null
@@ -54,6 +56,14 @@ export function SourceRail({
   sidebarShown: boolean
   onToggleSidebar: () => void
   dropsInTracks?: boolean
+  // Only in the player: the two ways of finding a B from the track on A, and the one on show.
+  player?: {
+    loaded: boolean
+    similarReady: boolean
+    onSimilar: () => void
+    onPairs: () => void
+    view: 'similar' | 'pairs' | null
+  }
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [menu, setMenu] = useState<{
@@ -100,21 +110,31 @@ export function SourceRail({
       className = '',
       dot,
       dropOver = false,
+      testid = `source-rail-${key}`,
+      off,
+      dimmed = false,
     }: {
       hideable?: PlaylistSource
       className?: string
       dot?: React.ReactNode
       dropOver?: boolean
+      testid?: string
+      // Why it cannot be used now, while it cannot.
+      off?: string
+      dimmed?: boolean
     } = {},
   ) => (
     <button
       key={key}
       type="button"
-      data-testid={`source-rail-${key}`}
+      data-testid={testid}
       aria-pressed={on}
       aria-label={label}
+      aria-disabled={off !== undefined || undefined}
+      aria-description={off}
+      data-dimmed={dimmed || undefined}
       data-drop-over={dropOver || undefined}
-      onClick={pick}
+      onClick={off === undefined ? pick : undefined}
       onContextMenu={(e) => {
         e.preventDefault()
         e.stopPropagation()
@@ -130,7 +150,7 @@ export function SourceRail({
         showNames ? 'w-[64px] pt-1.5 pb-1 compact:pt-1 compact:pb-0.5' : 'h-10 w-10'
       } ${
         on ? 'bg-[var(--color-accent-soft)] text-fg' : 'text-fg-faint hover:bg-[var(--color-hover)]'
-      } drop-rail`}
+      } ${off !== undefined || dimmed ? 'opacity-40' : ''} drop-rail`}
     >
       {icon}
       {dot}
@@ -142,8 +162,9 @@ export function SourceRail({
           {label}
         </span>
       ) : (
-        <Tooltip label={label} />
+        <Tooltip label={off ? `${label} · ${off}` : label} />
       )}
+      {showNames && off && <Tooltip label={off} />}
     </button>
   )
   return (
@@ -177,6 +198,32 @@ export function SourceRail({
           { hideable: s },
         )
       })}
+      {player && (
+        <>
+          <hr className="my-1 h-px w-6 shrink-0 border-0 bg-[var(--color-line)]" />
+          {item(
+            'similar',
+            tr('player.soundsLike'),
+            <AudioWaveform size={22} strokeWidth={1.6} aria-hidden="true" />,
+            player.view === 'similar',
+            player.onSimilar,
+            {
+              testid: 'rail-similar',
+              off: player.loaded ? undefined : tr('player.needsA'),
+              // Off, the engine is not a dead end: the press asks to turn it on.
+              dimmed: !player.similarReady,
+            },
+          )}
+          {item(
+            'pairs',
+            tr('player.pairs'),
+            <MatchingIcon size={22} />,
+            player.view === 'pairs',
+            player.onPairs,
+            { testid: 'rail-pairs', off: player.loaded ? undefined : tr('player.needsA') },
+          )}
+        </>
+      )}
       {item(
         'copies',
         tr('copies.rail'),

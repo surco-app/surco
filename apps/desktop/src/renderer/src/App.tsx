@@ -689,7 +689,13 @@ export default function App(): React.JSX.Element {
     seedPath: string
     title: string
     key?: string
+    // Opened from a deck in the player: the deck and its track, the seed of the view.
+    deck?: 'a' | 'b'
+    deckTrack?: DeckTrack
+    // The deck track's pairs in place of the tracks that sound like it.
+    pairs?: true
   } | null>(null)
+  const [pairPaths, setPairPaths] = useState<string[] | undefined>(undefined)
   // The view lists by ranking, which is its own order; the sort the DJ had picked for the
   // playlist comes back with the playlist.
   const sortBeforeSimilar = useRef<{ sortBy: TrackSort; sortDir: 'asc' | 'desc' } | null>(null)
@@ -2697,7 +2703,11 @@ export default function App(): React.JSX.Element {
         : undefined,
     [similarTo, similarAll],
   )
-  const similarRanked = useSimilarTracks(similarTo?.seedPath, similarCollection, SIMILAR_VIEW_LIMIT)
+  const similarRanked = useSimilarTracks(
+    similarTo?.pairs ? undefined : similarTo?.seedPath,
+    similarCollection,
+    SIMILAR_VIEW_LIMIT,
+  )
   const similarEntries = useMemo(() => {
     if (!similarTo) return undefined
     const byPath = new Map(
@@ -2705,6 +2715,7 @@ export default function App(): React.JSX.Element {
         e.path && !e.separator ? [[e.path.normalize('NFC'), e] as const] : [],
       ),
     )
+    if (similarTo.pairs) return (pairPaths ?? []).flatMap((path) => byPath.get(path) ?? [])
     const seed = byPath.get(similarTo.seedPath.normalize('NFC')) ?? {
       path: similarTo.seedPath,
       separator: false,
@@ -2714,7 +2725,7 @@ export default function App(): React.JSX.Element {
       seed,
       ...(similarRanked ?? []).flatMap((t) => byPath.get((t.path ?? '').normalize('NFC')) ?? []),
     ]
-  }, [similarTo, similarAll, similarRanked])
+  }, [similarTo, similarAll, similarRanked, pairPaths])
   useEffect(() => {
     if (similarEntries && browser.source)
       void openSourcePlaylistStable(similarEntries, browser.source)
@@ -4526,6 +4537,29 @@ export default function App(): React.JSX.Element {
   const showSelectedSimilar = useStableCallback(() => {
     if (selected) showSimilar(selected)
   })
+  // The player's views start from a deck's track, not the picked row, and search its own
+  // library: a track from another program brings that program's tab forward first.
+  const showDeckView = useStableCallback((deck: 'a' | 'b', pairs: boolean) => {
+    const track = mix[deck].track
+    if (!track?.path) return
+    if (track.program !== 'files' && track.program !== browser.source) selectSource(track.program)
+    const { sortBy: before, sortDir: beforeDir } = store.getState()
+    sortBeforeSimilar.current ??= { sortBy: before, sortDir: beforeDir }
+    setSortBy('import')
+    setSimilarTo({
+      seedId: `${pairs ? 'pairs' : deck}:${track.contentId}`,
+      seedPath: track.path,
+      title: track.title,
+      key: track.key,
+      deck,
+      deckTrack: track,
+      ...(pairs ? { pairs: true as const } : {}),
+    })
+  })
+  const findDeckSimilar = useStableCallback((deck: 'a' | 'b') => {
+    if (similarStatus.state === 'ready') showDeckView(deck, false)
+    else enableSimilar()
+  })
   const dismissSimilar = useStableCallback(() => saveSettings({ similarInviteDismissed: true }))
   // A row goes on a deck as its library's track. Main reads a deck's cues by the program
   // its id names and takes a bare path for rekordbox's, so outside rekordbox the deck gets
@@ -4584,6 +4618,57 @@ export default function App(): React.JSX.Element {
   })
   const deckA = mix.a.track
   const deckB = mix.b.track
+  // A deck track's pairs, read as the Matching section reads the editor track's: by its id in
+  // rekordbox and by its file elsewhere, and only in the library the open tab shows.
+  const selfOf = useCallback(
+    (track: DeckTrack | null | undefined): string | undefined =>
+      track && track.program === sourceProgram
+        ? inRekordbox
+          ? track.contentId
+          : track.path?.normalize('NFC')
+        : undefined,
+    [sourceProgram, inRekordbox],
+  )
+  const savedPairsOf = useCallback(
+    (self: string): MatchingPartner[] =>
+      inRekordbox
+        ? afterQueue && (matchingEntries || !writtenPairs?.length)
+          ? partnersOf(afterQueue.pairs, self, matchingEntries ?? [], {
+              collection: collectionById,
+              waiting: afterQueue.waiting,
+            })
+          : []
+        : (pathPartnersOf?.(self) ?? []),
+    [inRekordbox, afterQueue, matchingEntries, writtenPairs, collectionById, pathPartnersOf],
+  )
+  const selfA = selfOf(deckA)
+  const pairedWithA = useMemo(() => {
+    if (!selfA) return undefined
+    const partners = new Set(savedPairsOf(selfA).map((p) => p.contentId))
+    return new Set(
+      scopeTracks.flatMap((t) =>
+        partners.has(
+          inRekordbox ? (playlistScope?.contentOf.get(t.id) ?? '') : t.inputPath.normalize('NFC'),
+        )
+          ? [t.id]
+          : [],
+      ),
+    )
+  }, [selfA, savedPairsOf, scopeTracks, inRekordbox, playlistScope])
+  // The saved pairs first, as the DJ chose them, then the ones the history suggests.
+  const pairSelf = similarTo?.pairs ? selfOf(similarTo.deckTrack) : undefined
+  const pairViewPaths = useMemo(() => {
+    if (!similarTo?.pairs) return undefined
+    if (!pairSelf) return []
+    const saved = savedPairsOf(pairSelf).map((p) => p.path)
+    const suggested = matchingSuggestions.flatMap(({ pair: [a, b] }) => {
+      const other = a === pairSelf ? b : b === pairSelf ? a : null
+      const path = other ? suggestionTracks.get(other)?.path : undefined
+      return path ? [path] : []
+    })
+    return [...new Set([...saved, ...suggested].map((path) => path.normalize('NFC')))]
+  }, [similarTo?.pairs, pairSelf, savedPairsOf, matchingSuggestions, suggestionTracks])
+  useEffect(() => setPairPaths(pairViewPaths), [pairViewPaths])
   const [onDeckA, onDeckB] = useMemo(() => {
     const rowOf = (track: DeckTrack | null): string | undefined => {
       if (!inPlayer || !track || track.program !== sourceProgram) return undefined
@@ -5649,8 +5734,11 @@ export default function App(): React.JSX.Element {
     }
     if (review !== null) return
     // The player hides the editor, so its Esc is one step back to the list and keeps the row.
+    // A view over the list is left first, as in Lista, and the player with the next Esc.
     if (inPlayer) {
-      if (!ownsKeystroke(document.activeElement)) setPlayerMode(false)
+      if (ownsKeystroke(document.activeElement)) return
+      if (similarTo) closeSimilar()
+      else setPlayerMode(false)
       return
     }
     // A maximized editor section is an overlay layer too: its own listener
@@ -5952,6 +6040,17 @@ export default function App(): React.JSX.Element {
                   newPlaylistRef={newPlaylistRef}
                   missingFiles={missingFiles}
                   hideToReview={hideToReview}
+                  player={
+                    inPlayer
+                      ? {
+                          loaded: deckA !== null,
+                          similarReady: similarStatus.state === 'ready',
+                          onSimilar: () => findDeckSimilar('a'),
+                          onPairs: () => showDeckView('a', true),
+                          view: similarTo ? (similarTo.pairs ? 'pairs' : 'similar') : null,
+                        }
+                      : undefined
+                  }
                 />
                 {copiesOpen && (
                   <div className="flex min-w-0 flex-1 flex-col">
@@ -6110,7 +6209,21 @@ export default function App(): React.JSX.Element {
                             librarySource={librarySource}
                             similar={
                               similarTo
-                                ? { title: similarTo.title, onClose: closeSimilar }
+                                ? {
+                                    title: similarTo.pairs
+                                      ? tr('player.pairsOf', { title: similarTo.title })
+                                      : similarTo.title,
+                                    onClose: closeSimilar,
+                                    pairs: similarTo.pairs,
+                                    seed:
+                                      inPlayer && !similarTo.pairs
+                                        ? {
+                                            deck: similarTo.deck ?? null,
+                                            loaded: { a: deckA !== null, b: deckB !== null },
+                                            onPick: (deck: 'a' | 'b') => showDeckView(deck, false),
+                                          }
+                                        : undefined,
+                                  }
                                 : undefined
                             }
                             tab={browser.source}
@@ -6294,6 +6407,7 @@ export default function App(): React.JSX.Element {
                               onDeckB={onDeckB}
                               offDeck={offDeck}
                               deckA={deckAFacts ?? undefined}
+                              pairedWithA={pairedWithA}
                             />
                           )}
                         </div>

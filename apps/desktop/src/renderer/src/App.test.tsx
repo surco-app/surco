@@ -21787,6 +21787,88 @@ describe('App Similar to list', () => {
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
   })
+
+  describe('from the player', () => {
+    const toPlayerWithAlpha = async () => {
+      await openSaturday()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+    }
+
+    // Finding a B starts from what is on A, whatever row the DJ has picked since; and once a
+    // B sounds right, what sounds like B is the next place to look.
+    it('lists the tracks that sound like A, and like B when switched', async () => {
+      const rank = similarApi()
+      await toPlayerWithAlpha()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(screen.getByTestId('rail-similar'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+      expect(rank).toHaveBeenLastCalledWith('/m/a.wav', expect.any(Array), expect.any(Number))
+      expect(screen.getByTestId('similar-seed-a')).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByTestId('rail-similar')).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.click(screen.getAllByTestId('row-load-b')[2])
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      fireEvent.click(screen.getByTestId('similar-seed-b'))
+      await waitFor(() =>
+        expect(rank).toHaveBeenLastCalledWith('/m/b.wav', expect.any(Array), expect.any(Number)),
+      )
+      expect(screen.getByTestId('similar-seed-b')).toHaveAttribute('aria-pressed', 'true')
+      await waitFor(() => expect(titles()[0]).toBe('Bravo'))
+    })
+
+    // The rail's button is the way in from the player, so with the engine off it asks the
+    // same question the row menu asks instead of doing nothing.
+    it('invites to turn on the similar engine when it is off', async () => {
+      similarApi({ on: false, status: 'off' })
+      await toPlayerWithAlpha()
+      expect(screen.getByTestId('rail-similar')).toHaveAttribute('data-dimmed', 'true')
+      fireEvent.click(screen.getByTestId('rail-similar'))
+      fireEvent.click(await screen.findByTestId('confirm-ok'))
+      await waitFor(() => expect(window.api.similar.enable).toHaveBeenCalledTimes(1))
+      expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+    })
+
+    // A's pairs are the Bs already proven with it: the saved ones first, then the ones the
+    // history suggests, in the same list, and Esc goes back to the playlist, not out of the
+    // player.
+    it("lists A's saved and suggested pairs", async () => {
+      similarApi({
+        played: Array.from({ length: 3 }, () => ['/m/a.wav', '/m/d.wav']),
+        over: {
+          matchingPairs: vi
+            .fn<Api['matchingPairs']>()
+            .mockResolvedValue([['/m/a.wav', '/m/c.wav']]),
+        },
+      })
+      await toPlayerWithAlpha()
+      fireEvent.click(screen.getByTestId('rail-pairs'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta']))
+      expect(screen.getByTestId('active-filter-similar')).toHaveTextContent(
+        i18n.t('player.pairsOf', { title: 'a.wav' }),
+      )
+      expect(screen.getByTestId('rail-pairs')).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    })
+
+    // A pair already saved with A is a B the DJ knows works, so the list says which rows are.
+    it('marks the rows already paired with A', async () => {
+      similarApi({
+        over: {
+          matchingPairs: vi
+            .fn<Api['matchingPairs']>()
+            .mockResolvedValue([['/m/a.wav', '/m/b.wav']]),
+        },
+      })
+      await toPlayerWithAlpha()
+      await waitFor(() =>
+        expect(within(screen.getAllByTestId('track-row')[1]).getByTestId('row-pair')).toBeVisible(),
+      )
+      expect(within(screen.getAllByTestId('track-row')[0]).queryByTestId('row-pair')).toBeNull()
+    })
+  })
 })
 
 describe('App mixed custom field taken back', () => {

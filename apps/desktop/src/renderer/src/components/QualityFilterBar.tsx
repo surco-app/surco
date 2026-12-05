@@ -58,6 +58,7 @@ import {
   type qualityCounts,
 } from '../lib/triage'
 import { FilterBar, FilterPanes, type PaneOption, type PaneSection } from './FilterBar'
+import { MatchingIcon } from './SourceIcons'
 import { Tooltip } from './Tooltip'
 
 // The selectable bucket modes, one row each, grouped by the dimension they belong to.
@@ -288,6 +289,10 @@ function activeFilters(
     : picked
 }
 
+function PairsIcon({ className }: { className?: string }): React.JSX.Element {
+  return <MatchingIcon size={12} className={className} />
+}
+
 function FilterChip({
   testid,
   Icon,
@@ -295,7 +300,7 @@ function FilterChip({
   onRemove,
 }: {
   testid: string
-  Icon: LucideIcon
+  Icon: LucideIcon | typeof PairsIcon
   label: string
   onRemove: () => void
 }): React.JSX.Element {
@@ -333,18 +338,62 @@ export function ActiveFilters({
   value: FilterSelection
   onChange: (next: FilterSelection) => void
   librarySource: LibrarySource
-  similar?: { title: string; onClose: () => void }
+  similar?: {
+    title: string
+    onClose: () => void
+    pairs?: boolean
+    // In the player the view starts from a deck, and the DJ can move it to the other one.
+    seed?: {
+      deck: 'a' | 'b' | null
+      loaded: { a: boolean; b: boolean }
+      onPick: (deck: 'a' | 'b') => void
+    }
+  }
 }): React.JSX.Element | null {
   const { t: tr } = useTranslation()
   const active = activeFilters(value, librarySource, tr)
   const chips = active.length < 2 ? [] : active
   if (chips.length === 0 && !similar) return null
+  const seed = similar?.seed
   return (
     <ul data-testid="active-filters" className="flex flex-wrap gap-1 px-2 pb-2">
+      {seed && (
+        <li>
+          <fieldset
+            aria-label={tr('player.similarSeed')}
+            className="flex h-[22px] items-center rounded-full bg-[var(--color-panel-2)] p-0.5 text-label font-semibold"
+          >
+            {(['a', 'b'] as const).map((deck) => {
+              const off = !seed.loaded[deck]
+              return (
+                <button
+                  key={deck}
+                  type="button"
+                  data-testid={`similar-seed-${deck}`}
+                  aria-pressed={seed.deck === deck}
+                  aria-disabled={off || undefined}
+                  onClick={() => {
+                    if (!off && seed.deck !== deck) seed.onPick(deck)
+                  }}
+                  className={`press h-full rounded-full px-2 aria-disabled:opacity-40 ${
+                    seed.deck === deck
+                      ? deck === 'a'
+                        ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                        : 'bg-[var(--color-warn)]/15 text-[var(--color-warn-label)]'
+                      : 'text-fg-dim hover:text-fg'
+                  }`}
+                >
+                  {deck.toUpperCase()}
+                </button>
+              )
+            })}
+          </fieldset>
+        </li>
+      )}
       {similar && (
         <FilterChip
           testid="active-filter-similar"
-          Icon={AudioWaveform}
+          Icon={similar.pairs ? PairsIcon : AudioWaveform}
           label={similar.title}
           onRemove={similar.onClose}
         />

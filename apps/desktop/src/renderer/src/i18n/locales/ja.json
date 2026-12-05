@@ -560,7 +560,13 @@
     "onB": "デッキB",
     "otherPrograms": "別々のプログラムの曲です",
     "filterKeyFits": "Aに合うキー",
-    "filterBpmNear": "AのBPMから±6%以内"
+    "filterBpmNear": "AのBPMから±6%以内",
+    "soundsLike": "似たサウンド",
+    "pairs": "ペア",
+    "pairsOf": "{{title}} のペア",
+    "needsA": "A にトラックを読み込んで",
+    "similarSeed": "似ている曲の基準",
+    "pairedWithA": "A とペア"
   },
   "commands": {
     "add": "ファイル追加",

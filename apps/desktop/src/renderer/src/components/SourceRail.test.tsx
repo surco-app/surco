@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DJ_PROGRAMS } from '../../../shared/djProgram'
 import type { PlaylistSource } from '../../../shared/types'
 import i18n from '../i18n'
 import { RAIL_WIDTH } from '../lib/columnLayout'
+import { hoverTooltip } from '../test/tooltip'
 import { SourceRail } from './SourceRail'
 
 afterEach(cleanup)
@@ -475,6 +477,77 @@ describe('SourceRail', () => {
       expect(screen.getByTestId('source-rail-copies')).toHaveAttribute('aria-pressed', 'true')
       expect(screen.getByTestId('source-rail-rekordbox')).toHaveAttribute('aria-pressed', 'false')
       expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'false')
+    })
+  })
+  describe('player tools', () => {
+    const renderTools = (
+      tools: Partial<NonNullable<React.ComponentProps<typeof SourceRail>['player']>> | null,
+    ) => {
+      const props = {
+        loaded: true,
+        similarReady: true,
+        onSimilar: vi.fn(),
+        onPairs: vi.fn(),
+        view: null,
+        ...tools,
+      }
+      render(
+        <SourceRail
+          width={RAIL_WIDTH}
+          showNames={false}
+          onToggleNames={vi.fn()}
+          sidebarShown
+          onToggleSidebar={vi.fn()}
+          copies={COPIES}
+          onHide={vi.fn()}
+          sources={['traktor']}
+          active="traktor"
+          onSelect={vi.fn()}
+          player={tools === null ? undefined : props}
+        />,
+      )
+      return props
+    }
+
+    // Finding a B starts from A: what sounds like it and what it already pairs with, one
+    // click away under the programs, and only where the decks are.
+    it('offers the tracks that sound like A and its pairs only in the player', () => {
+      renderTools(null)
+      expect(screen.queryByTestId('rail-similar')).toBeNull()
+      expect(screen.queryByTestId('rail-pairs')).toBeNull()
+      cleanup()
+      const props = renderTools({ view: 'pairs' })
+      fireEvent.click(screen.getByTestId('rail-similar'))
+      expect(props.onSimilar).toHaveBeenCalledTimes(1)
+      fireEvent.click(screen.getByTestId('rail-pairs'))
+      expect(props.onPairs).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('rail-pairs')).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByTestId('rail-similar')).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    // Both search from A's track: with A empty there is nothing to start from, and the
+    // buttons stay in place, dimmed, saying why.
+    it('keeps both off with no track on A', () => {
+      const props = renderTools({ loaded: false })
+      for (const id of ['rail-similar', 'rail-pairs']) {
+        const button = screen.getByTestId(id)
+        expect(button).toHaveAttribute('aria-disabled', 'true')
+        expect(button).toHaveAccessibleDescription(i18n.t('player.needsA'))
+        expect(hoverTooltip(button)).toContain(i18n.t('player.needsA'))
+        fireEvent.click(button)
+      }
+      expect(props.onSimilar).not.toHaveBeenCalled()
+      expect(props.onPairs).not.toHaveBeenCalled()
+    })
+
+    // The engine off is not a dead end: the button looks off but still asks to turn it on.
+    it('invites to turn on the similar engine when it is off', () => {
+      const props = renderTools({ similarReady: false })
+      const button = screen.getByTestId('rail-similar')
+      expect(button).toHaveAttribute('data-dimmed', 'true')
+      expect(button).not.toHaveAttribute('aria-disabled')
+      fireEvent.click(button)
+      expect(props.onSimilar).toHaveBeenCalledTimes(1)
     })
   })
 })

@@ -787,4 +787,35 @@ describe('TrackListHeader filters against A', () => {
     fireEvent.click(screen.getByTestId('filter-bpm-near'))
     expect(setFilterSelection).toHaveBeenLastCalledWith({ ...EMPTY_FILTER, bpmNear: null })
   })
+  // In the player the view can start from either deck: A is where the DJ starts, but once a
+  // B sounds right, what sounds like B is the next place to look.
+  it('switches the sound-alike seed between the decks in the view’s header', () => {
+    const onPick = vi.fn()
+    renderHeader({
+      similar: {
+        title: 'Alpha',
+        onClose: vi.fn(),
+        seed: { deck: 'a', loaded: { a: true, b: true }, onPick },
+      },
+    })
+    expect(screen.getByTestId('similar-seed-a')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('similar-seed-b')).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(screen.getByTestId('similar-seed-b'))
+    expect(onPick).toHaveBeenLastCalledWith('b')
+    cleanup()
+    renderHeader({
+      similar: {
+        title: 'Alpha',
+        onClose: vi.fn(),
+        seed: { deck: 'a', loaded: { a: true, b: false }, onPick },
+      },
+    })
+    expect(screen.getByTestId('similar-seed-b')).toHaveAttribute('aria-disabled', 'true')
+    onPick.mockClear()
+    fireEvent.click(screen.getByTestId('similar-seed-b'))
+    expect(onPick).not.toHaveBeenCalled()
+    cleanup()
+    renderHeader({ similar: { title: 'Alpha', onClose: vi.fn() } })
+    expect(screen.queryByTestId('similar-seed-a')).toBeNull()
+  })
 })

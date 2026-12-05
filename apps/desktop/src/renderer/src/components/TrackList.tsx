@@ -179,6 +179,8 @@ interface Props {
   offDeck?: ReadonlySet<string>
   // The track on deck A, in Lista as in the player: each row then says how it sits with it.
   deckA?: { bpm?: number; key?: string }
+  // The rows already saved as a pair with the track on A, by track id.
+  pairedWithA?: ReadonlySet<string>
 }
 
 export type MenuState = {
@@ -431,6 +433,7 @@ interface RowProps {
   vsA: boolean
   tempoShift: number | null
   keyFit: 'fits' | 'clashes' | null
+  pairedWithA: boolean
 }
 
 // The room each row keeps for its deck buttons in the player: three 40 px buttons (→A, →B
@@ -507,6 +510,7 @@ const TrackRow = memo(function TrackRow({
   vsA,
   tempoShift,
   keyFit,
+  pairedWithA,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const quality = trackQuality(t)
@@ -1269,6 +1273,21 @@ const TrackRow = memo(function TrackRow({
                   </span>
                 )}
                 {vsA && (
+                  <span data-testid="row-pair-slot" className="flex w-3 shrink-0 items-center">
+                    {pairedWithA && (
+                      <span
+                        data-testid="row-pair"
+                        role="img"
+                        aria-label={tr('player.pairedWithA')}
+                        className="group/dot relative flex items-center text-fg-faint"
+                      >
+                        <MatchingIcon size={12} />
+                        <Tooltip label={tr('player.pairedWithA')} align="end" scope="dot" />
+                      </span>
+                    )}
+                  </span>
+                )}
+                {vsA && (
                   <span className="flex w-1.5 shrink-0 items-center">
                     {keyFit && (
                       <span
@@ -1618,6 +1637,7 @@ export const TrackList = memo(function TrackList({
   onDeckB,
   offDeck,
   deckA,
+  pairedWithA,
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [refocusId, setRefocusId] = useState<string | null>(null)
@@ -1988,6 +2008,7 @@ export const TrackList = memo(function TrackList({
         vsA={deckA !== undefined}
         tempoShift={deckA ? bpmShift(bpmOf(t) ?? undefined, deckA.bpm) : null}
         keyFit={deckA ? keyHint(t.meta.key, deckA.key) : null}
+        pairedWithA={deckA !== undefined && (pairedWithA?.has(t.id) ?? false)}
       />
     </Fragment>
   )

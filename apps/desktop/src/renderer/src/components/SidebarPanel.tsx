@@ -45,6 +45,7 @@ export function SidebarPanel({
   newPlaylistRef,
   missingFiles,
   hideToReview,
+  player,
 }: {
   showSidebar: boolean
   sidebarPeek: boolean
@@ -75,6 +76,7 @@ export function SidebarPanel({
   newPlaylistRef: React.ComponentProps<typeof SourceTree>['newPlaylistRef']
   missingFiles: Record<string, number>
   hideToReview: () => void
+  player?: React.ComponentProps<typeof SourceRail>['player']
 }): React.JSX.Element {
   return (
     <>
@@ -112,6 +114,7 @@ export function SidebarPanel({
       >
         <SourceRail
           dropsInTracks={dragging && browser.source !== null}
+          player={player}
           sidebarShown={showSidebar}
           onToggleSidebar={() => {
             setSidebarPeek(false)
