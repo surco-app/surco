@@ -13336,7 +13336,40 @@ describe('App player mode', () => {
     fireEvent.click(screen.getAllByTestId('track-row')[1])
     toPlayer()
     await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
-    expect(read).toHaveBeenCalledWith('/m/b.wav')
+    expect(read).toHaveBeenCalledWith('traktor:HD/:m/:b.wav')
+  })
+
+  // Main reads a deck's cues by the program its id names, and a bare path names rekordbox:
+  // a Traktor track has to go on the deck as Traktor's, or the deck shows no wave or grid.
+  it('gives a Traktor row its own deck id so the deck finds its wave and grid', async () => {
+    const read = openTraktor(
+      vi.fn<Api['cues']['trackCues']>(async (id) =>
+        id === 'traktor:HD/:m/:b.wav'
+          ? {
+              contentId: id,
+              analysed: true,
+              grid: [{ ms: 0, beat: 1, bpm: 128 }],
+              strong: [],
+              phrases: [],
+              cues: [{ id: '0', ms: 8000, kind: 1, color: 1 }],
+              wave: null,
+              durationMs: 60000,
+              fingerprint: 'f0',
+              gridFingerprint: '',
+            }
+          : null,
+      ),
+    )
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    toPlayer()
+    await waitFor(() =>
+      expect(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-pad-A')).toHaveAttribute(
+        'data-set',
+        'true',
+      ),
+    )
+    expect(read).not.toHaveBeenCalledWith('/m/b.wav')
   })
 
   // Walking the list for the next B must not swap what is on the decks: only loading does.
@@ -13352,7 +13385,7 @@ describe('App player mode', () => {
     )
     expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav')
     expect(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-deck-empty')).toBeVisible()
-    expect(read).not.toHaveBeenCalledWith('/m/a.wav')
+    expect(read).not.toHaveBeenCalledWith('traktor:HD/:m/:a.wav')
   })
 
   // One Esc is one step: back to the list with the row still picked, not also deselected.
@@ -13376,7 +13409,7 @@ describe('App player mode', () => {
     fireEvent.click(screen.getAllByTestId('track-row')[1])
     fireEvent.click(screen.getByTestId('source-rail-tracks'))
     await waitFor(() => expect(screen.queryByTestId('mix-decks')).toBeNull())
-    expect(read).not.toHaveBeenCalledWith('/m/b.wav')
+    expect(read).not.toHaveBeenCalledWith('traktor:HD/:m/:b.wav')
     fireEvent.click(screen.getByTestId('source-rail-traktor'))
     await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
   })

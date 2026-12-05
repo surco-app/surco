@@ -4511,11 +4511,31 @@ export default function App(): React.JSX.Element {
   const dismissSimilar = useStableCallback(() => saveSettings({ similarInviteDismissed: true }))
   const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
   const mix = useMixDecks(pausePlayer)
+  // A row goes on a deck as its library's track. Main reads a deck's cues by the program
+  // its id names and takes a bare path for rekordbox's, so outside rekordbox the deck gets
+  // the playlist entry's own id (traktor:, engine:, serato:, virtualdj:), the one the cue
+  // editor reads, and not the path the pairs are kept by.
+  const deckTrackOf = useCallback(
+    (row: TrackItem): DeckTrack | undefined => {
+      if (!sourceProgram) return undefined
+      const entryId = playlistScope?.contentOf.get(row.id)
+      if (sourceProgram === 'rekordbox') {
+        const known = collectionById.get(entryId ?? '')
+        return known?.path ? { ...known, program: sourceProgram } : undefined
+      }
+      const path = playlistScope?.rowPathOf.get(row.id) ?? row.inputPath
+      const known = programById.get(path.normalize('NFC'))
+      return known
+        ? { ...known, contentId: entryId ?? known.contentId, program: sourceProgram }
+        : undefined
+    },
+    [sourceProgram, playlistScope, collectionById, programById],
+  )
   // Matching reads the open tab's library, so its tracks belong to that program.
   const mixSeed = useMemo(
     (): DeckTrack | undefined =>
-      matchingSeed?.path ? { ...matchingSeed, program: sourceProgram ?? 'files' } : undefined,
-    [matchingSeed, sourceProgram],
+      matchingSeed?.path && selected ? deckTrackOf(selected) : undefined,
+    [matchingSeed, selected, deckTrackOf],
   )
   // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
   // library to read its wave and grid from, so Files and Music show the list whatever it says.
