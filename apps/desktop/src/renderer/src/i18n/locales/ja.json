@@ -551,7 +551,10 @@
     "volumeValue": "{{pct}}%",
     "mute": "ミュート",
     "reveal": "リストで再生中のトラックを表示",
-    "close": "プレイヤーを閉じる"
+    "close": "プレイヤーを閉じる",
+    "list": "リスト",
+    "mode": "プレイヤー",
+    "needsLibrary": "プレイヤーにはDJライブラリの波形とグリッドが必要です"
   },
   "commands": {
     "add": "ファイル追加",
@@ -625,6 +628,7 @@
     "toggleListPositions": "番号を表示/非表示",
     "toggleRailNames": "ソース名を表示/非表示",
     "toggleSidebar": "サイドバーを表示/非表示",
+    "togglePlayer": "リストとプレイヤーを切り替える",
     "confetti": "紙吹雪を飛ばす 🎉",
     "trimStartBack": "先頭のカットを手前へ微調整",
     "trimStartForward": "先頭のカットを後ろへ微調整",

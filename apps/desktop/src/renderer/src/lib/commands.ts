@@ -339,6 +339,8 @@ export interface CommandDeps {
   toggleListPositions: () => void
   toggleRailNames: () => void
   toggleSidebar: () => void
+  // Null while the open tab cannot show the player.
+  togglePlayer: (() => void) | null
   // Empties every metadata field on the current selection (the Editor's clear button).
   clearMeta: () => void
   // Fills tags on the current selection by parsing each file name (the Editor's derive button).
@@ -494,6 +496,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     toggleListPositions,
     toggleRailNames,
     toggleSidebar,
+    togglePlayer,
     clearMeta,
     deriveTags,
     fillMeasured,
@@ -1301,6 +1304,14 @@ export function buildCommands(deps: CommandDeps): Command[] {
       hint: hintFor('toggle-sidebar'),
       enabled: true,
       run: toggleSidebar,
+    },
+    {
+      id: 'toggle-player',
+      group: 'app',
+      title: tr('commands.togglePlayer'),
+      hint: hintFor('toggle-player'),
+      enabled: togglePlayer !== null,
+      run: () => togglePlayer?.(),
     },
     {
       id: 'help',

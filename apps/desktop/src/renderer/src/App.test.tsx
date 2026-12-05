@@ -13263,6 +13263,124 @@ describe('App normalize peak preferences', () => {
   })
 })
 
+describe('App player mode', () => {
+  const entry = (path: string) => ({
+    path,
+    separator: false,
+    meta: {},
+    contentId: `traktor:HD/:m/:${path.split('/').pop()}`,
+  })
+  function openTraktor(trackCues = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)) {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
+      cues: { trackCues },
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([entry('/m/a.wav'), entry('/m/b.wav')]),
+        },
+      }),
+    })
+    return trackCues
+  }
+  async function openPlaylist(): Promise<void> {
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId('source-node-u1'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+  }
+  const toPlayer = () => fireEvent.click(screen.getByTestId('player-switch-player'))
+
+  // The player is another way of seeing the same tab, not another place: the playlist, the
+  // list and the picked row are the ones the DJ left, both ways.
+  it('switches the tab to the player and back, keeping the list where it was', async () => {
+    openTraktor()
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    const list = screen.getByTestId('track-list-scroll')
+    toPlayer()
+    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    expect(screen.getByTestId('player-switch-player')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('track-list-scroll')).toBe(list)
+    expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('source-node-u1')).toHaveAttribute('aria-current', 'true')
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+    expect(screen.getByTestId('track-list-scroll')).toBe(list)
+    expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
+  })
+
+  // The player is for finding pairs: the editor would take the room the list needs.
+  it('hides the editor in the player', async () => {
+    openTraktor()
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
+    toPlayer()
+    expect(screen.queryByTestId('editor-scroll')).toBeNull()
+  })
+
+  // Entering with a track picked and nothing on A is "let me try something with this one".
+  it('loads the picked track on A when entering with A empty', async () => {
+    const read = openTraktor()
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    toPlayer()
+    await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
+    expect(read).toHaveBeenCalledWith('/m/b.wav')
+  })
+
+  // Walking the list for the next B must not swap what is on the decks: only loading does.
+  it('changing the picked row in the player loads nothing on the decks', async () => {
+    const read = openTraktor()
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    toPlayer()
+    await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true'),
+    )
+    expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav')
+    expect(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-deck-empty')).toBeVisible()
+    expect(read).not.toHaveBeenCalledWith('/m/a.wav')
+  })
+
+  // The switch has a key like the sidebar's, so the DJ flips views without the mouse.
+  it('toggles the player with ⌘⇧P', async () => {
+    openTraktor()
+    await openPlaylist()
+    fireEvent.keyDown(document.body, { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true })
+    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true })
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+  })
+
+  // A loose file has no library behind it, so the decks would get neither its wave nor its
+  // grid: Files keeps the switch in view, dimmed, with the reason.
+  it('dims the player in Files, where the decks cannot read a wave or a grid', async () => {
+    openTraktor()
+    await renderApp()
+    await addTwoTracks()
+    const player = screen.getByTestId('player-switch-player')
+    expect(player).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('group', { name: i18n.t('player.needsLibrary') })).toContainElement(
+      player,
+    )
+    fireEvent.keyDown(document.body, { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true })
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+  })
+})
+
 describe('App keyboard shortcuts', () => {
   // ⌘K (Ctrl+K off macOS) opens the command palette from anywhere, and Escape closes
   // it — the two keys the global handler special-cases before any track command.
@@ -18163,7 +18281,7 @@ describe('App empty screen offers a single way in', () => {
     const add = await screen.findByTestId('add-files')
     expect(add).toHaveTextContent('Drop your tracks here')
     expect(screen.getByTestId('empty-pick-hint')).toHaveTextContent('⌘O to choose')
-    expect(screen.queryByRole('group')).toBeNull()
+    expect(within(screen.getByRole('main')).queryByRole('group')).toBeNull()
     expect(screen.queryByText('Bring in tracks')).toBeNull()
     expect(screen.queryByText('Tidy the library')).toBeNull()
     expect(screen.queryByText('Or start here.')).toBeNull()

@@ -551,7 +551,10 @@
     "volumeValue": "{{pct}} %",
     "mute": "Couper le son",
     "reveal": "Afficher le morceau en cours dans la liste",
-    "close": "Fermer le lecteur"
+    "close": "Fermer le lecteur",
+    "list": "Liste",
+    "mode": "Lecteur",
+    "needsLibrary": "Le lecteur a besoin de la forme d’onde et de la grille d’une bibliothèque DJ"
   },
   "commands": {
     "add": "Ajouter des fichiers",
@@ -625,6 +628,7 @@
     "toggleListPositions": "Afficher ou masquer les numéros",
     "toggleRailNames": "Afficher ou masquer le nom des sources",
     "toggleSidebar": "Afficher ou masquer la barre latérale",
+    "togglePlayer": "Basculer entre la liste et le lecteur",
     "confetti": "Lancer des confettis 🎉",
     "trimStartBack": "Reculer la coupe de début",
     "trimStartForward": "Avancer la coupe de début",

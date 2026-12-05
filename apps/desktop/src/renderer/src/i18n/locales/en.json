@@ -551,7 +551,10 @@
     "volumeValue": "{{pct}}%",
     "mute": "Mute",
     "reveal": "Show the playing track in the list",
-    "close": "Close player"
+    "close": "Close player",
+    "list": "List",
+    "mode": "Player",
+    "needsLibrary": "The player needs the wave and grid of a DJ library"
   },
   "commands": {
     "add": "Add files",
@@ -625,6 +628,7 @@
     "toggleListPositions": "Show or hide the numbers",
     "toggleRailNames": "Show or hide the source names",
     "toggleSidebar": "Show or hide the sidebar",
+    "togglePlayer": "Switch between the list and the player",
     "confetti": "Throw confetti 🎉",
     "trimStartBack": "Nudge the head cut back",
     "trimStartForward": "Nudge the head cut forward",

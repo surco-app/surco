@@ -113,6 +113,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     toggleListPositions: () => {},
     toggleRailNames: () => {},
     toggleSidebar: () => {},
+    togglePlayer: () => {},
     clearMeta: () => {},
     deriveTags: () => {},
     numberTracks: () => {},

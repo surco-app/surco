@@ -404,6 +404,10 @@ const PasteTracklistModal = lazyChunk(() =>
 const SessionWizard = lazyChunk(() =>
   import('./components/SessionWizard').then((m) => ({ default: m.SessionWizard })),
 )
+// The decks come with the editor's Matching section, so the player loads them only when opened.
+const PlayerDecks = lazyChunk(() =>
+  import('./components/MixDecks').then((m) => ({ default: m.PlayerDecks })),
+)
 
 // Warms the main-process Discogs caches for a hovered track: the search the editor
 // runs on open, plus the top release behind it. Both are cached by the main
@@ -4513,6 +4517,17 @@ export default function App(): React.JSX.Element {
       matchingSeed?.path ? { ...matchingSeed, program: sourceProgram ?? 'files' } : undefined,
     [matchingSeed, sourceProgram],
   )
+  // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
+  // library to read its wave and grid from, so Files and Music show the list whatever it says.
+  const [playerMode, setPlayerMode] = useState(false)
+  const playerOff = sourceProgram === null ? tr('player.needsLibrary') : undefined
+  const inPlayer = playerMode && playerOff === undefined
+  const setPlayer = useStableCallback((on: boolean) => {
+    if (on && !mix.a.track && mixSeed) mix.loadA(mixSeed)
+    setPlayerMode(on)
+  })
+  const togglePlayer = useStableCallback(() => setPlayer(!inPlayer))
+  const toList = useStableCallback(() => setPlayer(false))
   const seedKey = matchingSeed?.key
   const seedBpm = matchingSeed?.bpm
   const similarProps = useMemo(
@@ -5428,6 +5443,7 @@ export default function App(): React.JSX.Element {
       toggleListPositions,
       toggleRailNames,
       toggleSidebar,
+      togglePlayer: playerOff === undefined ? togglePlayer : null,
       clearMeta,
       deriveTags,
       fillMeasured,
@@ -5807,8 +5823,16 @@ export default function App(): React.JSX.Element {
                   primary={reviewAction}
                   usbPill={usbPill}
                   queuePill={queuePill}
+                  player={inPlayer}
+                  onPlayer={setPlayer}
+                  playerOff={playerOff}
                 />
               </div>
+              {inPlayer && (
+                <Suspense fallback={null}>
+                  <PlayerDecks mix={mix} onList={toList} />
+                </Suspense>
+              )}
 
               <div className="relative flex min-h-0 flex-1">
                 <SidebarPanel
@@ -5881,11 +5905,11 @@ export default function App(): React.JSX.Element {
                     // styling hangs off a data attribute rather than a class so the drop state
                     // is readable in the DOM (and in tests) as state, not as styling.
                     data-drop-over={(dragging && !browser.source) || undefined}
-                    style={{ width: columns.widths.list }}
+                    style={inPlayer ? undefined : { width: columns.widths.list }}
                     // Clips its own children: the player enters on translateY(100%), so without
                     // this it is briefly drawn a card's height below the column and the page
                     // grows a scrollbar that flashes and disappears.
-                    className="drop-column relative flex min-h-0 shrink-0 flex-col overflow-hidden bg-[var(--color-ink)]"
+                    className={`drop-column relative flex min-h-0 flex-col overflow-hidden bg-[var(--color-ink)] ${inPlayer ? 'min-w-0 flex-1' : 'shrink-0'}`}
                   >
                     <div
                       ref={listScrollRef}
@@ -6205,7 +6229,7 @@ export default function App(): React.JSX.Element {
                   </aside>
                 )}
 
-                {showList && (
+                {showList && !inPlayer && (
                   <ResizeHandle
                     onPointerDown={(e) => columns.startResize('list', e)}
                     // Fitting to content only means something once there are track names to
@@ -6215,7 +6239,7 @@ export default function App(): React.JSX.Element {
                   />
                 )}
 
-                {!copiesOpen && (
+                {!copiesOpen && !inPlayer && (
                   <main
                     className="flex min-w-0 flex-1 flex-col bg-[var(--color-panel)]"
                     style={

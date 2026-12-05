@@ -551,7 +551,10 @@
     "volumeValue": "{{pct}} %",
     "mute": "Disattiva audio",
     "reveal": "Mostra nell'elenco il brano in riproduzione",
-    "close": "Chiudi il player"
+    "close": "Chiudi il player",
+    "list": "Lista",
+    "mode": "Player",
+    "needsLibrary": "Il player ha bisogno della forma d’onda e della griglia di una libreria DJ"
   },
   "commands": {
     "add": "Aggiungi file",
@@ -625,6 +628,7 @@
     "toggleListPositions": "Mostra o nascondi i numeri",
     "toggleRailNames": "Mostra o nascondi i nomi delle sorgenti",
     "toggleSidebar": "Mostra o nascondi la barra laterale",
+    "togglePlayer": "Passa dalla lista al player e viceversa",
     "confetti": "Lancia coriandoli 🎉",
     "trimStartBack": "Sposta indietro il taglio d'inizio",
     "trimStartForward": "Sposta avanti il taglio d'inizio",

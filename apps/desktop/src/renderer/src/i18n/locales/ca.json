@@ -551,7 +551,10 @@
     "volumeValue": "{{pct}} %",
     "mute": "Silenciar",
     "reveal": "Mostrar a la llista la pista que sona",
-    "close": "Tancar el reproductor"
+    "close": "Tancar el reproductor",
+    "list": "Llista",
+    "mode": "Reproductor",
+    "needsLibrary": "El reproductor necessita la forma d’ona i la graella d’una biblioteca DJ"
   },
   "commands": {
     "add": "Afegir fitxers",
@@ -625,6 +628,7 @@
     "toggleListPositions": "Mostrar o amagar els números",
     "toggleRailNames": "Mostrar o amagar els noms de les fonts",
     "toggleSidebar": "Mostrar o amagar la barra lateral",
+    "togglePlayer": "Alternar entre la llista i el reproductor",
     "confetti": "Llançar confeti 🎉",
     "trimStartBack": "Moure el tall d'entrada enrere",
     "trimStartForward": "Moure el tall d'entrada endavant",

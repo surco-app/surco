@@ -551,7 +551,10 @@
     "volumeValue": "{{pct}} %",
     "mute": "Stummschalten",
     "reveal": "Den laufenden Track in der Liste zeigen",
-    "close": "Player schließen"
+    "close": "Player schließen",
+    "list": "Liste",
+    "mode": "Player",
+    "needsLibrary": "Der Player braucht die Wellenform und das Beatgrid einer DJ-Bibliothek"
   },
   "commands": {
     "add": "Dateien hinzufügen",
@@ -625,6 +628,7 @@
     "toggleListPositions": "Nummern ein- oder ausblenden",
     "toggleRailNames": "Quellennamen ein- oder ausblenden",
     "toggleSidebar": "Seitenleiste ein- oder ausblenden",
+    "togglePlayer": "Zwischen Liste und Player wechseln",
     "confetti": "Konfetti werfen 🎉",
     "trimStartBack": "Anfangsschnitt zurück",
     "trimStartForward": "Anfangsschnitt vor",

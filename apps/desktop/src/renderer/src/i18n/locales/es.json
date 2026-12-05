@@ -551,7 +551,10 @@
     "volumeValue": "{{pct}} %",
     "mute": "Silenciar",
     "reveal": "Mostrar la pista en reproducción en la lista",
-    "close": "Cerrar reproductor"
+    "close": "Cerrar reproductor",
+    "list": "Lista",
+    "mode": "Reproductor",
+    "needsLibrary": "El reproductor necesita la onda y la rejilla de una biblioteca DJ"
   },
   "commands": {
     "add": "Añadir archivos",
@@ -625,6 +628,7 @@
     "toggleListPositions": "Mostrar u ocultar los números",
     "toggleRailNames": "Mostrar u ocultar los nombres de las fuentes",
     "toggleSidebar": "Mostrar u ocultar la barra lateral",
+    "togglePlayer": "Cambiar entre la lista y el reproductor",
     "confetti": "Lanzar confeti 🎉",
     "trimStartBack": "Mover el corte de entrada atrás",
     "trimStartForward": "Mover el corte de entrada adelante",

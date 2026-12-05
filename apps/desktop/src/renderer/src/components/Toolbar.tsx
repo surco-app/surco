@@ -16,6 +16,7 @@ import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BatchSummary } from '../lib/batch'
 import { type SweepTask, sweepTasks } from '../lib/progress'
+import { PlayerSwitch } from './PlayerSwitch'
 import { SweepsPill, sweepText } from './SweepsPill'
 import { Tooltip } from './Tooltip'
 
@@ -72,6 +73,10 @@ interface Props {
   // toolbar only places it, so a byte tick never re-renders the toolbar.
   usbPill?: React.ReactNode
   queuePill?: React.ReactNode
+  player: boolean
+  onPlayer: (on: boolean) => void
+  // Why the open tab cannot show the player, which dims its side of the switch.
+  playerOff?: string
 }
 
 // The window's title-bar toolbar: the auto-match and analyze-quality sweeps, the progress of whatever runs, and the always-present
@@ -115,6 +120,9 @@ export const Toolbar = memo(function Toolbar({
   primary,
   usbPill,
   queuePill,
+  player,
+  onPlayer,
+  playerOff,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const tasks = sweepTasks({ importing, analysis, matching, similar })
@@ -145,6 +153,12 @@ export const Toolbar = memo(function Toolbar({
         className="flex items-center gap-2"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
+        <PlayerSwitch
+          on={player}
+          onChange={onPlayer}
+          disabled={playerOff !== undefined}
+          disabledReason={playerOff}
+        />
         {trackCount > 0 && (
           <>
             {/* Analyze, auto-match and review are the crate-wide sweeps, in the order the work

@@ -10,6 +10,7 @@ import type { DeckTrack, MixDeckControls, MixDecks } from '../hooks/useMixDecks'
 import i18n from '../i18n'
 import { runKeyClaim } from '../lib/spaceClaim'
 import { MatchingSection } from './MatchingSection'
+import { MixDecks as MixDecksView } from './MixDecks'
 
 const SEED: CollectionTrack = {
   contentId: '1',
@@ -1208,5 +1209,71 @@ describe('the decks in a short window', () => {
     for (const letter of ['a', 'b']) {
       expect(screen.getByTestId(`mix-side-${letter}`).style.flexDirection).toBe('')
     }
+  })
+})
+
+describe('the decks in the player', () => {
+  function renderPlayer(mix: MixDecks, onList = vi.fn()): { onList: typeof onList } {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MixDecksView mix={mix} compact={false} onList={onList} />
+      </QueryClientProvider>,
+    )
+    return { onList }
+  }
+
+  // In the player the decks are not a full screen to leave but one of the tab's two views, so
+  // the bar's way out names the view it goes back to.
+  it('goes back to the list from the bar, which reads Lista', () => {
+    const { onList } = renderPlayer(mixOf())
+    expect(screen.getByTestId('mix-exit')).toHaveTextContent(i18n.t('player.list'))
+    fireEvent.click(screen.getByTestId('mix-exit'))
+    expect(onList).toHaveBeenCalledTimes(1)
+  })
+
+  // Esc leaves the player as it left full screen, but a field keeps it, so clearing a search
+  // never drops the DJ out of the decks.
+  it('goes back to the list with Escape from the player', () => {
+    const { onList } = renderPlayer(mixOf())
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(onList).toHaveBeenCalledTimes(1)
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.focus()
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(onList).toHaveBeenCalledTimes(1)
+    field.remove()
+  })
+
+  // The list sits under the decks in the player and is how the DJ finds the next track, so
+  // its arrows and its rows' Return stay its own; Space still starts both decks.
+  it('leaves the list its keys and keeps Space for both decks', () => {
+    const mix = mixOf()
+    renderPlayer(mix)
+    const row = document.createElement('div')
+    row.setAttribute('role', 'option')
+    row.tabIndex = 0
+    const rowKey = vi.fn()
+    row.addEventListener('keydown', rowKey)
+    document.body.append(row)
+    row.focus()
+    fireEvent.keyDown(row, { key: 'Enter' })
+    expect(rowKey).toHaveBeenCalled()
+    expect(mix.a.play).not.toHaveBeenCalled()
+    expect(runKeyClaim('next')).toBe(false)
+    expect(runKeyClaim('list-top')).toBe(false)
+    expect(runKeyClaim('play')).toBe(true)
+    expect(mix.a.play).toHaveBeenCalled()
+    expect(mix.b.play).toHaveBeenCalled()
+    row.remove()
+  })
+
+  // The player's decks change only when the DJ loads a track on them, never on their own.
+  it('loads nothing on the decks by itself', () => {
+    const mix = mixOf()
+    renderPlayer(mix)
+    expect(mix.loadA).not.toHaveBeenCalled()
+    expect(mix.loadB).not.toHaveBeenCalled()
+    expect(mix.load).not.toHaveBeenCalled()
   })
 })

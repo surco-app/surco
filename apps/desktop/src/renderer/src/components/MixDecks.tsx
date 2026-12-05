@@ -1339,11 +1339,35 @@ export function MixQuantize({ mix }: { mix: Decks }): React.JSX.Element {
 
 const ignore = () => {}
 
+const IGNORED = {
+  next: ignore,
+  prev: ignore,
+  'list-top': ignore,
+  'list-bottom': ignore,
+  'list-page-up': ignore,
+  'list-page-down': ignore,
+  'section-next': ignore,
+  'section-prev': ignore,
+  remove: ignore,
+  'process-current': ignore,
+  'clear-meta': ignore,
+  'process-all': ignore,
+  'derive-tags': ignore,
+}
+const OWN_RETURN = 'button, a, [role="button"], [role="option"]'
+const OVER_THE_PLAYER = '[aria-modal="true"], [role="menu"]'
+
 // Full screen the window is the mix, so its keys are the mix's. Space and Return start or
 // stop both decks, to hear the blend, while each deck's ▶ stays its own. The list stays
 // mounted behind: its Return opens the mini player and its arrows would change the track
 // on A, so they never get there. A control in the mix keeps its own Return.
-function useMixKeys(mix: Decks, root: React.RefObject<HTMLDivElement | null>): void {
+// In the player the list is in view under the decks and is how the next track is found, so
+// it keeps its keys and every control keeps its Return; Esc goes back to the list.
+function useMixKeys(
+  mix: Decks,
+  root: React.RefObject<HTMLDivElement | null>,
+  onList: (() => void) | undefined,
+): void {
   const both = useRef(() => {})
   both.current = () => {
     if (mix.a.playing || mix.b.playing) {
@@ -1354,62 +1378,60 @@ function useMixKeys(mix: Decks, root: React.RefObject<HTMLDivElement | null>): v
       mix.b.play()
     }
   }
+  const toList = useRef(onList)
+  toList.current = onList
+  const player = onList !== undefined
   useEffect(() => {
-    const release = claimKeys(
-      {
-        play: () => both.current(),
-        next: ignore,
-        prev: ignore,
-        'list-top': ignore,
-        'list-bottom': ignore,
-        'list-page-up': ignore,
-        'list-page-down': ignore,
-        'section-next': ignore,
-        'section-prev': ignore,
-        remove: ignore,
-        'process-current': ignore,
-        'clear-meta': ignore,
-        'process-all': ignore,
-        'derive-tags': ignore,
-      },
-      { over: true },
-    )
+    const play = () => both.current()
+    const release = claimKeys(player ? { play } : { play, ...IGNORED }, { over: true })
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
       if (e.isComposing) return
       const at = e.target instanceof Element ? e.target : null
       if (isTypingTarget(at as HTMLElement | null)) return
-      const own = at?.closest?.('button, a, [role="button"], [role="option"]')
-      if (own && root.current?.contains(own)) return
+      const own = at?.closest?.(OWN_RETURN)
+      if (own && (player || root.current?.contains(own))) return
       e.preventDefault()
       e.stopPropagation()
       if (!e.repeat) both.current()
     }
+    // Heard after the page's own handlers, so an Esc that closed something there stays theirs.
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return
+      const at = e.target instanceof Element ? e.target : null
+      if (isTypingTarget(at as HTMLElement | null)) return
+      if (document.querySelector(OVER_THE_PLAYER) || at?.closest(OVER_THE_PLAYER)) return
+      toList.current?.()
+    }
     window.addEventListener('keydown', onKey, true)
+    if (player) window.addEventListener('keydown', onEscape)
     return () => {
       release()
       window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('keydown', onEscape)
     }
-  }, [root])
+  }, [root, player])
 }
 
 // The mix the Matching section opens full screen: both zoomed waves stacked edge to edge on
 // top so the beats stand one above the other, the two decks below them mirrored, A on the
 // left and B on the right, and what to try next underneath. The editor track is on A and the
-// candidate on B.
+// candidate on B. The player shows the same decks with no seed: only loading changes them.
 export function MixDecks({
   seed,
   candidate,
   mix,
   next,
   onSave,
+  onList,
   compact,
 }: {
-  seed: DeckTrack
-  candidate: CollectionTrack | undefined
+  seed?: DeckTrack
+  candidate?: CollectionTrack
   mix: Decks
-  next: React.ReactNode
-  onSave: (track: CollectionTrack) => void
+  next?: React.ReactNode
+  onSave?: (track: CollectionTrack) => void
+  onList?: () => void
   compact: boolean
 }): React.JSX.Element {
   // Both decks show the same number of bars: with sync B's bars last as long as A's, so
@@ -1418,11 +1440,12 @@ export function MixDecks({
   const onZoom = (dir: 'in' | 'out') => setZoom((z) => zoomStep(z, dir))
   const loading = useRef({ mix, seed, candidate })
   loading.current = { mix, seed, candidate }
-  const seedId = seed.contentId
+  const seedId = seed?.contentId
   const candidateId = candidate?.contentId
   // biome-ignore lint/correctness/useExhaustiveDependencies: loading follows the tracks the section offers, not each render of the mix.
   useEffect(() => {
     const { mix, seed, candidate } = loading.current
+    if (!seed) return
     mix.loadA(seed)
     // The candidates come from the editor track's own library.
     if (candidate) mix.load({ ...candidate, program: seed.program })
@@ -1432,7 +1455,7 @@ export function MixDecks({
   const drops = useMeeting(a, b)
   const beats = useBarBeats(a, b)
   const root = useRef<HTMLDivElement>(null)
-  useMixKeys(mix, root)
+  useMixKeys(mix, root, onList)
   const latest = useRef(mix)
   latest.current = mix
   // The decks outlive the view, which only full screen shows: closing it would leave them
@@ -1457,6 +1480,7 @@ export function MixDecks({
         meter={<BeatMeter a={beats.a} b={beats.b} />}
         drops={<DropsPill drops={drops} onAlign={mix.alignDrops} />}
         quantize={<MixQuantize mix={mix} />}
+        onList={onList}
       />
       <div
         data-testid="mix-lanes"
@@ -1498,6 +1522,25 @@ export function MixDecks({
         />
       </div>
       {next}
+    </div>
+  )
+}
+
+// The player's decks: across the window under the toolbar, over the tab's tree and list.
+export function PlayerDecks({
+  mix,
+  onList,
+}: {
+  mix: Decks
+  onList: () => void
+}): React.JSX.Element {
+  const compact = useCompactDecks()
+  return (
+    <div
+      data-testid="player-decks"
+      className="shrink-0 border-b border-[var(--color-line)] px-8 pb-3"
+    >
+      <MixDecks mix={mix} compact={compact} onList={onList} />
     </div>
   )
 }
