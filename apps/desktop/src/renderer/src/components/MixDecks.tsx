@@ -93,8 +93,8 @@ const SYNC_ON = {
   B: 'aria-pressed:bg-[var(--color-warn)] aria-pressed:text-[var(--color-on-accent)]',
 } as const
 const TONE = { A: 'var(--color-accent)', B: 'var(--color-warn)' } as const
-// The sketch's platter: as big as the deck row allows, smaller in a low window.
-const PLATTER_SIZE = 'clamp(128px, 20vh, 176px)'
+// djay 6's platter: a tenth of the window wide, so the deck row stays short.
+const PLATTER_SIZE = 'clamp(112px, 10vw, 144px)'
 // A DJM channel meter: green up to the top fifth, amber in it, as on its ladder of LEDs.
 const METER_SEGMENTS = 15
 const METER_HOT = 0.8
@@ -632,9 +632,9 @@ function DeckPlay({
   )
 }
 
-// The deck's platter: its cover turned into a disc, the ring round it filled as far as the
-// track has played, painted from the playhead so playing draws nothing else again. Clicking
-// it does nothing: it is not a jog.
+// The deck's platter as in djay: a thin ring filled as far as the track has played, a thick
+// mark riding it, and a dark disc with the tempo, BPM and key. Both are painted from the
+// playhead so playing draws nothing else again. Clicking it does nothing: it is not a jog.
 function Platter({
   view,
   hint,
@@ -646,6 +646,7 @@ function Platter({
   const { keyNotation } = useAppSettings()
   const { letter, deck, track, head } = view
   const ring = useRef<HTMLDivElement>(null)
+  const mark = useRef<HTMLDivElement>(null)
   const durationMs = deck.durationMs
   useLayoutEffect(() => {
     const paint = (): void => {
@@ -654,6 +655,7 @@ function Platter({
       const played = Math.min(1, Math.max(0, head.get() / Math.max(durationMs, 1)))
       el.dataset.progress = played.toFixed(2)
       el.style.background = `conic-gradient(${TONE[letter]} ${played * 360}deg, var(--color-panel-2) 0)`
+      if (mark.current) mark.current.style.transform = `rotate(${played * 360}deg)`
     }
     paint()
     return head.subscribe(paint)
@@ -668,29 +670,22 @@ function Platter({
         width: PLATTER_SIZE,
         height: PLATTER_SIZE,
         boxShadow: deck.playing
-          ? `0 0 0 1px var(--color-line), 0 0 28px color-mix(in srgb, ${TONE[letter]} 35%, transparent)`
+          ? `0 0 0 1px var(--color-line), 0 0 18px color-mix(in srgb, ${TONE[letter]} 22%, transparent)`
           : '0 0 0 1px var(--color-line)',
       }}
-      className="shrink-0 rounded-full p-[5px] transition-shadow duration-300 motion-reduce:transition-none"
+      className="relative shrink-0 rounded-full p-[3px] transition-shadow duration-300 motion-reduce:transition-none"
     >
-      <div className="relative size-full overflow-hidden rounded-full">
-        <TrackCover
-          path={track?.path ?? null}
-          size="100%"
-          radius="50%"
-          testid={`mix-platter-cover-${letter.toLowerCase()}`}
-        />
+      <div className="relative flex size-full items-center justify-center rounded-full bg-[var(--color-field)]">
         <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[radial-gradient(circle,color-mix(in_srgb,var(--color-scrim)_55%,transparent)_0_36%,color-mix(in_srgb,var(--color-scrim)_25%,transparent)_37%_100%)]"
-        />
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-px text-[var(--color-on-scrim)]">
+          style={{ width: '72%', height: '72%' }}
+          className="flex flex-col items-center justify-center gap-px rounded-full bg-[var(--color-panel)] text-fg"
+        >
           <Slot
             testid="mix-pitch"
             widest={tr('editor.matchingMixPitch', {
               pitch: `+${formatFixed(88.88, 2, i18n.language)}`,
             })}
-            className="justify-items-center text-[11px] leading-4 opacity-70"
+            className="justify-items-center text-[10px] leading-3 text-fg-dim"
           >
             {deck.liveBpm !== undefined && (
               <span data-testid="mix-pitch" className="col-start-1 row-start-1">
@@ -703,7 +698,7 @@ function Platter({
           <Slot
             testid="mix-bpm"
             widest={formatFixed(888.88, 2, i18n.language)}
-            className="justify-items-center text-[28px] leading-[30px] font-bold tracking-[-0.02em]"
+            className="justify-items-center text-[20px] leading-[22px] font-bold tracking-[-0.02em]"
           >
             {deck.liveBpm !== undefined && (
               <span data-testid="mix-bpm" className="col-start-1 row-start-1">
@@ -711,6 +706,7 @@ function Platter({
               </span>
             )}
           </Slot>
+          <span aria-hidden="true" className="h-px w-8 bg-[var(--color-line-strong)]" />
           <span
             data-testid="mix-platter-key"
             data-fits={hint === null ? undefined : hint === 'fits'}
@@ -725,6 +721,17 @@ function Platter({
             {track?.key && keyIn(track.key, keyNotation)}
           </span>
         </div>
+      </div>
+      <div
+        ref={mark}
+        data-testid="mix-platter-mark"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+      >
+        <span
+          style={{ backgroundColor: TONE[letter] }}
+          className="absolute top-0 left-1/2 h-4 w-1.5 -translate-x-1/2 rounded-full"
+        />
       </div>
     </div>
   )
@@ -952,7 +959,11 @@ function DeckPanel({
             )}
           </button>
         </div>
-        <div data-testid={`mix-pads-${id}`} className="grid min-w-0 flex-1 grid-cols-4 gap-1.5">
+        <div
+          data-testid={`mix-pads-${id}`}
+          style={{ height: PLATTER_SIZE }}
+          className="grid min-w-0 flex-1 grid-cols-4 grid-rows-2 gap-1.5"
+        >
           {HOT_KINDS.map((kind, index) => {
             const hot = view.cues.find((c) => c.kind === kind)
             const name = hot ? deck.cues.find((c) => c.kind === kind)?.name : undefined
@@ -967,7 +978,7 @@ function DeckPanel({
                 title={hot ? formatTime(hot.ms / 1000) : undefined}
                 disabled={!hot}
                 onClick={moved(() => deck.jumpHot(index))}
-                className={`press flex h-11 min-w-0 flex-col justify-between overflow-hidden rounded-lg px-1.5 py-1.5 text-left ${
+                className={`press flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-lg px-1.5 py-1.5 text-left ${
                   hot
                     ? 'bg-[var(--color-panel-2)] transition-colors hover:bg-[var(--color-hover)] motion-reduce:transition-none'
                     : 'border border-dashed border-[var(--color-line-strong)]'
@@ -1206,10 +1217,14 @@ function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): R
   )
 }
 
-// As tall as the smallest platter, so the deck row never grows past it in a low window.
+// As tall as the platter, so the deck row is no taller than it.
 function Mixer({ mix }: { mix: Decks }): React.JSX.Element {
   return (
-    <div data-testid="mix-mixer" className="flex h-32 w-[170px] justify-center gap-4">
+    <div
+      data-testid="mix-mixer"
+      style={{ height: PLATTER_SIZE }}
+      className="flex w-[170px] justify-center gap-4"
+    >
       <Channel letter="A" deck={mix.a} />
       <Channel letter="B" deck={mix.b} />
     </div>

@@ -986,6 +986,37 @@ describe('the two decks full screen', () => {
     expect(screen.getByTestId('mix-platter-b')).toHaveAttribute('data-progress', '0.00')
   })
 
+  // Vicent asked for djay 6's proportions: a platter a tenth of the window wide, whose cover
+  // already sits in the deck's header, so it must not repeat it.
+  it('draws a djay-sized platter without a cover', () => {
+    renderSection(mixOf())
+    maximize()
+    for (const letter of ['a', 'b']) {
+      const platter = screen.getByTestId(`mix-platter-${letter}`)
+      expect(platter.style.width).toBe('clamp(112px, 10vw, 144px)')
+      expect(platter.style.height).toBe('clamp(112px, 10vw, 144px)')
+      expect(within(platter).queryByTestId(`mix-platter-cover-${letter}`)).toBeNull()
+    }
+    expect(screen.getByTestId('mix-mixer').style.height).toBe('clamp(112px, 10vw, 144px)')
+    expect(screen.getByTestId('mix-pads-a').style.height).toBe('clamp(112px, 10vw, 144px)')
+  })
+
+  // The thick mark on the ring is where the track is, readable from across the booth.
+  it("turns the platter's mark with the track", async () => {
+    let at = 0
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, position: () => at }
+    renderSection(mix)
+    maximize()
+    const mark = within(screen.getByTestId('mix-platter-a')).getByTestId('mix-platter-mark')
+    expect(mark.style.transform).toBe('rotate(0deg)')
+    at = 60_000
+    await waitFor(() => expect(mark.style.transform).toBe('rotate(72deg)'))
+    expect(
+      within(screen.getByTestId('mix-platter-b')).getByTestId('mix-platter-mark').style.transform,
+    ).toBe('rotate(0deg)')
+  })
+
   // The glow says which deck is sounding without reading anything.
   it('lights the platter only while its deck plays', () => {
     const mix = mixOf()
