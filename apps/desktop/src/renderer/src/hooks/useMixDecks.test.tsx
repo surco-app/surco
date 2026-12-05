@@ -320,6 +320,20 @@ describe('useMixDecks: two decks', () => {
     expect(a.currentTime).toBeCloseTo(75, 6)
   })
 
+  // A hot cue on a CDJ plays from its point: a stopped deck starts there, a playing one
+  // carries on from it, so one press is how the DJ hears the track from that cue.
+  it('plays from a hot cue, whether the deck was stopped or playing', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.jumpHot(0))
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    expect(a.paused).toBe(false)
+    expect(a.currentTime).toBeCloseTo(45, 6)
+    act(() => hook.result.current.a.jumpHot(2))
+    expect(a.currentTime).toBeCloseTo(75, 6)
+    expect(a.paused).toBe(false)
+  })
+
   // A CDJ's CUE: the place the DJ last aimed at with the deck stopped is where CUE takes
   // it back to, stopped, ready to start again from the same beat.
   it('goes back to the last cue point and stops there', async () => {

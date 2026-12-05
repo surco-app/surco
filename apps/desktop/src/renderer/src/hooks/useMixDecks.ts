@@ -690,10 +690,13 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
       if (!deck) return
       whenReady(deck, () => {
         const hot = deck.info?.cues.find((c) => c.kind === HOT_KINDS[letter])
-        if (hot) seek(which, hot.ms)
+        if (!hot) return
+        seek(which, hot.ms)
+        // A CDJ's hot cue plays from its point: a stopped deck starts there.
+        if (deck.el?.paused) start(deck)
       })
     },
-    [deckOf, whenReady, seek],
+    [deckOf, whenReady, seek, start],
   )
 
   const jump = useCallback(
