@@ -1051,6 +1051,7 @@
     "matchingMixEarly": "B {{beats}} tempos adiantado",
     "matchingMixLineUp": "Alinhar os drops",
     "mixBeatOf": "{{deck}}, tempo {{beat}}",
+    "mixExit": "Sair",
     "matchingMixFits": "Combina",
     "matchingMixClashes": "Destoa",
     "matchingMixJumpBack": "Voltar",

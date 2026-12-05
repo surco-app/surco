@@ -1051,6 +1051,7 @@
     "matchingMixEarly": "B {{beats}} Schläge zu früh",
     "matchingMixLineUp": "Drops ausrichten",
     "mixBeatOf": "{{deck}}, Schlag {{beat}}",
+    "mixExit": "Beenden",
     "matchingMixFits": "Passt",
     "matchingMixClashes": "Beißt sich",
     "matchingMixJumpBack": "Zurückspringen",

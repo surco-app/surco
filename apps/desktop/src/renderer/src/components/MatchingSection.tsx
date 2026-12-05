@@ -17,7 +17,7 @@ import { foldText } from '../lib/normalizeText'
 import { useAppSettings } from '../lib/settingsContext'
 import { PILL_TEXT } from './ListRow'
 import { SuggestionActions, TrackLine } from './MatchingSuggestions'
-import { MixDecks, MixQuantize } from './MixDecks'
+import { MixDecks } from './MixDecks'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { MatchingIcon } from './SourceIcons'
@@ -445,18 +445,19 @@ export function MatchingSection({
       data-testid="matching-section"
       className={
         full
-          ? 'flex h-full flex-col pt-6'
+          ? 'flex h-full flex-col'
           : 'mt-6 border-t border-[var(--color-line)] pt-6 compact:mt-3 compact:pt-3'
       }
     >
-      <SectionHeader
-        sectionId="matching"
-        title={tr('editor.matchingTitle')}
-        open={open}
-        onToggle={onToggle}
-        maximizable={mix !== undefined && mixSeed !== undefined}
-        right={full && mix ? <MixQuantize mix={mix} /> : undefined}
-      />
+      {!full && (
+        <SectionHeader
+          sectionId="matching"
+          title={tr('editor.matchingTitle')}
+          open={open}
+          onToggle={onToggle}
+          maximizable={mix !== undefined && mixSeed !== undefined}
+        />
+      )}
       <Body open={open || full}>
         {full && mix && mixSeed ? (
           <MixDecks

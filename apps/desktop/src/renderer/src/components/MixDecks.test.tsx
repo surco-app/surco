@@ -158,6 +158,11 @@ const maximize = () =>
     fireEvent.click(document.querySelector('[data-maximize-for="matching"]') as HTMLElement)
   })
 
+const exitMix = () =>
+  act(() => {
+    fireEvent.click(screen.getByTestId('mix-exit'))
+  })
+
 const deck = (letter: 'a' | 'b') => within(screen.getByTestId(`mix-deck-${letter}`))
 const lane = (letter: 'a' | 'b') => within(screen.getByTestId(`mix-lane-${letter}`))
 
@@ -283,6 +288,45 @@ describe('the two decks full screen', () => {
     expect(mix.a.play).not.toHaveBeenCalled()
   })
 
+  // The section header's fold arrow folds nothing in the mix, so the window gets a bar of its
+  // own with the mix's controls instead of a header that only offers to restore.
+  it("replaces the section header with the mix's own bar", () => {
+    renderSection(mixOf())
+    maximize()
+    expect(document.querySelector('[data-maximize-for="matching"]')).toBeNull()
+    expect(screen.queryByText(i18n.t('editor.matchingTitle'))).toBeNull()
+    const bar = within(screen.getByTestId('mix-bar'))
+    expect(bar.getByTestId('mix-beat-a')).toBeInTheDocument()
+    expect(bar.getByTestId('mix-drops')).toBeInTheDocument()
+    expect(bar.getByTestId('mix-quantize')).toBeInTheDocument()
+  })
+
+  // Esc is the section's own listener; the button is for whoever reaches for the mouse, and
+  // leaving must stop the decks like any other way out.
+  it('leaves full screen and stops both decks from Exit', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    maximize()
+    exitMix()
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+    expect(mix.a.pause).toHaveBeenCalled()
+    expect(mix.b.pause).toHaveBeenCalled()
+  })
+
+  // What is being tried is read from the bar; with no candidate yet it names A alone.
+  it('names A and B in the bar, and A alone while B is empty', () => {
+    renderSection(mixOf())
+    maximize()
+    expect(screen.getByTestId('mix-bar-a')).toHaveTextContent('Here We Go')
+    expect(screen.getByTestId('mix-bar-b')).toHaveTextContent('Kisses Of Fire')
+    cleanup()
+    clearMaximizedSection()
+    renderSection(mixOf({ b: deckOf(undefined) }), { similar: [] })
+    maximize()
+    expect(screen.getByTestId('mix-bar-a')).toHaveTextContent('Here We Go')
+    expect(screen.queryByTestId('mix-bar-b')).toBeNull()
+  })
+
   // Leaving full screen leaves the mix: decks nobody can see or stop any more must not
   // keep playing under the editor.
   it('stops both decks when full screen closes', () => {
@@ -290,7 +334,7 @@ describe('the two decks full screen', () => {
     renderSection(mix)
     maximize()
     expect(mix.a.pause).not.toHaveBeenCalled()
-    maximize()
+    exitMix()
     expect(screen.queryByTestId('mix-decks')).toBeNull()
     expect(mix.a.pause).toHaveBeenCalled()
     expect(mix.b.pause).toHaveBeenCalled()

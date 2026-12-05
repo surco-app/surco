@@ -1051,6 +1051,7 @@
     "matchingMixEarly": "B {{beats}} beats early",
     "matchingMixLineUp": "Line up the drops",
     "mixBeatOf": "{{deck}}, beat {{beat}}",
+    "mixExit": "Exit",
     "matchingMixFits": "Fits",
     "matchingMixClashes": "Clashes",
     "matchingMixJumpBack": "Jump back",

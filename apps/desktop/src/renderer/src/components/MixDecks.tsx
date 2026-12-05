@@ -47,6 +47,7 @@ import { CueWave, type WaveCue } from './CueWave'
 import { CueWaveDetail } from './CueWaveDetail'
 import { Knob } from './Knob'
 import { PILL_TEXT } from './ListRow'
+import { MixBar } from './MixBar'
 import { SegmentedControl } from './SegmentedControl'
 import { Select } from './Select'
 import { Tooltip } from './Tooltip'
@@ -338,7 +339,7 @@ function DropsPill({ drops, onAlign }: { drops: string; onAlign: () => void }): 
   const value = Number(drops.slice(1))
   const lineUp = tr('editor.matchingMixLineUp')
   return (
-    <div className="col-start-2 flex h-6 items-center justify-center">
+    <div className="flex h-6 items-center">
       {kind === 'o' || kind === 'l' ? (
         <button
           type="button"
@@ -411,7 +412,7 @@ function BeatMeter({ a, b }: { a: BarBeat; b: BarBeat }): React.JSX.Element {
     )
   }
   return (
-    <div className="col-start-2 flex justify-center">
+    <div className="flex justify-center">
       <div className="flex h-[25px] w-[132px] flex-col justify-between">
         {row('A', a)}
         {row('B', b)}
@@ -948,7 +949,7 @@ function Mixer({ mix }: { mix: Decks }): React.JSX.Element {
   )
 }
 
-// Quantize keeps every jump of both decks on the groove, so it sits over both, in the header.
+// Quantize keeps every jump of both decks on the groove, so it sits over both, in the bar.
 export function MixQuantize({ mix }: { mix: Decks }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
@@ -1062,11 +1063,16 @@ export function MixDecks({
     [],
   )
   return (
-    <div ref={root} data-testid="mix-decks" className="mt-3 flex min-h-0 flex-1 flex-col">
-      <div className="grid min-h-[216px] flex-1 grid-cols-[7rem_minmax(0,1fr)] grid-rows-[auto_minmax(88px,1fr)_auto_minmax(88px,1fr)] gap-x-3 gap-y-1.5">
-        <DropsPill drops={drops} onAlign={mix.alignDrops} />
+    <div ref={root} data-testid="mix-decks" className="flex min-h-0 flex-1 flex-col">
+      <MixBar
+        a={a.track}
+        b={b.track}
+        meter={<BeatMeter a={beats.a} b={beats.b} />}
+        drops={<DropsPill drops={drops} onAlign={mix.alignDrops} />}
+        quantize={<MixQuantize mix={mix} />}
+      />
+      <div className="mt-3 grid min-h-[182px] flex-1 grid-cols-[7rem_minmax(0,1fr)] grid-rows-[minmax(88px,1fr)_minmax(88px,1fr)] gap-x-3 gap-y-1.5">
         <Lane view={a} zoom={zoom} onZoom={onZoom} />
-        <BeatMeter a={beats.a} b={beats.b} />
         <Lane view={b} zoom={zoom} onZoom={onZoom} />
       </div>
       <div className="mt-5 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-5">

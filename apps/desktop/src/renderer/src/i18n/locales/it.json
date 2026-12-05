@@ -1051,6 +1051,7 @@
     "matchingMixEarly": "B in anticipo di {{beats}} battiti",
     "matchingMixLineUp": "Allinea i drop",
     "mixBeatOf": "{{deck}}, battito {{beat}}",
+    "mixExit": "Esci",
     "matchingMixFits": "Si sposa",
     "matchingMixClashes": "Stona",
     "matchingMixJumpBack": "Salta indietro",
