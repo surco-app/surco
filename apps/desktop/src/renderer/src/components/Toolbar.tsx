@@ -142,7 +142,7 @@ export const Toolbar = memo(function Toolbar({
   const analysisLabel = spoken('analyze')
   return (
     <header
-      className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--color-line)] pr-3 pl-24"
+      className="@container flex h-12 shrink-0 items-center justify-between border-b border-[var(--color-line)] pr-3 pl-24"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       <div role="status" className="sr-only">
@@ -240,7 +240,9 @@ export const Toolbar = memo(function Toolbar({
                   aria-hidden="true"
                 />
               )}
-              <span>{tr('header.analyzeQualityLabel')}</span>
+              {/* Below 70rem the Lista and Reproductor switch leaves no room for the words: the
+                  sweeps keep their icons, and the words stay in the tooltip and the name. */}
+              <span className="@max-[70rem]:sr-only">{tr('header.analyzeQualityLabel')}</span>
               <Tooltip
                 label={
                   analysisLabel ||
@@ -287,7 +289,9 @@ export const Toolbar = memo(function Toolbar({
                   <span>{tr('header.addToken')}</span>
                 </>
               )}
-              {(matching || !needsToken) && <span>{tr('header.autoMatchLabel')}</span>}
+              {(matching || !needsToken) && (
+                <span className="@max-[70rem]:sr-only">{tr('header.autoMatchLabel')}</span>
+              )}
               <Tooltip
                 label={
                   matching
@@ -309,7 +313,7 @@ export const Toolbar = memo(function Toolbar({
               className="press group relative flex h-8 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
             >
               <SpellCheck className="h-4 w-4" aria-hidden="true" />
-              <span>{tr('header.reviewLabel')}</span>
+              <span className="@max-[70rem]:sr-only">{tr('header.reviewLabel')}</span>
               <Tooltip label={tr('header.menu.review')} hint={hintFor('list-review')} align="end" />
             </button>
           </>
