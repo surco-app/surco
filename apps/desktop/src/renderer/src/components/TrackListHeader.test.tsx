@@ -761,3 +761,30 @@ describe('TrackListHeader more menu entrance', () => {
     expect(openMenu()).toHaveAttribute('data-bare', 'false')
   })
 })
+
+describe('TrackListHeader filters against A', () => {
+  // One tap narrows the list to the B candidates for what is on A, without going through the
+  // filter menu; with A empty there is nothing to compare against, so they are not offered.
+  it('offers the A filters only while A holds a track, and toggles each one', () => {
+    const setFilterSelection = vi.fn()
+    renderHeader({ setFilterSelection })
+    expect(screen.queryByTestId('filter-key-fits')).toBeNull()
+    expect(screen.queryByTestId('filter-bpm-near')).toBeNull()
+    cleanup()
+    renderHeader({
+      setFilterSelection,
+      deckALoaded: true,
+      filterSelection: { ...EMPTY_FILTER, bpmNear: 'bpmNear' },
+    })
+    expect(screen.getByTestId('filter-key-fits')).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByTestId('filter-bpm-near')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('filter-key-fits'))
+    expect(setFilterSelection).toHaveBeenLastCalledWith({
+      ...EMPTY_FILTER,
+      bpmNear: 'bpmNear',
+      keyFits: 'keyFits',
+    })
+    fireEvent.click(screen.getByTestId('filter-bpm-near'))
+    expect(setFilterSelection).toHaveBeenLastCalledWith({ ...EMPTY_FILTER, bpmNear: null })
+  })
+})

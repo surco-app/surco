@@ -44,8 +44,10 @@ import type { DuplicateRank } from '../lib/duplicateRanks'
 import { formatTime } from '../lib/duration'
 import { edgeScrollStep } from '../lib/edgeScroll'
 import type { GridNote } from '../lib/gridNote'
+import { bpmShift, keyHint } from '../lib/mixTest'
 import { coastDistance, releaseVelocity, type TrailPoint } from '../lib/momentum'
 import { prefersReducedMotion } from '../lib/motion'
+import { formatFixed } from '../lib/numberFormat'
 import { isMacOS } from '../lib/platform'
 import { moveBefore } from '../lib/playlistEdits'
 import { orderKeysOf, rowKeys } from '../lib/playlistView'
@@ -64,7 +66,7 @@ import type { ClickMods } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
 import { useAppSettings } from '../lib/settingsContext'
 import { formatShortcut } from '../lib/shortcuts'
-import { sourceFormat, type TrackQuality, trackQuality, unanalysedIn } from '../lib/triage'
+import { bpmOf, sourceFormat, type TrackQuality, trackQuality, unanalysedIn } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { CleanSpark } from './CleanSpark'
 import {
@@ -175,6 +177,8 @@ interface Props {
   onDeckB?: string
   // Rows the decks cannot take: not a track of the open program's library.
   offDeck?: ReadonlySet<string>
+  // The track on deck A, in Lista as in the player: each row then says how it sits with it.
+  deckA?: { bpm?: number; key?: string }
 }
 
 export type MenuState = {
@@ -422,6 +426,11 @@ interface RowProps {
   onLoadB?: (id: string) => void
   onDeck?: 'a' | 'b'
   offDeck: boolean
+  // Against the track on A, only while A holds one: the pitch this row would need and
+  // whether its key sits with A's. Primitives, so the memoized row skips A's other changes.
+  vsA: boolean
+  tempoShift: number | null
+  keyFit: 'fits' | 'clashes' | null
 }
 
 // The room each row keeps for its deck buttons in the player: three 40 px buttons (→A, →B
@@ -493,6 +502,9 @@ const TrackRow = memo(function TrackRow({
   onLoadB,
   onDeck,
   offDeck,
+  vsA,
+  tempoShift,
+  keyFit,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const quality = trackQuality(t)
@@ -674,6 +686,7 @@ const TrackRow = memo(function TrackRow({
   const waveHandoff = useSkeletonHandoff(showWaves && shown.waiting, showWaves && !shown.waiting)
   const { keyNotation, density } = useAppSettings()
   const key = t.meta.key ? keyIn(t.meta.key, keyNotation) : ''
+  const fitLabel = tr(keyFit === 'fits' ? 'editor.matchingMixFits' : 'editor.matchingMixClashes')
   const unanalyzed = unanalysedIn(t)
   // Shared by each mark's hover tooltip and its sr-only twin, so what a screen reader
   // hears is the same sentence the pointer reveals.
@@ -990,6 +1003,23 @@ const TrackRow = memo(function TrackRow({
                     )}
                   </span>
                 </span>
+                {vsA && (
+                  <span
+                    data-testid="row-bpm-slot"
+                    className={`flex w-[4.75rem] items-baseline justify-end gap-1 ${ROW_TRAILING}`}
+                  >
+                    {tempoShift !== null && (
+                      <>
+                        <span>{Math.round(bpmOf(t) ?? 0)}</span>
+                        <span data-testid="row-bpm-shift" className="text-label text-fg-faint">
+                          {tr('editor.matchingMixPitch', {
+                            pitch: `${tempoShift >= 0.05 ? '+' : tempoShift <= -0.05 ? '−' : ''}${formatFixed(Math.abs(tempoShift), 1, i18n.language)}`,
+                          })}
+                        </span>
+                      </>
+                    )}
+                  </span>
+                )}
                 <span data-testid="track-duration-slot" className={`min-w-[34px] ${ROW_TRAILING}`}>
                   {shown.duration !== undefined && (
                     <span data-testid="track-duration">{formatTime(shown.duration)}</span>
@@ -1228,6 +1258,25 @@ const TrackRow = memo(function TrackRow({
                   >
                     {`+${foldedMarks.length}`}
                     <Tooltip label={foldedMarks.join(' · ')} align="end" scope="dot" />
+                  </span>
+                )}
+                {vsA && (
+                  <span className="flex w-1.5 shrink-0 items-center">
+                    {keyFit && (
+                      <span
+                        data-testid="row-key-fit"
+                        data-fit={keyFit}
+                        role="img"
+                        aria-label={fitLabel}
+                        className={`group/dot relative h-1.5 w-1.5 rounded-full ${
+                          keyFit === 'fits'
+                            ? 'bg-[var(--color-good-label)]'
+                            : 'bg-[var(--color-warn-label)]'
+                        }`}
+                      >
+                        <Tooltip label={fitLabel} align="end" scope="dot" />
+                      </span>
+                    )}
                   </span>
                 )}
                 {key && (
@@ -1560,6 +1609,7 @@ export const TrackList = memo(function TrackList({
   onDeckA,
   onDeckB,
   offDeck,
+  deckA,
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [refocusId, setRefocusId] = useState<string | null>(null)
@@ -1927,6 +1977,9 @@ export const TrackList = memo(function TrackList({
         onLoadB={onLoadB}
         onDeck={t.id === onDeckB ? 'b' : t.id === onDeckA ? 'a' : undefined}
         offDeck={offDeck?.has(t.id) ?? false}
+        vsA={deckA !== undefined}
+        tempoShift={deckA ? bpmShift(bpmOf(t) ?? undefined, deckA.bpm) : null}
+        keyFit={deckA ? keyHint(t.meta.key, deckA.key) : null}
       />
     </Fragment>
   )

@@ -15,6 +15,8 @@ describe('sessionView', () => {
       listenFilter: 'unplayed',
       selectionFilter: 'selected',
       starsFilter: 'stars4',
+      keyFitsFilter: 'keyFits',
+      bpmNearFilter: 'bpmNear',
       playedPaths: new Set(['/music/a.wav']),
     })
     const view = JSON.parse(
@@ -39,6 +41,8 @@ describe('sessionView', () => {
         listen: 'unplayed',
         selection: 'selected',
         stars: 'stars4',
+        keyFits: 'keyFits',
+        bpmNear: 'bpmNear',
       },
       played: ['/music/a.wav'],
     })

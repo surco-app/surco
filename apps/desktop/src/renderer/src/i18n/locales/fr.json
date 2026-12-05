@@ -558,7 +558,9 @@
     "loadA": "Charger sur la platine A",
     "loadB": "Charger sur la platine B",
     "onB": "Sur B",
-    "otherPrograms": "Ils sont dans des logiciels différents"
+    "otherPrograms": "Ils sont dans des logiciels différents",
+    "filterKeyFits": "Tonalité qui s'accorde avec A",
+    "filterBpmNear": "BPM à ±6 % de A"
   },
   "commands": {
     "add": "Ajouter des fichiers",

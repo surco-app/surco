@@ -558,7 +558,9 @@
     "loadA": "デッキAに読み込む",
     "loadB": "デッキBに読み込む",
     "onB": "デッキB",
-    "otherPrograms": "別々のプログラムの曲です"
+    "otherPrograms": "別々のプログラムの曲です",
+    "filterKeyFits": "Aに合うキー",
+    "filterBpmNear": "AのBPMから±6%以内"
   },
   "commands": {
     "add": "ファイル追加",

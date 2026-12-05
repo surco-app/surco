@@ -558,7 +558,9 @@
     "loadA": "Carica sul deck A",
     "loadB": "Carica sul deck B",
     "onB": "Sul B",
-    "otherPrograms": "Sono in programmi diversi"
+    "otherPrograms": "Sono in programmi diversi",
+    "filterKeyFits": "Tonalità che si sposa con A",
+    "filterBpmNear": "BPM entro ±6% da A"
   },
   "commands": {
     "add": "Aggiungi file",

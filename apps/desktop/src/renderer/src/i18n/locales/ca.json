@@ -558,7 +558,9 @@
     "loadA": "Carrega al deck A",
     "loadB": "Carrega al deck B",
     "onB": "Al B",
-    "otherPrograms": "Són en programes diferents"
+    "otherPrograms": "Són en programes diferents",
+    "filterKeyFits": "To que encaixa amb A",
+    "filterBpmNear": "BPM a ±6 % d'A"
   },
   "commands": {
     "add": "Afegir fitxers",

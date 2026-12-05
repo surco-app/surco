@@ -13460,6 +13460,49 @@ describe('App player mode', () => {
     )
   })
 
+  // Finding a B is reading the list against A: each row says how it sits with A and one tap
+  // keeps only the ones that fit, in Lista as well, where the decks keep playing.
+  it('compares every row with the track on A and filters by it', async () => {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
+      readTags: vi.fn(async (path: string) =>
+        path === '/m/a.wav'
+          ? { ...emptyMetadata(), bpm: '128', key: '8A' }
+          : { ...emptyMetadata(), bpm: '100', key: '3B' },
+      ),
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { ...entry('/m/a.wav'), meta: { bpm: '128', key: '8A' } },
+            { ...entry('/m/b.wav'), meta: { bpm: '100', key: '3B' } },
+          ]),
+        },
+      }),
+    })
+    await openPlaylist()
+    expect(screen.queryByTestId('filter-key-fits')).toBeNull()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    toPlayer()
+    await waitFor(() => expect(screen.getAllByTestId('row-key-fit')).toHaveLength(2))
+    expect(screen.getAllByTestId('row-key-fit').map((dot) => dot.dataset.fit)).toEqual([
+      'fits',
+      'clashes',
+    ])
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    fireEvent.click(screen.getByTestId('filter-bpm-near'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.getByTestId('track-title')).toHaveTextContent(/^a$/)
+    fireEvent.click(screen.getByTestId('filter-bpm-near'))
+    fireEvent.click(screen.getByTestId('filter-key-fits'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.getByTestId('filter-key-fits')).toHaveAttribute('aria-pressed', 'true')
+  })
+
   // One Esc is one step: back to the list with the row still picked, not also deselected.
   it('goes back to the list with Escape from the player, keeping the picked row', async () => {
     openTraktor()

@@ -12,6 +12,7 @@ import { isFrom } from '../../../shared/trackOrigin'
 import type { PlaylistSource } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import type { CopyVerdict } from './bestCopy'
+import { bpmNear, keyHint } from './mixTest'
 import { foldText } from './normalizeText'
 import { gradedExt, isLowResCover, isTranscode, qualityVerdict, type Verdict } from './quality'
 
@@ -110,6 +111,9 @@ export type TagsFilter = 'missingRequired' | 'noCover' | 'smallCover' | 'noBpm' 
 export type ListenFilter = 'unplayed' | 'played'
 // The tracks selected in the list, to look at on their own before converting them.
 export type SelectionFilter = 'selected'
+// The player's one-tap filters, against the track on deck A.
+export type KeyFitsFilter = 'keyFits'
+export type BpmNearFilter = 'bpmNear'
 // The DJ's own rating: the unrated still to judge, or a floor of stars worth a set.
 export type StarsFilter = 'noStars' | 'stars3' | 'stars4' | 'stars5'
 
@@ -135,6 +139,8 @@ export interface FilterFacts {
   played: (track: TrackItem) => boolean
   selected: (track: TrackItem) => boolean
   autoMark: (track: TrackItem) => AutoMarkKind | undefined
+  // The track on deck A, which the player's filters compare each row with.
+  deckA: { bpm?: number; key?: string } | null
 }
 
 export const NO_FACTS: FilterFacts = {
@@ -146,6 +152,7 @@ export const NO_FACTS: FilterFacts = {
   played: () => false,
   selected: () => false,
   autoMark: () => undefined,
+  deckA: null,
 }
 
 // One selection per dimension, all combined with AND. `format` is the source container
@@ -161,6 +168,8 @@ export interface FilterSelection {
   selection: SelectionFilter | null
   stars: StarsFilter | null
   format: string | null
+  keyFits: KeyFitsFilter | null
+  bpmNear: BpmNearFilter | null
 }
 
 export const EMPTY_FILTER: FilterSelection = {
@@ -174,6 +183,8 @@ export const EMPTY_FILTER: FilterSelection = {
   selection: null,
   stars: null,
   format: null,
+  keyFits: null,
+  bpmNear: null,
 }
 
 export type FilterTab = PlaylistSource | null
@@ -298,6 +309,10 @@ export function matchesFilter(
   if (sel.selection && !facts.selected(track)) return false
   if (sel.stars && !matchesStars(track, sel.stars)) return false
   if (sel.format && sourceFormat(track) !== sel.format) return false
+  if (sel.keyFits && facts.deckA && keyHint(track.meta?.key, facts.deckA.key) === 'clashes')
+    return false
+  if (sel.bpmNear && facts.deckA && !bpmNear(bpmOf(track) ?? undefined, facts.deckA.bpm))
+    return false
   return true
 }
 
@@ -558,8 +573,12 @@ function numberOrNull(n: number): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+export function bpmOf(track: TrackItem): number | null {
+  return numberOrNull(Number.parseFloat(bpmText(track.meta?.bpm ?? '')))
+}
+
 const NUMERIC_SORTS: Partial<Record<TrackSort, (track: TrackItem) => number | null>> = {
-  bpm: (t) => numberOrNull(Number.parseFloat(bpmText(t.meta.bpm ?? ''))),
+  bpm: bpmOf,
   year: (t) => numberOrNull(Number.parseInt(t.meta.year ?? '', 10)),
   key: (t) => keyRanks.get((t.meta.key ?? '').trim().toLowerCase()) ?? null,
   quality: (t) => QUALITY_SEVERITY[trackQuality(t)] ?? null,

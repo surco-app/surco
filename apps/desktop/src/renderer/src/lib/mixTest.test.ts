@@ -4,6 +4,8 @@ import {
   barBeat,
   barsToDrop,
   beatAt,
+  bpmNear,
+  bpmShift,
   candidateAt,
   dropMeeting,
   dropsOf,
@@ -264,5 +266,32 @@ describe('keyHint', () => {
   it('says nothing when either key is unknown', () => {
     expect(keyHint('8A', undefined)).toBeNull()
     expect(keyHint('mystery', '8A')).toBeNull()
+  })
+})
+
+describe('bpmShift', () => {
+  // The % is what B's pitch slider would read to play at A's tempo: a 148 under a 144.44
+  // has to come down, so the row says minus, the way the deck's own % would.
+  it("gives the pitch B would need to reach A's tempo", () => {
+    expect(bpmShift(148, 144.44)).toBeCloseTo(-2.41, 2)
+    expect(bpmShift(140, 144.44)).toBeGreaterThan(0)
+  })
+
+  it('says nothing without both tempos', () => {
+    expect(bpmShift(undefined, 144)).toBeNull()
+    expect(bpmShift(128, undefined)).toBeNull()
+  })
+})
+
+describe('bpmNear', () => {
+  // ±6 % is as far as a CDJ's narrowest wide range takes B without the track sounding
+  // pitched; a row with no tempo cannot be ruled out, so it stays.
+  it('keeps tempos within 6 % of A and rows without a tempo', () => {
+    expect(bpmNear(150, 144)).toBe(true)
+    expect(bpmNear(152.7, 144)).toBe(false)
+    expect(bpmNear(135.4, 144)).toBe(true)
+    expect(bpmNear(135.3, 144)).toBe(false)
+    expect(bpmNear(undefined, 144)).toBe(true)
+    expect(bpmNear(150, undefined)).toBe(true)
   })
 })

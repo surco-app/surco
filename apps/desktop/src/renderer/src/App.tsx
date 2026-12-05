@@ -2911,6 +2911,15 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (autoMarkBatch && autoMarkBatch.list !== openList) dropMarkFilter()
   }, [autoMarkBatch, openList, dropMarkFilter])
+  const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
+  const mix = useMixDecks(pausePlayer)
+  const bpmA = mix.a.track?.bpm
+  const keyA = mix.a.track?.key
+  const loadedA = mix.a.track !== null
+  const deckAFacts = useMemo(
+    () => (loadedA ? { bpm: bpmA, key: keyA } : null),
+    [loadedA, bpmA, keyA],
+  )
   // What the filter asks about a row that the row does not carry: the fields Settings
   // require (the same rule that keeps Convert all off it) and the open playlist's cue drafts.
   const filterFacts = useMemo<FilterFacts>(
@@ -2935,6 +2944,7 @@ export default function App(): React.JSX.Element {
           ? batchMarks?.get(contentId)?.kind
           : undefined
       },
+      deckA: deckAFacts,
     }),
     [
       gridCheckOf,
@@ -2948,6 +2958,7 @@ export default function App(): React.JSX.Element {
       filteredSelection,
       markBatch,
       batchMarks,
+      deckAFacts,
     ],
   )
   const filterFactsRef = useRef(filterFacts)
@@ -2997,7 +3008,13 @@ export default function App(): React.JSX.Element {
   // renders when a pick made under the pointer is still waiting for the order to catch up.
   const listHovered = useRef(false)
   const [heldRelease, setHeldRelease] = useState(0)
-  const filterKey = filterSessionKey(filterSelection)
+  // With a filter against A on, a new track on A is a new question, so the rows kept from
+  // the last one's answer go.
+  const filterKey =
+    filterSessionKey(filterSelection) +
+    (filterSelection.keyFits || filterSelection.bpmNear
+      ? `|${deckAFacts?.bpm}|${deckAFacts?.key}`
+      : '')
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
   const {
@@ -4509,8 +4526,6 @@ export default function App(): React.JSX.Element {
     if (selected) showSimilar(selected)
   })
   const dismissSimilar = useStableCallback(() => saveSettings({ similarInviteDismissed: true }))
-  const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
-  const mix = useMixDecks(pausePlayer)
   // A row goes on a deck as its library's track. Main reads a deck's cues by the program
   // its id names and takes a bare path for rekordbox's, so outside rekordbox the deck gets
   // the playlist entry's own id (traktor:, engine:, serato:, virtualdj:), the one the cue
@@ -6090,6 +6105,7 @@ export default function App(): React.JSX.Element {
                             scrollRootRef={listScrollRef}
                             filterSelection={filterSelection}
                             setFilterSelection={setFilterSelection}
+                            deckALoaded={loadedA}
                             librarySource={librarySource}
                             similar={
                               similarTo
@@ -6276,6 +6292,7 @@ export default function App(): React.JSX.Element {
                               onDeckA={onDeckA}
                               onDeckB={onDeckB}
                               offDeck={offDeck}
+                              deckA={deckAFacts ?? undefined}
                             />
                           )}
                         </div>

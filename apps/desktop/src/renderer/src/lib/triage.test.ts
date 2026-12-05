@@ -552,6 +552,7 @@ describe('filters that read what App knows about a row', () => {
     played: () => false,
     selected: () => false,
     autoMark: () => undefined,
+    deckA: null,
   }
 
   // Which fields are required is a setting, and unsaved cues live in the cue editor's
@@ -1605,4 +1606,44 @@ describe('initialSortDir', () => {
     'key',
     'year',
   ] as const)('starts %s ascending', (sort) => expect(initialSortDir(sort)).toBe('asc'))
+})
+
+describe('filters against the track on A', () => {
+  const row = (id: string, meta: { bpm?: string; key?: string }) =>
+    ({ id, status: 'idle', meta: { bpm: '', key: '', ...meta } }) as unknown as TrackItem
+  const facts: FilterFacts = { ...NO_FACTS, deckA: { bpm: 144, key: '8A' } }
+  const ids = (sel: Partial<FilterSelection>, tracks: TrackItem[], over = facts) =>
+    tracks.filter((t) => matchesFilter(t, { ...EMPTY_FILTER, ...sel }, over)).map((t) => t.id)
+
+  // Looking for a B, a clash is the row to skip; a row with no key may still fit, so it stays
+  // for the DJ's ear rather than vanishing on a missing tag.
+  it('filters to keys that fit A, keeping rows without a key', () => {
+    const tracks = [
+      row('same', { key: '8A' }),
+      row('step', { key: '9A' }),
+      row('clash', { key: '3B' }),
+      row('none', {}),
+    ]
+    expect(ids({ keyFits: 'keyFits' }, tracks)).toEqual(['same', 'step', 'none'])
+  })
+
+  // ±6 % is how far B can be pitched before it stops sounding like itself.
+  it('filters to tempos within 6 % of A', () => {
+    const tracks = [
+      row('near', { bpm: '150' }),
+      row('far', { bpm: '160' }),
+      row('slow', { bpm: '120' }),
+      row('none', {}),
+    ]
+    expect(ids({ bpmNear: 'bpmNear' }, tracks)).toEqual(['near', 'none'])
+  })
+
+  // The buttons only show with A loaded; with A empty nothing is left to compare against,
+  // so a filter left on hides nothing.
+  it('hides nothing while A is empty', () => {
+    const tracks = [row('clash', { key: '3B', bpm: '90' })]
+    expect(
+      ids({ keyFits: 'keyFits', bpmNear: 'bpmNear' }, tracks, { ...facts, deckA: null }),
+    ).toEqual(['clash'])
+  })
 })

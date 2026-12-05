@@ -558,7 +558,9 @@
     "loadA": "Load on deck A",
     "loadB": "Load on deck B",
     "onB": "On B",
-    "otherPrograms": "They are in different programs"
+    "otherPrograms": "They are in different programs",
+    "filterKeyFits": "Key that fits A",
+    "filterBpmNear": "BPM within ±6% of A"
   },
   "commands": {
     "add": "Add files",

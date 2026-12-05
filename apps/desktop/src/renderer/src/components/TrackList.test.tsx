@@ -152,6 +152,7 @@ function renderList(
     onDeckA,
     onDeckB,
     offDeck,
+    deckA,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -179,6 +180,7 @@ function renderList(
     onDeckA?: string
     onDeckB?: string
     offDeck?: ReadonlySet<string>
+    deckA?: { bpm?: number; key?: string }
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -230,6 +232,7 @@ function renderList(
       onDeckA={onDeckA}
       onDeckB={onDeckB}
       offDeck={offDeck}
+      deckA={deckA}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -1357,6 +1360,41 @@ describe('TrackList', () => {
     fireEvent.click(screen.getAllByTestId('row-load-b')[1])
     expect(onLoadA).not.toHaveBeenCalled()
     expect(onLoadB).not.toHaveBeenCalled()
+  })
+
+  // With A loaded every row says what it takes to mix it in: the pitch B would need and
+  // whether its key sits with A's, so the DJ reads the candidates without trying each one.
+  // A row missing either keeps the room, so the rows' columns still line up.
+  it("shows each row's tempo shift and key fit against A", () => {
+    renderList(
+      [
+        track({ id: 'fast', meta: { bpm: '148', key: '9A' } }),
+        track({ id: 'clash', meta: { bpm: '144', key: '3B' } }),
+        track({ id: 'bare' }),
+      ],
+      null,
+      [],
+      { player: true, deckA: { bpm: 144.44, key: '8A' } },
+    )
+    const [fast, clash, bare] = screen.getAllByTestId('track-row')
+    expect(within(fast).getByTestId('row-bpm-shift').textContent).toMatch(/^[−-]2[.,]4 ?%$/)
+    expect(within(fast).getByTestId('row-key-fit')).toHaveAttribute('data-fit', 'fits')
+    expect(within(fast).getByTestId('row-key-fit')).toHaveAccessibleName(
+      i18n.t('editor.matchingMixFits'),
+    )
+    expect(within(clash).getByTestId('row-key-fit')).toHaveAttribute('data-fit', 'clashes')
+    expect(within(bare).queryByTestId('row-bpm-shift')).toBeNull()
+    expect(within(bare).queryByTestId('row-key-fit')).toBeNull()
+    expect(screen.getAllByTestId('row-bpm-slot')).toHaveLength(3)
+  })
+
+  // With nothing on A there is nothing to compare against, so the rows carry no A columns
+  // and no room for them, in Lista as in the player.
+  it('hides the A columns while A is empty', () => {
+    renderList([track({ id: 'a', meta: { bpm: '128', key: '8A' } })], null, [], { player: true })
+    expect(screen.queryByTestId('row-bpm-slot')).toBeNull()
+    expect(screen.queryByTestId('row-bpm-shift')).toBeNull()
+    expect(screen.queryByTestId('row-key-fit')).toBeNull()
   })
 
   // Outside the player the decks are not on screen, so Return keeps sounding the row in the
