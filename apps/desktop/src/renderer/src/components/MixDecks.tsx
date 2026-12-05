@@ -880,7 +880,7 @@ function DeckPanel({
     <section
       data-testid={`mix-deck-${id}`}
       aria-label={tr('editor.matchingMixDeck', { letter })}
-      className={`col-span-2 row-span-3 grid min-w-0 grid-cols-subgrid grid-rows-subgrid ${
+      className={`col-span-2 row-span-3 row-start-1 grid min-w-0 grid-cols-subgrid grid-rows-subgrid ${
         mirrored ? 'col-start-4' : 'col-start-1'
       }`}
     >
