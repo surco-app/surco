@@ -114,6 +114,20 @@ música y encontrar esas mezclas perfectas».
 - **La columna «Por qué» de la tarea 9 no entra.** «Suenan como» y «Parejas» ya dicen por qué
   sale cada fila.
 
+## Platos con proporciones de djay (Vicent, al aprobar el diseño)
+
+Vicent aprobó el diseño el 05/12 pidiendo los platos más pequeños, con las proporciones de djay 6.
+Medido sobre su captura, el plato ocupa una décima parte del ancho de la ventana.
+
+- **Tamaño:** diámetro `clamp(112px, 10vw, 144px)`, unos 144 px a 1440 de ancho.
+- **Anillo:** fino, de 3 px, en el color del deck hasta la parte sonada y oscuro el resto. Arriba
+  lleva una marca de posición gruesa (6 × 16 px) del color del deck que gira con la pista.
+- **Disco interior:** oscuro, de un 72 % del diámetro, separado del anillo por un hueco negro.
+  Dentro van el % de tempo, el BPM grande, una línea fina y el tono.
+- **Sin carátula de fondo:** la carátula ya está en la cabecera del deck, como en djay.
+- **Resplandor:** suave, solo mientras suena.
+- **Pads y mezclador:** su alto se ajusta al del plato.
+
 ## Objetivos
 
 - Reproductor disponible en todas las pestañas de programa, con A y B libres.
