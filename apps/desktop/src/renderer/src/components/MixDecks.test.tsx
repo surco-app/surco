@@ -86,6 +86,7 @@ function mixOf(over: Partial<MixDecks> = {}): MixDecks {
     playingId: null,
     load: vi.fn(),
     mix: vi.fn(),
+    alignDrops: vi.fn(),
     master: 'a',
     setMaster: vi.fn(),
     quantize: true,
@@ -467,6 +468,9 @@ describe('the two decks full screen', () => {
       ),
     )
     expect(screen.getByTestId('mix-drops')).toHaveAttribute('data-together', 'true')
+    expect(screen.getByTestId('mix-drops').tagName).not.toBe('BUTTON')
+    fireEvent.click(screen.getByTestId('mix-drops'))
+    expect(mix.alignDrops).not.toHaveBeenCalled()
   })
 
   it('says how late B lands when the drops are apart', async () => {
@@ -483,10 +487,38 @@ describe('the two decks full screen', () => {
     expect(screen.getByTestId('mix-drops')).toHaveAttribute('data-together', 'false')
   })
 
-  it('says nothing about the drops unless both decks play', async () => {
+  // Told the drops are apart, the DJ fixes it from the same place: the pill lines them up.
+  it('lines the drops up from the pill when they are apart', async () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
+    mix.b = { ...mix.b, playing: true, drops: [17_750], position: () => 1_000 }
+    renderSection(mix)
+    maximize()
+    await waitFor(() => expect(screen.getByTestId('mix-drops').tagName).toBe('BUTTON'))
+    expect(screen.getByTestId('mix-drops')).toHaveAccessibleName(i18n.t('editor.matchingMixLineUp'))
+    fireEvent.click(screen.getByTestId('mix-drops'))
+    expect(mix.alignDrops).toHaveBeenCalledTimes(1)
+  })
+
+  // Before pressing play the DJ can already put both decks where their drops will meet.
+  it('offers to line the drops up while a deck is stopped', async () => {
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
     mix.b = { ...mix.b, drops: [17_300], position: () => 1_000 }
+    renderSection(mix)
+    maximize()
+    await waitFor(() =>
+      expect(screen.getByTestId('mix-drops')).toHaveTextContent(i18n.t('editor.matchingMixLineUp')),
+    )
+    expect(screen.getByTestId('mix-drops')).not.toHaveAttribute('data-together')
+    fireEvent.click(screen.getByTestId('mix-drops'))
+    expect(mix.alignDrops).toHaveBeenCalledTimes(1)
+  })
+
+  it('says nothing about the drops when a deck has no drop ahead', async () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, drops: [20_000], position: () => 4_000 }
+    mix.b = { ...mix.b, drops: [500], position: () => 1_000 }
     renderSection(mix)
     maximize()
     await waitFor(() => expect(deck('a').getByTestId('mix-remaining')).toHaveTextContent('4:56.0'))

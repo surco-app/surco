@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionTrack, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
+import { dropMeeting } from '../lib/mixTest'
 import { useMixDecks } from './useMixDecks'
 
 class FakeAudio {
@@ -784,5 +785,93 @@ describe('useMixDecks: beat jump and loop', () => {
     b.currentTime += 0.08
     frame()
     expect(b.currentTime).toBeLessThan(4.5)
+  })
+})
+
+describe('useMixDecks: lining up the drops', () => {
+  const beatsOf = (hook: { result: { current: ReturnType<typeof useMixDecks> } }, w: 'a' | 'b') =>
+    hook.result.current[w].grid.map((g) => g.ms)
+  // What the pill reads after the move: the same arithmetic, from the decks as they stand.
+  const meeting = (hook: { result: { current: ReturnType<typeof useMixDecks> } }) => {
+    const side = (w: 'a' | 'b') => {
+      const deck = hook.result.current[w]
+      return {
+        beats: beatsOf(hook, w),
+        drops: deck.drops,
+        ms: deck.position(),
+        rate: 1 + deck.pitch / 100,
+      }
+    }
+    return dropMeeting(side('a'), side('b'))
+  }
+
+  // Both tracks breaking on the same beat is what the DJ is trying: one press moves the
+  // deck that follows so its next drop lands on the master's, at the tempos they play at.
+  it('moves the deck that follows so both next drops land together, stopped', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    a.currentTime = 10
+    act(() => hook.result.current.alignDrops())
+    expect(a.currentTime).toBe(10)
+    expect(b.currentTime).toBeCloseTo(4, 6)
+    expect(meeting(hook)).toEqual({ together: true, bars: 10 })
+    expect(b.paused).toBe(true)
+  })
+
+  // With B as the master the lead is B's: A is the deck moved.
+  it('moves A when B leads the tempo', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.setMaster('b'))
+    act(() => hook.result.current.b.setTempo(0))
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    b.currentTime = 2
+    act(() => hook.result.current.alignDrops())
+    expect(b.currentTime).toBe(2)
+    expect(a.currentTime).toBeCloseTo(12, 6)
+    expect(meeting(hook)).toMatchObject({ together: true })
+  })
+
+  // Aligning mid-mix must not stop the music: the moved deck carries on from its new place.
+  it('keeps a playing deck playing from where it lands', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    a.currentTime = 10
+    act(() => hook.result.current.alignDrops())
+    expect(b.currentTime).toBeCloseTo(4, 6)
+    expect(b.paused).toBe(false)
+    expect(hook.result.current.b.playing).toBe(true)
+  })
+
+  // Quantize keeps the moved deck on the master's beat, as a seek does: half a beat into A's
+  // bar, B lands half a beat into its own.
+  it("lands on the master's beat phase with quantize on, exactly with it off", async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.b.setTempo(0))
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    a.currentTime = 10.1
+    act(() => hook.result.current.alignDrops())
+    expect(b.currentTime).toBeCloseTo(0.08, 6)
+    expect(meeting(hook)).toMatchObject({ together: true })
+    act(() => hook.result.current.setQuantize(false))
+    act(() => hook.result.current.alignDrops())
+    expect(b.currentTime).toBeCloseTo(0.1, 6)
+  })
+
+  // With no drop ahead on the master, or one the other deck cannot reach from its start,
+  // there is nothing to line up: both decks stay where the DJ put them.
+  it('leaves both decks alone when the drops cannot meet', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    a.currentTime = 95
+    b.currentTime = 3
+    act(() => hook.result.current.alignDrops())
+    expect(b.currentTime).toBe(3)
+    a.currentTime = 0
+    act(() => hook.result.current.alignDrops())
+    expect(a.currentTime).toBe(0)
+    expect(b.currentTime).toBe(3)
   })
 })

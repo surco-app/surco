@@ -1049,6 +1049,7 @@
     "matchingMixTogether_other": "Beide Drops in {{count}} Takten",
     "matchingMixLate": "B {{beats}} Schläge zu spät",
     "matchingMixEarly": "B {{beats}} Schläge zu früh",
+    "matchingMixLineUp": "Drops ausrichten",
     "matchingMixPhase": "Beat-Phase von B zum Master",
     "matchingMixFits": "Passt",
     "matchingMixClashes": "Beißt sich",

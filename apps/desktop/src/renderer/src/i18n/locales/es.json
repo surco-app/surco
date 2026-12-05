@@ -1049,6 +1049,7 @@
     "matchingMixTogether_other": "Los dos drops en {{count}} compases",
     "matchingMixLate": "B entra {{beats}} tiempos tarde",
     "matchingMixEarly": "B entra {{beats}} tiempos antes",
+    "matchingMixLineUp": "Alinear los drops",
     "matchingMixPhase": "Fase del beat de B frente al máster",
     "matchingMixFits": "Encaja",
     "matchingMixClashes": "Choca",

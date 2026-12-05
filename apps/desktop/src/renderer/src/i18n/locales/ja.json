@@ -1049,6 +1049,7 @@
     "matchingMixTogether_other": "{{count}} 小節後に両方のドロップ",
     "matchingMixLate": "B が {{beats}} 拍遅い",
     "matchingMixEarly": "B が {{beats}} 拍早い",
+    "matchingMixLineUp": "ドロップを揃える",
     "matchingMixPhase": "マスターに対する B のビート位相",
     "matchingMixFits": "合う",
     "matchingMixClashes": "合わない",

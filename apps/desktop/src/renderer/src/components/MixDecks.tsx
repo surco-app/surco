@@ -319,7 +319,13 @@ function useMeeting(a: DeckView, b: DeckView, master: Which): { drops: string; p
   const both = a.deck.playing && b.deck.playing
   return {
     drops: useBothHeads(a.head, b.head, (aMs, bMs) => {
-      if (!both) return ''
+      if (!both)
+        return a.loaded &&
+          b.loaded &&
+          a.deck.drops.some((d) => d > aMs) &&
+          b.deck.drops.some((d) => d > bMs)
+          ? 'l'
+          : ''
       const meeting = dropMeeting(
         { beats: a.beats, drops: a.deck.drops, ms: aMs, rate: 1 + a.deck.pitch / 100 },
         { beats: b.beats, drops: b.deck.drops, ms: bMs, rate: 1 + b.deck.pitch / 100 },
@@ -336,32 +342,47 @@ function useMeeting(a: DeckView, b: DeckView, master: Which): { drops: string; p
   }
 }
 
-function DropsPill({ drops }: { drops: string }): React.JSX.Element {
+const PILL = 'flex h-6 items-center rounded-full px-2.5 text-xs font-semibold empty:hidden'
+
+// The drops' pill: green while they land together; apart, or with a deck stopped, it is the
+// button that lines them up, so the DJ fixes what it says from where they read it.
+function DropsPill({ drops, onAlign }: { drops: string; onAlign: () => void }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
-  const together = drops.startsWith('t')
+  const kind = drops.slice(0, 1)
   const value = Number(drops.slice(1))
-  const text =
-    drops === ''
-      ? null
-      : together
-        ? tr('editor.matchingMixTogether', { count: value })
-        : tr(value > 0 ? 'editor.matchingMixLate' : 'editor.matchingMixEarly', {
-            beats: formatFixed(Math.abs(value), 1, i18n.language),
-          })
+  const lineUp = tr('editor.matchingMixLineUp')
   return (
     <div className="col-start-2 flex h-6 items-center justify-center">
-      <span
-        data-testid="mix-drops"
-        data-together={drops === '' ? undefined : together}
-        aria-live="polite"
-        className={`flex h-6 items-center rounded-full px-2.5 text-xs font-semibold empty:hidden ${
-          together
-            ? 'bg-[var(--color-good)]/15 text-[var(--color-good-label)]'
-            : 'bg-[var(--color-warn)]/15 text-[var(--color-warn-label)]'
-        }`}
-      >
-        {text}
-      </span>
+      {kind === 'o' || kind === 'l' ? (
+        <button
+          type="button"
+          data-testid="mix-drops"
+          data-together={kind === 'o' ? false : undefined}
+          aria-label={lineUp}
+          onClick={onAlign}
+          className={`press relative ${PILL} transition-colors motion-reduce:transition-none ${
+            kind === 'o'
+              ? 'bg-[var(--color-warn)]/15 text-[var(--color-warn-label)] hover:bg-[var(--color-warn)]/25'
+              : 'bg-[var(--color-panel-2)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg'
+          }`}
+        >
+          {kind === 'o' && <Tooltip label={lineUp} />}
+          {kind === 'o'
+            ? tr(value > 0 ? 'editor.matchingMixLate' : 'editor.matchingMixEarly', {
+                beats: formatFixed(Math.abs(value), 1, i18n.language),
+              })
+            : lineUp}
+        </button>
+      ) : (
+        <span
+          data-testid="mix-drops"
+          data-together={kind === 't' ? true : undefined}
+          aria-live="polite"
+          className={`${PILL} bg-[var(--color-good)]/15 text-[var(--color-good-label)]`}
+        >
+          {kind === 't' && tr('editor.matchingMixTogether', { count: value })}
+        </span>
+      )}
     </div>
   )
 }
@@ -966,7 +987,7 @@ export function MixDecks({
   return (
     <div data-testid="mix-decks" className="mt-3 flex min-h-0 flex-1 flex-col">
       <div className="grid min-h-[216px] flex-1 grid-cols-[7rem_minmax(0,1fr)] grid-rows-[auto_minmax(88px,1fr)_auto_minmax(88px,1fr)] gap-x-3 gap-y-1.5">
-        <DropsPill drops={drops} />
+        <DropsPill drops={drops} onAlign={mix.alignDrops} />
         <Lane view={a} zoom={zoom} onZoom={onZoom} />
         <PhaseMeter phase={phase} />
         <Lane view={b} zoom={zoom} onZoom={onZoom} />

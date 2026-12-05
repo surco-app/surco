@@ -1049,6 +1049,7 @@
     "matchingMixTogether_other": "Both drops in {{count}} bars",
     "matchingMixLate": "B {{beats}} beats late",
     "matchingMixEarly": "B {{beats}} beats early",
+    "matchingMixLineUp": "Line up the drops",
     "matchingMixPhase": "Beat phase of B against the master",
     "matchingMixFits": "Fits",
     "matchingMixClashes": "Clashes",

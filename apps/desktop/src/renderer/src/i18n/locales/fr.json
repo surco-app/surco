@@ -1049,6 +1049,7 @@
     "matchingMixTogether_other": "Les deux drops dans {{count}} mesures",
     "matchingMixLate": "B en retard de {{beats}} temps",
     "matchingMixEarly": "B en avance de {{beats}} temps",
+    "matchingMixLineUp": "Aligner les drops",
     "matchingMixPhase": "Phase du beat de B par rapport au master",
     "matchingMixFits": "S'accorde",
     "matchingMixClashes": "Dissonant",

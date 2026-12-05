@@ -111,6 +111,8 @@ export interface MixDecks {
   // Without a candidate only the editor track is opened.
   load: (candidate?: CollectionTrack) => void
   mix: (candidate: CollectionTrack) => void
+  // Moves the deck that follows so its next drop lands on the master's at the tempos heard.
+  alignDrops: () => void
   // The deck a synced deck follows.
   master: Which
   setMaster: (which: Which) => void
@@ -847,6 +849,41 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
     [deckOf, load, whenReady, halt, place, start, pickDrops, lineUp, pause, ratioBA],
   )
 
+  // The deck that follows goes where its drop lands on the master's next one at the rates
+  // the two play at, playing or not. Of its drops, the one taken is the first it can reach
+  // from its start that stays its next drop once it is there.
+  const alignDrops = useCallback(() => {
+    const { pair } = settings.current
+    const m = decks.current[pair.master]
+    const o = decks.current[otherOf(pair.master)]
+    if (!m || !o) return
+    whenReady(m, () =>
+      whenReady(o, () => {
+        if (!m.info || !o.info) return
+        const at = positionOf(m)
+        const dropM = m.info.drops.find((d) => d > at)
+        if (dropM === undefined) return
+        const heard = (dropM - at) / rateOf(m.which, pair, bpms())
+        const rate = rateOf(o.which, pair, bpms())
+        const drops = o.info.drops
+        const to = drops
+          .map((d) => d - heard * rate)
+          .find((t, i) => t >= 0 && (i === 0 || drops[i - 1] <= t))
+        if (to === undefined) return
+        const beatsM = m.info.grid.map((b) => b.ms)
+        const beatsO = o.info.grid.map((b) => b.ms)
+        let landed = to
+        if (settings.current.quantize && beatsM.length >= 2 && beatsO.length >= 2) {
+          const beat = beatAt(beatsM, at)
+          landed = quantizeTo(beatsO, to, beat - Math.floor(beat))
+        }
+        if (o.loop && (landed < o.loop.startMs || landed >= o.loop.endMs)) endLoop(o)
+        place(o, landed)
+        setAnchor()
+      }),
+    )
+  }, [whenReady, bpms, endLoop, place, setAnchor])
+
   const setQuantize = useCallback((on: boolean) => {
     settings.current.quantize = on
     setQuantizeState(on)
@@ -1031,6 +1068,7 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
         load(candidate)
       },
       mix,
+      alignDrops,
       master: pair.master,
       setMaster,
       quantize,
@@ -1038,6 +1076,19 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
       fade,
       setFade,
     }),
-    [a, b, playingId, load, mix, pair.master, setMaster, quantize, setQuantize, fade, setFade],
+    [
+      a,
+      b,
+      playingId,
+      load,
+      mix,
+      alignDrops,
+      pair.master,
+      setMaster,
+      quantize,
+      setQuantize,
+      fade,
+      setFade,
+    ],
   )
 }

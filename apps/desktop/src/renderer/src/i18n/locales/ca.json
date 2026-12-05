@@ -1049,6 +1049,7 @@
     "matchingMixTogether_other": "Els dos drops d'aquí a {{count}} compassos",
     "matchingMixLate": "B entra {{beats}} temps tard",
     "matchingMixEarly": "B entra {{beats}} temps abans",
+    "matchingMixLineUp": "Alinea els drops",
     "matchingMixPhase": "Fase del beat de B respecte al màster",
     "matchingMixFits": "Encaixa",
     "matchingMixClashes": "Xoca",

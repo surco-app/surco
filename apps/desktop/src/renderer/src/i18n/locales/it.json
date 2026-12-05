@@ -1049,6 +1049,7 @@
     "matchingMixTogether_other": "Entrambi i drop tra {{count}} battute",
     "matchingMixLate": "B in ritardo di {{beats}} battiti",
     "matchingMixEarly": "B in anticipo di {{beats}} battiti",
+    "matchingMixLineUp": "Allinea i drop",
     "matchingMixPhase": "Fase del beat di B rispetto al master",
     "matchingMixFits": "Si sposa",
     "matchingMixClashes": "Stona",
