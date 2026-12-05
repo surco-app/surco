@@ -269,7 +269,7 @@
           {
             "t": "Sonnent pareil",
             "s": "Trouve dans ta collection les morceaux qui sonnent comme celui que tu as ouvert.",
-            "d": "Tu l’actives dans Réglages avec « Trouver des morceaux qui sonnent pareil ». Surco télécharge YAMNet, un modèle de son de Google d’environ 31 Mo, et écoute ta musique en arrière-plan. La section Matching de la fiche montre les morceaux les plus proches, avec leur tonalité et leur BPM marqués quand ils se mixent. Avec un clic droit, « Trouver des similaires » trie la liste par son. Il ne cherche que parmi tes morceaux, pas dans un catalogue, et tout reste sur ton ordinateur."
+            "d": "Tu l’actives dans Réglages avec « Trouver des morceaux qui sonnent pareil ». Surco télécharge YAMNet, un modèle de son de Google d’environ 31 Mo, et écoute ta musique en arrière-plan. La section Matching de la fiche montre les morceaux les plus proches, avec leur tonalité et leur BPM marqués quand ils se mixent. Un morceau chanté fait d’abord remonter des instrumentaux, et un instrumental des morceaux chantés. Avec un clic droit, « Trouver des similaires » trie la liste par son. Il ne cherche que parmi tes morceaux, pas dans un catalogue, et tout reste sur ton ordinateur."
           },
           {
             "t": "Cues rekordbox",

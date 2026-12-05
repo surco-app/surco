@@ -269,7 +269,7 @@
           {
             "t": "Sound alike",
             "s": "Find the tracks in your collection that sound like the one you have open.",
-            "d": "Turn it on in Settings with “Find tracks that sound alike”. Surco downloads YAMNet, a sound model from Google of about 31 MB, and listens to your music in the background. The sheet's Matching section shows the closest tracks, with their key and BPM marked when they mix. Right-click and “Find similar” sorts the list by sound. It only looks through your own tracks, not a catalogue, and everything stays on your computer."
+            "d": "Turn it on in Settings with “Find tracks that sound alike”. Surco downloads YAMNet, a sound model from Google of about 31 MB, and listens to your music in the background. The sheet's Matching section shows the closest tracks, with their key and BPM marked when they mix. A sung track brings up instrumentals first, and an instrumental brings up sung ones. Right-click and “Find similar” sorts the list by sound. It only looks through your own tracks, not a catalogue, and everything stays on your computer."
           },
           {
             "t": "rekordbox cues",

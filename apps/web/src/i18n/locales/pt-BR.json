@@ -269,7 +269,7 @@
           {
             "t": "Soam parecido",
             "s": "Encontra na sua coleção as faixas que soam como a que você tem aberta.",
-            "d": "Você ativa em Ajustes com “Buscar faixas que soam parecido”. O Surco baixa o YAMNet, um modelo de som do Google com uns 31 MB, e escuta sua música em segundo plano. A seção Matching da ficha mostra as faixas mais parecidas, com tom e BPM marcados quando mixam. Com o clique direito, “Buscar parecidas” ordena a lista pelo som. Ele só busca entre as suas faixas, não num catálogo, e tudo fica no seu computador."
+            "d": "Você ativa em Ajustes com “Buscar faixas que soam parecido”. O Surco baixa o YAMNet, um modelo de som do Google com uns 31 MB, e escuta sua música em segundo plano. A seção Matching da ficha mostra as faixas mais parecidas, com tom e BPM marcados quando mixam. Uma faixa cantada traz primeiro instrumentais, e uma instrumental traz faixas cantadas. Com o clique direito, “Buscar parecidas” ordena a lista pelo som. Ele só busca entre as suas faixas, não num catálogo, e tudo fica no seu computador."
           },
           {
             "t": "Cues do rekordbox",
