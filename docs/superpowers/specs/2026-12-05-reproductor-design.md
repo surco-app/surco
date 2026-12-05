@@ -53,6 +53,11 @@ música y encontrar esas mezclas perfectas».
 7. **Matching se queda solo con las que se suelen pinchar juntas**: parejas guardadas y
    sugeridas por el historial. Las parecidas pasan al Reproductor.
 8. **Se construye como vista propia de la app**, no como ventana aparte ni dentro del editor.
+9. **A y B pueden ser de programas distintos.**
+   - Cada deck recuerda de qué programa es su pista.
+   - «Suenan como» y «Parejas» buscan en el programa de A.
+   - «Guardar pareja» solo se activa si A y B son del mismo programa. Si no, sale atenuado y su
+     texto explica por qué.
 
 ## Lo que propongo yo (para que Vicent lo corrija)
 
@@ -90,6 +95,24 @@ música y encontrar esas mezclas perfectas».
 - **La tecla del interruptor** es ⌘⇧P (o la que diga el registro de atajos si está cogida),
   configurable como las demás.
 - **«Salir (esc)» de la barra de la mezcla pasa a ser «Lista»**, y vuelve al modo Lista.
+
+## Decidido por mí tras la revisión del documento (corregible)
+
+- **El modo Reproductor es uno para toda la app**, no uno por pestaña. Cambiar de programa en el
+  raíl no saca de él. Un programa que no pueda usarlo sale atenuado en el raíl y en el
+  interruptor.
+- **Lista y Reproductor comparten el estado de la lista:** playlist, búsqueda, orden, vista
+  «suenan como» y selección. Al volver a Lista se ve tal cual se dejó, con el editor en la fila
+  elegida.
+- **Los decks dejan de depender de la selección.** Hoy `useMixDecks` cierra los dos decks cuando
+  cambia la semilla de Matching. Desde ahora solo cambian al cargar algo en A o en B. Cada deck
+  carga cues y rejilla con el `contentId` de su programa.
+- **Los filtros y columnas respecto a A** son columnas y filtros más de la misma lista, y solo
+  aparecen mientras haya pista en A, en Reproductor y en Lista: % de tempo frente a A, tono que
+  encaja con A, «En B», «Tono que encaja» y «BPM ±6 %». La búsqueda y el orden no cambian. El
+  anti-objetivo de la lista propia se refiere a eso: no hay una segunda lista con otras reglas.
+- **La columna «Por qué» de la tarea 9 no entra.** «Suenan como» y «Parejas» ya dicen por qué
+  sale cada fila.
 
 ## Objetivos
 
