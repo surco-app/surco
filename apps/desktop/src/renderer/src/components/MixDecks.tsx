@@ -1036,7 +1036,6 @@ function DeckPanel({
                 data-testid={`mix-pad-${padLetter}`}
                 data-set={hot ? 'true' : 'false'}
                 aria-label={tr('editor.cues.selectedHot', { letter: padLetter })}
-                title={hot ? formatTime(hot.ms / 1000) : undefined}
                 disabled={!hot}
                 onClick={moved(() => deck.jumpHot(index))}
                 className={`press flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-lg px-1.5 py-1.5 text-left ${
@@ -1045,6 +1044,7 @@ function DeckPanel({
                     : 'border border-dashed border-[var(--color-line-strong)]'
                 }`}
               >
+                {hot && <Tooltip label={formatTime(hot.ms / 1000)} />}
                 <span className="flex min-w-0 items-center gap-1.5 text-xs leading-none text-fg">
                   <span
                     style={

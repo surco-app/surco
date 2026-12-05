@@ -9,6 +9,7 @@ import { clearMaximizedSection } from '../hooks/useEditorSections'
 import type { DeckTrack, MixDeckControls, MixDecks } from '../hooks/useMixDecks'
 import i18n from '../i18n'
 import { runKeyClaim } from '../lib/spaceClaim'
+import { hoverTooltip } from '../test/tooltip'
 import { MatchingSection } from './MatchingSection'
 import { MixDecks as MixDecksView } from './MixDecks'
 
@@ -427,7 +428,7 @@ describe('the two decks full screen', () => {
     maximize()
     const set = deck('a').getByTestId('mix-pad-A')
     expect(set).toHaveAttribute('data-set', 'true')
-    expect(set).toHaveAttribute('title', '0:08')
+    expect(hoverTooltip(set)).toBe('0:08')
     expect(set).toHaveTextContent('0:08')
     expect(deck('a').getAllByTestId(/^mix-pad-[A-H]$/)).toHaveLength(8)
     const empty = deck('a').getByTestId('mix-pad-B')
@@ -1039,7 +1040,7 @@ describe('the two decks full screen', () => {
     const named = pads.getByTestId('mix-pad-A')
     expect(named).toHaveTextContent('Vocal in')
     expect(named).toHaveTextContent('0:26')
-    expect(named).toHaveAttribute('title', '0:26')
+    expect(hoverTooltip(named)).toBe('0:26')
     const empty = pads.getByTestId('mix-pad-B')
     expect(empty).toHaveAttribute('data-set', 'false')
     expect(empty).toHaveTextContent(/^B$/)
