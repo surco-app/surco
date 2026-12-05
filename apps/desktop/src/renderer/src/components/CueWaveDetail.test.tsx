@@ -62,6 +62,27 @@ describe('CueWaveDetail', () => {
     expect(screen.getByTestId('cue-detail-playhead').style.left).toBe('')
   })
 
+  // The mix draws one line for now across both lanes; a second one of the wave's own, a
+  // pixel off, would read as two playheads.
+  it('leaves the playhead to the mix in fit mode', () => {
+    setup({ fit: true })
+    expect(screen.queryByTestId('cue-detail-playhead')).toBeNull()
+  })
+
+  // In the mix the DJ reads at a glance what is still to come: what has played, left of now,
+  // is dimmed.
+  it('dims what has played in fit mode, and nothing in the editor', () => {
+    const { unmount } = setup({ fit: true })
+    const played = screen.getByTestId('cue-detail-played')
+    expect(played.style.left).toBe('0px')
+    expect(played.style.width).toBe('50%')
+    expect(played.style.opacity).toBe('0.45')
+    expect(played.style.backgroundColor).toBe('var(--color-panel)')
+    unmount()
+    setup()
+    expect(screen.queryByTestId('cue-detail-played')).toBeNull()
+  })
+
   it('marks a beat at rest with a short notch at the top and the bottom only, so the wave between them stays clean', () => {
     setup({ bars: 8 })
     for (const beat of screen.getAllByTestId('cue-detail-beat')) {

@@ -50,6 +50,8 @@ const BAR_LINE_OPACITY = 0.9
 const BEAT_LINE_OPACITY = 0.6
 const NOTCH_PX = 7
 const NOTCH_OPACITY = 0.75
+// How much the mix dims what has played, so what is still to come stands out.
+const PLAYED_DIM = 0.45
 const MIN_BEAT_GAP_PX = 8
 const MIN_BAR_GAP_PX = 10
 const PHRASE_BARS = 4
@@ -835,12 +837,27 @@ export function CueWaveDetail({
                 className="pointer-events-none absolute bottom-0 w-0.5 bg-[var(--color-accent)]"
               />
             ))}
-          <span
-            data-testid="cue-detail-playhead"
-            aria-hidden="true"
-            style={{ top: `${WAVE_MARK_LANE_PX}px` }}
-            className="pointer-events-none absolute bottom-0 left-1/2 w-px bg-[var(--color-fg)]"
-          />
+          {fit ? (
+            <span
+              data-testid="cue-detail-played"
+              aria-hidden="true"
+              style={{
+                top: `${WAVE_MARK_LANE_PX}px`,
+                left: 0,
+                width: '50%',
+                backgroundColor: 'var(--color-panel)',
+                opacity: PLAYED_DIM,
+              }}
+              className="pointer-events-none absolute bottom-0"
+            />
+          ) : (
+            <span
+              data-testid="cue-detail-playhead"
+              aria-hidden="true"
+              style={{ top: `${WAVE_MARK_LANE_PX}px` }}
+              className="pointer-events-none absolute bottom-0 left-1/2 w-px bg-[var(--color-fg)]"
+            />
+          )}
           {cursorMs !== undefined && (
             <span
               data-testid="cue-detail-cursor"
