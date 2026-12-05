@@ -814,6 +814,8 @@ export default function App(): React.JSX.Element {
   // the player streams must drop that handle first (see usePlayer's releaseFile).
   const releaseFileRef = useRef<(path: string) => Promise<void>>(async () => {})
   const reclaimFileRef = useRef<(path: string) => void>(() => {})
+  // The mix decks, declared below the player that has to stop them when it starts.
+  const stopDecksRef = useRef<() => void>(() => {})
   // The same for the session, declared above the player: it saves where the playing track
   // is and hands a reopened spot back.
   const playbackPositionRef = useRef<() => { path: string; time: number } | null>(() => null)
@@ -2575,6 +2577,7 @@ export default function App(): React.JSX.Element {
     selected,
     selectedId,
     onListened: markListened,
+    onStart: () => stopDecksRef.current(),
   })
   releaseFileRef.current = releaseFile
   reclaimFileRef.current = reclaimFile
@@ -2903,6 +2906,12 @@ export default function App(): React.JSX.Element {
   }, [autoMarkBatch, openList, dropMarkFilter])
   const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
   const mix = useMixDecks(pausePlayer)
+  const stopDecks = useStableCallback(() => {
+    mix.a.pause()
+    mix.b.pause()
+  })
+  stopDecksRef.current = stopDecks
+  const decksPlaying = mix.a.playing || mix.b.playing
   const bpmA = mix.a.track?.bpm
   const keyA = mix.a.track?.key
   const loadedA = mix.a.track !== null
@@ -4527,7 +4536,8 @@ export default function App(): React.JSX.Element {
   // A row goes on a deck as its library's track. Main reads a deck's cues by the program
   // its id names and takes a bare path for rekordbox's, so outside rekordbox the deck gets
   // the playlist entry's own id (traktor:, engine:, serato:, virtualdj:), the one the cue
-  // editor reads, and not the path the pairs are kept by.
+  // editor reads, and not the path the pairs are kept by. An entry with no id of its own
+  // takes no deck.
   const deckTrackOf = useCallback(
     (row: TrackItem): DeckTrack | undefined => {
       if (!sourceProgram) return undefined
@@ -4538,9 +4548,7 @@ export default function App(): React.JSX.Element {
       }
       const path = playlistScope?.rowPathOf.get(row.id) ?? row.inputPath
       const known = programById.get(path.normalize('NFC'))
-      return known
-        ? { ...known, contentId: entryId ?? known.contentId, program: sourceProgram }
-        : undefined
+      return known && entryId ? { ...known, contentId: entryId, program: sourceProgram } : undefined
     },
     [sourceProgram, playlistScope, collectionById, programById],
   )
@@ -4574,9 +4582,15 @@ export default function App(): React.JSX.Element {
   }, [inPlayer])
   const togglePlayer = useStableCallback(() => setPlayerMode(!inPlayer))
   const toList = useStableCallback(() => setPlayerMode(false))
+  // The editor lives in Lista: a row or a deck goes there picked, and the decks play on.
+  const editTrack = useStableCallback((id: string) => {
+    setPlayerMode(false)
+    onSelectTrack(id, {})
+  })
   // «Probar» in Matching hears the pair where the decks are: the editor's track on A, the pair
-  // on B, both from the library the section reads. Outside rekordbox a pair the program lists
-  // under no id of its own is not loaded: main would read its bare path as a rekordbox id.
+  // on B, both from the library the section reads. A pair the program lists under no id of its
+  // own is not loaded, in any library: outside rekordbox main would read its bare path as a
+  // rekordbox id.
   const tryPair = useStableCallback((partner: CollectionTrack) => {
     if (!mixSeed || !partner.path) return
     const contentId = inRekordbox
@@ -5967,11 +5981,21 @@ export default function App(): React.JSX.Element {
                   player={inPlayer}
                   onPlayer={setPlayerMode}
                   playerOff={playerOff}
+                  decksPlaying={decksPlaying}
+                  onStopDecks={stopDecks}
                 />
               </div>
               {inPlayer && (
                 <Suspense fallback={null}>
-                  <PlayerDecks mix={mix} onList={toList} onSave={savePlayerPair} />
+                  <PlayerDecks
+                    mix={mix}
+                    onList={toList}
+                    onSave={savePlayerPair}
+                    edit={{
+                      a: onDeckA ? () => editTrack(onDeckA) : undefined,
+                      b: onDeckB ? () => editTrack(onDeckB) : undefined,
+                    }}
+                  />
                 </Suspense>
               )}
 
@@ -6371,6 +6395,7 @@ export default function App(): React.JSX.Element {
                               duplicateRankById={duplicateRankById}
                               onLoadA={inPlayer ? loadRowA : undefined}
                               onLoadB={inPlayer ? loadRowB : undefined}
+                              onEdit={inPlayer ? editTrack : undefined}
                               onDeckA={onDeckA}
                               onDeckB={onDeckB}
                               offDeck={offDeck}

@@ -567,7 +567,11 @@
     "needsA": "Carrega una pista a l’A",
     "similarSeed": "Semblants a",
     "pairedWithA": "Parella de l’A",
-    "pairsNeedLibrary": "Les parelles es desen a la biblioteca d’un programa DJ"
+    "pairsNeedLibrary": "Les parelles es desen a la biblioteca d’un programa DJ",
+    "back": "Tornar als decks",
+    "stopDecks": "Aturar els dos decks",
+    "edit": "Editar",
+    "editOff": "No és a la llista oberta"
   },
   "commands": {
     "add": "Afegir fitxers",

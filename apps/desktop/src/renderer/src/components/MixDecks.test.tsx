@@ -126,13 +126,21 @@ afterEach(cleanup)
 
 function renderDecks(
   mix: MixDecks,
-  { onSave = vi.fn(), strict = false } = {},
+  {
+    onSave = vi.fn(),
+    strict = false,
+    edit = {},
+  }: {
+    onSave?: (track: CollectionTrack) => void
+    strict?: boolean
+    edit?: { a?: () => void; b?: () => void }
+  } = {},
 ): { onSave: typeof onSave; unmount: () => void } {
   const Wrap = strict ? StrictMode : 'div'
   const { unmount } = render(
     <Wrap>
       <QueryClientProvider client={new QueryClient()}>
-        <PlayerDecks mix={mix} onList={vi.fn()} onSave={onSave} />
+        <PlayerDecks mix={mix} onList={vi.fn()} onSave={onSave} edit={edit} />
       </QueryClientProvider>
     </Wrap>,
   )
@@ -280,15 +288,33 @@ describe('the two decks', () => {
     expect(screen.queryByTestId('mix-bar-cover-b')).toBeNull()
   })
 
-  // Leaving the player leaves the mix: decks nobody can see or stop any more must not keep
-  // playing under the list.
-  it('stops both decks when the player closes', () => {
+  // The DJ goes back to Lista to edit what plays, and the music has to go on meanwhile: the
+  // toolbar's pill says the decks play and stops them, so leaving the view stops nothing.
+  it('keeps both decks playing when the player closes', () => {
     const mix = mixOf()
     const { unmount } = renderDecks(mix)
-    expect(mix.a.pause).not.toHaveBeenCalled()
     unmount()
-    expect(mix.a.pause).toHaveBeenCalled()
-    expect(mix.b.pause).toHaveBeenCalled()
+    expect(mix.a.pause).not.toHaveBeenCalled()
+    expect(mix.b.pause).not.toHaveBeenCalled()
+  })
+
+  // The editor is not in the player: each deck's header takes its track there. A deck whose
+  // track has no row in the open list keeps the button, dimmed with the reason.
+  it("edits a deck's track from its header", () => {
+    const onEditA = vi.fn()
+    renderDecks(mixOf(), { edit: { a: onEditA } })
+    const editA = deck('a').getByTestId('mix-edit-a')
+    expect(editA).toHaveAccessibleName(i18n.t('player.edit'))
+    fireEvent.click(editA)
+    expect(onEditA).toHaveBeenCalledOnce()
+    const editB = deck('b').getByTestId('mix-edit-b')
+    expect(editB).toHaveAttribute('aria-disabled', 'true')
+    expect(editB).toHaveAccessibleDescription(i18n.t('player.editOff'))
+    fireEvent.click(editB)
+    cleanup()
+    renderDecks(mixOf({ b: deckOf(undefined) }))
+    expect(deck('b').getByTestId('mix-edit-b')).toHaveAttribute('aria-disabled', 'true')
+    expect(deck('b').getByTestId('mix-edit-b')).not.toHaveAccessibleDescription()
   })
 
   // A button in the mix keeps its own Return.

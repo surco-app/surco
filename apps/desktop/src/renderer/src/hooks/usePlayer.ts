@@ -14,6 +14,8 @@ interface Params {
   selectedId: string | null
   // Called once per play of a track, when it has sounded for LISTENED_SECONDS.
   onListened?: (path: string) => void
+  // Called whenever the DJ starts it, so App stops the mix decks: the two never sound at once.
+  onStart?: () => void
 }
 
 // How long a track has to actually sound before it counts as heard: a stray double-click
@@ -66,7 +68,7 @@ export interface Player {
 
 // The floating player follows the selection: while it's open, picking another
 // track plays it. Space toggles its visibility; the X (or Space again) closes.
-export function usePlayer({ tracks, selected, selectedId, onListened }: Params): Player {
+export function usePlayer({ tracks, selected, selectedId, onListened, onStart }: Params): Player {
   const audioRef = useRef<HTMLAudioElement>(null)
   const [playerVisible, setPlayerVisible] = useState(false)
   // A synchronous mirror of playerVisible. The selection-follow effect reads it instead of
@@ -88,6 +90,8 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
   const resumeRef = useRef<{ path: string; time: number } | null>(null)
   const onListenedRef = useRef(onListened)
   onListenedRef.current = onListened
+  const onStartRef = useRef(onStart)
+  onStartRef.current = onStart
   // The error episode in course and the reload budget (see the error effect below). A start
   // the DJ asks for clears both, so a track that came to rest is never locked out of them.
   const episodeRef = useRef<{
@@ -146,7 +150,9 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
     // too closes the whole class rather than one leaked sequence at a time.
     playerVisibleRef.current = true
     setPlayerVisible(true)
-    if (!paused) audio.play().catch(() => {})
+    if (paused) return
+    onStartRef.current?.()
+    audio.play().catch(() => {})
   }, [])
 
   const closePlayer = useCallback((): void => {
@@ -399,11 +405,16 @@ export function usePlayer({ tracks, selected, selectedId, onListened }: Params):
       const at = audio.currentTime
       audio.src = mediaUrl(path)
       audio.currentTime = at
+      onStartRef.current?.()
       audio.play().catch(() => {})
       return
     }
-    if (audio.paused) audio.play().catch(() => {})
-    else audio.pause()
+    if (!audio.paused) {
+      audio.pause()
+      return
+    }
+    onStartRef.current?.()
+    audio.play().catch(() => {})
   }, [])
 
   // A failed element ignores a seek, so at rest a click on the waveform loads the track again

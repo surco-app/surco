@@ -567,7 +567,11 @@
     "needsA": "Carregue uma faixa em A",
     "similarSeed": "Parecidas com",
     "pairedWithA": "Par de A",
-    "pairsNeedLibrary": "Os pares ficam em uma biblioteca de DJ"
+    "pairsNeedLibrary": "Os pares ficam em uma biblioteca de DJ",
+    "back": "Voltar aos decks",
+    "stopDecks": "Parar os dois decks",
+    "edit": "Editar",
+    "editOff": "Não está na lista aberta"
   },
   "commands": {
     "add": "Adicionar arquivos",

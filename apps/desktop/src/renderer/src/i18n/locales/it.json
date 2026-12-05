@@ -567,7 +567,11 @@
     "needsA": "Carica un brano su A",
     "similarSeed": "Simili a",
     "pairedWithA": "In coppia con A",
-    "pairsNeedLibrary": "Le coppie si salvano nella libreria di un programma DJ"
+    "pairsNeedLibrary": "Le coppie si salvano nella libreria di un programma DJ",
+    "back": "Torna ai deck",
+    "stopDecks": "Ferma i due deck",
+    "edit": "Modifica",
+    "editOff": "Non è nella lista aperta"
   },
   "commands": {
     "add": "Aggiungi file",

@@ -6,10 +6,12 @@ import {
   Loader2,
   type LucideIcon,
   MessageSquare,
+  Play,
   Settings as SettingsIcon,
   Snail,
   Sparkles,
   SpellCheck,
+  Square,
 } from 'lucide-react'
 import type React from 'react'
 import { memo } from 'react'
@@ -77,6 +79,9 @@ interface Props {
   onPlayer: (on: boolean) => void
   // Why the open tab cannot show the player, which dims its side of the switch.
   playerOff?: string
+  // Either mix deck sounding, which in Lista shows the pill back to them.
+  decksPlaying: boolean
+  onStopDecks: () => void
 }
 
 // The window's title-bar toolbar: the auto-match and analyze-quality sweeps, the progress of whatever runs, and the always-present
@@ -123,6 +128,8 @@ export const Toolbar = memo(function Toolbar({
   player,
   onPlayer,
   playerOff,
+  decksPlaying,
+  onStopDecks,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const tasks = sweepTasks({ importing, analysis, matching, similar })
@@ -159,6 +166,48 @@ export const Toolbar = memo(function Toolbar({
           disabled={playerOff !== undefined}
           disabledReason={playerOff}
         />
+        {/* Room kept for the pill whether it shows or not, so the sweeps beside it never move
+            when the decks start or stop. Its text is the same in every language. */}
+        <span data-testid="player-pill-slot" className="flex w-[84px] shrink-0">
+          {decksPlaying && !player && (
+            <span className="flex h-8 w-full items-center rounded-lg bg-[var(--color-panel-2)] text-xs font-semibold">
+              <button
+                type="button"
+                data-testid="player-pill"
+                aria-label={tr('player.back')}
+                aria-disabled={playerOff !== undefined || undefined}
+                onClick={playerOff === undefined ? () => onPlayer(true) : undefined}
+                className="press flex h-full flex-1 items-center justify-center gap-1.5 rounded-l-lg pl-1 hover:bg-[var(--color-hover)] aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
+              >
+                <Play className="h-3 w-3" fill="currentColor" strokeWidth={0} aria-hidden="true" />
+                <span aria-hidden="true">
+                  <span className="text-[var(--color-accent)]">A</span>
+                  {' · '}
+                  <span className="text-[var(--color-warn-label)]">B</span>
+                </span>
+                <Tooltip
+                  label={playerOff ?? tr('player.back')}
+                  hint={playerOff ? undefined : hintFor('toggle-player')}
+                />
+              </button>
+              <button
+                type="button"
+                data-testid="player-pill-stop"
+                aria-label={tr('player.stopDecks')}
+                onClick={onStopDecks}
+                className="press flex h-full w-7 shrink-0 items-center justify-center rounded-r-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+              >
+                <Square
+                  className="h-2.5 w-2.5"
+                  fill="currentColor"
+                  strokeWidth={0}
+                  aria-hidden="true"
+                />
+                <Tooltip label={tr('player.stopDecks')} />
+              </button>
+            </span>
+          )}
+        </span>
         {trackCount > 0 && (
           <>
             {/* Analyze, auto-match and review are the crate-wide sweeps, in the order the work

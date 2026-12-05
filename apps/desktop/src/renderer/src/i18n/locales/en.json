@@ -567,7 +567,11 @@
     "needsA": "Load a track on A",
     "similarSeed": "Similar to",
     "pairedWithA": "Paired with A",
-    "pairsNeedLibrary": "Pairs are kept in a DJ library"
+    "pairsNeedLibrary": "Pairs are kept in a DJ library",
+    "back": "Back to the decks",
+    "stopDecks": "Stop both decks",
+    "edit": "Edit",
+    "editOff": "Not in the open list"
   },
   "commands": {
     "add": "Add files",

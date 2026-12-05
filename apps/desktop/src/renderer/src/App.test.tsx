@@ -13554,6 +13554,186 @@ describe('App player mode', () => {
     await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
   })
 
+  describe('with the decks playing', () => {
+    // jsdom has no Web Audio and its elements never play: the decks get a silent mixer, and an
+    // element counts as playing from its play() until its pause().
+    const elements: HTMLAudioElement[] = []
+    const sounding = new Set<HTMLMediaElement>()
+    const paused = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'paused')
+    beforeEach(() => {
+      elements.length = 0
+      sounding.clear()
+      const RealAudio = window.Audio
+      vi.stubGlobal(
+        'Audio',
+        vi.fn(function audio() {
+          const el = new RealAudio()
+          elements.push(el)
+          return el
+        }),
+      )
+      const node = () => ({
+        connect: (to: unknown) => to,
+        disconnect: () => {},
+        gain: { value: 1 },
+        frequency: { value: 0 },
+        fftSize: 0,
+        getFloatTimeDomainData: () => {},
+      })
+      vi.stubGlobal(
+        'AudioContext',
+        vi.fn(function context() {
+          return {
+            state: 'running',
+            destination: node(),
+            resume: async () => {},
+            createGain: node,
+            createBiquadFilter: node,
+            createAnalyser: node,
+            createMediaElementSource: node,
+          }
+        }),
+      )
+      HTMLMediaElement.prototype.play = vi.fn(function play(this: HTMLMediaElement) {
+        sounding.add(this)
+        return Promise.resolve()
+      })
+      HTMLMediaElement.prototype.pause = vi.fn(function pause(this: HTMLMediaElement) {
+        sounding.delete(this)
+      })
+      Object.defineProperty(HTMLMediaElement.prototype, 'paused', {
+        configurable: true,
+        get(this: HTMLMediaElement) {
+          return !sounding.has(this)
+        },
+      })
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      if (paused) Object.defineProperty(HTMLMediaElement.prototype, 'paused', paused)
+    })
+    const analysed = async (id: string) => ({
+      contentId: id,
+      analysed: true,
+      grid: [{ ms: 0, beat: 1, bpm: 128 }],
+      strong: [],
+      phrases: [],
+      cues: [],
+      wave: null,
+      durationMs: 60000,
+      fingerprint: 'f0',
+      gridFingerprint: '',
+    })
+    // b.wav on A, playing.
+    async function playA(): Promise<HTMLAudioElement> {
+      openTraktor(vi.fn<Api['cues']['trackCues']>(analysed))
+      Object.assign(window.api, { onCueProfileChanged: () => () => {} })
+      await openPlaylist()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      toPlayer()
+      await waitFor(() => expect(elements.length).toBeGreaterThan(0))
+      act(() => {
+        for (const el of elements) el.onloadedmetadata?.(new Event('loadedmetadata'))
+      })
+      const play = within(screen.getByTestId('mix-deck-a')).getByTestId('cues-play')
+      await waitFor(() => expect(play).not.toHaveAttribute('aria-disabled'))
+      fireEvent.click(play)
+      await act(async () => {})
+      await waitFor(() => expect(play).toHaveAttribute('aria-pressed', 'true'))
+      const deckA = elements.find((el) => !el.paused)
+      if (!deckA) throw new Error('deck A is not playing')
+      return deckA
+    }
+
+    // The DJ goes back to the list to look something up while the blend plays: the music goes
+    // on, and the bar says so and is the way back, or the way to stop it.
+    it('shows a pill to go back to the playing decks from the list', async () => {
+      const deckA = await playA()
+      expect(screen.queryByTestId('player-pill')).toBeNull()
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      expect(screen.queryByTestId('mix-decks')).toBeNull()
+      expect(deckA.paused).toBe(false)
+      fireEvent.click(screen.getByTestId('player-pill'))
+      expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+      expect(screen.queryByTestId('player-pill')).toBeNull()
+    })
+
+    it('stops both decks from the pill', async () => {
+      const deckA = await playA()
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(deckA.paused).toBe(false)
+      fireEvent.click(screen.getByTestId('player-pill-stop'))
+      expect(deckA.paused).toBe(true)
+      await waitFor(() => expect(screen.queryByTestId('player-pill')).toBeNull())
+      expect(screen.queryByTestId('mix-decks')).toBeNull()
+    })
+
+    // Two sources at once is noise: the mini player starting in Lista stops the blend.
+    it('pauses the decks when the mini player starts', async () => {
+      const deckA = await playA()
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      fireEvent.doubleClick(screen.getAllByTestId('track-row')[0])
+      expect(deckA.paused).toBe(true)
+      await waitFor(() => expect(screen.queryByTestId('player-pill')).toBeNull())
+    })
+
+    // The editor is in Lista: Editar takes the deck's track there, picked and open, and the
+    // blend plays on while the DJ fixes it.
+    it("edits a deck's track in the list without stopping the decks", async () => {
+      const deckA = await playA()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-edit-a'))
+      expect(screen.queryByTestId('mix-decks')).toBeNull()
+      expect(screen.getByTestId('player-switch-list')).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'false')
+      expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
+      expect(deckA.paused).toBe(false)
+      expect(screen.getByTestId('player-pill')).toBeInTheDocument()
+    })
+
+    // A row's own Editar does the same for a row not on any deck.
+    it('edits a row in the list from the player without stopping the decks', async () => {
+      const deckA = await playA()
+      fireEvent.click(screen.getAllByTestId('row-edit')[0])
+      expect(screen.queryByTestId('mix-decks')).toBeNull()
+      expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
+      expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
+      expect(deckA.paused).toBe(false)
+    })
+  })
+
+  // Main reads a bare path as a rekordbox id, so a Traktor row Traktor lists under no id of
+  // its own cannot go on a deck: it is dimmed as one the decks cannot take, not loaded with
+  // another track's cues.
+  it('dims a Traktor row that has no Traktor id', async () => {
+    const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
+      cues: { trackCues: read },
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([entry('/m/a.wav'), { ...entry('/m/b.wav'), contentId: undefined }]),
+        },
+      }),
+    })
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    toPlayer()
+    await act(async () => {})
+    expect(screen.getAllByTestId('row-load-b')[1]).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getAllByTestId('row-load-b')[0]).not.toHaveAttribute('aria-disabled')
+    expect(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-deck-empty')).toBeVisible()
+    expect(read).not.toHaveBeenCalledWith('/m/b.wav')
+  })
+
   // The switch has a key like the sidebar's, so the DJ flips views without the mouse.
   it('toggles the player with ⌘⇧P', async () => {
     openTraktor()

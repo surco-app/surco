@@ -6,6 +6,7 @@ import {
   Lock,
   LockOpen,
   Pause,
+  Pencil,
   Play,
   Repeat,
 } from 'lucide-react'
@@ -764,6 +765,7 @@ function DeckPanel({
   onMaster,
   onSave,
   saveOff,
+  onEdit,
   compact,
 }: {
   view: DeckView
@@ -774,6 +776,9 @@ function DeckPanel({
   onSave?: (track: CollectionTrack) => void
   // Why the pair cannot be saved, while it cannot.
   saveOff?: string
+  // Takes the deck's track to Lista with the editor open; missing while its track has no
+  // row in the open list to pick.
+  onEdit?: () => void
   compact: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -936,6 +941,22 @@ function DeckPanel({
               {tr('editor.matchingMixEmpty')}
             </span>
           )}
+          <button
+            type="button"
+            data-testid={`mix-edit-${id}`}
+            aria-label={tr('player.edit')}
+            aria-disabled={!onEdit || undefined}
+            aria-description={track && !onEdit ? tr('player.editOff') : undefined}
+            onClick={onEdit}
+            className={`press flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg text-fg-muted transition-colors motion-reduce:transition-none ${
+              onEdit
+                ? 'hover:bg-[var(--color-hover)] hover:text-fg'
+                : 'cursor-not-allowed opacity-40'
+            }`}
+          >
+            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+            <Tooltip label={track && !onEdit ? tr('player.editOff') : tr('player.edit')} />
+          </button>
           {onSave && (
             <button
               type="button"
@@ -1388,11 +1409,13 @@ export function MixDecks({
   mix,
   onSave,
   onList,
+  edit = {},
   compact,
 }: {
   mix: Decks
   onSave?: (track: CollectionTrack) => void
   onList: () => void
+  edit?: { a?: () => void; b?: () => void }
   compact: boolean
 }): React.JSX.Element {
   // Both decks show the same number of bars: with sync B's bars last as long as A's, so
@@ -1408,17 +1431,8 @@ export function MixDecks({
   const otherPrograms =
     !!mix.a.track && !!mix.b.track && mix.a.track.program !== mix.b.track.program
   useMixKeys(mix)
-  const latest = useRef(mix)
-  latest.current = mix
-  // The decks outlive the view: leaving it would leave them playing with nothing on screen to
-  // stop them.
-  useEffect(
-    () => () => {
-      latest.current.a.pause()
-      latest.current.b.pause()
-    },
-    [],
-  )
+  // Nothing stops the decks when the view goes: they play on in Lista, where the toolbar's
+  // pill says so and stops them, so the DJ edits a track there without breaking the blend.
   return (
     <div
       data-testid="mix-decks"
@@ -1456,6 +1470,7 @@ export function MixDecks({
           other={b.track}
           master={mix.master === 'a'}
           onMaster={() => mix.setMaster('a')}
+          onEdit={edit.a}
           compact={compact}
         />
         <div className="relative z-10 col-span-3 col-start-2 row-start-2 flex items-center justify-center">
@@ -1470,6 +1485,7 @@ export function MixDecks({
           onMaster={() => mix.setMaster('b')}
           onSave={onSave}
           saveOff={otherPrograms ? tr('player.otherPrograms') : undefined}
+          onEdit={edit.b}
           compact={compact}
         />
       </div>
@@ -1482,10 +1498,12 @@ export function PlayerDecks({
   mix,
   onList,
   onSave,
+  edit,
 }: {
   mix: Decks
   onList: () => void
   onSave: (track: CollectionTrack) => void
+  edit: { a?: () => void; b?: () => void }
 }): React.JSX.Element {
   const compact = useCompactDecks()
   return (
@@ -1493,7 +1511,7 @@ export function PlayerDecks({
       data-testid="player-decks"
       className="shrink-0 border-b border-[var(--color-line)] px-8 pb-3"
     >
-      <MixDecks mix={mix} compact={compact} onList={onList} onSave={onSave} />
+      <MixDecks mix={mix} compact={compact} onList={onList} onSave={onSave} edit={edit} />
     </div>
   )
 }

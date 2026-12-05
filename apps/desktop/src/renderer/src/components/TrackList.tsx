@@ -8,6 +8,7 @@ import {
   CopyMinus,
   Headphones,
   Library,
+  Pencil,
   Play,
   TriangleAlert,
   Undo2,
@@ -173,6 +174,8 @@ interface Props {
   // so, by track id.
   onLoadA?: (id: string) => void
   onLoadB?: (id: string) => void
+  // Only in the player, where there is no editor: back to Lista with the row picked.
+  onEdit?: (id: string) => void
   onDeckA?: string
   onDeckB?: string
   // Rows the decks cannot take: not a track of the open program's library.
@@ -426,6 +429,7 @@ interface RowProps {
   insertion?: 'top' | 'bottom'
   onLoadA?: (id: string) => void
   onLoadB?: (id: string) => void
+  onEdit?: (id: string) => void
   onDeck?: 'a' | 'b'
   offDeck: boolean
   // Against the track on A, only while A holds one: the pitch this row would need and
@@ -505,6 +509,7 @@ const TrackRow = memo(function TrackRow({
   insertion,
   onLoadA,
   onLoadB,
+  onEdit,
   onDeck,
   offDeck,
   vsA,
@@ -1469,9 +1474,10 @@ const TrackRow = memo(function TrackRow({
             </span>
           )}
         </button>
-        {/* In the player the row loads onto either deck. Siblings of the row button, like
-            play, since a button inside the option button is invalid; laid over the room the
-            row keeps for them, and shown on hover or on the picked rows. */}
+        {/* In the player the row loads onto either deck or goes to the editor in Lista. Siblings
+            of the row button, like play, since a button inside the option button is invalid;
+            laid over the room the row keeps for the three, and shown on hover or on the picked
+            rows. */}
         {onLoadA && onLoadB && swipe === 0 && (
           <span
             className={`absolute top-1/2 right-2.5 flex -translate-y-1/2 gap-1 ${
@@ -1506,6 +1512,19 @@ const TrackRow = memo(function TrackRow({
                 <Tooltip label={tr(label)} hint={formatShortcut([...keys], isMac)} align="end" />
               </button>
             ))}
+            {onEdit && (
+              <button
+                type="button"
+                data-testid="row-edit"
+                aria-label={tr('player.edit')}
+                tabIndex={-1}
+                onClick={() => onEdit(t.id)}
+                className="press flex h-6 w-10 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                <Tooltip label={tr('player.edit')} align="end" />
+              </button>
+            )}
           </span>
         )}
         {/* A review-tier suggestion the user hasn't acted on yet: amber, distinct from the
@@ -1633,6 +1652,7 @@ export const TrackList = memo(function TrackList({
   onReorderBlocked,
   onLoadA,
   onLoadB,
+  onEdit,
   onDeckA,
   onDeckB,
   offDeck,
@@ -2003,6 +2023,7 @@ export const TrackList = memo(function TrackList({
         insertion={insertionAt(keys[i])}
         onLoadA={onLoadA}
         onLoadB={onLoadB}
+        onEdit={onEdit}
         onDeck={t.id === onDeckB ? 'b' : t.id === onDeckA ? 'a' : undefined}
         offDeck={offDeck?.has(t.id) ?? false}
         vsA={deckA !== undefined}

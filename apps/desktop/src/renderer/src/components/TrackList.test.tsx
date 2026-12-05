@@ -201,6 +201,7 @@ function renderList(
   const onPasteMeta = vi.fn()
   const onLoadA = vi.fn()
   const onLoadB = vi.fn()
+  const onEdit = vi.fn()
   render(
     <TrackList
       tracks={tracks}
@@ -231,6 +232,7 @@ function renderList(
       fitsKey={fitsKey}
       onLoadA={player ? onLoadA : undefined}
       onLoadB={player ? onLoadB : undefined}
+      onEdit={player ? onEdit : undefined}
       onDeckA={onDeckA}
       onDeckB={onDeckB}
       offDeck={offDeck}
@@ -273,6 +275,7 @@ function renderList(
     onPlayKey,
     onLoadA,
     onLoadB,
+    onEdit,
     onRemove,
     onSwipeRemove,
     onAcceptReview,
@@ -1361,6 +1364,32 @@ describe('TrackList', () => {
     fireEvent.keyDown(row, { key: 'Enter', shiftKey: true })
     fireEvent.doubleClick(row)
     fireEvent.click(screen.getAllByTestId('row-load-b')[1])
+    expect(onLoadA).not.toHaveBeenCalled()
+    expect(onLoadB).not.toHaveBeenCalled()
+  })
+
+  // The player has no editor, so a row says where to edit it, beside its deck buttons and in
+  // the room the row keeps for them, so the row neither jumps nor grows when they show. A
+  // row the decks cannot take is still a track to edit.
+  it('edits a row from the player, in the third deck slot', () => {
+    const { onEdit, onLoadA, onLoadB } = renderList(
+      [track({ id: 'a' }), track({ id: 'b' })],
+      null,
+      [],
+      { player: true, offDeck: new Set(['b']) },
+    )
+    const edits = screen.getAllByTestId('row-edit')
+    expect(edits).toHaveLength(2)
+    expect(edits[1]).toHaveAccessibleName(i18n.t('player.edit'))
+    expect(edits[1]).not.toHaveAttribute('aria-disabled')
+    const buttons = edits[0].parentElement?.querySelectorAll('button') ?? []
+    expect([...buttons].map((b) => b.dataset.testid)).toEqual([
+      'row-load-a',
+      'row-load-b',
+      'row-edit',
+    ])
+    fireEvent.click(edits[1])
+    expect(onEdit).toHaveBeenCalledWith('b')
     expect(onLoadA).not.toHaveBeenCalled()
     expect(onLoadB).not.toHaveBeenCalled()
   })

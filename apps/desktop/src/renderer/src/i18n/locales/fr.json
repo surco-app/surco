@@ -567,7 +567,11 @@
     "needsA": "Charge un morceau sur A",
     "similarSeed": "Semblables à",
     "pairedWithA": "En paire avec A",
-    "pairsNeedLibrary": "Les paires s’enregistrent dans une bibliothèque DJ"
+    "pairsNeedLibrary": "Les paires s’enregistrent dans une bibliothèque DJ",
+    "back": "Revenir aux platines",
+    "stopDecks": "Arrêter les deux platines",
+    "edit": "Modifier",
+    "editOff": "Pas dans la liste ouverte"
   },
   "commands": {
     "add": "Ajouter des fichiers",
