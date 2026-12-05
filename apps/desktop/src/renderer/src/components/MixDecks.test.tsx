@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { StrictMode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionTrack, TrackCueRow } from '../../../shared/types'
 import { clearMaximizedSection } from '../hooks/useEditorSections'
@@ -41,7 +41,33 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     durationMs: track ? 300_000 : 0,
     bpm: track?.bpm,
     drops: [],
-    rate: 1,
+    liveBpm: track?.bpm,
+    pitch: 0,
+    tempo: 0,
+    setTempo: vi.fn(),
+    range: 10,
+    setRange: vi.fn(),
+    sync: false,
+    setSync: vi.fn(),
+    keyLock: true,
+    setKeyLock: vi.fn(),
+    trim: 0.5,
+    hi: 0.5,
+    mid: 0.5,
+    low: 0.5,
+    fader: 1,
+    setTrim: vi.fn(),
+    setHi: vi.fn(),
+    setMid: vi.fn(),
+    setLow: vi.fn(),
+    setFader: vi.fn(),
+    nudge: vi.fn(),
+    jump: vi.fn(),
+    beatJump: 16,
+    setBeatJump: vi.fn(),
+    loop: vi.fn(),
+    loopState: { on: false, beats: 8 },
+    setLoopBeats: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     toggle: vi.fn(),
@@ -56,20 +82,16 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
 function mixOf(over: Partial<MixDecks> = {}): MixDecks {
   return {
     a: deckOf(SEED, [cue(4_000, 0), cue(8_000, 1)]),
-    b: deckOf(ALIKE[0], [cue(6_000, 0), cue(10_000, 2)]),
+    b: { ...deckOf(ALIKE[0], [cue(6_000, 0), cue(10_000, 2)]), sync: true },
     playingId: null,
     load: vi.fn(),
     mix: vi.fn(),
-    playing: false,
-    toggle: vi.fn(),
+    master: 'a',
+    setMaster: vi.fn(),
     bars: 16,
     setBars: vi.fn(),
     quantize: true,
     setQuantize: vi.fn(),
-    sync: true,
-    setSync: vi.fn(),
-    keyLock: true,
-    setKeyLock: vi.fn(),
     fade: 0.5,
     setFade: vi.fn(),
     ...over,
@@ -186,16 +208,15 @@ describe('the two decks full screen', () => {
     expect(deck('b').getByTestId('mix-detail-slot')).toBeInTheDocument()
   })
 
-  // What the DJ tries is both tracks breaking together, so there is one play for the pair;
-  // CUE, the CALLs and the pads still move each deck on its own.
-  it('plays both decks with one button and cues and jumps the deck whose buttons are pressed', () => {
+  // Each deck is a CDJ of its own: its buttons move that deck and never the other.
+  it('plays, cues and jumps the deck whose buttons are pressed', () => {
     const mix = mixOf()
     renderSection(mix)
     maximize()
-    expect(deck('a').queryByTestId('cues-play')).not.toBeInTheDocument()
-    expect(deck('b').queryByTestId('cues-play')).not.toBeInTheDocument()
-    fireEvent.click(within(screen.getByTestId('mix-bar')).getByTestId('cues-play'))
-    expect(mix.toggle).toHaveBeenCalled()
+    fireEvent.click(deck('a').getByTestId('cues-play'))
+    expect(mix.a.toggle).toHaveBeenCalled()
+    expect(mix.b.toggle).not.toHaveBeenCalled()
+    expect(within(screen.getByTestId('mix-bar')).queryByTestId('cues-play')).toBeNull()
     fireEvent.click(deck('b').getByTestId('mix-cue'))
     expect(mix.b.cue).toHaveBeenCalled()
     fireEvent.click(deck('b').getByTestId('mix-call-prev'))
@@ -243,7 +264,9 @@ describe('the two decks full screen', () => {
 
   // Synced, B plays at A's tempo: the DJ reads the tempo heard and how far B was pitched.
   it('shows B at the tempo it plays and hands sync and key lock to the mix', () => {
-    const mix = mixOf({ b: { ...deckOf(ALIKE[0]), rate: 140 / 137 } })
+    const mix = mixOf({
+      b: { ...deckOf(ALIKE[0]), sync: true, liveBpm: 140, pitch: (140 / 137 - 1) * 100 },
+    })
     renderSection(mix)
     maximize()
     expect(deck('b').getByTestId('mix-bpm')).toHaveTextContent('140.00')
@@ -251,9 +274,9 @@ describe('the two decks full screen', () => {
     expect(deck('a').getByTestId('mix-bpm')).toHaveTextContent('140.00')
     expect(deck('a').queryByTestId('mix-sync')).toBeNull()
     fireEvent.click(deck('b').getByTestId('mix-sync'))
-    expect(mix.setSync).toHaveBeenCalledWith(false)
+    expect(mix.b.setSync).toHaveBeenCalledWith(false)
     fireEvent.click(deck('b').getByTestId('mix-key-lock'))
-    expect(mix.setKeyLock).toHaveBeenCalledWith(false)
+    expect(mix.b.setKeyLock).toHaveBeenCalledWith(false)
   })
 
   // Quantize, the crossfader and the run-up the rows' ▶ cues from belong to both decks.

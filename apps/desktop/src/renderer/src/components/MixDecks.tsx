@@ -134,8 +134,8 @@ function Deck({
     head.set(ms)
     wake()
   }
-  const bpm = deck.bpm ? deck.bpm * deck.rate : undefined
-  const pitch = (deck.rate - 1) * 100
+  const bpm = deck.liveBpm
+  const pitch = deck.pitch
   const off = !loaded
   return (
     <section
@@ -263,6 +263,13 @@ function Deck({
         )}
       </div>
       <div className="mt-1 flex shrink-0 items-center gap-x-1">
+        <CuePlayButton
+          playing={deck.playing}
+          loading={false}
+          disabled={off}
+          onClick={moved(deck.toggle)}
+          className="h-7 w-7 transition-colors hover:bg-[var(--color-line-strong)]"
+        />
         <button
           type="button"
           data-testid="mix-cue"
@@ -408,9 +415,9 @@ export function MixDecks({
             <button
               type="button"
               data-testid="mix-sync"
-              aria-pressed={mix.sync}
+              aria-pressed={mix.b.sync}
               aria-label={tr('editor.matchingMixSync')}
-              onClick={() => mix.setSync(!mix.sync)}
+              onClick={() => mix.b.setSync(!mix.b.sync)}
               className={`${TOGGLE} px-2`}
             >
               <Tooltip label={tr('editor.matchingMixSync')} />
@@ -419,13 +426,13 @@ export function MixDecks({
             <button
               type="button"
               data-testid="mix-key-lock"
-              aria-pressed={mix.keyLock}
+              aria-pressed={mix.b.keyLock}
               aria-label={tr('editor.matchingMixKeyLock')}
-              onClick={() => mix.setKeyLock(!mix.keyLock)}
+              onClick={() => mix.b.setKeyLock(!mix.b.keyLock)}
               className={`${TOGGLE} w-7`}
             >
               <Tooltip label={tr('editor.matchingMixKeyLock')} />
-              {mix.keyLock ? (
+              {mix.b.keyLock ? (
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
                 <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
@@ -438,13 +445,6 @@ export function MixDecks({
         data-testid="mix-bar"
         className="flex shrink-0 items-center gap-x-2 border-t border-[var(--color-line)] pt-4"
       >
-        <CuePlayButton
-          playing={mix.playing}
-          loading={false}
-          disabled={!mix.a.track}
-          onClick={mix.toggle}
-          className="h-7 w-7 transition-colors hover:bg-[var(--color-line-strong)]"
-        />
         <button
           type="button"
           data-testid="mix-quantize"

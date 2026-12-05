@@ -45,7 +45,7 @@ export function beatAt(beats: readonly number[], ms: number): number {
   return i + (ms - beats[i]) / (beats[i + 1] - beats[i])
 }
 
-function msAtBeat(beats: readonly number[], beat: number): number {
+export function msAtBeat(beats: readonly number[], beat: number): number {
   const i = Math.min(Math.max(Math.floor(beat), 0), beats.length - 2)
   return beats[i] + (beat - i) * (beats[i + 1] - beats[i])
 }
@@ -54,4 +54,25 @@ function msAtBeat(beats: readonly number[], beat: number): number {
 export function quantizeTo(beats: readonly number[], ms: number, phase: number): number {
   if (beats.length < 2) return ms
   return msAtBeat(beats, Math.round(beatAt(beats, ms) - phase) + phase)
+}
+
+export interface TempoSide {
+  tempo: number
+  bpm?: number
+}
+
+// The rate a deck plays at: its own pitch in %, or, synced, whatever brings its tempo to the
+// one the master is heard at, so the master's slider carries it.
+export function tempoRate(own: TempoSide, master: TempoSide | null): number {
+  if (master && own.bpm && master.bpm) return (master.bpm * (1 + master.tempo / 100)) / own.bpm
+  return 1 + own.tempo / 100
+}
+
+// Where a DJM's EQ cut bottoms out: deep enough that the band is gone under the other track.
+const KILL_DB = 26
+
+// A mixer knob (0..1, centre detent at 0.5) in dB: flat in the middle, the kill at full
+// left, `topDb` at full right, linear in dB on each side as the knob is heard.
+export function knobDb(value: number, topDb: number): number {
+  return value >= 0.5 ? (value - 0.5) * 2 * topDb : -KILL_DB * (1 - value * 2)
 }

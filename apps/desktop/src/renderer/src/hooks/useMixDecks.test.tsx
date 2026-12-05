@@ -3,7 +3,6 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionTrack, TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
-import { mixPlan } from '../lib/mixTest'
 import { useMixDecks } from './useMixDecks'
 
 class FakeAudio {
@@ -30,7 +29,52 @@ class FakeAudio {
   }
 }
 
+class FakeNode {
+  out: FakeNode[] = []
+  connect = vi.fn((to: FakeNode) => {
+    this.out.push(to)
+    return to
+  })
+  disconnect = vi.fn(() => {
+    this.out = []
+  })
+}
+class FakeGain extends FakeNode {
+  gain = { value: 1 }
+}
+class FakeFilter extends FakeNode {
+  type = 'lowpass'
+  frequency = { value: 350 }
+  gain = { value: 0 }
+}
+class FakeSource extends FakeNode {
+  constructor(public el: FakeAudio) {
+    super()
+  }
+}
+class FakeContext {
+  state = 'suspended'
+  destination = new FakeNode()
+  sources: FakeSource[] = []
+  resume = vi.fn(async () => {
+    this.state = 'running'
+  })
+  createGain = () => new FakeGain()
+  createBiquadFilter = () => new FakeFilter()
+  // As in a browser: an element can feed one source node in its whole life.
+  createMediaElementSource = (el: FakeAudio) => {
+    if (this.sources.some((s) => s.el === el)) throw new Error('InvalidStateError')
+    const source = new FakeSource(el)
+    this.sources.push(source)
+    return source
+  }
+  constructor() {
+    contexts.push(this)
+  }
+}
+
 let created: FakeAudio[] = []
+let contexts: FakeContext[] = []
 let rafQueue: FrameRequestCallback[] = []
 
 const cue = (ms: number, kind: number): TrackCueRow => ({
@@ -63,9 +107,11 @@ let leads: Record<string, number> = {}
 
 beforeEach(() => {
   created = []
+  contexts = []
   rafQueue = []
   leads = {}
   vi.stubGlobal('Audio', FakeAudio)
+  vi.stubGlobal('AudioContext', FakeContext)
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => rafQueue.push(cb))
   vi.stubGlobal('cancelAnimationFrame', () => {})
   window.api = {
@@ -94,6 +140,28 @@ const gb = track('gb', 150)
 
 const audioOf = (id: string) =>
   created.filter((a) => a.src.includes(`${id}.wav`)).at(-1) as FakeAudio
+// The nodes from an element's source to the speakers, in order.
+const chainOf = (el: FakeAudio): FakeNode[] => {
+  const chain: FakeNode[] = []
+  let node: FakeNode | undefined = contexts[0]?.sources.find((s) => s.el === el)
+  while (node?.out[0]) {
+    node = node.out[0]
+    chain.push(node)
+  }
+  return chain
+}
+const strip = (el: FakeAudio) => {
+  const [trim, low, mid, hi, fader, xfade] = chainOf(el) as [
+    FakeGain,
+    FakeFilter,
+    FakeFilter,
+    FakeFilter,
+    FakeGain,
+    FakeGain,
+  ]
+  return { trim, low, mid, hi, fader, xfade }
+}
+const dbOf = (gain: number) => 20 * Math.log10(gain)
 const frame = () =>
   act(() => {
     for (const cb of rafQueue.splice(0)) cb(0)
@@ -258,10 +326,12 @@ describe('useMixDecks: two decks', () => {
   it('plays B at the tempo of A with sync, at its own without', async () => {
     const hook = await loaded()
     expect(audioOf('gb').playbackRate).toBeCloseTo(0.8, 6)
-    expect(hook.result.current.b.rate).toBeCloseTo(0.8, 6)
-    act(() => hook.result.current.setSync(false))
+    expect(hook.result.current.b.liveBpm).toBeCloseTo(120, 6)
+    expect(hook.result.current.b.pitch).toBeCloseTo(-20, 6)
+    act(() => hook.result.current.b.setSync(false))
+    act(() => hook.result.current.b.setTempo(0))
     expect(audioOf('gb').playbackRate).toBe(1)
-    expect(hook.result.current.b.rate).toBe(1)
+    expect(hook.result.current.b.liveBpm).toBe(150)
   })
 
   // Two elements drift apart over a few bars; with sync the drift is pulled back, but only
@@ -294,7 +364,7 @@ describe('useMixDecks: two decks', () => {
     frame()
     expect(rafQueue).toHaveLength(0)
     act(() => hook.result.current.a.play())
-    act(() => hook.result.current.setSync(false))
+    act(() => hook.result.current.b.setSync(false))
     a.currentTime = 20
     b.currentTime = 3
     frame()
@@ -306,19 +376,26 @@ describe('useMixDecks: two decks', () => {
   // other deck.
   it('blends the two with the crossfader, both full in the middle', async () => {
     const hook = await loaded()
-    const [a, b] = [audioOf('ga'), audioOf('gb')]
-    expect([a.volume, b.volume]).toEqual([1, 1])
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    const [a, b] = [strip(audioOf('ga')).xfade, strip(audioOf('gb')).xfade]
+    expect([a.gain.value, b.gain.value]).toEqual([1, 1])
     act(() => hook.result.current.setFade(0))
-    expect([a.volume, b.volume]).toEqual([1, 0])
+    expect([a.gain.value, b.gain.value]).toEqual([1, 0])
     act(() => hook.result.current.setFade(0.75))
-    expect([a.volume, b.volume]).toEqual([0.5, 1])
+    expect([a.gain.value, b.gain.value]).toEqual([0.5, 1])
+    expect(audioOf('ga').volume).toBe(1)
   })
 
-  it('lets B change key with its tempo when key lock is off', async () => {
+  // Key lock is each deck's own, as on a CDJ: off, that deck's key moves with its tempo and
+  // the other's stays.
+  it('lets a deck change key with its tempo when its key lock is off', async () => {
     const hook = await loaded()
     expect(audioOf('gb').preservesPitch).toBe(true)
-    act(() => hook.result.current.setKeyLock(false))
+    act(() => hook.result.current.b.setKeyLock(false))
     expect(audioOf('gb').preservesPitch).toBe(false)
+    expect(audioOf('ga').preservesPitch).toBe(true)
+    expect(hook.result.current.b.keyLock).toBe(false)
   })
 
   // A file that fails or ends takes only its own deck down; the other keeps the music going.
@@ -351,48 +428,6 @@ describe('useMixDecks: two decks', () => {
     act(() => b.onloadedmetadata?.())
     expect(b.currentTime).toBe(12)
     expect(b.paused).toBe(false)
-  })
-})
-
-describe('useMixDecks: the play of both decks', () => {
-  // Full screen there is one play: what the DJ tries is the two tracks breaking together, so
-  // with nothing moved yet both start the bars before their first drops.
-  it('starts both the bars before their drops when the DJ has moved neither', async () => {
-    const hook = await loaded()
-    act(() => hook.result.current.toggle())
-    await waitFor(() => expect(hook.result.current.playing).toBe(true))
-    const plan = mixPlan(
-      { dropMs: 30_000, bpm: 120, leadMs: 0 },
-      { dropMs: 20_000, bpm: 150, leadMs: 0 },
-      16,
-    )
-    expect(audioOf('ga').paused).toBe(false)
-    expect(audioOf('gb').paused).toBe(false)
-    expect(audioOf('ga').currentTime).toBeCloseTo(plan.startA)
-    expect(audioOf('gb').currentTime).toBeCloseTo(plan.startB)
-  })
-
-  // Once the DJ has placed the decks with cues, CALLs or the waves, that placement is the mix
-  // they want to hear: the play must not throw it away.
-  it('starts both from where the DJ left them', async () => {
-    const hook = await loaded()
-    act(() => hook.result.current.a.seek(10_000))
-    act(() => hook.result.current.b.seek(40_000))
-    act(() => hook.result.current.toggle())
-    await waitFor(() => expect(hook.result.current.playing).toBe(true))
-    expect(audioOf('ga').currentTime).toBeCloseTo(10)
-    expect(audioOf('gb').currentTime).toBeCloseTo(40)
-  })
-
-  // The same button stops the pair, so the DJ never hunts for the deck still playing.
-  it('stops both with the same button', async () => {
-    const hook = await loaded()
-    act(() => hook.result.current.toggle())
-    await waitFor(() => expect(hook.result.current.playing).toBe(true))
-    act(() => hook.result.current.toggle())
-    expect(audioOf('ga').paused).toBe(true)
-    expect(audioOf('gb').paused).toBe(true)
-    expect(hook.result.current.playing).toBe(false)
   })
 })
 
@@ -494,5 +529,250 @@ describe('useMixDecks: mix', () => {
     expect(a.currentTime).toBeCloseTo(120 - runUp(4), 3)
     expect(first.paused).toBe(true)
     expect(created[2].currentTime).toBeCloseTo(60 - runUp(4), 3)
+  })
+})
+
+describe('useMixDecks: the mixer', () => {
+  // A DJM channel in the order the signal meets it: trim sets the level going in, the EQ
+  // shapes it, the channel fader and the crossfader take it out to the speakers.
+  it('routes each deck through trim, a three-band EQ, its fader and the crossfader', async () => {
+    const hook = await loaded()
+    expect(contexts).toHaveLength(0)
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    expect(contexts).toHaveLength(1)
+    expect(contexts[0].resume).toHaveBeenCalled()
+    for (const el of [audioOf('ga'), audioOf('gb')]) {
+      const chain = chainOf(el)
+      expect(chain).toHaveLength(7)
+      expect(chain.at(-1)).toBe(contexts[0].destination)
+      const { low, mid, hi } = strip(el)
+      expect([low.type, mid.type, hi.type]).toEqual(['lowshelf', 'peaking', 'highshelf'])
+      expect(low.frequency.value).toBeLessThanOrEqual(150)
+      expect(mid.frequency.value).toBe(1000)
+      expect(hi.frequency.value).toBeGreaterThanOrEqual(8000)
+    }
+  })
+
+  // The knobs a DJ blends with: the centre leaves the track as it is, full left takes the
+  // bass out so two kick drums never fight, full right lifts a band a little.
+  it('turns the knobs into gains, flat in the middle', async () => {
+    const hook = await loaded()
+    const { a, b } = hook.result.current
+    expect([a.trim, a.hi, a.mid, a.low, a.fader]).toEqual([0.5, 0.5, 0.5, 0.5, 1])
+    act(() => b.setLow(0))
+    act(() => b.setHi(1))
+    act(() => b.setFader(0.5))
+    act(() => hook.result.current.b.play())
+    const channel = strip(audioOf('gb'))
+    expect(channel.low.gain.value).toBeLessThanOrEqual(-26)
+    expect(channel.hi.gain.value).toBe(6)
+    expect(channel.mid.gain.value).toBe(0)
+    expect(channel.trim.gain.value).toBe(1)
+    expect(channel.fader.gain.value).toBe(0.5)
+    act(() => hook.result.current.b.setTrim(1))
+    act(() => hook.result.current.b.setMid(0.25))
+    expect(dbOf(channel.trim.gain.value)).toBeGreaterThan(0)
+    expect(channel.mid.gain.value).toBeLessThan(0)
+    expect(hook.result.current.b.low).toBe(0)
+    act(() => hook.result.current.a.play())
+    expect(strip(audioOf('ga')).low.gain.value).toBe(0)
+  })
+
+  // A conversion's hold takes the file away from the deck: its channel goes quiet with it,
+  // and comes back whole the next time the DJ plays it from the same element.
+  it('takes a released deck off the mixer and puts it back on the next play', async () => {
+    const hook = await loaded()
+    const b = audioOf('gb')
+    act(() => hook.result.current.b.play())
+    const before = strip(b)
+    act(() => {
+      stopAuditionsOf(gb.path as string)
+    })
+    expect(before.trim.disconnect).toHaveBeenCalled()
+    expect(contexts[0].sources[0].out).toHaveLength(0)
+    act(() => hook.result.current.b.play())
+    act(() => b.onloadedmetadata?.())
+    expect(chainOf(b)).toHaveLength(7)
+    expect(chainOf(b).at(-1)).toBe(contexts[0].destination)
+  })
+
+  it('disconnects a deck that closes', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.play())
+    const before = strip(audioOf('gb'))
+    act(() => hook.result.current.load(cand))
+    expect(before.xfade.disconnect).toHaveBeenCalled()
+  })
+})
+
+describe('useMixDecks: tempo and sync', () => {
+  // The pitch slider: the DJ sets a deck's tempo in %, within the range picked for it.
+  it('plays a deck at the pitch the DJ sets, within its range', async () => {
+    const hook = await loaded()
+    const { a } = hook.result.current
+    expect(a.range).toBe(10)
+    act(() => a.setTempo(5))
+    expect(audioOf('ga').playbackRate).toBeCloseTo(1.05, 6)
+    expect(hook.result.current.a.liveBpm).toBeCloseTo(126, 6)
+    expect(hook.result.current.a.pitch).toBeCloseTo(5, 6)
+    act(() => hook.result.current.a.setRange(6))
+    expect(hook.result.current.a.tempo).toBe(5)
+    act(() => hook.result.current.a.setTempo(8))
+    expect(hook.result.current.a.tempo).toBe(6)
+    expect(audioOf('ga').playbackRate).toBeCloseTo(1.06, 6)
+  })
+
+  // MASTER carries the mix: moving its tempo moves the synced deck with it, so the two stay
+  // on one tempo whatever the DJ does to the master.
+  it('carries the synced deck with the master tempo', async () => {
+    const hook = await loaded()
+    expect(hook.result.current.master).toBe('a')
+    expect(hook.result.current.b.sync).toBe(true)
+    act(() => hook.result.current.a.setTempo(5))
+    expect(audioOf('gb').playbackRate).toBeCloseTo((120 * 1.05) / 150, 6)
+    expect(hook.result.current.b.liveBpm).toBeCloseTo(126, 6)
+  })
+
+  // As on rekordbox: touching a synced deck's own slider is the DJ taking it over, so sync
+  // goes off and the slider's tempo is what plays.
+  it('turns sync off when the DJ moves a synced deck tempo', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.setTempo(2))
+    expect(hook.result.current.b.sync).toBe(false)
+    expect(audioOf('gb').playbackRate).toBeCloseTo(1.02, 6)
+  })
+
+  // Turning sync off must not jump the tempo under the DJ's ears: the deck keeps playing at
+  // the tempo it was synced to.
+  it('keeps the synced tempo when sync goes off', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.setSync(false))
+    expect(audioOf('gb').playbackRate).toBeCloseTo(0.8, 6)
+    expect(hook.result.current.b.tempo).toBeCloseTo(-20, 6)
+  })
+
+  // Either deck can be master: with B master, A synced follows B's tempo and is pulled back
+  // to its beat, the same pinning the other way round.
+  it('lets B be master and A follow it, tempo and beat', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.setMaster('b'))
+    act(() => hook.result.current.a.setSync(true))
+    expect(b.playbackRate).toBeCloseTo(0.8, 6)
+    expect(a.playbackRate).toBeCloseTo(1, 6)
+    act(() => hook.result.current.b.setTempo(0))
+    expect(a.playbackRate).toBeCloseTo(1.25, 6)
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    b.currentTime = 10
+    a.currentTime = 4
+    act(() => hook.result.current.a.seek(4000))
+    const startA = a.currentTime
+    b.currentTime = 18
+    a.currentTime = startA + 3
+    frame()
+    expect(a.currentTime).toBeCloseTo(startA + 8 * 1.25, 6)
+  })
+
+  // A jog bend: held, the deck runs a little fast or slow so the DJ can push it onto the
+  // other's beat; sync must not undo the push, and what the push set is kept.
+  it('bends a deck while the nudge is held and keeps the offset it leaves', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    a.currentTime = 10
+    act(() => hook.result.current.b.seek(5000))
+    const startB = b.currentTime
+    act(() => hook.result.current.b.nudge(1, true))
+    expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 6)
+    a.currentTime = 11
+    b.currentTime = startB + 0.9
+    frame()
+    expect(b.currentTime).toBeCloseTo(startB + 0.9, 6)
+    act(() => hook.result.current.b.nudge(1, false))
+    expect(b.playbackRate).toBeCloseTo(0.8, 6)
+    a.currentTime = 21
+    b.currentTime = startB + 0.9 + 7
+    frame()
+    expect(b.currentTime).toBeCloseTo(startB + 0.9 + 8, 6)
+  })
+})
+
+describe('useMixDecks: beat jump and loop', () => {
+  // A beat jump moves the deck whole beats, so it lands on the same place in the bar and
+  // the mix stays in phase.
+  it('jumps the deck by beats along its grid', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    expect(hook.result.current.a.beatJump).toBe(16)
+    act(() => hook.result.current.a.seek(10_000))
+    act(() => hook.result.current.a.jump(16))
+    expect(a.currentTime).toBeCloseTo(18, 6)
+    act(() => hook.result.current.a.setBeatJump(4))
+    expect(hook.result.current.a.beatJump).toBe(4)
+    act(() => hook.result.current.a.jump(-4))
+    expect(a.currentTime).toBeCloseTo(16, 6)
+  })
+
+  // An auto loop holds the bars the DJ is on while they bring the other track in: it starts
+  // on the beat and goes round without leaving the grid.
+  it('loops the beats from the current beat and goes round on the grid', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.play())
+    a.currentTime = 10.1
+    act(() => hook.result.current.a.loop())
+    expect(hook.result.current.a.loopState).toEqual({ on: true, beats: 8 })
+    a.currentTime = 13.9
+    frame()
+    expect(a.currentTime).toBeCloseTo(13.9, 6)
+    a.currentTime = 14.01
+    frame()
+    expect(a.currentTime).toBeCloseTo(10.01, 6)
+    act(() => hook.result.current.a.setLoopBeats(4))
+    a.currentTime = 12.02
+    frame()
+    expect(a.currentTime).toBeCloseTo(10.02, 6)
+    act(() => hook.result.current.a.loop())
+    expect(hook.result.current.a.loopState.on).toBe(false)
+    a.currentTime = 14.5
+    frame()
+    expect(a.currentTime).toBeCloseTo(14.5, 6)
+  })
+
+  // Calling a cue somewhere else ends the loop: the DJ is moving on, not to be dragged back.
+  it('leaves the loop when the deck is sent outside it', async () => {
+    const hook = await loaded()
+    const a = audioOf('ga')
+    act(() => hook.result.current.a.play())
+    a.currentTime = 10
+    act(() => hook.result.current.a.loop())
+    act(() => hook.result.current.a.seek(60_000))
+    expect(hook.result.current.a.loopState.on).toBe(false)
+    a.currentTime = 61
+    frame()
+    expect(a.currentTime).toBe(61)
+  })
+
+  // A synced deck that loops is moved back by whole beats on purpose: sync must keep it
+  // there, not pull it forward to where it would have been.
+  it('keeps a synced deck in its loop', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    a.currentTime = 10
+    act(() => hook.result.current.b.seek(4000))
+    act(() => hook.result.current.b.loop())
+    a.currentTime = 12.6
+    b.currentTime = 4 + 2.6 * 0.8 + 1.2
+    frame()
+    expect(b.currentTime).toBeLessThan(4.4)
+    a.currentTime = 12.7
+    b.currentTime += 0.08
+    frame()
+    expect(b.currentTime).toBeLessThan(4.5)
   })
 })

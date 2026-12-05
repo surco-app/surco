@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { TrackCueRow } from '../../../shared/types'
-import { beatAt, candidateAt, dropsOf, mixPlan, quantizeTo } from './mixTest'
+import {
+  beatAt,
+  candidateAt,
+  dropsOf,
+  knobDb,
+  mixPlan,
+  msAtBeat,
+  quantizeTo,
+  tempoRate,
+} from './mixTest'
 
 const cue = (ms: number, kind: number): TrackCueRow => ({ id: `${ms}-${kind}`, ms, kind, color: null })
 
@@ -106,5 +115,46 @@ describe('quantizeTo', () => {
 
   it('leaves the aim alone without a grid to snap to', () => {
     expect(quantizeTo([1000], 1240, 0.2)).toBe(1240)
+  })
+})
+
+describe('msAtBeat', () => {
+  // Beat jumps and loops are counted in beats but the deck is moved in ms: the grid turns
+  // one into the other, carrying on past its edges like beatAt.
+  it('turns a beat count back into a place on the grid', () => {
+    expect(msAtBeat([0, 500, 1100], 1.5)).toBeCloseTo(800, 6)
+    expect(msAtBeat(every500, beatAt(every500, 1250) + 16)).toBeCloseTo(9250, 6)
+  })
+})
+
+describe('tempoRate', () => {
+  // The pitch slider: +5 % plays the track 5 % faster, which is what the DJ reads beside it.
+  it('plays a deck of its own at its pitch', () => {
+    expect(tempoRate({ tempo: 5, bpm: 150 }, null)).toBeCloseTo(1.05, 6)
+  })
+
+  // Synced, a deck plays at the tempo the master is heard at, its own pitch set aside, so
+  // moving the master's slider carries it.
+  it('brings a synced deck to the tempo the master is heard at', () => {
+    expect(tempoRate({ tempo: -3, bpm: 150 }, { tempo: 5, bpm: 120 })).toBeCloseTo(
+      (120 * 1.05) / 150,
+      6,
+    )
+  })
+
+  it('keeps its own pitch when either tempo is unknown', () => {
+    expect(tempoRate({ tempo: 2, bpm: 150 }, { tempo: 5 })).toBeCloseTo(1.02, 6)
+  })
+})
+
+describe('knobDb', () => {
+  // A DJM's EQ: the centre detent leaves the band as it is, full right boosts it, full left
+  // kills it so the DJ can take the bass out of one track while the other's comes in.
+  it('is flat in the middle, kills at full left and boosts to the top at full right', () => {
+    expect(knobDb(0.5, 6)).toBe(0)
+    expect(knobDb(1, 6)).toBe(6)
+    expect(knobDb(0, 6)).toBeLessThanOrEqual(-26)
+    expect(knobDb(0.75, 6)).toBeCloseTo(3, 6)
+    expect(knobDb(0.25, 6)).toBeLessThan(0)
   })
 })
