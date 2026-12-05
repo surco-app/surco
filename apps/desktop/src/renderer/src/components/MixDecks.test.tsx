@@ -1147,3 +1147,62 @@ describe('the two decks full screen', () => {
     )
   })
 })
+
+describe('the decks in a short window', () => {
+  const windowHeight = (height: number) => {
+    window.innerHeight = height
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: height < 860 && query === '(max-height: 859px)',
+    })) as unknown as typeof window.matchMedia
+  }
+  const resizeTo = (height: number) =>
+    act(() => {
+      windowHeight(height)
+      window.dispatchEvent(new Event('resize'))
+    })
+
+  afterEach(() => {
+    window.innerHeight = 768
+    // @ts-expect-error jsdom has no matchMedia of its own
+    delete window.matchMedia
+  })
+
+  // The list below the decks needs at least 5 rows: the decks give height back, never a control.
+  it('compacts the decks in a short window and keeps every control', () => {
+    windowHeight(700)
+    renderSection(mixOf())
+    maximize()
+    expect(screen.getByTestId('mix-decks')).toHaveAttribute('data-compact', 'true')
+    expect(screen.getByTestId('mix-lanes')).toHaveStyle({ gridTemplateRows: '64px 64px' })
+    expect(screen.getByTestId('mix-platter-a')).toHaveStyle({ width: '112px', height: '112px' })
+    expect(screen.getByTestId('mix-pads-a')).toHaveStyle({ height: '112px' })
+    expect(screen.getByTestId('mix-mixer')).toHaveStyle({ height: '112px' })
+    for (const letter of ['a', 'b'] as const) {
+      const side = deck(letter).getByTestId(`mix-side-${letter}`)
+      const main = within(side).getByTestId(`mix-side-main-${letter}`)
+      const tempo = within(side).getByTestId(`mix-side-tempo-${letter}`)
+      for (const id of ['mix-sync', 'mix-master', 'mix-side-bpm'])
+        expect(main).toContainElement(within(main).getByTestId(id))
+      for (const id of [
+        'mix-tempo',
+        'mix-nudge-back',
+        'mix-nudge-ahead',
+        'mix-range',
+        'mix-key-lock',
+      ])
+        expect(tempo).toContainElement(within(tempo).getByTestId(id))
+    }
+  })
+
+  // Growing the window back must not leave the decks squeezed for no reason.
+  it('returns to full decks when the window grows', () => {
+    windowHeight(700)
+    renderSection(mixOf())
+    maximize()
+    resizeTo(1000)
+    expect(screen.getByTestId('mix-decks')).not.toHaveAttribute('data-compact')
+    expect(screen.getByTestId('mix-lanes')).toHaveStyle({ gridTemplateRows: '88px 88px' })
+    expect(screen.getByTestId('mix-platter-a').style.height).toBe('clamp(112px, 10vw, 144px)')
+    expect(screen.queryByTestId('mix-side-main-a')).toBeNull()
+  })
+})

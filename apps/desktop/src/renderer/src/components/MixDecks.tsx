@@ -95,6 +95,21 @@ const SYNC_ON = {
 const TONE = { A: 'var(--color-accent)', B: 'var(--color-warn)' } as const
 // djay 6's platter: a tenth of the window wide, so the deck row stays short.
 const PLATTER_SIZE = 'clamp(112px, 10vw, 144px)'
+const COMPACT_PLATTER_SIZE = '112px'
+const COMPACT_QUERY = '(max-height: 859px)'
+
+const platterSizeOf = (compact: boolean): string => (compact ? COMPACT_PLATTER_SIZE : PLATTER_SIZE)
+
+const onResize = (notify: () => void): (() => void) => {
+  window.addEventListener('resize', notify)
+  return () => window.removeEventListener('resize', notify)
+}
+
+// Below 860 px of window the lanes, platters and side columns shrink so every control and at
+// least five list rows stay on screen.
+export function useCompactDecks(): boolean {
+  return useSyncExternalStore(onResize, () => window.matchMedia?.(COMPACT_QUERY).matches ?? false)
+}
 // A DJM channel meter: green up to the top fifth, amber in it, as on its ladder of LEDs.
 const METER_SEGMENTS = 15
 const METER_HOT = 0.8
@@ -561,7 +576,15 @@ function TempoSlider({
   )
 }
 
-function Nudge({ deck, dir }: { deck: MixDeckControls; dir: 1 | -1 }): React.JSX.Element {
+function Nudge({
+  deck,
+  dir,
+  compact,
+}: {
+  deck: MixDeckControls
+  dir: 1 | -1
+  compact: boolean
+}): React.JSX.Element {
   const { t: tr } = useTranslation()
   const held = useRef(false)
   const label = tr(dir < 0 ? 'editor.matchingMixNudgeBack' : 'editor.matchingMixNudgeAhead')
@@ -583,7 +606,7 @@ function Nudge({ deck, dir }: { deck: MixDeckControls; dir: 1 | -1 }): React.JSX
       onPointerUp={release}
       onPointerLeave={release}
       onPointerCancel={release}
-      className="press relative flex h-7 w-7 shrink-0 touch-none items-center justify-center rounded-md bg-[var(--color-panel)] text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg active:bg-[var(--color-accent-soft)] active:text-[var(--color-accent)] motion-reduce:transition-none"
+      className={`press relative flex ${compact ? 'h-6' : 'h-7'} w-7 shrink-0 touch-none items-center justify-center rounded-md bg-[var(--color-panel)] text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg active:bg-[var(--color-accent-soft)] active:text-[var(--color-accent)] motion-reduce:transition-none`}
     >
       <Tooltip label={label} />
       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -638,9 +661,11 @@ function DeckPlay({
 function Platter({
   view,
   hint,
+  compact,
 }: {
   view: DeckView
   hint: 'fits' | 'clashes' | null
+  compact: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const { keyNotation } = useAppSettings()
@@ -667,8 +692,8 @@ function Platter({
       data-testid={`mix-platter-${letter.toLowerCase()}`}
       data-playing={deck.playing || undefined}
       style={{
-        width: PLATTER_SIZE,
-        height: PLATTER_SIZE,
+        width: platterSizeOf(compact),
+        height: platterSizeOf(compact),
         boxShadow: deck.playing
           ? `0 0 0 1px var(--color-line), 0 0 18px color-mix(in srgb, ${TONE[letter]} 22%, transparent)`
           : '0 0 0 1px var(--color-line)',
@@ -744,6 +769,7 @@ function DeckPanel({
   master,
   onMaster,
   onSave,
+  compact,
 }: {
   view: DeckView
   zoom: number
@@ -751,6 +777,7 @@ function DeckPanel({
   master: boolean
   onMaster: () => void
   onSave?: (track: CollectionTrack) => void
+  compact: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const { keyNotation } = useAppSettings()
@@ -762,6 +789,82 @@ function DeckPanel({
   const mirrored = letter === 'B'
   const id = letter.toLowerCase()
   const flow = { flexDirection: mirrored ? 'row-reverse' : 'row' } as const
+  const sideWidth = compact ? 'w-14' : 'w-16'
+  const mainControls = (
+    <>
+      <button
+        type="button"
+        data-testid="mix-sync"
+        aria-pressed={!master && deck.sync}
+        aria-disabled={master || undefined}
+        aria-label={tr('editor.matchingMixSync')}
+        onClick={master ? undefined : () => deck.setSync(!deck.sync)}
+        className={`${TOGGLE_BASE} ${SYNC_ON[letter]} ${sideWidth}`}
+      >
+        <Tooltip label={tr('editor.matchingMixSync')} />
+        SYNC
+      </button>
+      <button
+        type="button"
+        data-testid="mix-master"
+        aria-pressed={master}
+        aria-label={tr('editor.matchingMixMaster')}
+        onClick={onMaster}
+        className={`${TOGGLE} ${sideWidth}`}
+      >
+        <Tooltip label={tr('editor.matchingMixMaster')} />
+        MASTER
+      </button>
+      <span
+        data-testid="mix-side-bpm"
+        className="h-5 text-base leading-5 font-semibold text-fg tabular-nums"
+      >
+        {deck.liveBpm !== undefined && formatFixed(deck.liveBpm, 2, i18n.language)}
+      </span>
+    </>
+  )
+  const tempoControls = (
+    <>
+      <div
+        style={flow}
+        className={`flex flex-1 items-stretch gap-1.5 ${compact ? 'min-h-0' : 'min-h-16'}`}
+      >
+        <div className="flex flex-col justify-center gap-1">
+          <Nudge deck={deck} dir={-1} compact={compact} />
+          <Nudge deck={deck} dir={1} compact={compact} />
+        </div>
+        <TempoSlider letter={letter} deck={deck} />
+      </div>
+      <span className={`flex ${sideWidth} justify-center`}>
+        <Select
+          testid="mix-range"
+          label={tr('editor.matchingMixRange')}
+          compact
+          bare
+          portal
+          labelClass="tabular-nums text-fg-dim"
+          value={String(deck.range)}
+          options={RANGES.map((range) => ({ value: range, label: `±${range}` }))}
+          onChange={(range) => deck.setRange(Number(range) as TempoRange)}
+        />
+      </span>
+      <button
+        type="button"
+        data-testid="mix-key-lock"
+        aria-pressed={deck.keyLock}
+        aria-label={tr('editor.matchingMixKeyLock')}
+        onClick={() => deck.setKeyLock(!deck.keyLock)}
+        className={`${TOGGLE} ${sideWidth}`}
+      >
+        <Tooltip label={tr('editor.matchingMixKeyLock')} />
+        {deck.keyLock ? (
+          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : (
+          <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
+        )}
+      </button>
+    </>
+  )
   // Each deck spans its own column and the one beside the mixer, sharing the row's tracks,
   // so its transport reaches under the mixer while its platter stops beside it.
   return (
@@ -892,76 +995,34 @@ function DeckPanel({
       >
         <div
           data-testid={`mix-side-${id}`}
-          className="flex w-16 shrink-0 flex-col items-center gap-1.5 self-stretch"
+          style={flow}
+          className={`flex shrink-0 self-stretch ${compact ? 'gap-1.5' : 'w-16 flex-col items-center gap-1.5'}`}
         >
-          <button
-            type="button"
-            data-testid="mix-sync"
-            aria-pressed={!master && deck.sync}
-            aria-disabled={master || undefined}
-            aria-label={tr('editor.matchingMixSync')}
-            onClick={master ? undefined : () => deck.setSync(!deck.sync)}
-            className={`${TOGGLE_BASE} ${SYNC_ON[letter]} w-16`}
-          >
-            <Tooltip label={tr('editor.matchingMixSync')} />
-            SYNC
-          </button>
-          <button
-            type="button"
-            data-testid="mix-master"
-            aria-pressed={master}
-            aria-label={tr('editor.matchingMixMaster')}
-            onClick={onMaster}
-            className={`${TOGGLE} w-16`}
-          >
-            <Tooltip label={tr('editor.matchingMixMaster')} />
-            MASTER
-          </button>
-          <span
-            data-testid="mix-side-bpm"
-            className="h-5 text-base leading-5 font-semibold text-fg tabular-nums"
-          >
-            {deck.liveBpm !== undefined && formatFixed(deck.liveBpm, 2, i18n.language)}
-          </span>
-          <div style={flow} className="flex min-h-16 flex-1 items-stretch gap-1.5">
-            <div className="flex flex-col justify-center gap-1">
-              <Nudge deck={deck} dir={-1} />
-              <Nudge deck={deck} dir={1} />
-            </div>
-            <TempoSlider letter={letter} deck={deck} />
-          </div>
-          <span className="flex w-16 justify-center">
-            <Select
-              testid="mix-range"
-              label={tr('editor.matchingMixRange')}
-              compact
-              bare
-              portal
-              labelClass="tabular-nums text-fg-dim"
-              value={String(deck.range)}
-              options={RANGES.map((range) => ({ value: range, label: `±${range}` }))}
-              onChange={(range) => deck.setRange(Number(range) as TempoRange)}
-            />
-          </span>
-          <button
-            type="button"
-            data-testid="mix-key-lock"
-            aria-pressed={deck.keyLock}
-            aria-label={tr('editor.matchingMixKeyLock')}
-            onClick={() => deck.setKeyLock(!deck.keyLock)}
-            className={`${TOGGLE} w-16`}
-          >
-            <Tooltip label={tr('editor.matchingMixKeyLock')} />
-            {deck.keyLock ? (
-              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-          </button>
+          {compact ? (
+            <>
+              <div
+                data-testid={`mix-side-main-${id}`}
+                className="flex flex-col items-center gap-1.5"
+              >
+                {mainControls}
+              </div>
+              <div
+                data-testid={`mix-side-tempo-${id}`}
+                className="flex flex-col items-center gap-1"
+              >
+                {tempoControls}
+              </div>
+            </>
+          ) : (
+            <>
+              {mainControls}
+              {tempoControls}
+            </>
+          )}
         </div>
         <div
           data-testid={`mix-pads-${id}`}
-          style={{ height: PLATTER_SIZE }}
+          style={{ height: platterSizeOf(compact) }}
           className="grid min-w-0 flex-1 grid-cols-4 grid-rows-2 gap-1.5"
         >
           {HOT_KINDS.map((kind, index) => {
@@ -1008,7 +1069,7 @@ function DeckPanel({
             )
           })}
         </div>
-        <Platter view={view} hint={hint} />
+        <Platter view={view} hint={hint} compact={compact} />
       </div>
       <div
         data-testid={`mix-transport-${id}`}
@@ -1218,11 +1279,11 @@ function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): R
 }
 
 // As tall as the platter, so the deck row is no taller than it.
-function Mixer({ mix }: { mix: Decks }): React.JSX.Element {
+function Mixer({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.Element {
   return (
     <div
       data-testid="mix-mixer"
-      style={{ height: PLATTER_SIZE }}
+      style={{ height: platterSizeOf(compact) }}
       className="flex w-[170px] justify-center gap-4"
     >
       <Channel letter="A" deck={mix.a} />
@@ -1342,12 +1403,14 @@ export function MixDecks({
   mix,
   next,
   onSave,
+  compact,
 }: {
   seed: DeckTrack
   candidate: CollectionTrack | undefined
   mix: Decks
   next: React.ReactNode
   onSave: (track: CollectionTrack) => void
+  compact: boolean
 }): React.JSX.Element {
   // Both decks show the same number of bars: with sync B's bars last as long as A's, so
   // their beats stand one above the other.
@@ -1382,7 +1445,12 @@ export function MixDecks({
     [],
   )
   return (
-    <div ref={root} data-testid="mix-decks" className="flex min-h-0 flex-1 flex-col">
+    <div
+      ref={root}
+      data-testid="mix-decks"
+      data-compact={compact || undefined}
+      className="flex min-h-0 flex-1 flex-col"
+    >
       <MixBar
         a={a.track}
         b={b.track}
@@ -1392,7 +1460,8 @@ export function MixDecks({
       />
       <div
         data-testid="mix-lanes"
-        className="relative -mx-8 grid shrink-0 grid-cols-1 grid-rows-[88px_88px] gap-y-px border-b border-[var(--color-line)] bg-[var(--color-line)]"
+        style={{ gridTemplateRows: compact ? '64px 64px' : '88px 88px' }}
+        className="relative -mx-8 grid shrink-0 grid-cols-1 gap-y-px border-b border-[var(--color-line)] bg-[var(--color-line)]"
       >
         <Lane view={a} zoom={zoom} onZoom={onZoom} />
         <Lane view={b} zoom={zoom} onZoom={onZoom} />
@@ -1412,9 +1481,10 @@ export function MixDecks({
           other={b.track}
           master={mix.master === 'a'}
           onMaster={() => mix.setMaster('a')}
+          compact={compact}
         />
         <div className="relative z-10 col-span-3 col-start-2 row-start-2 flex items-center justify-center">
-          <Mixer mix={mix} />
+          <Mixer mix={mix} compact={compact} />
         </div>
         <Crossfader mix={mix} />
         <DeckPanel
@@ -1424,6 +1494,7 @@ export function MixDecks({
           master={mix.master === 'b'}
           onMaster={() => mix.setMaster('b')}
           onSave={onSave}
+          compact={compact}
         />
       </div>
       {next}

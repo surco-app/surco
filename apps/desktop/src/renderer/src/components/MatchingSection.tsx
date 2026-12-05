@@ -17,7 +17,7 @@ import { foldText } from '../lib/normalizeText'
 import { useAppSettings } from '../lib/settingsContext'
 import { PILL_TEXT } from './ListRow'
 import { SuggestionActions, TrackLine } from './MatchingSuggestions'
-import { MixDecks } from './MixDecks'
+import { MixDecks, useCompactDecks } from './MixDecks'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { MatchingIcon } from './SourceIcons'
@@ -333,6 +333,7 @@ export function MatchingSection({
   const { keyNotation } = useAppSettings()
   const [query, setQuery] = useState('')
   const { maximized } = useMaximizedSection()
+  const compact = useCompactDecks()
   const full = maximized === 'matching' && mix !== undefined && mixSeed !== undefined
   const Body = full ? FullBody : SectionBody
   const [mixed, setMixed] = useState<CollectionTrack>()
@@ -454,6 +455,7 @@ export function MatchingSection({
       <Body open={open || full}>
         {full && mix && mixSeed ? (
           <MixDecks
+            compact={compact}
             seed={mixSeed}
             candidate={candidate}
             mix={mix}
