@@ -13229,7 +13229,12 @@ describe('App player mode', () => {
     meta: {},
     contentId: `traktor:HD/:m/:${path.split('/').pop()}`,
   })
-  function openTraktor(trackCues = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)) {
+  function openTraktor(
+    trackCues = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null),
+    playlist = vi
+      .fn<ProgramReads['playlist']>()
+      .mockResolvedValue([entry('/m/a.wav'), entry('/m/b.wav')]),
+  ) {
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
       cues: { trackCues },
@@ -13240,9 +13245,7 @@ describe('App player mode', () => {
             .fn<ProgramReads['tree']>()
             .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
           recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
-          playlist: vi
-            .fn<ProgramReads['playlist']>()
-            .mockResolvedValue([entry('/m/a.wav'), entry('/m/b.wav')]),
+          playlist,
         },
       }),
     })
@@ -13297,6 +13300,30 @@ describe('App player mode', () => {
     fireEvent.click(screen.getByTestId('player-switch-list'))
     expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-waves', 'true')
     expect(screen.getByTestId('sidebar')).not.toHaveAttribute('data-density')
+  })
+
+  // A DJ who enters before the program's collection has been read must still find the picked
+  // track on A once it arrives: seen in the app, A stayed empty for good.
+  it('loads the picked track on A once the collection arrives after entering', async () => {
+    let all: (entries: ReturnType<typeof entry>[]) => void = () => {}
+    const late = new Promise<ReturnType<typeof entry>[]>((resolve) => {
+      all = resolve
+    })
+    const read = openTraktor(
+      undefined,
+      vi
+        .fn<ProgramReads['playlist']>()
+        .mockImplementation((id) =>
+          id === ALL_TRACKS_ID ? late : Promise.resolve([entry('/m/a.wav'), entry('/m/b.wav')]),
+        ),
+    )
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    toPlayer()
+    expect(screen.getByTestId('mix-deck-a')).not.toHaveTextContent('b.wav')
+    await act(async () => all([entry('/m/a.wav'), entry('/m/b.wav')]))
+    await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
+    expect(read).toHaveBeenCalledWith('traktor:HD/:m/:b.wav')
   })
 
   // The rail under the decks is as short as the list: with names it pushed «Suenan como» and

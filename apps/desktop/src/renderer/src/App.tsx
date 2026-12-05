@@ -4585,11 +4585,24 @@ export default function App(): React.JSX.Element {
   // B's waves: the rows leave theirs out there, whatever the DJ keeps for Lista.
   const listWaves = showListWaves && !inPlayer
   // Coming into the player, from the switch or back from a tab that cannot show it, the
-  // picked track goes on an empty A; picking rows while in it loads nothing.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only arriving in the player loads; the track and the decks are read as they are then.
+  // picked track goes on an empty A; picking rows while in it loads nothing. The row picked on
+  // arrival waits for the program's collection when it has not been read yet, or A stayed empty.
+  const arrivedOn = useRef<string | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only arriving in the player arms the load; the row is read as it is then.
   useEffect(() => {
-    if (inPlayer && !mix.a.track && mixSeed) mix.loadA(mixSeed)
+    arrivedOn.current = inPlayer ? selectedId : null
   }, [inPlayer])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's track resolves.
+  useEffect(() => {
+    if (!inPlayer || arrivedOn.current === null) return
+    if (mix.a.track || arrivedOn.current !== selectedId) {
+      arrivedOn.current = null
+      return
+    }
+    if (!mixSeed) return
+    arrivedOn.current = null
+    mix.loadA(mixSeed)
+  }, [inPlayer, mixSeed, selectedId])
   const togglePlayer = useStableCallback(() => setPlayerMode(!inPlayer))
   const toList = useStableCallback(() => setPlayerMode(false))
   // The editor lives in Lista: a row or a deck goes there picked, and the decks play on.
