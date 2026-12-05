@@ -107,3 +107,44 @@ Stems, cambiar el tono, la escucha por auriculares y guardar los puntos de la tr
   Camelot que el aviso «Fits/Clashes».
 - **Las carátulas** se piden con TanStack Query por ruta, solo para las filas visibles y los dos
   decks, y se guardan en la caché de la sesión.
+
+## Rediseño moderno (05/12, tarde)
+
+Vicent vio la mezcla montada hasta la tarea 5 y la encontró demasiado clásica. Le gusta djay 6.
+Eligió el boceto «Mezcla, más moderna (idea de djay 6, a lo Surco)» del mismo lienzo (fichero
+`project/Modern.dc.html`). Sustituye a los puntos 3, 4 y 5 de los objetivos. Se mantienen la
+barra con el 4×4 (1), el buscador (6) y las carátulas (7).
+
+1. **Ondas a todo lo ancho**, sin márgenes ni tarjeta, de 88 px cada una, A encima de B.
+   - Número de compás arriba en cada compás (contado desde la rejilla), la parte ya sonada
+     atenuada, la línea del «ahora» en el centro con un triángulo arriba y otro abajo.
+   - La cuenta atrás sigue dentro, abajo a la izquierda, en su pastilla de cristal.
+2. **Cabeceras de deck**, en espejo: A a la izquierda y B a la derecha, B alineada al borde.
+   - Carátula de 40 px con la letra en la esquina, título, artista y tono. «Encaja/choca» solo en
+     B, porque es frente a A. Tiempo restante grande. «Guardar pareja» junto al tiempo de B.
+   - Debajo, la vista general de la pista (onda pequeña del color del deck, lo sonado atenuado y
+     los cues como triángulos). Sin secciones Intro, Groove o Drop: Surco no las detecta.
+3. **Plato circular por deck** (176 px; 128 px si la ventana es baja).
+   - La carátula es el fondo, oscurecida en el centro.
+   - El anillo exterior avanza con la pista, en el color del deck, y brilla mientras suena.
+   - En el centro van el % de tempo, el BPM grande y el tono (en ámbar o verde solo en B).
+   - Hacer clic en el plato no hace nada nuevo (no es un jog).
+4. **Pads en teselas** de 4 × 2 y 44 px de alto. Cada una lleva la letra en su color, el nombre
+   del cue si lo tiene (`TrackCueRow.name`), en una línea, y el tiempo. Las vacías van punteadas,
+   con la letra tenue.
+5. **Columna exterior de cada deck**: SYNC, MASTER, BPM, el tempo en vertical, el rango y el key
+   lock. Los ‹‹ ›› del nudge van junto al tempo.
+6. **Fila de transporte** bajo cada deck, en espejo: PLAY (84 × 44, relleno del color del deck
+   mientras suena), CUE, SALTO ‹ 16 ›, LOOP ‹ 8 › y CALL ‹ ›. En el centro, el crossfader.
+7. **Mezclador** entre los dos platos, con los vúmetros, como estaba previsto.
+8. **El buscador** ocupa el resto, con cabeceras de columna (Título, Artista, BPM, Tono, Por qué)
+   y los atajos al pie.
+
+No se quita ningún control que ya estaba: MASTER, key lock, nudge, CALL, rangos, loops y saltos
+siguen, solo cambian de sitio.
+
+**Fuera, porque Surco no tiene esos datos:** secciones de la pista, contador de frase y stems.
+
+**Revisión de diseño con los criterios de Apple.** Verde solo significa «encaja», así que PLAY
+usa el color del deck. El tono de A no lleva veredicto. Los nombres de pad no saltan de línea. No
+se repite la cuenta atrás en el plato.
