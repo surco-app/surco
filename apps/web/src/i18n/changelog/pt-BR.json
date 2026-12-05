@@ -1,7 +1,7 @@
 [
   {
     "version": "1.48",
-    "date": "December 4, 2026",
+    "date": "December 5, 2026",
     "title": "Soam parecido",
     "items": [
       {
@@ -21,11 +21,23 @@
         "in": "1.48.0"
       },
       {
+        "text": "Em “Soam parecido”, uma faixa cantada traz primeiro instrumentais, e uma instrumental traz faixas cantadas.",
+        "in": "1.48.0"
+      },
+      {
         "text": "Se o seu programa DJ estiver aberto, o Surco guarda as mudanças sem perguntar e aplica quando você fecha. O aviso tem “Fechar agora” se você não quiser esperar.",
         "in": "1.48.0"
       },
       {
         "text": "Com “Marcar as faixas novas com o meu fluxo”, em Ajustes, Cues, o Surco coloca seu fluxo em cada faixa nova ao salvar e deixa ela em “Para revisar”.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Converta uma faixa que seu programa de DJ usa e “Para revisar” diz se os cues continuam batendo. Se o áudio novo começa alguns milissegundos deslocado, ele avisa, e você sabe quais faixas ouvir.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Não usa “Para revisar”? Esconda com “Mostrar Para revisar” em Ajustes, Cues, ou com um clique direito nele. O Surco guarda as faixas.",
         "in": "1.48.0"
       },
       {
@@ -50,6 +62,10 @@
       },
       {
         "text": "As faixas do rekordbox que sumiam depois de renomear o arquivo voltam a aparecer. E o aviso que só contava quantos arquivos faltavam não aparece mais.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Toque em “Atualizar” numa faixa que seu programa de DJ já analisou e o áudio fica como estava. O rekordbox não pede mais para analisá-la de novo.",
         "in": "1.48.0"
       },
       {

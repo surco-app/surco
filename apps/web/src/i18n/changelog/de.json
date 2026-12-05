@@ -1,7 +1,7 @@
 [
   {
     "version": "1.48",
-    "date": "December 4, 2026",
+    "date": "December 5, 2026",
     "title": "Klingt ähnlich",
     "items": [
       {
@@ -21,11 +21,23 @@
         "in": "1.48.0"
       },
       {
+        "text": "In „Klingt ähnlich“ bringt ein gesungener Track zuerst Instrumentals, und ein Instrumental bringt gesungene Tracks.",
+        "in": "1.48.0"
+      },
+      {
         "text": "Ist dein DJ-Programm offen, behält Surco deine Änderungen ohne Nachfrage und überträgt sie, wenn du es schließt. Der Hinweis hat „Jetzt schließen“, falls du nicht warten willst.",
         "in": "1.48.0"
       },
       {
         "text": "Mit „Neue Tracks mit meinem Ablauf markieren“ in Einstellungen, Cues setzt Surco deinen Ablauf beim Speichern auf jeden neuen Track und legt ihn unter „Zu prüfen“ ab.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Konvertierst du einen Track, den dein DJ-Programm nutzt, sagt dir „Zu prüfen“, ob seine Cues noch passen. Beginnt das neue Audio ein paar Millisekunden versetzt, steht es dort, und du weißt, welche Tracks du anhören musst.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Du nutzt „Zu prüfen“ nicht? Blende es mit „Zu prüfen anzeigen“ in Einstellungen, Cues aus oder per Rechtsklick darauf. Surco behält seine Tracks.",
         "in": "1.48.0"
       },
       {
@@ -50,6 +62,10 @@
       },
       {
         "text": "rekordbox-Tracks, die nach dem Umbenennen ihrer Datei verschwunden waren, sind wieder da. Und der Hinweis, der nur zählte, wie viele Dateien fehlen, ist weg.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Drückst du „Aktualisieren“ bei einem Track, den dein DJ-Programm schon analysiert hat, bleibt sein Audio, wie es war. rekordbox will ihn nicht mehr neu analysieren.",
         "in": "1.48.0"
       },
       {

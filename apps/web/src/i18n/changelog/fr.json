@@ -1,7 +1,7 @@
 [
   {
     "version": "1.48",
-    "date": "December 4, 2026",
+    "date": "December 5, 2026",
     "title": "Sonnent pareil",
     "items": [
       {
@@ -21,11 +21,23 @@
         "in": "1.48.0"
       },
       {
+        "text": "Dans « Sonnent pareil », un morceau chanté fait d’abord remonter des instrumentaux, et un instrumental des morceaux chantés.",
+        "in": "1.48.0"
+      },
+      {
         "text": "Si ton programme DJ est ouvert, Surco garde tes changements sans rien demander et les applique quand tu le fermes. L’avis propose « Fermer maintenant » si tu ne veux pas attendre.",
         "in": "1.48.0"
       },
       {
         "text": "Avec « Marquer les nouveaux morceaux avec mon flux », dans Réglages, Cues, Surco pose ton flux sur chaque nouveau morceau quand tu l’enregistres et le laisse dans « À vérifier ».",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Convertis un morceau que ton logiciel DJ utilise et « À vérifier » te dit si ses cues tombent toujours juste. Si le nouvel audio commence décalé de quelques millisecondes, il te le dit, et tu sais quels morceaux écouter.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Tu n’utilises pas « À vérifier » ? Masque-le avec « Afficher À vérifier » dans Réglages, Cues, ou d’un clic droit dessus. Surco garde ses morceaux.",
         "in": "1.48.0"
       },
       {
@@ -50,6 +62,10 @@
       },
       {
         "text": "Les morceaux rekordbox qui disparaissaient après avoir renommé leur fichier reviennent. Et l’avis qui ne faisait que compter les fichiers manquants n’est plus là.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Appuie sur « Mettre à jour » sur un morceau que ton logiciel DJ a déjà analysé et son audio reste tel quel. rekordbox ne te demande plus de l’analyser à nouveau.",
         "in": "1.48.0"
       },
       {

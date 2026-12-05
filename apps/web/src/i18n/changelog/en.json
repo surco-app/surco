@@ -1,7 +1,7 @@
 [
   {
     "version": "1.48",
-    "date": "December 4, 2026",
+    "date": "December 5, 2026",
     "title": "Sound alike",
     "items": [
       {
@@ -21,11 +21,23 @@
         "in": "1.48.0"
       },
       {
+        "text": "In “Sound alike”, a sung track brings up instrumentals first, and an instrumental brings up sung ones.",
+        "in": "1.48.0"
+      },
+      {
         "text": "If your DJ program is open, Surco keeps your changes without asking and applies them when you close it. The notice has “Close now” in case you don't want to wait.",
         "in": "1.48.0"
       },
       {
         "text": "With “Mark new tracks with my flow”, in Settings, Cues, Surco places your flow on each new track when you save it and leaves it in “To review”.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Convert a track your DJ program uses and “To review” tells you if its cues still line up. If the new audio starts a few milliseconds off, it says so, and you know which tracks to listen to.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Don’t use “To review”? Hide it with “Show To review” in Settings, Cues, or with a right click on it. Surco keeps its tracks.",
         "in": "1.48.0"
       },
       {
@@ -50,6 +62,10 @@
       },
       {
         "text": "rekordbox tracks that disappeared after their file was renamed show up again. And the notice that only counted how many files were missing is gone.",
+        "in": "1.48.0"
+      },
+      {
+        "text": "Press “Update” on a track your DJ program already analysed and its audio stays as it was. rekordbox no longer asks to analyse it again.",
         "in": "1.48.0"
       },
       {
