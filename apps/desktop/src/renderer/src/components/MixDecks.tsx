@@ -381,7 +381,9 @@ function useMeeting(a: DeckView, b: DeckView): string {
   })
 }
 
-const PILL = 'flex h-6 items-center rounded-full px-2.5 text-xs font-semibold empty:hidden'
+// One line always: in Catalan at 1080 px the countdown wrapped and spilled out of its 24 px.
+const PILL =
+  'flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold empty:hidden'
 
 // The drops' pill: green while they land together; apart, or with a deck stopped, it is the
 // button that lines them up, so the DJ fixes what it says from where they read it.
