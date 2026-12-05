@@ -4581,6 +4581,9 @@ export default function App(): React.JSX.Element {
   const playerOff = sourceProgram === null ? tr('player.needsLibrary') : undefined
   const inPlayer = playerMode && playerOff === undefined
   inPlayerRef.current = inPlayer
+  // Under the decks the list has room for about five rows, and the decks already draw A's and
+  // B's waves: the rows leave theirs out there, whatever the DJ keeps for Lista.
+  const listWaves = showListWaves && !inPlayer
   // Coming into the player, from the switch or back from a tab that cannot show it, the
   // picked track goes on an empty A; picking rows while in it loads nothing.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only arriving in the player loads; the track and the decks are read as they are then.
@@ -6090,6 +6093,7 @@ export default function App(): React.JSX.Element {
                     // styling hangs off a data attribute rather than a class so the drop state
                     // is readable in the DOM (and in tests) as state, not as styling.
                     data-drop-over={(dragging && !browser.source) || undefined}
+                    data-density={inPlayer ? 'compact' : undefined}
                     style={inPlayer ? undefined : { width: columns.widths.list }}
                     // Clips its own children: the player enters on translateY(100%), so without
                     // this it is briefly drawn a card's height below the column and the page
@@ -6120,7 +6124,7 @@ export default function App(): React.JSX.Element {
                         <TrackListSkeleton
                           testid="source-playlist-loading"
                           label={tr('sources.loadingPlaylist')}
-                          showWaves={showListWaves}
+                          showWaves={listWaves}
                           showLocation={!showSidebar}
                         />
                       ) : browser.entriesFailed && browser.source ? (
@@ -6180,8 +6184,8 @@ export default function App(): React.JSX.Element {
                                 />
                               ) : undefined
                             }
-                            showWaves={showListWaves}
-                            onToggleWaves={toggleListWaves}
+                            showWaves={listWaves}
+                            onToggleWaves={inPlayer ? undefined : toggleListWaves}
                             showPositions={showListPositions}
                             onTogglePositions={toggleListPositions}
                             showSidebar={showSidebar}
@@ -6350,7 +6354,8 @@ export default function App(): React.JSX.Element {
                             ) : null
                           ) : (
                             <TrackList
-                              showWaves={showListWaves}
+                              showWaves={listWaves}
+                              dense={inPlayer}
                               tracks={visibleRows}
                               selectedId={selectedId}
                               selectedIds={selectedIdSet}

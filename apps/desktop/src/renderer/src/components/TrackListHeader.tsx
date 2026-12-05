@@ -105,7 +105,8 @@ interface Props {
   onTrashSuspects: () => void
   onReviewIncomplete?: () => void
   showWaves: boolean
-  onToggleWaves: () => void
+  // Left out where the rows cannot show waves (the player): the item stays, dimmed.
+  onToggleWaves?: () => void
   showPositions: boolean
   onTogglePositions: () => void
   showSidebar: boolean
@@ -627,7 +628,8 @@ export function TrackListHeader({
               id: 'list-waves',
               label: tr('view.listWaves'),
               checked: showWaves,
-              onToggle: onToggleWaves,
+              onToggle: () => onToggleWaves?.(),
+              disabled: onToggleWaves === undefined,
             },
             {
               id: 'list-positions',

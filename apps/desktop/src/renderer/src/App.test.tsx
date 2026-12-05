@@ -13278,6 +13278,27 @@ describe('App player mode', () => {
     expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
   })
 
+  // Under the decks a laptop window has room for about five rows: the decks already draw A's
+  // and B's waves, so the list drops its own and packs its rows tight, and Lista keeps the
+  // DJ's choice.
+  it('lists tight rows without waves in the player and gives Lista its waves back', async () => {
+    openTraktor()
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-waves', 'true')
+    toPlayer()
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-waves', 'false')
+    expect(screen.getByTestId('sidebar')).toHaveAttribute('data-density', 'compact')
+    fireEvent.contextMenu(screen.getByTestId('track-list-header'))
+    fireEvent.click(screen.getByTestId('view-menu-list-waves'))
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-waves', 'false')
+    expect(screen.getByTestId('view-menu-list-waves')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('view-menu-backdrop'))
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-waves', 'true')
+    expect(screen.getByTestId('sidebar')).not.toHaveAttribute('data-density')
+  })
+
   // The player is for finding pairs: the editor would take the room the list needs.
   it('hides the editor in the player', async () => {
     openTraktor()

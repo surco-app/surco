@@ -33,7 +33,7 @@ import { keysFit } from '../../../shared/mixable'
 import type { ReplaceShift } from '../../../shared/replaceShift'
 import { matchChord } from '../../../shared/shortcutDefaults'
 import { type Chord, eventToChord } from '../../../shared/shortcuts'
-import type { OutputFormat } from '../../../shared/types'
+import type { Density, OutputFormat } from '../../../shared/types'
 import { useFoldedMarks } from '../hooks/useFoldedMarks'
 import { useMiddleTruncatedTitle } from '../hooks/useMiddleTruncatedTitle'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
@@ -97,6 +97,8 @@ interface Props {
   selectedIds: ReadonlySet<string>
   outputFormat: OutputFormat
   showWaves?: boolean
+  // The player packs its rows tight under the decks, whatever density the DJ keeps for Lista.
+  dense?: boolean
   // The effective key bindings (defaults + the user's overrides), read by the row to
   // resolve Shift+F10 (or whatever it's been rebound to) to the track-menu command.
   bindings: Map<string, Chord>
@@ -381,6 +383,7 @@ interface RowProps {
   deferPaint: boolean
   outputFormat: OutputFormat
   showWaves: boolean
+  density: Density
   position?: number
   onSelect: (id: string, mods: ClickMods) => void
   onActivate: (track: TrackItem) => void
@@ -478,6 +481,7 @@ const TrackRow = memo(function TrackRow({
   deferPaint,
   outputFormat,
   showWaves,
+  density,
   position,
   onSelect,
   onActivate,
@@ -695,7 +699,7 @@ const TrackRow = memo(function TrackRow({
   const titleFit = useMiddleTruncatedTitle(shown.title)
   const textRef = useRef<HTMLSpanElement>(null)
   const waveHandoff = useSkeletonHandoff(showWaves && shown.waiting, showWaves && !shown.waiting)
-  const { keyNotation, density } = useAppSettings()
+  const { keyNotation } = useAppSettings()
   const key = t.meta.key ? keyIn(t.meta.key, keyNotation) : ''
   const fitLabel = tr(keyFit === 'fits' ? 'editor.matchingMixFits' : 'editor.matchingMixClashes')
   const unanalyzed = unanalysedIn(t)
@@ -1619,6 +1623,7 @@ export const TrackList = memo(function TrackList({
   selectedIds,
   outputFormat,
   showWaves = true,
+  dense = false,
   bindings,
   onSelect,
   onActivate,
@@ -1910,7 +1915,8 @@ export const TrackList = memo(function TrackList({
   const listRef = useRef<HTMLDivElement>(null)
   const windowRef = useRef<HTMLDivElement>(null)
   const virtual = !!scrollRootRef && tracks.length >= VIRTUALIZE_MIN_ROWS
-  const { density } = useAppSettings()
+  const settingsDensity = useAppSettings().density
+  const density = dense ? 'compact' : settingsDensity
   const compact = density === 'compact'
   const rowPx = estimatedRowPx(showWaves, compact)
   const [scrollMargin, setScrollMargin] = useState(0)
@@ -1992,6 +1998,7 @@ export const TrackList = memo(function TrackList({
         deferPaint={!virtual && tracks.length >= DEFER_PAINT_MIN_ROWS}
         outputFormat={outputFormat}
         showWaves={showWaves}
+        density={density}
         position={positions?.[i]}
         onSelect={onSelect}
         onActivate={onActivate}
