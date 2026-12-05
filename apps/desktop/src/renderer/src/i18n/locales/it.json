@@ -1050,7 +1050,7 @@
     "matchingMixLate": "B in ritardo di {{beats}} battiti",
     "matchingMixEarly": "B in anticipo di {{beats}} battiti",
     "matchingMixLineUp": "Allinea i drop",
-    "mixBeatOf": "{{deck}}, movimento {{beat}}",
+    "mixBeatOf": "{{deck}}, battito {{beat}}",
     "matchingMixFits": "Si sposa",
     "matchingMixClashes": "Stona",
     "matchingMixJumpBack": "Salta indietro",
