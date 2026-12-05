@@ -13388,6 +13388,60 @@ describe('App player mode', () => {
     expect(read).not.toHaveBeenCalledWith('traktor:HD/:m/:a.wav')
   })
 
+  // Engine's tracks are known to main by Engine's own number, not their path: both decks, the
+  // one entered with and a row loaded on B, read their wave and grid under it.
+  it('gives Engine rows their own deck ids so both decks find their wave and grid', async () => {
+    const analysed = (id: string) => ({
+      contentId: id,
+      analysed: true,
+      grid: [{ ms: 0, beat: 1, bpm: 128 }],
+      strong: [],
+      phrases: [],
+      cues: [{ id: '0', ms: 8000, kind: 1, color: 1 }],
+      wave: null,
+      durationMs: 60000,
+      fingerprint: 'f0',
+      gridFingerprint: '',
+    })
+    const read = vi.fn<Api['cues']['trackCues']>(async (id) =>
+      id.startsWith('engine:') ? analysed(id) : null,
+    )
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
+      cues: { trackCues: read },
+      dj: djReads({
+        engine: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/a.wav', separator: false, meta: {}, contentId: 'engine:11' },
+            { path: '/m/b.wav', separator: false, meta: {}, contentId: 'engine:12' },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    toPlayer()
+    fireEvent.click(screen.getAllByTestId('row-load-b')[0])
+    for (const letter of ['a', 'b'])
+      await waitFor(() =>
+        expect(
+          within(screen.getByTestId(`mix-deck-${letter}`)).getByTestId('mix-pad-A'),
+        ).toHaveAttribute('data-set', 'true'),
+      )
+    expect(read).not.toHaveBeenCalledWith('/m/a.wav')
+    expect(read).not.toHaveBeenCalledWith('/m/b.wav')
+  })
+
   // Trying B against A is how a pair is found, so the pair is kept from the decks themselves,
   // in the library A came from, without going back to the editor.
   it('saves the pair from the player', async () => {

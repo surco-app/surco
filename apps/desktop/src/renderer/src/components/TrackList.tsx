@@ -173,6 +173,8 @@ interface Props {
   onLoadB?: (id: string) => void
   onDeckA?: string
   onDeckB?: string
+  // Rows the decks cannot take: not a track of the open program's library.
+  offDeck?: ReadonlySet<string>
 }
 
 export type MenuState = {
@@ -419,6 +421,7 @@ interface RowProps {
   onLoadA?: (id: string) => void
   onLoadB?: (id: string) => void
   onDeck?: 'a' | 'b'
+  offDeck: boolean
 }
 
 // The room each row keeps for its deck buttons in the player: three 40 px buttons (→A, →B
@@ -489,11 +492,12 @@ const TrackRow = memo(function TrackRow({
   onLoadA,
   onLoadB,
   onDeck,
+  offDeck,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const quality = trackQuality(t)
   // A file that is gone has nothing for a deck to play.
-  const loadable = !t.metaFileMissing
+  const loadable = !t.metaFileMissing && !offDeck
   // isStale JSON.stringifies the track's meta; computing it once per row and
   // threading it to the badge and the tooltip avoids paying that serialization twice on
   // every render of a converted row.
@@ -1555,6 +1559,7 @@ export const TrackList = memo(function TrackList({
   onLoadB,
   onDeckA,
   onDeckB,
+  offDeck,
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [refocusId, setRefocusId] = useState<string | null>(null)
@@ -1921,6 +1926,7 @@ export const TrackList = memo(function TrackList({
         onLoadA={onLoadA}
         onLoadB={onLoadB}
         onDeck={t.id === onDeckB ? 'b' : t.id === onDeckA ? 'a' : undefined}
+        offDeck={offDeck?.has(t.id) ?? false}
       />
     </Fragment>
   )

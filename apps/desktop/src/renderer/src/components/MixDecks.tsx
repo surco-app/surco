@@ -947,11 +947,17 @@ function DeckPanel({
               type="button"
               data-testid="mix-save-pair"
               aria-disabled={!track || saveOff !== undefined || undefined}
-              aria-label={saveOff}
+              aria-description={saveOff}
               onClick={() => {
                 if (track && saveOff === undefined) onSave(track)
               }}
-              className="press flex h-[26px] shrink-0 items-center gap-1.5 rounded-lg bg-[var(--color-warn)]/15 px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--color-warn-label)] transition-colors hover:bg-[var(--color-warn)]/25 aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none"
+              // Dimmed with a reason it still takes the hover, as CoverPicker's do, or the
+              // tooltip saying why could never show.
+              className={`press flex h-[26px] shrink-0 items-center gap-1.5 rounded-lg bg-[var(--color-warn)]/15 px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--color-warn-label)] transition-colors motion-reduce:transition-none ${
+                saveOff
+                  ? 'cursor-not-allowed opacity-40'
+                  : 'hover:bg-[var(--color-warn)]/25 aria-disabled:pointer-events-none aria-disabled:opacity-40'
+              }`}
             >
               <MatchingIcon size={13} />
               {tr('editor.matchingMixSave')}

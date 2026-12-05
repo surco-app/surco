@@ -1227,7 +1227,7 @@ describe('the decks in the player', () => {
   // button stays where it is, dimmed, and says why instead of vanishing.
   it('keeps the pair button off when A and B come from different programs', () => {
     const onSave = vi.fn()
-    const mix = mixOf({ samePrograms: false })
+    const mix = mixOf()
     mix.b = { ...mix.b, track: { ...ALIKE[0], program: 'traktor' } }
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -1236,7 +1236,11 @@ describe('the decks in the player', () => {
     )
     const save = deck('b').getByTestId('mix-save-pair')
     expect(save).toHaveAttribute('aria-disabled', 'true')
-    expect(save).toHaveAccessibleName(i18n.t('player.otherPrograms'))
+    expect(save).toHaveAccessibleName(i18n.t('editor.matchingMixSave'))
+    expect(save).toHaveAccessibleDescription(i18n.t('player.otherPrograms'))
+    // A dimmed control that takes no pointer can raise no tooltip in the browser; jsdom
+    // ignores CSS, so the class that would swallow the hover is checked here.
+    expect(save).not.toHaveClass('aria-disabled:pointer-events-none')
     expect(hoverTooltip(save)).toBe(i18n.t('player.otherPrograms'))
     fireEvent.click(save)
     expect(onSave).not.toHaveBeenCalled()

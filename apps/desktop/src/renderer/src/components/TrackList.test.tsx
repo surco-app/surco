@@ -151,6 +151,7 @@ function renderList(
     player = false,
     onDeckA,
     onDeckB,
+    offDeck,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -177,6 +178,7 @@ function renderList(
     player?: boolean
     onDeckA?: string
     onDeckB?: string
+    offDeck?: ReadonlySet<string>
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -227,6 +229,7 @@ function renderList(
       onLoadB={player ? onLoadB : undefined}
       onDeckA={onDeckA}
       onDeckB={onDeckB}
+      offDeck={offDeck}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -1335,6 +1338,25 @@ describe('TrackList', () => {
     expect(missing).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(missing)
     expect(onLoadB).not.toHaveBeenCalledWith('c')
+  })
+
+  // A row the decks cannot take (no file to play, or not a track of the program's library)
+  // keeps its buttons in place, dimmed, and no gesture pretends to load it.
+  it('dims the deck buttons of a row the decks cannot take', () => {
+    const { onLoadA, onLoadB } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'b', ['b'], {
+      player: true,
+      offDeck: new Set(['b']),
+    })
+    const row = screen.getAllByTestId('track-row')[1]
+    expect(screen.getAllByTestId('row-load-a')[1]).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getAllByTestId('row-load-b')[1]).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getAllByTestId('row-load-b')[0]).not.toHaveAttribute('aria-disabled')
+    fireEvent.keyDown(row, { key: 'Enter' })
+    fireEvent.keyDown(row, { key: 'Enter', shiftKey: true })
+    fireEvent.doubleClick(row)
+    fireEvent.click(screen.getAllByTestId('row-load-b')[1])
+    expect(onLoadA).not.toHaveBeenCalled()
+    expect(onLoadB).not.toHaveBeenCalled()
   })
 
   // Outside the player the decks are not on screen, so Return keeps sounding the row in the

@@ -4577,6 +4577,13 @@ export default function App(): React.JSX.Element {
     }
     return [rowOf(deckA), rowOf(deckB)]
   }, [inPlayer, deckA, deckB, sourceProgram, playlistScope])
+  const offDeck = useMemo(
+    () =>
+      inPlayer
+        ? new Set(visibleRows.flatMap((row) => (deckTrackOf(row)?.path ? [] : [row.id])))
+        : undefined,
+    [inPlayer, visibleRows, deckTrackOf],
+  )
   // The pair is kept in A's library, the way the Matching section keeps the editor track's.
   const savePlayerPair = useStableCallback((partner: CollectionTrack) => {
     const seed = mix.a.track
@@ -6268,6 +6275,7 @@ export default function App(): React.JSX.Element {
                               onLoadB={inPlayer ? loadRowB : undefined}
                               onDeckA={onDeckA}
                               onDeckB={onDeckB}
+                              offDeck={offDeck}
                             />
                           )}
                         </div>
