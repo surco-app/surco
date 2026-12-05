@@ -3,8 +3,8 @@ import { useState } from 'react'
 
 interface Props {
   path: string | null
-  size: number
-  radius: number
+  size: number | string
+  radius: number | string
   testid: string
 }
 

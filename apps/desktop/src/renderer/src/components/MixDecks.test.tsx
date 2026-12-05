@@ -244,8 +244,8 @@ describe('the two decks full screen', () => {
     expect(onAdd).not.toHaveBeenCalled()
   })
 
-  // The DJ finds a deck by its cover, at the head of the deck, with its PLAY and CUE below,
-  // PLAY lit in the deck's colour while it plays.
+  // The DJ finds a deck by its cover, at the head of the deck, with its PLAY and CUE below in
+  // the transport row, PLAY lit in the deck's colour while it plays.
   it('heads each deck with its cover, above its PLAY and CUE', () => {
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true }
@@ -255,7 +255,7 @@ describe('the two decks full screen', () => {
       const cover = deck(letter).getByTestId(`mix-cover-${letter}`)
       expect(cover).toHaveStyle({ width: '40px', height: '40px', borderRadius: '8px' })
       expect(deck(letter).getByTestId(`mix-head-${letter}`)).toContainElement(cover)
-      const side = deck(letter).getByTestId('mix-deck-side')
+      const side = deck(letter).getByTestId(`mix-transport-${letter}`)
       for (const id of ['cues-play', 'mix-cue']) {
         const button = deck(letter).getByTestId(id)
         expect(side).toContainElement(button)
@@ -413,9 +413,8 @@ describe('the two decks full screen', () => {
     expect(mix.a.play).not.toHaveBeenCalled()
   })
 
-  // The pads are the DJ's hot cues at a glance: each in its colour, where it sits a hover
-  // away, so all eight fit one row; an empty one keeps its faint letter so the DJ sees which
-  // slot is free.
+  // The pads are the DJ's hot cues at a glance: each tile with its letter and where it sits;
+  // an empty one keeps its faint letter so the DJ sees which slot is free.
   it('shows each pad with its colour and time, and leaves the empty ones off', () => {
     const mix = mixOf()
     renderSection(mix)
@@ -423,7 +422,7 @@ describe('the two decks full screen', () => {
     const set = deck('a').getByTestId('mix-pad-A')
     expect(set).toHaveAttribute('data-set', 'true')
     expect(set).toHaveAttribute('title', '0:08')
-    expect(set).not.toHaveTextContent('0:08')
+    expect(set).toHaveTextContent('0:08')
     expect(deck('a').getAllByTestId(/^mix-pad-[A-H]$/)).toHaveLength(8)
     const empty = deck('a').getByTestId('mix-pad-B')
     expect(empty).toBeDisabled()
@@ -544,7 +543,7 @@ describe('the two decks full screen', () => {
     expect(mix.b.setTempo).toHaveBeenLastCalledWith(-3.4)
     fireEvent.doubleClick(slider)
     expect(mix.b.setTempo).toHaveBeenLastCalledWith(0)
-    fireEvent.click(deck('b').getByTestId('mix-range-16'))
+    pick(deck('b').getByTestId('mix-range'), 'mix-range-option-16')
     expect(mix.b.setRange).toHaveBeenCalledWith(16)
     expect(mix.a.setTempo).not.toHaveBeenCalled()
   })
@@ -915,6 +914,125 @@ describe('the two decks full screen', () => {
       expect(deck(letter).getByTestId('mix-pitch-slot')).toContainElement(sizer)
       expect(deck(letter).getByTestId('mix-bpm-sizer')).toHaveTextContent('888.88')
     }
+  })
+
+  // The ring is the deck's place in the track at a glance, as on a CDJ's jog display.
+  it("turns the platter's ring with the track", async () => {
+    let at = 0
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, position: () => at }
+    renderSection(mix)
+    maximize()
+    const platter = screen.getByTestId('mix-platter-a')
+    expect(platter).toHaveAttribute('data-progress', '0.00')
+    at = 60_000
+    await waitFor(() => expect(platter).toHaveAttribute('data-progress', '0.20'))
+    expect(screen.getByTestId('mix-platter-b')).toHaveAttribute('data-progress', '0.00')
+  })
+
+  // The glow says which deck is sounding without reading anything.
+  it('lights the platter only while its deck plays', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true }
+    renderSection(mix)
+    maximize()
+    expect(screen.getByTestId('mix-platter-a')).toHaveAttribute('data-playing', 'true')
+    expect(screen.getByTestId('mix-platter-b')).not.toHaveAttribute('data-playing')
+  })
+
+  // A named cue says what is there ("Drop", "Vocal in") so the DJ picks the pad without
+  // remembering the letter; an empty pad keeps its letter so the free slot reads as one.
+  it("names a pad after its cue and keeps an empty pad's letter", () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, cues: [{ ...cue(26_000, 1), name: 'Vocal in' }] }
+    renderSection(mix)
+    maximize()
+    const pads = within(deck('a').getByTestId('mix-pads-a'))
+    const named = pads.getByTestId('mix-pad-A')
+    expect(named).toHaveTextContent('Vocal in')
+    expect(named).toHaveTextContent('0:26')
+    expect(named).toHaveAttribute('title', '0:26')
+    const empty = pads.getByTestId('mix-pad-B')
+    expect(empty).toHaveAttribute('data-set', 'false')
+    expect(empty).toHaveTextContent(/^B$/)
+  })
+
+  // The platter's centre is where the DJ looks while mixing: tempo, BPM and key; the key's
+  // verdict is B's alone, since B is the track tried against A.
+  it("shows tempo, BPM and key in the platter, the key's verdict only on B", () => {
+    renderSection(
+      mixOf({
+        b: { ...deckOf({ ...ALIKE[0], key: '9A' }), liveBpm: 140, pitch: (140 / 137 - 1) * 100 },
+      }),
+    )
+    maximize()
+    const a = within(screen.getByTestId('mix-platter-a'))
+    expect(a.getByTestId('mix-pitch')).toHaveTextContent('0.00%')
+    expect(a.getByTestId('mix-bpm')).toHaveTextContent('140.00')
+    expect(a.getByTestId('mix-platter-key')).toHaveTextContent('8A')
+    expect(a.getByTestId('mix-platter-key')).not.toHaveAttribute('data-fits')
+    const b = within(screen.getByTestId('mix-platter-b'))
+    expect(b.getByTestId('mix-pitch')).toHaveTextContent('+2.19%')
+    expect(b.getByTestId('mix-platter-key')).toHaveTextContent('9A')
+    expect(b.getByTestId('mix-platter-key')).toHaveAttribute('data-fits', 'true')
+    cleanup()
+    clearMaximizedSection()
+    renderSection(mixOf({ b: deckOf({ ...ALIKE[0], key: '2B' }) }))
+    maximize()
+    expect(
+      within(screen.getByTestId('mix-platter-b')).getByTestId('mix-platter-key'),
+    ).toHaveAttribute('data-fits', 'false')
+  })
+
+  // The redesign moves every control and drops none: each deck keeps its outer column, its
+  // pads, its platter and its transport, B in the mirror of A, the mixer between the
+  // platters and the crossfader between the transport rows.
+  it('keeps every deck control, mirrored on B', () => {
+    renderSection(mixOf())
+    maximize()
+    const places = {
+      side: [
+        'mix-sync',
+        'mix-master',
+        'mix-tempo',
+        'mix-nudge-back',
+        'mix-nudge-ahead',
+        'mix-range',
+        'mix-key-lock',
+      ],
+      pads: ['mix-pad-A', 'mix-pad-H'],
+      transport: [
+        'cues-play',
+        'mix-cue',
+        'mix-jump-back',
+        'mix-jump-size',
+        'mix-jump-ahead',
+        'mix-loop',
+        'mix-loop-size',
+        'mix-call-prev',
+        'mix-call-next',
+      ],
+    }
+    for (const letter of ['a', 'b'] as const) {
+      for (const [place, ids] of Object.entries(places)) {
+        const box = deck(letter).getByTestId(`mix-${place}-${letter}`)
+        for (const id of ids) expect(box).toContainElement(within(box).getByTestId(id))
+      }
+      expect(deck(letter).getAllByTestId(/^mix-pad-[A-H]$/)).toHaveLength(8)
+      expect(deck(letter).getByTestId(`mix-platter-${letter}`)).toBeInTheDocument()
+    }
+    expect(screen.getByTestId('mix-strip-a')).toHaveStyle({ flexDirection: 'row' })
+    expect(screen.getByTestId('mix-strip-b')).toHaveStyle({ flexDirection: 'row-reverse' })
+    expect(screen.getByTestId('mix-transport-a')).toHaveStyle({ flexDirection: 'row' })
+    expect(screen.getByTestId('mix-transport-b')).toHaveStyle({ flexDirection: 'row-reverse' })
+    const precedes = (first: string, second: string) =>
+      screen.getByTestId(first).compareDocumentPosition(screen.getByTestId(second)) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+    expect(precedes('mix-platter-a', 'mix-mixer')).toBeTruthy()
+    expect(precedes('mix-mixer', 'mix-platter-b')).toBeTruthy()
+    expect(precedes('mix-transport-a', 'mix-fader')).toBeTruthy()
+    expect(precedes('mix-fader', 'mix-transport-b')).toBeTruthy()
+    expect(within(screen.getByTestId('mix-mixer')).queryByTestId('mix-fader')).toBeNull()
   })
 
   it('names its controls', () => {
