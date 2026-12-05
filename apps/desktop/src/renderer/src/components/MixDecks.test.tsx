@@ -222,10 +222,10 @@ describe('the two decks full screen', () => {
   })
 
   // With no candidate B keeps its place and says how to fill it, so nothing jumps when one
-  // is loaded.
-  it('holds an empty B the size of a loaded one', () => {
+  // is loaded: the cover's square stays, and PLAY and saving are there but off.
+  it('keeps an empty B the size of a loaded one, its PLAY disabled', () => {
     const mix = mixOf({ b: deckOf(undefined) })
-    renderSection(mix, { similar: [] })
+    const { onAdd } = renderSection(mix, { similar: [] })
     maximize()
     expect(mix.load).toHaveBeenCalledWith(undefined)
     expect(deck('b').getByTestId('mix-deck-empty')).toHaveTextContent(
@@ -233,6 +233,40 @@ describe('the two decks full screen', () => {
     )
     expect(deck('b').getByTestId('mix-cue')).toHaveAttribute('aria-disabled', 'true')
     expect(lane('b').getByTestId('mix-detail-slot')).toBeInTheDocument()
+    expect(deck('b').getByTestId('mix-cover-b')).toHaveStyle({ width: '112px', height: '112px' })
+    const play = deck('b').getByTestId('cues-play')
+    expect(play).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(play)
+    expect(mix.b.toggle).not.toHaveBeenCalled()
+    const save = deck('b').getByTestId('mix-save-pair')
+    expect(save).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(save)
+    expect(onAdd).not.toHaveBeenCalled()
+  })
+
+  // On a CDJ the jog's artwork sits over PLAY and CUE: the DJ finds a deck by its cover and
+  // has its two big buttons right under it, PLAY lit in the deck's colour while it plays.
+  it("puts each deck's cover above its PLAY and CUE", () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true }
+    renderSection(mix)
+    maximize()
+    for (const letter of ['a', 'b'] as const) {
+      const cover = deck(letter).getByTestId(`mix-cover-${letter}`)
+      expect(cover).toHaveStyle({ width: '112px', height: '112px', borderRadius: '10px' })
+      const side = deck(letter).getByTestId('mix-deck-side')
+      expect(side).toContainElement(cover)
+      for (const id of ['cues-play', 'mix-cue']) {
+        const button = deck(letter).getByTestId(id)
+        expect(side).toContainElement(button)
+        expect(
+          cover.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy()
+      }
+    }
+    expect(deck('a').getByTestId('cues-play')).toHaveAttribute('aria-pressed', 'true')
+    expect(deck('b').getByTestId('cues-play')).toHaveAttribute('aria-pressed', 'false')
+    expect(window.api.readCover).toHaveBeenCalledWith('/m/seed.wav')
   })
 
   // Each deck is a CDJ of its own: its buttons move that deck and never the other.
@@ -379,14 +413,16 @@ describe('the two decks full screen', () => {
     expect(mix.a.play).not.toHaveBeenCalled()
   })
 
-  // The pads are the DJ's hot cues at a glance: each in its colour with where it sits.
+  // The pads are the DJ's hot cues at a glance: each in its colour, where it sits a hover
+  // away, so all eight fit one row beside the jump and loop.
   it('shows each pad with its colour and time, and leaves the empty ones off', () => {
     const mix = mixOf()
     renderSection(mix)
     maximize()
     const set = deck('a').getByTestId('mix-pad-A')
     expect(set).toHaveAttribute('data-set', 'true')
-    expect(set).toHaveTextContent('0:08')
+    expect(set).toHaveAttribute('title', '0:08')
+    expect(set).not.toHaveTextContent('0:08')
     expect(deck('a').getAllByTestId(/^mix-pad-[A-H]$/)).toHaveLength(8)
     const empty = deck('a').getByTestId('mix-pad-B')
     expect(empty).toBeDisabled()
@@ -784,13 +820,17 @@ describe('the two decks full screen', () => {
     expect(onMix).not.toHaveBeenCalled()
   })
 
-  // Saving the pair is the reason to try the mix: the track on B becomes a Matching partner.
-  it('saves the track on B as a pair', () => {
+  // Saving the pair is the reason to try the mix: the track on B becomes a Matching partner,
+  // saved from B's own card, beside what it saves.
+  it('saves the pair from deck B', () => {
     const { onAdd } = renderSection(mixOf())
     maximize()
-    expect(screen.getByTestId('mix-match')).toHaveTextContent(i18n.t('editor.matchingMixSave'))
-    fireEvent.click(screen.getByTestId('mix-match'))
+    const save = deck('b').getByTestId('mix-save-pair')
+    expect(save).toHaveTextContent(i18n.t('editor.matchingMixSave'))
+    fireEvent.click(save)
     expect(onAdd).toHaveBeenCalledWith(ALIKE[0])
+    expect(deck('a').queryByTestId('mix-save-pair')).toBeNull()
+    expect(screen.queryByTestId('mix-match')).toBeNull()
   })
 
   // The decks draw the fine wave the cue editor shows full screen; the chips never ask for

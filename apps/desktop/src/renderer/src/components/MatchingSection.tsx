@@ -102,7 +102,6 @@ function MixNext({
   playing,
   onLoad,
   onSwap,
-  onSave,
 }: {
   collection: readonly CollectionTrack[] | undefined
   program: string
@@ -112,7 +111,6 @@ function MixNext({
   playing: boolean
   onLoad: (track: CollectionTrack) => void
   onSwap: (track: CollectionTrack) => void
-  onSave: (track: CollectionTrack) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { keyNotation } = useAppSettings()
@@ -273,16 +271,6 @@ function MixNext({
           )
         })}
       </div>
-      <button
-        type="button"
-        data-testid="mix-match"
-        aria-disabled={!onB || undefined}
-        onClick={() => onB && onSave(onB)}
-        className="press flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-[var(--color-accent)]/60 px-2.5 text-xs font-semibold text-[var(--color-accent)] transition-colors hover:bg-[var(--color-accent)] hover:text-[var(--color-on-accent)] aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none"
-      >
-        <MatchingIcon size={12} />
-        {tr('editor.matchingMixSave')}
-      </button>
     </div>
   )
 }
@@ -474,12 +462,12 @@ export function MatchingSection({
                 playing={mixPlayingId !== null}
                 onLoad={setMixed}
                 onSwap={(track) => onMix?.(track)}
-                onSave={(track) => {
-                  setMixed(track)
-                  onAdd(track)
-                }}
               />
             }
+            onSave={(track) => {
+              setMixed(track)
+              onAdd(track)
+            }}
           />
         ) : (
           <>
