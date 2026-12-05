@@ -302,7 +302,7 @@ function Lane({
           track ? '' : 'border border-dashed border-[var(--color-line-strong)]'
         }`}
       >
-        <div className="pointer-events-none absolute bottom-2 left-3 z-20 flex items-center gap-1.5 rounded-lg bg-[var(--color-panel)]/80 py-0.5 pr-2 pl-0.5 backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-2 left-3 z-20 flex items-center gap-1.5 rounded-lg bg-[var(--color-panel)]/80 py-0.5 pr-2 pl-0.5 backdrop-blur-sm">
           <Badge letter={letter} dim={!track} />
           <Slot
             testid="mix-to-drop"
