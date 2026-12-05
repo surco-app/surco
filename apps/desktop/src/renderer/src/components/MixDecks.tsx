@@ -257,7 +257,7 @@ function Lane({
         <Slot
           testid="mix-to-drop"
           widest={tr('editor.matchingMixToDrop', { bars: formatFixed(888.8, 1, i18n.language) })}
-          className="text-xs font-semibold text-[var(--color-danger-label)]"
+          className="whitespace-nowrap text-xs font-semibold text-[var(--color-danger-label)]"
         >
           <AtHead
             head={head}
@@ -426,7 +426,7 @@ function SizeSelect({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
-    <span className="flex w-11 shrink-0">
+    <span className="flex w-[52px] shrink-0">
       <Select
         testid={testid}
         label={label}
@@ -676,13 +676,13 @@ function DeckPanel({
           )
         })}
       </div>
-      <div className="flex h-7 items-center gap-1.5">
+      <div className="flex h-7 items-center gap-1">
         <CuePlayButton
           playing={deck.playing}
           loading={false}
           disabled={off}
           onClick={moved(deck.toggle)}
-          className="h-7 w-8 bg-[var(--color-panel-2)] transition-colors hover:bg-[var(--color-hover)] motion-reduce:transition-none"
+          className="h-7 w-7 bg-[var(--color-panel-2)] transition-colors hover:bg-[var(--color-hover)] motion-reduce:transition-none"
         />
         <button
           type="button"
@@ -690,7 +690,7 @@ function DeckPanel({
           aria-label={tr('editor.matchingMixCue')}
           aria-disabled={off || undefined}
           onClick={off ? undefined : moved(deck.cue)}
-          className={`${TOGGLE} px-2 text-[var(--color-warn-label)]`}
+          className={`${TOGGLE} px-1.5 text-[var(--color-warn-label)]`}
         >
           <Tooltip label={tr('editor.matchingMixCue')} />
           CUE
@@ -779,7 +779,7 @@ function DeckPanel({
           aria-pressed={master}
           aria-label={tr('editor.matchingMixMaster')}
           onClick={onMaster}
-          className={`${TOGGLE} px-2`}
+          className={`${TOGGLE} px-1.5`}
         >
           <Tooltip label={tr('editor.matchingMixMaster')} />
           MASTER
@@ -791,7 +791,7 @@ function DeckPanel({
           aria-disabled={master || undefined}
           aria-label={tr('editor.matchingMixSync')}
           onClick={master ? undefined : () => deck.setSync(!deck.sync)}
-          className={`${TOGGLE} px-2`}
+          className={`${TOGGLE} px-1.5`}
         >
           <Tooltip label={tr('editor.matchingMixSync')} />
           SYNC
@@ -871,7 +871,7 @@ function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): R
             onChange={(e) => deck.setFader(Number(e.target.value) / 100)}
             onDoubleClick={() => deck.setFader(1)}
             style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
-            className="mix-range mix-range-vertical relative h-full w-[18px] cursor-pointer"
+            className="mix-range mix-range-vertical absolute inset-0 h-full w-full cursor-pointer"
           />
         </div>
       </div>
@@ -965,7 +965,7 @@ export function MixDecks({
   const { drops, phase } = useMeeting(a, b, mix.master)
   return (
     <div data-testid="mix-decks" className="mt-3 flex min-h-0 flex-1 flex-col">
-      <div className="grid min-h-0 flex-1 grid-cols-[5.5rem_minmax(0,1fr)] grid-rows-[auto_minmax(88px,1fr)_auto_minmax(88px,1fr)] gap-x-3 gap-y-1.5">
+      <div className="grid min-h-[216px] flex-1 grid-cols-[7rem_minmax(0,1fr)] grid-rows-[auto_minmax(88px,1fr)_auto_minmax(88px,1fr)] gap-x-3 gap-y-1.5">
         <DropsPill drops={drops} />
         <Lane view={a} zoom={zoom} onZoom={onZoom} />
         <PhaseMeter phase={phase} />
