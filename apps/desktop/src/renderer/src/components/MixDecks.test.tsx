@@ -6,7 +6,7 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CollectionTrack, TrackCueRow } from '../../../shared/types'
 import { clearMaximizedSection } from '../hooks/useEditorSections'
-import type { MixDeckControls, MixDecks } from '../hooks/useMixDecks'
+import type { DeckTrack, MixDeckControls, MixDecks } from '../hooks/useMixDecks'
 import i18n from '../i18n'
 import { runKeyClaim } from '../lib/spaceClaim'
 import { MatchingSection } from './MatchingSection'
@@ -25,6 +25,8 @@ const ALIKE: CollectionTrack[] = [
   { contentId: '12', path: '/m/c.wav', title: 'Natjwa', artist: 'D Sigual', bpm: 140 },
 ]
 
+const onDeck = (track: CollectionTrack): DeckTrack => ({ ...track, program: 'rekordbox' })
+
 const GRID = Array.from({ length: 600 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
 const cue = (ms: number, kind: number, color: number | null = null): TrackCueRow => ({
   id: `${ms}-${kind}`,
@@ -35,7 +37,7 @@ const cue = (ms: number, kind: number, color: number | null = null): TrackCueRow
 
 function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): MixDeckControls {
   return {
-    track,
+    track: track ? onDeck(track) : null,
     playing: false,
     cues: track ? cues : [],
     grid: track ? GRID : [],
@@ -86,8 +88,10 @@ function mixOf(over: Partial<MixDecks> = {}): MixDecks {
     a: deckOf(SEED, [cue(4_000, 0), cue(8_000, 1)]),
     b: { ...deckOf(ALIKE[0], [cue(6_000, 0), cue(10_000, 2)]), sync: true },
     playingId: null,
+    loadA: vi.fn(),
+    loadB: vi.fn(),
     load: vi.fn(),
-    mix: vi.fn(),
+    samePrograms: true,
     alignDrops: vi.fn(),
     master: 'a',
     setMaster: vi.fn(),
@@ -126,8 +130,8 @@ afterEach(() => {
 
 function renderSection(
   mix: MixDecks,
-  { onMix = vi.fn(), onAdd = vi.fn(), similar = ALIKE, strict = false, seed = SEED } = {},
-): { onMix: typeof onMix; onAdd: typeof onAdd } {
+  { onAdd = vi.fn(), similar = ALIKE, strict = false, seed = SEED } = {},
+): { onAdd: typeof onAdd } {
   const Wrap = strict ? StrictMode : 'div'
   render(
     <Wrap>
@@ -140,9 +144,8 @@ function renderSection(
           collection={[SEED, ...ALIKE]}
           similar={similar}
           mix={mix}
-          mixSeed={seed}
+          mixSeed={onDeck(seed)}
           mixPlayingId={mix.playingId}
-          onMix={onMix}
           onPick={vi.fn()}
           onRemove={vi.fn()}
           onToggle={vi.fn()}
@@ -152,7 +155,7 @@ function renderSection(
       </QueryClientProvider>
     </Wrap>,
   )
-  return { onMix, onAdd }
+  return { onAdd }
 }
 
 const maximize = () =>
@@ -218,7 +221,7 @@ describe('the two decks full screen', () => {
     const mix = mixOf({ b: deckOf(undefined) })
     renderSection(mix)
     maximize()
-    expect(mix.load).toHaveBeenCalledWith(ALIKE[0])
+    expect(mix.load).toHaveBeenCalledWith(onDeck(ALIKE[0]))
     expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('Kisses Of Fire')
   })
 
@@ -228,7 +231,8 @@ describe('the two decks full screen', () => {
     const mix = mixOf({ b: deckOf(undefined) })
     const { onAdd } = renderSection(mix, { similar: [] })
     maximize()
-    expect(mix.load).toHaveBeenCalledWith(undefined)
+    expect(mix.loadA).toHaveBeenCalledWith(onDeck(SEED))
+    expect(mix.load).not.toHaveBeenCalled()
     expect(deck('b').getByTestId('mix-deck-empty')).toHaveTextContent(
       i18n.t('editor.matchingMixEmpty'),
     )
@@ -876,8 +880,8 @@ describe('the two decks full screen', () => {
     expect(search).toHaveAccessibleName(i18n.t('editor.matchingSearch', { program: 'rekordbox' }))
     fireEvent.change(search, { target: { value: 'rico' } })
     fireEvent.click(screen.getByTestId('mix-result'))
-    expect(mix.load).toHaveBeenLastCalledWith(ALIKE[1])
-    expect(mix.mix).not.toHaveBeenCalled()
+    expect(mix.load).toHaveBeenLastCalledWith(onDeck(ALIKE[1]))
+    expect(mix.loadB).not.toHaveBeenCalled()
     expect(search).toHaveValue('')
   })
 
@@ -888,7 +892,7 @@ describe('the two decks full screen', () => {
     const search = screen.getByTestId('mix-search')
     fireEvent.change(search, { target: { value: 'natjwa' } })
     fireEvent.keyDown(search, { key: 'Enter' })
-    expect(mix.load).toHaveBeenLastCalledWith(ALIKE[2])
+    expect(mix.load).toHaveBeenLastCalledWith(onDeck(ALIKE[2]))
   })
 
   // The offered candidates sit under the decks as chips, the one on B marked, one click from
@@ -903,29 +907,32 @@ describe('the two decks full screen', () => {
     )
     expect(chips[0]).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(chips[2])
-    expect(mix.load).toHaveBeenLastCalledWith(ALIKE[2])
+    expect(mix.load).toHaveBeenLastCalledWith(onDeck(ALIKE[2]))
   })
 
   // Walking the candidates with the arrows while the mix plays swaps the one heard, so the
   // DJ compares them one after another on the same beat.
   it('swaps the candidate heard as the arrows walk the chips while it plays', () => {
-    const { onMix } = renderSection(mixOf({ playingId: '10' }))
+    const mix = mixOf({ playingId: '10' })
+    renderSection(mix)
     maximize()
     const chips = screen.getAllByTestId('mix-chip')
     chips[0].focus()
     fireEvent.keyDown(chips[0], { key: 'ArrowDown' })
     expect(document.activeElement).toBe(chips[1])
-    expect(onMix).toHaveBeenLastCalledWith(ALIKE[1])
+    expect(mix.loadA).toHaveBeenLastCalledWith(onDeck(SEED))
+    expect(mix.loadB).toHaveBeenLastCalledWith(onDeck(ALIKE[1]))
   })
 
   it('leaves the mix alone when the arrows walk the chips with nothing playing', () => {
-    const { onMix } = renderSection(mixOf())
+    const mix = mixOf()
+    renderSection(mix)
     maximize()
     const chips = screen.getAllByTestId('mix-chip')
     chips[0].focus()
     fireEvent.keyDown(chips[0], { key: 'ArrowDown' })
     expect(document.activeElement).toBe(chips[1])
-    expect(onMix).not.toHaveBeenCalled()
+    expect(mix.loadB).not.toHaveBeenCalled()
   })
 
   // Saving the pair is the reason to try the mix: the track on B becomes a Matching partner,
@@ -936,7 +943,7 @@ describe('the two decks full screen', () => {
     const save = deck('b').getByTestId('mix-save-pair')
     expect(save).toHaveTextContent(i18n.t('editor.matchingMixSave'))
     fireEvent.click(save)
-    expect(onAdd).toHaveBeenCalledWith(ALIKE[0])
+    expect(onAdd).toHaveBeenCalledWith(onDeck(ALIKE[0]))
     expect(deck('a').queryByTestId('mix-save-pair')).toBeNull()
     expect(screen.queryByTestId('mix-match')).toBeNull()
   })

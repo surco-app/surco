@@ -24,7 +24,13 @@ import { keyIn } from '../../../shared/camelot'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { hotCueColor, PAD_LETTER_COLOR } from '../../../shared/rekordboxCueColors'
 import type { CollectionTrack, CueWaveColumn } from '../../../shared/types'
-import type { Beats, MixDecks as Decks, MixDeckControls, TempoRange } from '../hooks/useMixDecks'
+import type {
+  Beats,
+  MixDecks as Decks,
+  DeckTrack,
+  MixDeckControls,
+  TempoRange,
+} from '../hooks/useMixDecks'
 import { useCueWaveDetail, useCueWaveFine, useTrackCues } from '../hooks/useTrackCues'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import {
@@ -1322,7 +1328,7 @@ export function MixDecks({
   next,
   onSave,
 }: {
-  seed: CollectionTrack
+  seed: DeckTrack
   candidate: CollectionTrack | undefined
   mix: Decks
   next: React.ReactNode
@@ -1332,11 +1338,17 @@ export function MixDecks({
   // their beats stand one above the other.
   const [zoom, setZoom] = useState<number>(DEFAULT_ZOOM_BARS)
   const onZoom = (dir: 'in' | 'out') => setZoom((z) => zoomStep(z, dir))
-  const load = useRef(mix.load)
-  load.current = mix.load
+  const loading = useRef({ mix, seed, candidate })
+  loading.current = { mix, seed, candidate }
+  const seedId = seed.contentId
   const candidateId = candidate?.contentId
-  // biome-ignore lint/correctness/useExhaustiveDependencies: loading follows the candidate the section offers, not each render of the mix.
-  useEffect(() => load.current(candidate), [candidateId])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: loading follows the tracks the section offers, not each render of the mix.
+  useEffect(() => {
+    const { mix, seed, candidate } = loading.current
+    mix.loadA(seed)
+    // The candidates come from the editor track's own library.
+    if (candidate) mix.load({ ...candidate, program: seed.program })
+  }, [seedId, candidateId])
   const a = useDeckView('A', mix.a, mix.a.track ?? seed)
   const b = useDeckView('B', mix.b, mix.b.track ?? candidate)
   const drops = useMeeting(a, b)

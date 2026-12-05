@@ -5,6 +5,7 @@ import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PairSuggestion } from '../../../shared/matchingSuggestions'
 import type { CollectionTrack } from '../../../shared/types'
+import type { MixDecks } from '../hooks/useMixDecks'
 import i18n from '../i18n'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { SettingsProvider } from '../lib/settingsContext'
@@ -636,22 +637,34 @@ describe('MatchingSection', () => {
 
   // To know whether a track mixes, the DJ has to hear it against the one in the editor,
   // from the row itself, without losing the editor's track.
+  // The editor's track goes on A and the row's on B, both from the library the section
+  // reads, so the decks find their cues by the IDs of that program.
   it('tries the mix of a sound-alike or a suggestion from its row, and stops it from there', () => {
-    const onMix = vi.fn()
+    const mix = {
+      loadA: vi.fn(),
+      loadB: vi.fn(),
+      a: { pause: vi.fn() },
+      b: { pause: vi.fn(), track: null },
+    }
+    const seed = { ...COLLECTION[0], program: 'rekordbox' as const }
     setup([], true, [suggest(COLLECTION[2], 3)], {
       similar: ALIKE,
-      onMix,
+      mix: mix as unknown as MixDecks,
+      mixSeed: seed,
       mixPlayingId: ALIKE[1].contentId,
     })
     const buttons = screen.getAllByTestId('matching-mix')
     expect(buttons).toHaveLength(6)
     expect(buttons[0]).toHaveAccessibleName(`${i18n.t('editor.matchingMix')} · Acid Groove`)
     fireEvent.click(buttons[0])
-    expect(onMix).toHaveBeenCalledWith(COLLECTION[2])
+    expect(mix.loadA).toHaveBeenCalledWith(seed)
+    expect(mix.loadB).toHaveBeenCalledWith({ ...COLLECTION[2], program: 'rekordbox' })
     expect(buttons[2]).toHaveAttribute('data-playing', 'true')
     expect(buttons[2]).toHaveAccessibleName(`${i18n.t('editor.matchingMixStop')} · Alike B`)
     fireEvent.click(buttons[2])
-    expect(onMix).toHaveBeenLastCalledWith(ALIKE[1])
+    expect(mix.a.pause).toHaveBeenCalled()
+    expect(mix.b.pause).toHaveBeenCalled()
+    expect(mix.loadB).toHaveBeenCalledTimes(1)
   })
 
   it('offers no mix where there is no track to mix with', () => {

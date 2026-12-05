@@ -155,7 +155,7 @@ import { useMediaSession } from './hooks/useMediaSession'
 import { useMetadataClipboard } from './hooks/useMetadataClipboard'
 import { useMetaUndo } from './hooks/useMetaUndo'
 import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
-import { useMixDecks } from './hooks/useMixDecks'
+import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
 import { usePlayer } from './hooks/usePlayer'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
@@ -4506,7 +4506,13 @@ export default function App(): React.JSX.Element {
   })
   const dismissSimilar = useStableCallback(() => saveSettings({ similarInviteDismissed: true }))
   const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
-  const mix = useMixDecks(matchingSeed, pausePlayer)
+  const mix = useMixDecks(pausePlayer)
+  // Matching reads the open tab's library, so its tracks belong to that program.
+  const mixSeed = useMemo(
+    (): DeckTrack | undefined =>
+      matchingSeed?.path ? { ...matchingSeed, program: sourceProgram ?? 'files' } : undefined,
+    [matchingSeed, sourceProgram],
+  )
   const seedKey = matchingSeed?.key
   const seedBpm = matchingSeed?.bpm
   const similarProps = useMemo(
@@ -4520,13 +4526,12 @@ export default function App(): React.JSX.Element {
       onShowSimilar: showSelectedSimilar,
       onLeave: similarTo ? closeSimilar : undefined,
       mixPlayingId: mix.playingId,
-      onMix: matchingSeed?.path ? mix.mix : undefined,
-      mix: matchingSeed?.path ? mix : undefined,
-      mixSeed: matchingSeed?.path ? matchingSeed : undefined,
+      mix: mixSeed ? mix : undefined,
+      mixSeed,
     }),
     [
       mix,
-      matchingSeed,
+      mixSeed,
       similarTracks,
       seedKey,
       seedBpm,

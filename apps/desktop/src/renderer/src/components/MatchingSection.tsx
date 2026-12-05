@@ -9,7 +9,7 @@ import { keysFit, tempoNear } from '../../../shared/mixable'
 import type { CollectionTrack } from '../../../shared/types'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useFocusAfterRemoval } from '../hooks/useFocusAfterRemoval'
-import type { MixDecks as Mix } from '../hooks/useMixDecks'
+import type { DeckTrack, MixDecks as Mix } from '../hooks/useMixDecks'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { menuItems, menuStep } from '../lib/menuStep'
@@ -290,7 +290,6 @@ export function MatchingSection({
   onShowSimilar,
   onLeave,
   mixPlayingId = null,
-  onMix: mixTrack,
   mix,
   mixSeed,
   onPick,
@@ -317,10 +316,9 @@ export function MatchingSection({
   // step after Esc from a row brought the focus back to the search.
   onLeave?: () => void
   mixPlayingId?: string | null
-  onMix?: (track: CollectionTrack) => void
   // The mix the section opens full screen, against the track in the editor.
   mix?: Mix
-  mixSeed?: CollectionTrack
+  mixSeed?: DeckTrack
   onPick: (partner: MatchingPartner) => void
   onRemove: (partner: MatchingPartner) => void
   onAdd: (track: CollectionTrack) => void
@@ -338,12 +336,19 @@ export function MatchingSection({
   const full = maximized === 'matching' && mix !== undefined && mixSeed !== undefined
   const Body = full ? FullBody : SectionBody
   const [mixed, setMixed] = useState<CollectionTrack>()
-  const onMix = mixTrack
-    ? (track: CollectionTrack) => {
-        setMixed(track)
-        mixTrack(track)
-      }
-    : undefined
+  const onMix =
+    mix && mixSeed
+      ? (track: CollectionTrack) => {
+          setMixed(track)
+          if (mixPlayingId === track.contentId) {
+            mix.a.pause()
+            mix.b.pause()
+            return
+          }
+          mix.loadA(mixSeed)
+          mix.loadB({ ...track, program: mixSeed.program })
+        }
+      : undefined
   const searchRef = useRef<HTMLDivElement>(null)
   const skip = useMemo(
     () =>

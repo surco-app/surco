@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CollectionTrack, TrackCueRow } from '../../../shared/types'
+import type { TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { dropMeeting } from '../lib/mixTest'
-import { useMixDecks } from './useMixDecks'
+import { type DeckTrack, useMixDecks } from './useMixDecks'
 
 class FakeAudio {
   paused = true
@@ -148,12 +148,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const track = (contentId: string, bpm: number): CollectionTrack => ({
+const track = (contentId: string, bpm: number): DeckTrack => ({
   contentId,
   path: `/m/${contentId}.wav`,
   title: contentId,
   artist: '',
   bpm,
+  program: 'rekordbox',
 })
 const seed = track('seed', 140)
 const cand = track('cand', 137)
@@ -190,8 +191,11 @@ const frame = () =>
   })
 
 async function loaded(a = ga, b = gb, onStart = () => {}) {
-  const hook = renderHook(() => useMixDecks(a, onStart))
-  act(() => hook.result.current.load(b))
+  const hook = renderHook(() => useMixDecks(onStart))
+  act(() => {
+    hook.result.current.loadA(a)
+    hook.result.current.load(b)
+  })
   await waitFor(() => expect(created).toHaveLength(2))
   act(() => {
     for (const el of created) el.onloadedmetadata?.()
@@ -201,8 +205,11 @@ async function loaded(a = ga, b = gb, onStart = () => {}) {
 }
 
 async function startMix(other = cand, onStart = () => {}) {
-  const hook = renderHook(() => useMixDecks(seed, onStart))
-  act(() => hook.result.current.mix(other))
+  const hook = renderHook(() => useMixDecks(onStart))
+  act(() => {
+    hook.result.current.loadA(seed)
+    hook.result.current.loadB(other)
+  })
   await waitFor(() => expect(created.length).toBeGreaterThan(1))
   act(() => {
     for (const el of created) el.onloadedmetadata?.()
@@ -232,22 +239,23 @@ describe('useMixDecks: two decks', () => {
   })
 
   // The view draws both tracks with their cues and beats, and the tempo B is brought to.
-  // Full screen shows the editor track's wave and cues before anything plays or any
-  // candidate is there to load, so the DJ sees where the track breaks from the start.
-  it('opens the editor track alone when there is no candidate to load', async () => {
-    const hook = renderHook(() => useMixDecks(ga, () => {}))
-    act(() => hook.result.current.load(undefined))
+  // A track put on A shows its wave and cues before anything plays or any candidate is there
+  // to load, so the DJ sees where the track breaks from the start.
+  it('opens A alone when there is nothing on B', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}))
+    act(() => hook.result.current.loadA(ga))
     await waitFor(() => expect(hook.result.current.a.durationMs).toBe(300_000))
     expect(created).toHaveLength(1)
-    expect(hook.result.current.b.track).toBeUndefined()
+    expect(hook.result.current.b.track).toBeNull()
   })
 
   // The full screen loads the candidate a row's ▶ has just started mixing; loading it again
   // before its cues are read must not tear down the mix on its way.
   it('keeps the candidate on its way when it is loaded again', async () => {
-    const hook = renderHook(() => useMixDecks(seed, () => {}))
+    const hook = renderHook(() => useMixDecks(() => {}))
     act(() => {
-      hook.result.current.mix(cand)
+      hook.result.current.loadA(seed)
+      hook.result.current.loadB(cand)
       hook.result.current.load(cand)
     })
     await waitFor(() => expect(created).toHaveLength(2))
@@ -478,7 +486,7 @@ describe('useMixDecks: mix', () => {
   // The DJ wants to hear whether the two break well together: both play at once, B at the
   // editor track's tempo with its key kept, each from 16 bars before its drop, so the drops
   // land on the same beat.
-  it('plays both tracks so their drops land together, B at the editor tempo', async () => {
+  it("loads B in sync like the row's play did", async () => {
     await startMix()
     const [a, b] = [audioOf('seed'), audioOf('cand')]
     const runUp = (16 * 4 * 60) / 140
@@ -513,13 +521,6 @@ describe('useMixDecks: mix', () => {
     unhold()
   })
 
-  it('stops both with the same button', async () => {
-    const hook = await startMix()
-    act(() => hook.result.current.mix(cand))
-    expect(created.every((a) => a.paused)).toBe(true)
-    expect(hook.result.current.playingId).toBeNull()
-  })
-
   // Without a drop on both sides there is nothing to line up: B is heard alone from its
   // start rather than the button doing nothing.
   it('plays B alone from its start when a drop is missing', async () => {
@@ -529,33 +530,42 @@ describe('useMixDecks: mix', () => {
     expect(audioOf('seed').paused).toBe(true)
   })
 
-  it('stops and lets go of both decks when the editor moves to another track', async () => {
+  // The decks belong to the player, not to the editor: the DJ walks the list for the next
+  // track to try while the two keep playing.
+  it("keeps both decks playing when the editor's track changes", async () => {
     const onStart = () => {}
-    let current = seed
-    const hook = renderHook(() => useMixDecks(current, onStart))
-    act(() => hook.result.current.mix(cand))
+    const hook = renderHook(
+      ({ editing }: { editing: DeckTrack }) => {
+        void editing
+        return useMixDecks(onStart)
+      },
+      { initialProps: { editing: seed } },
+    )
+    act(() => {
+      hook.result.current.loadA(seed)
+      hook.result.current.loadB(cand)
+    })
     await waitFor(() => expect(created).toHaveLength(2))
     act(() => {
       for (const el of created) el.onloadedmetadata?.()
     })
-    await waitFor(() => expect(hook.result.current.playingId).toBe('cand'))
-    current = track('other', 140)
-    hook.rerender()
-    expect(created.every((a) => a.paused && a.src === '')).toBe(true)
-    expect(hook.result.current.playingId).toBeNull()
-    expect(hook.result.current.b.track).toBeUndefined()
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
+    hook.rerender({ editing: track('other', 140) })
+    expect(hook.result.current.a.playing).toBe(true)
+    expect(hook.result.current.playingId).toBe('cand')
+    expect(created.every((a) => !a.paused && a.src !== '')).toBe(true)
   })
 
   const runUp = (bars: number) => (bars * 4 * 60) / 140
 
-  // Trying candidates one after another is the point: the editor track keeps playing and
-  // the next one comes in on the same beat, so the DJ compares them at the same moment.
-  it('swaps B without stopping the editor track, still on its beat', async () => {
+  // Trying candidates one after another is the point: A keeps playing and the next one comes
+  // in on the same beat, so the DJ compares them at the same moment.
+  it('swaps B without stopping A, still on its beat', async () => {
     const hook = await startMix()
     const a = audioOf('seed')
     const first = audioOf('cand')
     a.currentTime = 120 - runUp(4)
-    act(() => hook.result.current.mix(track('next', 140)))
+    act(() => hook.result.current.loadB(track('next', 140)))
     await waitFor(() => expect(created).toHaveLength(3))
     act(() => created[2].onloadedmetadata?.())
     await waitFor(() => expect(hook.result.current.playingId).toBe('next'))
@@ -563,6 +573,59 @@ describe('useMixDecks: mix', () => {
     expect(a.currentTime).toBeCloseTo(120 - runUp(4), 3)
     expect(first.paused).toBe(true)
     expect(created[2].currentTime).toBeCloseTo(60 - runUp(4), 3)
+  })
+
+  // A is as free as B: the DJ puts any track on it to look for partners, and the one on B
+  // stays where it was, so a pair that worked is not lost.
+  it('loads any track on A and keeps B', async () => {
+    const hook = await loaded()
+    const [first, b] = [audioOf('ga'), audioOf('gb')]
+    b.currentTime = 12
+    act(() => hook.result.current.loadA(cand))
+    await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('cand'))
+    expect(window.api.cues.trackCues).toHaveBeenLastCalledWith('cand')
+    expect(first.src).toBe('')
+    expect(hook.result.current.b.track?.contentId).toBe('gb')
+    expect(b.src).toContain('gb.wav')
+    expect(b.currentTime).toBe(12)
+    expect(created).toHaveLength(3)
+  })
+
+  // Changing A while the mix plays is the other half of trying pairs: B keeps playing and
+  // the new A comes in so its drop lands on the one B is heading to.
+  it('swaps A on the bar while it plays', async () => {
+    const hook = await startMix()
+    const [first, b] = [audioOf('seed'), audioOf('cand')]
+    b.currentTime = 80
+    act(() => hook.result.current.loadA(track('next', 140)))
+    await waitFor(() => expect(created).toHaveLength(3))
+    act(() => created[2].onloadedmetadata?.())
+    await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('next'))
+    await waitFor(() => expect(created[2].paused).toBe(false))
+    expect(first.paused).toBe(true)
+    expect(b.paused).toBe(false)
+    expect(b.currentTime).toBe(80)
+    expect(hook.result.current.playingId).toBe('cand')
+    const heard = 10 / b.playbackRate
+    expect(created[2].currentTime).toBeCloseTo(60 - heard, 3)
+  })
+
+  // Saving a pair needs both tracks in one library: a rekordbox ID means nothing to Traktor,
+  // so the view has to know when A and B come from different programs.
+  it("tells whether both decks hold the same program's tracks", async () => {
+    const hook = await loaded()
+    expect(hook.result.current.samePrograms).toBe(true)
+    act(() => hook.result.current.loadA({ ...cand, program: 'traktor' }))
+    await waitFor(() => expect(hook.result.current.a.track?.program).toBe('traktor'))
+    expect(hook.result.current.samePrograms).toBe(false)
+    act(() => hook.result.current.loadA(cand))
+    await waitFor(() => expect(hook.result.current.a.track?.program).toBe('rekordbox'))
+    expect(hook.result.current.samePrograms).toBe(true)
+  })
+
+  it('says the programs differ while a deck is empty', () => {
+    const hook = renderHook(() => useMixDecks(() => {}))
+    expect(hook.result.current.samePrograms).toBe(false)
   })
 })
 
