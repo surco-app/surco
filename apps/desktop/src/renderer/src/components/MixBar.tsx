@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { CollectionTrack } from '../../../shared/types'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { MAXIMIZED_TITLE_ID } from './SectionHeader'
+import { TrackCover } from './TrackCover'
 
 // The full-screen mix has no section to fold, so its header is its own bar: what is being
 // tried on the left, the beat meter dead centre where both decks' waves meet, and the
@@ -31,6 +32,7 @@ export function MixBar({
         <span id={MAXIMIZED_TITLE_ID} className="shrink-0 text-sm font-semibold text-fg">
           {tr('editor.matchingMix')}
         </span>
+        {a && <TrackCover path={a.path} size={18} radius={4} testid="mix-bar-cover-a" />}
         {a && (
           <span
             data-testid="mix-bar-a"
@@ -44,6 +46,7 @@ export function MixBar({
             →
           </span>
         )}
+        {b && <TrackCover path={b.path} size={18} radius={4} testid="mix-bar-cover-b" />}
         {b && (
           <span
             data-testid="mix-bar-b"

@@ -114,6 +114,7 @@ beforeEach(() => {
       waveDetail: vi.fn(async () => null),
       waveFine: vi.fn(async () => null),
     },
+    readCover: vi.fn(async () => null),
   } as unknown as typeof window.api
 })
 
@@ -325,6 +326,30 @@ describe('the two decks full screen', () => {
     maximize()
     expect(screen.getByTestId('mix-bar-a')).toHaveTextContent('Here We Go')
     expect(screen.queryByTestId('mix-bar-b')).toBeNull()
+  })
+
+  // The covers are what the DJ recognises first: each title in the bar carries its own, and
+  // an empty B shows none rather than a blank square that reads as a missing track.
+  it("shows each deck's cover beside its title in the bar, A's alone while B is empty", () => {
+    renderSection(mixOf())
+    maximize()
+    const bar = within(screen.getByTestId('mix-bar'))
+    for (const letter of ['a', 'b'] as const) {
+      const cover = bar.getByTestId(`mix-bar-cover-${letter}`)
+      expect(cover).toHaveStyle({ width: '18px', height: '18px', borderRadius: '4px' })
+      expect(
+        cover.compareDocumentPosition(bar.getByTestId(`mix-bar-${letter}`)) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    }
+    expect(window.api.readCover).toHaveBeenCalledWith('/m/seed.wav')
+    expect(window.api.readCover).toHaveBeenCalledWith('/m/a.wav')
+    cleanup()
+    clearMaximizedSection()
+    renderSection(mixOf({ b: deckOf(undefined) }), { similar: [] })
+    maximize()
+    expect(screen.getByTestId('mix-bar-cover-a')).toBeInTheDocument()
+    expect(screen.queryByTestId('mix-bar-cover-b')).toBeNull()
   })
 
   // Leaving full screen leaves the mix: decks nobody can see or stop any more must not
