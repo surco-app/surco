@@ -1041,7 +1041,7 @@ describe('the decks in a short window', () => {
 
   // The list below the decks needs at least 5 rows: the decks give height back, never a control.
   it('compacts the decks in a short window and keeps every control', () => {
-    windowHeight(700)
+    windowHeight(850)
     renderDecks(mixOf())
     expect(screen.getByTestId('mix-decks')).toHaveAttribute('data-compact', 'true')
     expect(screen.getByTestId('mix-lanes')).toHaveStyle({ gridTemplateRows: '64px 64px' })
@@ -1071,6 +1071,22 @@ describe('the decks in a short window', () => {
     windowHeight(900)
     renderDecks(mixOf())
     expect(screen.getByTestId('mix-decks')).toHaveAttribute('data-compact', 'true')
+  })
+
+  // Under 800 px even the compact decks left the list four rows or none: the big lanes go and
+  // the bar's beat meter, drops and quantize move between the decks' heads, so five rows fit.
+  it('hides the big lanes on a short window so the list keeps its rows', () => {
+    windowHeight(620)
+    renderDecks(mixOf())
+    expect(screen.queryByTestId('mix-lanes')).toBeNull()
+    expect(screen.queryByTestId('mix-bar-a')).toBeNull()
+    for (const letter of ['a', 'b'] as const) {
+      expect(deck(letter).getByTestId('cue-wave')).toBeInTheDocument()
+    }
+    const bar = within(screen.getByTestId('mix-bar'))
+    expect(bar.getByTestId('mix-beat-a')).toBeInTheDocument()
+    expect(bar.getByTestId('mix-drops')).toBeInTheDocument()
+    expect(bar.getByTestId('mix-quantize')).toBeInTheDocument()
   })
 
   // Growing the window back must not leave the decks squeezed for no reason.

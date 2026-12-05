@@ -103,6 +103,8 @@ const TONE = { A: 'var(--color-accent)', B: 'var(--color-warn)' } as const
 const PLATTER_SIZE = 'clamp(112px, 10vw, 144px)'
 const COMPACT_PLATTER_SIZE = '112px'
 const COMPACT_QUERY = '(max-height: 979px)'
+// Measured in the app: under 800 px the compact decks still left the list four rows or none.
+const SHORT_QUERY = '(max-height: 799px)'
 
 const platterSizeOf = (compact: boolean): string => (compact ? COMPACT_PLATTER_SIZE : PLATTER_SIZE)
 
@@ -115,6 +117,10 @@ const onResize = (notify: () => void): (() => void) => {
 // least five list rows stay on screen.
 function useCompactDecks(): boolean {
   return useSyncExternalStore(onResize, () => window.matchMedia?.(COMPACT_QUERY).matches ?? false)
+}
+
+function useShortDecks(): boolean {
+  return useSyncExternalStore(onResize, () => window.matchMedia?.(SHORT_QUERY).matches ?? false)
 }
 type Letter = 'A' | 'B'
 
@@ -778,6 +784,7 @@ function DeckPanel({
   saveOff,
   onEdit,
   compact,
+  short,
 }: {
   view: DeckView
   zoom: number
@@ -791,6 +798,9 @@ function DeckPanel({
   // row in the open list to pick.
   onEdit?: () => void
   compact: boolean
+  // The bar sits between the heads and overviews, which step aside for it; the strips below
+  // keep their width, or the pads' times were cut to «0:5».
+  short: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const { keyNotation } = useAppSettings()
@@ -890,7 +900,7 @@ function DeckPanel({
       }`}
     >
       <div
-        className={`row-start-1 flex min-w-0 flex-col gap-1.5 ${mirrored ? 'col-start-2' : 'col-start-1'}`}
+        className={`row-start-1 flex min-w-0 flex-col gap-1.5 ${mirrored ? 'col-start-2' : 'col-start-1'} ${short ? (mirrored ? 'pl-10' : 'pr-10') : ''}`}
       >
         <div
           data-testid={`mix-head-${letter.toLowerCase()}`}
@@ -1455,12 +1465,14 @@ export function MixDecks({
   onList,
   edit = {},
   compact,
+  short = false,
 }: {
   mix: Decks
   onSave?: (track: CollectionTrack) => void
   onList: () => void
   edit?: { a?: () => void; b?: () => void }
   compact: boolean
+  short?: boolean
 }): React.JSX.Element {
   // Both decks show the same number of bars: with sync B's bars last as long as A's, so
   // their beats stand one above the other.
@@ -1483,30 +1495,34 @@ export function MixDecks({
       data-compact={compact || undefined}
       className="flex min-h-0 flex-1 flex-col"
     >
-      <MixBar
-        a={a.track}
-        b={b.track}
-        meter={<BeatMeter a={beats.a} b={beats.b} />}
-        drops={<DropsPill drops={drops} onAlign={mix.alignDrops} />}
-        quantize={<MixQuantize mix={mix} />}
-        onList={onList}
-      />
-      <div
-        data-testid="mix-lanes"
-        style={{ gridTemplateRows: compact ? '64px 64px' : '88px 88px' }}
-        className="relative -mx-8 grid shrink-0 grid-cols-1 gap-y-px border-b border-[var(--color-line)] bg-[var(--color-line)]"
-      >
-        <Lane view={a} zoom={zoom} onZoom={onZoom} />
-        <Lane view={b} zoom={zoom} onZoom={onZoom} />
-        <span
-          data-testid="mix-now"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-1/2 z-30 w-0.5 -translate-x-1/2 bg-[var(--color-fg)]"
-        >
-          <span className="absolute top-0 left-1/2 -translate-x-1/2 border-x-[6px] border-t-8 border-x-transparent border-t-[var(--color-fg)]" />
-          <span className="absolute bottom-0 left-1/2 -translate-x-1/2 border-x-[6px] border-b-8 border-x-transparent border-b-[var(--color-fg)]" />
-        </span>
-      </div>
+      {!short && (
+        <>
+          <MixBar
+            a={a.track}
+            b={b.track}
+            meter={<BeatMeter a={beats.a} b={beats.b} />}
+            drops={<DropsPill drops={drops} onAlign={mix.alignDrops} />}
+            quantize={<MixQuantize mix={mix} />}
+            onList={onList}
+          />
+          <div
+            data-testid="mix-lanes"
+            style={{ gridTemplateRows: compact ? '64px 64px' : '88px 88px' }}
+            className="relative -mx-8 grid shrink-0 grid-cols-1 gap-y-px border-b border-[var(--color-line)] bg-[var(--color-line)]"
+          >
+            <Lane view={a} zoom={zoom} onZoom={onZoom} />
+            <Lane view={b} zoom={zoom} onZoom={onZoom} />
+            <span
+              data-testid="mix-now"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-1/2 z-30 w-0.5 -translate-x-1/2 bg-[var(--color-fg)]"
+            >
+              <span className="absolute top-0 left-1/2 -translate-x-1/2 border-x-[6px] border-t-8 border-x-transparent border-t-[var(--color-fg)]" />
+              <span className="absolute bottom-0 left-1/2 -translate-x-1/2 border-x-[6px] border-b-8 border-x-transparent border-b-[var(--color-fg)]" />
+            </span>
+          </div>
+        </>
+      )}
       <div className="mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_96px_auto_minmax(0,1fr)] grid-rows-[auto_auto_auto] gap-3">
         <DeckPanel
           view={a}
@@ -1516,7 +1532,24 @@ export function MixDecks({
           onMaster={() => mix.setMaster('a')}
           onEdit={edit.a}
           compact={compact}
+          short={short}
         />
+        {/* No width of its own for the grid, so the drops' countdown changing its words never
+            moves the decks; it spills over the room the heads leave it. */}
+        {short && (
+          <div
+            data-testid="mix-bar"
+            className="col-span-3 col-start-2 row-start-1 flex w-0 flex-col items-center gap-1.5 justify-self-center"
+          >
+            <div className="flex h-10 w-max items-center gap-3">
+              <BeatMeter a={beats.a} b={beats.b} />
+              <MixQuantize mix={mix} />
+            </div>
+            <div className="flex h-[30px] w-max items-center">
+              <DropsPill drops={drops} onAlign={mix.alignDrops} />
+            </div>
+          </div>
+        )}
         <div className="relative z-10 col-span-3 col-start-2 row-start-2 flex items-center justify-center">
           <Mixer mix={mix} compact={compact} />
         </div>
@@ -1531,6 +1564,7 @@ export function MixDecks({
           saveOff={otherPrograms ? tr('player.otherPrograms') : undefined}
           onEdit={edit.b}
           compact={compact}
+          short={short}
         />
       </div>
     </div>
@@ -1550,12 +1584,20 @@ export function PlayerDecks({
   edit: { a?: () => void; b?: () => void }
 }): React.JSX.Element {
   const compact = useCompactDecks()
+  const short = useShortDecks()
   return (
     <div
       data-testid="player-decks"
       className="shrink-0 border-b border-[var(--color-line)] px-8 pb-3"
     >
-      <MixDecks mix={mix} compact={compact} onList={onList} onSave={onSave} edit={edit} />
+      <MixDecks
+        mix={mix}
+        compact={compact}
+        short={short}
+        onList={onList}
+        onSave={onSave}
+        edit={edit}
+      />
     </div>
   )
 }
