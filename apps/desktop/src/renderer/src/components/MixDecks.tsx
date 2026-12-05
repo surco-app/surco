@@ -844,7 +844,8 @@ function DeckPanel({
         </div>
         <TempoSlider letter={letter} deck={deck} />
       </div>
-      <span className={`flex ${sideWidth} justify-center`}>
+      {/* ±16 and its chevron need the full column's 64 px: the compact 56 cut it to «±…». */}
+      <span className="flex w-16 justify-center">
         <Select
           testid="mix-range"
           label={tr('editor.matchingMixRange')}
