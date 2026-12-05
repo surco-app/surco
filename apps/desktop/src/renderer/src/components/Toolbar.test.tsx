@@ -372,8 +372,6 @@ describe('Toolbar', () => {
     expect(props.onActivity).toHaveBeenCalledOnce()
   })
 
-  // The help only opened by typing "ayuda" into the command palette, so a DJ who had never
-  // opened the palette had no way to learn it existed; it sits in the bar like the rest.
   // The decks keep playing in Lista, so the bar says they do and is the way back to them.
   // The pill sits in room kept for it beside the switch: the sweeps beside it never move.
   it('shows a pill to go back to the playing decks from the list', () => {
@@ -418,6 +416,8 @@ describe('Toolbar', () => {
     expect(props.onStopDecks).toHaveBeenCalledOnce()
   })
 
+  // The help only opened by typing "ayuda" into the command palette, so a DJ who had never
+  // opened the palette had no way to learn it existed; it sits in the bar like the rest.
   it('opens the help from the bar, where a first-time user looks for it', () => {
     const props = renderBar()
     fireEvent.click(screen.getByTestId('open-help'))

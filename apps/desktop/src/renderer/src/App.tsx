@@ -816,8 +816,10 @@ export default function App(): React.JSX.Element {
   const reclaimFileRef = useRef<(path: string) => void>(() => {})
   // The mix decks, declared below the player that has to stop them when it starts.
   const stopDecksRef = useRef<() => void>(() => {})
-  // In the player picking a row is choosing the next B, so the small player does not follow it.
+  // In the player picking a row is choosing the next B, and in Lista with the decks playing it
+  // is looking something up: either way the small player does not follow it and stop them.
   const inPlayerRef = useRef(false)
+  const decksPlayingRef = useRef(false)
   // The same for the session, declared above the player: it saves where the playing track
   // is and hands a reopened spot back.
   const playbackPositionRef = useRef<() => { path: string; time: number } | null>(() => null)
@@ -2580,7 +2582,7 @@ export default function App(): React.JSX.Element {
     selectedId,
     onListened: markListened,
     onStart: () => stopDecksRef.current(),
-    follows: () => !inPlayerRef.current,
+    follows: () => !inPlayerRef.current && !decksPlayingRef.current,
   })
   releaseFileRef.current = releaseFile
   reclaimFileRef.current = reclaimFile
@@ -2915,6 +2917,7 @@ export default function App(): React.JSX.Element {
   })
   stopDecksRef.current = stopDecks
   const decksPlaying = mix.a.playing || mix.b.playing
+  decksPlayingRef.current = decksPlaying
   const bpmA = mix.a.track?.bpm
   const keyA = mix.a.track?.key
   const loadedA = mix.a.track !== null

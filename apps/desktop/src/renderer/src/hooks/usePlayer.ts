@@ -16,8 +16,9 @@ interface Params {
   onListened?: (path: string) => void
   // Called whenever the DJ starts it, so App stops the mix decks: the two never sound at once.
   onStart?: () => void
-  // False while picking a row is about something else (the mix decks' player), so the open
-  // card stays on its track instead of starting the picked one.
+  // False while picking a row is about something else (the mix decks are in view or playing),
+  // so the open card stays on its track instead of starting the picked one. Opening the card
+  // is still a start.
   follows?: () => boolean
 }
 
@@ -225,7 +226,9 @@ export function usePlayer({
     if (!audio || !playingIdRef.current || playingPathRef.current !== path) return
     audio.src = mediaUrl(path)
     audio.currentTime = released.time
-    if (!released.paused) audio.play().catch(() => {})
+    if (released.paused) return
+    onStartRef.current?.()
+    audio.play().catch(() => {})
   }, [])
 
   // Removing (or clearing) the track that is playing must stop the audio: the
@@ -454,9 +457,12 @@ export function usePlayer({
 
   // While the player is open, opening it or selecting another track plays that
   // track. Guarded against re-playing the one already loaded.
+  const wasVisibleRef = useRef(false)
   // biome-ignore lint/correctness/useExhaustiveDependencies: selectedId is the trigger; `selected` is read fresh, and depending on it would re-fire every render.
   useEffect(() => {
-    if (followsRef.current?.() === false) return
+    const opening = playerVisible && !wasVisibleRef.current
+    wasVisibleRef.current = playerVisible
+    if (!opening && followsRef.current?.() === false) return
     if (playerVisibleRef.current && selected && selected.id !== playingIdRef.current) {
       followedRef.current = { id: selected.id, at: Date.now() }
       startPlayback(selected)

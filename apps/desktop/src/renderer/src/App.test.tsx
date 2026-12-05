@@ -13694,6 +13694,43 @@ describe('App player mode', () => {
       expect(deckA.paused).toBe(false)
     })
 
+    // Editar picks the row in Lista: an open card following that pick would start the small
+    // player and stop the blend the DJ only stepped away from.
+    it('edits a row without the open small player stopping the decks', async () => {
+      const deckA = await playA({ heard: true })
+      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
+      fireEvent.click(screen.getAllByTestId('row-edit')[0])
+      expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
+      expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
+      expect(small.src).not.toContain('a.wav')
+      expect(deckA.paused).toBe(false)
+    })
+
+    // Looking tracks up in Lista while the blend plays is why the decks play on there: a pick
+    // is not a request to hear the row, so the open card stays on its track.
+    it("clicking rows in the list while the decks play doesn't start the small player", async () => {
+      const deckA = await playA({ heard: true })
+      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      await waitFor(() =>
+        expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true'),
+      )
+      expect(small.src).not.toContain('a.wav')
+      expect(deckA.paused).toBe(false)
+    })
+
+    // Space in Lista is the small player's: asking for it is a start, so the decks stop.
+    it('starts the small player with Space in the list and stops the decks', async () => {
+      const deckA = await playA()
+      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      fireEvent.keyDown(document.body, { key: ' ', code: 'Space' })
+      await waitFor(() => expect(small.src).toContain('b.wav'))
+      expect(small.paused).toBe(false)
+      expect(deckA.paused).toBe(true)
+    })
+
     // The editor is in Lista: Editar takes the deck's track there, picked and open, and the
     // blend plays on while the DJ fixes it.
     it("edits a deck's track in the list without stopping the decks", async () => {
@@ -13718,6 +13755,42 @@ describe('App player mode', () => {
       expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
       expect(deckA.paused).toBe(false)
     })
+  })
+
+  // All tracks is the program's whole collection: main lists each track with Traktor's own id,
+  // so its rows go on the decks under that id like a playlist's, none dimmed.
+  it("loads Traktor's All tracks rows on the decks under their Traktor ids", async () => {
+    const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
+      cues: { trackCues: read },
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          trackCount: vi.fn<ProgramReads['trackCount']>().mockResolvedValue(2),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockImplementation(async (id) =>
+              id === ALL_TRACKS_ID ? [entry('/m/a.wav'), entry('/m/b.wav')] : [],
+            ),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(await screen.findByTestId(`source-node-${ALL_TRACKS_ID}`))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    toPlayer()
+    await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
+    for (const load of screen.getAllByTestId('row-load-b'))
+      expect(load).not.toHaveAttribute('aria-disabled')
+    expect(read).toHaveBeenCalledWith('traktor:HD/:m/:b.wav')
+    expect(read).not.toHaveBeenCalledWith('/m/b.wav')
   })
 
   // Main reads a bare path as a rekordbox id, so a Traktor row Traktor lists under no id of
