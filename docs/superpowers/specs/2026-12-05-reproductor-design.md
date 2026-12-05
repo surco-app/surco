@@ -22,7 +22,8 @@ y seguir.
 **El foco, en palabras de Vicent:** «La idea del reproductor es que nos ayude a encontrar música,
 a hacer parejas. Ese es el foco.» Todo lo que se decida aquí se mide por eso: menos pasos entre
 «tengo A» y «he probado otra B». Lo que no ayude a encontrar música o a hacer parejas no entra en
-esta fase.
+esta fase. Y por qué importa: «es una de las cosas donde un DJ pierde más tiempo, organizar la
+música y encontrar esas mezclas perfectas».
 
 ## Decidido por Vicent
 
