@@ -13366,6 +13366,37 @@ describe('App player mode', () => {
     expect(read).not.toHaveBeenCalledWith('/m/b.wav')
   })
 
+  // A pair Traktor lists under no id of its own would reach main as a bare path, which main
+  // reads as a rekordbox id: the deck would show another track's cues, or none.
+  it('leaves the decks alone when the Traktor pair has no Traktor id', async () => {
+    const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
+      cues: { trackCues: read },
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([entry('/m/a.wav'), { ...entry('/m/b.wav'), contentId: undefined }]),
+          playedTogether: vi
+            .fn<ProgramReads['playedTogether']>()
+            .mockResolvedValue(Array.from({ length: 3 }, () => ['/m/a.wav', '/m/b.wav'])),
+        },
+      }),
+    })
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByTestId('matching-mix'))
+    await act(async () => {})
+    expect(screen.getByTestId('player-switch-player')).toHaveAttribute('aria-pressed', 'false')
+    expect(read).not.toHaveBeenCalledWith('/m/b.wav')
+  })
+
   // Walking the list for the next B must not swap what is on the decks: only loading does.
   it('changing the picked row in the player loads nothing on the decks', async () => {
     const read = openTraktor()
@@ -21201,50 +21232,11 @@ describe('App Similar to list', () => {
     expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
   })
 
-  // The listeners that give the focus up watch every key and click; a closed view or a closed
-  // window must not leave them behind.
-  const listenersAtOpen = async () => {
-    similarApi()
-    await openSaturday()
-    fireEvent.contextMenu(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
-    const item = await screen.findByTestId('track-menu-similar')
-    const added = vi.spyOn(window, 'addEventListener')
-    fireEvent.click(item)
-    const watching = added.mock.calls.filter(
-      ([type, , capture]) => (type === 'keydown' || type === 'pointerdown') && capture === true,
-    )
-    added.mockRestore()
-    await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
-    return watching
-  }
-  const expectRemoved = (removed: ReturnType<typeof vi.spyOn>, watching: unknown[][]) => {
-    expect(watching.length).toBeGreaterThan(0)
-    for (const [type, listener] of watching)
-      expect(removed).toHaveBeenCalledWith(type, listener, true)
-  }
-
-  it('stops watching keys and clicks when the view closes', async () => {
-    const watching = await listenersAtOpen()
-    const removed = vi.spyOn(window, 'removeEventListener')
-    fireEvent.click(screen.getByTestId('active-filter-similar-remove'))
-    await waitFor(() => expect(screen.queryByTestId('active-filter-similar')).toBeNull())
-    expectRemoved(removed, watching)
-    removed.mockRestore()
-  })
-
-  it('stops watching keys and clicks when the window goes', async () => {
-    const watching = await listenersAtOpen()
-    const removed = vi.spyOn(window, 'removeEventListener')
-    cleanup()
-    expectRemoved(removed, watching)
-    removed.mockRestore()
-  })
-
   // A long playlist draws its rows in a scrolled window and the short view draws them all, so
-  // the seed's row the DJ started from is replaced; the focus has to wait for the new one.
+  // the seed's row the DJ started from is replaced and shows a moment after the view opens.
   // Six hundred rows are rendered, scrolled and filtered twice: with the whole suite running
   // in parallel that alone passed the default 5 s on a busy Mac, while it takes 1-2 s idle.
-  it('lands the focus on the seed row once the reveal mounts it in a long playlist', async () => {
+  const openLongPlaylistAtAlpha = async (): Promise<HTMLElement> => {
     const tall = function (this: HTMLElement) {
       return this.dataset.testid === 'track-list-scroll' ? 600 : 0
     }
@@ -21268,11 +21260,77 @@ describe('App Similar to list', () => {
       expect(row).toBeDefined()
       return row as HTMLElement
     })
+    return alpha
+  }
+  const flushFrames = (frames: FrameRequestCallback[]) =>
+    act(() => {
+      for (let round = 0; round < 20 && frames.length > 0; round++)
+        for (const frame of frames.splice(0)) frame(0)
+    })
+  // The view's rows arrive after the item is picked, so the seed row the focus waits for is
+  // drawn later; a key pressed meanwhile is the DJ already acting from where they are.
+  const openLongViewAfterKey = async (onKey: () => void = () => {}) => {
+    const alpha = await openLongPlaylistAtAlpha()
+    fireEvent.contextMenu(alpha)
+    const item = await screen.findByTestId('track-menu-similar')
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    const sort = screen.getByTestId('track-sort')
+    try {
+      fireEvent.click(item)
+      sort.focus()
+      fireEvent.keyDown(sort, { key: 'Shift' })
+      onKey()
+      await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
+      await waitFor(() => expect(screen.getAllByTestId('track-row')[0]).toHaveTextContent('Alpha'))
+      flushFrames(frames)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    return sort
+  }
+
+  it('lands the focus on the seed row once the reveal mounts it in a long playlist', async () => {
+    const alpha = await openLongPlaylistAtAlpha()
     fireEvent.contextMenu(alpha)
     fireEvent.click(await screen.findByTestId('track-menu-similar'))
     await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
     await waitFor(() => expect(document.activeElement).toHaveAttribute('data-testid', 'track-row'))
     expect(document.activeElement?.textContent).toContain('Alpha')
+  }, 20_000)
+
+  it('leaves the focus where it is after a key pressed before the seed showed', async () => {
+    const sort = await openLongViewAfterKey()
+    expect(sort).toHaveFocus()
+  }, 20_000)
+
+  // Once the DJ has acted, the seed showing later must not scroll the list out from under them
+  // either: the reveal goes with the focus.
+  it('leaves the list where it is when the seed shows after a key pressed', async () => {
+    const listScrolls: unknown[] = []
+    let keyPressed = false
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      configurable: true,
+      value(this: HTMLElement, ...args: unknown[]) {
+        if (keyPressed && this.dataset.testid === 'track-list-scroll') listScrolls.push(args)
+      },
+    })
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.testid === 'track-row'
+          ? new DOMRect(0, 900, 100, 60)
+          : new DOMRect(0, 0, 0, 0)
+      })
+    try {
+      await openLongViewAfterKey(() => {
+        keyPressed = true
+      })
+    } finally {
+      rect.mockRestore()
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+    }
+    expect(listScrolls).toEqual([])
   }, 20_000)
 
   // A section of the editor the DJ moved into on purpose keeps its Esc: the view is left with

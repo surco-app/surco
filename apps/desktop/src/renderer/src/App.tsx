@@ -663,7 +663,6 @@ export default function App(): React.JSX.Element {
   const setSearch = useCallback(
     (v: string) => {
       flushPendingEdits()
-      focusSeedId.current = null
       store.setState({ search: v })
     },
     [store],
@@ -699,34 +698,10 @@ export default function App(): React.JSX.Element {
   // playlist comes back with the playlist.
   const sortBeforeSimilar = useRef<{ sortBy: TrackSort; sortDir: 'asc' | 'desc' } | null>(null)
   // The seed whose row takes the focus as the view opens, and only then: cleared by anything
-  // else that reveals a row, by closing the view, and by a search change, so a seed the search
-  // hid never pulls the focus when the search is cleared later.
+  // else that reveals a row and by closing the view.
   const focusSeedId = useRef<string | null>(null)
-  const stopWatchingSeedFocus = useRef<(() => void) | null>(null)
-  // A seed that shows late would pull the focus out from under a DJ already working elsewhere,
-  // and scroll the list under them: their first press of a key or the pointer gives up both.
-  // Capture listeners, added during the press that opened the view, never see that one.
-  const armSeedFocus = useCallback((id: string) => {
-    stopWatchingSeedFocus.current?.()
-    focusSeedId.current = id
-    const disarm = () => {
-      if (focusSeedId.current === id) focusSeedId.current = null
-      if (pendingRestoredReveal.current === id) pendingRestoredReveal.current = null
-      stopWatching()
-    }
-    const stopWatching = () => {
-      window.removeEventListener('pointerdown', disarm, true)
-      window.removeEventListener('keydown', disarm, true)
-      if (stopWatchingSeedFocus.current === stopWatching) stopWatchingSeedFocus.current = null
-    }
-    window.addEventListener('pointerdown', disarm, true)
-    window.addEventListener('keydown', disarm, true)
-    stopWatchingSeedFocus.current = stopWatching
-  }, [])
-  useEffect(() => () => stopWatchingSeedFocus.current?.(), [])
   const closeSimilar = useCallback(() => {
     focusSeedId.current = null
-    stopWatchingSeedFocus.current?.()
     setSimilarTo(null)
     const before = sortBeforeSimilar.current
     sortBeforeSimilar.current = null
@@ -4514,10 +4489,10 @@ export default function App(): React.JSX.Element {
       key: track.meta.key,
     })
     pendingRestoredReveal.current = track.id
-    // The view is entered from the sheet or the row menu; with the focus on the seed's row,
-    // as the list takes it when a row is picked, one Esc leaves it. The row is the one the
-    // reveal mounts: the view can draw it anew.
-    armSeedFocus(track.id)
+    // The view is entered from the row menu; with the focus on the seed's row, as the list
+    // takes it when a row is picked, one Esc leaves it. The row is the one the reveal mounts:
+    // the view can draw it anew.
+    focusSeedId.current = track.id
     setSelection({ ids: [track.id], anchor: track.id })
   })
   // Only the engine's own status opens the view: the switch is on before its files are all
@@ -4600,12 +4575,16 @@ export default function App(): React.JSX.Element {
   const togglePlayer = useStableCallback(() => setPlayerMode(!inPlayer))
   const toList = useStableCallback(() => setPlayerMode(false))
   // «Probar» in Matching hears the pair where the decks are: the editor's track on A, the pair
-  // on B, both from the library the section reads.
+  // on B, both from the library the section reads. Outside rekordbox a pair the program lists
+  // under no id of its own is not loaded: main would read its bare path as a rekordbox id.
   const tryPair = useStableCallback((partner: CollectionTrack) => {
     if (!mixSeed || !partner.path) return
-    const entryId = inRekordbox ? undefined : programEntryIds.get(partner.path.normalize('NFC'))
+    const contentId = inRekordbox
+      ? partner.contentId
+      : programEntryIds.get(partner.path.normalize('NFC'))
+    if (!contentId) return
     mix.loadA(mixSeed)
-    mix.loadB({ ...partner, contentId: entryId ?? partner.contentId, program: mixSeed.program })
+    mix.loadB({ ...partner, contentId, program: mixSeed.program })
     setPlayerMode(true)
   })
   const rowDeckTrack = (id: string): DeckTrack | undefined => {

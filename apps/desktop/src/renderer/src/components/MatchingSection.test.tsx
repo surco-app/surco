@@ -606,9 +606,9 @@ describe('MatchingSection', () => {
     )
   })
 
-  // Hearing a pair takes the decks, and the decks live in the player: there the editor's track
-  // goes on A and the pair on B, and either can be swapped from the list.
-  it("opens the player with the editor's track on A and the pair on B", () => {
+  // Hearing a pair takes the decks, and the decks live in the player: the section hands the
+  // pair over and App puts the editor's track on A and the pair on B there.
+  it('hands the pair to onTry', () => {
     const onTry = vi.fn()
     setup([], true, [suggest(COLLECTION[2], 3)], { onTry })
     fireEvent.click(screen.getByTestId('matching-mix'))
