@@ -377,7 +377,39 @@ tablero «Reproductor» del lienzo https://claude.ai/artifact/1Hd4Wt3JBa6jPumf8p
 - [ ] **Step 4: Verde, tsc y biome.**
 - [ ] **Step 5: Commit** «Keep the decks playing in the list with a pill, one sound at a time».
 
-### Task 10: Medir y revisar en la app real
+### Task 10: Vúmetro estéreo como el de djay
+
+Pedido por Vicent el 05/12 con una captura del vúmetro de djay 6.
+
+**Files:**
+- Modify: `hooks/useMixDecks.ts`, donde está el analizador por deck tras el fader;
+  `components/MixDecks.tsx`, en `Meter` y `Channel`.
+- Test: el test de `useMixDecks` y `components/MixDecks.test.tsx`.
+
+**Interfaces:**
+- **Motor.** `MixDeckControls.levels(): [number, number]` da el pico de izquierda y derecha, de
+  0 a 1. Sale de un `ChannelSplitter` con un `AnalyserNode` por canal, después del fader, y vale
+  `[0, 0]` parado. Sustituye a `level()`, que se borra si queda sin uso. Cada analizador
+  reutiliza un solo `Float32Array`, no uno por fotograma.
+- **Vista.** `mix-meter-a|b` son dos barras finas juntas, `mix-meter-a-l` y `mix-meter-a-r`, de
+  20 segmentos de 3 px con 1 px de hueco.
+  - **Escala en dB:** de −48 a 0 dBFS. Un segmento se enciende si `20·log10(pico) ≥` su umbral.
+  - **Colores:** verde hasta −9 dB, ámbar de −9 a −3 dB, rojo por encima.
+  - **Marca de pico:** el segmento más alto alcanzado se queda encendido 1 s y luego cae.
+  - **Caída:** suave, de unos 20 dB por segundo, como un VU de verdad.
+  - Se pinta por fotograma con rAF solo mientras suena, sin estado de React.
+
+- [ ] **Step 1: Tests en rojo.**
+  - «reads each side's peak after the fader».
+  - «lights the segments on a dB scale».
+  - «holds the peak for a second».
+  - «lets the level fall smoothly when the deck stops».
+- [ ] **Step 2: Fallo.**
+- [ ] **Step 3: Implementar.**
+- [ ] **Step 4: Verde, tsc y biome.**
+- [ ] **Step 5: Commit** «Meter each mix channel in stereo on a dB scale like djay».
+
+### Task 11: Medir y revisar en la app real
 
 **Files:**
 - Modify: `apps/desktop/.claude/skills/run-desktop/shoot-mix.tmp.mjs`. Es temporal, sin
