@@ -554,7 +554,11 @@
     "close": "Cerrar reproductor",
     "list": "Lista",
     "mode": "Reproductor",
-    "needsLibrary": "El reproductor necesita la onda y la rejilla de una biblioteca DJ"
+    "needsLibrary": "El reproductor necesita la onda y la rejilla de una biblioteca DJ",
+    "loadA": "Cargar en el deck A",
+    "loadB": "Cargar en el deck B",
+    "onB": "En B",
+    "otherPrograms": "Están en programas distintos"
   },
   "commands": {
     "add": "Añadir archivos",

@@ -554,7 +554,11 @@
     "close": "Chiudi il player",
     "list": "Lista",
     "mode": "Player",
-    "needsLibrary": "Il player ha bisogno della forma d’onda e della griglia di una libreria DJ"
+    "needsLibrary": "Il player ha bisogno della forma d’onda e della griglia di una libreria DJ",
+    "loadA": "Carica sul deck A",
+    "loadB": "Carica sul deck B",
+    "onB": "Sul B",
+    "otherPrograms": "Sono in programmi diversi"
   },
   "commands": {
     "add": "Aggiungi file",

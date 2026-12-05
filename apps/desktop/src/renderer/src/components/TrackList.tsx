@@ -63,6 +63,7 @@ import { rowTextCut } from '../lib/rowTextCut'
 import type { ClickMods } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
 import { useAppSettings } from '../lib/settingsContext'
+import { formatShortcut } from '../lib/shortcuts'
 import { sourceFormat, type TrackQuality, trackQuality, unanalysedIn } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { CleanSpark } from './CleanSpark'
@@ -166,6 +167,12 @@ interface Props {
   }
   // Rows let go on the list while reordering is off, so the reason is told when it is wanted.
   onReorderBlocked?: () => void
+  // Only in the player: each row loads onto either mix deck, and the rows already on one say
+  // so, by track id.
+  onLoadA?: (id: string) => void
+  onLoadB?: (id: string) => void
+  onDeckA?: string
+  onDeckB?: string
 }
 
 export type MenuState = {
@@ -409,7 +416,14 @@ interface RowProps {
   note?: GridNote
   // Where a reorder drop would land on this row's edge, while a drag hovers.
   insertion?: 'top' | 'bottom'
+  onLoadA?: (id: string) => void
+  onLoadB?: (id: string) => void
+  onDeck?: 'a' | 'b'
 }
+
+// The room each row keeps for its deck buttons in the player: three 40 px buttons (→A, →B
+// and Edit) with their gaps, held whether they show or not so no row moves when they do.
+const DECK_SLOT_PX = 3 * 40 + 2 * 4
 
 // Laid over the edge of the row or separator it points at, never in the flow between them:
 // a line taking 2 px of its own pushed every row below it down mid-drag, the one under the
@@ -472,9 +486,14 @@ const TrackRow = memo(function TrackRow({
   played,
   note,
   insertion,
+  onLoadA,
+  onLoadB,
+  onDeck,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const quality = trackQuality(t)
+  // A file that is gone has nothing for a deck to play.
+  const loadable = !t.metaFileMissing
   // isStale JSON.stringifies the track's meta; computing it once per row and
   // threading it to the badge and the tooltip avoids paying that serialization twice on
   // every render of a converted row.
@@ -747,6 +766,7 @@ const TrackRow = memo(function TrackRow({
           data-track-row
           data-outside-filter={outsideFilter || undefined}
           data-file-missing={t.metaFileMissing || undefined}
+          data-on-deck={onDeck}
           style={
             swipe > 0
               ? {
@@ -812,10 +832,20 @@ const TrackRow = memo(function TrackRow({
             // The browser turns a bare Enter on a button into a modifier-less click, which
             // would collapse a multi-selection to this row, so Return plays it instead.
             // ⌘Enter and ⇧⌘Enter are the global process chords and are left alone.
-            if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-              e.preventDefault()
-              if (!e.repeat) onPlayKey(t)
-              return
+            // In the player Return tries the row on B and Shift-Return puts it on A, the
+            // decks being what is heard there.
+            if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+              const load = onLoadB ? (e.shiftKey ? onLoadA : onLoadB) : undefined
+              if (load) {
+                e.preventDefault()
+                if (!e.repeat && loadable) load(t.id)
+                return
+              }
+              if (!e.shiftKey) {
+                e.preventDefault()
+                if (!e.repeat) onPlayKey(t)
+                return
+              }
             }
             // Bare key only: ⌘⌫ belongs to the global remove command, and the list is a
             // no-typing surface so plain ⌫/Supr is unambiguous here.
@@ -824,7 +854,10 @@ const TrackRow = memo(function TrackRow({
             e.preventDefault()
             onRemoveKey(t.id)
           }}
-          onDoubleClick={() => onActivate(t)}
+          onDoubleClick={() => {
+            if (!onLoadB) onActivate(t)
+            else if (loadable) onLoadB(t.id)
+          }}
           onContextMenu={(e) => {
             e.preventDefault()
             // The menu hands the focus back to its row once it closes, and a right click
@@ -1339,7 +1372,62 @@ const TrackRow = memo(function TrackRow({
               )
             )}
           </span>
+          {onLoadB && (
+            <span
+              data-testid="row-deck-slot"
+              style={{ width: DECK_SLOT_PX }}
+              className="flex shrink-0 justify-end"
+            >
+              {onDeck === 'b' && (
+                <span
+                  data-testid="row-on-b"
+                  className={`text-xs font-semibold text-[var(--color-warn-label)] group-hover:invisible ${selected ? 'invisible' : ''}`}
+                >
+                  {tr('player.onB')}
+                </span>
+              )}
+            </span>
+          )}
         </button>
+        {/* In the player the row loads onto either deck. Siblings of the row button, like
+            play, since a button inside the option button is invalid; laid over the room the
+            row keeps for them, and shown on hover or on the picked rows. */}
+        {onLoadA && onLoadB && swipe === 0 && (
+          <span
+            className={`absolute top-1/2 right-2.5 flex -translate-y-1/2 gap-1 ${
+              selected
+                ? ''
+                : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100'
+            }`}
+          >
+            {(
+              [
+                ['a', onLoadA, 'player.loadA', ['shift', 'enter']],
+                ['b', onLoadB, 'player.loadB', ['enter']],
+              ] as const
+            ).map(([deck, load, label, keys]) => (
+              <button
+                key={deck}
+                type="button"
+                data-testid={`row-load-${deck}`}
+                aria-label={tr(label)}
+                aria-disabled={!loadable || undefined}
+                tabIndex={-1}
+                onClick={() => {
+                  if (loadable) load(t.id)
+                }}
+                // A solid tile, not a tint of the deck's colour: on the picked row's accent
+                // fill a tint of A would vanish.
+                className={`press flex h-6 w-10 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-xs font-semibold whitespace-nowrap hover:bg-[var(--color-hover)] aria-disabled:opacity-40 ${
+                  deck === 'a' ? 'text-[var(--color-accent)]' : 'text-[var(--color-warn-label)]'
+                }`}
+              >
+                → {deck.toUpperCase()}
+                <Tooltip label={tr(label)} hint={formatShortcut([...keys], isMac)} align="end" />
+              </button>
+            ))}
+          </span>
+        )}
         {/* A review-tier suggestion the user hasn't acted on yet: amber, distinct from the
             applied accent sparkle, and gone the moment the track is actually matched. A
             sibling of the row button, not a child, since a button inside the option button
@@ -1358,6 +1446,7 @@ const TrackRow = memo(function TrackRow({
             aria-label={tr('commands.acceptReview')}
             tabIndex={-1}
             onClick={() => onAcceptReview(t.id)}
+            style={onLoadB ? { right: 58 + DECK_SLOT_PX } : undefined}
             className={`group/dot press absolute right-[58px] top-[23px] flex h-6 w-6 ${showWaves ? 'compact:top-[19px]' : 'compact:top-[17px]'} items-center justify-center text-warn`}
           >
             <Spark />
@@ -1462,6 +1551,10 @@ export const TrackList = memo(function TrackList({
   positions,
   reorder,
   onReorderBlocked,
+  onLoadA,
+  onLoadB,
+  onDeckA,
+  onDeckB,
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [refocusId, setRefocusId] = useState<string | null>(null)
@@ -1825,6 +1918,9 @@ export const TrackList = memo(function TrackList({
         played={playedPaths?.has(t.inputPath) ?? false}
         note={noteOf?.(t)}
         insertion={insertionAt(keys[i])}
+        onLoadA={onLoadA}
+        onLoadB={onLoadB}
+        onDeck={t.id === onDeckB ? 'b' : t.id === onDeckA ? 'a' : undefined}
       />
     </Fragment>
   )

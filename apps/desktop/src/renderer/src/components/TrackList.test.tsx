@@ -148,6 +148,9 @@ function renderList(
     musicTab,
     swipe = true,
     fitsKey,
+    player = false,
+    onDeckA,
+    onDeckB,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -171,6 +174,9 @@ function renderList(
     musicTab?: boolean
     swipe?: boolean
     fitsKey?: string
+    player?: boolean
+    onDeckA?: string
+    onDeckB?: string
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -187,6 +193,8 @@ function renderList(
   const onCopyMeta = vi.fn()
   const onCopyPath = vi.fn()
   const onPasteMeta = vi.fn()
+  const onLoadA = vi.fn()
+  const onLoadB = vi.fn()
   render(
     <TrackList
       tracks={tracks}
@@ -215,6 +223,10 @@ function renderList(
       showWaves={showWaves}
       musicTab={musicTab}
       fitsKey={fitsKey}
+      onLoadA={player ? onLoadA : undefined}
+      onLoadB={player ? onLoadB : undefined}
+      onDeckA={onDeckA}
+      onDeckB={onDeckB}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -250,6 +262,8 @@ function renderList(
     onSelect,
     onActivate,
     onPlayKey,
+    onLoadA,
+    onLoadB,
     onRemove,
     onSwipeRemove,
     onAcceptReview,
@@ -1266,6 +1280,76 @@ describe('TrackList', () => {
     if (notPrevented) fireEvent.click(row)
     expect(onPlayKey).not.toHaveBeenCalled()
     expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  // In the player the list is where the next track is found: Return tries the row on B, the
+  // deck being auditioned, and Shift-Return swaps the track it is tried against.
+  it('loads a row on B with Return and on A with Shift-Return', () => {
+    const { onLoadA, onLoadB, onPlayKey, onSelect } = renderList(
+      [track({ id: 'a' }), track({ id: 'b' })],
+      'a',
+      ['a'],
+      { player: true },
+    )
+    const row = screen.getAllByTestId('track-row')[1]
+    expect(fireEvent.keyDown(row, { key: 'Enter' })).toBe(false)
+    expect(onLoadB).toHaveBeenCalledWith('b')
+    expect(fireEvent.keyDown(row, { key: 'Enter', shiftKey: true })).toBe(false)
+    expect(onLoadA).toHaveBeenCalledWith('b')
+    expect(onPlayKey).not.toHaveBeenCalled()
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  // The double click is the mouse's way to try a row, so in the player it goes on B and never
+  // starts the mini player under the decks.
+  it('loads a row on B with a double click in the player', () => {
+    const { onLoadB, onActivate } = renderList([track({ id: 'a' }), track({ id: 'b' })], null, [], {
+      player: true,
+    })
+    fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
+    expect(onLoadB).toHaveBeenCalledWith('b')
+    expect(onActivate).not.toHaveBeenCalled()
+  })
+
+  // Walking a playlist the DJ has to see which rows are already up, so the one on B is not
+  // tried again; the buttons keep their room on every row so nothing moves when they show.
+  it('marks the rows on each deck', () => {
+    const { onLoadA, onLoadB } = renderList(
+      [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c', metaFileMissing: true })],
+      null,
+      [],
+      { player: true, onDeckA: 'a', onDeckB: 'b' },
+    )
+    const rows = screen.getAllByTestId('track-row')
+    expect(rows[0]).toHaveAttribute('data-on-deck', 'a')
+    expect(rows[1]).toHaveAttribute('data-on-deck', 'b')
+    expect(rows[2]).not.toHaveAttribute('data-on-deck')
+    expect(within(rows[1]).getByTestId('row-on-b')).toHaveTextContent(i18n.t('player.onB'))
+    expect(within(rows[0]).queryByTestId('row-on-b')).toBeNull()
+    expect(screen.getAllByTestId('row-deck-slot')).toHaveLength(3)
+    fireEvent.click(screen.getAllByTestId('row-load-b')[0])
+    expect(onLoadB).toHaveBeenCalledWith('a')
+    fireEvent.click(screen.getAllByTestId('row-load-a')[1])
+    expect(onLoadA).toHaveBeenCalledWith('b')
+    const missing = screen.getAllByTestId('row-load-b')[2]
+    expect(missing).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(missing)
+    expect(onLoadB).not.toHaveBeenCalledWith('c')
+  })
+
+  // Outside the player the decks are not on screen, so Return keeps sounding the row in the
+  // mini player and the rows carry no deck buttons or room for them.
+  it('keeps Return playing in the mini player outside the player', () => {
+    const { onPlayKey, onActivate } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', [
+      'a',
+    ])
+    const row = screen.getAllByTestId('track-row')[1]
+    fireEvent.keyDown(row, { key: 'Enter' })
+    expect(onPlayKey).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
+    fireEvent.doubleClick(row)
+    expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
+    expect(screen.queryByTestId('row-load-b')).toBeNull()
+    expect(screen.queryByTestId('row-deck-slot')).toBeNull()
   })
 
   // The global ⌘Enter (process) skips events already prevented, so the row must not

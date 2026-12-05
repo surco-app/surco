@@ -769,6 +769,7 @@ function DeckPanel({
   master,
   onMaster,
   onSave,
+  saveOff,
   compact,
 }: {
   view: DeckView
@@ -777,6 +778,8 @@ function DeckPanel({
   master: boolean
   onMaster: () => void
   onSave?: (track: CollectionTrack) => void
+  // Why the pair cannot be saved, while it cannot.
+  saveOff?: string
   compact: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -943,12 +946,16 @@ function DeckPanel({
             <button
               type="button"
               data-testid="mix-save-pair"
-              aria-disabled={!track || undefined}
-              onClick={() => track && onSave(track)}
+              aria-disabled={!track || saveOff !== undefined || undefined}
+              aria-label={saveOff}
+              onClick={() => {
+                if (track && saveOff === undefined) onSave(track)
+              }}
               className="press flex h-[26px] shrink-0 items-center gap-1.5 rounded-lg bg-[var(--color-warn)]/15 px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--color-warn-label)] transition-colors hover:bg-[var(--color-warn)]/25 aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none"
             >
               <MatchingIcon size={13} />
               {tr('editor.matchingMixSave')}
+              {saveOff && <Tooltip label={saveOff} />}
             </button>
           )}
           <span
@@ -1441,6 +1448,10 @@ export function MixDecks({
   const b = useDeckView('B', mix.b, mix.b.track ?? candidate)
   const drops = useMeeting(a, b)
   const beats = useBarBeats(a, b)
+  const { t: tr } = useTranslation()
+  // A pair is kept in one library: tracks from two programs make none.
+  const otherPrograms =
+    !!mix.a.track && !!mix.b.track && mix.a.track.program !== mix.b.track.program
   const root = useRef<HTMLDivElement>(null)
   useMixKeys(mix, root, onList)
   const latest = useRef(mix)
@@ -1505,6 +1516,7 @@ export function MixDecks({
           master={mix.master === 'b'}
           onMaster={() => mix.setMaster('b')}
           onSave={onSave}
+          saveOff={otherPrograms ? tr('player.otherPrograms') : undefined}
           compact={compact}
         />
       </div>
@@ -1517,9 +1529,11 @@ export function MixDecks({
 export function PlayerDecks({
   mix,
   onList,
+  onSave,
 }: {
   mix: Decks
   onList: () => void
+  onSave: (track: CollectionTrack) => void
 }): React.JSX.Element {
   const compact = useCompactDecks()
   return (
@@ -1527,7 +1541,7 @@ export function PlayerDecks({
       data-testid="player-decks"
       className="shrink-0 border-b border-[var(--color-line)] px-8 pb-3"
     >
-      <MixDecks mix={mix} compact={compact} onList={onList} />
+      <MixDecks mix={mix} compact={compact} onList={onList} onSave={onSave} />
     </div>
   )
 }

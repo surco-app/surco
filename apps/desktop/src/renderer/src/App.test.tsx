@@ -13388,6 +13388,24 @@ describe('App player mode', () => {
     expect(read).not.toHaveBeenCalledWith('traktor:HD/:m/:a.wav')
   })
 
+  // Trying B against A is how a pair is found, so the pair is kept from the decks themselves,
+  // in the library A came from, without going back to the editor.
+  it('saves the pair from the player', async () => {
+    openTraktor()
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    toPlayer()
+    await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
+    fireEvent.click(screen.getAllByTestId('row-load-b')[0])
+    await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('a.wav'))
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-on-deck', 'b')
+    expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('data-on-deck', 'a')
+    fireEvent.click(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-save-pair'))
+    await waitFor(() =>
+      expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/b.wav', '/m/a.wav'),
+    )
+  })
+
   // One Esc is one step: back to the list with the row still picked, not also deselected.
   it('goes back to the list with Escape from the player, keeping the picked row', async () => {
     openTraktor()

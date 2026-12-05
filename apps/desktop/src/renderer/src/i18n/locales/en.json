@@ -554,7 +554,11 @@
     "close": "Close player",
     "list": "List",
     "mode": "Player",
-    "needsLibrary": "The player needs the wave and grid of a DJ library"
+    "needsLibrary": "The player needs the wave and grid of a DJ library",
+    "loadA": "Load on deck A",
+    "loadB": "Load on deck B",
+    "onB": "On B",
+    "otherPrograms": "They are in different programs"
   },
   "commands": {
     "add": "Add files",

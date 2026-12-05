@@ -1223,6 +1223,25 @@ describe('the decks in the player', () => {
     return { onList }
   }
 
+  // A pair is kept in one library, so A and B from two programs cannot be saved as one; the
+  // button stays where it is, dimmed, and says why instead of vanishing.
+  it('keeps the pair button off when A and B come from different programs', () => {
+    const onSave = vi.fn()
+    const mix = mixOf({ samePrograms: false })
+    mix.b = { ...mix.b, track: { ...ALIKE[0], program: 'traktor' } }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MixDecksView mix={mix} compact={false} onList={vi.fn()} onSave={onSave} />
+      </QueryClientProvider>,
+    )
+    const save = deck('b').getByTestId('mix-save-pair')
+    expect(save).toHaveAttribute('aria-disabled', 'true')
+    expect(save).toHaveAccessibleName(i18n.t('player.otherPrograms'))
+    expect(hoverTooltip(save)).toBe(i18n.t('player.otherPrograms'))
+    fireEvent.click(save)
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
   // In the player the decks are not a full screen to leave but one of the tab's two views, so
   // the bar's way out names the view it goes back to.
   it('goes back to the list from the bar, which reads Lista', () => {

@@ -4550,6 +4550,43 @@ export default function App(): React.JSX.Element {
   }, [inPlayer])
   const togglePlayer = useStableCallback(() => setPlayerMode(!inPlayer))
   const toList = useStableCallback(() => setPlayerMode(false))
+  const rowDeckTrack = (id: string): DeckTrack | undefined => {
+    const row = visibleRows.find((t) => t.id === id)
+    return row && deckTrackOf(row)
+  }
+  const loadRowA = useStableCallback((id: string) => {
+    const track = rowDeckTrack(id)
+    if (track) mix.loadA(track)
+  })
+  // While A plays the row comes in on its beat; with the decks stopped it waits on B for the
+  // DJ to start them, so loading never makes a sound on its own.
+  const loadRowB = useStableCallback((id: string) => {
+    const track = rowDeckTrack(id)
+    if (!track) return
+    if (mix.a.playing) mix.loadB(track)
+    else mix.load(track)
+  })
+  const deckA = mix.a.track
+  const deckB = mix.b.track
+  const [onDeckA, onDeckB] = useMemo(() => {
+    const rowOf = (track: DeckTrack | null): string | undefined => {
+      if (!inPlayer || !track || track.program !== sourceProgram) return undefined
+      for (const [id, contentId] of playlistScope?.contentOf ?? [])
+        if (contentId === track.contentId) return id
+      return undefined
+    }
+    return [rowOf(deckA), rowOf(deckB)]
+  }, [inPlayer, deckA, deckB, sourceProgram, playlistScope])
+  // The pair is kept in A's library, the way the Matching section keeps the editor track's.
+  const savePlayerPair = useStableCallback((partner: CollectionTrack) => {
+    const seed = mix.a.track
+    if (!seed?.path || !partner.path) return
+    const label = `${seed.title} · ${partner.title}`
+    const paths: [string, string] = [seed.path, partner.path]
+    const pair: [string, string] | null =
+      seed.program === 'rekordbox' ? [seed.contentId, partner.contentId] : rekordboxPairOf(paths)
+    void editMatching('add', pair, label, paths)
+  })
   const seedKey = matchingSeed?.key
   const seedBpm = matchingSeed?.bpm
   const similarProps = useMemo(
@@ -5857,7 +5894,7 @@ export default function App(): React.JSX.Element {
               </div>
               {inPlayer && (
                 <Suspense fallback={null}>
-                  <PlayerDecks mix={mix} onList={toList} />
+                  <PlayerDecks mix={mix} onList={toList} onSave={savePlayerPair} />
                 </Suspense>
               )}
 
@@ -6227,6 +6264,10 @@ export default function App(): React.JSX.Element {
                               autoMarkById={autoMarkById}
                               onOpenBackup={onOpenBackup}
                               duplicateRankById={duplicateRankById}
+                              onLoadA={inPlayer ? loadRowA : undefined}
+                              onLoadB={inPlayer ? loadRowB : undefined}
+                              onDeckA={onDeckA}
+                              onDeckB={onDeckB}
                             />
                           )}
                         </div>

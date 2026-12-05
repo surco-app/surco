@@ -554,7 +554,11 @@
     "close": "Fermer le lecteur",
     "list": "Liste",
     "mode": "Lecteur",
-    "needsLibrary": "Le lecteur a besoin de la forme d’onde et de la grille d’une bibliothèque DJ"
+    "needsLibrary": "Le lecteur a besoin de la forme d’onde et de la grille d’une bibliothèque DJ",
+    "loadA": "Charger sur la platine A",
+    "loadB": "Charger sur la platine B",
+    "onB": "Sur B",
+    "otherPrograms": "Ils sont dans des logiciels différents"
   },
   "commands": {
     "add": "Ajouter des fichiers",

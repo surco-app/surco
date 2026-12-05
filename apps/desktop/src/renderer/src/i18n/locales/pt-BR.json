@@ -554,7 +554,11 @@
     "close": "Fechar player",
     "list": "Lista",
     "mode": "Player",
-    "needsLibrary": "O player precisa da onda e do grid de uma biblioteca de DJ"
+    "needsLibrary": "O player precisa da onda e do grid de uma biblioteca de DJ",
+    "loadA": "Carregar no deck A",
+    "loadB": "Carregar no deck B",
+    "onB": "No B",
+    "otherPrograms": "Estão em programas diferentes"
   },
   "commands": {
     "add": "Adicionar arquivos",

@@ -554,7 +554,11 @@
     "close": "Tancar el reproductor",
     "list": "Llista",
     "mode": "Reproductor",
-    "needsLibrary": "El reproductor necessita la forma d’ona i la graella d’una biblioteca DJ"
+    "needsLibrary": "El reproductor necessita la forma d’ona i la graella d’una biblioteca DJ",
+    "loadA": "Carrega al deck A",
+    "loadB": "Carrega al deck B",
+    "onB": "Al B",
+    "otherPrograms": "Són en programes diferents"
   },
   "commands": {
     "add": "Afegir fitxers",
