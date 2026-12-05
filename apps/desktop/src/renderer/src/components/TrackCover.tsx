@@ -31,7 +31,7 @@ export function TrackCover({ path, size, radius, testid }: Props) {
           src={thumbUrl}
           alt=""
           decoding="async"
-          className={`absolute inset-0 size-full object-cover transition-opacity duration-150 outline outline-1 -outline-offset-1 outline-on-scrim/10 ${shown === thumbUrl ? 'opacity-100' : 'opacity-0'}`}
+          className={`absolute inset-0 size-full object-cover transition-opacity duration-120 outline outline-1 -outline-offset-1 outline-on-scrim/10 ${shown === thumbUrl ? 'opacity-100' : 'opacity-0'}`}
           style={{ borderRadius: radius }}
           onLoad={() => setShown(thumbUrl)}
         />

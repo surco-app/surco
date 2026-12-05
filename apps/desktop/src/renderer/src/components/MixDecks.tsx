@@ -700,7 +700,7 @@ function Platter({
           ? `0 0 0 1px var(--color-line), 0 0 18px color-mix(in srgb, ${TONE[letter]} 22%, transparent)`
           : '0 0 0 1px var(--color-line)',
       }}
-      className="relative shrink-0 rounded-full p-[3px] transition-shadow duration-300 motion-reduce:transition-none"
+      className="relative shrink-0 rounded-full p-[3px] transition-shadow duration-240 motion-reduce:transition-none"
     >
       <div className="relative flex size-full items-center justify-center rounded-full bg-[var(--color-field)]">
         <div
