@@ -20,7 +20,9 @@ export function PlayerSwitch({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
-    <div className="relative">
+    // Never squeezed by a crowded toolbar: the control turns into a column once its room is
+    // narrower than its row, and a squeeze would stack Lista over Reproductor for good.
+    <div className="relative shrink-0">
       <SegmentedControl
         options={MODES}
         value={on ? 'player' : 'list'}
