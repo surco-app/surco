@@ -512,7 +512,11 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
         }
         deck.info = deckInfo
         deck.leadMs = leadMs
-        const el = new Audio(mediaUrl(path))
+        const el = new Audio()
+        // Web Audio outputs silence for media it may not read: CORS mode, set before the
+        // source, is what lets it hear the file.
+        el.crossOrigin = 'anonymous'
+        el.src = mediaUrl(path)
         deck.el = el
         el.onloadedmetadata = () => {
           if (!live(deck)) return

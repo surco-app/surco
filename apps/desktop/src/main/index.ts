@@ -418,7 +418,14 @@ app.on('second-instance', (_event, argv) => {
 protocol.registerSchemesAsPrivileged([
   {
     scheme: MEDIA_SCHEME,
-    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+    // corsEnabled: the mix decks fetch media in CORS mode so Web Audio may read it.
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      corsEnabled: true,
+    },
   },
 ])
 

@@ -24,7 +24,19 @@ class FakeAudio {
   removeAttribute = vi.fn((name: string) => {
     if (name === 'src') this.src = ''
   })
-  constructor(public src: string) {
+  crossOrigin: string | null = null
+  // The CORS mode the element had when its source was set: set later, it fetches without it.
+  askedAs: (string | null)[] = []
+  #src = ''
+  get src(): string {
+    return this.#src
+  }
+  set src(url: string) {
+    this.#src = url
+    if (url) this.askedAs.push(this.crossOrigin)
+  }
+  constructor(src?: string) {
+    if (src) this.src = src
     created.push(this)
   }
 }
@@ -412,6 +424,13 @@ describe('useMixDecks: two decks', () => {
 
   // A conversion about to rewrite a file has to be able to let go of it; the deck picks the
   // file up again where it was when the DJ next plays it.
+  // Web Audio, which the decks play through, outputs silence for media it may not read; the
+  // element has to ask for it in CORS mode before it fetches, also when it reopens.
+  it('asks for each file in CORS mode before it loads', async () => {
+    await loaded()
+    for (const el of created) expect(el.askedAs).toEqual(['anonymous'])
+  })
+
   it('lets go of a file a conversion needs and reopens it on the next play', async () => {
     const hook = await loaded()
     const b = audioOf('gb')
