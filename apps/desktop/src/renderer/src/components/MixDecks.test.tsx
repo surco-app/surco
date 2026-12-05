@@ -1204,5 +1204,9 @@ describe('the decks in a short window', () => {
     expect(screen.getByTestId('mix-lanes')).toHaveStyle({ gridTemplateRows: '88px 88px' })
     expect(screen.getByTestId('mix-platter-a').style.height).toBe('clamp(112px, 10vw, 144px)')
     expect(screen.queryByTestId('mix-side-main-a')).toBeNull()
+    // An inline row direction would beat flex-col and lay the full column's controls side by side.
+    for (const letter of ['a', 'b']) {
+      expect(screen.getByTestId(`mix-side-${letter}`).style.flexDirection).toBe('')
+    }
   })
 })

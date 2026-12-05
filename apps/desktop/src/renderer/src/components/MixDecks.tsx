@@ -995,7 +995,7 @@ function DeckPanel({
       >
         <div
           data-testid={`mix-side-${id}`}
-          style={flow}
+          style={compact ? flow : undefined}
           className={`flex shrink-0 self-stretch ${compact ? 'gap-1.5' : 'w-16 flex-col items-center gap-1.5'}`}
         >
           {compact ? (
