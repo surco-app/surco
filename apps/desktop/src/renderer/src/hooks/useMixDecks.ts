@@ -165,6 +165,7 @@ interface Strip {
   mid: BiquadFilterNode
   hi: BiquadFilterNode
   fader: GainNode
+  spread: GainNode
   split: ChannelSplitterNode
   left: AnalyserNode
   right: AnalyserNode
@@ -377,6 +378,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
         mid: band('peaking', MID_HZ),
         hi: band('highshelf', HI_HZ),
         fader: ctx.createGain(),
+        spread: ctx.createGain(),
         split: ctx.createChannelSplitter(2),
         left: ctx.createAnalyser(),
         right: ctx.createAnalyser(),
@@ -385,8 +387,11 @@ export function useMixDecks(onStart: () => void): MixDecks {
       strip.left.fftSize = METER_SAMPLES
       strip.right.fftSize = METER_SAMPLES
       // A splitter takes its channels as they come, so a mono file would light only the left
-      // bar; read as speakers, mono is spread to both as it is heard.
-      strip.split.channelInterpretation = 'speakers'
+      // bar. It refuses any other reading (Chrome throws, and the deck never started), so a
+      // two-channel gain read as speakers spreads mono to both sides before it, as it is heard.
+      strip.spread.channelCount = 2
+      strip.spread.channelCountMode = 'explicit'
+      strip.spread.channelInterpretation = 'speakers'
       source
         .connect(strip.trim)
         .connect(strip.low)
@@ -397,7 +402,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
         .connect(ctx.destination)
       // A DJM's channel meter reads after the fader and before the crossfader, so it shows
       // the channel the DJ rides and not where the crossfader sits.
-      strip.fader.connect(strip.split)
+      strip.fader.connect(strip.spread).connect(strip.split)
       strip.split.connect(strip.left, 0)
       strip.split.connect(strip.right, 1)
       deck.strip = strip

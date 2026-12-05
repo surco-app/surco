@@ -54,6 +54,9 @@ class FakeNode {
 }
 class FakeGain extends FakeNode {
   gain = { value: 1 }
+  channelCount = 2
+  channelCountMode = 'max'
+  channelInterpretation = 'speakers'
 }
 class FakeFilter extends FakeNode {
   type = 'lowpass'
@@ -71,8 +74,15 @@ class FakeAnalyser extends FakeNode {
     into.set(this.samples)
   }
 }
+// As in Chrome: a splitter reads its channels as they come and refuses any other reading,
+// which a fake that took the setting let through and stopped every deck from playing.
 class FakeSplitter extends FakeNode {
-  channelInterpretation = 'discrete'
+  get channelInterpretation(): string {
+    return 'discrete'
+  }
+  set channelInterpretation(value: string) {
+    if (value !== 'discrete') throw new Error('InvalidStateError')
+  }
 }
 class FakeSource extends FakeNode {
   constructor(public el: FakeAudio) {
@@ -693,11 +703,18 @@ describe('useMixDecks: the mixer', () => {
     expect(hook.result.current.b.levels()).toEqual([0, 0])
     act(() => hook.result.current.b.play())
     const { fader, xfade } = strip(audioOf('gb'))
-    const split = fader.out.find((node) => node instanceof FakeSplitter)
+    expect(audioOf('gb').paused).toBe(false)
+    // A mono file would light only the left bar if nothing spread it to both: a two-channel
+    // gain read as speakers does, since the splitter itself only reads channels as they come.
+    const spread = fader.out.find((node) => node instanceof FakeGain && node !== xfade) as FakeGain
+    expect(spread).toMatchObject({
+      channelCount: 2,
+      channelCountMode: 'explicit',
+      channelInterpretation: 'speakers',
+    })
+    const split = spread.out.find((node) => node instanceof FakeSplitter)
     expect(split).toBeDefined()
     expect(xfade.out).not.toContain(split)
-    // A mono file would light only the left bar if the splitter did not spread it to both.
-    expect(split?.channelInterpretation).toBe('speakers')
     const side = (output: number) =>
       split?.connect.mock.calls.find(([, out]) => out === output)?.[0] as FakeAnalyser
     const [left, right] = [side(0), side(1)]
