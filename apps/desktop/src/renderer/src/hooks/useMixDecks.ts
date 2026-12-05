@@ -113,8 +113,6 @@ export interface MixDeckControls {
 export interface MixDecks {
   a: MixDeckControls
   b: MixDeckControls
-  // Deck B's track while it plays: the row whose ▶ shows as playing.
-  playingId: string | null
   // Puts a track on A. A deck that was playing goes on playing the new one, in step with B.
   loadA: (track: DeckTrack) => void
   // Puts a track on B lined up on A's drop and plays the two; while A plays, B comes in on
@@ -1116,14 +1114,12 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const a = useMemo(() => controls('a'), [info, playing.a, pair, loops.a])
   // biome-ignore lint/correctness/useExhaustiveDependencies: as deck A.
   const b = useMemo(() => controls('b'), [info, playing.b, pair, loops.b])
-  const playingId = playing.b && info.b ? info.b.track.contentId : null
   const samePrograms = !!info.a && !!info.b && info.a.track.program === info.b.track.program
 
   return useMemo(
     () => ({
       a,
       b,
-      playingId,
       loadA,
       loadB,
       load: (track: DeckTrack) => {
@@ -1141,7 +1137,6 @@ export function useMixDecks(onStart: () => void): MixDecks {
     [
       a,
       b,
-      playingId,
       loadA,
       loadB,
       load,

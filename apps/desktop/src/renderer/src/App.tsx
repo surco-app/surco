@@ -87,7 +87,6 @@ import { DjCloseConfirm } from './components/DjCloseConfirm'
 import { EmptyDisc } from './components/EmptyDisc'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { MatchingCreate } from './components/MatchingCreate'
-import { SIMILAR_SHOWN } from './components/MatchingSection'
 import {
   MatchingSuggestions,
   MatchingSuggestionsToggle,
@@ -405,7 +404,7 @@ const PasteTracklistModal = lazyChunk(() =>
 const SessionWizard = lazyChunk(() =>
   import('./components/SessionWizard').then((m) => ({ default: m.SessionWizard })),
 )
-// The decks come with the editor's Matching section, so the player loads them only when opened.
+// Only the player shows the decks, so they load when it opens.
 const PlayerDecks = lazyChunk(() =>
   import('./components/MixDecks').then((m) => ({ default: m.PlayerDecks })),
 )
@@ -4453,7 +4452,6 @@ export default function App(): React.JSX.Element {
     )
   })
   const similarStatus = useSimilarStatus()
-  const similarReady = settings?.similarSound === true && similarStatus.state === 'ready'
   // Only a change away from ready closes the view: right after the download the status may
   // still read off for a moment while the view is already opening. The pairs are read from
   // the library, not heard, so they stay.
@@ -4468,24 +4466,11 @@ export default function App(): React.JSX.Element {
     : matchingSelfPath
       ? programById.get(matchingSelfPath)
       : undefined
-  const matchingPartnerCount = inRekordbox ? matchingPartners.length : otherPartners.length
-  const matchingShown = inRekordbox ? Boolean(selectedContentId) : otherOpen && !!matchingSelfPath
-  const similarTracks = useSimilarTracks(
-    similarReady && matchingShown ? (matchingSeed?.path ?? undefined) : undefined,
-    inRekordbox ? rekordboxCollection : programCollection,
-    SIMILAR_SHOWN + matchingPartnerCount + suggestedForSelected.length,
-  )
-  // The engine's own status counts too: it answers before this window's copy of settings is
-  // refreshed after the switch was turned on elsewhere.
-  const similarInvite =
-    settings?.similarSound === false &&
-    settings.similarInviteDismissed === false &&
-    similarStatus.state !== 'downloading' &&
-    similarStatus.state !== 'ready'
-  // One rule for the invite and the row menu. A download under way or a status not yet known
-  // asks nothing, as a second yes would start a second download. A failure only exists after
-  // the DJ said yes, and the switch on with the engine off means its files are missing: both
-  // fetch again at once, with the call the retry in Settings makes, which keeps the vectors.
+  // One rule for the row menu and the player's rail. A download under way or a status not
+  // yet known asks nothing, as a second yes would start a second download. A failure only
+  // exists after the DJ said yes, and the switch on with the engine off means its files are
+  // missing: both fetch again at once, with the call the retry in Settings makes, which keeps
+  // the vectors.
   // Only a DJ who never said yes sees the size. The download takes minutes and the DJ is
   // elsewhere by its end, so it opens nothing: asked again, the view opens at once.
   const enableSimilar = useStableCallback(() => {
@@ -4541,9 +4526,6 @@ export default function App(): React.JSX.Element {
     if (similarStatus.state === 'ready') showSimilar(track)
     else enableSimilar()
   })
-  const showSelectedSimilar = useStableCallback(() => {
-    if (selected) showSimilar(selected)
-  })
   // The player's views start from a deck's track, not the picked row, and search its own
   // library: a track from another program brings that program's tab forward first.
   const showDeckView = useStableCallback((deck: 'a' | 'b', pairs: boolean) => {
@@ -4567,7 +4549,6 @@ export default function App(): React.JSX.Element {
     if (similarStatus.state === 'ready') showDeckView(deck, false)
     else enableSimilar()
   })
-  const dismissSimilar = useStableCallback(() => saveSettings({ similarInviteDismissed: true }))
   // A row goes on a deck as its library's track. Main reads a deck's cues by the program
   // its id names and takes a bare path for rekordbox's, so outside rekordbox the deck gets
   // the playlist entry's own id (traktor:, engine:, serato:, virtualdj:), the one the cue
@@ -4594,6 +4575,17 @@ export default function App(): React.JSX.Element {
       matchingSeed?.path && selected ? deckTrackOf(selected) : undefined,
     [matchingSeed, selected, deckTrackOf],
   )
+  // Matching knows a pair outside rekordbox by its file, and a deck reads its cues by the
+  // program's own id, the one a row's deck track carries.
+  const programEntryIds = useMemo(
+    () =>
+      new Map(
+        (programAll ?? []).flatMap((e) =>
+          e.path && e.contentId ? [[e.path.normalize('NFC'), e.contentId] as const] : [],
+        ),
+      ),
+    [programAll],
+  )
   // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
   // library to read its wave and grid from, so Files and Music show the list whatever it says.
   const [playerMode, setPlayerMode] = useState(false)
@@ -4607,6 +4599,15 @@ export default function App(): React.JSX.Element {
   }, [inPlayer])
   const togglePlayer = useStableCallback(() => setPlayerMode(!inPlayer))
   const toList = useStableCallback(() => setPlayerMode(false))
+  // «Probar» in Matching hears the pair where the decks are: the editor's track on A, the pair
+  // on B, both from the library the section reads.
+  const tryPair = useStableCallback((partner: CollectionTrack) => {
+    if (!mixSeed || !partner.path) return
+    const entryId = inRekordbox ? undefined : programEntryIds.get(partner.path.normalize('NFC'))
+    mix.loadA(mixSeed)
+    mix.loadB({ ...partner, contentId: entryId ?? partner.contentId, program: mixSeed.program })
+    setPlayerMode(true)
+  })
   const rowDeckTrack = (id: string): DeckTrack | undefined => {
     const row = visibleRows.find((t) => t.id === id)
     return row && deckTrackOf(row)
@@ -4704,35 +4705,12 @@ export default function App(): React.JSX.Element {
       seed.program === 'rekordbox' ? [seed.contentId, partner.contentId] : rekordboxPairOf(paths)
     void editMatching('add', pair, label, paths)
   })
-  const seedKey = matchingSeed?.key
-  const seedBpm = matchingSeed?.bpm
-  const similarProps = useMemo(
+  const trackMatchingProps = useMemo(
     () => ({
-      similar: similarTracks,
-      seedKey,
-      seedBpm,
-      similarInvite,
-      onEnableSimilar: enableSimilar,
-      onDismissSimilar: dismissSimilar,
-      onShowSimilar: showSelectedSimilar,
       onLeave: similarTo ? closeSimilar : undefined,
-      mixPlayingId: mix.playingId,
-      mix: mixSeed ? mix : undefined,
-      mixSeed,
+      onTry: mixSeed ? tryPair : undefined,
     }),
-    [
-      mix,
-      mixSeed,
-      similarTracks,
-      seedKey,
-      seedBpm,
-      similarInvite,
-      enableSimilar,
-      dismissSimilar,
-      showSelectedSimilar,
-      similarTo,
-      closeSimilar,
-    ],
+    [similarTo, closeSimilar, mixSeed, tryPair],
   )
   // With several tracks selected the section speaks for all of them: the partners they all
   // share, and a pick or a removal reaches every one.
@@ -4860,7 +4838,7 @@ export default function App(): React.JSX.Element {
           ? undefined
           : inRekordbox && selectedContentId
             ? {
-                ...similarProps,
+                ...trackMatchingProps,
                 partners: matchingPartners,
                 program: LIBRARY_NAME.rekordbox,
                 selfIds: [selectedContentId],
@@ -4873,7 +4851,7 @@ export default function App(): React.JSX.Element {
               }
             : otherOpen && matchingSelfPath
               ? {
-                  ...similarProps,
+                  ...trackMatchingProps,
                   partners: otherPartners,
                   program: sourceProgram ? LIBRARY_NAME[sourceProgram] : '',
                   selfIds: [matchingSelfPath],
@@ -4908,7 +4886,7 @@ export default function App(): React.JSX.Element {
       matchingSelfPath,
       otherPartners,
       programCollection,
-      similarProps,
+      trackMatchingProps,
     ],
   )
   const cueTrack = useMemo(

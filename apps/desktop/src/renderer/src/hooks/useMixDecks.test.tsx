@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
 import { dropMeeting } from '../lib/mixTest'
-import { type DeckTrack, useMixDecks } from './useMixDecks'
+import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
 
 class FakeAudio {
   paused = true
@@ -156,6 +156,8 @@ const track = (contentId: string, bpm: number): DeckTrack => ({
   bpm,
   program: 'rekordbox',
 })
+// The track heard on B, null while B is stopped.
+const heardOnB = (mix: MixDecks) => (mix.b.playing ? (mix.b.track?.contentId ?? null) : null)
 const seed = track('seed', 140)
 const cand = track('cand', 137)
 const ga = track('ga', 120)
@@ -214,7 +216,7 @@ async function startMix(other = cand, onStart = () => {}) {
   act(() => {
     for (const el of created) el.onloadedmetadata?.()
   })
-  await waitFor(() => expect(hook.result.current.playingId).toBe(other.contentId))
+  await waitFor(() => expect(heardOnB(hook.result.current)).toBe(other.contentId))
   return hook
 }
 
@@ -262,7 +264,7 @@ describe('useMixDecks: two decks', () => {
     act(() => {
       for (const el of created) el.onloadedmetadata?.()
     })
-    await waitFor(() => expect(hook.result.current.playingId).toBe('cand'))
+    await waitFor(() => expect(heardOnB(hook.result.current)).toBe('cand'))
   })
 
   it('shows each deck with its cues, grid, length and tempo', async () => {
@@ -552,7 +554,7 @@ describe('useMixDecks: mix', () => {
     await waitFor(() => expect(hook.result.current.a.playing).toBe(true))
     hook.rerender({ editing: track('other', 140) })
     expect(hook.result.current.a.playing).toBe(true)
-    expect(hook.result.current.playingId).toBe('cand')
+    expect(heardOnB(hook.result.current)).toBe('cand')
     expect(created.every((a) => !a.paused && a.src !== '')).toBe(true)
   })
 
@@ -568,7 +570,7 @@ describe('useMixDecks: mix', () => {
     act(() => hook.result.current.loadB(track('next', 140)))
     await waitFor(() => expect(created).toHaveLength(3))
     act(() => created[2].onloadedmetadata?.())
-    await waitFor(() => expect(hook.result.current.playingId).toBe('next'))
+    await waitFor(() => expect(heardOnB(hook.result.current)).toBe('next'))
     expect(a.paused).toBe(false)
     expect(a.currentTime).toBeCloseTo(120 - runUp(4), 3)
     expect(first.paused).toBe(true)
@@ -605,7 +607,7 @@ describe('useMixDecks: mix', () => {
     expect(first.paused).toBe(true)
     expect(b.paused).toBe(false)
     expect(b.currentTime).toBe(80)
-    expect(hook.result.current.playingId).toBe('cand')
+    expect(heardOnB(hook.result.current)).toBe('cand')
     const heard = 10 / b.playbackRate
     expect(created[2].currentTime).toBeCloseTo(60 - heard, 3)
   })

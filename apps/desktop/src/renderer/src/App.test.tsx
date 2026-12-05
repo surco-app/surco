@@ -328,7 +328,6 @@ function settings(over: Partial<Settings> = {}): Settings {
     // Matches setApi's version so unrelated tests never trigger the launch stamp.
     lastSeenChangelogVersion: '0.0.0-test',
     similarSound: false,
-    similarInviteDismissed: false,
     ...over,
   }
 }
@@ -1502,54 +1501,6 @@ describe('App Traktor cues', () => {
       await waitFor(() =>
         expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/b.wav'),
       )
-    })
-
-    // The sheet drops the suggested tracks from the sound-alikes, so it asks for one more per
-    // suggestion or it would show fewer than five new ones.
-    it('asks the ranking for five sound-alikes plus one per suggested track', async () => {
-      const rank = vi.fn<Api['similar']['rank']>().mockResolvedValue([])
-      openTraktor({
-        getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
-        similar: {
-          status: async () => ({ state: 'ready' }),
-          onStatus: () => () => {},
-          enable: vi.fn(),
-          disable: vi.fn(),
-          compute: vi.fn().mockResolvedValue(true),
-          missing: vi.fn().mockResolvedValue([]),
-          heard: vi.fn().mockResolvedValue(0),
-          rank,
-        },
-        dj: djReads({
-          traktor: {
-            tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
-              { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
-              {
-                id: 'f1',
-                name: 'COMBOS',
-                kind: 'folder',
-                count: 0,
-                children: ['s1', 's2', 's3'].map((id) => ({
-                  id,
-                  name: id,
-                  kind: 'playlist' as const,
-                  count: 2,
-                })),
-              },
-            ]),
-            playedTogether: vi.fn<ProgramReads['playedTogether']>().mockResolvedValue([
-              ['/m/a.wav', '/m/b.wav'],
-              ['/m/a.wav', '/m/b.wav'],
-              ['/m/a.wav', '/m/b.wav'],
-            ]),
-          },
-        }),
-      })
-      await openPlaylist()
-      fireEvent.click(screen.getAllByTestId('track-row')[0])
-      await screen.findByTestId('matching-suggested')
-
-      await waitFor(() => expect(rank).toHaveBeenLastCalledWith('/m/a.wav', expect.any(Array), 6))
     })
 
     it('unpairs two selected tracks from the row menu, the same gesture that paired them', async () => {
@@ -5992,43 +5943,6 @@ describe('App source playlists', () => {
       await openFactory(matchingReads)
       fireEvent.click(rowTitled('Alpha'))
       expect(await screen.findByTestId('matching-partner')).toHaveTextContent('Charlie')
-    })
-
-    // «Mostrar más» under «Suenan parecido» is the way from the sheet to the whole ranking:
-    // a rekordbox DJ picks the track in the list and presses it from the editor.
-    it('opens the Similar to view from the sheet’s Show more in rekordbox', async () => {
-      await openFactory({
-        getSettings: vi.fn().mockResolvedValue(settings({ similarSound: true })),
-        similar: {
-          status: async () => ({ state: 'ready' }) as SimilarStatus,
-          onStatus: () => () => {},
-          enable: vi.fn<Api['similar']['enable']>().mockResolvedValue({ state: 'ready' }),
-          missing: vi.fn().mockResolvedValue([]),
-          rank: vi.fn<Api['similar']['rank']>(async () => [
-            { path: '/m/c.wav', score: 0.9 },
-            { path: '/m/b.wav', score: 0.8 },
-          ]),
-        },
-        dj: djReads(matchingReads.dj, {
-          rekordbox: {
-            collection: vi.fn<ProgramReads['collection']>().mockResolvedValue([
-              { contentId: 'c-l1', path: '/m/a.wav', title: 'Alpha', artist: 'DJ' },
-              { contentId: 'c-l2', path: '/m/b.wav', title: 'Bravo', artist: 'DJ' },
-              { contentId: 'c-l3', path: '/m/c.wav', title: 'Charlie', artist: 'DJ' },
-            ]),
-          },
-        }),
-      })
-      fireEvent.click(rowTitled('Alpha'))
-      fireEvent.click(await screen.findByTestId('matching-similar-more'))
-      expect(await screen.findByTestId('active-filter-similar')).toHaveTextContent('Alpha')
-      await waitFor(() =>
-        expect(titles().map((t) => t.match(/Alpha|Bravo|Charlie/)?.[0])).toEqual([
-          'Alpha',
-          'Charlie',
-          'Bravo',
-        ]),
-      )
     })
 
     it('marks the partners of the chosen track in the list with the Matching rings', async () => {
@@ -13414,6 +13328,41 @@ describe('App player mode', () => {
         'true',
       ),
     )
+    expect(read).not.toHaveBeenCalledWith('/m/b.wav')
+  })
+
+  // «Probar» in Matching is the shortest way from a track to hearing it with a pair. Main reads
+  // a deck's cues by the program its id names, so outside rekordbox both decks take the
+  // program's own ids, not the paths Matching keeps the pairs by.
+  it("opens the player from Matching's Probar with the editor's track on A and a Traktor pair on B", async () => {
+    const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
+      cues: { trackCues: read },
+      dj: djReads({
+        traktor: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([entry('/m/a.wav'), entry('/m/b.wav')]),
+          playedTogether: vi
+            .fn<ProgramReads['playedTogether']>()
+            .mockResolvedValue(Array.from({ length: 3 }, () => ['/m/a.wav', '/m/b.wav'])),
+        },
+      }),
+    })
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByTestId('matching-mix'))
+    expect(screen.getByTestId('player-switch-player')).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+    await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+    expect(read).toHaveBeenCalledWith('traktor:HD/:m/:a.wav')
+    expect(read).toHaveBeenCalledWith('traktor:HD/:m/:b.wav')
     expect(read).not.toHaveBeenCalledWith('/m/b.wav')
   })
 
@@ -20986,33 +20935,6 @@ describe('App Suenan parecido activation', () => {
     expect(screen.getAllByTestId('track-row')).toHaveLength(2)
   })
 
-  // The invite and the menu follow one rule: a failure only exists after the DJ said yes, so
-  // the invite's button retries it at once too, whatever this window's copy of the switch says.
-  it('retries a failed download from the invite without asking', async () => {
-    const enable = similarApi({})
-    ;(window as unknown as { api: { similar: { status: unknown } } }).api.similar.status =
-      async () => ({ state: 'failed' })
-    await openProgramTab()
-    fireEvent.click(screen.getAllByTestId('track-row')[0])
-    fireEvent.click(await screen.findByTestId('matching-similar-enable'))
-    await waitFor(() => expect(enable).toHaveBeenCalledTimes(1))
-    expect(screen.queryByTestId('confirm-ok')).toBeNull()
-  })
-
-  // The invite shows before the engine answers; its button waits for the answer too rather
-  // than offer a download the DJ may already have said yes to.
-  it('asks nothing from the invite until the engine has said where it stands', async () => {
-    const enable = similarApi({})
-    ;(window as unknown as { api: { similar: { status: unknown } } }).api.similar.status = () =>
-      new Promise(() => {})
-    await openProgramTab()
-    fireEvent.click(screen.getAllByTestId('track-row')[0])
-    fireEvent.click(await screen.findByTestId('matching-similar-enable'))
-    await act(async () => {})
-    expect(screen.queryByTestId('confirm-ok')).toBeNull()
-    expect(enable).not.toHaveBeenCalled()
-  })
-
   // Before the engine has said where it stands, the item cannot know whether to open, ask or
   // retry, so it waits greyed out, as during a download.
   it('greys the item out until the engine has said where it stands', async () => {
@@ -21223,51 +21145,37 @@ describe('App Similar to list', () => {
     expect(selectedRowIndexes()).toEqual([0])
   })
 
-  // The view was opened from the sheet, so Esc walks back out the way the sheet does: from a
-  // row to the Matching search, and from the empty search out of the view.
-  it('walks out of the sheet with Esc, back to the search and then out of the view', async () => {
+  // An Esc in the editor belongs to the editor, except in Matching's empty search, the sheet's
+  // way out of the view; the track the DJ started from stays selected.
+  it('leaves the view with Esc from the empty Matching search', async () => {
     similarApi()
     await openSaturday()
-    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
-    const more = await screen.findByTestId('matching-similar-more')
-    fireEvent.click(more)
+    await findSimilarOfAlpha()
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
-    ;(await screen.findByTestId('matching-similar-more')).focus()
-    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
-    expect(document.activeElement).toBe(screen.getByTestId('matching-search'))
-    expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
-    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    const field = await screen.findByTestId('matching-search')
+    field.focus()
+    fireEvent.keyDown(field, { key: 'Escape' })
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
     expect(selectedRowIndexes()).toEqual([0])
   })
 
   // The search the DJ typed found the starting track and nothing else: kept in the view it
-  // hides every track that sounds alike, and «Mostrar más» looks like it did nothing.
+  // hides every track that sounds alike, and «Buscar parecidas» looks like it did nothing.
   it('drops the search that found the starting track, so the view shows what sounds alike', async () => {
     similarApi()
     await openSaturday()
     fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Alpha' } })
     await waitFor(() => expect(titles()).toEqual(['Alpha']))
-    fireEvent.click(screen.getAllByTestId('track-row')[0])
-    fireEvent.click(await screen.findByTestId('matching-similar-more'))
+    await findSimilarOfAlpha()
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
     expect(screen.getByTestId('track-search')).toHaveValue('')
   })
 
-  // «Mostrar más» and «Buscar parecidas» are the ways in, so one Esc is the way out: the view
-  // opens with the focus on the seed's row, as the list takes it when a row is picked.
-  it('opens with the focus on the seed row, so one Esc leaves it from either way in', async () => {
+  // One Esc is the way out: the view opens with the focus on the seed's row, as the list
+  // takes it when a row is picked.
+  it('opens with the focus on the seed row, so one Esc leaves it', async () => {
     similarApi()
     await openSaturday()
-    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
-    const more = await screen.findByTestId('matching-similar-more')
-    more.focus()
-    fireEvent.click(more)
-    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
-    await waitFor(() => expect(document.activeElement).toBe(screen.getAllByTestId('track-row')[0]))
-    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
-    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
-
     await findSimilarOfAlpha()
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
     await waitFor(() => expect(document.activeElement).toBe(screen.getAllByTestId('track-row')[0]))
@@ -21280,109 +21188,17 @@ describe('App Similar to list', () => {
   it('keeps the view open on an Esc pressed elsewhere in the editor', async () => {
     similarApi()
     await openSaturday()
-    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
-    fireEvent.click(await screen.findByTestId('matching-similar-more'))
+    await findSimilarOfAlpha()
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
-    const header = within(screen.getByTestId('matching-section')).getByTestId('section-title')
+    const header = within(await screen.findByTestId('matching-section')).getByTestId(
+      'section-title',
+    )
     const button = header.closest('[data-section-header]') as HTMLElement
     button.focus()
     expect(document.activeElement).toBe(button)
     fireEvent.keyDown(button, { key: 'Escape' })
     await act(async () => {})
     expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
-  })
-
-  const openWithSeedHeld = async () => {
-    let tagsOfAlpha: () => void = () => {}
-    similarApi({
-      over: {
-        readTags: vi.fn((path: string) =>
-          path === '/m/a.wav'
-            ? new Promise(
-                (resolve) => (tagsOfAlpha = () => resolve({ title: 'Alpha', artist: 'Mo' })),
-              )
-            : Promise.resolve(TITLES[path.normalize('NFC')] ?? {}),
-        ),
-      },
-    })
-    await renderApp()
-    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
-    fireEvent.click(await screen.findByTestId('source-node-u1'))
-    const rowOf = (text: string) =>
-      screen.queryAllByTestId('track-row').find((r) => r.textContent?.includes(text))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
-    fireEvent.click(screen.getAllByTestId('track-row')[0])
-    const more = await screen.findByTestId('matching-similar-more')
-    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'mo' } })
-    more.focus()
-    fireEvent.click(more)
-    await waitFor(() => expect(rowOf('Bravo')).toBeDefined())
-    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
-    const release = async () => {
-      const frames: FrameRequestCallback[] = []
-      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
-      try {
-        await act(async () => tagsOfAlpha())
-        await waitFor(() => expect(rowOf('Alpha')).toBeDefined())
-        act(() => {
-          for (let round = 0; round < 20 && frames.length > 0; round++)
-            for (const frame of frames.splice(0)) frame(0)
-        })
-      } finally {
-        vi.unstubAllGlobals()
-      }
-    }
-    return { more, rowOf, release }
-  }
-
-  // A seed missing from the view's first rows only for a moment (its tags still on their way,
-  // so the search does not find it yet) still takes the focus once its row shows.
-  it('lands the focus on a seed that shows a moment after the view opened', async () => {
-    const { rowOf, release } = await openWithSeedHeld()
-    await release()
-    expect(document.activeElement).toBe(rowOf('Alpha'))
-  })
-
-  // The DJ who clicks into a field while the seed is on its way is working there; the row
-  // showing later must not pull the focus out from under the typing.
-  it('leaves the focus in a field the DJ clicked into before the seed showed', async () => {
-    const { release } = await openWithSeedHeld()
-    const field = screen.getByTestId('track-search')
-    fireEvent.pointerDown(field)
-    field.focus()
-    await release()
-    expect(field).toHaveFocus()
-  })
-
-  // A key pressed while the seed is on its way is the DJ already acting from where they are.
-  it('leaves the focus where it is after a key pressed before the seed showed', async () => {
-    const { more, release } = await openWithSeedHeld()
-    fireEvent.keyDown(document.activeElement as Element, { key: 'Shift' })
-    await release()
-    expect(more).toHaveFocus()
-  })
-
-  // Once the DJ has acted, the seed showing later must not scroll the list out from under them
-  // either: the reveal goes with the focus.
-  it('leaves the list where it is when the seed shows after a key pressed', async () => {
-    const { release } = await openWithSeedHeld()
-    fireEvent.keyDown(document.activeElement as Element, { key: 'Shift' })
-    const list = screen.getByTestId('track-list-scroll')
-    const scrollTo = vi.fn()
-    list.scrollTo = scrollTo
-    const rect = vi
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
-        return this.dataset.testid === 'track-row'
-          ? new DOMRect(0, 900, 100, 60)
-          : new DOMRect(0, 0, 0, 0)
-      })
-    try {
-      await release()
-    } finally {
-      rect.mockRestore()
-    }
-    expect(scrollTo).not.toHaveBeenCalled()
   })
 
   // The listeners that give the focus up watch every key and click; a closed view or a closed
@@ -21424,36 +21240,6 @@ describe('App Similar to list', () => {
     removed.mockRestore()
   })
 
-  // The focus moves only as the view opens: a seed the list search hides then never pulls the
-  // focus away later, when the DJ clears the search to look at the ranking.
-  it('never moves the focus to a seed the search hid when the view opened', async () => {
-    similarApi()
-    await openSaturday()
-    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
-    const more = await screen.findByTestId('matching-similar-more')
-    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'Bravo' } })
-    await waitFor(() => expect(titles()).toEqual(['Bravo']))
-    more.focus()
-    fireEvent.click(more)
-    await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
-    await waitFor(() => expect(titles()).toEqual(['Bravo']))
-    const search = screen.getByTestId('track-search')
-    search.focus()
-    const frames: FrameRequestCallback[] = []
-    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
-    try {
-      fireEvent.change(search, { target: { value: '' } })
-      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
-      act(() => {
-        for (let round = 0; round < 20 && frames.length > 0; round++)
-          for (const frame of frames.splice(0)) frame(0)
-      })
-    } finally {
-      vi.unstubAllGlobals()
-    }
-    expect(search).toHaveFocus()
-  })
-
   // A long playlist draws its rows in a scrolled window and the short view draws them all, so
   // the seed's row the DJ started from is replaced; the focus has to wait for the new one.
   // Six hundred rows are rendered, scrolled and filtered twice: with the whole suite running
@@ -21482,10 +21268,8 @@ describe('App Similar to list', () => {
       expect(row).toBeDefined()
       return row as HTMLElement
     })
-    fireEvent.click(alpha)
-    const more = await screen.findByTestId('matching-similar-more')
-    more.focus()
-    fireEvent.click(more)
+    fireEvent.contextMenu(alpha)
+    fireEvent.click(await screen.findByTestId('track-menu-similar'))
     await waitFor(() => expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument())
     await waitFor(() => expect(document.activeElement).toHaveAttribute('data-testid', 'track-row'))
     expect(document.activeElement?.textContent).toContain('Alpha')
@@ -21507,38 +21291,6 @@ describe('App Similar to list', () => {
     await act(async () => {})
     expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie'])
     expect(selectedRowIndexes()).toEqual([0])
-  })
-
-  // Pairing a sound-alike from the keyboard is a run: each one paired hands the focus to the
-  // next. The ranking asked again for the new partner count must not empty the group meanwhile,
-  // or the focus falls back to the search and the run breaks.
-  it('keeps the sound-alikes and moves the focus to the next one after pairing one from the keyboard', async () => {
-    const pairs: [string, string][] = []
-    const addMatchingPair = vi.fn<Api['addMatchingPair']>(async (a, b) => {
-      pairs.push([a, b])
-    })
-    const rank = similarApi({
-      over: {
-        matchingPairs: vi.fn<Api['matchingPairs']>(async () => [...pairs]),
-        addMatchingPair,
-      },
-    })
-    await openSaturday()
-    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
-    const group = await screen.findByTestId('matching-similar')
-    await waitFor(() =>
-      expect(within(group).getAllByTestId('matching-similar-match')).toHaveLength(3),
-    )
-    rank.mockImplementation(() => new Promise(() => {}))
-    const first = within(group).getAllByTestId('matching-similar-match')[0]
-    expect(first).toHaveAccessibleName(expect.stringContaining('d.wav'))
-    first.focus()
-    fireEvent.keyDown(first, { key: 'Enter' })
-    await waitFor(() => expect(addMatchingPair).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(screen.getByTestId('matching-partner')).toHaveTextContent('d.wav'))
-    expect(screen.getByTestId('matching-similar')).toBeInTheDocument()
-    expect(document.activeElement).toHaveAttribute('data-testid', 'matching-similar-match')
-    expect(document.activeElement).toHaveAccessibleName(expect.stringContaining('b.wav'))
   })
 
   // Revisar metadatos reads the open playlist, which the view hides; offering it there would
@@ -21590,16 +21342,6 @@ describe('App Similar to list', () => {
     await findSimilarOfAlpha()
     await waitFor(() => expect(titles()).toEqual(['Alpha']))
     expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument()
-  })
-
-  // The sheet shows five; «Mostrar más» is where the DJ goes for the rest.
-  it('opens the view for the sheet’s track from «Mostrar más»', async () => {
-    similarApi()
-    await openSaturday()
-    fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
-    fireEvent.click(await screen.findByTestId('matching-similar-more'))
-    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
-    expect(screen.getByTestId('active-filter-similar')).toHaveTextContent('Alpha')
   })
 
   // A NAS hands names back decomposed: a track ranked under that spelling is still one of
@@ -21795,18 +21537,6 @@ describe('App Similar to list', () => {
     await findSimilarOfAlpha()
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
     expect(screen.queryByTestId('confirm-ok')).toBeNull()
-  })
-
-  it('never invites to turn it on while the engine is ready or downloading', async () => {
-    for (const state of ['ready', 'downloading'] as const) {
-      similarApi({ on: false, status: state })
-      await openSaturday()
-      fireEvent.click(screen.getAllByTestId('track-row')[titles().indexOf('Alpha')])
-      await act(async () => {})
-      expect(await screen.findByTestId('matching-section')).toBeInTheDocument()
-      expect(screen.queryByTestId('matching-similar-invite')).toBeNull()
-      cleanup()
-    }
   })
 
   // The yes only starts the download; once the engine is ready, asking again opens the view at

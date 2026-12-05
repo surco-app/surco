@@ -24,13 +24,7 @@ import { keyIn } from '../../../shared/camelot'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { hotCueColor, PAD_LETTER_COLOR } from '../../../shared/rekordboxCueColors'
 import type { CollectionTrack, CueWaveColumn } from '../../../shared/types'
-import type {
-  Beats,
-  MixDecks as Decks,
-  DeckTrack,
-  MixDeckControls,
-  TempoRange,
-} from '../hooks/useMixDecks'
+import type { Beats, MixDecks as Decks, MixDeckControls, TempoRange } from '../hooks/useMixDecks'
 import { useCueWaveDetail, useCueWaveFine, useTrackCues } from '../hooks/useTrackCues'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import {
@@ -107,7 +101,7 @@ const onResize = (notify: () => void): (() => void) => {
 
 // Below 860 px of window the lanes, platters and side columns shrink so every control and at
 // least five list rows stay on screen.
-export function useCompactDecks(): boolean {
+function useCompactDecks(): boolean {
   return useSyncExternalStore(onResize, () => window.matchMedia?.(COMPACT_QUERY).matches ?? false)
 }
 // A DJM channel meter: green up to the top fifth, amber in it, as on its ladder of LEDs.
@@ -1350,36 +1344,12 @@ export function MixQuantize({ mix }: { mix: Decks }): React.JSX.Element {
   )
 }
 
-const ignore = () => {}
-
-const IGNORED = {
-  next: ignore,
-  prev: ignore,
-  'list-top': ignore,
-  'list-bottom': ignore,
-  'list-page-up': ignore,
-  'list-page-down': ignore,
-  'section-next': ignore,
-  'section-prev': ignore,
-  remove: ignore,
-  'process-current': ignore,
-  'clear-meta': ignore,
-  'process-all': ignore,
-  'derive-tags': ignore,
-}
 const OWN_RETURN = 'button, a, [role="button"], [role="option"]'
 
-// Full screen the window is the mix, so its keys are the mix's. Space and Return start or
-// stop both decks, to hear the blend, while each deck's ▶ stays its own. The list stays
-// mounted behind: its Return opens the mini player and its arrows would change the track
-// on A, so they never get there. A control in the mix keeps its own Return.
-// In the player the list is in view under the decks and is how the next track is found, so
-// it keeps its keys and every control keeps its Return.
-function useMixKeys(
-  mix: Decks,
-  root: React.RefObject<HTMLDivElement | null>,
-  onList: (() => void) | undefined,
-): void {
+// Space and Return start or stop both decks, to hear the blend, while each deck's ▶ stays its
+// own. The list is in view under the decks and is how the next track is found, so it keeps
+// its keys and every control keeps its Return.
+function useMixKeys(mix: Decks): void {
   const both = useRef(() => {})
   both.current = () => {
     if (mix.a.playing || mix.b.playing) {
@@ -1390,17 +1360,15 @@ function useMixKeys(
       mix.b.play()
     }
   }
-  const player = onList !== undefined
   useEffect(() => {
     const play = () => both.current()
-    const release = claimKeys(player ? { play } : { play, ...IGNORED }, { over: true })
+    const release = claimKeys({ play }, { over: true })
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
       if (e.isComposing) return
       const at = e.target instanceof Element ? e.target : null
       if (isTypingTarget(at as HTMLElement | null)) return
-      const own = at?.closest?.(OWN_RETURN)
-      if (own && (player || root.current?.contains(own))) return
+      if (at?.closest?.(OWN_RETURN)) return
       e.preventDefault()
       e.stopPropagation()
       if (!e.repeat) both.current()
@@ -1410,60 +1378,40 @@ function useMixKeys(
       release()
       window.removeEventListener('keydown', onKey, true)
     }
-  }, [root, player])
+  }, [])
 }
 
-// The mix the Matching section opens full screen: both zoomed waves stacked edge to edge on
-// top so the beats stand one above the other, the two decks below them mirrored, A on the
-// left and B on the right, and what to try next underneath. The editor track is on A and the
-// candidate on B. The player shows the same decks with no seed: only loading changes them.
+// The player's mix: both zoomed waves stacked edge to edge on top so the beats stand one above
+// the other, and the two decks below them mirrored, A on the left and B on the right. Only
+// loading a track changes them.
 export function MixDecks({
-  seed,
-  candidate,
   mix,
-  next,
   onSave,
   onList,
   compact,
 }: {
-  seed?: DeckTrack
-  candidate?: CollectionTrack
   mix: Decks
-  next?: React.ReactNode
   onSave?: (track: CollectionTrack) => void
-  onList?: () => void
+  onList: () => void
   compact: boolean
 }): React.JSX.Element {
   // Both decks show the same number of bars: with sync B's bars last as long as A's, so
   // their beats stand one above the other.
   const [zoom, setZoom] = useState<number>(DEFAULT_ZOOM_BARS)
   const onZoom = (dir: 'in' | 'out') => setZoom((z) => zoomStep(z, dir))
-  const loading = useRef({ mix, seed, candidate })
-  loading.current = { mix, seed, candidate }
-  const seedId = seed?.contentId
-  const candidateId = candidate?.contentId
-  // biome-ignore lint/correctness/useExhaustiveDependencies: loading follows the tracks the section offers, not each render of the mix.
-  useEffect(() => {
-    const { mix, seed, candidate } = loading.current
-    if (!seed) return
-    mix.loadA(seed)
-    // The candidates come from the editor track's own library.
-    if (candidate) mix.load({ ...candidate, program: seed.program })
-  }, [seedId, candidateId])
-  const a = useDeckView('A', mix.a, mix.a.track ?? seed)
-  const b = useDeckView('B', mix.b, mix.b.track ?? candidate)
+  const a = useDeckView('A', mix.a, mix.a.track ?? undefined)
+  const b = useDeckView('B', mix.b, mix.b.track ?? undefined)
   const drops = useMeeting(a, b)
   const beats = useBarBeats(a, b)
   const { t: tr } = useTranslation()
   // A pair is kept in one library: tracks from two programs make none.
   const otherPrograms =
     !!mix.a.track && !!mix.b.track && mix.a.track.program !== mix.b.track.program
-  const root = useRef<HTMLDivElement>(null)
-  useMixKeys(mix, root, onList)
+  useMixKeys(mix)
   const latest = useRef(mix)
   latest.current = mix
-  // The decks outlive the view, which only full screen shows: closing it would leave them
-  // playing under the editor with nothing on screen to stop them.
+  // The decks outlive the view: leaving it would leave them playing with nothing on screen to
+  // stop them.
   useEffect(
     () => () => {
       latest.current.a.pause()
@@ -1473,7 +1421,6 @@ export function MixDecks({
   )
   return (
     <div
-      ref={root}
       data-testid="mix-decks"
       data-compact={compact || undefined}
       className="flex min-h-0 flex-1 flex-col"
@@ -1526,7 +1473,6 @@ export function MixDecks({
           compact={compact}
         />
       </div>
-      {next}
     </div>
   )
 }

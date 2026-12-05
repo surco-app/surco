@@ -9,9 +9,6 @@ import ptBR from './locales/pt-BR.json'
 const similarCopy = (locale: typeof ca) => [
   locale.header.sweepSimilar,
   locale.trackList.context.similar,
-  locale.editor.matchingSimilar,
-  locale.editor.matchingSimilarSize,
-  locale.editor.matchingSimilarEnable,
   locale.settings.similarSound,
   locale.settings.similarSoundHint,
   locale.confirm.similarTitle,
@@ -20,7 +17,7 @@ const similarCopy = (locale: typeof ca) => [
   locale.confirm.similarCancel,
 ]
 
-// The checkbox, the invitation and the dialog describe the same download; read side by side,
+// The checkbox and the dialog describe the same download; read side by side,
 // two words for one thing look like two different things.
 describe('the Suenan parecido copy', () => {
   it('says baixar and pistes in Catalan, as the rest of the app does', () => {
@@ -32,7 +29,6 @@ describe('the Suenan parecido copy', () => {
   it('writes megabytes as Mo in French everywhere it names the size', () => {
     const text = similarCopy(fr).join(' ')
     expect(text).not.toMatch(/\bMB\b/)
-    expect(fr.editor.matchingSimilarSize).toBe('{{mb}} Mo')
   })
 
   it('says a sua in Brazilian Portuguese, as the rest of the app does', () => {
@@ -55,10 +51,9 @@ describe('the Suenan parecido copy', () => {
     expect(fr.confirm.similarTitle).toContain('« Sonnent pareil »')
   })
 
-  it('names the feature the same way in Japanese in the task pill, the sheet, the dialog, Settings and the menu', () => {
-    expect(ja.header.sweepSimilar).toBe(ja.editor.matchingSimilar)
-    expect(ja.confirm.similarTitle).toContain(`「${ja.editor.matchingSimilar}」`)
-    expect(ja.settings.similarSound).toContain(ja.editor.matchingSimilar)
-    expect(ja.trackList.context.similar).toContain(ja.editor.matchingSimilar)
+  it('names the feature the same way in Japanese in the task pill, the dialog, Settings and the menu', () => {
+    expect(ja.confirm.similarTitle).toContain(`「${ja.header.sweepSimilar}」`)
+    expect(ja.settings.similarSound).toContain(ja.header.sweepSimilar)
+    expect(ja.trackList.context.similar).toContain(ja.header.sweepSimilar)
   })
 })

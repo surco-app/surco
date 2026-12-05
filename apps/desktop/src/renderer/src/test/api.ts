@@ -166,7 +166,6 @@ export const testSettings: Settings = {
   silenceLossyWarning: false,
   lastSeenChangelogVersion: '',
   similarSound: false,
-  similarInviteDismissed: false,
 }
 
 export interface ProgramReads {

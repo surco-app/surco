@@ -5,11 +5,9 @@ import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PairSuggestion } from '../../../shared/matchingSuggestions'
 import type { CollectionTrack } from '../../../shared/types'
-import type { MixDecks } from '../hooks/useMixDecks'
 import i18n from '../i18n'
 import type { MatchingPartner } from '../lib/matchingPartners'
 import { SettingsProvider } from '../lib/settingsContext'
-import { hoverTooltip } from '../test/tooltip'
 import { MatchingSection } from './MatchingSection'
 
 afterEach(cleanup)
@@ -66,16 +64,6 @@ function setup(
   )
   return handlers
 }
-
-const ALIKE: CollectionTrack[] = [
-  { contentId: '10', path: '/m/a.wav', title: 'Alike A', artist: 'Ann', key: '8A', bpm: 124 },
-  { contentId: '11', path: '/m/b.wav', title: 'Alike B', artist: 'Bob', key: '3B', bpm: 90 },
-  { contentId: '12', path: '/m/c.wav', title: 'Alike C', artist: 'Cy' },
-  { contentId: '13', path: '/m/d.wav', title: 'Alike D', artist: 'Di' },
-  { contentId: '14', path: '/m/e.wav', title: 'Alike E', artist: 'Ed' },
-  { contentId: '15', path: '/m/f.wav', title: 'Alike F', artist: 'Flo' },
-  { contentId: '2', path: '/m/take.wav', title: 'Take Me Home', artist: 'Wonder Blue' },
-]
 
 const search = (text: string) => {
   fireEvent.change(screen.getByTestId('matching-search'), { target: { value: text } })
@@ -605,6 +593,28 @@ describe('MatchingSection', () => {
     })
   })
 
+  // Matching keeps to the pairs the DJ plays: the saved ones and the ones the history
+  // suggests. What only sounds alike is found in the player, against whatever is on A.
+  it('offers only saved and suggested pairs', () => {
+    setup([TAKE], true, [suggest(COLLECTION[2], 3)], { onTry: vi.fn() })
+    const rows = screen.getByTestId('matching-section').querySelectorAll('[data-matching-row]')
+    expect(rows).toHaveLength(2)
+    expect(screen.queryByTestId('matching-similar')).toBeNull()
+    expect(document.querySelector('[data-maximize-for="matching"]')).toBeNull()
+    expect(screen.getByTestId('matching-mix')).toHaveAccessibleName(
+      `${i18n.t('editor.matchingMix')} · Acid Groove`,
+    )
+  })
+
+  // Hearing a pair takes the decks, and the decks live in the player: there the editor's track
+  // goes on A and the pair on B, and either can be swapped from the list.
+  it("opens the player with the editor's track on A and the pair on B", () => {
+    const onTry = vi.fn()
+    setup([], true, [suggest(COLLECTION[2], 3)], { onTry })
+    fireEvent.click(screen.getByTestId('matching-mix'))
+    expect(onTry).toHaveBeenCalledWith(COLLECTION[2])
+  })
+
   it('still names rekordbox in the rekordbox tab', () => {
     setup([])
     expect(screen.getByTestId('matching-search')).toHaveAttribute('placeholder', 'Search rekordbox')
@@ -617,145 +627,13 @@ describe('MatchingSection', () => {
     expect(button).not.toHaveTextContent(i18n.t('trackList.context.matching'))
   })
 
-  it('shows five sound-alikes without the tracks already paired, since a pair already made adds nothing', () => {
-    setup([TAKE], true, [], { similar: ALIKE, seedKey: '8A', seedBpm: 124 })
-    expect(screen.getByTestId('matching-similar')).toBeInTheDocument()
-    const cards = screen.getAllByTestId('matching-similar-match')
-    expect(cards).toHaveLength(5)
-    expect(screen.getByTestId('matching-similar')).not.toHaveTextContent('Take Me Home')
-  })
-
-  // A track already offered under the suggestions is one click away there; listed again it
-  // takes the place of a sound-alike the DJ has not seen yet.
-  it('leaves the suggested tracks out of the sound-alikes and still shows five new ones', () => {
-    setup([], true, [suggest(ALIKE[0], 4)], { similar: ALIKE })
-    const group = screen.getByTestId('matching-similar')
-    expect(group).not.toHaveTextContent('Alike A')
-    expect(screen.getAllByTestId('matching-similar-match')).toHaveLength(5)
-    expect(group).toHaveTextContent('Alike F')
-  })
-
-  // To know whether a track mixes, the DJ has to hear it against the one in the editor,
-  // from the row itself, without losing the editor's track.
-  // The editor's track goes on A and the row's on B, both from the library the section
-  // reads, so the decks find their cues by the IDs of that program.
-  it('tries the mix of a sound-alike or a suggestion from its row, and stops it from there', () => {
-    const mix = {
-      loadA: vi.fn(),
-      loadB: vi.fn(),
-      a: { pause: vi.fn() },
-      b: { pause: vi.fn(), track: null },
-    }
-    const seed = { ...COLLECTION[0], program: 'rekordbox' as const }
-    setup([], true, [suggest(COLLECTION[2], 3)], {
-      similar: ALIKE,
-      mix: mix as unknown as MixDecks,
-      mixSeed: seed,
-      mixPlayingId: ALIKE[1].contentId,
-    })
-    const buttons = screen.getAllByTestId('matching-mix')
-    expect(buttons).toHaveLength(6)
-    expect(buttons[0]).toHaveAccessibleName(`${i18n.t('editor.matchingMix')} · Acid Groove`)
-    fireEvent.click(buttons[0])
-    expect(mix.loadA).toHaveBeenCalledWith(seed)
-    expect(mix.loadB).toHaveBeenCalledWith({ ...COLLECTION[2], program: 'rekordbox' })
-    expect(buttons[2]).toHaveAttribute('data-playing', 'true')
-    expect(buttons[2]).toHaveAccessibleName(`${i18n.t('editor.matchingMixStop')} · Alike B`)
-    fireEvent.click(buttons[2])
-    expect(mix.a.pause).toHaveBeenCalled()
-    expect(mix.b.pause).toHaveBeenCalled()
-    expect(mix.loadB).toHaveBeenCalledTimes(1)
-  })
-
   it('offers no mix where there is no track to mix with', () => {
-    setup([], true, [], { similar: ALIKE })
+    setup([], true, [suggest(COLLECTION[2], 3)])
     expect(screen.queryByTestId('matching-mix')).not.toBeInTheDocument()
   })
 
-  it('pairs a sound-alike with one click', () => {
-    const { onAdd } = setup([], true, [], { similar: ALIKE })
-    fireEvent.click(screen.getAllByTestId('matching-similar-match')[1])
-    expect(onAdd).toHaveBeenCalledWith(ALIKE[1])
-  })
-
-  it('marks a key that mixes with the chosen one, so the DJ sees compatible tracks at a glance', () => {
-    setup([], true, [], { similar: ALIKE, seedKey: '9A', seedBpm: 124 })
-    const keys = screen.getAllByTestId('matching-similar-key')
-    expect(keys[0]).toHaveAttribute('data-fits', 'true')
-    expect(keys[1]).toHaveAttribute('data-fits', 'false')
-  })
-
-  it('dims a tempo too far from the chosen one', () => {
-    setup([], true, [], { similar: ALIKE, seedKey: '9A', seedBpm: 124 })
-    const bpms = screen.getAllByTestId('matching-similar-bpm')
-    expect(bpms[0]).toHaveAttribute('data-near', 'true')
-    expect(bpms[0]).toHaveTextContent('124')
-    expect(bpms[1]).toHaveAttribute('data-near', 'false')
-  })
-
-  it('shows more only when the view that lists them exists', () => {
-    setup([], true, [], { similar: ALIKE })
-    expect(screen.queryByTestId('matching-similar-more')).not.toBeInTheDocument()
-    cleanup()
-    const onShowSimilar = vi.fn()
-    setup([], true, [], { similar: ALIKE, onShowSimilar })
-    fireEvent.click(screen.getByTestId('matching-similar-more'))
-    expect(onShowSimilar).toHaveBeenCalled()
-  })
-
-  it('draws neither group nor text while there is nothing to show, so nothing flashes in and out', () => {
-    setup([], true, [], { similar: [] })
-    expect(screen.queryByTestId('matching-similar')).not.toBeInTheDocument()
-    cleanup()
-    setup([], true, [], {})
-    expect(screen.queryByTestId('matching-similar')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('matching-similar-invite')).not.toBeInTheDocument()
-  })
-
-  it('invites to turn the feature on instead of the group, and acts on both buttons', () => {
-    const onEnableSimilar = vi.fn()
-    const onDismissSimilar = vi.fn()
-    setup([], true, [], { similar: ALIKE, similarInvite: true, onEnableSimilar, onDismissSimilar })
-    expect(screen.getByTestId('matching-similar-invite')).toBeInTheDocument()
-    expect(screen.queryByTestId('matching-similar')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('matching-similar-enable'))
-    expect(onEnableSimilar).toHaveBeenCalled()
-    fireEvent.click(screen.getByTestId('matching-similar-dismiss'))
-    expect(onDismissSimilar).toHaveBeenCalled()
-  })
-
-  it('never lists the chosen track itself when its path is stored decomposed', () => {
-    const decomposed = 'Caf\u0065\u0301'
-    const composed = 'Caf\u00e9'
-    setup([], true, [], {
-      selfIds: [decomposed],
-      similar: [{ contentId: composed, path: '/m/cafe.wav', title: 'Cafe', artist: 'X' }],
-    })
-    expect(screen.queryByTestId('matching-similar')).not.toBeInTheDocument()
-  })
-
-  // The search stays the section's one Tab stop with the sound-alikes and the invite shown;
-  // they are walked with the arrows after the suggestions.
-  it('keeps the sound-alikes and the invite out of the Tab order and walks them with the arrows', () => {
-    setup([], true, [suggest(COLLECTION[2], 3)], { similar: ALIKE, onShowSimilar: vi.fn() })
-    for (const el of [
-      ...screen.getAllByTestId('matching-similar-match'),
-      screen.getByTestId('matching-similar-more'),
-    ])
-      expect(el.tabIndex).toBe(-1)
-    screen.getByTestId('matching-search').focus()
-    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(screen.getByTestId('matching-suggestion-match'))
-    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(screen.getAllByTestId('matching-similar-match')[0])
-    cleanup()
-    setup([], true, [], { similarInvite: true })
-    expect(screen.getByTestId('matching-similar-enable').tabIndex).toBe(-1)
-    expect(screen.getByTestId('matching-similar-dismiss').tabIndex).toBe(-1)
-  })
-
-  // A view opened from the section is left the way the section is walked: Esc from a row comes
-  // back to the search, and Esc in the empty search leaves the view.
+  // A Similar to view open beside the editor is left the way the section is walked: Esc from a
+  // row comes back to the search, and Esc in the empty search leaves the view.
   it('leaves the open view with Esc in the empty search, and only then', () => {
     const onLeave = vi.fn()
     setup([], true, [], { onLeave })
@@ -765,49 +643,5 @@ describe('MatchingSection', () => {
     expect(onLeave).not.toHaveBeenCalled()
     fireEvent.keyDown(field, { key: 'Escape' })
     expect(onLeave).toHaveBeenCalledTimes(1)
-  })
-
-  // A free-text key tag (Mixed In Key writes «F#m (11A) Energy 7») is no key the column can
-  // name, and the pill has to cut it; hovering it reads it whole, as in the list.
-  it('lets the DJ read a sound-alike key the pill had to cut, and stays quiet on a real key', () => {
-    setup([], true, [], {
-      similar: [
-        { ...ALIKE[0], key: 'F#m (11A) Energy 7' },
-        { ...ALIKE[1], key: '3B' },
-      ],
-    })
-    const [free, real] = screen.getAllByTestId('matching-similar-key')
-    expect(hoverTooltip(free)).toBe('F#m (11A) Energy 7')
-    expect(hoverTooltip(real)).toBeNull()
-  })
-
-  // Answered from the keyboard, the invite goes and the focus would drop to the page, where the
-  // next key reaches the app's shortcuts; it goes back to the search, as a picked result does.
-  it('hands the focus to the search when the invite is dismissed from the keyboard', () => {
-    const element = (invite: boolean) => (
-      <MatchingSection
-        partners={[]}
-        open
-        program="rekordbox"
-        selfIds={['1']}
-        collection={COLLECTION}
-        similarInvite={invite}
-        onEnableSimilar={vi.fn()}
-        onDismissSimilar={vi.fn()}
-        onPick={vi.fn()}
-        onRemove={vi.fn()}
-        onToggle={vi.fn()}
-        onAdd={vi.fn()}
-        onDismiss={vi.fn()}
-      />
-    )
-    const { rerender } = render(element(true))
-    screen.getByTestId('matching-search').focus()
-    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' })
-    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(screen.getByTestId('matching-similar-dismiss'))
-    fireEvent.keyDown(document.activeElement as Element, { key: 'Enter' })
-    rerender(element(false))
-    expect(document.activeElement).toBe(screen.getByTestId('matching-search'))
   })
 })
