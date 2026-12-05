@@ -148,6 +148,8 @@ export function CueWaveDetail({
   onAcceptProposal,
   onDropProposal,
   gridDrag,
+  fit,
+  barNumbers,
 }: {
   source: DetailSource | null
   grid: { ms: number; beat: number }[]
@@ -184,6 +186,8 @@ export function CueWaveDetail({
     onJump?: (lineMs: number, deltaMs: number) => void
     onPress?: () => void
   }
+  fit?: boolean
+  barNumbers?: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
   const stageRef = useRef<HTMLDivElement>(null)
@@ -191,6 +195,8 @@ export function CueWaveDetail({
   const beats = useMemo(() => grid.map((b) => b.ms), [grid])
   const drawn = useMemo(() => withCutFirstBeat(grid), [grid])
   const lines = useMemo(() => barLines(drawn).map((b) => b.ms), [drawn])
+  // Counted on the grid as read, not on the drawn one, whose added cut beat is no bar of the track.
+  const barNumberOf = useMemo(() => new Map(barLines(grid).map((b, i) => [b.ms, i + 1])), [grid])
   const painter = useRef<{
     g: CanvasRenderingContext2D
     width: number
@@ -719,7 +725,7 @@ export function CueWaveDetail({
             cursor: gridCursor ? 'ew-resize' : onPlace ? 'crosshair' : 'grab',
             ...(compact
               ? { height: COMPACT_HEIGHT }
-              : { flexGrow: 1, minHeight: STAGE_MIN_HEIGHT }),
+              : { flexGrow: 1, minHeight: fit ? 0 : STAGE_MIN_HEIGHT }),
           }}
           className="relative w-full shrink-0 select-none overflow-hidden"
         >
@@ -777,6 +783,23 @@ export function CueWaveDetail({
                   </span>
                 )
               })}
+          {barNumbers &&
+            lines
+              .filter(
+                (ms, i) => ms >= fromMs && ms <= toMs && i % barEvery === 0 && barNumberOf.has(ms),
+              )
+              .map((ms) => (
+                <span
+                  key={`n${ms}`}
+                  data-testid="mix-bar-number"
+                  data-ms={ms}
+                  aria-hidden="true"
+                  style={{ left: `calc(${pct(ms)} + 4px)` }}
+                  className="pointer-events-none absolute top-[3px] text-[10px] leading-none text-[var(--color-fg)]/45 tabular-nums"
+                >
+                  {barNumberOf.get(ms)}
+                </span>
+              ))}
           {lines
             .filter(
               (ms, i) => ms >= fromMs && ms <= toMs && (i % barEvery === 0 || ms === grabbedLine),

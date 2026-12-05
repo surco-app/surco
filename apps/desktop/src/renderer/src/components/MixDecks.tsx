@@ -78,10 +78,6 @@ const BADGE = {
   A: 'bg-[var(--color-accent)]',
   B: 'bg-[var(--color-warn)]',
 } as const
-const CARD = {
-  A: 'ring-[var(--color-accent)]/35',
-  B: 'ring-[var(--color-warn)]/35',
-} as const
 const GLOW = {
   A: 'ring-4 ring-[var(--color-accent)]/20',
   B: 'ring-4 ring-[var(--color-warn)]/20',
@@ -203,11 +199,21 @@ function useDeckView(letter: Letter, deck: MixDeckControls, track?: CollectionTr
   }
 }
 
-function Badge({ letter, dim = false }: { letter: Letter; dim?: boolean }): React.JSX.Element {
+function Badge({
+  letter,
+  dim = false,
+  small = false,
+}: {
+  letter: Letter
+  dim?: boolean
+  small?: boolean
+}): React.JSX.Element {
   return (
     <span
       aria-hidden="true"
-      className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md text-xs font-semibold text-[var(--color-on-accent)] ${BADGE[letter]} ${dim ? 'opacity-40' : ''}`}
+      className={`flex shrink-0 items-center justify-center font-semibold text-[var(--color-on-accent)] ${
+        small ? 'h-4 w-4 rounded text-[9px]' : 'h-[22px] w-[22px] rounded-md text-xs'
+      } ${BADGE[letter]} ${dim ? 'opacity-40' : ''}`}
     >
       {letter}
     </span>
@@ -253,14 +259,17 @@ function Lane({
   const { t: tr, i18n } = useTranslation()
   const { letter, deck, track, head, analysed, loading, loaded } = view
   return (
-    <div data-testid={`mix-lane-${letter.toLowerCase()}`} className="min-h-0">
+    <div
+      data-testid={`mix-lane-${letter.toLowerCase()}`}
+      className="min-h-0 bg-[var(--color-field)]"
+    >
       <div
         data-testid="mix-detail-slot"
-        className={`relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-md ${
+        className={`relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden ${
           track ? '' : 'border border-dashed border-[var(--color-line-strong)]'
         }`}
       >
-        <div className="pointer-events-none absolute top-2 left-2 z-20 flex items-center gap-1.5 rounded-md bg-[var(--color-panel)]/85 py-0.5 pr-1.5 pl-0.5">
+        <div className="pointer-events-none absolute bottom-2 left-3 z-20 flex items-center gap-1.5 rounded-lg bg-[var(--color-panel)]/80 py-0.5 pr-2 pl-0.5 backdrop-blur-md">
           <Badge letter={letter} dim={!track} />
           <Slot
             testid="mix-to-drop"
@@ -299,6 +308,8 @@ function Lane({
                 tone={letter === 'B' ? 'amber' : 'accent'}
                 onScrub={view.seek}
                 onZoom={onZoom}
+                fit
+                barNumbers
               />
             )}
           </AtHead>
@@ -611,51 +622,46 @@ function DeckPanel({
   const { keyNotation } = useAppSettings()
   const { letter, deck, track, head, loaded, analysed, loading, moved } = view
   const off = !loaded
-  const hint = track && other ? keyHint(track.key, other.key) : null
+  // The verdict is B's alone: B is the track being tried against A, so on A it would only
+  // say the same thing twice.
+  const hint = letter === 'B' && track && other ? keyHint(track.key, other.key) : null
   const pitch = deck.pitch
+  const mirrored = letter === 'B'
   return (
     <section
       data-testid={`mix-deck-${letter.toLowerCase()}`}
       aria-label={tr('editor.matchingMixDeck', { letter })}
-      className={`grid min-w-0 grid-cols-[112px_minmax(0,1fr)] gap-x-3.5 gap-y-2 rounded-xl bg-[var(--color-panel-2)]/30 p-3 ring-1 ring-inset ${CARD[letter]}`}
+      className="flex min-w-0 flex-col gap-1.5"
     >
-      <div data-testid="mix-deck-side" className="row-span-5 flex flex-col gap-2.5">
-        <div className="relative">
+      <div
+        data-testid={`mix-head-${letter.toLowerCase()}`}
+        style={{
+          flexDirection: mirrored ? 'row-reverse' : 'row',
+          textAlign: mirrored ? 'right' : 'left',
+        }}
+        className="flex h-10 min-w-0 items-center gap-2.5"
+      >
+        <span className="relative shrink-0">
           <TrackCover
             path={track?.path ?? null}
-            size={112}
-            radius={10}
+            size={40}
+            radius={8}
             testid={`mix-cover-${letter.toLowerCase()}`}
           />
-          <span className="absolute top-1.5 left-1.5">
-            <Badge letter={letter} dim={!track} />
-          </span>
-        </div>
-        <div className="flex gap-2">
-          <DeckPlay
-            letter={letter}
-            playing={deck.playing}
-            disabled={off}
-            onClick={moved(deck.toggle)}
-          />
-          <button
-            type="button"
-            data-testid="mix-cue"
-            aria-label={tr('editor.matchingMixCue')}
-            aria-disabled={off || undefined}
-            onClick={off ? undefined : moved(deck.cue)}
-            className="press relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border-[1.5px] border-[var(--color-warn)] text-xs font-bold text-[var(--color-warn-label)] transition-colors hover:bg-[var(--color-warn)]/15 aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none"
+          <span
+            className={`absolute -bottom-1 rounded-[5px] ring-2 ring-[var(--color-panel)] ${mirrored ? '-right-1' : '-left-1'}`}
           >
-            <Tooltip label={tr('editor.matchingMixCue')} />
-            CUE
-          </button>
-        </div>
-      </div>
-      <div className="flex h-10 min-w-0 items-center gap-2.5">
+            <Badge letter={letter} dim={!track} small />
+          </span>
+        </span>
         {track ? (
           <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-sm font-semibold text-fg">{track.title}</span>
-            <span className="flex min-w-0 items-center gap-1 text-xs text-fg-dim">
+            <span className="truncate text-[15px] leading-5 font-semibold text-fg">
+              {track.title}
+            </span>
+            <span
+              className={`flex min-w-0 items-center gap-1 text-xs text-fg-dim ${mirrored ? 'justify-end' : ''}`}
+            >
               <span className="truncate">{track.artist}</span>
               {track.key && (
                 <>
@@ -666,20 +672,17 @@ function DeckPanel({
                 </>
               )}
               {hint && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span
-                    data-testid="mix-key-hint"
-                    data-fits={hint === 'fits'}
-                    className={`shrink-0 font-semibold ${
-                      hint === 'fits'
-                        ? 'text-[var(--color-good-label)]'
-                        : 'text-[var(--color-warn-label)]'
-                    }`}
-                  >
-                    {tr(hint === 'fits' ? 'editor.matchingMixFits' : 'editor.matchingMixClashes')}
-                  </span>
-                </>
+                <span
+                  data-testid="mix-key-hint"
+                  data-fits={hint === 'fits'}
+                  className={`shrink-0 font-semibold ${
+                    hint === 'fits'
+                      ? 'text-[var(--color-good-label)]'
+                      : 'text-[var(--color-warn-label)]'
+                  }`}
+                >
+                  {tr(hint === 'fits' ? 'editor.matchingMixFits' : 'editor.matchingMixClashes')}
+                </span>
               )}
             </span>
           </div>
@@ -697,60 +700,26 @@ function DeckPanel({
             data-testid="mix-save-pair"
             aria-disabled={!track || undefined}
             onClick={() => track && onSave(track)}
-            className="press flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-[var(--color-warn)]/15 px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--color-warn-label)] transition-colors hover:bg-[var(--color-warn)]/25 aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none"
+            className="press flex h-[26px] shrink-0 items-center gap-1.5 rounded-lg bg-[var(--color-warn)]/15 px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--color-warn-label)] transition-colors hover:bg-[var(--color-warn)]/25 aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none"
           >
             <MatchingIcon size={13} />
             {tr('editor.matchingMixSave')}
           </button>
         )}
-        <div style={{ textAlign: 'right' }} className="flex shrink-0 flex-col items-end">
-          <Slot
-            testid="mix-bpm"
-            widest={formatFixed(888.88, 2, i18n.language)}
-            className="text-[22px] leading-6 font-semibold text-fg"
-          >
-            {deck.liveBpm !== undefined && (
-              <span data-testid="mix-bpm" className="col-start-1 row-start-1">
-                {formatFixed(deck.liveBpm, 2, i18n.language)}
-              </span>
-            )}
-          </Slot>
-          <span className="flex h-4 items-center gap-1 text-label text-fg-dim">
-            {loaded && (
-              <>
-                <AtHead head={head} of={atMs}>
-                  {(playheadMs) => (
-                    <span
-                      data-testid="mix-remaining"
-                      style={{ display: 'inline-block', minWidth: '7ch', textAlign: 'right' }}
-                      className="shrink-0 tabular-nums"
-                    >
-                      −{cueClock(deck.durationMs - playheadMs)}
-                    </span>
-                  )}
-                </AtHead>
-                <span aria-hidden="true">·</span>
-              </>
-            )}
-            <Slot
-              testid="mix-pitch"
-              widest={tr('editor.matchingMixPitch', {
-                pitch: `+${formatFixed(88.88, 2, i18n.language)}`,
-              })}
-              className="text-label text-fg-dim"
-            >
-              {deck.liveBpm !== undefined && (
-                <span data-testid="mix-pitch" className="col-start-1 row-start-1">
-                  {tr('editor.matchingMixPitch', {
-                    pitch: `${pitch >= 0.005 ? '+' : pitch <= -0.005 ? '−' : ''}${formatFixed(Math.abs(pitch), 2, i18n.language)}`,
-                  })}
-                </span>
+        <span
+          style={{ minWidth: '7ch', textAlign: mirrored ? 'left' : 'right' }}
+          className="shrink-0 text-[20px] leading-6 font-semibold text-fg tabular-nums"
+        >
+          {loaded && (
+            <AtHead head={head} of={atMs}>
+              {(playheadMs) => (
+                <span data-testid="mix-remaining">−{cueClock(deck.durationMs - playheadMs)}</span>
               )}
-            </Slot>
-          </span>
-        </div>
+            </AtHead>
+          )}
+        </span>
       </div>
-      <div className="relative h-7 shrink-0 overflow-hidden rounded-md bg-[var(--color-field)]">
+      <div className="relative h-[30px] shrink-0 overflow-hidden rounded-md bg-[var(--color-field)]">
         {analysed ? (
           <>
             <CueWave
@@ -773,173 +742,219 @@ function DeckPanel({
           loading && <WaveformSkeleton testid="mix-skeleton-overview" />
         )}
       </div>
-      {/* At the smallest window the column is about 260 px, room for the 252 px of pads only, so
-          the jump and loop wrap under them there rather than spill out of the card. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-2">
-        <div className="flex h-7 shrink-0 gap-1">
-          {HOT_KINDS.map((kind, index) => {
-            const hot = view.cues.find((c) => c.kind === kind)
-            const padLetter = cueLetter(kind)
-            return (
-              <button
-                key={kind}
-                type="button"
-                data-testid={`mix-pad-${padLetter}`}
-                data-set={hot ? 'true' : 'false'}
-                aria-label={tr('editor.cues.selectedHot', { letter: padLetter })}
-                title={hot ? formatTime(hot.ms / 1000) : undefined}
-                disabled={!hot}
-                onClick={moved(() => deck.jumpHot(index))}
-                style={
-                  hot
-                    ? { backgroundColor: hotCueColor(hot.color), color: PAD_LETTER_COLOR }
-                    : undefined
-                }
-                className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-label font-semibold ${
-                  hot
-                    ? 'transition-[filter] hover:brightness-110 motion-reduce:transition-none'
-                    : 'border border-dashed border-[var(--color-line-strong)] text-[var(--color-fg-faint)]'
-                }`}
-              >
-                {padLetter}
-              </button>
-            )
-          })}
+      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <div data-testid="mix-deck-side" className="flex w-[112px] shrink-0 gap-2">
+          <DeckPlay
+            letter={letter}
+            playing={deck.playing}
+            disabled={off}
+            onClick={moved(deck.toggle)}
+          />
+          <button
+            type="button"
+            data-testid="mix-cue"
+            aria-label={tr('editor.matchingMixCue')}
+            aria-disabled={off || undefined}
+            onClick={off ? undefined : moved(deck.cue)}
+            className="press relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border-[1.5px] border-[var(--color-warn)] text-xs font-bold text-[var(--color-warn-label)] transition-colors hover:bg-[var(--color-warn)]/15 aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none"
+          >
+            <Tooltip label={tr('editor.matchingMixCue')} />
+            CUE
+          </button>
         </div>
-        <div className="ml-auto flex shrink-0 gap-1.5">
+        <div className="flex shrink-0 flex-col">
+          <Slot
+            testid="mix-bpm"
+            widest={formatFixed(888.88, 2, i18n.language)}
+            className="text-[22px] leading-6 font-semibold text-fg"
+          >
+            {deck.liveBpm !== undefined && (
+              <span data-testid="mix-bpm" className="col-start-1 row-start-1">
+                {formatFixed(deck.liveBpm, 2, i18n.language)}
+              </span>
+            )}
+          </Slot>
+          <Slot
+            testid="mix-pitch"
+            widest={tr('editor.matchingMixPitch', {
+              pitch: `+${formatFixed(88.88, 2, i18n.language)}`,
+            })}
+            className="text-label text-fg-dim"
+          >
+            {deck.liveBpm !== undefined && (
+              <span data-testid="mix-pitch" className="col-start-1 row-start-1">
+                {tr('editor.matchingMixPitch', {
+                  pitch: `${pitch >= 0.005 ? '+' : pitch <= -0.005 ? '−' : ''}${formatFixed(Math.abs(pitch), 2, i18n.language)}`,
+                })}
+              </span>
+            )}
+          </Slot>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-2">
+          <div className="flex h-7 shrink-0 gap-1">
+            {HOT_KINDS.map((kind, index) => {
+              const hot = view.cues.find((c) => c.kind === kind)
+              const padLetter = cueLetter(kind)
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  data-testid={`mix-pad-${padLetter}`}
+                  data-set={hot ? 'true' : 'false'}
+                  aria-label={tr('editor.cues.selectedHot', { letter: padLetter })}
+                  title={hot ? formatTime(hot.ms / 1000) : undefined}
+                  disabled={!hot}
+                  onClick={moved(() => deck.jumpHot(index))}
+                  style={
+                    hot
+                      ? { backgroundColor: hotCueColor(hot.color), color: PAD_LETTER_COLOR }
+                      : undefined
+                  }
+                  className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-label font-semibold ${
+                    hot
+                      ? 'transition-[filter] hover:brightness-110 motion-reduce:transition-none'
+                      : 'border border-dashed border-[var(--color-line-strong)] text-[var(--color-fg-faint)]'
+                  }`}
+                >
+                  {padLetter}
+                </button>
+              )
+            })}
+          </div>
+          <div className="ml-auto flex shrink-0 gap-1.5">
+            <div className={GROUP}>
+              <button
+                type="button"
+                data-testid="mix-jump-back"
+                aria-label={tr('editor.matchingMixJumpBack')}
+                aria-disabled={off || undefined}
+                onClick={off ? undefined : moved(() => deck.jump(-deck.beatJump))}
+                className={STEP}
+              >
+                <Tooltip label={tr('editor.matchingMixJumpBack')} />
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <SizeSelect
+                testid="mix-jump-size"
+                label={tr('editor.matchingMixJumpSize')}
+                value={deck.beatJump}
+                onChange={deck.setBeatJump}
+              />
+              <button
+                type="button"
+                data-testid="mix-jump-ahead"
+                aria-label={tr('editor.matchingMixJumpAhead')}
+                aria-disabled={off || undefined}
+                onClick={off ? undefined : moved(() => deck.jump(deck.beatJump))}
+                className={STEP}
+              >
+                <Tooltip label={tr('editor.matchingMixJumpAhead')} />
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className={GROUP}>
+              <button
+                type="button"
+                data-testid="mix-loop"
+                aria-pressed={deck.loopState.on}
+                aria-label={tr('editor.matchingMixLoop')}
+                aria-disabled={off || undefined}
+                onClick={off ? undefined : deck.loop}
+                className={`${TOGGLE} w-7`}
+              >
+                <Tooltip label={tr('editor.matchingMixLoop')} />
+                <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <SizeSelect
+                testid="mix-loop-size"
+                label={tr('editor.matchingMixLoopSize')}
+                value={deck.loopState.beats}
+                onChange={deck.setLoopBeats}
+              />
+            </div>
+          </div>
+        </div>
+        <div className="flex h-7 items-center gap-1.5">
           <div className={GROUP}>
             <button
               type="button"
-              data-testid="mix-jump-back"
-              aria-label={tr('editor.matchingMixJumpBack')}
+              data-testid="mix-call-prev"
+              aria-label={tr('editor.cues.memoryPrev')}
               aria-disabled={off || undefined}
-              onClick={off ? undefined : moved(() => deck.jump(-deck.beatJump))}
+              onClick={off ? undefined : moved(() => deck.jumpCall(-1))}
               className={STEP}
             >
-              <Tooltip label={tr('editor.matchingMixJumpBack')} />
+              <Tooltip label={tr('editor.cues.memoryPrev')} />
               <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            <SizeSelect
-              testid="mix-jump-size"
-              label={tr('editor.matchingMixJumpSize')}
-              value={deck.beatJump}
-              onChange={deck.setBeatJump}
-            />
+            <span aria-hidden="true" className="text-label font-semibold text-fg-dim">
+              {tr('editor.cues.selectedCall')}
+            </span>
             <button
               type="button"
-              data-testid="mix-jump-ahead"
-              aria-label={tr('editor.matchingMixJumpAhead')}
+              data-testid="mix-call-next"
+              aria-label={tr('editor.cues.memoryNext')}
               aria-disabled={off || undefined}
-              onClick={off ? undefined : moved(() => deck.jump(deck.beatJump))}
+              onClick={off ? undefined : moved(() => deck.jumpCall(1))}
               className={STEP}
             >
-              <Tooltip label={tr('editor.matchingMixJumpAhead')} />
+              <Tooltip label={tr('editor.cues.memoryNext')} />
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
-          <div className={GROUP}>
-            <button
-              type="button"
-              data-testid="mix-loop"
-              aria-pressed={deck.loopState.on}
-              aria-label={tr('editor.matchingMixLoop')}
-              aria-disabled={off || undefined}
-              onClick={off ? undefined : deck.loop}
-              className={`${TOGGLE} w-7`}
-            >
-              <Tooltip label={tr('editor.matchingMixLoop')} />
-              <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-            <SizeSelect
-              testid="mix-loop-size"
-              label={tr('editor.matchingMixLoopSize')}
-              value={deck.loopState.beats}
-              onChange={deck.setLoopBeats}
-            />
-          </div>
-        </div>
-      </div>
-      <div className="flex h-7 items-center gap-1.5">
-        <div className={GROUP}>
           <button
             type="button"
-            data-testid="mix-call-prev"
-            aria-label={tr('editor.cues.memoryPrev')}
-            aria-disabled={off || undefined}
-            onClick={off ? undefined : moved(() => deck.jumpCall(-1))}
-            className={STEP}
+            data-testid="mix-master"
+            aria-pressed={master}
+            aria-label={tr('editor.matchingMixMaster')}
+            onClick={onMaster}
+            className={`${TOGGLE} px-1.5`}
           >
-            <Tooltip label={tr('editor.cues.memoryPrev')} />
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <Tooltip label={tr('editor.matchingMixMaster')} />
+            MASTER
           </button>
-          <span aria-hidden="true" className="text-label font-semibold text-fg-dim">
-            {tr('editor.cues.selectedCall')}
-          </span>
           <button
             type="button"
-            data-testid="mix-call-next"
-            aria-label={tr('editor.cues.memoryNext')}
-            aria-disabled={off || undefined}
-            onClick={off ? undefined : moved(() => deck.jumpCall(1))}
-            className={STEP}
+            data-testid="mix-sync"
+            aria-pressed={!master && deck.sync}
+            aria-disabled={master || undefined}
+            aria-label={tr('editor.matchingMixSync')}
+            onClick={master ? undefined : () => deck.setSync(!deck.sync)}
+            className={`${TOGGLE} px-1.5`}
           >
-            <Tooltip label={tr('editor.cues.memoryNext')} />
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <Tooltip label={tr('editor.matchingMixSync')} />
+            SYNC
           </button>
         </div>
-        <span className="flex-1" />
-        <button
-          type="button"
-          data-testid="mix-master"
-          aria-pressed={master}
-          aria-label={tr('editor.matchingMixMaster')}
-          onClick={onMaster}
-          className={`${TOGGLE} px-1.5`}
-        >
-          <Tooltip label={tr('editor.matchingMixMaster')} />
-          MASTER
-        </button>
-        <button
-          type="button"
-          data-testid="mix-sync"
-          aria-pressed={!master && deck.sync}
-          aria-disabled={master || undefined}
-          aria-label={tr('editor.matchingMixSync')}
-          onClick={master ? undefined : () => deck.setSync(!deck.sync)}
-          className={`${TOGGLE} px-1.5`}
-        >
-          <Tooltip label={tr('editor.matchingMixSync')} />
-          SYNC
-        </button>
-      </div>
-      <div className="flex h-7 items-center gap-2">
-        <Nudge deck={deck} dir={-1} />
-        <TempoSlider deck={deck} />
-        <Nudge deck={deck} dir={1} />
-        <SegmentedControl
-          testidPrefix="mix-range"
-          dense
-          label={tr('editor.matchingMixRange')}
-          options={RANGES}
-          value={String(deck.range) as (typeof RANGES)[number]}
-          onChange={(range) => deck.setRange(Number(range) as TempoRange)}
-          labelFor={(range) => `±${range}`}
-        />
-        <button
-          type="button"
-          data-testid="mix-key-lock"
-          aria-pressed={deck.keyLock}
-          aria-label={tr('editor.matchingMixKeyLock')}
-          onClick={() => deck.setKeyLock(!deck.keyLock)}
-          className={`${TOGGLE} w-7`}
-        >
-          <Tooltip label={tr('editor.matchingMixKeyLock')} />
-          {deck.keyLock ? (
-            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </button>
+        <div className="flex h-7 min-w-[280px] flex-1 items-center gap-2">
+          <Nudge deck={deck} dir={-1} />
+          <TempoSlider deck={deck} />
+          <Nudge deck={deck} dir={1} />
+          <SegmentedControl
+            testidPrefix="mix-range"
+            dense
+            label={tr('editor.matchingMixRange')}
+            options={RANGES}
+            value={String(deck.range) as (typeof RANGES)[number]}
+            onChange={(range) => deck.setRange(Number(range) as TempoRange)}
+            labelFor={(range) => `±${range}`}
+          />
+          <button
+            type="button"
+            data-testid="mix-key-lock"
+            aria-pressed={deck.keyLock}
+            aria-label={tr('editor.matchingMixKeyLock')}
+            onClick={() => deck.setKeyLock(!deck.keyLock)}
+            className={`${TOGGLE} w-7`}
+          >
+            <Tooltip label={tr('editor.matchingMixKeyLock')} />
+            {deck.keyLock ? (
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
     </section>
   )
@@ -1107,10 +1122,10 @@ function useMixKeys(mix: Decks, root: React.RefObject<HTMLDivElement | null>): v
   }, [root])
 }
 
-// The mix the Matching section opens full screen, laid out as rekordbox's two-deck view:
-// both zoomed waves stacked on top so the beats stand one above the other, each deck's
-// panel either side of a DJM channel strip, and what to try next underneath. The editor
-// track is on A and the candidate on B.
+// The mix the Matching section opens full screen: both zoomed waves stacked edge to edge on
+// top so the beats stand one above the other, the two decks below them mirrored, A on the
+// left and B on the right, and what to try next underneath. The editor track is on A and the
+// candidate on B.
 export function MixDecks({
   seed,
   candidate,
@@ -1159,11 +1174,22 @@ export function MixDecks({
         drops={<DropsPill drops={drops} onAlign={mix.alignDrops} />}
         quantize={<MixQuantize mix={mix} />}
       />
-      <div className="mt-3 grid shrink-0 grid-cols-1 grid-rows-[64px_64px] gap-y-1">
+      <div
+        data-testid="mix-lanes"
+        className="relative -mx-8 grid shrink-0 grid-cols-1 grid-rows-[88px_88px] gap-y-px border-b border-[var(--color-line)] bg-[var(--color-line)]"
+      >
         <Lane view={a} zoom={zoom} onZoom={onZoom} />
         <Lane view={b} zoom={zoom} onZoom={onZoom} />
+        <span
+          data-testid="mix-now"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-1/2 z-30 w-0.5 -translate-x-1/2 bg-[var(--color-fg)]"
+        >
+          <span className="absolute top-0 left-1/2 -translate-x-1/2 border-x-[6px] border-t-8 border-x-transparent border-t-[var(--color-fg)]" />
+          <span className="absolute bottom-0 left-1/2 -translate-x-1/2 border-x-[6px] border-b-8 border-x-transparent border-b-[var(--color-fg)]" />
+        </span>
       </div>
-      <div className="mt-5 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-5">
+      <div className="mt-3 grid shrink-0 grid-cols-2 gap-x-10">
         <DeckPanel
           view={a}
           zoom={zoom}
@@ -1171,7 +1197,6 @@ export function MixDecks({
           master={mix.master === 'a'}
           onMaster={() => mix.setMaster('a')}
         />
-        <Mixer mix={mix} />
         <DeckPanel
           view={b}
           zoom={zoom}
@@ -1180,6 +1205,9 @@ export function MixDecks({
           onMaster={() => mix.setMaster('b')}
           onSave={onSave}
         />
+      </div>
+      <div className="mt-3 flex shrink-0 justify-center">
+        <Mixer mix={mix} />
       </div>
       {next}
     </div>

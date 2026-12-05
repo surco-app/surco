@@ -233,7 +233,7 @@ describe('the two decks full screen', () => {
     )
     expect(deck('b').getByTestId('mix-cue')).toHaveAttribute('aria-disabled', 'true')
     expect(lane('b').getByTestId('mix-detail-slot')).toBeInTheDocument()
-    expect(deck('b').getByTestId('mix-cover-b')).toHaveStyle({ width: '112px', height: '112px' })
+    expect(deck('b').getByTestId('mix-cover-b')).toHaveStyle({ width: '40px', height: '40px' })
     const play = deck('b').getByTestId('cues-play')
     expect(play).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(play)
@@ -244,18 +244,18 @@ describe('the two decks full screen', () => {
     expect(onAdd).not.toHaveBeenCalled()
   })
 
-  // On a CDJ the jog's artwork sits over PLAY and CUE: the DJ finds a deck by its cover and
-  // has its two big buttons right under it, PLAY lit in the deck's colour while it plays.
-  it("puts each deck's cover above its PLAY and CUE", () => {
+  // The DJ finds a deck by its cover, at the head of the deck, with its PLAY and CUE below,
+  // PLAY lit in the deck's colour while it plays.
+  it('heads each deck with its cover, above its PLAY and CUE', () => {
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true }
     renderSection(mix)
     maximize()
     for (const letter of ['a', 'b'] as const) {
       const cover = deck(letter).getByTestId(`mix-cover-${letter}`)
-      expect(cover).toHaveStyle({ width: '112px', height: '112px', borderRadius: '10px' })
+      expect(cover).toHaveStyle({ width: '40px', height: '40px', borderRadius: '8px' })
+      expect(deck(letter).getByTestId(`mix-head-${letter}`)).toContainElement(cover)
       const side = deck(letter).getByTestId('mix-deck-side')
-      expect(side).toContainElement(cover)
       for (const id of ['cues-play', 'mix-cue']) {
         const button = deck(letter).getByTestId(id)
         expect(side).toContainElement(button)
@@ -637,6 +637,39 @@ describe('the two decks full screen', () => {
     expect(lane('a').getByTestId('cue-detail')).toHaveAttribute('data-tone', 'accent')
   })
 
+  // The DJ counts bars by eye to bring the other track in: each bar line of the wave carries
+  // its number, counted from the track's first downbeat, wherever the grid starts.
+  it("numbers each bar from the track's first downbeat", () => {
+    const grid = Array.from({ length: 200 }, (_, i) => ({ ms: i * 500, beat: ((i + 2) % 4) + 1 }))
+    renderSection(mixOf({ a: { ...deckOf(SEED), grid } }))
+    maximize()
+    const numbers = lane('a').getAllByTestId('mix-bar-number')
+    expect(numbers[0]).toHaveTextContent(/^1$/)
+    expect(numbers[0]).toHaveAttribute('data-ms', '1000')
+    expect(numbers[1]).toHaveTextContent(/^2$/)
+    expect(numbers[1]).toHaveAttribute('data-ms', '3000')
+  })
+
+  // With no grid there is no bar to count, and a number would claim one.
+  it('shows no bar numbers on a track without a grid', () => {
+    renderSection(mixOf({ b: { ...deckOf(ALIKE[0]), grid: [] } }))
+    maximize()
+    expect(lane('a').getAllByTestId('mix-bar-number').length).toBeGreaterThan(0)
+    expect(lane('b').queryAllByTestId('mix-bar-number')).toHaveLength(0)
+  })
+
+  // The waves run edge to edge, A over B, one line marking now across both so the beats are
+  // compared on it; each wave fills its lane rather than being cut at the lane's foot.
+  it('stacks both waves full width under one line for now', () => {
+    renderSection(mixOf())
+    maximize()
+    const lanes = screen.getByTestId('mix-lanes')
+    expect(lanes).toContainElement(screen.getByTestId('mix-lane-a'))
+    expect(lanes).toContainElement(screen.getByTestId('mix-lane-b'))
+    expect(within(lanes).getByTestId('mix-now')).toBeInTheDocument()
+    expect(lane('a').getByTestId('cue-detail')).toHaveStyle({ minHeight: '0' })
+  })
+
   // Both drops breaking together is what the DJ is trying: told so while both play, or how
   // far off B is so they know which way to move it.
   it('tells whether the two drops land together while both play', async () => {
@@ -742,7 +775,6 @@ describe('the two decks full screen', () => {
     expect(deck('b').getByTestId('mix-key-hint')).toHaveTextContent(
       i18n.t('editor.matchingMixFits'),
     )
-    expect(deck('a').getByTestId('mix-key-hint')).toHaveAttribute('data-fits', 'true')
     cleanup()
     clearMaximizedSection()
     renderSection(mixOf({ b: deckOf({ ...ALIKE[0], key: '2B' }) }))
@@ -751,6 +783,32 @@ describe('the two decks full screen', () => {
       i18n.t('editor.matchingMixClashes'),
     )
     expect(deck('b').getByTestId('mix-key-hint')).toHaveAttribute('data-fits', 'false')
+  })
+
+  // B is the track being tried against A, so the verdict is B's alone; on A it would only
+  // repeat it. B mirrors A, its cover at the outer edge, so each deck reads from its side.
+  it("mirrors deck B's header and says whether its key fits A", () => {
+    renderSection(mixOf({ b: deckOf({ ...ALIKE[0], key: '9A' }) }))
+    maximize()
+    const head = deck('b').getByTestId('mix-head-b')
+    expect(head).toHaveStyle({ flexDirection: 'row-reverse', textAlign: 'right' })
+    expect(deck('a').getByTestId('mix-head-a')).toHaveStyle({ flexDirection: 'row' })
+    expect(within(head).getByTestId('mix-key')).toHaveTextContent('9A')
+    expect(within(head).getByTestId('mix-key-hint')).toHaveTextContent(
+      i18n.t('editor.matchingMixFits'),
+    )
+    expect(within(head).getByTestId('mix-remaining')).toHaveTextContent('5:00.0')
+    expect(within(head).getByTestId('mix-save-pair')).toBeInTheDocument()
+    expect(head).toHaveTextContent('Kisses Of Fire')
+  })
+
+  it("says nothing about A's key fitting", () => {
+    renderSection(mixOf({ b: deckOf({ ...ALIKE[0], key: '9A' }) }))
+    maximize()
+    const head = deck('a').getByTestId('mix-head-a')
+    expect(within(head).getByTestId('mix-key')).toHaveTextContent('8A')
+    expect(deck('a').queryByTestId('mix-key-hint')).toBeNull()
+    expect(within(head).getByTestId('mix-remaining')).toBeInTheDocument()
   })
 
   it('gives no key hint when a key is unknown', () => {
