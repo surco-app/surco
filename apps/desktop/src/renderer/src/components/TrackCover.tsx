@@ -1,0 +1,41 @@
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+
+interface Props {
+  path: string | null
+  size: number
+  radius: number
+  testid: string
+}
+
+export function TrackCover({ path, size, radius, testid }: Props) {
+  const { data } = useQuery({
+    queryKey: ['mix-cover', path],
+    queryFn: () => window.api.readCover(path as string),
+    enabled: path !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  })
+  const thumbUrl = data?.thumbUrl
+  const [shown, setShown] = useState<string | null>(null)
+
+  return (
+    <div
+      data-testid={testid}
+      data-loaded={thumbUrl ? 'true' : undefined}
+      className="relative shrink-0 overflow-hidden bg-[var(--color-panel-2)]"
+      style={{ width: size, height: size, borderRadius: radius }}
+    >
+      {thumbUrl && (
+        <img
+          src={thumbUrl}
+          alt=""
+          decoding="async"
+          className={`absolute inset-0 size-full object-cover transition-opacity duration-150 outline outline-1 -outline-offset-1 outline-on-scrim/10 ${shown === thumbUrl ? 'opacity-100' : 'opacity-0'}`}
+          style={{ borderRadius: radius }}
+          onLoad={() => setShown(thumbUrl)}
+        />
+      )}
+    </div>
+  )
+}

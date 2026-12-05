@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TrackCover } from './TrackCover'
+
+const readCover = vi.fn()
+
+function draw(...paths: (string | null)[]) {
+  const client = new QueryClient()
+  render(
+    <QueryClientProvider client={client}>
+      {paths.map((path, i) => {
+        const testid = `cover-${i}`
+        return <TrackCover key={testid} path={path} size={48} radius={6} testid={testid} />
+      })}
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  readCover.mockReset()
+  ;(window as unknown as { api: unknown }).api = { readCover }
+})
+afterEach(cleanup)
+
+describe('TrackCover', () => {
+  it("draws the file's cover once it is read", async () => {
+    // The mix shows collection tracks by their artwork, so the thumbnail must replace the gap.
+    readCover.mockResolvedValue({ thumbUrl: 'surco://cover/x' })
+    draw('/m/a.wav')
+    await waitFor(() =>
+      expect(screen.getByTestId('cover-0')).toHaveAttribute('data-loaded', 'true'),
+    )
+    expect(screen.getByTestId('cover-0').querySelector('img')).toHaveAttribute(
+      'src',
+      'surco://cover/x',
+    )
+  })
+
+  it('holds a neutral square the same size when the file has none or the read fails', async () => {
+    // A card must not change size when the cover turns out to be missing.
+    readCover.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('boom'))
+    draw('/m/none.wav', '/m/bad.wav')
+    await waitFor(() => expect(readCover).toHaveBeenCalledTimes(2))
+    for (const id of ['cover-0', 'cover-1']) {
+      expect(screen.getByTestId(id)).toHaveStyle({ width: '48px', height: '48px' })
+      expect(screen.getByTestId(id)).not.toHaveAttribute('data-loaded')
+      expect(screen.getByTestId(id).querySelector('img')).toBeNull()
+    }
+  })
+
+  it('reads each file once however many times it is drawn', async () => {
+    // Reading a cover decodes the file's tags; the same track in two places must not repeat it.
+    readCover.mockResolvedValue({ thumbUrl: 'surco://cover/x' })
+    draw('/m/a.wav', '/m/a.wav')
+    await waitFor(() =>
+      expect(screen.getByTestId('cover-1')).toHaveAttribute('data-loaded', 'true'),
+    )
+    expect(readCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks nothing for a track with no file', async () => {
+    // An empty deck B has no path; reading null would hit the disk for nothing.
+    draw(null)
+    expect(screen.getByTestId('cover-0')).toHaveStyle({ width: '48px', height: '48px' })
+    expect(readCover).not.toHaveBeenCalled()
+  })
+})
