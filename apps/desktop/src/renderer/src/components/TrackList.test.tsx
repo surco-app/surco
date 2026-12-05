@@ -1388,6 +1388,16 @@ describe('TrackList', () => {
     expect(screen.getAllByTestId('row-bpm-slot')).toHaveLength(3)
   })
 
+  // Half or double tempo is a different question than pitching: past ±99 % the row says so in
+  // a short form that keeps inside the slot instead of spilling into the duration.
+  it('caps the tempo shift the slot can show', () => {
+    renderList([track({ id: 'slow', meta: { bpm: '60' } })], null, [], {
+      player: true,
+      deckA: { bpm: 128 },
+    })
+    expect(screen.getByTestId('row-bpm-shift').textContent).toMatch(/^\+99\+ ?%$/)
+  })
+
   // With nothing on A there is nothing to compare against, so the rows carry no A columns
   // and no room for them, in Lista as in the player.
   it('hides the A columns while A is empty', () => {

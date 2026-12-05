@@ -382,6 +382,15 @@ export function unanalysedIn(track: TrackItem): 'rekordbox' | 'engine' | undefin
   return undefined
 }
 
+// Whether the selection hides anything. The filters against A count only while A holds a
+// track: with A empty they hide nothing and their buttons are gone, so they must not block
+// reordering or read as a narrowed list.
+export function filterNarrows(sel: FilterSelection, deckALoaded: boolean): boolean {
+  return (Object.keys(EMPTY_FILTER) as (keyof FilterSelection)[]).some(
+    (axis) => sel[axis] !== null && (deckALoaded || (axis !== 'keyFits' && axis !== 'bpmNear')),
+  )
+}
+
 // Read off EMPTY_FILTER's keys rather than a hand-kept list, so an axis added to the
 // selection can never be left out of the key and leave the last filter's rows pinned.
 export function filterSessionKey(sel: FilterSelection): string {

@@ -12,6 +12,7 @@ import {
   type FilterFacts,
   type FilterSelection,
   facetCounts,
+  filterNarrows,
   filterSessionKey,
   filterWithSticky,
   fitFilterToTab,
@@ -1645,5 +1646,17 @@ describe('filters against the track on A', () => {
     expect(
       ids({ keyFits: 'keyFits', bpmNear: 'bpmNear' }, tracks, { ...facts, deckA: null }),
     ).toEqual(['clash'])
+  })
+})
+
+describe('filterNarrows', () => {
+  // A filter against A left on while A is empty hides nothing, and its button is gone with A:
+  // counting it as a filter blocked reordering and blamed a filter nobody could see.
+  it('counts the A filters only while A holds a track', () => {
+    const onlyA = { ...EMPTY_FILTER, keyFits: 'keyFits', bpmNear: 'bpmNear' } as const
+    expect(filterNarrows(onlyA, false)).toBe(false)
+    expect(filterNarrows(onlyA, true)).toBe(true)
+    expect(filterNarrows({ ...onlyA, stars: 'stars4' }, false)).toBe(true)
+    expect(filterNarrows(EMPTY_FILTER, true)).toBe(false)
   })
 })

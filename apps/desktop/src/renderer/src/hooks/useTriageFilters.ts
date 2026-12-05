@@ -5,7 +5,6 @@ import type { FilterSelection } from '../lib/triage'
 interface TriageFilters {
   // The twelve axes bundled for the filter bar, which toggles one per click.
   filterSelection: FilterSelection
-  filterActive: boolean
   // The format axis alone: the header's tally needs to clear it when the last track
   // of the filtered format leaves the list.
   formatFilter: string | null
@@ -59,19 +58,6 @@ export function useTriageFilters(store: AppStore): TriageFilters {
       bpmNearFilter,
     ],
   )
-  const filterActive =
-    qualityFilter !== null ||
-    conversionFilter !== null ||
-    libraryFilter !== null ||
-    duplicatesFilter !== null ||
-    attentionFilter !== null ||
-    tagsFilter !== null ||
-    listenFilter !== null ||
-    selectionFilter !== null ||
-    starsFilter !== null ||
-    formatFilter !== null ||
-    keyFitsFilter !== null ||
-    bpmNearFilter !== null
   const setFilterSelection = useCallback(
     (next: FilterSelection) =>
       store.setState({
@@ -94,5 +80,5 @@ export function useTriageFilters(store: AppStore): TriageFilters {
     (f: string | null) => store.setState({ formatFilter: f }),
     [store],
   )
-  return { filterSelection, filterActive, formatFilter, setFilterSelection, setFormatFilter }
+  return { filterSelection, formatFilter, setFilterSelection, setFormatFilter }
 }

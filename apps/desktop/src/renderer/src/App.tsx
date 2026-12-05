@@ -352,6 +352,7 @@ import {
   type FilterFacts,
   type FilterSelection,
   facetCounts,
+  filterNarrows,
   filterSessionKey,
   filterWithSticky,
   fitFilterToTab,
@@ -638,7 +639,6 @@ export default function App(): React.JSX.Element {
   // stable setter each (field comments live in appStore).
   const {
     filterSelection,
-    filterActive,
     formatFilter,
     setFilterSelection: storeFilterSelection,
     setFormatFilter,
@@ -2916,6 +2916,7 @@ export default function App(): React.JSX.Element {
   const bpmA = mix.a.track?.bpm
   const keyA = mix.a.track?.key
   const loadedA = mix.a.track !== null
+  const filterActive = filterNarrows(filterSelection, loadedA)
   const deckAFacts = useMemo(
     () => (loadedA ? { bpm: bpmA, key: keyA } : null),
     [loadedA, bpmA, keyA],

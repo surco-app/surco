@@ -436,6 +436,8 @@ interface RowProps {
 // The room each row keeps for its deck buttons in the player: three 40 px buttons (→A, →B
 // and Edit) with their gaps, held whether they show or not so no row moves when they do.
 const DECK_SLOT_PX = 3 * 40 + 2 * 4
+// The widest tempo shift the BPM slot shows in full: 99.95 would round to 100.0.
+const MAX_SHOWN_SHIFT = 99.95
 
 // Laid over the edge of the row or separator it points at, never in the flow between them:
 // a line taking 2 px of its own pushed every row below it down mid-drag, the one under the
@@ -1013,7 +1015,13 @@ const TrackRow = memo(function TrackRow({
                         <span>{Math.round(bpmOf(t) ?? 0)}</span>
                         <span data-testid="row-bpm-shift" className="text-label text-fg-faint">
                           {tr('editor.matchingMixPitch', {
-                            pitch: `${tempoShift >= 0.05 ? '+' : tempoShift <= -0.05 ? '−' : ''}${formatFixed(Math.abs(tempoShift), 1, i18n.language)}`,
+                            pitch: `${tempoShift >= 0.05 ? '+' : tempoShift <= -0.05 ? '−' : ''}${
+                              // Past 99 % the tempo is another question (half or double), and
+                              // the figure would spill out of the slot.
+                              Math.abs(tempoShift) >= MAX_SHOWN_SHIFT
+                                ? '99+'
+                                : formatFixed(Math.abs(tempoShift), 1, i18n.language)
+                            }`,
                           })}
                         </span>
                       </>
