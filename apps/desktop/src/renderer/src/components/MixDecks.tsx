@@ -245,7 +245,7 @@ function Badge({
     <span
       aria-hidden="true"
       className={`flex shrink-0 items-center justify-center font-semibold text-[var(--color-on-accent)] ${
-        small ? 'h-4 w-4 rounded text-[9px]' : 'h-[22px] w-[22px] rounded-md text-xs'
+        small ? 'h-4 w-4 rounded text-label' : 'h-[22px] w-[22px] rounded-md text-xs'
       } ${BADGE[letter]} ${dim ? 'opacity-40' : ''}`}
     >
       {letter}
@@ -712,7 +712,7 @@ function Platter({
             widest={tr('editor.matchingMixPitch', {
               pitch: `+${formatFixed(88.88, 2, i18n.language)}`,
             })}
-            className="justify-items-center text-[10px] leading-3 text-fg-dim"
+            className="justify-items-center text-label leading-3 text-fg-dim"
           >
             {deck.liveBpm !== undefined && (
               <span data-testid="mix-pitch" className="col-start-1 row-start-1">
@@ -725,7 +725,7 @@ function Platter({
           <Slot
             testid="mix-bpm"
             widest={formatFixed(888.88, 2, i18n.language)}
-            className="justify-items-center text-[20px] leading-[22px] font-bold tracking-[-0.02em]"
+            className="justify-items-center text-xl leading-[22px] font-semibold tracking-[-0.02em]"
           >
             {deck.liveBpm !== undefined && (
               <span data-testid="mix-bpm" className="col-start-1 row-start-1">
@@ -737,7 +737,7 @@ function Platter({
           <span
             data-testid="mix-platter-key"
             data-fits={hint === null ? undefined : hint === 'fits'}
-            className={`h-4 text-xs leading-4 font-bold ${
+            className={`h-4 text-xs leading-4 font-semibold ${
               hint === 'fits'
                 ? 'text-[var(--color-good-label)]'
                 : hint === 'clashes'
@@ -910,7 +910,7 @@ function DeckPanel({
           </span>
           {track ? (
             <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[15px] leading-5 font-semibold text-fg">
+              <span className="truncate text-base leading-5 font-semibold text-fg">
                 {track.title}
               </span>
               <span
@@ -988,7 +988,7 @@ function DeckPanel({
           )}
           <span
             style={{ minWidth: '7ch', textAlign: mirrored ? 'left' : 'right' }}
-            className="shrink-0 text-[20px] leading-6 font-semibold text-fg tabular-nums"
+            className="shrink-0 text-xl leading-6 font-semibold text-fg tabular-nums"
           >
             {loaded && (
               <AtHead head={head} of={atMs}>
@@ -1087,7 +1087,7 @@ function DeckPanel({
                         ? { backgroundColor: hotCueColor(hot.color), color: PAD_LETTER_COLOR }
                         : undefined
                     }
-                    className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-[9px] font-bold ${
+                    className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded text-label font-semibold ${
                       hot ? '' : 'text-[var(--color-fg-faint)]'
                     }`}
                   >
@@ -1096,7 +1096,7 @@ function DeckPanel({
                   {name && <span className="truncate">{name}</span>}
                 </span>
                 {hot && (
-                  <span className="text-[10px] leading-none text-fg-dim tabular-nums">
+                  <span className="text-label leading-none text-fg-dim tabular-nums">
                     {formatTime(hot.ms / 1000)}
                   </span>
                 )}
@@ -1123,7 +1123,7 @@ function DeckPanel({
           aria-label={tr('editor.matchingMixCue')}
           aria-disabled={off || undefined}
           onClick={off ? undefined : moved(deck.cue)}
-          className="press relative flex h-11 w-[72px] shrink-0 items-center justify-center rounded-xl bg-[var(--color-panel-2)] text-[13px] font-bold text-[var(--color-warn-label)] transition-colors hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none"
+          className="press relative flex h-11 w-[72px] shrink-0 items-center justify-center rounded-xl bg-[var(--color-panel-2)] text-section font-semibold text-[var(--color-warn-label)] transition-colors hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none"
         >
           <Tooltip label={tr('editor.matchingMixCue')} />
           CUE
@@ -1286,7 +1286,15 @@ function Meter({ letter, deck }: { letter: Letter; deck: MixDeckControls }): Rea
   )
 }
 
-function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): React.JSX.Element {
+function Channel({
+  letter,
+  deck,
+  compact,
+}: {
+  letter: Letter
+  deck: MixDeckControls
+  compact: boolean
+}): React.JSX.Element {
   const { t: tr } = useTranslation()
   const id = letter.toLowerCase()
   const knobs = [
@@ -1297,7 +1305,7 @@ function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): R
   ] as const
   return (
     <div className={`flex items-stretch gap-2 ${letter === 'B' ? 'flex-row-reverse' : ''}`}>
-      <div className="flex w-6 flex-col items-center justify-between">
+      <div className="flex w-8 flex-col items-center justify-between">
         {knobs.map(([knob, label, value, set, top]) => (
           <Knob
             key={knob}
@@ -1307,6 +1315,7 @@ function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): R
             value={value}
             topDb={top}
             onChange={set}
+            small={compact}
           />
         ))}
       </div>
@@ -1341,8 +1350,8 @@ function Mixer({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.El
       style={{ height: platterSizeOf(compact) }}
       className="flex w-[170px] justify-center gap-4"
     >
-      <Channel letter="A" deck={mix.a} />
-      <Channel letter="B" deck={mix.b} />
+      <Channel letter="A" deck={mix.a} compact={compact} />
+      <Channel letter="B" deck={mix.b} compact={compact} />
     </div>
   )
 }

@@ -34,7 +34,11 @@ const TYPE_SCALE = new Set([
   'text-xl',
   'text-figure',
 ])
-const OVER_THE_WAVE = new Set(['components/CueWave.tsx', 'components/SpectrumGlimpse.tsx'])
+const OVER_THE_WAVE = new Set([
+  'components/CueWave.tsx',
+  'components/CueWaveDetail.tsx',
+  'components/SpectrumGlimpse.tsx',
+])
 
 describe('type comes in six sizes plus the big figure, each with one job, so hierarchy reads the same everywhere', () => {
   it('sizes every text from the scale', () => {
