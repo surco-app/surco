@@ -56,8 +56,8 @@ léela para medidas y colores.
 
 1. **Pista sin rejilla o sin BPM** en A o B. El medidor 4×4 apaga esa fila, sin casilla
    encendida. El % de BPM del buscador dice «—» y nada revienta (Tarea 1 y Tarea 7).
-2. **B vacío** (todavía no hay candidata). La barra dice solo A y la tarjeta B tiene el mismo
-   tamaño, con hueco de carátula y PLAY deshabilitado (Tarea 2 y Tarea 5).
+2. **B vacío** (todavía no hay candidata). La barra dice solo A y el deck B tiene el mismo
+   tamaño, con plato de carátula neutra, anillo a 0 y PLAY deshabilitado (Tareas 2, 5 y 7).
 3. **Fichero sin carátula, o lectura que falla.** Se queda el hueco neutro del mismo tamaño, sin
    reintentos en bucle (Tarea 3).
 4. **Esc con texto en el buscador.** Borra el texto y no sale de la mezcla (Tarea 7).
@@ -189,6 +189,10 @@ léela para medidas y colores.
 
 ### Task 5: Decks con carátula, PLAY/CUE debajo y «Guardar pareja» en B
 
+> Hecha (08e7441c1..cf6f4bc3e). Su disposición en tarjeta la sustituye la Tarea 6 tras el
+> rediseño moderno; se conservan `DeckPlay`, `mix-save-pair`, los pads con el tiempo en el
+> `title` y las carátulas de la barra.
+
 **Files:**
 - Modify: `components/MixDecks.tsx` (`DeckPanel`), `components/MatchingSection.tsx` (el
   `onSave` de la tira pasa a la tarjeta B), i18n.
@@ -224,7 +228,96 @@ léela para medidas y colores.
 - [ ] **Step 4: Verde, tsc y biome.**
 - [ ] **Step 5: Commit** «Lay each mix deck out as a card with its cover above PLAY and CUE».
 
-### Task 6: Mezclador estrecho con vúmetro
+### Task 6: Ondas a todo lo ancho y cabeceras de deck en espejo
+
+**Files:**
+- Modify: `components/MixDecks.tsx` (`Lane`, `MixDecks`, `DeckPanel` y lo que salga de él),
+  `components/MatchingSection.tsx` si el contenedor de pantalla completa pone márgenes.
+- Test: `components/MixDecks.test.tsx`
+
+**Interfaces:**
+- Consumes: `TrackCover` (Tarea 3), `DeckPlay` y `mix-save-pair` (Tarea 5), `barBeat` y la
+  rejilla `{ ms, beat }[]` de cada deck.
+- Produces:
+  - Bloque de ondas `data-testid="mix-lanes"` a todo lo ancho (sin padding lateral ni borde
+    redondeado), dos filas de 88 px. La línea del «ahora» en el centro con un triángulo blanco
+    arriba y otro abajo. Se mantiene todo lo de la Tarea 4 (pastilla con badge y cuenta atrás
+    dentro, ahora abajo a la izquierda; B en ámbar).
+  - Números de compás sobre cada onda: `data-testid="mix-bar-number"`, uno por cada tiempo 1
+    visible de la rejilla, contados desde el primer tiempo 1 de la pista (el primero es 1). Sin
+    rejilla, ninguno. Se pintan en `--color-fg` al 45 %.
+  - Cabecera de deck `data-testid="mix-head-a"` / `"mix-head-b"`. B en espejo
+    (`flex-row-reverse`, texto a la derecha):
+    - carátula 40 px radio 8 con la letra en la esquina inferior;
+    - título 15 px semibold; debajo, artista · tono, y solo en B «encaja/choca» frente a A;
+    - tiempo restante 20 px tabular;
+    - en B, `mix-save-pair` junto al tiempo.
+  - La vista general queda debajo de su cabecera, a lo ancho de la mitad, 30 px.
+  - Las dos cabeceras van en dos columnas iguales con 40 px de hueco central.
+- Los controles del deck (pads, tempo, PLAY, CUE…) se quedan de momento debajo, en una fila
+  sencilla; la Tarea 7 los coloca. No se borra ningún control ni testid.
+
+- [ ] **Step 1: Tests en rojo.**
+  - «numbers each bar from the track's first downbeat» (rejilla falsa con tiempos 1..4 que
+    empieza en 3: el primer número es 1 en el primer tiempo 1).
+  - «shows no bar numbers on a track without a grid».
+  - «mirrors deck B's header and says whether its key fits A».
+  - «says nothing about A's key fitting» (el veredicto solo en B).
+  - Si un test existente lee el veredicto en A, dime qué aserción cambia antes de cambiarla.
+- [ ] **Step 2: Fallo.**
+- [ ] **Step 3: Implementar.**
+- [ ] **Step 4: Verde, tsc y biome.**
+- [ ] **Step 5: Commit** «Run the mix waves edge to edge with bar numbers and mirrored deck headers».
+
+### Task 7: Platos, pads en teselas, columna exterior y fila de transporte
+
+**Files:**
+- Modify: `components/MixDecks.tsx`, i18n si hace falta una etiqueta («SALTO», «LOOP» ya existen
+  como claves? usa las existentes; si no, claves nuevas en los 8 locales).
+- Test: `components/MixDecks.test.tsx`
+
+**Interfaces:**
+- Consumes: `TrackCover`, `Played`/`useDeckHead` para la posición, `DeckPlay`, `TempoSlider`,
+  `Nudge`, `SizeSelect`, `mix-cue`, `mix-call-*`, MASTER/SYNC/key lock tal como están.
+- Produces (fila del deck, A de izquierda a derecha y B en espejo):
+  - **Columna exterior, 64 px** `data-testid="mix-side-a|b"`: SYNC (relleno del color del deck
+    si activo), MASTER, BPM 16 px tabular, tempo vertical (el `TempoSlider` de hoy girado o en
+    `writing-mode: vertical-lr`, con el mismo rango y testids), ‹‹ ›› del nudge, el rango y el
+    key lock.
+  - **Pads** `data-testid="mix-pads-a|b"`: rejilla 4 × 2, teselas de 44 px de alto, radio 8.
+    Cada una: la letra en un cuadrito de su color, el nombre del cue (`name`) en una línea con
+    elipsis si lo tiene, y el tiempo debajo en tabular. Vacías: borde punteado y letra en
+    `--color-fg-faint`. Los testids `mix-pad-A`… y el `title` con el tiempo se mantienen.
+  - **Plato** `data-testid="mix-platter-a|b"`: círculo de `clamp(128px, 20vh, 176px)`.
+    - Fondo: `TrackCover` a tamaño completo y redondo, con un velo radial oscuro.
+    - Anillo de 5 px con `conic-gradient` del color del deck hasta la fracción sonada
+      (`data-progress` con la fracción a dos decimales) y `--color-panel-2` el resto.
+    - Resplandor del color del deck solo mientras suena (`data-playing`).
+    - En el centro: % de tempo (11 px), BPM (28 px, tabular, −0,02em), tono (12 px; en B, ámbar
+      si choca y verde si encaja; en A, `--color-fg`).
+    - El anillo se pinta por fotograma con el mismo `useDeckHead` que el resto, sin estado de
+      React por fotograma.
+  - **Fila de transporte** `data-testid="mix-transport-a|b"`: PLAY (`DeckPlay`, 84 × 44, radio
+    12, relleno del color del deck mientras suena), CUE (72 × 44, texto ámbar), SALTO ‹ n ›,
+    LOOP ‹ n ›, CALL ‹ ›. En espejo en B. El crossfader va entre las dos filas (la Tarea 8 lo
+    deja en su sitio final; aquí basta con moverlo).
+  - Orden de la franja: `[lado A][pads A][plato A][mezclador][plato B][pads B][lado B]`.
+- Ningún control desaparece: los tests existentes de SYNC, MASTER, key lock, nudge, rangos,
+  loops, saltos, CALL y pads siguen en verde sin cambiar aserciones, salvo las de colocación,
+  que debes listar antes de cambiar.
+
+- [ ] **Step 1: Tests en rojo.**
+  - «turns the platter's ring with the track» (`data-progress` sube al avanzar la posición).
+  - «lights the platter only while its deck plays».
+  - «names a pad after its cue and keeps an empty pad's letter».
+  - «shows tempo, BPM and key in the platter, the key's verdict only on B».
+  - «keeps every deck control, mirrored on B» (los testids de siempre existen en ambos decks).
+- [ ] **Step 2: Fallo.**
+- [ ] **Step 3: Implementar.**
+- [ ] **Step 4: Verde, tsc y biome.**
+- [ ] **Step 5: Commit** «Give each mix deck a platter, pad tiles and a transport row».
+
+### Task 8: Mezclador estrecho con vúmetro, entre los platos
 
 **Files:**
 - Modify: `hooks/useMixDecks.ts` (un `AnalyserNode` por deck tras el fader),
@@ -238,7 +331,8 @@ léela para medidas y colores.
   `"mix-meter-b"` que se pinta por fotograma con `requestAnimationFrame` mientras el deck suena,
   y se para cuando no suena. Verde hasta 0,8, ámbar por encima.
 - Produces: un knob en su mínimo (−26 dB) se ve en rojo (`data-cut="true"`).
-- Ancho del mezclador: unos 170 px.
+- Ancho del mezclador: unos 170 px. Va entre los dos platos (Tarea 7) y el crossfader en el
+  centro de la fila de transporte.
 
 - [ ] **Step 1: Tests en rojo.**
   - Motor: «reads each deck's level after its fader», con un `AnalyserNode` falso en el
@@ -252,7 +346,7 @@ léela para medidas y colores.
 - [ ] **Step 4: Verde.**
 - [ ] **Step 5: Commit** «Meter each mix channel's level and mark a cut EQ band».
 
-### Task 7: Buscador protagonista
+### Task 9: Buscador protagonista
 
 **Files:**
 - Create: `apps/desktop/src/renderer/src/components/MixBrowser.tsx`
@@ -321,10 +415,12 @@ léela para medidas y colores.
       no trae puntuación),
     - «Probar en B», visible al pasar el ratón o en la fila elegida.
   - El buscador ocupa todo el alto que sobra (`flex-1 min-h-0`) y la lista hace scroll.
+  - Cabeceras de columna (Título, Artista, BPM, Tono, Por qué) con las claves que ya existan en
+    la lista de pistas si las hay; atajos al pie en una línea de 28 px.
 - [ ] **Step 4: Verde, tsc y biome.**
 - [ ] **Step 5: Commit** «Make the mix's track browser the place to try tracks on B».
 
-### Task 8: Medir y revisar en la app real
+### Task 10: Medir y revisar en la app real
 
 **Files:**
 - Modify: `apps/desktop/.claude/skills/run-desktop/shoot-mix.tmp.mjs`, que es temporal, sin
@@ -333,7 +429,8 @@ léela para medidas y colores.
 - [ ] **Step 1:** Puerta entera (los tres tsc, `biome lint src scripts` y la suite completa) con
   código de salida 0.
 - [ ] **Step 2:** Compilar con `electron-vite build`, dentro de `lockf`.
-- [ ] **Step 3:** Capturas con `shoot-mix.tmp.mjs` en los 8 idiomas, a 1440 × 900 y 1280 × 800,
+- [ ] **Step 3:** Capturas con `shoot-mix.tmp.mjs` en los 8 idiomas, a 1440 × 900, 1280 × 800
+  y la ventana mínima 1080 × 620 (el plato baja a 128 px y el buscador conserva sus filas),
   en estos estados:
   - parada;
   - las dos sonando;
@@ -341,6 +438,7 @@ léela para medidas y colores.
   - con texto en el buscador.
 
   El script ya registra los elementos `mix-*` que desbordan. La lista debe salir vacía.
-- [ ] **Step 4:** Revisión visual contra el boceto y los criterios de diseño de Apple del spec.
+- [ ] **Step 4:** Revisión visual contra el boceto `Modern.dc.html` y los criterios de diseño de
+  Apple del spec.
   Corrige lo que se desvíe, con su test si es comportamiento, en commits propios.
 - [ ] **Step 5:** Informe: capturas, desbordes por idioma y qué se corrigió.
