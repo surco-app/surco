@@ -283,6 +283,19 @@ describe('the two decks full screen', () => {
     expect(mix.a.play).not.toHaveBeenCalled()
   })
 
+  // Leaving full screen leaves the mix: decks nobody can see or stop any more must not
+  // keep playing under the editor.
+  it('stops both decks when full screen closes', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    maximize()
+    expect(mix.a.pause).not.toHaveBeenCalled()
+    maximize()
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+    expect(mix.a.pause).toHaveBeenCalled()
+    expect(mix.b.pause).toHaveBeenCalled()
+  })
+
   // A button or the search in the mix keeps its own Return; folded, the list keeps its keys.
   it('leaves Return to the mix control that has the focus, and the keys alone folded', () => {
     const mix = mixOf()

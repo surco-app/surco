@@ -1044,6 +1044,17 @@ export function MixDecks({
   const { drops, phase } = useMeeting(a, b, mix.master)
   const root = useRef<HTMLDivElement>(null)
   useMixKeys(mix, root)
+  const latest = useRef(mix)
+  latest.current = mix
+  // The decks outlive the view, which only full screen shows: closing it would leave them
+  // playing under the editor with nothing on screen to stop them.
+  useEffect(
+    () => () => {
+      latest.current.a.pause()
+      latest.current.b.pause()
+    },
+    [],
+  )
   return (
     <div ref={root} data-testid="mix-decks" className="mt-3 flex min-h-0 flex-1 flex-col">
       <div className="grid min-h-[216px] flex-1 grid-cols-[7rem_minmax(0,1fr)] grid-rows-[auto_minmax(88px,1fr)_auto_minmax(88px,1fr)] gap-x-3 gap-y-1.5">
