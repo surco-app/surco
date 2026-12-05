@@ -566,7 +566,8 @@
     "pairsOf": "Parelles de {{title}}",
     "needsA": "Carrega una pista a l’A",
     "similarSeed": "Semblants a",
-    "pairedWithA": "Parella de l’A"
+    "pairedWithA": "Parella de l’A",
+    "pairsNeedLibrary": "Les parelles es desen a la biblioteca d’un programa DJ"
   },
   "commands": {
     "add": "Afegir fitxers",

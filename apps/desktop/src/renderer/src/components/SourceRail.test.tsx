@@ -540,6 +540,19 @@ describe('SourceRail', () => {
       expect(props.onPairs).not.toHaveBeenCalled()
     })
 
+    // A track from Tracks lives in no DJ library, and the pairs are kept in one: Parejas stays
+    // in place, dimmed, saying why, while Suenan como still searches.
+    it('keeps Pairs off with its reason when A comes from no DJ library', () => {
+      const props = renderTools({ pairsOff: i18n.t('player.pairsNeedLibrary') })
+      const pairs = screen.getByTestId('rail-pairs')
+      expect(pairs).toHaveAttribute('aria-disabled', 'true')
+      expect(pairs).toHaveAccessibleDescription(i18n.t('player.pairsNeedLibrary'))
+      fireEvent.click(pairs)
+      expect(props.onPairs).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('rail-similar'))
+      expect(props.onSimilar).toHaveBeenCalledTimes(1)
+    })
+
     // The engine off is not a dead end: the button looks off but still asks to turn it on.
     it('invites to turn on the similar engine when it is off', () => {
       const props = renderTools({ similarReady: false })

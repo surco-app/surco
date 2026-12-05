@@ -62,6 +62,8 @@ export function SourceRail({
     similarReady: boolean
     onSimilar: () => void
     onPairs: () => void
+    // Why A's pairs cannot be listed though A holds a track.
+    pairsOff?: string
     view: 'similar' | 'pairs' | null
   }
 }): React.JSX.Element {
@@ -220,7 +222,7 @@ export function SourceRail({
             <MatchingIcon size={22} />,
             player.view === 'pairs',
             player.onPairs,
-            { testid: 'rail-pairs', off: player.loaded ? undefined : tr('player.needsA') },
+            { testid: 'rail-pairs', off: player.loaded ? player.pairsOff : tr('player.needsA') },
           )}
         </>
       )}

@@ -566,7 +566,8 @@
     "pairsOf": "{{title}} のペア",
     "needsA": "A にトラックを読み込んで",
     "similarSeed": "似ている曲の基準",
-    "pairedWithA": "A とペア"
+    "pairedWithA": "A とペア",
+    "pairsNeedLibrary": "ペアはDJライブラリに保存されます"
   },
   "commands": {
     "add": "ファイル追加",

@@ -6456,6 +6456,51 @@ describe('App source playlists', () => {
         },
       })
 
+    // Vicent pairs in rekordbox: there A's pairs are read by rekordbox's own ids, the saved
+    // ones from its Matching and the suggested ones from its history, and a track rekordbox
+    // holds twice under two ids is still one row.
+    it("lists a rekordbox A's saved and suggested pairs once each and marks the saved ones", async () => {
+      await openFactory({
+        dj: playedReads({
+          playedTogether: vi.fn<ProgramReads['playedTogether']>().mockResolvedValue([
+            ['c-l1', 'c-l2'],
+            ['c-l1', 'c-l2'],
+            ['c-l1', 'c-l2'],
+            ['c-l1', 'c-l9'],
+            ['c-l1', 'c-l9'],
+            ['c-l1', 'c-l9'],
+          ]),
+          collection: vi.fn<ProgramReads['collection']>().mockResolvedValue([
+            { contentId: 'c-l1', path: '/m/a.wav', title: 'Alpha', artist: 'DJ' },
+            { contentId: 'c-l2', path: '/m/b.wav', title: 'Bravo', artist: 'DJ' },
+            { contentId: 'c-l3', path: '/m/c.wav', title: 'Charlie', artist: 'DJ' },
+            { contentId: 'c-l9', path: '/m/c.wav', title: 'Charlie', artist: 'DJ' },
+          ]),
+        }),
+      })
+      fireEvent.click(rowTitled('Alpha'))
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('Alpha'))
+      await waitFor(() =>
+        expect(within(rowTitled('Charlie')).getByTestId('row-pair')).toBeInTheDocument(),
+      )
+      expect(within(rowTitled('Bravo')).queryByTestId('row-pair')).toBeNull()
+      expect(within(rowTitled('Alpha')).queryByTestId('row-pair')).toBeNull()
+      fireEvent.click(screen.getByTestId('rail-pairs'))
+      // Until the pairs are read the playlist stays: an empty list for a moment reads as A
+      // having no pairs at all.
+      expect(screen.queryAllByTestId('track-row').length).toBeGreaterThan(0)
+      await waitFor(() =>
+        expect(screen.getAllByTestId('track-title').map((t) => t.textContent)).toEqual([
+          'Charlie',
+          'Bravo',
+        ]),
+      )
+      expect(screen.getByTestId('active-filter-similar')).toHaveTextContent(
+        i18n.t('player.pairsOf', { title: 'Alpha' }),
+      )
+    })
+
     it('suggests in Matching the pairs played back to back three times and pairs one in a click', async () => {
       const match = vi.fn<ProgramReads['match']>().mockResolvedValue({ applied: true })
       await openFactory({ dj: playedReads({ match }) })
@@ -21072,8 +21117,10 @@ describe('App Similar to list', () => {
     played = [],
     saturday = ['/m/a.wav', '/m/b.wav'],
     over = {},
+    dj,
   }: {
     on?: boolean
+    dj?: Parameters<typeof djReads>[0]
     status?: SimilarStatus['state']
     ranked?: string[]
     collection?: string[]
@@ -21089,21 +21136,24 @@ describe('App Similar to list', () => {
     setApi({
       getSettings: vi.fn().mockResolvedValue(settings({ similarSound: on })),
       readTags: vi.fn(async (path: string) => TITLES[path.normalize('NFC')] ?? {}),
-      dj: djReads({
-        traktor: {
-          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
-          tree: vi.fn<ProgramReads['tree']>(tree),
-          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
-          playlist: vi.fn<ProgramReads['playlist']>(async (id: string) =>
-            id === ALL_TRACKS_ID
-              ? collection.map(entry)
-              : id === 'u2'
-                ? [entry('/m/c.wav')]
-                : saturday.map(entry),
-          ),
-          playedTogether: vi.fn<ProgramReads['playedTogether']>().mockResolvedValue(played),
+      dj: djReads(
+        {
+          traktor: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi.fn<ProgramReads['tree']>(tree),
+            recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+            playlist: vi.fn<ProgramReads['playlist']>(async (id: string) =>
+              id === ALL_TRACKS_ID
+                ? collection.map(entry)
+                : id === 'u2'
+                  ? [entry('/m/c.wav')]
+                  : saturday.map(entry),
+            ),
+            playedTogether: vi.fn<ProgramReads['playedTogether']>().mockResolvedValue(played),
+          },
         },
-      }),
+        dj,
+      ),
       similar: {
         status: async () => ({ state: status }) as SimilarStatus,
         onStatus,
@@ -21851,6 +21901,84 @@ describe('App Similar to list', () => {
       fireEvent.keyDown(window, { key: 'Escape' })
       await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
       expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    })
+
+    // Lista is one Esc away from the player whatever was open: the view goes with the first,
+    // the player with the second.
+    it('goes back to Lista with a second Esc after leaving a view', async () => {
+      similarApi()
+      await toPlayerWithAlpha()
+      fireEvent.click(screen.getByTestId('rail-similar'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(screen.queryByTestId('mix-decks')).toBeNull()
+    })
+
+    // The pairs are read from the library, not heard: the engine going away mid-view leaves
+    // them where they are.
+    it('keeps the pairs open when the similar engine goes away', async () => {
+      let emit: (status: SimilarStatus) => void = () => {}
+      similarApi({
+        onStatus: (cb) => {
+          emit = cb
+          return () => {}
+        },
+        over: {
+          matchingPairs: vi
+            .fn<Api['matchingPairs']>()
+            .mockResolvedValue([['/m/a.wav', '/m/c.wav']]),
+        },
+      })
+      await toPlayerWithAlpha()
+      fireEvent.click(screen.getByTestId('rail-pairs'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+      act(() => emit({ state: 'off' }))
+      await act(async () => {})
+      expect(titles()).toEqual(['Charlie'])
+      expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument()
+    })
+
+    // A was loaded in Traktor and the DJ went browsing Engine: A's pairs live in Traktor, so the
+    // button brings Traktor's tab forward and the view opens there instead of closing at once.
+    it("opens A's pairs in A's program from another program's tab", async () => {
+      similarApi({
+        over: {
+          matchingPairs: vi
+            .fn<Api['matchingPairs']>()
+            .mockResolvedValue([['/m/a.wav', '/m/c.wav']]),
+        },
+        dj: {
+          engine: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi
+              .fn<ProgramReads['tree']>()
+              .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 1 }]),
+            recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockResolvedValue([
+                { path: '/m/b.wav', separator: false, meta: {}, contentId: 'engine:12' },
+              ]),
+          },
+        },
+      })
+      await toPlayerWithAlpha()
+      fireEvent.click(await screen.findByTestId('source-rail-engine'))
+      fireEvent.click(await screen.findByTestId('source-node-7'))
+      await waitFor(() => expect(titles()).toEqual(['Bravo']))
+      fireEvent.click(screen.getByTestId('rail-pairs'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+      expect(screen.getByTestId('source-rail-traktor')).toHaveAttribute('aria-pressed', 'true')
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      })
+      expect(titles()).toEqual(['Charlie'])
+      expect(screen.getByTestId('active-filter-similar')).toHaveTextContent(
+        i18n.t('player.pairsOf', { title: 'a.wav' }),
+      )
     })
 
     // A pair already saved with A is a B the DJ knows works, so the list says which rows are.

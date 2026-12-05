@@ -566,7 +566,8 @@
     "pairsOf": "Pairs of {{title}}",
     "needsA": "Load a track on A",
     "similarSeed": "Similar to",
-    "pairedWithA": "Paired with A"
+    "pairedWithA": "Paired with A",
+    "pairsNeedLibrary": "Pairs are kept in a DJ library"
   },
   "commands": {
     "add": "Add files",

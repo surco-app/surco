@@ -2715,7 +2715,12 @@ export default function App(): React.JSX.Element {
         e.path && !e.separator ? [[e.path.normalize('NFC'), e] as const] : [],
       ),
     )
-    if (similarTo.pairs) return (pairPaths ?? []).flatMap((path) => byPath.get(path) ?? [])
+    // Until the pairs and the collection are read the playlist stays: an empty list for a
+    // moment would read as A having no pairs.
+    if (similarTo.pairs)
+      return similarAll && pairPaths
+        ? pairPaths.flatMap((path) => byPath.get(path) ?? [])
+        : undefined
     const seed = byPath.get(similarTo.seedPath.normalize('NFC')) ?? {
       path: similarTo.seedPath,
       separator: false,
@@ -4450,12 +4455,14 @@ export default function App(): React.JSX.Element {
   const similarStatus = useSimilarStatus()
   const similarReady = settings?.similarSound === true && similarStatus.state === 'ready'
   // Only a change away from ready closes the view: right after the download the status may
-  // still read off for a moment while the view is already opening.
+  // still read off for a moment while the view is already opening. The pairs are read from
+  // the library, not heard, so they stay.
   const wasReady = useRef(false)
+  const pairsShown = similarTo?.pairs === true
   useEffect(() => {
-    if (wasReady.current && similarStatus.state !== 'ready') closeSimilar()
+    if (wasReady.current && similarStatus.state !== 'ready' && !pairsShown) closeSimilar()
     wasReady.current = similarStatus.state === 'ready'
-  }, [similarStatus.state, closeSimilar])
+  }, [similarStatus.state, closeSimilar, pairsShown])
   const matchingSeed = inRekordbox
     ? collectionById.get(selectedContentId ?? '')
     : matchingSelfPath
@@ -4629,22 +4636,23 @@ export default function App(): React.JSX.Element {
         : undefined,
     [sourceProgram, inRekordbox],
   )
+  // Undefined while the pairs are still being read.
   const savedPairsOf = useCallback(
-    (self: string): MatchingPartner[] =>
+    (self: string): MatchingPartner[] | undefined =>
       inRekordbox
         ? afterQueue && (matchingEntries || !writtenPairs?.length)
           ? partnersOf(afterQueue.pairs, self, matchingEntries ?? [], {
               collection: collectionById,
               waiting: afterQueue.waiting,
             })
-          : []
-        : (pathPartnersOf?.(self) ?? []),
+          : undefined
+        : pathPartnersOf?.(self),
     [inRekordbox, afterQueue, matchingEntries, writtenPairs, collectionById, pathPartnersOf],
   )
   const selfA = selfOf(deckA)
   const pairedWithA = useMemo(() => {
     if (!selfA) return undefined
-    const partners = new Set(savedPairsOf(selfA).map((p) => p.contentId))
+    const partners = new Set((savedPairsOf(selfA) ?? []).map((p) => p.contentId))
     return new Set(
       scopeTracks.flatMap((t) =>
         partners.has(
@@ -4655,12 +4663,13 @@ export default function App(): React.JSX.Element {
       ),
     )
   }, [selfA, savedPairsOf, scopeTracks, inRekordbox, playlistScope])
-  // The saved pairs first, as the DJ chose them, then the ones the history suggests.
+  // The saved pairs first, as the DJ chose them, then the ones the history suggests, each file
+  // once: rekordbox can hold one file under two ids.
   const pairSelf = similarTo?.pairs ? selfOf(similarTo.deckTrack) : undefined
   const pairViewPaths = useMemo(() => {
-    if (!similarTo?.pairs) return undefined
-    if (!pairSelf) return []
-    const saved = savedPairsOf(pairSelf).map((p) => p.path)
+    if (!similarTo?.pairs || !pairSelf) return undefined
+    const saved = savedPairsOf(pairSelf)?.map((p) => p.path)
+    if (!saved) return undefined
     const suggested = matchingSuggestions.flatMap(({ pair: [a, b] }) => {
       const other = a === pairSelf ? b : b === pairSelf ? a : null
       const path = other ? suggestionTracks.get(other)?.path : undefined
@@ -6047,6 +6056,8 @@ export default function App(): React.JSX.Element {
                           similarReady: similarStatus.state === 'ready',
                           onSimilar: () => findDeckSimilar('a'),
                           onPairs: () => showDeckView('a', true),
+                          pairsOff:
+                            deckA?.program === 'files' ? tr('player.pairsNeedLibrary') : undefined,
                           view: similarTo ? (similarTo.pairs ? 'pairs' : 'similar') : null,
                         }
                       : undefined

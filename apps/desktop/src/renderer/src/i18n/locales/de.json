@@ -566,7 +566,8 @@
     "pairsOf": "Paare von {{title}}",
     "needsA": "Lade einen Track auf A",
     "similarSeed": "Ähnlich wie",
-    "pairedWithA": "Paar mit A"
+    "pairedWithA": "Paar mit A",
+    "pairsNeedLibrary": "Paare werden in einer DJ-Bibliothek gespeichert"
   },
   "commands": {
     "add": "Dateien hinzufügen",
