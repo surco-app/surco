@@ -8,6 +8,7 @@ import type { CollectionTrack, TrackCueRow } from '../../../shared/types'
 import { clearMaximizedSection } from '../hooks/useEditorSections'
 import type { MixDeckControls, MixDecks } from '../hooks/useMixDecks'
 import i18n from '../i18n'
+import { runKeyClaim } from '../lib/spaceClaim'
 import { MatchingSection } from './MatchingSection'
 
 const SEED: CollectionTrack = {
@@ -247,6 +248,53 @@ describe('the two decks full screen', () => {
     expect(mix.a.jumpCall).toHaveBeenCalledWith(1)
     fireEvent.click(deck('b').getByTestId('mix-pad-B'))
     expect(mix.b.jumpHot).toHaveBeenCalledWith(1)
+  })
+
+  // Full screen the window is the mix: Space and Return start or stop both decks so the DJ
+  // hears the blend, and never reach the list behind, whose Return opens the mini player
+  // and whose arrows would change the track on A.
+  it('starts and stops both decks from the keyboard, keeping the keys from the list', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    const row = document.createElement('button')
+    const rowKey = vi.fn()
+    row.addEventListener('keydown', rowKey)
+    document.body.append(row)
+    maximize()
+    row.focus()
+    fireEvent.keyDown(row, { key: 'Enter' })
+    expect(rowKey).not.toHaveBeenCalled()
+    expect(mix.a.play).toHaveBeenCalled()
+    expect(mix.b.play).toHaveBeenCalled()
+    expect(runKeyClaim('play')).toBe(true)
+    expect(mix.a.play).toHaveBeenCalledTimes(2)
+    expect(runKeyClaim('next')).toBe(true)
+    expect(runKeyClaim('list-top')).toBe(true)
+    row.remove()
+  })
+
+  it('stops both from the keyboard when either plays', () => {
+    const mix = mixOf()
+    renderSection({ ...mix, b: { ...mix.b, playing: true } })
+    maximize()
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    expect(mix.a.pause).toHaveBeenCalled()
+    expect(mix.b.pause).toHaveBeenCalled()
+    expect(mix.a.play).not.toHaveBeenCalled()
+  })
+
+  // A button or the search in the mix keeps its own Return; folded, the list keeps its keys.
+  it('leaves Return to the mix control that has the focus, and the keys alone folded', () => {
+    const mix = mixOf()
+    renderSection(mix)
+    expect(runKeyClaim('play')).toBe(false)
+    maximize()
+    const pad = deck('a').getByTestId('mix-pad-A')
+    pad.focus()
+    fireEvent.keyDown(pad, { key: 'Enter' })
+    expect(mix.a.play).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, { key: 'Enter', metaKey: true })
+    expect(mix.a.play).not.toHaveBeenCalled()
   })
 
   // The pads are the DJ's hot cues at a glance: each in its colour with where it sits.

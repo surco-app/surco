@@ -41,10 +41,12 @@ import {
 } from '../lib/cuePlayhead'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { formatTime } from '../lib/duration'
+import { isTypingTarget } from '../lib/keymap'
 import { barsToDrop, beatPhase, dropMeeting, keyHint } from '../lib/mixTest'
 import { formatFixed } from '../lib/numberFormat'
 import { cueLetter } from '../lib/rowCues'
 import { useAppSettings } from '../lib/settingsContext'
+import { claimKeys } from '../lib/spaceClaim'
 import { CuePlayButton } from './CueDeck'
 import { AtHead } from './CuesSection'
 import { CueWave, type WaveCue } from './CueWave'
@@ -957,6 +959,62 @@ export function MixQuantize({ mix }: { mix: Decks }): React.JSX.Element {
   )
 }
 
+const ignore = () => {}
+
+// Full screen the window is the mix, so its keys are the mix's. Space and Return start or
+// stop both decks, to hear the blend, while each deck's ▶ stays its own. The list stays
+// mounted behind: its Return opens the mini player and its arrows would change the track
+// on A, so they never get there. A control in the mix keeps its own Return.
+function useMixKeys(mix: Decks, root: React.RefObject<HTMLDivElement | null>): void {
+  const both = useRef(() => {})
+  both.current = () => {
+    if (mix.a.playing || mix.b.playing) {
+      mix.a.pause()
+      mix.b.pause()
+    } else {
+      mix.a.play()
+      mix.b.play()
+    }
+  }
+  useEffect(() => {
+    const release = claimKeys(
+      {
+        play: () => both.current(),
+        next: ignore,
+        prev: ignore,
+        'list-top': ignore,
+        'list-bottom': ignore,
+        'list-page-up': ignore,
+        'list-page-down': ignore,
+        'section-next': ignore,
+        'section-prev': ignore,
+        remove: ignore,
+        'process-current': ignore,
+        'clear-meta': ignore,
+        'process-all': ignore,
+        'derive-tags': ignore,
+      },
+      { over: true },
+    )
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (e.isComposing) return
+      const at = e.target instanceof Element ? e.target : null
+      if (isTypingTarget(at as HTMLElement | null)) return
+      const own = at?.closest?.('button, a, [role="button"], [role="option"]')
+      if (own && root.current?.contains(own)) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (!e.repeat) both.current()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      release()
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [root])
+}
+
 // The mix the Matching section opens full screen, laid out as rekordbox's two-deck view:
 // both zoomed waves stacked on top so the beats stand one above the other, each deck's
 // panel either side of a DJM channel strip, and what to try next underneath. The editor
@@ -984,8 +1042,10 @@ export function MixDecks({
   const a = useDeckView('A', mix.a, mix.a.track ?? seed)
   const b = useDeckView('B', mix.b, mix.b.track ?? candidate)
   const { drops, phase } = useMeeting(a, b, mix.master)
+  const root = useRef<HTMLDivElement>(null)
+  useMixKeys(mix, root)
   return (
-    <div data-testid="mix-decks" className="mt-3 flex min-h-0 flex-1 flex-col">
+    <div ref={root} data-testid="mix-decks" className="mt-3 flex min-h-0 flex-1 flex-col">
       <div className="grid min-h-[216px] flex-1 grid-cols-[7rem_minmax(0,1fr)] grid-rows-[auto_minmax(88px,1fr)_auto_minmax(88px,1fr)] gap-x-3 gap-y-1.5">
         <DropsPill drops={drops} onAlign={mix.alignDrops} />
         <Lane view={a} zoom={zoom} onZoom={onZoom} />
