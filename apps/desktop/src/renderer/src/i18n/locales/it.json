@@ -1044,7 +1044,7 @@
     "matchingMixCue": "Torna al punto di cue",
     "matchingMixPitch": "{{pitch}}%",
     "matchingMixEmpty": "Scegli un brano qui sotto per caricarlo qui",
-    "matchingMixToDrop": "−{{bars}} battute",
+    "mixDropIn": "drop tra {{bars}} battute",
     "matchingMixTogether_one": "Entrambi i drop tra {{count}} battuta",
     "matchingMixTogether_other": "Entrambi i drop tra {{count}} battute",
     "matchingMixLate": "B in ritardo di {{beats}} battiti",

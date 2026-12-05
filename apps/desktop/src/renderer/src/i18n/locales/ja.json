@@ -1044,7 +1044,7 @@
     "matchingMixCue": "キューポイントに戻る",
     "matchingMixPitch": "{{pitch}}%",
     "matchingMixEmpty": "下のトラックを選ぶとここに読み込まれます",
-    "matchingMixToDrop": "−{{bars}} 小節",
+    "mixDropIn": "{{bars}} 小節後にドロップ",
     "matchingMixTogether_one": "{{count}} 小節後に両方のドロップ",
     "matchingMixTogether_other": "{{count}} 小節後に両方のドロップ",
     "matchingMixLate": "B が {{beats}} 拍遅い",

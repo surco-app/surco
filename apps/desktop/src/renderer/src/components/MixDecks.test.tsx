@@ -547,16 +547,31 @@ describe('the two decks full screen', () => {
   })
 
   // The countdown a DJ reads before bringing the other track in: bars to this deck's next
-  // drop, gone once the last one has passed.
-  it('counts each lane down to its next drop', async () => {
+  // drop, gone once the last one has passed. It sits inside the wave so the lane can stay low.
+  it('counts each lane down to its next drop inside the lane', async () => {
     const mix = mixOf()
     mix.a = { ...mix.a, drops: [20_000], position: () => 4_000 }
     mix.b = { ...mix.b, drops: [2_000], position: () => 4_000 }
     renderSection(mix)
     maximize()
-    await waitFor(() => expect(lane('a').getByTestId('mix-to-drop')).toHaveTextContent('−8.0 bars'))
+    await waitFor(() =>
+      expect(lane('a').getByTestId('mix-to-drop')).toHaveTextContent('drop in 8.0 bars'),
+    )
     expect(lane('b').queryByTestId('mix-to-drop')).toBeNull()
     expect(lane('b').getByTestId('mix-to-drop-sizer')).toBeInTheDocument()
+    expect(lane('a').getByTestId('mix-detail-slot')).toContainElement(
+      lane('a').getByTestId('mix-to-drop'),
+    )
+  })
+
+  // B's wave in B's amber is what tells the two lanes apart at a glance, like the badge.
+  it("draws B's wave in B's colour", async () => {
+    renderSection(mixOf())
+    maximize()
+    await waitFor(() =>
+      expect(lane('b').getByTestId('cue-detail')).toHaveAttribute('data-tone', 'amber'),
+    )
+    expect(lane('a').getByTestId('cue-detail')).toHaveAttribute('data-tone', 'accent')
   })
 
   // Both drops breaking together is what the DJ is trying: told so while both play, or how

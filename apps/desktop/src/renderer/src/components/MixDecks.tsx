@@ -243,40 +243,37 @@ function Lane({
   const { t: tr, i18n } = useTranslation()
   const { letter, deck, track, head, analysed, loading, loaded } = view
   return (
-    <div
-      data-testid={`mix-lane-${letter.toLowerCase()}`}
-      className="col-span-2 grid min-h-0 grid-cols-subgrid"
-    >
-      <div className="flex min-w-0 flex-col items-start justify-center gap-1.5">
-        <Badge letter={letter} dim={!track} />
-        <Slot
-          testid="mix-to-drop"
-          widest={tr('editor.matchingMixToDrop', { bars: formatFixed(888.8, 1, i18n.language) })}
-          className="whitespace-nowrap text-xs font-semibold text-[var(--color-danger-label)]"
-        >
-          <AtHead
-            head={head}
-            of={(ms) => {
-              const bars = barsToDrop(view.beats, deck.drops, ms)
-              return bars === null ? null : Math.floor(bars * 10) / 10
-            }}
-          >
-            {(bars) =>
-              bars !== null && (
-                <span data-testid="mix-to-drop" className="col-start-1 row-start-1">
-                  {tr('editor.matchingMixToDrop', { bars: formatFixed(bars, 1, i18n.language) })}
-                </span>
-              )
-            }
-          </AtHead>
-        </Slot>
-      </div>
+    <div data-testid={`mix-lane-${letter.toLowerCase()}`} className="min-h-0">
       <div
         data-testid="mix-detail-slot"
-        className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md ${
+        className={`relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-md ${
           track ? '' : 'border border-dashed border-[var(--color-line-strong)]'
         }`}
       >
+        <div className="pointer-events-none absolute top-2 left-2 z-20 flex items-center gap-1.5 rounded-md bg-[var(--color-panel)]/85 py-0.5 pr-1.5 pl-0.5">
+          <Badge letter={letter} dim={!track} />
+          <Slot
+            testid="mix-to-drop"
+            widest={tr('editor.mixDropIn', { bars: formatFixed(888.8, 1, i18n.language) })}
+            className="whitespace-nowrap text-xs font-semibold text-[var(--color-fg)]"
+          >
+            <AtHead
+              head={head}
+              of={(ms) => {
+                const bars = barsToDrop(view.beats, deck.drops, ms)
+                return bars === null ? null : Math.floor(bars * 10) / 10
+              }}
+            >
+              {(bars) =>
+                bars !== null && (
+                  <span data-testid="mix-to-drop" className="col-start-1 row-start-1">
+                    {tr('editor.mixDropIn', { bars: formatFixed(bars, 1, i18n.language) })}
+                  </span>
+                )
+              }
+            </AtHead>
+          </Slot>
+        </div>
         {analysed ? (
           <AtHead head={head} of={atMs}>
             {(playheadMs) => (
@@ -289,6 +286,7 @@ function Lane({
                 playing={deck.playing}
                 bars={zoom}
                 quantize="beat"
+                tone={letter === 'B' ? 'amber' : 'accent'}
                 onScrub={view.seek}
                 onZoom={onZoom}
               />
@@ -1071,7 +1069,7 @@ export function MixDecks({
         drops={<DropsPill drops={drops} onAlign={mix.alignDrops} />}
         quantize={<MixQuantize mix={mix} />}
       />
-      <div className="mt-3 grid min-h-[182px] flex-1 grid-cols-[7rem_minmax(0,1fr)] grid-rows-[minmax(88px,1fr)_minmax(88px,1fr)] gap-x-3 gap-y-1.5">
+      <div className="mt-3 grid shrink-0 grid-cols-1 grid-rows-[64px_64px] gap-y-1">
         <Lane view={a} zoom={zoom} onZoom={onZoom} />
         <Lane view={b} zoom={zoom} onZoom={onZoom} />
       </div>

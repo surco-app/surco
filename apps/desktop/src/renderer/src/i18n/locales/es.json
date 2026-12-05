@@ -1044,7 +1044,7 @@
     "matchingMixCue": "Volver al punto de cue",
     "matchingMixPitch": "{{pitch}} %",
     "matchingMixEmpty": "Elige una pista abajo para cargarla aquí",
-    "matchingMixToDrop": "−{{bars}} compases",
+    "mixDropIn": "drop en {{bars}} compases",
     "matchingMixTogether_one": "Los dos drops en {{count}} compás",
     "matchingMixTogether_other": "Los dos drops en {{count}} compases",
     "matchingMixLate": "B entra {{beats}} tiempos tarde",
