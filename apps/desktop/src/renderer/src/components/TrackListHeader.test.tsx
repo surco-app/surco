@@ -818,4 +818,20 @@ describe('TrackListHeader filters against A', () => {
     renderHeader({ similar: { title: 'Alpha', onClose: vi.fn() } })
     expect(screen.queryByTestId('similar-seed-a')).toBeNull()
   })
+
+  // On a 1280 × 800 window under the decks, a line of its own for the seed and its chip cost
+  // the list its fifth row; the toolbar row has the room.
+  it('keeps the sound-alike seed and its chip on the toolbar row', () => {
+    renderHeader({
+      similar: {
+        title: 'Alpha',
+        onClose: vi.fn(),
+        seed: { deck: 'a', loaded: { a: true, b: true }, onPick: vi.fn() },
+      },
+    })
+    const toolbar = screen.getByTestId('track-list-toolbar')
+    expect(toolbar).toContainElement(screen.getByTestId('similar-seed-a'))
+    expect(toolbar).toContainElement(screen.getByTestId('active-filter-similar'))
+    expect(screen.queryByTestId('active-filters')).toBeNull()
+  })
 })

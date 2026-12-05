@@ -325,38 +325,25 @@ function FilterChip({
   )
 }
 
-// The filters in use, laid out under the list's toolbar, each with its ✕. Once two are on
-// the trigger only says "Filters 23", so this row is where the user reads which ones, and
-// drops one without opening the menu. A Similar to list leads it: the trigger cannot say
-// that the playlist itself is set aside.
-export function ActiveFilters({
-  value,
-  onChange,
-  librarySource,
-  similar,
-}: {
-  value: FilterSelection
-  onChange: (next: FilterSelection) => void
-  librarySource: LibrarySource
-  similar?: {
-    title: string
-    onClose: () => void
-    pairs?: boolean
-    // In the player the view starts from a deck, and the DJ can move it to the other one.
-    seed?: {
-      deck: 'a' | 'b' | null
-      loaded: { a: boolean; b: boolean }
-      onPick: (deck: 'a' | 'b') => void
-    }
+type Similar = {
+  title: string
+  onClose: () => void
+  pairs?: boolean
+  // In the player the view starts from a deck, and the DJ can move it to the other one.
+  seed?: {
+    deck: 'a' | 'b' | null
+    loaded: { a: boolean; b: boolean }
+    onPick: (deck: 'a' | 'b') => void
   }
-}): React.JSX.Element | null {
+}
+
+// A Similar to list on the toolbar row, beside the sort: the trigger cannot say that the
+// playlist itself is set aside, and a line of its own under the decks cost the list a row.
+export function SimilarLead({ similar }: { similar: Similar }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const active = activeFilters(value, librarySource, tr)
-  const chips = active.length < 2 ? [] : active
-  if (chips.length === 0 && !similar) return null
-  const seed = similar?.seed
+  const seed = similar.seed
   return (
-    <ul data-testid="active-filters" className="flex flex-wrap gap-1 px-2 pb-2">
+    <ul data-testid="similar-lead" className="flex min-w-0 items-center gap-1 pl-1">
       {seed && (
         <li>
           <fieldset
@@ -390,15 +377,34 @@ export function ActiveFilters({
           </fieldset>
         </li>
       )}
-      {similar && (
-        <FilterChip
-          testid="active-filter-similar"
-          Icon={similar.pairs ? PairsIcon : AudioWaveform}
-          label={similar.title}
-          onRemove={similar.onClose}
-        />
-      )}
-      {chips.map(({ axis, Icon, label }) => (
+      <FilterChip
+        testid="active-filter-similar"
+        Icon={similar.pairs ? PairsIcon : AudioWaveform}
+        label={similar.title}
+        onRemove={similar.onClose}
+      />
+    </ul>
+  )
+}
+
+// The filters in use, laid out under the list's toolbar, each with its ✕. Once two are on
+// the trigger only says "Filters 23", so this row is where the user reads which ones, and
+// drops one without opening the menu.
+export function ActiveFilters({
+  value,
+  onChange,
+  librarySource,
+}: {
+  value: FilterSelection
+  onChange: (next: FilterSelection) => void
+  librarySource: LibrarySource
+}): React.JSX.Element | null {
+  const { t: tr } = useTranslation()
+  const active = activeFilters(value, librarySource, tr)
+  if (active.length < 2) return null
+  return (
+    <ul data-testid="active-filters" className="flex flex-wrap gap-1 px-2 pb-2">
+      {active.map(({ axis, Icon, label }) => (
         <FilterChip
           key={axis}
           testid={`active-filter-${axis}`}

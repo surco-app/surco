@@ -42,7 +42,7 @@ import { ignoreDisabledClick } from '../lib/menuStep'
 import type { FilterSelection, FilterTab, TrackSort } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { type MenuPlacement, placeMenu, useCloseOnMove, useKeepInWindow } from './menuPlacement'
-import { ActiveFilters, QualityFilterBar } from './QualityFilterBar'
+import { ActiveFilters, QualityFilterBar, SimilarLead } from './QualityFilterBar'
 import { SearchInput } from './SearchInput'
 import { Select } from './Select'
 import { useSplitMenu } from './SplitButton'
@@ -66,7 +66,7 @@ interface Props {
   // With a track on deck A the list offers the one-tap filters against it.
   deckALoaded?: boolean
   librarySource: LibrarySource
-  similar?: React.ComponentProps<typeof ActiveFilters>['similar']
+  similar?: React.ComponentProps<typeof SimilarLead>['similar']
   tab: FilterTab
   // The per-bucket counts and the format list the filter bar offers.
   qualityTally: React.ComponentProps<typeof QualityFilterBar>['tally']
@@ -464,6 +464,7 @@ export function TrackListHeader({
                 </button>
               ))}
             {viewAction}
+            {similar && <SimilarLead similar={similar} />}
           </QualityFilterBar>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
@@ -610,7 +611,6 @@ export function TrackListHeader({
         value={filterSelection}
         onChange={setFilterSelection}
         librarySource={librarySource}
-        similar={similar}
       />
       {viewMenu && (
         <ViewMenu

@@ -8,7 +8,7 @@ import { EMPTY_FILTER, type FilterSelection, type qualityCounts } from '../lib/t
 import { hoverTooltip } from '../test/tooltip'
 import { SECTION_HOVER_DELAY } from './FilterBar'
 import { ModalShell } from './ModalShell'
-import { ActiveFilters, QualityFilterBar } from './QualityFilterBar'
+import { ActiveFilters, QualityFilterBar, SimilarLead } from './QualityFilterBar'
 
 afterEach(cleanup)
 
@@ -1172,19 +1172,12 @@ describe('ActiveFilters', () => {
   })
 })
 
-describe('ActiveFilters in a Similar to list', () => {
+describe('SimilarLead', () => {
   // The list no longer shows the playlist: the pill says why and is the way back, even with
   // no other filter on.
   it('names the starting track and closes the list from its ✕', () => {
     const onClose = vi.fn()
-    render(
-      <ActiveFilters
-        value={sel()}
-        onChange={vi.fn()}
-        librarySource="engineDj"
-        similar={{ title: 'Strings of Life', onClose }}
-      />,
-    )
+    render(<SimilarLead similar={{ title: 'Strings of Life', onClose }} />)
     expect(screen.getByTestId('active-filter-similar')).toHaveTextContent('Strings of Life')
     const remove = screen.getByTestId('active-filter-similar-remove')
     expect(remove).toHaveAccessibleName('Remove Strings of Life')
@@ -1194,12 +1187,14 @@ describe('ActiveFilters in a Similar to list', () => {
 
   it('keeps a single filter on the trigger beside it, without a second chip', () => {
     render(
-      <ActiveFilters
-        value={sel({ quality: 'good' })}
-        onChange={vi.fn()}
-        librarySource="engineDj"
-        similar={{ title: 'Strings of Life', onClose: vi.fn() }}
-      />,
+      <>
+        <SimilarLead similar={{ title: 'Strings of Life', onClose: vi.fn() }} />
+        <ActiveFilters
+          value={sel({ quality: 'good' })}
+          onChange={vi.fn()}
+          librarySource="engineDj"
+        />
+      </>,
     )
     expect(screen.getAllByRole('listitem').map((c) => c.getAttribute('data-testid'))).toEqual([
       'active-filter-similar',
