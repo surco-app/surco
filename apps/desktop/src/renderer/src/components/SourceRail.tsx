@@ -52,7 +52,8 @@ export function SourceRail({
   copies: { active: boolean; alert: 'none' | 'warn' | 'danger'; onOpen: () => void }
   width: number
   showNames: boolean
-  onToggleNames: () => void
+  // Left out where the names cannot show (the player): the choice stays, dimmed.
+  onToggleNames?: () => void
   sidebarShown: boolean
   onToggleSidebar: () => void
   dropsInTracks?: boolean
@@ -179,7 +180,7 @@ export function SourceRail({
         e.preventDefault()
         setMenu({ source: null, x: e.clientX, y: e.clientY })
       }}
-      className="flex shrink-0 flex-col items-center gap-1 border-r border-[var(--color-line)] bg-[var(--color-ink)] pt-2.5 pb-2.5"
+      className="scrollbar-none flex shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-[var(--color-line)] bg-[var(--color-ink)] pt-2.5 pb-2.5"
     >
       {item(
         'tracks',
@@ -325,12 +326,14 @@ export function SourceRail({
               type="button"
               role="menuitemcheckbox"
               aria-checked={showNames}
+              aria-disabled={onToggleNames === undefined || undefined}
               data-testid="source-rail-names"
               onClick={() => {
+                if (!onToggleNames) return
                 setMenu(null)
                 onToggleNames()
               }}
-              className="flex w-full items-center gap-2 rounded py-1.5 pr-3 pl-2 text-left text-sm text-fg hover:bg-[var(--color-hover)]"
+              className="flex w-full items-center gap-2 rounded py-1.5 pr-3 pl-2 text-left text-sm text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
             >
               <Check
                 aria-hidden="true"

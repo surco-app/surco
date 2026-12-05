@@ -13299,6 +13299,22 @@ describe('App player mode', () => {
     expect(screen.getByTestId('sidebar')).not.toHaveAttribute('data-density')
   })
 
+  // The rail under the decks is as short as the list: with names it pushed «Suenan como» and
+  // «Parejas» out of sight, so there it keeps to icons, and the names come back in Lista.
+  it('keeps the rail to icons in the player and dims its names choice there', async () => {
+    openTraktor()
+    await openPlaylist()
+    expect(screen.getByTestId('source-rail-label-traktor')).toBeInTheDocument()
+    toPlayer()
+    expect(screen.queryByTestId('source-rail-label-traktor')).toBeNull()
+    fireEvent.contextMenu(screen.getByTestId('source-rail'))
+    fireEvent.click(screen.getByTestId('source-rail-names'))
+    expect(screen.getByTestId('source-rail-names')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('source-rail-menu-backdrop'))
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    expect(screen.getByTestId('source-rail-label-traktor')).toBeInTheDocument()
+  })
+
   // The player is for finding pairs: the editor would take the room the list needs.
   it('hides the editor in the player', async () => {
     openTraktor()

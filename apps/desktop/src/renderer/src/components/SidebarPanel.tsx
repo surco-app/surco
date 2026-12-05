@@ -120,9 +120,11 @@ export function SidebarPanel({
             setSidebarPeek(false)
             toggleSidebar()
           }}
-          width={railWidth({ names: showRailNames })}
-          showNames={showRailNames}
-          onToggleNames={toggleRailNames}
+          // Under the decks the rail is as short as the list: names would push «Suenan como» and
+          // «Parejas» out of sight.
+          width={railWidth({ names: showRailNames && !player })}
+          showNames={showRailNames && !player}
+          onToggleNames={player ? undefined : toggleRailNames}
           sources={browser.sources}
           active={browser.source}
           onSelect={(next) => {
