@@ -827,6 +827,8 @@ describe('the two decks', () => {
     const { onSave } = renderDecks(mixOf())
     const save = deck('b').getByTestId('mix-save-pair')
     expect(save).toHaveTextContent(i18n.t('editor.matchingMixSave'))
+    // A narrow deck keeps only the icon, so the words must still come up on hover.
+    expect(hoverTooltip(save)).toBe(i18n.t('editor.matchingMixSave'))
     fireEvent.click(save)
     expect(onSave).toHaveBeenCalledWith(onDeck(ALIKE[0]))
     expect(deck('a').queryByTestId('mix-save-pair')).toBeNull()

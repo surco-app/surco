@@ -893,7 +893,7 @@ function DeckPanel({
             flexDirection: mirrored ? 'row-reverse' : 'row',
             textAlign: mirrored ? 'right' : 'left',
           }}
-          className="flex h-10 min-w-0 items-center gap-2.5"
+          className="@container flex h-10 min-w-0 items-center gap-2.5"
         >
           <span className="relative shrink-0">
             <TrackCover
@@ -982,8 +982,10 @@ function DeckPanel({
               }`}
             >
               <MatchingIcon size={13} />
-              {tr('editor.matchingMixSave')}
-              {saveOff && <Tooltip label={saveOff} />}
+              {/* On a narrow deck the title needs the room more: the icon stays, the words go
+                  to the tooltip and the button's name. */}
+              <span className="@max-[30rem]:sr-only">{tr('editor.matchingMixSave')}</span>
+              <Tooltip label={saveOff ?? tr('editor.matchingMixSave')} />
             </button>
           )}
           <span
