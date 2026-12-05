@@ -106,8 +106,9 @@ export interface MixDeckControls {
   jumpHot: (letter: number) => void
   // Read every frame by the view, so not React state.
   position: () => number
-  // The channel's peak, 0 to 1, after its fader; 0 while the deck is stopped.
-  level: () => number
+  // The channel's left and right peaks, 0 to 1, after its fader; [0, 0] while the deck is
+  // stopped. The same pair comes back each call, read it before the next.
+  levels: () => [number, number]
 }
 
 export interface MixDecks {
@@ -164,7 +165,9 @@ interface Strip {
   mid: BiquadFilterNode
   hi: BiquadFilterNode
   fader: GainNode
-  meter: AnalyserNode
+  split: ChannelSplitterNode
+  left: AnalyserNode
+  right: AnalyserNode
   xfade: GainNode
 }
 
@@ -260,8 +263,14 @@ const looping = (deck: Deck | null): boolean => !!deck?.loop && deck.loaded && r
 // About one frame of audio at 48 kHz: the meter shows what sounded since it last drew.
 const METER_SAMPLES = 1024
 
+const meterBuffers = new WeakMap<AnalyserNode, Float32Array<ArrayBuffer>>()
+
 function peakOf(meter: AnalyserNode): number {
-  const samples = new Float32Array(meter.fftSize)
+  let samples = meterBuffers.get(meter)
+  if (!samples) {
+    samples = new Float32Array(meter.fftSize)
+    meterBuffers.set(meter, samples)
+  }
   meter.getFloatTimeDomainData(samples)
   let peak = 0
   for (const sample of samples) peak = Math.max(peak, Math.abs(sample))
@@ -288,6 +297,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const settings = useRef({ dropIndex: { a: 0, b: 0 }, quantize, fade, pair: pairOf(pair) })
   const nudging = useRef<Record<Which, 0 | 1 | -1>>({ a: 0, b: 0 })
   const context = useRef<AudioContext | null>(null)
+  const levelsOut = useRef<Record<Which, [number, number]>>({ a: [0, 0], b: [0, 0] })
   // A media element feeds one source node in its whole life, so a deck that lets go of its
   // file and opens it again on the same element has to find its old one.
   const sources = useRef(new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>())
@@ -367,10 +377,16 @@ export function useMixDecks(onStart: () => void): MixDecks {
         mid: band('peaking', MID_HZ),
         hi: band('highshelf', HI_HZ),
         fader: ctx.createGain(),
-        meter: ctx.createAnalyser(),
+        split: ctx.createChannelSplitter(2),
+        left: ctx.createAnalyser(),
+        right: ctx.createAnalyser(),
         xfade: ctx.createGain(),
       }
-      strip.meter.fftSize = METER_SAMPLES
+      strip.left.fftSize = METER_SAMPLES
+      strip.right.fftSize = METER_SAMPLES
+      // A splitter takes its channels as they come, so a mono file would light only the left
+      // bar; read as speakers, mono is spread to both as it is heard.
+      strip.split.channelInterpretation = 'speakers'
       source
         .connect(strip.trim)
         .connect(strip.low)
@@ -381,7 +397,9 @@ export function useMixDecks(onStart: () => void): MixDecks {
         .connect(ctx.destination)
       // A DJM's channel meter reads after the fader and before the crossfader, so it shows
       // the channel the DJ rides and not where the crossfader sits.
-      strip.fader.connect(strip.meter)
+      strip.fader.connect(strip.split)
+      strip.split.connect(strip.left, 0)
+      strip.split.connect(strip.right, 1)
       deck.strip = strip
       applyMixer()
     },
@@ -1103,9 +1121,13 @@ export function useMixDecks(onStart: () => void): MixDecks {
         const deck = decks.current[which]
         return deck ? positionOf(deck) : 0
       },
-      level: () => {
+      levels: () => {
         const deck = decks.current[which]
-        return deck?.strip && deck.el && !deck.el.paused ? peakOf(deck.strip.meter) : 0
+        const out = levelsOut.current[which]
+        const strip = deck?.el && !deck.el.paused ? deck.strip : null
+        out[0] = strip ? peakOf(strip.left) : 0
+        out[1] = strip ? peakOf(strip.right) : 0
+        return out
       },
     }
   }

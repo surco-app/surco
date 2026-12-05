@@ -13590,6 +13590,7 @@ describe('App player mode', () => {
             createGain: node,
             createBiquadFilter: node,
             createAnalyser: node,
+            createChannelSplitter: node,
             createMediaElementSource: node,
           }
         }),

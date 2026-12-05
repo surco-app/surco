@@ -44,6 +44,17 @@ import { formatFixed } from '../lib/numberFormat'
 import { cueLetter } from '../lib/rowCues'
 import { useAppSettings } from '../lib/settingsContext'
 import { claimKeys } from '../lib/spaceClaim'
+import {
+  litOfNeedle,
+  type Needle,
+  needle,
+  peakSegmentOf,
+  resting,
+  ride,
+  VU_SEGMENTS,
+  type VuZone,
+  zoneOf,
+} from '../lib/vuMeter'
 import { AtHead } from './CuesSection'
 import { CueWave, type WaveCue } from './CueWave'
 import { CueWaveDetail } from './CueWaveDetail'
@@ -105,10 +116,6 @@ const onResize = (notify: () => void): (() => void) => {
 function useCompactDecks(): boolean {
   return useSyncExternalStore(onResize, () => window.matchMedia?.(COMPACT_QUERY).matches ?? false)
 }
-// A DJM channel meter: green up to the top fifth, amber in it, as on its ladder of LEDs.
-const METER_SEGMENTS = 15
-const METER_HOT = 0.8
-
 type Letter = 'A' | 'B'
 
 // The cue editor's playhead store, fed from the deck's own clock: every frame while it
@@ -1203,58 +1210,78 @@ function DeckPanel({
   )
 }
 
-// Painted straight from the analyser every frame while the deck plays; stopped, it reads
-// nothing and draws no frames.
+const SILENT: readonly [number, number] = [0, 0]
+
+const ZONE_COLOR: Record<VuZone, string> = {
+  green: 'data-on:bg-[var(--color-good)] data-peak:bg-[var(--color-good)]',
+  amber: 'data-on:bg-[var(--color-warn)] data-peak:bg-[var(--color-warn)]',
+  red: 'data-on:bg-[var(--color-danger)] data-peak:bg-[var(--color-danger)]',
+}
+
+function paintSide(el: Element | null, n: Needle): void {
+  if (!el) return
+  const lit = litOfNeedle(n)
+  const peak = peakSegmentOf(n)
+  for (let i = 0; i < VU_SEGMENTS; i++) {
+    const segment = el.children[i]
+    segment.toggleAttribute('data-on', i < lit)
+    segment.toggleAttribute('data-peak', i === peak)
+  }
+}
+
+// Painted straight from the analyser every frame while the deck plays, and after it stops
+// only until the bars have fallen: a quiet meter draws no frames.
 function Meter({ letter, deck }: { letter: Letter; deck: MixDeckControls }): React.JSX.Element {
+  const id = letter.toLowerCase()
   const ref = useRef<HTMLDivElement>(null)
   const latest = useRef(deck)
   latest.current = deck
   const frame = useRef<number | null>(null)
+  const [needles] = useState(() => [needle(), needle()] as const)
   const playing = deck.playing
   useEffect(() => {
-    const paint = (level: number): void => {
-      const el = ref.current
-      if (!el) return
-      el.dataset.level = level.toFixed(2)
-      const lit = Math.round(level * METER_SEGMENTS)
-      for (const [i, segment] of Array.from(el.children).entries())
-        segment.toggleAttribute('data-on', i < lit)
+    const tick = (now: number): void => {
+      const [left, right] = needles
+      const [l, r] = latest.current.playing ? latest.current.levels() : SILENT
+      ride(left, l, now)
+      ride(right, r, now)
+      paintSide(ref.current?.children[0] ?? null, left)
+      paintSide(ref.current?.children[1] ?? null, right)
+      frame.current =
+        latest.current.playing || !resting(left) || !resting(right)
+          ? requestAnimationFrame(tick)
+          : null
     }
-    if (!playing) {
-      paint(0)
-      return
-    }
-    const tick = (): void => {
-      paint(latest.current.level())
-      frame.current = requestAnimationFrame(tick)
-    }
-    frame.current = requestAnimationFrame(tick)
-    return () => {
+    if (playing && frame.current === null) frame.current = requestAnimationFrame(tick)
+  }, [playing, needles])
+  useEffect(
+    () => () => {
       if (frame.current !== null) cancelAnimationFrame(frame.current)
       frame.current = null
-    }
-  }, [playing])
+    },
+    [],
+  )
   return (
-    <div
-      ref={ref}
-      data-testid={`mix-meter-${letter.toLowerCase()}`}
-      data-level="0.00"
-      aria-hidden="true"
-      className="flex w-2 flex-col-reverse gap-0.5"
-    >
-      {Array.from({ length: METER_SEGMENTS }, (_, i) => {
-        const hot = (i + 1) / METER_SEGMENTS > METER_HOT
-        return (
-          <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: the segments are a fixed ladder, each its own place.
-            key={i}
-            data-hot={hot}
-            className={`min-h-0 flex-1 rounded-[1px] bg-[var(--color-line)] ${
-              hot ? 'data-on:bg-[var(--color-warn)]' : 'data-on:bg-[var(--color-good)]'
-            }`}
-          />
-        )
-      })}
+    <div ref={ref} data-testid={`mix-meter-${id}`} aria-hidden="true" className="flex w-2 gap-px">
+      {(['l', 'r'] as const).map((side) => (
+        <div
+          key={side}
+          data-testid={`mix-meter-${id}-${side}`}
+          className="flex min-w-0 flex-1 flex-col-reverse gap-px"
+        >
+          {Array.from({ length: VU_SEGMENTS }, (_, i) => {
+            const zone = zoneOf(i)
+            return (
+              <span
+                // biome-ignore lint/suspicious/noArrayIndexKey: the segments are a fixed ladder, each its own place.
+                key={i}
+                data-zone={zone}
+                className={`min-h-0 flex-1 rounded-[1px] bg-[var(--color-line)] ${ZONE_COLOR[zone]}`}
+              />
+            )
+          })}
+        </div>
+      ))}
     </div>
   )
 }

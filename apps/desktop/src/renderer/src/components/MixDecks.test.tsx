@@ -79,7 +79,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     jumpCall: vi.fn(),
     jumpHot: vi.fn(),
     position: () => 0,
-    level: () => 0,
+    levels: () => [0, 0],
   }
 }
 
@@ -135,16 +135,18 @@ function renderDecks(
     strict?: boolean
     edit?: { a?: () => void; b?: () => void }
   } = {},
-): { onSave: typeof onSave; unmount: () => void } {
+): { onSave: typeof onSave; unmount: () => void; rerender: (next: MixDecks) => void } {
   const Wrap = strict ? StrictMode : 'div'
-  const { unmount } = render(
+  const client = new QueryClient()
+  const tree = (decks: MixDecks) => (
     <Wrap>
-      <QueryClientProvider client={new QueryClient()}>
-        <PlayerDecks mix={mix} onList={vi.fn()} onSave={onSave} edit={edit} />
+      <QueryClientProvider client={client}>
+        <PlayerDecks mix={decks} onList={vi.fn()} onSave={onSave} edit={edit} />
       </QueryClientProvider>
-    </Wrap>,
+    </Wrap>
   )
-  return { onSave, unmount }
+  const { unmount, rerender } = render(tree(mix))
+  return { onSave, unmount, rerender: (next) => rerender(tree(next)) }
 }
 
 const deck = (letter: 'a' | 'b') => within(screen.getByTestId(`mix-deck-${letter}`))
@@ -503,25 +505,97 @@ describe('the two decks', () => {
     )
   })
 
-  // The meter is how the DJ sees one channel run hotter than the other before it is heard:
-  // it moves with the deck that sounds, turns amber near the top, and a stopped deck draws
-  // no frames for it.
-  it('shows a level meter per channel while it plays', async () => {
-    const mix = mixOf()
-    mix.a = { ...mix.a, playing: true, level: () => 0.9 }
-    const readB = vi.fn(() => 0.7)
-    mix.b = { ...mix.b, level: readB }
-    renderDecks(mix, { strict: true })
-    const mixer = within(screen.getByTestId('mix-mixer'))
-    const a = mixer.getByTestId('mix-meter-a')
-    await waitFor(() => expect(a).toHaveAttribute('data-level', '0.90'))
-    const lit = a.querySelectorAll('[data-on]')
-    expect(lit.length).toBeGreaterThan(0)
-    expect([...lit].some((s) => s.getAttribute('data-hot') === 'true')).toBe(true)
-    const b = mixer.getByTestId('mix-meter-b')
-    expect(b).toHaveAttribute('data-level', '0.00')
-    expect(b.querySelectorAll('[data-on]')).toHaveLength(0)
-    expect(readB).not.toHaveBeenCalled()
+  describe('the channel meters', () => {
+    let frames: FrameRequestCallback[] = []
+    let clock = 0
+    const at = (ms: number) =>
+      act(() => {
+        clock = ms
+        const due = frames
+        frames = []
+        for (const frame of due) frame(ms)
+      })
+    const run = (from: number, to: number) => {
+      for (let ms = from; ms <= to; ms += 16) at(ms)
+    }
+    const lit = (el: HTMLElement) => el.querySelectorAll('[data-on]').length
+    const peak = (el: HTMLElement) =>
+      [...el.children].findIndex((segment) => segment.hasAttribute('data-peak'))
+    beforeEach(() => {
+      frames = []
+      clock = 0
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+      vi.stubGlobal('cancelAnimationFrame', () => {})
+      // The playheads settle on this clock: on the frames' one, everything at rest stops.
+      vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.mocked(performance.now).mockRestore()
+    })
+
+    // djay's meter: the ear hears in dB, so a side at -6 dB sits just under the amber instead
+    // of half way, and the two sides of one channel show apart. A stopped deck reads nothing.
+    it('lights the segments on a dB scale', () => {
+      const mix = mixOf()
+      mix.a = { ...mix.a, playing: true, levels: () => [1, 0.5] }
+      const readB = vi.fn((): [number, number] => [0.7, 0.7])
+      mix.b = { ...mix.b, levels: readB }
+      renderDecks(mix, { strict: true })
+      at(0)
+      const mixer = within(screen.getByTestId('mix-mixer'))
+      const left = mixer.getByTestId('mix-meter-a-l')
+      const right = mixer.getByTestId('mix-meter-a-r')
+      expect(left.children).toHaveLength(20)
+      expect(lit(left)).toBe(20)
+      expect(lit(right)).toBe(17)
+      const zones = [...left.children].map((segment) => segment.getAttribute('data-zone'))
+      expect(zones.slice(0, 16).every((zone) => zone === 'green')).toBe(true)
+      expect(zones.slice(16, 18)).toEqual(['amber', 'amber'])
+      expect(zones.slice(18)).toEqual(['red', 'red'])
+      expect(mixer.getByTestId('mix-meter-a')).toContainElement(left)
+      expect(lit(mixer.getByTestId('mix-meter-b-l'))).toBe(0)
+      expect(lit(mixer.getByTestId('mix-meter-b-r'))).toBe(0)
+      expect(readB).not.toHaveBeenCalled()
+    })
+
+    // A clip lasts a frame: the top segment staying lit a second is how the DJ sees it after.
+    it('holds the peak for a second', () => {
+      let level: [number, number] = [1, 1]
+      const mix = mixOf()
+      mix.a = { ...mix.a, playing: true, levels: () => level }
+      renderDecks(mix)
+      at(0)
+      level = [0, 0]
+      const left = screen.getByTestId('mix-meter-a-l')
+      run(16, 960)
+      expect(peak(left)).toBe(19)
+      expect(lit(left)).toBeLessThan(15)
+      run(976, 1300)
+      expect(peak(left)).toBeLessThan(19)
+    })
+
+    // A stopped deck's meter drifts down as a real VU does instead of going dark at once,
+    // then draws no more frames: an idle mixer costs nothing.
+    it('lets the level fall smoothly when the deck stops', () => {
+      const mix = mixOf()
+      mix.a = { ...mix.a, playing: true, levels: () => [1, 1] }
+      const { rerender } = renderDecks(mix)
+      at(0)
+      const left = screen.getByTestId('mix-meter-a-l')
+      expect(lit(left)).toBe(20)
+      const read = vi.fn((): [number, number] => [0, 0])
+      rerender({ ...mix, a: { ...mix.a, playing: false, levels: read } })
+      run(16, 300)
+      expect(lit(left)).toBeGreaterThan(10)
+      expect(lit(left)).toBeLessThan(20)
+      run(316, 4000)
+      expect(lit(left)).toBe(0)
+      expect(peak(left)).toBe(-1)
+      expect(read).not.toHaveBeenCalled()
+      at(4016)
+      expect(frames).toHaveLength(0)
+    })
   })
 
   // A band turned all the way down is gone from the mix, the bass swapped out: the DJ must

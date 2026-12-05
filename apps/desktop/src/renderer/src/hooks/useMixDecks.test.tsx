@@ -44,7 +44,7 @@ class FakeAudio {
 
 class FakeNode {
   out: FakeNode[] = []
-  connect = vi.fn((to: FakeNode) => {
+  connect = vi.fn((to: FakeNode, _output?: number) => {
     this.out.push(to)
     return to
   })
@@ -64,9 +64,15 @@ class FakeFilter extends FakeNode {
 class FakeAnalyser extends FakeNode {
   fftSize = 2048
   samples = [0.1, -0.62, 0.3]
+  given: Float32Array[] = []
   getFloatTimeDomainData = (into: Float32Array) => {
+    this.given.push(into)
+    into.fill(0)
     into.set(this.samples)
   }
+}
+class FakeSplitter extends FakeNode {
+  channelInterpretation = 'discrete'
 }
 class FakeSource extends FakeNode {
   constructor(public el: FakeAudio) {
@@ -83,6 +89,7 @@ class FakeContext {
   createGain = () => new FakeGain()
   createBiquadFilter = () => new FakeFilter()
   createAnalyser = () => new FakeAnalyser()
+  createChannelSplitter = () => new FakeSplitter()
   // As in a browser: an element can feed one source node in its whole life.
   createMediaElementSource = (el: FakeAudio) => {
     if (this.sources.some((s) => s.el === el)) throw new Error('InvalidStateError')
@@ -680,20 +687,34 @@ describe('useMixDecks: the mixer', () => {
 
   // The meter reads the channel as a DJM's does, after its fader and before the crossfader:
   // a fader pulled down shows on the meter, a crossfader thrown to the other side does not.
-  it("reads each deck's level after its fader", async () => {
+  // Each side is read on its own, so a track panned hard or a dead channel shows as it is.
+  it("reads each side's peak after the fader", async () => {
     const hook = await loaded()
-    expect(hook.result.current.b.level()).toBe(0)
+    expect(hook.result.current.b.levels()).toEqual([0, 0])
     act(() => hook.result.current.b.play())
     const { fader, xfade } = strip(audioOf('gb'))
-    const meter = fader.out.find((node) => node instanceof FakeAnalyser)
-    expect(meter).toBeDefined()
-    expect(xfade.out).not.toContain(meter)
-    expect(hook.result.current.b.level()).toBeCloseTo(0.62, 6)
-    expect(hook.result.current.a.level()).toBe(0)
-    ;(meter as FakeAnalyser).samples = [2, -0.5]
-    expect(hook.result.current.b.level()).toBe(1)
+    const split = fader.out.find((node) => node instanceof FakeSplitter)
+    expect(split).toBeDefined()
+    expect(xfade.out).not.toContain(split)
+    // A mono file would light only the left bar if the splitter did not spread it to both.
+    expect(split?.channelInterpretation).toBe('speakers')
+    const side = (output: number) =>
+      split?.connect.mock.calls.find(([, out]) => out === output)?.[0] as FakeAnalyser
+    const [left, right] = [side(0), side(1)]
+    expect(left).toBeInstanceOf(FakeAnalyser)
+    expect(right).toBeInstanceOf(FakeAnalyser)
+    right.samples = [0.3, -0.1]
+    const [l, r] = hook.result.current.b.levels()
+    expect(l).toBeCloseTo(0.62, 6)
+    expect(r).toBeCloseTo(0.3, 6)
+    expect(hook.result.current.a.levels()).toEqual([0, 0])
+    left.samples = [2, -0.5]
+    expect(hook.result.current.b.levels()).toEqual([1, expect.closeTo(0.3, 6)])
+    // Read every frame: one buffer per analyser, so a playing deck makes no garbage.
+    expect(new Set(left.given).size).toBe(1)
+    expect(new Set(right.given).size).toBe(1)
     act(() => hook.result.current.b.pause())
-    expect(hook.result.current.b.level()).toBe(0)
+    expect(hook.result.current.b.levels()).toEqual([0, 0])
   })
 
   // A conversion's hold takes the file away from the deck: its channel goes quiet with it,
