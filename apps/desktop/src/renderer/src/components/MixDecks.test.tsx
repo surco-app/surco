@@ -1022,7 +1022,7 @@ describe('the decks in a short window', () => {
   const windowHeight = (height: number) => {
     window.innerHeight = height
     window.matchMedia = vi.fn((query: string) => ({
-      matches: height < 860 && query === '(max-height: 859px)',
+      matches: height <= Number(/^\(max-height: (\d+)px\)$/.exec(query)?.[1] ?? -1),
     })) as unknown as typeof window.matchMedia
   }
   const resizeTo = (height: number) =>
@@ -1061,6 +1061,14 @@ describe('the decks in a short window', () => {
       ])
         expect(tempo).toContainElement(within(tempo).getByTestId(id))
     }
+  })
+
+  // A 1440 × 900 laptop holds full decks or five rows of the list under them, not both:
+  // measured in the app, the full decks left room for two rows.
+  it('compacts the decks on a 900 px tall window', () => {
+    windowHeight(900)
+    renderDecks(mixOf())
+    expect(screen.getByTestId('mix-decks')).toHaveAttribute('data-compact', 'true')
   })
 
   // Growing the window back must not leave the decks squeezed for no reason.

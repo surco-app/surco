@@ -102,7 +102,7 @@ const TONE = { A: 'var(--color-accent)', B: 'var(--color-warn)' } as const
 // djay 6's platter: a tenth of the window wide, so the deck row stays short.
 const PLATTER_SIZE = 'clamp(112px, 10vw, 144px)'
 const COMPACT_PLATTER_SIZE = '112px'
-const COMPACT_QUERY = '(max-height: 859px)'
+const COMPACT_QUERY = '(max-height: 979px)'
 
 const platterSizeOf = (compact: boolean): string => (compact ? COMPACT_PLATTER_SIZE : PLATTER_SIZE)
 
