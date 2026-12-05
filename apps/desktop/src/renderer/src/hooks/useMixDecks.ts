@@ -101,6 +101,8 @@ export interface MixDeckControls {
   jumpHot: (letter: number) => void
   // Read every frame by the view, so not React state.
   position: () => number
+  // The channel's peak, 0 to 1, after its fader; 0 while the deck is stopped.
+  level: () => number
 }
 
 export interface MixDecks {
@@ -152,6 +154,7 @@ interface Strip {
   mid: BiquadFilterNode
   hi: BiquadFilterNode
   fader: GainNode
+  meter: AnalyserNode
   xfade: GainNode
 }
 
@@ -243,6 +246,17 @@ const pinning = (
 }
 
 const looping = (deck: Deck | null): boolean => !!deck?.loop && deck.loaded && rolling(deck)
+
+// About one frame of audio at 48 kHz: the meter shows what sounded since it last drew.
+const METER_SAMPLES = 1024
+
+function peakOf(meter: AnalyserNode): number {
+  const samples = new Float32Array(meter.fftSize)
+  meter.getFloatTimeDomainData(samples)
+  let peak = 0
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample))
+  return Math.min(1, peak)
+}
 
 const NO_DECK = { cues: [], grid: [], durationMs: 0, bpm: undefined, drops: [] }
 
@@ -345,8 +359,10 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
         mid: band('peaking', MID_HZ),
         hi: band('highshelf', HI_HZ),
         fader: ctx.createGain(),
+        meter: ctx.createAnalyser(),
         xfade: ctx.createGain(),
       }
+      strip.meter.fftSize = METER_SAMPLES
       source
         .connect(strip.trim)
         .connect(strip.low)
@@ -355,6 +371,9 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
         .connect(strip.fader)
         .connect(strip.xfade)
         .connect(ctx.destination)
+      // A DJM's channel meter reads after the fader and before the crossfader, so it shows
+      // the channel the DJ rides and not where the crossfader sits.
+      strip.fader.connect(strip.meter)
       deck.strip = strip
       applyMixer()
     },
@@ -1052,6 +1071,10 @@ export function useMixDecks(seed: CollectionTrack | undefined, onStart: () => vo
       position: () => {
         const deck = decks.current[which]
         return deck ? positionOf(deck) : 0
+      },
+      level: () => {
+        const deck = decks.current[which]
+        return deck?.strip && deck.el && !deck.el.paused ? peakOf(deck.strip.meter) : 0
       },
     }
   }

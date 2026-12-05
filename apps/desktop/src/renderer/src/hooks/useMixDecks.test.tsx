@@ -60,6 +60,14 @@ class FakeFilter extends FakeNode {
   frequency = { value: 350 }
   gain = { value: 0 }
 }
+// Reads back a known waveform, so a level is a peak the test chose.
+class FakeAnalyser extends FakeNode {
+  fftSize = 2048
+  samples = [0.1, -0.62, 0.3]
+  getFloatTimeDomainData = (into: Float32Array) => {
+    into.set(this.samples)
+  }
+}
 class FakeSource extends FakeNode {
   constructor(public el: FakeAudio) {
     super()
@@ -74,6 +82,7 @@ class FakeContext {
   })
   createGain = () => new FakeGain()
   createBiquadFilter = () => new FakeFilter()
+  createAnalyser = () => new FakeAnalyser()
   // As in a browser: an element can feed one source node in its whole life.
   createMediaElementSource = (el: FakeAudio) => {
     if (this.sources.some((s) => s.el === el)) throw new Error('InvalidStateError')
@@ -602,6 +611,24 @@ describe('useMixDecks: the mixer', () => {
     expect(hook.result.current.b.low).toBe(0)
     act(() => hook.result.current.a.play())
     expect(strip(audioOf('ga')).low.gain.value).toBe(0)
+  })
+
+  // The meter reads the channel as a DJM's does, after its fader and before the crossfader:
+  // a fader pulled down shows on the meter, a crossfader thrown to the other side does not.
+  it("reads each deck's level after its fader", async () => {
+    const hook = await loaded()
+    expect(hook.result.current.b.level()).toBe(0)
+    act(() => hook.result.current.b.play())
+    const { fader, xfade } = strip(audioOf('gb'))
+    const meter = fader.out.find((node) => node instanceof FakeAnalyser)
+    expect(meter).toBeDefined()
+    expect(xfade.out).not.toContain(meter)
+    expect(hook.result.current.b.level()).toBeCloseTo(0.62, 6)
+    expect(hook.result.current.a.level()).toBe(0)
+    ;(meter as FakeAnalyser).samples = [2, -0.5]
+    expect(hook.result.current.b.level()).toBe(1)
+    act(() => hook.result.current.b.pause())
+    expect(hook.result.current.b.level()).toBe(0)
   })
 
   // A conversion's hold takes the file away from the deck: its channel goes quiet with it,

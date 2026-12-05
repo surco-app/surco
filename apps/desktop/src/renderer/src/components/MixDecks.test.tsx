@@ -77,6 +77,7 @@ function deckOf(track: CollectionTrack | undefined, cues: TrackCueRow[] = []): M
     jumpCall: vi.fn(),
     jumpHot: vi.fn(),
     position: () => 0,
+    level: () => 0,
   }
 }
 
@@ -562,6 +563,19 @@ describe('the two decks full screen', () => {
     expect(mix.a.setTempo).toHaveBeenLastCalledWith(0.06)
   })
 
+  // Each deck's controls wear its own colour, so B's tempo reads as B's at a glance.
+  it("fills each tempo slider in its deck's colour", () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, tempo: 2 }
+    mix.b = { ...mix.b, tempo: -3 }
+    renderSection(mix)
+    maximize()
+    expect(deck('a').getByTestId('mix-tempo-fill').style.backgroundColor).toBe(
+      'var(--color-accent)',
+    )
+    expect(deck('b').getByTestId('mix-tempo-fill').style.backgroundColor).toBe('var(--color-warn)')
+  })
+
   // A DJM channel: trim and three EQ bands turned like knobs, each channel's own.
   it('turns each channel knob of the deck it belongs to', () => {
     const mix = mixOf()
@@ -583,6 +597,41 @@ describe('the two decks full screen', () => {
     expect(mixer.getByTestId('mix-knob-a-low')).toHaveAccessibleName(
       i18n.t('editor.matchingMixOnDeck', { control: 'LOW', letter: 'A' }),
     )
+  })
+
+  // The meter is how the DJ sees one channel run hotter than the other before it is heard:
+  // it moves with the deck that sounds, turns amber near the top, and a stopped deck draws
+  // no frames for it.
+  it('shows a level meter per channel while it plays', async () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, level: () => 0.9 }
+    const readB = vi.fn(() => 0.7)
+    mix.b = { ...mix.b, level: readB }
+    renderSection(mix, { strict: true })
+    maximize()
+    const mixer = within(screen.getByTestId('mix-mixer'))
+    const a = mixer.getByTestId('mix-meter-a')
+    await waitFor(() => expect(a).toHaveAttribute('data-level', '0.90'))
+    const lit = a.querySelectorAll('[data-on]')
+    expect(lit.length).toBeGreaterThan(0)
+    expect([...lit].some((s) => s.getAttribute('data-hot') === 'true')).toBe(true)
+    const b = mixer.getByTestId('mix-meter-b')
+    expect(b).toHaveAttribute('data-level', '0.00')
+    expect(b.querySelectorAll('[data-on]')).toHaveLength(0)
+    expect(readB).not.toHaveBeenCalled()
+  })
+
+  // A band turned all the way down is gone from the mix, the bass swapped out: the DJ must
+  // see it at a glance, without reading the knob's angle.
+  it('marks a knob turned all the way down', () => {
+    const mix = mixOf()
+    mix.b = { ...mix.b, low: 0, hi: 0.01 }
+    renderSection(mix)
+    maximize()
+    const mixer = within(screen.getByTestId('mix-mixer'))
+    expect(mixer.getByTestId('mix-knob-b-low')).toHaveAttribute('data-cut', 'true')
+    expect(mixer.getByTestId('mix-knob-b-hi')).not.toHaveAttribute('data-cut')
+    expect(mixer.getByTestId('mix-knob-a-low')).not.toHaveAttribute('data-cut')
   })
 
   // The channel faders ride each deck's level; the crossfader blends the two.

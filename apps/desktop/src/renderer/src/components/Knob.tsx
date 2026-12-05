@@ -48,6 +48,7 @@ export function Knob({
   const deg = (value - 0.5) * 2 * SWEEP
   const [x, y] = pointAt(deg, R - 4)
   const db = knobDb(value, topDb)
+  const cut = value <= 0
   const signed = `${db > 0.05 ? '+' : db < -0.05 ? '−' : ''}${formatFixed(Math.abs(db), 1, i18n.language)}`
   return (
     <div
@@ -59,6 +60,7 @@ export function Knob({
       aria-valuemax={1}
       aria-valuenow={Math.round(value * 100) / 100}
       aria-valuetext={tr('editor.matchingMixDb', { db: signed })}
+      data-cut={cut || undefined}
       onPointerDown={(e) => {
         if (e.button > 0) return
         e.currentTarget.setPointerCapture(e.pointerId)
@@ -87,15 +89,17 @@ export function Knob({
         e.stopPropagation()
         onChange(clamp(value + dir * STEP))
       }}
-      className="flex shrink-0 cursor-ns-resize touch-none select-none flex-col items-center gap-0.5 rounded-md"
+      className="flex shrink-0 cursor-ns-resize touch-none select-none flex-col items-center gap-px rounded-md"
     >
-      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 30 30" aria-hidden="true">
         <circle
           cx={C}
           cy={C}
           r={R}
           strokeWidth="2"
-          className="fill-[var(--color-panel)] stroke-[var(--color-line-strong)]"
+          className={`fill-[var(--color-panel)] ${
+            cut ? 'stroke-[var(--color-danger)]' : 'stroke-[var(--color-line-strong)]'
+          }`}
         />
         <path
           d={arcOf(deg)}
@@ -111,10 +115,15 @@ export function Knob({
           y2={y.toFixed(2)}
           strokeWidth="2"
           strokeLinecap="round"
-          className="stroke-[var(--color-fg)]"
+          className={cut ? 'stroke-[var(--color-danger)]' : 'stroke-[var(--color-fg)]'}
         />
       </svg>
-      <span aria-hidden="true" className="text-label font-semibold text-fg-faint">
+      <span
+        aria-hidden="true"
+        className={`text-[8px] leading-2 font-semibold tracking-[0.06em] ${
+          cut ? 'text-[var(--color-danger)]' : 'text-fg-faint'
+        }`}
+      >
         {label}
       </span>
     </div>

@@ -89,6 +89,9 @@ const SYNC_ON = {
 const TONE = { A: 'var(--color-accent)', B: 'var(--color-warn)' } as const
 // The sketch's platter: as big as the deck row allows, smaller in a low window.
 const PLATTER_SIZE = 'clamp(128px, 20vh, 176px)'
+// A DJM channel meter: green up to the top fifth, amber in it, as on its ladder of LEDs.
+const METER_SEGMENTS = 15
+const METER_HOT = 0.8
 
 type Letter = 'A' | 'B'
 
@@ -502,7 +505,13 @@ function SizeSelect({
 }
 
 // Upright like a CDJ's pitch fader: minus at the top, plus towards the DJ.
-function TempoSlider({ deck }: { deck: MixDeckControls }): React.JSX.Element {
+function TempoSlider({
+  letter,
+  deck,
+}: {
+  letter: Letter
+  deck: MixDeckControls
+}): React.JSX.Element {
   const { t: tr } = useTranslation()
   const dragging = useRef(false)
   const at = (deck.tempo / deck.range) * 50
@@ -511,8 +520,13 @@ function TempoSlider({ deck }: { deck: MixDeckControls }): React.JSX.Element {
       <span className="absolute inset-y-0 w-1 rounded-full bg-[var(--color-line-strong)]" />
       <span className="absolute top-1/2 left-0 h-px w-full bg-[var(--color-fg-faint)]" />
       <span
-        style={{ top: `${50 + Math.min(at, 0)}%`, height: `${Math.abs(at)}%` }}
-        className="absolute w-1 rounded-full bg-[var(--color-accent)]"
+        data-testid="mix-tempo-fill"
+        style={{
+          top: `${50 + Math.min(at, 0)}%`,
+          height: `${Math.abs(at)}%`,
+          backgroundColor: TONE[letter],
+        }}
+        className="absolute w-1 rounded-full"
       />
       <input
         type="range"
@@ -901,7 +915,7 @@ function DeckPanel({
               <Nudge deck={deck} dir={-1} />
               <Nudge deck={deck} dir={1} />
             </div>
-            <TempoSlider deck={deck} />
+            <TempoSlider letter={letter} deck={deck} />
           </div>
           <span className="flex w-16 justify-center">
             <Select
@@ -1083,6 +1097,62 @@ function DeckPanel({
   )
 }
 
+// Painted straight from the analyser every frame while the deck plays; stopped, it reads
+// nothing and draws no frames.
+function Meter({ letter, deck }: { letter: Letter; deck: MixDeckControls }): React.JSX.Element {
+  const ref = useRef<HTMLDivElement>(null)
+  const latest = useRef(deck)
+  latest.current = deck
+  const frame = useRef<number | null>(null)
+  const playing = deck.playing
+  useEffect(() => {
+    const paint = (level: number): void => {
+      const el = ref.current
+      if (!el) return
+      el.dataset.level = level.toFixed(2)
+      const lit = Math.round(level * METER_SEGMENTS)
+      for (const [i, segment] of Array.from(el.children).entries())
+        segment.toggleAttribute('data-on', i < lit)
+    }
+    if (!playing) {
+      paint(0)
+      return
+    }
+    const tick = (): void => {
+      paint(latest.current.level())
+      frame.current = requestAnimationFrame(tick)
+    }
+    frame.current = requestAnimationFrame(tick)
+    return () => {
+      if (frame.current !== null) cancelAnimationFrame(frame.current)
+      frame.current = null
+    }
+  }, [playing])
+  return (
+    <div
+      ref={ref}
+      data-testid={`mix-meter-${letter.toLowerCase()}`}
+      data-level="0.00"
+      aria-hidden="true"
+      className="flex w-2 flex-col-reverse gap-0.5"
+    >
+      {Array.from({ length: METER_SEGMENTS }, (_, i) => {
+        const hot = (i + 1) / METER_SEGMENTS > METER_HOT
+        return (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: the segments are a fixed ladder, each its own place.
+            key={i}
+            data-hot={hot}
+            className={`min-h-0 flex-1 rounded-[1px] bg-[var(--color-line)] ${
+              hot ? 'data-on:bg-[var(--color-warn)]' : 'data-on:bg-[var(--color-good)]'
+            }`}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
 function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const id = letter.toLowerCase()
@@ -1093,55 +1163,49 @@ function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): R
     ['low', 'LOW', deck.low, deck.setLow, EQ_TOP_DB],
   ] as const
   return (
-    <div className="flex flex-col items-center gap-2.5">
-      <Badge letter={letter} />
-      <div className={`flex items-stretch gap-2 ${letter === 'B' ? 'flex-row-reverse' : ''}`}>
-        <div className="flex flex-col gap-1.5">
-          {knobs.map(([knob, label, value, set, top]) => (
-            <Knob
-              key={knob}
-              testid={`mix-knob-${id}-${knob}`}
-              label={label}
-              name={tr('editor.matchingMixOnDeck', { control: label, letter })}
-              value={value}
-              topDb={top}
-              onChange={set}
-            />
-          ))}
-        </div>
-        <div className="relative flex w-[18px] justify-center">
-          <span className="absolute inset-y-1 w-1 rounded-full bg-[var(--color-line-strong)]" />
-          <input
-            type="range"
-            data-testid={`mix-channel-${id}`}
-            min={0}
-            max={100}
-            value={Math.round(deck.fader * 100)}
-            aria-label={tr('editor.matchingMixOnDeck', {
-              control: tr('editor.matchingMixChannel'),
-              letter,
-            })}
-            onChange={(e) => deck.setFader(Number(e.target.value) / 100)}
-            onDoubleClick={() => deck.setFader(1)}
-            style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
-            className="mix-range mix-range-vertical absolute inset-0 h-full w-full cursor-pointer"
+    <div className={`flex items-stretch gap-2 ${letter === 'B' ? 'flex-row-reverse' : ''}`}>
+      <div className="flex w-6 flex-col items-center justify-between">
+        {knobs.map(([knob, label, value, set, top]) => (
+          <Knob
+            key={knob}
+            testid={`mix-knob-${id}-${knob}`}
+            label={label}
+            name={tr('editor.matchingMixOnDeck', { control: label, letter })}
+            value={value}
+            topDb={top}
+            onChange={set}
           />
-        </div>
+        ))}
+      </div>
+      <Meter letter={letter} deck={deck} />
+      <div className="relative flex w-[18px] justify-center">
+        <span className="absolute inset-y-1 w-1 rounded-full bg-[var(--color-line-strong)]" />
+        <input
+          type="range"
+          data-testid={`mix-channel-${id}`}
+          min={0}
+          max={100}
+          value={Math.round(deck.fader * 100)}
+          aria-label={tr('editor.matchingMixOnDeck', {
+            control: tr('editor.matchingMixChannel'),
+            letter,
+          })}
+          onChange={(e) => deck.setFader(Number(e.target.value) / 100)}
+          onDoubleClick={() => deck.setFader(1)}
+          style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
+          className="mix-range mix-range-vertical absolute inset-0 h-full w-full cursor-pointer"
+        />
       </div>
     </div>
   )
 }
 
+// As tall as the smallest platter, so the deck row never grows past it in a low window.
 function Mixer({ mix }: { mix: Decks }): React.JSX.Element {
   return (
-    <div
-      data-testid="mix-mixer"
-      className="flex flex-col justify-between gap-3 rounded-xl bg-[var(--color-panel-2)] px-3 pt-3 pb-2.5"
-    >
-      <div className="flex justify-center gap-5">
-        <Channel letter="A" deck={mix.a} />
-        <Channel letter="B" deck={mix.b} />
-      </div>
+    <div data-testid="mix-mixer" className="flex h-32 w-[170px] justify-center gap-4">
+      <Channel letter="A" deck={mix.a} />
+      <Channel letter="B" deck={mix.b} />
     </div>
   )
 }
@@ -1322,7 +1386,7 @@ export function MixDecks({
           master={mix.master === 'a'}
           onMaster={() => mix.setMaster('a')}
         />
-        <div className="relative z-10 col-span-3 col-start-2 row-start-2 flex justify-center">
+        <div className="relative z-10 col-span-3 col-start-2 row-start-2 flex items-center justify-center">
           <Mixer mix={mix} />
         </div>
         <Crossfader mix={mix} />
