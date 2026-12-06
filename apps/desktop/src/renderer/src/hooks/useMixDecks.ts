@@ -1075,6 +1075,17 @@ export function useMixDecks(onStart: () => void): MixDecks {
     [close],
   )
 
+  // A running context renders silence on the audio thread for as long as the decks sit
+  // stopped. Resumed here too, and not only when a deck starts: a deck that starts while the
+  // other one stops would otherwise find the context suspended by the stop.
+  useEffect(() => {
+    const ctx = context.current
+    if (!ctx) return
+    if (playing.a || playing.b) {
+      if (ctx.state === 'suspended') void ctx.resume()
+    } else if (ctx.state === 'running') void ctx.suspend()
+  }, [playing])
+
   const controls = (which: Which): MixDeckControls => {
     const deckInfo = info[which]
     const own = pair.deck[which]

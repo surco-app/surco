@@ -14181,6 +14181,7 @@ describe('App player mode', () => {
             state: 'running',
             destination: node(),
             resume: async () => {},
+            suspend: async () => {},
             createGain: node,
             createBiquadFilter: node,
             createAnalyser: node,

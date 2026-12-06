@@ -96,6 +96,9 @@ class FakeContext {
   resume = vi.fn(async () => {
     this.state = 'running'
   })
+  suspend = vi.fn(async () => {
+    this.state = 'suspended'
+  })
   createGain = () => new FakeGain()
   createBiquadFilter = () => new FakeFilter()
   createAnalyser = () => new FakeAnalyser()
@@ -650,6 +653,24 @@ describe('useMixDecks: the mixer', () => {
       expect(mid.frequency.value).toBe(1000)
       expect(hi.frequency.value).toBeGreaterThanOrEqual(8000)
     }
+  })
+
+  // A running context renders silence on its audio thread for as long as the decks sit
+  // stopped, about 1 % of the renderer: the mix rests at 0 % only with it suspended.
+  it('suspends the audio while no deck plays and wakes it with the next play', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    expect(contexts[0].state).toBe('running')
+    act(() => hook.result.current.a.pause())
+    await waitFor(() => expect(hook.result.current.a.playing).toBe(false))
+    expect(contexts[0].state).toBe('running')
+    act(() => hook.result.current.b.pause())
+    await waitFor(() => expect(contexts[0].state).toBe('suspended'))
+    act(() => hook.result.current.b.play())
+    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
+    expect(contexts[0].state).toBe('running')
   })
 
   // The knobs a DJ blends with: the centre leaves the track as it is, full left takes the
