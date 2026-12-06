@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { HOT_MARK_PX, markStyle, placeCues, visibleGhost, WAVE_MARK_LANE_PX } from './cueMarks'
+import {
+  FLAG_HIT_PX,
+  flagLabelRoom,
+  HOT_MARK_PX,
+  markStyle,
+  placeCues,
+  visibleGhost,
+  WAVE_MARK_LANE_PX,
+} from './cueMarks'
 
 describe('placeCues', () => {
   it('puts a CALL right under its hot cue even when rekordbox stored it a few ms apart', () => {
@@ -102,5 +110,35 @@ describe('visibleGhost', () => {
     )
     expect(shown?.added.map((c) => c.key)).toEqual(['g1'])
     expect(shown?.rejected).toHaveLength(1)
+  })
+})
+
+describe('flagLabelRoom', () => {
+  // djay's flags carry the cue's name beside the triangle: a name runs only up to the next
+  // flag, so two names never overlap, and one with no room left is hidden, its triangle kept.
+  it('gives each name the room up to the next flag and hides it where none is left', () => {
+    const room = flagLabelRoom(
+      [
+        { key: 'b', at: 50 },
+        { key: 'a', at: 10 },
+        { key: 'c', at: 53 },
+      ],
+      400,
+    )
+    expect(room.get('a')).toBe(144)
+    expect(room.get('b')).toBeNull()
+    expect(room.get('c')).toBe(180)
+  })
+
+  // Before the wave is measured there is nothing to share out, and hiding every name until
+  // then would make them pop in.
+  it('leaves every name whole while the wave has no width', () => {
+    const room = flagLabelRoom([{ key: 'a', at: 10 }], 0)
+    expect(room.get('a')).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('is wide enough to take with the pointer', () => {
+    expect(FLAG_HIT_PX.width).toBeGreaterThanOrEqual(12)
+    expect(FLAG_HIT_PX.height).toBeGreaterThanOrEqual(20)
   })
 })

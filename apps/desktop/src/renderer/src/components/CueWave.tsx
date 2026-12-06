@@ -40,6 +40,7 @@ export interface WaveCue {
   color: number | null
   pending: boolean
   locked?: boolean
+  name?: string
 }
 
 const PHRASE_BARS = 8

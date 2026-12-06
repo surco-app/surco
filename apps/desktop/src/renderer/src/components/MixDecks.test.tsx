@@ -1422,6 +1422,19 @@ describe('the decks laid out as djay', () => {
     for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i])).toBe(true)
   })
 
+  // The deck's own wave draws its cues as djay's: a triangle with the cue's name, not the
+  // letter box the waves on top keep.
+  it("flags the cues on each deck's own wave with their names", () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, cues: [{ ...cue(4_000, 1), name: 'Chorus' }] }
+    renderDecks(mix)
+    const own = within(deck('a').getByTestId('mix-deck-lane-a'))
+    expect(own.getByTestId('cue-detail-hot-A')).toHaveAttribute('data-flag', 'true')
+    expect(own.getByTestId('cue-detail-flag-A')).toHaveTextContent('Chorus')
+    expect(lane('a').getByTestId('cue-detail-hot-A')).not.toHaveAttribute('data-flag')
+    expect(lane('a').queryByTestId('cue-detail-flag-A')).toBeNull()
+  })
+
   // The deck's own wave is read against the playhead in its middle, as the waves on top are.
   it("marks now in the middle of each deck's own wave", () => {
     renderDecks(mixOf())
