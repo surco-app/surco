@@ -4429,6 +4429,7 @@ export default function App(): React.JSX.Element {
   // skeleton: arriving later, the block pushed every row down under the DJ's pointer.
   const listLoading =
     browser.entriesLoading ||
+    browser.playlistPending ||
     matchReading ||
     (suggestionsAboveRows && suggestionsOpen && suggestionsWaiting)
   const listHandoff = useSkeletonHandoff(

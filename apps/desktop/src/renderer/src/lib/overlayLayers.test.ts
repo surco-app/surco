@@ -42,7 +42,7 @@ describe('showListOf', () => {
   const track = { id: 'a', inputPath: '/m/A.wav' } as TrackItem
   const ctx = (over: Partial<ShowListContext> = {}): ShowListContext => ({
     copiesOpen: null,
-    browser: { source: null, playlist: null },
+    browser: { source: null, playlist: null, playlistPending: false },
     filesView: [],
     review: null,
     playerMounted: false,
@@ -57,10 +57,21 @@ describe('showListOf', () => {
 
   // In a library the list is the open playlist; the working list's tracks do not count there.
   it('shows the list in a library once a playlist is open', () => {
-    const library = { source: 'rekordbox' as const, playlist: null }
+    const library = { source: 'rekordbox' as const, playlist: null, playlistPending: false }
     expect(showListOf(ctx({ browser: library, filesView: [track] })).showList).toBe(false)
-    const open = { source: 'rekordbox' as const, playlist: { id: 'p', name: 'Set', folders: [] } }
+    const open = {
+      source: 'rekordbox' as const,
+      playlist: { id: 'p', name: 'Set', folders: [] },
+      playlistPending: false,
+    }
     expect(showListOf(ctx({ browser: open })).showList).toBe(true)
+  })
+
+  // On a library's first open the counts that pick its playlist take a few hundred ms: the
+  // column is held from the first frame, or it popped in beside the tree once they came.
+  it('holds the column while a library works out which playlist it opens on', () => {
+    const reading = { source: 'rekordbox' as const, playlist: null, playlistPending: true }
+    expect(showListOf(ctx({ browser: reading })).showList).toBe(true)
   })
 
   // The review and the player live in the list column, so they keep it up on an empty list.

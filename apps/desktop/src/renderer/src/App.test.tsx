@@ -4251,6 +4251,23 @@ describe('App source rail', () => {
     expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
   })
 
+  // On a library's first open, the counts that pick its starting playlist take a few hundred
+  // ms. The column stands with its placeholder rows from the first frame, or it popped in
+  // beside the tree once they came, right after the player's decks.
+  it('holds the list column with its placeholder rows while the library picks its starting playlist', async () => {
+    rekordboxWithFactory({
+      dj: djReads({
+        rekordbox: { recentCount: vi.fn<ProgramReads['recentCount']>(() => new Promise(() => {})) },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+
+    const loading = await screen.findByTestId('source-playlist-loading')
+    expect(screen.getByTestId('sidebar')).toContainElement(loading)
+    expect(within(loading).getAllByTestId('track-row-skeleton').length).toBeGreaterThan(0)
+  })
+
   // A playlist still being read is not an empty result: "No tracks match" there read as
   // the playlist having nothing in it.
   it('says the playlist is loading while its entries are read', async () => {
