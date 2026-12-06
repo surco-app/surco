@@ -1362,6 +1362,7 @@ function DeckPanel({
       <div aria-hidden="true" className="pointer-events-none relative z-20 col-start-1 row-start-1">
         <div
           data-testid="mix-deck-veil"
+          data-over={rowOver}
           style={{ '--veil-tone': TONE[letter], opacity: rowOver ? 1 : 0 } as React.CSSProperties}
           // It reaches past the deck only into the gap before its tempo column: on the left it
           // would spill past A's outer edge, or over the mixer on B.

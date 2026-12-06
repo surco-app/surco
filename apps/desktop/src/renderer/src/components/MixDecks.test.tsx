@@ -1490,6 +1490,20 @@ describe('the decks laid out as djay', () => {
     expect(readsInOrder(screen.getByTestId('box'), ['one', 'two'])).toBe(true)
   })
 
+  // The veil blurs what is behind it, and the waves and meters behind repaint every frame: at rest
+  // it is hidden, not just clear, so its blur layer is not kept alive.
+  it('marks the veil as over only while a track is dragged onto the deck', () => {
+    setDraggedRows(['row-1'], [])
+    renderDecks(mixOf({ b: deckOf(undefined) }), {
+      rows: { takes: () => true, a: vi.fn(), b: vi.fn() },
+    })
+    const veil = deck('b').getByTestId('mix-deck-veil')
+    expect(veil).toHaveAttribute('data-over', 'false')
+    fireEvent.dragOver(screen.getByTestId('mix-deck-b'), { dataTransfer: { types: ['Files'] } })
+    expect(veil).toHaveAttribute('data-over', 'true')
+    clearDraggedRows()
+  })
+
   // The playhead stays away from an empty deck while a track is dragged over it too: the drop
   // wash covers the deck, and a line through it points at nothing.
   it('draws no playhead on an empty deck while a track is dragged over it', () => {
@@ -1501,6 +1515,7 @@ describe('the decks laid out as djay', () => {
     fireEvent.dragEnter(over, { dataTransfer: { types: ['Files'] } })
     fireEvent.dragOver(over, { dataTransfer: { types: ['Files'] } })
     expect(over).toHaveAttribute('data-drop-target', 'true')
+    expect(deck('b').getByTestId('mix-deck-veil')).toHaveAttribute('data-over', 'true')
     expect(
       within(deck('b').getByTestId('mix-deck-lane-b')).queryByTestId('mix-deck-now'),
     ).toBeNull()

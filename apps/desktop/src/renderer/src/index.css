@@ -221,7 +221,8 @@ textarea {
 
 /* The veil over a deck a row is dragged onto: the deck's colour over its controls, dense
    enough to dim them under the chip. A solid tone with no blur for reduced transparency,
-   and no fade for reduced motion. */
+   and no fade for reduced motion. Hidden at rest, once its fade ends, so its blur layer is not
+   kept alive over waves that repaint every frame. */
 .deck-veil {
   background: color-mix(
     in srgb,
@@ -230,7 +231,15 @@ textarea {
   );
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  visibility: hidden;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    visibility 0s linear var(--duration-fast);
+}
+
+.deck-veil[data-over='true'] {
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 @media (prefers-reduced-motion: reduce) {
