@@ -247,7 +247,7 @@ import {
   nextColumn,
   ownsKeystroke,
 } from './lib/keymap'
-import { lazyChunk, preloadLazyWhenIdle } from './lib/lazyChunk'
+import { lazyChunk, preloadChunkWhenIdle, preloadLazyWhenIdle } from './lib/lazyChunk'
 import type { LibraryCopyRef } from './lib/libraryCopy'
 import { librarySourceOf } from './lib/librarySource'
 import { listReviewSource } from './lib/listReviewSource'
@@ -894,6 +894,11 @@ export default function App(): React.JSX.Element {
   // the real selection's own lazy load will retry and surface any genuine problem.
   useEffect(() => {
     void import('./components/Editor').catch(() => {})
+  }, [])
+  // The player can open before Files has a row, when the full preload has not run yet: its
+  // decks' chunk comes in alone at the first idle moment so they are there on the first open.
+  useEffect(() => {
+    preloadChunkWhenIdle(PlayerDecks)
   }, [])
 
   // IPC promises rejected outside any catch (shell calls, fire-and-forget writes)

@@ -104,14 +104,29 @@ vi.mock('./components/Editor', async (importOriginal) => {
   })
   return { ...real, Editor: CountingEditor }
 })
-const { idlePreload } = vi.hoisted(() => ({ idlePreload: { calls: 0 } }))
+const { idlePreload } = vi.hoisted(() => ({
+  idlePreload: {
+    calls: 0,
+    chunks: [] as object[],
+    loads: new Map<object, () => Promise<unknown>>(),
+  },
+}))
 vi.mock('./lib/lazyChunk', async (importOriginal) => {
   const real = await importOriginal<typeof import('./lib/lazyChunk')>()
   return {
     ...real,
+    lazyChunk: ((load) => {
+      const chunk = real.lazyChunk(load)
+      idlePreload.loads.set(chunk, load)
+      return chunk
+    }) as typeof real.lazyChunk,
     preloadLazyWhenIdle: () => {
       idlePreload.calls++
       real.preloadLazyWhenIdle()
+    },
+    preloadChunkWhenIdle: (chunk: object) => {
+      idlePreload.chunks.push(chunk)
+      real.preloadChunkWhenIdle(chunk)
     },
   }
 })
@@ -15856,6 +15871,19 @@ describe('App lazy preload', () => {
     await renderApp()
     await screen.findByTestId('add-files')
     expect(idlePreload.calls).toBe(0)
+  })
+
+  // A DJ who goes straight to the player has no rows in Files, so the full preload never
+  // runs: without this the decks' chunk was fetched on the first open and they landed late.
+  it('preloads the decks’ chunk while the library is still empty', async () => {
+    idlePreload.chunks = []
+    await renderApp()
+    await screen.findByTestId('add-files')
+    expect(idlePreload.chunks).toHaveLength(1)
+    const loaded = (await idlePreload.loads.get(idlePreload.chunks[0])?.()) as {
+      default: unknown
+    }
+    expect(loaded.default).toBe((await import('./components/MixDecks')).PlayerDecks)
   })
 })
 
