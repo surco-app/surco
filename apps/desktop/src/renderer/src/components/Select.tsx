@@ -87,6 +87,7 @@ export function Select({
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
   const keyed = useKeyedChange(open)
+  const [byPointer, setByPointer] = useState(false)
   // Where the portaled (full-width) menu sits, measured from the trigger when it opens.
   const [pos, setPos] = useState<MenuPlacement | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -249,7 +250,10 @@ export function Select({
             aria-selected={o.value === value}
             aria-disabled={o.disabled || undefined}
             data-testid={`${testid}-option-${o.value}`}
-            onClick={() => choose(o.value)}
+            onClick={(e) => {
+              setByPointer(e.detail > 0)
+              choose(o.value)
+            }}
             className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-xs text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
           >
             {o.icon && <o.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
@@ -310,10 +314,12 @@ export function Select({
             ? `${label}: ${selected.label}${selected.count !== undefined ? ` ${selected.count}` : ''}`
             : label
         }
+        data-by-pointer={byPointer || undefined}
         onClick={toggle}
         // ↑/↓ open a closed select like a native one, and stay here: left to bubble, they
         // drove the keyboard roving of whatever list the select sits in.
         onKeyDown={(e) => {
+          setByPointer(false)
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
           e.preventDefault()
           e.stopPropagation()
@@ -322,7 +328,7 @@ export function Select({
         style={tall ? { height: SEGMENTED_HEIGHT } : undefined}
         className={
           plain
-            ? `press flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--color-panel-2)] text-xs font-medium text-fg tabular-nums outline-none hover:bg-[var(--color-hover)] ${labelClass}`
+            ? `press flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--color-panel-2)] text-xs font-medium text-fg tabular-nums outline-none hover:bg-[var(--color-hover)] data-[by-pointer=true]:focus-visible:shadow-none ${labelClass}`
             : `flex min-w-0 max-w-full items-center gap-1.5 pr-1.5 pl-2 text-xs outline-none ${look} ${compact ? 'h-6' : 'h-8'} ${fullWidth ? 'w-full' : ''}`
         }
       >
@@ -332,7 +338,7 @@ export function Select({
         {lead && <span className="shrink-0 text-fg-dim">{lead}</span>}
         {(selected?.short ?? selected?.label) && (
           <span
-            className={`min-w-0 flex-1 truncate text-left ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
+            className={`min-w-0 flex-1 truncate ${plain ? 'text-center' : 'text-left'} ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
           >
             {selected?.short ?? selected?.label}
           </span>

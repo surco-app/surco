@@ -1655,6 +1655,27 @@ describe('the decks laid out as djay', () => {
     expect(mix.a.seek).toHaveBeenCalledOnce()
   })
 
+  // Focus comes back to the size after a pick, and a mouse pick must not light the keyboard ring on
+  // it as Loop's button, pressed with the mouse, never shows one.
+  it('shows no keyboard ring on the jump size after a mouse pick', () => {
+    renderDecks(mixOf())
+    const size = deck('a').getByTestId('mix-jump-size')
+    fireEvent.click(size)
+    fireEvent.click(screen.getByTestId('mix-jump-size-option-8'), { detail: 1 })
+    expect(size).toHaveAttribute('data-by-pointer', 'true')
+    fireEvent.keyDown(size, { key: 'ArrowDown' })
+    expect(size).not.toHaveAttribute('data-by-pointer')
+    fireEvent.click(screen.getByTestId('mix-jump-size-option-4'), { detail: 0 })
+    expect(size).not.toHaveAttribute('data-by-pointer')
+  })
+
+  it('centres the jump size between its arrows', () => {
+    renderDecks(mixOf())
+    const size = deck('a').getByTestId('mix-jump-size')
+    expect(size.className).toMatch(/justify-center/)
+    expect(size.firstElementChild).toHaveClass('text-center')
+  })
+
   // djay 6's Jump: « 16 »: the size reads between the arrows, with no chevron of its own, and
   // pressing it opens the sizes; the name under the box is only «Jump».
   it('shows the jump size between its arrows and opens the sizes from it', () => {
