@@ -1,9 +1,11 @@
 import { cpSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import type { RekordboxPlaylistEdit } from '../shared/types'
 import { queueWithApplyInFlight } from './editRaceFixture'
+import type { ContentFacts } from './rekordboxContentAdd'
 import type { QueueApply, RekordboxQueue } from './rekordboxQueue'
 import type { EditOp, QueueOp } from './rekordboxQueueOps'
 import { virtualdjEditFiles } from './virtualdjListsWrite'
@@ -26,9 +28,11 @@ const appliedWith =
 function registerWith({
   running,
   result = appliedWith('Nueva'),
+  separator,
 }: {
   running: boolean
   result?: (op: QueueOp, closed: boolean) => QueueApply
+  separator?: () => Promise<ContentFacts | null>
 }) {
   const dir = join(mkdtempSync(join(tmpdir(), 'surco-vdj-edit-ipc-')), 'VirtualDJ')
   cpSync(join(__dirname, 'virtualdjFixtures'), dir, { recursive: true })
@@ -54,6 +58,7 @@ function registerWith({
     isRunning: vi.fn(async () => running),
     onApplied: vi.fn(),
     onWaiting: vi.fn(),
+    ...(separator && { separator }),
   }
   const section = virtualdjEdit(host)
   const handle = (edit: RekordboxPlaylistEdit, label?: string) => section.save(edit, label)
@@ -139,5 +144,49 @@ describe('virtualdjEdit', () => {
     }).save(create('Nueva'), 'Nueva')
     await race.release()
     expect(await saving).toEqual({ applied: true, createdId: 'Nueva' })
+  })
+
+  // VirtualDJ has no separator of its own to reuse: a new list with breaks always takes
+  // Surco's, made (ffmpeg, once) before the write, which only takes its path.
+  it("asks for Surco's separator only when a new list has breaks", async () => {
+    const facts = { path: '/sep/Surco separator.mp3' } as ContentFacts
+    const separator = vi.fn(async () => facts)
+    const { handle, queued } = registerWith({ running: false, separator })
+    await handle({ ...create('Uno'), tracks: [{ paths: ['/m/a.mp3'] }] } as RekordboxPlaylistEdit)
+    await handle({ kind: 'rename', playlistId: 'Carpeta', name: 'X' })
+    expect(separator).not.toHaveBeenCalled()
+    await handle({
+      ...create('Dos'),
+      tracks: [{ paths: ['/m/a.mp3'] }, { separator: true, paths: [] }, { paths: ['/m/b.mp3'] }],
+    } as RekordboxPlaylistEdit)
+    expect(separator).toHaveBeenCalledOnce()
+    expect(queued.map((op) => (op as EditOp).separator)).toEqual([undefined, undefined, facts])
+  })
+
+  // Losing the breaks is better than losing the list, but never silently.
+  it("creates the list and says why when Surco's separator cannot be made", async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const { handle, queued } = registerWith({
+        running: false,
+        separator: async () => {
+          throw new Error('ffmpeg is gone')
+        },
+      })
+      expect(
+        await handle({
+          ...create('Nueva'),
+          tracks: [
+            { paths: ['/m/a.mp3'] },
+            { separator: true, paths: [] },
+            { paths: ['/m/b.mp3'] },
+          ],
+        } as RekordboxPlaylistEdit),
+      ).toEqual({ applied: true, createdId: 'Nueva' })
+      expect((queued[0] as EditOp).separator).toBeUndefined()
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/VirtualDJ.*ffmpeg is gone/))
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

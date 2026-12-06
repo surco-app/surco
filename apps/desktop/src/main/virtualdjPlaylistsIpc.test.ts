@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -108,6 +108,23 @@ describe('virtualdjRead', () => {
     expect(allowMedia).toHaveBeenCalledWith(expect.arrayContaining(rows.map((r) => r.path)))
     expect(allowMedia).toHaveBeenCalledWith(
       expect.arrayContaining(['/Music/VirtualDJ Pruebas/Pray.mp3']),
+    )
+  })
+
+  // The thread that reads VirtualDJ can't ask Electron where Surco keeps its separator, so
+  // main hands it the path.
+  it("shows Surco's separator in a list as a break, not as one more track", async () => {
+    const dir = copy()
+    const separator = '/sep/Surco separator.mp3'
+    writeFileSync(
+      join(dir, 'MyLists', 'Surco escrita.vdjfolder'),
+      `<VirtualFolder noDuplicates="no">\r\n<song path="/Music/VirtualDJ Pruebas/Pray.flac" idx="0" />\r\n<song path="${separator}" idx="1" />\r\n</VirtualFolder>`,
+    )
+    const read = virtualdjRead({ roots: homeOnly(() => dir), separatorFile: () => separator })
+    const entries = (await read.playlist('Surco escrita')) as SourcePlaylistEntry[]
+    expect(entries.map((e) => e.separator)).toEqual([false, true])
+    expect(((await read.tree()) as SourceNode[]).find((n) => n.id === 'Surco escrita')?.count).toBe(
+      1,
     )
   })
 })

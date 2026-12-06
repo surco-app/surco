@@ -4,8 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffprobeInstaller from '@ffprobe-installer/ffprobe'
 import ffmpegStatic from 'ffmpeg-static'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { ensureSurcoSeparator } from './surcoSeparator'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
+const { userData } = vi.hoisted(() => ({ userData: { dir: '' } }))
+vi.mock('electron', () => ({ app: { getPath: () => userData.dir } }))
+
+import { ensureSurcoSeparator, surcoSeparatorDir, surcoSeparatorFile } from './surcoSeparator'
 
 const FF = ffmpegStatic as unknown as string
 
@@ -62,4 +66,15 @@ describe('ensureSurcoSeparator', () => {
       rmSync(fresh, { recursive: true, force: true })
     }
   })
+})
+
+// VirtualDJ's reader knows Surco's separator only by its path, so the path it is handed must
+// be the file the edit put in the list.
+it('names the very file it makes, for the readers that know Surco’s separator by its path', async () => {
+  userData.dir = mkdtempSync(join(tmpdir(), 'surco-separator-userdata-'))
+  try {
+    expect(await ensureSurcoSeparator(surcoSeparatorDir(), FF)).toBe(surcoSeparatorFile())
+  } finally {
+    rmSync(userData.dir, { recursive: true, force: true })
+  }
 })

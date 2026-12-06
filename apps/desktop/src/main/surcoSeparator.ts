@@ -17,6 +17,10 @@ export function surcoSeparatorDir(): string {
   return join(app.getPath('userData'), 'separator')
 }
 
+export function surcoSeparatorFile(): string {
+  return join(surcoSeparatorDir(), FILE_NAME)
+}
+
 // No title and under 2 s: that is what the rekordbox and Traktor readers treat as a
 // separator. It is written to .part first so a crash never leaves a half file that a later
 // call would take as already made.

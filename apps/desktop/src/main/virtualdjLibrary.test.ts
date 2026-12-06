@@ -528,3 +528,44 @@ describe('VirtualDJ on Windows, not measured on a real Windows yet', () => {
     ])
   })
 })
+
+describe('separators in a VirtualDJ list', () => {
+  const SURCO = '/sep/Surco separator.mp3'
+  const blank = (path: string, title: string, length: string) =>
+    `<Song FilePath="${path}" FileSize="1">\r\n<Tags Title="${title}" />\r\n<Infos SongLength="${length}" />\r\n</Song>\r\n`
+  const made = () =>
+    readVirtualdjLibrary(
+      local(
+        library(
+          [
+            song('/m/a.mp3'),
+            blank('/m/own.mp3', '', '1.0'),
+            blank('/m/intro.mp3', 'Intro', '1.5'),
+            blank('/m/long.mp3', '', '3.0'),
+          ],
+          {
+            Matching: ['/m/a.mp3', SURCO, '/m/own.mp3', '/m/intro.mp3', '/m/long.mp3', SURCO],
+          },
+        ),
+      ),
+    )
+
+  // Surco's file is known by its path, since VirtualDJ has not scanned it into its database
+  // yet; a DJ's own by what it is, as in rekordbox and Traktor: blank and a second or two.
+  it("marks Surco's separator, and a DJ's blank file of two seconds or less, as separators", () => {
+    expect(virtualdjPlaylist(made(), 'Matching', NOW, SURCO).map((e) => e.separator)).toEqual([
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+    ])
+  })
+
+  it('counts only the real tracks of a list in the tree, as every other program does', () => {
+    expect(virtualdjTree(made(), SURCO)).toEqual([
+      { id: 'Matching', name: 'Matching', kind: 'playlist', count: 3 },
+    ])
+  })
+})

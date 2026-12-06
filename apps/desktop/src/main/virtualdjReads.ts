@@ -13,11 +13,13 @@ import type { VirtualdjNode } from './virtualdjLists'
 type Library = ReturnType<typeof readVirtualdjLibrary>
 
 const READS = {
-  tree: (library: Library, _arg: undefined) => virtualdjTree(library),
+  // surco: the path of Surco's separator, which only main can ask Electron for.
+  tree: (library: Library, surco: string | undefined) => virtualdjTree(library, surco),
   recentCount: (library: Library, _arg: undefined) => virtualdjRecentCount(library),
   trackCount: (library: Library, _arg: undefined) => virtualdjTrackCount(library),
   collection: (library: Library, _arg: undefined) => virtualdjCollection(library),
-  playlist: (library: Library, id: string) => virtualdjPlaylist(library, id),
+  playlist: (library: Library, { id, surco }: { id: string; surco?: string }) =>
+    virtualdjPlaylist(library, id, undefined, surco),
   membership: (library: Library, paths: string[]) => virtualdjMembership(library, paths),
   // Every file the database or a list names, for main to tell whether one is VirtualDJ's.
   files: (library: Library, _arg: undefined) => [
