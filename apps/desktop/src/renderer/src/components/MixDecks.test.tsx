@@ -163,6 +163,25 @@ function renderDecks(
   return { onSave, unmount, rerender: (next) => rerender(tree(next)) }
 }
 
+// Read left to right as drawn: in document order, with no reversed row between the items and
+// the box, which is how B used to be A's buttons drawn backwards.
+function readsInOrder(box: HTMLElement, ids: string[]): boolean {
+  const items = ids.map((id) => within(box).getByTestId(id))
+  const reversed = items.some((item) => {
+    for (let at = item.parentElement; at && at !== box.parentElement; at = at.parentElement)
+      if (at.style.flexDirection.endsWith('reverse')) return true
+    return false
+  })
+  return (
+    !reversed &&
+    items.every(
+      (item, i) =>
+        i === 0 ||
+        (items[i - 1].compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+    )
+  )
+}
+
 const deck = (letter: 'a' | 'b') => within(screen.getByTestId(`mix-deck-${letter}`))
 const lane = (letter: 'a' | 'b') => within(screen.getByTestId(`mix-lane-${letter}`))
 
@@ -919,10 +938,17 @@ describe('the two decks', () => {
   it('heads deck B as A and says whether its key fits A', () => {
     renderDecks(mixOf({ b: deckOf({ ...ALIKE[0], key: '9A' }) }))
     const head = deck('b').getByTestId('mix-head-b')
-    for (const part of ['head', 'title', 'head-time'])
-      expect(deck('b').getByTestId(`mix-${part}-b`).getAttribute('style')).toBe(
-        deck('a').getByTestId(`mix-${part}-a`).getAttribute('style'),
-      )
+    for (const letter of ['a', 'b'] as const)
+      expect(
+        readsInOrder(deck(letter).getByTestId(`mix-head-${letter}`), [
+          `mix-cover-${letter}`,
+          `mix-title-${letter}`,
+          `mix-head-time-${letter}`,
+          `mix-head-rule-${letter}`,
+          'mix-key',
+          'mix-key-lock',
+        ]),
+      ).toBe(true)
     expect(within(head).getByTestId('mix-key')).toHaveTextContent('9A')
     expect(within(head).getByTestId('mix-key-hint')).toHaveTextContent(
       i18n.t('editor.matchingMixFits'),
@@ -1052,9 +1078,15 @@ describe('the two decks', () => {
   // Vicent reached for Play where A keeps its jump.
   it("lays out B's transport and cover as A's", () => {
     renderDecks(mixOf({ b: deckOf(undefined) }))
-    expect(deck('b').getByTestId('mix-transport-b').getAttribute('style')).toBe(
-      deck('a').getByTestId('mix-transport-a').getAttribute('style'),
-    )
+    for (const letter of ['a', 'b'] as const)
+      expect(
+        readsInOrder(deck(letter).getByTestId(`mix-transport-${letter}`), [
+          'cues-play',
+          'mix-cue',
+          'mix-loop',
+          'mix-jump-back',
+        ]),
+      ).toBe(true)
     for (const box of ['parentElement', 'nextElementSibling'] as const)
       expect(deck('b').getByTestId('mix-cover-b')[box]?.className).toBe(
         deck('a').getByTestId('mix-cover-a')[box]?.className,
