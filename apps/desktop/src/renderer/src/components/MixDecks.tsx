@@ -100,6 +100,12 @@ const ON = {
   A: 'aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]',
   B: 'aria-pressed:bg-[var(--color-warn)]/15 aria-pressed:text-[var(--color-warn-label)]',
 } as const
+// An empty deck's armed button keeps its deck's colour but not the fill, which says a track
+// is playing that way; the fill comes back with the track.
+const ARMED = {
+  A: 'aria-pressed:text-[var(--color-accent)]',
+  B: 'aria-pressed:text-[var(--color-warn-label)]',
+} as const
 const HELD = {
   A: 'active:bg-[var(--color-accent-soft)] active:text-[var(--color-accent)]',
   B: 'active:bg-[var(--color-warn)]/15 active:text-[var(--color-warn-label)]',
@@ -1031,6 +1037,8 @@ function DeckPanel({
       <DeckPlay letter={letter} playing={deck.playing} onClick={actions.play} />
     </div>
   )
+  const lit = (pressed: boolean) => (pressed ? (track ? 'fill' : 'text') : undefined)
+  const armed = track ? ON[letter] : ARMED[letter]
   const side = (
     <div
       key="side"
@@ -1050,7 +1058,8 @@ function DeckPanel({
           aria-disabled={!actions.sync || undefined}
           aria-label={tr('editor.matchingMixSync')}
           onClick={actions.sync}
-          className={`${FLAT} ${MUTED} ${ON[letter]} h-8`}
+          data-lit={lit(!master && deck.sync)}
+          className={`${FLAT} ${MUTED} ${armed} h-8`}
         >
           <Tooltip label={tr('editor.matchingMixSync')} />
           Sync
@@ -1061,7 +1070,8 @@ function DeckPanel({
           aria-pressed={master}
           aria-label={tr('editor.matchingMixMaster')}
           onClick={onMaster}
-          className={`${FLAT} ${MUTED} ${ON[letter]} h-8`}
+          data-lit={lit(master)}
+          className={`${FLAT} ${MUTED} ${armed} h-8`}
         >
           <Tooltip label={tr('editor.matchingMixMaster')} />
           Master
@@ -1085,7 +1095,8 @@ function DeckPanel({
           aria-pressed={deck.keyLock}
           aria-label={tr('editor.matchingMixKeyLock')}
           onClick={() => deck.setKeyLock(!deck.keyLock)}
-          className={`${FLAT} ${MUTED} ${ON[letter]} h-8`}
+          data-lit={lit(deck.keyLock)}
+          className={`${FLAT} ${MUTED} ${armed} h-8`}
         >
           <Tooltip label={tr('editor.matchingMixKeyLock')} />
           {deck.keyLock ? (

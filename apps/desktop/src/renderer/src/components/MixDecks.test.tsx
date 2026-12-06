@@ -434,6 +434,27 @@ describe('the two decks', () => {
     expect(mix.b.setKeyLock).toHaveBeenCalledWith(false)
   })
 
+  // An empty deck has nothing playing to lock or sync: its armed buttons say so in their
+  // colour alone, and take their fill back once a track is on the deck.
+  it('an empty deck shows armed controls without their fill', () => {
+    const mix = mixOf({ b: { ...deckOf(undefined), sync: true }, master: 'a' })
+    const { rerender } = renderDecks(mix)
+    for (const id of ['mix-sync', 'mix-key-lock']) {
+      expect(deck('b').getByTestId(id)).toHaveAttribute('aria-pressed', 'true')
+      expect(deck('b').getByTestId(id)).toHaveAttribute('data-lit', 'text')
+    }
+    fireEvent.click(deck('b').getByTestId('mix-key-lock'))
+    expect(mix.b.setKeyLock).toHaveBeenCalledWith(false)
+    expect(deck('b').getByTestId('mix-master')).not.toHaveAttribute('data-lit')
+    expect(deck('a').getByTestId('mix-master')).toHaveAttribute('data-lit', 'fill')
+    expect(deck('a').getByTestId('mix-key-lock')).toHaveAttribute('data-lit', 'fill')
+    rerender({ ...mix, master: 'b' })
+    expect(deck('b').getByTestId('mix-master')).toHaveAttribute('data-lit', 'text')
+    rerender({ ...mix, b: { ...mixOf().b, sync: true } })
+    for (const id of ['mix-sync', 'mix-key-lock'])
+      expect(deck('b').getByTestId(id)).toHaveAttribute('data-lit', 'fill')
+  })
+
   // A CDJ's beat jump and loop: the DJ moves a whole phrase or holds the bars they are on
   // while the other track comes in, in the length they pick.
   it('jumps and loops the deck in the lengths picked', () => {
