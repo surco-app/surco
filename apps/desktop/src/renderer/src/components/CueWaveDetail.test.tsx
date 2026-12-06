@@ -1863,6 +1863,20 @@ describe('CueWaveDetail flags', () => {
     expect(numbers()).toEqual(expect.arrayContaining([bar(25), bar(28)]))
   })
 
+  // On a narrow deck the numbers of neighbouring bars ran into each other («125126127»): they
+  // thin out to every other bar, or fewer, so each one reads on its own.
+  it('thins the bar numbers out when they would run into each other', () => {
+    const gaps = () => {
+      const ms = screen.getAllByTestId('mix-bar-number').map((n) => Number(n.dataset.ms))
+      return new Set(ms.slice(1).map((m, i) => m - ms[i]))
+    }
+    const { unmount } = setup({ barNumbers: true, bars: 16 })
+    expect(gaps()).toEqual(new Set([bar(1)]))
+    unmount()
+    setup({ barNumbers: true, bars: 32 })
+    expect(gaps()).toEqual(new Set([bar(2)]))
+  })
+
   it('keeps the letter boxes where flags are not asked for', () => {
     setup({ cues: [{ key: 'b', ms: bar(36), kind: 2, color: 22, pending: false, name: 'Drop' }] })
     expect(screen.getByTestId('cue-detail-hot-B')).toHaveTextContent('B')

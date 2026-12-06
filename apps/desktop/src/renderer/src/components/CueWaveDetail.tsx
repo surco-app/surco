@@ -614,6 +614,19 @@ export function CueWaveDetail({
   const beatGapPx = stageWidth > 0 ? stageWidth / (bars * 4) : Number.POSITIVE_INFINITY
   const beatsShown = beatGapPx >= MIN_BEAT_GAP_PX || gridGrab !== null
   const barEvery = beatGapPx * 4 >= MIN_BAR_GAP_PX ? 1 : PHRASE_BARS
+  // A number needs room for its widest digits on its own: on a narrow deck the numbers of
+  // neighbouring bars ran into each other, so they step to every other bar, or fewer.
+  const widestNumberPx =
+    String(
+      Math.max(
+        0,
+        ...lines.filter((ms) => ms >= fromMs && ms <= toMs).map((ms) => barNumberOf.get(ms) ?? 0),
+      ),
+    ).length *
+      BAR_NUMBER_DIGIT_PX +
+    2 * BAR_NUMBER_INSET_PX
+  let numberEvery = barEvery
+  while (beatGapPx * 4 * numberEvery < widestNumberPx) numberEvery *= 2
   const syncLatest = useRef(sync)
   syncLatest.current = sync
   useLayoutEffect(() => syncLatest.current(false))
@@ -816,7 +829,7 @@ export function CueWaveDetail({
                 (ms, i) =>
                   ms >= fromMs &&
                   ms <= toMs &&
-                  i % barEvery === 0 &&
+                  i % numberEvery === 0 &&
                   barNumberOf.has(ms) &&
                   !underFlag(ms),
               )
