@@ -68,9 +68,9 @@ describe('TrackCover', () => {
     expect(readCover).not.toHaveBeenCalled()
   })
 
-  // A new cover is a new picture that fades in on its own, not the old one swapped under it even when the
-  // new cover is already read;
-  // the same cover drawn again stays put, so nothing flashes.
+  // A new cover is a new picture that fades in on its own, not the old one swapped under it,
+  // even when the new cover is already read; the same cover drawn again stays put, so nothing
+  // flashes.
   it('draws a changed cover as a new image and keeps the same cover as it was', async () => {
     readCover.mockImplementation(async (path: string) => ({ thumbUrl: `surco://cover${path}` }))
     const client = new QueryClient()
@@ -92,5 +92,26 @@ describe('TrackCover', () => {
       'surco://cover/b',
     )
     expect(screen.getByTestId('cover').querySelector('img')).not.toBe(first)
+  })
+
+  // A cover the picture already showed comes back at once when its row is drawn again, as a long
+  // list does on scrolling: fading it in from nothing every time read as a flash.
+  it('draws a cover already shown at full opacity when it is mounted again', async () => {
+    readCover.mockResolvedValue({ thumbUrl: 'surco://cover/again' })
+    const client = new QueryClient()
+    const tree = (
+      <QueryClientProvider client={client}>
+        <TrackCover path="/again" size={48} radius={6} testid="cover" />
+      </QueryClientProvider>
+    )
+    const first = render(tree)
+    await waitFor(() => expect(screen.getByTestId('cover')).toHaveAttribute('data-loaded', 'true'))
+    const img = () => screen.getByTestId('cover').querySelector('img') as HTMLImageElement
+    expect(img()).toHaveAttribute('data-shown', 'false')
+    fireEvent.load(img())
+    expect(img()).toHaveAttribute('data-shown', 'true')
+    first.unmount()
+    render(tree)
+    expect(img()).toHaveAttribute('data-shown', 'true')
   })
 })
