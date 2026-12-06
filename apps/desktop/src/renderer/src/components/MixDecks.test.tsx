@@ -1286,6 +1286,21 @@ describe("the decks under rekordbox's keys", () => {
     expect(mix.b.cue).not.toHaveBeenCalled()
   })
 
+  // A held key repeats: Z toggling play many times a second, or a pad stuttering, is not what
+  // a CDJ does with a held button. Each deck key, and Space for both, acts once per press.
+  it('holding a deck key acts once', () => {
+    const mix = mixOf()
+    renderWithKeys(mix)
+    for (const repeat of [false, true, true]) {
+      fireEvent.keyDown(document.body, { key: 'z', repeat })
+      fireEvent.keyDown(document.body, { key: '1', repeat })
+      fireEvent.keyDown(document.body, { key: ' ', code: 'Space', repeat })
+    }
+    expect(mix.a.toggle).toHaveBeenCalledOnce()
+    expect(mix.a.jumpHot).toHaveBeenCalledOnce()
+    expect(mix.a.play).toHaveBeenCalledOnce()
+  })
+
   // A pad with no hot cue is off, so its key jumps nowhere.
   it('1-4 and 6-9 fire the pads of A and B', () => {
     const mix = mixOf()

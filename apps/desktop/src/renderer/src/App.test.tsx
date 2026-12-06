@@ -14114,6 +14114,19 @@ describe('App player mode', () => {
       return deckA
     }
 
+    // Z is A's play in the player, but a Z typed in the search is a letter of the search: it
+    // must never start A.
+    it('Z plays A from the list but not while typing in the search', async () => {
+      const deckA = await playA()
+      fireEvent.keyDown(document.body, { key: 'z' })
+      await waitFor(() => expect(deckA.paused).toBe(true))
+      const search = screen.getByTestId('track-search')
+      search.focus()
+      fireEvent.keyDown(search, { key: 'z' })
+      await act(async () => {})
+      expect(deckA.paused).toBe(true)
+    })
+
     // The DJ goes back to the list to look something up while the blend plays: the music goes
     // on, and the bar says so and is the way back, or the way to stop it.
     it('shows a pill to go back to the playing decks from the list', async () => {

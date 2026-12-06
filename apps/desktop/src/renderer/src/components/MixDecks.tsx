@@ -45,7 +45,7 @@ import { formatFixed } from '../lib/numberFormat'
 import { carriesOnlyFiles, clearDraggedRows, grabbedRow, ownRowsDropped } from '../lib/reorderDrag'
 import { cueLetter } from '../lib/rowCues'
 import { useAppSettings } from '../lib/settingsContext'
-import { claimKeys } from '../lib/spaceClaim'
+import { type ClaimContext, claimKeys } from '../lib/spaceClaim'
 import {
   litOfNeedle,
   type Needle,
@@ -809,6 +809,7 @@ function deckActions(view: DeckView, master: boolean): DeckActions {
 
 function DeckPanel({
   view,
+  actions,
   zoom,
   other,
   master,
@@ -822,6 +823,8 @@ function DeckPanel({
   short,
 }: {
   view: DeckView
+  // What its PLAY, CUE, SYNC and pads do, the same the player's keys press.
+  actions: DeckActions
   zoom: number
   other: CollectionTrack | undefined
   master: boolean
@@ -845,7 +848,6 @@ function DeckPanel({
   const saveWords = useRef<HTMLSpanElement>(null)
   const { letter, deck, track, head, loaded, analysed, loading, moved } = view
   const off = !loaded
-  const actions = deckActions(view, master)
   // The verdict is B's alone: B is the track being tried against A, so on A it would only
   // say the same thing twice.
   const hint = letter === 'B' && track && other ? keyHint(track.key, other.key) : null
@@ -956,6 +958,8 @@ function DeckPanel({
         e.preventDefault()
         setRowOver(true)
       }}
+      // Every leave counts down, even one the deck would not take: an enter that was not
+      // counted only clamps the count at zero, while a skipped leave would keep the ring lit.
       onDragLeave={() => setRowOver(rowDepth.current.leave())}
       onDrop={(e) => {
         setRowOver(rowDepth.current.reset())
@@ -1530,7 +1534,10 @@ function useMixKeys(mix: Decks, a: DeckActions, b: DeckActions): void {
   const decks = useRef({ a, b })
   decks.current = { a, b }
   useEffect(() => {
-    const play = () => both.current()
+    // Held, Space would start and stop the blend many times a second.
+    const play = (ctx: ClaimContext) => {
+      if (!ctx.repeat) both.current()
+    }
     const press =
       (letter: 'a' | 'b', pick: (actions: DeckActions) => (() => void) | undefined) => () =>
         pick(decks.current[letter])?.()
@@ -1598,7 +1605,9 @@ export function MixDecks({
   // A pair is kept in one library: tracks from two programs make none.
   const otherPrograms =
     !!mix.a.track && !!mix.b.track && mix.a.track.program !== mix.b.track.program
-  useMixKeys(mix, deckActions(a, mix.master === 'a'), deckActions(b, mix.master === 'b'))
+  const actionsA = deckActions(a, mix.master === 'a')
+  const actionsB = deckActions(b, mix.master === 'b')
+  useMixKeys(mix, actionsA, actionsB)
   // Nothing stops the decks when the view goes: they play on in Lista, where the toolbar's
   // pill says so and stops them, so the DJ edits a track there without breaking the blend.
   return (
@@ -1638,6 +1647,7 @@ export function MixDecks({
       <div className="mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_96px_auto_minmax(0,1fr)] grid-rows-[auto_auto_auto] gap-3">
         <DeckPanel
           view={a}
+          actions={actionsA}
           zoom={zoom}
           other={b.track}
           master={mix.master === 'a'}
@@ -1670,6 +1680,7 @@ export function MixDecks({
         <Crossfader mix={mix} />
         <DeckPanel
           view={b}
+          actions={actionsB}
           zoom={zoom}
           other={a.track}
           master={mix.master === 'b'}

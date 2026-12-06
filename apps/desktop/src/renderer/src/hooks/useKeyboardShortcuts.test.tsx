@@ -471,3 +471,28 @@ describe('useKeyboardShortcuts column jump from a field', () => {
     expect(columnPrev).toHaveBeenCalledTimes(1)
   })
 })
+
+// Holding ⇧← in the player would reload the picked row over and over: a player key acts once
+// per press, whoever runs it.
+describe('useKeyboardShortcuts player keys held down', () => {
+  it('loads the picked row once while ⇧← is held', () => {
+    const load = vi.fn()
+    renderHook(() =>
+      useKeyboardShortcuts({
+        isMac: true,
+        overlayOpen: false,
+        paletteOpen: false,
+        bindings: resolveBindings(),
+        getCommands: () => [
+          { id: 'player-load-a', title: '', enabled: true, group: 'playback', run: load },
+        ],
+        onTogglePalette: () => {},
+        onEscape: () => {},
+        onStepTrack: () => {},
+        player: true,
+      }),
+    )
+    for (const repeat of [false, true, true]) press({ key: 'ArrowLeft', shiftKey: true, repeat })
+    expect(load).toHaveBeenCalledOnce()
+  })
+})

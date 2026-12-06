@@ -57,8 +57,10 @@ type ClaimedKey =
   | 'player-b-pad-d'
 
 // Shift rides along because it is the coarse step for the trim nudges; `play` ignores it.
+// repeat says the key is held down: a nudge keeps stepping, but a transport toggles once.
 export interface ClaimContext {
   shift?: boolean
+  repeat?: boolean
 }
 
 type Handlers = Partial<Record<ClaimedKey, (ctx: ClaimContext) => void>>

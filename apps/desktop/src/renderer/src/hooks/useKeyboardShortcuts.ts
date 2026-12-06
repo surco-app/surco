@@ -94,7 +94,17 @@ export function useKeyboardShortcuts(params: Params): void {
       // the mini-player, and the silence editor claims its per-side trim actions so they
       // act on the open track with no focus anywhere. Nothing claimed → the global
       // command runs as always.
-      if (!p.overlayOpen && isClaimable(id) && runKeyClaim(id, { shift: e.shiftKey })) {
+      // A held player key would toggle a deck many times a second or reload the same row: it
+      // acts once per press.
+      if (e.repeat && id.startsWith('player-')) {
+        e.preventDefault()
+        return
+      }
+      if (
+        !p.overlayOpen &&
+        isClaimable(id) &&
+        runKeyClaim(id, { shift: e.shiftKey, repeat: e.repeat })
+      ) {
         e.preventDefault()
         return
       }
