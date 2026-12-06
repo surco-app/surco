@@ -116,7 +116,7 @@ export function placeCues(
   return { hot, calls }
 }
 
-const MARK_HALF_PX = 6
+export const MARK_HALF_PX = 6
 
 export function markStyle(at: number): { left: string; top: string; transform: string } {
   return {

@@ -1783,6 +1783,19 @@ describe('CueWaveDetail double click on a kick', () => {
 })
 
 describe('CueWaveDetail bar numbers', () => {
+  // A letter box on a bar line stood over that bar's number and read «F 29» for bar 129: the
+  // cue wins and the number under it steps aside, the rest stay.
+  it('hides the bar number a cue square covers', () => {
+    const numbers = () => screen.getAllByTestId('mix-bar-number').map((n) => Number(n.dataset.ms))
+    const cues = [{ key: 'a', ms: bar(28), kind: 1, color: 42, pending: false }]
+    const { unmount } = setup({ barNumbers: true, bars: 12 })
+    expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(28), bar(29)]))
+    unmount()
+    setup({ barNumbers: true, bars: 12, cues })
+    expect(numbers()).not.toContain(bar(28))
+    expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(29)]))
+  })
+
   // On a narrow deck the numbers of neighbouring bars ran into each other («125126127»): they
   // thin out to every other bar, or fewer, so each one reads on its own.
   const numberGaps = () => {

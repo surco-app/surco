@@ -14,6 +14,8 @@ import {
   droppedStyle,
   GHOST_OPACITY,
   GONE_OPACITY,
+  HOT_MARK_PX,
+  MARK_HALF_PX,
   markStyle,
   placeCues,
   visibleGhost,
@@ -631,6 +633,20 @@ export function CueWaveDetail({
     span,
   )
   const pendingOf = new Map(cues.map((c) => [c.key, c.pending]))
+  // A bar number under a cue's square read as part of it («F 29» for bar 129): the square keeps
+  // the room. The square sits where markStyle clamps it, so one at an edge covers what is there.
+  const underSquare = (ms: number): boolean => {
+    if (!(stageWidth > 0)) return false
+    const x = ((ms - fromMs) / span) * stageWidth + BAR_NUMBER_INSET_PX
+    const end = x + String(barNumberOf.get(ms)).length * BAR_NUMBER_DIGIT_PX
+    return hot.some((h) => {
+      const centre = Math.min(
+        Math.max((h.at / 100) * stageWidth, MARK_HALF_PX),
+        stageWidth - MARK_HALF_PX,
+      )
+      return x < centre + HOT_MARK_PX.wave / 2 && end > centre - HOT_MARK_PX.wave / 2
+    })
+  }
   const ghost = visibleGhost(rawGhost, cues)
   const pct = (ms: number): string => `${((ms - fromMs) / span) * 100}%`
   const gone = new Set(ghost?.gone ?? [])
@@ -801,7 +817,8 @@ export function CueWaveDetail({
                   ms >= fromMs &&
                   ms <= toMs &&
                   i % numberEvery === 0 &&
-                  barNumberOf.has(ms),
+                  barNumberOf.has(ms) &&
+                  !underSquare(ms),
               )
               .map((ms) => (
                 <span
