@@ -1555,6 +1555,20 @@ describe('the decks laid out as djay', () => {
     expect(deck('a').getByRole('menu')).toHaveAttribute('data-bare', 'false')
   })
 
+  // A new track's wave eases in over 120 ms by opacity alone, so a changed track does not snap
+  // in; the same track drawn again stays as it is and nothing flashes.
+  it("fades a deck's wave in when its track changes, not when the same track is drawn again", async () => {
+    const mix = mixOf()
+    const { rerender } = renderDecks(mix)
+    const fade = () => lane('a').getByTestId('mix-wave-fade')
+    await waitFor(() => expect(fade()).toHaveAttribute('data-shown', 'true'))
+    rerender({ ...mix, a: { ...mix.a } })
+    expect(fade()).toHaveAttribute('data-shown', 'true')
+    rerender({ ...mix, a: { ...deckOf(ALIKE[2]) } })
+    expect(fade()).toHaveAttribute('data-shown', 'false')
+    await waitFor(() => expect(fade()).toHaveAttribute('data-shown', 'true'))
+  })
+
   // The order checks are only worth having if a reversal done by class fails them as one done
   // by inline style does.
   it('fails the order check for a row reversed by class or by order', () => {

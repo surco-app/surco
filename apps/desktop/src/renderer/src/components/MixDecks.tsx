@@ -318,6 +318,14 @@ function Lane({
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const { letter, deck, track, head, analysed, loading, loaded } = view
+  const contentId = track?.contentId
+  const [shownFor, setShownFor] = useState<string | undefined>()
+  useEffect(() => {
+    if (!analysed || shownFor === contentId) return
+    const frame = requestAnimationFrame(() => setShownFor(contentId))
+    return () => cancelAnimationFrame(frame)
+  }, [analysed, contentId, shownFor])
+  const shown = analysed && shownFor === contentId
   return (
     <div data-testid={testid} className="min-h-0 bg-[var(--color-field)]">
       <div
@@ -351,25 +359,32 @@ function Lane({
           </div>
         )}
         {analysed ? (
-          <AtHead head={head} of={atMs}>
-            {(playheadMs) => (
-              <CueWaveDetail
-                source={view.source}
-                grid={deck.grid}
-                cues={view.cues}
-                selected={null}
-                playheadMs={playheadMs}
-                playing={deck.playing}
-                bars={zoom}
-                quantize="beat"
-                tone={letter === 'B' ? 'amber' : 'accent'}
-                onScrub={view.seek}
-                onZoom={onZoom}
-                fit
-                barNumbers
-              />
-            )}
-          </AtHead>
+          <div
+            data-testid="mix-wave-fade"
+            data-shown={shown}
+            style={{ opacity: shown ? 1 : 0 }}
+            className="flex min-h-0 flex-1 flex-col transition-opacity duration-120 motion-reduce:transition-none"
+          >
+            <AtHead head={head} of={atMs}>
+              {(playheadMs) => (
+                <CueWaveDetail
+                  source={view.source}
+                  grid={deck.grid}
+                  cues={view.cues}
+                  selected={null}
+                  playheadMs={playheadMs}
+                  playing={deck.playing}
+                  bars={zoom}
+                  quantize="beat"
+                  tone={letter === 'B' ? 'amber' : 'accent'}
+                  onScrub={view.seek}
+                  onZoom={onZoom}
+                  fit
+                  barNumbers
+                />
+              )}
+            </AtHead>
+          </div>
         ) : loading ? (
           <WaveformSkeleton testid="mix-skeleton-detail" />
         ) : (
