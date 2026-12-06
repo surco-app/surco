@@ -165,3 +165,15 @@ export function insertContent(
   applyRekordboxMeta(db, id, meta, { now: ctx.now })
   return id
 }
+
+// An untagged file gets its file name as title, as rekordbox shows one; a separator is
+// recognised by having none (IS_SEPARATOR), so Surco's is stored blank.
+export function insertSeparatorContent(
+  db: Db,
+  facts: ContentFacts,
+  ctx: { now: Date; newContentId?: () => string },
+): string {
+  const id = insertContent(db, facts, ctx)
+  db.prepare(`UPDATE djmdContent SET Title = '' WHERE ID = ?`).run(id)
+  return id
+}

@@ -3,10 +3,14 @@ import { chmod, mkdir, mkdtemp, readFile, stat, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
+import log from 'electron-log/main'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { emptyMetadata } from '../shared/metadata'
 import type { CommentMode } from '../shared/phraseCount'
-import type { RekordboxPlaylistEdit } from '../shared/types'
+import type { PlaylistTrackRef, RekordboxPlaylistEdit } from '../shared/types'
+import type { ContentFacts } from './rekordboxContentAdd'
 import { openRekordboxDb, REKORDBOX_KEY } from './rekordboxDb'
+import { rekordboxMetaFrom } from './rekordboxMetadata'
 import {
   ORGANISE_FIXTURE,
   type PlaylistFixture,
@@ -1205,5 +1209,191 @@ describe('applyRekordboxBatch', () => {
       outcomes: [{ id: 'm', applied: true, notices: [] }],
     })
     expect(d.ensureClosed).not.toHaveBeenCalled()
+  })
+})
+
+describe('separators between Matching blocks in a new playlist', () => {
+  const SEP = { separator: true as const, paths: [] }
+  const OWN_SEPARATOR_GONE = {
+    content: ORGANISE_FIXTURE.content.filter((c) => c.ID !== '109' && c.ID !== '110'),
+    links: ORGANISE_FIXTURE.links.filter((l) => l.ContentID !== '109' && l.ContentID !== '110'),
+  }
+
+  async function surcoFacts(): Promise<ContentFacts> {
+    const file = join(await mkdtemp(join(tmpdir(), 'surco-rbsep-')), 'Surco separator.mp3')
+    await writeFile(file, Buffer.alloc(40_000))
+    const st = await stat(file, { bigint: true })
+    return {
+      path: file,
+      fileType: 1,
+      fileSize: Number(st.size),
+      inode: BigInt.asIntN(64, st.ino).toString(),
+      createdMs: Number(st.birthtimeMs),
+      durationSec: 1.04,
+      sampleRate: 44100,
+      bitDepth: 16,
+      bitRateKbps: 320,
+      meta: rekordboxMetaFrom(emptyMetadata()),
+    }
+  }
+
+  async function create(
+    path: string,
+    tracks: PlaylistTrackRef[],
+    separator?: ContentFacts,
+    name = 'Bolo',
+  ) {
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        {
+          id: 'c',
+          kind: 'edit',
+          edit: { kind: 'create', parentId: 'root', name, folder: false, tracks },
+          stamps: {},
+          ...(separator ? { separator } : {}),
+        },
+      ],
+      deps(),
+    )
+    if (!result.ok) throw new Error(JSON.stringify(result))
+    const outcome = result.outcomes[0]
+    if (!outcome.createdId) throw new Error(JSON.stringify(outcome))
+    return outcome
+  }
+
+  function contents(path: string, playlistId: string): string[] {
+    const db = openRekordboxDb(path, { readonly: true })
+    if (!db) throw new Error('did not open')
+    try {
+      return (
+        db
+          .prepare('SELECT ContentID FROM djmdSongPlaylist WHERE PlaylistID = ? ORDER BY TrackNo')
+          .all(playlistId) as { ContentID: string }[]
+      ).map((r) => String(r.ContentID))
+    } finally {
+      db.close()
+    }
+  }
+
+  function rowsOf(path: string, file: string) {
+    const db = openRekordboxDb(path, { readonly: true })
+    if (!db) throw new Error('did not open')
+    try {
+      return db
+        .prepare('SELECT ID, Title, Length FROM djmdContent WHERE FolderPath = ?')
+        .all(file) as { ID: string; Title: string; Length: number }[]
+    } finally {
+      db.close()
+    }
+  }
+
+  // The DJ already chose what a break between blocks looks like in their sets; Surco's own
+  // blank file would be a second, foreign separator in their collection.
+  it("puts the DJ's own separator between blocks and leaves Surco's out of the collection", async () => {
+    const path = await collection()
+    const surco = await surcoFacts()
+    const outcome = await create(
+      path,
+      [{ contentId: '101', paths: [] }, SEP, { contentId: '102', paths: [] }],
+      surco,
+    )
+    expect(contents(path, outcome.createdId as string)).toEqual(['101', '109', '102'])
+    expect(outcome.report).toEqual({ added: 2, already: 0, notInCollection: 0, ambiguous: 0 })
+    expect(rowsOf(path, surco.path)).toEqual([])
+  })
+
+  // Without a separator of their own the blocks would run together; Surco's blank second is
+  // added once, as rekordbox reads a separator: no title and at most two seconds.
+  it("adds Surco's separator to a collection without one and puts it between blocks", async () => {
+    const path = await collection(OWN_SEPARATOR_GONE)
+    const surco = await surcoFacts()
+    const outcome = await create(
+      path,
+      [{ contentId: '101', paths: [] }, SEP, { contentId: '102', paths: [] }],
+      surco,
+    )
+    const rows = rowsOf(path, surco.path)
+    expect(rows).toEqual([{ ID: expect.any(String), Title: '', Length: 1 }])
+    expect(contents(path, outcome.createdId as string)).toEqual(['101', String(rows[0].ID), '102'])
+    expect(outcome.report).toEqual({ added: 2, already: 0, notInCollection: 0, ambiguous: 0 })
+  })
+
+  it("adds Surco's separator to the collection only once however many playlists use it", async () => {
+    const path = await collection(OWN_SEPARATOR_GONE)
+    const surco = await surcoFacts()
+    const refs = [
+      { contentId: '101', paths: [] },
+      SEP,
+      { contentId: '102', paths: [] },
+      SEP,
+      { contentId: '103', paths: [] },
+    ]
+    const first = await create(path, refs, surco, 'Uno')
+    const second = await create(path, refs, surco, 'Dos')
+    const rows = rowsOf(path, surco.path)
+    expect(rows).toHaveLength(1)
+    const sep = String(rows[0].ID)
+    expect(contents(path, first.createdId as string)).toEqual(['101', sep, '102', sep, '103'])
+    expect(contents(path, second.createdId as string)).toEqual(['101', sep, '102', sep, '103'])
+  })
+
+  // A block left empty by a duplicate or a track the collection lacks would show as a
+  // dangling blank row at the edge or two blanks in a row.
+  it('never leaves a separator first, last or doubled once tracks drop out', async () => {
+    const path = await collection()
+    const outcome = await create(path, [
+      SEP,
+      { contentId: '101', paths: [] },
+      SEP,
+      { paths: ['/Volumes/Public/Music/new.wav'] },
+      SEP,
+      { contentId: '101', paths: [] },
+      SEP,
+      { contentId: '102', paths: [] },
+      SEP,
+    ])
+    expect(contents(path, outcome.createdId as string)).toEqual(['101', '109', '102'])
+    expect(outcome.report).toEqual({ added: 2, already: 0, notInCollection: 1, ambiguous: 0 })
+  })
+
+  // Losing the breaks is better than losing the playlist, but never silently.
+  it("creates the playlist without separators and says why when Surco's separator is missing", async () => {
+    const path = await collection(OWN_SEPARATOR_GONE)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const outcome = await create(path, [
+        { contentId: '101', paths: [] },
+        SEP,
+        { contentId: '102', paths: [] },
+      ])
+      expect(contents(path, outcome.createdId as string)).toEqual(['101', '102'])
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/separator/i))
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  // Insert separator above works for every DJ, not only those with a separator of their own.
+  it("inserts Surco's separator above a row in a collection without one", async () => {
+    const path = await collection(OWN_SEPARATOR_GONE)
+    const surco = await surcoFacts()
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        {
+          id: 'i',
+          kind: 'edit',
+          edit: { kind: 'insertSeparator', playlistId: '2000', beforeLinkId: 'f6' },
+          stamps: {},
+          separator: surco,
+        },
+      ],
+      deps(),
+    )
+    expect(result).toMatchObject({ ok: true, outcomes: [{ applied: true }] })
+    const rows = rowsOf(path, surco.path)
+    expect(rows).toHaveLength(1)
+    expect(contents(path, '2000')).toContain(String(rows[0].ID))
   })
 })

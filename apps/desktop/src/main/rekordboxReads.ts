@@ -78,7 +78,13 @@ const READS = {
       readRekordboxPlaylistWithPreview(db, rekordboxShareDir(path), id),
     ),
   },
+  // Surco brings its own separator to a collection without one, so any collection that
+  // reads can take one; ownSeparator says whether Surco's is needed.
   hasSeparator: {
+    empty: false,
+    run: fresh((_db, _arg: undefined) => true),
+  },
+  ownSeparator: {
     empty: false,
     run: fresh((db, _arg: undefined) => separatorContent(db) !== null),
   },

@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { settleSeparators } from '../shared/separatorRefs'
 import type { PlaylistTrackRef, RekordboxPlaylistEdit } from '../shared/types'
 import {
   type FindOptions,
@@ -121,11 +122,13 @@ export interface ResolvedTracks {
 // The collection entries for the tracks to add. A row read from a rekordbox playlist names
 // its entry already; everything else is looked up by path with the same rules the repoint
 // uses (resolved symlinks, and a refusal rather than a guess between two rows for one
-// file). A track the collection does not have is counted, never created.
+// file). A track the collection does not have is counted, never created. A separator ref
+// is never a track: it becomes `separator` in place, or nothing when none is given.
 export function resolveTracks(
   db: Db,
   tracks: PlaylistTrackRef[],
   options: FindOptions = {},
+  separator?: string,
 ): ResolvedTracks {
   const known = db.prepare(
     `SELECT 1 FROM djmdContent c WHERE c.ID = ? AND coalesce(c.rb_local_deleted, 0) = 0
@@ -136,6 +139,10 @@ export function resolveTracks(
   let notInCollection = 0
   let ambiguous = 0
   for (const track of tracks) {
+    if (track.separator) {
+      if (separator !== undefined) found.push(separator)
+      continue
+    }
     if (track.contentId && known.get(track.contentId, STREAMING_FILE_TYPE)) {
       found.push(track.contentId)
       continue
@@ -158,18 +165,27 @@ export function resolveTracks(
     else if (twins) ambiguous++
     else notInCollection++
   }
-  return { contentIds: [...new Set(found)], notInCollection, ambiguous }
+  const seen = new Set<string>()
+  const contentIds = found.filter((id) => id === separator || (!seen.has(id) && !!seen.add(id)))
+  return {
+    contentIds: settleSeparators(contentIds, (id) => id === separator),
+    notInCollection,
+    ambiguous,
+  }
 }
 
 export function playlistContents(db: Db, playlistId: string): Set<string> {
   return new Set(links(db, playlistId).map((l) => l.ContentID))
 }
 
+// A track goes into a playlist once; the separator, if named, goes in every time it is
+// listed and is never counted as an added track.
 export function addToPlaylist(
   db: Db,
   playlistId: string,
   contentIds: string[],
   ctx: EditContext,
+  separator?: string,
 ): { added: number; already: number } {
   requirePlaylist(db, playlistId)
   const stamp = rekordboxStamp(ctx.now)
@@ -179,6 +195,11 @@ export function addToPlaylist(
   let added = 0
   let already = 0
   for (const id of contentIds) {
+    if (id === separator) {
+      next += 1
+      order.push(insertLink(db, playlistId, id, next, stamp))
+      continue
+    }
     if (present.has(id)) {
       already++
       continue
@@ -272,14 +293,23 @@ export function separatorContent(db: Db): string | null {
   return row ? String(row.ID) : null
 }
 
+// Surco's own separator is also found by its file, so a row whose title was filled in later
+// (no longer a separator by IS_SEPARATOR) is never added to the collection a second time.
+export function separatorFor(db: Db, surcoPath: string | null): string | null {
+  const own = separatorContent(db)
+  if (own !== null || surcoPath === null) return own
+  const match = trackFinder(db)(surcoPath, { quiet: true })
+  return match && !isAmbiguous(match) ? match.id : null
+}
+
 export function insertSeparator(
   db: Db,
   playlistId: string,
   beforeLinkId: string,
   ctx: EditContext,
+  separator: string | null = separatorContent(db),
 ): void {
   requirePlaylist(db, playlistId)
-  const separator = separatorContent(db)
   if (!separator) throw new EditRefused('no-separator')
   const order = links(db, playlistId)
   requireLinks(order, [beforeLinkId])
@@ -297,8 +327,13 @@ export function insertSeparator(
 
 // Whether an edit can apply to the collection as it is now, checked on a read-only handle
 // before rekordbox is asked to close: an edit that cannot apply must not cost the user a
-// closed rekordbox.
-export function editProblem(db: Db, edit: RekordboxPlaylistEdit): 'stale' | 'no-separator' | null {
+// closed rekordbox. `surcoSeparator` says Surco brings a separator of its own when the
+// collection has none.
+export function editProblem(
+  db: Db,
+  edit: RekordboxPlaylistEdit,
+  surcoSeparator = false,
+): 'stale' | 'no-separator' | null {
   if (edit.kind === 'create') {
     if (edit.name.trim() === '') return 'stale'
     return edit.parentId === 'root' || nodeAttribute(db, edit.parentId) === 1 ? null : 'stale'
@@ -321,7 +356,8 @@ export function editProblem(db: Db, edit: RekordboxPlaylistEdit): 'stale' | 'no-
           ? [edit.beforeLinkId]
           : []
   if (named.some((id) => !known.has(id))) return 'stale'
-  if (edit.kind === 'insertSeparator' && separatorContent(db) === null) return 'no-separator'
+  if (edit.kind === 'insertSeparator' && !surcoSeparator && separatorContent(db) === null)
+    return 'no-separator'
   return null
 }
 

@@ -25,6 +25,8 @@ export interface EditOp {
   stamps: Record<string, number>
   label?: string
   files?: Record<string, CrateStamp | null>
+  // Surco's own separator file, sent only when the collection had none of its own.
+  separator?: ContentFacts
 }
 
 export interface TrackOp {
