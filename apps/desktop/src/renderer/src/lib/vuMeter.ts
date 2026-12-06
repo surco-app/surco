@@ -22,8 +22,6 @@ const litOfDb = (db: number): number => {
   return lit
 }
 
-export const litOf = (peak: number): number => litOfDb(20 * Math.log10(peak))
-
 // Mutated in place every frame, so a playing meter makes no garbage.
 export interface Needle {
   db: number

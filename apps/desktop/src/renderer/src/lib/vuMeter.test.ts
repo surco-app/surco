@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { litOf, needle, peakSegmentOf, resting, ride, VU_SEGMENTS, zoneOf } from './vuMeter'
+import { litOfNeedle, needle, peakSegmentOf, resting, ride, VU_SEGMENTS, zoneOf } from './vuMeter'
 
 const ofDb = (db: number): number => 10 ** (db / 20)
+const litOf = (peak: number): number => litOfNeedle({ ...needle(), db: 20 * Math.log10(peak) })
 
 const frames = (from: number, to: number, peak: number, n = needle()) => {
   for (let t = from; t <= to; t += 16) ride(n, peak, t)

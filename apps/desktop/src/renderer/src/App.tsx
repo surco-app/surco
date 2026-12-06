@@ -4521,7 +4521,7 @@ export default function App(): React.JSX.Element {
   const showDeckView = useStableCallback((deck: 'a' | 'b', pairs: boolean) => {
     const track = mix[deck].track
     if (!track?.path) return
-    if (track.program !== 'files' && track.program !== browser.source) selectSource(track.program)
+    if (track.program !== browser.source) selectSource(track.program)
     const { sortBy: before, sortDir: beforeDir } = store.getState()
     sortBeforeSimilar.current ??= { sortBy: before, sortDir: beforeDir }
     setSortBy('import')
@@ -6062,8 +6062,6 @@ export default function App(): React.JSX.Element {
                           similarReady: similarStatus.state === 'ready',
                           onSimilar: () => findDeckSimilar('a'),
                           onPairs: () => showDeckView('a', true),
-                          pairsOff:
-                            deckA?.program === 'files' ? tr('player.pairsNeedLibrary') : undefined,
                           view: similarTo ? (similarTo.pairs ? 'pairs' : 'similar') : null,
                           needsLibrary: tr('player.needsLibrary'),
                         }

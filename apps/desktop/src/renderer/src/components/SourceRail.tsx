@@ -63,8 +63,6 @@ export function SourceRail({
     similarReady: boolean
     onSimilar: () => void
     onPairs: () => void
-    // Why A's pairs cannot be listed though A holds a track.
-    pairsOff?: string
     view: 'similar' | 'pairs' | null
     // Why Tracks and Music, with no library to read a deck's wave and grid from, cannot be
     // picked while the player is on.
@@ -226,7 +224,7 @@ export function SourceRail({
             <MatchingIcon size={22} />,
             player.view === 'pairs',
             player.onPairs,
-            { testid: 'rail-pairs', off: player.loaded ? player.pairsOff : tr('player.needsA') },
+            { testid: 'rail-pairs', off: player.loaded ? undefined : tr('player.needsA') },
           )}
         </>
       )}

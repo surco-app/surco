@@ -1418,7 +1418,7 @@ function Crossfader({ mix }: { mix: Decks }): React.JSX.Element {
 }
 
 // Quantize keeps every jump of both decks on the groove, so it sits over both, in the bar.
-export function MixQuantize({ mix }: { mix: Decks }): React.JSX.Element {
+function MixQuantize({ mix }: { mix: Decks }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
     <button

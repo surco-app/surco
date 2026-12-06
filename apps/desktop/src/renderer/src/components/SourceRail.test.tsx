@@ -541,19 +541,6 @@ describe('SourceRail', () => {
       expect(props.onPairs).not.toHaveBeenCalled()
     })
 
-    // A track from Tracks lives in no DJ library, and the pairs are kept in one: Parejas stays
-    // in place, dimmed, saying why, while Suenan como still searches.
-    it('keeps Pairs off with its reason when A comes from no DJ library', () => {
-      const props = renderTools({ pairsOff: i18n.t('player.pairsNeedLibrary') })
-      const pairs = screen.getByTestId('rail-pairs')
-      expect(pairs).toHaveAttribute('aria-disabled', 'true')
-      expect(pairs).toHaveAccessibleDescription(i18n.t('player.pairsNeedLibrary'))
-      fireEvent.click(pairs)
-      expect(props.onPairs).not.toHaveBeenCalled()
-      fireEvent.click(screen.getByTestId('rail-similar'))
-      expect(props.onSimilar).toHaveBeenCalledTimes(1)
-    })
-
     // The player is one mode for the whole app, and Tracks and Music have no library to read a
     // deck's wave and grid from: picking them there dropped the DJ into Lista without a word.
     // They stay in place, dimmed, saying why, and the DJ libraries still switch.

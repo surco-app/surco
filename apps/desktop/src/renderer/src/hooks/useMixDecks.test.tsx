@@ -628,24 +628,6 @@ describe('useMixDecks: mix', () => {
     const heard = 10 / b.playbackRate
     expect(created[2].currentTime).toBeCloseTo(60 - heard, 3)
   })
-
-  // Saving a pair needs both tracks in one library: a rekordbox ID means nothing to Traktor,
-  // so the view has to know when A and B come from different programs.
-  it("tells whether both decks hold the same program's tracks", async () => {
-    const hook = await loaded()
-    expect(hook.result.current.samePrograms).toBe(true)
-    act(() => hook.result.current.loadA({ ...cand, program: 'traktor' }))
-    await waitFor(() => expect(hook.result.current.a.track?.program).toBe('traktor'))
-    expect(hook.result.current.samePrograms).toBe(false)
-    act(() => hook.result.current.loadA(cand))
-    await waitFor(() => expect(hook.result.current.a.track?.program).toBe('rekordbox'))
-    expect(hook.result.current.samePrograms).toBe(true)
-  })
-
-  it('says the programs differ while a deck is empty', () => {
-    const hook = renderHook(() => useMixDecks(() => {}))
-    expect(hook.result.current.samePrograms).toBe(false)
-  })
 })
 
 describe('useMixDecks: the mixer', () => {

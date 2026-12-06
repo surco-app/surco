@@ -15,11 +15,9 @@ import {
 } from '../lib/mixTest'
 
 export type Which = 'a' | 'b'
-// Files has no library of its own: its tracks are known by their path.
-export type PairProgram = DjProgram | 'files'
 // A track's ID only means something inside its program (rekordbox's own ID, a path in the
 // others), so a deck keeps the program its track came from.
-export type DeckTrack = CollectionTrack & { program: PairProgram }
+export type DeckTrack = CollectionTrack & { program: DjProgram }
 export type TempoRange = 6 | 10 | 16
 export type Beats = 1 | 2 | 4 | 8 | 16 | 32
 
@@ -121,8 +119,6 @@ export interface MixDecks {
   loadB: (track: DeckTrack) => void
   // Puts a track on B, stopped, for the DJ to place.
   load: (track: DeckTrack) => void
-  // A pair is saved in one library: both decks have to hold its tracks.
-  samePrograms: boolean
   // Moves the deck that follows so its next drop lands on the master's at the tempos heard.
   alignDrops: () => void
   // The deck a synced deck follows.
@@ -138,7 +134,7 @@ interface Deck {
   which: Which
   // Known before its cues are read, so a deck on its way is told apart from another track.
   contentId: string
-  program: PairProgram
+  program: DjProgram
   path: string
   closed: boolean
   info: DeckInfo | null
@@ -1141,7 +1137,6 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const a = useMemo(() => controls('a'), [info, playing.a, pair, loops.a])
   // biome-ignore lint/correctness/useExhaustiveDependencies: as deck A.
   const b = useMemo(() => controls('b'), [info, playing.b, pair, loops.b])
-  const samePrograms = !!info.a && !!info.b && info.a.track.program === info.b.track.program
 
   return useMemo(
     () => ({
@@ -1149,10 +1144,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
       b,
       loadA,
       loadB,
-      load: (track: DeckTrack) => {
-        load(track)
-      },
-      samePrograms,
+      load,
       alignDrops,
       master: pair.master,
       setMaster,
@@ -1167,7 +1159,6 @@ export function useMixDecks(onStart: () => void): MixDecks {
       loadA,
       loadB,
       load,
-      samePrograms,
       alignDrops,
       pair.master,
       setMaster,

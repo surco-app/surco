@@ -90,7 +90,6 @@ function mixOf(over: Partial<MixDecks> = {}): MixDecks {
     loadA: vi.fn(),
     loadB: vi.fn(),
     load: vi.fn(),
-    samePrograms: true,
     alignDrops: vi.fn(),
     master: 'a',
     setMaster: vi.fn(),
