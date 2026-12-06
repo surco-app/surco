@@ -670,7 +670,24 @@
     "goToSource": "{{name}} へ移動",
     "newPlaylist": "{{name}} に新規プレイリスト",
     "convertEditOriginal": "今回だけ元ファイルを編集して変換",
-    "cuesOpenFull": "キューを全画面で編集"
+    "cuesOpenFull": "キューを全画面で編集",
+    "playerLoadA": "選んだトラックをAに読み込む",
+    "playerLoadB": "選んだトラックをBに読み込む",
+    "playerEdit": "選んだトラックを編集",
+    "playerAPlay": "デッキAを再生/一時停止",
+    "playerACue": "デッキAのキュー",
+    "playerASync": "デッキAのシンク",
+    "playerAPadA": "デッキAのパッドA",
+    "playerAPadB": "デッキAのパッドB",
+    "playerAPadC": "デッキAのパッドC",
+    "playerAPadD": "デッキAのパッドD",
+    "playerBPlay": "デッキBを再生/一時停止",
+    "playerBCue": "デッキBのキュー",
+    "playerBSync": "デッキBのシンク",
+    "playerBPadA": "デッキBのパッドA",
+    "playerBPadB": "デッキBのパッドB",
+    "playerBPadC": "デッキBのパッドC",
+    "playerBPadD": "デッキBのパッドD"
   },
   "trackList": {
     "matchingPartner": "選択したトラックとMatching",
@@ -1778,7 +1795,9 @@
       "groupPlayback": "再生",
       "groupNavigate": "ナビゲーション",
       "groupApp": "アプリ",
-      "groupAppHint": "設定とウィンドウ"
+      "groupAppHint": "設定とウィンドウ",
+      "groupPlayer": "プレイヤー",
+      "groupPlayerHint": "プレイヤーモードのときだけ"
     },
     "stats": {
       "count": "回の変換",

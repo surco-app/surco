@@ -11,6 +11,8 @@
 // while the section is open they act on the open track with no focus anywhere, so a
 // macro pad drives the trim by pressing a key instead of first clicking a handle.
 // One key per side — with no focus to disambiguate, the key IS the side.
+// The player's decks claim their rekordbox keys the same way: the buttons they press live in
+// the decks, which App's command registry cannot reach.
 type ClaimedKey =
   | 'play'
   | 'trim-start-back'
@@ -39,6 +41,20 @@ type ClaimedKey =
   | 'clear-meta'
   | 'process-all'
   | 'derive-tags'
+  | 'player-a-play'
+  | 'player-b-play'
+  | 'player-a-cue'
+  | 'player-b-cue'
+  | 'player-a-sync'
+  | 'player-b-sync'
+  | 'player-a-pad-a'
+  | 'player-a-pad-b'
+  | 'player-a-pad-c'
+  | 'player-a-pad-d'
+  | 'player-b-pad-a'
+  | 'player-b-pad-b'
+  | 'player-b-pad-c'
+  | 'player-b-pad-d'
 
 // Shift rides along because it is the coarse step for the trim nudges; `play` ignores it.
 export interface ClaimContext {
@@ -75,6 +91,20 @@ const CLAIMABLE: ClaimedKey[] = [
   'clear-meta',
   'process-all',
   'derive-tags',
+  'player-a-play',
+  'player-b-play',
+  'player-a-cue',
+  'player-b-cue',
+  'player-a-sync',
+  'player-b-sync',
+  'player-a-pad-a',
+  'player-a-pad-b',
+  'player-a-pad-c',
+  'player-a-pad-d',
+  'player-b-pad-a',
+  'player-b-pad-b',
+  'player-b-pad-c',
+  'player-b-pad-d',
 ]
 
 // Whether a command id can be answered by an open section, so the global listener only

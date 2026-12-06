@@ -637,13 +637,12 @@ function Nudge({
 function DeckPlay({
   letter,
   playing,
-  disabled,
   onClick,
 }: {
   letter: Letter
   playing: boolean
-  disabled: boolean
-  onClick: () => void
+  // Missing while the deck has nothing to play.
+  onClick?: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
@@ -652,8 +651,8 @@ function DeckPlay({
       data-testid="cues-play"
       aria-label={tr('editor.cues.play')}
       aria-pressed={playing}
-      aria-disabled={disabled || undefined}
-      onClick={disabled ? undefined : onClick}
+      aria-disabled={!onClick || undefined}
+      onClick={onClick}
       className={`press relative flex h-11 w-[84px] shrink-0 items-center justify-center rounded-xl transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none ${
         playing
           ? `${BADGE[letter]} ${GLOW[letter]} text-[var(--color-on-accent)]`
@@ -784,6 +783,29 @@ function Platter({
   )
 }
 
+interface DeckActions {
+  play?: () => void
+  cue?: () => void
+  sync?: () => void
+  pads: ((() => void) | undefined)[]
+}
+
+// What PLAY, CUE, SYNC and each pad do when pressed, undefined while the control is off. The
+// buttons and the player's keys both take them from here, so a key does exactly what its
+// button does.
+function deckActions(view: DeckView, master: boolean): DeckActions {
+  const { deck, loaded, moved } = view
+  return {
+    play: loaded ? moved(deck.toggle) : undefined,
+    cue: loaded ? moved(deck.cue) : undefined,
+    // The master sets the tempo the other follows, so it has nothing to sync to.
+    sync: master ? undefined : () => deck.setSync(!deck.sync),
+    pads: HOT_KINDS.map((kind, index) =>
+      view.cues.some((c) => c.kind === kind) ? moved(() => deck.jumpHot(index)) : undefined,
+    ),
+  }
+}
+
 function DeckPanel({
   view,
   zoom,
@@ -819,6 +841,7 @@ function DeckPanel({
   const saveWords = useRef<HTMLSpanElement>(null)
   const { letter, deck, track, head, loaded, analysed, loading, moved } = view
   const off = !loaded
+  const actions = deckActions(view, master)
   // The verdict is B's alone: B is the track being tried against A, so on A it would only
   // say the same thing twice.
   const hint = letter === 'B' && track && other ? keyHint(track.key, other.key) : null
@@ -841,9 +864,9 @@ function DeckPanel({
         type="button"
         data-testid="mix-sync"
         aria-pressed={!master && deck.sync}
-        aria-disabled={master || undefined}
+        aria-disabled={!actions.sync || undefined}
         aria-label={tr('editor.matchingMixSync')}
-        onClick={master ? undefined : () => deck.setSync(!deck.sync)}
+        onClick={actions.sync}
         className={`${TOGGLE_BASE} ${SYNC_ON[letter]} ${sideWidth}`}
       >
         <Tooltip label={tr('editor.matchingMixSync')} />
@@ -1156,8 +1179,8 @@ function DeckPanel({
                 data-testid={`mix-pad-${padLetter}`}
                 data-set={hot ? 'true' : 'false'}
                 aria-label={tr('editor.cues.selectedHot', { letter: padLetter })}
-                disabled={!hot}
-                onClick={moved(() => deck.jumpHot(index))}
+                disabled={!actions.pads[index]}
+                onClick={actions.pads[index]}
                 className={`press flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-lg px-1.5 py-1.5 text-left ${
                   hot
                     ? 'bg-[var(--color-panel-2)] transition-colors hover:bg-[var(--color-hover)] motion-reduce:transition-none'
@@ -1196,18 +1219,13 @@ function DeckPanel({
         style={flow}
         className="col-span-2 col-start-1 row-start-3 flex min-w-0 items-center gap-2"
       >
-        <DeckPlay
-          letter={letter}
-          playing={deck.playing}
-          disabled={off}
-          onClick={moved(deck.toggle)}
-        />
+        <DeckPlay letter={letter} playing={deck.playing} onClick={actions.play} />
         <button
           type="button"
           data-testid="mix-cue"
           aria-label={tr('editor.matchingMixCue')}
-          aria-disabled={off || undefined}
-          onClick={off ? undefined : moved(deck.cue)}
+          aria-disabled={!actions.cue || undefined}
+          onClick={actions.cue}
           className="press relative flex h-11 w-[72px] shrink-0 items-center justify-center rounded-xl bg-[var(--color-panel-2)] text-section font-semibold text-[var(--color-warn-label)] transition-colors hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none"
         >
           <Tooltip label={tr('editor.matchingMixCue')} />
@@ -1490,8 +1508,9 @@ const OWN_RETURN = 'button, a, [role="button"], [role="option"]'
 
 // Space and Return start or stop both decks, to hear the blend, while each deck's ▶ stays its
 // own. The list is in view under the decks and is how the next track is found, so it keeps
-// its keys and every control keeps its Return.
-function useMixKeys(mix: Decks): void {
+// its keys and every control keeps its Return. rekordbox's Performance keys press each deck's
+// PLAY, CUE, SYNC and first four pads.
+function useMixKeys(mix: Decks, a: DeckActions, b: DeckActions): void {
   const both = useRef(() => {})
   both.current = () => {
     if (mix.a.playing || mix.b.playing) {
@@ -1502,9 +1521,25 @@ function useMixKeys(mix: Decks): void {
       mix.b.play()
     }
   }
+  const decks = useRef({ a, b })
+  decks.current = { a, b }
   useEffect(() => {
     const play = () => both.current()
-    const release = claimKeys({ play }, { over: true })
+    const press =
+      (letter: 'a' | 'b', pick: (actions: DeckActions) => (() => void) | undefined) => () =>
+        pick(decks.current[letter])?.()
+    const keys = Object.fromEntries(
+      (['a', 'b'] as const).flatMap((letter) => [
+        [`player-${letter}-play`, press(letter, (d) => d.play)],
+        [`player-${letter}-cue`, press(letter, (d) => d.cue)],
+        [`player-${letter}-sync`, press(letter, (d) => d.sync)],
+        ...(['a', 'b', 'c', 'd'] as const).map(
+          (pad, index) =>
+            [`player-${letter}-pad-${pad}`, press(letter, (d) => d.pads[index])] as const,
+        ),
+      ]),
+    )
+    const release = claimKeys({ play, ...keys }, { over: true })
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
       if (e.isComposing) return
@@ -1555,7 +1590,7 @@ export function MixDecks({
   // A pair is kept in one library: tracks from two programs make none.
   const otherPrograms =
     !!mix.a.track && !!mix.b.track && mix.a.track.program !== mix.b.track.program
-  useMixKeys(mix)
+  useMixKeys(mix, deckActions(a, mix.master === 'a'), deckActions(b, mix.master === 'b'))
   // Nothing stops the decks when the view goes: they play on in Lista, where the toolbar's
   // pill says so and stops them, so the DJ edits a track there without breaking the blend.
   return (

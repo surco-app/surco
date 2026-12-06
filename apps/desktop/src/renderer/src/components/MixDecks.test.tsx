@@ -4,7 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { CollectionTrack, TrackCueRow } from '../../../shared/types'
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import type { DeckTrack, MixDeckControls, MixDecks } from '../hooks/useMixDecks'
 import i18n from '../i18n'
 import { runKeyClaim } from '../lib/spaceClaim'
@@ -1207,5 +1209,68 @@ describe('the decks in the player', () => {
     expect(mix.loadA).not.toHaveBeenCalled()
     expect(mix.loadB).not.toHaveBeenCalled()
     expect(mix.load).not.toHaveBeenCalled()
+  })
+})
+
+// Vicent mixes with rekordbox's Performance keys: in the player the same keys work each deck,
+// each one doing exactly what its button does, so a key never plays what a click would not.
+describe("the decks under rekordbox's keys", () => {
+  function renderWithKeys(mix: MixDecks): void {
+    function Keys(): null {
+      useKeyboardShortcuts({
+        isMac: true,
+        overlayOpen: false,
+        paletteOpen: false,
+        bindings: resolveBindings(),
+        getCommands: () => [],
+        onTogglePalette: () => {},
+        onEscape: () => {},
+        onStepTrack: () => {},
+        player: true,
+      })
+      return null
+    }
+    renderDecks(mix)
+    render(<Keys />)
+  }
+  const press = (key: string) => fireEvent.keyDown(document.body, { key })
+
+  it('Z and N play and pause each deck; A and H cue; Q and Y sync', () => {
+    const mix = mixOf()
+    renderWithKeys(mix)
+    press('z')
+    expect(mix.a.toggle).toHaveBeenCalledOnce()
+    expect(mix.b.toggle).not.toHaveBeenCalled()
+    press('n')
+    expect(mix.b.toggle).toHaveBeenCalledOnce()
+    press('a')
+    expect(mix.a.cue).toHaveBeenCalledOnce()
+    press('h')
+    expect(mix.b.cue).toHaveBeenCalledOnce()
+    // A is the master, whose SYNC button does nothing; B's turns its sync off.
+    press('q')
+    expect(mix.a.setSync).not.toHaveBeenCalled()
+    press('y')
+    expect(mix.b.setSync).toHaveBeenCalledWith(false)
+  })
+
+  // An empty deck's PLAY and CUE are off, so their keys are too.
+  it('does nothing on an empty deck', () => {
+    const mix = mixOf({ b: deckOf(undefined) })
+    renderWithKeys(mix)
+    press('n')
+    press('h')
+    expect(mix.b.toggle).not.toHaveBeenCalled()
+    expect(mix.b.cue).not.toHaveBeenCalled()
+  })
+
+  // A pad with no hot cue is off, so its key jumps nowhere.
+  it('1-4 and 6-9 fire the pads of A and B', () => {
+    const mix = mixOf()
+    renderWithKeys(mix)
+    for (const key of ['1', '2', '3', '4']) press(key)
+    expect(vi.mocked(mix.a.jumpHot).mock.calls).toEqual([[0]])
+    for (const key of ['6', '7', '8', '9']) press(key)
+    expect(vi.mocked(mix.b.jumpHot).mock.calls).toEqual([[1]])
   })
 })

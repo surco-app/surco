@@ -114,6 +114,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     toggleRailNames: () => {},
     toggleSidebar: () => {},
     togglePlayer: () => {},
+    playerPick: null,
     clearMeta: () => {},
     deriveTags: () => {},
     numberTracks: () => {},
@@ -1438,5 +1439,29 @@ describe('buildCommands in the Apple Music tab', () => {
     ).run()
     expect(askClearAll).toHaveBeenCalledTimes(1)
     expect(askTrashSelected).not.toHaveBeenCalled()
+  })
+})
+
+// In the player the picked row goes on a deck or to the editor from the keyboard; the keys
+// are only the player's, so outside it the palette offers none of the three.
+describe('the player row commands', () => {
+  it('loads the picked row on either deck and edits it, only in the player', () => {
+    expect(buildCommands(makeDeps()).some((c) => c.id.startsWith('player-'))).toBe(false)
+    const load = vi.fn()
+    const edit = vi.fn()
+    const deps = makeDeps({ playerPick: { takes: true, load, edit } })
+    runCommand(buildCommands(deps), 'player-load-a')
+    runCommand(buildCommands(deps), 'player-load-b')
+    runCommand(buildCommands(deps), 'player-edit')
+    expect(load.mock.calls).toEqual([['a'], ['b']])
+    expect(edit).toHaveBeenCalledOnce()
+  })
+
+  // A row whose file is gone or that has no deck id is still a track to edit.
+  it('keeps the loads off for a row the decks cannot take', () => {
+    const deps = makeDeps({ playerPick: { takes: false, load: vi.fn(), edit: vi.fn() } })
+    expect(commandById(deps, 'player-load-a').enabled).toBe(false)
+    expect(commandById(deps, 'player-load-b').enabled).toBe(false)
+    expect(commandById(deps, 'player-edit').enabled).toBe(true)
   })
 })

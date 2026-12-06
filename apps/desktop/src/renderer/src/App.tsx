@@ -5630,6 +5630,14 @@ export default function App(): React.JSX.Element {
       toggleRailNames,
       toggleSidebar,
       togglePlayer: playerOff === undefined ? togglePlayer : null,
+      playerPick:
+        inPlayer && selected
+          ? {
+              takes: rowTakesDeck(selected.id),
+              load: (deck) => (deck === 'a' ? loadRowA : loadRowB)(selected.id),
+              edit: () => editTrack(selected.id),
+            }
+          : null,
       clearMeta,
       deriveTags,
       fillMeasured,
@@ -5794,6 +5802,7 @@ export default function App(): React.JSX.Element {
     onTogglePalette: overlays.togglePalette,
     onEscape,
     onStepTrack: moveSelection,
+    player: inPlayer,
   })
 
   // Memoized so the O(n) "any row still reading its tags?" scan runs only when the list

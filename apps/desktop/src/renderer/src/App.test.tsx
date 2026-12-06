@@ -13557,6 +13557,67 @@ describe('App player mode', () => {
     })
   })
 
+  // rekordbox's Performance keys load the picked row like its browser does: ⇧← on A and ⇧→
+  // on B, so the DJ walks a playlist with the hands on the keys.
+  it('⇧← and ⇧→ load the picked row on A and B', async () => {
+    openTraktor()
+    await openPlaylist()
+    toPlayer()
+    const [first, second] = screen.getAllByTestId('track-row')
+    fireEvent.click(first)
+    fireEvent.keyDown(first, { key: 'ArrowLeft', shiftKey: true })
+    await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+    fireEvent.click(second)
+    fireEvent.keyDown(second, { key: 'ArrowRight', shiftKey: true })
+    await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+  })
+
+  // Typing a search is not mixing, and outside the player ⇧← and ⇧→ keep their old jobs: a
+  // letter or an arrow there must never load a deck.
+  it('deck keys do nothing while typing in the search field or outside the player', async () => {
+    openTraktor()
+    await openPlaylist()
+    toPlayer()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    const search = screen.getByTestId('track-search')
+    search.focus()
+    fireEvent.keyDown(search, { key: 'ArrowLeft', shiftKey: true })
+    fireEvent.keyDown(search, { key: 'ArrowRight', shiftKey: true })
+    await act(async () => {})
+    expect(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-deck-empty')).toBeVisible()
+    expect(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-deck-empty')).toBeVisible()
+    search.blur()
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    fireEvent.keyDown(document.body, { key: 'ArrowRight', shiftKey: true })
+    toPlayer()
+    await act(async () => {})
+    expect(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-deck-empty')).toBeVisible()
+  })
+
+  // The player hides the editor, so ⌘↵ has nothing to process there: it takes the picked row
+  // to Lista with the editor open, as Editar does. In Lista it processes the track as always.
+  it('⌘↵ edits the picked row in the player and still processes outside it', async () => {
+    openTraktor()
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/out/x.aiff', inPlace: false })
+    Object.assign(window.api, {
+      processTrack,
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+    })
+    await openPlaylist()
+    toPlayer()
+    const second = screen.getAllByTestId('track-row')[1]
+    fireEvent.click(second)
+    fireEvent.keyDown(second, { key: 'Enter', ctrlKey: true })
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+    expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
+    expect(processTrack).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Enter', ctrlKey: true })
+    await waitFor(() => expect(processTrack).toHaveBeenCalled())
+  })
+
   // The player is for finding pairs: the editor would take the room the list needs.
   it('hides the editor in the player', async () => {
     openTraktor()

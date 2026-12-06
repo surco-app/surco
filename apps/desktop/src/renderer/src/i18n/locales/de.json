@@ -670,7 +670,24 @@
     "goToSource": "Zu {{name}} wechseln",
     "newPlaylist": "Neue Playlist in {{name}}",
     "convertEditOriginal": "Konvertieren und das Original bearbeiten, nur dieses Mal",
-    "cuesOpenFull": "Cues im Vollbild bearbeiten"
+    "cuesOpenFull": "Cues im Vollbild bearbeiten",
+    "playerLoadA": "Gewählten Track auf A laden",
+    "playerLoadB": "Gewählten Track auf B laden",
+    "playerEdit": "Gewählten Track bearbeiten",
+    "playerAPlay": "Deck A abspielen oder pausieren",
+    "playerACue": "Cue von Deck A",
+    "playerASync": "Sync von Deck A",
+    "playerAPadA": "Pad A von Deck A",
+    "playerAPadB": "Pad B von Deck A",
+    "playerAPadC": "Pad C von Deck A",
+    "playerAPadD": "Pad D von Deck A",
+    "playerBPlay": "Deck B abspielen oder pausieren",
+    "playerBCue": "Cue von Deck B",
+    "playerBSync": "Sync von Deck B",
+    "playerBPadA": "Pad A von Deck B",
+    "playerBPadB": "Pad B von Deck B",
+    "playerBPadC": "Pad C von Deck B",
+    "playerBPadD": "Pad D von Deck B"
   },
   "trackList": {
     "matchingPartner": "Matching mit dem gewählten Track",
@@ -1778,7 +1795,9 @@
       "groupPlayback": "Wiedergabe",
       "groupNavigate": "Navigieren",
       "groupApp": "App",
-      "groupAppHint": "Einstellungen und Fenster"
+      "groupAppHint": "Einstellungen und Fenster",
+      "groupPlayer": "Player",
+      "groupPlayerHint": "Nur im Player-Modus"
     },
     "stats": {
       "count": "Konvertierungen",

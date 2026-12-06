@@ -15,6 +15,8 @@ const MAC: Record<string, string> = {
   space: '␣',
   up: '↑',
   down: '↓',
+  left: '←',
+  right: '→',
 }
 const MAC_MODIFIER_ORDER = ['ctrl', 'alt', 'shift', 'mod']
 const OTHER: Record<string, string> = {
@@ -27,6 +29,8 @@ const OTHER: Record<string, string> = {
   space: '␣',
   up: '↑',
   down: '↓',
+  left: '←',
+  right: '→',
 }
 
 export function formatShortcut(keys: string[], mac: boolean): string {

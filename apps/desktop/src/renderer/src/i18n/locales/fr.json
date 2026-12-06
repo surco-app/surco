@@ -670,7 +670,24 @@
     "goToSource": "Aller à {{name}}",
     "newPlaylist": "Nouvelle playlist dans {{name}}",
     "convertEditOriginal": "Convertir en modifiant l’original, cette fois seulement",
-    "cuesOpenFull": "Modifier les cues en plein écran"
+    "cuesOpenFull": "Modifier les cues en plein écran",
+    "playerLoadA": "Charger le morceau choisi sur A",
+    "playerLoadB": "Charger le morceau choisi sur B",
+    "playerEdit": "Modifier le morceau choisi",
+    "playerAPlay": "Lire ou mettre en pause la platine A",
+    "playerACue": "Cue de la platine A",
+    "playerASync": "Sync de la platine A",
+    "playerAPadA": "Pad A de la platine A",
+    "playerAPadB": "Pad B de la platine A",
+    "playerAPadC": "Pad C de la platine A",
+    "playerAPadD": "Pad D de la platine A",
+    "playerBPlay": "Lire ou mettre en pause la platine B",
+    "playerBCue": "Cue de la platine B",
+    "playerBSync": "Sync de la platine B",
+    "playerBPadA": "Pad A de la platine B",
+    "playerBPadB": "Pad B de la platine B",
+    "playerBPadC": "Pad C de la platine B",
+    "playerBPadD": "Pad D de la platine B"
   },
   "trackList": {
     "matchingPartner": "Matching avec le morceau choisi",
@@ -1778,7 +1795,9 @@
       "groupPlayback": "Lecture",
       "groupNavigate": "Naviguer",
       "groupApp": "Application",
-      "groupAppHint": "Réglages et fenêtres"
+      "groupAppHint": "Réglages et fenêtres",
+      "groupPlayer": "Lecteur",
+      "groupPlayerHint": "Seulement en mode Lecteur"
     },
     "stats": {
       "count": "conversions",
