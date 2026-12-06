@@ -19,6 +19,14 @@ describe('PlayerSwitch', () => {
     expect(onChange).toHaveBeenCalledWith(true)
   })
 
+  // A click leaves the focus where it was, as a macOS toolbar control does: kept on the
+  // switch, the next key, such as the one that loads a deck, lit its keyboard ring.
+  it('takes no focus from a pointer click', () => {
+    render(<PlayerSwitch on={false} onChange={vi.fn()} />)
+    for (const mode of ['player', 'list'])
+      expect(fireEvent.mouseDown(screen.getByTestId(`player-switch-${mode}`))).toBe(false)
+  })
+
   // A tab whose tracks the decks cannot read keeps the switch in view, dimmed, and says why
   // instead of hiding it.
   it('dims the player in a tab that cannot use it and says why', () => {

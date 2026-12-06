@@ -22,7 +22,11 @@ export function PlayerSwitch({
   return (
     // Never squeezed by a crowded toolbar: the control turns into a column once its room is
     // narrower than its row, and a squeeze would stack Lista over Reproductor for good.
-    <div className="relative shrink-0">
+    // A click leaves the focus where it was, as a macOS toolbar control does: kept on the
+    // switch, the next key, such as the one that loads a deck, lit its keyboard ring. Tab
+    // still reaches it.
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps a click from moving the focus; the buttons inside stay the controls
+    <div className="relative shrink-0" onMouseDown={(e) => e.preventDefault()}>
       <SegmentedControl
         options={MODES}
         value={on ? 'player' : 'list'}
