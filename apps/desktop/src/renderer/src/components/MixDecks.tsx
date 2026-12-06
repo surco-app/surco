@@ -1352,7 +1352,8 @@ function DeckPanel({
   const stack = (
     <div
       data-testid={`mix-stack-${id}`}
-      // The deck's own wave takes what the rest leaves of it.
+      // The deck's own wave takes what the rest leaves of it, down to the transport row, which
+      // is the deck grid's second row and not part of this stack.
       style={{ height }}
       className="@container col-start-1 row-start-1 flex min-w-0 flex-col gap-1"
     >
