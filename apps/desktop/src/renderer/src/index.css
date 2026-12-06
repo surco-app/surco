@@ -234,12 +234,11 @@ textarea {
   visibility: hidden;
   transition:
     opacity var(--duration-fast) var(--ease-standard),
-    visibility 0s linear var(--duration-fast);
+    visibility var(--duration-fast) var(--ease-standard);
 }
 
 .deck-veil[data-over='true'] {
   visibility: visible;
-  transition-delay: 0s;
 }
 
 @media (prefers-reduced-motion: reduce) {
