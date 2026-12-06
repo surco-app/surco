@@ -96,17 +96,17 @@ const EQ_TOP_DB = 6
 const atMs = (ms: number): number => ms
 
 const STEP =
-  'press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-lg text-fg-dim transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none'
+  'press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-lg text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const GROUP = 'flex h-7 min-w-0 items-center rounded-lg bg-[var(--color-panel-2)]'
 // Every deck button wears the same fill and no border; only a lit one takes its deck's tint.
 const FLAT =
-  'press relative flex min-w-0 items-center justify-center rounded-lg bg-[var(--color-panel-2)] text-xs font-medium transition-colors hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none'
+  'press relative flex min-w-0 items-center justify-center rounded-lg bg-[var(--color-panel-2)] text-xs font-medium hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const MUTED = 'text-fg-muted hover:text-fg'
 // A control with no box of its own, as djay draws its chevrons and nudges.
 const BARE =
-  'press relative flex shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none'
+  'press relative flex shrink-0 items-center justify-center rounded-md text-fg-muted hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const TOGGLE_BASE =
-  'press relative flex h-7 shrink-0 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-label font-semibold text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none'
+  'press relative flex h-7 shrink-0 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-label font-semibold text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const TOGGLE = `${TOGGLE_BASE} aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]`
 const BADGE = {
   A: 'bg-[var(--color-accent)]',
@@ -441,7 +441,7 @@ function DropsPill({
           aria-label={lineUp}
           aria-disabled={off || undefined}
           onClick={off ? undefined : onAlign}
-          className={`press relative ${PILL} transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none ${
+          className={`press relative ${PILL} aria-disabled:pointer-events-none aria-disabled:opacity-40 ${
             kind === 'o'
               ? 'bg-[var(--color-warn)]/15 text-[var(--color-warn-label)] hover:bg-[var(--color-warn)]/25'
               : 'bg-[var(--color-panel-2)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg'
@@ -922,7 +922,7 @@ function DeckPanel({
           aria-disabled={!onEdit || undefined}
           aria-description={track && !onEdit ? tr('player.editOff') : undefined}
           onClick={onEdit}
-          className={`press flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg text-fg-muted transition-colors motion-reduce:transition-none ${
+          className={`press flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg text-fg-muted ${
             onEdit ? 'hover:bg-[var(--color-hover)] hover:text-fg' : 'cursor-not-allowed opacity-40'
           }`}
         >
@@ -996,7 +996,7 @@ function DeckPanel({
           aria-label={tr('editor.matchingMixKeyLock')}
           onClick={() => deck.setKeyLock(!deck.keyLock)}
           data-lit={lit(deck.keyLock)}
-          className={`press relative flex h-[18px] max-w-full items-center gap-1 rounded-[5px] bg-[var(--color-panel-2)] px-1.5 text-label font-semibold transition-colors hover:bg-[var(--color-hover)] motion-reduce:transition-none ${MUTED} ${armed}`}
+          className={`press relative flex h-[18px] max-w-full items-center gap-1 rounded-[5px] bg-[var(--color-panel-2)] px-1.5 text-label font-semibold hover:bg-[var(--color-hover)] ${MUTED} ${armed}`}
         >
           <Tooltip label={tr('editor.matchingMixKeyLock')} />
           {deck.keyLock ? (
@@ -1058,7 +1058,7 @@ function DeckPanel({
             onClick={actions.pads[index]}
             className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded bg-[var(--color-panel-2)] px-1 text-left text-label leading-none disabled:opacity-40 ${
               hot
-                ? 'text-fg transition-colors hover:bg-[var(--color-hover)] motion-reduce:transition-none'
+                ? 'text-fg hover:bg-[var(--color-hover)]'
                 : ''
             }`}
           >
@@ -1605,7 +1605,7 @@ function SavePair({
       }}
       // Dimmed with a reason it still takes the hover, as CoverPicker's do, or the tooltip
       // saying why could never show.
-      className={`press relative flex h-8 w-full min-w-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--color-panel-2)] px-2.5 text-xs font-semibold text-fg transition-colors motion-reduce:transition-none ${
+      className={`press relative flex h-8 w-full min-w-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--color-panel-2)] px-2.5 text-xs font-semibold text-fg ${
         off
           ? 'cursor-not-allowed opacity-40'
           : 'hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
