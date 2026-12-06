@@ -77,6 +77,7 @@ export function CueWave({
   head,
   onSeek,
   slim,
+  strip,
   view,
   viewOf,
   ghost: rawGhost,
@@ -105,6 +106,9 @@ export function CueWave({
   head?: Playhead
   onSeek?: (ms: number) => void
   slim?: boolean
+  // djay's thin overview: no box of its own, filling its parent, and each hot cue a small
+  // triangle in its colour over the wave instead of a tile with its letter.
+  strip?: boolean
   view?: { fromMs: number; toMs: number }
   viewOf?: (ms: number) => { fromMs: number; toMs: number }
   ghost?: CueGhost
@@ -287,6 +291,7 @@ export function CueWave({
       ref={rootRef}
       data-testid="cue-wave"
       data-slim={slim ? 'true' : 'false'}
+      data-strip={strip || undefined}
       role="application"
       aria-label={t('cueWave.label')}
       tabIndex={-1}
@@ -308,7 +313,7 @@ export function CueWave({
       }}
       {...(diff ? { 'data-focus-diff': diff.focused ? 'true' : 'false' } : {})}
       className={`relative w-full ${diff ? '' : 'overflow-hidden '}outline-none focus-visible:shadow-none ${
-        slim ? 'h-[44px]' : 'h-11 rounded-md bg-[var(--color-panel-2)]'
+        strip ? 'h-full' : slim ? 'h-[44px]' : 'h-11 rounded-md bg-[var(--color-panel-2)]'
       } ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
     >
       <div
@@ -468,18 +473,23 @@ export function CueWave({
         const isFresh = fresh.has(h.key)
         const common = {
           'data-testid': `cue-wave-hot-${h.letter}`,
+          'data-shape': strip ? 'triangle' : undefined,
           'data-off-grid': offGrid?.includes(h.key) ? 'true' : 'false',
           'data-gone': gone.has(h.key) ? 'true' : 'false',
           'data-pending': pending ? 'true' : 'false',
           'data-selected': isSelected ? 'true' : 'false',
           style: {
             ...markStyle(h.at),
-            backgroundColor: h.colour,
+            ...(strip ? { borderTopColor: h.colour } : { backgroundColor: h.colour }),
             color: '#000',
             ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),
             ...(isFresh ? { boxShadow: DIFF_RING } : rest),
           },
-          className: `absolute z-10 h-3 w-3 rounded-[3px] text-center text-label font-semibold leading-3 after:absolute after:left-0 after:top-0 after:h-6 after:w-full after:content-[''] ${
+          className: `absolute z-10 ${
+            strip
+              ? 'h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent'
+              : 'h-3 w-3 rounded-[3px] text-center text-label font-semibold leading-3'
+          } after:absolute after:left-0 after:top-0 after:h-6 after:w-full after:content-[''] ${
             isSelected
               ? 'ring-2 ring-[var(--color-fg)]'
               : offGrid?.includes(h.key)
@@ -495,12 +505,12 @@ export function CueWave({
             data-diff="new"
             {...common}
           >
-            {h.letter}
+            {!strip && h.letter}
             <Tooltip label={diff.freshLabel} />
           </span>
         ) : readOnly ? (
           <span key={`h${h.key}`} aria-hidden="true" {...common}>
-            {h.letter}
+            {!strip && h.letter}
           </span>
         ) : (
           <button
@@ -511,7 +521,7 @@ export function CueWave({
             onContextMenu={(e) => markMenu(h.key, e)}
             {...common}
           >
-            {h.letter}
+            {!strip && h.letter}
           </button>
         )
       })}

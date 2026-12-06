@@ -659,6 +659,11 @@ textarea {
   height: 10px;
   width: 18px;
 }
+/* A channel fader's handle, wide as a mixer's cap so it reads apart from the tempo fader. */
+.mix-range-wide::-webkit-slider-thumb {
+  height: 12px;
+  width: 28px;
+}
 .mix-range:focus-visible {
   outline: none;
   box-shadow: none;

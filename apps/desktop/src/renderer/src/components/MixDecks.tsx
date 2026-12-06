@@ -63,7 +63,6 @@ import { AtHead } from './CuesSection'
 import { CueWave, type WaveCue } from './CueWave'
 import { CueWaveDetail } from './CueWaveDetail'
 import { Knob } from './Knob'
-import { MixBar } from './MixBar'
 import { Select } from './Select'
 import { MatchingIcon } from './SourceIcons'
 import { useSplitMenu } from './SplitButton'
@@ -86,12 +85,15 @@ const EQ_TOP_DB = 6
 const atMs = (ms: number): number => ms
 
 const STEP =
-  'press relative flex h-8 w-5 shrink-0 items-center justify-center rounded-lg text-fg-dim transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none'
-const GROUP = 'flex h-8 min-w-0 items-center rounded-lg bg-[var(--color-panel-2)]'
+  'press relative flex h-7 w-5 shrink-0 items-center justify-center rounded-lg text-fg-dim transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none'
+const GROUP = 'flex h-7 min-w-0 items-center rounded-lg bg-[var(--color-panel-2)]'
 // Every deck button wears the same fill and no border; only a lit one takes its deck's tint.
 const FLAT =
   'press relative flex min-w-0 items-center justify-center rounded-lg bg-[var(--color-panel-2)] text-xs font-medium transition-colors hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none'
 const MUTED = 'text-fg-muted hover:text-fg'
+// A control with no box of its own, as djay draws its chevrons and nudges.
+const BARE =
+  'press relative flex shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none'
 const TOGGLE_BASE =
   'press relative flex h-7 shrink-0 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-label font-semibold text-fg-muted transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none'
 const TOGGLE = `${TOGGLE_BASE} aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]`
@@ -411,45 +413,67 @@ function useMeeting(a: DeckView, b: DeckView): string {
 
 // One line always: in Catalan at 1080 px the countdown wrapped and spilled out of its 24 px.
 const PILL =
-  'flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold empty:hidden'
+  'flex h-6 min-w-0 max-w-full items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold empty:hidden'
 
 // The drops' pill: green while they land together; apart, or with a deck stopped, it is the
-// button that lines them up, so the DJ fixes what it says from where they read it.
-function DropsPill({ drops, onAlign }: { drops: string; onAlign: () => void }): React.JSX.Element {
+// button that lines them up, so the DJ fixes what it says from where they read it. With a
+// deck empty there is nothing to line up: the button stays in its place, dimmed.
+function DropsPill({
+  drops,
+  off,
+  onAlign,
+}: {
+  drops: string
+  off: boolean
+  onAlign: () => void
+}): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
-  const kind = drops.slice(0, 1)
+  const kind = off ? 'l' : drops.slice(0, 1)
   const value = Number(drops.slice(1))
   const lineUp = tr('editor.matchingMixLineUp')
+  // In the middle it has the middle's width and no more: its longest words, French «Les deux
+  // drops dans 16 mesures», are cut there and said whole on hover.
+  const together = tr('editor.matchingMixTogether', { count: value })
   return (
-    <div className="flex h-6 items-center">
+    <div className="flex h-6 min-w-0 max-w-full items-center">
       {kind === 'o' || kind === 'l' ? (
         <button
           type="button"
           data-testid="mix-drops"
           data-together={kind === 'o' ? false : undefined}
           aria-label={lineUp}
-          onClick={onAlign}
-          className={`press relative ${PILL} transition-colors motion-reduce:transition-none ${
+          aria-disabled={off || undefined}
+          onClick={off ? undefined : onAlign}
+          className={`press relative ${PILL} transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-40 motion-reduce:transition-none ${
             kind === 'o'
               ? 'bg-[var(--color-warn)]/15 text-[var(--color-warn-label)] hover:bg-[var(--color-warn)]/25'
               : 'bg-[var(--color-panel-2)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg'
           }`}
         >
           {kind === 'o' && <Tooltip label={lineUp} />}
-          {kind === 'o'
-            ? tr(value > 0 ? 'editor.matchingMixLate' : 'editor.matchingMixEarly', {
-                beats: formatFixed(Math.abs(value), 1, i18n.language),
-              })
-            : lineUp}
+          <span data-testid="mix-drops-words" className="truncate">
+            {kind === 'o'
+              ? tr(value > 0 ? 'editor.matchingMixLate' : 'editor.matchingMixEarly', {
+                  beats: formatFixed(Math.abs(value), 1, i18n.language),
+                })
+              : lineUp}
+          </span>
         </button>
       ) : (
         <span
           data-testid="mix-drops"
           data-together={kind === 't' ? true : undefined}
           aria-live="polite"
-          className={`${PILL} bg-[var(--color-good)]/15 text-[var(--color-good-label)]`}
+          className={`relative ${PILL} bg-[var(--color-good)]/15 text-[var(--color-good-label)]`}
         >
-          {kind === 't' && tr('editor.matchingMixTogether', { count: value })}
+          {kind === 't' && (
+            <>
+              <Tooltip label={together} />
+              <span data-testid="mix-drops-words" className="truncate">
+                {together}
+              </span>
+            </>
+          )}
         </span>
       )}
     </div>
@@ -537,22 +561,40 @@ function SizeSelect({
   onChange: (beats: Beats) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
+  // A bare chevron, as djay's: the size is read in the label under the group.
   return (
-    <span className="flex min-w-0 flex-1 justify-center">
-      <Select
-        testid={testid}
-        label={label}
-        bare
-        portal
-        labelClass="tabular-nums text-fg"
-        value={String(value)}
-        options={BEAT_SIZES.map((n) => ({
-          value: String(n),
-          label: tr('editor.matchingMixBeats', { count: n }),
-          short: String(n),
-        }))}
-        onChange={(v) => onChange(Number(v) as Beats)}
-      />
+    <Select
+      testid={testid}
+      label={label}
+      bare
+      compact
+      portal
+      value={String(value)}
+      options={BEAT_SIZES.map((n) => ({
+        value: String(n),
+        label: tr('editor.matchingMixBeats', { count: n }),
+        short: '',
+      }))}
+      onChange={(v) => onChange(Number(v) as Beats)}
+    />
+  )
+}
+
+// A fader's scale, as djay draws it: thin marks across its track, top to bottom.
+function Ticks({ testid }: { testid: string }): React.JSX.Element {
+  return (
+    <span
+      data-testid={testid}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-y-1 inset-x-0 flex flex-col justify-between"
+    >
+      {Array.from({ length: 11 }, (_, i) => (
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: the marks are a fixed scale, each its own place.
+          key={i}
+          className={`h-px self-center bg-[var(--color-line-strong)] ${i === 5 ? 'w-full' : 'w-3/4'}`}
+        />
+      ))}
     </span>
   )
 }
@@ -569,9 +611,9 @@ function TempoSlider({
   const dragging = useRef(false)
   const at = (deck.tempo / deck.range) * 50
   return (
-    <div className="relative flex w-[18px] shrink-0 justify-center self-stretch">
+    <div className="relative flex w-7 shrink-0 justify-center self-stretch">
+      <Ticks testid="mix-tempo-ticks" />
       <span className="absolute inset-y-0 w-1 rounded-full bg-[var(--color-line-strong)]" />
-      <span className="absolute top-1/2 left-0 h-px w-full bg-[var(--color-fg-faint)]" />
       <span
         data-testid="mix-tempo-fill"
         style={{
@@ -638,7 +680,8 @@ function Nudge({
       onPointerUp={release}
       onPointerLeave={release}
       onPointerCancel={release}
-      className={`${FLAT} ${MUTED} ${HELD[letter]} h-7 flex-1 touch-none`}
+      // djay's − and + are bare marks under the fader, not buttons in a box.
+      className={`${BARE} ${HELD[letter]} h-6 flex-1 touch-none`}
     >
       <Tooltip label={label} />
       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -665,7 +708,9 @@ function DeckPlay({
       aria-pressed={playing}
       aria-disabled={!onClick || undefined}
       onClick={onClick}
-      className={`${FLAT} ${ON[letter]} h-8 w-full text-fg`}
+      // Outlined in the deck's colour, as djay's, and filled while it plays.
+      style={{ boxShadow: `inset 0 0 0 1px ${TONE[letter]}` }}
+      className={`${FLAT} ${ON[letter]} h-7 w-12 text-fg`}
     >
       <Tooltip label={tr('editor.cues.play')} />
       {playing ? (
@@ -710,21 +755,19 @@ function deckActions(view: DeckView, master: boolean): DeckActions {
 function Named({
   testid,
   label,
-  className,
   children,
 }: {
   testid?: string
   label?: string
-  className: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
+    <div className="flex shrink-0 flex-col items-center gap-0.5">
       {children}
       <span
         data-testid={testid}
         aria-hidden="true"
-        className="h-3 truncate text-center text-label leading-3 text-fg-faint"
+        className="h-3 whitespace-nowrap text-label leading-3 text-fg-faint"
       >
         {label}
       </span>
@@ -734,7 +777,7 @@ function Named({
 
 // Cue's second job, as on djay: its chevron opens Call ‹ ›, which stays open so the DJ steps
 // through several memory cues.
-function CueCall({ letter, view }: { letter: Letter; view: DeckView }): React.JSX.Element {
+function CueCall({ view }: { view: DeckView }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { deck, loaded, moved } = view
   const menu = useSplitMenu()
@@ -772,7 +815,7 @@ function CueCall({ letter, view }: { letter: Letter; view: DeckView }): React.JS
         aria-expanded={menu.open}
         aria-disabled={!loaded || undefined}
         onClick={loaded ? () => menu.setOpen((v) => !v) : undefined}
-        className={`${FLAT} ${MUTED} ${HELD[letter]} h-8 w-5`}
+        className={`${BARE} h-7 w-4`}
       >
         <Tooltip label={call} />
         <ChevronDown className="h-3 w-3" aria-hidden="true" />
@@ -807,7 +850,7 @@ function DeckPanel({
   onEdit,
   onRow,
   loadKey,
-  compact,
+  height,
 }: {
   view: DeckView
   // What its PLAY, CUE, SYNC and pads do, the same the player's keys press.
@@ -823,7 +866,8 @@ function DeckPanel({
   onRow?: { takes: (id: string) => boolean; load: (id: string) => void }
   // The key that loads the picked row here, empty when the DJ unbound it.
   loadKey?: string
-  compact: boolean
+  // The deck's fixed height: as tall as djay's mixer channel needs, less on a short window.
+  height: number
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const { keyNotation } = useAppSettings()
@@ -881,21 +925,13 @@ function DeckPanel({
         }}
         className="flex min-w-0 flex-1 items-center gap-1.5"
       >
-        {track ? (
+        {track && (
           <div className="flex min-w-0 flex-col">
             <span className="truncate text-base leading-5 font-semibold text-fg">
               {track.title}
             </span>
             <span className="truncate text-xs leading-4 text-fg-dim">{track.artist}</span>
           </div>
-        ) : (
-          <span
-            data-testid="mix-deck-empty"
-            // Two lines fit the head's 40 px, so a narrow deck still reads the whole hint.
-            className="line-clamp-2 min-w-0 text-xs leading-4 text-fg-faint"
-          >
-            {loadKey ? tr('player.dropHint', { key: loadKey }) : tr('player.dropHintNoKey')}
-          </span>
         )}
         <button
           type="button"
@@ -923,9 +959,19 @@ function DeckPanel({
         <span className="h-5 text-base leading-5 font-semibold text-fg">
           {loaded && (
             <AtHead head={head} of={atMs}>
-              {(playheadMs) => (
-                <span data-testid="mix-remaining">−{cueClock(deck.durationMs - playheadMs)}</span>
-              )}
+              {(playheadMs) => {
+                // djay's clock: minutes and seconds large, the tenths small after them.
+                const clock = cueClock(deck.durationMs - playheadMs)
+                const dot = clock.lastIndexOf('.')
+                return (
+                  <span data-testid="mix-remaining">
+                    −{clock.slice(0, dot)}
+                    <span data-testid="mix-remaining-tenths" className="text-xs font-medium">
+                      {clock.slice(dot)}
+                    </span>
+                  </span>
+                )
+              }}
             </AtHead>
           )}
         </span>
@@ -933,6 +979,13 @@ function DeckPanel({
           {loaded && <span data-testid="mix-duration">{formatTime(deck.durationMs / 1000)}</span>}
         </span>
       </div>
+      <span
+        data-testid={`mix-head-rule-${id}`}
+        aria-hidden="true"
+        // It stands in the gap between the time and the key and takes no width of its own:
+        // 11 px more cut the empty deck's hint at 1080 px.
+        className="-mx-[5.5px] h-8 w-px shrink-0 bg-[var(--color-line)]"
+      />
       {/* Where djay puts KEY: the key large, in the fit's colour on B, its lock under it. */}
       <div className="flex w-16 shrink-0 flex-col items-center gap-0.5">
         <span className="flex h-5 items-center text-base leading-5 font-semibold">
@@ -980,11 +1033,13 @@ function DeckPanel({
   const overview = (
     <div
       data-testid={`mix-overview-${id}`}
-      className="relative h-[30px] shrink-0 overflow-hidden rounded-md bg-[var(--color-field)]"
+      // Thin and edge to edge, as djay's, its cues small triangles over the wave.
+      className="relative h-7 shrink-0 overflow-hidden"
     >
       {analysed ? (
         <>
           <CueWave
+            strip
             wave={view.wave}
             grid={deck.grid}
             durationMs={deck.durationMs}
@@ -1007,7 +1062,7 @@ function DeckPanel({
   )
   // A to H read like text on both decks: Vicent looks for B after A, never mirrored.
   const cues = (
-    <div data-testid={`mix-cues-${id}`} className="grid h-7 shrink-0 grid-cols-8 gap-1">
+    <div data-testid={`mix-cues-${id}`} className="grid h-6 shrink-0 grid-cols-8 gap-0.5">
       {HOT_KINDS.map((kind, index) => {
         const hot = view.cues.find((c) => c.kind === kind)
         const name = hot ? deck.cues.find((c) => c.kind === kind)?.name : undefined
@@ -1022,7 +1077,7 @@ function DeckPanel({
             aria-label={tr('editor.cues.selectedHot', { letter: padLetter })}
             disabled={!actions.pads[index]}
             onClick={actions.pads[index]}
-            className={`press @container flex h-7 min-w-0 items-center gap-1 overflow-hidden rounded-md bg-[var(--color-panel-2)] px-1 text-left text-label leading-none disabled:opacity-40 ${
+            className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded bg-[var(--color-panel-2)] px-1 text-left text-label leading-none disabled:opacity-40 ${
               hot
                 ? 'text-fg transition-colors hover:bg-[var(--color-hover)] motion-reduce:transition-none'
                 : ''
@@ -1054,8 +1109,9 @@ function DeckPanel({
   const lane = (
     <div
       data-testid={`mix-deck-lane-${id}`}
-      style={{ height: compact ? 64 : 84 }}
-      className="relative grid shrink-0 overflow-hidden rounded-md"
+      // Edge to edge and as tall as the deck leaves it, as djay's, on a ground darker than
+      // the deck's.
+      className="relative grid min-h-0 flex-1 overflow-hidden bg-[var(--color-field)]"
     >
       <Lane
         view={view}
@@ -1069,37 +1125,48 @@ function DeckPanel({
         aria-hidden="true"
         className="pointer-events-none absolute inset-y-0 left-1/2 z-30 w-0.5 -translate-x-1/2 bg-[var(--color-fg)]"
       />
+      {/* An empty deck says how to load one across its own wave, as djay does: in the head,
+          beside the time and the key, the French hint was cut at 1080 px. */}
+      {!track && (
+        <span className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center px-3">
+          <span
+            data-testid="mix-deck-empty"
+            className="rounded-md bg-[var(--color-field)] px-2 py-1 text-center text-xs text-fg-faint"
+          >
+            {loadKey ? tr('player.dropHint', { key: loadKey }) : tr('player.dropHintNoKey')}
+          </span>
+        </span>
+      )}
     </div>
   )
   const transport = (
-    <div data-testid={`mix-transport-${id}`} style={flow} className="flex shrink-0 gap-1.5">
-      {/* Each group keeps the room its controls need, measured at 1080 px with «16» and its
-          chevron; Play gives way first. */}
-      <Named className="min-w-10 flex-[1_1_0]">
+    // djay's transport: each group its own size, spread over the deck with room between them.
+    <div
+      data-testid={`mix-transport-${id}`}
+      style={flow}
+      className="flex shrink-0 items-start justify-between gap-1.5"
+    >
+      <Named>
         <DeckPlay letter={letter} playing={deck.playing} onClick={actions.play} />
       </Named>
-      <Named testid="mix-call" label={tr('player.call')} className="min-w-16 flex-[1_1_0]">
-        <div className="flex gap-0.5">
+      <Named testid="mix-call" label={tr('player.call')}>
+        <div className="flex items-center gap-0.5">
           <button
             type="button"
             data-testid="mix-cue"
             aria-label={tr('editor.matchingMixCue')}
             aria-disabled={!actions.cue || undefined}
             onClick={actions.cue}
-            className={`${FLAT} ${TEXT[letter]} h-8 flex-1`}
+            className={`${FLAT} ${TEXT[letter]} h-7 w-12`}
           >
             <Tooltip label={tr('editor.matchingMixCue')} />
             Cue
           </button>
-          <CueCall letter={letter} view={view} />
+          <CueCall view={view} />
         </div>
       </Named>
-      <Named
-        testid="mix-loop-label"
-        label={tr('editor.matchingMixLoop')}
-        className="min-w-[72px] flex-[1_1_0]"
-      >
-        <div className={`${GROUP} justify-between`}>
+      <Named testid="mix-loop-label" label={tr('editor.matchingMixLoop')}>
+        <div className={GROUP}>
           <button
             type="button"
             data-testid="mix-loop-halve"
@@ -1118,7 +1185,7 @@ function DeckPanel({
             aria-label={tr('editor.matchingMixLoop')}
             aria-disabled={off || undefined}
             onClick={off ? undefined : deck.loop}
-            className={`${FLAT} ${ON[letter]} h-8 min-w-7 flex-1 text-fg tabular-nums`}
+            className={`${FLAT} ${ON[letter]} h-7 w-7 text-fg tabular-nums`}
           >
             <Tooltip label={tr('editor.matchingMixLoop')} />
             {deck.loopState.beats}
@@ -1136,30 +1203,32 @@ function DeckPanel({
           </button>
         </div>
       </Named>
-      <Named testid="mix-jump-label" label={tr('player.jump')} className="min-w-24 flex-[1_1_0]">
-        <div className={`${GROUP} justify-between`}>
-          <button
-            type="button"
-            data-testid="mix-jump-back"
-            aria-label={tr('editor.matchingMixJumpBack')}
-            aria-disabled={off || undefined}
-            onClick={off ? undefined : moved(() => deck.jump(-deck.beatJump))}
-            className={STEP}
-          >
-            <Tooltip label={tr('editor.matchingMixJumpBack')} />
-            <ChevronsLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            data-testid="mix-jump-ahead"
-            aria-label={tr('editor.matchingMixJumpAhead')}
-            aria-disabled={off || undefined}
-            onClick={off ? undefined : moved(() => deck.jump(deck.beatJump))}
-            className={STEP}
-          >
-            <Tooltip label={tr('editor.matchingMixJumpAhead')} />
-            <ChevronsRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+      <Named testid="mix-jump-label" label={`${tr('player.jump')} ${deck.beatJump}`}>
+        <div className="flex items-center gap-0.5">
+          <div className={GROUP}>
+            <button
+              type="button"
+              data-testid="mix-jump-back"
+              aria-label={tr('editor.matchingMixJumpBack')}
+              aria-disabled={off || undefined}
+              onClick={off ? undefined : moved(() => deck.jump(-deck.beatJump))}
+              className={`${STEP} w-7`}
+            >
+              <Tooltip label={tr('editor.matchingMixJumpBack')} />
+              <ChevronsLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              data-testid="mix-jump-ahead"
+              aria-label={tr('editor.matchingMixJumpAhead')}
+              aria-disabled={off || undefined}
+              onClick={off ? undefined : moved(() => deck.jump(deck.beatJump))}
+              className={`${STEP} w-7`}
+            >
+              <Tooltip label={tr('editor.matchingMixJumpAhead')} />
+              <ChevronsRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
           <SizeSelect
             testid="mix-jump-size"
             label={tr('editor.matchingMixJumpSize')}
@@ -1174,9 +1243,16 @@ function DeckPanel({
     <div
       key="stack"
       data-testid={`mix-stack-${id}`}
-      className={`row-start-1 flex min-w-0 flex-col gap-1.5 ${mirrored ? 'col-start-2' : 'col-start-1'}`}
+      // The deck's own wave takes what the rest leaves of it.
+      style={{ height }}
+      className={`row-start-1 flex min-w-0 flex-col gap-1 ${mirrored ? 'col-start-2' : 'col-start-1'}`}
     >
       {heading}
+      <span
+        data-testid={`mix-head-line-${id}`}
+        aria-hidden="true"
+        className="h-px shrink-0 bg-[var(--color-line)]"
+      />
       {overview}
       {cues}
       {lane}
@@ -1187,7 +1263,10 @@ function DeckPanel({
     <div
       key="column"
       data-testid={`mix-tempo-column-${id}`}
-      className={`row-start-1 flex w-24 min-w-0 flex-col gap-1.5 ${mirrored ? 'col-start-1' : 'col-start-2'}`}
+      // A thin line parts it from the deck, as djay's.
+      className={`row-start-1 flex w-24 min-w-0 flex-col gap-1 border-[var(--color-line)] ${
+        mirrored ? 'col-start-1 border-r pr-3' : 'col-start-2 border-l pl-3'
+      }`}
     >
       <button
         type="button"
@@ -1214,32 +1293,31 @@ function DeckPanel({
             </span>
           )}
         </Slot>
-        <Slot
-          testid="mix-pitch"
-          widest={tr('editor.matchingMixPitch', {
-            pitch: `+${formatFixed(88.88, 2, i18n.language)}`,
-          })}
-          className="h-4 justify-items-center text-label leading-4 text-fg-dim"
-        >
-          {deck.liveBpm !== undefined && (
-            <span data-testid="mix-pitch" className="col-start-1 row-start-1">
-              {tr('editor.matchingMixPitch', {
-                pitch: `${pitch >= 0.005 ? '+' : pitch <= -0.005 ? '−' : ''}${formatFixed(Math.abs(pitch), 2, i18n.language)}`,
-              })}
-            </span>
-          )}
-        </Slot>
-        {/* Its own line: beside the pitch, «±10» and its chevron overflowed the column. */}
+        {/* The pitch's own chevron opens the range, as djay's, which says the range there. */}
         <div className="flex h-6 items-center">
+          <Slot
+            testid="mix-pitch"
+            widest={tr('editor.matchingMixPitch', {
+              pitch: `+${formatFixed(88.88, 2, i18n.language)}`,
+            })}
+            className="justify-items-end text-label text-fg-dim"
+          >
+            {deck.liveBpm !== undefined && (
+              <span data-testid="mix-pitch" className="col-start-1 row-start-1">
+                {tr('editor.matchingMixPitch', {
+                  pitch: `${pitch >= 0.005 ? '+' : pitch <= -0.005 ? '−' : ''}${formatFixed(Math.abs(pitch), 2, i18n.language)}`,
+                })}
+              </span>
+            )}
+          </Slot>
           <Select
             testid="mix-range"
             compact
             label={tr('editor.matchingMixRange')}
             bare
             portal
-            labelClass="tabular-nums text-label text-fg-muted"
             value={String(deck.range)}
-            options={RANGES.map((range) => ({ value: range, label: `±${range}` }))}
+            options={RANGES.map((range) => ({ value: range, label: `±${range}`, short: '' }))}
             onChange={(range) => deck.setRange(Number(range) as TempoRange)}
           />
         </div>
@@ -1251,16 +1329,17 @@ function DeckPanel({
         aria-label={tr('editor.matchingMixMaster')}
         onClick={onMaster}
         data-lit={lit(master)}
-        className={`${FLAT} ${MUTED} ${armed} h-7 shrink-0`}
+        // A compact toggle under the pitch, as djay's: a word that lights, not a block.
+        className={`${BARE} ${armed} h-6 self-center px-2 text-xs font-medium`}
       >
         <Tooltip label={tr('editor.matchingMixMaster')} />
         Master
       </button>
-      {/* − and + stand at the fader's foot on either side, so the fader takes the column's
-          whole height below Master: under it they left it 62 px. */}
-      <div className="flex min-h-0 flex-1 items-end gap-1.5">
-        <Nudge letter={letter} deck={deck} dir={-1} />
+      <div className="flex min-h-0 flex-1 justify-center">
         <TempoSlider letter={letter} deck={deck} />
+      </div>
+      <div className="flex shrink-0">
+        <Nudge letter={letter} deck={deck} dir={-1} />
         <Nudge letter={letter} deck={deck} dir={1} />
       </div>
     </div>
@@ -1402,32 +1481,54 @@ function Meter({ letter, deck }: { letter: Letter; deck: MixDeckControls }): Rea
   )
 }
 
+// djay's channel: Trim over the meter on the outside, Hi, Mid and Low over the fader on the
+// inside, by the line between A and B. The meter and the fader share the lower row, so they
+// stand level.
 function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const id = letter.toLowerCase()
-  const knobs = [
-    ['trim', 'Trim', deck.trim, deck.setTrim, TRIM_TOP_DB],
-    ['hi', 'Hi', deck.hi, deck.setHi, EQ_TOP_DB],
-    ['mid', 'Mid', deck.mid, deck.setMid, EQ_TOP_DB],
-    ['low', 'Low', deck.low, deck.setLow, EQ_TOP_DB],
-  ] as const
-  return (
-    <div className={`flex items-stretch gap-2 ${letter === 'B' ? 'flex-row-reverse' : ''}`}>
-      <div className="flex w-8 flex-col items-center justify-between">
-        {knobs.map(([knob, label, value, set, top]) => (
-          <Knob
-            key={knob}
-            testid={`mix-knob-${id}-${knob}`}
-            label={label}
-            name={tr('editor.matchingMixOnDeck', { control: label, letter })}
-            value={value}
-            topDb={top}
-            onChange={set}
-          />
-        ))}
+  const knob = (
+    knob: string,
+    label: string,
+    value: number,
+    set: (v: number) => void,
+    top: number,
+  ) => (
+    <Knob
+      key={knob}
+      testid={`mix-knob-${id}-${knob}`}
+      label={label}
+      name={tr('editor.matchingMixOnDeck', { control: label, letter })}
+      value={value}
+      topDb={top}
+      onChange={set}
+    />
+  )
+  const outer = (
+    <div
+      key="outer"
+      data-testid={`mix-channel-outer-${id}`}
+      className="row-span-2 grid grid-rows-subgrid justify-items-center"
+    >
+      <div className="self-start">{knob('trim', 'Trim', deck.trim, deck.setTrim, TRIM_TOP_DB)}</div>
+      <div className="flex min-h-0 justify-center">
+        <Meter letter={letter} deck={deck} />
       </div>
-      <Meter letter={letter} deck={deck} />
-      <div className="relative flex w-[18px] justify-center">
+    </div>
+  )
+  const inner = (
+    <div
+      key="inner"
+      data-testid={`mix-channel-inner-${id}`}
+      className="row-span-2 grid grid-rows-subgrid justify-items-center"
+    >
+      <div className="flex flex-col items-center">
+        {knob('hi', 'Hi', deck.hi, deck.setHi, EQ_TOP_DB)}
+        {knob('mid', 'Mid', deck.mid, deck.setMid, EQ_TOP_DB)}
+        {knob('low', 'Low', deck.low, deck.setLow, EQ_TOP_DB)}
+      </div>
+      <div className="relative flex w-8 min-h-0 justify-center">
+        <Ticks testid={`mix-channel-ticks-${id}`} />
         <span className="absolute inset-y-1 w-1 rounded-full bg-[var(--color-line-strong)]" />
         <input
           type="range"
@@ -1442,17 +1543,27 @@ function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): R
           onChange={(e) => deck.setFader(Number(e.target.value) / 100)}
           onDoubleClick={() => deck.setFader(1)}
           style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
-          className="mix-range mix-range-vertical absolute inset-0 h-full w-full cursor-pointer"
+          className="mix-range mix-range-vertical mix-range-wide absolute inset-0 h-full w-full cursor-pointer"
         />
       </div>
+    </div>
+  )
+  return (
+    <div className="grid grid-cols-[32px_32px] grid-rows-[auto_minmax(0,1fr)] gap-x-2 gap-y-1.5">
+      {letter === 'B' ? [inner, outer] : [outer, inner]}
     </div>
   )
 }
 
 function Mixer({ mix }: { mix: Decks }): React.JSX.Element {
   return (
-    <div data-testid="mix-mixer" className="flex min-h-0 w-[170px] flex-1 justify-center gap-4">
+    <div data-testid="mix-mixer" className="flex min-h-0 w-[170px] flex-1 justify-center gap-3">
       <Channel letter="A" deck={mix.a} />
+      <span
+        data-testid="mix-mixer-rule"
+        aria-hidden="true"
+        className="w-px self-stretch bg-[var(--color-line)]"
+      />
       <Channel letter="B" deck={mix.b} />
     </div>
   )
@@ -1653,6 +1764,9 @@ export function MixDecks({
   const actionsA = deckActions(a, mix.master === 'a')
   const actionsB = deckActions(b, mix.master === 'b')
   useMixKeys(mix, actionsA, actionsB)
+  // Tall enough for djay's channel, Hi, Mid and Low over a fader as long again; under 980 and
+  // 800 px the list keeps its five rows and the waves and faders give way.
+  const deckHeight = short ? 272 : compact ? 300 : 320
   // Nothing stops the decks when the view goes: they play on in Lista, where the toolbar's
   // pill says so and stops them, so the DJ edits a track there without breaking the blend.
   return (
@@ -1662,29 +1776,22 @@ export function MixDecks({
       className="flex min-h-0 flex-1 flex-col"
     >
       {!short && (
-        <>
-          <MixBar
-            a={a.track}
-            b={b.track}
-            drops={<DropsPill drops={drops} onAlign={mix.alignDrops} />}
-          />
-          <div
-            data-testid="mix-lanes"
-            style={{ gridTemplateRows: compact ? '64px 64px' : '88px 88px' }}
-            className="relative -mx-8 grid shrink-0 grid-cols-1 gap-y-px border-b border-[var(--color-line)] bg-[var(--color-line)]"
+        <div
+          data-testid="mix-lanes"
+          style={{ gridTemplateRows: compact ? '64px 64px' : '88px 88px' }}
+          className="relative -mx-8 grid shrink-0 grid-cols-1 gap-y-px border-b border-[var(--color-line)] bg-[var(--color-line)]"
+        >
+          <Lane view={a} zoom={zoom} onZoom={onZoom} />
+          <Lane view={b} zoom={zoom} onZoom={onZoom} />
+          <span
+            data-testid="mix-now"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-1/2 z-30 w-0.5 -translate-x-1/2 bg-[var(--color-fg)]"
           >
-            <Lane view={a} zoom={zoom} onZoom={onZoom} />
-            <Lane view={b} zoom={zoom} onZoom={onZoom} />
-            <span
-              data-testid="mix-now"
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-1/2 z-30 w-0.5 -translate-x-1/2 bg-[var(--color-fg)]"
-            >
-              <span className="absolute top-0 left-1/2 -translate-x-1/2 border-x-[6px] border-t-8 border-x-transparent border-t-[var(--color-fg)]" />
-              <span className="absolute bottom-0 left-1/2 -translate-x-1/2 border-x-[6px] border-b-8 border-x-transparent border-b-[var(--color-fg)]" />
-            </span>
-          </div>
-        </>
+            <span className="absolute top-0 left-1/2 -translate-x-1/2 border-x-[6px] border-t-8 border-x-transparent border-t-[var(--color-fg)]" />
+            <span className="absolute bottom-0 left-1/2 -translate-x-1/2 border-x-[6px] border-b-8 border-x-transparent border-b-[var(--color-fg)]" />
+          </span>
+        </div>
       )}
       <div className="mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_170px_auto_minmax(0,1fr)] gap-3">
         <DeckPanel
@@ -1698,7 +1805,7 @@ export function MixDecks({
           onEdit={edit.a}
           onRow={rows && { takes: rows.takes, load: rows.a }}
           loadKey={loadKeys?.a}
-          compact={compact}
+          height={deckHeight}
         />
         <div
           data-testid="mix-center"
@@ -1720,24 +1827,17 @@ export function MixDecks({
                 onSave={onSave}
               />
             )}
-            {/* The beat meter and Quantize act on both decks, so they sit between them under
-                the pair, as djay's. Below 800 px the bar over the waves goes with them, and the
-                drops' pill takes a line of its own here, always held so nothing moves when it
-                speaks: the longest, French «Les deux drops dans 16 mesures», is wider than the
-                button and spills sideways where the decks are blank. No width of its own, so
-                its words never narrow the decks. */}
-            <div data-testid={short ? 'mix-bar' : undefined} className="flex flex-col gap-1.5">
-              <div data-testid="mix-bar-row" className="flex h-7 items-center gap-2">
+            {/* What acts on both decks sits between them under the pair, as djay's: the beat
+                meter, Quantize and the drops. The drops' pill takes a line of its own, always
+                held so nothing moves when it speaks. */}
+            <div data-testid="mix-bar" className="flex flex-col gap-1">
+              <div data-testid="mix-bar-row" className="flex h-6 items-center gap-2">
                 <BeatMeter a={beats.a} b={beats.b} />
                 <MixQuantize mix={mix} />
               </div>
-              {short && (
-                <div className="flex h-6 w-0 justify-center self-center">
-                  <div className="w-max">
-                    <DropsPill drops={drops} onAlign={mix.alignDrops} />
-                  </div>
-                </div>
-              )}
+              <div className="flex h-6 min-w-0 justify-center">
+                <DropsPill drops={drops} off={!a.loaded || !b.loaded} onAlign={mix.alignDrops} />
+              </div>
             </div>
           </div>
           <Mixer mix={mix} />
@@ -1753,7 +1853,7 @@ export function MixDecks({
           onEdit={edit.b}
           onRow={rows && { takes: rows.takes, load: rows.b }}
           loadKey={loadKeys?.b}
-          compact={compact}
+          height={deckHeight}
         />
       </div>
       {/* The crossfader blends both decks, so it runs under them on a row of its own. */}
