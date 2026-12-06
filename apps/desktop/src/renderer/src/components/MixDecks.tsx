@@ -37,6 +37,7 @@ import {
   zoomStep,
 } from '../lib/cuePlayhead'
 import { cueProgramOf } from '../lib/cuePrograms'
+import { createDragDepth } from '../lib/dragDepth'
 import { formatTime } from '../lib/duration'
 import { isTypingTarget } from '../lib/keymap'
 import { barBeat, barsToDrop, dropMeeting, keyHint } from '../lib/mixTest'
@@ -852,6 +853,9 @@ function DeckPanel({
   const id = letter.toLowerCase()
   const flow = { flexDirection: mirrored ? 'row-reverse' : 'row' } as const
   const [rowOver, setRowOver] = useState(false)
+  // Chromium often gives an OS drag's leave no relatedTarget, so crossing onto one of the
+  // deck's own controls read as leaving it: the enters and leaves are counted instead.
+  const rowDepth = useRef(createDragDepth())
   // The list's row drag is the OS drag of its files, unreadable until the drop, so while it
   // hovers the row is known from the list's record. A drag bringing a link or text is
   // another app's, whatever record is left.
@@ -944,18 +948,17 @@ function DeckPanel({
       data-testid={`mix-deck-${id}`}
       aria-label={tr('editor.matchingMixDeck', { letter })}
       data-drop-target={rowOver || undefined}
+      onDragEnter={(e) => {
+        if (heldRow(e)) setRowOver(rowDepth.current.enter())
+      }}
       onDragOver={(e) => {
         if (!heldRow(e)) return
         e.preventDefault()
         setRowOver(true)
       }}
-      onDragLeave={(e) => {
-        // Moving onto one of the deck's own controls fires a leave on the deck itself.
-        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
-        setRowOver(false)
-      }}
+      onDragLeave={() => setRowOver(rowDepth.current.leave())}
       onDrop={(e) => {
-        setRowOver(false)
+        setRowOver(rowDepth.current.reset())
         const row = heldRow(e)
         // Finder files let go here after a drag-out that ended elsewhere are an import, left
         // to the window.

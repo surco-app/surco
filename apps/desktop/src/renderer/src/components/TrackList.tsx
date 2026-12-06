@@ -1673,13 +1673,21 @@ export const TrackList = memo(function TrackList({
     setDropBefore(undefined)
   }
   // The rows a drag-out recorded are forgotten when that drag ends, and at the next press
-  // in the window in case the OS drag ended without telling this window.
+  // in the window in case the OS drag ended without telling this window. An OS drag ending in
+  // Finder tells it nothing either, and a later Finder drag starts with no press here: while
+  // the OS drags the window gets drag events, not mouse moves, so the pointer moving over it
+  // with no button held means that drag is over.
   useEffect(() => {
+    const released = (e: MouseEvent): void => {
+      if (e.buttons === 0) clearDraggedRows()
+    }
     window.addEventListener('dragend', clearDraggedRows, true)
     window.addEventListener('pointerdown', clearDraggedRows, true)
+    window.addEventListener('mousemove', released, true)
     return () => {
       window.removeEventListener('dragend', clearDraggedRows, true)
       window.removeEventListener('pointerdown', clearDraggedRows, true)
+      window.removeEventListener('mousemove', released, true)
     }
   }, [])
   // A row's drag is the OS drag-out, so over the list it is known by the recorded rows (a

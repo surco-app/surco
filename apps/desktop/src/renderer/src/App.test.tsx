@@ -13537,6 +13537,74 @@ describe('App player mode', () => {
       expect(deckB).not.toHaveAttribute('data-drop-target')
     })
 
+    // Chromium often hands an OS drag's leave no relatedTarget, so crossing onto one of the
+    // deck's own controls looked like leaving it and the ring flickered on and off.
+    it("keeps the ring lit while the row crosses the deck's own controls", async () => {
+      openTraktor()
+      await openPlaylist()
+      toPlayer()
+      dragRow(0)
+      const deckA = screen.getByTestId('mix-deck-a')
+      const pad = within(deckA).getByTestId('mix-pad-A')
+      fireEvent.dragEnter(deckA, { dataTransfer: fakeDataTransfer() })
+      fireEvent.dragOver(deckA, { dataTransfer: fakeDataTransfer() })
+      fireEvent.dragEnter(pad, { dataTransfer: fakeDataTransfer() })
+      fireEvent.dragLeave(deckA, { dataTransfer: fakeDataTransfer() })
+      expect(deckA).toHaveAttribute('data-drop-target')
+      fireEvent.dragLeave(pad, { dataTransfer: fakeDataTransfer() })
+      expect(deckA).not.toHaveAttribute('data-drop-target')
+    })
+
+    // A row dragged out to Finder leaves its record behind, since the OS tells this window
+    // nothing when that drag ends. The pointer coming back with no button held is the end of
+    // it: a Finder drag brought in later must not light a deck as if it were the row.
+    it('forgets a finished row drag, so a later Finder drag lights no deck', async () => {
+      openTraktor()
+      await openPlaylist()
+      toPlayer()
+      const deckA = screen.getByTestId('mix-deck-a')
+      dragRow(0)
+      fireEvent.mouseMove(window, { buttons: 1 })
+      fireEvent.dragOver(deckA, { dataTransfer: fakeDataTransfer() })
+      expect(deckA).toHaveAttribute('data-drop-target')
+      fireEvent.dragLeave(deckA, { dataTransfer: fakeDataTransfer() })
+      fireEvent.mouseMove(window, { buttons: 0 })
+      fireEvent.dragOver(deckA, { dataTransfer: fakeDataTransfer() })
+      expect(deckA).not.toHaveAttribute('data-drop-target')
+    })
+
+    // A row whose file is gone has nothing for a deck to play, dragged or not.
+    it('a row whose file is missing lights nothing and loads nothing', async () => {
+      openTraktor()
+      const readMeta = window.api.readMeta
+      Object.assign(window.api, {
+        readMeta: vi.fn(async (path: string) =>
+          path.endsWith('b.wav')
+            ? {
+                tags: emptyMetadata(),
+                duration: null,
+                cover: null,
+                foreignTags: [],
+                failed: true,
+                missing: true,
+              }
+            : readMeta(path),
+        ),
+      })
+      await openPlaylist()
+      await waitFor(() =>
+        expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('data-file-missing', 'true'),
+      )
+      toPlayer()
+      dragRow(1)
+      const deckA = screen.getByTestId('mix-deck-a')
+      fireEvent.dragOver(deckA, { dataTransfer: fakeDataTransfer() })
+      expect(deckA).not.toHaveAttribute('data-drop-target')
+      fireEvent.drop(deckA, { dataTransfer: fakeDataTransfer() })
+      await act(async () => {})
+      expect(within(deckA).getByTestId('mix-deck-empty')).toBeVisible()
+    })
+
     // The deck cannot play a row Traktor lists under no id of its own: it neither lights for it
     // nor loads it, and the drop is not taken for files to import either.
     it("a row that can't load lights nothing and drops nothing", async () => {
