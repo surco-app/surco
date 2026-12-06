@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TrackCover } from './TrackCover'
 
@@ -66,5 +66,31 @@ describe('TrackCover', () => {
     draw(null)
     expect(screen.getByTestId('cover-0')).toHaveStyle({ width: '48px', height: '48px' })
     expect(readCover).not.toHaveBeenCalled()
+  })
+
+  // A new cover is a new picture that fades in on its own, not the old one swapped under it even when the
+  // new cover is already read;
+  // the same cover drawn again stays put, so nothing flashes.
+  it('draws a changed cover as a new image and keeps the same cover as it was', async () => {
+    readCover.mockImplementation(async (path: string) => ({ thumbUrl: `surco://cover${path}` }))
+    const client = new QueryClient()
+    const tree = (path: string) => (
+      <QueryClientProvider client={client}>
+        <TrackCover path={path} size={48} radius={6} testid="cover" />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(tree('/a'))
+    await waitFor(() => expect(screen.getByTestId('cover')).toHaveAttribute('data-loaded', 'true'))
+    const first = screen.getByTestId('cover').querySelector('img') as HTMLImageElement
+    fireEvent.load(first)
+    rerender(tree('/a'))
+    expect(screen.getByTestId('cover').querySelector('img')).toBe(first)
+    client.setQueryData(['mix-cover', '/b'], { thumbUrl: 'surco://cover/b' })
+    rerender(tree('/b'))
+    expect(screen.getByTestId('cover').querySelector('img')).toHaveAttribute(
+      'src',
+      'surco://cover/b',
+    )
+    expect(screen.getByTestId('cover').querySelector('img')).not.toBe(first)
   })
 })

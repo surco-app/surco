@@ -28,6 +28,7 @@ export function TrackCover({ path, size, radius, testid }: Props) {
     >
       {thumbUrl && (
         <img
+          key={thumbUrl}
           src={thumbUrl}
           alt=""
           decoding="async"
