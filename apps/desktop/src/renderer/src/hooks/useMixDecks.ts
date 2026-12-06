@@ -41,8 +41,8 @@ const BEND = 0.01
 // under A's before they break.
 const RUN_UP_BARS = 16
 const MEMORY = 0
-// A quantized jump lands up to half a beat from the CALL it was aimed at, so a CALL nearer
-// than this is the one the deck is on: stepping from it has to reach the one beyond.
+// A CALL nearer than this is the one the deck is on: stepping from it has to reach the one
+// beyond, not the same one again.
 const ON_CALL_BEATS = 0.6
 // A CDJ's jog bend: enough to walk a flamming kick back onto the beat in a bar or two,
 // little enough that the DJ never hears the tempo move.
@@ -801,12 +801,14 @@ export function useMixDecks(onStart: () => void): MixDecks {
     return quantizeTo(beats, ms, phase)
   }, [])
 
+  // `exact` is for a jump aimed at a mark (a cue): the DJ put it between beats by ear, and
+  // snapping it to the grid left the playhead up to half a beat off the mark it jumped to.
   const seek = useCallback(
-    (which: Which, ms: number) => {
+    (which: Which, ms: number, exact = false) => {
       const deck = deckOf(which)
       if (!deck) return
       whenReady(deck, () => {
-        const to = quantized(deck, ms)
+        const to = exact ? ms : quantized(deck, ms)
         // A deck sent elsewhere is the DJ moving on: the loop would drag it back.
         if (deck.loop && (to < deck.loop.startMs || to >= deck.loop.endMs)) endLoop(deck)
         place(deck, to)
@@ -868,7 +870,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
         const at = positionOf(deck)
         const to =
           step > 0 ? calls.find((c) => c > at + near) : calls.filter((c) => c < at - near).at(-1)
-        if (to !== undefined) seek(which, to)
+        if (to !== undefined) seek(which, to, true)
       })
     },
     [deckOf, whenReady, seek],
@@ -881,7 +883,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
       whenReady(deck, () => {
         const hot = deck.info?.cues.find((c) => c.kind === HOT_KINDS[letter])
         if (!hot) return
-        seek(which, hot.ms)
+        seek(which, hot.ms, true)
         // A CDJ's hot cue plays from its point: a stopped deck starts there.
         if (deck.el?.paused) start(deck)
       })

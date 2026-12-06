@@ -175,6 +175,11 @@ const READS: Record<string, Read> = {
     durationMs: 300_000,
   },
   gb: { cues: [cue(20_000, 0)], grid: beats(400, 150), durationMs: 300_000 },
+  go: {
+    cues: [cue(30_130, 0), cue(60_270, 0), cue(45_190, 1)],
+    grid: beats(500, 120),
+    durationMs: 300_000,
+  },
 }
 let leads: Record<string, number> = {}
 
@@ -213,6 +218,7 @@ const seed = track('seed', 140)
 const cand = track('cand', 137)
 const ga = track('ga', 120)
 const gb = track('gb', 150)
+const go = track('go', 120)
 
 const audioOf = (id: string) =>
   created.filter((a) => a.src.includes(`${id}.wav`)).at(-1) as FakeAudio
@@ -386,6 +392,23 @@ describe('useMixDecks: two decks', () => {
     expect(a.currentTime).toBeCloseTo(75, 6)
     act(() => hook.result.current.a.jumpHot(5))
     expect(a.currentTime).toBeCloseTo(75, 6)
+  })
+
+  // A cue is a place the DJ put by ear, often between beats. A jump to it lands on it, whatever
+  // Quantize does to the jumps that are only a guess: the playhead sits on the mark, never up to
+  // half a beat away from it.
+  it('lands a cue jump exactly on the cue with quantize on, off the beat grid', async () => {
+    const hook = await loaded(go)
+    const a = audioOf('go')
+    expect(hook.result.current.quantize).toBe(true)
+    act(() => hook.result.current.a.jumpCall(1))
+    expect(a.currentTime).toBeCloseTo(30.13, 6)
+    act(() => hook.result.current.a.jumpCall(1))
+    expect(a.currentTime).toBeCloseTo(60.27, 6)
+    act(() => hook.result.current.a.jumpCall(-1))
+    expect(a.currentTime).toBeCloseTo(30.13, 6)
+    act(() => hook.result.current.a.jumpHot(0))
+    expect(a.currentTime).toBeCloseTo(45.19, 6)
   })
 
   // A hot cue on a CDJ plays from its point: a stopped deck starts there, a playing one
