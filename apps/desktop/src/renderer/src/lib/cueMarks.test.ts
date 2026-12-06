@@ -130,6 +130,18 @@ describe('flagLabelRoom', () => {
     expect(room.get('c')).toBe(180)
   })
 
+  // A CALL triangle drawn between two hot cues stands over the name's tail just as a flag
+  // would, so the name stops short of it.
+  it('stops a name at a CALL between it and the next flag, and ignores one paired under the flag', () => {
+    const flags = [
+      { key: 'a', at: 10 },
+      { key: 'c', at: 80 },
+    ]
+    expect(flagLabelRoom(flags, 400).get('a')).toBe(264)
+    expect(flagLabelRoom(flags, 400, [{ at: 40 }]).get('a')).toBe(104)
+    expect(flagLabelRoom(flags, 400, [{ at: 10 }]).get('a')).toBe(264)
+  })
+
   // Before the wave is measured there is nothing to share out, and hiding every name until
   // then would make them pop in.
   it('leaves every name whole while the wave has no width', () => {
