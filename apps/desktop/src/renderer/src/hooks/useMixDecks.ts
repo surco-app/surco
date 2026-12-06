@@ -40,6 +40,10 @@ const MID_HZ = 1000
 const HI_HZ = 10_000
 const EQ_TOP_DB = 6
 const TRIM_TOP_DB = 9
+// How long the decks sit stopped before the mixer's context is suspended: a DJ stopping a deck
+// to cue it and starting it again never waits for the context to wake, and decks left stopped
+// soon cost no CPU.
+const REST_MS = 3000
 
 type Beat = { ms: number; beat: number; bpm?: number }
 
@@ -152,6 +156,9 @@ interface Deck {
   strip: Strip | null
   // Program ms of the loop going round.
   loop: { startMs: number; endMs: number } | null
+  // Counts the DJ's starts and stops, so a start left waiting for the context to wake knows a
+  // later press overruled it.
+  ticket: number
 }
 
 // A DJM channel, in the order the signal meets it.
@@ -305,6 +312,10 @@ export function useMixDecks(onStart: () => void): MixDecks {
   // tempo change or a nudge did): sync corrects drift from this offset, never the offset.
   const anchor = useRef<{ a: number; b: number } | null>(null)
   const frame = useRef<number | null>(null)
+  const rest = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Set the moment a suspend is asked for: until it settles the context still reads running,
+  // and a deck started then would play into a context about to go quiet.
+  const asleep = useRef(false)
 
   const mark = useCallback((which: Which, on: boolean) => {
     setPlaying((p) => (p[which] === on ? p : { ...p, [which]: on }))
@@ -351,11 +362,10 @@ export function useMixDecks(onStart: () => void): MixDecks {
 
   // Built on the deck's first play, since a browser only lets audio start from a gesture.
   const wire = useCallback(
-    (deck: Deck, el: HTMLAudioElement) => {
+    (deck: Deck, el: HTMLAudioElement): AudioContext => {
       context.current ??= new AudioContext()
       const ctx = context.current
-      if (ctx.state === 'suspended') void ctx.resume()
-      if (deck.strip) return
+      if (deck.strip) return ctx
       let source = sources.current.get(el)
       if (!source) {
         source = ctx.createMediaElementSource(el)
@@ -403,9 +413,28 @@ export function useMixDecks(onStart: () => void): MixDecks {
       strip.split.connect(strip.right, 1)
       deck.strip = strip
       applyMixer()
+      return ctx
     },
     [applyMixer],
   )
+
+  const wake = useCallback(() => {
+    if (rest.current) clearTimeout(rest.current)
+    rest.current = null
+  }, [])
+
+  // A running context renders silence on the audio thread for as long as the decks sit
+  // stopped, about 1 % of the renderer: suspended, the mix rests at 0 %.
+  const sleepSoon = useCallback(() => {
+    wake()
+    rest.current = setTimeout(() => {
+      rest.current = null
+      const ctx = context.current
+      if (!ctx || rolling(decks.current.a) || rolling(decks.current.b)) return
+      asleep.current = true
+      void ctx.suspend()
+    }, REST_MS)
+  }, [wake])
 
   const unwire = useCallback((deck: Deck) => {
     if (!deck.strip) return
@@ -477,10 +506,12 @@ export function useMixDecks(onStart: () => void): MixDecks {
 
   const halt = useCallback(
     (deck: Deck) => {
+      deck.ticket++
       deck.el?.pause()
       if (live(deck)) mark(deck.which, false)
+      sleepSoon()
     },
-    [mark],
+    [mark, sleepSoon],
   )
 
   // On Windows an open element blocks a conversion's rename of its file, paused or not. The
@@ -516,8 +547,9 @@ export function useMixDecks(onStart: () => void): MixDecks {
       setInfo((i) => ({ ...i, [which]: null }))
       mark(which, false)
       markLoop(which, false)
+      sleepSoon()
     },
-    [mark, markLoop, unwire],
+    [mark, markLoop, unwire, sleepSoon],
   )
 
   const open = useCallback(
@@ -541,6 +573,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
         unhold: () => {},
         strip: null,
         loop: null,
+        ticket: 0,
       }
       decks.current[which] = deck
       void Promise.all([
@@ -602,26 +635,39 @@ export function useMixDecks(onStart: () => void): MixDecks {
 
   const start = useCallback(
     (deck: Deck) => {
+      const ticket = ++deck.ticket
+      wake()
       whenReady(deck, (el) => {
         // Its own hold would stop it: the hold is taken again once the others are stopped.
         deck.unhold()
         stopAuditionsOf(deck.path)
         deck.unhold = holdForAudition(deck.path, () => letGo(deck))
-        wire(deck, el)
+        const ctx = wire(deck, el)
         onStartRef.current()
-        void el
-          .play()
-          .then(() => {
-            if (!live(deck) || el.paused) return
-            mark(deck.which, true)
-            kick()
-          })
-          .catch(() => halt(deck))
-        setAnchor()
-        kick()
+        const go = (): void => {
+          if (!live(deck) || deck.ticket !== ticket) return
+          void el
+            .play()
+            .then(() => {
+              if (!live(deck) || el.paused) return
+              mark(deck.which, true)
+              kick()
+            })
+            .catch(() => halt(deck))
+          setAnchor()
+          kick()
+        }
+        // An element started into a context that is not running moves with no sound, its first
+        // kick lost: the deck waits for the resume, which settles after any suspend asked for
+        // before it. A context known to run starts the deck at once.
+        if (ctx.state === 'running' && !asleep.current) go()
+        else {
+          asleep.current = false
+          void ctx.resume().then(go)
+        }
       })
     },
-    [whenReady, letGo, wire, mark, kick, halt, setAnchor],
+    [wake, whenReady, letGo, wire, mark, kick, halt, setAnchor],
   )
 
   const place = useCallback((deck: Deck, ms: number) => {
@@ -1041,20 +1087,10 @@ export function useMixDecks(onStart: () => void): MixDecks {
     () => () => {
       close('a')
       close('b')
+      wake()
     },
-    [close],
+    [close, wake],
   )
-
-  // A running context renders silence on the audio thread for as long as the decks sit
-  // stopped. Resumed here too, and not only when a deck starts: a deck that starts while the
-  // other one stops would otherwise find the context suspended by the stop.
-  useEffect(() => {
-    const ctx = context.current
-    if (!ctx) return
-    if (playing.a || playing.b) {
-      if (ctx.state === 'suspended') void ctx.resume()
-    } else if (ctx.state === 'running') void ctx.suspend()
-  }, [playing])
 
   const controls = (which: Which): MixDeckControls => {
     const deckInfo = info[which]

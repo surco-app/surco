@@ -15,7 +15,11 @@ class FakeAudio {
   onended: (() => void) | null = null
   onloadedmetadata: (() => void) | null = null
   onerror: (() => void) | null = null
+  // The state of the mixer's context each time the element started: one started while it
+  // was suspended plays with no sound.
+  startedWith: (string | undefined)[] = []
   play = vi.fn(async () => {
+    this.startedWith.push(contexts[0]?.state)
     this.paused = false
   })
   pause = vi.fn(() => {
@@ -89,15 +93,32 @@ class FakeSource extends FakeNode {
     super()
   }
 }
+// As in Chrome: a context made without a gesture runs (Electron needs none), suspend() and
+// resume() settle in the order they were called, and the state changes only as each settles.
+// A suspend waits for the test to let it through, so a play can land while it is pending.
 class FakeContext {
-  state = 'suspended'
+  state = 'running'
   destination = new FakeNode()
   sources: FakeSource[] = []
-  resume = vi.fn(async () => {
-    this.state = 'running'
+  #queue: Promise<void> = Promise.resolve()
+  finishSuspend = () => {}
+  resume = vi.fn(() => {
+    this.#queue = this.#queue.then(() => {
+      this.state = 'running'
+    })
+    return this.#queue
   })
-  suspend = vi.fn(async () => {
-    this.state = 'suspended'
+  suspend = vi.fn(() => {
+    this.#queue = this.#queue.then(
+      () =>
+        new Promise<void>((done) => {
+          this.finishSuspend = () => {
+            this.state = 'suspended'
+            done()
+          }
+        }),
+    )
+    return this.#queue
   })
   createGain = () => new FakeGain()
   createBiquadFilter = () => new FakeFilter()
@@ -707,7 +728,6 @@ describe('useMixDecks: the mixer', () => {
     act(() => hook.result.current.a.play())
     act(() => hook.result.current.b.play())
     expect(contexts).toHaveLength(1)
-    expect(contexts[0].resume).toHaveBeenCalled()
     for (const el of [audioOf('ga'), audioOf('gb')]) {
       const chain = chainOf(el)
       expect(chain).toHaveLength(7)
@@ -720,22 +740,131 @@ describe('useMixDecks: the mixer', () => {
     }
   })
 
-  // A running context renders silence on its audio thread for as long as the decks sit
-  // stopped, about 1 % of the renderer: the mix rests at 0 % only with it suspended.
-  it('suspends the audio while no deck plays and wakes it with the next play', async () => {
-    const hook = await loaded()
-    act(() => hook.result.current.a.play())
-    act(() => hook.result.current.b.play())
-    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
-    expect(contexts[0].state).toBe('running')
-    act(() => hook.result.current.a.pause())
-    await waitFor(() => expect(hook.result.current.a.playing).toBe(false))
-    expect(contexts[0].state).toBe('running')
-    act(() => hook.result.current.b.pause())
-    await waitFor(() => expect(contexts[0].state).toBe('suspended'))
-    act(() => hook.result.current.b.play())
-    await waitFor(() => expect(hook.result.current.b.playing).toBe(true))
-    expect(contexts[0].state).toBe('running')
+  describe('the audio context at rest', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+    const stoppedFor = async (ms: number) => {
+      await act(async () => {
+        vi.advanceTimersByTime(ms)
+      })
+    }
+    const playB = async (hook: Awaited<ReturnType<typeof loaded>>) => {
+      act(() => hook.result.current.b.play())
+      await act(async () => {})
+    }
+    const stopB = async (hook: Awaited<ReturnType<typeof loaded>>) => {
+      act(() => hook.result.current.b.pause())
+      await act(async () => {})
+    }
+    const restAfterPlaying = async () => {
+      const hook = await loaded()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      await playB(hook)
+      expect(hook.result.current.b.playing).toBe(true)
+      return hook
+    }
+
+    // A running context renders silence on its audio thread for as long as the decks sit
+    // stopped, about 1 % of the renderer: the mix rests at 0 % only with it suspended.
+    it('suspends the audio once no deck has played for a few seconds', async () => {
+      const hook = await restAfterPlaying()
+      act(() => hook.result.current.a.play())
+      await act(async () => {})
+      await stopB(hook)
+      await stoppedFor(10_000)
+      expect(contexts[0].suspend).not.toHaveBeenCalled()
+      act(() => hook.result.current.a.pause())
+      await act(async () => {})
+      await stoppedFor(2_999)
+      expect(contexts[0].suspend).not.toHaveBeenCalled()
+      await stoppedFor(1)
+      expect(contexts[0].suspend).toHaveBeenCalledTimes(1)
+      await act(async () => contexts[0].finishSuspend())
+      expect(contexts[0].state).toBe('suspended')
+    })
+
+    // The DJ stops a deck to cue it and starts it again at once: the context must still be
+    // running, and nothing must suspend it under the deck afterwards.
+    it('plays at once with sound when a deck stops and starts again', async () => {
+      const hook = await restAfterPlaying()
+      const b = audioOf('gb')
+      await stopB(hook)
+      act(() => hook.result.current.b.play())
+      expect(b.play).toHaveBeenCalledTimes(2)
+      await act(async () => {})
+      await stoppedFor(10_000)
+      expect(contexts[0].suspend).not.toHaveBeenCalled()
+      expect(contexts[0].state).toBe('running')
+      expect(b.startedWith).toEqual(['running', 'running'])
+      expect(hook.result.current.b.playing).toBe(true)
+    })
+
+    // A suspend takes a moment to settle: a play landing in it must wait for the context to
+    // run again, or the deck moves with no sound, its first kick lost.
+    it('starts a deck only once the context runs again, also mid-suspend', async () => {
+      const hook = await restAfterPlaying()
+      const b = audioOf('gb')
+      await stopB(hook)
+      await stoppedFor(3_000)
+      expect(contexts[0].suspend).toHaveBeenCalledTimes(1)
+      act(() => hook.result.current.b.play())
+      await act(async () => {})
+      expect(b.play).toHaveBeenCalledTimes(1)
+      await act(async () => contexts[0].finishSuspend())
+      await act(async () => {})
+      expect(contexts[0].resume).toHaveBeenCalled()
+      expect(contexts[0].state).toBe('running')
+      expect(b.startedWith).toEqual(['running', 'running'])
+      expect(hook.result.current.b.playing).toBe(true)
+    })
+
+    it('starts a deck from a suspended context with sound', async () => {
+      const hook = await restAfterPlaying()
+      const b = audioOf('gb')
+      await stopB(hook)
+      await stoppedFor(3_000)
+      await act(async () => contexts[0].finishSuspend())
+      await playB(hook)
+      expect(b.startedWith).toEqual(['running', 'running'])
+      expect(hook.result.current.b.playing).toBe(true)
+    })
+
+    // Play pressed is the DJ about to hear the deck, even while its file is still opening
+    // again: suspending then would only make it wait for the context to wake.
+    it('keeps the audio awake from the press of Play, before the deck sounds', async () => {
+      const hook = await restAfterPlaying()
+      act(() => {
+        stopAuditionsOf(gb.path as string)
+      })
+      await act(async () => {})
+      act(() => hook.result.current.b.play())
+      await stoppedFor(10_000)
+      expect(contexts[0].suspend).not.toHaveBeenCalled()
+    })
+
+    // A new track loaded over the only deck playing stops it without a Pause: the decks rest.
+    it('suspends the audio once a load has stopped the last deck playing', async () => {
+      const hook = await restAfterPlaying()
+      act(() => hook.result.current.loadB(cand))
+      await act(async () => {})
+      await stoppedFor(3_000)
+      expect(contexts[0].suspend).toHaveBeenCalledTimes(1)
+    })
+
+    // A Pause pressed while the context wakes is the DJ's last word: the deck stays stopped.
+    it('leaves a deck stopped when it is paused while the context wakes', async () => {
+      const hook = await restAfterPlaying()
+      const b = audioOf('gb')
+      await stopB(hook)
+      await stoppedFor(3_000)
+      act(() => hook.result.current.b.play())
+      act(() => hook.result.current.b.pause())
+      await act(async () => contexts[0].finishSuspend())
+      await act(async () => {})
+      expect(b.play).toHaveBeenCalledTimes(1)
+      expect(hook.result.current.b.playing).toBe(false)
+    })
   })
 
   // The knobs a DJ blends with: the centre leaves the track as it is, full left takes the
