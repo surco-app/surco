@@ -1667,6 +1667,60 @@ describe('TrackList in columns', () => {
     expect(onLoadB).toHaveBeenCalledWith('b')
   })
 
+  // A pending review is accepted with one click in the player too, and the spark stays a
+  // sibling of the row, never a button inside it.
+  it('keeps the review spark on a column row', () => {
+    const { onAcceptReview } = renderList(
+      [track({ id: 'a', matchReview: true, matchConfidence: 0.7 })],
+      null,
+      [],
+      { player: true, columns: true },
+    )
+    const spark = screen.getByTestId('track-match-review')
+    expect(screen.getByTestId('track-row')).not.toContainElement(spark)
+    fireEvent.click(spark)
+    expect(onAcceptReview).toHaveBeenCalledWith('a')
+  })
+
+  // The proposals waiting on a track are work for the DJ, so the player's row still says so.
+  it('shows the proposed cues on a column row', () => {
+    renderList([track({ id: 'a', duration: 200 })], null, [], {
+      player: true,
+      columns: true,
+      unsavedCueIds: new Set(['a']),
+      autoMarkById: new Map<string, AutoMark>([
+        [
+          'a',
+          { kind: 'proposed', proposals: [50000].map((ms) => ({ ms, sure: true, quietBars: 8 })) },
+        ],
+      ]),
+    })
+    const title = cell(screen.getByTestId('track-row'), 'title')
+    expect(within(title).getByTestId('track-auto-mark')).toHaveTextContent('1 proposal')
+    within(title).getByTestId('track-cues-unsaved')
+  })
+
+  // The title keeps its room when a row carries many marks: those that do not fit fold into
+  // a +N that names them, as in Lista.
+  it('folds the marks a column row cannot hold into a +N', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.getAttribute('data-testid') === 'track-automatched' ? 16 : 2
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(16)
+    renderList([track({ id: 'a', autoMatched: true })], null, [], {
+      player: true,
+      columns: true,
+      playedPaths: new Set(['/music/a.wav']),
+    })
+    const more = within(cell(screen.getByTestId('track-row'), 'title')).getByTestId(
+      'track-marks-more',
+    )
+    expect(more).toHaveTextContent('+1')
+    vi.restoreAllMocks()
+  })
+
   // Lista keeps its two lines: the columns are the player's alone.
   it('leaves the rows of Lista as they were', () => {
     renderList([track({ id: 'a', meta: { genre: 'House' } })], null, [], { player: true })

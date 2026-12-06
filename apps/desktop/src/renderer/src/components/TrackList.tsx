@@ -803,8 +803,8 @@ const TrackRow = memo(function TrackRow({
       {!converting && <StatusBadge track={t} stale={stale} />}
       <Tooltip label={statusLabel} align="start" scope="dot" />
       {/* The badge is an unlabelled shape and the tooltip only shows on hover, so the
-                state is spoken from here. Idle draws no badge and stays silent unless it was
-                skipped, when the reason is spoken instead. */}
+          state is spoken from here. Idle draws no badge and stays silent unless it was
+          skipped, when the reason is spoken instead. */}
       {(stale || t.status !== 'idle' || t.skipReason !== undefined) && (
         <span className="sr-only">{statusLabel}</span>
       )}
@@ -962,7 +962,7 @@ const TrackRow = memo(function TrackRow({
         className="relative flex h-4 min-w-0 flex-wrap items-center gap-x-2 overflow-hidden"
       >
         {/* A failed tag read leaves the row showing only its file-name parse; the mark
-                      tells that apart from a file that genuinely carries no tags. */}
+            tells that apart from a file that genuinely carries no tags. */}
         {readFailedLabel && (
           <span
             data-testid={t.analyzeFailed ? 'track-audio-failed' : 'track-meta-failed'}
@@ -975,7 +975,7 @@ const TrackRow = memo(function TrackRow({
           </span>
         )}
         {/* The re-read after converting found something wrong: the same amber as the
-                      batch line's "no cuadran", so the rows it counts are found by eye. */}
+            batch line's "no cuadran", so the rows it counts are found by eye. */}
         {t.verification?.status === 'mismatch' && (
           <span
             data-mark-label={tr('trackList.verifyMismatch')}
@@ -1067,9 +1067,6 @@ const TrackRow = memo(function TrackRow({
             <span className="sr-only">{duplicateLabel}</span>
           </span>
         )}
-        {/* A fixed slot, right-aligned under the duration, so the two read as one
-                      trailing column and the review sparkle's place never moves. The pill fills the
-                      slot, so a narrow WAV leaves no gap before the key and every key sits in one column. */}
         {matched && (
           <span
             data-testid="track-matching"
@@ -1395,8 +1392,10 @@ const TrackRow = memo(function TrackRow({
                 <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
                 {lineMarks}
                 {/* The marks end the title's cell, and the review spark's room ends them, so
-                    the spark laid over the row lands on the cell's end (see below). */}
-                <span className="flex shrink-0 items-center gap-2">
+                    the spark laid over the row lands on the cell's end (see below). They take
+                    at most half the cell and fold what does not fit into +N, so the title keeps
+                    its room. */}
+                <span className="flex min-w-0 max-w-[50%] items-center gap-2">
                   {noteMark}
                   {marks}
                   {reviewPending && <span className="w-3 shrink-0" />}
@@ -1433,12 +1432,12 @@ const TrackRow = memo(function TrackRow({
           ) : (
             <>
               {/* The row tooltip (frozen listLabel — not the editable meta.title — so it matches
-              what the row shows) only appears when the title or artist is cut, as in Finder,
-              where the name is repeated just when it cannot be read whole. It is scoped to the
-              text itself, not this flex-1 layout slot: anchored to the slot, it fired across
-              the whole empty tail to the right of a short title. The title and the artist each
-              carry their own copy, each width-fit to its words, so hovering the gap beside the
-              text, or the wave under it, raises nothing. */}
+                  what the row shows) only appears when the title or artist is cut, as in Finder,
+                  where the name is repeated just when it cannot be read whole. It is scoped to the
+                  text itself, not this flex-1 layout slot: anchored to the slot, it fired across
+                  the whole empty tail to the right of a short title. The title and the artist each
+                  carry their own copy, each width-fit to its words, so hovering the gap beside the
+                  text, or the wave under it, raises nothing. */}
               <span
                 ref={textRef}
                 data-fit
@@ -1446,8 +1445,8 @@ const TrackRow = memo(function TrackRow({
               >
                 <span className="flex flex-col gap-px">
                   {/* The duration rides the title line, the way Mail puts the time beside the
-                sender: on the artist line it was one of six fixed columns that left the
-                artist a few letters. */}
+                      sender: on the artist line it was one of six fixed columns that left the
+                      artist a few letters. */}
                   <span data-testid="track-title-line" className="flex h-[18px] items-center gap-2">
                     <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
                     {vsA && (
@@ -1511,7 +1510,7 @@ const TrackRow = memo(function TrackRow({
                         />
                         <Tooltip label={stageLabel} align="start" scope="dot" />
                         {/* Text, not role="progressbar": an option's children are presentational,
-                      so a nested role would be flattened away and the amount never spoken. */}
+                            so a nested role would be flattened away and the amount never spoken. */}
                         <span data-testid="track-stage-spoken" className="sr-only">
                           {stageLabel}{' '}
                           {tr('trackList.progress', {
@@ -1672,7 +1671,7 @@ export const TrackList = memo(function TrackList({
   selectedId,
   selectedIds,
   outputFormat,
-  showWaves = true,
+  showWaves: wavesWanted = true,
   columns = false,
   bindings,
   onSelect,
@@ -1974,6 +1973,8 @@ export const TrackList = memo(function TrackList({
   const listRef = useRef<HTMLDivElement>(null)
   const windowRef = useRef<HTMLDivElement>(null)
   const virtual = !!scrollRootRef && tracks.length >= VIRTUALIZE_MIN_ROWS
+  // A row in columns has no line for a wave, so the marks that ride the wave go on its one line.
+  const showWaves = wavesWanted && !columns
   const settingsDensity = useAppSettings().density
   const density = columns ? 'compact' : settingsDensity
   const compact = density === 'compact'
