@@ -1128,6 +1128,8 @@ describe('what draws again while the decks play', () => {
     vi.mocked(performance.now).mockRestore()
   })
 
+  // Five seconds of frames over the whole player take about 2 s alone and more than the
+  // default 5 s with the full suite running beside it.
   it('a new beat redraws the beat meter and the drops, not the mixer', () => {
     const mix = mixOf()
     mix.a = { ...mix.a, playing: true, drops: [60_000], position: () => clock }
@@ -1147,7 +1149,7 @@ describe('what draws again while the decks play', () => {
     expect(said.size).toBeGreaterThan(1)
     expect(screen.getByTestId('mix-drops')).toHaveAttribute('data-together', 'false')
     expect(knobRenders.count).toBe(before)
-  })
+  }, 20_000)
 })
 
 describe('the decks laid out as djay', () => {
