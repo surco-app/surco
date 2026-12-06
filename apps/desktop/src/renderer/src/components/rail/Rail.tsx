@@ -280,12 +280,10 @@ export function RailTracks({
   on,
   onPick,
   dropOver,
-  off,
 }: {
   on: boolean
   onPick: () => void
   dropOver: boolean
-  off?: string
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
@@ -296,7 +294,6 @@ export function RailTracks({
       on={on}
       onPick={onPick}
       dropOver={dropOver}
-      off={off}
     />
   )
 }
@@ -307,12 +304,10 @@ export function RailSource({
   source,
   on,
   onPick,
-  off,
 }: {
   source: PlaylistSource
   on: boolean
   onPick: () => void
-  off?: string
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const Icon = SOURCE_ICON[source]
@@ -324,7 +319,6 @@ export function RailSource({
       on={on}
       onPick={onPick}
       hideable={source}
-      off={off}
     />
   )
 }

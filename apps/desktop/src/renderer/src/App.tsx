@@ -4582,12 +4582,35 @@ export default function App(): React.JSX.Element {
     [programAll],
   )
   // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
-  // library to read its wave and grid from, so Files and Music show the list whatever it says.
-  // A review and Copias take the window as in Lista: the review's detail lives where the
-  // editor does, which the player hides. The player comes back when they close.
+  // library to read its wave and grid from, so the player opens on a DJ program and Files and
+  // Music show the list whatever it says. A review and Copias take the window as in Lista:
+  // the review's detail lives where the editor does, which the player hides. The player comes
+  // back when they close.
   const [playerMode, setPlayerMode] = useState(false)
-  const playerOff = sourceProgram === null ? tr('player.needsLibrary') : undefined
-  const inPlayer = playerMode && playerOff === undefined && review === null && !copiesOpen
+  const djSources = browser.sources.filter((s): s is DjProgram => s !== 'appleMusic')
+  const playerOff = djSources.length === 0 ? tr('player.needsLibrary') : undefined
+  const inPlayer = playerMode && sourceProgram !== null && review === null && !copiesOpen
+  // Only for the session: entering the player from Files or Music opens the program the DJ
+  // was last in, and Lista gives back the tab they left.
+  const lastProgram = useRef<DjProgram | null>(null)
+  useEffect(() => {
+    if (sourceProgram !== null) lastProgram.current = sourceProgram
+  }, [sourceProgram])
+  const playerLeftFrom = useRef<{ source: PlaylistSource | null } | null>(null)
+  const enterPlayer = useStableCallback(() => {
+    if (sourceProgram === null) {
+      playerLeftFrom.current = { source: browser.source }
+      const last = lastProgram.current
+      selectSource(last !== null && djSources.includes(last) ? last : djSources[0])
+    }
+    setPlayerMode(true)
+  })
+  const leavePlayer = useStableCallback(() => {
+    setPlayerMode(false)
+    const from = playerLeftFrom.current
+    playerLeftFrom.current = null
+    if (from) selectSource(from.source)
+  })
   inPlayerRef.current = inPlayer
   // Under the decks the list has room for about five rows, and the decks already draw A's and
   // B's waves: the rows leave theirs out there, whatever the DJ keeps for Lista.
@@ -4614,10 +4637,12 @@ export default function App(): React.JSX.Element {
     arrivedOn.current = null
     mix.loadA(mixSeed)
   }, [inPlayer, mixSeed, selectedId])
-  const togglePlayer = useStableCallback(() => setPlayerMode(!inPlayer))
-  const toList = useStableCallback(() => setPlayerMode(false))
-  // The editor lives in Lista: a row or a deck goes there picked, and the decks play on.
+  const togglePlayer = useStableCallback(() => (inPlayer ? leavePlayer() : enterPlayer()))
+  const onPlayer = useStableCallback((on: boolean) => (on ? enterPlayer() : leavePlayer()))
+  // The editor lives in Lista: a row or a deck goes there picked, and the decks play on. The
+  // row belongs to the program on show, so the tab the DJ came from is not given back.
   const editTrack = useStableCallback((id: string) => {
+    playerLeftFrom.current = null
     setPlayerMode(false)
     onSelectTrack(id, {})
   })
@@ -5784,7 +5809,7 @@ export default function App(): React.JSX.Element {
     if (inPlayer) {
       if (ownsKeystroke(document.activeElement)) return
       if (similarTo) closeSimilar()
-      else setPlayerMode(false)
+      else leavePlayer()
       return
     }
     // A maximized editor section is an overlay layer too: its own listener
@@ -6046,7 +6071,7 @@ export default function App(): React.JSX.Element {
                   usbPill={usbPill}
                   queuePill={queuePill}
                   player={inPlayer}
-                  onPlayer={setPlayerMode}
+                  onPlayer={onPlayer}
                   playerOff={playerOff}
                   decksPlaying={decksPlaying}
                   onStopDecks={stopDecks}
@@ -6056,7 +6081,7 @@ export default function App(): React.JSX.Element {
                 <Suspense fallback={null}>
                   <PlayerDecks
                     mix={mix}
-                    onList={toList}
+                    onList={leavePlayer}
                     onSave={savePlayerPair}
                     edit={{
                       a: onDeckA ? () => editTrack(onDeckA) : undefined,
@@ -6107,7 +6132,6 @@ export default function App(): React.JSX.Element {
                           onSimilar: () => findDeckSimilar('a'),
                           onPairs: () => showDeckView('a', true),
                           view: similarTo ? (similarTo.pairs ? 'pairs' : 'similar') : null,
-                          needsLibrary: tr('player.needsLibrary'),
                         }
                       : undefined
                   }

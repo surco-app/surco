@@ -20,6 +20,7 @@ import type { Api } from '../../preload/api'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { startDraft } from '../../shared/cueDraft'
 import type { DjApi } from '../../shared/djApi'
+import type { DjProgram } from '../../shared/djProgram'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
 import { MATCHING_ID } from '../../shared/matching'
 import { emptyMetadata } from '../../shared/metadata'
@@ -14090,7 +14091,9 @@ describe('App player mode', () => {
     await openPlaylist()
     toPlayer()
     fireEvent.click(screen.getAllByTestId('track-row')[1])
-    fireEvent.click(screen.getByTestId('source-rail-copies'))
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    await screen.findByTestId('palette-input')
+    fireEvent.click(document.getElementById('palette-option-backups') as HTMLElement)
     await waitFor(() => expect(screen.queryByTestId('mix-decks')).toBeNull())
     expect(read).not.toHaveBeenCalledWith('traktor:HD/:m/:b.wav')
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -14431,25 +14434,14 @@ describe('App player mode', () => {
     openTraktor()
     await openPlaylist()
     toPlayer()
-    fireEvent.click(screen.getByTestId('source-rail-copies'))
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    await screen.findByTestId('palette-input')
+    fireEvent.click(document.getElementById('palette-option-backups') as HTMLElement)
     expect(await screen.findByTestId('copies-screen')).toBeInTheDocument()
     expect(screen.queryByTestId('mix-decks')).toBeNull()
     expect(screen.getByTestId('player-switch-player')).toHaveAttribute('aria-pressed', 'false')
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(screen.getByTestId('mix-decks')).toBeInTheDocument())
-  })
-
-  // Picking Tracks under the decks dropped the DJ into Lista without a word, with the mode
-  // still on: the rail keeps it in place, dimmed, and the decks stay.
-  it('keeps the player when Tracks is picked on the rail, which it dims there', async () => {
-    openTraktor()
-    await openPlaylist()
-    toPlayer()
-    const tracks = screen.getByTestId('source-rail-tracks')
-    expect(tracks).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(tracks)
-    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
-    expect(screen.getByTestId('source-rail-traktor')).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('toggles the player with ⌘⇧P', async () => {
@@ -14461,19 +14453,122 @@ describe('App player mode', () => {
     expect(screen.queryByTestId('mix-decks')).toBeNull()
   })
 
-  // A loose file has no library behind it, so the decks would get neither its wave nor its
-  // grid: Files keeps the switch in view, dimmed, with the reason.
-  it('dims the player in Files, where the decks cannot read a wave or a grid', async () => {
-    openTraktor()
-    await renderApp()
-    await addTwoTracks()
-    const player = screen.getByTestId('player-switch-player')
-    expect(player).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByRole('group', { name: i18n.t('player.needsLibrary') })).toContainElement(
-      player,
+  const programs = (...found: DjProgram[]) =>
+    djReads(
+      Object.fromEntries(
+        found.map((p) => [
+          p,
+          {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi
+              .fn<ProgramReads['tree']>()
+              .mockResolvedValue([{ id: `${p}-1`, name: 'Saturday', kind: 'playlist', count: 0 }]),
+          },
+        ]),
+      ),
     )
+
+  // The decks read a wave and a grid from a DJ library, so the player's rail offers only the
+  // programs the DJ keeps in Settings, the same ones Lista shows, and a hidden one never comes
+  // back there.
+  it("the player's rail lists the DJ programs enabled in Settings and never a hidden one", async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ hiddenSources: ['engine'] })),
+      dj: programs('rekordbox', 'engine', 'traktor'),
+    })
+    await renderApp()
+    await screen.findByTestId('source-rail-traktor')
+    toPlayer()
+    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    expect(screen.getByTestId('source-rail-rekordbox')).toBeInTheDocument()
+    expect(screen.getByTestId('source-rail-traktor')).toBeInTheDocument()
+    expect(screen.queryByTestId('source-rail-engine')).toBeNull()
+  })
+
+  // Tracks and Music have no grid or cues for a deck, and Copias is its own screen: the rail
+  // under the decks keeps to what feeds them.
+  it("the player's rail leaves out Tracks, Music and backups", async () => {
+    setApi({ platform: 'darwin', dj: programs('traktor') })
+    await renderApp()
+    expect(await screen.findByTestId('source-rail-appleMusic')).toBeInTheDocument()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    toPlayer()
+    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    expect(screen.queryByTestId('source-rail-tracks')).toBeNull()
+    expect(screen.queryByTestId('source-rail-appleMusic')).toBeNull()
+    expect(screen.queryByTestId('source-rail-copies')).toBeNull()
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    expect(screen.getByTestId('source-rail-tracks')).toBeInTheDocument()
+    expect(screen.getByTestId('source-rail-appleMusic')).toBeInTheDocument()
+    expect(screen.getByTestId('source-rail-copies')).toBeInTheDocument()
+  })
+
+  // From the working list the player is one press away: it opens on the program the DJ was
+  // last in, not the first one found, and Lista gives back Tracks with the row left picked.
+  it('the switch takes Tracks into the player on the last DJ program and back to Tracks', async () => {
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
+      dj: programs('rekordbox', 'traktor'),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[1])
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    toPlayer()
+    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    expect(screen.getByTestId('source-rail-traktor')).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByTestId('source-node-traktor-1')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+    expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
+  })
+
+  // Only a machine with no DJ program in Settings has nothing to put on the decks: there the
+  // switch stays in view, dimmed, saying why. With one, it works from any tab, opening the
+  // first program found when the DJ has been in none yet.
+  it('the switch is dimmed only when no DJ program is enabled', async () => {
+    setApi({ platform: 'darwin' })
+    await renderApp()
+    await screen.findByTestId('source-rail-appleMusic')
+    const off = screen.getByTestId('player-switch-player')
+    expect(off).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('group', { name: i18n.t('player.needsLibrary') })).toContainElement(off)
     fireEvent.keyDown(document.body, { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true })
     expect(screen.queryByTestId('mix-decks')).toBeNull()
+    cleanup()
+    setApi({ dj: programs('rekordbox', 'traktor') })
+    await renderApp()
+    await screen.findByTestId('source-rail-rekordbox')
+    expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('player-switch-player')).not.toHaveAttribute('aria-disabled')
+    toPlayer()
+    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    expect(screen.getByTestId('source-rail-rekordbox')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  // The key does what the switch does, from Music too, and brings Music back as it was.
+  it('⌘⇧P enters the player from Music on the last DJ program', async () => {
+    setApi({ platform: 'darwin', dj: programs('rekordbox', 'traktor') })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.click(screen.getByTestId('source-rail-appleMusic'))
+    fireEvent.keyDown(document.body, { key: 'P', code: 'KeyP', metaKey: true, shiftKey: true })
+    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    expect(screen.getByTestId('source-rail-traktor')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.keyDown(document.body, { key: 'P', code: 'KeyP', metaKey: true, shiftKey: true })
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+    expect(screen.getByTestId('source-rail-appleMusic')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  // The tree and the list beside the rail must not jump sideways when the decks come and go.
+  it('keeps the rail as wide in the player as in Lista', async () => {
+    openTraktor()
+    await openPlaylist()
+    const width = screen.getByTestId('source-rail').style.width
+    toPlayer()
+    expect(screen.getByTestId('source-rail').style.width).toBe(width)
   })
 })
 

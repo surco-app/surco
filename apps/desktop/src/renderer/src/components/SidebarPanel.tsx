@@ -85,9 +85,6 @@ export function SidebarPanel({
     onSimilar: () => void
     onPairs: () => void
     view: 'similar' | 'pairs' | null
-    // Why Tracks and Music, with no library to read a deck's wave and grid from, cannot be
-    // picked while the player is on.
-    needsLibrary: string
   }
 }): React.JSX.Element {
   const pick = (next: PlaylistSource | null): void => {
@@ -138,8 +135,9 @@ export function SidebarPanel({
             toggleSidebar()
           }}
           // Under the decks the rail is as short as the list: names would push «Suenan como» and
-          // «Parejas» out of sight.
-          width={railWidth({ names: showRailNames && !player })}
+          // «Parejas» out of sight. It keeps Lista's width, so the tree and the list beside it
+          // do not move when the decks come and go.
+          width={railWidth({ names: showRailNames })}
           showNames={showRailNames && !player}
           onToggleNames={player ? undefined : toggleRailNames}
           onHide={(hidden) => {
@@ -149,21 +147,25 @@ export function SidebarPanel({
             })
           }}
         >
-          <RailTracks
-            on={copiesOpen === null && browser.source === null}
-            onPick={() => pick(null)}
-            dropOver={dragging && browser.source !== null}
-            off={player?.needsLibrary}
-          />
-          {browser.sources.map((s) => (
-            <RailSource
-              key={s}
-              source={s}
-              on={copiesOpen === null && browser.source === s}
-              onPick={() => pick(s)}
-              off={s === 'appleMusic' ? player?.needsLibrary : undefined}
+          {/* Tracks and Music have no grid or cues for a deck, and Copias is a screen of its own:
+            under the decks the rail offers only the DJ programs. */}
+          {!player && (
+            <RailTracks
+              on={copiesOpen === null && browser.source === null}
+              onPick={() => pick(null)}
+              dropOver={dragging && browser.source !== null}
             />
-          ))}
+          )}
+          {browser.sources
+            .filter((s) => !player || s !== 'appleMusic')
+            .map((s) => (
+              <RailSource
+                key={s}
+                source={s}
+                on={copiesOpen === null && browser.source === s}
+                onPick={() => pick(s)}
+              />
+            ))}
           {player && (
             <>
               <RailDivider />
@@ -189,14 +191,16 @@ export function SidebarPanel({
               />
             </>
           )}
-          <RailBackups
-            active={copiesOpen !== null}
-            alert={railAlert(libraryCopies.programs)}
-            onOpen={() => {
-              setSidebarPeek(false)
-              if (!copiesOpen) openCopies(false, '')
-            }}
-          />
+          {!player && (
+            <RailBackups
+              active={copiesOpen !== null}
+              alert={railAlert(libraryCopies.programs)}
+              onOpen={() => {
+                setSidebarPeek(false)
+                if (!copiesOpen) openCopies(false, '')
+              }}
+            />
+          )}
         </Rail>
         {!copiesOpen && browser.source && (
           <SourceTree
