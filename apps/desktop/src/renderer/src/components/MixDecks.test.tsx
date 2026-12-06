@@ -1464,6 +1464,20 @@ describe('the decks laid out as djay', () => {
     for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i])).toBe(true)
   })
 
+  // Opened with a key the menu is the keystroke's answer on the next frame; opened with the
+  // pointer it keeps its pop.
+  it('opens the CALL menu without its pop when a key opened it', () => {
+    renderDecks(mixOf())
+    fireEvent.keyDown(window, { key: 'c' })
+    fireEvent.click(deck('a').getByTestId('mix-call-menu'))
+    expect(deck('a').getByRole('menu')).toHaveAttribute('data-bare', 'true')
+    expect(deck('a').getByRole('menu').style.animationDuration).toBe('var(--duration-fast)')
+    fireEvent.click(deck('a').getByTestId('mix-call-menu'))
+    fireEvent.pointerDown(window)
+    fireEvent.click(deck('a').getByTestId('mix-call-menu'))
+    expect(deck('a').getByRole('menu')).toHaveAttribute('data-bare', 'false')
+  })
+
   // The order checks are only worth having if a reversal done by class fails them as one done
   // by inline style does.
   it('fails the order check for a row reversed by class or by order', () => {

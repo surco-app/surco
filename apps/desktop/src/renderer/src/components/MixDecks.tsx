@@ -824,6 +824,9 @@ function CueCall({ letter, view }: { letter: Letter; view: DeckView }): React.JS
           ref={menu.menuRef}
           role="menu"
           aria-label={call}
+          data-bare={menu.keyed}
+          // Unlayered, .animate-pop-flat would win over a utility's duration.
+          style={{ animationDuration: 'var(--duration-fast)' }}
           onKeyDown={menu.onMenuKeyDown}
           className="animate-pop-flat absolute bottom-full left-1/2 z-50 mb-1.5 flex origin-bottom -translate-x-1/2 items-center gap-0.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] p-0.5 shadow-[var(--shadow-float)]"
         >
@@ -1057,9 +1060,7 @@ function DeckPanel({
             disabled={!actions.pads[index]}
             onClick={actions.pads[index]}
             className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded bg-[var(--color-panel-2)] px-1 text-left text-label leading-none disabled:opacity-40 ${
-              hot
-                ? 'text-fg hover:bg-[var(--color-hover)]'
-                : ''
+              hot ? 'text-fg hover:bg-[var(--color-hover)]' : ''
             }`}
           >
             {/* A cell is too narrow for the cue's name: it is said on hover, with the time. */}
