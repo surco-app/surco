@@ -185,6 +185,21 @@ describe('readVirtualdjExportSelection', () => {
     ])
   })
 
+  // VirtualDJ can hold a scanned song with no length yet; a zero-length row would read on the
+  // CDJ as a broken track, so Surco's file keeps the second it is.
+  it("gives Surco's separator one second when VirtualDJ scanned it without a length", async () => {
+    const surco = '/sep/Surco separator.mp3'
+    const lib = made(
+      ` <Song FilePath="${surco}" FileSize="1">\r\n  <Tags Title="" />\r\n </Song>\r\n`,
+      ['/m/a.wav', surco, '/m/b.wav'],
+    )
+    const sel = await readVirtualdjExportSelection(lib, ['Set'], { clockOf, surco })
+    expect(sel.tracks.find((t) => t.path === surco)).toMatchObject({
+      separator: true,
+      lengthSec: 1,
+    })
+  })
+
   it('writes a hot cue, the loop and the grid into baken XML', async () => {
     const sel = await readVirtualdjExportSelection(library(), ['Surco prueba'], { clockOf })
     const xml = buildBakenXml(

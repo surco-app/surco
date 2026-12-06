@@ -56,11 +56,11 @@ export async function readVirtualdjExportSelection(
     async (id, file) => {
       const song = known.get(virtualdjPathKey(file))
       const path = song?.path ?? file
-      // A CDJ shows a separator as a blank row, never as a track named after its file. Only
-      // Surco's goes unscanned by VirtualDJ, and it is one second long.
+      // A CDJ shows a separator as a blank row, never as a track named after its file. Surco's
+      // is one second long, and VirtualDJ may not have scanned it or its length yet.
       if (virtualdjIsSeparator(file, deps.surco))
         return foreignExportTrack(id, path, {
-          lengthSec: song ? Math.round(song.lengthSeconds ?? 0) : 1,
+          lengthSec: song?.lengthSeconds ? Math.round(song.lengthSeconds) : 1,
           separator: true,
         })
       const clock = await deps.clockOf(path)
