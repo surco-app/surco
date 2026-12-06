@@ -455,9 +455,9 @@ export function usePlayer({
     audio.currentTime = Math.min(Math.max(audio.currentTime + delta, 0), audio.duration)
   }, [])
 
+  const wasVisibleRef = useRef(false)
   // While the player is open, opening it or selecting another track plays that
   // track. Guarded against re-playing the one already loaded.
-  const wasVisibleRef = useRef(false)
   // biome-ignore lint/correctness/useExhaustiveDependencies: selectedId is the trigger; `selected` is read fresh, and depending on it would re-fire every render.
   useEffect(() => {
     const opening = playerVisible && !wasVisibleRef.current
