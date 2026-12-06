@@ -1145,6 +1145,23 @@ describe('what draws again while the decks play', () => {
     expect(screen.getByTestId('mix-drops')).toHaveAttribute('data-together', 'false')
     expect(knobRenders.count).toBe(before)
   })
+
+  // App draws again on every pick, scroll step and keystroke in the list under the decks.
+  it('the window drawing again with the same decks leaves them undrawn', () => {
+    const mix = mixOf()
+    const edit = {}
+    const onSave = vi.fn()
+    const tree = () => (
+      <QueryClientProvider client={client}>
+        <PlayerDecks mix={mix} onSave={onSave} edit={edit} />
+      </QueryClientProvider>
+    )
+    const client = new QueryClient()
+    const { rerender } = render(tree())
+    const before = knobRenders.count
+    rerender(tree())
+    expect(knobRenders.count).toBe(before)
+  })
 })
 
 describe('the decks laid out as djay', () => {

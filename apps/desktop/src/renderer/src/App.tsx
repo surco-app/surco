@@ -4853,6 +4853,22 @@ export default function App(): React.JSX.Element {
     }
     return [rowOf(deckA), rowOf(deckB)]
   }, [inPlayer, deckA, deckB, sourceProgram, playlistScope])
+  // Kept across renders so the memoized decks skip the renders that leave them as they are.
+  const deckEdit = useMemo(
+    () => ({
+      a: onDeckA ? () => editTrack(onDeckA) : undefined,
+      b: onDeckB ? () => editTrack(onDeckB) : undefined,
+    }),
+    [onDeckA, onDeckB, editTrack],
+  )
+  const deckRows = useMemo(
+    () => ({ takes: rowTakesDeck, a: loadRowA, b: loadRowB }),
+    [rowTakesDeck, loadRowA, loadRowB],
+  )
+  const deckLoadKeys = useMemo(
+    () => ({ a: hintFor('player-load-a'), b: hintFor('player-load-b') }),
+    [hintFor],
+  )
   const offDeck = useMemo(
     () =>
       inPlayer
@@ -6190,12 +6206,9 @@ export default function App(): React.JSX.Element {
                   <PlayerDecks
                     mix={mix}
                     onSave={savePlayerPair}
-                    edit={{
-                      a: onDeckA ? () => editTrack(onDeckA) : undefined,
-                      b: onDeckB ? () => editTrack(onDeckB) : undefined,
-                    }}
-                    rows={{ takes: rowTakesDeck, a: loadRowA, b: loadRowB }}
-                    loadKeys={{ a: hintFor('player-load-a'), b: hintFor('player-load-b') }}
+                    edit={deckEdit}
+                    rows={deckRows}
+                    loadKeys={deckLoadKeys}
                   />
                 </Suspense>
               )}

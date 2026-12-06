@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import type React from 'react'
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -1879,7 +1880,8 @@ export function MixDecks({
 }
 
 // The player's decks: across the window under the toolbar, over the tab's tree and list.
-export function PlayerDecks({
+// Memoized: App draws again on every pick, scroll step and keystroke in the list below.
+export const PlayerDecks = memo(function PlayerDecks({
   mix,
   onSave,
   edit,
@@ -1910,4 +1912,4 @@ export function PlayerDecks({
       />
     </div>
   )
-}
+})

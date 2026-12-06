@@ -153,6 +153,21 @@ vi.mock('./components/Toolbar', async (importOriginal) => {
   })
   return { ...real, Toolbar: CountingToolbar }
 })
+// Pass-through PlayerDecks that counts renders, wrapped in a memo like TrackList's above: the
+// decks sit over the list, so App must hand them stable props on a render that leaves the
+// decks as they are.
+const { playerDecksRenders } = vi.hoisted(() => ({ playerDecksRenders: { count: 0 } }))
+vi.mock('./components/MixDecks', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./components/MixDecks')>()
+  const { memo } = await import('react')
+  const CountingPlayerDecks = memo(function CountingPlayerDecks(
+    props: React.ComponentProps<typeof real.PlayerDecks>,
+  ): React.JSX.Element {
+    playerDecksRenders.count++
+    return <real.PlayerDecks {...props} />
+  })
+  return { ...real, PlayerDecks: CountingPlayerDecks }
+})
 vi.mock('./lib/triage', async (importOriginal) => {
   const real = await importOriginal<typeof import('./lib/triage')>()
   const sortTracks: typeof real.sortTracks = (tracks, sortBy, dir) => {
@@ -13767,6 +13782,23 @@ describe('App player mode', () => {
     fireEvent.click(second)
     fireEvent.keyDown(second, { key: 'ArrowRight', shiftKey: true })
     await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+  })
+
+  // Picking a row draws App again. Both decks, the mixer and their waves drawn with it, on every
+  // pick, scroll step and keystroke in the list, was work for nothing over a playing mix.
+  it('picking a row in the player leaves the decks undrawn', async () => {
+    openTraktor()
+    await openPlaylist()
+    toPlayer()
+    const [first, second] = screen.getAllByTestId('track-row')
+    fireEvent.click(first)
+    fireEvent.keyDown(first, { key: 'ArrowLeft', shiftKey: true })
+    await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+    await act(async () => {})
+    const before = playerDecksRenders.count
+    fireEvent.click(second)
+    await waitFor(() => expect(second).toHaveAttribute('aria-selected', 'true'))
+    expect(playerDecksRenders.count).toBe(before)
   })
 
   // Typing a search is not mixing, and outside the player ⇧← and ⇧→ keep their old jobs: a
