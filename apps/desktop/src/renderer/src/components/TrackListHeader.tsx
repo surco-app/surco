@@ -344,8 +344,8 @@ export function TrackListHeader({
       clearLabel={tr('sidebar.search.clear')}
     />
   )
-  // Match's chip, its A|B and its pills share the player's one row: below about 1280 px
-  // Todas and Orden keep to their icons there and the search narrows, so the pills stay legible.
+  // The Similar to chip shares the player's one row: below about 1280 px Todas and Orden keep
+  // to their icons there and the search narrows, so the chip stays legible.
   const crowded = player && similar !== undefined
   const noDirection = sortBy === 'import' || sortBy === 'bestWithA'
   const triggerLabel = crowded ? 'hidden @[60rem]:block' : 'hidden @[27rem]:block'
@@ -606,7 +606,7 @@ export function TrackListHeader({
       )}
       {player ? (
         <div data-testid="track-list-toolbar" className="flex items-center gap-x-0.5 px-1.5 pt-1">
-          {/* Match and Similar name the list with their chip, and its pills need the room. */}
+          {/* Similar to names the list with its chip, which needs the room. */}
           {!similar && (
             <h2
               data-testid="list-head-title"

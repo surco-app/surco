@@ -344,8 +344,6 @@ export interface CommandDeps {
   // The picked row in the player, null outside it or with no row picked: onto either deck,
   // unless the decks cannot take it, or to Lista with the editor open.
   playerPick: { takes: boolean; load: (deck: 'a' | 'b') => void; edit: () => void } | null
-  // Opens or closes Match, null outside the player.
-  playerMatch: (() => void) | null
   // Empties every metadata field on the current selection (the Editor's clear button).
   clearMeta: () => void
   // Fills tags on the current selection by parsing each file name (the Editor's derive button).
@@ -399,8 +397,7 @@ export function commandGroups(): Map<string, string> {
         key === 'settings' ||
         key === 'analysis' ||
         key === 'matching' ||
-        key === 'playerPick' ||
-        key === 'playerMatch'
+        key === 'playerPick'
       )
         return null
       if (
@@ -510,7 +507,6 @@ export function buildCommands(deps: CommandDeps): Command[] {
     toggleSidebar,
     togglePlayer,
     playerPick,
-    playerMatch,
     clearMeta,
     deriveTags,
     fillMeasured,
@@ -1352,18 +1348,6 @@ export function buildCommands(deps: CommandDeps): Command[] {
             hint: hintFor('player-edit'),
             enabled: true,
             run: playerPick.edit,
-          },
-        ]
-      : []),
-    ...(playerMatch
-      ? [
-          {
-            id: 'player-match',
-            group: 'playback' as const,
-            title: tr('commands.playerMatch'),
-            hint: hintFor('player-match'),
-            enabled: true,
-            run: playerMatch,
           },
         ]
       : []),

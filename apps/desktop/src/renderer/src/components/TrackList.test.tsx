@@ -29,7 +29,7 @@ import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
 import { trackSignature } from '../lib/dirty'
 import type { DuplicateRank } from '../lib/duplicateRanks'
-import type { MatchReason } from '../lib/matchOrder'
+import type { MatchReason } from '../lib/matchReasons'
 import { clearDraggedRows, draggedRows } from '../lib/reorderDrag'
 import { resetRowWaves } from '../lib/rowWaves'
 import { SettingsProvider } from '../lib/settingsContext'
@@ -165,7 +165,6 @@ function renderList(
     onDeckB,
     offDeck,
     deckA,
-    pairedWithA,
     matchReason,
   }: {
     canPasteMeta?: boolean
@@ -196,7 +195,6 @@ function renderList(
     onDeckB?: string
     offDeck?: ReadonlySet<string>
     deckA?: { bpm?: number; key?: string }
-    pairedWithA?: ReadonlySet<string>
     matchReason?: ReadonlyMap<string, MatchReason>
   } = {},
 ) {
@@ -251,7 +249,6 @@ function renderList(
       onDeckB={onDeckB}
       offDeck={offDeck}
       deckA={deckA}
-      pairedWithA={pairedWithA}
       matchReason={matchReason}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
@@ -1408,24 +1405,24 @@ describe('TrackList', () => {
 
   // A pair already saved with A is a B the DJ knows works: the row says so, and every row
   // keeps the mark's room so nothing in the list shifts as A changes.
-  it('marks the rows already paired with A', () => {
+  it('marks the rows already paired with A and keeps the room of the mark on the others', () => {
     renderList(
       [track({ id: 'paired', meta: { key: '8A' } }), track({ id: 'other', meta: { key: '8A' } })],
       null,
       [],
-      { player: true, deckA: { key: '8A' }, pairedWithA: new Set(['paired']) },
+      { player: true, deckA: { key: '8A' }, matchReason: new Map([['paired', 'saved']]) },
     )
     const [paired, other] = screen.getAllByTestId('track-row')
-    expect(within(paired).getByTestId('row-pair')).toHaveAccessibleName(
-      i18n.t('player.pairedWithA'),
+    expect(within(paired).getByTestId('row-match-reason')).toHaveAccessibleName(
+      i18n.t('player.reasonSaved'),
     )
-    expect(within(other).queryByTestId('row-pair')).toBeNull()
+    expect(within(other).queryByTestId('row-match-reason')).toBeNull()
     expect(screen.getAllByTestId('row-pair-slot')).toHaveLength(2)
   })
 
-  // Match mixes saved pairs, the history and the engine's guesses in one list: each row says
-  // which, so the DJ knows how sure a B is before trying it, and a saved pair is not marked twice.
-  it('a Match row shows why it is suggested', () => {
+  // Best with A mixes saved pairs, the history and the engine's guesses in one order: each row
+  // says which, so the DJ knows how sure a B is before trying it.
+  it('a row shows why it is a B for A', () => {
     renderList(
       [
         track({ id: 'saved', meta: { key: '8A' } }),
@@ -1437,7 +1434,6 @@ describe('TrackList', () => {
       {
         player: true,
         deckA: { key: '8A' },
-        pairedWithA: new Set(['saved']),
         matchReason: new Map([
           ['saved', 'saved'],
           ['played', 'played'],
@@ -1453,7 +1449,6 @@ describe('TrackList', () => {
       i18n.t('player.reasonSounds'),
     ])
     expect(hoverTooltip(reasons[1])).toContain(i18n.t('player.reasonPlayed'))
-    expect(screen.queryByTestId('row-pair')).toBeNull()
   })
 
   // Half or double tempo is a different question than pitching: past ±99 % the row says so in
@@ -1625,15 +1620,17 @@ describe('TrackList in columns', () => {
         columns: true,
         onDeckB: 'onb',
         deckA: { bpm: 144.44, key: '8A' },
-        pairedWithA: new Set(['paired']),
-        matchReason: new Map([['why', 'sounds']]),
+        matchReason: new Map([
+          ['paired', 'saved'],
+          ['why', 'sounds'],
+        ]),
       },
     )
     const [paired, onb, why] = screen.getAllByTestId('track-row')
     expect(within(cell(paired, 'vs-a')).getByTestId('row-bpm-shift').textContent).toMatch(
       /^[−-]2[.,]4 ?%$/,
     )
-    within(cell(paired, 'vs-a')).getByTestId('row-pair')
+    within(cell(paired, 'vs-a')).getByTestId('row-match-reason')
     expect(within(cell(paired, 'key')).getByTestId('row-key-fit')).toHaveAttribute(
       'data-fit',
       'fits',

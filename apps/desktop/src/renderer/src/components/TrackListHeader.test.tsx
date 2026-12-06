@@ -823,52 +823,15 @@ describe('TrackListHeader best with A', () => {
     expect(width('bestWithA')).toBe(width('import'))
     expect(width('duration')).toBe(width('import'))
   })
-  // In the player the view can start from either deck: A is where the DJ starts, but once a
-  // B sounds right, what sounds like B is the next place to look.
-  it('switches the sound-alike seed between the decks in the view’s header', () => {
-    const onPick = vi.fn()
-    renderHeader({
-      similar: {
-        title: 'Alpha',
-        onClose: vi.fn(),
-        seed: { deck: 'a', loaded: { a: true, b: true }, onPick },
-      },
-    })
-    expect(screen.getByTestId('similar-seed-a')).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByTestId('similar-seed-b')).toHaveAttribute('aria-pressed', 'false')
-    fireEvent.click(screen.getByTestId('similar-seed-b'))
-    expect(onPick).toHaveBeenLastCalledWith('b')
-    cleanup()
-    renderHeader({
-      similar: {
-        title: 'Alpha',
-        onClose: vi.fn(),
-        seed: { deck: 'a', loaded: { a: true, b: false }, onPick },
-      },
-    })
-    expect(screen.getByTestId('similar-seed-b')).toHaveAttribute('aria-disabled', 'true')
-    onPick.mockClear()
-    fireEvent.click(screen.getByTestId('similar-seed-b'))
-    expect(onPick).not.toHaveBeenCalled()
-    cleanup()
+  // On a 1280 × 800 window under the decks, a line of its own for the chip cost the list its
+  // fifth row; the toolbar row has the room.
+  it('keeps the Similar to chip on the toolbar row', () => {
     renderHeader({ similar: { title: 'Alpha', onClose: vi.fn() } })
-    expect(screen.queryByTestId('similar-seed-a')).toBeNull()
-  })
-
-  // On a 1280 × 800 window under the decks, a line of its own for the seed and its chip cost
-  // the list its fifth row; the toolbar row has the room.
-  it('keeps the sound-alike seed and its chip on the toolbar row', () => {
-    renderHeader({
-      similar: {
-        title: 'Alpha',
-        onClose: vi.fn(),
-        seed: { deck: 'a', loaded: { a: true, b: true }, onPick: vi.fn() },
-      },
-    })
-    const toolbar = screen.getByTestId('track-list-toolbar')
-    expect(toolbar).toContainElement(screen.getByTestId('similar-seed-a'))
-    expect(toolbar).toContainElement(screen.getByTestId('active-filter-similar'))
+    expect(screen.getByTestId('track-list-toolbar')).toContainElement(
+      screen.getByTestId('active-filter-similar'),
+    )
     expect(screen.queryByTestId('active-filters')).toBeNull()
+    expect(screen.queryByTestId('similar-seed-a')).toBeNull()
   })
 })
 
@@ -906,28 +869,15 @@ describe('TrackListHeader in the player', () => {
       expect(columns).toHaveTextContent(i18n.t(`trackList.columns.${key}`))
   })
 
-  // Match and Similar name the list with their chip, and its A|B and pills need the row's room.
-  it('lets the Match chip and its pills take the title place on the one row', () => {
+  // Similar to names the list with its chip, which takes the title place on the one row.
+  it('lets the Similar to chip take the title place on the one row', () => {
     renderHeader({
       player: true,
       name: 'Recently added',
-      similar: {
-        title: 'Match de Alpha',
-        onClose: vi.fn(),
-        match: true,
-        seed: { deck: 'a', loaded: { a: true, b: true }, onPick: vi.fn() },
-        refresh: { label: 'Match de Beta', onPick: vi.fn() },
-        enableSimilar: vi.fn(),
-      },
+      similar: { title: 'Parecidas a Alpha', onClose: vi.fn() },
     })
     const toolbar = screen.getByTestId('track-list-toolbar')
-    for (const id of [
-      'similar-seed-a',
-      'active-filter-similar',
-      'match-refresh',
-      'match-enable-similar',
-      'track-search',
-    ])
+    for (const id of ['active-filter-similar', 'track-search'])
       expect(toolbar).toContainElement(screen.getByTestId(id))
     expect(screen.queryByTestId('list-head-title')).toBeNull()
   })

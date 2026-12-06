@@ -1202,73 +1202,17 @@ describe('SimilarLead', () => {
   })
 })
 
-describe('SimilarLead in Match', () => {
-  // Match holds still while A changes under it, so the list never jumps under the pointer; the
-  // chip is where the DJ asks for the new track's suggestions.
-  it('offers to rebuild Match for the track now on its deck', () => {
-    const onPick = vi.fn()
-    render(
-      <SimilarLead
-        similar={{
-          title: 'Match de Everybody',
-          onClose: vi.fn(),
-          match: true,
-          refresh: { label: 'Match de Strings of Life', onPick },
-        }}
-      />,
-    )
-    expect(screen.getByTestId('active-filter-similar')).toHaveTextContent('Match de Everybody')
-    const refresh = screen.getByTestId('match-refresh')
-    expect(refresh).toHaveTextContent('Match de Strings of Life')
-    fireEvent.click(refresh)
-    expect(onPick).toHaveBeenCalledTimes(1)
-  })
-
-  // Without the sound engine Match lists only pairs; the pill is the same invitation the row
-  // menu makes, where the DJ is looking.
-  it('invites to turn on the sound engine when Match lists only pairs', () => {
-    const enableSimilar = vi.fn()
-    render(
-      <SimilarLead
-        similar={{ title: 'Match de Everybody', onClose: vi.fn(), match: true, enableSimilar }}
-      />,
-    )
-    const pill = screen.getByTestId('match-enable-similar')
-    expect(pill).toHaveTextContent(i18n.t('player.matchEnableSimilar'))
-    fireEvent.click(pill)
-    expect(enableSimilar).toHaveBeenCalledTimes(1)
-    cleanup()
-    render(<SimilarLead similar={{ title: 'Match de Everybody', onClose: vi.fn(), match: true }} />)
-    expect(screen.queryByTestId('match-enable-similar')).toBeNull()
-    expect(screen.queryByTestId('match-refresh')).toBeNull()
-  })
-})
-
 describe('SimilarLead cut short', () => {
-  // At 1080 px a stale Match shows two pills beside its chip and all three end in «…»; the
-  // whole title has to be one hover away, and only then, or the tooltip just repeats the pill.
-  it('shows the whole text of a cut chip or pill on hover, and only when cut', () => {
-    render(
-      <SimilarLead
-        similar={{
-          title: 'Match de Everybody',
-          onClose: vi.fn(),
-          match: true,
-          refresh: { label: 'Match de Strings of Life', onPick: vi.fn() },
-        }}
-      />,
-    )
-    for (const [trigger, label, text] of [
-      ['match-refresh', 'match-refresh-label', 'Match de Strings of Life'],
-      ['active-filter-similar', 'active-filter-similar-label', 'Match de Everybody'],
-    ] as const) {
-      const words = screen.getByTestId(label)
-      vi.spyOn(words, 'clientWidth', 'get').mockReturnValue(80)
-      vi.spyOn(words, 'scrollWidth', 'get').mockReturnValue(80)
-      expect(hoverTooltip(screen.getByTestId(trigger))).toBeNull()
-      vi.spyOn(words, 'scrollWidth', 'get').mockReturnValue(140)
-      expect(hoverTooltip(screen.getByTestId(trigger))).toBe(text)
-    }
+  // A narrow row ends the chip in «…»; the whole title has to be one hover away, and only
+  // then, or the tooltip just repeats the chip.
+  it('shows the whole text of a cut chip on hover, and only when cut', () => {
+    render(<SimilarLead similar={{ title: 'Parecidas a Everybody', onClose: vi.fn() }} />)
+    const words = screen.getByTestId('active-filter-similar-label')
+    vi.spyOn(words, 'clientWidth', 'get').mockReturnValue(80)
+    vi.spyOn(words, 'scrollWidth', 'get').mockReturnValue(80)
+    expect(hoverTooltip(screen.getByTestId('active-filter-similar'))).toBeNull()
+    vi.spyOn(words, 'scrollWidth', 'get').mockReturnValue(140)
+    expect(hoverTooltip(screen.getByTestId('active-filter-similar'))).toBe('Parecidas a Everybody')
   })
 })
 

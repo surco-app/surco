@@ -1613,7 +1613,9 @@ describe('sortTracks best with A', () => {
     ({ id, status: 'idle', meta: { bpm: '', key: '', ...meta } }) as unknown as TrackItem
   const deckA = { bpm: 144, key: '8A' }
   const order = (tracks: TrackItem[], against: { bpm?: number; key?: string } | null = deckA) =>
-    sortTracks(tracks, 'bestWithA', 'asc', undefined, against).map((t) => t.id)
+    sortTracks(tracks, 'bestWithA', 'asc', undefined, against && { deckA: against }).map(
+      (t) => t.id,
+    )
 
   // The same two rules the row's dots and tempo column show: the fit dot and the pitch.
   it('puts keys that fit A first, then the smallest tempo gap to A', () => {
@@ -1657,7 +1659,7 @@ describe('sortTracks best with A', () => {
 
   it('ignores the direction, which has no meaning for a best-first order', () => {
     const tracks = [row('far', { key: '8A', bpm: '160' }), row('near', { key: '8A', bpm: '145' })]
-    expect(sortTracks(tracks, 'bestWithA', 'desc', undefined, deckA).map((t) => t.id)).toEqual([
+    expect(sortTracks(tracks, 'bestWithA', 'desc', undefined, { deckA }).map((t) => t.id)).toEqual([
       'near',
       'far',
     ])
@@ -1667,6 +1669,66 @@ describe('sortTracks best with A', () => {
   it('leaves the list as it came while A is empty', () => {
     const tracks = [row('b', { key: '8A', bpm: '150' }), row('a', { key: '8A', bpm: '144' })]
     expect(order(tracks, null)).toEqual(['b', 'a'])
+  })
+
+  describe('with reasons to be A’s B', () => {
+    const reasoned = (
+      tracks: TrackItem[],
+      reasons: [string, 'saved' | 'played' | 'sounds'][],
+    ): string[] =>
+      sortTracks(tracks, 'bestWithA', 'asc', undefined, {
+        deckA,
+        reasons: new Map(reasons),
+      }).map((t) => t.id)
+
+    // The surest B first: a pair the DJ saved, then the history, then what sounds alike, even
+    // when a row with no reason sits closer in key and tempo.
+    it('puts the rows with a reason first, the surest reason first', () => {
+      const tracks = [
+        row('plain', { key: '8A', bpm: '144' }),
+        row('sounds', { key: '3B', bpm: '100' }),
+        row('played', { key: '3B', bpm: '100' }),
+        row('saved', { key: '3B', bpm: '100' }),
+      ]
+      expect(
+        reasoned(tracks, [
+          ['sounds', 'sounds'],
+          ['played', 'played'],
+          ['saved', 'saved'],
+        ]),
+      ).toEqual(['saved', 'played', 'sounds', 'plain'])
+    })
+
+    it('ranks by key fit and tempo gap inside each group, and for the rows with no reason', () => {
+      const tracks = [
+        row('plain-clash', { key: '3B', bpm: '144' }),
+        row('sounds-far', { key: '8A', bpm: '160' }),
+        row('sounds-near', { key: '8A', bpm: '145' }),
+        row('plain-fits', { key: '8A', bpm: '150' }),
+        row('sounds-clash', { key: '3B', bpm: '144' }),
+      ]
+      expect(
+        reasoned(tracks, [
+          ['sounds-far', 'sounds'],
+          ['sounds-near', 'sounds'],
+          ['sounds-clash', 'sounds'],
+        ]),
+      ).toEqual(['sounds-near', 'sounds-far', 'sounds-clash', 'plain-fits', 'plain-clash'])
+    })
+
+    it('puts a row of a group that has no key or tempo after the rows of its group that have', () => {
+      const tracks = [
+        row('plain', { key: '8A', bpm: '144' }),
+        row('saved-bare', {}),
+        row('saved-full', { key: '3B', bpm: '100' }),
+      ]
+      expect(
+        reasoned(tracks, [
+          ['saved-bare', 'saved'],
+          ['saved-full', 'saved'],
+        ]),
+      ).toEqual(['saved-full', 'saved-bare', 'plain'])
+    })
   })
 
   it('starts ascending, as a sort with no direction does', () => {

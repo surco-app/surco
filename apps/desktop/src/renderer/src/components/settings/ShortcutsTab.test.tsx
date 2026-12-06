@@ -111,11 +111,8 @@ describe('ShortcutsTab player group', () => {
     expect(screen.getByTestId('shortcut-title-player-b-pad-d')).toHaveTextContent(
       i18n.t('commands.playerBPadD'),
     )
-    expect(screen.getByTestId('shortcut-record-player-match')).toHaveTextContent('M')
-    expect(screen.getByTestId('shortcut-title-player-match')).toHaveTextContent(
-      i18n.t('commands.playerMatch'),
-    )
-    expect(group.querySelectorAll('[data-testid^="shortcut-row-"]')).toHaveLength(18)
+    expect(screen.queryByTestId('shortcut-row-player-match')).toBeNull()
+    expect(group.querySelectorAll('[data-testid^="shortcut-row-"]')).toHaveLength(17)
     expect(screen.queryByTestId('shortcuts-conflict')).toBeNull()
   })
 })

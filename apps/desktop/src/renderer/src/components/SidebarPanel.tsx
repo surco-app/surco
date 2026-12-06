@@ -10,7 +10,7 @@ import { railAlert } from '../lib/copiesView'
 import type { CopiesOpening } from '../lib/overlayLayers'
 import type { Selection } from '../lib/selection'
 import type { ProgramEdits } from '../lib/sourcePrograms'
-import { Rail, RailBackups, RailDivider, RailMatch, RailSource, RailTracks } from './rail/Rail'
+import { Rail, RailBackups, RailSource, RailTracks } from './rail/Rail'
 import { SourceTree } from './SourceTree'
 
 const SIDEBAR_PEEK_DELAY_MS = 150
@@ -77,12 +77,8 @@ export function SidebarPanel({
   newPlaylistRef: React.ComponentProps<typeof SourceTree>['newPlaylistRef']
   missingFiles: Record<string, number>
   hideToReview: () => void
-  // Only in the player: Match, the way of finding a B from the track on a deck.
+  // Only in the player: the programs whose libraries the decks can play.
   player?: {
-    loaded: boolean
-    matching: boolean
-    deck: 'a' | 'b'
-    onMatch: () => void
     programs: DjProgram[]
   }
 }): React.JSX.Element {
@@ -133,8 +129,8 @@ export function SidebarPanel({
             setSidebarPeek(false)
             toggleSidebar()
           }}
-          // Under the decks the rail is as short as the list: names would push Match out of
-          // sight. It keeps Lista's width, so the tree and the list beside it
+          // Under the decks the rail is as short as the list: names would not fit
+          // the programs. It keeps Lista's width, so the tree and the list beside it
           // do not move when the decks come and go.
           width={railWidth({ names: showRailNames })}
           showNames={showRailNames && !player}
@@ -163,17 +159,6 @@ export function SidebarPanel({
               onPick={() => pick(s)}
             />
           ))}
-          {player && (
-            <>
-              <RailDivider />
-              <RailMatch
-                on={player.matching}
-                onPick={player.onMatch}
-                loaded={player.loaded}
-                deck={player.deck}
-              />
-            </>
-          )}
           {!player && (
             <RailBackups
               active={copiesOpen !== null}

@@ -115,7 +115,6 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     toggleSidebar: () => {},
     togglePlayer: () => {},
     playerPick: null,
-    playerMatch: null,
     clearMeta: () => {},
     deriveTags: () => {},
     numberTracks: () => {},
@@ -1458,13 +1457,10 @@ describe('the player row commands', () => {
     expect(edit).toHaveBeenCalledOnce()
   })
 
-  // Match starts from the decks, not from the picked row: its key answers in the player even
-  // with no row picked, and nowhere else.
-  it('opens Match from the player only', () => {
-    expect(buildCommands(makeDeps()).some((c) => c.id === 'player-match')).toBe(false)
-    const playerMatch = vi.fn()
-    runCommand(buildCommands(makeDeps({ playerMatch })), 'player-match')
-    expect(playerMatch).toHaveBeenCalledOnce()
+  // Finding a B is the order Best with A gives the list, not a view to open.
+  it('has no command to open Match', () => {
+    const deps = makeDeps({ playerPick: { takes: true, load: vi.fn(), edit: vi.fn() } })
+    expect(buildCommands(deps).some((c) => c.id === 'player-match')).toBe(false)
   })
 
   // A row whose file is gone or that has no deck id is still a track to edit.

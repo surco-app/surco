@@ -7,8 +7,7 @@ import { DJ_PROGRAMS, type DjProgram } from '../../../../shared/djProgram'
 import type { PlaylistSource } from '../../../../shared/types'
 import i18n from '../../i18n'
 import { RAIL_WIDTH } from '../../lib/columnLayout'
-import { hoverTooltip } from '../../test/tooltip'
-import { Rail, RailBackups, RailDivider, RailMatch, RailSource, RailTracks } from './Rail'
+import { Rail, RailBackups, RailSource, RailTracks } from './Rail'
 
 afterEach(cleanup)
 
@@ -39,13 +38,7 @@ function ListRail({
   onToggleNames?: () => void
   sidebarShown: boolean
   onToggleSidebar: () => void
-  player?: {
-    loaded: boolean
-    matching: boolean
-    deck: 'a' | 'b'
-    onMatch: () => void
-    programs: DjProgram[]
-  }
+  player?: { programs: DjProgram[] }
 }): React.JSX.Element {
   return (
     <Rail
@@ -74,17 +67,6 @@ function ListRail({
           onPick={() => onSelect(s)}
         />
       ))}
-      {player && (
-        <>
-          <RailDivider />
-          <RailMatch
-            on={player.matching}
-            onPick={player.onMatch}
-            loaded={player.loaded}
-            deck={player.deck}
-          />
-        </>
-      )}
       {!player && <RailBackups {...copies} />}
     </Rail>
   )
@@ -97,7 +79,6 @@ describe('Rail', () => {
     render(
       <Rail width={RAIL_WIDTH} showNames sidebarShown onToggleSidebar={vi.fn()} onHide={vi.fn()}>
         <RailSource source="rekordbox" on={false} onPick={vi.fn()} />
-        <RailDivider />
       </Rail>,
     )
     expect(screen.getByTestId('source-rail-rekordbox')).toBeInTheDocument()
@@ -569,18 +550,10 @@ describe('Rail', () => {
       expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'false')
     })
   })
+  // Finding a B is the order Best with A gives the list now, so the player's rail is only
+  // the programs the decks can play, with no icon of its own for it.
   describe('player tools', () => {
-    const renderTools = (
-      tools: Partial<NonNullable<React.ComponentProps<typeof ListRail>['player']>> | null,
-    ) => {
-      const props = {
-        loaded: true,
-        matching: false,
-        deck: 'a' as const,
-        onMatch: vi.fn(),
-        programs: ['traktor'] as DjProgram[],
-        ...tools,
-      }
+    it('lists only the programs in the player, with no Match icon', () => {
       render(
         <ListRail
           width={RAIL_WIDTH}
@@ -593,54 +566,12 @@ describe('Rail', () => {
           sources={['traktor']}
           active="traktor"
           onSelect={vi.fn()}
-          player={tools === null ? undefined : props}
+          player={{ programs: ['traktor'] }}
         />,
       )
-      return props
-    }
-
-    // Finding a B starts from A: its saved pairs, its history and what sounds like it sit
-    // behind one icon under the programs, and only where the decks are.
-    it('offers one Match icon only in the player, naming the deck it suggests for', () => {
-      renderTools(null)
+      expect(screen.getByTestId('source-rail-traktor')).toBeInTheDocument()
+      expect(screen.queryByTestId('source-rail-tracks')).toBeNull()
       expect(screen.queryByTestId('rail-match')).toBeNull()
-      cleanup()
-      const props = renderTools({ matching: true, deck: 'b' })
-      expect(screen.queryByTestId('rail-similar')).toBeNull()
-      expect(screen.queryByTestId('rail-pairs')).toBeNull()
-      const button = screen.getByTestId('rail-match')
-      expect(button).toHaveAttribute('aria-pressed', 'true')
-      expect(button).toHaveAccessibleName(i18n.t('player.matchFor', { deck: 'B' }))
-      fireEvent.click(button)
-      expect(props.onMatch).toHaveBeenCalledTimes(1)
-    })
-
-    // Match searches from A's track: with A empty there is nothing to start from, and the
-    // icon stays in place, dimmed, saying why.
-    it('keeps Match off with no track on A', () => {
-      const props = renderTools({ loaded: false })
-      const button = screen.getByTestId('rail-match')
-      expect(button).toHaveAttribute('aria-disabled', 'true')
-      expect(button).toHaveAccessibleDescription(i18n.t('player.needsA'))
-      expect(hoverTooltip(button)).toContain(i18n.t('player.needsA'))
-      fireEvent.click(button)
-      expect(props.onMatch).not.toHaveBeenCalled()
-    })
-
-    // Match open for B outlives A being emptied: the icon that shows it open must still close it.
-    it('lets an open Match close with A empty', () => {
-      const props = renderTools({ loaded: false, matching: true, deck: 'b' })
-      const button = screen.getByTestId('rail-match')
-      expect(button).not.toHaveAttribute('aria-disabled')
-      fireEvent.click(button)
-      expect(props.onMatch).toHaveBeenCalledTimes(1)
-    })
-
-    // The saved pairs and the history need no sound engine, so with a track on A the icon
-    // is always usable.
-    it('keeps Match usable while A holds a track', () => {
-      renderTools({})
-      expect(screen.getByTestId('rail-match')).not.toHaveAttribute('aria-disabled')
     })
   })
 })

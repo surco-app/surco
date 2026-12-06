@@ -58,7 +58,6 @@ import {
   type qualityCounts,
 } from '../lib/triage'
 import { FilterBar, FilterPanes, type PaneOption, type PaneSection } from './FilterBar'
-import { MatchingIcon } from './SourceIcons'
 import { Tooltip } from './Tooltip'
 
 // The selectable bucket modes, one row each, grouped by the dimension they belong to.
@@ -289,10 +288,6 @@ function activeFilters(
     : picked
 }
 
-function PairsIcon({ className }: { className?: string }): React.JSX.Element {
-  return <MatchingIcon size={12} className={className} />
-}
-
 function FilterChip({
   testid,
   Icon,
@@ -300,7 +295,7 @@ function FilterChip({
   onRemove,
 }: {
   testid: string
-  Icon: LucideIcon | typeof PairsIcon
+  Icon: LucideIcon
   label: string
   onRemove: () => void
 }): React.JSX.Element {
@@ -332,47 +327,6 @@ function FilterChip({
 type Similar = {
   title: string
   onClose: () => void
-  match?: boolean
-  // Match stays still when its deck changes track: this rebuilds it for the new one.
-  refresh?: { label: string; onPick: () => void }
-  // Match without the sound engine lists only pairs; this asks to turn it on.
-  enableSimilar?: () => void
-  // In the player the view starts from a deck, and the DJ can move it to the other one.
-  seed?: {
-    deck: 'a' | 'b' | null
-    loaded: { a: boolean; b: boolean }
-    onPick: (deck: 'a' | 'b') => void
-  }
-}
-
-function LeadPill({
-  testid,
-  Icon,
-  label,
-  onClick,
-}: {
-  testid: string
-  Icon: LucideIcon
-  label: string
-  onClick: () => void
-}): React.JSX.Element {
-  const words = useRef<HTMLSpanElement>(null)
-  return (
-    <li className="flex min-w-0">
-      <button
-        type="button"
-        data-testid={testid}
-        onClick={onClick}
-        className="press relative flex h-[22px] min-w-0 max-w-[14rem] items-center gap-1 rounded-full bg-[var(--color-panel-2)] px-2 text-label text-fg-dim outline-none hover:text-fg focus-visible:text-fg"
-      >
-        <Icon className="size-3 shrink-0" aria-hidden="true" />
-        <span ref={words} data-testid={`${testid}-label`} className="truncate">
-          {label}
-        </span>
-        <Tooltip label={label} showIf={() => isCut(words.current)} />
-      </button>
-    </li>
-  )
 }
 
 // A tooltip repeating the words already in sight is noise: only a chip or pill cut short by a
@@ -383,69 +337,16 @@ function isCut(el: HTMLElement | null): boolean {
 
 // A Similar to list on the toolbar row, beside the sort: the trigger cannot say that the
 // playlist itself is set aside, and a line of its own under the decks cost the list a row.
-// It takes only the room the row has left (w-0 grow), its pills truncating: sized by its
-// pills, a stale Match's two pills beside the chip wrapped the toolbar's ⋯ onto a second line
-// at 1080 px and pushed the list down.
+// It takes only the room the row has left (w-0 grow), its chip truncating.
 export function SimilarLead({ similar }: { similar: Similar }): React.JSX.Element {
-  const { t: tr } = useTranslation()
-  const seed = similar.seed
   return (
     <ul data-testid="similar-lead" className="flex w-0 min-w-0 grow items-center gap-1 pl-1">
-      {seed && (
-        <li className="shrink-0">
-          <fieldset
-            aria-label={tr('player.similarSeed')}
-            className="flex h-[22px] items-center rounded-full bg-[var(--color-panel-2)] p-0.5 text-label font-semibold"
-          >
-            {(['a', 'b'] as const).map((deck) => {
-              const off = !seed.loaded[deck]
-              return (
-                <button
-                  key={deck}
-                  type="button"
-                  data-testid={`similar-seed-${deck}`}
-                  aria-pressed={seed.deck === deck}
-                  aria-disabled={off || undefined}
-                  onClick={() => {
-                    if (!off && seed.deck !== deck) seed.onPick(deck)
-                  }}
-                  className={`press h-full rounded-full px-2 aria-disabled:opacity-40 ${
-                    seed.deck === deck
-                      ? deck === 'a'
-                        ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
-                        : 'bg-[var(--color-warn)]/15 text-[var(--color-warn-label)]'
-                      : 'text-fg-dim hover:text-fg'
-                  }`}
-                >
-                  {deck.toUpperCase()}
-                </button>
-              )
-            })}
-          </fieldset>
-        </li>
-      )}
       <FilterChip
         testid="active-filter-similar"
-        Icon={similar.match ? PairsIcon : AudioWaveform}
+        Icon={AudioWaveform}
         label={similar.title}
         onRemove={similar.onClose}
       />
-      {similar.refresh && (
-        <LeadPill
-          testid="match-refresh"
-          Icon={RefreshCw}
-          label={similar.refresh.label}
-          onClick={similar.refresh.onPick}
-        />
-      )}
-      {similar.enableSimilar && (
-        <LeadPill
-          testid="match-enable-similar"
-          Icon={AudioWaveform}
-          label={tr('player.matchEnableSimilar')}
-          onClick={similar.enableSimilar}
-        />
-      )}
     </ul>
   )
 }

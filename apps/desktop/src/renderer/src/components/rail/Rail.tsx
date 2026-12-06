@@ -7,7 +7,6 @@ import { menuItems, menuStep } from '../../lib/menuStep'
 import {
   AppleMusicIcon,
   EngineIcon,
-  MatchingIcon,
   RekordboxIcon,
   SeratoIcon,
   TraktorIcon,
@@ -321,34 +320,6 @@ export function RailSource({
   )
 }
 
-// What goes with the track on a deck: its saved pairs, its history and its sound-alikes. Off
-// only with A empty, never because of the sound engine, as the pairs need none, and never while
-// open: Match for B outlives A being emptied, and this is the icon that closes it.
-export function RailMatch({
-  on,
-  onPick,
-  loaded,
-  deck,
-}: {
-  on: boolean
-  onPick: () => void
-  loaded: boolean
-  deck: 'a' | 'b'
-}): React.JSX.Element {
-  const { t: tr } = useTranslation()
-  return (
-    <RailItem
-      id="match"
-      label={tr('player.matchFor', { deck: deck.toUpperCase() })}
-      icon={<MatchingIcon size={22} />}
-      on={on}
-      onPick={onPick}
-      testid="rail-match"
-      off={on || loaded ? undefined : tr('player.needsA')}
-    />
-  )
-}
-
 export function RailBackups({
   active,
   alert,
@@ -399,8 +370,4 @@ export function RailBackups({
       }
     />
   )
-}
-
-export function RailDivider(): React.JSX.Element {
-  return <hr className="my-1 h-px w-6 shrink-0 border-0 bg-[var(--color-line)]" />
 }

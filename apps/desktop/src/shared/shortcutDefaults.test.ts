@@ -346,11 +346,11 @@ describe('the player keys', () => {
     expect(matchChord(b, ['mod', 'enter'], false, player)).toBe('player-edit')
   })
 
-  // Match is how a DJ with A playing asks what to play next: one key opens and closes it, and
-  // it only belongs to the player, where the decks are.
-  it('opens Match with M in the player only', () => {
-    expect(matchChord(b, ['m'], false, player)).toBe('player-match')
-    expect(matchChord(b, ['m'], false, 'track-list')).toBeNull()
+  // Best with A orders the list by itself when a track loads on A, so there is no key to ask
+  // for it: M, which used to open Match, is free again.
+  it('has no key for Match any more', () => {
+    expect(SHORTCUT_DEFAULTS.some((s) => s.id === 'player-match')).toBe(false)
+    expect(matchChord(b, ['m'], false, player)).toBeNull()
   })
 
   it('leaves the keys to the rest of the app outside the player', () => {
@@ -366,7 +366,7 @@ describe('the player keys', () => {
 
   it('lists every player key under its own heading, clear of the others', () => {
     const ids = SHORTCUT_DEFAULTS.filter((d) => d.scope === 'player').map((d) => d.id)
-    expect(ids).toHaveLength(18)
+    expect(ids).toHaveLength(17)
     expect(SHORTCUT_DEFAULTS.filter((d) => d.group === 'player').map((d) => d.id)).toEqual(ids)
     expect(findConflicts(b)).toEqual([])
   })

@@ -12,6 +12,7 @@ import { isFrom } from '../../../shared/trackOrigin'
 import type { PlaylistSource } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import type { CopyVerdict } from './bestCopy'
+import type { MatchReason } from './matchReasons'
 import { bpmShift, keyHint } from './mixTest'
 import { foldText } from './normalizeText'
 import { gradedExt, isLowResCover, isTranscode, qualityVerdict, type Verdict } from './quality'
@@ -587,21 +588,39 @@ export interface DeckAFacts {
   key?: string
 }
 
-// The rows that sit best with the track on A first: a key that fits, then the smallest tempo
-// gap. Both are read with the functions the row's own fit dot and tempo column use, so the
-// order and what the rows show never disagree. A row with no key or no tempo cannot be judged
-// and goes after every row that can, in its list order, as sorts here keep their gaps last.
-function bestWithA(tracks: TrackItem[], deckA: DeckAFacts): TrackItem[] {
+// What Best with A ranks against: the track on A and, once read, why a row is a B for it.
+export interface AgainstA {
+  deckA: DeckAFacts
+  reasons?: ReadonlyMap<string, MatchReason>
+}
+
+const REASON_ORDER: Record<MatchReason | 'none', number> = {
+  saved: 0,
+  played: 1,
+  sounds: 2,
+  none: 3,
+}
+
+// The rows that sit best with the track on A first. The ones with a reason to be its B come
+// before the rest, the surest reason first (the pair the DJ saved, then what the history pairs
+// with it, then what sounds alike); inside each group a key that fits goes first, then the
+// smallest tempo gap. Both are read with the functions the row's own fit dot and tempo column
+// use, so the order and what the rows show never disagree. A row with no key or no tempo
+// cannot be judged and goes after every row of its group that can, in its list order, as
+// sorts here keep their gaps last.
+function bestWithA(tracks: TrackItem[], { deckA, reasons }: AgainstA): TrackItem[] {
   return tracks
     .map((track) => {
       const fit = keyHint(track.meta?.key, deckA.key)
       const shift = bpmShift(bpmOf(track) ?? undefined, deckA.bpm)
       return {
         track,
+        group: REASON_ORDER[reasons?.get(track.id) ?? 'none'],
         rank: fit === null || shift === null ? null : { fits: fit === 'fits', shift },
       }
     })
     .sort((a, b) => {
+      if (a.group !== b.group) return a.group - b.group
       if (a.rank === null || b.rank === null)
         return (a.rank === null ? 1 : 0) - (b.rank === null ? 1 : 0)
       if (a.rank.fits !== b.rank.fits) return a.rank.fits ? -1 : 1
@@ -622,10 +641,10 @@ export function sortTracks(
   sort: TrackSort,
   dir: SortDir = 'asc',
   addedOf?: ReadonlyMap<string, number>,
-  deckA?: DeckAFacts | null,
+  against?: AgainstA | null,
 ): TrackItem[] {
   if (sort === 'import') return tracks
-  if (sort === 'bestWithA') return deckA ? bestWithA(tracks, deckA) : tracks
+  if (sort === 'bestWithA') return against ? bestWithA(tracks, against) : tracks
   const sign = dir === 'desc' ? -1 : 1
   const sortValue =
     sort === 'dateAdded'

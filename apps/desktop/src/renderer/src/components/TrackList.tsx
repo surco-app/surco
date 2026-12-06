@@ -47,7 +47,7 @@ import type { DuplicateRank } from '../lib/duplicateRanks'
 import { formatTime } from '../lib/duration'
 import { edgeScrollStep } from '../lib/edgeScroll'
 import type { GridNote } from '../lib/gridNote'
-import type { MatchReason } from '../lib/matchOrder'
+import type { MatchReason } from '../lib/matchReasons'
 import { bpmShift, keyHint } from '../lib/mixTest'
 import { coastDistance, releaseVelocity, type TrailPoint } from '../lib/momentum'
 import { prefersReducedMotion } from '../lib/motion'
@@ -186,9 +186,7 @@ interface Props {
   offDeck?: ReadonlySet<string>
   // The track on deck A, in Lista as in the player: each row then says how it sits with it.
   deckA?: { bpm?: number; key?: string }
-  // The rows already saved as a pair with the track on A, by track id.
-  pairedWithA?: ReadonlySet<string>
-  // In Match, why each row is suggested, by track id. It takes the pair mark's slot.
+  // Why each row is a B for the track on A, by track id.
   matchReason?: ReadonlyMap<string, MatchReason>
 }
 
@@ -445,7 +443,6 @@ interface RowProps {
   vsA: boolean
   tempoShift: number | null
   keyFit: 'fits' | 'clashes' | null
-  pairedWithA: boolean
   matchReason: MatchReason | undefined
 }
 
@@ -545,7 +542,6 @@ const TrackRow = memo(function TrackRow({
   vsA,
   tempoShift,
   keyFit,
-  pairedWithA,
   matchReason,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -896,23 +892,9 @@ const TrackRow = memo(function TrackRow({
       {note.text}
     </span>
   )
-  const pairSlot = (vsA || matchReason) && (
+  const pairSlot = vsA && (
     <span data-testid="row-pair-slot" className="flex w-3 shrink-0 items-center">
-      {matchReason ? (
-        <MatchReasonMark reason={matchReason} />
-      ) : (
-        pairedWithA && (
-          <span
-            data-testid="row-pair"
-            role="img"
-            aria-label={tr('player.pairedWithA')}
-            className="group/dot relative flex items-center text-fg-faint"
-          >
-            <MatchingIcon size={12} />
-            <Tooltip label={tr('player.pairedWithA')} align="end" scope="dot" />
-          </span>
-        )
-      )}
+      {matchReason && <MatchReasonMark reason={matchReason} />}
     </span>
   )
   const fitSlot = vsA && (
@@ -1710,7 +1692,6 @@ export const TrackList = memo(function TrackList({
   onDeckB,
   offDeck,
   deckA,
-  pairedWithA,
   matchReason,
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuState | null>(null)
@@ -2096,7 +2077,6 @@ export const TrackList = memo(function TrackList({
         vsA={deckA !== undefined}
         tempoShift={deckA ? bpmShift(bpmOf(t) ?? undefined, deckA.bpm) : null}
         keyFit={deckA ? keyHint(t.meta.key, deckA.key) : null}
-        pairedWithA={deckA !== undefined && (pairedWithA?.has(t.id) ?? false)}
         matchReason={matchReason?.get(t.id)}
       />
     </Fragment>
