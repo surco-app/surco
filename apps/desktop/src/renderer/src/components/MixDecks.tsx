@@ -459,7 +459,16 @@ function useBarBeats(a: DeckView, b: DeckView): { a: BarBeat; b: BarBeat } {
   return { a: beat(key[0]), b: beat(key[1]) }
 }
 
-function BeatMeter({ a, b }: { a: BarBeat; b: BarBeat }): React.JSX.Element {
+function BeatMeter({
+  a,
+  b,
+  fill = false,
+}: {
+  a: BarBeat
+  b: BarBeat
+  // Spans the room it is given instead of its own 132 px.
+  fill?: boolean
+}): React.JSX.Element {
   const { t: tr } = useTranslation()
   const row = (letter: Letter, beat: BarBeat): React.JSX.Element => {
     const id = letter.toLowerCase()
@@ -484,8 +493,8 @@ function BeatMeter({ a, b }: { a: BarBeat; b: BarBeat }): React.JSX.Element {
     )
   }
   return (
-    <div className="flex justify-center">
-      <div className="flex h-[25px] w-[132px] flex-col justify-between">
+    <div className={fill ? 'flex min-w-0 flex-1' : 'flex justify-center'}>
+      <div className={`flex h-[25px] flex-col justify-between ${fill ? 'w-full' : 'w-[132px]'}`}>
         {row('A', a)}
         {row('B', b)}
       </div>
@@ -811,7 +820,6 @@ function DeckPanel({
   onRow,
   loadKey,
   compact,
-  short,
 }: {
   view: DeckView
   // What its PLAY, CUE, SYNC and pads do, the same the player's keys press.
@@ -827,9 +835,6 @@ function DeckPanel({
   // The key that loads the picked row here, empty when the DJ unbound it.
   loadKey?: string
   compact: boolean
-  // The bar sits between the heads and overviews, which step aside for it; the strips below
-  // keep their width, or the pads' times were cut to «0:5».
-  short: boolean
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { keyNotation } = useAppSettings()
@@ -1128,10 +1133,8 @@ function DeckPanel({
         mirrored ? 'col-start-4' : 'col-start-1'
       }`}
     >
-      {/* 112 px clears the bar's row where it spills past the middle with the longest drops pill,
-          French «Les deux drops dans 16 mesures». */}
       <div
-        className={`row-start-1 flex min-w-0 flex-col gap-1.5 ${mirrored ? 'col-start-2' : 'col-start-1'} ${short ? (mirrored ? 'pl-28' : 'pr-28') : ''}`}
+        className={`row-start-1 flex min-w-0 flex-col gap-1.5 ${mirrored ? 'col-start-2' : 'col-start-1'}`}
       >
         <div
           data-testid={`mix-head-${letter.toLowerCase()}`}
@@ -1661,7 +1664,6 @@ export function MixDecks({
           onRow={rows && { takes: rows.takes, load: rows.a }}
           loadKey={loadKeys?.a}
           compact={compact}
-          short={short}
         />
         {/* Level with the decks: the pair beside their heads, the mixer and the crossfader
             together as tall as their control row, so neither row grows for the middle. */}
@@ -1671,7 +1673,7 @@ export function MixDecks({
         >
           {/* Its words never widen the middle, which would narrow the decks in one language
               and not another. */}
-          <div className="flex flex-col items-center pt-1 contain-inline-size">
+          <div className="flex flex-col items-stretch gap-1.5 pt-1 contain-inline-size">
             {onSave && (
               <SavePair
                 track={b.track}
@@ -1685,14 +1687,20 @@ export function MixDecks({
                 onSave={onSave}
               />
             )}
-            {/* No width of its own for the grid, so the drops' countdown changing its words
-                never moves the decks; it spills over the room the heads leave it. */}
             {short && (
-              <div data-testid="mix-bar" className="flex h-10 w-0 items-center justify-center">
-                <div className="flex w-max items-center gap-3">
-                  <BeatMeter a={beats.a} b={beats.b} />
+              <div data-testid="mix-bar" className="flex flex-col gap-1.5">
+                <div data-testid="mix-bar-row" className="flex h-7 items-center gap-2">
+                  <BeatMeter a={beats.a} b={beats.b} fill />
                   <MixQuantize mix={mix} />
-                  <DropsPill drops={drops} onAlign={mix.alignDrops} />
+                </div>
+                {/* Its own line, always held so nothing moves when it speaks, below the
+                    overviews: the longest pill, French «Les deux drops dans 16 mesures», is
+                    wider than the button and spills sideways where the decks are blank. No
+                    width of its own, so its words never narrow the decks. */}
+                <div className="flex h-6 w-0 justify-center self-center">
+                  <div className="w-max">
+                    <DropsPill drops={drops} onAlign={mix.alignDrops} />
+                  </div>
                 </div>
               </div>
             )}
@@ -1713,7 +1721,6 @@ export function MixDecks({
           onRow={rows && { takes: rows.takes, load: rows.b }}
           loadKey={loadKeys?.b}
           compact={compact}
-          short={short}
         />
       </div>
     </div>

@@ -1235,6 +1235,24 @@ describe('the decks in a short window', () => {
     expect(bar.getByTestId('mix-quantize')).toBeInTheDocument()
   })
 
+  // The middle reads as one column under the pair button: the beat meter and Quantize span
+  // the button's width, Quantize at its end, and the drops' pill takes a line of its own so
+  // its words never spill over the decks' overviews.
+  it('lays the beat meter and Quantize under the pair button, the drops on a line below', () => {
+    windowHeight(620)
+    renderDecks(mixOf())
+    const bar = screen.getByTestId('mix-bar')
+    const row = within(bar).getByTestId('mix-bar-row')
+    expect(row.firstElementChild).toContainElement(within(row).getByTestId('mix-beat-a'))
+    expect(row.lastElementChild).toBe(within(row).getByTestId('mix-quantize'))
+    expect(within(row).queryByTestId('mix-drops')).toBeNull()
+    expect(within(bar).getByTestId('mix-drops')).toBeInTheDocument()
+    expect(
+      screen.getByTestId('mix-save-pair').compareDocumentPosition(bar) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   // Growing the window back must not leave the decks squeezed for no reason.
   it('returns to full decks when the window grows', () => {
     windowHeight(700)
