@@ -156,7 +156,11 @@ export function virtualdjListOf(library: VirtualdjLibrary, id: string): Virtuald
 
 // Surco's separator is known by its path, as VirtualDJ may not have scanned it yet; a DJ's
 // own, as in rekordbox and Traktor, by what it is: a blank file of a second or two.
-function isSeparator(path: string, song: VirtualdjSong | undefined, surco?: string): boolean {
+export function virtualdjIsSeparator(
+  path: string,
+  song: VirtualdjSong | undefined,
+  surco?: string,
+): boolean {
   if (surco && virtualdjPathKey(path) === virtualdjPathKey(surco)) return true
   return (
     !!song && song.title.trim() === '' && song.lengthSeconds !== null && song.lengthSeconds <= 2
@@ -176,7 +180,8 @@ export function virtualdjTree(library: VirtualdjLibrary, surco?: string): Source
   const byPath = virtualdjSongsByPath(library.songs)
   return toSource(
     library.lists,
-    (paths) => paths.filter((p) => !isSeparator(p, byPath.get(virtualdjPathKey(p)), surco)).length,
+    (paths) =>
+      paths.filter((p) => !virtualdjIsSeparator(p, byPath.get(virtualdjPathKey(p)), surco)).length,
   )
 }
 
@@ -243,7 +248,7 @@ export function virtualdjPlaylist(
   return list.paths.map((path, i) => {
     const song = byPath.get(virtualdjPathKey(path))
     return {
-      ...entryOf(path, song, isSeparator(path, song, surco)),
+      ...entryOf(path, song, virtualdjIsSeparator(path, song, surco)),
       linkId: virtualdjLinkId(i, path),
     }
   })

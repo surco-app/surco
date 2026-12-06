@@ -2061,7 +2061,9 @@ function registerIpc(): void {
     traktor: exportsUsbOn('traktor', process.platform)
       ? { nml: traktorReadPath, bootVolume: () => bootVolumeName() }
       : undefined,
-    virtualdj: exportsUsbOn('virtualdj', process.platform) ? { roots: virtualdjRoots } : undefined,
+    virtualdj: exportsUsbOn('virtualdj', process.platform)
+      ? { roots: virtualdjRoots, separatorFile: surcoSeparatorFile }
+      : undefined,
   })
 
   // Reaches an encode already in flight: cancelBatch's own flag only stops jobs
