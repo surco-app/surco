@@ -3,7 +3,6 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TrackCueRow } from '../../../shared/types'
 import { holdForAudition, stopAuditionsOf } from '../lib/auditionHolds'
-import { dropMeeting } from '../lib/mixTest'
 import { type DeckTrack, type MixDecks, useMixDecks } from './useMixDecks'
 
 class FakeAudio {
@@ -1454,20 +1453,20 @@ describe('useMixDecks: beat jump and loop', () => {
 })
 
 describe('useMixDecks: lining up the drops', () => {
-  const beatsOf = (hook: { result: { current: ReturnType<typeof useMixDecks> } }, w: 'a' | 'b') =>
-    hook.result.current[w].grid.map((g) => g.ms)
-  // What the pill reads after the move: the same arithmetic, from the decks as they stand.
+  // How late B's next drop lands after A's, in ms as heard, and the bars to A's: plain
+  // arithmetic from the decks as they stand, on the test grid of one beat every 500 ms.
   const meeting = (hook: { result: { current: ReturnType<typeof useMixDecks> } }) => {
-    const side = (w: 'a' | 'b') => {
-      const deck = hook.result.current[w]
-      return {
-        beats: beatsOf(hook, w),
-        drops: deck.drops,
-        ms: deck.position(),
-        rate: 1 + deck.pitch / 100,
-      }
+    const { a, b } = hook.result.current
+    const next = (deck: typeof a) => deck.drops.find((d) => d > deck.position())
+    const [dropA, dropB] = [next(a), next(b)]
+    if (dropA === undefined || dropB === undefined) return null
+    const heard = (deck: typeof a, drop: number) =>
+      (drop - deck.position()) / (1 + deck.pitch / 100)
+    const lateMs = heard(b, dropB) - heard(a, dropA)
+    return {
+      together: Math.abs(lateMs) <= 500,
+      bars: Math.ceil((dropA - a.position()) / 2000 - 1e-6),
     }
-    return dropMeeting(side('a'), side('b'))
   }
 
   // Both tracks breaking on the same beat is what the DJ is trying: one press moves the

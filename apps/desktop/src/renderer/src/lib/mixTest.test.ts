@@ -7,7 +7,6 @@ import {
   bpmNear,
   bpmShift,
   candidateAt,
-  dropMeeting,
   dropsOf,
   keyHint,
   knobDb,
@@ -187,49 +186,6 @@ describe('barsToDrop', () => {
     expect(barsToDrop(BEATS, [10_000], 12_000)).toBeNull()
     expect(barsToDrop(BEATS, [], 0)).toBeNull()
     expect(barsToDrop([], [10_000], 0)).toBeNull()
-  })
-})
-
-describe('dropMeeting', () => {
-  const side = (ms: number, drops: number[], rate = 1) => ({ beats: BEATS, drops, ms, rate })
-
-  // The point of trying a mix: both tracks breaking on the same beat. Within a beat of each
-  // other the DJ hears them land together and is told how far off that is.
-  it('tells the drops land together within a beat, and in how many bars', () => {
-    expect(dropMeeting(side(4_000, [20_000]), side(1_000, [17_300]))).toEqual({
-      together: true,
-      bars: 8,
-    })
-  })
-
-  // Further apart the DJ needs to know which way to move B: late means B's drop comes after
-  // A's, counted in A's beats as heard.
-  it('says how many beats late or early B would land', () => {
-    expect(dropMeeting(side(4_000, [20_000]), side(1_000, [17_750]))).toEqual({
-      together: false,
-      beats: 1.5,
-    })
-    expect(dropMeeting(side(4_000, [20_000]), side(1_000, [16_000]))).toEqual({
-      together: false,
-      beats: -2,
-    })
-  })
-
-  // B pitched up reaches its drop sooner than its own clock says: the tempo heard counts.
-  it('counts each deck at the tempo it plays at', () => {
-    expect(dropMeeting(side(4_000, [20_000]), side(0, [19_200], 1.2))).toEqual({
-      together: true,
-      bars: 8,
-    })
-    expect(dropMeeting(side(4_000, [20_000], 2), side(0, [16_000]))).toEqual({
-      together: false,
-      beats: 32,
-    })
-  })
-
-  it('has nothing to say when either deck has no drop ahead', () => {
-    expect(dropMeeting(side(4_000, [20_000]), side(1_000, []))).toBeNull()
-    expect(dropMeeting(side(24_000, [20_000]), side(1_000, [17_000]))).toBeNull()
   })
 })
 

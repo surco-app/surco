@@ -90,34 +90,6 @@ export function barsToDrop(
   return (beatAt(beats, next) - beatAt(beats, ms)) / BEATS_PER_BAR
 }
 
-export interface DropSide {
-  beats: readonly number[]
-  drops: readonly number[]
-  ms: number
-  // Track ms the deck plays per ms heard.
-  rate: number
-}
-
-export type DropMeeting = { together: true; bars: number } | { together: false; beats: number }
-
-// A beat either way is as close as two drops can be heard to land together, nudge and the
-// grid's own rounding included; past it the DJ hears a flam and has to move B.
-const TOGETHER_BEATS = 1
-
-// Whether the two next drops land together at the tempos the decks play at, counted in
-// A's beats as heard: `beats` is how late B lands, early when negative.
-export function dropMeeting(a: DropSide, b: DropSide): DropMeeting | null {
-  const dropA = a.drops.find((d) => d > a.ms)
-  const dropB = b.drops.find((d) => d > b.ms)
-  const bars = barsToDrop(a.beats, a.drops, a.ms)
-  if (dropA === undefined || dropB === undefined || bars === null) return null
-  const late = (dropB - b.ms) / b.rate - (dropA - a.ms) / a.rate
-  const beatHeard = (msAtBeat(a.beats, beatAt(a.beats, a.ms) + 1) - a.ms) / a.rate
-  const beats = late / beatHeard
-  if (Math.abs(beats) <= TOGETHER_BEATS) return { together: true, bars: Math.ceil(bars - 1e-6) }
-  return { together: false, beats }
-}
-
 // Where in the bar a deck is: the beat number of the last grid hit at or before ms.
 export function barBeat(
   grid: readonly { ms: number; beat: number }[],
