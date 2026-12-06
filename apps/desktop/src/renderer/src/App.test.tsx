@@ -13399,6 +13399,33 @@ describe('App player mode', () => {
     expect(screen.getByTestId('source-rail-label-traktor')).toBeInTheDocument()
   })
 
+  // The rows go from about 56 to 40 px and the list keeps room for about five: the picked row
+  // fell out of view on the way in and on the way back, so each change of mode brings it back.
+  it('brings the picked row back into view each time the mode changes', async () => {
+    openTraktor()
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const top = this.getAttribute('aria-selected') === 'true' ? 2400 : 0
+        return { top, bottom: top + 24, height: 24 } as DOMRect
+      })
+    const scrolledTo = vi.fn()
+    HTMLElement.prototype.scrollTo = scrolledTo
+    const listScrolls = () =>
+      scrolledTo.mock.contexts.filter((c) => c === screen.getByTestId('track-list-scroll')).length
+    try {
+      toPlayer()
+      await waitFor(() => expect(listScrolls()).toBe(1))
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      await waitFor(() => expect(listScrolls()).toBe(2))
+    } finally {
+      rect.mockRestore()
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+    }
+  })
+
   // The player is for finding pairs: the editor would take the room the list needs.
   it('hides the editor in the player', async () => {
     openTraktor()
@@ -13729,10 +13756,14 @@ describe('App player mode', () => {
           return !sounding.has(this)
         },
       })
+      // The open small player takes the list's last 128 px, so changing mode scrolls the picked
+      // row out from under it; jsdom has no scrollTo for the list to call.
+      HTMLElement.prototype.scrollTo = () => {}
     })
     afterEach(() => {
       vi.unstubAllGlobals()
       if (paused) Object.defineProperty(HTMLMediaElement.prototype, 'paused', paused)
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
     })
     const analysed = async (id: string) => ({
       contentId: id,

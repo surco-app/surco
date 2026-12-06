@@ -4596,9 +4596,12 @@ export default function App(): React.JSX.Element {
   // picked track goes on an empty A; picking rows while in it loads nothing. The row picked on
   // arrival waits for the program's collection when it has not been read yet, or A stayed empty.
   const arrivedOn = useRef<string | null>(null)
+  // The rows change height with the mode and the player leaves the list about five of them,
+  // so the picked row is brought back into view both ways.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only arriving in the player arms the load; the row is read as it is then.
   useEffect(() => {
     arrivedOn.current = inPlayer ? selectedId : null
+    scrollToSelected()
   }, [inPlayer])
   // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's track resolves.
   useEffect(() => {
