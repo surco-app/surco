@@ -1334,6 +1334,15 @@ describe('the decks laid out as djay', () => {
     }
   })
 
+  // The unit comes and goes with the number, in room held for it, so the pitch and the chips
+  // beside them stay where they are when a deck loads or empties.
+  it('holds the room of the BPM unit on a deck with no track', () => {
+    renderDecks(mixOf({ b: deckOf(undefined) }))
+    expect(deck('b').queryByTestId('mix-bpm-unit')).toBeNull()
+    expect(deck('b').getByTestId('mix-bpm-unit-sizer')).toHaveTextContent(/^BPM$/)
+    expect(deck('a').getByTestId('mix-bpm-unit')).toHaveTextContent(/^BPM$/)
+  })
+
   // The tempo is settable with the pitch closed from the start: keeping the fader out of the
   // line must not take it from a deck that is empty either.
   it('opens the tempo popover on an empty deck too', () => {

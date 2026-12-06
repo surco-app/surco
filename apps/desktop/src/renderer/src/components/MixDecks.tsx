@@ -683,7 +683,7 @@ function PitchMenu({
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => menu.setOpen((v) => !v)}
-        className={`${BARE} h-[18px] w-11 gap-px text-label tabular-nums hover:bg-[var(--color-hover)]`}
+        className={`${BARE} h-[18px] w-10 gap-px text-label tabular-nums hover:bg-[var(--color-hover)]`}
       >
         <Tooltip label={label} />±{deck.range}
         <ChevronDown className="h-3 w-3" aria-hidden="true" />
@@ -947,10 +947,15 @@ function DeckPanel({
     loopAt < BEAT_SIZES.length - 1 ? () => deck.setLoopBeats(BEAT_SIZES[loopAt + 1]) : undefined
   const pitch = deck.pitch
   const heading = (
-    <div data-testid={`mix-head-${id}`} className="flex h-10 shrink-0 min-w-0 items-center gap-2.5">
+    <div
+      data-testid={`mix-head-${id}`}
+      // In a deck too narrow for the tempo beside the time and the key, the tempo's line drops
+      // under the whole head, across the deck: the width decides, never what is loaded.
+      className="grid min-w-0 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] grid-rows-[2.5rem] items-center gap-x-2.5 @max-[34rem]:grid-rows-[2.5rem_22px]"
+    >
       {/* The letter's badge pokes 4 px out of the cover: the cover steps in by as much so
           A's, on the outer edge, does not spill past the deck. */}
-      <span className="relative ml-1 shrink-0">
+      <span className="relative col-start-1 row-start-1 ml-1 shrink-0">
         <TrackCover path={track?.path ?? null} size={40} radius={8} testid={`mix-cover-${id}`} />
         <span className="absolute -bottom-1 -left-1 rounded-[5px] ring-2 ring-[var(--color-panel)]">
           <Badge letter={letter} dim={!track} small />
@@ -958,8 +963,11 @@ function DeckPanel({
       </span>
       {/* The pencil edits the title, so it stands right after it. Under it the tempo reads on
           a line of its own, after the artist, as djay 6's header does. */}
-      <div className="flex min-w-0 flex-1 flex-col justify-center">
-        <div data-testid={`mix-title-${id}`} className="flex h-5 min-w-0 items-center gap-1.5">
+      <div className="col-start-2 row-start-1 flex min-w-0 flex-col justify-center @max-[34rem]:contents">
+        <div
+          data-testid={`mix-title-${id}`}
+          className="flex h-5 min-w-0 items-center gap-1.5 @max-[34rem]:col-start-2 @max-[34rem]:row-start-1"
+        >
           {track && (
             <span className="truncate text-base leading-5 font-semibold text-fg">
               {track.title}
@@ -985,7 +993,7 @@ function DeckPanel({
         <div
           data-testid={`mix-tempo-line-${id}`}
           // The artist is what gives way first: the tempo's controls keep their size.
-          className="flex h-[18px] min-w-0 items-center gap-2 text-xs"
+          className="flex h-[18px] min-w-0 items-center gap-1.5 text-xs @max-[34rem]:col-span-5 @max-[34rem]:col-start-1 @max-[34rem]:row-start-2 @max-[34rem]:self-end"
         >
           {track && (
             <span className="min-w-0 truncate leading-4 text-fg-dim after:content-['_·']">
@@ -1004,9 +1012,13 @@ function DeckPanel({
                 </span>
               )}
             </Slot>
-            <span data-testid="mix-bpm-unit" className="font-semibold text-fg">
-              BPM
-            </span>
+            <Slot testid="mix-bpm-unit" widest="BPM" className="font-semibold text-fg">
+              {deck.liveBpm !== undefined && (
+                <span data-testid="mix-bpm-unit" className="col-start-1 row-start-1">
+                  BPM
+                </span>
+              )}
+            </Slot>
           </span>
           <PitchMenu letter={letter} deck={deck} pitch={pitch} />
           <button
@@ -1039,7 +1051,7 @@ function DeckPanel({
       <div
         data-testid={`mix-head-time-${id}`}
         style={{ minWidth: '7ch' }}
-        className="flex shrink-0 flex-col items-end tabular-nums"
+        className="col-start-3 row-start-1 flex shrink-0 flex-col items-end tabular-nums"
       >
         <span className="h-5 text-base leading-5 font-semibold text-fg">
           {loaded && (
@@ -1069,10 +1081,10 @@ function DeckPanel({
         aria-hidden="true"
         // It stands in the gap between the time and the key and takes no width of its own,
         // on whole pixels so it is drawn sharp: 11 px more narrowed the title at 1080 px.
-        className="-mr-[5px] -ml-[6px] h-8 w-px shrink-0 bg-[var(--color-line)]"
+        className="col-start-4 row-start-1 -mr-[5px] -ml-[6px] h-8 w-px shrink-0 bg-[var(--color-line)]"
       />
       {/* Where djay puts KEY: the key large, in the fit's colour on B, its lock under it. */}
-      <div className="flex w-16 shrink-0 flex-col items-center gap-0.5">
+      <div className="col-start-5 row-start-1 flex w-16 shrink-0 flex-col items-center gap-0.5">
         <span className="flex h-5 items-center text-base leading-5 font-semibold">
           {track?.key && (
             <span
@@ -1329,7 +1341,7 @@ function DeckPanel({
       data-testid={`mix-stack-${id}`}
       // The deck's own wave takes what the rest leaves of it.
       style={{ height }}
-      className="col-start-1 row-start-1 flex min-w-0 flex-col gap-1"
+      className="@container col-start-1 row-start-1 flex min-w-0 flex-col gap-1"
     >
       {heading}
       <span
