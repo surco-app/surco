@@ -40,7 +40,6 @@ export function traktorEdit(host: {
             : edit.kind === 'create' || stamp === undefined
               ? {}
               : { [edit.playlistId]: stamp }
-        // A failed read counts as having one: the apply then says the breaks were left out.
         const separator = await surcoSeparatorFor(
           edit,
           () => readTraktor(path, '', 'ownSeparator', undefined),

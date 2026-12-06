@@ -69,7 +69,8 @@ export async function surcoSeparatorFacts(): Promise<ContentFacts | null> {
 
 // Surco's separator is made (ffmpeg, once) and read in the IPC, before the write: the
 // writes are synchronous and only take the facts as data. It is only made for a collection
-// without a separator of its own. A failure costs the breaks, not the edit.
+// without a separator of its own, or one that could not be read to tell: the write looks
+// again and still prefers the DJ's. A failure costs the breaks, not the edit.
 export async function surcoSeparatorFor(
   edit: RekordboxPlaylistEdit,
   own: () => Promise<boolean>,
@@ -79,7 +80,7 @@ export async function surcoSeparatorFor(
   const wanted =
     edit.kind === 'insertSeparator' ||
     (edit.kind === 'create' && !!edit.tracks?.some((t) => t.separator))
-  if (!wanted || (await own().catch(() => true))) return undefined
+  if (!wanted || (await own().catch(() => false))) return undefined
   try {
     const facts = await make()
     if (facts) return facts

@@ -9,7 +9,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 const { userData } = vi.hoisted(() => ({ userData: { dir: '' } }))
 vi.mock('electron', () => ({ app: { getPath: () => userData.dir } }))
 
-import { ensureSurcoSeparator, surcoSeparatorDir, surcoSeparatorFile } from './surcoSeparator'
+import type { ContentFacts } from './rekordboxContentAdd'
+import {
+  ensureSurcoSeparator,
+  surcoSeparatorDir,
+  surcoSeparatorFile,
+  surcoSeparatorFor,
+} from './surcoSeparator'
 
 const FF = ffmpegStatic as unknown as string
 
@@ -77,4 +83,17 @@ it('names the very file it makes, for the readers that know Surco’s separator 
   } finally {
     rmSync(userData.dir, { recursive: true, force: true })
   }
+})
+
+// The write looks for the DJ's own separator again and prefers it, so a collection that could
+// not be read beforehand still gets Surco's rather than losing its breaks under a wrong reason.
+it("brings Surco's separator when the collection could not be read for one of its own", async () => {
+  const facts = { path: '/sep/Surco separator.mp3' } as ContentFacts
+  const separator = await surcoSeparatorFor(
+    { kind: 'insertSeparator', playlistId: 'p', beforeLinkId: 'l' },
+    () => Promise.reject(new Error('locked')),
+    async () => facts,
+    'Traktor',
+  )
+  expect(separator).toBe(facts)
 })
