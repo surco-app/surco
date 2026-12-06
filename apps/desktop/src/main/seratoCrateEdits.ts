@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import log from 'electron-log/main'
+import { settleSeparators } from '../shared/separatorRefs'
 import { buildSeratoCrate } from '../shared/serato'
 import type {
   PlaylistAddReport,
@@ -201,8 +203,13 @@ function addTracks(
 ): { report?: PlaylistAddReport } | Refused {
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
   const lists = new Map<string, { crate: Working; rows: CrateTrack[]; there: Set<string> }>()
+  const placed: boolean[] = []
   let gone = false
   for (const track of edit.tracks) {
+    if (track.separator) {
+      placed.push(true)
+      continue
+    }
     const file = track.paths[track.paths.length - 1] ?? ''
     const root = seratoRootOf(file, roots)
     const crateFile = root ? crateFileOf(root, edit.playlistId) : null
@@ -227,6 +234,7 @@ function addTracks(
     else {
       list.there.add(path.normalize('NFC'))
       list.rows.push({ path })
+      placed.push(false)
       report.added++
     }
   }
@@ -236,6 +244,11 @@ function addTracks(
     const failed = writeRows(draft, crateFile, crate, rows)
     if (failed) return { refused: failed }
   }
+  // A break is one separator file repeated, and a Serato crate holds a file once.
+  if (settleSeparators(placed, (isBreak) => isBreak).includes(true))
+    log.warn(
+      "Serato: crate written without separators: a crate can't hold the same track twice, so the breaks between blocks were left out",
+    )
   return { report }
 }
 
