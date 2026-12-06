@@ -1099,11 +1099,13 @@ function DeckPanel({
         testid={`mix-deck-wave-${id}`}
         countdown={false}
       />
-      <span
-        data-testid="mix-deck-now"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-1/2 z-30 w-0.5 -translate-x-1/2 bg-[var(--color-fg)]"
-      />
+      {track && (
+        <span
+          data-testid="mix-deck-now"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-1/2 z-30 w-0.5 -translate-x-1/2 bg-[var(--color-fg)]"
+        />
+      )}
       {/* An empty deck says how to load one across its own wave, as djay does: in the head,
           beside the time and the key, the French hint was cut at 1080 px. */}
       {!track && (

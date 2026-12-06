@@ -1457,6 +1457,16 @@ describe('the decks laid out as djay', () => {
     for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i])).toBe(true)
   })
 
+  // A playhead over an empty deck points at nothing and was split around the drop hint: it
+  // appears once the deck has a track, and the wave keeps its size either way.
+  it("draws the playhead on a deck's own wave only once the deck has a track", () => {
+    renderDecks(mixOf({ b: deckOf(undefined) }))
+    const lanes = (letter: 'a' | 'b') => within(deck(letter).getByTestId(`mix-deck-lane-${letter}`))
+    expect(lanes('a').getByTestId('mix-deck-now')).toBeInTheDocument()
+    expect(lanes('b').queryByTestId('mix-deck-now')).toBeNull()
+    expect(lanes('b').getByTestId('mix-deck-empty')).toBeInTheDocument()
+  })
+
   // The deck's own wave is read against the playhead in its middle, as the waves on top are.
   it("marks now in the middle of each deck's own wave", () => {
     renderDecks(mixOf())
