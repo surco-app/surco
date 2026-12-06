@@ -93,7 +93,7 @@ export async function readTraktorExportSelection(
   ids: string[],
   deps: { bootVolume: string; deltaOf: (file: string) => Promise<number | null> },
 ): Promise<ExportSelection> {
-  const picked = selectedPlaylists(readTraktorTree(nml), new Set(ids))
+  const picked = selectedPlaylists(readTraktorTree(nml, new Set()), new Set(ids))
   const model = parsePlaylists(nml)
   const entries = new Map<string, { path: string; block: string }>()
   for (const e of findEntries(nml)) {

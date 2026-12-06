@@ -47,7 +47,7 @@ export function nmlPath(
   return detected().find(exists) ?? ''
 }
 
-function toTree(nodes: ModelNode[], separators: Set<string>): SourceNode[] {
+function toTree(nodes: ModelNode[], separators: ReadonlySet<string>): SourceNode[] {
   return nodes.flatMap((n): SourceNode[] => {
     if (n.kind === 'smartlist') return []
     if (n.kind === 'playlist') {
@@ -59,12 +59,12 @@ function toTree(nodes: ModelNode[], separators: Set<string>): SourceNode[] {
   })
 }
 
-export function readTraktorTree(nml: string): SourceNode[] {
-  const separators = new Set(
-    collection(nml)
-      .filter(isSeparator)
-      .map((t) => t.key),
-  )
+// The counts leave separators out, which costs a pass over the whole collection; a caller
+// that never reads the counts passes no separators and skips it.
+export function readTraktorTree(
+  nml: string,
+  separators: ReadonlySet<string> = separatorKeys(nml),
+): SourceNode[] {
   return toTree(parsePlaylists(nml)?.root.children ?? [], separators)
 }
 
@@ -230,12 +230,16 @@ function isSeparator(track: Track): boolean {
 
 // The DJ's own separator, to copy when one is inserted: among the separator files, the one
 // the playlists use most.
-export function traktorSeparatorKey(nml: string): string | null {
-  const separators = new Set(
+function separatorKeys(nml: string): Set<string> {
+  return new Set(
     collection(nml)
       .filter(isSeparator)
       .map((t) => t.key),
   )
+}
+
+export function traktorSeparatorKey(nml: string): string | null {
+  const separators = separatorKeys(nml)
   const uses = new Map<string, number>()
   const walk = (node: ModelNode): void => {
     for (const row of node.rows)
