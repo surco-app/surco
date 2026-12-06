@@ -115,6 +115,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     toggleSidebar: () => {},
     togglePlayer: () => {},
     playerPick: null,
+    playerMatch: null,
     clearMeta: () => {},
     deriveTags: () => {},
     numberTracks: () => {},
@@ -1455,6 +1456,15 @@ describe('the player row commands', () => {
     runCommand(buildCommands(deps), 'player-edit')
     expect(load.mock.calls).toEqual([['a'], ['b']])
     expect(edit).toHaveBeenCalledOnce()
+  })
+
+  // Match starts from the decks, not from the picked row: its key answers in the player even
+  // with no row picked, and nowhere else.
+  it('opens Match from the player only', () => {
+    expect(buildCommands(makeDeps()).some((c) => c.id === 'player-match')).toBe(false)
+    const playerMatch = vi.fn()
+    runCommand(buildCommands(makeDeps({ playerMatch })), 'player-match')
+    expect(playerMatch).toHaveBeenCalledOnce()
   })
 
   // A row whose file is gone or that has no deck id is still a track to edit.

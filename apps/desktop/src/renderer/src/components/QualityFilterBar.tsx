@@ -328,13 +328,43 @@ function FilterChip({
 type Similar = {
   title: string
   onClose: () => void
-  pairs?: boolean
+  match?: boolean
+  // Match stays still when its deck changes track: this rebuilds it for the new one.
+  refresh?: { label: string; onPick: () => void }
+  // Match without the sound engine lists only pairs; this asks to turn it on.
+  enableSimilar?: () => void
   // In the player the view starts from a deck, and the DJ can move it to the other one.
   seed?: {
     deck: 'a' | 'b' | null
     loaded: { a: boolean; b: boolean }
     onPick: (deck: 'a' | 'b') => void
   }
+}
+
+function LeadPill({
+  testid,
+  Icon,
+  label,
+  onClick,
+}: {
+  testid: string
+  Icon: LucideIcon
+  label: string
+  onClick: () => void
+}): React.JSX.Element {
+  return (
+    <li>
+      <button
+        type="button"
+        data-testid={testid}
+        onClick={onClick}
+        className="press flex h-[22px] max-w-[14rem] items-center gap-1 rounded-full bg-[var(--color-panel-2)] px-2 text-label text-fg-dim outline-none hover:text-fg focus-visible:text-fg"
+      >
+        <Icon className="size-3 shrink-0" aria-hidden="true" />
+        <span className="truncate">{label}</span>
+      </button>
+    </li>
+  )
 }
 
 // A Similar to list on the toolbar row, beside the sort: the trigger cannot say that the
@@ -379,10 +409,26 @@ export function SimilarLead({ similar }: { similar: Similar }): React.JSX.Elemen
       )}
       <FilterChip
         testid="active-filter-similar"
-        Icon={similar.pairs ? PairsIcon : AudioWaveform}
+        Icon={similar.match ? PairsIcon : AudioWaveform}
         label={similar.title}
         onRemove={similar.onClose}
       />
+      {similar.refresh && (
+        <LeadPill
+          testid="match-refresh"
+          Icon={RefreshCw}
+          label={similar.refresh.label}
+          onClick={similar.refresh.onPick}
+        />
+      )}
+      {similar.enableSimilar && (
+        <LeadPill
+          testid="match-enable-similar"
+          Icon={AudioWaveform}
+          label={tr('player.matchEnableSimilar')}
+          onClick={similar.enableSimilar}
+        />
+      )}
     </ul>
   )
 }

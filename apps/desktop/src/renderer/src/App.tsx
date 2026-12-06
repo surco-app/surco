@@ -259,6 +259,7 @@ import {
   sharedPartners,
 } from './lib/matchingPartners'
 import { pathPartners } from './lib/matchingPaths'
+import { type MatchReason, matchOrder } from './lib/matchOrder'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
 import { outputNamePatches, renderOutputName, titleFormatSummary } from './lib/outputName'
 import {
@@ -682,18 +683,27 @@ export default function App(): React.JSX.Element {
     () => store.setState({ sortDir: store.getState().sortDir === 'asc' ? 'desc' : 'asc' }),
     [store],
   )
-  const [similarTo, setSimilarTo] = useState<{
+  const [similarTo, setSimilarTo] = useState<
+    | ({ seedId: string; seedPath: string; title: string; key?: string } & (
+        | { match?: undefined }
+        // Match, opened from a deck in the player: the deck and its track are the seed.
+        | { match: true; deck: 'a' | 'b'; deckTrack: DeckTrack }
+      ))
+    | null
+  >(null)
+  // Match's saved and played pairs, read below the list's entries, for the seed they belong to.
+  const [matchPairs, setMatchPairs] = useState<
+    { seedId: string; saved: string[]; played: string[] } | undefined
+  >(undefined)
+  // Match's order as it first stood for its seed: later reads never move a row under the DJ.
+  const [matchFrozen, setMatchFrozen] = useState<{
     seedId: string
-    seedPath: string
-    title: string
-    key?: string
-    // Opened from a deck in the player: the deck and its track, the seed of the view.
-    deck?: 'a' | 'b'
-    deckTrack?: DeckTrack
-    // The deck track's pairs in place of the tracks that sound like it.
-    pairs?: true
+    paths: string[]
+    reasons: ReadonlyMap<string, MatchReason>
   } | null>(null)
-  const [pairPaths, setPairPaths] = useState<string[] | undefined>(undefined)
+  // The Match whose first suggestion still has to take the focus.
+  const matchFocus = useRef<string | null>(null)
+  const matchRuns = useRef(0)
   // The view lists by ranking, which is its own order; the sort the DJ had picked for the
   // playlist comes back with the playlist.
   const sortBeforeSimilar = useRef<{ sortBy: TrackSort; sortDir: 'asc' | 'desc' } | null>(null)
@@ -2685,11 +2695,36 @@ export default function App(): React.JSX.Element {
         : undefined,
     [similarTo, similarAll],
   )
+  const similarStatus = useSimilarStatus()
+  // Without the engine Match lists only the pairs, which are read, not heard.
+  const matchSounds = similarTo?.match === true && similarStatus.state === 'ready'
   const similarRanked = useSimilarTracks(
-    similarTo?.pairs ? undefined : similarTo?.seedPath,
+    similarTo && (!similarTo.match || matchSounds) ? similarTo.seedPath : undefined,
     similarCollection,
     SIMILAR_VIEW_LIMIT,
   )
+  const matchPairsNow =
+    similarTo?.match && matchPairs?.seedId === similarTo.seedId ? matchPairs : undefined
+  const matchFresh = useMemo(
+    () =>
+      similarTo?.match &&
+      similarAll &&
+      matchPairsNow &&
+      (!matchSounds || similarRanked !== undefined)
+        ? {
+            seedId: similarTo.seedId,
+            ...matchOrder(similarTo.seedPath, {
+              saved: matchPairsNow.saved,
+              played: matchPairsNow.played,
+              sounds: matchSounds ? (similarRanked ?? []).flatMap((t) => t.path ?? []) : [],
+            }),
+          }
+        : undefined,
+    [similarTo, similarAll, matchPairsNow, matchSounds, similarRanked],
+  )
+  const frozenNow = matchFrozen?.seedId === similarTo?.seedId ? matchFrozen : null
+  if (matchFresh && !frozenNow) setMatchFrozen(matchFresh)
+  const matchShown = frozenNow ?? matchFresh
   const similarEntries = useMemo(() => {
     if (!similarTo) return undefined
     const byPath = new Map(
@@ -2697,14 +2732,13 @@ export default function App(): React.JSX.Element {
         e.path && !e.separator ? [[e.path.normalize('NFC'), e] as const] : [],
       ),
     )
-    // Until the pairs and the collection are read the list waits in its skeleton: an empty
-    // list for a moment would read as A having no pairs, and the playlist as its pairs. A
-    // collection that cannot be read lists none, rather than the wrong rows.
-    if (similarTo.pairs) {
+    // Until the pairs, the collection and the sound-alikes are read the list waits in its
+    // skeleton: rows in two waves would move under the pointer, and an empty list for a moment
+    // would read as A having no pairs. A collection that cannot be read lists none, rather
+    // than the wrong rows.
+    if (similarTo.match) {
       if (similarAllFailed) return []
-      return similarAll && pairPaths
-        ? pairPaths.flatMap((path) => byPath.get(path) ?? [])
-        : undefined
+      return matchShown ? matchShown.paths.flatMap((path) => byPath.get(path) ?? []) : undefined
     }
     const seed = byPath.get(similarTo.seedPath.normalize('NFC')) ?? {
       path: similarTo.seedPath,
@@ -2715,8 +2749,8 @@ export default function App(): React.JSX.Element {
       seed,
       ...(similarRanked ?? []).flatMap((t) => byPath.get((t.path ?? '').normalize('NFC')) ?? []),
     ]
-  }, [similarTo, similarAll, similarAllFailed, similarRanked, pairPaths])
-  const pairsReading = !!similarTo?.pairs && similarEntries === undefined
+  }, [similarTo, similarAll, similarAllFailed, similarRanked, matchShown])
+  const matchReading = !!similarTo?.match && similarEntries === undefined
   useEffect(() => {
     if (similarEntries && browser.source)
       void openSourcePlaylistStable(similarEntries, browser.source)
@@ -4380,13 +4414,15 @@ export default function App(): React.JSX.Element {
     made: sessionsMade,
     matched: matchedPairs,
     dismissed: matchingDismissed,
-    holding: suggestionsAboveRows && suggestionsOpen && !browser.entriesLoading,
+    holding:
+      (suggestionsAboveRows && suggestionsOpen && !browser.entriesLoading) ||
+      similarTo?.match === true,
   })
   // In Matching the suggestions sit above the rows, so the rows wait for them in their
   // skeleton: arriving later, the block pushed every row down under the DJ's pointer.
   const listLoading =
     browser.entriesLoading ||
-    pairsReading ||
+    matchReading ||
     (suggestionsAboveRows && suggestionsOpen && suggestionsWaiting)
   const listHandoff = useSkeletonHandoff(
     listLoading,
@@ -4447,16 +4483,15 @@ export default function App(): React.JSX.Element {
       track.path ? [selected.inputPath, track.path] : null,
     )
   })
-  const similarStatus = useSimilarStatus()
   // Only a change away from ready closes the view: right after the download the status may
-  // still read off for a moment while the view is already opening. The pairs are read from
-  // the library, not heard, so they stay.
+  // still read off for a moment while the view is already opening. Match holds still once
+  // open, so it stays.
   const wasReady = useRef(false)
-  const pairsShown = similarTo?.pairs === true
+  const matchOpen = similarTo?.match === true
   useEffect(() => {
-    if (wasReady.current && similarStatus.state !== 'ready' && !pairsShown) closeSimilar()
+    if (wasReady.current && similarStatus.state !== 'ready' && !matchOpen) closeSimilar()
     wasReady.current = similarStatus.state === 'ready'
-  }, [similarStatus.state, closeSimilar, pairsShown])
+  }, [similarStatus.state, closeSimilar, matchOpen])
   const matchingSeed = inRekordbox
     ? collectionById.get(selectedContentId ?? '')
     : matchingSelfPath
@@ -4522,28 +4557,39 @@ export default function App(): React.JSX.Element {
     if (similarStatus.state === 'ready') showSimilar(track)
     else enableSimilar()
   })
-  // The player's views start from a deck's track, not the picked row, and search its own
-  // library: a track from another program brings that program's tab forward first.
-  const showDeckView = useStableCallback((deck: 'a' | 'b', pairs: boolean) => {
+  // Match starts from a deck's track, not the picked row, and searches its own library: a
+  // track from another program brings that program's tab forward first. Each opening is a new
+  // seed, so the order is built again for the track on the deck now.
+  const showMatch = useStableCallback((deck: 'a' | 'b') => {
     const track = mix[deck].track
     if (!track?.path) return
     if (track.program !== browser.source) selectSource(track.program)
     const { sortBy: before, sortDir: beforeDir } = store.getState()
     sortBeforeSimilar.current ??= { sortBy: before, sortDir: beforeDir }
     setSortBy('import')
+    matchRuns.current += 1
+    const seedId = `match:${matchRuns.current}`
+    matchFocus.current = seedId
     setSimilarTo({
-      seedId: `${pairs ? 'pairs' : deck}:${track.contentId}`,
+      seedId,
       seedPath: track.path,
       title: track.title,
       key: track.key,
+      match: true,
       deck,
       deckTrack: track,
-      ...(pairs ? { pairs: true as const } : {}),
     })
   })
-  const findDeckSimilar = useStableCallback((deck: 'a' | 'b') => {
-    if (similarStatus.state === 'ready') showDeckView(deck, false)
-    else enableSimilar()
+  // The deck Match was opened for holds another track now: the chip offers that one's Match.
+  const matchStale =
+    similarTo?.match &&
+    mix[similarTo.deck].track &&
+    mix[similarTo.deck].track?.contentId !== similarTo.deckTrack.contentId
+      ? mix[similarTo.deck].track
+      : null
+  const toggleMatch = useStableCallback(() => {
+    if (similarTo?.match && !matchStale) closeSimilar()
+    else showMatch(similarTo?.match ? similarTo.deck : 'a')
   })
   // A row goes on a deck as its library's track. Main reads a deck's cues by the program
   // its id names and takes a bare path for rekordbox's, so outside rekordbox the deck gets
@@ -4730,21 +4776,61 @@ export default function App(): React.JSX.Element {
       ),
     )
   }, [selfA, savedPairsOf, scopeTracks, inRekordbox, playlistScope])
-  // The saved pairs first, as the DJ chose them, then the ones the history suggests, each file
-  // once: rekordbox can hold one file under two ids.
-  const pairSelf = similarTo?.pairs ? selfOf(similarTo.deckTrack) : undefined
-  const pairViewPaths = useMemo(() => {
-    if (!similarTo?.pairs || !pairSelf) return undefined
-    const saved = savedPairsOf(pairSelf)?.map((p) => p.path)
+  // Match's saved pairs, as the DJ chose them, and the ones the history suggests, both in the
+  // order Matching shows them. The history is waited for too, or it would miss the order frozen
+  // at the first answer.
+  const matchSelf = similarTo?.match ? selfOf(similarTo.deckTrack) : undefined
+  const matchSeedId = similarTo?.match ? similarTo.seedId : undefined
+  const matchPairsRead = useMemo(() => {
+    if (!matchSeedId || !matchSelf || suggestionsWaiting) return undefined
+    const saved = savedPairsOf(matchSelf)?.map((p) => p.path)
     if (!saved) return undefined
-    const suggested = matchingSuggestions.flatMap(({ pair: [a, b] }) => {
-      const other = a === pairSelf ? b : b === pairSelf ? a : null
-      const path = other ? suggestionTracks.get(other)?.path : undefined
-      return path ? [path] : []
+    const played = matchingSuggestions.flatMap(({ pair: [a, b] }) => {
+      const other = a === matchSelf ? b : b === matchSelf ? a : null
+      return (other && suggestionTracks.get(other)?.path) || []
     })
-    return [...new Set([...saved, ...suggested].map((path) => path.normalize('NFC')))]
-  }, [similarTo?.pairs, pairSelf, savedPairsOf, matchingSuggestions, suggestionTracks])
-  useEffect(() => setPairPaths(pairViewPaths), [pairViewPaths])
+    return { seedId: matchSeedId, saved, played }
+  }, [
+    matchSeedId,
+    matchSelf,
+    suggestionsWaiting,
+    savedPairsOf,
+    matchingSuggestions,
+    suggestionTracks,
+  ])
+  useEffect(() => setMatchPairs(matchPairsRead), [matchPairsRead])
+  // Why each row of Match is there, as frozen at its opening, except that a pair saved since
+  // reads as saved: the one change that moves no row.
+  const matchReason = useMemo(() => {
+    if (!matchShown || !playlistScope) return undefined
+    const saved = new Set(matchPairsNow?.saved.map((path) => path.normalize('NFC')))
+    const reasons = new Map<string, MatchReason>()
+    for (const [id, path] of playlistScope.rowPathOf) {
+      const nfc = path.normalize('NFC')
+      const reason = saved.has(nfc) ? 'saved' : matchShown.reasons.get(nfc)
+      if (reason) reasons.set(id, reason)
+    }
+    return reasons
+  }, [matchShown, playlistScope, matchPairsNow])
+  // The first suggestion takes the focus as Match opens, as the seed's row does in the row
+  // menu's view, so one Esc leaves it. Its row may arrive after the rows the open playlist
+  // already had, so it is waited for by its path.
+  useEffect(() => {
+    if (!matchShown || matchFocus.current !== matchShown.seedId || !similarEntries) return
+    const first = similarEntries[0]?.path?.normalize('NFC')
+    if (first === undefined) {
+      matchFocus.current = null
+      return
+    }
+    const id = [...(playlistScope?.rowPathOf ?? [])].find(
+      ([, path]) => path.normalize('NFC') === first,
+    )?.[0]
+    if (!id) return
+    matchFocus.current = null
+    pendingRestoredReveal.current = id
+    focusSeedId.current = id
+    setSelection({ ids: [id], anchor: id })
+  }, [matchShown, similarEntries, playlistScope, setSelection])
   const [onDeckA, onDeckB] = useMemo(() => {
     const rowOf = (track: DeckTrack | null): string | undefined => {
       if (!inPlayer || !track || track.program !== sourceProgram) return undefined
@@ -5690,6 +5776,7 @@ export default function App(): React.JSX.Element {
               edit: () => editTrack(selected.id),
             }
           : null,
+      playerMatch: inPlayer ? toggleMatch : null,
       clearMeta,
       deriveTags,
       fillMeasured,
@@ -6136,10 +6223,9 @@ export default function App(): React.JSX.Element {
                     inPlayer
                       ? {
                           loaded: deckA !== null,
-                          similarReady: similarStatus.state === 'ready',
-                          onSimilar: () => findDeckSimilar('a'),
-                          onPairs: () => showDeckView('a', true),
-                          view: similarTo ? (similarTo.pairs ? 'pairs' : 'similar') : null,
+                          matching: similarTo?.match === true,
+                          deck: similarTo?.match ? similarTo.deck : 'a',
+                          onMatch: toggleMatch,
                           programs: djSources,
                         }
                       : undefined
@@ -6305,18 +6391,32 @@ export default function App(): React.JSX.Element {
                             similar={
                               similarTo
                                 ? {
-                                    title: similarTo.pairs
-                                      ? tr('player.pairsOf', { title: similarTo.title })
+                                    title: similarTo.match
+                                      ? tr('player.matchOf', { title: similarTo.title })
                                       : similarTo.title,
                                     onClose: closeSimilar,
-                                    pairs: similarTo.pairs,
-                                    seed:
-                                      inPlayer && !similarTo.pairs
+                                    match: similarTo.match,
+                                    seed: inPlayer
+                                      ? {
+                                          deck: similarTo.match ? similarTo.deck : null,
+                                          loaded: { a: deckA !== null, b: deckB !== null },
+                                          onPick: showMatch,
+                                        }
+                                      : undefined,
+                                    refresh:
+                                      similarTo.match && matchStale
                                         ? {
-                                            deck: similarTo.deck ?? null,
-                                            loaded: { a: deckA !== null, b: deckB !== null },
-                                            onPick: (deck: 'a' | 'b') => showDeckView(deck, false),
+                                            label: tr('player.matchOf', {
+                                              title: matchStale.title,
+                                            }),
+                                            onPick: () => showMatch(similarTo.deck),
                                           }
+                                        : undefined,
+                                    enableSimilar:
+                                      similarTo.match &&
+                                      (similarStatus.state === 'off' ||
+                                        similarStatus.state === 'failed')
+                                        ? enableSimilar
                                         : undefined,
                                   }
                                 : undefined
@@ -6413,7 +6513,7 @@ export default function App(): React.JSX.Element {
                             )}
                           </p>
                           {visibleTracks.length === 0 ? (
-                            filesAway ? (
+                            filesAway && !similarTo?.match ? (
                               // Every track of the playlist is gone, as when its NAS or drive
                               // is unplugged: there is no search or filter to clear here.
                               <div className="flex flex-col items-center gap-3 p-6 text-center">
@@ -6443,6 +6543,13 @@ export default function App(): React.JSX.Element {
                                   {tr('sidebar.search.reset')}
                                 </button>
                               </div>
+                            ) : similarTo?.match ? (
+                              <p
+                                data-testid="match-empty"
+                                className="p-6 text-center text-xs text-fg-faint"
+                              >
+                                {tr('player.matchEmpty')}
+                              </p>
                             ) : null
                           ) : (
                             <TrackList
@@ -6504,6 +6611,7 @@ export default function App(): React.JSX.Element {
                               offDeck={offDeck}
                               deckA={deckAFacts ?? undefined}
                               pairedWithA={pairedWithA}
+                              matchReason={matchReason}
                             />
                           )}
                         </div>

@@ -7,6 +7,7 @@ import { menuItems, menuStep } from '../../lib/menuStep'
 import {
   AppleMusicIcon,
   EngineIcon,
+  MatchingIcon,
   RekordboxIcon,
   SeratoIcon,
   TraktorIcon,
@@ -319,6 +320,33 @@ export function RailSource({
       on={on}
       onPick={onPick}
       hideable={source}
+    />
+  )
+}
+
+// What goes with the track on a deck: its saved pairs, its history and its sound-alikes. Off
+// only with A empty, never because of the sound engine, as the pairs need none.
+export function RailMatch({
+  on,
+  onPick,
+  off,
+  deck,
+}: {
+  on: boolean
+  onPick: () => void
+  off?: string
+  deck: 'a' | 'b'
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  return (
+    <RailItem
+      id="match"
+      label={tr('player.matchFor', { deck: deck.toUpperCase() })}
+      icon={<MatchingIcon size={22} />}
+      on={on}
+      onPick={onPick}
+      testid="rail-match"
+      off={off}
     />
   )
 }

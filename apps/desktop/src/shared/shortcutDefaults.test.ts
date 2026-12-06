@@ -346,6 +346,13 @@ describe('the player keys', () => {
     expect(matchChord(b, ['mod', 'enter'], false, player)).toBe('player-edit')
   })
 
+  // Match is how a DJ with A playing asks what to play next: one key opens and closes it, and
+  // it only belongs to the player, where the decks are.
+  it('opens Match with M in the player only', () => {
+    expect(matchChord(b, ['m'], false, player)).toBe('player-match')
+    expect(matchChord(b, ['m'], false, 'track-list')).toBeNull()
+  })
+
   it('leaves the keys to the rest of the app outside the player', () => {
     expect(matchChord(b, ['z'], false, 'track-list')).toBe('trim-start-clear')
     expect(matchChord(b, ['1'], false, null)).toBeNull()
@@ -359,7 +366,7 @@ describe('the player keys', () => {
 
   it('lists every player key under its own heading, clear of the others', () => {
     const ids = SHORTCUT_DEFAULTS.filter((d) => d.scope === 'player').map((d) => d.id)
-    expect(ids).toHaveLength(17)
+    expect(ids).toHaveLength(18)
     expect(SHORTCUT_DEFAULTS.filter((d) => d.group === 'player').map((d) => d.id)).toEqual(ids)
     expect(findConflicts(b)).toEqual([])
   })

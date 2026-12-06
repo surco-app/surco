@@ -1,5 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
+  AudioWaveform,
   Check,
   CircleAlert,
   CircleCheck,
@@ -7,8 +8,10 @@ import {
   CopyCheck,
   CopyMinus,
   Headphones,
+  History,
   Library,
   Play,
+  Star,
   TriangleAlert,
   Undo2,
   X,
@@ -44,6 +47,7 @@ import type { DuplicateRank } from '../lib/duplicateRanks'
 import { formatTime } from '../lib/duration'
 import { edgeScrollStep } from '../lib/edgeScroll'
 import type { GridNote } from '../lib/gridNote'
+import type { MatchReason } from '../lib/matchOrder'
 import { bpmShift, keyHint } from '../lib/mixTest'
 import { coastDistance, releaseVelocity, type TrailPoint } from '../lib/momentum'
 import { prefersReducedMotion } from '../lib/motion'
@@ -182,6 +186,8 @@ interface Props {
   deckA?: { bpm?: number; key?: string }
   // The rows already saved as a pair with the track on A, by track id.
   pairedWithA?: ReadonlySet<string>
+  // In Match, why each row is suggested, by track id. It takes the pair mark's slot.
+  matchReason?: ReadonlyMap<string, MatchReason>
 }
 
 export type MenuState = {
@@ -436,6 +442,30 @@ interface RowProps {
   tempoShift: number | null
   keyFit: 'fits' | 'clashes' | null
   pairedWithA: boolean
+  matchReason: MatchReason | undefined
+}
+
+const MATCH_REASON = {
+  saved: { Icon: Star, label: 'player.reasonSaved' },
+  played: { Icon: History, label: 'player.reasonPlayed' },
+  sounds: { Icon: AudioWaveform, label: 'player.reasonSounds' },
+} as const
+
+function MatchReasonMark({ reason }: { reason: MatchReason }): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const { Icon, label } = MATCH_REASON[reason]
+  return (
+    <span
+      data-testid="row-match-reason"
+      data-reason={reason}
+      role="img"
+      aria-label={tr(label)}
+      className="group/dot relative flex items-center text-fg-faint"
+    >
+      <Icon size={12} strokeWidth={1.8} aria-hidden="true" />
+      <Tooltip label={tr(label)} align="end" scope="dot" />
+    </span>
+  )
 }
 
 // The widest tempo shift the BPM slot shows in full: 99.95 would round to 100.0.
@@ -511,6 +541,7 @@ const TrackRow = memo(function TrackRow({
   tempoShift,
   keyFit,
   pairedWithA,
+  matchReason,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const quality = trackQuality(t)
@@ -1272,18 +1303,22 @@ const TrackRow = memo(function TrackRow({
                     <Tooltip label={foldedMarks.join(' · ')} align="end" scope="dot" />
                   </span>
                 )}
-                {vsA && (
+                {(vsA || matchReason) && (
                   <span data-testid="row-pair-slot" className="flex w-3 shrink-0 items-center">
-                    {pairedWithA && (
-                      <span
-                        data-testid="row-pair"
-                        role="img"
-                        aria-label={tr('player.pairedWithA')}
-                        className="group/dot relative flex items-center text-fg-faint"
-                      >
-                        <MatchingIcon size={12} />
-                        <Tooltip label={tr('player.pairedWithA')} align="end" scope="dot" />
-                      </span>
+                    {matchReason ? (
+                      <MatchReasonMark reason={matchReason} />
+                    ) : (
+                      pairedWithA && (
+                        <span
+                          data-testid="row-pair"
+                          role="img"
+                          aria-label={tr('player.pairedWithA')}
+                          className="group/dot relative flex items-center text-fg-faint"
+                        >
+                          <MatchingIcon size={12} />
+                          <Tooltip label={tr('player.pairedWithA')} align="end" scope="dot" />
+                        </span>
+                      )
                     )}
                   </span>
                 )}
@@ -1591,6 +1626,7 @@ export const TrackList = memo(function TrackList({
   offDeck,
   deckA,
   pairedWithA,
+  matchReason,
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [refocusId, setRefocusId] = useState<string | null>(null)
@@ -1973,6 +2009,7 @@ export const TrackList = memo(function TrackList({
         tempoShift={deckA ? bpmShift(bpmOf(t) ?? undefined, deckA.bpm) : null}
         keyFit={deckA ? keyHint(t.meta.key, deckA.key) : null}
         pairedWithA={deckA !== undefined && (pairedWithA?.has(t.id) ?? false)}
+        matchReason={matchReason?.get(t.id)}
       />
     </Fragment>
   )

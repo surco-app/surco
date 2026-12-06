@@ -6439,7 +6439,7 @@ describe('App source playlists', () => {
       )
       expect(within(rowTitled('Bravo')).queryByTestId('row-pair')).toBeNull()
       expect(within(rowTitled('Alpha')).queryByTestId('row-pair')).toBeNull()
-      fireEvent.click(screen.getByTestId('rail-pairs'))
+      fireEvent.click(screen.getByTestId('rail-match'))
       // Until the pairs are read the list waits in its skeleton: an empty list for a moment
       // reads as A having no pairs at all, and the playlist as its pairs.
       expect(screen.getByTestId('source-playlist-loading')).toBeInTheDocument()
@@ -6450,7 +6450,7 @@ describe('App source playlists', () => {
         ]),
       )
       expect(screen.getByTestId('active-filter-similar')).toHaveTextContent(
-        i18n.t('player.pairsOf', { title: 'Alpha' }),
+        i18n.t('player.matchOf', { title: 'Alpha' }),
       )
     })
 
@@ -22647,65 +22647,196 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
     }
 
-    // Finding a B starts from what is on A, whatever row the DJ has picked since; and once a
-    // B sounds right, what sounds like B is the next place to look.
-    it('lists the tracks that sound like A, and like B when switched', async () => {
-      const rank = similarApi()
+    const reasons = () =>
+      screen
+        .getAllByTestId('track-row')
+        .map((r) => within(r).queryByTestId('row-match-reason')?.getAttribute('data-reason'))
+    // One saved pair (C), one pair from the history that is also a sound-alike (D), and two
+    // more sound-alikes (B and É) behind the seed itself, which the engine ranks too.
+    const matchApi = (over: Parameters<typeof similarApi>[0] = {}) => {
+      const saved: [string, string][] = [['/m/a.wav', '/m/c.wav']]
+      return similarApi({
+        played: Array.from({ length: 3 }, () => ['/m/a.wav', '/m/d.wav']),
+        ranked: ['/m/d.wav', '/m/b.wav', '/m/a.wav', '/m/éclair.wav'],
+        ...over,
+        over: {
+          matchingPairs: vi.fn<Api['matchingPairs']>(async () => saved.map(([a, b]) => [a, b])),
+          addMatchingPair: vi.fn<Api['addMatchingPair']>(async (a: string, b: string) => {
+            saved.push([a, b])
+          }),
+          ...over.over,
+        },
+      })
+    }
+
+    // The surest Bs come first: what the DJ saved, then what the history pairs with A, then the
+    // engine's guesses. A track in two groups is listed once, in the surer one, and A itself is
+    // already on its deck.
+    it('Match lists saved pairs, then pairs from the history, then sound-alikes, each once and without the seed', async () => {
+      const rank = matchApi()
       await toPlayerWithAlpha()
       fireEvent.click(screen.getAllByTestId('track-row')[1])
-      fireEvent.click(screen.getByTestId('rail-similar'))
-      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo', 'Eclair']))
+      expect(reasons()).toEqual(['saved', 'played', 'sounds', 'sounds'])
       expect(rank).toHaveBeenLastCalledWith('/m/a.wav', expect.any(Array), expect.any(Number))
-      expect(screen.getByTestId('similar-seed-a')).toHaveAttribute('aria-pressed', 'true')
-      expect(screen.getByTestId('rail-similar')).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByTestId('rail-match')).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByTestId('active-filter-similar')).toHaveTextContent(
+        i18n.t('player.matchOf', { title: 'a.wav' }),
+      )
+    })
+
+    // Rows landing in two waves would move the pairs down under the DJ's pointer as the
+    // sound-alikes arrive: the list waits in its skeleton and shows everything at once.
+    it('Match waits in its skeleton until the sound-alikes arrive', async () => {
+      let answer: (ranked: { path: string; score: number }[]) => void = () => {}
+      const rank = matchApi()
+      rank.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve
+          }),
+      )
+      await toPlayerWithAlpha()
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(rank).toHaveBeenCalled())
+      await act(async () => {})
+      expect(screen.getByTestId('source-playlist-loading')).toBeInTheDocument()
+      expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
+      act(() => answer(['/m/d.wav', '/m/b.wav'].map((path, i) => ({ path, score: 1 - i / 10 }))))
+      await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo']))
+    })
+
+    // The DJ saves the B they just tried: the row stays where the pointer left it and only
+    // its mark changes, so the list never jumps mid-mix.
+    it('saving the pair of a sound-alike keeps its row in place and marks it saved', async () => {
+      matchApi()
+      await toPlayerWithAlpha()
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo', 'Eclair']))
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+      fireEvent.click(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-save-pair'))
+      await waitFor(() =>
+        expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/b.wav'),
+      )
+      await waitFor(() => expect(reasons()).toEqual(['saved', 'played', 'saved', 'sounds']))
+      expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo', 'Eclair'])
+    })
+
+    // Trying a suggestion on A must not pull the list from under the pointer; the chip offers
+    // the new track's suggestions instead, and builds them only when asked.
+    it('loading a suggestion on A keeps Match still and offers it for the new track', async () => {
+      matchApi()
+      await toPlayerWithAlpha()
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo', 'Eclair']))
+      const delta = screen.getAllByTestId('track-row')[1]
+      fireEvent.click(delta)
+      fireEvent.keyDown(delta, { key: 'ArrowLeft', shiftKey: true })
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('d.wav'))
+      expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo', 'Eclair'])
+      const refresh = screen.getByTestId('match-refresh')
+      expect(refresh).toHaveTextContent(i18n.t('player.matchOf', { title: 'd.wav' }))
+      fireEvent.click(refresh)
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo', 'Eclair']))
+      expect(reasons()).toEqual(['played', 'sounds', 'sounds'])
+      expect(screen.getByTestId('active-filter-similar')).toHaveTextContent(
+        i18n.t('player.matchOf', { title: 'd.wav' }),
+      )
+      expect(screen.queryByTestId('match-refresh')).toBeNull()
+    })
+
+    // The pairs are read from the library, not heard: without the engine Match still lists
+    // them, and the invitation to turn it on sits where the DJ is looking.
+    it('with the sound engine off Match shows pairs and offers to turn it on', async () => {
+      const rank = matchApi({ on: false, status: 'off' })
+      await toPlayerWithAlpha()
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta']))
+      expect(reasons()).toEqual(['saved', 'played'])
+      expect(rank).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('match-enable-similar'))
+      fireEvent.click(await screen.findByTestId('confirm-ok'))
+      await waitFor(() => expect(window.api.similar.enable).toHaveBeenCalledTimes(1))
+    })
+
+    // An empty list with no word reads as a broken view.
+    it('a track with nothing to suggest says so', async () => {
+      similarApi({ ranked: [] })
+      await toPlayerWithAlpha()
+      fireEvent.click(screen.getByTestId('rail-match'))
+      expect(await screen.findByTestId('match-empty')).toHaveTextContent(
+        i18n.t('player.matchEmpty'),
+      )
+      expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
+    })
+
+    // One way in, from A: with A empty there is nothing to suggest for, but the engine being
+    // off never hides the pairs behind a dimmed icon.
+    it("the player's rail has one Match icon dimmed only with A empty", async () => {
+      similarApi({ on: false, status: 'off' })
+      await openSaturday()
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await waitFor(() => expect(screen.getByTestId('mix-decks')).toBeInTheDocument())
+      expect(screen.queryByTestId('rail-similar')).toBeNull()
+      expect(screen.queryByTestId('rail-pairs')).toBeNull()
+      expect(screen.getByTestId('rail-match')).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.keyDown(screen.getAllByTestId('track-row')[0], {
+        key: 'ArrowLeft',
+        shiftKey: true,
+      })
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      expect(screen.getByTestId('rail-match')).not.toHaveAttribute('aria-disabled')
+      expect(screen.getByTestId('rail-match')).not.toHaveAttribute('data-dimmed')
+    })
+
+    // The first suggestion holds the focus as Match opens, so one Esc leaves it, with the
+    // playlist back in the order the DJ had picked, and the decks stay.
+    it('Esc leaves Match at the first press and brings the playlist and its sort back', async () => {
+      matchApi()
+      await openSaturday()
+      sortByArtist()
+      await waitFor(() => expect(titles()).toEqual(['Bravo', 'Alpha']))
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo', 'Eclair']))
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getAllByTestId('track-row')[0]),
+      )
+      fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+      await waitFor(() => expect(titles()).toEqual(['Bravo', 'Alpha']))
+      expect(screen.getByTestId('track-sort')).toHaveTextContent(i18n.t('sidebar.sort.artist'))
+      expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    })
+
+    // Match switched to B looks for what goes with B, and B is not among its own suggestions.
+    it('lists what goes with B when switched', async () => {
+      const rank = similarApi()
+      await toPlayerWithAlpha()
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(titles()).toEqual(['Delta', 'Bravo', 'Charlie']))
+      expect(screen.getByTestId('similar-seed-a')).toHaveAttribute('aria-pressed', 'true')
+      fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
       await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
       fireEvent.click(screen.getByTestId('similar-seed-b'))
       await waitFor(() =>
         expect(rank).toHaveBeenLastCalledWith('/m/b.wav', expect.any(Array), expect.any(Number)),
       )
-      expect(screen.getByTestId('similar-seed-b')).toHaveAttribute('aria-pressed', 'true')
-      await waitFor(() => expect(titles()[0]).toBe('Bravo'))
-    })
-
-    // The rail's button is the way in from the player, so with the engine off it asks the
-    // same question the row menu asks instead of doing nothing.
-    it('invites to turn on the similar engine when it is off', async () => {
-      similarApi({ on: false, status: 'off' })
-      await toPlayerWithAlpha()
-      expect(screen.getByTestId('rail-similar')).toHaveAttribute('data-dimmed', 'true')
-      fireEvent.click(screen.getByTestId('rail-similar'))
-      fireEvent.click(await screen.findByTestId('confirm-ok'))
-      await waitFor(() => expect(window.api.similar.enable).toHaveBeenCalledTimes(1))
-      expect(screen.queryByTestId('active-filter-similar')).toBeNull()
-    })
-
-    // A's pairs are the Bs already proven with it: the saved ones first, then the ones the
-    // history suggests, in the same list, and Esc goes back to the playlist, not out of the
-    // player.
-    it("lists A's saved and suggested pairs", async () => {
-      similarApi({
-        played: Array.from({ length: 3 }, () => ['/m/a.wav', '/m/d.wav']),
-        over: {
-          matchingPairs: vi
-            .fn<Api['matchingPairs']>()
-            .mockResolvedValue([['/m/a.wav', '/m/c.wav']]),
-        },
-      })
-      await toPlayerWithAlpha()
-      fireEvent.click(screen.getByTestId('rail-pairs'))
-      await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta']))
-      expect(screen.getByTestId('active-filter-similar')).toHaveTextContent(
-        i18n.t('player.pairsOf', { title: 'a.wav' }),
+      await waitFor(() =>
+        expect(screen.getByTestId('similar-seed-b')).toHaveAttribute('aria-pressed', 'true'),
       )
-      expect(screen.getByTestId('rail-pairs')).toHaveAttribute('aria-pressed', 'true')
-      fireEvent.keyDown(window, { key: 'Escape' })
-      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
-      expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+      expect(screen.getByTestId('rail-match')).toHaveAccessibleName(
+        i18n.t('player.matchFor', { deck: 'B' }),
+      )
+      await waitFor(() => expect(titles()).toEqual(['Delta', 'Charlie']))
     })
 
     // The collection read again (or never read) leaves the pairs unknown: the playlist under
-    // the «Pairs of» chip read as A's pairs. The list waits in its skeleton, and a failed read
+    // the Match chip read as A's suggestions. The list waits in its skeleton, and a failed read
     // leaves it empty rather than on the wrong rows.
     const pairsWhileCollection = async (read: () => Promise<never>) => {
       similarApi({
@@ -22730,7 +22861,7 @@ describe('App Similar to list', () => {
       await act(async () => {
         void client.resetQueries({ queryKey: ['source-playlist', 'traktor', ALL_TRACKS_ID] })
       })
-      fireEvent.click(screen.getByTestId('rail-pairs'))
+      fireEvent.click(screen.getByTestId('rail-match'))
       await act(async () => {})
     }
 
@@ -22745,17 +22876,17 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(screen.queryByTestId('source-playlist-loading')).toBeNull())
       expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
       expect(screen.getByTestId('active-filter-similar')).toHaveTextContent(
-        i18n.t('player.pairsOf', { title: 'a.wav' }),
+        i18n.t('player.matchOf', { title: 'a.wav' }),
       )
     })
 
-    // Lista is one Esc away from the player whatever was open: the view goes with the first,
-    // the player with the second.
+    // Lista is one Esc away from the player whatever was open: Match goes with the first, the
+    // player with the second.
     it('goes back to Lista with a second Esc after leaving a view', async () => {
       similarApi()
       await toPlayerWithAlpha()
-      fireEvent.click(screen.getByTestId('rail-similar'))
-      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(titles()).toEqual(['Delta', 'Bravo', 'Charlie']))
       fireEvent.keyDown(window, { key: 'Escape' })
       await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
       expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
@@ -22763,9 +22894,8 @@ describe('App Similar to list', () => {
       expect(screen.queryByTestId('mix-decks')).toBeNull()
     })
 
-    // The pairs are read from the library, not heard: the engine going away mid-view leaves
-    // them where they are.
-    it('keeps the pairs open when the similar engine goes away', async () => {
+    // Match holds still once open: the engine going away mid-view leaves every row where it is.
+    it('keeps Match as it is when the similar engine goes away', async () => {
       let emit: (status: SimilarStatus) => void = () => {}
       similarApi({
         onStatus: (cb) => {
@@ -22779,17 +22909,17 @@ describe('App Similar to list', () => {
         },
       })
       await toPlayerWithAlpha()
-      fireEvent.click(screen.getByTestId('rail-pairs'))
-      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo']))
       act(() => emit({ state: 'off' }))
       await act(async () => {})
-      expect(titles()).toEqual(['Charlie'])
+      expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo'])
       expect(screen.getByTestId('active-filter-similar')).toBeInTheDocument()
     })
 
     // A was loaded in Traktor and the DJ went browsing Engine: A's pairs live in Traktor, so the
-    // button brings Traktor's tab forward and the view opens there instead of closing at once.
-    it("opens A's pairs in A's program from another program's tab", async () => {
+    // icon brings Traktor's tab forward and Match opens there instead of closing at once.
+    it("opens A's Match in A's program from another program's tab", async () => {
       similarApi({
         over: {
           matchingPairs: vi
@@ -22815,15 +22945,15 @@ describe('App Similar to list', () => {
       fireEvent.click(await screen.findByTestId('source-rail-engine'))
       fireEvent.click(await screen.findByTestId('source-node-7'))
       await waitFor(() => expect(titles()).toEqual(['Bravo']))
-      fireEvent.click(screen.getByTestId('rail-pairs'))
-      await waitFor(() => expect(titles()).toEqual(['Charlie']))
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo']))
       expect(screen.getByTestId('source-rail-traktor')).toHaveAttribute('aria-pressed', 'true')
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 50))
       })
-      expect(titles()).toEqual(['Charlie'])
+      expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo'])
       expect(screen.getByTestId('active-filter-similar')).toHaveTextContent(
-        i18n.t('player.pairsOf', { title: 'a.wav' }),
+        i18n.t('player.matchOf', { title: 'a.wav' }),
       )
     })
 

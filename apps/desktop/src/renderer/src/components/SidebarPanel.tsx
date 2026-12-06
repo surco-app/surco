@@ -1,5 +1,4 @@
 import type { TFunction } from 'i18next'
-import { AudioWaveform } from 'lucide-react'
 import type React from 'react'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { PlaylistSource, Settings, SourceNode } from '../../../shared/types'
@@ -11,8 +10,7 @@ import { railAlert } from '../lib/copiesView'
 import type { CopiesOpening } from '../lib/overlayLayers'
 import type { Selection } from '../lib/selection'
 import type { ProgramEdits } from '../lib/sourcePrograms'
-import { Rail, RailBackups, RailDivider, RailItem, RailSource, RailTracks } from './rail/Rail'
-import { MatchingIcon } from './SourceIcons'
+import { Rail, RailBackups, RailDivider, RailMatch, RailSource, RailTracks } from './rail/Rail'
 import { SourceTree } from './SourceTree'
 
 const SIDEBAR_PEEK_DELAY_MS = 150
@@ -79,13 +77,12 @@ export function SidebarPanel({
   newPlaylistRef: React.ComponentProps<typeof SourceTree>['newPlaylistRef']
   missingFiles: Record<string, number>
   hideToReview: () => void
-  // Only in the player: the two ways of finding a B from the track on A, and the one on show.
+  // Only in the player: Match, the way of finding a B from the track on a deck.
   player?: {
     loaded: boolean
-    similarReady: boolean
-    onSimilar: () => void
-    onPairs: () => void
-    view: 'similar' | 'pairs' | null
+    matching: boolean
+    deck: 'a' | 'b'
+    onMatch: () => void
     programs: DjProgram[]
   }
 }): React.JSX.Element {
@@ -136,8 +133,8 @@ export function SidebarPanel({
             setSidebarPeek(false)
             toggleSidebar()
           }}
-          // Under the decks the rail is as short as the list: names would push «Suenan como» and
-          // «Parejas» out of sight. It keeps Lista's width, so the tree and the list beside it
+          // Under the decks the rail is as short as the list: names would push Match out of
+          // sight. It keeps Lista's width, so the tree and the list beside it
           // do not move when the decks come and go.
           width={railWidth({ names: showRailNames })}
           showNames={showRailNames && !player}
@@ -169,25 +166,11 @@ export function SidebarPanel({
           {player && (
             <>
               <RailDivider />
-              <RailItem
-                id="similar"
-                label={tr('player.soundsLike')}
-                icon={<AudioWaveform size={22} strokeWidth={1.6} aria-hidden="true" />}
-                on={player.view === 'similar'}
-                onPick={player.onSimilar}
-                testid="rail-similar"
+              <RailMatch
+                on={player.matching}
+                onPick={player.onMatch}
                 off={player.loaded ? undefined : tr('player.needsA')}
-                // Off, the engine is not a dead end: the press asks to turn it on.
-                dimmed={!player.similarReady}
-              />
-              <RailItem
-                id="pairs"
-                label={tr('player.pairs')}
-                icon={<MatchingIcon size={22} />}
-                on={player.view === 'pairs'}
-                onPick={player.onPairs}
-                testid="rail-pairs"
-                off={player.loaded ? undefined : tr('player.needsA')}
+                deck={player.deck}
               />
             </>
           )}

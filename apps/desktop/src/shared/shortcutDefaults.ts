@@ -163,6 +163,8 @@ export const SHORTCUT_DEFAULTS: ShortcutDef[] = [
   { group: 'player', id: 'player-b-pad-b', chord: ['7'], scope: 'player' },
   { group: 'player', id: 'player-b-pad-c', chord: ['8'], scope: 'player' },
   { group: 'player', id: 'player-b-pad-d', chord: ['9'], scope: 'player' },
+  // Match, lo que va con el deck: la M, libre en todo el registro.
+  { group: 'player', id: 'player-match', chord: ['m'], scope: 'player' },
   {
     group: 'player',
     id: 'player-edit',

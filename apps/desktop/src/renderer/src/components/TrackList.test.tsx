@@ -29,6 +29,7 @@ import i18n from '../i18n'
 import type { AutoMark } from '../lib/cueSession'
 import { trackSignature } from '../lib/dirty'
 import type { DuplicateRank } from '../lib/duplicateRanks'
+import type { MatchReason } from '../lib/matchOrder'
 import { clearDraggedRows, draggedRows } from '../lib/reorderDrag'
 import { resetRowWaves } from '../lib/rowWaves'
 import { SettingsProvider } from '../lib/settingsContext'
@@ -154,6 +155,7 @@ function renderList(
     offDeck,
     deckA,
     pairedWithA,
+    matchReason,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -183,6 +185,7 @@ function renderList(
     offDeck?: ReadonlySet<string>
     deckA?: { bpm?: number; key?: string }
     pairedWithA?: ReadonlySet<string>
+    matchReason?: ReadonlyMap<string, MatchReason>
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -236,6 +239,7 @@ function renderList(
       offDeck={offDeck}
       deckA={deckA}
       pairedWithA={pairedWithA}
+      matchReason={matchReason}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -1404,6 +1408,39 @@ describe('TrackList', () => {
     )
     expect(within(other).queryByTestId('row-pair')).toBeNull()
     expect(screen.getAllByTestId('row-pair-slot')).toHaveLength(2)
+  })
+
+  // Match mixes saved pairs, the history and the engine's guesses in one list: each row says
+  // which, so the DJ knows how sure a B is before trying it, and a saved pair is not marked twice.
+  it('a Match row shows why it is suggested', () => {
+    renderList(
+      [
+        track({ id: 'saved', meta: { key: '8A' } }),
+        track({ id: 'played', meta: { key: '8A' } }),
+        track({ id: 'sounds', meta: { key: '8A' } }),
+      ],
+      null,
+      [],
+      {
+        player: true,
+        deckA: { key: '8A' },
+        pairedWithA: new Set(['saved']),
+        matchReason: new Map([
+          ['saved', 'saved'],
+          ['played', 'played'],
+          ['sounds', 'sounds'],
+        ]),
+      },
+    )
+    const reasons = screen.getAllByTestId('row-match-reason')
+    expect(reasons.map((r) => r.getAttribute('data-reason'))).toEqual(['saved', 'played', 'sounds'])
+    expect(reasons.map((r) => r.getAttribute('aria-label'))).toEqual([
+      i18n.t('player.reasonSaved'),
+      i18n.t('player.reasonPlayed'),
+      i18n.t('player.reasonSounds'),
+    ])
+    expect(hoverTooltip(reasons[1])).toContain(i18n.t('player.reasonPlayed'))
+    expect(screen.queryByTestId('row-pair')).toBeNull()
   })
 
   // Half or double tempo is a different question than pitching: past ±99 % the row says so in

@@ -1202,6 +1202,48 @@ describe('SimilarLead', () => {
   })
 })
 
+describe('SimilarLead in Match', () => {
+  // Match holds still while A changes under it, so the list never jumps under the pointer; the
+  // chip is where the DJ asks for the new track's suggestions.
+  it('offers to rebuild Match for the track now on its deck', () => {
+    const onPick = vi.fn()
+    render(
+      <SimilarLead
+        similar={{
+          title: 'Match de Everybody',
+          onClose: vi.fn(),
+          match: true,
+          refresh: { label: 'Match de Strings of Life', onPick },
+        }}
+      />,
+    )
+    expect(screen.getByTestId('active-filter-similar')).toHaveTextContent('Match de Everybody')
+    const refresh = screen.getByTestId('match-refresh')
+    expect(refresh).toHaveTextContent('Match de Strings of Life')
+    fireEvent.click(refresh)
+    expect(onPick).toHaveBeenCalledTimes(1)
+  })
+
+  // Without the sound engine Match lists only pairs; the pill is the same invitation the row
+  // menu makes, where the DJ is looking.
+  it('invites to turn on the sound engine when Match lists only pairs', () => {
+    const enableSimilar = vi.fn()
+    render(
+      <SimilarLead
+        similar={{ title: 'Match de Everybody', onClose: vi.fn(), match: true, enableSimilar }}
+      />,
+    )
+    const pill = screen.getByTestId('match-enable-similar')
+    expect(pill).toHaveTextContent(i18n.t('player.matchEnableSimilar'))
+    fireEvent.click(pill)
+    expect(enableSimilar).toHaveBeenCalledTimes(1)
+    cleanup()
+    render(<SimilarLead similar={{ title: 'Match de Everybody', onClose: vi.fn(), match: true }} />)
+    expect(screen.queryByTestId('match-enable-similar')).toBeNull()
+    expect(screen.queryByTestId('match-refresh')).toBeNull()
+  })
+})
+
 describe('QualityFilterBar search', () => {
   const type = (text: string): void => {
     for (const key of text) fireEvent.keyDown(document.activeElement as Element, { key })

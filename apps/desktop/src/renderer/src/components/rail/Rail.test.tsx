@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { AudioWaveform } from 'lucide-react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DJ_PROGRAMS, type DjProgram } from '../../../../shared/djProgram'
@@ -9,8 +8,7 @@ import type { PlaylistSource } from '../../../../shared/types'
 import i18n from '../../i18n'
 import { RAIL_WIDTH } from '../../lib/columnLayout'
 import { hoverTooltip } from '../../test/tooltip'
-import { MatchingIcon } from '../SourceIcons'
-import { Rail, RailBackups, RailDivider, RailItem, RailSource, RailTracks } from './Rail'
+import { Rail, RailBackups, RailDivider, RailMatch, RailSource, RailTracks } from './Rail'
 
 afterEach(cleanup)
 
@@ -43,10 +41,9 @@ function ListRail({
   onToggleSidebar: () => void
   player?: {
     loaded: boolean
-    similarReady: boolean
-    onSimilar: () => void
-    onPairs: () => void
-    view: 'similar' | 'pairs' | null
+    matching: boolean
+    deck: 'a' | 'b'
+    onMatch: () => void
     programs: DjProgram[]
   }
 }): React.JSX.Element {
@@ -80,24 +77,11 @@ function ListRail({
       {player && (
         <>
           <RailDivider />
-          <RailItem
-            id="similar"
-            label={i18n.t('player.soundsLike')}
-            icon={<AudioWaveform size={22} strokeWidth={1.6} aria-hidden="true" />}
-            on={player.view === 'similar'}
-            onPick={player.onSimilar}
-            testid="rail-similar"
+          <RailMatch
+            on={player.matching}
+            onPick={player.onMatch}
             off={player.loaded ? undefined : i18n.t('player.needsA')}
-            dimmed={!player.similarReady}
-          />
-          <RailItem
-            id="pairs"
-            label={i18n.t('player.pairs')}
-            icon={<MatchingIcon size={22} />}
-            on={player.view === 'pairs'}
-            onPick={player.onPairs}
-            testid="rail-pairs"
-            off={player.loaded ? undefined : i18n.t('player.needsA')}
+            deck={player.deck}
           />
         </>
       )}
@@ -591,10 +575,9 @@ describe('Rail', () => {
     ) => {
       const props = {
         loaded: true,
-        similarReady: true,
-        onSimilar: vi.fn(),
-        onPairs: vi.fn(),
-        view: null,
+        matching: false,
+        deck: 'a' as const,
+        onMatch: vi.fn(),
         programs: ['traktor'] as DjProgram[],
         ...tools,
       }
@@ -616,45 +599,40 @@ describe('Rail', () => {
       return props
     }
 
-    // Finding a B starts from A: what sounds like it and what it already pairs with, one
-    // click away under the programs, and only where the decks are.
-    it('offers the tracks that sound like A and its pairs only in the player', () => {
+    // Finding a B starts from A: its saved pairs, its history and what sounds like it sit
+    // behind one icon under the programs, and only where the decks are.
+    it('offers one Match icon only in the player, naming the deck it suggests for', () => {
       renderTools(null)
+      expect(screen.queryByTestId('rail-match')).toBeNull()
+      cleanup()
+      const props = renderTools({ matching: true, deck: 'b' })
       expect(screen.queryByTestId('rail-similar')).toBeNull()
       expect(screen.queryByTestId('rail-pairs')).toBeNull()
-      cleanup()
-      const props = renderTools({ view: 'pairs' })
-      fireEvent.click(screen.getByTestId('rail-similar'))
-      expect(props.onSimilar).toHaveBeenCalledTimes(1)
-      fireEvent.click(screen.getByTestId('rail-pairs'))
-      expect(props.onPairs).toHaveBeenCalledTimes(1)
-      expect(screen.getByTestId('rail-pairs')).toHaveAttribute('aria-pressed', 'true')
-      expect(screen.getByTestId('rail-similar')).toHaveAttribute('aria-pressed', 'false')
-    })
-
-    // Both search from A's track: with A empty there is nothing to start from, and the
-    // buttons stay in place, dimmed, saying why.
-    it('keeps both off with no track on A', () => {
-      const props = renderTools({ loaded: false })
-      for (const id of ['rail-similar', 'rail-pairs']) {
-        const button = screen.getByTestId(id)
-        expect(button).toHaveAttribute('aria-disabled', 'true')
-        expect(button).toHaveAccessibleDescription(i18n.t('player.needsA'))
-        expect(hoverTooltip(button)).toContain(i18n.t('player.needsA'))
-        fireEvent.click(button)
-      }
-      expect(props.onSimilar).not.toHaveBeenCalled()
-      expect(props.onPairs).not.toHaveBeenCalled()
-    })
-
-    // The engine off is not a dead end: the button looks off but still asks to turn it on.
-    it('invites to turn on the similar engine when it is off', () => {
-      const props = renderTools({ similarReady: false })
-      const button = screen.getByTestId('rail-similar')
-      expect(button).toHaveAttribute('data-dimmed', 'true')
-      expect(button).not.toHaveAttribute('aria-disabled')
+      const button = screen.getByTestId('rail-match')
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      expect(button).toHaveAccessibleName(i18n.t('player.matchFor', { deck: 'B' }))
       fireEvent.click(button)
-      expect(props.onSimilar).toHaveBeenCalledTimes(1)
+      expect(props.onMatch).toHaveBeenCalledTimes(1)
+    })
+
+    // Match searches from A's track: with A empty there is nothing to start from, and the
+    // icon stays in place, dimmed, saying why.
+    it('keeps Match off with no track on A', () => {
+      const props = renderTools({ loaded: false })
+      const button = screen.getByTestId('rail-match')
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toHaveAccessibleDescription(i18n.t('player.needsA'))
+      expect(hoverTooltip(button)).toContain(i18n.t('player.needsA'))
+      fireEvent.click(button)
+      expect(props.onMatch).not.toHaveBeenCalled()
+    })
+
+    // The saved pairs and the history need no sound engine, so with a track on A the icon
+    // never looks off.
+    it('never dims Match while A holds a track', () => {
+      renderTools({})
+      expect(screen.getByTestId('rail-match')).not.toHaveAttribute('data-dimmed')
+      expect(screen.getByTestId('rail-match')).not.toHaveAttribute('aria-disabled')
     })
   })
 })
