@@ -21,9 +21,17 @@ export type DeckTrack = CollectionTrack & { program: DjProgram }
 export type TempoRange = 6 | 10 | 16
 export type Beats = 1 | 2 | 4 | 8 | 16 | 32
 
-// The same tolerance as the declick A/B: a beat slipped by more than this is heard as two
-// kicks, and re-seeking more often than this would stutter deck B.
-const MAX_DRIFT_SEC = 0.02
+// Sync walks a slip back by bending the follower's tempo, as a DJ does with the jog: a seek
+// stalls a media element's clock for about 25 ms, more than a small slip, so seeking each one
+// put the deck behind again and chopped its sound. A slip past PULL_FROM_SEC is a flam the DJ
+// starts to hear; the bend holds until the decks are within ON_BEAT_SEC, since every change of
+// tempo stalls the element's clock a frame and changing it each frame never caught up. Past
+// SEEK_DRIFT_SEC (a stall, a file reopening) bending would take seconds, and one seek costs far
+// less than the slip it fixes. 1 % walks back 10 ms a second, too little to hear in the tempo.
+const PULL_FROM_SEC = 0.01
+const ON_BEAT_SEC = 0.003
+const SEEK_DRIFT_SEC = 0.1
+const BEND = 0.01
 // How far before the drops the rows' ▶ cues both decks: long enough to hear B's beat sit
 // under A's before they break.
 const RUN_UP_BARS = 16
@@ -319,6 +327,9 @@ export function useMixDecks(onStart: () => void): MixDecks {
   // tempo change or a nudge did): sync corrects drift from this offset, never the offset.
   const anchor = useRef<{ a: number; b: number } | null>(null)
   const frame = useRef<number | null>(null)
+  // How far off its tempo the follower runs while sync walks a slip back, put right once sync
+  // lets go.
+  const bend = useRef(0)
   const rest = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Set the moment a suspend is asked for: until it settles the context still reads running,
   // and a deck started then would play into a context about to go quiet.
@@ -483,6 +494,10 @@ export function useMixDecks(onStart: () => void): MixDecks {
     const run = (): void => {
       if (!needed()) {
         frame.current = null
+        if (bend.current) {
+          bend.current = 0
+          applyRates()
+        }
         return
       }
       let wentRound = false
@@ -490,7 +505,8 @@ export function useMixDecks(onStart: () => void): MixDecks {
         if (looping(deck) && deck && goRound(deck)) wentRound = true
       // The loop moved the deck back whole beats on purpose: that is the new offset.
       if (wentRound) setAnchor()
-      const follower = followerOf(settings.current.pair)
+      const { pair } = settings.current
+      const follower = followerOf(pair)
       const f = follower && decks.current[follower]
       const m = follower && decks.current[otherOf(follower)]
       if (
@@ -498,22 +514,34 @@ export function useMixDecks(onStart: () => void): MixDecks {
         f?.el &&
         m?.el &&
         anchor.current &&
-        pinning(decks.current, settings.current.pair, nudging.current)
+        pinning(decks.current, pair, nudging.current)
       ) {
+        // The follower's element runs bent, so the tempos it should keep come from the decks.
+        const base = rateOf(follower, pair, bpms())
         const expected = candidateAt(
           {
             startA: anchor.current[otherOf(follower)],
             startB: anchor.current[follower],
-            rate: f.el.playbackRate / m.el.playbackRate,
+            rate: base / rateOf(otherOf(follower), pair, bpms()),
           },
           m.el.currentTime,
         )
-        if (Math.abs(f.el.currentTime - expected) > MAX_DRIFT_SEC) f.el.currentTime = expected
+        const drift = f.el.currentTime - expected
+        if (Math.abs(drift) > SEEK_DRIFT_SEC) {
+          f.el.currentTime = expected
+          bend.current = 0
+        } else if (Math.abs(drift) > PULL_FROM_SEC) bend.current = drift > 0 ? -BEND : BEND
+        else if (drift * bend.current > -ON_BEAT_SEC * BEND) bend.current = 0
+        const rate = base * (1 + bend.current)
+        if (f.el.playbackRate !== rate) f.el.playbackRate = rate
+      } else if (bend.current) {
+        bend.current = 0
+        applyRates()
       }
       frame.current = requestAnimationFrame(run)
     }
     if (frame.current === null && needed()) frame.current = requestAnimationFrame(run)
-  }, [goRound, setAnchor])
+  }, [goRound, setAnchor, bpms, applyRates])
 
   const halt = useCallback(
     (deck: Deck) => {

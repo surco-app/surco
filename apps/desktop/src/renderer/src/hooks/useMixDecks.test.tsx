@@ -443,6 +443,37 @@ describe('useMixDecks: two decks', () => {
     expect(b.currentTime).toBeCloseTo(startB + 8.01, 6)
   })
 
+  // A seek stalls a media element's clock for longer than the slip it fixes (about 25 ms in
+  // Chromium), so seeking B for every small slip put it behind again and re-seeked it 23 times
+  // a second: B came out chopped, heard as distortion. A DJ walks a small slip back with the
+  // jog, and so does sync: B runs a touch fast or slow until it is on the beat again.
+  it('walks a small slip back by bending B, never seeking it', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    a.currentTime = 10
+    act(() => hook.result.current.b.seek(5000))
+    const startB = b.currentTime
+    a.currentTime = 11
+    const late = startB + 0.8 - 0.03
+    b.currentTime = late
+    frame()
+    expect(b.currentTime).toBe(late)
+    expect(b.playbackRate).toBeGreaterThan(0.8)
+    b.currentTime = startB + 0.8 + 0.03
+    frame()
+    expect(b.playbackRate).toBeLessThan(0.8)
+    b.currentTime = startB + 0.8
+    frame()
+    expect(b.playbackRate).toBeCloseTo(0.8, 9)
+    b.currentTime = late
+    frame()
+    act(() => hook.result.current.a.pause())
+    frame()
+    expect(b.playbackRate).toBeCloseTo(0.8, 9)
+  })
+
   it('leaves B alone without sync, and stops looking once a deck stops', async () => {
     const hook = await loaded()
     const [a, b] = [audioOf('ga'), audioOf('gb')]
