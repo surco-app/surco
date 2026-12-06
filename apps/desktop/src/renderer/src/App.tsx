@@ -102,6 +102,7 @@ import {
 } from './components/MusicReviewColumn'
 import { Overlays } from './components/Overlays'
 import { LivePlayer } from './components/Player'
+import { PlayerDecksPlaceholder } from './components/PlayerDecksFrame'
 import { RekordboxQueuePill } from './components/RekordboxQueuePill'
 import { ResizeHandle } from './components/ResizeHandle'
 import { SessionBand } from './components/SessionBand'
@@ -6197,7 +6198,7 @@ export default function App(): React.JSX.Element {
                 />
               </div>
               {inPlayer && (
-                <Suspense fallback={null}>
+                <Suspense fallback={<PlayerDecksPlaceholder />}>
                   <PlayerDecks
                     mix={mix}
                     onSave={savePlayerPair}

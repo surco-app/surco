@@ -65,6 +65,15 @@ import { CueWave, type WaveCue } from './CueWave'
 import { CueWaveDetail } from './CueWaveDetail'
 import { Knob } from './Knob'
 import { Select } from './Select'
+import {
+  CROSSFADER_ROW_CLASS,
+  deckHeightOf,
+  LANES_CLASS,
+  laneRowsOf,
+  PlayerDecksFrame,
+  useCompactDecks,
+  useShortDecks,
+} from './PlayerDecksFrame'
 import { MatchingIcon } from './SourceIcons'
 import { useSplitMenu } from './SplitButton'
 import { Tooltip } from './Tooltip'
@@ -127,24 +136,6 @@ export type RowDrop = {
   b: (id: string) => void
 }
 
-const COMPACT_QUERY = '(max-height: 979px)'
-// Measured in the app: under 800 px the compact decks still left the list four rows or none.
-const SHORT_QUERY = '(max-height: 799px)'
-
-const onResize = (notify: () => void): (() => void) => {
-  window.addEventListener('resize', notify)
-  return () => window.removeEventListener('resize', notify)
-}
-
-// Below 980 px of window the waves shrink so every control and at least five list rows stay
-// on screen.
-function useCompactDecks(): boolean {
-  return useSyncExternalStore(onResize, () => window.matchMedia?.(COMPACT_QUERY).matches ?? false)
-}
-
-function useShortDecks(): boolean {
-  return useSyncExternalStore(onResize, () => window.matchMedia?.(SHORT_QUERY).matches ?? false)
-}
 type Letter = 'A' | 'B'
 
 // The cue editor's playhead store, fed from the deck's own clock: every frame while it
@@ -1779,9 +1770,7 @@ export function MixDecks({
   const actionsA = deckActions(a, mix.master === 'a')
   const actionsB = deckActions(b, mix.master === 'b')
   useMixKeys(mix, actionsA, actionsB)
-  // Tall enough for djay's channel, Hi, Mid and Low over a fader as long again; under 980 and
-  // 800 px the list keeps its five rows and the waves and faders give way.
-  const deckHeight = short ? 272 : compact ? 300 : 320
+  const deckHeight = deckHeightOf(compact, short)
   // Nothing stops the decks when the view goes: they play on in Lista, where the toolbar's
   // pill says so and stops them, so the DJ edits a track there without breaking the blend.
   return (
@@ -1793,8 +1782,8 @@ export function MixDecks({
       {!short && (
         <div
           data-testid="mix-lanes"
-          style={{ gridTemplateRows: compact ? '64px 64px' : '88px 88px' }}
-          className="relative -mx-8 grid shrink-0 grid-cols-1 gap-y-px border-b border-[var(--color-line)] bg-[var(--color-line)]"
+          style={{ gridTemplateRows: laneRowsOf(compact) }}
+          className={LANES_CLASS}
         >
           <Lane view={a} zoom={zoom} onZoom={onZoom} />
           <Lane view={b} zoom={zoom} onZoom={onZoom} />
@@ -1872,7 +1861,7 @@ export function MixDecks({
         />
       </div>
       {/* The crossfader blends both decks, so it runs under them on a row of its own. */}
-      <div data-testid="mix-crossfader" className="mt-2 flex shrink-0 justify-center">
+      <div data-testid="mix-crossfader" className={CROSSFADER_ROW_CLASS}>
         <Crossfader mix={mix} />
       </div>
     </div>
@@ -1897,10 +1886,7 @@ export const PlayerDecks = memo(function PlayerDecks({
   const compact = useCompactDecks()
   const short = useShortDecks()
   return (
-    <div
-      data-testid="player-decks"
-      className="shrink-0 border-b border-[var(--color-line)] px-8 pb-3"
-    >
+    <PlayerDecksFrame>
       <MixDecks
         mix={mix}
         compact={compact}
@@ -1910,6 +1896,6 @@ export const PlayerDecks = memo(function PlayerDecks({
         rows={rows}
         loadKeys={loadKeys}
       />
-    </div>
+    </PlayerDecksFrame>
   )
 })

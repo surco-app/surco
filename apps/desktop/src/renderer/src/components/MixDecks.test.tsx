@@ -12,6 +12,7 @@ import i18n from '../i18n'
 import { runKeyClaim } from '../lib/spaceClaim'
 import { hoverTooltip } from '../test/tooltip'
 import { MixDecks as MixDecksView, PlayerDecks } from './MixDecks'
+import { PlayerDecksPlaceholder } from './PlayerDecksFrame'
 
 const knobRenders = vi.hoisted(() => ({ count: 0 }))
 vi.mock('./Knob', async (load) => {
@@ -1572,6 +1573,38 @@ describe('the decks in a short window', () => {
     resizeTo(1000)
     expect(screen.getByTestId('mix-decks')).not.toHaveAttribute('data-compact')
     expect(screen.getByTestId('mix-lanes')).toHaveStyle({ gridTemplateRows: '88px 88px' })
+  })
+
+  // The first time the player opens, the decks' chunk can still be on its way. What stands in
+  // for them takes their room to the pixel at every window size, or the tree and the list
+  // below jump down when the decks land.
+  it('reserves the decks’ exact room while their chunk loads', () => {
+    for (const height of [1000, 900, 620]) {
+      windowHeight(height)
+      renderDecks(mixOf())
+      const decks = screen.getByTestId('player-decks')
+      const real = {
+        frame: decks.className,
+        lanes: screen.queryByTestId('mix-lanes')?.className ?? null,
+        rows: screen.queryByTestId('mix-lanes')?.style.gridTemplateRows ?? null,
+        deck: screen.getByTestId('mix-stack-a').style.height,
+        fader: screen.getByTestId('mix-crossfader').className,
+      }
+      cleanup()
+      render(<PlayerDecksPlaceholder />)
+      const frame = screen.getByTestId('player-decks')
+      expect(frame.className).toBe(real.frame)
+      expect(within(frame).getByTestId('player-decks-placeholder')).toHaveAttribute(
+        'aria-hidden',
+        'true',
+      )
+      const lanes = screen.queryByTestId('player-decks-placeholder-lanes')
+      expect(lanes?.className ?? null).toBe(real.lanes)
+      expect(lanes?.style.gridTemplateRows ?? null).toBe(real.rows)
+      expect(screen.getByTestId('player-decks-placeholder-deck').style.height).toBe(real.deck)
+      expect(screen.getByTestId('player-decks-placeholder-fader').className).toBe(real.fader)
+      cleanup()
+    }
   })
 })
 
