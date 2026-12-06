@@ -152,6 +152,23 @@ vi.mock('./components/Toolbar', async (importOriginal) => {
   })
   return { ...real, Toolbar: CountingToolbar }
 })
+// Pass-through SourceTree that can withhold the hook a playlist is named through, for the
+// Matching fallback when no tree is there to take the name.
+const { treeNaming } = vi.hoisted(() => ({ treeNaming: { withheld: false } }))
+vi.mock('./components/SourceTree', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./components/SourceTree')>()
+  function NamingSourceTree(
+    props: React.ComponentProps<typeof real.SourceTree>,
+  ): React.JSX.Element {
+    return (
+      <real.SourceTree
+        {...props}
+        newPlaylistRef={treeNaming.withheld ? undefined : props.newPlaylistRef}
+      />
+    )
+  }
+  return { ...real, SourceTree: NamingSourceTree }
+})
 vi.mock('./lib/triage', async (importOriginal) => {
   const real = await importOriginal<typeof import('./lib/triage')>()
   const sortTracks: typeof real.sortTracks = (tracks, sortBy, dir) => {
@@ -9148,6 +9165,44 @@ describe('App source playlists', () => {
       fireEvent.click(screen.getByTestId('matching-create-playlist'))
       expect(await screen.findByTestId('source-tree-name')).toHaveFocus()
       expect(screen.getByTestId('sidebar-peek')).toHaveAttribute('data-open')
+    })
+
+    // A click on Create playlist that did nothing would read as a broken button, so with no
+    // tree to name the playlist in it is made under its default name.
+    it('creates the playlist as Matching when no tree is there to name it in', async () => {
+      const editPlaylist = vi
+        .fn<ProgramReads['editPlaylist']>()
+        .mockResolvedValue({ applied: true, createdId: 'new' })
+      treeNaming.withheld = true
+      try {
+        await openFactory({
+          dj: djReads({
+            rekordbox: {
+              matching: vi.fn<ProgramReads['matching']>().mockResolvedValue([['r3', 'r1']]),
+              playlist: vi
+                .fn<ProgramReads['playlist']>()
+                .mockImplementation(async (id) =>
+                  id === MATCHING_ID ? ALL_ENTRIES : FACTORY_ENTRIES,
+                ),
+              editPlaylist,
+            },
+          }),
+        })
+        fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+        await waitFor(() => expect(titles()).toHaveLength(2))
+        fireEvent.click(screen.getByTestId('matching-create-playlist'))
+        await waitFor(() => expect(editPlaylist).toHaveBeenCalled())
+      } finally {
+        treeNaming.withheld = false
+      }
+      expect(screen.queryByTestId('source-tree-name')).not.toBeInTheDocument()
+      expect(editPlaylist.mock.calls[0][0]).toMatchObject({
+        kind: 'create',
+        parentId: 'root',
+        name: 'Matching',
+        folder: false,
+        tracks: [{ contentId: 'r3' }, { contentId: 'r1' }],
+      })
     })
 
     it('keeps Create playlist in the sticky list header, so it stays in reach after scrolling to the blocks', async () => {

@@ -5943,21 +5943,23 @@ export default function App(): React.JSX.Element {
                                         selectedIdSet,
                                       ).map((group) => group.map(trackRef)),
                                     )
-                                    if (!showSidebar) setSidebarPeek(true)
-                                    newPlaylistRef.current?.run({
-                                      name: tr('sources.matching'),
-                                      onName: (name) =>
-                                        void editRekordbox(
-                                          {
-                                            kind: 'create',
-                                            parentId: 'root',
-                                            name,
-                                            folder: false,
-                                            tracks,
-                                          },
+                                    const create = (name: string): void =>
+                                      void editRekordbox(
+                                        {
+                                          kind: 'create',
+                                          parentId: 'root',
                                           name,
-                                        ),
-                                    })
+                                          folder: false,
+                                          tracks,
+                                        },
+                                        name,
+                                      )
+                                    const field = newPlaylistRef.current
+                                    // With no tree to name it in, a click that did nothing
+                                    // would read as a broken button.
+                                    if (!field) return create(tr('sources.matching'))
+                                    if (!showSidebar) setSidebarPeek(true)
+                                    field.run({ name: tr('sources.matching'), onName: create })
                                   }}
                                 />
                               ) : undefined
