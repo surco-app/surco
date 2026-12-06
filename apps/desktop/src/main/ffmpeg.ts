@@ -10,7 +10,7 @@ import { composeMeta } from '../shared/composeAccents'
 import { beyondVersionReach, VERSION_GAP_SEC } from '../shared/copyVersion'
 import { customTagName } from '../shared/customFields'
 import { DEFAULT_DECLICK, declickCacheSuffix, declickFilter } from '../shared/declick'
-import { errorWithKey } from '../shared/errorKeys'
+import { errorKeyOf, errorWithKey } from '../shared/errorKeys'
 import { forcedInputArgs } from '../shared/inputFormat'
 import { bpmText } from '../shared/metadata'
 import { formatRatingTag, starsToRating, starsToWmpRating } from '../shared/rating'
@@ -850,12 +850,30 @@ async function readMetaUncached(input: string, full = true): Promise<MetaRead | 
   } catch (err) {
     // A probe failure leaves an editable row with no tags/duration/cover — the same
     // degraded state the three granular reads reached when each failed on its own.
-    // Logged as an error because a user's report carries only error entries, and without
-    // this line it showed the refusal to write but never which file failed to read nor why.
-    const reason = firstErrorLine(String((err as { stderr?: unknown })?.stderr ?? '').trim())
-    log.error(`metadata read failed for ${basename(input)}: ${reason || String(err)}`)
+    logReadFailure(input, err)
     return null
   }
+}
+
+const loggedReadFailures = new Set<string>()
+
+// A user's report carries only error entries, and without this line it showed the refusal to
+// write but never which file failed to read nor why. Once per file: a failed read is never
+// cached, so each later look at the row reads it again. A cancel or a moved file is no fault
+// of the file, and the row already says it is missing.
+function logReadFailure(input: string, err: unknown): void {
+  if (isAbortError(err) || errorKeyOf(String((err as Error)?.message)) === 'fileMissing') return
+  if (loggedReadFailures.has(input)) return
+  loggedReadFailures.add(input)
+  const stderr = String((err as { stderr?: unknown })?.stderr ?? '').trim()
+  const message = String((err as Error)?.message ?? err)
+    .split('\n')[0]
+    .replace(/^Command failed:.*/, '')
+  const timedOut = (err as { killed?: unknown })?.killed === true ? 'timed out' : ''
+  const reason = firstErrorLine(stderr) || message || timedOut || 'unknown'
+  log.error(
+    `metadata read failed for ${basename(input)}: ${reason.replaceAll(input, basename(input))}`,
+  )
 }
 
 // Every value of the tags ffmpeg listed by one (see foreignListsOf), and the rows it left out.

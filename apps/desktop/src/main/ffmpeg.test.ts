@@ -32,6 +32,7 @@ import {
   propertiesFromProbe,
   qualityPins,
   readMeta,
+  readMetaLight,
   readTags,
   SPECTRUM_TOP_HZ,
   settleQuality,
@@ -2598,6 +2599,46 @@ describe('readMeta', () => {
     const line = String(error.mock.calls[0]?.[0])
     expect(line).toMatch(/^metadata read failed for garbage\.mp3: [^\n]+$/)
     expect(line).not.toContain('Command failed')
+    error.mockRestore()
+  })
+
+  // ffprobe's last line names the file by its whole path, and a report must not carry the
+  // DJ's user name and folder layout.
+  it('keeps the folders out of the reason it logs', async () => {
+    const garbage = join(testDir, 'garbage.wav')
+    writeFileSync(garbage, Buffer.from('not audio at all, just text'.repeat(40)))
+    const error = vi.spyOn(log, 'error').mockImplementation(() => {})
+
+    await readMeta(garbage)
+
+    const line = String(error.mock.calls[0]?.[0])
+    expect(line).toMatch(/^metadata read failed for garbage\.wav: [^\n]+$/)
+    expect(line).not.toContain(testDir)
+    error.mockRestore()
+  })
+
+  // A failed read is never cached, so every later look at the row reads it again: logging
+  // each attempt would bury the one line a report has room for.
+  it('logs a file that keeps failing only once', async () => {
+    const garbage = join(testDir, 'again.mp3')
+    writeFileSync(garbage, Buffer.from('not audio at all, just text'.repeat(40)))
+    const error = vi.spyOn(log, 'error').mockImplementation(() => {})
+
+    await readMeta(garbage)
+    await readMeta(garbage)
+    await readMetaLight(garbage)
+
+    expect(error.mock.calls.filter(([l]) => String(l).includes('again.mp3'))).toHaveLength(1)
+    error.mockRestore()
+  })
+
+  // A moved file already shows as missing in its row; it is an ordinary state, not an error.
+  it('logs nothing for a file that is no longer there', async () => {
+    const error = vi.spyOn(log, 'error').mockImplementation(() => {})
+
+    await readMeta(join(testDir, 'gone.mp3'))
+
+    expect(error).not.toHaveBeenCalled()
     error.mockRestore()
   })
 
