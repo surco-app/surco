@@ -1312,6 +1312,7 @@ export interface SourcePlaylistEntry {
 export interface PlaylistTrackRef {
   contentId?: string
   paths: string[]
+  separator?: true
 }
 
 export interface CollectionTrack {
