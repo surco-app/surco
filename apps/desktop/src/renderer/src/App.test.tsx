@@ -13349,8 +13349,9 @@ describe('App player mode', () => {
     toPlayer()
     fireEvent.click(screen.getAllByTestId('track-row')[0])
     await act(async () => all([entry('/m/a.wav'), entry('/m/b.wav')]))
-    // Long enough for a load to reach the deck's head, as it does in the test above.
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 200)))
+    // A load puts its title on the deck's head as soon as the collection's arrival settles, as
+    // the test above sees; one more flush settles it without waiting on the clock.
+    await act(async () => {})
     expect(screen.getByTestId('mix-deck-a')).not.toHaveTextContent('a.wav')
     expect(screen.getByTestId('mix-deck-a')).not.toHaveTextContent('b.wav')
   })
