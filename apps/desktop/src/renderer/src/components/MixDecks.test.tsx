@@ -1100,7 +1100,7 @@ describe('the two decks', () => {
       g.getAttribute('data-group'),
     )
 
-  // rekordbox keeps the controls pressed most beside the mixer: Sync and the tempo fader at
+  // rekordbox keeps the controls pressed most beside the mixer: Sync and Master at
   // the inner edge, the pads, used least while mixing, at the outer one.
   it('deck A runs pads, loop, cue and play, platter, then sync next to the mixer', () => {
     renderDecks(mixOf())
@@ -1111,6 +1111,17 @@ describe('the two decks', () => {
   it('deck B mirrors A so its most used controls also sit next to the mixer', () => {
     renderDecks(mixOf())
     expect(groupsOf('b')).toEqual(['side', 'platter', 'cueplay', 'loop', 'pads'])
+  })
+
+  // Beside the mixer's channel faders the tempo fader read as a third channel: it stands on
+  // the platter's side of Sync and Master, so the deck's buttons part it from the mixer.
+  it("keeps each tempo fader on the platter's side of the deck's buttons", () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      const side = deck(letter).getByTestId(`mix-side-${letter}`)
+      expect(side.firstElementChild).toContainElement(within(side).getByTestId('mix-tempo'))
+      expect(side.lastElementChild).toBe(within(side).getByTestId(`mix-side-main-${letter}`))
+    }
   })
 
   // Moving the controls into one row must not change what any of them does on either deck.

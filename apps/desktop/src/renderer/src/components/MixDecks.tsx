@@ -1039,6 +1039,9 @@ function DeckPanel({
       style={flow}
       className="flex shrink-0 gap-1.5"
     >
+      {/* On the platter's side of the buttons: beside the mixer's channel faders it read as a
+          third channel. */}
+      <TempoSlider letter={letter} deck={deck} />
       <div data-testid={`mix-side-main-${id}`} className="flex w-16 flex-col gap-1.5">
         <button
           type="button"
@@ -1092,11 +1095,10 @@ function DeckPanel({
           )}
         </button>
       </div>
-      <TempoSlider letter={letter} deck={deck} />
     </div>
   )
   const platter = <Platter key="platter" view={view} hint={hint} />
-  // Outside in: pads, loop, Cue and Play, platter, then Sync and the tempo next to the mixer,
+  // Outside in: pads, loop, Cue and Play, platter, then the tempo and Sync next to the mixer,
   // where rekordbox keeps what is pressed most. B is A seen in a mirror.
   const groups = [pads, loops, cuePlay, platter, side]
   // Each deck spans its own column and the one beside the mixer, sharing the rows' tracks, so
