@@ -1,0 +1,110 @@
+# Match en el Reproductor
+
+Conversación con Vicent del 06/12. Rama `mezcla-matching`, worktree `similar-show-more`.
+Continúa `2026-12-05-reproductor-design.md`. Lo que aquí cambia manda sobre aquel.
+
+## Por qué
+
+Vicent: «no quiero que Surco compita con las otras apps, sino que usemos sus listas de
+reproducción para que cualquier usuario pueda usar las carpetas que quiera de sus playlists.
+Pero la idea principal es que ayudemos a los DJs a encontrar las mejores pistas. Eso debería ser
+el foco principal».
+
+Mientras suena una pista en A, Surco ayuda a encontrar la mejor B. Si suena una base, propone
+cantaditas. Si suena una cantadita, propone las bases que mejor suenan con ella. Si una gusta,
+«Guardar pareja» la deja hecha en el programa DJ.
+
+**Éxito.** Con una base sonando en A, un clic en Match enseña las parejas guardadas, las que
+sueles pinchar con ella y cantaditas que suenan bien con ella. Se prueba una en B en el compás y
+se guarda la que gusta.
+
+## Decidido por Vicent
+
+1. **Dos vías para llegar a B.**
+   - **A mano:** el árbol de playlists del programa, igual que en rekordbox.
+   - **Con el icono Match:** Surco sugiere qué poner con lo que suena en A.
+2. **Match junta lo que hoy está repartido.**
+   - Primero las parejas guardadas.
+   - Después las que el DJ suele pinchar con esa pista, sacadas de su historial.
+   - Por último las que propone el modelo de Google (YAMNet, «Suenan parecido»), con el tipo
+     contrario delante: cantados si suena una base y bases si suena un cantado. Ese orden ya
+     existe en `shared/similar.ts`.
+3. **Los decks se quedan como están.** Vicent: «cuando un DJ busca canciones, pone una, para,
+   busca, pone otra, empiezan a sonar las dos, igual necesita pulsar el EQ de una, el EQ de la
+   otra. Todas esas cosas las necesitamos».
+4. **Match es una vista de la lista** (opción 1 de tres). Al pulsar el icono del raíl, la lista
+   de abajo enseña las sugerencias para A. Al salir, con Esc o con el icono, vuelve la playlist
+   donde estaba. Se descartaron:
+   - una tira fija entre decks y lista, porque se come unas 3 filas;
+   - un panel a la derecha, porque quita ancho y corta títulos.
+5. **El raíl del Reproductor solo tiene los programas DJ activos en Ajustes.** Archivos y Music
+   no salen en él. El interruptor Lista | Reproductor está siempre disponible. Desde Archivos o
+   Music abre el último programa DJ usado. Es la tarea 14 ya escrita.
+
+## Propuesto por mí (corregible)
+
+- **Un solo botón.** «Suenan como» y «Parejas» dejan de ser dos botones del raíl y pasan a ser
+  uno, **Match**. Su tooltip es «Qué poner con A», o con B si la semilla es B. Va bajo el
+  separador, donde estaban los dos.
+- **Dónde busca.** En toda la colección del programa de A, no en la carpeta abierta. Responde a
+  «¿qué pongo ahora?» sin saber dónde mirar. Para acotar está la vía manual.
+- **Grupos y orden.** Tres grupos en este orden: ★ pareja guardada, ↻ la pinchas con ella y
+  ∿ suena bien.
+  - Cada pista sale una vez, en el grupo más alto.
+  - Dentro de ★ y ↻ se usa el orden que ya tienen hoy en Matching.
+  - Dentro de ∿ se usa el orden de `shared/similar.ts`, con el tipo contrario primero entre el
+    2 % más parecido, hasta `SIMILAR_VIEW_LIMIT`.
+  - No se reordena por tono ni BPM. Las columnas respecto a A ya lo marcan, y los filtros
+    «Tono que encaja» y «BPM ±6 %» acotan si se quiere.
+- **Por qué sale cada fila.** Lo dice un icono en la ranura que hoy ocupa `row-pair`, con su
+  `aria-label` y su tooltip: ★, ↻ o ∿. Fuera de Match, la ranura sigue marcando solo las parejas
+  de A, como ahora.
+- **Semilla A | B.** El segmentado de la fila Todas / Orden se queda y cambia la semilla a B.
+- **Sin el motor de parecidas** (apagado o descargando), Match enseña ★ y ↻. En la fila
+  Todas / Orden va una pastilla «Activar Suenan parecido», que hace la misma invitación de hoy
+  (`enableSimilar`). El botón Match nunca se atenúa por el motor. Solo se atenúa con A vacío.
+- **Sin nada que sugerir**, se ve el estado vacío de la lista con un texto corto: «Aún no hay
+  sugerencias para esta pista».
+- **Leer las parejas.** Mientras se leen, se ve el esqueleto de carga. Si la lectura falla, la
+  lista sale vacía. Nunca se ve otra playlist bajo el chip de Match.
+- **Teclas.** Match se abre y se cierra con una tecla configurable. La elige quien lo monte,
+  libre en el registro, y queda en el informe.
+
+## Objetivos
+
+- Un icono Match en el raíl del Reproductor que junte parejas, historial y parecidas para la
+  pista de A o de B.
+- Cada fila dice en un icono por qué sale.
+- Cargar desde Match es igual que desde cualquier fila: arrastrar, ↵, ⇧↵, ⇧← ⇧→ o el menú.
+
+## No objetivos
+
+- Cambiar los decks.
+- Buscar fuera de las pistas del DJ, en catálogos o tiendas.
+- Un modelo nuevo o reentrenar la sonda de voz.
+
+## Anti-objetivos (sería un fracaso aunque funcione)
+
+- Que Match pida reescuchar pistas o suba un namespace de caché.
+- Que Match escriba en la biblioteca DJ sin que el DJ pulse «Guardar pareja».
+- Que haya dos listas con reglas distintas. Match es la lista de siempre con otras entradas.
+- Que Match quite filas en un portátil o mueva la interfaz al abrirse.
+
+## Restricciones
+
+- Reutilizar el mecanismo de vista que ya usan «Suenan como» y «Parejas» en `App.tsx`
+  (`similarTo`, `similarEntries`, `pairViewPaths`, `savedPairsOf`, `suggestedFor…`). Se borra lo
+  que quede sin uso, incluidos los botones `rail-similar` y `rail-pairs` y sus claves de
+  i18n.
+- Los ids de deck siguen siendo los del programa. Ninguna ruta pelada llega a main.
+- Textos en 8 idiomas con tuteo, sin «—» ni «:» explicativo.
+- UI mínima: iconos con `aria-label`. Sin saltos.
+- Atenuar, no ocultar.
+
+## Lo que queda a quien lo monte
+
+- El nombre exacto del icono y de las claves.
+- La tecla de Match.
+- Cómo se combinan las tres fuentes en `similarEntries` sin un render vacío.
+- Qué tests de «Suenan como» y «Parejas» se convierten en tests de Match. Cada aserción que
+  cambie se avisa antes del commit.
