@@ -579,6 +579,7 @@
     "offLibrary": "Não está na biblioteca do programa",
     "dropHint": "Arraste uma faixa ou pressione {{key}}",
     "dropHintNoKey": "Arraste uma faixa para cá",
+    "call": "Call",
     "dropHere": "Solte para carregar"
   },
   "commands": {

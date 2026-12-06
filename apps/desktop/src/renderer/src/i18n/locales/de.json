@@ -579,6 +579,7 @@
     "offLibrary": "Nicht in der Bibliothek des Programms",
     "dropHint": "Zieh einen Track hierher oder drück {{key}}",
     "dropHintNoKey": "Zieh einen Track hierher",
+    "call": "Call",
     "dropHere": "Zum Laden loslassen"
   },
   "commands": {

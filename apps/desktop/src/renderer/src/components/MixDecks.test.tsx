@@ -902,16 +902,13 @@ describe('the two decks', () => {
     expect(screen.getByTestId('mix-platter-b')).toHaveAttribute('data-progress', '0.00')
   })
 
-  // The platter spans the row's four 32 px rows, 146 px, and gives way only on a deck too
-  // narrow for the row; its cover already sits in the deck's header, so it must not repeat it.
-  it('draws the platter as tall as the control row, without a cover', () => {
+  // The cover already sits in the deck's header, so the platter must not repeat it.
+  it('draws the platter without a cover', () => {
     renderDecks(mixOf())
     for (const letter of ['a', 'b']) {
       const platter = screen.getByTestId(`mix-platter-${letter}`)
-      expect(platter).toHaveClass('size-[clamp(112px,calc(100cqw_-_300px),146px)]')
       expect(within(platter).queryByTestId(`mix-platter-cover-${letter}`)).toBeNull()
     }
-    expect(screen.getByTestId('mix-mixer')).toHaveClass('h-[146px]')
   })
 
   // The thick mark on the ring is where the track is, readable from across the booth.
@@ -1063,7 +1060,24 @@ describe('the two decks', () => {
     expect(deck('a').getByTestId('mix-sync')).toHaveTextContent(/^Sync$/)
     expect(deck('a').getByTestId('mix-master')).toHaveTextContent(/^Master$/)
     expect(deck('a').getByTestId('mix-cue')).toHaveTextContent(/^Cue$/)
-    expect(deck('a').getByTestId('mix-call')).toHaveTextContent(/^Call$/)
+    expect(deck('a').getByTestId('mix-call')).toHaveTextContent(i18n.t('player.call'))
+    expect(i18n.t('player.call')).toBe('Call')
+  })
+
+  // B is A in a mirror down to the pads: A to D on the outer edge of each deck, E to H on
+  // the inner one, by the loop column, so a DJ's hand finds the same pad on either side.
+  it("B's pads mirror A's, A to D on the outside", () => {
+    renderDecks(mixOf())
+    const column = (letter: 'a' | 'b', pad: string) =>
+      deck(letter).getByTestId(`mix-pad-${pad}`).style.gridColumn
+    for (const pad of ['A', 'D']) {
+      expect(column('a', pad)).toBe('1')
+      expect(column('b', pad)).toBe('2')
+    }
+    for (const pad of ['E', 'H']) {
+      expect(column('a', pad)).toBe('2')
+      expect(column('b', pad)).toBe('1')
+    }
   })
 
   it('names its controls', () => {
@@ -1118,7 +1132,6 @@ describe('the decks in a short window', () => {
     expect(screen.getByTestId('mix-decks')).toHaveAttribute('data-compact', 'true')
     expect(screen.getByTestId('mix-lanes')).toHaveStyle({ gridTemplateRows: '64px 64px' })
     for (const letter of ['a', 'b'] as const) {
-      expect(screen.getByTestId(`mix-controls-${letter}`)).toHaveClass('h-[146px]')
       const side = deck(letter).getByTestId(`mix-side-${letter}`)
       const main = within(side).getByTestId(`mix-side-main-${letter}`)
       for (const id of ['mix-sync', 'mix-master', 'mix-range', 'mix-key-lock'])

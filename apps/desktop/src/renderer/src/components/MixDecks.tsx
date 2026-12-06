@@ -867,7 +867,7 @@ function DeckPanel({
       data-testid={`mix-pads-${id}`}
       data-group="pads"
       // On the narrowest window a tighter gap leaves each pad room for its letter.
-      className="grid min-w-0 flex-[1_1_128px] grid-flow-col grid-cols-2 grid-rows-4 gap-1.5 @max-[30rem]:gap-x-1"
+      className="grid min-w-0 flex-[1_1_128px] grid-cols-2 grid-rows-4 gap-1.5 @max-[30rem]:gap-x-1"
     >
       {HOT_KINDS.map((kind, index) => {
         const hot = view.cues.find((c) => c.kind === kind)
@@ -882,6 +882,8 @@ function DeckPanel({
             aria-label={tr('editor.cues.selectedHot', { letter: padLetter })}
             disabled={!actions.pads[index]}
             onClick={actions.pads[index]}
+            // A to D on the deck's outer edge, E to H by the loop column: on B, the right.
+            style={{ gridColumn: index < 4 !== mirrored ? 1 : 2, gridRow: (index % 4) + 1 }}
             className={`press @container flex h-8 min-w-0 items-center gap-1 overflow-hidden rounded-lg bg-[var(--color-panel-2)] px-1.5 text-left text-xs leading-none ${
               hot
                 ? 'text-fg transition-colors hover:bg-[var(--color-hover)] motion-reduce:transition-none'
@@ -938,7 +940,7 @@ function DeckPanel({
           aria-hidden="true"
           className="text-xs font-medium text-fg-muted"
         >
-          Call
+          {tr('player.call')}
         </span>
         <button
           type="button"

@@ -579,6 +579,7 @@
     "offLibrary": "No és a la biblioteca del programa",
     "dropHint": "Arrossega una pista o prem {{key}}",
     "dropHintNoKey": "Arrossega una pista aquí",
+    "call": "Call",
     "dropHere": "Deixa anar per carregar"
   },
   "commands": {
