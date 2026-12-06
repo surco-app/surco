@@ -5,6 +5,7 @@ import type { PlaylistTrackRef, RekordboxPlaylistEdit } from '../shared/types'
 import {
   type FindOptions,
   isAmbiguous,
+  rekordboxStoredPath,
   STREAMING_FILE_TYPE,
   type TrackFinder,
   trackFinder,
@@ -295,11 +296,18 @@ export function separatorContent(db: Db): string | null {
 
 // Surco's own separator is also found by its file, so a row whose title was filled in later
 // (no longer a separator by IS_SEPARATOR) is never added to the collection a second time.
+// Surco stored that path itself, so it is asked for as insertContent wrote it, without
+// reading the whole collection on the main thread.
 export function separatorFor(db: Db, surcoPath: string | null): string | null {
   const own = separatorContent(db)
   if (own !== null || surcoPath === null) return own
-  const match = trackFinder(db)(surcoPath, { quiet: true })
-  return match && !isAmbiguous(match) ? match.id : null
+  const row = db
+    .prepare(
+      `SELECT ID FROM djmdContent
+        WHERE FolderPath = ? AND coalesce(rb_local_deleted, 0) = 0 ORDER BY ID LIMIT 1`,
+    )
+    .get(rekordboxStoredPath(surcoPath.normalize('NFC'))) as { ID: string } | undefined
+  return row ? String(row.ID) : null
 }
 
 export function insertSeparator(

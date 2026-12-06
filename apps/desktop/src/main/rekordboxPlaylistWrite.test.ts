@@ -1339,6 +1339,23 @@ describe('separators between Matching blocks in a new playlist', () => {
     expect(contents(path, second.createdId as string)).toEqual(['101', sep, '102', sep, '103'])
   })
 
+  // A title typed on Surco's blank second in rekordbox makes it no separator by what it is;
+  // found by its file, it is still never added a second time.
+  it("reuses Surco's separator by its file once the DJ gave it a title", async () => {
+    const path = await collection(OWN_SEPARATOR_GONE)
+    const surco = await surcoFacts()
+    const refs = [{ contentId: '101', paths: [] }, SEP, { contentId: '102', paths: [] }]
+    await create(path, refs, surco, 'Uno')
+    const db = openRekordboxDb(path)
+    if (!db) throw new Error('did not open')
+    db.prepare('UPDATE djmdContent SET Title = ? WHERE FolderPath = ?').run('Break', surco.path)
+    db.close()
+    const second = await create(path, refs, surco, 'Dos')
+    const rows = rowsOf(path, surco.path)
+    expect(rows).toHaveLength(1)
+    expect(contents(path, second.createdId as string)).toEqual(['101', String(rows[0].ID), '102'])
+  })
+
   // On a CDJ the break must still sit between the blocks, be copied once however often it
   // is used, and never be counted as music; every USB count leaves out what reads as one.
   it('takes the breaks to a USB as one blank separator, in place and out of the counts', async () => {
