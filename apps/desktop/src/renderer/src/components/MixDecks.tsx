@@ -45,7 +45,7 @@ import { cueProgramOf } from '../lib/cuePrograms'
 import { createDragDepth } from '../lib/dragDepth'
 import { formatTime } from '../lib/duration'
 import { isTypingTarget } from '../lib/keymap'
-import { barBeat, barsToDrop, keyHint } from '../lib/mixTest'
+import { barBeat, keyHint } from '../lib/mixTest'
 import { formatFixed } from '../lib/numberFormat'
 import { carriesOnlyFiles, clearDraggedRows, grabbedRow, ownRowsDropped } from '../lib/reorderDrag'
 import { cueLetter } from '../lib/rowCues'
@@ -64,7 +64,7 @@ import {
 } from '../lib/vuMeter'
 import { AtHead } from './CuesSection'
 import { CueWave, type WaveCue } from './CueWave'
-import { CueWaveDetail } from './CueWaveDetail'
+import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { Knob } from './Knob'
 import { Select } from './Select'
 import {
@@ -258,21 +258,11 @@ function useDeckView(letter: Letter, deck: MixDeckControls, track?: CollectionTr
   }
 }
 
-function Badge({
-  letter,
-  dim = false,
-  small = false,
-}: {
-  letter: Letter
-  dim?: boolean
-  small?: boolean
-}): React.JSX.Element {
+function Badge({ letter }: { letter: Letter }): React.JSX.Element {
   return (
     <span
       aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center font-semibold text-[var(--color-on-accent)] ${
-        small ? 'h-4 w-4 rounded text-label' : 'h-[22px] w-[22px] rounded-md text-xs'
-      } ${BADGE[letter]} ${dim ? 'opacity-40' : ''}`}
+      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded text-label font-semibold text-[var(--color-on-accent)] ${BADGE[letter]}`}
     >
       {letter}
     </span>
@@ -311,16 +301,13 @@ function Lane({
   zoom,
   onZoom,
   testid = `mix-lane-${view.letter.toLowerCase()}`,
-  countdown = true,
 }: {
   view: DeckView
   zoom: number
   onZoom: (dir: 'in' | 'out') => void
   testid?: string
-  // Off on the deck's own wave: the waves on top already say it.
-  countdown?: boolean
 }): React.JSX.Element {
-  const { t: tr, i18n } = useTranslation()
+  const { t: tr } = useTranslation()
   const { letter, deck, track, head, analysed, loading, loaded } = view
   const contentId = track?.contentId
   const [shownFor, setShownFor] = useState<string | undefined>()
@@ -336,32 +323,6 @@ function Lane({
         data-testid="mix-detail-slot"
         className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
       >
-        {countdown && (
-          <div className="pointer-events-none absolute bottom-2 left-3 z-20 flex items-center gap-1.5 rounded-lg bg-[var(--color-panel)]/80 py-0.5 pr-2 pl-0.5 backdrop-blur-sm">
-            <Badge letter={letter} dim={!track} />
-            <Slot
-              testid="mix-to-drop"
-              widest={tr('editor.mixDropIn', { bars: formatFixed(888.8, 1, i18n.language) })}
-              className="whitespace-nowrap text-xs font-semibold text-[var(--color-fg)]"
-            >
-              <AtHead
-                head={head}
-                of={(ms) => {
-                  const bars = barsToDrop(view.beats, deck.drops, ms)
-                  return bars === null ? null : Math.floor(bars * 10) / 10
-                }}
-              >
-                {(bars) =>
-                  bars !== null && (
-                    <span data-testid="mix-to-drop" className="col-start-1 row-start-1">
-                      {tr('editor.mixDropIn', { bars: formatFixed(bars, 1, i18n.language) })}
-                    </span>
-                  )
-                }
-              </AtHead>
-            </Slot>
-          </div>
-        )}
         {analysed ? (
           <div
             data-testid="mix-wave-fade"
@@ -1224,13 +1185,7 @@ function DeckPanel({
       // the deck's.
       className="relative grid min-h-0 flex-1 overflow-hidden bg-[var(--color-field)]"
     >
-      <Lane
-        view={view}
-        zoom={zoom}
-        onZoom={onZoom}
-        testid={`mix-deck-wave-${id}`}
-        countdown={false}
-      />
+      <Lane view={view} zoom={zoom} onZoom={onZoom} testid={`mix-deck-wave-${id}`} />
       {track && (
         <span
           data-testid="mix-deck-now"
@@ -1422,7 +1377,7 @@ function DeckPanel({
           className="deck-veil absolute -inset-y-1.5 inset-x-0 flex items-center justify-center rounded-xl"
         >
           <span className="flex items-center gap-1.5 rounded-full bg-[var(--color-panel)] py-1 pr-3 pl-1.5 text-xs font-semibold text-fg shadow-[var(--shadow-float)]">
-            <Badge letter={letter} small />
+            <Badge letter={letter} />
             {tr('player.dropHere')}
           </span>
         </div>
@@ -1821,6 +1776,14 @@ export function MixDecks({
         >
           <Lane view={a} zoom={zoom} onZoom={onZoom} />
           <Lane view={b} zoom={zoom} onZoom={onZoom} />
+          {/* One zoom for both waves, so their bars stay comparable, where the drop chips were:
+              at the left edge, centred across the two lanes. */}
+          <div
+            data-testid="mix-zoom"
+            className="absolute top-1/2 left-3 z-40 -translate-y-1/2 rounded-lg bg-[var(--color-panel)]/80 backdrop-blur-sm"
+          >
+            <CueZoom row bars={zoom} onZoom={onZoom} onReset={() => setZoom(DEFAULT_ZOOM_BARS)} />
+          </div>
           <span
             data-testid="mix-now"
             aria-hidden="true"

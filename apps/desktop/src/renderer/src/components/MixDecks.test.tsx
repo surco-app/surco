@@ -879,21 +879,60 @@ describe('the two decks', () => {
     expect(mix.setQuantize).toHaveBeenCalledWith(false)
   })
 
-  // The countdown a DJ reads before bringing the other track in: bars to this deck's next
-  // drop, gone once the last one has passed. It sits inside the wave so the lane can stay low.
-  it('counts each lane down to its next drop inside the lane', async () => {
+  // Vicent found the «drop in N bars» chips on the two top waves irrelevant: they are gone from
+  // every wave, with their words, and a zoom stands where they were.
+  it('draws no drop countdown on any wave', () => {
     const mix = mixOf()
     mix.a = { ...mix.a, drops: [20_000], position: () => 4_000 }
     mix.b = { ...mix.b, drops: [2_000], position: () => 4_000 }
     renderDecks(mix)
-    await waitFor(() =>
-      expect(lane('a').getByTestId('mix-to-drop')).toHaveTextContent('drop in 8.0 bars'),
-    )
-    expect(lane('b').queryByTestId('mix-to-drop')).toBeNull()
-    expect(lane('b').getByTestId('mix-to-drop-sizer')).toBeInTheDocument()
-    expect(lane('a').getByTestId('mix-detail-slot')).toContainElement(
-      lane('a').getByTestId('mix-to-drop'),
-    )
+    expect(screen.queryAllByTestId(/^mix-to-drop/)).toHaveLength(0)
+    expect(i18n.exists('editor.mixDropIn')).toBe(false)
+  })
+
+  // One zoom for both top waves, as djay's, so their bars stay comparable: a single control at
+  // the left edge, between the two lanes, and what it does shows in both at once.
+  describe('the top waves share one zoom', () => {
+    const barsShown = () => ({
+      a: lane('a').getAllByTestId('mix-bar-number').length,
+      b: lane('b').getAllByTestId('mix-bar-number').length,
+    })
+
+    it('has a single zoom control, in the top waves, centred between the lanes', () => {
+      renderDecks(mixOf())
+      const control = screen.getByTestId('mix-zoom')
+      expect(screen.getAllByTestId('cue-zoom')).toHaveLength(1)
+      expect(control).toContainElement(screen.getByTestId('cue-zoom'))
+      expect(screen.getByTestId('mix-lanes')).toContainElement(control)
+      expect(lane('a').queryByTestId('cue-zoom')).toBeNull()
+      expect(lane('b').queryByTestId('cue-zoom')).toBeNull()
+    })
+
+    it('zooms in and out on both waves together', () => {
+      renderDecks(mixOf())
+      const start = barsShown()
+      expect(start.a).toBeGreaterThan(0)
+      fireEvent.click(screen.getByTestId('cue-zoom-in'))
+      const closer = barsShown()
+      expect(closer.a).toBeLessThan(start.a)
+      expect(closer.b).toBeLessThan(start.b)
+      fireEvent.click(screen.getByTestId('cue-zoom-out'))
+      fireEvent.click(screen.getByTestId('cue-zoom-out'))
+      const wider = barsShown()
+      expect(wider.a).toBeGreaterThan(start.a)
+      expect(wider.b).toBeGreaterThan(start.b)
+    })
+
+    it('goes back to the first level with reset', () => {
+      renderDecks(mixOf())
+      const start = barsShown()
+      expect(screen.getByTestId('cue-zoom-reset')).toBeDisabled()
+      fireEvent.click(screen.getByTestId('cue-zoom-in'))
+      expect(screen.getByTestId('cue-zoom-reset')).toBeEnabled()
+      fireEvent.click(screen.getByTestId('cue-zoom-reset'))
+      expect(barsShown()).toEqual(start)
+      expect(screen.getByTestId('cue-zoom-reset')).toBeDisabled()
+    })
   })
 
   // B's wave in B's amber is what tells the two lanes apart at a glance, like the badge.
@@ -1760,19 +1799,6 @@ describe('the decks laid out as djay', () => {
       expect(
         within(deck(letter).getByTestId(`mix-deck-lane-${letter}`)).getByTestId('mix-deck-now'),
       ).toBeInTheDocument()
-  })
-
-  // The waves on top already count down to the drop: the deck's own wave
-  // saying it again was noise.
-  it("keeps the drop countdown off each deck's own wave", () => {
-    const mix = mixOf()
-    mix.a = { ...mix.a, drops: [20_000], position: () => 4_000 }
-    renderDecks(mix)
-    for (const letter of ['a', 'b'] as const) {
-      const wave = within(deck(letter).getByTestId(`mix-deck-lane-${letter}`))
-      expect(wave.queryByTestId('mix-to-drop-slot')).toBeNull()
-      expect(lane(letter).getByTestId('mix-to-drop-slot')).toBeInTheDocument()
-    }
   })
 
   // Loading or emptying a deck must not move its head: the time keeps its room even with

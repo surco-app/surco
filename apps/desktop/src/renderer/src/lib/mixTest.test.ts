@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { TrackCueRow } from '../../../shared/types'
 import {
   barBeat,
-  barsToDrop,
   beatAt,
   bpmNear,
   bpmShift,
@@ -166,26 +165,6 @@ describe('knobDb', () => {
     expect(knobDb(0, 6)).toBeLessThanOrEqual(-26)
     expect(knobDb(0.75, 6)).toBeCloseTo(3, 6)
     expect(knobDb(0.25, 6)).toBeLessThan(0)
-  })
-})
-
-// A beat every 500 ms: 120 BPM, a bar every 2 s.
-const BEATS = Array.from({ length: 400 }, (_, i) => i * 500)
-
-describe('barsToDrop', () => {
-  // The countdown a DJ reads to the next drop: how long they have to bring the other
-  // track in, in the bars they count in their head.
-  it('counts the bars from the playhead to the next drop ahead, fractions included', () => {
-    expect(barsToDrop(BEATS, [10_000, 40_000], 4_000)).toBeCloseTo(3, 6)
-    expect(barsToDrop(BEATS, [10_000, 40_000], 9_000)).toBeCloseTo(0.5, 6)
-    expect(barsToDrop(BEATS, [10_000, 40_000], 10_000)).toBeCloseTo(15, 6)
-  })
-
-  // Past the last drop, or on a track with no grid, there is nothing to count down to.
-  it('has nothing to count past the last drop or without a grid', () => {
-    expect(barsToDrop(BEATS, [10_000], 12_000)).toBeNull()
-    expect(barsToDrop(BEATS, [], 0)).toBeNull()
-    expect(barsToDrop([], [10_000], 0)).toBeNull()
   })
 })
 

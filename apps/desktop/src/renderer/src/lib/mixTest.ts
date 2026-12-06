@@ -1,5 +1,5 @@
 import { camelotOf } from '../../../shared/camelot'
-import { BEATS_PER_BAR, findDrops } from '../../../shared/cueRules'
+import { findDrops } from '../../../shared/cueRules'
 import { keysFit } from '../../../shared/mixable'
 import type { TrackCueRow } from '../../../shared/types'
 
@@ -77,17 +77,6 @@ const KILL_DB = 26
 // left, `topDb` at full right, linear in dB on each side as the knob is heard.
 export function knobDb(value: number, topDb: number): number {
   return value >= 0.5 ? (value - 0.5) * 2 * topDb : -KILL_DB * (1 - value * 2)
-}
-
-// Bars from `ms` to the next drop after it, along the deck's grid.
-export function barsToDrop(
-  beats: readonly number[],
-  drops: readonly number[],
-  ms: number,
-): number | null {
-  const next = drops.find((d) => d > ms)
-  if (beats.length < 2 || next === undefined) return null
-  return (beatAt(beats, next) - beatAt(beats, ms)) / BEATS_PER_BAR
 }
 
 // Where in the bar a deck is: the beat number of the last grid hit at or before ms.

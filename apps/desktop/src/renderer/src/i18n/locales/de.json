@@ -1104,7 +1104,6 @@
     "matchingMixSync": "Synchronisieren",
     "matchingMixCue": "Zurück zum Cue-Punkt",
     "matchingMixPitch": "{{pitch}} %",
-    "mixDropIn": "Drop in {{bars}} Takten",
     "matchingMixLineUp": "Drops ausrichten",
     "mixBeatOf": "{{deck}}, Schlag {{beat}}",
     "matchingMixFits": "Passt",

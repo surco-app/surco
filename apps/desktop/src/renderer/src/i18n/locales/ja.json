@@ -1104,7 +1104,6 @@
     "matchingMixSync": "シンク",
     "matchingMixCue": "キューポイントに戻る",
     "matchingMixPitch": "{{pitch}}%",
-    "mixDropIn": "{{bars}} 小節後にドロップ",
     "matchingMixLineUp": "ドロップを揃える",
     "mixBeatOf": "{{deck}}、{{beat}}拍目",
     "matchingMixFits": "合う",
