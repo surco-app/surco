@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { AudioWaveform } from 'lucide-react'
 import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DJ_PROGRAMS } from '../../../../shared/djProgram'
+import { DJ_PROGRAMS, type DjProgram } from '../../../../shared/djProgram'
 import type { PlaylistSource } from '../../../../shared/types'
 import i18n from '../../i18n'
 import { RAIL_WIDTH } from '../../lib/columnLayout'
@@ -47,6 +47,7 @@ function ListRail({
     onSimilar: () => void
     onPairs: () => void
     view: 'similar' | 'pairs' | null
+    programs: DjProgram[]
   }
 }): React.JSX.Element {
   return (
@@ -68,16 +69,14 @@ function ListRail({
           dropOver={false}
         />
       )}
-      {sources
-        .filter((s) => !player || s !== 'appleMusic')
-        .map((s) => (
-          <RailSource
-            key={s}
-            source={s}
-            on={!copies.active && active === s}
-            onPick={() => onSelect(s)}
-          />
-        ))}
+      {(player?.programs ?? sources).map((s) => (
+        <RailSource
+          key={s}
+          source={s}
+          on={!copies.active && active === s}
+          onPick={() => onSelect(s)}
+        />
+      ))}
       {player && (
         <>
           <RailDivider />
@@ -596,6 +595,7 @@ describe('Rail', () => {
         onSimilar: vi.fn(),
         onPairs: vi.fn(),
         view: null,
+        programs: ['traktor'] as DjProgram[],
         ...tools,
       }
       render(

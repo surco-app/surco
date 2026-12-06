@@ -14562,6 +14562,27 @@ describe('App player mode', () => {
     expect(screen.getByTestId('source-rail-appleMusic')).toHaveAttribute('aria-pressed', 'true')
   })
 
+  // Copias or a hidden program can drop the DJ on Tracks without passing through Lista: the
+  // decks must not come back unasked on the next program, nor Lista send them to a tab they
+  // left long ago.
+  it('leaving the player by another way forgets the tab it came from', async () => {
+    setApi({ platform: 'darwin', dj: programs('traktor') })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-appleMusic'))
+    toPlayer()
+    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'k', metaKey: true })
+    await screen.findByTestId('palette-input')
+    fireEvent.click(document.getElementById('palette-option-backups') as HTMLElement)
+    expect(await screen.findByTestId('copies-screen')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    fireEvent.click(screen.getByTestId('source-rail-traktor'))
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+    toPlayer()
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    expect(screen.getByTestId('source-rail-traktor')).toHaveAttribute('aria-pressed', 'true')
+  })
+
   // The tree and the list beside the rail must not jump sideways when the decks come and go.
   it('keeps the rail as wide in the player as in Lista', async () => {
     openTraktor()

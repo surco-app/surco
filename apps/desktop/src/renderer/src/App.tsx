@@ -4611,6 +4611,14 @@ export default function App(): React.JSX.Element {
     playerLeftFrom.current = null
     if (from) selectSource(from.source)
   })
+  // Files or Music reached any other way, from Copias or by hiding the program on show, is
+  // leaving the player: the decks would come back unasked on the next program, and Lista would
+  // send the DJ to the tab they had left long ago.
+  useEffect(() => {
+    if (sourceProgram !== null) return
+    playerLeftFrom.current = null
+    setPlayerMode(false)
+  }, [sourceProgram])
   inPlayerRef.current = inPlayer
   // Under the decks the list has room for about five rows, and the decks already draw A's and
   // B's waves: the rows leave theirs out there, whatever the DJ keeps for Lista.
@@ -6132,6 +6140,7 @@ export default function App(): React.JSX.Element {
                           onSimilar: () => findDeckSimilar('a'),
                           onPairs: () => showDeckView('a', true),
                           view: similarTo ? (similarTo.pairs ? 'pairs' : 'similar') : null,
+                          programs: djSources,
                         }
                       : undefined
                   }

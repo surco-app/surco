@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import { AudioWaveform } from 'lucide-react'
 import type React from 'react'
+import type { DjProgram } from '../../../shared/djProgram'
 import type { PlaylistSource, Settings, SourceNode } from '../../../shared/types'
 import type { useColumnLayout } from '../hooks/useColumnLayout'
 import type { useCopies } from '../hooks/useCopies'
@@ -85,6 +86,7 @@ export function SidebarPanel({
     onSimilar: () => void
     onPairs: () => void
     view: 'similar' | 'pairs' | null
+    programs: DjProgram[]
   }
 }): React.JSX.Element {
   const pick = (next: PlaylistSource | null): void => {
@@ -156,16 +158,14 @@ export function SidebarPanel({
               dropOver={dragging && browser.source !== null}
             />
           )}
-          {browser.sources
-            .filter((s) => !player || s !== 'appleMusic')
-            .map((s) => (
-              <RailSource
-                key={s}
-                source={s}
-                on={copiesOpen === null && browser.source === s}
-                onPick={() => pick(s)}
-              />
-            ))}
+          {(player?.programs ?? browser.sources).map((s) => (
+            <RailSource
+              key={s}
+              source={s}
+              on={copiesOpen === null && browser.source === s}
+              onPick={() => pick(s)}
+            />
+          ))}
           {player && (
             <>
               <RailDivider />
