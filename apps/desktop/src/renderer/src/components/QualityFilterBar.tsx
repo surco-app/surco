@@ -308,7 +308,7 @@ function FilterChip({
   return (
     <li
       data-testid={testid}
-      className="flex h-[22px] items-center gap-1 rounded-full bg-[var(--color-accent-soft)] pr-0.5 pl-2 text-label text-fg"
+      className="flex h-[22px] min-w-0 items-center gap-1 rounded-full bg-[var(--color-accent-soft)] pr-0.5 pl-2 text-label text-fg"
     >
       <Icon className="size-3 shrink-0" aria-hidden="true" />
       <span className="max-w-[12rem] truncate">{label}</span>
@@ -317,7 +317,7 @@ function FilterChip({
         data-testid={`${testid}-remove`}
         aria-label={tr('sidebar.filter.remove', { filter: label })}
         onClick={onRemove}
-        className="press relative grid size-4 place-items-center rounded-full text-fg-dim outline-none after:absolute after:-inset-1.5 after:content-[''] hover:bg-[var(--color-hover)] hover:text-fg"
+        className="press relative grid size-4 shrink-0 place-items-center rounded-full text-fg-dim outline-none after:absolute after:-inset-1.5 after:content-[''] hover:bg-[var(--color-hover)] hover:text-fg"
       >
         <X className="size-3" aria-hidden="true" />
       </button>
@@ -353,12 +353,12 @@ function LeadPill({
   onClick: () => void
 }): React.JSX.Element {
   return (
-    <li>
+    <li className="flex min-w-0">
       <button
         type="button"
         data-testid={testid}
         onClick={onClick}
-        className="press flex h-[22px] max-w-[14rem] items-center gap-1 rounded-full bg-[var(--color-panel-2)] px-2 text-label text-fg-dim outline-none hover:text-fg focus-visible:text-fg"
+        className="press flex h-[22px] min-w-0 max-w-[14rem] items-center gap-1 rounded-full bg-[var(--color-panel-2)] px-2 text-label text-fg-dim outline-none hover:text-fg focus-visible:text-fg"
       >
         <Icon className="size-3 shrink-0" aria-hidden="true" />
         <span className="truncate">{label}</span>
@@ -369,13 +369,16 @@ function LeadPill({
 
 // A Similar to list on the toolbar row, beside the sort: the trigger cannot say that the
 // playlist itself is set aside, and a line of its own under the decks cost the list a row.
+// It takes only the room the row has left (w-0 grow), its pills truncating: sized by its
+// pills, a stale Match's two pills beside the chip wrapped the toolbar's ⋯ onto a second line
+// at 1080 px and pushed the list down.
 export function SimilarLead({ similar }: { similar: Similar }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const seed = similar.seed
   return (
-    <ul data-testid="similar-lead" className="flex min-w-0 items-center gap-1 pl-1">
+    <ul data-testid="similar-lead" className="flex w-0 min-w-0 grow items-center gap-1 pl-1">
       {seed && (
-        <li>
+        <li className="shrink-0">
           <fieldset
             aria-label={tr('player.similarSeed')}
             className="flex h-[22px] items-center rounded-full bg-[var(--color-panel-2)] p-0.5 text-label font-semibold"
