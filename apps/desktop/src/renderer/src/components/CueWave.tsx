@@ -485,16 +485,27 @@ export function CueWave({
             ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),
             ...(isFresh ? { boxShadow: DIFF_RING } : rest),
           },
-          className: `absolute z-10 ${
+          // A strip's triangle has no box, so its hit area is a fixed 12 × 24 around its tip
+          // instead of the box's, and it says selected by growing, off the grid by a dot under
+          // its tip: a ring would draw around the empty box, not the triangle.
+          className: `absolute z-10 after:absolute after:h-6 after:content-[''] ${
             strip
-              ? 'h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent'
-              : 'h-3 w-3 rounded-[3px] text-center text-label font-semibold leading-3'
-          } after:absolute after:left-0 after:top-0 after:h-6 after:w-full after:content-[''] ${
-            isSelected
-              ? 'ring-2 ring-[var(--color-fg)]'
-              : offGrid?.includes(h.key)
-                ? 'ring-2 ring-[var(--color-warn)]'
-                : ''
+              ? `h-0 w-0 border-x-transparent after:-left-1.5 after:w-3 ${
+                  isSelected
+                    ? 'border-x-[7px] border-t-[10px] after:-top-[10px]'
+                    : 'border-x-[5px] border-t-[7px] after:-top-[7px]'
+                } ${
+                  offGrid?.includes(h.key)
+                    ? "before:absolute before:-left-0.5 before:top-px before:h-1 before:w-1 before:rounded-full before:bg-[var(--color-warn)] before:content-['']"
+                    : ''
+                }`
+              : `h-3 w-3 rounded-[3px] text-center text-label font-semibold leading-3 after:left-0 after:top-0 after:w-full ${
+                  isSelected
+                    ? 'ring-2 ring-[var(--color-fg)]'
+                    : offGrid?.includes(h.key)
+                      ? 'ring-2 ring-[var(--color-warn)]'
+                      : ''
+                }`
           }${fade}`,
         }
         return diff && isFresh ? (

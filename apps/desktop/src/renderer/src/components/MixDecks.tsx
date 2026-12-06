@@ -777,7 +777,7 @@ function Named({
 
 // Cue's second job, as on djay: its chevron opens Call ‹ ›, which stays open so the DJ steps
 // through several memory cues.
-function CueCall({ view }: { view: DeckView }): React.JSX.Element {
+function CueCall({ letter, view }: { letter: Letter; view: DeckView }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { deck, loaded, moved } = view
   const menu = useSplitMenu()
@@ -815,7 +815,7 @@ function CueCall({ view }: { view: DeckView }): React.JSX.Element {
         aria-expanded={menu.open}
         aria-disabled={!loaded || undefined}
         onClick={loaded ? () => menu.setOpen((v) => !v) : undefined}
-        className={`${BARE} h-7 w-4`}
+        className={`${BARE} ${HELD[letter]} h-7 w-4`}
       >
         <Tooltip label={call} />
         <ChevronDown className="h-3 w-3" aria-hidden="true" />
@@ -982,9 +982,9 @@ function DeckPanel({
       <span
         data-testid={`mix-head-rule-${id}`}
         aria-hidden="true"
-        // It stands in the gap between the time and the key and takes no width of its own:
-        // 11 px more cut the empty deck's hint at 1080 px.
-        className="-mx-[5.5px] h-8 w-px shrink-0 bg-[var(--color-line)]"
+        // It stands in the gap between the time and the key and takes no width of its own,
+        // on whole pixels so it is drawn sharp: 11 px more narrowed the title at 1080 px.
+        className="-mr-[5px] -ml-[6px] h-8 w-px shrink-0 bg-[var(--color-line)]"
       />
       {/* Where djay puts KEY: the key large, in the fit's colour on B, its lock under it. */}
       <div className="flex w-16 shrink-0 flex-col items-center gap-0.5">
@@ -1162,7 +1162,7 @@ function DeckPanel({
             <Tooltip label={tr('editor.matchingMixCue')} />
             Cue
           </button>
-          <CueCall view={view} />
+          <CueCall letter={letter} view={view} />
         </div>
       </Named>
       <Named testid="mix-loop-label" label={tr('editor.matchingMixLoop')}>
@@ -1263,9 +1263,10 @@ function DeckPanel({
     <div
       key="column"
       data-testid={`mix-tempo-column-${id}`}
-      // A thin line parts it from the deck, as djay's.
-      className={`row-start-1 flex w-24 min-w-0 flex-col gap-1 border-[var(--color-line)] ${
-        mirrored ? 'col-start-1 border-r pr-3' : 'col-start-2 border-l pl-3'
+      // A thin line parts it from the deck, as djay's; 104 px inside hold the pitch with its
+      // range and chevron, «+88,88 % ±16 ▾», measured in the app.
+      className={`row-start-1 flex w-28 min-w-0 flex-col gap-1 border-[var(--color-line)] ${
+        mirrored ? 'col-start-1 border-r pr-2' : 'col-start-2 border-l pl-2'
       }`}
     >
       <button
@@ -1310,16 +1311,21 @@ function DeckPanel({
               </span>
             )}
           </Slot>
-          <Select
-            testid="mix-range"
-            compact
-            label={tr('editor.matchingMixRange')}
-            bare
-            portal
-            value={String(deck.range)}
-            options={RANGES.map((range) => ({ value: range, label: `±${range}`, short: '' }))}
-            onChange={(range) => deck.setRange(Number(range) as TempoRange)}
-          />
+          {/* Its padding after the chevron hangs past the column's edge: with it inside, «±10»
+              was cut by 2 px. */}
+          <span className="-mr-1.5 flex min-w-0">
+            <Select
+              testid="mix-range"
+              compact
+              label={tr('editor.matchingMixRange')}
+              bare
+              portal
+              value={String(deck.range)}
+              labelClass="tabular-nums text-label text-fg-muted"
+              options={RANGES.map((range) => ({ value: range, label: `±${range}` }))}
+              onChange={(range) => deck.setRange(Number(range) as TempoRange)}
+            />
+          </span>
         </div>
       </div>
       <button
@@ -1484,7 +1490,15 @@ function Meter({ letter, deck }: { letter: Letter; deck: MixDeckControls }): Rea
 // djay's channel: Trim over the meter on the outside, Hi, Mid and Low over the fader on the
 // inside, by the line between A and B. The meter and the fader share the lower row, so they
 // stand level.
-function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): React.JSX.Element {
+function Channel({
+  letter,
+  deck,
+  compact,
+}: {
+  letter: Letter
+  deck: MixDeckControls
+  compact: boolean
+}): React.JSX.Element {
   const { t: tr } = useTranslation()
   const id = letter.toLowerCase()
   const knob = (
@@ -1501,6 +1515,8 @@ function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): R
       name={tr('editor.matchingMixOnDeck', { control: label, letter })}
       value={value}
       topDb={top}
+      // Under 980 px the knobs give 4 px each to the channel fader and meter below them.
+      size={compact ? 24 : 28}
       onChange={set}
     />
   )
@@ -1555,16 +1571,16 @@ function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): R
   )
 }
 
-function Mixer({ mix }: { mix: Decks }): React.JSX.Element {
+function Mixer({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.Element {
   return (
     <div data-testid="mix-mixer" className="flex min-h-0 w-[170px] flex-1 justify-center gap-3">
-      <Channel letter="A" deck={mix.a} />
+      <Channel letter="A" deck={mix.a} compact={compact} />
       <span
         data-testid="mix-mixer-rule"
         aria-hidden="true"
         className="w-px self-stretch bg-[var(--color-line)]"
       />
-      <Channel letter="B" deck={mix.b} />
+      <Channel letter="B" deck={mix.b} compact={compact} />
     </div>
   )
 }
@@ -1840,7 +1856,7 @@ export function MixDecks({
               </div>
             </div>
           </div>
-          <Mixer mix={mix} />
+          <Mixer mix={mix} compact={compact} />
         </div>
         <DeckPanel
           view={b}

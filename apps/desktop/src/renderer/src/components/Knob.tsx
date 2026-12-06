@@ -34,6 +34,7 @@ export function Knob({
   name,
   value,
   topDb,
+  size = 28,
   onChange,
 }: {
   testid: string
@@ -41,6 +42,7 @@ export function Knob({
   name: string
   value: number
   topDb: number
+  size?: number
   onChange: (value: number) => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -91,9 +93,9 @@ export function Knob({
       }}
       className="flex shrink-0 cursor-ns-resize touch-none select-none flex-col items-center gap-px rounded-md"
     >
-      {/* djay's size: the mixer's knobs stack two by two over its fader and meter, so they
-          can be large enough to grab. */}
-      <svg width={28} height={28} viewBox="0 0 30 30" aria-hidden="true">
+      {/* djay's size: the mixer's knobs stack over its fader and meter, so they can be large
+          enough to grab. */}
+      <svg width={size} height={size} viewBox="0 0 30 30" aria-hidden="true">
         <circle
           cx={C}
           cy={C}

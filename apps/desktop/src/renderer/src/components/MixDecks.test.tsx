@@ -282,8 +282,6 @@ describe('the two decks', () => {
     expect(screen.getByTestId('mix-center')).toContainElement(bar)
     for (const id of ['mix-beat-a', 'mix-quantize', 'mix-drops'])
       expect(within(bar).getByTestId(id)).toBeInTheDocument()
-    expect(screen.queryByTestId('mix-bar-a')).toBeNull()
-    expect(screen.queryByTestId('mix-bar-cover-a')).toBeNull()
   })
 
   // Between the tempo columns the pill has the middle's width and no more: its longest words,
@@ -1243,7 +1241,7 @@ describe('the decks laid out as djay', () => {
 
   // As djay's, the deck is as tall as its mixer channel needs, and its own wave takes what the
   // low cue row and transport leave: the deck's height is fixed, so nothing in it moves.
-  it('gives each deck a fixed height and its own wave what is left of it', () => {
+  it('fixes each deck height and leaves its own wave without a height of its own', () => {
     renderDecks(mixOf())
     for (const letter of ['a', 'b'] as const) {
       expect(deck(letter).getByTestId(`mix-stack-${letter}`)).toHaveStyle({ height: '320px' })
@@ -1279,6 +1277,11 @@ describe('the decks laid out as djay', () => {
     expect(mark).toHaveAttribute('data-shape', 'triangle')
     expect(mark).toBeEmptyDOMElement()
     expect(mark).toHaveAccessibleName(i18n.t('cueWave.hotCue', { letter: 'A' }))
+    const mix = mixOf()
+    cleanup()
+    renderDecks(mix)
+    fireEvent.click(within(deck('a').getByTestId('mix-overview-a')).getByTestId('cue-wave-hot-A'))
+    expect(mix.a.seek).toHaveBeenCalledOnce()
   })
 
   // djay's transport: the size of the jump is read under it, and its chevron stands bare.
@@ -1295,7 +1298,7 @@ describe('the decks laid out as djay', () => {
     for (const letter of ['a', 'b'] as const) {
       const column = within(deck(letter).getByTestId(`mix-tempo-column-${letter}`))
       const range = column.getByTestId('mix-range')
-      expect(range).toHaveTextContent(/^$/)
+      expect(range).toHaveTextContent('±10')
       expect(follows(column.getByTestId('mix-pitch'), range)).toBe(true)
       expect(follows(range, column.getByTestId('mix-master'))).toBe(true)
       expect(follows(column.getByTestId('mix-tempo'), column.getByTestId('mix-nudge-back'))).toBe(
@@ -1436,7 +1439,8 @@ describe('the decks in a short window', () => {
   })
 
   // Under 980 px, and again under 800, the deck gives height back to the list from its own
-  // wave and its faders, never a control, so five rows of the list stay in view.
+  // wave and its faders, never a control, so five rows of the list stay in view; the
+  // mixer's knobs shrink to 24 px so its channel fader and meter keep their length.
   it('lowers each deck by its own wave in a short window', () => {
     for (const [height, deckHeight] of [
       [850, '300px'],
@@ -1448,6 +1452,9 @@ describe('the decks in a short window', () => {
         expect(deck(letter).getByTestId(`mix-stack-${letter}`)).toHaveStyle({
           height: deckHeight,
         })
+      expect(
+        within(screen.getByTestId('mix-mixer')).getByTestId('mix-knob-a-hi').querySelector('svg'),
+      ).toHaveAttribute('width', '24')
       cleanup()
     }
   })
@@ -1466,7 +1473,6 @@ describe('the decks in a short window', () => {
     windowHeight(620)
     renderDecks(mixOf())
     expect(screen.queryByTestId('mix-lanes')).toBeNull()
-    expect(screen.queryByTestId('mix-bar-a')).toBeNull()
     for (const letter of ['a', 'b'] as const) {
       expect(deck(letter).getByTestId('cue-wave')).toBeInTheDocument()
     }
