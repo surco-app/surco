@@ -1320,6 +1320,24 @@ describe('separators between Matching blocks in a new playlist', () => {
     expect(outcome.report).toEqual({ added: 2, already: 0, notInCollection: 0, ambiguous: 0 })
   })
 
+  // A blank second no playlist links may be an untagged sample or a broken file: only one the
+  // DJ has put between tracks is taken for theirs.
+  it("takes Surco's separator over a blank second no playlist holds", async () => {
+    const path = await collection({
+      content: ORGANISE_FIXTURE.content,
+      links: ORGANISE_FIXTURE.links.filter((l) => l.ContentID !== '109' && l.ContentID !== '110'),
+    })
+    const surco = await surcoFacts()
+    const outcome = await create(
+      path,
+      [{ contentId: '101', paths: [] }, SEP, { contentId: '102', paths: [] }],
+      surco,
+    )
+    const rows = rowsOf(path, surco.path)
+    expect(rows).toHaveLength(1)
+    expect(contents(path, outcome.createdId as string)).toEqual(['101', String(rows[0].ID), '102'])
+  })
+
   it("adds Surco's separator to the collection only once however many playlists use it", async () => {
     const path = await collection(OWN_SEPARATOR_GONE)
     const surco = await surcoFacts()

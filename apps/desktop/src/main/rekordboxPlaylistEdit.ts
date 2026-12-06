@@ -281,14 +281,15 @@ export function moveChangesOrder(
 }
 
 // The DJ's own separator, found by what it is (a blank file of a second or two) and, among
-// several, the one linked most: the measured collection links one 345 times.
+// several, the one linked most: the measured collection links one 345 times. A blank file no
+// playlist links may be an untagged sample or a broken file, so it is never taken for theirs.
 export function separatorContent(db: Db): string | null {
   const row = db
     .prepare(
       `SELECT c.ID, count(s.ID) AS uses FROM djmdContent c
          LEFT JOIN djmdSongPlaylist s ON s.ContentID = c.ID AND coalesce(s.rb_local_deleted, 0) = 0
         WHERE coalesce(c.rb_local_deleted, 0) = 0 AND c.FileType <> ? AND ${IS_SEPARATOR}
-        GROUP BY c.ID ORDER BY uses DESC, c.ID LIMIT 1`,
+        GROUP BY c.ID HAVING uses > 0 ORDER BY uses DESC, c.ID LIMIT 1`,
     )
     .get(STREAMING_FILE_TYPE) as { ID: string } | undefined
   return row ? String(row.ID) : null
