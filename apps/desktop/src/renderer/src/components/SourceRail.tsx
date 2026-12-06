@@ -66,6 +66,9 @@ export function SourceRail({
     // Why A's pairs cannot be listed though A holds a track.
     pairsOff?: string
     view: 'similar' | 'pairs' | null
+    // Why Tracks and Music, with no library to read a deck's wave and grid from, cannot be
+    // picked while the player is on.
+    needsLibrary: string
   }
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -188,7 +191,7 @@ export function SourceRail({
         <ListMusic size={22} strokeWidth={1.6} aria-hidden="true" />,
         !copies.active && active === null,
         () => onSelect(null),
-        { dropOver: dropsInTracks },
+        { dropOver: dropsInTracks, off: player?.needsLibrary },
       )}
       {sources.map((s) => {
         const Icon = SOURCE_ICON[s]
@@ -198,7 +201,7 @@ export function SourceRail({
           <Icon size={22} data-testid={`source-rail-icon-${s}`} />,
           !copies.active && active === s,
           () => onSelect(s),
-          { hideable: s },
+          { hideable: s, off: s === 'appleMusic' ? player?.needsLibrary : undefined },
         )
       })}
       {player && (

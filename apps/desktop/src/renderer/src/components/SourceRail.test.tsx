@@ -489,6 +489,7 @@ describe('SourceRail', () => {
         onSimilar: vi.fn(),
         onPairs: vi.fn(),
         view: null,
+        needsLibrary: i18n.t('player.needsLibrary'),
         ...tools,
       }
       render(
@@ -551,6 +552,44 @@ describe('SourceRail', () => {
       expect(props.onPairs).not.toHaveBeenCalled()
       fireEvent.click(screen.getByTestId('rail-similar'))
       expect(props.onSimilar).toHaveBeenCalledTimes(1)
+    })
+
+    // The player is one mode for the whole app, and Tracks and Music have no library to read a
+    // deck's wave and grid from: picking them there dropped the DJ into Lista without a word.
+    // They stay in place, dimmed, saying why, and the DJ libraries still switch.
+    it('dims Tracks and Music in the player, saying why, and keeps the DJ libraries', () => {
+      const onSelect = vi.fn()
+      render(
+        <SourceRail
+          width={RAIL_WIDTH}
+          showNames={false}
+          sidebarShown
+          onToggleSidebar={vi.fn()}
+          copies={COPIES}
+          onHide={vi.fn()}
+          sources={['appleMusic', 'traktor', 'rekordbox']}
+          active="traktor"
+          onSelect={onSelect}
+          player={{
+            loaded: true,
+            similarReady: true,
+            onSimilar: vi.fn(),
+            onPairs: vi.fn(),
+            view: null,
+            needsLibrary: i18n.t('player.needsLibrary'),
+          }}
+        />,
+      )
+      for (const id of ['source-rail-tracks', 'source-rail-appleMusic']) {
+        const button = screen.getByTestId(id)
+        expect(button).toHaveAttribute('aria-disabled', 'true')
+        expect(button).toHaveAccessibleDescription(i18n.t('player.needsLibrary'))
+        fireEvent.click(button)
+      }
+      expect(onSelect).not.toHaveBeenCalled()
+      expect(screen.getByTestId('source-rail-rekordbox')).not.toHaveAttribute('aria-disabled')
+      fireEvent.click(screen.getByTestId('source-rail-rekordbox'))
+      expect(onSelect).toHaveBeenCalledWith('rekordbox')
     })
 
     // The engine off is not a dead end: the button looks off but still asks to turn it on.

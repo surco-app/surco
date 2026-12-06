@@ -6065,6 +6065,7 @@ export default function App(): React.JSX.Element {
                           pairsOff:
                             deckA?.program === 'files' ? tr('player.pairsNeedLibrary') : undefined,
                           view: similarTo ? (similarTo.pairs ? 'pairs' : 'similar') : null,
+                          needsLibrary: tr('player.needsLibrary'),
                         }
                       : undefined
                   }

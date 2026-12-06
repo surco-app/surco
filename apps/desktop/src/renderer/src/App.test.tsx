@@ -13661,17 +13661,17 @@ describe('App player mode', () => {
     expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
   })
 
-  // Files shows the list even in player mode; back in a program tab the player returns, and
-  // with A empty it takes the picked track as when the switch is pressed.
+  // Copias takes the window even in player mode; when it closes the player returns, and with
+  // A empty it takes the picked track as when the switch is pressed.
   it('loads the picked track on A when the player comes back with A empty', async () => {
     const read = openTraktor()
     await openPlaylist()
     toPlayer()
     fireEvent.click(screen.getAllByTestId('track-row')[1])
-    fireEvent.click(screen.getByTestId('source-rail-tracks'))
+    fireEvent.click(screen.getByTestId('source-rail-copies'))
     await waitFor(() => expect(screen.queryByTestId('mix-decks')).toBeNull())
     expect(read).not.toHaveBeenCalledWith('traktor:HD/:m/:b.wav')
-    fireEvent.click(screen.getByTestId('source-rail-traktor'))
+    fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
   })
 
@@ -13973,6 +13973,19 @@ describe('App player mode', () => {
     expect(screen.getByTestId('player-switch-player')).toHaveAttribute('aria-pressed', 'false')
     fireEvent.keyDown(window, { key: 'Escape' })
     await waitFor(() => expect(screen.getByTestId('mix-decks')).toBeInTheDocument())
+  })
+
+  // Picking Tracks under the decks dropped the DJ into Lista without a word, with the mode
+  // still on: the rail keeps it in place, dimmed, and the decks stay.
+  it('keeps the player when Tracks is picked on the rail, which it dims there', async () => {
+    openTraktor()
+    await openPlaylist()
+    toPlayer()
+    const tracks = screen.getByTestId('source-rail-tracks')
+    expect(tracks).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(tracks)
+    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    expect(screen.getByTestId('source-rail-traktor')).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('toggles the player with ⌘⇧P', async () => {
