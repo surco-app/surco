@@ -23,7 +23,8 @@ export function virtualdjEdit(host: {
       serialLibraryFlush(async (): Promise<RekordboxEditResult> => {
         const roots = host.roots()
         if (badVirtualdjName(edit, roots)) return { applied: false, reason: 'bad-name' }
-        // VirtualDJ has no separator of its own to reuse, so a break always takes Surco's.
+        // A break always takes Surco's file: a DJ's own blank file is recognised when a list is
+        // read, but not looked up for writing.
         const separator = await surcoSeparatorFor(
           edit,
           async () => false,

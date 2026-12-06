@@ -15,12 +15,12 @@ export function virtualdjRead(host: VirtualdjPlaylistsHost): DjReadMain {
       (process.platform !== 'win32' || PROGRAM_CAN.virtualdj.windows) &&
       host.roots().some(isVirtualdjHome),
     tree: () => readVirtualdj(host.roots(), 'tree', host.separatorFile?.()),
-    recentCount: () => readVirtualdj(host.roots(), 'recentCount', undefined),
-    trackCount: () => readVirtualdj(host.roots(), 'trackCount', undefined),
+    recentCount: () => readVirtualdj(host.roots(), 'recentCount', host.separatorFile?.()),
+    trackCount: () => readVirtualdj(host.roots(), 'trackCount', host.separatorFile?.()),
     // Update retags the copy the editor found in this collection, and main writes only
     // files it granted.
     collection: async () => {
-      const rows = await readVirtualdj(host.roots(), 'collection', undefined)
+      const rows = await readVirtualdj(host.roots(), 'collection', host.separatorFile?.())
       host.allowMedia?.(rows.flatMap((r) => (r.path ? [r.path] : [])))
       return rows
     },

@@ -15,9 +15,10 @@ type Library = ReturnType<typeof readVirtualdjLibrary>
 const READS = {
   // surco: the path of Surco's separator, which only main can ask Electron for.
   tree: (library: Library, surco: string | undefined) => virtualdjTree(library, surco),
-  recentCount: (library: Library, _arg: undefined) => virtualdjRecentCount(library),
-  trackCount: (library: Library, _arg: undefined) => virtualdjTrackCount(library),
-  collection: (library: Library, _arg: undefined) => virtualdjCollection(library),
+  recentCount: (library: Library, surco: string | undefined) =>
+    virtualdjRecentCount(library, undefined, surco),
+  trackCount: (library: Library, surco: string | undefined) => virtualdjTrackCount(library, surco),
+  collection: (library: Library, surco: string | undefined) => virtualdjCollection(library, surco),
   playlist: (library: Library, { id, surco }: { id: string; surco?: string }) =>
     virtualdjPlaylist(library, id, undefined, surco),
   membership: (library: Library, paths: string[]) => virtualdjMembership(library, paths),

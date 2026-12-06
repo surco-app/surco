@@ -563,6 +563,26 @@ describe('separators in a VirtualDJ list', () => {
     ])
   })
 
+  // Once VirtualDJ scans Surco's file, or the DJ's own blank second, it is in the database
+  // like any song; listed among the tracks it would be a nameless second of silence.
+  it('leaves separators out of All tracks, Recently added and their counts', () => {
+    const lib = readVirtualdjLibrary(
+      local(
+        library([
+          song('/m/a.mp3', daysAgo(1)),
+          song(SURCO, daysAgo(1), '<Infos SongLength="1.0" />\r\n'),
+          blank('/m/own.mp3', '', '1.0').replace('<Infos ', `<Infos FirstSeen="${daysAgo(1)}" `),
+        ]),
+      ),
+    )
+    const paths = (id: string) => virtualdjPlaylist(lib, id, NOW, SURCO).map((e) => e.path)
+    expect(paths(ALL_TRACKS_ID)).toEqual(['/m/a.mp3'])
+    expect(paths(RECENTLY_ADDED_ID)).toEqual(['/m/a.mp3'])
+    expect(virtualdjTrackCount(lib, SURCO)).toBe(1)
+    expect(virtualdjRecentCount(lib, NOW, SURCO)).toBe(1)
+    expect(virtualdjCollection(lib, SURCO).map((t) => t.path)).toEqual(['/m/a.mp3'])
+  })
+
   it('counts only the real tracks of a list in the tree, as every other program does', () => {
     expect(virtualdjTree(made(), SURCO)).toEqual([
       { id: 'Matching', name: 'Matching', kind: 'playlist', count: 3 },

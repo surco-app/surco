@@ -69,6 +69,23 @@ describe('virtualdjRead', () => {
     }
   })
 
+  // Surco's separator is known by its path, which only main has; a count or a collection read
+  // without it would take the scanned blank second for a track.
+  it("leaves Surco's separator out of the counts and the collection", async () => {
+    const dir = copy()
+    const surco = '/Music/Serato Pruebas/Pray.mp3'
+    const read = virtualdjRead({ roots: homeOnly(() => dir), separatorFile: () => surco })
+    vi.useFakeTimers({ now: new Date(2026, 11, 1) })
+    try {
+      expect(await read.trackCount()).toBe(5)
+      expect(await read.recentCount()).toBe(5)
+      const rows = (await read.collection?.()) as CollectionTrack[]
+      expect(rows.map((r) => r.path)).not.toContain(surco)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('grants the files of the list it read, so the rows can play before any disk walk', async () => {
     const dir = copy()
     const allowMedia = vi.fn()
