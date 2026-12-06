@@ -110,6 +110,35 @@ cada sitio importa sus iconos uno a uno.
 - Es una refactorización que no cambia la Lista: sus tests deben seguir pasando sin cambiar
   ninguna aserción. El Reproductor sí cambia, en la misma tarea que Match.
 
+## Reproductor plano (Vicent, 06/12: «mucho mejor el diseño este último»)
+
+Boceto aprobado: https://claude.ai/artifact/VrUpzHcyjiaK8K9SgJHya6 (con pistas y sin pistas).
+Vicent pidió que fuera más minimalista y plano, como el resto de Surco, sin perder ninguna
+función y con los botones coordinados. Señaló que rekordbox pone los controles más usados por
+dentro y que nosotros los teníamos por fuera.
+
+- **Orden de cada deck, de fuera a dentro:** pads (2 × 4), columna de bucle (Call, salto 16,
+  bucle 8 y Bucle), Cue y Play, el plato, y por último Sync, Master, ±10, el candado y el fader de
+  tempo. Después va el mezclador. B es el reflejo exacto de A.
+- **Una sola fila de controles** de 146 px sobre una rejilla de 32 px con 6 px de hueco. Cada
+  botón mide 32. Cue y Play ocupan dos filas cada uno (70). El fader de tempo y el plato ocupan
+  las cuatro filas.
+- **Plano.** Todos los botones tienen el mismo relleno neutro y ningún borde. El estado activo
+  se marca con el tinte suave del deck y el texto en su color, azul en A y ámbar en B. Los pads
+  vacíos y las ondas vacías no llevan guiones ni punteado.
+- **Sin mayúsculas de controlador:** Sync, Master, Cue y Call en minúscula, con las etiquetas
+  de los mandos de EQ en sentence case.
+- **Cabecera de deck:** carátula con la letra, título y artista, tiempo restante y BPM · tono, y
+  el lápiz. Vacía, dice «Arrastra una pista o pulsa ⇧←» o ⇧→.
+- **«Guardar pareja» en el centro,** encima del mezclador, porque es de A y B juntos.
+- **Barra superior:** el título, el indicador de compás y Cuantizar como icono conmutable. Se
+  quita «Lista esc», que repetía el interruptor Lista | Reproductor.
+- **Ventanas bajas** (por debajo de 800 px): se mantiene la decisión de ocultar las ondas
+  grandes. La fila única ya ahorra la mitad del alto.
+- Tokens de Surco (`--color-*`, `--duration-*`). Sin colores nuevos.
+- Medir en los 8 idiomas al ancho real y en 1280 px antes de dar la UI por hecha. Se prueba con
+  el ratón de verdad.
+
 ## Objetivos
 
 - Un icono Match en el raíl del Reproductor que junte parejas, historial y parecidas para la
