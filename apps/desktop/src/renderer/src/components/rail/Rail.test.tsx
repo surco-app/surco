@@ -83,7 +83,7 @@ function ListRail({
           <RailItem
             id="similar"
             label={i18n.t('player.soundsLike')}
-            icon={<AudioWaveform size={22} />}
+            icon={<AudioWaveform size={22} strokeWidth={1.6} aria-hidden="true" />}
             on={player.view === 'similar'}
             onPick={player.onSimilar}
             testid="rail-similar"

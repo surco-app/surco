@@ -3837,6 +3837,44 @@ describe('App source rail', () => {
     )
   })
 
+  // Hiding the library on show takes the DJ back to the working list as a click on Tracks
+  // would, with Tracks' own search and rows, not the program's search left over hiding them.
+  it('goes back to the working list when the open source is hidden', async () => {
+    const base = settings()
+    setApi({
+      saveSettings: vi.fn((patch: Partial<Settings>) => Promise.resolve({ ...base, ...patch })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/kick.wav', '/music/snare.wav']),
+      dj: djReads({
+        rekordbox: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: '7', name: 'Friday', kind: 'playlist', count: 1 }]),
+          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+          playlist: vi
+            .fn<ProgramReads['playlist']>()
+            .mockResolvedValue([{ path: '/m/scratchism.wav', separator: false, meta: {} }]),
+        },
+      }),
+    })
+    await renderApp()
+    await addTwoTracks()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-7'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'scratchism' } })
+
+    fireEvent.contextMenu(screen.getByTestId('source-rail-rekordbox'))
+    fireEvent.click(screen.getByTestId('source-rail-hide'))
+    await waitFor(() =>
+      expect(screen.queryByTestId('source-rail-rekordbox')).not.toBeInTheDocument(),
+    )
+    expect(screen.getByTestId('source-rail-tracks')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByTestId('source-tree')).not.toBeInTheDocument()
+    expect(screen.getByTestId('track-search')).toHaveValue('')
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+  })
+
   // A tree with nothing picked in it has no rows to show either: beside it stays the one
   // empty screen, not an empty list column. Picking a playlist is asking for its rows, so
   // the column is back before they have even loaded.
