@@ -106,6 +106,9 @@ const MUTED = 'text-fg-muted hover:text-fg'
 // A control with no box of its own, as djay draws its chevrons and nudges.
 const BARE =
   'press relative flex shrink-0 items-center justify-center rounded-md text-fg-muted hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
+// SYNC and MASTER on the header's line: small, and lit in their deck's colour when on.
+const CHIP =
+  'press relative flex h-[18px] shrink-0 items-center rounded-[5px] bg-[var(--color-panel-2)] px-1.5 text-label font-semibold text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const TOGGLE_BASE =
   'press relative flex h-7 shrink-0 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-label font-semibold text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg aria-disabled:pointer-events-none aria-disabled:opacity-40'
 const TOGGLE = `${TOGGLE_BASE} aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]`
@@ -703,6 +706,103 @@ function Nudge({
   )
 }
 
+// The pitch's menu: the fader, the range and the nudges are the tempo's fine work, so they
+// open from the pitch and leave the header's line free the rest of the time.
+function PitchMenu({
+  letter,
+  deck,
+  pitch,
+}: {
+  letter: Letter
+  deck: MixDeckControls
+  pitch: number
+}): React.JSX.Element {
+  const { t: tr, i18n } = useTranslation()
+  const id = letter.toLowerCase()
+  const label = tr('editor.matchingMixTempo')
+  const menu = useSplitMenu()
+  const { open, menuRef } = menu
+  useEffect(() => {
+    if (open) menuRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
+  }, [open, menuRef])
+  return (
+    <div ref={menu.ref} className="relative flex shrink-0 items-center gap-1">
+      <Slot
+        testid="mix-pitch"
+        widest={tr('editor.matchingMixPitch', {
+          pitch: `+${formatFixed(88.88, 2, i18n.language)}`,
+        })}
+        className="justify-items-start text-xs text-fg-dim"
+      >
+        {deck.liveBpm !== undefined && (
+          <span data-testid="mix-pitch" className="col-start-1 row-start-1">
+            {tr('editor.matchingMixPitch', {
+              pitch: `${pitch >= 0.005 ? '+' : pitch <= -0.005 ? '−' : ''}${formatFixed(Math.abs(pitch), 2, i18n.language)}`,
+            })}
+          </span>
+        )}
+      </Slot>
+      <button
+        type="button"
+        ref={menu.toggleRef}
+        data-testid="mix-pitch-menu"
+        aria-label={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => menu.setOpen((v) => !v)}
+        className={`${BARE} h-[18px] w-11 gap-px text-label tabular-nums hover:bg-[var(--color-hover)]`}
+      >
+        <Tooltip label={label} />±{deck.range}
+        <ChevronDown className="h-3 w-3" aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          role="dialog"
+          aria-label={label}
+          data-testid={`mix-pitch-popover-${id}`}
+          data-bare={menu.keyed}
+          // Unlayered, .animate-pop-flat would win over a utility's duration.
+          style={{ animationDuration: 'var(--duration-fast)' }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return
+            e.preventDefault()
+            e.stopPropagation()
+            menu.setOpen(false)
+          }}
+          className="animate-pop-flat absolute top-full left-0 z-50 mt-1.5 flex w-32 origin-top-left flex-col items-center gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] p-2 shadow-[var(--shadow-float)]"
+        >
+          <fieldset
+            data-testid="mix-range"
+            aria-label={tr('editor.matchingMixRange')}
+            className="m-0 flex min-w-0 gap-0.5 border-0 p-0"
+          >
+            {RANGES.map((range) => (
+              <button
+                key={range}
+                type="button"
+                data-testid={`mix-range-option-${range}`}
+                aria-pressed={deck.range === Number(range)}
+                onClick={() => deck.setRange(Number(range) as TempoRange)}
+                className={`${FLAT} ${MUTED} ${ON[letter]} h-6 px-1.5 tabular-nums`}
+              >
+                ±{range}
+              </button>
+            ))}
+          </fieldset>
+          <div className="flex h-36 shrink-0 justify-center self-stretch">
+            <TempoSlider letter={letter} deck={deck} />
+          </div>
+          <div className="flex shrink-0 self-stretch">
+            <Nudge letter={letter} deck={deck} dir={-1} />
+            <Nudge letter={letter} deck={deck} dir={1} />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function DeckPlay({
   letter,
   playing,
@@ -923,30 +1023,85 @@ function DeckPanel({
           <Badge letter={letter} dim={!track} small />
         </span>
       </span>
-      {/* The pencil edits the title, so it stands right after it. */}
-      <div data-testid={`mix-title-${id}`} className="flex min-w-0 flex-1 items-center gap-1.5">
-        {track && (
-          <div className="flex min-w-0 flex-col">
+      {/* The pencil edits the title, so it stands right after it. Under it the tempo reads on
+          a line of its own, after the artist, as djay 6's header does. */}
+      <div className="flex min-w-0 flex-1 flex-col justify-center">
+        <div data-testid={`mix-title-${id}`} className="flex h-5 min-w-0 items-center gap-1.5">
+          {track && (
             <span className="truncate text-base leading-5 font-semibold text-fg">
               {track.title}
             </span>
-            <span className="truncate text-xs leading-4 text-fg-dim">{track.artist}</span>
-          </div>
-        )}
-        <button
-          type="button"
-          data-testid={`mix-edit-${id}`}
-          aria-label={tr('player.edit')}
-          aria-disabled={!onEdit || undefined}
-          aria-description={track && !onEdit ? tr('player.editOff') : undefined}
-          onClick={onEdit}
-          className={`press flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg text-fg-muted ${
-            onEdit ? 'hover:bg-[var(--color-hover)] hover:text-fg' : 'cursor-not-allowed opacity-40'
-          }`}
+          )}
+          <button
+            type="button"
+            data-testid={`mix-edit-${id}`}
+            aria-label={tr('player.edit')}
+            aria-disabled={!onEdit || undefined}
+            aria-description={track && !onEdit ? tr('player.editOff') : undefined}
+            onClick={onEdit}
+            className={`press flex h-5 w-6 shrink-0 items-center justify-center rounded-md text-fg-muted ${
+              onEdit
+                ? 'hover:bg-[var(--color-hover)] hover:text-fg'
+                : 'cursor-not-allowed opacity-40'
+            }`}
+          >
+            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+            <Tooltip label={track && !onEdit ? tr('player.editOff') : tr('player.edit')} />
+          </button>
+        </div>
+        <div
+          data-testid={`mix-tempo-line-${id}`}
+          // The artist is what gives way first: the tempo's controls keep their size.
+          className="flex h-[18px] min-w-0 items-center gap-2 text-xs"
         >
-          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-          <Tooltip label={track && !onEdit ? tr('player.editOff') : tr('player.edit')} />
-        </button>
+          {track && (
+            <span className="min-w-0 truncate leading-4 text-fg-dim after:content-['_·']">
+              {track.artist}
+            </span>
+          )}
+          <span className="flex shrink-0 items-baseline gap-1">
+            <Slot
+              testid="mix-bpm"
+              widest={formatFixed(888.88, 2, i18n.language)}
+              className="justify-items-end font-semibold text-fg"
+            >
+              {deck.liveBpm !== undefined && (
+                <span data-testid="mix-bpm" className="col-start-1 row-start-1">
+                  {formatFixed(deck.liveBpm, 2, i18n.language)}
+                </span>
+              )}
+            </Slot>
+            <span data-testid="mix-bpm-unit" className="font-semibold text-fg">
+              BPM
+            </span>
+          </span>
+          <PitchMenu letter={letter} deck={deck} pitch={pitch} />
+          <button
+            type="button"
+            data-testid="mix-sync"
+            aria-pressed={!master && deck.sync}
+            aria-disabled={!actions.sync || undefined}
+            aria-label={tr('editor.matchingMixSync')}
+            onClick={actions.sync}
+            data-lit={lit(!master && deck.sync)}
+            className={`${CHIP} ${armed}`}
+          >
+            <Tooltip label={tr('editor.matchingMixSync')} />
+            Sync
+          </button>
+          <button
+            type="button"
+            data-testid="mix-master"
+            aria-pressed={master}
+            aria-label={tr('editor.matchingMixMaster')}
+            onClick={onMaster}
+            data-lit={lit(master)}
+            className={`${CHIP} ${armed}`}
+          >
+            <Tooltip label={tr('editor.matchingMixMaster')} />
+            Master
+          </button>
+        </div>
       </div>
       <div
         data-testid={`mix-head-time-${id}`}
@@ -1254,90 +1409,7 @@ function DeckPanel({
       {transport}
     </div>
   )
-  const column = (
-    <div
-      data-testid={`mix-tempo-column-${id}`}
-      // A thin line parts it from the deck, as djay's.
-      className="col-start-2 row-start-1 flex w-24 min-w-0 flex-col gap-1 border-l border-[var(--color-line)] pl-3"
-    >
-      <button
-        type="button"
-        data-testid="mix-sync"
-        aria-pressed={!master && deck.sync}
-        aria-disabled={!actions.sync || undefined}
-        aria-label={tr('editor.matchingMixSync')}
-        onClick={actions.sync}
-        data-lit={lit(!master && deck.sync)}
-        className={`${FLAT} ${MUTED} ${armed} h-7 shrink-0`}
-      >
-        <Tooltip label={tr('editor.matchingMixSync')} />
-        Sync
-      </button>
-      <div className="flex shrink-0 flex-col items-center">
-        <Slot
-          testid="mix-bpm"
-          widest={formatFixed(888.88, 2, i18n.language)}
-          className="justify-items-center text-xl leading-6 font-semibold tracking-[-0.02em] text-fg"
-        >
-          {deck.liveBpm !== undefined && (
-            <span data-testid="mix-bpm" className="col-start-1 row-start-1">
-              {formatFixed(deck.liveBpm, 2, i18n.language)}
-            </span>
-          )}
-        </Slot>
-        <Slot
-          testid="mix-pitch"
-          widest={tr('editor.matchingMixPitch', {
-            pitch: `+${formatFixed(88.88, 2, i18n.language)}`,
-          })}
-          className="h-4 justify-items-center text-label leading-4 text-fg-dim"
-        >
-          {deck.liveBpm !== undefined && (
-            <span data-testid="mix-pitch" className="col-start-1 row-start-1">
-              {tr('editor.matchingMixPitch', {
-                pitch: `${pitch >= 0.005 ? '+' : pitch <= -0.005 ? '−' : ''}${formatFixed(Math.abs(pitch), 2, i18n.language)}`,
-              })}
-            </span>
-          )}
-        </Slot>
-        {/* The range on its own small line under the pitch: beside it, «±10 ▾» needed a
-            column 16 px wider, which cut the title at 1080 px. */}
-        <Select
-          testid="mix-range"
-          compact
-          label={tr('editor.matchingMixRange')}
-          bare
-          portal
-          value={String(deck.range)}
-          labelClass="tabular-nums text-label text-fg-muted"
-          options={RANGES.map((range) => ({ value: range, label: `±${range}` }))}
-          onChange={(range) => deck.setRange(Number(range) as TempoRange)}
-        />
-      </div>
-      <button
-        type="button"
-        data-testid="mix-master"
-        aria-pressed={master}
-        aria-label={tr('editor.matchingMixMaster')}
-        onClick={onMaster}
-        data-lit={lit(master)}
-        // A compact toggle under the pitch, as djay's: a word that lights, not a block.
-        className={`${BARE} ${armed} h-6 self-center px-2 text-xs font-medium`}
-      >
-        <Tooltip label={tr('editor.matchingMixMaster')} />
-        Master
-      </button>
-      <div className="flex min-h-0 flex-1 justify-center">
-        <TempoSlider letter={letter} deck={deck} />
-      </div>
-      <div className="flex shrink-0">
-        <Nudge letter={letter} deck={deck} dir={-1} />
-        <Nudge letter={letter} deck={deck} dir={1} />
-      </div>
-    </div>
-  )
-  // The deck, then its tempo column on its right, the same on A and B as djay's: Vicent finds
-  // every control of B where he found it on A.
+  // A and B are laid out alike, as djay's: Vicent finds every control of B where he found it on A.
   return (
     <section
       data-testid={`mix-deck-${id}`}
@@ -1366,12 +1438,11 @@ function DeckPanel({
         clearDraggedRows()
         onRow.load(row)
       }}
-      className={`col-span-2 row-start-1 grid min-w-0 grid-cols-subgrid ${
-        letter === 'B' ? 'col-start-4' : 'col-start-1'
+      className={`row-start-1 grid min-w-0 grid-cols-1 ${
+        letter === 'B' ? 'col-start-3' : 'col-start-1'
       }`}
     >
       {stack}
-      {column}
       {/* Where the row lands: the deck's own column washed in its colour over its dimmed
           controls, never the mixer beside it. Its own grid cell, empty but for an absolute
           layer, so showing it moves nothing; the panel takes the drop. */}
@@ -1380,9 +1451,9 @@ function DeckPanel({
           data-testid="mix-deck-veil"
           data-over={rowOver}
           style={{ '--veil-tone': TONE[letter], opacity: rowOver ? 1 : 0 } as React.CSSProperties}
-          // It reaches past the deck only into the gap before its tempo column: on the left it
-          // would spill past A's outer edge, or over the mixer on B.
-          className="deck-veil absolute -inset-y-1.5 -right-1.5 left-0 flex items-center justify-center rounded-xl"
+          // It stays inside the deck's width: past it, it would spill over the window's edge or
+          // the mixer.
+          className="deck-veil absolute -inset-y-1.5 inset-x-0 flex items-center justify-center rounded-xl"
         >
           <span className="flex items-center gap-1.5 rounded-full bg-[var(--color-panel)] py-1 pr-3 pl-1.5 text-xs font-semibold text-fg shadow-[var(--shadow-float)]">
             <Badge letter={letter} small />
@@ -1821,7 +1892,7 @@ export function MixDecks({
         />
         <div
           data-testid="mix-center"
-          className="relative z-10 col-start-3 row-start-1 flex min-h-0 flex-col gap-1.5"
+          className="relative z-10 col-start-2 row-start-1 flex min-h-0 flex-col gap-1.5"
         >
           {/* Its words never widen the middle, which would narrow the decks in one language
               and not another. */}
