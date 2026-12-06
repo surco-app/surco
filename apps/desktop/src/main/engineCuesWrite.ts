@@ -128,7 +128,21 @@ function plan(db: Database, op: QueueOp, libraryDir: string): Plan {
       db.exec('ROLLBACK TO engine_edit; RELEASE engine_edit')
     }
     if (!done.applied) return { outcome: { id: op.id, notices: [], ...done } }
-    return { op, write: (target) => applyEngineEdit(target, op.edit, libraryDir, key), notices: [] }
+    // Logged at the write only: the edit is also tried out while planning, twice when the
+    // batch waits for Engine to quit.
+    return {
+      op,
+      write: (target) => {
+        const written = applyEngineEdit(target, op.edit, libraryDir, key)
+        if (!written.applied || !written.breaksLeftOut) return written
+        log.warn(
+          "Engine DJ: playlist written without separators: a playlist can't hold the same track twice, so the breaks between blocks were left out",
+        )
+        const { breaksLeftOut: _, ...kept } = written
+        return kept
+      },
+      notices: [],
+    }
   }
   const refused = (code: 'cues-changed' | 'cues-invalid'): Plan => ({
     outcome: {

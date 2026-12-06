@@ -1,5 +1,6 @@
 import type { Database, SqlValue } from 'sql.js'
 import { engineTrackId } from '../shared/engineContent'
+import { settleSeparators } from '../shared/separatorRefs'
 import type {
   PlaylistAddReport,
   PlaylistTrackRef,
@@ -12,7 +13,7 @@ import { engineRowFinder } from './engineRepoint'
 import { foldersAbove, recountFolder, trackRows } from './engineTrackPlaylists'
 
 export type EngineEditDone =
-  | { applied: true; createdId?: string; report?: PlaylistAddReport }
+  | { applied: true; createdId?: string; report?: PlaylistAddReport; breaksLeftOut?: true }
   | { applied: false; reason: RekordboxEditRefusal; report?: PlaylistAddReport }
 
 interface List {
@@ -49,14 +50,18 @@ function resolveTracks(
   libraryDir: string,
   tracks: PlaylistTrackRef[],
   key: (path: string) => string,
-): { ids: number[]; notInCollection: number; ambiguous: number } {
+): { ids: (number | null)[]; notInCollection: number; ambiguous: number } {
   const all = trackRows(db)
   const known = new Set(all.map((r) => r.id))
   const find = engineRowFinder(libraryDir, all)
-  const ids: number[] = []
+  const ids: (number | null)[] = []
   let notInCollection = 0
   let ambiguous = 0
   for (const track of tracks) {
+    if (track.separator) {
+      ids.push(null)
+      continue
+    }
     const byId = track.contentId ? engineTrackId(track.contentId) : null
     if (byId !== null && known.has(byId)) {
       ids.push(byId)
@@ -76,7 +81,7 @@ function resolveTracks(
     else if (twins) ambiguous++
     else notInCollection++
   }
-  return { ids: [...new Set(ids)], notInCollection, ambiguous }
+  return { ids, notInCollection, ambiguous }
 }
 
 function fill(
@@ -85,23 +90,34 @@ function fill(
   libraryDir: string,
   tracks: PlaylistTrackRef[],
   key: (path: string) => string,
-): PlaylistAddReport {
+): { report: PlaylistAddReport; breaksLeftOut: boolean } {
   const resolved = resolveTracks(db, libraryDir, tracks, key)
   const present = new Set(
     rows(db, 'SELECT trackId FROM PlaylistEntity WHERE listId = ?', [listId]).map((r) =>
       Number(r[0]),
     ),
   )
-  const adds = resolved.ids.filter((id) => !present.has(id))
+  const seen = new Set<number>()
+  const order: (number | null)[] = []
+  for (const id of resolved.ids) {
+    if (id !== null && seen.has(id)) continue
+    if (id !== null) seen.add(id)
+    order.push(id)
+  }
+  const kept = order.filter((id) => id === null || !present.has(id))
+  const adds = kept.filter((id) => id !== null)
   const uuid = uuidOf(db)
   for (const id of adds) appendToList(db, listId, id, uuid)
   for (const folder of foldersAbove(db, [listId]))
     for (const id of adds) recountFolder(db, folder, id, uuid)
   return {
-    added: adds.length,
-    already: resolved.ids.length - adds.length,
-    notInCollection: resolved.notInCollection,
-    ambiguous: resolved.ambiguous,
+    report: {
+      added: adds.length,
+      already: seen.size - adds.length,
+      notInCollection: resolved.notInCollection,
+      ambiguous: resolved.ambiguous,
+    },
+    breaksLeftOut: settleSeparators(kept, (id) => id === null).includes(null),
   }
 }
 
@@ -139,11 +155,8 @@ function create(
     parent,
   ])
   if (!edit.tracks) return { applied: true, createdId: String(id) }
-  return {
-    applied: true,
-    createdId: String(id),
-    report: fill(db, id, libraryDir, edit.tracks, key),
-  }
+  const { report, breaksLeftOut } = fill(db, id, libraryDir, edit.tracks, key)
+  return { applied: true, createdId: String(id), report, ...(breaksLeftOut && { breaksLeftOut }) }
 }
 
 function add(
@@ -155,9 +168,9 @@ function add(
   const list = listOf(db, edit.playlistId)
   if (!list) return { applied: false, reason: 'stale' }
   if (hasChildren(db, list.id)) return { applied: false, reason: 'read-only' }
-  const report = fill(db, list.id, libraryDir, edit.tracks, key)
+  const { report, breaksLeftOut } = fill(db, list.id, libraryDir, edit.tracks, key)
   if (report.added === 0) return { applied: false, reason: 'nothing-to-add', report }
-  return { applied: true, report }
+  return { applied: true, report, ...(breaksLeftOut && { breaksLeftOut }) }
 }
 
 function subtree(db: Database, id: number): number[] {
