@@ -1263,10 +1263,9 @@ function DeckPanel({
     <div
       key="column"
       data-testid={`mix-tempo-column-${id}`}
-      // A thin line parts it from the deck, as djay's; 104 px inside hold the pitch with its
-      // range and chevron, «+88,88 % ±16 ▾», measured in the app.
-      className={`row-start-1 flex w-28 min-w-0 flex-col gap-1 border-[var(--color-line)] ${
-        mirrored ? 'col-start-1 border-r pr-2' : 'col-start-2 border-l pl-2'
+      // A thin line parts it from the deck, as djay's.
+      className={`row-start-1 flex w-24 min-w-0 flex-col gap-1 border-[var(--color-line)] ${
+        mirrored ? 'col-start-1 border-r pr-3' : 'col-start-2 border-l pl-3'
       }`}
     >
       <button
@@ -1294,39 +1293,34 @@ function DeckPanel({
             </span>
           )}
         </Slot>
-        {/* The pitch's own chevron opens the range, as djay's, which says the range there. */}
-        <div className="flex h-6 items-center">
-          <Slot
-            testid="mix-pitch"
-            widest={tr('editor.matchingMixPitch', {
-              pitch: `+${formatFixed(88.88, 2, i18n.language)}`,
-            })}
-            className="justify-items-end text-label text-fg-dim"
-          >
-            {deck.liveBpm !== undefined && (
-              <span data-testid="mix-pitch" className="col-start-1 row-start-1">
-                {tr('editor.matchingMixPitch', {
-                  pitch: `${pitch >= 0.005 ? '+' : pitch <= -0.005 ? '−' : ''}${formatFixed(Math.abs(pitch), 2, i18n.language)}`,
-                })}
-              </span>
-            )}
-          </Slot>
-          {/* Its padding after the chevron hangs past the column's edge: with it inside, «±10»
-              was cut by 2 px. */}
-          <span className="-mr-1.5 flex min-w-0">
-            <Select
-              testid="mix-range"
-              compact
-              label={tr('editor.matchingMixRange')}
-              bare
-              portal
-              value={String(deck.range)}
-              labelClass="tabular-nums text-label text-fg-muted"
-              options={RANGES.map((range) => ({ value: range, label: `±${range}` }))}
-              onChange={(range) => deck.setRange(Number(range) as TempoRange)}
-            />
-          </span>
-        </div>
+        <Slot
+          testid="mix-pitch"
+          widest={tr('editor.matchingMixPitch', {
+            pitch: `+${formatFixed(88.88, 2, i18n.language)}`,
+          })}
+          className="h-4 justify-items-center text-label leading-4 text-fg-dim"
+        >
+          {deck.liveBpm !== undefined && (
+            <span data-testid="mix-pitch" className="col-start-1 row-start-1">
+              {tr('editor.matchingMixPitch', {
+                pitch: `${pitch >= 0.005 ? '+' : pitch <= -0.005 ? '−' : ''}${formatFixed(Math.abs(pitch), 2, i18n.language)}`,
+              })}
+            </span>
+          )}
+        </Slot>
+        {/* The range on its own small line under the pitch: beside it, «±10 ▾» needed a
+            column 16 px wider, which cut the title at 1080 px. */}
+        <Select
+          testid="mix-range"
+          compact
+          label={tr('editor.matchingMixRange')}
+          bare
+          portal
+          value={String(deck.range)}
+          labelClass="tabular-nums text-label text-fg-muted"
+          options={RANGES.map((range) => ({ value: range, label: `±${range}` }))}
+          onChange={(range) => deck.setRange(Number(range) as TempoRange)}
+        />
       </div>
       <button
         type="button"

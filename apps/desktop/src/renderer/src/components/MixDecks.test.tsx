@@ -1291,14 +1291,18 @@ describe('the decks laid out as djay', () => {
     expect(deck('a').getByTestId('mix-jump-size')).toHaveTextContent(/^$/)
   })
 
-  // djay's tempo column: the range opens from the pitch's own chevron, and − + stand under
-  // the fader, whose ticks run its whole height.
+  // djay's tempo column: the range is read and opened on its own small line under the pitch,
+  // which beside it narrowed the decks, and − + stand under the fader, whose ticks run its
+  // whole height.
   it('opens the range from the pitch and puts − + under the ticked fader', () => {
     renderDecks(mixOf())
     for (const letter of ['a', 'b'] as const) {
       const column = within(deck(letter).getByTestId(`mix-tempo-column-${letter}`))
       const range = column.getByTestId('mix-range')
       expect(range).toHaveTextContent('±10')
+      expect(range.parentElement?.parentElement).toBe(
+        column.getByTestId('mix-bpm-slot').parentElement,
+      )
       expect(follows(column.getByTestId('mix-pitch'), range)).toBe(true)
       expect(follows(range, column.getByTestId('mix-master'))).toBe(true)
       expect(follows(column.getByTestId('mix-tempo'), column.getByTestId('mix-nudge-back'))).toBe(
