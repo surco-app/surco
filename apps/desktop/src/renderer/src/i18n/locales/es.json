@@ -574,7 +574,8 @@
     "offMissing": "Falta el archivo",
     "offLibrary": "No está en la biblioteca del programa",
     "dropHint": "Arrastra una pista o pulsa {{key}}",
-    "dropHintNoKey": "Arrastra una pista aquí"
+    "dropHintNoKey": "Arrastra una pista aquí",
+    "dropHere": "Suelta para cargar"
   },
   "commands": {
     "add": "Añadir archivos",

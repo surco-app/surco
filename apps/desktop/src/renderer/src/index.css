@@ -219,8 +219,33 @@ textarea {
   }
 }
 
+/* The veil over a deck a row is dragged onto: the deck's colour over its controls, dense
+   enough to dim them under the chip. A solid tone with no blur for reduced transparency,
+   and no fade for reduced motion. */
+.deck-veil {
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--color-panel) 68%, var(--veil-tone)) 84%,
+    transparent
+  );
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-veil {
+    transition: none;
+  }
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .backdrop-blur-sm {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .deck-veil {
+    background: color-mix(in srgb, var(--color-panel) 72%, var(--veil-tone));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

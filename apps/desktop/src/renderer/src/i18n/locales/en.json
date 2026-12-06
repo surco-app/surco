@@ -574,7 +574,8 @@
     "offMissing": "The file is missing",
     "offLibrary": "Not in the program's library",
     "dropHint": "Drag a track here or press {{key}}",
-    "dropHintNoKey": "Drag a track here"
+    "dropHintNoKey": "Drag a track here",
+    "dropHere": "Drop to load"
   },
   "commands": {
     "add": "Add files",

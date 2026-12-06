@@ -973,19 +973,10 @@ function DeckPanel({
         clearDraggedRows()
         onRow.load(row)
       }}
-      className={`relative col-span-2 row-span-3 row-start-1 grid min-w-0 grid-cols-subgrid grid-rows-subgrid ${
+      className={`col-span-2 row-span-3 row-start-1 grid min-w-0 grid-cols-subgrid grid-rows-subgrid ${
         mirrored ? 'col-start-4' : 'col-start-1'
       }`}
     >
-      {rowOver && (
-        // A ring drawn over the deck, outside its box, so lighting it moves nothing.
-        <span
-          data-testid="mix-deck-drop-ring"
-          aria-hidden="true"
-          style={{ boxShadow: `0 0 0 2px ${TONE[letter]}` }}
-          className="pointer-events-none absolute -inset-1.5 rounded-xl"
-        />
-      )}
       <div
         className={`row-start-1 flex min-w-0 flex-col gap-1.5 ${mirrored ? 'col-start-2' : 'col-start-1'} ${short ? (mirrored ? 'pl-10' : 'pr-10') : ''}`}
       >
@@ -1317,6 +1308,25 @@ function DeckPanel({
             <Tooltip label={tr('editor.cues.memoryNext')} />
             <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
+        </div>
+      </div>
+      {/* Where the row lands: the deck's own column washed in its colour over its dimmed
+          controls, never the mixer or the bar beside it, which a ring round the subgrid cut
+          across. Its own grid cell, empty but for an absolute layer, so showing it moves
+          nothing; the panel takes the drop. */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none relative z-20 row-span-3 row-start-1 ${mirrored ? 'col-start-2' : 'col-start-1'}`}
+      >
+        <div
+          data-testid="mix-deck-veil"
+          style={{ '--veil-tone': TONE[letter], opacity: rowOver ? 1 : 0 } as React.CSSProperties}
+          className="deck-veil absolute -inset-1.5 flex items-center justify-center rounded-xl"
+        >
+          <span className="flex items-center gap-1.5 rounded-full bg-[var(--color-panel)] py-1 pr-3 pl-1.5 text-xs font-semibold text-fg shadow-[var(--shadow-float)]">
+            <Badge letter={letter} small />
+            {tr('player.dropHere')}
+          </span>
         </div>
       </div>
     </section>

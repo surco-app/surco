@@ -574,7 +574,8 @@
     "offMissing": "ファイルが見つかりません",
     "offLibrary": "このソフトのライブラリにありません",
     "dropHint": "トラックをドラッグするか{{key}}を押す",
-    "dropHintNoKey": "ここにトラックをドラッグ"
+    "dropHintNoKey": "ここにトラックをドラッグ",
+    "dropHere": "ドロップして読み込む"
   },
   "commands": {
     "add": "ファイル追加",

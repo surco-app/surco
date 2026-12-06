@@ -574,7 +574,8 @@
     "offMissing": "Manca il file",
     "offLibrary": "Non è nella libreria del programma",
     "dropHint": "Trascina un brano qui o premi {{key}}",
-    "dropHintNoKey": "Trascina un brano qui"
+    "dropHintNoKey": "Trascina un brano qui",
+    "dropHere": "Rilascia per caricare"
   },
   "commands": {
     "add": "Aggiungi file",

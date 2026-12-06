@@ -574,7 +574,8 @@
     "offMissing": "Le fichier est introuvable",
     "offLibrary": "Pas dans la bibliothèque du logiciel",
     "dropHint": "Glisse un morceau ici ou appuie sur {{key}}",
-    "dropHintNoKey": "Glisse un morceau ici"
+    "dropHintNoKey": "Glisse un morceau ici",
+    "dropHere": "Lâche pour charger"
   },
   "commands": {
     "add": "Ajouter des fichiers",

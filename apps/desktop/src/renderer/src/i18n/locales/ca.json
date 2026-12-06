@@ -574,7 +574,8 @@
     "offMissing": "Falta el fitxer",
     "offLibrary": "No és a la biblioteca del programa",
     "dropHint": "Arrossega una pista o prem {{key}}",
-    "dropHintNoKey": "Arrossega una pista aquí"
+    "dropHintNoKey": "Arrossega una pista aquí",
+    "dropHere": "Deixa anar per carregar"
   },
   "commands": {
     "add": "Afegir fitxers",
