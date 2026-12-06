@@ -535,6 +535,34 @@ describe('SourceTree organising', () => {
     expect(newPlaylistRef.current).toBeNull()
   })
 
+  it('names a playlist made from tracks elsewhere in the same field, offering its default name to keep or type over', () => {
+    const newPlaylistRef: { current: NewPlaylist | null } = { current: null }
+    const edit = { onCreate: vi.fn(), onDropTracks: vi.fn(), onRename: vi.fn(), onDelete: vi.fn() }
+    const named = vi.fn()
+    render(
+      <SourceTree
+        width={236}
+        title="rekordbox"
+        source="rekordbox"
+        nodes={NODES}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        edit={edit}
+        newPlaylistRef={newPlaylistRef}
+      />,
+    )
+    act(() => newPlaylistRef.current?.run({ name: 'Matching', onName: named }))
+    const field = screen.getByTestId('source-tree-name') as HTMLInputElement
+    expect(field).toHaveFocus()
+    expect(field.value).toBe('Matching')
+    expect(field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)).toBe('Matching')
+    fireEvent.change(field, { target: { value: 'Bolo sábado' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(named).toHaveBeenCalledWith('Bolo sábado')
+    expect(edit.onCreate).not.toHaveBeenCalled()
+  })
+
   it('keeps the name field focused when the palette that ran it hands focus back as it closes', () => {
     const newPlaylistRef: { current: NewPlaylist | null } = { current: null }
     const edit = { onCreate: vi.fn(), onDropTracks: vi.fn(), onRename: vi.fn(), onDelete: vi.fn() }

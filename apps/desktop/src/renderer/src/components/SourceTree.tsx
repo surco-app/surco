@@ -19,7 +19,7 @@ import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
 import type { PlaylistSource, SourceNode } from '../../../shared/types'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
-import type { NewPlaylist } from '../lib/commands'
+import type { NewPlaylist, NewPlaylistPrefill } from '../lib/commands'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { isPendingNode, subtreeCounts, subtreeIds } from '../lib/playlistEdits'
 import { carriesOnlyFiles, draggedRows, isTreeNodeDrag, TREE_NODE_TYPE } from '../lib/reorderDrag'
@@ -147,19 +147,24 @@ export const SourceTree = memo(function SourceTree({
 
   // The name field for a playlist or folder being created, and where it goes. Enter and
   // leaving the field both keep the name (Finder's rule); Escape and an empty name drop it.
-  const [creating, setCreating] = useState<{ parentId: string; folder: boolean } | null>(null)
+  // A playlist made from tracks elsewhere (Matching) brings the name it would get and what
+  // to do with the one typed, so it is named in the same field as any other.
+  type Creating = { parentId: string; folder: boolean; prefill?: NewPlaylistPrefill }
+  const [creating, setCreating] = useState<Creating | null>(null)
   // Enter removes the field and a browser may still blur it on the way out; the ref makes the
   // second commit of the same field find nothing to create.
-  const pending = useRef<{ parentId: string; folder: boolean } | null>(null)
-  const startCreating = (parentId: string, folder: boolean): void => {
-    pending.current = { parentId, folder }
+  const pending = useRef<Creating | null>(null)
+  const startCreating = (parentId: string, folder: boolean, prefill?: NewPlaylistPrefill): void => {
+    pending.current = { parentId, folder, prefill }
     setCreating(pending.current)
     // A search shows only its hits, which would hide the field being typed in.
     setQuery('')
   }
   useEffect(() => {
     if (!newPlaylistRef) return
-    newPlaylistRef.current = edit ? { source, run: () => startCreating('root', false) } : null
+    newPlaylistRef.current = edit
+      ? { source, run: (prefill) => startCreating('root', false, prefill) }
+      : null
     return () => {
       newPlaylistRef.current = null
     }
@@ -169,7 +174,9 @@ export const SourceTree = memo(function SourceTree({
     pending.current = null
     setCreating(null)
     const name = value.trim()
-    if (target && name) edit?.onCreate(target.parentId, name, target.folder)
+    if (!target || !name) return
+    if (target.prefill) target.prefill.onName(name)
+    else edit?.onCreate(target.parentId, name, target.folder)
   }
   const cancel = (): void => {
     pending.current = null
@@ -231,7 +238,9 @@ export const SourceTree = memo(function SourceTree({
   const focusField = useCallback((el: HTMLInputElement | null) => el?.focus(), [])
   const nameRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    if (creating) nameRef.current?.focus()
+    if (!creating) return
+    nameRef.current?.focus()
+    nameRef.current?.select()
   }, [creating])
   const [menu, setMenu] = useState<{
     node: SourceNode
@@ -377,6 +386,7 @@ export const SourceTree = memo(function SourceTree({
         <input
           ref={nameRef}
           data-testid="source-tree-name"
+          defaultValue={creating.prefill?.name}
           aria-label={tr('sources.tree.name')}
           placeholder={tr('sources.tree.name')}
           onKeyDown={(e) => {

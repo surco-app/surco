@@ -5935,21 +5935,26 @@ export default function App(): React.JSX.Element {
                                   tracks={scopeTracks.length}
                                   selected={scopeTracks.some((t) => selectedIdSet.has(t.id))}
                                   onCreate={() => {
-                                    const name = tr('sources.matching')
-                                    void editRekordbox(
-                                      {
-                                        kind: 'create',
-                                        parentId: 'root',
-                                        name,
-                                        folder: false,
-                                        tracks: blocksOf(
-                                          scopeRows,
-                                          playlistScope?.separatorBefore,
-                                          selectedIdSet,
-                                        ).map(trackRef),
-                                      },
-                                      name,
-                                    )
+                                    const tracks = blocksOf(
+                                      scopeRows,
+                                      playlistScope?.separatorBefore,
+                                      selectedIdSet,
+                                    ).map(trackRef)
+                                    if (!showSidebar) setSidebarPeek(true)
+                                    newPlaylistRef.current?.run({
+                                      name: tr('sources.matching'),
+                                      onName: (name) =>
+                                        void editRekordbox(
+                                          {
+                                            kind: 'create',
+                                            parentId: 'root',
+                                            name,
+                                            folder: false,
+                                            tracks,
+                                          },
+                                          name,
+                                        ),
+                                    })
                                   }}
                                 />
                               ) : undefined

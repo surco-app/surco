@@ -197,9 +197,14 @@ export interface CueActions {
   clearAll?: { enabled: boolean; run: () => void }
 }
 
+export interface NewPlaylistPrefill {
+  name: string
+  onName: (name: string) => void
+}
+
 export interface NewPlaylist {
   source: PlaylistSource
-  run: () => void
+  run: (prefill?: NewPlaylistPrefill) => void
 }
 
 export interface CommandDeps {
@@ -649,7 +654,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
             title: tr('commands.newPlaylist', { name: tr(`sources.${newPlaylist.source}`) }),
             hint: hintFor('new-playlist'),
             enabled: true,
-            run: newPlaylist.run,
+            run: () => newPlaylist.run(),
           },
         ]
       : []),

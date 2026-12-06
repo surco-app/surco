@@ -9077,7 +9077,7 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('track-menu-insert-separator')).not.toBeInTheDocument()
     })
 
-    it('creates a rekordbox playlist with the paired tracks in the order Matching lists them', async () => {
+    it('creates a rekordbox playlist with the paired tracks in the order Matching lists them, under the name the DJ types', async () => {
       const editPlaylist = vi
         .fn<ProgramReads['editPlaylist']>()
         .mockResolvedValue({ applied: true, createdId: 'new' })
@@ -9097,14 +9097,41 @@ describe('App source playlists', () => {
       fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
       await waitFor(() => expect(titles()).toHaveLength(2))
       fireEvent.click(screen.getByTestId('matching-create-playlist'))
+      const field = await screen.findByTestId('source-tree-name')
+      expect(field).toHaveValue('Matching')
+      expect(editPlaylist).not.toHaveBeenCalled()
+      fireEvent.change(field, { target: { value: 'Bolo sábado' } })
+      fireEvent.keyDown(field, { key: 'Enter' })
       await waitFor(() => expect(editPlaylist).toHaveBeenCalled())
       expect(editPlaylist.mock.calls[0][0]).toMatchObject({
         kind: 'create',
         parentId: 'root',
-        name: 'Matching',
+        name: 'Bolo sábado',
         folder: false,
         tracks: [{ contentId: 'r3' }, { contentId: 'r1' }],
       })
+    })
+
+    it('opens the hidden sidebar over the list to name the playlist, since the field lives in its tree', async () => {
+      await openFactory({
+        getSettings: vi.fn().mockResolvedValue(settings({ showSidebar: false })),
+        dj: djReads({
+          rekordbox: {
+            matching: vi.fn<ProgramReads['matching']>().mockResolvedValue([['r3', 'r1']]),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) =>
+                id === MATCHING_ID ? ALL_ENTRIES : FACTORY_ENTRIES,
+              ),
+          },
+        }),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      await waitFor(() => expect(titles()).toHaveLength(2))
+      expect(screen.getByTestId('sidebar-peek')).not.toHaveAttribute('data-open')
+      fireEvent.click(screen.getByTestId('matching-create-playlist'))
+      expect(await screen.findByTestId('source-tree-name')).toHaveFocus()
+      expect(screen.getByTestId('sidebar-peek')).toHaveAttribute('data-open')
     })
 
     it('keeps Create playlist in the sticky list header, so it stays in reach after scrolling to the blocks', async () => {
@@ -9158,6 +9185,7 @@ describe('App source playlists', () => {
             .find((r) => r.textContent?.includes(pick)) as HTMLElement,
         )
         fireEvent.click(screen.getByTestId('matching-create-playlist'))
+        fireEvent.keyDown(await screen.findByTestId('source-tree-name'), { key: 'Enter' })
         await waitFor(() => expect(editPlaylist).toHaveBeenCalled())
         return editPlaylist.mock.calls[0][0]
       }
@@ -9250,6 +9278,7 @@ describe('App source playlists', () => {
           .mockResolvedValue({ applied: true, createdId: 'new' })
         await openTwoBlocks(editPlaylist)
         fireEvent.click(screen.getByTestId('matching-create-playlist'))
+        fireEvent.keyDown(await screen.findByTestId('source-tree-name'), { key: 'Enter' })
         await waitFor(() => expect(editPlaylist).toHaveBeenCalled())
         expect(editPlaylist.mock.calls[0][0]).toMatchObject({
           tracks: [
