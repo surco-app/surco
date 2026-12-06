@@ -1653,18 +1653,9 @@ function MixQuantize({ mix }: { mix: Decks }): React.JSX.Element {
       className={`${TOGGLE} w-7`}
     >
       <Tooltip label={tr('editor.cues.quantize')} />
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        aria-hidden="true"
-      >
-        <path d="M4 4v16M10 4v16M16 4v16M22 4v16" />
-      </svg>
+      <span aria-hidden="true" className="text-sm font-semibold">
+        Q
+      </span>
     </button>
   )
 }

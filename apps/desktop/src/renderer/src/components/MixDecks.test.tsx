@@ -821,14 +821,14 @@ describe('the two decks', () => {
 
   // The bar is as flat as the decks: Quantize is an icon that says it is on by its tint, named
   // with the same word for a screen reader and the tooltip.
-  it('Quantize is a toggle icon', () => {
+  it('Quantize is a toggle marked with a Q, as rekordbox and the CDJs mark it', () => {
     const mix = mixOf({ quantize: false })
     renderDecks(mix)
     const quantize = screen.getByTestId('mix-quantize')
     expect(quantize).toHaveAccessibleName(i18n.t('editor.cues.quantize'))
     expect(quantize).toHaveAttribute('aria-pressed', 'false')
-    expect(quantize).not.toHaveTextContent(i18n.t('editor.cues.quantize'))
-    expect(quantize.querySelector('svg')).not.toBeNull()
+    expect(quantize).toHaveTextContent(/^Q$/)
+    expect(quantize.querySelector('svg')).toBeNull()
     fireEvent.click(quantize)
     expect(mix.setQuantize).toHaveBeenCalledWith(true)
   })
