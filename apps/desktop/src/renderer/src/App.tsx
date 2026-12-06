@@ -4652,7 +4652,10 @@ export default function App(): React.JSX.Element {
     }
     setPlayerMode(true)
   })
+  // Match is one of the player's views: its rows are Bs for the decks, so it goes with them.
+  // The editor is the one exit that keeps it, since the row being edited may be listed nowhere else.
   const leavePlayer = useStableCallback(() => {
+    if (similarTo?.match) closeSimilar()
     setPlayerMode(false)
     const from = playerLeftFrom.current
     playerLeftFrom.current = null

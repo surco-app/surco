@@ -22908,6 +22908,27 @@ describe('App Similar to list', () => {
       expect(screen.queryByTestId('mix-decks')).toBeNull()
     })
 
+    // Match is a view of the player: kept in Lista, its chip and icons stood over a list with no
+    // decks to try its rows on, and only when the player had been entered from a DJ tab.
+    it('leaving the player with Match open closes it, whichever tab the player was entered from', async () => {
+      similarApi()
+      await toPlayerWithAlpha()
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(titles()).toEqual(['Delta', 'Bravo', 'Charlie']))
+      fireEvent.click(screen.getByTestId('player-switch-list'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+      expect(screen.queryAllByTestId('row-match-reason')).toHaveLength(0)
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await waitFor(() => expect(screen.getByTestId('mix-decks')).toBeInTheDocument())
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(titles()).toEqual(['Delta', 'Bravo', 'Charlie']))
+      fireEvent.keyDown(document.body, { key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true })
+      expect(screen.queryByTestId('mix-decks')).toBeNull()
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      expect(screen.queryByTestId('active-filter-similar')).toBeNull()
+    })
+
     // Match holds still once open: the engine going away mid-view leaves every row where it is.
     it('keeps Match as it is when the similar engine goes away', async () => {
       let emit: (status: SimilarStatus) => void = () => {}
