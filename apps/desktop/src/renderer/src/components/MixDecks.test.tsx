@@ -1381,14 +1381,17 @@ describe('the decks laid out as djay', () => {
     }
   })
 
-  // On djay's thin overview the cues are small triangles in their colour, over the wave.
-  it('marks the hot cues on the overview as small triangles in their colour', () => {
+  // Cues read the same everywhere in Surco, as on the list row: a hot cue a small square in
+  // its colour with its letter, a CALL a small triangle. The overview only drops its own box.
+  it('marks the overview as the list row does, hot cues as lettered squares and CALLs as triangles', () => {
     renderDecks(mixOf())
     const overview = within(deck('a').getByTestId('mix-overview-a'))
     expect(overview.getByTestId('cue-wave')).toHaveAttribute('data-strip', 'true')
     const mark = overview.getByTestId('cue-wave-hot-A')
-    expect(mark).toHaveAttribute('data-shape', 'triangle')
-    expect(mark).toBeEmptyDOMElement()
+    expect(mark).not.toHaveAttribute('data-shape')
+    expect(mark).toHaveTextContent('A')
+    expect(mark.style.backgroundColor).not.toBe('')
+    expect(overview.getByTestId('cue-wave-call-4000')).toHaveAttribute('data-paired', 'false')
     expect(mark).toHaveAccessibleName(i18n.t('cueWave.hotCue', { letter: 'A' }))
     const mix = mixOf()
     cleanup()

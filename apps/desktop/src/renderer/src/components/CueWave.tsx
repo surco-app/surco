@@ -106,8 +106,8 @@ export function CueWave({
   head?: Playhead
   onSeek?: (ms: number) => void
   slim?: boolean
-  // djay's thin overview: no box of its own, filling its parent, and each hot cue a small
-  // triangle in its colour over the wave instead of a tile with its letter.
+  // djay's thin overview: no box of its own, filling its parent; its cues are drawn as the
+  // list row's are.
   strip?: boolean
   view?: { fromMs: number; toMs: number }
   viewOf?: (ms: number) => { fromMs: number; toMs: number }
@@ -473,39 +473,23 @@ export function CueWave({
         const isFresh = fresh.has(h.key)
         const common = {
           'data-testid': `cue-wave-hot-${h.letter}`,
-          'data-shape': strip ? 'triangle' : undefined,
           'data-off-grid': offGrid?.includes(h.key) ? 'true' : 'false',
           'data-gone': gone.has(h.key) ? 'true' : 'false',
           'data-pending': pending ? 'true' : 'false',
           'data-selected': isSelected ? 'true' : 'false',
           style: {
             ...markStyle(h.at),
-            ...(strip ? { borderTopColor: h.colour } : { backgroundColor: h.colour }),
+            backgroundColor: h.colour,
             color: '#000',
             ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),
             ...(isFresh ? { boxShadow: DIFF_RING } : rest),
           },
-          // A strip's triangle has no box, so its hit area is a fixed 12 × 24 around its tip
-          // instead of the box's, and it says selected by growing, off the grid by a dot under
-          // its tip: a ring would draw around the empty box, not the triangle.
-          className: `absolute z-10 after:absolute after:h-6 after:content-[''] ${
-            strip
-              ? `h-0 w-0 border-x-transparent after:-left-1.5 after:w-3 ${
-                  isSelected
-                    ? 'border-x-[7px] border-t-[10px] after:-top-[10px]'
-                    : 'border-x-[5px] border-t-[7px] after:-top-[7px]'
-                } ${
-                  offGrid?.includes(h.key)
-                    ? "before:absolute before:-left-0.5 before:top-px before:h-1 before:w-1 before:rounded-full before:bg-[var(--color-warn)] before:content-['']"
-                    : ''
-                }`
-              : `h-3 w-3 rounded-[3px] text-center text-label font-semibold leading-3 after:left-0 after:top-0 after:w-full ${
-                  isSelected
-                    ? 'ring-2 ring-[var(--color-fg)]'
-                    : offGrid?.includes(h.key)
-                      ? 'ring-2 ring-[var(--color-warn)]'
-                      : ''
-                }`
+          className: `absolute z-10 h-3 w-3 rounded-[3px] text-center text-label font-semibold leading-3 after:absolute after:left-0 after:top-0 after:h-6 after:w-full after:content-[''] ${
+            isSelected
+              ? 'ring-2 ring-[var(--color-fg)]'
+              : offGrid?.includes(h.key)
+                ? 'ring-2 ring-[var(--color-warn)]'
+                : ''
           }${fade}`,
         }
         return diff && isFresh ? (
@@ -516,12 +500,12 @@ export function CueWave({
             data-diff="new"
             {...common}
           >
-            {!strip && h.letter}
+            {h.letter}
             <Tooltip label={diff.freshLabel} />
           </span>
         ) : readOnly ? (
           <span key={`h${h.key}`} aria-hidden="true" {...common}>
-            {!strip && h.letter}
+            {h.letter}
           </span>
         ) : (
           <button
@@ -532,7 +516,7 @@ export function CueWave({
             onContextMenu={(e) => markMenu(h.key, e)}
             {...common}
           >
-            {!strip && h.letter}
+            {h.letter}
           </button>
         )
       })}
