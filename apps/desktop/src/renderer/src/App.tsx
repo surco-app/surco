@@ -4923,10 +4923,8 @@ export default function App(): React.JSX.Element {
         ? removeFromPlaylist(targets, onRemoved)
         : dropFromList(targets, onRemoved),
   )
-  // A row shown twice is keyed id~n (rowKeys), and its own link is the id's nth one.
   const insertSeparatorAt = useStableCallback((key: string) => {
-    const [id, nth] = key.split('~')
-    const beforeLinkId = playlistScope?.linksOf.get(id)?.[Number(nth ?? 0)]
+    const beforeLinkId = playlistScope?.linkOf.get(key)
     if (!browser.playlist || !beforeLinkId) return
     void editRekordbox(
       { kind: 'insertSeparator', playlistId: browser.playlist.id, beforeLinkId },
@@ -4984,7 +4982,7 @@ export default function App(): React.JSX.Element {
           fixed?.(h.node) !== 'locked',
       ),
       openName: crateOpen && playlist && canEdit(sourceEdit, 'remove') ? playlist.name : null,
-      canInsertSeparator: browser.canInsertSeparator && canEdit(sourceEdit, 'insertSeparator'),
+      canInsertSeparator: insertsSeparator,
       onAddTo: (node) => addToRekordbox(node, menuTargets(track.id)),
       onInsertSeparator: () => {
         const beforeLinkId = playlistScope?.linkOf.get(track.id)

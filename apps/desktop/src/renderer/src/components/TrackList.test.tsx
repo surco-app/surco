@@ -2939,9 +2939,6 @@ describe('TrackList reorder', () => {
     expect(reorder.onRemoveSeparator).toHaveBeenCalledWith('s1')
   })
 
-  // The line was drawn in two halves around the ✕, so every editable playlist showed its
-  // breaks with a hole in the middle even with the ✕ hidden. One line runs end to end and
-  // the ✕ is laid over it.
   // The right-click menu was the only way in and DJs never found it: the gap between two rows
   // offers the separator right where it will go.
   it('inserts a separator from the gap between two rows, above the lower one', () => {
@@ -2985,11 +2982,67 @@ describe('TrackList reorder', () => {
     const button = screen.getByTestId('separator-insert-b')
     fireEvent.pointerEnter(button)
     fireEvent.pointerMove(button, { clientX: 10, clientY: 10 })
-    act(() => vi.advanceTimersByTime(500))
-    expect(screen.getByRole('tooltip')).toHaveTextContent(i18n.t('sources.reorder.insertSeparator'))
-    vi.useRealTimers()
+    try {
+      act(() => vi.advanceTimersByTime(500))
+      expect(screen.getByRole('tooltip')).toHaveTextContent(
+        i18n.t('sources.reorder.insertSeparator'),
+      )
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
+  // A right click on the row's top edge is still the row's: its menu opens there too.
+  it('opens the row menu from the band the gap lies over', () => {
+    renderList(abc(), null, [], { reorder: { ...reorderSpy(), onInsertSeparator: vi.fn() } })
+    const band = screen.getByTestId('separator-insert-b').parentElement as HTMLElement
+    fireEvent.contextMenu(band)
+    expect(screen.getByTestId('track-menu')).toBeInTheDocument()
+  })
+
+  // Clicking the edge leaves the row focused, so Enter, ⌫ and ⇧↑/↓ act on it right away.
+  it('focuses the row a click on its band selects', () => {
+    renderList(abc(), null, [], { reorder: { ...reorderSpy(), onInsertSeparator: vi.fn() } })
+    const band = screen.getByTestId('separator-insert-b').parentElement as HTMLElement
+    fireEvent.click(band)
+    expect(screen.getAllByTestId('track-row')[1]).toHaveFocus()
+  })
+
+  // The invisible + reaches below the band; until the band itself is hovered it must not take
+  // a click meant for the row's title, or a stray click writes a separator to the DJ's playlist.
+  it('lets the + take clicks only while the gap is hovered', () => {
+    renderList(abc(), null, [], { reorder: { ...reorderSpy(), onInsertSeparator: vi.fn() } })
+    expect(screen.getByTestId('separator-insert-b')).toHaveClass('pointer-events-none')
+    expect(screen.getByTestId('separator-insert-b')).toHaveClass(
+      'group-hover/gap:pointer-events-auto',
+    )
+  })
+
+  // A swiped row has slid aside and shows Remove under its edge: the gap would cover it.
+  it('offers no gap on a row swiped aside', () => {
+    vi.useFakeTimers()
+    try {
+      renderList(abc(), null, [], { reorder: { ...reorderSpy(), onInsertSeparator: vi.fn() } })
+      const wrapper = screen.getAllByTestId('track-row')[1].parentElement as Element
+      for (let i = 0; i < 8; i++) fireEvent.wheel(wrapper, { deltaX: 10 })
+      act(() => vi.advanceTimersToNextFrame())
+      expect(screen.queryByTestId('separator-insert-b')).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // Pressing + and slipping a pixel must insert, not pick the track up and drag its file out.
+  it('starts no drag from the + button', () => {
+    renderList(abc(), null, [], { reorder: { ...reorderSpy(), onInsertSeparator: vi.fn() } })
+    api.startTrackDrag.mockClear()
+    fireEvent.dragStart(screen.getByTestId('separator-insert-b'))
+    expect(api.startTrackDrag).not.toHaveBeenCalled()
+  })
+
+  // The line was drawn in two halves around the ✕, so every editable playlist showed its
+  // breaks with a hole in the middle even with the ✕ hidden. One line runs end to end and
+  // the ✕ is laid over it.
   it('draws a separator as one unbroken line with its remove button laid over it', () => {
     renderList(abc(), null, [], {
       reorder: reorderSpy(),
