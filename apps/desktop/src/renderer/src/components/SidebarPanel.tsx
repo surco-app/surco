@@ -203,6 +203,7 @@ export function SidebarPanel({
             newPlaylistRef={newPlaylistRef}
             missingFiles={missingFiles}
             onHideToReview={hideToReview}
+            compactSearch={!!player}
           />
         )}
       </div>

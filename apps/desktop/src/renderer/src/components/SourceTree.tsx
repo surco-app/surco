@@ -76,6 +76,7 @@ export const SourceTree = memo(function SourceTree({
   newPlaylistRef,
   missingFiles,
   onHideToReview,
+  compactSearch = false,
 }: {
   width: number
   title: string
@@ -115,9 +116,15 @@ export const SourceTree = memo(function SourceTree({
   // How many tracks of each opened playlist have no file on disk, keyed `source:id`.
   missingFiles?: Record<string, number>
   onHideToReview?: () => void
+  // Under the decks the search field is a magnifier in the header: the field costs a row the
+  // decks need, and the player's tree is browsed more than searched.
+  compactSearch?: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [query, setQuery] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const searchShown = !compactSearch || searchOpen || query !== ''
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   // The folders holding the selected playlist are opened once per selection, during render
   // so the selection is never drawn hidden for a frame. Once, not on every render: the
@@ -130,6 +137,9 @@ export const SourceTree = memo(function SourceTree({
       setOpened((prev) => new Set([...prev, ...trail.map((n) => n.id)]))
     }
   }
+  useEffect(() => {
+    if (compactSearch && searchOpen) searchRef.current?.focus()
+  }, [compactSearch, searchOpen])
   const hits = useMemo(() => {
     const q = query.trim().toLowerCase()
     return q && nodes
@@ -761,8 +771,21 @@ export const SourceTree = memo(function SourceTree({
     >
       <div className="flex items-center gap-1 px-3 pt-3 pb-2">
         <span className="text-sm font-semibold">{title}</span>
-        {(edit || onExportUsb) && (
+        {(edit || onExportUsb || compactSearch) && (
           <span className="ml-auto flex gap-0.5">
+            {compactSearch && (
+              <button
+                type="button"
+                data-testid="tree-search-toggle"
+                aria-label={tr('sources.search')}
+                aria-pressed={searchShown}
+                onClick={() => setSearchOpen(!searchOpen)}
+                className="press rounded p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
+              >
+                <Search size={14} aria-hidden="true" />
+                <Tooltip label={tr('sources.search')} />
+              </button>
+            )}
             {onExportUsb && (
               <button
                 type="button"
@@ -813,17 +836,25 @@ export const SourceTree = memo(function SourceTree({
           {notice}
         </p>
       )}
-      <label className="mx-2.5 mb-2 flex h-[30px] items-center gap-1.5 rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] px-2 text-section has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-accent)]">
-        <Search size={13} className="text-fg-faint" aria-hidden="true" />
-        <input
-          data-testid="source-tree-search"
-          aria-label={tr('sources.search')}
-          placeholder={tr('sources.search')}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="min-w-0 flex-1 bg-transparent outline-none focus-visible:shadow-none placeholder:text-fg-faint"
-        />
-      </label>
+      {searchShown && (
+        <label className="mx-2.5 mb-2 flex h-[30px] items-center gap-1.5 rounded-md border border-[var(--color-input-border)] bg-[var(--color-field)] px-2 text-section has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--color-accent)]">
+          <Search size={13} className="text-fg-faint" aria-hidden="true" />
+          <input
+            ref={searchRef}
+            data-testid="source-tree-search"
+            aria-label={tr('sources.search')}
+            placeholder={tr('sources.search')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' || !compactSearch || query !== '') return
+              e.stopPropagation()
+              setSearchOpen(false)
+            }}
+            className="min-w-0 flex-1 bg-transparent outline-none focus-visible:shadow-none placeholder:text-fg-faint"
+          />
+        </label>
+      )}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-0.5 pb-2">
         {body}
         {edit?.onMove && nodes && !missing && !hits && (
