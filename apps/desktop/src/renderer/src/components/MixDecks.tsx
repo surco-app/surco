@@ -660,7 +660,6 @@ function PitchMenu({
   }, [open, menuRef])
   return (
     <fieldset
-      aria-label={label}
       // Escape from the toggle closes it too, and so does focus going anywhere else. The popover
       // takes the focus itself (tabIndex -1) when a click lands on its padding, so that click
       // is not focus leaving.

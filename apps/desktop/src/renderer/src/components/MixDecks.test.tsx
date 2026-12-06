@@ -1350,6 +1350,18 @@ describe('the decks laid out as djay', () => {
       expect(deck('b').queryByTestId('mix-pitch-popover-b')).toBeNull()
     })
 
+    it('hands the focus back to the toggle when Tab or Escape closes it', () => {
+      renderDecks(mixOf())
+      for (const key of ['Tab', 'Escape']) {
+        const popover = openPitch('b')
+        act(() => popover.getByTestId('mix-range-option-10').focus())
+        fireEvent.keyDown(document.activeElement as HTMLElement, { key })
+        expect(deck('b').queryByTestId('mix-pitch-popover-b')).toBeNull()
+        expect(document.activeElement).toBe(deck('b').getByTestId('mix-pitch-menu'))
+        act(() => (document.activeElement as HTMLElement).blur())
+      }
+    })
+
     it('closes when focus goes outside it, and stays while it moves within', () => {
       renderDecks(mixOf())
       const popover = openPitch('b')
