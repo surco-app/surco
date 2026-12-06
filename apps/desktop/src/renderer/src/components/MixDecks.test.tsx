@@ -139,6 +139,11 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+beforeEach(() => {
+  HTMLElement.prototype.setPointerCapture = vi.fn()
+  HTMLElement.prototype.releasePointerCapture = vi.fn()
+})
+
 function renderDecks(
   mix: MixDecks,
   {
@@ -188,6 +193,14 @@ function readsInOrder(box: HTMLElement, ids: string[]): boolean {
     )
   )
 }
+
+const sized = (el: HTMLElement, width: number, height: number) => {
+  el.getBoundingClientRect = () => new DOMRect(0, 0, width, height)
+}
+const press = (type: string, el: HTMLElement, at: { clientX?: number; clientY?: number } = {}) =>
+  fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...at }))
+const grab = (el: HTMLElement, at: { clientX?: number; clientY?: number }) =>
+  press('pointerdown', el, at)
 
 const deck = (letter: 'a' | 'b') => within(screen.getByTestId(`mix-deck-${letter}`))
 const lane = (letter: 'a' | 'b') => within(screen.getByTestId(`mix-lane-${letter}`))
@@ -556,17 +569,81 @@ describe('the two decks', () => {
     expect(mix.a.setTempo).not.toHaveBeenCalled()
   })
 
-  // Dragged near the middle the slider settles on 0, the detent of a CDJ's pitch fader.
+  // Dragged near the middle the slider settles on 0, the detent of a CDJ's pitch fader; keys
+  // do not settle, they step.
   it('settles a dragged slider on the centre detent', () => {
     const mix = mixOf()
     renderDecks(mix)
     const slider = deck('a').getByTestId('mix-tempo')
-    pointer('pointerdown', slider)
-    fireEvent.change(slider, { target: { value: '0.06' } })
+    sized(slider, 18, 200)
+    grab(slider, { clientY: 100 })
+    press('pointermove', slider, { clientY: 100.5 })
     expect(mix.a.setTempo).toHaveBeenLastCalledWith(0)
-    pointer('pointerup', slider)
+    press('pointermove', slider, { clientY: 119 })
+    expect(mix.a.setTempo).toHaveBeenLastCalledWith(expect.closeTo(2, 1))
+    press('pointerup', slider)
     fireEvent.change(slider, { target: { value: '0.06' } })
     expect(mix.a.setTempo).toHaveBeenLastCalledWith(0.06)
+  })
+
+  // A fader is moved by its handle: pressing the track away from it moves nothing, as on a
+  // mixer, and a drag moves it by how far the pointer travelled, not to where it is.
+  describe('the faders are grabbed, not jumped', () => {
+    const faders = [
+      {
+        name: 'the tempo fader',
+        find: () => deck('a').getByTestId('mix-tempo'),
+        size: [18, 200],
+        axis: 'clientY',
+        centre: 100,
+        set: (mix: MixDecks) => mix.a.setTempo,
+        moved: expect.closeTo(2, 1),
+      },
+      {
+        name: 'a channel fader',
+        find: () => screen.getByTestId('mix-channel-a'),
+        size: [32, 200],
+        axis: 'clientY',
+        centre: 6,
+        travel: 100,
+        set: (mix: MixDecks) => mix.a.setFader,
+        moved: 0.47,
+      },
+      {
+        name: 'the crossfader',
+        find: () => screen.getByTestId('mix-fader'),
+        size: [200, 18],
+        axis: 'clientX',
+        centre: 100,
+        set: (mix: MixDecks) => mix.setFade,
+        moved: 0.6,
+      },
+    ] as const
+
+    for (const f of faders) {
+      it(`leaves ${f.name} where it is when the track is pressed away from the handle`, () => {
+        const mix = mixOf()
+        renderDecks(mix)
+        const input = f.find()
+        sized(input, f.size[0], f.size[1])
+        const kept = grab(input, { [f.axis]: f.centre === 100 ? 20 : 150 })
+        press('pointermove', input, { [f.axis]: 60 })
+        expect(kept).toBe(false)
+        expect(f.set(mix)).not.toHaveBeenCalled()
+      })
+
+      it(`moves ${f.name} by the pointer's travel from where the handle was grabbed`, () => {
+        const mix = mixOf()
+        renderDecks(mix)
+        const input = f.find()
+        sized(input, f.size[0], f.size[1])
+        const travel = 'travel' in f ? f.travel : 19
+        grab(input, { [f.axis]: f.centre + 3 })
+        expect(f.set(mix)).not.toHaveBeenCalled()
+        press('pointermove', input, { [f.axis]: f.centre + 3 + travel })
+        expect(f.set(mix)).toHaveBeenLastCalledWith(f.moved)
+      })
+    }
   })
 
   // Each deck's controls wear its own colour, so B's tempo reads as B's at a glance.

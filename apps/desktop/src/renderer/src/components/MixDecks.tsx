@@ -29,6 +29,7 @@ import { HOT_KINDS } from '../../../shared/cueRules'
 import { hotCueColor, PAD_LETTER_COLOR } from '../../../shared/rekordboxCueColors'
 import type { CollectionTrack, CueWaveColumn } from '../../../shared/types'
 import type { Beats, MixDecks as Decks, MixDeckControls, TempoRange } from '../hooks/useMixDecks'
+import { useGrabbedRange } from '../hooks/useGrabbedRange'
 import { useCueWaveDetail, useCueWaveFine, useTrackCues } from '../hooks/useTrackCues'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import {
@@ -607,7 +608,14 @@ function TempoSlider({
   deck: MixDeckControls
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const dragging = useRef(false)
+  const grabbed = useGrabbedRange({
+    min: -deck.range,
+    max: deck.range,
+    step: TEMPO_STEP,
+    thumbPx: 10,
+    axis: 'y',
+    onValue: (pct) => deck.setTempo(Math.abs(pct) < deck.range * DETENT ? 0 : pct),
+  })
   const at = (deck.tempo / deck.range) * 50
   return (
     <div className="relative flex w-7 shrink-0 justify-center self-stretch">
@@ -631,16 +639,8 @@ function TempoSlider({
         value={deck.tempo}
         aria-label={tr('editor.matchingMixTempo')}
         aria-valuetext={`${deck.tempo > 0 ? '+' : ''}${deck.tempo.toFixed(2)}%`}
-        onPointerDown={() => {
-          dragging.current = true
-        }}
-        onPointerUp={() => {
-          dragging.current = false
-        }}
-        onChange={(e) => {
-          const pct = Number(e.target.value)
-          deck.setTempo(dragging.current && Math.abs(pct) < deck.range * DETENT ? 0 : pct)
-        }}
+        {...grabbed}
+        onChange={(e) => deck.setTempo(Number(e.target.value))}
         onDoubleClick={() => deck.setTempo(0)}
         style={{ writingMode: 'vertical-lr' }}
         className="mix-range mix-range-vertical absolute inset-0 h-full w-full cursor-pointer"
@@ -1469,6 +1469,14 @@ function Channel({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const id = letter.toLowerCase()
+  const grabbed = useGrabbedRange({
+    min: 0,
+    max: 100,
+    thumbPx: 12,
+    axis: 'y',
+    flip: true,
+    onValue: (v) => deck.setFader(v / 100),
+  })
   const knob = (
     knob: string,
     label: string,
@@ -1524,6 +1532,7 @@ function Channel({
             control: tr('editor.matchingMixChannel'),
             letter,
           })}
+          {...grabbed}
           onChange={(e) => deck.setFader(Number(e.target.value) / 100)}
           onDoubleClick={() => deck.setFader(1)}
           style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
@@ -1555,6 +1564,13 @@ function Mixer({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.El
 
 function Crossfader({ mix }: { mix: Decks }): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const grabbed = useGrabbedRange({
+    min: 0,
+    max: 100,
+    thumbPx: 10,
+    axis: 'x',
+    onValue: (v) => mix.setFade(v / 100),
+  })
   return (
     <label className="flex h-[18px] w-52 shrink-0 items-center gap-2">
       <span aria-hidden="true" className="text-label font-semibold text-[var(--color-accent)]">
@@ -1570,6 +1586,7 @@ function Crossfader({ mix }: { mix: Decks }): React.JSX.Element {
           max={100}
           value={Math.round(mix.fade * 100)}
           aria-label={tr('editor.matchingMixFader')}
+          {...grabbed}
           onChange={(e) => mix.setFade(Number(e.target.value) / 100)}
           onDoubleClick={() => mix.setFade(0.5)}
           className="mix-range relative h-[18px] w-full cursor-pointer"
