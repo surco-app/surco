@@ -1866,28 +1866,38 @@ describe('CueWaveDetail flags', () => {
   // and the numbers under it step aside, the rest stay.
   it('hides the bar numbers a flag covers', () => {
     const numbers = () => screen.getAllByTestId('mix-bar-number').map((n) => Number(n.dataset.ms))
-    const cues = [{ key: 'a', ms: bar(26), kind: 1, color: 42, pending: false, name: 'Chorus' }]
-    const { unmount } = setup({ barNumbers: true, cues })
-    expect(numbers()).toEqual(expect.arrayContaining([bar(26), bar(27), bar(28)]))
+    const cues = [{ key: 'a', ms: bar(28), kind: 1, color: 42, pending: false, name: 'Chorus' }]
+    const { unmount } = setup({ barNumbers: true, bars: 12, cues })
+    expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(28), bar(29)]))
     unmount()
-    setup({ barNumbers: true, flags: true, cues })
-    expect(numbers()).not.toContain(bar(26))
-    expect(numbers()).not.toContain(bar(27))
-    expect(numbers()).toEqual(expect.arrayContaining([bar(25), bar(28)]))
+    setup({ barNumbers: true, bars: 12, flags: true, cues })
+    expect(numbers()).not.toContain(bar(28))
+    expect(numbers()).not.toContain(bar(29))
+    expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(30)]))
   })
 
   // On a narrow deck the numbers of neighbouring bars ran into each other («125126127»): they
   // thin out to every other bar, or fewer, so each one reads on its own.
+  const numberGaps = () => {
+    const ms = screen.getAllByTestId('mix-bar-number').map((n) => Number(n.dataset.ms))
+    return new Set(ms.slice(1).map((m, i) => m - ms[i]))
+  }
+
   it('thins the bar numbers out when they would run into each other', () => {
-    const gaps = () => {
-      const ms = screen.getAllByTestId('mix-bar-number').map((n) => Number(n.dataset.ms))
-      return new Set(ms.slice(1).map((m, i) => m - ms[i]))
-    }
-    const { unmount } = setup({ barNumbers: true, bars: 16 })
-    expect(gaps()).toEqual(new Set([bar(1)]))
+    const { unmount } = setup({ barNumbers: true, bars: 12 })
+    expect(numberGaps()).toEqual(new Set([bar(1)]))
     unmount()
     setup({ barNumbers: true, bars: 32 })
-    expect(gaps()).toEqual(new Set([bar(2)]))
+    expect(numberGaps()).toEqual(new Set([bar(4)]))
+  })
+
+  // The spacing is sized for the track's last bar number, not the ones on screen: measured
+  // from the visible bars it jumped when the numbers on screen gained a digit as the track played.
+  it('spaces the bar numbers the same wherever the playhead is', () => {
+    const { rerender } = setup({ barNumbers: true, bars: 16, playheadMs: bar(5) })
+    const early = numberGaps()
+    rerender({ playheadMs: bar(150) })
+    expect(numberGaps()).toEqual(early)
   })
 
   it('keeps the letter boxes where flags are not asked for', () => {

@@ -615,16 +615,10 @@ export function CueWaveDetail({
   const beatsShown = beatGapPx >= MIN_BEAT_GAP_PX || gridGrab !== null
   const barEvery = beatGapPx * 4 >= MIN_BAR_GAP_PX ? 1 : PHRASE_BARS
   // A number needs room for its widest digits on its own: on a narrow deck the numbers of
-  // neighbouring bars ran into each other, so they step to every other bar, or fewer.
+  // neighbouring bars ran into each other, so they step to every other bar, or fewer. Sized for
+  // the track's last bar, so the spacing does not change as the numbers on screen gain a digit.
   const widestNumberPx =
-    String(
-      Math.max(
-        0,
-        ...lines.filter((ms) => ms >= fromMs && ms <= toMs).map((ms) => barNumberOf.get(ms) ?? 0),
-      ),
-    ).length *
-      BAR_NUMBER_DIGIT_PX +
-    2 * BAR_NUMBER_INSET_PX
+    String(barNumberOf.size).length * BAR_NUMBER_DIGIT_PX + 2 * BAR_NUMBER_INSET_PX
   let numberEvery = barEvery
   while (beatGapPx * 4 * numberEvery < widestNumberPx) numberEvery *= 2
   const syncLatest = useRef(sync)
