@@ -130,6 +130,15 @@ describe('rows and separators', () => {
     ])
   })
 
+  // A playlist built from Matching holds a break between every block; counting them would
+  // tell the DJ a set is longer than its music, unlike every other program's tree.
+  it('counts only the real tracks of a playlist in the tree, as every other program does', () => {
+    expect(readTraktorTree(doc).map((n) => [n.name, n.count])).toEqual([
+      ['Friday', 2],
+      ['Sat', 1],
+    ])
+  })
+
   it('finds the separator the DJ uses most, to copy it when one is inserted', () => {
     expect(traktorSeparatorKey(doc)).toBe('Macintosh HD/:Users/:dj/:Music/:blank.mp3')
     expect(traktorSeparatorKey(nml([A], [playlist('L', 'l', [A])]))).toBeNull()

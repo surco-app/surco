@@ -47,18 +47,25 @@ export function nmlPath(
   return detected().find(exists) ?? ''
 }
 
-function toTree(nodes: ModelNode[]): SourceNode[] {
+function toTree(nodes: ModelNode[], separators: Set<string>): SourceNode[] {
   return nodes.flatMap((n): SourceNode[] => {
     if (n.kind === 'smartlist') return []
-    if (n.kind === 'playlist')
-      return [{ id: n.id, name: n.name, kind: 'playlist', count: n.rows.length }]
-    const children = toTree(n.children)
+    if (n.kind === 'playlist') {
+      const count = n.rows.filter((r) => !separators.has(r.key)).length
+      return [{ id: n.id, name: n.name, kind: 'playlist', count }]
+    }
+    const children = toTree(n.children, separators)
     return [{ id: n.id, name: n.name, kind: 'folder', count: children.length, children }]
   })
 }
 
 export function readTraktorTree(nml: string): SourceNode[] {
-  return toTree(parsePlaylists(nml)?.root.children ?? [])
+  const separators = new Set(
+    collection(nml)
+      .filter(isSeparator)
+      .map((t) => t.key),
+  )
+  return toTree(parsePlaylists(nml)?.root.children ?? [], separators)
 }
 
 interface Track {
