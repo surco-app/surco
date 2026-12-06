@@ -56,6 +56,27 @@ describe('partnersOf', () => {
     ])
   })
 
+  // The playlist entry of a partner may come without its preview (not read yet), but the
+  // collection knows the track: the pair is saved all the same.
+  it('falls back to the collection when the playlist entry has no preview', () => {
+    const collection = new Map<string, CollectionTrack>([
+      [
+        '2',
+        {
+          contentId: '2',
+          path: '/m/Take Me Home.wav',
+          title: 'Take Me Home',
+          artist: 'DLM',
+          key: '2A',
+        },
+      ],
+    ])
+    const bare = [ENTRIES[0], { ...ENTRIES[1], preview: undefined }] as SourcePlaylistEntry[]
+    expect(partnersOf([['1', '2']], '1', bare, { collection })).toEqual([
+      expect.objectContaining({ contentId: '2', title: 'Take Me Home' }),
+    ])
+  })
+
   it('finds a partner whichever deck the track was on, since rekordbox stores each pair once', () => {
     const pairs: [string, string][] = [
       ['1', '2'],

@@ -128,6 +128,7 @@ import { useCheckedPlaylist } from './hooks/useCheckedPlaylist'
 import { useColumnLayout } from './hooks/useColumnLayout'
 import { type CleanupOffer, useConfirmFlows } from './hooks/useConfirmFlows'
 import { useCopies } from './hooks/useCopies'
+import { useDebouncedValue } from './hooks/useDebouncedValue'
 import { useDockPlayingIndicator } from './hooks/useDockPlayingIndicator'
 import { useDuplicateRanks } from './hooks/useDuplicateRanks'
 import { LiveLabel, useEditorPicks } from './hooks/useEditorPicks'
@@ -389,6 +390,7 @@ const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
 const SEEN_SETTLE_MS = 250
 const SEEN_DWELL_MS = 300
 const SIMILAR_VIEW_LIMIT = 100
+const SOUNDS_SETTLE_MS = 150
 
 // The editor (DiscogsPanel, metadata form, every section) is dead weight on first
 // paint, which shows the empty pane — split it into its own chunk, loaded the first
@@ -2795,6 +2797,7 @@ export default function App(): React.JSX.Element {
   // ranking of its own, which an order switched under it would scramble.
   const orderBeforeA = useRef<Order | null>(null)
   const wasLoadedA = useRef(false)
+  const takeOverAfterSimilar = useRef(false)
   useEffect(() => {
     const { sortBy: current, sortDir: currentDir } = store.getState()
     const { apply, before } = orderOnDeckA(
@@ -2806,6 +2809,16 @@ export default function App(): React.JSX.Element {
     wasLoadedA.current = loadedA
     orderBeforeA.current = before
     if (apply && similarTo === null) store.setState(apply)
+    // The takeover A asked for under a Similar to view waits for it to end, unless the DJ picked
+    // another order meanwhile.
+    if (apply && similarTo !== null) takeOverAfterSimilar.current = true
+    if (!loadedA) takeOverAfterSimilar.current = false
+    if (takeOverAfterSimilar.current && similarTo === null) {
+      takeOverAfterSimilar.current = false
+      const held = orderBeforeA.current
+      const untouched = held && held.sortBy === current && held.sortDir === currentDir
+      if (untouched) store.setState(orderOnDeckA(false, true, held, null).apply ?? held)
+    }
   }, [loadedA, similarTo, store])
   // Whenever the open playlist's rows change (its arrival after a switch, a row removed
   // from it, a re-read after rekordbox changed it), the selection keeps only rows it shows:
@@ -3020,9 +3033,10 @@ export default function App(): React.JSX.Element {
   const prevVisibleTracks = useRef<TrackItem[]>([])
   const heldOrder = useRef<{
     view: string
+    content: string
     selected: string | null
     reasons: ReadonlyMap<string, MatchReason> | undefined
-  }>({ view: '', selected: null, reasons: undefined })
+  }>({ view: '', content: '', selected: null, reasons: undefined })
   // A ref, not state: entering or leaving the list must not re-render App. Leaving only
   // renders when a pick made under the pointer is still waiting for the order to catch up.
   const listHovered = useRef(false)
@@ -3035,27 +3049,41 @@ export default function App(): React.JSX.Element {
   const [pairsOfA, setPairsOfA] = useState<{ saved: string[]; played: string[] } | undefined>(
     undefined,
   )
-  const soundsSeed = similarStatus.state === 'ready' ? (mix.a.track?.path ?? undefined) : undefined
+  // The engine ranks in the main process, so a DJ flicking through tracks on A must not queue
+  // one rank per stop, and a playlist reading row by row must not rebuild its candidates on
+  // every row: both wait until they hold still.
+  const settledSeed = useDebouncedValue(mix.a.track?.path ?? undefined, SOUNDS_SETTLE_MS)
+  const soundsSeed = similarStatus.state === 'ready' ? settledSeed : undefined
+  const settledScope = useDebouncedValue(playlistScope, SOUNDS_SETTLE_MS)
   const soundCandidates = useRef<CollectionTrack[] | undefined>(undefined)
   const playlistCollection = useMemo(() => {
-    if (!soundsSeed || !playlistScope) {
+    if (!soundsSeed || !settledScope || settledScope.rowPathOf.size === 0) {
       soundCandidates.current = undefined
       return undefined
     }
-    const next = [...playlistScope.rowPathOf].map(([id, path]) => ({
+    const before = soundCandidates.current
+    // Rows read one by one hand over a new scope each time: the same files keep the same
+    // collection, or the engine would be asked about them again on every read.
+    if (before?.length === settledScope.rowPathOf.size) {
+      let i = 0
+      let same = true
+      for (const path of settledScope.rowPathOf.values()) {
+        if (before[i++].path !== path) {
+          same = false
+          break
+        }
+      }
+      if (same) return before
+    }
+    const next = [...settledScope.rowPathOf].map(([id, path]) => ({
       contentId: id,
       path,
       title: '',
       artist: '',
     }))
-    const before = soundCandidates.current
-    // Rows read one by one hand over a new scope each time: the same files keep the same
-    // collection, or the engine would be asked about them again on every read.
-    if (before?.length === next.length && before.every((t, i) => t.path === next[i].path))
-      return before
     soundCandidates.current = next
     return next
-  }, [soundsSeed, playlistScope])
+  }, [soundsSeed, settledScope])
   const soundAlikes = useSimilarTracks(soundsSeed, playlistCollection, SIMILAR_VIEW_LIMIT)
   const bestReasons = useMemo(() => {
     const seed = mix.a.track?.path
@@ -3065,6 +3093,7 @@ export default function App(): React.JSX.Element {
       played: pairsOfA?.played ?? [],
       sounds: (soundAlikes ?? []).flatMap((t) => t.path ?? []),
     })
+    if (reasons.size === 0) return undefined
     const byId = new Map<string, MatchReason>()
     for (const [id, path] of playlistScope.rowPathOf) {
       const reason = reasons.get(path.normalize('NFC'))
@@ -3131,7 +3160,8 @@ export default function App(): React.JSX.Element {
   // Best with A is a new question whenever A holds another track, so the order held for the
   // picked row is let go then too.
   const againstA = sortBy === 'bestWithA' ? `${deckAFacts?.bpm}|${deckAFacts?.key}` : ''
-  const viewKey = `${filterKey}|${deferredSearch}|${sortBy}|${sortDir}|${againstA}|${openPlaylistId}|${playlistOrder}|${similarTo?.seedId ?? ''}`
+  const contentKey = `${filterKey}|${deferredSearch}|${openPlaylistId}|${playlistOrder}|${similarTo?.seedId ?? ''}`
+  const viewKey = `${contentKey}|${sortBy}|${sortDir}|${againstA}`
   // biome-ignore lint/correctness/useExhaustiveDependencies: heldRelease is the re-run trigger for the pointer leaving the list; the hover itself is read from its ref.
   const visibleRows = useMemo(() => {
     // While the same track stays selected under the same view, edits re-sort nothing: the
@@ -3145,14 +3175,25 @@ export default function App(): React.JSX.Element {
     // Reasons landing in Best with A re-sort even for a row that stays picked, but never under
     // the pointer: the order catches up as it leaves the list.
     const reasonsMoved = sortBy === 'bestWithA' && heldOrder.current.reasons !== bestReasons
-    const hold =
-      heldOrder.current.view === viewKey &&
-      (listHovered.current || (heldOrder.current.selected === selectedId && !reasonsMoved))
+    // A new A (or its late facts, or the switch to Best with A it brings) changes the sort but
+    // leaves the pointer where the click that loaded it left it: the row under it stays put.
+    // Only the Order menu, which has the pointer in the header, re-sorts at once.
+    const hold = listHovered.current
+      ? heldOrder.current.content === contentKey
+      : heldOrder.current.view === viewKey &&
+        heldOrder.current.selected === selectedId &&
+        !reasonsMoved
     const next = hold ? holdOrder(prevVisibleTracks.current, sortedTracks) : sortedTracks
-    if (!hold) heldOrder.current = { view: viewKey, selected: selectedId, reasons: bestReasons }
+    if (!hold)
+      heldOrder.current = {
+        view: viewKey,
+        content: contentKey,
+        selected: selectedId,
+        reasons: bestReasons,
+      }
     if (!sameTracks(prevVisibleTracks.current, next)) prevVisibleTracks.current = next
     return prevVisibleTracks.current
-  }, [sortedTracks, viewKey, selectedId, heldRelease, sortBy, bestReasons])
+  }, [sortedTracks, viewKey, contentKey, selectedId, heldRelease, sortBy, bestReasons])
   const visibleTracks = useMemo(() => distinctById(visibleRows), [visibleRows])
   const listPositions = useMemo(
     () => (numberedTracks ? playlistPositions(numberedTracks, visibleRows) : undefined),
@@ -6230,6 +6271,7 @@ export default function App(): React.JSX.Element {
                       onPointerLeave={() => {
                         listHovered.current = false
                         if (
+                          heldOrder.current.view !== viewKey ||
                           heldOrder.current.selected !== selectedId ||
                           (sortBy === 'bestWithA' && heldOrder.current.reasons !== bestReasons)
                         )

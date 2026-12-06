@@ -1649,6 +1649,18 @@ describe('sortTracks best with A', () => {
     expect(order(tracks)).toEqual(['fits', 'clash', 'no-key', 'no-bpm', 'nothing'])
   })
 
+  // A with a key but no tempo can still tell which keys fit, and the other way round: the
+  // rule A can judge by is used, not the list order.
+  it('ranks by key fit alone when A has no tempo', () => {
+    const tracks = [row('clash', { key: '3B', bpm: '144' }), row('fits', { key: '8A', bpm: '170' })]
+    expect(order(tracks, { key: '8A' })).toEqual(['fits', 'clash'])
+  })
+
+  it('ranks by the tempo gap alone when A has no key', () => {
+    const tracks = [row('far', { key: '8A', bpm: '160' }), row('near', { key: '3B', bpm: '145' })]
+    expect(order(tracks, { bpm: 144 })).toEqual(['near', 'far'])
+  })
+
   it('keeps the list order between equal rows', () => {
     const tracks = [
       row('first', { key: '8A', bpm: '144' }),

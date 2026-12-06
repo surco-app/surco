@@ -349,14 +349,27 @@ export function Select({
         {lead && <span className="shrink-0 text-fg-dim">{lead}</span>}
         {(selected?.short ?? selected?.label) && (
           <span
-            style={
-              steady
-                ? { minWidth: `${Math.max(...options.map((o) => o.label.length))}ch` }
-                : undefined
-            }
             className={`min-w-0 flex-1 truncate ${plain ? 'text-center' : 'text-left'} ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
           >
-            {selected?.short ?? selected?.label}
+            {steady ? (
+              // Every option stacked in one grid cell, each one's text drawn by its pseudo
+              // element so it is measured but never read: the cell is as wide as the widest.
+              <span className="inline-grid">
+                <span className="col-start-1 row-start-1">
+                  {selected?.short ?? selected?.label}
+                </span>
+                {options.map((o) => (
+                  <span
+                    key={o.value}
+                    aria-hidden="true"
+                    data-sizer={o.short ?? o.label}
+                    className="invisible col-start-1 row-start-1 h-0 overflow-hidden after:content-[attr(data-sizer)]"
+                  />
+                ))}
+              </span>
+            ) : (
+              (selected?.short ?? selected?.label)
+            )}
           </span>
         )}
         {selected?.count !== undefined && (

@@ -590,6 +590,34 @@ describe('Select counts', () => {
   })
 })
 
+// A label as wide as the widest option, measured by the browser, not guessed from the length
+// of its text: ch is the width of a zero, and a script like Japanese or a run of capitals is
+// wider or narrower than that, so the trigger would grow or cut its text when another is picked.
+describe('Select steady', () => {
+  const sizersOf = (el: HTMLElement) =>
+    [...el.querySelectorAll('[data-sizer]')].map((n) => n.getAttribute('data-sizer'))
+
+  it('holds a hidden copy of every option as it is shown, so the trigger takes the widest', () => {
+    render(
+      <Select
+        value="name"
+        options={[...options, { value: 'long', label: 'Longest label', short: 'Long' }]}
+        onChange={() => {}}
+        label="Sort"
+        testid="sort"
+        steady
+      />,
+    )
+    expect(sizersOf(screen.getByTestId('sort'))).toEqual(['Default', 'Name', 'Artist', 'Long'])
+    expect(screen.getByTestId('sort')).toHaveTextContent(/^Name$/)
+  })
+
+  it('adds nothing when the width is free to follow the option', () => {
+    renderSelect()
+    expect(sizersOf(screen.getByTestId('sort'))).toEqual([])
+  })
+})
+
 // A menu opened with Space or Return answers on the next frame: a keystroke gets no pop.
 // The click keeps it.
 describe('Select entrance', () => {

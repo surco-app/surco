@@ -307,6 +307,35 @@ describe('useMixDecks: two decks', () => {
     expect(hook.result.current.b.track).toBeNull()
   })
 
+  // The deck keeps the track it leaves on show while the new one is read, so the list does not
+  // see A empty and back; once the new one lands nothing of the old one is left.
+  it('shows the new track and its tempo as soon as its reads land, with nothing of the old one', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}))
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('ga'))
+    let land: (read: Read) => void = () => {}
+    vi.mocked(window.api.cues.trackCues).mockImplementationOnce(
+      () => new Promise((resolve) => (land = resolve as (read: Read) => void)) as never,
+    )
+    act(() => hook.result.current.loadA(gb))
+    expect(hook.result.current.a.track?.contentId).toBe('ga')
+    await act(async () => land(READS.gb))
+    await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('gb'))
+    expect(hook.result.current.a.bpm).toBe(150)
+    expect(hook.result.current.a.cues).toHaveLength(1)
+  })
+
+  // A read that fails must not leave the old track on show while the deck holds the new one.
+  it('empties the deck when the reads of the track put on it fail', async () => {
+    const hook = renderHook(() => useMixDecks(() => {}))
+    act(() => hook.result.current.loadA(ga))
+    await waitFor(() => expect(hook.result.current.a.track?.contentId).toBe('ga'))
+    vi.mocked(window.api.cues.trackCues).mockRejectedValueOnce(new Error('unreadable'))
+    act(() => hook.result.current.loadA(gb))
+    await waitFor(() => expect(hook.result.current.a.track).toBeNull())
+    expect(hook.result.current.a.durationMs).toBe(0)
+  })
+
   // The DJ loads on B the candidate Matching's ▶ has just started mixing; loading it again
   // before its cues are read must not tear down the mix on its way.
   it('keeps the candidate on its way when it is loaded again', async () => {

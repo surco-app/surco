@@ -609,21 +609,24 @@ const REASON_ORDER: Record<MatchReason | 'none', number> = {
 // cannot be judged and goes after every row of its group that can, in its list order, as
 // sorts here keep their gaps last.
 function bestWithA(tracks: TrackItem[], { deckA, reasons }: AgainstA): TrackItem[] {
+  const byKey = deckA.key !== undefined
+  const byTempo = deckA.bpm !== undefined
   return tracks
     .map((track) => {
       const fit = keyHint(track.meta?.key, deckA.key)
       const shift = bpmShift(bpmOf(track) ?? undefined, deckA.bpm)
+      const judged = (byKey || byTempo) && (!byKey || fit !== null) && (!byTempo || shift !== null)
       return {
         track,
         group: REASON_ORDER[reasons?.get(track.id) ?? 'none'],
-        rank: fit === null || shift === null ? null : { fits: fit === 'fits', shift },
+        rank: judged ? { fits: fit === 'fits', shift: shift ?? 0 } : null,
       }
     })
     .sort((a, b) => {
       if (a.group !== b.group) return a.group - b.group
       if (a.rank === null || b.rank === null)
         return (a.rank === null ? 1 : 0) - (b.rank === null ? 1 : 0)
-      if (a.rank.fits !== b.rank.fits) return a.rank.fits ? -1 : 1
+      if (byKey && a.rank.fits !== b.rank.fits) return a.rank.fits ? -1 : 1
       return Math.abs(a.rank.shift) - Math.abs(b.rank.shift)
     })
     .map((entry) => entry.track)

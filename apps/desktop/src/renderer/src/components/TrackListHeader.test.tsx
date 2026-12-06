@@ -810,18 +810,17 @@ describe('TrackListHeader best with A', () => {
 
   // Picking Best with A on its own must not move the toolbar under the pointer.
   it('keeps the width of the sort trigger whichever order is picked', () => {
-    const width = (sortBy: 'import' | 'bestWithA' | 'duration') => {
+    const sizers = (sortBy: 'import' | 'bestWithA' | 'duration') => {
       renderHeader({ sortBy, deckALoaded: true })
-      const label = within(screen.getByTestId('track-sort')).getByText(
-        i18n.t(`sidebar.sort.${sortBy}`),
+      const found = [...screen.getByTestId('track-sort').querySelectorAll('[data-sizer]')].map(
+        (n) => n.getAttribute('data-sizer'),
       )
-      const minWidth = label.style.minWidth
       cleanup()
-      return minWidth
+      return found
     }
-    expect(width('import')).not.toBe('')
-    expect(width('bestWithA')).toBe(width('import'))
-    expect(width('duration')).toBe(width('import'))
+    expect(sizers('import')).toContain(i18n.t('sidebar.sort.bestWithA'))
+    expect(sizers('bestWithA')).toEqual(sizers('import'))
+    expect(sizers('duration')).toEqual(sizers('import'))
   })
   // On a 1280 × 800 window under the decks, a line of its own for the chip cost the list its
   // fifth row; the toolbar row has the room.

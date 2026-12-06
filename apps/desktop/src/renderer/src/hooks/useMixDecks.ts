@@ -667,39 +667,44 @@ export function useMixDecks(onStart: () => void): MixDecks {
       void Promise.all([
         window.api.cues.trackCues(track.contentId),
         window.api.cues.auditionLead(track.contentId),
-      ]).then(([read, leadMs]) => {
-        if (!live(deck)) return
-        const grid = read?.grid ?? []
-        const cues = read?.cues ?? []
-        const deckInfo: DeckInfo = {
-          track,
-          cues,
-          grid,
-          durationMs: read?.durationMs ?? 0,
-          bpm: grid.find((b) => b.bpm)?.bpm ?? track.bpm,
-          drops: dropsOf(cues),
-        }
-        deck.info = deckInfo
-        deck.leadMs = leadMs
-        const el = new Audio()
-        // Web Audio outputs silence for media it may not read: CORS mode, set before the
-        // source, is what lets it hear the file.
-        el.crossOrigin = 'anonymous'
-        el.src = mediaUrl(path)
-        deck.el = el
-        el.onloadedmetadata = () => {
+      ])
+        .then(([read, leadMs]) => {
           if (!live(deck)) return
-          // A seek is only legal once the element knows its duration, hence here.
-          el.currentTime = deck.at
-          deck.loaded = true
-          for (const run of deck.queue.splice(0)) run()
-        }
-        el.onended = () => halt(deck)
-        el.onerror = () => letGo(deck)
-        deck.unhold = holdForAudition(path, () => letGo(deck))
-        applyRates()
-        setInfo((i) => ({ ...i, [which]: deckInfo }))
-      })
+          const grid = read?.grid ?? []
+          const cues = read?.cues ?? []
+          const deckInfo: DeckInfo = {
+            track,
+            cues,
+            grid,
+            durationMs: read?.durationMs ?? 0,
+            bpm: grid.find((b) => b.bpm)?.bpm ?? track.bpm,
+            drops: dropsOf(cues),
+          }
+          deck.info = deckInfo
+          deck.leadMs = leadMs
+          const el = new Audio()
+          // Web Audio outputs silence for media it may not read: CORS mode, set before the
+          // source, is what lets it hear the file.
+          el.crossOrigin = 'anonymous'
+          el.src = mediaUrl(path)
+          deck.el = el
+          el.onloadedmetadata = () => {
+            if (!live(deck)) return
+            // A seek is only legal once the element knows its duration, hence here.
+            el.currentTime = deck.at
+            deck.loaded = true
+            for (const run of deck.queue.splice(0)) run()
+          }
+          el.onended = () => halt(deck)
+          el.onerror = () => letGo(deck)
+          deck.unhold = holdForAudition(path, () => letGo(deck))
+          applyRates()
+          setInfo((i) => ({ ...i, [which]: deckInfo }))
+        })
+        .catch(() => {
+          // The deck kept the old track on show while these reads ran: never beside the new one.
+          if (live(deck)) setInfo((i) => ({ ...i, [which]: null }))
+        })
       return deck
     },
     [applyRates, halt, letGo],
