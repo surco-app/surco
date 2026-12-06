@@ -124,7 +124,7 @@ export function Knob({
       </svg>
       <span
         aria-hidden="true"
-        className={`text-[9px] leading-none font-semibold tracking-[0.06em] uppercase ${
+        className={`text-label leading-none font-semibold tracking-[0.06em] uppercase ${
           cut ? 'text-[var(--color-danger)]' : 'text-fg-muted'
         }`}
       >
