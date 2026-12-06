@@ -251,7 +251,13 @@ export function blockGroupsOf<T extends { id: string }>(
   })
   const seen = new Set<string>()
   return groups
-    .map((group) => group.filter((t) => !seen.has(t.id) && !!seen.add(t.id)))
+    .map((group) =>
+      group.filter((t) => {
+        if (seen.has(t.id)) return false
+        seen.add(t.id)
+        return true
+      }),
+    )
     .filter((group) => group.length > 0)
 }
 

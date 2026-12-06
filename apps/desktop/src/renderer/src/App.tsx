@@ -37,6 +37,7 @@ import { emptyMetadata } from '../../shared/metadata'
 import { type CommentMode, phrasedComment } from '../../shared/phraseCount'
 import { RECENTLY_ADDED_ID } from '../../shared/recentlyAdded'
 import type { ReplaceShift } from '../../shared/replaceShift'
+import { blockRefs } from '../../shared/separatorRefs'
 import {
   childNames,
   nodeNameOf,
@@ -49,7 +50,6 @@ import {
   withSessionMade,
   wizardSettingsFrom,
 } from '../../shared/sessionSettings'
-import { blockRefs } from '../../shared/separatorRefs'
 import { resolveBindings } from '../../shared/shortcutDefaults'
 import { TO_REVIEW_ID } from '../../shared/toReview'
 import { TRASH_MAX_BYTES, TRASH_RETENTION_DAYS } from '../../shared/trash'
