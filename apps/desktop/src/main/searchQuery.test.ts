@@ -273,6 +273,16 @@ describe('buildSearchCandidates', () => {
     ])
   })
 
+  // A typed search that leaves out one of the tagged acts carries no hints, and Apple
+  // Music files this release as "Miguel Serna, Alex Cervera & RAVEOUT500": its word filter
+  // drops the hit over the "Dj" token alone, so the typed form must also be retried bare.
+  it('retries a typed query without its "DJ" prefix when there are no hints', () => {
+    expect(buildSearchCandidates('Dj Miguel Serna, Alex Cervera Fiesta')).toEqual([
+      'Dj Miguel Serna, Alex Cervera Fiesta',
+      'Miguel Serna, Alex Cervera Fiesta',
+    ])
+  })
+
   // The same credit sits mid-string once metadata is applied ("Miguel Serna, DJ Alex
   // Cervera") — each comma/&-separated act can carry its own "DJ " prefix, and any one
   // of them still sinks Bandcamp's all-terms match. Strip it per act, not just up front.
