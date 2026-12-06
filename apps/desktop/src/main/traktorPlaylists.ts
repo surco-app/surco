@@ -218,10 +218,14 @@ export function traktorCollectionIndex(
 }
 
 // A separator is recognised by what it is, as in rekordbox: a blank file of a second or two.
-function isSeparator(track: Track): boolean {
-  const head = track.block.match(/<ENTRY\b[^>]*>/)?.[0] ?? ''
-  const playtime = attr(track.block.match(/<INFO\b[^>]*>/)?.[0] ?? '', 'PLAYTIME')
+export function isTraktorSeparator(block: string): boolean {
+  const head = block.match(/<ENTRY\b[^>]*>/)?.[0] ?? ''
+  const playtime = attr(block.match(/<INFO\b[^>]*>/)?.[0] ?? '', 'PLAYTIME')
   return attr(head, 'TITLE').trim() === '' && playtime !== '' && Number(playtime) <= 2
+}
+
+function isSeparator(track: Track): boolean {
+  return isTraktorSeparator(track.block)
 }
 
 // The DJ's own separator, to copy when one is inserted: among the separator files, the one
