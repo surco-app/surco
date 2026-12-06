@@ -6186,7 +6186,6 @@ export default function App(): React.JSX.Element {
                 <Suspense fallback={null}>
                   <PlayerDecks
                     mix={mix}
-                    onList={leavePlayer}
                     onSave={savePlayerPair}
                     edit={{
                       a: onDeckA ? () => editTrack(onDeckA) : undefined,

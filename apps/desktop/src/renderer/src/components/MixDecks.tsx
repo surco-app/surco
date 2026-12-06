@@ -318,9 +318,7 @@ function Lane({
     >
       <div
         data-testid="mix-detail-slot"
-        className={`relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden ${
-          track ? '' : 'border border-dashed border-[var(--color-line-strong)]'
-        }`}
+        className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
       >
         <div className="pointer-events-none absolute bottom-2 left-3 z-20 flex items-center gap-1.5 rounded-lg bg-[var(--color-panel)]/80 py-0.5 pr-2 pl-0.5 backdrop-blur-sm">
           <Badge letter={letter} dim={!track} />
@@ -809,8 +807,6 @@ function DeckPanel({
   other,
   master,
   onMaster,
-  onSave,
-  saveOff,
   onEdit,
   onRow,
   loadKey,
@@ -824,9 +820,6 @@ function DeckPanel({
   other: CollectionTrack | undefined
   master: boolean
   onMaster: () => void
-  onSave?: (track: CollectionTrack) => void
-  // Why the pair cannot be saved, while it cannot.
-  saveOff?: string
   // Takes the deck's track to Lista with the editor open; missing while its track has no
   // row in the open list to pick.
   onEdit?: () => void
@@ -840,7 +833,6 @@ function DeckPanel({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const { keyNotation } = useAppSettings()
-  const saveWords = useRef<HTMLSpanElement>(null)
   const { letter, deck, track, head, loaded, analysed, loading, moved } = view
   const off = !loaded
   // The verdict is B's alone: B is the track being tried against A, so on A it would only
@@ -1131,12 +1123,14 @@ function DeckPanel({
         clearDraggedRows()
         onRow.load(row)
       }}
-      className={`col-span-2 row-span-3 row-start-1 grid min-w-0 grid-cols-subgrid grid-rows-subgrid ${
+      className={`col-span-2 row-span-2 row-start-1 grid min-w-0 grid-cols-subgrid grid-rows-subgrid ${
         mirrored ? 'col-start-4' : 'col-start-1'
       }`}
     >
+      {/* 112 px clears the bar's row where it spills past the middle with the longest drops pill,
+          French «Les deux drops dans 16 mesures». */}
       <div
-        className={`row-start-1 flex min-w-0 flex-col gap-1.5 ${mirrored ? 'col-start-2' : 'col-start-1'} ${short ? (mirrored ? 'pl-10' : 'pr-10') : ''}`}
+        className={`row-start-1 flex min-w-0 flex-col gap-1.5 ${mirrored ? 'col-start-2' : 'col-start-1'} ${short ? (mirrored ? 'pl-28' : 'pr-28') : ''}`}
       >
         <div
           data-testid={`mix-head-${letter.toLowerCase()}`}
@@ -1144,9 +1138,11 @@ function DeckPanel({
             flexDirection: mirrored ? 'row-reverse' : 'row',
             textAlign: mirrored ? 'right' : 'left',
           }}
-          className="@container flex h-10 min-w-0 items-center gap-2.5"
+          className="flex h-10 min-w-0 items-center gap-2.5"
         >
-          <span className="relative shrink-0">
+          {/* The letter's badge pokes 4 px out of the cover: the cover steps in by as much so
+              B's, on the outer edge, does not spill past the deck. */}
+          <span className={`relative shrink-0 ${mirrored ? 'mr-1' : 'ml-1'}`}>
             <TrackCover
               path={track?.path ?? null}
               size={40}
@@ -1164,32 +1160,7 @@ function DeckPanel({
               <span className="truncate text-base leading-5 font-semibold text-fg">
                 {track.title}
               </span>
-              <span
-                className={`flex min-w-0 items-center gap-1 text-xs text-fg-dim ${mirrored ? 'justify-end' : ''}`}
-              >
-                <span className="truncate">{track.artist}</span>
-                {track.key && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span data-testid="mix-key" className="shrink-0 text-fg">
-                      {keyIn(track.key, keyNotation)}
-                    </span>
-                  </>
-                )}
-                {hint && (
-                  <span
-                    data-testid="mix-key-hint"
-                    data-fits={hint === 'fits'}
-                    className={`shrink-0 font-semibold ${
-                      hint === 'fits'
-                        ? 'text-[var(--color-good-label)]'
-                        : 'text-[var(--color-warn-label)]'
-                    }`}
-                  >
-                    {tr(hint === 'fits' ? 'editor.matchingMixFits' : 'editor.matchingMixClashes')}
-                  </span>
-                )}
-              </span>
+              <span className="truncate text-xs leading-4 text-fg-dim">{track.artist}</span>
             </div>
           ) : (
             <span
@@ -1200,6 +1171,47 @@ function DeckPanel({
               {loadKey ? tr('player.dropHint', { key: loadKey }) : tr('player.dropHintNoKey')}
             </span>
           )}
+          <div
+            data-testid={`mix-head-time-${id}`}
+            style={{ minWidth: '7ch', alignItems: mirrored ? 'flex-start' : 'flex-end' }}
+            className="flex shrink-0 flex-col tabular-nums"
+          >
+            <span className="h-5 text-base leading-5 font-semibold text-fg">
+              {loaded && (
+                <AtHead head={head} of={atMs}>
+                  {(playheadMs) => (
+                    <span data-testid="mix-remaining">
+                      −{cueClock(deck.durationMs - playheadMs)}
+                    </span>
+                  )}
+                </AtHead>
+              )}
+            </span>
+            <span className="flex h-4 items-center gap-1 text-xs leading-4 whitespace-nowrap text-fg-dim">
+              {track?.bpm !== undefined && (
+                <span data-testid="mix-head-bpm">{Math.round(track.bpm)}</span>
+              )}
+              {track?.bpm !== undefined && track.key && <span aria-hidden="true">·</span>}
+              {track?.key && (
+                <span data-testid="mix-key" className="text-fg">
+                  {keyIn(track.key, keyNotation)}
+                </span>
+              )}
+              {hint && (
+                <span
+                  data-testid="mix-key-hint"
+                  data-fits={hint === 'fits'}
+                  className={`font-semibold ${
+                    hint === 'fits'
+                      ? 'text-[var(--color-good-label)]'
+                      : 'text-[var(--color-warn-label)]'
+                  }`}
+                >
+                  {tr(hint === 'fits' ? 'editor.matchingMixFits' : 'editor.matchingMixClashes')}
+                </span>
+              )}
+            </span>
+          </div>
           <button
             type="button"
             data-testid={`mix-edit-${id}`}
@@ -1216,55 +1228,6 @@ function DeckPanel({
             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
             <Tooltip label={track && !onEdit ? tr('player.editOff') : tr('player.edit')} />
           </button>
-          {onSave && (
-            <button
-              type="button"
-              data-testid="mix-save-pair"
-              aria-disabled={!track || saveOff !== undefined || undefined}
-              aria-description={saveOff}
-              onClick={() => {
-                if (track && saveOff === undefined) onSave(track)
-              }}
-              // Dimmed with a reason it still takes the hover, as CoverPicker's do, or the
-              // tooltip saying why could never show.
-              className={`press flex h-[26px] shrink-0 items-center gap-1.5 rounded-lg bg-[var(--color-warn)]/15 px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--color-warn-label)] transition-colors motion-reduce:transition-none ${
-                saveOff
-                  ? 'cursor-not-allowed opacity-40'
-                  : 'hover:bg-[var(--color-warn)]/25 aria-disabled:pointer-events-none aria-disabled:opacity-40'
-              }`}
-            >
-              <MatchingIcon size={13} />
-              {/* On a narrow deck the title needs the room more: the icon stays, the words go
-                  to the tooltip and the button's name. */}
-              <span
-                ref={saveWords}
-                data-testid="mix-save-pair-label"
-                className="@max-[30rem]:sr-only"
-              >
-                {tr('editor.matchingMixSave')}
-              </span>
-              {/* sr-only leaves the words one pixel wide. */}
-              <Tooltip
-                label={saveOff ?? tr('editor.matchingMixSave')}
-                showIf={() =>
-                  saveOff !== undefined ||
-                  (saveWords.current?.getBoundingClientRect().width ?? 0) <= 1
-                }
-              />
-            </button>
-          )}
-          <span
-            style={{ minWidth: '7ch', textAlign: mirrored ? 'left' : 'right' }}
-            className="shrink-0 text-xl leading-6 font-semibold text-fg tabular-nums"
-          >
-            {loaded && (
-              <AtHead head={head} of={atMs}>
-                {(playheadMs) => (
-                  <span data-testid="mix-remaining">−{cueClock(deck.durationMs - playheadMs)}</span>
-                )}
-              </AtHead>
-            )}
-          </span>
         </div>
         <div className="relative h-[30px] shrink-0 overflow-hidden rounded-md bg-[var(--color-field)]">
           {analysed ? (
@@ -1302,12 +1265,16 @@ function DeckPanel({
           nothing; the panel takes the drop. */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none relative z-20 row-span-3 row-start-1 ${mirrored ? 'col-start-2' : 'col-start-1'}`}
+        className={`pointer-events-none relative z-20 row-span-2 row-start-1 ${mirrored ? 'col-start-2' : 'col-start-1'}`}
       >
         <div
           data-testid="mix-deck-veil"
           style={{ '--veil-tone': TONE[letter], opacity: rowOver ? 1 : 0 } as React.CSSProperties}
-          className="deck-veil absolute -inset-1.5 flex items-center justify-center rounded-xl"
+          // Only towards the mixer does it reach past the deck: on the outer edge it would spill
+          // past the deck's own width.
+          className={`deck-veil absolute -inset-y-1.5 flex items-center justify-center rounded-xl ${
+            mirrored ? 'right-0 -left-1.5' : 'left-0 -right-1.5'
+          }`}
         >
           <span className="flex items-center gap-1.5 rounded-full bg-[var(--color-panel)] py-1 pr-3 pl-1.5 text-xs font-semibold text-fg shadow-[var(--shadow-float)]">
             <Badge letter={letter} small />
@@ -1395,22 +1362,14 @@ function Meter({ letter, deck }: { letter: Letter; deck: MixDeckControls }): Rea
   )
 }
 
-function Channel({
-  letter,
-  deck,
-  compact,
-}: {
-  letter: Letter
-  deck: MixDeckControls
-  compact: boolean
-}): React.JSX.Element {
+function Channel({ letter, deck }: { letter: Letter; deck: MixDeckControls }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const id = letter.toLowerCase()
   const knobs = [
-    ['trim', 'TRIM', deck.trim, deck.setTrim, TRIM_TOP_DB],
-    ['hi', 'HI', deck.hi, deck.setHi, EQ_TOP_DB],
-    ['mid', 'MID', deck.mid, deck.setMid, EQ_TOP_DB],
-    ['low', 'LOW', deck.low, deck.setLow, EQ_TOP_DB],
+    ['trim', 'Trim', deck.trim, deck.setTrim, TRIM_TOP_DB],
+    ['hi', 'Hi', deck.hi, deck.setHi, EQ_TOP_DB],
+    ['mid', 'Mid', deck.mid, deck.setMid, EQ_TOP_DB],
+    ['low', 'Low', deck.low, deck.setLow, EQ_TOP_DB],
   ] as const
   return (
     <div className={`flex items-stretch gap-2 ${letter === 'B' ? 'flex-row-reverse' : ''}`}>
@@ -1424,7 +1383,6 @@ function Channel({
             value={value}
             topDb={top}
             onChange={set}
-            small={compact}
           />
         ))}
       </div>
@@ -1451,12 +1409,11 @@ function Channel({
   )
 }
 
-// As tall as the decks' control row, so the row is no taller than it.
-function Mixer({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.Element {
+function Mixer({ mix }: { mix: Decks }): React.JSX.Element {
   return (
-    <div data-testid="mix-mixer" className="flex h-[146px] w-[170px] justify-center gap-4">
-      <Channel letter="A" deck={mix.a} compact={compact} />
-      <Channel letter="B" deck={mix.b} compact={compact} />
+    <div data-testid="mix-mixer" className="flex min-h-0 w-[170px] flex-1 justify-center gap-4">
+      <Channel letter="A" deck={mix.a} />
+      <Channel letter="B" deck={mix.b} />
     </div>
   )
 }
@@ -1464,7 +1421,7 @@ function Mixer({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.El
 function Crossfader({ mix }: { mix: Decks }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
-    <label className="col-start-3 row-start-3 flex min-w-0 items-center gap-2">
+    <label className="flex h-[18px] w-24 shrink-0 items-center gap-2">
       <span aria-hidden="true" className="text-label font-semibold text-[var(--color-accent)]">
         A
       </span>
@@ -1490,6 +1447,51 @@ function Crossfader({ mix }: { mix: Decks }): React.JSX.Element {
   )
 }
 
+// The pair is A and B together, so it is saved from between them, with the track on B.
+function SavePair({
+  track,
+  off,
+  onSave,
+}: {
+  track: CollectionTrack | undefined
+  // Why the pair cannot be saved, while it cannot.
+  off?: string
+  onSave: (track: CollectionTrack) => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const words = useRef<HTMLSpanElement>(null)
+  return (
+    <button
+      type="button"
+      data-testid="mix-save-pair"
+      aria-disabled={!track || off !== undefined || undefined}
+      aria-description={off}
+      onClick={() => {
+        if (track && off === undefined) onSave(track)
+      }}
+      // Dimmed with a reason it still takes the hover, as CoverPicker's do, or the tooltip
+      // saying why could never show.
+      className={`press relative flex h-8 w-full min-w-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--color-panel-2)] px-2.5 text-xs font-semibold text-fg transition-colors motion-reduce:transition-none ${
+        off
+          ? 'cursor-not-allowed opacity-40'
+          : 'hover:bg-[var(--color-hover)] aria-disabled:pointer-events-none aria-disabled:opacity-40'
+      }`}
+    >
+      <MatchingIcon size={13} />
+      <span ref={words} data-testid="mix-save-pair-label" className="min-w-0 truncate">
+        {tr('editor.matchingMixSave')}
+      </span>
+      <Tooltip
+        label={off ?? tr('editor.matchingMixSave')}
+        showIf={() =>
+          off !== undefined ||
+          (words.current !== null && words.current.scrollWidth > words.current.clientWidth)
+        }
+      />
+    </button>
+  )
+}
+
 // Quantize keeps every jump of both decks on the groove, so it sits over both, in the bar.
 function MixQuantize({ mix }: { mix: Decks }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -1498,10 +1500,23 @@ function MixQuantize({ mix }: { mix: Decks }): React.JSX.Element {
       type="button"
       data-testid="mix-quantize"
       aria-pressed={mix.quantize}
+      aria-label={tr('editor.cues.quantize')}
       onClick={() => mix.setQuantize(!mix.quantize)}
-      className={`${TOGGLE} px-2.5 text-xs`}
+      className={`${TOGGLE} w-7`}
     >
-      {tr('editor.cues.quantize')}
+      <Tooltip label={tr('editor.cues.quantize')} />
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
+        <path d="M4 4v16M10 4v16M16 4v16M22 4v16" />
+      </svg>
     </button>
   )
 }
@@ -1569,7 +1584,6 @@ function useMixKeys(mix: Decks, a: DeckActions, b: DeckActions): void {
 export function MixDecks({
   mix,
   onSave,
-  onList,
   edit = {},
   rows,
   loadKeys,
@@ -1578,7 +1592,6 @@ export function MixDecks({
 }: {
   mix: Decks
   onSave?: (track: CollectionTrack) => void
-  onList: () => void
   edit?: { a?: () => void; b?: () => void }
   rows?: RowDrop
   loadKeys?: { a: string; b: string }
@@ -1616,7 +1629,6 @@ export function MixDecks({
             meter={<BeatMeter a={beats.a} b={beats.b} />}
             drops={<DropsPill drops={drops} onAlign={mix.alignDrops} />}
             quantize={<MixQuantize mix={mix} />}
-            onList={onList}
           />
           <div
             data-testid="mix-lanes"
@@ -1636,7 +1648,7 @@ export function MixDecks({
           </div>
         </>
       )}
-      <div className="mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_96px_auto_minmax(0,1fr)] grid-rows-[auto_auto_auto] gap-3">
+      <div className="mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_96px_auto_minmax(0,1fr)] grid-rows-[auto_auto] gap-3">
         <DeckPanel
           view={a}
           actions={actionsA}
@@ -1650,26 +1662,45 @@ export function MixDecks({
           compact={compact}
           short={short}
         />
-        {/* No width of its own for the grid, so the drops' countdown changing its words never
-            moves the decks; it spills over the room the heads leave it. */}
-        {short && (
-          <div
-            data-testid="mix-bar"
-            className="col-span-3 col-start-2 row-start-1 flex w-0 flex-col items-center gap-1.5 justify-self-center"
-          >
-            <div className="flex h-10 w-max items-center gap-3">
-              <BeatMeter a={beats.a} b={beats.b} />
-              <MixQuantize mix={mix} />
-            </div>
-            <div className="flex h-[30px] w-max items-center">
-              <DropsPill drops={drops} onAlign={mix.alignDrops} />
-            </div>
+        {/* Level with the decks: the pair beside their heads, the mixer and the crossfader
+            together as tall as their control row, so neither row grows for the middle. */}
+        <div
+          data-testid="mix-center"
+          className="relative z-10 col-span-3 col-start-2 row-span-2 row-start-1 grid grid-rows-subgrid"
+        >
+          {/* Its words never widen the middle, which would narrow the decks in one language
+              and not another. */}
+          <div className="flex flex-col items-center pt-1 contain-inline-size">
+            {onSave && (
+              <SavePair
+                track={b.track}
+                off={
+                  !mix.a.track
+                    ? tr('player.needsA')
+                    : otherPrograms
+                      ? tr('player.otherPrograms')
+                      : undefined
+                }
+                onSave={onSave}
+              />
+            )}
+            {/* No width of its own for the grid, so the drops' countdown changing its words
+                never moves the decks; it spills over the room the heads leave it. */}
+            {short && (
+              <div data-testid="mix-bar" className="flex h-10 w-0 items-center justify-center">
+                <div className="flex w-max items-center gap-3">
+                  <BeatMeter a={beats.a} b={beats.b} />
+                  <MixQuantize mix={mix} />
+                  <DropsPill drops={drops} onAlign={mix.alignDrops} />
+                </div>
+              </div>
+            )}
           </div>
-        )}
-        <div className="relative z-10 col-span-3 col-start-2 row-start-2 flex items-center justify-center">
-          <Mixer mix={mix} compact={compact} />
+          <div className="flex h-[146px] flex-col items-center gap-1.5">
+            <Mixer mix={mix} />
+            <Crossfader mix={mix} />
+          </div>
         </div>
-        <Crossfader mix={mix} />
         <DeckPanel
           view={b}
           actions={actionsB}
@@ -1677,14 +1708,6 @@ export function MixDecks({
           other={a.track}
           master={mix.master === 'b'}
           onMaster={() => mix.setMaster('b')}
-          onSave={onSave}
-          saveOff={
-            !mix.a.track
-              ? tr('player.needsA')
-              : otherPrograms
-                ? tr('player.otherPrograms')
-                : undefined
-          }
           onEdit={edit.b}
           onRow={rows && { takes: rows.takes, load: rows.b }}
           loadKey={loadKeys?.b}
@@ -1699,14 +1722,12 @@ export function MixDecks({
 // The player's decks: across the window under the toolbar, over the tab's tree and list.
 export function PlayerDecks({
   mix,
-  onList,
   onSave,
   edit,
   rows,
   loadKeys,
 }: {
   mix: Decks
-  onList: () => void
   onSave: (track: CollectionTrack) => void
   edit: { a?: () => void; b?: () => void }
   rows?: RowDrop
@@ -1723,7 +1744,6 @@ export function PlayerDecks({
         mix={mix}
         compact={compact}
         short={short}
-        onList={onList}
         onSave={onSave}
         edit={edit}
         rows={rows}

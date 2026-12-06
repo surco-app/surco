@@ -14023,7 +14023,7 @@ describe('App player mode', () => {
     await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('a.wav'))
     expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-on-deck', 'b')
     expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('data-on-deck', 'a')
-    fireEvent.click(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-save-pair'))
+    fireEvent.click(screen.getByTestId('mix-save-pair'))
     await waitFor(() =>
       expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/b.wav', '/m/a.wav'),
     )
@@ -14082,6 +14082,19 @@ describe('App player mode', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(screen.queryByTestId('mix-decks')).toBeNull()
     expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
+  })
+
+  // The bar lost its «Lista esc» button, which repeated the tab's switch: Esc is now the
+  // player's own way back, and it must still land on Lista.
+  it('Esc still takes the player back to Lista', async () => {
+    openTraktor()
+    await openPlaylist()
+    toPlayer()
+    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    expect(screen.queryByTestId('mix-exit')).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+    expect(screen.getByTestId('player-switch-list')).toHaveAttribute('aria-pressed', 'true')
   })
 
   // Copias takes the window even in player mode; when it closes the player returns, and with
@@ -22716,7 +22729,7 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo', 'Eclair']))
       fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
       await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
-      fireEvent.click(within(screen.getByTestId('mix-deck-b')).getByTestId('mix-save-pair'))
+      fireEvent.click(screen.getByTestId('mix-save-pair'))
       await waitFor(() =>
         expect(window.api.addMatchingPair).toHaveBeenCalledWith('/m/a.wav', '/m/b.wav'),
       )

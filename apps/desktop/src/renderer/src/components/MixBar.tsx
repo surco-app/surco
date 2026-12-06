@@ -11,15 +11,12 @@ export function MixBar({
   meter,
   drops,
   quantize,
-  onList,
 }: {
   a: CollectionTrack | undefined
   b: CollectionTrack | undefined
   meter: React.ReactNode
   drops: React.ReactNode
   quantize: React.ReactNode
-  // The decks are one of the tab's two views, so the way out goes to the list.
-  onList: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
@@ -56,20 +53,7 @@ export function MixBar({
       {meter}
       <div className="flex min-w-0 items-center gap-2 pl-4">
         {drops}
-        <div className="ml-auto flex items-center gap-2">
-          {quantize}
-          <button
-            type="button"
-            data-testid="mix-exit"
-            onClick={onList}
-            className="press flex h-7 items-center gap-2 rounded-md bg-[var(--color-panel-2)] pr-1.5 pl-2.5 text-xs text-fg hover:bg-[var(--color-hover)]"
-          >
-            {tr('player.list')}
-            <kbd className="rounded bg-[var(--color-panel)] px-1.5 py-px font-sans text-label text-fg-muted">
-              esc
-            </kbd>
-          </button>
-        </div>
+        <div className="ml-auto flex items-center">{quantize}</div>
       </div>
     </div>
   )

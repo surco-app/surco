@@ -35,7 +35,6 @@ export function Knob({
   value,
   topDb,
   onChange,
-  small = false,
 }: {
   testid: string
   label: string
@@ -43,9 +42,6 @@ export function Knob({
   value: number
   topDb: number
   onChange: (value: number) => void
-  // The compact mixer is as tall as its 112 px platter: four knobs with their labels fit only
-  // a size smaller.
-  small?: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const drag = useRef<{ y: number; value: number } | null>(null)
@@ -95,7 +91,9 @@ export function Knob({
       }}
       className="flex shrink-0 cursor-ns-resize touch-none select-none flex-col items-center gap-px rounded-md"
     >
-      <svg width={small ? 16 : 20} height={small ? 16 : 20} viewBox="0 0 30 30" aria-hidden="true">
+      {/* The crossfader under the mixer leaves it 122 px: four knobs with their labels fit
+          only at this size. */}
+      <svg width={16} height={16} viewBox="0 0 30 30" aria-hidden="true">
         <circle
           cx={C}
           cy={C}

@@ -142,7 +142,7 @@ function renderDecks(
   const tree = (decks: MixDecks) => (
     <Wrap>
       <QueryClientProvider client={client}>
-        <PlayerDecks mix={decks} onList={vi.fn()} onSave={onSave} edit={edit} />
+        <PlayerDecks mix={decks} onSave={onSave} edit={edit} />
       </QueryClientProvider>
     </Wrap>
   )
@@ -191,7 +191,7 @@ describe('the two decks', () => {
     expect(play).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(play)
     expect(mix.b.toggle).not.toHaveBeenCalled()
-    const save = deck('b').getByTestId('mix-save-pair')
+    const save = screen.getByTestId('mix-save-pair')
     expect(save).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(save)
     expect(onSave).not.toHaveBeenCalled()
@@ -204,7 +204,6 @@ describe('the two decks', () => {
       <QueryClientProvider client={new QueryClient()}>
         <PlayerDecks
           mix={mixOf({ a: deckOf(undefined), b: deckOf(undefined) })}
-          onList={vi.fn()}
           onSave={vi.fn()}
           edit={{}}
           loadKeys={{ a: '⇧←', b: '⇧→' }}
@@ -524,7 +523,7 @@ describe('the two decks', () => {
     expect(mix.b.setLow).toHaveBeenCalledWith(0.5)
     expect(mix.a.setHi).not.toHaveBeenCalled()
     expect(mixer.getByTestId('mix-knob-a-low')).toHaveAccessibleName(
-      i18n.t('editor.matchingMixOnDeck', { control: 'LOW', letter: 'A' }),
+      i18n.t('editor.matchingMixOnDeck', { control: 'Low', letter: 'A' }),
     )
   })
 
@@ -642,6 +641,75 @@ describe('the two decks', () => {
     expect(mix.a.setFader).not.toHaveBeenCalled()
     fireEvent.change(screen.getByTestId('mix-fader'), { target: { value: '25' } })
     expect(mix.setFade).toHaveBeenCalledWith(0.25)
+  })
+
+  // The bar is as flat as the decks: Quantize is an icon that says it is on by its tint, named
+  // with the same word for a screen reader and the tooltip.
+  it('Quantize is a toggle icon', () => {
+    const mix = mixOf({ quantize: false })
+    renderDecks(mix)
+    const quantize = screen.getByTestId('mix-quantize')
+    expect(quantize).toHaveAccessibleName(i18n.t('editor.cues.quantize'))
+    expect(quantize).toHaveAttribute('aria-pressed', 'false')
+    expect(quantize).not.toHaveTextContent(i18n.t('editor.cues.quantize'))
+    expect(quantize.querySelector('svg')).not.toBeNull()
+    fireEvent.click(quantize)
+    expect(mix.setQuantize).toHaveBeenCalledWith(true)
+  })
+
+  // The tab's switch already goes back to Lista, and Esc does too: a third way out in the bar
+  // only repeated them and took room from what is being tried.
+  it('the bar has no list button of its own', () => {
+    renderDecks(mixOf())
+    expect(screen.getByTestId('mix-bar')).toBeInTheDocument()
+    expect(screen.queryByTestId('mix-exit')).toBeNull()
+  })
+
+  // A pair is A and B together, so saving it sits between them, over the mixer, and not on
+  // B's head, where it read as something B did alone.
+  it('the pair is saved from the middle, between the decks', () => {
+    const { onSave } = renderDecks(mixOf())
+    const save = screen.getByTestId('mix-save-pair')
+    expect(screen.getByTestId('mix-center')).toContainElement(save)
+    expect(screen.getByTestId('mix-deck-b')).not.toContainElement(save)
+    expect(
+      save.compareDocumentPosition(screen.getByTestId('mix-mixer')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    fireEvent.click(save)
+    expect(onSave).toHaveBeenCalledWith(onDeck(ALIKE[0]))
+  })
+
+  // A DJ reads each deck's head as rekordbox's: time left, and under it the BPM and key the
+  // track was analysed at, next to its title.
+  it('reads the time left over the BPM and key in each head', () => {
+    renderDecks(mixOf({ b: deckOf({ ...ALIKE[0], key: '9A' }) }))
+    for (const [letter, bpm, key] of [
+      ['a', '140', '8A'],
+      ['b', '137', '9A'],
+    ] as const) {
+      const time = deck(letter).getByTestId(`mix-head-time-${letter}`)
+      expect(within(time).getByTestId('mix-remaining')).toHaveTextContent('5:00.0')
+      expect(within(time).getByTestId('mix-head-bpm')).toHaveTextContent(bpm)
+      expect(within(time).getByTestId('mix-key')).toHaveTextContent(key)
+      expect(
+        within(time)
+          .getByTestId('mix-remaining')
+          .compareDocumentPosition(within(time).getByTestId('mix-head-bpm')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
+    }
+  })
+
+  // Controller capitals shout over the rest of Surco; the EQ reads as words, like Sync and Cue.
+  it('names the EQ knobs in sentence case', () => {
+    renderDecks(mixOf())
+    const mixer = screen.getByTestId('mix-mixer')
+    expect(mixer).toHaveTextContent(/Trim/)
+    expect(mixer).toHaveTextContent(/Hi/)
+    expect(mixer).toHaveTextContent(/Mid/)
+    expect(mixer).toHaveTextContent(/Low/)
+    expect(mixer.textContent).not.toMatch(/TRIM|HI|MID|LOW/)
   })
 
   // Quantize belongs to both decks, so it sits in the header over them.
@@ -826,7 +894,6 @@ describe('the two decks', () => {
       i18n.t('editor.matchingMixFits'),
     )
     expect(within(head).getByTestId('mix-remaining')).toHaveTextContent('5:00.0')
-    expect(within(head).getByTestId('mix-save-pair')).toBeInTheDocument()
     expect(head).toHaveTextContent('Kisses Of Fire')
   })
 
@@ -844,14 +911,11 @@ describe('the two decks', () => {
     expect(deck('b').queryByTestId('mix-key')).toBeNull()
   })
 
-  // Saving the pair is the reason to try the mix: the track on B becomes a Matching partner,
-  // saved from B's own card, beside what it saves.
-  it('saves the pair from deck B', () => {
+  // Saving the pair is the reason to try the mix: the track on B becomes a Matching partner.
+  it('saves the pair with the track on B', () => {
     const { onSave } = renderDecks(mixOf())
-    const save = deck('b').getByTestId('mix-save-pair')
+    const save = screen.getByTestId('mix-save-pair')
     expect(save).toHaveTextContent(i18n.t('editor.matchingMixSave'))
-    // A narrow deck keeps only the icon, so the words must still come up on hover.
-    expect(hoverTooltip(save)).toBe(i18n.t('editor.matchingMixSave'))
     fireEvent.click(save)
     expect(onSave).toHaveBeenCalledWith(onDeck(ALIKE[0]))
     expect(deck('a').queryByTestId('mix-save-pair')).toBeNull()
@@ -859,14 +923,15 @@ describe('the two decks', () => {
   })
 
   // A tooltip repeating the words already on the button is noise: it only comes up once a
-  // narrow deck has put the words away.
-  it('raises the pair tooltip only while its words are hidden', () => {
+  // narrow middle has cut them short.
+  it('raises the pair tooltip only while its words are cut', () => {
     renderDecks(mixOf())
-    const save = deck('b').getByTestId('mix-save-pair')
+    const save = screen.getByTestId('mix-save-pair')
     const words = within(save).getByTestId('mix-save-pair-label')
-    vi.spyOn(words, 'getBoundingClientRect').mockReturnValue({ width: 96 } as DOMRect)
+    vi.spyOn(words, 'clientWidth', 'get').mockReturnValue(96)
+    vi.spyOn(words, 'scrollWidth', 'get').mockReturnValue(96)
     expect(hoverTooltip(save)).toBeNull()
-    vi.spyOn(words, 'getBoundingClientRect').mockReturnValue({ width: 1 } as DOMRect)
+    vi.spyOn(words, 'scrollWidth', 'get').mockReturnValue(120)
     expect(hoverTooltip(save)).toBe(i18n.t('editor.matchingMixSave'))
   })
 
@@ -1178,13 +1243,12 @@ describe('the decks in a short window', () => {
 })
 
 describe('the decks in the player', () => {
-  function renderPlayer(mix: MixDecks, onList = vi.fn()): { onList: typeof onList } {
+  function renderPlayer(mix: MixDecks): void {
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <MixDecksView mix={mix} compact={false} onList={onList} />
+        <MixDecksView mix={mix} compact={false} />
       </QueryClientProvider>,
     )
-    return { onList }
   }
 
   // A pair is kept in one library, so A and B from two programs cannot be saved as one; the
@@ -1195,16 +1259,15 @@ describe('the decks in the player', () => {
     mix.b = { ...mix.b, track: { ...ALIKE[0], program: 'traktor' } }
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <MixDecksView mix={mix} compact={false} onList={vi.fn()} onSave={onSave} />
+        <MixDecksView mix={mix} compact={false} onSave={onSave} />
       </QueryClientProvider>,
     )
-    const save = deck('b').getByTestId('mix-save-pair')
+    const save = screen.getByTestId('mix-save-pair')
     expect(save).toHaveAttribute('aria-disabled', 'true')
     expect(save).toHaveAccessibleName(i18n.t('editor.matchingMixSave'))
     expect(save).toHaveAccessibleDescription(i18n.t('player.otherPrograms'))
-    // A dimmed control that takes no pointer can raise no tooltip in the browser; jsdom
-    // ignores CSS, so the class that would swallow the hover is checked here.
-    expect(save).not.toHaveClass('aria-disabled:pointer-events-none')
+    // The DJ who hovers the dimmed button reads why it is off. jsdom ignores CSS, so the
+    // pointer reaching it in the app is measured there, not here.
     expect(hoverTooltip(save)).toBe(i18n.t('player.otherPrograms'))
     fireEvent.click(save)
     expect(onSave).not.toHaveBeenCalled()
@@ -1218,24 +1281,15 @@ describe('the decks in the player', () => {
     mix.a = { ...mix.a, track: null }
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <MixDecksView mix={mix} compact={false} onList={vi.fn()} onSave={onSave} />
+        <MixDecksView mix={mix} compact={false} onSave={onSave} />
       </QueryClientProvider>,
     )
-    const save = deck('b').getByTestId('mix-save-pair')
+    const save = screen.getByTestId('mix-save-pair')
     expect(save).toHaveAttribute('aria-disabled', 'true')
     expect(save).toHaveAccessibleDescription(i18n.t('player.needsA'))
     expect(hoverTooltip(save)).toBe(i18n.t('player.needsA'))
     fireEvent.click(save)
     expect(onSave).not.toHaveBeenCalled()
-  })
-
-  // In the player the decks are not a full screen to leave but one of the tab's two views, so
-  // the bar's way out names the view it goes back to.
-  it('goes back to the list from the bar, which reads Lista', () => {
-    const { onList } = renderPlayer(mixOf())
-    expect(screen.getByTestId('mix-exit')).toHaveTextContent(i18n.t('player.list'))
-    fireEvent.click(screen.getByTestId('mix-exit'))
-    expect(onList).toHaveBeenCalledTimes(1)
   })
 
   // The list sits under the decks in the player and is how the DJ finds the next track, so
