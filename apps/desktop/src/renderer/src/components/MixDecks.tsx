@@ -362,7 +362,7 @@ function Lane({
           <div
             data-testid="mix-wave-fade"
             data-shown={shown}
-            style={{ opacity: shown ? 1 : 0 }}
+            style={{ opacity: shown ? 1 : 0, transitionProperty: shown ? undefined : 'none' }}
             className="flex min-h-0 flex-1 flex-col transition-opacity duration-120 motion-reduce:transition-none"
           >
             <AtHead head={head} of={atMs}>

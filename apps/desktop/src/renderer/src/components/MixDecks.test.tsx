@@ -1562,11 +1562,16 @@ describe('the decks laid out as djay', () => {
     const { rerender } = renderDecks(mix)
     const fade = () => lane('a').getByTestId('mix-wave-fade')
     await waitFor(() => expect(fade()).toHaveAttribute('data-shown', 'true'))
+    expect(fade().style.transitionProperty).not.toBe('none')
     rerender({ ...mix, a: { ...mix.a } })
     expect(fade()).toHaveAttribute('data-shown', 'true')
     rerender({ ...mix, a: { ...deckOf(ALIKE[2]) } })
     expect(fade()).toHaveAttribute('data-shown', 'false')
+    // Hidden it drops at once: a transition on the way down made the new wave dip and rise
+    // again, one frame of fade instead of a fade in.
+    expect(fade().style.transitionProperty).toBe('none')
     await waitFor(() => expect(fade()).toHaveAttribute('data-shown', 'true'))
+    expect(fade().style.transitionProperty).not.toBe('none')
   })
 
   // The order checks are only worth having if a reversal done by class fails them as one done
