@@ -33,6 +33,10 @@ export const laneRowsOf = (compact: boolean): string => (compact ? '64px 64px' :
 export const LANES_CLASS =
   'relative -mx-8 grid shrink-0 grid-cols-1 gap-y-px border-b border-[var(--color-line)] bg-[var(--color-line)]'
 
+// The decks and the mixer between them: each deck's own column, then its tempo column.
+export const DECK_ROW_CLASS =
+  'mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_170px_minmax(0,1fr)_auto] gap-3'
+
 export const CROSSFADER_ROW_CLASS = 'mt-2 flex h-[18px] shrink-0 justify-center'
 
 export function PlayerDecksFrame({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -67,7 +71,7 @@ export function PlayerDecksPlaceholder(): React.JSX.Element {
         <div
           data-testid="player-decks-placeholder-deck"
           style={{ height: deckHeightOf(compact, short) }}
-          className="mt-3 shrink-0"
+          className={DECK_ROW_CLASS}
         />
         <div data-testid="player-decks-placeholder-fader" className={CROSSFADER_ROW_CLASS} />
       </div>

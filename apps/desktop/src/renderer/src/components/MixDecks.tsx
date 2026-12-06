@@ -67,6 +67,7 @@ import { Knob } from './Knob'
 import { Select } from './Select'
 import {
   CROSSFADER_ROW_CLASS,
+  DECK_ROW_CLASS,
   deckHeightOf,
   LANES_CLASS,
   laneRowsOf,
@@ -1773,7 +1774,7 @@ export function MixDecks({
           </span>
         </div>
       )}
-      <div className="mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_170px_minmax(0,1fr)_auto] gap-3">
+      <div data-testid="mix-deck-row" className={DECK_ROW_CLASS}>
         <DeckPanel
           view={a}
           actions={actionsA}

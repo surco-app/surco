@@ -1609,16 +1609,21 @@ describe('the decks in a short window', () => {
 
   // The first time the player opens, the decks' chunk can still be on its way. What stands in
   // for them takes their room to the pixel at every window size, or the tree and the list
-  // below jump down when the decks land.
+  // below jump down when the decks land, whether they land with tracks on them or empty.
   it('reserves the decks’ exact room while their chunk loads', () => {
-    for (const height of [1000, 900, 620]) {
+    for (const [height, mix] of [1000, 900, 620].flatMap((h) => [
+      [h, mixOf()] as const,
+      [h, mixOf({ a: deckOf(undefined), b: deckOf(undefined) })] as const,
+    ])) {
       windowHeight(height)
-      renderDecks(mixOf())
+      renderDecks(mix)
+      expect(screen.queryAllByTestId('mix-duration')).toHaveLength(mix.a.track ? 2 : 0)
       const decks = screen.getByTestId('player-decks')
       const real = {
         frame: decks.className,
         lanes: screen.queryByTestId('mix-lanes')?.className ?? null,
         rows: screen.queryByTestId('mix-lanes')?.style.gridTemplateRows ?? null,
+        row: screen.getByTestId('mix-deck-row').className,
         deck: screen.getByTestId('mix-stack-a').style.height,
         fader: screen.getByTestId('mix-crossfader').className,
       }
@@ -1634,6 +1639,7 @@ describe('the decks in a short window', () => {
       expect(lanes?.className ?? null).toBe(real.lanes)
       expect(lanes?.style.gridTemplateRows ?? null).toBe(real.rows)
       expect(screen.getByTestId('player-decks-placeholder-deck').style.height).toBe(real.deck)
+      expect(screen.getByTestId('player-decks-placeholder-deck').className).toBe(real.row)
       expect(screen.getByTestId('player-decks-placeholder-fader').className).toBe(real.fader)
       cleanup()
     }
