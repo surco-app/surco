@@ -804,6 +804,7 @@ function DeckPanel({
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const { keyNotation } = useAppSettings()
+  const saveWords = useRef<HTMLSpanElement>(null)
   const { letter, deck, track, head, loaded, analysed, loading, moved } = view
   const off = !loaded
   // The verdict is B's alone: B is the track being tried against A, so on A it would only
@@ -1000,8 +1001,21 @@ function DeckPanel({
               <MatchingIcon size={13} />
               {/* On a narrow deck the title needs the room more: the icon stays, the words go
                   to the tooltip and the button's name. */}
-              <span className="@max-[30rem]:sr-only">{tr('editor.matchingMixSave')}</span>
-              <Tooltip label={saveOff ?? tr('editor.matchingMixSave')} />
+              <span
+                ref={saveWords}
+                data-testid="mix-save-pair-label"
+                className="@max-[30rem]:sr-only"
+              >
+                {tr('editor.matchingMixSave')}
+              </span>
+              {/* sr-only leaves the words one pixel wide. */}
+              <Tooltip
+                label={saveOff ?? tr('editor.matchingMixSave')}
+                showIf={() =>
+                  saveOff !== undefined ||
+                  (saveWords.current?.getBoundingClientRect().width ?? 0) <= 1
+                }
+              />
             </button>
           )}
           <span

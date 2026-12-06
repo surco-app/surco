@@ -835,6 +835,18 @@ describe('the two decks', () => {
     expect(screen.queryByTestId('mix-match')).toBeNull()
   })
 
+  // A tooltip repeating the words already on the button is noise: it only comes up once a
+  // narrow deck has put the words away.
+  it('raises the pair tooltip only while its words are hidden', () => {
+    renderDecks(mixOf())
+    const save = deck('b').getByTestId('mix-save-pair')
+    const words = within(save).getByTestId('mix-save-pair-label')
+    vi.spyOn(words, 'getBoundingClientRect').mockReturnValue({ width: 96 } as DOMRect)
+    expect(hoverTooltip(save)).toBeNull()
+    vi.spyOn(words, 'getBoundingClientRect').mockReturnValue({ width: 1 } as DOMRect)
+    expect(hoverTooltip(save)).toBe(i18n.t('editor.matchingMixSave'))
+  })
+
   // The decks draw the fine wave the cue editor shows full screen, for the tracks they hold.
   it('reads the fine wave for the two loaded decks', async () => {
     renderDecks(mixOf())
