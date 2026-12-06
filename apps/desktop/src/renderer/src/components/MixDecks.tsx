@@ -468,19 +468,18 @@ function SizeSelect({
   onChange: (beats: Beats) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  // A bare chevron, as djay's: the size is read in the label under the group.
+  // The size reads in the middle of its arrows, as the loop's does; its menu opens from it.
   return (
     <Select
       testid={testid}
       label={label}
-      bare
-      compact
+      plain
       portal
       value={String(value)}
       options={BEAT_SIZES.map((n) => ({
         value: String(n),
         label: tr('editor.matchingMixBeats', { count: n }),
-        short: '',
+        short: String(n),
       }))}
       onChange={(v) => onChange(Number(v) as Beats)}
     />
@@ -791,73 +790,6 @@ function Named({
       >
         {label}
       </span>
-    </div>
-  )
-}
-
-// Cue's second job, as on djay: its chevron opens Call ‹ ›, which stays open so the DJ steps
-// through several memory cues.
-function CueCall({ letter, view }: { letter: Letter; view: DeckView }): React.JSX.Element {
-  const { t: tr } = useTranslation()
-  const { deck, loaded, moved } = view
-  const menu = useSplitMenu()
-  const { setOpen } = menu
-  // Left open on a deck that emptied, it would come back by itself with the next track.
-  useEffect(() => {
-    if (!loaded) setOpen(false)
-  }, [loaded, setOpen])
-  const call = tr('player.call')
-  const step = (testid: string, dir: 1 | -1, label: string) => (
-    <button
-      type="button"
-      role="menuitem"
-      data-testid={testid}
-      aria-label={label}
-      onClick={moved(() => deck.jumpCall(dir))}
-      className={`${STEP} w-7`}
-    >
-      <Tooltip label={label} />
-      {dir < 0 ? (
-        <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-      ) : (
-        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-      )}
-    </button>
-  )
-  return (
-    <div ref={menu.ref} className="relative flex shrink-0">
-      <button
-        type="button"
-        ref={menu.toggleRef}
-        data-testid="mix-call-menu"
-        aria-label={call}
-        aria-haspopup="menu"
-        aria-expanded={menu.open}
-        aria-disabled={!loaded || undefined}
-        onClick={loaded ? () => menu.setOpen((v) => !v) : undefined}
-        className={`${BARE} ${HELD[letter]} h-7 w-4`}
-      >
-        <Tooltip label={call} />
-        <ChevronDown className="h-3 w-3" aria-hidden="true" />
-      </button>
-      {menu.open && (
-        <div
-          ref={menu.menuRef}
-          role="menu"
-          aria-label={call}
-          data-bare={menu.keyed}
-          // Unlayered, .animate-pop-flat would win over a utility's duration.
-          style={{ animationDuration: 'var(--duration-fast)' }}
-          onKeyDown={menu.onMenuKeyDown}
-          className="animate-pop-flat absolute bottom-full left-1/2 z-50 mb-1.5 flex origin-bottom -translate-x-1/2 items-center gap-0.5 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] p-0.5 shadow-[var(--shadow-float)]"
-        >
-          {step('mix-call-prev', -1, tr('editor.cues.memoryPrev'))}
-          <span aria-hidden="true" className="px-1 text-xs font-medium text-fg-muted">
-            {call}
-          </span>
-          {step('mix-call-next', 1, tr('editor.cues.memoryNext'))}
-        </div>
-      )}
     </div>
   )
 }
@@ -1207,6 +1139,27 @@ function DeckPanel({
       )}
     </div>
   )
+  const callStep = (side: 'prev' | 'next') => {
+    const dir = side === 'prev' ? -1 : 1
+    const label = tr(side === 'prev' ? 'editor.cues.memoryPrev' : 'editor.cues.memoryNext')
+    return (
+      <button
+        type="button"
+        data-testid={`mix-call-${side}`}
+        aria-label={label}
+        aria-disabled={!loaded || undefined}
+        onClick={loaded ? moved(() => deck.jumpCall(dir)) : undefined}
+        className={STEP}
+      >
+        <Tooltip label={label} />
+        {dir < 0 ? (
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : (
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+        )}
+      </button>
+    )
+  }
   const transport = (
     // djay's transport: each group its own size, spread over the deck with room between them,
     // in the row under the deck and the mixer.
@@ -1218,7 +1171,8 @@ function DeckPanel({
         <DeckPlay letter={letter} playing={deck.playing} onClick={actions.play} />
       </Named>
       <Named testid="mix-call" label={tr('player.call')}>
-        <div className="flex items-center gap-0.5">
+        <div className={GROUP}>
+          {callStep('prev')}
           <button
             type="button"
             data-testid="mix-cue"
@@ -1230,7 +1184,7 @@ function DeckPanel({
             <Tooltip label={tr('editor.matchingMixCue')} />
             Cue
           </button>
-          <CueCall letter={letter} view={view} />
+          {callStep('next')}
         </div>
       </Named>
       <Named testid="mix-loop-label" label={tr('editor.matchingMixLoop')}>
@@ -1271,38 +1225,36 @@ function DeckPanel({
           </button>
         </div>
       </Named>
-      <Named testid="mix-jump-label" label={`${tr('player.jump')} ${deck.beatJump}`}>
-        <div className="flex items-center gap-0.5">
-          <div className={GROUP}>
-            <button
-              type="button"
-              data-testid="mix-jump-back"
-              aria-label={tr('editor.matchingMixJumpBack')}
-              aria-disabled={off || undefined}
-              onClick={off ? undefined : moved(() => deck.jump(-deck.beatJump))}
-              className={`${STEP} w-7`}
-            >
-              <Tooltip label={tr('editor.matchingMixJumpBack')} />
-              <ChevronsLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              data-testid="mix-jump-ahead"
-              aria-label={tr('editor.matchingMixJumpAhead')}
-              aria-disabled={off || undefined}
-              onClick={off ? undefined : moved(() => deck.jump(deck.beatJump))}
-              className={`${STEP} w-7`}
-            >
-              <Tooltip label={tr('editor.matchingMixJumpAhead')} />
-              <ChevronsRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
+      <Named testid="mix-jump-label" label={tr('player.jump')}>
+        <div className={GROUP}>
+          <button
+            type="button"
+            data-testid="mix-jump-back"
+            aria-label={tr('editor.matchingMixJumpBack')}
+            aria-disabled={off || undefined}
+            onClick={off ? undefined : moved(() => deck.jump(-deck.beatJump))}
+            className={STEP}
+          >
+            <Tooltip label={tr('editor.matchingMixJumpBack')} />
+            <ChevronsLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
           <SizeSelect
             testid="mix-jump-size"
             label={tr('editor.matchingMixJumpSize')}
             value={deck.beatJump}
             onChange={deck.setBeatJump}
           />
+          <button
+            type="button"
+            data-testid="mix-jump-ahead"
+            aria-label={tr('editor.matchingMixJumpAhead')}
+            aria-disabled={off || undefined}
+            onClick={off ? undefined : moved(() => deck.jump(deck.beatJump))}
+            className={STEP}
+          >
+            <Tooltip label={tr('editor.matchingMixJumpAhead')} />
+            <ChevronsRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       </Named>
     </div>

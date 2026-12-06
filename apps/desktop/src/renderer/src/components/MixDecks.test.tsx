@@ -314,10 +314,8 @@ describe('the two decks', () => {
     expect(within(screen.getByTestId('mix-mixer')).queryByTestId('cues-play')).toBeNull()
     fireEvent.click(deck('b').getByTestId('mix-cue'))
     expect(mix.b.cue).toHaveBeenCalled()
-    fireEvent.click(deck('b').getByTestId('mix-call-menu'))
     fireEvent.click(deck('b').getByTestId('mix-call-prev'))
     expect(mix.b.jumpCall).toHaveBeenCalledWith(-1)
-    fireEvent.click(deck('a').getByTestId('mix-call-menu'))
     fireEvent.click(deck('a').getByTestId('mix-call-next'))
     expect(mix.a.jumpCall).toHaveBeenCalledWith(1)
     fireEvent.click(deck('b').getByTestId('mix-pad-B'))
@@ -1147,7 +1145,8 @@ describe('the two decks', () => {
       transport: [
         'cues-play',
         'mix-cue',
-        'mix-call-menu',
+        'mix-call-prev',
+        'mix-call-next',
         'mix-loop-halve',
         'mix-loop',
         'mix-loop-double',
@@ -1202,7 +1201,7 @@ describe('the two decks', () => {
     mix.b = { ...mix.b, cues: [cue(6_000, 0), cue(9_000, 1)] }
     renderDecks(mix)
     for (const letter of ['a', 'b'] as const) {
-      for (const id of ['mix-cue', 'mix-sync', 'mix-pad-A', 'mix-loop', 'mix-call-menu'])
+      for (const id of ['mix-cue', 'mix-sync', 'mix-pad-A', 'mix-loop'])
         fireEvent.click(deck(letter).getByTestId(id))
       fireEvent.click(deck(letter).getByTestId('mix-call-next'))
     }
@@ -1507,30 +1506,54 @@ describe('the decks laid out as djay', () => {
     expect(decks.className).not.toMatch(/(^|\s)gap-(?!x)/)
   })
 
-  // Call ‹ › moves between the memory cues, as Cue's second job: it opens from Cue's chevron
-  // and stays open so the DJ steps through several.
-  it("calls the previous and next cue from Cue's menu", () => {
+  // Call ‹ › moves between the memory cues, as Cue's second job: as djay's, the arrows stand on
+  // each side of Cue in one box, always in reach, so the DJ steps through several.
+  it('calls the previous and next cue from the arrows on each side of Cue', () => {
     const mix = mixOf()
     renderDecks(mix)
-    expect(deck('b').queryByTestId('mix-call-prev')).toBeNull()
-    fireEvent.click(deck('b').getByTestId('mix-call-menu'))
+    expect(deck('b').queryByTestId('mix-call-menu')).toBeNull()
     fireEvent.click(deck('b').getByTestId('mix-call-prev'))
     expect(mix.b.jumpCall).toHaveBeenCalledWith(-1)
     fireEvent.click(deck('b').getByTestId('mix-call-next'))
     expect(mix.b.jumpCall).toHaveBeenLastCalledWith(1)
     expect(mix.a.jumpCall).not.toHaveBeenCalled()
-    expect(deck('b').getByTestId('mix-call-next')).toBeInTheDocument()
-    fireEvent.keyDown(deck('b').getByTestId('mix-call-next'), { key: 'Escape' })
-    expect(deck('b').queryByTestId('mix-call-next')).toBeNull()
   })
 
   // An empty deck has no cue to call.
   it("keeps an empty deck's Call off", () => {
     const mix = mixOf({ b: deckOf(undefined) })
     renderDecks(mix)
-    expect(deck('b').getByTestId('mix-call-menu')).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(deck('b').getByTestId('mix-call-menu'))
-    expect(deck('b').queryByTestId('mix-call-prev')).toBeNull()
+    for (const id of ['mix-call-prev', 'mix-call-next']) {
+      expect(deck('b').getByTestId(id)).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(deck('b').getByTestId(id))
+    }
+    expect(mix.b.jumpCall).not.toHaveBeenCalled()
+  })
+
+  // As djay's, Cue, Loop and Jump are each one box with the arrows on its sides, the same on both
+  // decks: the same box, the same arrows, the value or the action between them.
+  it('draws Cue, Loop and Jump as one box each with an arrow on each side', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      const d = deck(letter)
+      const group = (back: string, middle: string, ahead: string) => {
+        const [first, mid, last] = [back, middle, ahead].map((id) => d.getByTestId(id))
+        const box = first.parentElement as HTMLElement
+        expect(box).toContainElement(mid)
+        expect(box).toContainElement(last)
+        expect(readsInOrder(box, [back, middle, ahead])).toBe(true)
+        return { box, first, last }
+      }
+      const cueBox = group('mix-call-prev', 'mix-cue', 'mix-call-next')
+      const loopBox = group('mix-loop-halve', 'mix-loop', 'mix-loop-double')
+      const jumpBox = group('mix-jump-back', 'mix-jump-size', 'mix-jump-ahead')
+      expect(cueBox.box.className).toBe(loopBox.box.className)
+      expect(jumpBox.box.className).toBe(loopBox.box.className)
+      for (const side of ['first', 'last'] as const) {
+        expect(cueBox[side].className).toBe(loopBox[side].className)
+        expect(jumpBox[side].className).toBe(loopBox[side].className)
+      }
+    }
   })
 
   // djay's loop: the length between ‹ ›, halved or doubled a step at a time, and pressing
@@ -1565,7 +1588,7 @@ describe('the decks laid out as djay', () => {
     expect(transport.getByTestId('mix-loop-label')).toHaveTextContent(
       i18n.t('editor.matchingMixLoop'),
     )
-    expect(transport.getByTestId('mix-jump-label')).toHaveTextContent(i18n.t('player.jump'))
+    expect(transport.getByTestId('mix-jump-label')).toHaveTextContent(/^Jump$/)
   })
 
   // The head reads as djay's: time left, the track's length under it, and the key, in the
@@ -1632,11 +1655,17 @@ describe('the decks laid out as djay', () => {
     expect(mix.a.seek).toHaveBeenCalledOnce()
   })
 
-  // djay's transport: the size of the jump is read under it, and its chevron stands bare.
-  it('names the jump with its size and leaves its chevron bare', () => {
-    renderDecks(mixOf())
-    expect(deck('a').getByTestId('mix-jump-label')).toHaveTextContent(`${i18n.t('player.jump')} 16`)
-    expect(deck('a').getByTestId('mix-jump-size')).toHaveTextContent(/^$/)
+  // djay 6's Jump: « 16 »: the size reads between the arrows, with no chevron of its own, and
+  // pressing it opens the sizes; the name under the box is only «Jump».
+  it('shows the jump size between its arrows and opens the sizes from it', () => {
+    const mix = mixOf()
+    renderDecks(mix)
+    const size = deck('a').getByTestId('mix-jump-size')
+    expect(deck('a').getByTestId('mix-jump-label')).toHaveTextContent(/^Jump$/)
+    expect(size).toHaveTextContent(/^16$/)
+    expect(size.querySelector('svg')).toBeNull()
+    pick(size, 'mix-jump-size-option-8')
+    expect(mix.a.setBeatJump).toHaveBeenCalledWith(8)
   })
 
   // djay 6's channel: the four knobs in a column on the outside, the meter and the ticked
@@ -1689,20 +1718,6 @@ describe('the decks laid out as djay', () => {
       expect(line).toBeEmptyDOMElement()
     }
     expect(within(center).getByTestId('mix-mixer')).toBeInTheDocument()
-  })
-
-  // Opened with a key the menu is the keystroke's answer on the next frame; opened with the
-  // pointer it keeps its pop.
-  it('opens the CALL menu without its pop when a key opened it', () => {
-    renderDecks(mixOf())
-    fireEvent.keyDown(window, { key: 'c' })
-    fireEvent.click(deck('a').getByTestId('mix-call-menu'))
-    expect(deck('a').getByRole('menu')).toHaveAttribute('data-bare', 'true')
-    expect(deck('a').getByRole('menu').style.animationDuration).toBe('var(--duration-fast)')
-    fireEvent.click(deck('a').getByTestId('mix-call-menu'))
-    fireEvent.pointerDown(window)
-    fireEvent.click(deck('a').getByTestId('mix-call-menu'))
-    expect(deck('a').getByRole('menu')).toHaveAttribute('data-bare', 'false')
   })
 
   // A new track's wave eases in over 120 ms by opacity alone, so a changed track does not snap
@@ -1819,18 +1834,6 @@ describe('the decks laid out as djay', () => {
     expect(deck('a').getByTestId('mix-head-time-a')).toHaveStyle({ minWidth: '7ch' })
   })
 
-  // A Call menu left open on a deck that emptied must not come back by itself with the next
-  // track: the DJ opens it when they want it.
-  it('closes the Call menu when its deck empties', () => {
-    const mix = mixOf()
-    const { rerender } = renderDecks(mix)
-    fireEvent.click(deck('b').getByTestId('mix-call-menu'))
-    expect(deck('b').getByTestId('mix-call-next')).toBeInTheDocument()
-    rerender({ ...mix, b: deckOf(undefined) })
-    rerender(mix)
-    expect(deck('b').queryByTestId('mix-call-next')).toBeNull()
-  })
-
   // The cue row is one line of eight equal cells, A to H, read like text on both decks.
   it('lays the eight hot cues out A to H in one row on both decks', () => {
     renderDecks(mixOf())
@@ -1877,7 +1880,7 @@ describe('the decks in a short window', () => {
       for (const id of ['mix-range', 'mix-tempo', 'mix-nudge-back'])
         expect(popover.getByTestId(id)).toBeInTheDocument()
       const transport = within(deck(letter).getByTestId(`mix-transport-${letter}`))
-      for (const id of ['mix-loop', 'mix-call-menu', 'mix-jump-size'])
+      for (const id of ['mix-loop', 'mix-call-prev', 'mix-jump-size'])
         expect(transport.getByTestId(id)).toBeInTheDocument()
       expect(deck(letter).getByTestId('mix-key-lock')).toBeInTheDocument()
     }

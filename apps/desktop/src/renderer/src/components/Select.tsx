@@ -55,6 +55,9 @@ interface Props {
   // the trigger, for a select inside a layered container (the track list's sticky header)
   // that would otherwise trap both below the controls around it.
   portal?: boolean
+  // Only the value, filling the box it sits in, with no chevron or padding of its own: a number
+  // between two arrows, as a group of transport buttons draws it.
+  plain?: boolean
   lead?: string
   onClosed?: () => void
 }
@@ -77,6 +80,7 @@ export function Select({
   heading = false,
   bare = false,
   portal = false,
+  plain = false,
   lead,
   onClosed,
 }: Props): React.JSX.Element {
@@ -316,9 +320,15 @@ export function Select({
           if (!open) toggle()
         }}
         style={tall ? { height: SEGMENTED_HEIGHT } : undefined}
-        className={`flex min-w-0 max-w-full items-center gap-1.5 pr-1.5 pl-2 text-xs outline-none ${look} ${compact ? 'h-6' : 'h-8'} ${fullWidth ? 'w-full' : ''}`}
+        className={
+          plain
+            ? `press flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--color-panel-2)] text-xs font-medium text-fg tabular-nums outline-none hover:bg-[var(--color-hover)] ${labelClass}`
+            : `flex min-w-0 max-w-full items-center gap-1.5 pr-1.5 pl-2 text-xs outline-none ${look} ${compact ? 'h-6' : 'h-8'} ${fullWidth ? 'w-full' : ''}`
+        }
       >
-        {selected?.icon && <selected.icon aria-hidden="true" className="size-3.5 shrink-0" />}
+        {selected?.icon && !plain && (
+          <selected.icon aria-hidden="true" className="size-3.5 shrink-0" />
+        )}
         {lead && <span className="shrink-0 text-fg-dim">{lead}</span>}
         {(selected?.short ?? selected?.label) && (
           <span
@@ -332,7 +342,7 @@ export function Select({
             {selected.count}
           </span>
         )}
-        <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+        {!plain && <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />}
       </button>
       {open &&
         (portaled ? (
