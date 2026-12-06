@@ -315,11 +315,14 @@ export function Select({
             : label
         }
         data-by-pointer={byPointer || undefined}
+        onBlur={() => {
+          if (byPointer) setByPointer(false)
+        }}
         onClick={toggle}
         // ↑/↓ open a closed select like a native one, and stay here: left to bubble, they
         // drove the keyboard roving of whatever list the select sits in.
         onKeyDown={(e) => {
-          setByPointer(false)
+          if (byPointer) setByPointer(false)
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
           e.preventDefault()
           e.stopPropagation()

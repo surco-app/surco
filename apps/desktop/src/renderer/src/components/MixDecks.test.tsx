@@ -921,6 +921,14 @@ describe('the two decks', () => {
       expect(wider.b).toBeGreaterThan(start.b)
     })
 
+    it("also zooms each deck's own wave", () => {
+      renderDecks(mixOf())
+      const own = (id: string) => within(screen.getByTestId(`mix-deck-wave-${id}`))
+      const start = own('a').getAllByTestId('mix-bar-number').length
+      fireEvent.click(screen.getByTestId('cue-zoom-in'))
+      expect(own('a').getAllByTestId('mix-bar-number').length).toBeLessThan(start)
+    })
+
     it('goes back to the first level with reset', () => {
       renderDecks(mixOf())
       const start = barsShown()
@@ -1653,6 +1661,7 @@ describe('the decks laid out as djay', () => {
     renderDecks(mix)
     fireEvent.click(within(deck('a').getByTestId('mix-overview-a')).getByTestId('cue-wave-hot-A'))
     expect(mix.a.seek).toHaveBeenCalledOnce()
+    expect(mix.a.seek).toHaveBeenCalledWith(8_000, true)
   })
 
   // Focus comes back to the size after a pick, and a mouse pick must not light the keyboard ring on
@@ -1665,6 +1674,11 @@ describe('the decks laid out as djay', () => {
     expect(size).toHaveAttribute('data-by-pointer', 'true')
     fireEvent.keyDown(size, { key: 'ArrowDown' })
     expect(size).not.toHaveAttribute('data-by-pointer')
+    fireEvent.click(screen.getByTestId('mix-jump-size-option-8'), { detail: 1 })
+    expect(size).toHaveAttribute('data-by-pointer', 'true')
+    fireEvent.blur(size)
+    expect(size).not.toHaveAttribute('data-by-pointer')
+    fireEvent.click(size)
     fireEvent.click(screen.getByTestId('mix-jump-size-option-4'), { detail: 0 })
     expect(size).not.toHaveAttribute('data-by-pointer')
   })

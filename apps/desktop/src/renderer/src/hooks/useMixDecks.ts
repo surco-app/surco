@@ -126,7 +126,7 @@ export interface MixDeckControls {
   pause: () => void
   toggle: () => void
   // Track ms on the program clock, as the cues are.
-  seek: (ms: number) => void
+  seek: (ms: number, exact?: boolean) => void
   cue: () => void
   jumpCall: (step: 1 | -1) => void
   // 0 is hot cue A.
@@ -1244,7 +1244,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
       play: () => play(which),
       pause: () => pause(which),
       toggle: () => toggle(which),
-      seek: (ms) => seek(which, ms),
+      seek: (ms, exact) => seek(which, ms, exact),
       cue: () => cue(which),
       jumpCall: (step) => jumpCall(which, step),
       jumpHot: (letter) => jumpHot(which, letter),

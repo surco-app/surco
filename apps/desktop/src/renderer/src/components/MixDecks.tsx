@@ -207,7 +207,7 @@ interface DeckView {
   source: DetailSource | null
   beats: number[]
   cues: WaveCue[]
-  seek: (ms: number) => void
+  seek: (ms: number, exact?: boolean) => void
   moved: (fn: () => void) => () => void
 }
 
@@ -246,8 +246,9 @@ function useDeckView(letter: Letter, deck: MixDeckControls, track?: CollectionTr
     source: detailSourceOf({ fine, words, wave, durationMs: deck.durationMs }),
     beats,
     cues,
-    seek: (ms) => {
-      deck.seek(ms)
+    seek: (ms, exact) => {
+      if (exact) deck.seek(ms, true)
+      else deck.seek(ms)
       head.set(ms)
       wake()
     },
@@ -1056,7 +1057,7 @@ function DeckPanel({
             onSeek={view.seek}
             onSelect={(key) => {
               const at = view.cues.find((c) => c.key === key)
-              if (at) view.seek(at.ms)
+              if (at) view.seek(at.ms, true)
             }}
           />
           <Played head={head} durationMs={deck.durationMs} />
