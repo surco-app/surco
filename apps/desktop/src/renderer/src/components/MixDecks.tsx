@@ -659,80 +659,93 @@ function PitchMenu({
     if (open) menuRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus()
   }, [open, menuRef])
   return (
-    <div ref={menu.ref} className="relative flex shrink-0 items-center gap-1">
-      <Slot
-        testid="mix-pitch"
-        widest={tr('editor.matchingMixPitch', {
-          pitch: `+${formatFixed(88.88, 2, i18n.language)}`,
-        })}
-        className="justify-items-start text-xs text-fg-dim"
-      >
-        {deck.liveBpm !== undefined && (
-          <span data-testid="mix-pitch" className="col-start-1 row-start-1">
-            {tr('editor.matchingMixPitch', {
-              pitch: `${pitch >= 0.005 ? '+' : pitch <= -0.005 ? '−' : ''}${formatFixed(Math.abs(pitch), 2, i18n.language)}`,
-            })}
-          </span>
-        )}
-      </Slot>
-      <button
-        type="button"
-        ref={menu.toggleRef}
-        data-testid="mix-pitch-menu"
-        aria-label={label}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => menu.setOpen((v) => !v)}
-        className={`${BARE} h-[18px] w-10 gap-px text-label tabular-nums hover:bg-[var(--color-hover)]`}
-      >
-        <Tooltip label={label} />±{deck.range}
-        <ChevronDown className="h-3 w-3" aria-hidden="true" />
-      </button>
-      {open && (
-        <div
-          ref={menuRef}
-          role="dialog"
-          aria-label={label}
-          data-testid={`mix-pitch-popover-${id}`}
-          data-bare={menu.keyed}
-          // Unlayered, .animate-pop-flat would win over a utility's duration.
-          style={{ animationDuration: 'var(--duration-fast)' }}
-          onKeyDown={(e) => {
-            if (e.key !== 'Escape') return
-            e.preventDefault()
-            e.stopPropagation()
-            menu.setOpen(false)
-          }}
-          className="animate-pop-flat absolute top-full left-0 z-50 mt-1.5 flex w-32 origin-top-left flex-col items-center gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] p-2 shadow-[var(--shadow-float)]"
+    <fieldset
+      aria-label={label}
+      // Escape from the toggle closes it too, and so does focus going anywhere else. The popover
+      // takes the focus itself (tabIndex -1) when a click lands on its padding, so that click
+      // is not focus leaving.
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open || menuRef.current?.contains(e.target as Node)) return
+        e.preventDefault()
+        e.stopPropagation()
+        menu.setOpen(false)
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) menu.setOpen(false)
+      }}
+      className="m-0 min-w-0 shrink-0 border-0 p-0"
+    >
+      <div ref={menu.ref} className="relative flex items-center gap-1">
+        <Slot
+          testid="mix-pitch"
+          widest={tr('editor.matchingMixPitch', {
+            pitch: `+${formatFixed(88.88, 2, i18n.language)}`,
+          })}
+          className="justify-items-start text-xs text-fg-dim"
         >
-          <fieldset
-            data-testid="mix-range"
-            aria-label={tr('editor.matchingMixRange')}
-            className="m-0 flex min-w-0 gap-0.5 border-0 p-0"
+          {deck.liveBpm !== undefined && (
+            <span data-testid="mix-pitch" className="col-start-1 row-start-1">
+              {tr('editor.matchingMixPitch', {
+                pitch: `${pitch >= 0.005 ? '+' : pitch <= -0.005 ? '−' : ''}${formatFixed(Math.abs(pitch), 2, i18n.language)}`,
+              })}
+            </span>
+          )}
+        </Slot>
+        <button
+          type="button"
+          ref={menu.toggleRef}
+          data-testid="mix-pitch-menu"
+          aria-label={label}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => menu.setOpen((v) => !v)}
+          className={`${BARE} h-[18px] w-10 gap-px text-label tabular-nums hover:bg-[var(--color-hover)]`}
+        >
+          <Tooltip label={label} />±{deck.range}
+          <ChevronDown className="h-3 w-3" aria-hidden="true" />
+        </button>
+        {open && (
+          <div
+            ref={menuRef}
+            role="dialog"
+            aria-label={label}
+            data-testid={`mix-pitch-popover-${id}`}
+            data-bare={menu.keyed}
+            // Unlayered, .animate-pop-flat would win over a utility's duration.
+            style={{ animationDuration: 'var(--duration-fast)' }}
+            tabIndex={-1}
+            onKeyDown={menu.onMenuKeyDown}
+            className="animate-pop-flat absolute top-full left-0 z-50 mt-1.5 flex w-32 origin-top-left flex-col items-center gap-2 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel-2)] p-2 shadow-[var(--shadow-float)]"
           >
-            {RANGES.map((range) => (
-              <button
-                key={range}
-                type="button"
-                data-testid={`mix-range-option-${range}`}
-                aria-pressed={deck.range === Number(range)}
-                onClick={() => deck.setRange(Number(range) as TempoRange)}
-                className={`${FLAT} ${MUTED} ${ON[letter]} h-6 px-1.5 tabular-nums`}
-              >
-                ±{range}
-              </button>
-            ))}
-          </fieldset>
-          <div className="flex h-36 shrink-0 justify-center self-stretch">
-            <TempoSlider letter={letter} deck={deck} />
+            <fieldset
+              data-testid="mix-range"
+              aria-label={tr('editor.matchingMixRange')}
+              className="m-0 flex min-w-0 gap-0.5 border-0 p-0"
+            >
+              {RANGES.map((range) => (
+                <button
+                  key={range}
+                  type="button"
+                  data-testid={`mix-range-option-${range}`}
+                  aria-pressed={deck.range === Number(range)}
+                  onClick={() => deck.setRange(Number(range) as TempoRange)}
+                  className={`${FLAT} ${MUTED} ${ON[letter]} h-6 px-1.5 tabular-nums`}
+                >
+                  ±{range}
+                </button>
+              ))}
+            </fieldset>
+            <div className="flex h-36 shrink-0 justify-center self-stretch">
+              <TempoSlider letter={letter} deck={deck} />
+            </div>
+            <div className="flex shrink-0 self-stretch">
+              <Nudge letter={letter} deck={deck} dir={-1} />
+              <Nudge letter={letter} deck={deck} dir={1} />
+            </div>
           </div>
-          <div className="flex shrink-0 self-stretch">
-            <Nudge letter={letter} deck={deck} dir={-1} />
-            <Nudge letter={letter} deck={deck} dir={1} />
-          </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </fieldset>
   )
 }
 

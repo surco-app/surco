@@ -1334,6 +1334,55 @@ describe('the decks laid out as djay', () => {
     }
   })
 
+  // The popover is reached and left by keyboard like the menus beside it: Tab leaves it, Escape
+  // closes it from the toggle too, and focus going elsewhere closes it, so it never lingers.
+  describe('the tempo popover with the keyboard', () => {
+    it('closes with Tab from inside it', () => {
+      renderDecks(mixOf())
+      const popover = openPitch('b')
+      fireEvent.keyDown(popover.getByTestId('mix-range-option-10'), { key: 'Tab' })
+      expect(deck('b').queryByTestId('mix-pitch-popover-b')).toBeNull()
+    })
+
+    it('closes with Escape from the toggle', () => {
+      renderDecks(mixOf())
+      openPitch('b')
+      fireEvent.keyDown(deck('b').getByTestId('mix-pitch-menu'), { key: 'Escape' })
+      expect(deck('b').queryByTestId('mix-pitch-popover-b')).toBeNull()
+    })
+
+    it('closes when focus goes outside it, and stays while it moves within', () => {
+      renderDecks(mixOf())
+      const popover = openPitch('b')
+      act(() => popover.getByTestId('mix-nudge-back').focus())
+      act(() => popover.getByTestId('mix-range-option-6').focus())
+      act(() => deck('b').getByTestId('mix-pitch-menu').focus())
+      expect(deck('b').getByTestId('mix-pitch-popover-b')).toBeInTheDocument()
+      act(() => deck('b').getByTestId('mix-edit-b').focus())
+      expect(deck('b').queryByTestId('mix-pitch-popover-b')).toBeNull()
+    })
+
+    it('leaves the arrow keys to the tempo fader', () => {
+      renderDecks(mixOf())
+      const slider = openPitch('b').getByTestId('mix-tempo')
+      for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
+        expect(fireEvent.keyDown(slider, { key })).toBe(true)
+      expect(deck('b').getByTestId('mix-pitch-popover-b')).toBeInTheDocument()
+    })
+
+    it('stays open while a drag of the fader leaves the popover', () => {
+      const mix = mixOf()
+      renderDecks(mix)
+      const slider = openPitch('b').getByTestId('mix-tempo')
+      sized(slider, 18, 200)
+      grab(slider, { clientY: 100 })
+      press('pointermove', slider, { clientY: 900 })
+      press('pointerup', document.body, { clientY: 900 })
+      expect(mix.b.setTempo).toHaveBeenCalled()
+      expect(deck('b').getByTestId('mix-pitch-popover-b')).toBeInTheDocument()
+    })
+  })
+
   // The unit comes and goes with the number, in room held for it, so the pitch and the chips
   // beside them stay where they are when a deck loads or empties.
   it('holds the room of the BPM unit on a deck with no track', () => {
