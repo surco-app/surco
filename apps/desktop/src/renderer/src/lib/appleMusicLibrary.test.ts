@@ -350,6 +350,22 @@ describe('isInLibrary — same title and length under another artist', () => {
     expect(isInLibrary(idx, { title: 'Drop The Bass', artist: '', durationSec: 395.9 })).toBe(true)
   })
 
+  // Reported 06/12: Music holds Latin Brainbashers' "Fiesta" 0.6 s off Dj Miguel Serna's,
+  // and the file read as owned. Real copies credited elsewhere measured 0.000 s apart in
+  // that library, so a credit that names someone else only yields to a near-exact length.
+  it('misses a common title by another credited artist 0.6 s apart', () => {
+    const idx = buildLibraryIndex([
+      { title: 'Fiesta', artist: 'Latin Brainbashers', durationSec: 332.186004638672 },
+    ])
+    expect(
+      isInLibrary(idx, {
+        title: 'Fiesta',
+        artist: 'Dj Miguel Serna, Alex Cervera, RAVEOUT500',
+        durationSec: 331.578957,
+      }),
+    ).toBe(false)
+  })
+
   it('misses a same-titled song by another artist over a second longer', () => {
     const idx = buildLibraryIndex([
       { title: 'Touch Me', artist: 'Masquerade', durationSec: 305.385986328125 },

@@ -41,6 +41,11 @@ const LIBRARY_WEIGHTS = { title: 0.45, artist: 0.4, duration: 0.15 }
 // padding), while the closest same-titled different song in a real library sat 1.3 s off.
 export const SAME_RECORDING_SEC = 1
 
+// A tag that names another act only yields to a length that all but coincides: copies of one
+// recording filed under two credits measured 0.000 s apart in a real library, while another
+// act's same-titled song sat 0.6 s off ("Fiesta", 06/12).
+const CREDITED_ELSEWHERE_SEC = 0.1
+
 // Collaborator separators, matched on the raw artist string (the split happens before
 // folding, which would turn a comma/ampersand into a space and lose the boundary): a comma
 // or ampersand joining co-artists, an inline feature clause, or a "presents"/"pres." credit.
@@ -258,8 +263,9 @@ function artistMatch(candidatePrimaryWords: string[], entryFoldedArtist: string)
 // duration proximity to separate same-base different-version cuts. Weights renormalise over
 // the signals present, so a missing duration just leaves title+artist deciding.
 // The artist gate yields to the recording itself: the same base title, no clashing version
-// and a length within SAME_RECORDING_SEC is the same track whatever its credit, or with
-// none. Only an exact base qualifies, never the tail match, which needs the artist to vouch.
+// and a length within SAME_RECORDING_SEC is the same track with no credit, or within
+// CREDITED_ELSEWHERE_SEC whatever its credit. Only an exact base qualifies, never the tail
+// match, which needs the artist to vouch.
 function libraryMatchScore(
   entry: LibraryEntry,
   candidate: {
@@ -275,7 +281,8 @@ function libraryMatchScore(
     candidate.parts.base === entry.parts.base &&
     candidate.durationSec !== undefined &&
     entry.durationSec !== undefined &&
-    Math.abs(candidate.durationSec - entry.durationSec) <= SAME_RECORDING_SEC
+    Math.abs(candidate.durationSec - entry.durationSec) <=
+      (candidate.primaryWords.length === 0 ? SAME_RECORDING_SEC : CREDITED_ELSEWHERE_SEC)
   )
     return 1
   if (candidate.primaryWords.length === 0) return 0
