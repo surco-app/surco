@@ -1104,7 +1104,6 @@
     "matchingMixJumpAhead": "Salta avanti",
     "matchingMixJumpSize": "Salto di battiti",
     "matchingMixLoop": "Loop",
-    "matchingMixLoopSize": "Lunghezza del loop",
     "matchingMixBeats_one": "{{count}} battito",
     "matchingMixBeats_other": "{{count}} battiti",
     "matchingMixMaster": "Guida il tempo",

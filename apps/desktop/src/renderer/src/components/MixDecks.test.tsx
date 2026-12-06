@@ -273,13 +273,18 @@ describe('the two decks', () => {
     expect(mix.a.play).not.toHaveBeenCalled()
   })
 
-  // What acts on both decks sits once, in the bar over them, not on either deck.
-  it('gathers the controls for both decks in the bar over them', () => {
+  // What acts on both decks sits once, between them: the beat meter and Quantize in the
+  // middle under the pair button at every height, as djay's, and the drops in the bar over
+  // the waves that show them.
+  it('gathers the controls for both decks between them', () => {
     renderDecks(mixOf())
+    const center = within(screen.getByTestId('mix-center'))
+    expect(center.getByTestId('mix-beat-a')).toBeInTheDocument()
+    expect(center.getByTestId('mix-quantize')).toBeInTheDocument()
     const bar = within(screen.getByTestId('mix-bar'))
-    expect(bar.getByTestId('mix-beat-a')).toBeInTheDocument()
     expect(bar.getByTestId('mix-drops')).toBeInTheDocument()
-    expect(bar.getByTestId('mix-quantize')).toBeInTheDocument()
+    expect(bar.queryByTestId('mix-quantize')).toBeNull()
+    expect(bar.queryByTestId('mix-beat-a')).toBeNull()
   })
 
   // What is being tried is read from the bar; with no candidate yet it names A alone.
@@ -993,7 +998,7 @@ describe('the two decks', () => {
   // tempo columns and the crossfader under both decks.
   it('keeps every deck control', () => {
     renderDecks(mixOf())
-    const places = {
+    const places = (letter: 'a' | 'b') => ({
       'tempo-column': [
         'mix-sync',
         'mix-master',
@@ -1002,7 +1007,7 @@ describe('the two decks', () => {
         'mix-nudge-back',
         'mix-nudge-ahead',
       ],
-      head: ['mix-key-lock', 'mix-edit'],
+      head: ['mix-key-lock', `mix-edit-${letter}`],
       cues: ['mix-pad-A', 'mix-pad-H'],
       transport: [
         'cues-play',
@@ -1015,14 +1020,11 @@ describe('the two decks', () => {
         'mix-jump-size',
         'mix-jump-ahead',
       ],
-    }
+    })
     for (const letter of ['a', 'b'] as const) {
-      for (const [place, ids] of Object.entries(places)) {
+      for (const [place, ids] of Object.entries(places(letter))) {
         const box = deck(letter).getByTestId(`mix-${place}-${letter}`)
-        for (const id of ids)
-          expect(box).toContainElement(
-            within(box).getByTestId(id === 'mix-edit' ? `mix-edit-${letter}` : id),
-          )
+        for (const id of ids) expect(box).toContainElement(within(box).getByTestId(id))
       }
       expect(deck(letter).getAllByTestId(/^mix-pad-[A-H]$/)).toHaveLength(8)
     }
@@ -1249,6 +1251,48 @@ describe('the decks laid out as djay', () => {
       expect(wave).toHaveStyle({ height: '84px' })
       expect(within(wave).getByTestId('cue-detail')).toBeInTheDocument()
     }
+  })
+
+  // The deck's own wave is read against the playhead in its middle, as the waves on top are.
+  it("marks now in the middle of each deck's own wave", () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const)
+      expect(
+        within(deck(letter).getByTestId(`mix-deck-lane-${letter}`)).getByTestId('mix-deck-now'),
+      ).toBeInTheDocument()
+  })
+
+  // The waves on top and the drops pill already count down to the drop: the deck's own wave
+  // saying it again was noise.
+  it("keeps the drop countdown off each deck's own wave", () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, drops: [20_000], position: () => 4_000 }
+    renderDecks(mix)
+    for (const letter of ['a', 'b'] as const) {
+      const wave = within(deck(letter).getByTestId(`mix-deck-lane-${letter}`))
+      expect(wave.queryByTestId('mix-to-drop-slot')).toBeNull()
+      expect(lane(letter).getByTestId('mix-to-drop-slot')).toBeInTheDocument()
+    }
+  })
+
+  // Loading or emptying a deck must not move its head: the time keeps its room even with
+  // nothing to show, so the key and its lock stay put.
+  it("holds the time's room in the head whether the deck is loaded or empty", () => {
+    renderDecks(mixOf({ b: deckOf(undefined) }))
+    for (const letter of ['a', 'b'] as const)
+      expect(deck(letter).getByTestId(`mix-head-time-${letter}`)).toHaveStyle({ minWidth: '7ch' })
+  })
+
+  // A Call menu left open on a deck that emptied must not come back by itself with the next
+  // track: the DJ opens it when they want it.
+  it('closes the Call menu when its deck empties', () => {
+    const mix = mixOf()
+    const { rerender } = renderDecks(mix)
+    fireEvent.click(deck('b').getByTestId('mix-call-menu'))
+    expect(deck('b').getByTestId('mix-call-next')).toBeInTheDocument()
+    rerender({ ...mix, b: deckOf(undefined) })
+    rerender(mix)
+    expect(deck('b').queryByTestId('mix-call-next')).toBeNull()
   })
 
   // The cue row is one line of eight equal cells, A to H, read like text on both decks.

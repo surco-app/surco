@@ -311,11 +311,14 @@ function Lane({
   zoom,
   onZoom,
   testid = `mix-lane-${view.letter.toLowerCase()}`,
+  countdown = true,
 }: {
   view: DeckView
   zoom: number
   onZoom: (dir: 'in' | 'out') => void
   testid?: string
+  // Off on the deck's own wave: the waves on top and the drops pill already say it.
+  countdown?: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const { letter, deck, track, head, analysed, loading, loaded } = view
@@ -325,30 +328,32 @@ function Lane({
         data-testid="mix-detail-slot"
         className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden"
       >
-        <div className="pointer-events-none absolute bottom-2 left-3 z-20 flex items-center gap-1.5 rounded-lg bg-[var(--color-panel)]/80 py-0.5 pr-2 pl-0.5 backdrop-blur-sm">
-          <Badge letter={letter} dim={!track} />
-          <Slot
-            testid="mix-to-drop"
-            widest={tr('editor.mixDropIn', { bars: formatFixed(888.8, 1, i18n.language) })}
-            className="whitespace-nowrap text-xs font-semibold text-[var(--color-fg)]"
-          >
-            <AtHead
-              head={head}
-              of={(ms) => {
-                const bars = barsToDrop(view.beats, deck.drops, ms)
-                return bars === null ? null : Math.floor(bars * 10) / 10
-              }}
+        {countdown && (
+          <div className="pointer-events-none absolute bottom-2 left-3 z-20 flex items-center gap-1.5 rounded-lg bg-[var(--color-panel)]/80 py-0.5 pr-2 pl-0.5 backdrop-blur-sm">
+            <Badge letter={letter} dim={!track} />
+            <Slot
+              testid="mix-to-drop"
+              widest={tr('editor.mixDropIn', { bars: formatFixed(888.8, 1, i18n.language) })}
+              className="whitespace-nowrap text-xs font-semibold text-[var(--color-fg)]"
             >
-              {(bars) =>
-                bars !== null && (
-                  <span data-testid="mix-to-drop" className="col-start-1 row-start-1">
-                    {tr('editor.mixDropIn', { bars: formatFixed(bars, 1, i18n.language) })}
-                  </span>
-                )
-              }
-            </AtHead>
-          </Slot>
-        </div>
+              <AtHead
+                head={head}
+                of={(ms) => {
+                  const bars = barsToDrop(view.beats, deck.drops, ms)
+                  return bars === null ? null : Math.floor(bars * 10) / 10
+                }}
+              >
+                {(bars) =>
+                  bars !== null && (
+                    <span data-testid="mix-to-drop" className="col-start-1 row-start-1">
+                      {tr('editor.mixDropIn', { bars: formatFixed(bars, 1, i18n.language) })}
+                    </span>
+                  )
+                }
+              </AtHead>
+            </Slot>
+          </div>
+        )}
         {analysed ? (
           <AtHead head={head} of={atMs}>
             {(playheadMs) => (
@@ -464,16 +469,8 @@ function useBarBeats(a: DeckView, b: DeckView): { a: BarBeat; b: BarBeat } {
   return { a: beat(key[0]), b: beat(key[1]) }
 }
 
-function BeatMeter({
-  a,
-  b,
-  fill = false,
-}: {
-  a: BarBeat
-  b: BarBeat
-  // Spans the room it is given instead of its own 132 px.
-  fill?: boolean
-}): React.JSX.Element {
+// Spans the room it is given in the middle, beside Quantize.
+function BeatMeter({ a, b }: { a: BarBeat; b: BarBeat }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const row = (letter: Letter, beat: BarBeat): React.JSX.Element => {
     const id = letter.toLowerCase()
@@ -498,8 +495,8 @@ function BeatMeter({
     )
   }
   return (
-    <div className={fill ? 'flex min-w-0 flex-1' : 'flex justify-center'}>
-      <div className={`flex h-[25px] flex-col justify-between ${fill ? 'w-full' : 'w-[132px]'}`}>
+    <div className="flex min-w-0 flex-1">
+      <div className="flex h-[25px] w-full flex-col justify-between">
         {row('A', a)}
         {row('B', b)}
       </div>
@@ -741,6 +738,11 @@ function CueCall({ letter, view }: { letter: Letter; view: DeckView }): React.JS
   const { t: tr } = useTranslation()
   const { deck, loaded, moved } = view
   const menu = useSplitMenu()
+  const { setOpen } = menu
+  // Left open on a deck that emptied, it would come back by itself with the next track.
+  useEffect(() => {
+    if (!loaded) setOpen(false)
+  }, [loaded, setOpen])
   const call = tr('player.call')
   const step = (testid: string, dir: 1 | -1, label: string) => (
     <button
@@ -775,7 +777,7 @@ function CueCall({ letter, view }: { letter: Letter; view: DeckView }): React.JS
         <Tooltip label={call} />
         <ChevronDown className="h-3 w-3" aria-hidden="true" />
       </button>
-      {menu.open && loaded && (
+      {menu.open && (
         <div
           ref={menu.menuRef}
           role="menu"
@@ -874,7 +876,12 @@ function DeckPanel({
       {/* The pencil edits the title, so it stands right after it, mirrored on B. */}
       <div
         data-testid={`mix-title-${id}`}
-        style={{ flexDirection: mirrored ? 'row-reverse' : 'row' }}
+        style={{
+          flexDirection: mirrored ? 'row-reverse' : 'row',
+          // An empty deck's hint on how to load one reaches over the empty time, which keeps
+          // its room so the key and its lock never move when a track comes or goes.
+          [mirrored ? 'marginLeft' : 'marginRight']: track ? undefined : 'calc(-7ch - 0.625rem)',
+        }}
         className="flex min-w-0 flex-1 items-center gap-1.5"
       >
         {track ? (
@@ -910,9 +917,8 @@ function DeckPanel({
       </div>
       <div
         data-testid={`mix-head-time-${id}`}
-        // An empty deck has no time to show, so its hint on how to load one takes the room.
         style={{
-          minWidth: track ? '7ch' : undefined,
+          minWidth: '7ch',
           alignItems: mirrored ? 'flex-start' : 'flex-end',
         }}
         className="flex shrink-0 flex-col tabular-nums"
@@ -1052,9 +1058,20 @@ function DeckPanel({
     <div
       data-testid={`mix-deck-lane-${id}`}
       style={{ height: compact ? 64 : 84 }}
-      className="grid shrink-0 overflow-hidden rounded-md"
+      className="relative grid shrink-0 overflow-hidden rounded-md"
     >
-      <Lane view={view} zoom={zoom} onZoom={onZoom} testid={`mix-deck-wave-${id}`} />
+      <Lane
+        view={view}
+        zoom={zoom}
+        onZoom={onZoom}
+        testid={`mix-deck-wave-${id}`}
+        countdown={false}
+      />
+      <span
+        data-testid="mix-deck-now"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-1/2 z-30 w-0.5 -translate-x-1/2 bg-[var(--color-fg)]"
+      />
     </div>
   )
   const transport = (
@@ -1242,11 +1259,11 @@ function DeckPanel({
         <Tooltip label={tr('editor.matchingMixMaster')} />
         Master
       </button>
-      <div className="flex min-h-0 flex-1 justify-center">
-        <TempoSlider letter={letter} deck={deck} />
-      </div>
-      <div className="flex shrink-0 gap-1.5">
+      {/* − and + stand at the fader's foot on either side, so the fader takes the column's
+          whole height below Master: under it they left it 62 px. */}
+      <div className="flex min-h-0 flex-1 items-end gap-1.5">
         <Nudge letter={letter} deck={deck} dir={-1} />
+        <TempoSlider letter={letter} deck={deck} />
         <Nudge letter={letter} deck={deck} dir={1} />
       </div>
     </div>
@@ -1652,9 +1669,7 @@ export function MixDecks({
           <MixBar
             a={a.track}
             b={b.track}
-            meter={<BeatMeter a={beats.a} b={beats.b} />}
             drops={<DropsPill drops={drops} onAlign={mix.alignDrops} />}
-            quantize={<MixQuantize mix={mix} />}
           />
           <div
             data-testid="mix-lanes"
@@ -1708,23 +1723,25 @@ export function MixDecks({
                 onSave={onSave}
               />
             )}
-            {short && (
-              <div data-testid="mix-bar" className="flex flex-col gap-1.5">
-                <div data-testid="mix-bar-row" className="flex h-7 items-center gap-2">
-                  <BeatMeter a={beats.a} b={beats.b} fill />
-                  <MixQuantize mix={mix} />
-                </div>
-                {/* Its own line, always held so nothing moves when it speaks: the longest
-                    pill, French «Les deux drops dans 16 mesures», is wider than the button and
-                    spills sideways where the decks are blank. No width of its own, so its
-                    words never narrow the decks. */}
+            {/* The beat meter and Quantize act on both decks, so they sit between them under
+                the pair, as djay's. Below 800 px the bar over the waves goes with them, and the
+                drops' pill takes a line of its own here, always held so nothing moves when it
+                speaks: the longest, French «Les deux drops dans 16 mesures», is wider than the
+                button and spills sideways where the decks are blank. No width of its own, so
+                its words never narrow the decks. */}
+            <div data-testid={short ? 'mix-bar' : undefined} className="flex flex-col gap-1.5">
+              <div data-testid="mix-bar-row" className="flex h-7 items-center gap-2">
+                <BeatMeter a={beats.a} b={beats.b} />
+                <MixQuantize mix={mix} />
+              </div>
+              {short && (
                 <div className="flex h-6 w-0 justify-center self-center">
                   <div className="w-max">
                     <DropsPill drops={drops} onAlign={mix.alignDrops} />
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
           <Mixer mix={mix} />
         </div>

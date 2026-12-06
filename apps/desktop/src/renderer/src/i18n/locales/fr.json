@@ -1104,7 +1104,6 @@
     "matchingMixJumpAhead": "Avancer",
     "matchingMixJumpSize": "Saut de temps",
     "matchingMixLoop": "Boucle",
-    "matchingMixLoopSize": "Longueur de la boucle",
     "matchingMixBeats_one": "{{count}} temps",
     "matchingMixBeats_other": "{{count}} temps",
     "matchingMixMaster": "Donner le tempo",

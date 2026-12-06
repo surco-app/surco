@@ -1104,7 +1104,6 @@
     "matchingMixJumpAhead": "前へジャンプ",
     "matchingMixJumpSize": "ビートジャンプ",
     "matchingMixLoop": "ループ",
-    "matchingMixLoopSize": "ループの長さ",
     "matchingMixBeats_one": "{{count}} 拍",
     "matchingMixBeats_other": "{{count}} 拍",
     "matchingMixMaster": "テンポの基準にする",

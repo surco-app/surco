@@ -1104,7 +1104,6 @@
     "matchingMixJumpAhead": "Vorspringen",
     "matchingMixJumpSize": "Beat Jump",
     "matchingMixLoop": "Loop",
-    "matchingMixLoopSize": "Looplänge",
     "matchingMixBeats_one": "{{count}} Schlag",
     "matchingMixBeats_other": "{{count}} Schläge",
     "matchingMixMaster": "Tempo vorgeben",
