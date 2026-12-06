@@ -24,17 +24,17 @@ export type Beats = 1 | 2 | 4 | 8 | 16 | 32
 // Sync walks a slip back by bending the follower's tempo, as a DJ does with the jog: a seek
 // stalls a media element's clock for about 25 ms, more than a small slip, so seeking each one
 // put the deck behind again and chopped its sound. A slip past PULL_FROM_SEC is a flam the DJ
-// starts to hear; the bend holds until the decks are within ON_BEAT_SEC, since every change of
-// tempo stalls the element's clock a frame and changing it each frame never caught up. A slip
-// past COARSE_SEC (a hot cue, a jump, a deck starting: about 25 ms) is walked back at the jog's
-// NUDGE in about half a second, where 1 % left two seconds of double kicks; BEND trims a near
-// miss. With key lock off the bend moves the key too, and the jog's step is still the one:
-// the same slip at a quarter of the bend holds a detune four times as long. Past
-// SEEK_DRIFT_SEC (a stall, a file reopening) bending would take seconds, and one seek costs
-// far less than the slip it fixes.
+// starts to hear; the bend holds until a reading reaches the beat, since every change of tempo
+// stalls the element's clock a frame and changing it each frame never caught up, and the clocks
+// read a few ms off from frame to frame: let go on the first reading within 3 ms, it left B
+// about 8 ms behind. A slip past COARSE_SEC (a hot cue, a jump, a deck starting: about 25 ms)
+// is walked back at the jog's NUDGE in about half a second, where 1 % left two seconds of
+// double kicks; BEND trims a near miss. With key lock off the bend moves the key too, and the
+// jog's step is still the one: the same slip at a quarter of the bend holds a detune four
+// times as long. Past SEEK_DRIFT_SEC (a stall, a file reopening) bending would take seconds,
+// and one seek costs far less than the slip it fixes.
 const PULL_FROM_SEC = 0.01
 const COARSE_SEC = 0.015
-const ON_BEAT_SEC = 0.003
 const SEEK_DRIFT_SEC = 0.1
 const BEND = 0.01
 // How far before the drops the rows' ▶ cues both decks: long enough to hear B's beat sit
@@ -575,7 +575,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
         } else if (Math.abs(drift) > COARSE_SEC) bend.current = late * NUDGE
         else if (Math.abs(drift) > PULL_FROM_SEC && bend.current * late <= 0)
           bend.current = late * BEND
-        else if (Math.abs(drift) < ON_BEAT_SEC || bend.current * late < 0) bend.current = 0
+        else if (drift * bend.current >= 0) bend.current = 0
         const rate = base * (1 + bend.current)
         if (f.el.playbackRate !== rate) f.el.playbackRate = rate
       } else if (bend.current) {

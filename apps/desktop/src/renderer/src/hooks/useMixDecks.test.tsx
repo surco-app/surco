@@ -523,9 +523,11 @@ describe('useMixDecks: two decks', () => {
       expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
     })
 
-    // Every change of tempo costs the element's clock: a bend holds until B is on the beat,
-    // and a slip too small to hear starts none.
-    it('holds a bend until B is on the beat and starts none for a slip under 10 ms', async () => {
+    // Every change of tempo costs the element's clock: a bend holds until B reaches the beat,
+    // and a slip too small to hear starts none. The clocks read a few ms off from frame to
+    // frame, so a bend let go as soon as one reading came near the beat left B about 8 ms
+    // behind in the app: it holds until a reading has gone past it.
+    it('holds a bend until B has reached the beat and starts none for a slip under 10 ms', async () => {
       const { b, at } = await synced()
       b.currentTime = at(-5)
       frame()
@@ -535,7 +537,10 @@ describe('useMixDecks: two decks', () => {
       b.currentTime = at(-5)
       frame()
       expect(b.playbackRate).toBeCloseTo(0.8 * 1.01, 9)
-      b.currentTime = at(-1)
+      b.currentTime = at(-2)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.01, 9)
+      b.currentTime = at(0.5)
       frame()
       expect(b.playbackRate).toBeCloseTo(0.8, 9)
     })
