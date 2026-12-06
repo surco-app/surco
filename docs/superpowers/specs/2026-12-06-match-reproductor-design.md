@@ -177,3 +177,57 @@ dentro y que nosotros los teníamos por fuera.
 - Cómo se combinan las tres fuentes en `similarEntries` sin un render vacío.
 - Qué tests de «Suenan como» y «Parejas» se convierten en tests de Match. Cada aserción que
   cambie se avisa antes del commit.
+
+## Colocación de djay (Vicent, 06/12 tarde)
+
+Vicent, al ver el Reproductor plano montado: «no me gusta mucho este layout», «¿por qué no copias
+el layout de djay?». Boceto aprobado («si, probemos»): tablero «Propuesta 06/12: layout de djay» en
+https://claude.ai/artifact/VrUpzHcyjiaK8K9SgJHya6. Manda sobre «Reproductor plano» en la colocación.
+Se mantienen el estilo plano, los tokens y los colores de Surco: de djay se toma dónde va cada cosa,
+no su aspecto.
+
+### Decks
+
+Cada deck, de arriba abajo:
+
+1. **Cabecera.** Carátula con la letra, título y artista, lápiz junto al título, tiempo restante con
+   la duración total debajo, y el tono grande con ‹ › y la pastilla del candado debajo (donde djay
+   pone KEY). El candado deja de ser un botón suelto.
+2. **Onda completa** de la pista, con la marca de cada cue y la posición.
+3. **Fila de cues A a H**, ocho celdas iguales con la letra y la hora. Sustituye a la rejilla de
+   pads 2 × 4. Una celda vacía se ve atenuada y sigue en su sitio.
+4. **Onda grande** del deck con el cabezal en el centro y los cues encima.
+5. **Transporte** en una fila: Play, Cue (Call ‹ › va en su desplegable), bucle ‹ 8 › con su
+   toggle, y salto «» de 16 con el tamaño en su desplegable. Etiquetas pequeñas debajo
+   (Call, Bucle, Salto) como djay.
+
+**Columna de tempo** entre cada deck y el mezclador: Sync, BPM grande, pitch con el rango ±10 en
+desplegable, Master, el fader de tempo y − + para empujar. B es el espejo de A (su columna también
+va junto al mezclador).
+
+**Centro:** «Guardar pareja», el compás con Cuantizar, y por canal Trim, Hi, Mid y Low, vúmetro y
+fader. El crossfader va en una fila propia debajo de todo, de lado a lado.
+
+**Sin plato.** BPM, pitch y tono ya están en la columna de tempo y en la cabecera.
+
+**Las dos ondas de arriba se quedan,** a todo el ancho y alineadas en el compás, como djay
+(Vicent: «djay pro la tiene, no te desvíes»). Debajo, cada deck lleva su cabecera, su onda completa,
+la fila de cues y su onda grande. **Ventanas bajas** (menos de 800 px): se ocultan primero las dos
+ondas de arriba, como hoy; la onda grande de cada deck baja a 64 px.
+
+### Lista en el Reproductor
+
+- **Una fila de cabecera:** nombre de la playlist y número de pistas a la izquierda, Todas, Orden y
+  filtros a la derecha, y la búsqueda pequeña al final (⌘F la enfoca). La búsqueda de ancho
+  completo deja de verse en el Reproductor.
+- **Filas de una línea en columnas:** carátula, Título, Artista, Género, Tiempo, BPM, Tono, vs A,
+  Formato y la marca del deck. Cabecera de columnas encima.
+- **La Lista fuera del Reproductor no cambia.** Las reglas (orden, filtros, selección, atajos,
+  menús, arrastrar) son las mismas; solo cambia cómo se dibuja la fila.
+- **Buscar playlists** pasa a ser una lupa junto al nombre del programa, que abre el campo.
+
+### Decidido por mí (corregible)
+
+- Celdas de cue con el color de cada cue del programa cuando lo tiene, y el del deck si no.
+- La fila de cues es de 24 px; la onda grande de cada deck mide 84 px en ventanas de 980 px o más
+  y 64 px por debajo.
