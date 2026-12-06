@@ -149,13 +149,16 @@ export const SourceTree = memo(function SourceTree({
   // leaving the field both keep the name (Finder's rule); Escape and an empty name drop it.
   // A playlist made from tracks elsewhere (Matching) brings the name it would get and what
   // to do with the one typed, so it is named in the same field as any other.
-  type Creating = { parentId: string; folder: boolean; prefill?: NewPlaylistPrefill }
+  // Each creation gets its own field (key), so one started while another is open never
+  // inherits the text typed or offered for that one.
+  type Creating = { parentId: string; folder: boolean; prefill?: NewPlaylistPrefill; key: number }
   const [creating, setCreating] = useState<Creating | null>(null)
   // Enter removes the field and a browser may still blur it on the way out; the ref makes the
-  // second commit of the same field find nothing to create.
+  // second commit of the same field, or one of a field already replaced, find nothing to create.
   const pending = useRef<Creating | null>(null)
+  const creations = useRef(0)
   const startCreating = (parentId: string, folder: boolean, prefill?: NewPlaylistPrefill): void => {
-    pending.current = { parentId, folder, prefill }
+    pending.current = { parentId, folder, prefill, key: ++creations.current }
     setCreating(pending.current)
     // A search shows only its hits, which would hide the field being typed in.
     setQuery('')
@@ -169,12 +172,12 @@ export const SourceTree = memo(function SourceTree({
       newPlaylistRef.current = null
     }
   })
-  const commit = (value: string): void => {
-    const target = pending.current
+  const commit = (target: Creating, value: string): void => {
+    if (pending.current !== target) return
     pending.current = null
     setCreating(null)
     const name = value.trim()
-    if (!target || !name) return
+    if (!name) return
     if (target.prefill) target.prefill.onName(name)
     else edit?.onCreate(target.parentId, name, target.folder)
   }
@@ -382,7 +385,11 @@ export const SourceTree = memo(function SourceTree({
 
   const nameField = (parentId: string, depth: number): React.ReactNode =>
     creating?.parentId === parentId && (
-      <li key="creating" style={{ paddingLeft: 10 + indent(depth) }} className="pr-2.5">
+      <li
+        key={`creating-${creating.key}`}
+        style={{ paddingLeft: 10 + indent(depth) }}
+        className="pr-2.5"
+      >
         <input
           ref={nameRef}
           data-testid="source-tree-name"
@@ -390,7 +397,7 @@ export const SourceTree = memo(function SourceTree({
           aria-label={tr('sources.tree.name')}
           placeholder={tr('sources.tree.name')}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') commit(e.currentTarget.value)
+            if (e.key === 'Enter') commit(creating, e.currentTarget.value)
             if (e.key === 'Escape') {
               e.stopPropagation()
               cancel()
@@ -400,7 +407,7 @@ export const SourceTree = memo(function SourceTree({
             // Cmd-Tab or a click on another app blurs the field with the user mid-name; the
             // field stays open for when they come back instead of writing half a name.
             if (!document.hasFocus()) return
-            commit(e.currentTarget.value)
+            commit(creating, e.currentTarget.value)
           }}
           className="h-[27px] w-full rounded-md border border-[var(--color-accent)] bg-[var(--color-field)] px-2 text-xs outline-none"
         />
