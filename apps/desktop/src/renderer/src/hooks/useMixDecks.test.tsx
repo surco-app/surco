@@ -572,6 +572,38 @@ describe('useMixDecks: two decks', () => {
       expect(b.playbackRate).toBeCloseTo(0.8, 9)
       expect(a.playbackRate).toBe(1)
     })
+
+    // A loop goes round by a seek, and a seek stalls the element: B gains about 20 ms on A at
+    // every wrap. Taking the offset afresh from the clocks at each wrap kept whatever slip was
+    // not walked back yet, and on a short loop B crept off the beat wrap after wrap.
+    it('keeps B on the beat of a looping A whose wraps stall it', async () => {
+      const { hook, a, b, at } = await synced()
+      b.currentTime = at(0)
+      act(() => hook.result.current.a.setLoopBeats(2))
+      act(() => hook.result.current.a.loop())
+      const dt = 1 / 60
+      let music = 0
+      let stallA = 0
+      let stallB = 0
+      const atWraps: number[] = []
+      for (let i = 0; i < 30 * 60; i++) {
+        const runA = Math.max(0, dt - stallA)
+        stallA = Math.max(0, stallA - dt)
+        a.currentTime += runA
+        music += runA
+        b.currentTime += Math.max(0, dt - stallB) * b.playbackRate
+        stallB = Math.max(0, stallB - dt)
+        const [wasA, wasB] = [a.currentTime, b.currentTime]
+        frame()
+        if (a.currentTime !== wasA) {
+          stallA = 0.025
+          atWraps.push(b.currentTime - at(0) - 0.8 * music)
+        }
+        if (b.currentTime !== wasB) stallB = 0.025
+      }
+      expect(atWraps.length).toBeGreaterThan(25)
+      for (const slip of atWraps) expect(Math.abs(slip)).toBeLessThan(0.005)
+    })
   })
 
   it('leaves B alone without sync, and stops looking once a deck stops', async () => {

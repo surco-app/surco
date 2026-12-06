@@ -499,14 +499,16 @@ export function useMixDecks(onStart: () => void): MixDecks {
   // every quarter second: a frame (~16 ms) is as late as the jump back can come, and the
   // overshoot is carried into the loop so it never slips off the grid. Sample-exact looping
   // would need the file decoded into a buffer, which a media element cannot give.
-  const goRound = useCallback((deck: Deck) => {
-    if (!deck.loop || !deck.el) return false
+  // Returns how far back it moved the element, in its seconds, 0 if it did not go round.
+  const goRound = useCallback((deck: Deck): number => {
+    if (!deck.loop || !deck.el) return 0
     const at = positionOf(deck)
     const { startMs, endMs } = deck.loop
-    if (at < endMs) return false
-    deck.el.currentTime =
-      Math.max(0, startMs + ((at - endMs) % (endMs - startMs)) - deck.leadMs) / 1000
-    return true
+    if (at < endMs) return 0
+    const from = deck.el.currentTime
+    const to = Math.max(0, startMs + ((at - endMs) % (endMs - startMs)) - deck.leadMs) / 1000
+    deck.el.currentTime = to
+    return to - from
   }, [])
 
   // Runs only while both decks play with sync or a playing deck loops: started by whatever
@@ -526,11 +528,14 @@ export function useMixDecks(onStart: () => void): MixDecks {
         }
         return
       }
-      let wentRound = false
-      for (const deck of [decks.current.a, decks.current.b])
-        if (looping(deck) && deck && goRound(deck)) wentRound = true
-      // The loop moved the deck back whole beats on purpose: that is the new offset.
-      if (wentRound) setAnchor()
+      // The loop moved the deck back whole beats on purpose, so its anchor moves with it. Read
+      // afresh from the clocks, the anchor would keep the slip the seek's stall left and every
+      // wrap would add one.
+      for (const deck of [decks.current.a, decks.current.b]) {
+        if (!deck || !looping(deck)) continue
+        const moved = goRound(deck)
+        if (moved && anchor.current) anchor.current[deck.which] += moved
+      }
       const { pair } = settings.current
       const follower = followerOf(pair)
       const f = follower && decks.current[follower]
@@ -570,7 +575,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
       frame.current = requestAnimationFrame(run)
     }
     if (frame.current === null && needed()) frame.current = requestAnimationFrame(run)
-  }, [goRound, setAnchor, bpms, applyRates])
+  }, [goRound, bpms, applyRates])
 
   const halt = useCallback(
     (deck: Deck) => {
