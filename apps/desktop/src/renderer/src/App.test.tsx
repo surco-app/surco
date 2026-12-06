@@ -13947,6 +13947,34 @@ describe('App player mode', () => {
   })
 
   // The switch has a key like the sidebar's, so the DJ flips views without the mouse.
+  // The review's detail lives where the editor does, which the player hides: opened over the
+  // decks it showed its column alone and Esc did nothing. It takes the window like in Lista,
+  // and the player comes back when it closes.
+  it('leaves the decks for a review opened from the player and comes back after it', async () => {
+    openTraktor()
+    await openPlaylist()
+    toPlayer()
+    fireEvent.click(screen.getByTestId('toolbar-review'))
+    expect(await screen.findByTestId('music-review-detail')).toBeInTheDocument()
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+    fireEvent.click(screen.getByTestId('music-review-close'))
+    await waitFor(() => expect(screen.getByTestId('mix-decks')).toBeInTheDocument())
+  })
+
+  // Copias split the window with a deckless list beside it while the decks played on: it is
+  // its own screen, so the decks step aside until it closes.
+  it('leaves the decks for Copias opened from the player and comes back after it', async () => {
+    openTraktor()
+    await openPlaylist()
+    toPlayer()
+    fireEvent.click(screen.getByTestId('source-rail-copies'))
+    expect(await screen.findByTestId('copies-screen')).toBeInTheDocument()
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+    expect(screen.getByTestId('player-switch-player')).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.getByTestId('mix-decks')).toBeInTheDocument())
+  })
+
   it('toggles the player with ⌘⇧P', async () => {
     openTraktor()
     await openPlaylist()
@@ -18323,7 +18351,7 @@ describe('App list review', () => {
     expect(await screen.findByTestId('music-review-all-clear')).toHaveTextContent(
       'Everything looks right',
     )
-    fireEvent.click(screen.getByTestId('music-review-back'))
+    fireEvent.click(screen.getByTestId('music-review-close'))
     expect(await screen.findAllByTestId('track-row')).toHaveLength(2)
     expect(screen.queryByTestId('music-review')).not.toBeInTheDocument()
   })

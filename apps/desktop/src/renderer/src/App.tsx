@@ -4577,9 +4577,11 @@ export default function App(): React.JSX.Element {
   )
   // One mode for the whole app, never saved: Surco opens on the list. A loose file has no
   // library to read its wave and grid from, so Files and Music show the list whatever it says.
+  // A review and Copias take the window as in Lista: the review's detail lives where the
+  // editor does, which the player hides. The player comes back when they close.
   const [playerMode, setPlayerMode] = useState(false)
   const playerOff = sourceProgram === null ? tr('player.needsLibrary') : undefined
-  const inPlayer = playerMode && playerOff === undefined
+  const inPlayer = playerMode && playerOff === undefined && review === null && !copiesOpen
   inPlayerRef.current = inPlayer
   // Under the decks the list has room for about five rows, and the decks already draw A's and
   // B's waves: the rows leave theirs out there, whatever the DJ keeps for Lista.
