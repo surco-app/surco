@@ -1849,6 +1849,20 @@ describe('CueWaveDetail flags', () => {
     expect(onPlace).not.toHaveBeenCalled()
   })
 
+  // A flag on a bar line stood over that bar's number and read «1A»: the cue's name wins
+  // and the numbers under it step aside, the rest stay.
+  it('hides the bar numbers a flag covers', () => {
+    const numbers = () => screen.getAllByTestId('mix-bar-number').map((n) => Number(n.dataset.ms))
+    const cues = [{ key: 'a', ms: bar(26), kind: 1, color: 42, pending: false, name: 'Chorus' }]
+    const { unmount } = setup({ barNumbers: true, cues })
+    expect(numbers()).toEqual(expect.arrayContaining([bar(26), bar(27), bar(28)]))
+    unmount()
+    setup({ barNumbers: true, flags: true, cues })
+    expect(numbers()).not.toContain(bar(26))
+    expect(numbers()).not.toContain(bar(27))
+    expect(numbers()).toEqual(expect.arrayContaining([bar(25), bar(28)]))
+  })
+
   it('keeps the letter boxes where flags are not asked for', () => {
     setup({ cues: [{ key: 'b', ms: bar(36), kind: 2, color: 22, pending: false, name: 'Drop' }] })
     expect(screen.getByTestId('cue-detail-hot-B')).toHaveTextContent('B')

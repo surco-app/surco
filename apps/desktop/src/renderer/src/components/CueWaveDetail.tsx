@@ -15,6 +15,7 @@ import {
   FLAG_HIT_PX,
   FLAG_LABEL_INSET_PX,
   flagLabelRoom,
+  flagSpans,
   GHOST_OPACITY,
   GONE_OPACITY,
   markStyle,
@@ -58,6 +59,8 @@ const PLAYED_DIM = 0.45
 const MIN_BEAT_GAP_PX = 8
 const MIN_BAR_GAP_PX = 10
 const PHRASE_BARS = 4
+const BAR_NUMBER_INSET_PX = 4
+const BAR_NUMBER_DIGIT_PX = 6
 const ZOOM_BUTTON =
   'press flex h-6 w-6 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg disabled:pointer-events-none disabled:opacity-40'
 
@@ -631,6 +634,19 @@ export function CueWaveDetail({
   const pendingOf = new Map(cues.map((c) => [c.key, c.pending]))
   const nameOf = new Map(cues.map((c) => [c.key, c.name]))
   const labelRoom = flags ? flagLabelRoom(hot, stageWidth) : null
+  const labelOf = (h: { key: string; letter: string }) => nameOf.get(h.key) || h.letter
+  const flagged = labelRoom
+    ? flagSpans(
+        hot.map((h) => ({ at: h.at, text: labelOf(h), room: labelRoom.get(h.key) ?? null })),
+        stageWidth,
+      )
+    : []
+  // A bar number under a flag read as part of the cue's name: the flag keeps the room.
+  const underFlag = (ms: number): boolean => {
+    const x = ((ms - fromMs) / span) * stageWidth + BAR_NUMBER_INSET_PX
+    const end = x + String(barNumberOf.get(ms)).length * BAR_NUMBER_DIGIT_PX
+    return flagged.some(([from, to]) => x < to && end > from)
+  }
   const ghost = visibleGhost(rawGhost, cues)
   const pct = (ms: number): string => `${((ms - fromMs) / span) * 100}%`
   const gone = new Set(ghost?.gone ?? [])
@@ -797,7 +813,12 @@ export function CueWaveDetail({
           {barNumbers &&
             lines
               .filter(
-                (ms, i) => ms >= fromMs && ms <= toMs && i % barEvery === 0 && barNumberOf.has(ms),
+                (ms, i) =>
+                  ms >= fromMs &&
+                  ms <= toMs &&
+                  i % barEvery === 0 &&
+                  barNumberOf.has(ms) &&
+                  !underFlag(ms),
               )
               .map((ms) => (
                 <span
@@ -805,7 +826,7 @@ export function CueWaveDetail({
                   data-testid="mix-bar-number"
                   data-ms={ms}
                   aria-hidden="true"
-                  style={{ left: `calc(${pct(ms)} + 4px)` }}
+                  style={{ left: `calc(${pct(ms)} + ${BAR_NUMBER_INSET_PX}px)` }}
                   className="pointer-events-none absolute top-[3px] text-[10px] leading-none text-[var(--color-fg)]/45 tabular-nums"
                 >
                   {barNumberOf.get(ms)}
@@ -966,7 +987,7 @@ export function CueWaveDetail({
                       }}
                       className="pointer-events-none absolute z-10 truncate text-[10px] font-semibold leading-[14px] text-[var(--color-fg)]"
                     >
-                      {nameOf.get(h.key) || h.letter}
+                      {labelOf(h)}
                     </span>
                   )}
                 </Fragment>

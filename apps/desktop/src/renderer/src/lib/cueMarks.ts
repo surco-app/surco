@@ -143,6 +143,25 @@ export function flagLabelRoom(
   )
 }
 
+// Wider than a 10 px semibold letter on average, so a bar number half under a name hides too.
+const FLAG_CHAR_PX = 6.5
+
+// The stretch of the wave each flag takes, its triangle and its name, in px from the left.
+export function flagSpans(
+  flags: { at: number; text: string; room: number | null }[],
+  widthPx: number,
+): [number, number][] {
+  if (!(widthPx > 0)) return []
+  return flags.map((f) => {
+    const x = (f.at / 100) * widthPx
+    const name = f.room === null ? 0 : Math.min(f.room, f.text.length * FLAG_CHAR_PX)
+    return [
+      x - FLAG_HIT_PX.width / 2,
+      x + (name > 0 ? FLAG_LABEL_INSET_PX + name : FLAG_HIT_PX.width / 2),
+    ]
+  })
+}
+
 const MARK_HALF_PX = 6
 
 export function markStyle(at: number): { left: string; top: string; transform: string } {
