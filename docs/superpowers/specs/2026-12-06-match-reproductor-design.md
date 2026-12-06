@@ -46,7 +46,7 @@ se guarda la que gusta.
 - **Un solo botón.** «Suenan como» y «Parejas» dejan de ser dos botones del raíl y pasan a ser
   uno, **Match**. Su tooltip es «Qué poner con A», o con B si la semilla es B. Va bajo el
   separador, donde estaban los dos.
-- **Dónde busca.** En toda la colección del programa de A, no en la carpeta abierta. Responde a
+- **Dónde busca.** En toda la colección del programa de la semilla (A por defecto), no en la carpeta abierta. Responde a
   «¿qué pongo ahora?» sin saber dónde mirar. Para acotar está la vía manual.
 - **Grupos y orden.** Tres grupos en este orden: ★ pareja guardada, ↻ la pinchas con ella y
   ∿ suena bien.
@@ -69,6 +69,27 @@ se guarda la que gusta.
   lista sale vacía. Nunca se ve otra playlist bajo el chip de Match.
 - **Teclas.** Match se abre y se cierra con una tecla configurable. La elige quien lo monte,
   libre en el registro, y queda en el informe.
+
+## Decidido por mí tras la revisión del documento (corregible)
+
+- **«Buscar parecidas» del menú de fila sigue en Lista** tal como está, con su vista «Parecidas
+  a…». Norma de Surco: simplificar sin quitar. Match solo sustituye a los dos botones del raíl
+  del Reproductor.
+- **Match no sigue a A sola.** Se abre para la pista que suena en ese momento, y el chip de la
+  cabecera la nombra: «Match de Everybody». Si A cambia con Match abierto, por ejemplo al cargar
+  una sugerencia con ⇧←, la lista no se mueve y el chip ofrece «Match de <nueva pista>», que la
+  rehace al pulsarlo. Pulsar el icono otra vez hace lo mismo. Así la lista nunca salta bajo el
+  ratón y el chip nunca miente.
+- **Guardar una pareja no mueve la fila.** Se queda en su sitio y su icono pasa a ★. El orden se
+  rehace solo al volver a abrir Match.
+- **La pista semilla no sale en la lista.** Ya está en el deck. El foco va a la primera
+  sugerencia, y Esc cierra Match a la primera.
+- **Ordenar por columna dentro de Match** funciona como en cualquier lista y mezcla los grupos.
+  El icono de cada fila sigue diciendo por qué sale. Al cerrar Match vuelve el orden de antes.
+  El orden por grupos es el de entrada.
+- **Dónde busca.** En la colección del programa de la pista semilla, sea A o B. Si la semilla es
+  de otro programa que la pestaña abierta, Match se abre en el de la semilla, igual que hoy
+  `showDeckView`, porque ahí viven sus parejas y su historial.
 
 ## Objetivos
 
