@@ -14203,6 +14203,11 @@ describe('App player mode', () => {
         disconnect: () => {},
         gain: { value: 1 },
         frequency: { value: 0 },
+        threshold: { value: 0 },
+        knee: { value: 0 },
+        ratio: { value: 1 },
+        attack: { value: 0 },
+        release: { value: 0 },
         fftSize: 0,
         getFloatTimeDomainData: () => {},
       })
@@ -14218,6 +14223,7 @@ describe('App player mode', () => {
             createBiquadFilter: node,
             createAnalyser: node,
             createChannelSplitter: node,
+            createDynamicsCompressor: node,
             createMediaElementSource: node,
           }
         }),

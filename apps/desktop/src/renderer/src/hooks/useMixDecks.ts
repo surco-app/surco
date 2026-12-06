@@ -52,6 +52,11 @@ const TRIM_TOP_DB = 9
 // to cue it and starting it again never waits for the context to wake, and decks left stopped
 // soon cost no CPU.
 const REST_MS = 3000
+// The master's limiter, just under full scale: where two kicks land together the sum still
+// passes 0 dBFS through an equal-power crossfader, and Chromium clips it hard. A brickwall
+// (no knee, the steepest ratio, no attack over the compressor's own lookahead) touches only
+// those peaks; a deck alone in the middle sits 3 dB under it.
+const LIMIT_DB = -1
 
 type Beat = { ms: number; beat: number; bpm?: number }
 
@@ -318,6 +323,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const settings = useRef({ quantize, fade, pair: pairOf(pair) })
   const nudging = useRef<Record<Which, 0 | 1 | -1>>({ a: 0, b: 0 })
   const context = useRef<AudioContext | null>(null)
+  const master = useRef<DynamicsCompressorNode | null>(null)
   const levelsOut = useRef<Record<Which, [number, number]>>({ a: [0, 0], b: [0, 0] })
   // A media element feeds one source node in its whole life, so a deck that lets go of its
   // file and opens it again on the same element has to find its old one.
@@ -386,7 +392,18 @@ export function useMixDecks(onStart: () => void): MixDecks {
   // Built on the deck's first play, since a browser only lets audio start from a gesture.
   const wire = useCallback(
     (deck: Deck, el: HTMLAudioElement): AudioContext => {
-      context.current ??= new AudioContext()
+      if (!context.current) {
+        const ctx = new AudioContext()
+        const limiter = ctx.createDynamicsCompressor()
+        limiter.threshold.value = LIMIT_DB
+        limiter.knee.value = 0
+        limiter.ratio.value = 20
+        limiter.attack.value = 0
+        limiter.release.value = 0.1
+        limiter.connect(ctx.destination)
+        master.current = limiter
+        context.current = ctx
+      }
       const ctx = context.current
       if (deck.strip) return ctx
       let source = sources.current.get(el)
@@ -428,7 +445,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
         .connect(strip.hi)
         .connect(strip.fader)
         .connect(strip.xfade)
-        .connect(ctx.destination)
+        .connect(master.current ?? ctx.destination)
       // A DJM's channel meter reads after the fader and before the crossfader, so it shows
       // the channel the DJ rides and not where the crossfader sits.
       strip.fader.connect(strip.spread).connect(strip.split)

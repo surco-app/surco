@@ -88,6 +88,13 @@ class FakeSplitter extends FakeNode {
     if (value !== 'discrete') throw new Error('InvalidStateError')
   }
 }
+class FakeCompressor extends FakeNode {
+  threshold = { value: -24 }
+  knee = { value: 30 }
+  ratio = { value: 12 }
+  attack = { value: 0.003 }
+  release = { value: 0.25 }
+}
 class FakeSource extends FakeNode {
   constructor(public el: FakeAudio) {
     super()
@@ -127,6 +134,7 @@ class FakeContext {
   createBiquadFilter = () => new FakeFilter()
   createAnalyser = () => new FakeAnalyser()
   createChannelSplitter = () => new FakeSplitter()
+  createDynamicsCompressor = () => new FakeCompressor()
   // As in a browser: an element can feed one source node in its whole life.
   createMediaElementSource = (el: FakeAudio) => {
     if (this.sources.some((s) => s.el === el)) throw new Error('InvalidStateError')
@@ -829,7 +837,7 @@ describe('useMixDecks: the mixer', () => {
     expect(contexts).toHaveLength(1)
     for (const el of [audioOf('ga'), audioOf('gb')]) {
       const chain = chainOf(el)
-      expect(chain).toHaveLength(7)
+      expect(chain).toHaveLength(8)
       expect(chain.at(-1)).toBe(contexts[0].destination)
       const { low, mid, hi } = strip(el)
       expect([low.type, mid.type, hi.type]).toEqual(['lowshelf', 'peaking', 'highshelf'])
@@ -837,6 +845,24 @@ describe('useMixDecks: the mixer', () => {
       expect(mid.frequency.value).toBe(1000)
       expect(hi.frequency.value).toBeGreaterThanOrEqual(8000)
     }
+  })
+
+  // Where two kicks land together the sum still passes full scale, and Chromium clips it
+  // hard: the master goes through one limiter just under 0 dBFS, as a DJM's master does, that
+  // a deck alone never reaches.
+  it('sums both decks into one limiter on the master', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.a.play())
+    act(() => hook.result.current.b.play())
+    const [a, b] = [chainOf(audioOf('ga')), chainOf(audioOf('gb'))]
+    const limiter = a.at(-2) as FakeCompressor
+    expect(limiter).toBeInstanceOf(FakeCompressor)
+    expect(b.at(-2)).toBe(limiter)
+    expect(limiter.threshold.value).toBeLessThan(0)
+    expect(limiter.threshold.value).toBeGreaterThanOrEqual(-2)
+    expect(limiter.knee.value).toBe(0)
+    expect(limiter.ratio.value).toBe(20)
+    expect(limiter.attack.value).toBe(0)
   })
 
   describe('the audio context at rest', () => {
@@ -1102,7 +1128,7 @@ describe('useMixDecks: the mixer', () => {
     expect(contexts[0].sources[0].out).toHaveLength(0)
     act(() => hook.result.current.b.play())
     act(() => b.onloadedmetadata?.())
-    expect(chainOf(b)).toHaveLength(7)
+    expect(chainOf(b)).toHaveLength(8)
     expect(chainOf(b).at(-1)).toBe(contexts[0].destination)
   })
 
