@@ -6,9 +6,9 @@ import { useTranslation } from 'react-i18next'
 import type { PlaylistSource } from '../../../shared/types'
 import { formatTime } from '../lib/duration'
 import { aggregateLibraryVerdict } from '../lib/libraryVerdict'
+import { SOURCE_ICON } from './rail/Rail'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
-import { SOURCE_ICON } from './SourceRail'
 import { Tooltip } from './Tooltip'
 
 export type LibraryVerdict =

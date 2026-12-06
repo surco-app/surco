@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import { AudioWaveform } from 'lucide-react'
 import type React from 'react'
 import type { PlaylistSource, Settings, SourceNode } from '../../../shared/types'
 import type { useColumnLayout } from '../hooks/useColumnLayout'
@@ -9,7 +10,8 @@ import { railAlert } from '../lib/copiesView'
 import type { CopiesOpening } from '../lib/overlayLayers'
 import type { Selection } from '../lib/selection'
 import type { ProgramEdits } from '../lib/sourcePrograms'
-import { SourceRail } from './SourceRail'
+import { Rail, RailBackups, RailDivider, RailItem, RailSource, RailTracks } from './rail/Rail'
+import { MatchingIcon } from './SourceIcons'
 import { SourceTree } from './SourceTree'
 
 const SIDEBAR_PEEK_DELAY_MS = 150
@@ -76,8 +78,22 @@ export function SidebarPanel({
   newPlaylistRef: React.ComponentProps<typeof SourceTree>['newPlaylistRef']
   missingFiles: Record<string, number>
   hideToReview: () => void
-  player?: React.ComponentProps<typeof SourceRail>['player']
+  // Only in the player: the two ways of finding a B from the track on A, and the one on show.
+  player?: {
+    loaded: boolean
+    similarReady: boolean
+    onSimilar: () => void
+    onPairs: () => void
+    view: 'similar' | 'pairs' | null
+    // Why Tracks and Music, with no library to read a deck's wave and grid from, cannot be
+    // picked while the player is on.
+    needsLibrary: string
+  }
 }): React.JSX.Element {
+  const pick = (next: PlaylistSource | null): void => {
+    setCopiesOpen(null)
+    selectSource(next)
+  }
   return (
     <>
       {!showSidebar && !sidebarPeek && (
@@ -112,9 +128,10 @@ export function SidebarPanel({
             : 'sidebar-peek absolute inset-y-0 left-0 z-30 flex bg-[var(--color-ink)]'
         }
       >
-        <SourceRail
-          dropsInTracks={dragging && browser.source !== null}
-          player={player}
+        {/* A source this machine lacks is not drawn at all, the same rule the Apple Music
+          destination follows off macOS, but the rail always is, because Copias always has the
+          music files to show. */}
+        <Rail
           sidebarShown={showSidebar}
           onToggleSidebar={() => {
             setSidebarPeek(false)
@@ -125,26 +142,62 @@ export function SidebarPanel({
           width={railWidth({ names: showRailNames && !player })}
           showNames={showRailNames && !player}
           onToggleNames={player ? undefined : toggleRailNames}
-          sources={browser.sources}
-          active={browser.source}
-          onSelect={(next) => {
-            setCopiesOpen(null)
-            selectSource(next)
-          }}
-          onHide={(hidden) =>
+          onHide={(hidden) => {
+            if (browser.source === hidden) pick(null)
             saveSettings({
               hiddenSources: [...hiddenSources, hidden],
             })
-          }
-          copies={{
-            active: copiesOpen !== null,
-            alert: railAlert(libraryCopies.programs),
-            onOpen: () => {
+          }}
+        >
+          <RailTracks
+            on={copiesOpen === null && browser.source === null}
+            onPick={() => pick(null)}
+            dropOver={dragging && browser.source !== null}
+            off={player?.needsLibrary}
+          />
+          {browser.sources.map((s) => (
+            <RailSource
+              key={s}
+              source={s}
+              on={copiesOpen === null && browser.source === s}
+              onPick={() => pick(s)}
+              off={s === 'appleMusic' ? player?.needsLibrary : undefined}
+            />
+          ))}
+          {player && (
+            <>
+              <RailDivider />
+              <RailItem
+                id="similar"
+                label={tr('player.soundsLike')}
+                icon={<AudioWaveform size={22} strokeWidth={1.6} aria-hidden="true" />}
+                on={player.view === 'similar'}
+                onPick={player.onSimilar}
+                testid="rail-similar"
+                off={player.loaded ? undefined : tr('player.needsA')}
+                // Off, the engine is not a dead end: the press asks to turn it on.
+                dimmed={!player.similarReady}
+              />
+              <RailItem
+                id="pairs"
+                label={tr('player.pairs')}
+                icon={<MatchingIcon size={22} />}
+                on={player.view === 'pairs'}
+                onPick={player.onPairs}
+                testid="rail-pairs"
+                off={player.loaded ? undefined : tr('player.needsA')}
+              />
+            </>
+          )}
+          <RailBackups
+            active={copiesOpen !== null}
+            alert={railAlert(libraryCopies.programs)}
+            onOpen={() => {
               setSidebarPeek(false)
               if (!copiesOpen) openCopies(false, '')
-            },
-          }}
-        />
+            }}
+          />
+        </Rail>
         {!copiesOpen && browser.source && (
           <SourceTree
             key={browser.source}
