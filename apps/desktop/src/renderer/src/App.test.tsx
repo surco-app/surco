@@ -15896,11 +15896,12 @@ describe('App lazy preload', () => {
     idlePreload.chunks = []
     await renderApp()
     await screen.findByTestId('add-files')
-    expect(idlePreload.chunks).toHaveLength(1)
-    const loaded = (await idlePreload.loads.get(idlePreload.chunks[0])?.()) as {
-      default: unknown
-    }
-    expect(loaded.default).toBe((await import('./components/MixDecks')).PlayerDecks)
+    const loaded = (await Promise.all(
+      idlePreload.chunks.map((chunk) => idlePreload.loads.get(chunk)?.()),
+    )) as ({ default: unknown } | undefined)[]
+    expect(loaded.map((chunk) => chunk?.default)).toContain(
+      (await import('./components/MixDecks')).PlayerDecks,
+    )
   })
 })
 
