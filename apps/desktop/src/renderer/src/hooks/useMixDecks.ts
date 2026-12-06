@@ -267,6 +267,9 @@ const pairOf = (pair: PairSettings): PairSettings => ({
   deck: { a: { ...pair.deck.a }, b: { ...pair.deck.b } },
 })
 
+// A deck this near its landing is already aligned: seeking it would only be heard as a stutter.
+const ALIGNED_MS = 10
+
 const positionOf = (deck: Deck): number =>
   (deck.el && !deck.released ? deck.el.currentTime : deck.at) * 1000 + deck.leadMs
 
@@ -1052,6 +1055,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
           const beat = beatAt(beatsM, at)
           landed = quantizeTo(beatsO, to, beat - Math.floor(beat))
         }
+        if (Math.abs(positionOf(o) - landed) < ALIGNED_MS) return
         if (o.loop && (landed < o.loop.startMs || landed >= o.loop.endMs)) endLoop(o)
         place(o, landed)
         setAnchor()

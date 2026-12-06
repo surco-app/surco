@@ -1482,6 +1482,22 @@ describe('useMixDecks: lining up the drops', () => {
     expect(b.paused).toBe(true)
   })
 
+  // A playing B that already sits where the alignment would put it is left alone: seeking it
+  // by a hair would be heard as a stutter for nothing.
+  it('does not move a deck already within a hair of where its drop would land', async () => {
+    const hook = await loaded()
+    const [a, b] = [audioOf('ga'), audioOf('gb')]
+    a.currentTime = 10
+    act(() => hook.result.current.alignDrops())
+    expect(b.currentTime).toBeCloseTo(4, 6)
+    b.currentTime = 4.004
+    act(() => hook.result.current.alignDrops())
+    expect(b.currentTime).toBe(4.004)
+    b.currentTime = 4.5
+    act(() => hook.result.current.alignDrops())
+    expect(b.currentTime).toBeCloseTo(4, 6)
+  })
+
   // With B as the master the lead is B's: A is the deck moved.
   it('moves A when B leads the tempo', async () => {
     const hook = await loaded()

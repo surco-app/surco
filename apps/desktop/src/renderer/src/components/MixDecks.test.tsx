@@ -935,11 +935,10 @@ describe('the two decks', () => {
     expect(lane('a').getByTestId('cue-detail')).toHaveStyle({ minHeight: '0' })
   })
 
-  // Together, apart or stopped, the aligner does one thing: it lines the drops up, from the same
-  // place whatever the decks are doing.
-  it('lines the drops up from the aligner whatever the decks are doing', () => {
+  // Apart or stopped, the aligner asks the mix to line the drops up from the same place. Whether
+  // the other deck is already where it would land is the mix's to know, not the button's.
+  it('lines the drops up from the aligner when they are apart or a deck is stopped', () => {
     for (const [drops, playing] of [
-      [17_300, true],
       [17_750, true],
       [17_300, false],
     ] as const) {
