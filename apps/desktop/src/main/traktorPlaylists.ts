@@ -243,7 +243,8 @@ function separatorKeys(nml: string): Set<string> {
 }
 
 // The DJ's own separator, to copy when one is inserted: among the separator files, the one
-// the playlists use most, or one no playlist holds yet, as rekordbox's separatorContent.
+// the playlists use most. One no playlist holds may be an untagged sample or a broken file,
+// so it is never taken for theirs.
 export function traktorSeparatorKey(
   nml: string,
   model: PlaylistModel | null = parsePlaylists(nml),
@@ -257,7 +258,8 @@ export function traktorSeparatorKey(
     node.children.forEach(walk)
   }
   if (model) walk(model.root)
-  return [...uses].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+  const [top] = [...uses].sort((a, b) => b[1] - a[1])
+  return top && top[1] > 0 ? top[0] : null
 }
 
 export function recentSince(now: Date): number {

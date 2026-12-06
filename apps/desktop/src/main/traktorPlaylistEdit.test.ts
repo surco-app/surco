@@ -813,21 +813,33 @@ describe("the separator between Matching's blocks in a new playlist", () => {
 
   // A blank second the DJ made is their separator whether or not a list holds it yet; adding
   // Surco's beside it would leave them two.
-  it("uses the DJ's own separator even when no playlist holds it yet", () => {
+  // A blank second no playlist holds may be an untagged sample or a broken file: only one the
+  // DJ has put between tracks is taken for theirs.
+  it("takes Surco's separator over a blank second no playlist holds, and the DJ's once one does", () => {
     const unused = WITHOUT_OWN.replace(
       '<COLLECTION ENTRIES="4">',
       '<COLLECTION ENTRIES="5">',
     ).replace('</COLLECTION>', `${track('pause.mp3', '', '1')}\n</COLLECTION>`)
-    const { nml, outcomes, added } = create(unused, surcoFacts)
-    expect(files(nml, created(outcomes))).toEqual([
+    const first = create(unused, surcoFacts)
+    expect(files(first.nml, created(first.outcomes))).toEqual([
+      'a.mp3',
+      '|Surco separator.mp3',
+      'b.mp3',
+      '|Surco separator.mp3',
+      'c.mp3',
+    ])
+    expect(first.added).toEqual([SURCO])
+    const used = unused.replace(playlistRow('HD/:m/:sep.mp3'), playlistRow('HD/:m/:pause.mp3'))
+    const second = create(used, surcoFacts)
+    expect(files(second.nml, created(second.outcomes))).toEqual([
       'a.mp3',
       '|pause.mp3',
       'b.mp3',
       '|pause.mp3',
       'c.mp3',
     ])
-    expect(surcoEntries(nml)).toBe(0)
-    expect(added).toEqual([])
+    expect(surcoEntries(second.nml)).toBe(0)
+    expect(second.added).toEqual([])
   })
 
   // Traktor names a file by its disk; on a Mac whose start-up disk the collection has never
