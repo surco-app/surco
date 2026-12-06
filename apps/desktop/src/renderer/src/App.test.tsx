@@ -23007,6 +23007,21 @@ describe('App Similar to list', () => {
       expect(reasons()).toEqual(['saved', 'saved', 'played', 'sounds', undefined])
     })
 
+    // The sound-alikes belong to the track they were ranked for: in the moments after A
+    // changes, the old A's would otherwise mark rows as sounding like the new one.
+    it('does not mark rows with the old A’s sound-alikes once A holds another track', async () => {
+      const rank = matchApi({ saturday: everything })
+      await toPlayerWithAlpha(allFive)
+      await waitFor(() =>
+        expect(reasons()).toEqual(['saved', 'played', 'sounds', 'sounds', undefined]),
+      )
+      rank.mockImplementation(() => new Promise(() => {}))
+      fireEvent.contextMenu(screen.getAllByTestId('track-row')[titles().indexOf('Eclair')])
+      fireEvent.click(await screen.findByTestId('track-menu-load-a'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('éclair.wav'))
+      expect(reasons()).not.toContain('sounds')
+    })
+
     // Finding a B is the list's order now: no view to open, no icon, no key, no chip.
     it('has no Match view to open', async () => {
       matchApi({ saturday: everything })

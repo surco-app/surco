@@ -3085,22 +3085,25 @@ export default function App(): React.JSX.Element {
     return next
   }, [soundsSeed, settledScope])
   const soundAlikes = useSimilarTracks(soundsSeed, playlistCollection, SIMILAR_VIEW_LIMIT)
+  // The rows are walked on the settled scope, like the candidates: a playlist reading row by row
+  // must not pay for a pass over every row per batch. The sound-alikes were ranked for the
+  // settled seed, so they only count while it is still the track on A.
   const bestReasons = useMemo(() => {
     const seed = mix.a.track?.path
-    if (!seed || !playlistScope) return undefined
+    if (!seed || !settledScope) return undefined
     const reasons = matchReasons(seed, {
       saved: pairsOfA?.saved ?? [],
       played: pairsOfA?.played ?? [],
-      sounds: (soundAlikes ?? []).flatMap((t) => t.path ?? []),
+      sounds: settledSeed === seed ? (soundAlikes ?? []).flatMap((t) => t.path ?? []) : [],
     })
     if (reasons.size === 0) return undefined
     const byId = new Map<string, MatchReason>()
-    for (const [id, path] of playlistScope.rowPathOf) {
+    for (const [id, path] of settledScope.rowPathOf) {
       const reason = reasons.get(path.normalize('NFC'))
       if (reason) byId.set(id, reason)
     }
     return byId
-  }, [mix.a.track?.path, playlistScope, pairsOfA, soundAlikes])
+  }, [mix.a.track?.path, settledScope, settledSeed, pairsOfA, soundAlikes])
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
   const {
