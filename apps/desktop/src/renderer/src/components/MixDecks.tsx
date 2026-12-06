@@ -1592,7 +1592,7 @@ function Channel({
     <div
       key="level"
       data-testid={`mix-channel-level-${id}`}
-      className="flex min-h-0 shrink-0 gap-1"
+      className="flex min-h-0 shrink-0 gap-2"
     >
       {letter === 'B' ? [fader, meter] : [meter, fader]}
     </div>
