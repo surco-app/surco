@@ -1276,11 +1276,21 @@ describe('the decks laid out as djay', () => {
   })
 
   // Loading or emptying a deck must not move its head: the time keeps its room even with
-  // nothing to show, so the key and its lock stay put.
-  it("holds the time's room in the head whether the deck is loaded or empty", () => {
-    renderDecks(mixOf({ b: deckOf(undefined) }))
-    for (const letter of ['a', 'b'] as const)
-      expect(deck(letter).getByTestId(`mix-head-time-${letter}`)).toHaveStyle({ minWidth: '7ch' })
+  // nothing to show, and the title box, with its pencil, keeps the same box, so nothing in the
+  // head moves. jsdom lays nothing out, so the boxes' own styles are what must not change.
+  it('keeps every box of the head the same whether the deck is loaded or empty', () => {
+    const mix = mixOf()
+    const { rerender } = renderDecks(mix)
+    const styles = () =>
+      (['a', 'b'] as const).flatMap((letter) =>
+        [`mix-title-${letter}`, `mix-head-time-${letter}`].map((id) =>
+          deck(letter).getByTestId(id).getAttribute('style'),
+        ),
+      )
+    const loaded = styles()
+    rerender({ ...mix, a: deckOf(undefined), b: deckOf(undefined) })
+    expect(styles()).toEqual(loaded)
+    expect(deck('a').getByTestId('mix-head-time-a')).toHaveStyle({ minWidth: '7ch' })
   })
 
   // A Call menu left open on a deck that emptied must not come back by itself with the next

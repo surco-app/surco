@@ -878,9 +878,6 @@ function DeckPanel({
         data-testid={`mix-title-${id}`}
         style={{
           flexDirection: mirrored ? 'row-reverse' : 'row',
-          // An empty deck's hint on how to load one reaches over the empty time, which keeps
-          // its room so the key and its lock never move when a track comes or goes.
-          [mirrored ? 'marginLeft' : 'marginRight']: track ? undefined : 'calc(-7ch - 0.625rem)',
         }}
         className="flex min-w-0 flex-1 items-center gap-1.5"
       >
