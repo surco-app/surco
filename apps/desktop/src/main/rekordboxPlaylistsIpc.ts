@@ -148,6 +148,8 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
       serialLibraryFlush(async (): Promise<RekordboxEditResult> => {
         const path = collection()
         if (!path) return { applied: false, reason: 'unreadable' }
+        // Taken before making Surco's separator, so a change during the wait refuses the edit.
+        const stamps = editStamps(path, edit)
         const separator = await surcoSeparatorFor(
           edit,
           async () => readRekordbox(path, await keyOf(path), 'ownSeparator', undefined),
@@ -158,7 +160,7 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
           id: randomUUID(),
           kind: 'edit',
           edit,
-          stamps: editStamps(path, edit),
+          stamps,
           ...(label ? { label } : {}),
           ...(separator ? { separator } : {}),
         }

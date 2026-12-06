@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,6 +6,7 @@ import { ipcMain } from 'electron'
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import { MY_FLOW } from '../shared/cueFlows'
+import { emptyMetadata } from '../shared/metadata'
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
@@ -32,6 +34,7 @@ import { queueWithApplyInFlight } from './editRaceFixture'
 import { rekordboxCueSource } from './rekordboxCueSource'
 import { openRekordboxDb, rekordboxRawKey } from './rekordboxDb'
 import { readMatchingPairs } from './rekordboxMatching'
+import { rekordboxMetaFrom } from './rekordboxMetadata'
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 import {
   collectionAvailable,
@@ -659,6 +662,49 @@ describe('rekordboxEdit', () => {
     } finally {
       warn.mockRestore()
     }
+  })
+
+  // Making Surco's separator runs ffmpeg; a change the DJ makes to the playlist meanwhile must
+  // still refuse the insert, as it would before the wait, never be taken as what they saw.
+  it('refuses a separator insert when the playlist changed while Surco made its separator', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      content: ORGANISE_FIXTURE.content.filter((c) => c.ID !== '109' && c.ID !== '110'),
+      links: ORGANISE_FIXTURE.links.filter((l) => l.ContentID !== '109' && l.ContentID !== '110'),
+      xml: true,
+    })
+    const xml = join(path, '..', 'masterPlaylists6.xml')
+    register(() => path, {
+      isRunning: async () => false,
+      queue: queueFor(path),
+      separator: async () => {
+        await writeFile(
+          xml,
+          readFileSync(xml, 'utf8').replace(
+            /(<NODE Id="7D0"[^>]*Timestamp=")\d+/,
+            (_m, head) => `${head}1767225700000`,
+          ),
+        )
+        return {
+          path: '/sep/Surco separator.mp3',
+          fileType: 1,
+          fileSize: 41_000,
+          inode: '1',
+          createdMs: 0,
+          durationSec: 1.04,
+          sampleRate: 44_100,
+          bitDepth: 16,
+          bitRateKbps: 320,
+          meta: rekordboxMetaFrom(emptyMetadata()),
+        }
+      },
+    })
+    const result = await save(
+      { kind: 'insertSeparator', playlistId: '2000', beforeLinkId: 'f6' },
+      'Factory',
+    )
+    expect(result).toMatchObject({ applied: false, reason: 'stale' })
   })
 
   it('counts the tracks added in the last 30 days, the number the tree shows beside Recently added', async () => {
