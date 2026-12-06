@@ -366,6 +366,26 @@ describe('isInLibrary — same title and length under another artist', () => {
     ).toBe(false)
   })
 
+  // rekordbox floors its Length to whole seconds, so a copy credited elsewhere at 287.41 s
+  // is filed as 287: the near-exact length is judged against the second it was cut from.
+  it('matches a copy credited elsewhere in a library that stores whole seconds', () => {
+    const idx = buildLibraryIndex([
+      { title: 'Save Me', artist: 'DJ Charly & Garlic', durationSec: 287 },
+    ])
+    expect(isInLibrary(idx, { title: 'Save Me', artist: 'DJ Josh', durationSec: 287.41 })).toBe(
+      true,
+    )
+  })
+
+  it('misses a common title by another credited artist in whole seconds 0.4 s short', () => {
+    const idx = buildLibraryIndex([
+      { title: 'Fiesta', artist: 'Latin Brainbashers', durationSec: 332 },
+    ])
+    expect(
+      isInLibrary(idx, { title: 'Fiesta', artist: 'Dj Miguel Serna', durationSec: 331.578957 }),
+    ).toBe(false)
+  })
+
   it('misses a same-titled song by another artist over a second longer', () => {
     const idx = buildLibraryIndex([
       { title: 'Touch Me', artist: 'Masquerade', durationSec: 305.385986328125 },
