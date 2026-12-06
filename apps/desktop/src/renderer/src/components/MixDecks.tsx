@@ -874,8 +874,9 @@ function DeckPanel({
             aria-label={tr('editor.cues.selectedHot', { letter: padLetter })}
             disabled={!actions.pads[index]}
             onClick={actions.pads[index]}
-            // A to D on the deck's outer edge, E to H by the loop column: on B, the right.
-            style={{ gridColumn: index < 4 !== mirrored ? 1 : 2, gridRow: (index % 4) + 1 }}
+            // Read like text on both decks, A B on the first row: a column of A to D had the
+            // DJ looking for B under A.
+            style={{ gridColumn: (index % 2) + 1, gridRow: Math.floor(index / 2) + 1 }}
             className={`press @container flex h-8 min-w-0 items-center gap-1 overflow-hidden rounded-lg bg-[var(--color-panel-2)] px-1.5 text-left text-xs leading-none ${
               hot
                 ? 'text-fg transition-colors hover:bg-[var(--color-hover)] motion-reduce:transition-none'

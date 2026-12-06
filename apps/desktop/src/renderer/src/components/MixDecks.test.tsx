@@ -1132,20 +1132,20 @@ describe('the two decks', () => {
     expect(i18n.t('player.call')).toBe('Call')
   })
 
-  // B is A in a mirror down to the pads: A to D on the outer edge of each deck, E to H on
-  // the inner one, by the loop column, so a DJ's hand finds the same pad on either side.
-  it("B's pads mirror A's, A to D on the outside", () => {
+  // Vicent reads the pads like text, A B on the first row and G H on the last, on both decks:
+  // a column of A to D made him look for B under A.
+  it('reads the pads A B, C D, E F, G H on both decks', () => {
     renderDecks(mixOf())
-    const column = (letter: 'a' | 'b', pad: string) =>
-      deck(letter).getByTestId(`mix-pad-${pad}`).style.gridColumn
-    for (const pad of ['A', 'D']) {
-      expect(column('a', pad)).toBe('1')
-      expect(column('b', pad)).toBe('2')
-    }
-    for (const pad of ['E', 'H']) {
-      expect(column('a', pad)).toBe('2')
-      expect(column('b', pad)).toBe('1')
-    }
+    for (const letter of ['a', 'b'] as const)
+      for (const [pad, column, row] of [
+        ['A', '1', '1'],
+        ['B', '2', '1'],
+        ['C', '1', '2'],
+        ['H', '2', '4'],
+      ] as const) {
+        const style = deck(letter).getByTestId(`mix-pad-${pad}`).style
+        expect([style.gridColumn, style.gridRow]).toEqual([column, row])
+      }
   })
 
   it('names its controls', () => {
