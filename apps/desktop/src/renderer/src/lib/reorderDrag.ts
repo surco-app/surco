@@ -3,12 +3,14 @@
 // also delivers them as files to Surco's own window is not something to build on: the tree
 // reads the rows from here instead. Module state, because the list and the tree share no
 // component, and a drag is one at a time.
-let dragged: { ids: string[]; aliases: Set<string> } | null = null
+let dragged: { ids: string[]; grabbed: string | undefined; aliases: Set<string> } | null = null
 
 // The paths are the dragged rows' files. Their other spellings (resolved through the
 // symlinked music folder) arrive from main a moment later, long before any drop can.
-export function setDraggedRows(ids: string[], paths: string[] = []): void {
-  const record = { ids, aliases: new Set(paths.map((p) => p.normalize('NFC'))) }
+// `grabbed` is the row the drag started from: a deck takes one track, and with a selection
+// dragged it is that row, not the first one picked.
+export function setDraggedRows(ids: string[], paths: string[] = [], grabbed = ids[0]): void {
+  const record = { ids, grabbed, aliases: new Set(paths.map((p) => p.normalize('NFC'))) }
   dragged = record
   if (paths.length === 0) return
   window.api
@@ -22,6 +24,10 @@ export function setDraggedRows(ids: string[], paths: string[] = []): void {
 
 export function draggedRows(): string[] | null {
   return dragged?.ids ?? null
+}
+
+export function grabbedRow(): string | null {
+  return dragged?.grabbed ?? null
 }
 
 export function clearDraggedRows(): void {

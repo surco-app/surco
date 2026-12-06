@@ -1855,6 +1855,7 @@ export const TrackList = memo(function TrackList({
     setDraggedRows(
       dragged.map((t) => t.id),
       paths,
+      track.id,
     )
   }, [])
   // One IntersectionObserver for the whole list instead of one per row — 500 rows

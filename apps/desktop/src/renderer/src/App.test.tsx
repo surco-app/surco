@@ -10046,6 +10046,30 @@ describe('App source playlists', () => {
     )
   })
 
+  // The decks take the list's drag in the player; the tree under them must still take it too,
+  // or building a playlist while trying pairs would stop working.
+  it('dragging a row onto a playlist still adds it there', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({
+      dj: djReads({ rekordbox: { editPlaylist: edit } }),
+      startTrackDrag: vi.fn(),
+    })
+    fireEvent.click(screen.getByTestId('player-switch-player'))
+    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+    fireEvent.dragOver(screen.getByTestId('mix-deck-a'), { dataTransfer: fakeDataTransfer() })
+    const house = screen.getByTestId('source-node-h')
+    fireEvent.dragOver(house, { dataTransfer: fakeDataTransfer() })
+    fireEvent.drop(house, { dataTransfer: fakeDataTransfer() })
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        { kind: 'add', playlistId: 'h', tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }] },
+        'House',
+      ),
+    )
+    expect(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-deck-empty')).toBeVisible()
+  })
+
   // A record left behind would add these rows again on the next drop that brings no files.
   it('forgets the dragged rows once they are dropped on the tree', async () => {
     await openFactory({ startTrackDrag: vi.fn() })
@@ -13241,6 +13265,7 @@ describe('App player mode', () => {
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
       cues: { trackCues },
+      startTrackDrag: vi.fn(),
       dj: djReads({
         traktor: {
           available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
@@ -13438,6 +13463,98 @@ describe('App player mode', () => {
     await waitFor(() =>
       expect(screen.getByTestId('filter-key-fits')).not.toHaveAttribute('aria-disabled'),
     )
+  })
+
+  describe('dragging a row onto a deck', () => {
+    const dragRow = (index: number) =>
+      fireEvent.dragStart(screen.getAllByTestId(/^track-drag-/)[index], {
+        dataTransfer: fakeDataTransfer(),
+      })
+    const dropOn = (letter: 'a' | 'b') => {
+      const deck = screen.getByTestId(`mix-deck-${letter}`)
+      fireEvent.dragOver(deck, { dataTransfer: fakeDataTransfer() })
+      fireEvent.drop(deck, { dataTransfer: fakeDataTransfer() })
+    }
+
+    // Vicent asked for it testing the player: grabbing the row he sees and letting go on a deck
+    // is the direct way to put it there, the same load →A does. The OS drag may
+    // bring the row's file back down on the deck: that is the load, not files to import.
+    it("loads the dragged row on A when it's dropped on deck A", async () => {
+      openTraktor()
+      Object.assign(window.api, { getPathForFile: (f: File) => `/m/${f.name}` })
+      await openPlaylist()
+      toPlayer()
+      dragRow(0)
+      const deck = screen.getByTestId('mix-deck-a')
+      const back = fakeDataTransfer([new File([''], 'a.wav')])
+      fireEvent.dragOver(deck, { dataTransfer: back })
+      fireEvent.drop(deck, { dataTransfer: back })
+      await waitFor(() => expect(deck).toHaveTextContent('a.wav'))
+      expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-on-deck', 'a')
+      expect(screen.getByTestId('source-rail-traktor')).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+    })
+
+    // Dragging a row of a selection drags the selection, but a deck takes one track: the one
+    // the DJ grabbed, not the first one picked.
+    it('loads the grabbed row when a selection is dragged onto a deck', async () => {
+      openTraktor()
+      await openPlaylist()
+      toPlayer()
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+      dragRow(1)
+      dropOn('b')
+      await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
+    })
+
+    // The ring says where the row will land; lighting on a drag the deck will not take, or
+    // staying lit after the row has left, would promise a load that never comes.
+    it('lights a deck only while a loadable row is dragged over it', async () => {
+      openTraktor()
+      await openPlaylist()
+      toPlayer()
+      const deckA = screen.getByTestId('mix-deck-a')
+      const deckB = screen.getByTestId('mix-deck-b')
+      fireEvent.dragOver(deckA, { dataTransfer: fakeDataTransfer() })
+      expect(deckA).not.toHaveAttribute('data-drop-target')
+      dragRow(0)
+      fireEvent.dragOver(deckA, { dataTransfer: fakeDataTransfer() })
+      expect(deckA).toHaveAttribute('data-drop-target')
+      expect(within(deckA).getByTestId('mix-deck-drop-ring')).toBeInTheDocument()
+      expect(deckB).not.toHaveAttribute('data-drop-target')
+      expect(deckA).toHaveAccessibleName(i18n.t('editor.matchingMixDeck', { letter: 'A' }))
+      fireEvent.dragLeave(deckA, { dataTransfer: fakeDataTransfer(), relatedTarget: document.body })
+      expect(deckA).not.toHaveAttribute('data-drop-target')
+      expect(within(deckA).queryByTestId('mix-deck-drop-ring')).toBeNull()
+      fireEvent.dragOver(deckB, { dataTransfer: fakeDataTransfer() })
+      expect(deckB).toHaveAttribute('data-drop-target')
+      fireEvent.drop(deckB, { dataTransfer: fakeDataTransfer() })
+      expect(deckB).not.toHaveAttribute('data-drop-target')
+    })
+
+    // The deck cannot play a row Traktor lists under no id of its own: it neither lights for it
+    // nor loads it, and the drop is not taken for files to import either.
+    it("a row that can't load lights nothing and drops nothing", async () => {
+      const read = vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null)
+      openTraktor(
+        read,
+        vi
+          .fn<ProgramReads['playlist']>()
+          .mockResolvedValue([entry('/m/a.wav'), { ...entry('/m/b.wav'), contentId: undefined }]),
+      )
+      await openPlaylist()
+      toPlayer()
+      dragRow(1)
+      const deckA = screen.getByTestId('mix-deck-a')
+      fireEvent.dragOver(deckA, { dataTransfer: fakeDataTransfer() })
+      expect(deckA).not.toHaveAttribute('data-drop-target')
+      fireEvent.drop(deckA, { dataTransfer: fakeDataTransfer() })
+      await act(async () => {})
+      expect(within(deckA).getByTestId('mix-deck-empty')).toBeVisible()
+      expect(read).not.toHaveBeenCalledWith('/m/b.wav')
+      expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+    })
   })
 
   // The player is for finding pairs: the editor would take the room the list needs.
@@ -13911,6 +14028,25 @@ describe('App player mode', () => {
       expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
       expect(deckA.paused).toBe(false)
       expect(screen.getByTestId('player-pill')).toBeInTheDocument()
+    })
+
+    // Over a playing A the dropped row comes in on B on the beat, as →B brings it, so the DJ
+    // hears the pair at once instead of starting B by hand.
+    it('loads the dragged row on B, on the bar when A plays', async () => {
+      await playA()
+      fireEvent.dragStart(screen.getAllByTestId(/^track-drag-/)[0], {
+        dataTransfer: fakeDataTransfer(),
+      })
+      const deckB = screen.getByTestId('mix-deck-b')
+      fireEvent.dragOver(deckB, { dataTransfer: fakeDataTransfer() })
+      fireEvent.drop(deckB, { dataTransfer: fakeDataTransfer() })
+      await waitFor(() => expect(deckB).toHaveTextContent('a.wav'))
+      act(() => {
+        for (const el of elements) el.onloadedmetadata?.(new Event('loadedmetadata'))
+      })
+      await waitFor(() =>
+        expect(within(deckB).getByTestId('cues-play')).toHaveAttribute('aria-pressed', 'true'),
+      )
     })
 
     // A row's own Editar does the same for a row not on any deck.

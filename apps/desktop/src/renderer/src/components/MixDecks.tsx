@@ -41,6 +41,7 @@ import { formatTime } from '../lib/duration'
 import { isTypingTarget } from '../lib/keymap'
 import { barBeat, barsToDrop, dropMeeting, keyHint } from '../lib/mixTest'
 import { formatFixed } from '../lib/numberFormat'
+import { carriesOnlyFiles, clearDraggedRows, grabbedRow, ownRowsDropped } from '../lib/reorderDrag'
 import { cueLetter } from '../lib/rowCues'
 import { useAppSettings } from '../lib/settingsContext'
 import { claimKeys } from '../lib/spaceClaim'
@@ -99,6 +100,15 @@ const SYNC_ON = {
   B: 'aria-pressed:bg-[var(--color-warn)] aria-pressed:text-[var(--color-on-accent)]',
 } as const
 const TONE = { A: 'var(--color-accent)', B: 'var(--color-warn)' } as const
+
+// A list row dragged onto a deck loads there. `takes` says whether a row can go on a deck at
+// all, so one that cannot never lights the drop.
+export type RowDrop = {
+  takes: (id: string) => boolean
+  a: (id: string) => void
+  b: (id: string) => void
+}
+
 // djay 6's platter: a tenth of the window wide, so the deck row stays short.
 const PLATTER_SIZE = 'clamp(112px, 10vw, 144px)'
 const COMPACT_PLATTER_SIZE = '112px'
@@ -783,6 +793,7 @@ function DeckPanel({
   onSave,
   saveOff,
   onEdit,
+  onRow,
   compact,
   short,
 }: {
@@ -797,6 +808,7 @@ function DeckPanel({
   // Takes the deck's track to Lista with the editor open; missing while its track has no
   // row in the open list to pick.
   onEdit?: () => void
+  onRow?: { takes: (id: string) => boolean; load: (id: string) => void }
   compact: boolean
   // The bar sits between the heads and overviews, which step aside for it; the strips below
   // keep their width, or the pads' times were cut to «0:5».
@@ -813,6 +825,15 @@ function DeckPanel({
   const mirrored = letter === 'B'
   const id = letter.toLowerCase()
   const flow = { flexDirection: mirrored ? 'row-reverse' : 'row' } as const
+  const [rowOver, setRowOver] = useState(false)
+  // The list's row drag is the OS drag of its files, unreadable until the drop, so while it
+  // hovers the row is known from the list's record. A drag bringing a link or text is
+  // another app's, whatever record is left.
+  const heldRow = (e: React.DragEvent): string | null => {
+    if (!onRow || !carriesOnlyFiles(e)) return null
+    const id = grabbedRow()
+    return id !== null && onRow.takes(id) ? id : null
+  }
   const sideWidth = compact ? 'w-14' : 'w-16'
   const mainControls = (
     <>
@@ -896,10 +917,42 @@ function DeckPanel({
     <section
       data-testid={`mix-deck-${id}`}
       aria-label={tr('editor.matchingMixDeck', { letter })}
-      className={`col-span-2 row-span-3 row-start-1 grid min-w-0 grid-cols-subgrid grid-rows-subgrid ${
+      data-drop-target={rowOver || undefined}
+      onDragOver={(e) => {
+        if (!heldRow(e)) return
+        e.preventDefault()
+        setRowOver(true)
+      }}
+      onDragLeave={(e) => {
+        // Moving onto one of the deck's own controls fires a leave on the deck itself.
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+        setRowOver(false)
+      }}
+      onDrop={(e) => {
+        setRowOver(false)
+        const row = heldRow(e)
+        // Finder files let go here after a drag-out that ended elsewhere are an import, left
+        // to the window.
+        if (!row || !onRow || !ownRowsDropped(e, () => undefined)) return
+        e.preventDefault()
+        // The window's drop would import the files; the tree's would add them to a playlist.
+        e.stopPropagation()
+        clearDraggedRows()
+        onRow.load(row)
+      }}
+      className={`relative col-span-2 row-span-3 row-start-1 grid min-w-0 grid-cols-subgrid grid-rows-subgrid ${
         mirrored ? 'col-start-4' : 'col-start-1'
       }`}
     >
+      {rowOver && (
+        // A ring drawn over the deck, outside its box, so lighting it moves nothing.
+        <span
+          data-testid="mix-deck-drop-ring"
+          aria-hidden="true"
+          style={{ boxShadow: `0 0 0 2px ${TONE[letter]}` }}
+          className="pointer-events-none absolute -inset-1.5 rounded-xl"
+        />
+      )}
       <div
         className={`row-start-1 flex min-w-0 flex-col gap-1.5 ${mirrored ? 'col-start-2' : 'col-start-1'} ${short ? (mirrored ? 'pl-10' : 'pr-10') : ''}`}
       >
@@ -1478,6 +1531,7 @@ export function MixDecks({
   onSave,
   onList,
   edit = {},
+  rows,
   compact,
   short = false,
 }: {
@@ -1485,6 +1539,7 @@ export function MixDecks({
   onSave?: (track: CollectionTrack) => void
   onList: () => void
   edit?: { a?: () => void; b?: () => void }
+  rows?: RowDrop
   compact: boolean
   short?: boolean
 }): React.JSX.Element {
@@ -1545,6 +1600,7 @@ export function MixDecks({
           master={mix.master === 'a'}
           onMaster={() => mix.setMaster('a')}
           onEdit={edit.a}
+          onRow={rows && { takes: rows.takes, load: rows.a }}
           compact={compact}
           short={short}
         />
@@ -1583,6 +1639,7 @@ export function MixDecks({
                 : undefined
           }
           onEdit={edit.b}
+          onRow={rows && { takes: rows.takes, load: rows.b }}
           compact={compact}
           short={short}
         />
@@ -1597,11 +1654,13 @@ export function PlayerDecks({
   onList,
   onSave,
   edit,
+  rows,
 }: {
   mix: Decks
   onList: () => void
   onSave: (track: CollectionTrack) => void
   edit: { a?: () => void; b?: () => void }
+  rows?: RowDrop
 }): React.JSX.Element {
   const compact = useCompactDecks()
   const short = useShortDecks()
@@ -1617,6 +1676,7 @@ export function PlayerDecks({
         onList={onList}
         onSave={onSave}
         edit={edit}
+        rows={rows}
       />
     </div>
   )

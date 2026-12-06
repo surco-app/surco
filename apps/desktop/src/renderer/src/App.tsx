@@ -4639,6 +4639,11 @@ export default function App(): React.JSX.Element {
     const row = visibleRows.find((t) => t.id === id)
     return row && deckTrackOf(row)
   }
+  // The same rows →A and →B take: one whose file is missing or that has no deck id stays off.
+  const rowTakesDeck = useStableCallback((id: string): boolean => {
+    const row = visibleRows.find((t) => t.id === id)
+    return !!row && !row.metaFileMissing && !!deckTrackOf(row)?.path
+  })
   const loadRowA = useStableCallback((id: string) => {
     const track = rowDeckTrack(id)
     if (track) mix.loadA(track)
@@ -6029,6 +6034,7 @@ export default function App(): React.JSX.Element {
                       a: onDeckA ? () => editTrack(onDeckA) : undefined,
                       b: onDeckB ? () => editTrack(onDeckB) : undefined,
                     }}
+                    rows={{ takes: rowTakesDeck, a: loadRowA, b: loadRowB }}
                   />
                 </Suspense>
               )}
