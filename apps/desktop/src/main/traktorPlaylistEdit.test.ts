@@ -809,7 +809,27 @@ describe("the separator between Matching's blocks in a new playlist", () => {
       expect(outcome).toMatchObject({ applied: true, report: { added: 2 } })
       expect(readTraktorPlaylist(nml, outcome.createdId as string, 'Macintosh HD')).toHaveLength(2)
       expect(surcoEntries(nml)).toBe(0)
-      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/without separators/))
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/without separators: Surco's could not be added/),
+      )
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  // The IPC sends no file when it saw a separator of the DJ's own, or could not read the
+  // collection; if there is none by the time the edit applies, the DJ still learns why.
+  it('creates the playlist without separators and says why when no separator came with it', () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const { nml, outcomes } = create(WITHOUT_OWN)
+      expect(files(nml, created(outcomes))).toEqual(['a.mp3', 'b.mp3', 'c.mp3'])
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/without separators: the collection has no separator/),
+      )
+      warn.mockClear()
+      create(DOC)
+      expect(warn).not.toHaveBeenCalled()
     } finally {
       warn.mockRestore()
     }

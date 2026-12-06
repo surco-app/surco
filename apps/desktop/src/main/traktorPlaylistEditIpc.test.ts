@@ -200,7 +200,6 @@ describe('traktorEdit', () => {
       })
       expect(await save(BLOCKS)).toEqual({ applied: true })
       expect((queued[0] as EditOp).separator).toBeUndefined()
-      expect(warn).toHaveBeenCalledOnce()
       expect(warn).toHaveBeenCalledWith(expect.stringMatching(/ffmpeg is gone/))
     } finally {
       warn.mockRestore()

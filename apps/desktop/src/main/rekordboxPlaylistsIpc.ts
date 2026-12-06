@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { ipcMain } from 'electron'
-import log from 'electron-log/main'
 import type { DjEditMain, DjReadMain, MatchingPairEdit } from '../shared/djApi'
 import { mediaPathFromUrl } from '../shared/media'
 import type { RekordboxEditResult, RekordboxPlaylistEdit } from '../shared/types'
@@ -15,7 +14,7 @@ import { readNodeStamps } from './rekordboxMasterXml'
 import type { RekordboxQueue } from './rekordboxQueue'
 import type { EditOp, MatchOp, QueueOp } from './rekordboxQueueOps'
 import type { RekordboxReadAnswer, RekordboxReadArg, RekordboxReadName } from './rekordboxReads'
-import { surcoSeparatorFacts } from './surcoSeparator'
+import { surcoSeparatorFacts, surcoSeparatorFor } from './surcoSeparator'
 import { readRekordbox } from './worker'
 
 export type { PlaylistEditHost } from './playlistEditApply'
@@ -86,33 +85,6 @@ export interface RekordboxEditHost extends PlaylistEditHost {
   separator?: () => Promise<ContentFacts | null>
 }
 
-const wantsSeparator = (edit: RekordboxPlaylistEdit): boolean =>
-  edit.kind === 'insertSeparator' ||
-  (edit.kind === 'create' && !!edit.tracks?.some((t) => t.separator))
-
-// Surco's separator is made (ffmpeg, once) and read here, before the write: the write plans
-// on a read-only handle and runs synchronously inside its transaction. It is only made for
-// a collection without a separator of its own. A failure costs the breaks, not the edit.
-async function separatorFor(
-  path: string,
-  edit: RekordboxPlaylistEdit,
-  make: () => Promise<ContentFacts | null>,
-): Promise<ContentFacts | undefined> {
-  if (!wantsSeparator(edit)) return undefined
-  const own = await readRekordbox(path, await keyOf(path), 'ownSeparator', undefined).catch(
-    () => true,
-  )
-  if (own) return undefined
-  try {
-    const facts = await make()
-    if (facts) return facts
-    log.warn("rekordbox: Surco's separator could not be read, so it is left out")
-  } catch (err) {
-    log.warn(`rekordbox: Surco's separator could not be made, so it is left out: ${String(err)}`)
-  }
-  return undefined
-}
-
 // The collection path is resolved on every call, not captured once: the user can change
 // the override in Settings while Surco runs.
 export function rekordboxEdit(collection: () => string, host: RekordboxEditHost): DjEditMain {
@@ -176,7 +148,12 @@ export function rekordboxEdit(collection: () => string, host: RekordboxEditHost)
       serialLibraryFlush(async (): Promise<RekordboxEditResult> => {
         const path = collection()
         if (!path) return { applied: false, reason: 'unreadable' }
-        const separator = await separatorFor(path, edit, host.separator ?? surcoSeparatorFacts)
+        const separator = await surcoSeparatorFor(
+          edit,
+          async () => readRekordbox(path, await keyOf(path), 'ownSeparator', undefined),
+          host.separator ?? surcoSeparatorFacts,
+          'rekordbox',
+        )
         const op: EditOp = {
           id: randomUUID(),
           kind: 'edit',

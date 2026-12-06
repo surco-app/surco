@@ -3,7 +3,9 @@ import { access, mkdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { app } from 'electron'
+import log from 'electron-log/main'
 import { emptyMetadata } from '../shared/metadata'
+import type { RekordboxPlaylistEdit } from '../shared/types'
 import { type ContentFacts, readContentFacts } from './rekordboxContentAdd'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 
@@ -59,4 +61,27 @@ export async function surcoSeparatorFacts(): Promise<ContentFacts | null> {
     rekordboxMetaFrom(emptyMetadata()),
     { properties: probeProperties, duration: (p) => probeDuration(p) },
   )
+}
+
+// Surco's separator is made (ffmpeg, once) and read in the IPC, before the write: the
+// writes are synchronous and only take the facts as data. It is only made for a collection
+// without a separator of its own. A failure costs the breaks, not the edit.
+export async function surcoSeparatorFor(
+  edit: RekordboxPlaylistEdit,
+  own: () => Promise<boolean>,
+  make: () => Promise<ContentFacts | null>,
+  program: string,
+): Promise<ContentFacts | undefined> {
+  const wanted =
+    edit.kind === 'insertSeparator' ||
+    (edit.kind === 'create' && !!edit.tracks?.some((t) => t.separator))
+  if (!wanted || (await own().catch(() => true))) return undefined
+  try {
+    const facts = await make()
+    if (facts) return facts
+    log.warn(`${program}: Surco's separator could not be read, so it is left out`)
+  } catch (err) {
+    log.warn(`${program}: Surco's separator could not be made, so it is left out: ${String(err)}`)
+  }
+  return undefined
 }

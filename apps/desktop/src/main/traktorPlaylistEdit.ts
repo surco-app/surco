@@ -106,6 +106,8 @@ function stale(op: EditOp, model: PlaylistModel | null): OpOutcome | null {
 interface Sources {
   index: ReturnType<typeof traktorCollectionIndex>
   separator: string | null
+  // Why separator is null, for the warning when a new playlist loses its breaks.
+  missing: string
   eol: string
 }
 
@@ -169,10 +171,8 @@ function apply(r: Resolved, src: Sources): OpOutcome {
     if (edit.folder) return done()
     if (!edit.tracks) return done({ createdId: child.uuid })
     const { keys, report } = resolveKeys(edit.tracks, child.rows, src, src.separator)
-    if (src.separator === null && op.separator && wantsSeparator(edit, src.index))
-      log.warn(
-        "Traktor: new playlist created without separators: Surco's could not be added to the collection, which knows no disk for its folder",
-      )
+    if (src.separator === null && keepsBreak(edit, src.index))
+      log.warn(`Traktor: new playlist created without separators: ${src.missing}`)
     child.rows.push(...keys.map((key) => ({ key, text: rowText(key, src.eol) })))
     return done({ createdId: child.uuid, report })
   }
@@ -377,7 +377,7 @@ const SEPARATOR_SLOT = '\0separator'
 
 // Whether the edit would still hold a separator once its refs are resolved: Surco's file is
 // only added to the collection for a break that ends up in a playlist.
-function wantsSeparator(edit: EditOp['edit'], index: Sources['index']): boolean {
+function keepsBreak(edit: EditOp['edit'], index: Sources['index']): boolean {
   if (edit.kind === 'insertSeparator') return true
   if (edit.kind !== 'create' || !edit.tracks?.some((t) => t.separator)) return false
   return resolveKeys(edit.tracks, [], { index }, SEPARATOR_SLOT).keys.includes(SEPARATOR_SLOT)
@@ -391,23 +391,31 @@ function withSurcoSeparator(
   ops: (EditOp | TrackOp)[],
   bootVolume: string,
   now: Date,
-): { nml: string; separator: string | null; added: string | null } {
+): Pick<Sources, 'separator' | 'missing'> & { nml: string; added: string | null } {
   const own = traktorSeparatorKey(nml)
   const surco = ops.find((op): op is EditOp => op.kind === 'edit' && !!op.separator)?.separator
-  if (own !== null || !surco) return { nml, separator: own, added: null }
+  const notAdded = {
+    nml,
+    separator: null,
+    added: null,
+    missing: "Surco's could not be added to the collection",
+  }
+  if (own !== null) return { nml, separator: own, added: null, missing: '' }
+  if (!surco) return { ...notAdded, missing: 'the collection has no separator' }
   const keyOf = (text: string): string | null => {
     const found = traktorCollectionIndex(text, bootVolume).byPath.get(surco.path.normalize('NFC'))
     return found?.length === 1 ? found[0] : null
   }
   const known = keyOf(nml)
-  if (known !== null) return { nml, separator: known, added: null }
+  if (known !== null) return { nml, separator: known, added: null, missing: '' }
   const index = traktorCollectionIndex(nml, bootVolume)
-  const wanted = ops.some((op) => op.kind === 'edit' && wantsSeparator(op.edit, index))
-  if (!wanted || !parsePlaylists(nml)) return { nml, separator: null, added: null }
+  const wanted = ops.some((op) => op.kind === 'edit' && keepsBreak(op.edit, index))
+  if (!wanted || !parsePlaylists(nml)) return notAdded
   const playtime = String(Math.max(1, Math.round(surco.durationSec)))
   const withEntry = withCollectionEntry(nml, surco.path, surco.meta, bootVolume, now, playtime)
-  if (withEntry === null) return { nml, separator: null, added: null }
-  return { nml: withEntry, separator: keyOf(withEntry), added: surco.path }
+  const separator = withEntry === null ? null : keyOf(withEntry)
+  if (withEntry === null || separator === null) return notAdded
+  return { nml: withEntry, separator, added: surco.path, missing: '' }
 }
 
 export function applyTraktorEdits(
@@ -443,6 +451,7 @@ export function applyTraktorEdits(
   const src: Sources = {
     index: traktorCollectionIndex(nml, bootVolume),
     separator: surco.separator,
+    missing: surco.missing,
     eol: nml.includes('\r\n') ? '\r\n' : '\n',
   }
   for (const r of [...resolved].sort((a, b) => opRank(a.op) - opRank(b.op)))
