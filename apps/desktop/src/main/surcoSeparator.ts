@@ -3,6 +3,9 @@ import { access, mkdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { app } from 'electron'
+import { emptyMetadata } from '../shared/metadata'
+import { type ContentFacts, readContentFacts } from './rekordboxContentAdd'
+import { rekordboxMetaFrom } from './rekordboxMetadata'
 
 const run = promisify(execFile)
 
@@ -46,4 +49,14 @@ export async function ensureSurcoSeparator(dir: string, ffmpeg?: string): Promis
   ])
   await rename(part, file)
   return file
+}
+
+// What rekordbox and Traktor both write into a collection entry for the file.
+export async function surcoSeparatorFacts(): Promise<ContentFacts | null> {
+  const { probeDuration, probeProperties } = await import('./ffmpeg')
+  return readContentFacts(
+    await ensureSurcoSeparator(surcoSeparatorDir()),
+    rekordboxMetaFrom(emptyMetadata()),
+    { properties: probeProperties, duration: (p) => probeDuration(p) },
+  )
 }

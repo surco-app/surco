@@ -116,7 +116,13 @@ const READS = {
       return out
     },
   },
+  // Surco brings its own separator to a collection without one, so any collection that
+  // reads can take one; ownSeparator says whether Surco's is needed.
   hasSeparator: {
+    empty: false,
+    run: (_c: Read, _arg: undefined) => true,
+  },
+  ownSeparator: {
     empty: false,
     run: (c: Read, _arg: undefined) => traktorSeparatorKey(c.nml) !== null,
   },

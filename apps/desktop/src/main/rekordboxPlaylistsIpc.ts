@@ -5,19 +5,17 @@ import { ipcMain } from 'electron'
 import log from 'electron-log/main'
 import type { DjEditMain, DjReadMain, MatchingPairEdit } from '../shared/djApi'
 import { mediaPathFromUrl } from '../shared/media'
-import { emptyMetadata } from '../shared/metadata'
 import type { RekordboxEditResult, RekordboxPlaylistEdit } from '../shared/types'
 import { pathAliasesOf } from './libraryPathKey'
 import { serialLibraryFlush } from './libraryTagSync'
 import { applyEditOps, type PlaylistEditHost } from './playlistEditApply'
-import { type ContentFacts, readContentFacts } from './rekordboxContentAdd'
+import type { ContentFacts } from './rekordboxContentAdd'
 import { rekordboxRawKey } from './rekordboxDb'
 import { readNodeStamps } from './rekordboxMasterXml'
-import { rekordboxMetaFrom } from './rekordboxMetadata'
 import type { RekordboxQueue } from './rekordboxQueue'
 import type { EditOp, MatchOp, QueueOp } from './rekordboxQueueOps'
 import type { RekordboxReadAnswer, RekordboxReadArg, RekordboxReadName } from './rekordboxReads'
-import { ensureSurcoSeparator, surcoSeparatorDir } from './surcoSeparator'
+import { surcoSeparatorFacts } from './surcoSeparator'
 import { readRekordbox } from './worker'
 
 export type { PlaylistEditHost } from './playlistEditApply'
@@ -86,15 +84,6 @@ export function rekordboxRead(
 export interface RekordboxEditHost extends PlaylistEditHost {
   queue: PlaylistEditHost['queue'] & Pick<RekordboxQueue, 'queuedOps' | 'busy'>
   separator?: () => Promise<ContentFacts | null>
-}
-
-async function surcoSeparatorFacts(): Promise<ContentFacts | null> {
-  const { probeDuration, probeProperties } = await import('./ffmpeg')
-  return readContentFacts(
-    await ensureSurcoSeparator(surcoSeparatorDir()),
-    rekordboxMetaFrom(emptyMetadata()),
-    { properties: probeProperties, duration: (p) => probeDuration(p) },
-  )
 }
 
 const wantsSeparator = (edit: RekordboxPlaylistEdit): boolean =>

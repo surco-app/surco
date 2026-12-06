@@ -81,7 +81,8 @@ describe('runTraktorRead', () => {
     expect(
       runTraktorRead(file, 'HD', 'trackOf', { dir: '/:Music/:', file: 'z.mp3', volume: 'HD' }),
     ).toBeUndefined()
-    expect(runTraktorRead(file, 'HD', 'hasSeparator', undefined)).toBe(false)
+    expect(runTraktorRead(file, 'HD', 'hasSeparator', undefined)).toBe(true)
+    expect(runTraktorRead(file, 'HD', 'ownSeparator', undefined)).toBe(false)
   })
 
   it('answers the empty read without a collection, the normal case for a DJ who does not use Traktor', () => {

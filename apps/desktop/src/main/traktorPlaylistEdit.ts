@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { statSync } from 'node:fs'
+import log from 'electron-log/main'
+import { settleSeparators } from '../shared/separatorRefs'
 import { TRAKTOR_BUILT_IN, TRAKTOR_HISTORY, traktorKey } from '../shared/traktorContent'
 import type { PlaylistAddReport, PlaylistTrackRef, RekordboxEditRefusal } from '../shared/types'
 import type { RekordboxMeta } from './rekordboxMetadata'
@@ -107,15 +109,22 @@ interface Sources {
   eol: string
 }
 
+// A separator ref is never a track: it becomes `separator` in place, as often as it comes,
+// or nothing when there is none, and it never counts in the report.
 function resolveKeys(
   tracks: readonly PlaylistTrackRef[],
   rows: readonly { key: string }[],
-  src: Sources,
+  src: Pick<Sources, 'index'>,
+  separator: string | null = null,
 ): { keys: string[]; report: PlaylistAddReport } {
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
   const present = new Set(rows.map((r) => r.key))
   const keys: string[] = []
   for (const t of tracks) {
+    if (t.separator) {
+      if (separator !== null) keys.push(separator)
+      continue
+    }
     const byId = t.contentId ? traktorKey(t.contentId) : null
     const found =
       byId && src.index.keys.has(byId)
@@ -126,7 +135,11 @@ function resolveKeys(
     else if (present.has(found[0]) || keys.includes(found[0])) report.already++
     else keys.push(found[0])
   }
-  return { keys, report }
+  const settled = settleSeparators(keys, (k) => k === separator)
+  return {
+    keys: settled,
+    report: { ...report, added: settled.filter((k) => k !== separator).length },
+  }
 }
 
 function apply(r: Resolved, src: Sources): OpOutcome {
@@ -155,9 +168,13 @@ function apply(r: Resolved, src: Sources): OpOutcome {
     node.dirty = true
     if (edit.folder) return done()
     if (!edit.tracks) return done({ createdId: child.uuid })
-    const { keys, report } = resolveKeys(edit.tracks, child.rows, src)
+    const { keys, report } = resolveKeys(edit.tracks, child.rows, src, src.separator)
+    if (src.separator === null && op.separator && wantsSeparator(edit, src.index))
+      log.warn(
+        "Traktor: new playlist created without separators: Surco's could not be added to the collection, which knows no disk for its folder",
+      )
     child.rows.push(...keys.map((key) => ({ key, text: rowText(key, src.eol) })))
-    return done({ createdId: child.uuid, report: { ...report, added: keys.length } })
+    return done({ createdId: child.uuid, report })
   }
   if (edit.kind === 'rename') {
     const name = edit.name.trim()
@@ -199,7 +216,7 @@ function apply(r: Resolved, src: Sources): OpOutcome {
     if (keys.length === 0) return refused('nothing-to-add', report)
     node.rows.push(...keys.map((key) => ({ key, text: rowText(key, src.eol) })))
     node.dirty = true
-    return done({ report: { ...report, added: keys.length } })
+    return done({ report })
   }
   if (edit.kind === 'remove') {
     node.rows = node.rows.filter((row) => !r.rows.includes(row))
@@ -309,6 +326,7 @@ function withCollectionEntry(
   meta: RekordboxMeta,
   bootVolume: string,
   now: Date,
+  playtime = '',
 ): string | null {
   const loc = locationOf(path)
   const disk = volumeOf(nml, loc.volume, bootVolume)
@@ -342,6 +360,7 @@ function withCollectionEntry(
       ['COMMENT', meta.comment],
       ['REMIXER', meta.remixer],
       ['RELEASE_DATE', Number.isFinite(year) ? `${year}/1/1` : ''],
+      ['PLAYTIME', playtime],
       ['IMPORT_DATE', date],
       ['FILESIZE', kb],
     ])}></INFO>`,
@@ -352,6 +371,43 @@ function withCollectionEntry(
   return added.replace(/<COLLECTION\b[^>]*>/, (open) =>
     open.replace(/(\sENTRIES=")(\d+)(")/, (_m, a, n, b) => `${a}${Number(n) + 1}${b}`),
   )
+}
+
+const SEPARATOR_SLOT = '\0separator'
+
+// Whether the edit would still hold a separator once its refs are resolved: Surco's file is
+// only added to the collection for a break that ends up in a playlist.
+function wantsSeparator(edit: EditOp['edit'], index: Sources['index']): boolean {
+  if (edit.kind === 'insertSeparator') return true
+  if (edit.kind !== 'create' || !edit.tracks?.some((t) => t.separator)) return false
+  return resolveKeys(edit.tracks, [], { index }, SEPARATOR_SLOT).keys.includes(SEPARATOR_SLOT)
+}
+
+// The DJ's own separator first. Surco's is found by its file, so an entry whose title the DJ
+// filled in later, or that no playlist holds any more, is never added a second time; it gets
+// the blank title and short playtime Traktor's separators have, which isSeparator reads.
+function withSurcoSeparator(
+  nml: string,
+  ops: (EditOp | TrackOp)[],
+  bootVolume: string,
+  now: Date,
+): { nml: string; separator: string | null; added: string | null } {
+  const own = traktorSeparatorKey(nml)
+  const surco = ops.find((op): op is EditOp => op.kind === 'edit' && !!op.separator)?.separator
+  if (own !== null || !surco) return { nml, separator: own, added: null }
+  const keyOf = (text: string): string | null => {
+    const found = traktorCollectionIndex(text, bootVolume).byPath.get(surco.path.normalize('NFC'))
+    return found?.length === 1 ? found[0] : null
+  }
+  const known = keyOf(nml)
+  if (known !== null) return { nml, separator: known, added: null }
+  const index = traktorCollectionIndex(nml, bootVolume)
+  const wanted = ops.some((op) => op.kind === 'edit' && wantsSeparator(op.edit, index))
+  if (!wanted || !parsePlaylists(nml)) return { nml, separator: null, added: null }
+  const playtime = String(Math.max(1, Math.round(surco.durationSec)))
+  const withEntry = withCollectionEntry(nml, surco.path, surco.meta, bootVolume, now, playtime)
+  if (withEntry === null) return { nml, separator: null, added: null }
+  return { nml: withEntry, separator: keyOf(withEntry), added: surco.path }
 }
 
 export function applyTraktorEdits(
@@ -370,6 +426,9 @@ export function applyTraktorEdits(
     nml = withEntry
     added.push(op.path)
   }
+  const surco = withSurcoSeparator(nml, allOps, bootVolume, now)
+  nml = surco.nml
+  if (surco.added !== null) added.push(surco.added)
   const model = parsePlaylists(nml)
   const outcomes = new Map<string, OpOutcome>()
   const resolved: Resolved[] = []
@@ -383,7 +442,7 @@ export function applyTraktorEdits(
   }
   const src: Sources = {
     index: traktorCollectionIndex(nml, bootVolume),
-    separator: traktorSeparatorKey(nml),
+    separator: surco.separator,
     eol: nml.includes('\r\n') ? '\r\n' : '\n',
   }
   for (const r of [...resolved].sort((a, b) => opRank(a.op) - opRank(b.op)))
