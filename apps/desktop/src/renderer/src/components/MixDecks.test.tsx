@@ -341,6 +341,19 @@ describe('the two decks', () => {
     expect(deck('b').getByTestId('mix-edit-b')).not.toHaveAccessibleDescription()
   })
 
+  // The pencil edits the title it stands beside, so it follows the words instead of floating
+  // mid-header; on an empty deck it stays there, dimmed, with nothing to edit.
+  it('puts the pencil right after the title, also on an empty deck', () => {
+    renderDecks(mixOf({ b: deckOf(undefined) }), { edit: { a: vi.fn() } })
+    const titleA = deck('a').getByTestId('mix-title-a')
+    expect(titleA.firstElementChild).toHaveTextContent(SEED.title)
+    expect(titleA.lastElementChild).toBe(deck('a').getByTestId('mix-edit-a'))
+    const titleB = deck('b').getByTestId('mix-title-b')
+    expect(titleB.firstElementChild).toBe(deck('b').getByTestId('mix-deck-empty'))
+    expect(titleB.lastElementChild).toBe(deck('b').getByTestId('mix-edit-b'))
+    expect(deck('b').getByTestId('mix-edit-b')).toHaveAttribute('aria-disabled', 'true')
+  })
+
   // A button in the mix keeps its own Return.
   it('leaves Return to the mix control that has the focus', () => {
     const mix = mixOf()

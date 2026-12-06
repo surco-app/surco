@@ -1159,22 +1159,45 @@ function DeckPanel({
               <Badge letter={letter} dim={!track} small />
             </span>
           </span>
-          {track ? (
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-base leading-5 font-semibold text-fg">
-                {track.title}
+          {/* The pencil edits the title, so it stands right after it, mirrored on B. */}
+          <div
+            data-testid={`mix-title-${id}`}
+            style={{ flexDirection: mirrored ? 'row-reverse' : 'row' }}
+            className="flex min-w-0 flex-1 items-center gap-1.5"
+          >
+            {track ? (
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate text-base leading-5 font-semibold text-fg">
+                  {track.title}
+                </span>
+                <span className="truncate text-xs leading-4 text-fg-dim">{track.artist}</span>
+              </div>
+            ) : (
+              <span
+                data-testid="mix-deck-empty"
+                // Two lines fit the head's 40 px, so a narrow deck still reads the whole hint.
+                className="line-clamp-2 min-w-0 text-xs leading-4 text-fg-faint"
+              >
+                {loadKey ? tr('player.dropHint', { key: loadKey }) : tr('player.dropHintNoKey')}
               </span>
-              <span className="truncate text-xs leading-4 text-fg-dim">{track.artist}</span>
-            </div>
-          ) : (
-            <span
-              data-testid="mix-deck-empty"
-              // Two lines fit the head's 40 px, so a narrow deck still reads the whole hint.
-              className="line-clamp-2 min-w-0 flex-1 text-xs leading-4 text-fg-faint"
+            )}
+            <button
+              type="button"
+              data-testid={`mix-edit-${id}`}
+              aria-label={tr('player.edit')}
+              aria-disabled={!onEdit || undefined}
+              aria-description={track && !onEdit ? tr('player.editOff') : undefined}
+              onClick={onEdit}
+              className={`press flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg text-fg-muted transition-colors motion-reduce:transition-none ${
+                onEdit
+                  ? 'hover:bg-[var(--color-hover)] hover:text-fg'
+                  : 'cursor-not-allowed opacity-40'
+              }`}
             >
-              {loadKey ? tr('player.dropHint', { key: loadKey }) : tr('player.dropHintNoKey')}
-            </span>
-          )}
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              <Tooltip label={track && !onEdit ? tr('player.editOff') : tr('player.edit')} />
+            </button>
+          </div>
           <div
             data-testid={`mix-head-time-${id}`}
             style={{ minWidth: '7ch', alignItems: mirrored ? 'flex-start' : 'flex-end' }}
@@ -1216,22 +1239,6 @@ function DeckPanel({
               )}
             </span>
           </div>
-          <button
-            type="button"
-            data-testid={`mix-edit-${id}`}
-            aria-label={tr('player.edit')}
-            aria-disabled={!onEdit || undefined}
-            aria-description={track && !onEdit ? tr('player.editOff') : undefined}
-            onClick={onEdit}
-            className={`press flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg text-fg-muted transition-colors motion-reduce:transition-none ${
-              onEdit
-                ? 'hover:bg-[var(--color-hover)] hover:text-fg'
-                : 'cursor-not-allowed opacity-40'
-            }`}
-          >
-            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-            <Tooltip label={track && !onEdit ? tr('player.editOff') : tr('player.edit')} />
-          </button>
         </div>
         <div className="relative h-[30px] shrink-0 overflow-hidden rounded-md bg-[var(--color-field)]">
           {analysed ? (
