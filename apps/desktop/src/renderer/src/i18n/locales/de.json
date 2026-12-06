@@ -3015,6 +3015,7 @@
     },
     "reorder": {
       "removeSeparator": "Trenner entfernen",
+      "insertSeparator": "Trenner hier einfügen",
       "hint": "Zum Umsortieren nach „Abfolge“ sortieren und Suche und Filter leeren"
     },
     "menu": {

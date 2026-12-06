@@ -3015,6 +3015,7 @@
     },
     "reorder": {
       "removeSeparator": "Remover separador",
+      "insertSeparator": "Inserir separador aqui",
       "hint": "Para reordenar, ordene por “Ordem” e limpe a busca e os filtros"
     },
     "menu": {

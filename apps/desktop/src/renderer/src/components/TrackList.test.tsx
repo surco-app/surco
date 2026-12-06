@@ -157,6 +157,7 @@ function renderList(
     reorder?: {
       onMove: (keys: string[], beforeKey: string | null) => void
       onRemoveSeparator: (key: string) => void
+      onInsertSeparator?: (beforeKey: string) => void
     }
     pendingCuePaths?: ReadonlySet<string>
     unsavedCueIds?: ReadonlySet<string>
@@ -2941,6 +2942,54 @@ describe('TrackList reorder', () => {
   // The line was drawn in two halves around the ✕, so every editable playlist showed its
   // breaks with a hole in the middle even with the ✕ hidden. One line runs end to end and
   // the ✕ is laid over it.
+  // The right-click menu was the only way in and DJs never found it: the gap between two rows
+  // offers the separator right where it will go.
+  it('inserts a separator from the gap between two rows, above the lower one', () => {
+    const onInsertSeparator = vi.fn()
+    renderList(abc(), null, [], { reorder: { ...reorderSpy(), onInsertSeparator } })
+    fireEvent.click(screen.getByTestId('separator-insert-c'))
+    expect(onInsertSeparator).toHaveBeenCalledWith('c')
+  })
+
+  it('offers no gap above the first row nor where a separator already breaks the list', () => {
+    renderList(abc(), null, [], {
+      reorder: { ...reorderSpy(), onInsertSeparator: vi.fn() },
+      separatorBefore: new Map([['b', ['s1']]]),
+    })
+    expect(screen.queryByTestId('separator-insert-a')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('separator-insert-b')).not.toBeInTheDocument()
+    expect(screen.getByTestId('separator-insert-c')).toBeInTheDocument()
+  })
+
+  // The gap lies over the top of the row, so a click or a double click there must still be
+  // the row's: otherwise the edge of every row stops selecting and playing.
+  it('selects and plays the row from the band the gap lies over', () => {
+    const { onSelect, onActivate } = renderList(abc(), null, [], {
+      reorder: { ...reorderSpy(), onInsertSeparator: vi.fn() },
+    })
+    const band = screen.getByTestId('separator-insert-b').parentElement as HTMLElement
+    fireEvent.click(band, { metaKey: true })
+    expect(onSelect).toHaveBeenCalledWith('b', { meta: true, shift: false })
+    fireEvent.doubleClick(band)
+    expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
+  })
+
+  it('offers no gap where the program cannot take a separator', () => {
+    renderList(abc(), null, [], { reorder: reorderSpy() })
+    expect(screen.queryByTestId('separator-insert-b')).not.toBeInTheDocument()
+  })
+
+  it('names the gap button in a tooltip on hover', () => {
+    vi.useFakeTimers()
+    renderList(abc(), null, [], { reorder: { ...reorderSpy(), onInsertSeparator: vi.fn() } })
+    const button = screen.getByTestId('separator-insert-b')
+    fireEvent.pointerEnter(button)
+    fireEvent.pointerMove(button, { clientX: 10, clientY: 10 })
+    act(() => vi.advanceTimersByTime(500))
+    expect(screen.getByRole('tooltip')).toHaveTextContent(i18n.t('sources.reorder.insertSeparator'))
+    vi.useRealTimers()
+  })
+
   it('draws a separator as one unbroken line with its remove button laid over it', () => {
     renderList(abc(), null, [], {
       reorder: reorderSpy(),

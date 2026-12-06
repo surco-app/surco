@@ -8229,6 +8229,37 @@ describe('App source playlists', () => {
     )
   })
 
+  // The same edit as the menu, from the gap the DJ can see: the link named is the lower row's.
+  it('inserts a separator from the gap above a row', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+    const wrapper = screen
+      .getAllByTestId('track-row')[2]
+      .closest('[data-reorder-key]') as HTMLElement
+    const gap = await waitFor(() => {
+      const el = wrapper.querySelector<HTMLElement>('[data-testid^="separator-insert-"]')
+      expect(el).not.toBeNull()
+      return el as HTMLElement
+    })
+    fireEvent.click(gap)
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        { kind: 'insertSeparator', playlistId: 'f', beforeLinkId: 'l3' },
+        'Factory',
+      ),
+    )
+  })
+
+  it('offers no gap where the collection has no separator to insert', async () => {
+    await openFactory({
+      dj: djReads({
+        rekordbox: { hasSeparator: vi.fn<ProgramReads['hasSeparator']>().mockResolvedValue(false) },
+      }),
+    })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+    expect(document.querySelector('[data-testid^="separator-insert-"]')).toBeNull()
+  })
+
   describe('Recently added', () => {
     const fresh = (path: string, id: string) => ({
       path,

@@ -4923,10 +4923,27 @@ export default function App(): React.JSX.Element {
         ? removeFromPlaylist(targets, onRemoved)
         : dropFromList(targets, onRemoved),
   )
+  // A row shown twice is keyed id~n (rowKeys), and its own link is the id's nth one.
+  const insertSeparatorAt = useStableCallback((key: string) => {
+    const [id, nth] = key.split('~')
+    const beforeLinkId = playlistScope?.linksOf.get(id)?.[Number(nth ?? 0)]
+    if (!browser.playlist || !beforeLinkId) return
+    void editRekordbox(
+      { kind: 'insertSeparator', playlistId: browser.playlist.id, beforeLinkId },
+      browser.playlist.name,
+    )
+  })
+  const insertsSeparator = browser.canInsertSeparator && canEdit(sourceEdit, 'insertSeparator')
   const reorder = useMemo(
     () =>
-      reorderEnabled ? { onMove: moveInRekordbox, onRemoveSeparator: removeSeparator } : undefined,
-    [reorderEnabled, moveInRekordbox, removeSeparator],
+      reorderEnabled
+        ? {
+            onMove: moveInRekordbox,
+            onRemoveSeparator: removeSeparator,
+            ...(insertsSeparator && { onInsertSeparator: insertSeparatorAt }),
+          }
+        : undefined,
+    [reorderEnabled, moveInRekordbox, removeSeparator, insertsSeparator, insertSeparatorAt],
   )
   // The keyboard twin of a drag: the same lines the list counts, the same keys it moves and
   // the same write, so ⌥⌘↑/↓ lands where dropping the rows one line over would.
