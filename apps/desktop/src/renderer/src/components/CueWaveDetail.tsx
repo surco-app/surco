@@ -927,13 +927,14 @@ export function CueWaveDetail({
           {hot.map((h) => {
             if (labelRoom) {
               const room = labelRoom.get(h.key) ?? null
+              const left = markStyle(h.at).left
               return (
                 <Fragment key={`h${h.key}`}>
                   <span
                     data-testid={`cue-detail-flag-line-${h.letter}`}
                     aria-hidden="true"
                     style={{
-                      left: `${h.at}%`,
+                      left,
                       top: '0px',
                       backgroundColor: h.colour,
                       ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),
@@ -953,7 +954,7 @@ export function CueWaveDetail({
                     onContextMenu={(e) => markMenu(h.key, e)}
                     {...grab(h.key)}
                     style={{
-                      left: `${h.at}%`,
+                      left,
                       top: '0px',
                       width: `${FLAG_HIT_PX.width}px`,
                       height: `${FLAG_HIT_PX.height}px`,
@@ -987,7 +988,7 @@ export function CueWaveDetail({
                       data-testid={`cue-detail-flag-${h.letter}`}
                       aria-hidden="true"
                       style={{
-                        left: `calc(${h.at}% + ${FLAG_LABEL_INSET_PX}px)`,
+                        left: `calc(${left} + ${FLAG_LABEL_INSET_PX}px)`,
                         top: '0px',
                         maxWidth: Number.isFinite(room) ? `${room}px` : undefined,
                         ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),

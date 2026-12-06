@@ -1456,7 +1456,7 @@ describe('the decks laid out as djay', () => {
 
   // Every wave draws its cues as djay's: a triangle with the cue's name. The letter box on
   // the waves on top stood over the first digit of a bar number («F 29» for bar 129).
-  it('flags the cues on the waves on top and on each deck\'s own wave with their names', () => {
+  it("flags the cues on the waves on top and on each deck's own wave with their names", () => {
     const mix = mixOf()
     mix.a = { ...mix.a, cues: [{ ...cue(4_000, 1), name: 'Chorus' }] }
     renderDecks(mix)

@@ -1824,6 +1824,24 @@ describe('CueWaveDetail flags', () => {
     expect(screen.getByTestId('cue-detail-flag-C')).toHaveTextContent('Drop')
   })
 
+  // A flag at either end of the wave showed half its triangle, cut by the edge: it stays whole,
+  // 6 px in, as the letter box did, and its line and name follow the triangle.
+  it('keeps a flag at the edge of the wave whole', () => {
+    setup({
+      flags: true,
+      cues: [
+        { key: 'a', ms: bar(24), kind: 1, color: 42, pending: false, name: 'Start' },
+        { key: 'b', ms: bar(40), kind: 2, color: 22, pending: false, name: 'End' },
+      ],
+    })
+    for (const letter of ['A', 'B']) {
+      const left = screen.getByTestId(`cue-detail-hot-${letter}`).style.left
+      expect(left).toContain('calc(100% - 6px)')
+      expect(screen.getByTestId(`cue-detail-flag-line-${letter}`).style.left).toBe(left)
+    }
+    expect(screen.getByTestId('cue-detail-flag-A').style.left).toContain('calc(100% - 6px)')
+  })
+
   // A CALL triangle between two flags stands over a long name just as a flag would.
   it('cuts a name at a CALL mark before the next flag', () => {
     setup({
