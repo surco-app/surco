@@ -49,6 +49,7 @@ import {
   withSessionMade,
   wizardSettingsFrom,
 } from '../../shared/sessionSettings'
+import { blockRefs } from '../../shared/separatorRefs'
 import { resolveBindings } from '../../shared/shortcutDefaults'
 import { TO_REVIEW_ID } from '../../shared/toReview'
 import { TRASH_MAX_BYTES, TRASH_RETENTION_DAYS } from '../../shared/trash'
@@ -280,7 +281,7 @@ import {
 import { isMacOS } from './lib/platform'
 import { reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
-  blocksOf,
+  blockGroupsOf,
   blocksWith,
   distinctById,
   listScopeFlags,
@@ -5935,11 +5936,13 @@ export default function App(): React.JSX.Element {
                                   tracks={scopeTracks.length}
                                   selected={scopeTracks.some((t) => selectedIdSet.has(t.id))}
                                   onCreate={() => {
-                                    const tracks = blocksOf(
-                                      scopeRows,
-                                      playlistScope?.separatorBefore,
-                                      selectedIdSet,
-                                    ).map(trackRef)
+                                    const tracks = blockRefs(
+                                      blockGroupsOf(
+                                        scopeRows,
+                                        playlistScope?.separatorBefore,
+                                        selectedIdSet,
+                                      ).map((group) => group.map(trackRef)),
+                                    )
                                     if (!showSidebar) setSidebarPeek(true)
                                     newPlaylistRef.current?.run({
                                       name: tr('sources.matching'),

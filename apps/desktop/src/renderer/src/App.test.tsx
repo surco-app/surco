@@ -9197,6 +9197,12 @@ describe('App source playlists', () => {
         })
       })
 
+      it('puts no separator in the playlist when the chosen track sits in a single block', async () => {
+        const created = await createFromSelection('Bravo')
+        expect(created).toMatchObject({ kind: 'create', tracks: [{ contentId: 'r2' }] })
+        expect(JSON.stringify(created)).not.toContain('separator')
+      })
+
       it('takes the whole block even when the chosen track is only one of its pairs', async () => {
         expect(await createFromSelection('Alpha')).toMatchObject({
           kind: 'create',
@@ -9285,6 +9291,7 @@ describe('App source playlists', () => {
             { contentId: 'r1' },
             { contentId: 'r2' },
             { contentId: 'r3' },
+            { separator: true },
             { contentId: 'r4' },
           ],
         })

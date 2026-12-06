@@ -235,13 +235,24 @@ export function blocksWith<T extends { id: string }>(
   return { rows, separatorBefore: shownBreaks }
 }
 
-export function blocksOf<T extends { id: string }>(
+export function blockGroupsOf<T extends { id: string }>(
   tracks: readonly T[],
   separatorBefore: ReadonlyMap<string, readonly string[]> | undefined,
   chosen: ReadonlySet<string>,
-): T[] {
-  const picked = blocksWith(tracks, separatorBefore, (t) => chosen.has(t.id)).rows
-  return distinctById(picked.length > 0 ? picked : [...tracks])
+): T[][] {
+  const found = blocksWith(tracks, separatorBefore, (t) => chosen.has(t.id))
+  const [rows, breaks] =
+    found.rows.length > 0 ? [found.rows, found.separatorBefore] : [tracks, separatorBefore]
+  const keys = rowKeys(rows)
+  const groups: T[][] = []
+  rows.forEach((t, i) => {
+    if (groups.length === 0 || breaks?.has(keys[i])) groups.push([])
+    groups[groups.length - 1].push(t)
+  })
+  const seen = new Set<string>()
+  return groups
+    .map((group) => group.filter((t) => !seen.has(t.id) && !!seen.add(t.id)))
+    .filter((group) => group.length > 0)
 }
 
 export interface ListScopeContext {
