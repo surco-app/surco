@@ -283,6 +283,12 @@ describe('buildSearchCandidates', () => {
     ])
   })
 
+  it('also retries a typed query bare of both its "DJ" prefix and its parentheticals', () => {
+    expect(buildSearchCandidates('Dj Miguel Serna, Alex Cervera Fiesta (Club Mix)')).toContain(
+      'Miguel Serna, Alex Cervera Fiesta',
+    )
+  })
+
   // The same credit sits mid-string once metadata is applied ("Miguel Serna, DJ Alex
   // Cervera") — each comma/&-separated act can carry its own "DJ " prefix, and any one
   // of them still sinks Bandcamp's all-terms match. Strip it per act, not just up front.

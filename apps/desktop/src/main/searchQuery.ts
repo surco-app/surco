@@ -78,7 +78,10 @@ export function buildSearchCandidates(
   }
   // A typed search that doesn't name every tagged act arrives without hints, so the same
   // bare retry runs on the typed words themselves.
-  if (!hints.artist) add(dropDjPrefix(trimmed))
+  if (!hints.artist) {
+    add(dropDjPrefix(trimmed))
+    add(dropDjPrefix(stripParentheticals(trimmed)))
+  }
   // Bandcamp has no catalog index, so the code matches dozens of unrelated releases and —
   // since the search loop keeps the first candidate that returns *anything* — would mask the
   // real release; callers searching it pass includeCatalog: false. Discogs (default) keeps it.
