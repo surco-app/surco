@@ -270,7 +270,7 @@ function peakOf(meter: AnalyserNode): number {
   }
   meter.getFloatTimeDomainData(samples)
   let peak = 0
-  for (const sample of samples) peak = Math.max(peak, Math.abs(sample))
+  for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]))
   return Math.min(1, peak)
 }
 
