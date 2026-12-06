@@ -5931,7 +5931,7 @@ export default function App(): React.JSX.Element {
                               ) : undefined
                             }
                             listAction={
-                              matchingOpen && sourceProgram !== null ? (
+                              matchingOpen && editableSource !== null ? (
                                 <MatchingCreate
                                   tracks={scopeTracks.length}
                                   selected={scopeTracks.some((t) => selectedIdSet.has(t.id))}

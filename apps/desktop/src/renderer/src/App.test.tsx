@@ -1456,6 +1456,22 @@ describe('App Traktor cues', () => {
       expect(screen.getByTestId('matching-create-playlist')).toBeEnabled()
     })
 
+    // The name is typed in the tree's field, which only an editable tree has: without it the
+    // button would look active and do nothing.
+    it('offers no playlist from Matching in Traktor without a confirmed collection', async () => {
+      openTraktor({
+        matchingPairs: paired(),
+        traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(false),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('add-files'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.click(await screen.findByTestId(`source-node-${MATCHING_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(screen.queryByTestId('matching-create-playlist')).not.toBeInTheDocument()
+    })
+
     it('pairs the chosen track with one found among the Traktor tracks', async () => {
       openTraktor()
       await openPlaylist()
