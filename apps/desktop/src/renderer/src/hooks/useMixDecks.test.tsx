@@ -482,6 +482,98 @@ describe('useMixDecks: two decks', () => {
     expect(b.playbackRate).toBeCloseTo(0.8, 9)
   })
 
+  // A fresh slip on B, as a hot cue, a jump or B's own start leaves it: about 25 ms of a
+  // stalled clock. Walked back at 1 % it was two seconds of double kicks; a slip a DJ hears
+  // goes back at the jog's 4 % in about half a second, and only a near miss gets the fine 1 %.
+  // Key lock off bends the key with it: the same 4 % keeps that bend to half a second where
+  // 1 % would hold a smaller one four times as long for the same slip.
+  describe('the bend that walks a slip back', () => {
+    const synced = async () => {
+      const hook = await loaded()
+      const [a, b] = [audioOf('ga'), audioOf('gb')]
+      act(() => hook.result.current.a.play())
+      act(() => hook.result.current.b.play())
+      a.currentTime = 10
+      act(() => hook.result.current.b.seek(5000))
+      const onBeat = b.currentTime
+      a.currentTime = 11
+      return { hook, a, b, at: (ms: number) => onBeat + 0.8 + ms / 1000 }
+    }
+
+    it('walks a heard slip back at the jog bend and a near miss at 1 %', async () => {
+      const { b, at } = await synced()
+      b.currentTime = at(-25)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
+      b.currentTime = at(-12)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
+      b.currentTime = at(0)
+      frame()
+      b.currentTime = at(12)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8 * 0.99, 9)
+    })
+
+    it('bends as far with key lock off', async () => {
+      const { hook, b, at } = await synced()
+      act(() => hook.result.current.b.setKeyLock(false))
+      b.currentTime = at(-25)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
+    })
+
+    // Every change of tempo costs the element's clock: a bend holds until B is on the beat,
+    // and a slip too small to hear starts none.
+    it('holds a bend until B is on the beat and starts none for a slip under 10 ms', async () => {
+      const { b, at } = await synced()
+      b.currentTime = at(-5)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8, 9)
+      b.currentTime = at(-12)
+      frame()
+      b.currentTime = at(-5)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.01, 9)
+      b.currentTime = at(-1)
+      frame()
+      expect(b.playbackRate).toBeCloseTo(0.8, 9)
+    })
+
+    it('bends a slip of 60 ms back and seeks one of 150 ms', async () => {
+      const { b, at } = await synced()
+      b.currentTime = at(-60)
+      frame()
+      expect(b.currentTime).toBeCloseTo(at(-60), 9)
+      expect(b.playbackRate).toBeGreaterThan(0.8)
+      b.currentTime = at(-150)
+      frame()
+      expect(b.currentTime).toBeCloseTo(at(0), 6)
+    })
+
+    it('keeps the bend when key lock changes mid-walk', async () => {
+      const { hook, b, at } = await synced()
+      b.currentTime = at(-25)
+      frame()
+      act(() => hook.result.current.b.setKeyLock(false))
+      expect(b.playbackRate).toBeCloseTo(0.8 * 1.04, 9)
+    })
+
+    it('puts the exact tempo back when sync goes off or the master changes', async () => {
+      const { hook, a, b, at } = await synced()
+      b.currentTime = at(-25)
+      frame()
+      act(() => hook.result.current.b.setSync(false))
+      expect(b.playbackRate).toBeCloseTo(0.8, 9)
+      act(() => hook.result.current.b.setSync(true))
+      b.currentTime = at(-25)
+      frame()
+      act(() => hook.result.current.setMaster('b'))
+      expect(b.playbackRate).toBeCloseTo(0.8, 9)
+      expect(a.playbackRate).toBe(1)
+    })
+  })
+
   it('leaves B alone without sync, and stops looking once a deck stops', async () => {
     const hook = await loaded()
     const [a, b] = [audioOf('ga'), audioOf('gb')]

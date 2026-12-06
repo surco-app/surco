@@ -25,10 +25,15 @@ export type Beats = 1 | 2 | 4 | 8 | 16 | 32
 // stalls a media element's clock for about 25 ms, more than a small slip, so seeking each one
 // put the deck behind again and chopped its sound. A slip past PULL_FROM_SEC is a flam the DJ
 // starts to hear; the bend holds until the decks are within ON_BEAT_SEC, since every change of
-// tempo stalls the element's clock a frame and changing it each frame never caught up. Past
-// SEEK_DRIFT_SEC (a stall, a file reopening) bending would take seconds, and one seek costs far
-// less than the slip it fixes. 1 % walks back 10 ms a second, too little to hear in the tempo.
+// tempo stalls the element's clock a frame and changing it each frame never caught up. A slip
+// past COARSE_SEC (a hot cue, a jump, a deck starting: about 25 ms) is walked back at the jog's
+// NUDGE in about half a second, where 1 % left two seconds of double kicks; BEND trims a near
+// miss. With key lock off the bend moves the key too, and the jog's step is still the one:
+// the same slip at a quarter of the bend holds a detune four times as long. Past
+// SEEK_DRIFT_SEC (a stall, a file reopening) bending would take seconds, and one seek costs
+// far less than the slip it fixes.
 const PULL_FROM_SEC = 0.01
+const COARSE_SEC = 0.015
 const ON_BEAT_SEC = 0.003
 const SEEK_DRIFT_SEC = 0.1
 const BEND = 0.01
@@ -369,7 +374,9 @@ export function useMixDecks(onStart: () => void): MixDecks {
     for (const which of ['a', 'b'] as const) {
       const el = decks.current[which]?.el
       if (!el) continue
-      el.playbackRate = rateOf(which, pair, bpms()) * (1 + NUDGE * nudging.current[which])
+      const walk = followerOf(pair) === which ? bend.current : 0
+      el.playbackRate =
+        rateOf(which, pair, bpms()) * (1 + NUDGE * nudging.current[which]) * (1 + walk)
       el.preservesPitch = pair.deck[which].keyLock
     }
   }, [bpms])
@@ -546,11 +553,14 @@ export function useMixDecks(onStart: () => void): MixDecks {
           m.el.currentTime,
         )
         const drift = f.el.currentTime - expected
+        const late = drift < 0 ? 1 : -1
         if (Math.abs(drift) > SEEK_DRIFT_SEC) {
           f.el.currentTime = expected
           bend.current = 0
-        } else if (Math.abs(drift) > PULL_FROM_SEC) bend.current = drift > 0 ? -BEND : BEND
-        else if (drift * bend.current > -ON_BEAT_SEC * BEND) bend.current = 0
+        } else if (Math.abs(drift) > COARSE_SEC) bend.current = late * NUDGE
+        else if (Math.abs(drift) > PULL_FROM_SEC && bend.current * late <= 0)
+          bend.current = late * BEND
+        else if (Math.abs(drift) < ON_BEAT_SEC || bend.current * late < 0) bend.current = 0
         const rate = base * (1 + bend.current)
         if (f.el.playbackRate !== rate) f.el.playbackRate = rate
       } else if (bend.current) {
@@ -1040,7 +1050,9 @@ export function useMixDecks(onStart: () => void): MixDecks {
   }, [])
 
   // A new tempo changes how far each element runs per frame: sync measures from here.
+  // The anchor is taken afresh, so the slip a bend was walking back is gone with it.
   const retune = useCallback(() => {
+    bend.current = 0
     applyRates()
     setAnchor()
     kick()
