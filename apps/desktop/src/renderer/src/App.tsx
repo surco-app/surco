@@ -6232,6 +6232,7 @@ export default function App(): React.JSX.Element {
                             filterSelection={filterSelection}
                             setFilterSelection={setFilterSelection}
                             deckALoaded={loadedA}
+                            player={inPlayer}
                             librarySource={librarySource}
                             similar={
                               similarTo

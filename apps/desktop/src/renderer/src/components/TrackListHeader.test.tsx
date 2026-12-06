@@ -787,6 +787,24 @@ describe('TrackListHeader filters against A', () => {
     fireEvent.click(screen.getByTestId('filter-bpm-near'))
     expect(setFilterSelection).toHaveBeenLastCalledWith({ ...EMPTY_FILTER, bpmNear: null })
   })
+  // In the player the filters appearing with A pushed the view's buttons 64 px along the row:
+  // there they keep their place from the start, dimmed and saying why while A is empty.
+  it('keeps the A filters in place in the player, dimmed while A is empty', () => {
+    const setFilterSelection = vi.fn()
+    renderHeader({ setFilterSelection, player: true })
+    for (const id of ['filter-key-fits', 'filter-bpm-near']) {
+      const button = screen.getByTestId(id)
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toHaveAccessibleDescription(i18n.t('player.needsA'))
+      fireEvent.click(button)
+    }
+    expect(setFilterSelection).not.toHaveBeenCalled()
+    cleanup()
+    renderHeader({ setFilterSelection, player: true, deckALoaded: true })
+    expect(screen.getByTestId('filter-key-fits')).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(screen.getByTestId('filter-key-fits'))
+    expect(setFilterSelection).toHaveBeenCalledTimes(1)
+  })
   // In the player the view can start from either deck: A is where the DJ starts, but once a
   // B sounds right, what sounds like B is the next place to look.
   it('switches the sound-alike seed between the decks in the view’s header', () => {

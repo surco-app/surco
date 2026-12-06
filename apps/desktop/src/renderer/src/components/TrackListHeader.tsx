@@ -65,6 +65,9 @@ interface Props {
   setFilterSelection: (next: FilterSelection) => void
   // With a track on deck A the list offers the one-tap filters against it.
   deckALoaded?: boolean
+  // In the player the A filters keep their place while A is empty, dimmed, so the row never
+  // shifts when a track lands on A.
+  player?: boolean
   librarySource: LibrarySource
   similar?: React.ComponentProps<typeof SimilarLead>['similar']
   tab: FilterTab
@@ -199,6 +202,7 @@ export function TrackListHeader({
   filterSelection,
   setFilterSelection,
   deckALoaded = false,
+  player = false,
   librarySource,
   similar,
   tab,
@@ -438,7 +442,7 @@ export function TrackListHeader({
                 )}
               />
             </button>
-            {deckALoaded &&
+            {(deckALoaded || player) &&
               (
                 [
                   ['keyFits', 'filter-key-fits', KeyRound, 'player.filterKeyFits'],
@@ -451,16 +455,21 @@ export function TrackListHeader({
                   data-testid={testid}
                   aria-pressed={filterSelection[axis] !== null}
                   aria-label={tr(label)}
-                  onClick={() =>
+                  aria-disabled={!deckALoaded || undefined}
+                  aria-description={deckALoaded ? undefined : tr('player.needsA')}
+                  onClick={() => {
+                    if (!deckALoaded) return
                     setFilterSelection({
                       ...filterSelection,
                       [axis]: filterSelection[axis] === null ? axis : null,
                     })
-                  }
-                  className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)]"
+                  }}
+                  className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)] aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-faint"
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
-                  <Tooltip label={tr(label)} />
+                  <Tooltip
+                    label={deckALoaded ? tr(label) : `${tr(label)} · ${tr('player.needsA')}`}
+                  />
                 </button>
               ))}
             {viewAction}

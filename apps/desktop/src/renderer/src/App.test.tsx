@@ -13426,6 +13426,19 @@ describe('App player mode', () => {
     }
   })
 
+  // A track landing on A must not push the list's toolbar along: in the player the A filters
+  // are there from the start, dimmed while A is empty.
+  it('keeps the A filters in place in the player before A holds a track', async () => {
+    openTraktor()
+    await openPlaylist()
+    toPlayer()
+    expect(screen.getByTestId('filter-key-fits')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getAllByTestId('row-load-a')[0])
+    await waitFor(() =>
+      expect(screen.getByTestId('filter-key-fits')).not.toHaveAttribute('aria-disabled'),
+    )
+  })
+
   // The player is for finding pairs: the editor would take the room the list needs.
   it('hides the editor in the player', async () => {
     openTraktor()
