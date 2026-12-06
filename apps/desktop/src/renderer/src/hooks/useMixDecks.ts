@@ -618,7 +618,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
   )
 
   const close = useCallback(
-    (which: Which) => {
+    (which: Which, replacing = false) => {
       const deck = decks.current[which]
       if (!deck) return
       decks.current[which] = null
@@ -631,7 +631,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
         deck.el.load()
       }
       anchor.current = null
-      setInfo((i) => ({ ...i, [which]: null }))
+      if (!replacing) setInfo((i) => ({ ...i, [which]: null }))
       mark(which, false)
       markLoop(which, false)
       sleepSoon()
@@ -975,8 +975,12 @@ export function useMixDecks(onStart: () => void): MixDecks {
     (which: Which, track: DeckTrack): Deck | null => {
       const current = decks.current[which]
       if (holds(current, track) && current) return current
-      close(which)
-      return open(which, track)
+      // The deck keeps showing the track it leaves until the new one's reads land: a deck that
+      // went empty in between read as A emptied, and the list took back the order it had.
+      close(which, true)
+      const opened = open(which, track)
+      if (!opened) setInfo((i) => ({ ...i, [which]: null }))
+      return opened
     },
     [close, open],
   )

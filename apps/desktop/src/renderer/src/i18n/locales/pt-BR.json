@@ -342,7 +342,8 @@
       "rating": "Estrelas",
       "dateAdded": "Adicionada",
       "loudness": "Volume",
-      "album": "Álbum"
+      "album": "Álbum",
+      "bestWithA": "Melhor com A"
     },
     "position": "Faixa {{current}} de {{total}}",
     "selectedCount_one": "{{count}} selecionada",
@@ -560,8 +561,6 @@
     "loadB": "Carregar no B",
     "onB": "No B",
     "otherPrograms": "Estão em programas diferentes",
-    "filterKeyFits": "Tom que combina com A",
-    "filterBpmNear": "BPM a ±6% de A",
     "needsA": "Carregue uma faixa em A",
     "similarSeed": "Parecidas com",
     "pairedWithA": "Par de A",

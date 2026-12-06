@@ -342,7 +342,8 @@
       "rating": "星",
       "dateAdded": "追加",
       "loudness": "ラウドネス",
-      "album": "アルバム"
+      "album": "アルバム",
+      "bestWithA": "Aに最適"
     },
     "position": "トラック {{current}} / {{total}}",
     "selectedCount_one": "{{count}} 件選択中",
@@ -560,8 +561,6 @@
     "loadB": "Bに読み込む",
     "onB": "デッキB",
     "otherPrograms": "別々のプログラムの曲です",
-    "filterKeyFits": "Aに合うキー",
-    "filterBpmNear": "AのBPMから±6%以内",
     "needsA": "A にトラックを読み込んで",
     "similarSeed": "似ている曲の基準",
     "pairedWithA": "A とペア",

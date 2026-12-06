@@ -342,7 +342,8 @@
       "rating": "Estrelles",
       "dateAdded": "Afegida",
       "loudness": "Sonoritat",
-      "album": "Àlbum"
+      "album": "Àlbum",
+      "bestWithA": "Millor amb A"
     },
     "position": "Pista {{current}} de {{total}}",
     "selectedCount_one": "{{count}} seleccionada",
@@ -560,8 +561,6 @@
     "loadB": "Carrega a B",
     "onB": "Al B",
     "otherPrograms": "Són en programes diferents",
-    "filterKeyFits": "To que encaixa amb A",
-    "filterBpmNear": "BPM a ±6 % d’A",
     "needsA": "Carrega una pista a l’A",
     "similarSeed": "Semblants a",
     "pairedWithA": "Parella de l’A",

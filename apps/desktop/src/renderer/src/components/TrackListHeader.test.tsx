@@ -762,48 +762,66 @@ describe('TrackListHeader more menu entrance', () => {
   })
 })
 
-describe('TrackListHeader filters against A', () => {
-  // One tap narrows the list to the B candidates for what is on A, without going through the
-  // filter menu; with A empty there is nothing to compare against, so they are not offered.
-  it('offers the A filters only while A holds a track, and toggles each one', () => {
-    const setFilterSelection = vi.fn()
-    renderHeader({ setFilterSelection })
-    expect(screen.queryByTestId('filter-key-fits')).toBeNull()
-    expect(screen.queryByTestId('filter-bpm-near')).toBeNull()
-    cleanup()
-    renderHeader({
-      setFilterSelection,
-      deckALoaded: true,
-      filterSelection: { ...EMPTY_FILTER, bpmNear: 'bpmNear' },
-    })
-    expect(screen.getByTestId('filter-key-fits')).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByTestId('filter-bpm-near')).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(screen.getByTestId('filter-key-fits'))
-    expect(setFilterSelection).toHaveBeenLastCalledWith({
-      ...EMPTY_FILTER,
-      bpmNear: 'bpmNear',
-      keyFits: 'keyFits',
-    })
-    fireEvent.click(screen.getByTestId('filter-bpm-near'))
-    expect(setFilterSelection).toHaveBeenLastCalledWith({ ...EMPTY_FILTER, bpmNear: null })
-  })
-  // In the player the filters appearing with A pushed the view's buttons 64 px along the row:
-  // there they keep their place from the start, dimmed and saying why while A is empty.
-  it('keeps the A filters in place in the player, dimmed while A is empty', () => {
-    const setFilterSelection = vi.fn()
-    renderHeader({ setFilterSelection, player: true })
-    for (const id of ['filter-key-fits', 'filter-bpm-near']) {
-      const button = screen.getByTestId(id)
-      expect(button).toHaveAttribute('aria-disabled', 'true')
-      expect(button).toHaveAccessibleDescription(i18n.t('player.needsA'))
-      fireEvent.click(button)
+describe('TrackListHeader best with A', () => {
+  // The two one-tap filters against A are gone: nothing narrows the list by A any more, the
+  // order carries A's key and tempo instead.
+  it('offers no filter against A, loaded or not, in the list or in the player', () => {
+    for (const over of [
+      {},
+      { deckALoaded: true },
+      { player: true },
+      { player: true, deckALoaded: true },
+    ]) {
+      renderHeader(over)
+      expect(screen.queryByTestId('filter-key-fits')).toBeNull()
+      expect(screen.queryByTestId('filter-bpm-near')).toBeNull()
+      cleanup()
     }
-    expect(setFilterSelection).not.toHaveBeenCalled()
-    cleanup()
-    renderHeader({ setFilterSelection, player: true, deckALoaded: true })
-    expect(screen.getByTestId('filter-key-fits')).not.toHaveAttribute('aria-disabled')
-    fireEvent.click(screen.getByTestId('filter-key-fits'))
-    expect(setFilterSelection).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers Best with A once A holds a track', () => {
+    const setSortBy = vi.fn()
+    renderHeader({ setSortBy, deckALoaded: true })
+    fireEvent.click(screen.getByTestId('track-sort'))
+    const option = screen.getByTestId('track-sort-option-bestWithA')
+    expect(option).toHaveTextContent(i18n.t('sidebar.sort.bestWithA'))
+    expect(option).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(option)
+    expect(setSortBy).toHaveBeenCalledWith('bestWithA')
+  })
+
+  // Dimmed, not hidden, so the menu keeps its shape and says what it is waiting for.
+  it('keeps Best with A in the menu, dimmed and saying why, while A is empty', () => {
+    const setSortBy = vi.fn()
+    renderHeader({ setSortBy })
+    fireEvent.click(screen.getByTestId('track-sort'))
+    const option = screen.getByTestId('track-sort-option-bestWithA')
+    expect(option).toHaveAttribute('aria-disabled', 'true')
+    expect(option).toHaveAccessibleDescription(i18n.t('player.needsA'))
+    fireEvent.click(option)
+    expect(setSortBy).not.toHaveBeenCalled()
+  })
+
+  // Best first is the one direction it has, so the toggle is off like it is for the drop order.
+  it('turns the direction toggle off for Best with A', () => {
+    renderHeader({ sortBy: 'bestWithA', deckALoaded: true })
+    expect(screen.getByTestId('track-sort-direction')).toBeDisabled()
+  })
+
+  // Picking Best with A on its own must not move the toolbar under the pointer.
+  it('keeps the width of the sort trigger whichever order is picked', () => {
+    const width = (sortBy: 'import' | 'bestWithA' | 'duration') => {
+      renderHeader({ sortBy, deckALoaded: true })
+      const label = within(screen.getByTestId('track-sort')).getByText(
+        i18n.t(`sidebar.sort.${sortBy}`),
+      )
+      const minWidth = label.style.minWidth
+      cleanup()
+      return minWidth
+    }
+    expect(width('import')).not.toBe('')
+    expect(width('bestWithA')).toBe(width('import'))
+    expect(width('duration')).toBe(width('import'))
   })
   // In the player the view can start from either deck: A is where the DJ starts, but once a
   // B sounds right, what sounds like B is the next place to look.

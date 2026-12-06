@@ -23,6 +23,8 @@ interface SelectOption {
   // empty leaves the chevron alone. The accessible name keeps the full label.
   short?: string
   count?: number
+  // Why the option is dimmed, said after its label in the menu and read out with it.
+  note?: string
   divided?: boolean
   disabled?: boolean
 }
@@ -58,6 +60,9 @@ interface Props {
   // Only the value, filling the box it sits in, with no chevron or padding of its own: a number
   // between two arrows, as a group of transport buttons draws it.
   plain?: boolean
+  // The label keeps room for the longest option, so picking another does not move what sits
+  // beside the trigger.
+  steady?: boolean
   lead?: string
   onClosed?: () => void
 }
@@ -81,6 +86,7 @@ export function Select({
   bare = false,
   portal = false,
   plain = false,
+  steady = false,
   lead,
   onClosed,
 }: Props): React.JSX.Element {
@@ -249,6 +255,7 @@ export function Select({
             role="option"
             aria-selected={o.value === value}
             aria-disabled={o.disabled || undefined}
+            aria-description={o.note}
             data-testid={`${testid}-option-${o.value}`}
             onClick={(e) => {
               setByPointer(e.detail > 0)
@@ -265,6 +272,7 @@ export function Select({
             ) : (
               <span className="flex-1">{o.label}</span>
             )}
+            {o.note && <span className="text-fg-faint">{o.note}</span>}
             {o.count !== undefined && (
               <span
                 data-testid={`${testid}-option-${o.value}-count`}
@@ -341,6 +349,11 @@ export function Select({
         {lead && <span className="shrink-0 text-fg-dim">{lead}</span>}
         {(selected?.short ?? selected?.label) && (
           <span
+            style={
+              steady
+                ? { minWidth: `${Math.max(...options.map((o) => o.label.length))}ch` }
+                : undefined
+            }
             className={`min-w-0 flex-1 truncate ${plain ? 'text-center' : 'text-left'} ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
           >
             {selected?.short ?? selected?.label}

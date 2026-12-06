@@ -3,10 +3,8 @@ import type { CopiedTags } from '../types'
 import type { Toast } from './toastQueue'
 import type {
   AttentionFilter,
-  BpmNearFilter,
   ConversionFilter,
   DuplicatesFilter,
-  KeyFitsFilter,
   LibraryFilter,
   ListenFilter,
   QualityFilter,
@@ -51,8 +49,6 @@ interface AppState {
   selectionFilter: SelectionFilter | null
   starsFilter: StarsFilter | null
   formatFilter: string | null
-  keyFitsFilter: KeyFitsFilter | null
-  bpmNearFilter: BpmNearFilter | null
   // The tracks played long enough to count as heard, by path, so the list worked through
   // over several days can show what is still to hear.
   playedPaths: ReadonlySet<string>
@@ -87,8 +83,6 @@ const INITIAL: AppState = {
   selectionFilter: null,
   starsFilter: null,
   formatFilter: null,
-  keyFitsFilter: null,
-  bpmNearFilter: null,
   playedPaths: new Set(),
   dragging: false,
   toasts: [],

@@ -15,8 +15,6 @@ describe('sessionView', () => {
       listenFilter: 'unplayed',
       selectionFilter: 'selected',
       starsFilter: 'stars4',
-      keyFitsFilter: 'keyFits',
-      bpmNearFilter: 'bpmNear',
       playedPaths: new Set(['/music/a.wav']),
     })
     const view = JSON.parse(
@@ -41,8 +39,6 @@ describe('sessionView', () => {
         listen: 'unplayed',
         selection: 'selected',
         stars: 'stars4',
-        keyFits: 'keyFits',
-        bpmNear: 'bpmNear',
       },
       played: ['/music/a.wav'],
     })
@@ -73,6 +69,19 @@ describe('sessionView', () => {
       filters: { ...EMPTY_FILTER, library: 'notInLibrary' },
       played: ['/music/a.wav'],
     })
+  })
+
+  // Versions before «Best with A» saved two filters against deck A. They hide nothing now,
+  // so a view saved with them on must open as if they were off, never with an empty list.
+  it('lets go of the retired filters against A without touching the rest of the view', () => {
+    const view = parseSessionView({
+      sortBy: 'bestWithA',
+      filters: { keyFits: 'keyFits', bpmNear: 'bpmNear', library: 'notInLibrary' },
+    })
+    expect(view?.filters).toEqual({ ...EMPTY_FILTER, library: 'notInLibrary' })
+    expect(view?.sortBy).toBe('bestWithA')
+    expect(viewPatch(view as NonNullable<typeof view>)).not.toHaveProperty('keyFitsFilter')
+    expect(viewPatch(view as NonNullable<typeof view>)).not.toHaveProperty('bpmNearFilter')
   })
 
   it('keeps the padded bits and upsampled filters on reopen instead of letting them go as unknown', () => {

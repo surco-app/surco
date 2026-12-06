@@ -553,7 +553,6 @@ describe('filters that read what App knows about a row', () => {
     played: () => false,
     selected: () => false,
     autoMark: () => undefined,
-    deckA: null,
   }
 
   // Which fields are required is a setting, and unsaved cues live in the cue editor's
@@ -1609,54 +1608,75 @@ describe('initialSortDir', () => {
   ] as const)('starts %s ascending', (sort) => expect(initialSortDir(sort)).toBe('asc'))
 })
 
-describe('filters against the track on A', () => {
+describe('sortTracks best with A', () => {
   const row = (id: string, meta: { bpm?: string; key?: string }) =>
     ({ id, status: 'idle', meta: { bpm: '', key: '', ...meta } }) as unknown as TrackItem
-  const facts: FilterFacts = { ...NO_FACTS, deckA: { bpm: 144, key: '8A' } }
-  const ids = (sel: Partial<FilterSelection>, tracks: TrackItem[], over = facts) =>
-    tracks.filter((t) => matchesFilter(t, { ...EMPTY_FILTER, ...sel }, over)).map((t) => t.id)
+  const deckA = { bpm: 144, key: '8A' }
+  const order = (tracks: TrackItem[], against: { bpm?: number; key?: string } | null = deckA) =>
+    sortTracks(tracks, 'bestWithA', 'asc', undefined, against).map((t) => t.id)
 
-  // Looking for a B, a clash is the row to skip; a row with no key may still fit, so it stays
-  // for the DJ's ear rather than vanishing on a missing tag.
-  it('filters to keys that fit A, keeping rows without a key', () => {
+  // The same two rules the row's dots and tempo column show: the fit dot and the pitch.
+  it('puts keys that fit A first, then the smallest tempo gap to A', () => {
     const tracks = [
-      row('same', { key: '8A' }),
-      row('step', { key: '9A' }),
-      row('clash', { key: '3B' }),
-      row('none', {}),
+      row('clash-near', { key: '3B', bpm: '144' }),
+      row('fits-far', { key: '8A', bpm: '160' }),
+      row('fits-near', { key: '9A', bpm: '146' }),
+      row('clash-far', { key: '3B', bpm: '100' }),
     ]
-    expect(ids({ keyFits: 'keyFits' }, tracks)).toEqual(['same', 'step', 'none'])
+    expect(order(tracks)).toEqual(['fits-near', 'fits-far', 'clash-near', 'clash-far'])
   })
 
-  // ±6 % is how far B can be pitched before it stops sounding like itself.
-  it('filters to tempos within 6 % of A', () => {
+  it('measures the gap in the same percentage the vs A column shows, either side of A', () => {
     const tracks = [
-      row('near', { bpm: '150' }),
-      row('far', { bpm: '160' }),
-      row('slow', { bpm: '120' }),
-      row('none', {}),
+      row('fast', { key: '8A', bpm: '150' }),
+      row('slow', { key: '8A', bpm: '141' }),
+      row('exact', { key: '8A', bpm: '144' }),
     ]
-    expect(ids({ bpmNear: 'bpmNear' }, tracks)).toEqual(['near', 'none'])
+    expect(order(tracks)).toEqual(['exact', 'slow', 'fast'])
   })
 
-  // The buttons only show with A loaded; with A empty nothing is left to compare against,
-  // so a filter left on hides nothing.
-  it('hides nothing while A is empty', () => {
-    const tracks = [row('clash', { key: '3B', bpm: '90' })]
-    expect(
-      ids({ keyFits: 'keyFits', bpmNear: 'bpmNear' }, tracks, { ...facts, deckA: null }),
-    ).toEqual(['clash'])
+  // A row with no key or no tempo cannot be judged, so it waits behind every row that can.
+  it('sends rows without a key or a tempo last, in their own order', () => {
+    const tracks = [
+      row('no-key', { bpm: '144' }),
+      row('clash', { key: '3B', bpm: '100' }),
+      row('no-bpm', { key: '8A' }),
+      row('nothing', {}),
+      row('fits', { key: '8A', bpm: '150' }),
+    ]
+    expect(order(tracks)).toEqual(['fits', 'clash', 'no-key', 'no-bpm', 'nothing'])
+  })
+
+  it('keeps the list order between equal rows', () => {
+    const tracks = [
+      row('first', { key: '8A', bpm: '144' }),
+      row('second', { key: '8A', bpm: '144' }),
+    ]
+    expect(order(tracks)).toEqual(['first', 'second'])
+  })
+
+  it('ignores the direction, which has no meaning for a best-first order', () => {
+    const tracks = [row('far', { key: '8A', bpm: '160' }), row('near', { key: '8A', bpm: '145' })]
+    expect(sortTracks(tracks, 'bestWithA', 'desc', undefined, deckA).map((t) => t.id)).toEqual([
+      'near',
+      'far',
+    ])
+  })
+
+  // With nothing on A there is nothing to be best with: the list stays as it came.
+  it('leaves the list as it came while A is empty', () => {
+    const tracks = [row('b', { key: '8A', bpm: '150' }), row('a', { key: '8A', bpm: '144' })]
+    expect(order(tracks, null)).toEqual(['b', 'a'])
+  })
+
+  it('starts ascending, as a sort with no direction does', () => {
+    expect(initialSortDir('bestWithA')).toBe('asc')
   })
 })
 
 describe('filterNarrows', () => {
-  // A filter against A left on while A is empty hides nothing, and its button is gone with A:
-  // counting it as a filter blocked reordering and blamed a filter nobody could see.
-  it('counts the A filters only while A holds a track', () => {
-    const onlyA = { ...EMPTY_FILTER, keyFits: 'keyFits', bpmNear: 'bpmNear' } as const
-    expect(filterNarrows(onlyA, false)).toBe(false)
-    expect(filterNarrows(onlyA, true)).toBe(true)
-    expect(filterNarrows({ ...onlyA, stars: 'stars4' }, false)).toBe(true)
-    expect(filterNarrows(EMPTY_FILTER, true)).toBe(false)
+  it('counts a selection on any axis and nothing else', () => {
+    expect(filterNarrows({ ...EMPTY_FILTER, stars: 'stars4' })).toBe(true)
+    expect(filterNarrows(EMPTY_FILTER)).toBe(false)
   })
 })

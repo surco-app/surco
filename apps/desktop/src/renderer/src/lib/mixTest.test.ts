@@ -3,7 +3,6 @@ import type { TrackCueRow } from '../../../shared/types'
 import {
   barBeat,
   beatAt,
-  bpmNear,
   bpmShift,
   candidateAt,
   dropsOf,
@@ -215,18 +214,5 @@ describe('bpmShift', () => {
   it('says nothing without both tempos', () => {
     expect(bpmShift(undefined, 144)).toBeNull()
     expect(bpmShift(128, undefined)).toBeNull()
-  })
-})
-
-describe('bpmNear', () => {
-  // ±6 % is as far as a CDJ's narrowest wide range takes B without the track sounding
-  // pitched; a row with no tempo cannot be ruled out, so it stays.
-  it('keeps tempos within 6 % of A and rows without a tempo', () => {
-    expect(bpmNear(150, 144)).toBe(true)
-    expect(bpmNear(152.7, 144)).toBe(false)
-    expect(bpmNear(135.4, 144)).toBe(true)
-    expect(bpmNear(135.3, 144)).toBe(false)
-    expect(bpmNear(undefined, 144)).toBe(true)
-    expect(bpmNear(150, undefined)).toBe(true)
   })
 })

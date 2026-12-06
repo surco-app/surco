@@ -24,6 +24,7 @@ import {
   type LucideIcon,
   Replace,
   Scissors,
+  Sparkles,
   SpellCheck,
   SquareCheckBig,
   Star,
@@ -346,6 +347,7 @@ export function TrackListHeader({
   // Match's chip, its A|B and its pills share the player's one row: below about 1280 px
   // Todas and Orden keep to their icons there and the search narrows, so the pills stay legible.
   const crowded = player && similar !== undefined
+  const noDirection = sortBy === 'import' || sortBy === 'bestWithA'
   const triggerLabel = crowded ? 'hidden @[60rem]:block' : 'hidden @[27rem]:block'
   const filterBar = (
     <QualityFilterBar
@@ -372,6 +374,7 @@ export function TrackListHeader({
         labelClass={triggerLabel}
         bare
         portal
+        steady
         value={sortBy}
         onChange={(v) => setSortBy(v as TrackSort)}
         label={tr('sidebar.sort.label')}
@@ -395,6 +398,13 @@ export function TrackListHeader({
             icon: CalendarPlus,
             disabled: !hasAddedDates,
           },
+          {
+            value: 'bestWithA',
+            label: tr('sidebar.sort.bestWithA'),
+            icon: Sparkles,
+            disabled: !deckALoaded,
+            note: deckALoaded ? undefined : tr('player.needsA'),
+          },
         ]}
       />
       <button
@@ -405,7 +415,7 @@ export function TrackListHeader({
         aria-pressed={sortDir === 'desc'}
         aria-label={tr('sidebar.sort.descending')}
         onClick={toggleSortDir}
-        disabled={sortBy === 'import'}
+        disabled={noDirection}
         className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-dim outline-none hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40"
       >
         {sortDir === 'asc' ? (
@@ -415,7 +425,7 @@ export function TrackListHeader({
         )}
         <Tooltip
           label={tr(
-            sortBy === 'import'
+            noDirection
               ? 'sidebar.sort.directionNeedsField'
               : sortDir === 'asc'
                 ? 'sidebar.sort.ascending'
@@ -423,34 +433,6 @@ export function TrackListHeader({
           )}
         />
       </button>
-      {(deckALoaded || player) &&
-        (
-          [
-            ['keyFits', 'filter-key-fits', KeyRound, 'player.filterKeyFits'],
-            ['bpmNear', 'filter-bpm-near', Activity, 'player.filterBpmNear'],
-          ] as const
-        ).map(([axis, testid, Icon, label]) => (
-          <button
-            key={axis}
-            type="button"
-            data-testid={testid}
-            aria-pressed={filterSelection[axis] !== null}
-            aria-label={tr(label)}
-            aria-disabled={!deckALoaded || undefined}
-            aria-description={deckALoaded ? undefined : tr('player.needsA')}
-            onClick={() => {
-              if (!deckALoaded) return
-              setFilterSelection({
-                ...filterSelection,
-                [axis]: filterSelection[axis] === null ? axis : null,
-              })
-            }}
-            className="press relative flex h-8 w-8 compact:h-7 shrink-0 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-[var(--color-hover)] hover:text-fg aria-pressed:bg-[var(--color-accent-soft)] aria-pressed:text-[var(--color-accent)] aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-faint"
-          >
-            <Icon className="h-4 w-4" aria-hidden="true" />
-            <Tooltip label={deckALoaded ? tr(label) : `${tr(label)} · ${tr('player.needsA')}`} />
-          </button>
-        ))}
       {viewAction}
       {similar && <SimilarLead similar={similar} />}
     </QualityFilterBar>

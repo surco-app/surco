@@ -106,11 +106,3 @@ export function keyHint(
 export function bpmShift(bpm?: number, bpmA?: number): number | null {
   return bpm && bpmA ? (bpmA / bpm - 1) * 100 : null
 }
-
-// How far a CDJ's ±6 % range pitches B before it stops sounding like itself.
-const NEAR_TEMPO = 0.06
-
-// A row without a tempo cannot be ruled out, so it is kept.
-export function bpmNear(bpm?: number, bpmA?: number): boolean {
-  return !bpm || !bpmA || Math.abs(bpm / bpmA - 1) <= NEAR_TEMPO
-}

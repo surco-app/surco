@@ -12,7 +12,7 @@ import { isFrom } from '../../../shared/trackOrigin'
 import type { PlaylistSource } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import type { CopyVerdict } from './bestCopy'
-import { bpmNear, keyHint } from './mixTest'
+import { bpmShift, keyHint } from './mixTest'
 import { foldText } from './normalizeText'
 import { gradedExt, isLowResCover, isTranscode, qualityVerdict, type Verdict } from './quality'
 
@@ -111,9 +111,6 @@ export type TagsFilter = 'missingRequired' | 'noCover' | 'smallCover' | 'noBpm' 
 export type ListenFilter = 'unplayed' | 'played'
 // The tracks selected in the list, to look at on their own before converting them.
 export type SelectionFilter = 'selected'
-// The player's one-tap filters, against the track on deck A.
-export type KeyFitsFilter = 'keyFits'
-export type BpmNearFilter = 'bpmNear'
 // The DJ's own rating: the unrated still to judge, or a floor of stars worth a set.
 export type StarsFilter = 'noStars' | 'stars3' | 'stars4' | 'stars5'
 
@@ -139,8 +136,6 @@ export interface FilterFacts {
   played: (track: TrackItem) => boolean
   selected: (track: TrackItem) => boolean
   autoMark: (track: TrackItem) => AutoMarkKind | undefined
-  // The track on deck A, which the player's filters compare each row with.
-  deckA: { bpm?: number; key?: string } | null
 }
 
 export const NO_FACTS: FilterFacts = {
@@ -152,7 +147,6 @@ export const NO_FACTS: FilterFacts = {
   played: () => false,
   selected: () => false,
   autoMark: () => undefined,
-  deckA: null,
 }
 
 // One selection per dimension, all combined with AND. `format` is the source container
@@ -168,8 +162,6 @@ export interface FilterSelection {
   selection: SelectionFilter | null
   stars: StarsFilter | null
   format: string | null
-  keyFits: KeyFitsFilter | null
-  bpmNear: BpmNearFilter | null
 }
 
 export const EMPTY_FILTER: FilterSelection = {
@@ -183,8 +175,6 @@ export const EMPTY_FILTER: FilterSelection = {
   selection: null,
   stars: null,
   format: null,
-  keyFits: null,
-  bpmNear: null,
 }
 
 export type FilterTab = PlaylistSource | null
@@ -309,10 +299,6 @@ export function matchesFilter(
   if (sel.selection && !facts.selected(track)) return false
   if (sel.stars && !matchesStars(track, sel.stars)) return false
   if (sel.format && sourceFormat(track) !== sel.format) return false
-  if (sel.keyFits && facts.deckA && keyHint(track.meta?.key, facts.deckA.key) === 'clashes')
-    return false
-  if (sel.bpmNear && facts.deckA && !bpmNear(bpmOf(track) ?? undefined, facts.deckA.bpm))
-    return false
   return true
 }
 
@@ -382,13 +368,8 @@ export function unanalysedIn(track: TrackItem): 'rekordbox' | 'engine' | undefin
   return undefined
 }
 
-// Whether the selection hides anything. The filters against A count only while A holds a
-// track: with A empty they hide nothing and their buttons are gone, so they must not block
-// reordering or read as a narrowed list.
-export function filterNarrows(sel: FilterSelection, deckALoaded: boolean): boolean {
-  return (Object.keys(EMPTY_FILTER) as (keyof FilterSelection)[]).some(
-    (axis) => sel[axis] !== null && (deckALoaded || (axis !== 'keyFits' && axis !== 'bpmNear')),
-  )
+export function filterNarrows(sel: FilterSelection): boolean {
+  return (Object.keys(EMPTY_FILTER) as (keyof FilterSelection)[]).some((axis) => sel[axis] !== null)
 }
 
 // Read off EMPTY_FILTER's keys rather than a hand-kept list, so an axis added to the
@@ -496,7 +477,8 @@ export function searchMatcher(query: string): (track: TrackItem) => boolean {
 
 // The list sort modes: the drop order ('import'), or by name, artist, length, source
 // format (which groups a mixed crate by container), album order (disc, then track), tempo,
-// key (around the Camelot wheel), year or quality verdict.
+// key (around the Camelot wheel), year or quality verdict. 'bestWithA' ranks the rows against
+// the track on deck A (see bestWithA) and has no direction: best first is its only order.
 export type TrackSort =
   | 'import'
   | 'name'
@@ -512,6 +494,7 @@ export type TrackSort =
   | 'rating'
   | 'dateAdded'
   | 'loudness'
+  | 'bestWithA'
 
 // The sort direction. 'import' has none (it's the drop order), so the toggle is hidden
 // there; every other mode flips between ascending and descending.
@@ -599,6 +582,34 @@ const NUMERIC_SORTS: Partial<Record<TrackSort, (track: TrackItem) => number | nu
   },
 }
 
+export interface DeckAFacts {
+  bpm?: number
+  key?: string
+}
+
+// The rows that sit best with the track on A first: a key that fits, then the smallest tempo
+// gap. Both are read with the functions the row's own fit dot and tempo column use, so the
+// order and what the rows show never disagree. A row with no key or no tempo cannot be judged
+// and goes after every row that can, in its list order, as sorts here keep their gaps last.
+function bestWithA(tracks: TrackItem[], deckA: DeckAFacts): TrackItem[] {
+  return tracks
+    .map((track) => {
+      const fit = keyHint(track.meta?.key, deckA.key)
+      const shift = bpmShift(bpmOf(track) ?? undefined, deckA.bpm)
+      return {
+        track,
+        rank: fit === null || shift === null ? null : { fits: fit === 'fits', shift },
+      }
+    })
+    .sort((a, b) => {
+      if (a.rank === null || b.rank === null)
+        return (a.rank === null ? 1 : 0) - (b.rank === null ? 1 : 0)
+      if (a.rank.fits !== b.rank.fits) return a.rank.fits ? -1 : 1
+      return Math.abs(a.rank.shift) - Math.abs(b.rank.shift)
+    })
+    .map((entry) => entry.track)
+}
+
 // Orders the (already filtered) list for display. 'import' returns the list untouched so the
 // drop order survives verbatim; the rest sort a copy. Array.sort is stable, so equal rows
 // keep their import order and toggling sorts never scrambles ties. Untagged artists,
@@ -611,8 +622,10 @@ export function sortTracks(
   sort: TrackSort,
   dir: SortDir = 'asc',
   addedOf?: ReadonlyMap<string, number>,
+  deckA?: DeckAFacts | null,
 ): TrackItem[] {
   if (sort === 'import') return tracks
+  if (sort === 'bestWithA') return deckA ? bestWithA(tracks, deckA) : tracks
   const sign = dir === 'desc' ? -1 : 1
   const sortValue =
     sort === 'dateAdded'

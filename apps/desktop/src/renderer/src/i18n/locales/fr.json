@@ -342,7 +342,8 @@
       "rating": "Étoiles",
       "dateAdded": "Ajoutée",
       "loudness": "Loudness",
-      "album": "Album"
+      "album": "Album",
+      "bestWithA": "Meilleur avec A"
     },
     "position": "Morceau {{current}} sur {{total}}",
     "selectedCount_one": "{{count}} sélectionné",
@@ -560,8 +561,6 @@
     "loadB": "Charger sur B",
     "onB": "Sur B",
     "otherPrograms": "Ils sont dans des logiciels différents",
-    "filterKeyFits": "Tonalité qui s’accorde avec A",
-    "filterBpmNear": "BPM à ±6 % de A",
     "needsA": "Charge un morceau sur A",
     "similarSeed": "Semblables à",
     "pairedWithA": "En paire avec A",

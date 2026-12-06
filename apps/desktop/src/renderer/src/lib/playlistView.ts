@@ -259,6 +259,7 @@ export interface ListScopeContext {
   librarySource: LibrarySource
   sourceProgram: DjProgram | null
   selectedTracks: TrackItem[]
+  deckALoaded: boolean
 }
 
 export interface ListScope {
@@ -290,9 +291,14 @@ export function listScopeFlags({
   librarySource,
   sourceProgram,
   selectedTracks,
+  deckALoaded,
 }: ListScopeContext): ListScope {
   const hasAddedDates = (playlistScope?.addedOf.size ?? 0) > 0
-  const sortBy = pickedSort === 'dateAdded' && !hasAddedDates ? 'import' : pickedSort
+  // A view reopened on Best with A has nothing to rank against until A holds a track.
+  const sortBy =
+    (pickedSort === 'dateAdded' && !hasAddedDates) || (pickedSort === 'bestWithA' && !deckALoaded)
+      ? 'import'
+      : pickedSort
   const listedCount = browser.source ? tracks.length : filesView.length
   const filesAway =
     browser.source !== null &&

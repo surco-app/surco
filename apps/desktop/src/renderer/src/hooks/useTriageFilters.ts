@@ -3,7 +3,7 @@ import { type AppStore, useAppStore } from '../lib/appStore'
 import type { FilterSelection } from '../lib/triage'
 
 interface TriageFilters {
-  // The twelve axes bundled for the filter bar, which toggles one per click.
+  // The ten axes bundled for the filter bar, which toggles one per click.
   filterSelection: FilterSelection
   // The format axis alone: the header's tally needs to clear it when the last track
   // of the filtered format leaves the list.
@@ -26,8 +26,6 @@ export function useTriageFilters(store: AppStore): TriageFilters {
   const selectionFilter = useAppStore(store, (s) => s.selectionFilter)
   const starsFilter = useAppStore(store, (s) => s.starsFilter)
   const formatFilter = useAppStore(store, (s) => s.formatFilter)
-  const keyFitsFilter = useAppStore(store, (s) => s.keyFitsFilter)
-  const bpmNearFilter = useAppStore(store, (s) => s.bpmNearFilter)
   const filterSelection = useMemo<FilterSelection>(
     () => ({
       quality: qualityFilter,
@@ -40,8 +38,6 @@ export function useTriageFilters(store: AppStore): TriageFilters {
       selection: selectionFilter,
       stars: starsFilter,
       format: formatFilter,
-      keyFits: keyFitsFilter,
-      bpmNear: bpmNearFilter,
     }),
     [
       qualityFilter,
@@ -54,8 +50,6 @@ export function useTriageFilters(store: AppStore): TriageFilters {
       selectionFilter,
       starsFilter,
       formatFilter,
-      keyFitsFilter,
-      bpmNearFilter,
     ],
   )
   const setFilterSelection = useCallback(
@@ -71,8 +65,6 @@ export function useTriageFilters(store: AppStore): TriageFilters {
         selectionFilter: next.selection,
         starsFilter: next.stars,
         formatFilter: next.format,
-        keyFitsFilter: next.keyFits,
-        bpmNearFilter: next.bpmNear,
       }),
     [store],
   )

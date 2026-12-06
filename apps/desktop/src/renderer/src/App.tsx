@@ -262,6 +262,7 @@ import {
 import { pathPartners } from './lib/matchingPaths'
 import { type MatchReason, matchOrder } from './lib/matchOrder'
 import { OpenSettingsProvider } from './lib/openSettingsContext'
+import { type Order, orderOnDeckA } from './lib/orderOnDeckA'
 import { outputNamePatches, renderOutputName, titleFormatSummary } from './lib/outputName'
 import {
   type CopiesOpening,
@@ -2796,6 +2797,23 @@ export default function App(): React.JSX.Element {
     [playlistScope, browser.source, filesView],
   )
   const scopeTracks = useMemo(() => distinctById(scopeRows), [scopeRows])
+  const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
+  const mix = useMixDecks(pausePlayer)
+  const stopDecks = useStableCallback(() => {
+    mix.a.pause()
+    mix.b.pause()
+  })
+  stopDecksRef.current = stopDecks
+  const decksPlaying = mix.a.playing || mix.b.playing
+  decksPlayingRef.current = decksPlaying
+  const bpmA = mix.a.track?.bpm
+  const keyA = mix.a.track?.key
+  const loadedA = mix.a.track !== null
+  const filterActive = filterNarrows(filterSelection)
+  const deckAFacts = useMemo(
+    () => (loadedA ? { bpm: bpmA, key: keyA } : null),
+    [loadedA, bpmA, keyA],
+  )
   const {
     hasAddedDates,
     sortBy,
@@ -2823,7 +2841,25 @@ export default function App(): React.JSX.Element {
     librarySource,
     sourceProgram,
     selectedTracks,
+    deckALoaded: loadedA,
   })
+  // The list answers A as it fills: Best with A takes over once, the order the DJ had comes
+  // back when A empties, and an order picked in between stays. A Similar to view lists a
+  // ranking of its own, which an order switched under it would scramble.
+  const orderBeforeA = useRef<Order | null>(null)
+  const wasLoadedA = useRef(false)
+  useEffect(() => {
+    const { sortBy: current, sortDir: currentDir } = store.getState()
+    const { apply, before } = orderOnDeckA(
+      wasLoadedA.current,
+      loadedA,
+      { sortBy: current, sortDir: currentDir },
+      orderBeforeA.current,
+    )
+    wasLoadedA.current = loadedA
+    orderBeforeA.current = before
+    if (apply && similarTo === null) store.setState(apply)
+  }, [loadedA, similarTo, store])
   // Whenever the open playlist's rows change (its arrival after a switch, a row removed
   // from it, a re-read after rekordbox changed it), the selection keeps only rows it shows:
   // the others stay in the collection, and selected they would reach the row menu and
@@ -2954,23 +2990,6 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (autoMarkBatch && autoMarkBatch.list !== openList) dropMarkFilter()
   }, [autoMarkBatch, openList, dropMarkFilter])
-  const pausePlayer = useCallback(() => audioRef.current?.pause(), [audioRef])
-  const mix = useMixDecks(pausePlayer)
-  const stopDecks = useStableCallback(() => {
-    mix.a.pause()
-    mix.b.pause()
-  })
-  stopDecksRef.current = stopDecks
-  const decksPlaying = mix.a.playing || mix.b.playing
-  decksPlayingRef.current = decksPlaying
-  const bpmA = mix.a.track?.bpm
-  const keyA = mix.a.track?.key
-  const loadedA = mix.a.track !== null
-  const filterActive = filterNarrows(filterSelection, loadedA)
-  const deckAFacts = useMemo(
-    () => (loadedA ? { bpm: bpmA, key: keyA } : null),
-    [loadedA, bpmA, keyA],
-  )
   // What the filter asks about a row that the row does not carry: the fields Settings
   // require (the same rule that keeps Convert all off it) and the open playlist's cue drafts.
   const filterFacts = useMemo<FilterFacts>(
@@ -2995,7 +3014,6 @@ export default function App(): React.JSX.Element {
           ? batchMarks?.get(contentId)?.kind
           : undefined
       },
-      deckA: deckAFacts,
     }),
     [
       gridCheckOf,
@@ -3009,7 +3027,6 @@ export default function App(): React.JSX.Element {
       filteredSelection,
       markBatch,
       batchMarks,
-      deckAFacts,
     ],
   )
   const filterFactsRef = useRef(filterFacts)
@@ -3059,13 +3076,7 @@ export default function App(): React.JSX.Element {
   // renders when a pick made under the pointer is still waiting for the order to catch up.
   const listHovered = useRef(false)
   const [heldRelease, setHeldRelease] = useState(0)
-  // With a filter against A on, a new track on A is a new question, so the rows kept from
-  // the last one's answer go.
-  const filterKey =
-    filterSessionKey(filterSelection) +
-    (filterSelection.keyFits || filterSelection.bpmNear
-      ? `|${deckAFacts?.bpm}|${deckAFacts?.key}`
-      : '')
+  const filterKey = filterSessionKey(filterSelection)
   // Filtering and sorting the crate depend on neither the selection nor the pointer, so
   // they run apart from the hold below: picking a row must not pay for sorting every row.
   const {
@@ -3101,6 +3112,7 @@ export default function App(): React.JSX.Element {
         sortBy,
         sortDir,
         playlistScope?.addedOf,
+        deckAFacts,
       ),
       separatorBefore: found.separatorBefore,
       hidesNone: filtered.length === scopeRows.length,
@@ -3118,8 +3130,12 @@ export default function App(): React.JSX.Element {
     similarTo,
     playlistScope?.separatorBefore,
     playlistScope?.addedOf,
+    deckAFacts,
   ])
-  const viewKey = `${filterKey}|${deferredSearch}|${sortBy}|${sortDir}|${openPlaylistId}|${playlistOrder}|${similarTo?.seedId ?? ''}`
+  // Best with A is a new question whenever A holds another track, so the order held for the
+  // picked row is let go then too.
+  const againstA = sortBy === 'bestWithA' ? `${deckAFacts?.bpm}|${deckAFacts?.key}` : ''
+  const viewKey = `${filterKey}|${deferredSearch}|${sortBy}|${sortDir}|${againstA}|${openPlaylistId}|${playlistOrder}|${similarTo?.seedId ?? ''}`
   // biome-ignore lint/correctness/useExhaustiveDependencies: heldRelease is the re-run trigger for the pointer leaving the list; the hover itself is read from its ref.
   const visibleRows = useMemo(() => {
     // While the same track stays selected under the same view, edits re-sort nothing: the

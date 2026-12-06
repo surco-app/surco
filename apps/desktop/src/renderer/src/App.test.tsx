@@ -185,9 +185,9 @@ vi.mock('./components/MixDecks', async (importOriginal) => {
 })
 vi.mock('./lib/triage', async (importOriginal) => {
   const real = await importOriginal<typeof import('./lib/triage')>()
-  const sortTracks: typeof real.sortTracks = (tracks, sortBy, dir) => {
+  const sortTracks: typeof real.sortTracks = (tracks, sortBy, dir, ...against) => {
     sortRuns.count++
-    return real.sortTracks(tracks, sortBy, dir)
+    return real.sortTracks(tracks, sortBy, dir, ...against)
   }
   return { ...real, sortTracks }
 })
@@ -13364,13 +13364,13 @@ describe('App player mode', () => {
     })
     return trackCues
   }
-  async function openPlaylist(): Promise<void> {
+  async function openPlaylist(rows = 2): Promise<void> {
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(rows))
     fireEvent.click(await screen.findByTestId('source-rail-traktor'))
     fireEvent.click(await screen.findByTestId('source-node-u1'))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(rows))
   }
   const toPlayer = () => fireEvent.click(screen.getByTestId('player-switch-player'))
   const rowMenuItem = (index: number, item: string): HTMLElement => {
@@ -13586,17 +13586,23 @@ describe('App player mode', () => {
     }
   })
 
-  // A track landing on A must not push the list's toolbar along: in the player the A filters
-  // are there from the start, dimmed while A is empty.
-  it('keeps the A filters in place in the player before A holds a track', async () => {
+  // A track landing on A must not push the list's toolbar along: the order that depends on A
+  // is in the menu from the start, dimmed while A is empty.
+  it('keeps Best with A in the order menu before A holds a track', async () => {
     openTraktor()
     await openPlaylist()
     toPlayer()
-    expect(screen.getByTestId('filter-key-fits')).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(rowMenuItem(0, 'load-a'))
-    await waitFor(() =>
-      expect(screen.getByTestId('filter-key-fits')).not.toHaveAttribute('aria-disabled'),
+    expect(screen.queryByTestId('filter-key-fits')).toBeNull()
+    fireEvent.click(screen.getByTestId('track-sort'))
+    expect(screen.getByTestId('track-sort-option-bestWithA')).toHaveAttribute(
+      'aria-disabled',
+      'true',
     )
+    fireEvent.keyDown(screen.getByTestId('track-sort-listbox'), { key: 'Escape' })
+    fireEvent.click(rowMenuItem(0, 'load-a'))
+    await waitFor(() => expect(screen.getByTestId('track-sort')).toHaveTextContent('Best with A'))
+    fireEvent.click(screen.getByTestId('track-sort'))
+    expect(screen.getByTestId('track-sort-option-bestWithA')).not.toHaveAttribute('aria-disabled')
   })
 
   describe('dragging a row onto a deck', () => {
@@ -14137,47 +14143,67 @@ describe('App player mode', () => {
     )
   })
 
-  // Finding a B is reading the list against A: each row says how it sits with A and one tap
-  // keeps only the ones that fit, in Lista as well, where the decks keep playing.
-  it('compares every row with the track on A and filters by it', async () => {
-    setApi({
-      pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
-      readTags: vi.fn(async (path: string) =>
-        path === '/m/a.wav'
-          ? { ...emptyMetadata(), bpm: '128', key: '8A' }
-          : { ...emptyMetadata(), bpm: '100', key: '3B' },
-      ),
-      dj: djReads({
-        traktor: {
-          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
-          tree: vi
-            .fn<ProgramReads['tree']>()
-            .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
-          recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
-          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
-            { ...entry('/m/a.wav'), meta: { bpm: '128', key: '8A' } },
-            { ...entry('/m/b.wav'), meta: { bpm: '100', key: '3B' } },
-          ]),
-        },
-      }),
+  // Finding a B is reading the list against A: each row says how it sits with A, and the list
+  // puts the ones that fit first by itself, nothing hidden.
+  describe('best with A', () => {
+    const loadedOnA = async () => {
+      setApi({
+        pickFiles: vi.fn().mockResolvedValue(['/m/b.wav', '/m/c.wav', '/m/a.wav']),
+        readTags: vi.fn(async (path: string) => ({
+          ...emptyMetadata(),
+          ...(path === '/m/a.wav'
+            ? { bpm: '128', key: '8A' }
+            : path === '/m/c.wav'
+              ? { bpm: '130', key: '9A' }
+              : { bpm: '100', key: '3B' }),
+        })),
+        dj: djReads({
+          traktor: {
+            available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+            tree: vi
+              .fn<ProgramReads['tree']>()
+              .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 3 }]),
+            recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
+            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+              { ...entry('/m/b.wav'), meta: { bpm: '100', key: '3B' } },
+              { ...entry('/m/c.wav'), meta: { bpm: '130', key: '9A' } },
+              { ...entry('/m/a.wav'), meta: { bpm: '128', key: '8A' } },
+            ]),
+          },
+        }),
+      })
+      await openPlaylist(3)
+      fireEvent.click(screen.getAllByTestId('track-row')[2])
+      toPlayer()
+    }
+    const titles = () => screen.getAllByTestId('track-title').map((t) => t.textContent)
+
+    it('compares every row with A and lists the best ones first without hiding any', async () => {
+      await loadedOnA()
+      await waitFor(() => expect(screen.getAllByTestId('row-key-fit')).toHaveLength(3))
+      expect(screen.queryByTestId('filter-key-fits')).toBeNull()
+      expect(screen.queryByTestId('filter-bpm-near')).toBeNull()
+      await waitFor(() => expect(titles()).toEqual(['a', 'c', 'b']))
+      expect(screen.getAllByTestId('row-key-fit').map((dot) => dot.dataset.fit)).toEqual([
+        'fits',
+        'fits',
+        'clashes',
+      ])
     })
-    await openPlaylist()
-    expect(screen.queryByTestId('filter-key-fits')).toBeNull()
-    fireEvent.click(screen.getAllByTestId('track-row')[0])
-    toPlayer()
-    await waitFor(() => expect(screen.getAllByTestId('row-key-fit')).toHaveLength(2))
-    expect(screen.getAllByTestId('row-key-fit').map((dot) => dot.dataset.fit)).toEqual([
-      'fits',
-      'clashes',
-    ])
-    fireEvent.click(screen.getByTestId('player-switch-list'))
-    fireEvent.click(screen.getByTestId('filter-bpm-near'))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
-    expect(screen.getByTestId('track-title')).toHaveTextContent(/^a$/)
-    fireEvent.click(screen.getByTestId('filter-bpm-near'))
-    fireEvent.click(screen.getByTestId('filter-key-fits'))
-    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
-    expect(screen.getByTestId('filter-key-fits')).toHaveAttribute('aria-pressed', 'true')
+
+    // A DJ who asked for another order while A is loaded keeps it: the switch is made once, as
+    // A loads, and does not fight back.
+    it('keeps the order the DJ picks while A stays loaded', async () => {
+      await loadedOnA()
+      await waitFor(() => expect(screen.getByTestId('track-sort')).toHaveTextContent('Best with A'))
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      await waitFor(() => expect(titles()).toEqual(['a', 'b', 'c']))
+      fireEvent.click(rowMenuItem(1, 'load-a'))
+      await waitFor(() => expect(screen.getAllByTestId('row-key-fit')).toHaveLength(3))
+      expect(screen.getByTestId('track-sort')).toHaveTextContent('Name')
+      expect(titles()).toEqual(['a', 'b', 'c'])
+    })
   })
 
   // One Esc is one step: back to the list with the row still picked, not also deselected. The
@@ -22944,11 +22970,11 @@ describe('App Similar to list', () => {
     it('Esc leaves Match at the first press and brings the playlist and its sort back', async () => {
       matchApi()
       await openSaturday()
-      sortByArtist()
-      await waitFor(() => expect(titles()).toEqual(['Bravo', 'Alpha']))
-      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
       fireEvent.click(screen.getByTestId('player-switch-player'))
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      sortByArtist()
+      await waitFor(() => expect(titles()).toEqual(['Bravo', 'Alpha']))
       fireEvent.click(screen.getByTestId('rail-match'))
       await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta', 'Bravo', 'Eclair']))
       await waitFor(() =>

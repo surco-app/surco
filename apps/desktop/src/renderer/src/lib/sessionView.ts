@@ -2,11 +2,9 @@ import type { AppStore } from './appStore'
 import type {
   AttentionFilter,
   AutoMarkAttention,
-  BpmNearFilter,
   ConversionFilter,
   DuplicatesFilter,
   FilterSelection,
-  KeyFitsFilter,
   LibraryFilter,
   ListenFilter,
   QualityFilter,
@@ -63,8 +61,6 @@ export function sessionViewOf(
       selection: state.selectionFilter,
       stars: state.starsFilter,
       format: state.formatFilter,
-      keyFits: state.keyFitsFilter,
-      bpmNear: state.bpmNearFilter,
     },
     played: [...state.playedPaths],
   }
@@ -85,8 +81,6 @@ export function viewPatch(view: SessionView): Partial<AppState> {
     selectionFilter: view.filters.selection,
     starsFilter: view.filters.stars,
     formatFilter: view.filters.format,
-    keyFitsFilter: view.filters.keyFits,
-    bpmNearFilter: view.filters.bpmNear,
     playedPaths: new Set(view.played),
   }
 }
@@ -108,6 +102,7 @@ const SORTS: Record<TrackSort, true> = {
   rating: true,
   dateAdded: true,
   loudness: true,
+  bestWithA: true,
 }
 const QUALITY: Record<QualityFilter, true> = {
   suspect: true,
@@ -154,8 +149,6 @@ const TAGS: Record<TagsFilter, true> = {
 const LISTEN: Record<ListenFilter, true> = { unplayed: true, played: true }
 const SELECTION: Record<SelectionFilter, true> = { selected: true }
 const STARS: Record<StarsFilter, true> = { noStars: true, stars3: true, stars4: true, stars5: true }
-const KEY_FITS: Record<KeyFitsFilter, true> = { keyFits: true }
-const BPM_NEAR: Record<BpmNearFilter, true> = { bpmNear: true }
 
 function known<T extends string>(table: Record<T, true>, value: unknown): T | null {
   return typeof value === 'string' && Object.hasOwn(table, value) ? (value as T) : null
@@ -197,8 +190,6 @@ export function parseSessionView(raw: unknown): SessionView | null {
       selection: known(SELECTION, filters.selection),
       stars: known(STARS, filters.stars),
       format: typeof filters.format === 'string' ? filters.format : null,
-      keyFits: known(KEY_FITS, filters.keyFits),
-      bpmNear: known(BPM_NEAR, filters.bpmNear),
     },
     played: parsePaths(view.played),
   }

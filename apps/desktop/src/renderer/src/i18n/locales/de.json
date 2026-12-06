@@ -342,7 +342,8 @@
       "rating": "Sterne",
       "dateAdded": "Hinzugefügt",
       "loudness": "Lautheit",
-      "album": "Album"
+      "album": "Album",
+      "bestWithA": "Beste mit A"
     },
     "position": "Track {{current}} von {{total}}",
     "selectedCount_one": "{{count}} ausgewählt",
@@ -560,8 +561,6 @@
     "loadB": "Auf B laden",
     "onB": "Auf B",
     "otherPrograms": "Sie sind in verschiedenen Programmen",
-    "filterKeyFits": "Tonart, die zu A passt",
-    "filterBpmNear": "BPM bis ±6 % von A",
     "needsA": "Lade einen Track auf A",
     "similarSeed": "Ähnlich wie",
     "pairedWithA": "Paar mit A",
