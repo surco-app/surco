@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import log from 'electron-log/main'
 import ffmpegStatic from 'ffmpeg-static'
 import {
   type Id3v2Tag,
@@ -2580,6 +2581,24 @@ describe('readMeta', () => {
     expect(result).toHaveProperty('foreignTags')
     expect(result.foreignTags).toBeInstanceOf(Array)
     expect(result.foreignTags.length).toBe(0)
+  })
+
+  // A user's report (05/12/2026) carried only "could not read this file": nothing in the log
+  // named the file or why the probe refused it, so the cause could only be guessed. Logged as
+  // an error because a report only carries error entries, with ffprobe's reason rather than
+  // the whole command line it failed on.
+  it('logs which file failed to read and why', async () => {
+    const garbage = join(testDir, 'garbage.mp3')
+    writeFileSync(garbage, Buffer.from('not audio at all, just text'.repeat(40)))
+    const error = vi.spyOn(log, 'error').mockImplementation(() => {})
+
+    const result = await readMeta(garbage)
+
+    expect(result.failed).toBe(true)
+    const line = String(error.mock.calls[0]?.[0])
+    expect(line).toMatch(/^metadata read failed for garbage\.mp3: [^\n]+$/)
+    expect(line).not.toContain('Command failed')
+    error.mockRestore()
   })
 
   it('includes an empty foreignTags array on read failure', async () => {

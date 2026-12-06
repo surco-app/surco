@@ -847,9 +847,13 @@ async function readMetaUncached(input: string, full = true): Promise<MetaRead | 
       foreignTags,
       ...(reviewRaw && { reviewRaw }),
     }
-  } catch {
+  } catch (err) {
     // A probe failure leaves an editable row with no tags/duration/cover — the same
     // degraded state the three granular reads reached when each failed on its own.
+    // Logged as an error because a user's report carries only error entries, and without
+    // this line it showed the refusal to write but never which file failed to read nor why.
+    const reason = firstErrorLine(String((err as { stderr?: unknown })?.stderr ?? '').trim())
+    log.error(`metadata read failed for ${basename(input)}: ${reason || String(err)}`)
     return null
   }
 }
