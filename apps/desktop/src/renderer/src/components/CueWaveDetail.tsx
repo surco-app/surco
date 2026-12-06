@@ -197,8 +197,8 @@ export function CueWaveDetail({
   }
   fit?: boolean
   barNumbers?: boolean
-  // The decks' own waves draw hot cues as djay's flags, a triangle with the cue's name, where
-  // the editor and the waves on top keep the letter box.
+  // The decks' waves draw hot cues as djay's flags, a triangle with the cue's name, where
+  // the editor keeps the letter box.
   flags?: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()

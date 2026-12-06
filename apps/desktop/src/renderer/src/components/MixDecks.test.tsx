@@ -1454,17 +1454,17 @@ describe('the decks laid out as djay', () => {
     for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i])).toBe(true)
   })
 
-  // The deck's own wave draws its cues as djay's: a triangle with the cue's name, not the
-  // letter box the waves on top keep.
-  it("flags the cues on each deck's own wave with their names", () => {
+  // Every wave draws its cues as djay's: a triangle with the cue's name. The letter box on
+  // the waves on top stood over the first digit of a bar number («F 29» for bar 129).
+  it('flags the cues on the waves on top and on each deck\'s own wave with their names', () => {
     const mix = mixOf()
     mix.a = { ...mix.a, cues: [{ ...cue(4_000, 1), name: 'Chorus' }] }
     renderDecks(mix)
     const own = within(deck('a').getByTestId('mix-deck-lane-a'))
-    expect(own.getByTestId('cue-detail-hot-A')).toHaveAttribute('data-flag', 'true')
-    expect(own.getByTestId('cue-detail-flag-A')).toHaveTextContent('Chorus')
-    expect(lane('a').getByTestId('cue-detail-hot-A')).not.toHaveAttribute('data-flag')
-    expect(lane('a').queryByTestId('cue-detail-flag-A')).toBeNull()
+    for (const waves of [own, lane('a')]) {
+      expect(waves.getByTestId('cue-detail-hot-A')).toHaveAttribute('data-flag', 'true')
+      expect(waves.getByTestId('cue-detail-flag-A')).toHaveTextContent('Chorus')
+    }
   })
 
   // The deck's own wave is read against the playhead in its middle, as the waves on top are.

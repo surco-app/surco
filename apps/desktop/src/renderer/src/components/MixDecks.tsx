@@ -308,7 +308,6 @@ function Lane({
   onZoom,
   testid = `mix-lane-${view.letter.toLowerCase()}`,
   countdown = true,
-  flags,
 }: {
   view: DeckView
   zoom: number
@@ -316,7 +315,6 @@ function Lane({
   testid?: string
   // Off on the deck's own wave: the waves on top and the drops pill already say it.
   countdown?: boolean
-  flags?: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const { letter, deck, track, head, analysed, loading, loaded } = view
@@ -369,7 +367,7 @@ function Lane({
                 onZoom={onZoom}
                 fit
                 barNumbers
-                flags={flags}
+                flags
               />
             )}
           </AtHead>
@@ -1102,7 +1100,6 @@ function DeckPanel({
         onZoom={onZoom}
         testid={`mix-deck-wave-${id}`}
         countdown={false}
-        flags
       />
       <span
         data-testid="mix-deck-now"
