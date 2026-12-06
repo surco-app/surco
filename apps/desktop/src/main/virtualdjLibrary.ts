@@ -154,17 +154,11 @@ export function virtualdjListOf(library: VirtualdjLibrary, id: string): Virtuald
   return playlists(library.lists).find((n) => n.id === id)
 }
 
-// Surco's separator is known by its path, as VirtualDJ may not have scanned it yet; a DJ's
-// own, as in rekordbox and Traktor, by what it is: a blank file of a second or two.
-export function virtualdjIsSeparator(
-  path: string,
-  song: VirtualdjSong | undefined,
-  surco?: string,
-): boolean {
-  if (surco && virtualdjPathKey(path) === virtualdjPathKey(surco)) return true
-  return (
-    !!song && song.title.trim() === '' && song.lengthSeconds !== null && song.lengthSeconds <= 2
-  )
+// VirtualDJ has no separators of its own, so a DJ's short untitled file is a jingle or a
+// sample they play. Only Surco's is a break, known by its path as VirtualDJ may not have
+// scanned it yet.
+export function virtualdjIsSeparator(path: string, surco?: string): boolean {
+  return !!surco && virtualdjPathKey(path) === virtualdjPathKey(surco)
 }
 
 function toSource(nodes: VirtualdjNode[], tracks: (paths: string[]) => number): SourceNode[] {
@@ -177,11 +171,9 @@ function toSource(nodes: VirtualdjNode[], tracks: (paths: string[]) => number): 
 }
 
 export function virtualdjTree(library: VirtualdjLibrary, surco?: string): SourceNode[] {
-  const byPath = virtualdjSongsByPath(library.songs)
   return toSource(
     library.lists,
-    (paths) =>
-      paths.filter((p) => !virtualdjIsSeparator(p, byPath.get(virtualdjPathKey(p)), surco)).length,
+    (paths) => paths.filter((p) => !virtualdjIsSeparator(p, surco)).length,
   )
 }
 
@@ -192,9 +184,10 @@ function newestFirst(songs: VirtualdjSong[]): VirtualdjSong[] {
     .map(({ s }) => s)
 }
 
-// Separators VirtualDJ scanned into its database are breaks, not tracks, as in Traktor.
+// Surco's separator, once VirtualDJ scanned it into its database, is a break, not a track,
+// as in Traktor.
 function tracksOf(library: VirtualdjLibrary, surco?: string): VirtualdjSong[] {
-  return library.songs.filter((s) => !virtualdjIsSeparator(s.path, s, surco))
+  return library.songs.filter((s) => !virtualdjIsSeparator(s.path, surco))
 }
 
 function recentSongs(library: VirtualdjLibrary, now: Date, surco?: string): VirtualdjSong[] {
@@ -259,7 +252,7 @@ export function virtualdjPlaylist(
   return list.paths.map((path, i) => {
     const song = byPath.get(virtualdjPathKey(path))
     return {
-      ...entryOf(path, song, virtualdjIsSeparator(path, song, surco)),
+      ...entryOf(path, song, virtualdjIsSeparator(path, surco)),
       linkId: virtualdjLinkId(i, path),
     }
   })

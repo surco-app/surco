@@ -160,10 +160,11 @@ describe('readVirtualdjExportSelection', () => {
   })
 
   // A break named "Surco separator" would show on a CDJ as a track to load, and be counted
-  // as music in the export; Surco's file is known by its path, since VirtualDJ has not
-  // scanned it, and a DJ's own by being blank and a second or two long. Surco's file is a
-  // second long, which the CDJ shows as rekordbox and Traktor exports do.
-  it("exports Surco's separator and a DJ's own as blank, counted-out separators in their place", async () => {
+  // as music in the export; Surco's file is known by its path, since VirtualDJ may not have
+  // scanned it. VirtualDJ has no separators of its own, so a DJ's short untitled file is a
+  // track. Surco's file is a second long, which the CDJ shows as rekordbox and Traktor
+  // exports do.
+  it("exports Surco's separator as a blank, counted-out separator in its place, and a DJ's short file as a track", async () => {
     const surco = '/sep/Surco separator.mp3'
     const lib = made(
       ` <Song FilePath="/m/a.wav" FileSize="1">\r\n  <Tags Title="A" />\r\n  <Infos SongLength="300.0" />\r\n </Song>\r\n` +
@@ -175,12 +176,13 @@ describe('readVirtualdjExportSelection', () => {
     expect(
       sel.playlists[0].trackIds.map((id) => sel.tracks.find((t) => t.id === id)?.path),
     ).toEqual(['/m/a.wav', surco, '/m/b.wav', '/m/own.mp3', '/m/a.wav', surco, '/m/b.wav'])
-    expect(sel.tracks.filter((t) => t.separator)).toHaveLength(2)
-    expect([surco, '/m/own.mp3'].map((p) => byPath.get(p))).toMatchObject([
-      { title: '', separator: true, lengthSec: 1 },
-      { title: '', separator: true, lengthSec: 1 },
+    expect(sel.tracks.filter((t) => t.separator)).toHaveLength(1)
+    expect(byPath.get(surco)).toMatchObject({ title: '', separator: true, lengthSec: 1 })
+    expect(['/m/a.wav', '/m/b.wav', '/m/own.mp3'].map((p) => byPath.get(p)?.separator)).toEqual([
+      false,
+      false,
+      false,
     ])
-    expect(['/m/a.wav', '/m/b.wav'].map((p) => byPath.get(p)?.separator)).toEqual([false, false])
   })
 
   it('writes a hot cue, the loop and the grid into baken XML', async () => {
