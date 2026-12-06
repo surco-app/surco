@@ -1782,87 +1782,7 @@ describe('CueWaveDetail double click on a kick', () => {
   })
 })
 
-describe('CueWaveDetail flags', () => {
-  // The decks' own waves draw cues as djay does: a small triangle in the cue's colour on top,
-  // a thin line down the wave and the cue's name beside it, its letter when it has none.
-  it('draws each hot cue as a triangle with a line and its name', () => {
-    setup({
-      flags: true,
-      cues: [
-        { key: 'a', ms: bar(26), kind: 1, color: 42, pending: false, name: 'Chorus' },
-        { key: 'b', ms: bar(36), kind: 2, color: 22, pending: false },
-      ],
-    })
-    const a = screen.getByTestId('cue-detail-hot-A')
-    expect(a).toHaveAttribute('data-flag', 'true')
-    expect(a).not.toHaveTextContent('A')
-    expect(Number.parseFloat(a.style.width)).toBeGreaterThanOrEqual(12)
-    expect(Number.parseFloat(a.style.height)).toBeGreaterThanOrEqual(20)
-    expect(within(a).getByTestId('cue-detail-triangle-A')).toHaveAttribute('fill', hotCueColor(42))
-    const line = screen.getByTestId('cue-detail-flag-line-A')
-    expect(line.style.left).toBe(a.style.left)
-    expect(line.style.top).toBe('0px')
-    expect(line.style.backgroundColor).not.toBe('')
-    expect(screen.getByTestId('cue-detail-flag-A')).toHaveTextContent('Chorus')
-    expect(screen.getByTestId('cue-detail-flag-B')).toHaveTextContent('B')
-  })
-
-  // Two names never overlap: one runs up to the next flag and is cut there, and one with no
-  // room hides while its triangle stays.
-  it('cuts a name at the next flag and hides one with no room', () => {
-    setup({
-      flags: true,
-      cues: [
-        { key: 'a', ms: bar(26), kind: 1, color: 42, pending: false, name: 'Chorus' },
-        { key: 'b', ms: bar(26) + 1000, kind: 2, color: 22, pending: false, name: 'Break' },
-        { key: 'c', ms: bar(26) + 4000, kind: 3, color: 22, pending: false, name: 'Drop' },
-      ],
-    })
-    expect(screen.queryByTestId('cue-detail-flag-A')).toBeNull()
-    expect(screen.getByTestId('cue-detail-hot-A')).toBeInTheDocument()
-    expect(screen.getByTestId('cue-detail-flag-B').style.maxWidth).toBe('21.5px')
-    expect(screen.getByTestId('cue-detail-flag-C')).toHaveTextContent('Drop')
-  })
-
-  // A flag is the same mark as the box was: selected, warned off the grid, dragged and
-  // never placing a cue where it is pressed.
-  it('keeps what the box did', () => {
-    const onMoveMark = vi.fn<(key: string, ms: number) => void>()
-    const onPlace = vi.fn<(ms: number) => void>()
-    setup({
-      flags: true,
-      cues: [{ key: 'b', ms: bar(36), kind: 2, color: 22, pending: false }],
-      selected: 'b',
-      offGrid: ['b'],
-      movable: ['b'],
-      onMoveMark,
-      onPlace,
-    })
-    const mark = screen.getByTestId('cue-detail-hot-B')
-    expect(mark).toHaveAttribute('data-selected', 'true')
-    expect(mark).toHaveAttribute('data-off-grid', 'true')
-    expect(mark).toHaveAttribute('data-mark', 'true')
-    fireEvent.mouseDown(mark, { button: 0, clientX: 300 })
-    fireEvent.mouseMove(window, { clientX: 352 })
-    fireEvent.mouseUp(window, { clientX: 352 })
-    expect(onMoveMark).toHaveBeenCalledWith('b', bar(38))
-    expect(onPlace).not.toHaveBeenCalled()
-  })
-
-  // A flag on a bar line stood over that bar's number and read «1A»: the cue's name wins
-  // and the numbers under it step aside, the rest stay.
-  it('hides the bar numbers a flag covers', () => {
-    const numbers = () => screen.getAllByTestId('mix-bar-number').map((n) => Number(n.dataset.ms))
-    const cues = [{ key: 'a', ms: bar(28), kind: 1, color: 42, pending: false, name: 'Chorus' }]
-    const { unmount } = setup({ barNumbers: true, bars: 12, cues })
-    expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(28), bar(29)]))
-    unmount()
-    setup({ barNumbers: true, bars: 12, flags: true, cues })
-    expect(numbers()).not.toContain(bar(28))
-    expect(numbers()).not.toContain(bar(29))
-    expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(30)]))
-  })
-
+describe('CueWaveDetail bar numbers', () => {
   // On a narrow deck the numbers of neighbouring bars ran into each other («125126127»): they
   // thin out to every other bar, or fewer, so each one reads on its own.
   const numberGaps = () => {
@@ -1885,11 +1805,5 @@ describe('CueWaveDetail flags', () => {
     const early = numberGaps()
     rerender({ playheadMs: bar(150) })
     expect(numberGaps()).toEqual(early)
-  })
-
-  it('keeps the letter boxes where flags are not asked for', () => {
-    setup({ cues: [{ key: 'b', ms: bar(36), kind: 2, color: 22, pending: false, name: 'Drop' }] })
-    expect(screen.getByTestId('cue-detail-hot-B')).toHaveTextContent('B')
-    expect(screen.queryByTestId('cue-detail-flag-B')).toBeNull()
   })
 })

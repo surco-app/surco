@@ -12,10 +12,6 @@ import { type DetailSource, paintWave, waveColumns } from '../lib/cueDetail'
 import {
   type CueGhost,
   droppedStyle,
-  FLAG_HIT_PX,
-  FLAG_LABEL_INSET_PX,
-  flagLabelRoom,
-  flagSpans,
   GHOST_OPACITY,
   GONE_OPACITY,
   markStyle,
@@ -158,7 +154,6 @@ export function CueWaveDetail({
   gridDrag,
   fit,
   barNumbers,
-  flags,
 }: {
   source: DetailSource | null
   grid: { ms: number; beat: number }[]
@@ -197,9 +192,6 @@ export function CueWaveDetail({
   }
   fit?: boolean
   barNumbers?: boolean
-  // The decks' own waves draw hot cues as djay's flags, a triangle with the cue's name, where
-  // the editor and the waves on top keep the letter box.
-  flags?: boolean
 }): React.JSX.Element {
   const { t } = useTranslation()
   const stageRef = useRef<HTMLDivElement>(null)
@@ -639,21 +631,6 @@ export function CueWaveDetail({
     span,
   )
   const pendingOf = new Map(cues.map((c) => [c.key, c.pending]))
-  const nameOf = new Map(cues.map((c) => [c.key, c.name]))
-  const labelRoom = flags ? flagLabelRoom(hot, stageWidth) : null
-  const labelOf = (h: { key: string; letter: string }) => nameOf.get(h.key) || h.letter
-  const flagged = labelRoom
-    ? flagSpans(
-        hot.map((h) => ({ at: h.at, text: labelOf(h), room: labelRoom.get(h.key) ?? null })),
-        stageWidth,
-      )
-    : []
-  // A bar number under a flag read as part of the cue's name: the flag keeps the room.
-  const underFlag = (ms: number): boolean => {
-    const x = ((ms - fromMs) / span) * stageWidth + BAR_NUMBER_INSET_PX
-    const end = x + String(barNumberOf.get(ms)).length * BAR_NUMBER_DIGIT_PX
-    return flagged.some(([from, to]) => x < to && end > from)
-  }
   const ghost = visibleGhost(rawGhost, cues)
   const pct = (ms: number): string => `${((ms - fromMs) / span) * 100}%`
   const gone = new Set(ghost?.gone ?? [])
@@ -824,8 +801,7 @@ export function CueWaveDetail({
                   ms >= fromMs &&
                   ms <= toMs &&
                   i % numberEvery === 0 &&
-                  barNumberOf.has(ms) &&
-                  !underFlag(ms),
+                  barNumberOf.has(ms),
               )
               .map((ms) => (
                 <span
@@ -925,81 +901,6 @@ export function CueWaveDetail({
             />
           ))}
           {hot.map((h) => {
-            if (labelRoom) {
-              const room = labelRoom.get(h.key) ?? null
-              return (
-                <Fragment key={`h${h.key}`}>
-                  <span
-                    data-testid={`cue-detail-flag-line-${h.letter}`}
-                    aria-hidden="true"
-                    style={{
-                      left: `${h.at}%`,
-                      top: '0px',
-                      backgroundColor: h.colour,
-                      ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),
-                    }}
-                    className="pointer-events-none absolute bottom-0 z-10 w-px"
-                  />
-                  <span
-                    role="img"
-                    data-testid={`cue-detail-hot-${h.letter}`}
-                    data-mark="true"
-                    data-flag="true"
-                    data-off-grid={offGrid?.includes(h.key) ? 'true' : 'false'}
-                    data-gone={gone.has(h.key) ? 'true' : 'false'}
-                    data-pending={pendingOf.get(h.key) ? 'true' : 'false'}
-                    data-selected={selected === h.key ? 'true' : 'false'}
-                    aria-hidden="true"
-                    onContextMenu={(e) => markMenu(h.key, e)}
-                    {...grab(h.key)}
-                    style={{
-                      left: `${h.at}%`,
-                      top: '0px',
-                      width: `${FLAG_HIT_PX.width}px`,
-                      height: `${FLAG_HIT_PX.height}px`,
-                      transform: 'translateX(-50%)',
-                      ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),
-                      ...(movable?.includes(h.key) && onMoveMark ? { cursor: 'ew-resize' } : {}),
-                    }}
-                    className="absolute z-10 flex justify-center"
-                  >
-                    {/* The box's ring has no triangle to go round: selection and a cue off the
-                        grid outline the triangle itself. */}
-                    <svg width="11" height="9" viewBox="0 0 11 9" aria-hidden="true">
-                      <path
-                        data-testid={`cue-detail-triangle-${h.letter}`}
-                        d="M1 1H10L5.5 8Z"
-                        fill={h.colour}
-                        stroke={
-                          selected === h.key
-                            ? 'var(--color-fg)'
-                            : offGrid?.includes(h.key)
-                              ? 'var(--color-warn)'
-                              : h.colour
-                        }
-                        strokeWidth="1.5"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </span>
-                  {room !== null && (
-                    <span
-                      data-testid={`cue-detail-flag-${h.letter}`}
-                      aria-hidden="true"
-                      style={{
-                        left: `calc(${h.at}% + ${FLAG_LABEL_INSET_PX}px)`,
-                        top: '0px',
-                        maxWidth: Number.isFinite(room) ? `${room}px` : undefined,
-                        ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),
-                      }}
-                      className="pointer-events-none absolute z-10 truncate text-[10px] font-semibold leading-[14px] text-[var(--color-fg)]"
-                    >
-                      {labelOf(h)}
-                    </span>
-                  )}
-                </Fragment>
-              )
-            }
             return (
               <span
                 key={`h${h.key}`}

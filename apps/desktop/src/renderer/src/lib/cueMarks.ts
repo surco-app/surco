@@ -116,52 +116,6 @@ export function placeCues(
   return { hot, calls }
 }
 
-// djay's flag on the decks' own waves: the triangle is small, but the box that takes the
-// pointer around it is as wide as the letter box was and reaches into the wave.
-export const FLAG_HIT_PX = { width: 12, height: 20 }
-const FLAG_GAP_PX = 2
-// Where a name starts: past the triangle's box and a small gap.
-export const FLAG_LABEL_INSET_PX = FLAG_HIT_PX.width / 2 + FLAG_GAP_PX
-// Under this a name shows less than its first letter, so it is hidden and the triangle stays.
-const FLAG_LABEL_MIN_PX = 12
-
-// How wide each flag's name may run, from beside its triangle up to the next flag's, so two
-// names never overlap; null hides a name with no room. Unmeasured, every name stays whole.
-export function flagLabelRoom(
-  flags: { key: string; at: number }[],
-  widthPx: number,
-): Map<string, number | null> {
-  if (!(widthPx > 0)) return new Map(flags.map((f) => [f.key, Number.POSITIVE_INFINITY]))
-  const xs = flags.map((f) => ({ key: f.key, x: (f.at / 100) * widthPx })).sort((a, b) => a.x - b.x)
-  return new Map(
-    xs.map((f, i) => {
-      const next = xs[i + 1]
-      const end = next ? next.x - FLAG_LABEL_INSET_PX : widthPx
-      const room = end - (f.x + FLAG_LABEL_INSET_PX)
-      return [f.key, room < FLAG_LABEL_MIN_PX ? null : room]
-    }),
-  )
-}
-
-// Wider than a 10 px semibold letter on average, so a bar number half under a name hides too.
-const FLAG_CHAR_PX = 6.5
-
-// The stretch of the wave each flag takes, its triangle and its name, in px from the left.
-export function flagSpans(
-  flags: { at: number; text: string; room: number | null }[],
-  widthPx: number,
-): [number, number][] {
-  if (!(widthPx > 0)) return []
-  return flags.map((f) => {
-    const x = (f.at / 100) * widthPx
-    const name = f.room === null ? 0 : Math.min(f.room, f.text.length * FLAG_CHAR_PX)
-    return [
-      x - FLAG_HIT_PX.width / 2,
-      x + (name > 0 ? FLAG_LABEL_INSET_PX + name : FLAG_HIT_PX.width / 2),
-    ]
-  })
-}
-
 const MARK_HALF_PX = 6
 
 export function markStyle(at: number): { left: string; top: string; transform: string } {
