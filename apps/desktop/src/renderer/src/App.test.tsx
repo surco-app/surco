@@ -13234,6 +13234,9 @@ describe('App player mode', () => {
     playlist = vi
       .fn<ProgramReads['playlist']>()
       .mockResolvedValue([entry('/m/a.wav'), entry('/m/b.wav')]),
+    tree: Awaited<ReturnType<ProgramReads['tree']>> = [
+      { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
+    ],
   ) {
     setApi({
       pickFiles: vi.fn().mockResolvedValue(['/m/a.wav', '/m/b.wav']),
@@ -13241,9 +13244,7 @@ describe('App player mode', () => {
       dj: djReads({
         traktor: {
           available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
-          tree: vi
-            .fn<ProgramReads['tree']>()
-            .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }]),
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue(tree),
           recentCount: vi.fn<ProgramReads['recentCount']>().mockResolvedValue(0),
           playlist,
         },
@@ -13291,7 +13292,9 @@ describe('App player mode', () => {
     expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-waves', 'true')
     toPlayer()
     expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-waves', 'false')
-    expect(screen.getByTestId('sidebar')).toHaveAttribute('data-density', 'compact')
+    // The rows' tight padding, cover and text sizes are Tailwind's compact: variants, which
+    // only a compact density above them turns on.
+    expect(screen.getAllByTestId('track-row')[0].closest('[data-density="compact"]')).not.toBeNull()
     fireEvent.contextMenu(screen.getByTestId('track-list-header'))
     fireEvent.click(screen.getByTestId('view-menu-list-waves'))
     expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-waves', 'false')
@@ -13299,7 +13302,7 @@ describe('App player mode', () => {
     fireEvent.click(screen.getByTestId('view-menu-backdrop'))
     fireEvent.click(screen.getByTestId('player-switch-list'))
     expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-waves', 'true')
-    expect(screen.getByTestId('sidebar')).not.toHaveAttribute('data-density')
+    expect(screen.getAllByTestId('track-row')[0].closest('[data-density="compact"]')).toBeNull()
   })
 
   // A DJ who enters before the program's collection has been read must still find the picked
@@ -13324,6 +13327,60 @@ describe('App player mode', () => {
     await act(async () => all([entry('/m/a.wav'), entry('/m/b.wav')]))
     await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
     expect(read).toHaveBeenCalledWith('traktor:HD/:m/:b.wav')
+  })
+
+  // A DJ who has moved to another row while the collection was read has moved on: the track
+  // picked on entering must not land on A late and cut into what they are doing.
+  it('loads nothing on A when another row is picked before the collection arrives', async () => {
+    let all: (entries: ReturnType<typeof entry>[]) => void = () => {}
+    const late = new Promise<ReturnType<typeof entry>[]>((resolve) => {
+      all = resolve
+    })
+    openTraktor(
+      undefined,
+      vi
+        .fn<ProgramReads['playlist']>()
+        .mockImplementation((id) =>
+          id === ALL_TRACKS_ID ? late : Promise.resolve([entry('/m/a.wav'), entry('/m/b.wav')]),
+        ),
+    )
+    await openPlaylist()
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    toPlayer()
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    await act(async () => all([entry('/m/a.wav'), entry('/m/b.wav')]))
+    // Long enough for a load to reach the deck's head, as it does in the test above.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 200)))
+    expect(screen.getByTestId('mix-deck-a')).not.toHaveTextContent('a.wav')
+    expect(screen.getByTestId('mix-deck-a')).not.toHaveTextContent('b.wav')
+  })
+
+  // A playlist read while in the player draws its loading rows as tight as the rows that
+  // replace them, or the list jumps when they land.
+  it('draws a loading playlist as tight as its rows in the player', async () => {
+    let land: (entries: ReturnType<typeof entry>[]) => void = () => {}
+    const late = new Promise<ReturnType<typeof entry>[]>((resolve) => {
+      land = resolve
+    })
+    openTraktor(
+      undefined,
+      vi
+        .fn<ProgramReads['playlist']>()
+        .mockImplementation((id) =>
+          id === 'u2' ? late : Promise.resolve([entry('/m/a.wav'), entry('/m/b.wav')]),
+        ),
+      [
+        { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
+        { id: 'u2', name: 'Sunday', kind: 'playlist', count: 2 },
+      ],
+    )
+    await openPlaylist()
+    toPlayer()
+    fireEvent.click(screen.getByTestId('source-node-u2'))
+    const loading = await screen.findByTestId('source-playlist-loading')
+    expect(loading.closest('[data-density="compact"]')).not.toBeNull()
+    expect(within(loading).queryByTestId('track-row-skeleton-wave')).toBeNull()
+    await act(async () => land([entry('/m/a.wav'), entry('/m/b.wav')]))
   })
 
   // The rail under the decks is as short as the list: with names it pushed «Suenan como» and
