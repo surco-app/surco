@@ -874,9 +874,7 @@ function DeckPanel({
   // The verdict is B's alone: B is the track being tried against A, so on A it would only
   // say the same thing twice.
   const hint = letter === 'B' && track && other ? keyHint(track.key, other.key) : null
-  const mirrored = letter === 'B'
   const id = letter.toLowerCase()
-  const flow = { flexDirection: mirrored ? 'row-reverse' : 'row' } as const
   const [rowOver, setRowOver] = useState(false)
   // Chromium often gives an OS drag's leave no relatedTarget, so crossing onto one of the
   // deck's own controls read as leaving it: the enters and leaves are counted instead.
@@ -897,32 +895,17 @@ function DeckPanel({
     loopAt < BEAT_SIZES.length - 1 ? () => deck.setLoopBeats(BEAT_SIZES[loopAt + 1]) : undefined
   const pitch = deck.pitch
   const heading = (
-    <div
-      data-testid={`mix-head-${id}`}
-      style={{
-        flexDirection: mirrored ? 'row-reverse' : 'row',
-        textAlign: mirrored ? 'right' : 'left',
-      }}
-      className="flex h-10 shrink-0 min-w-0 items-center gap-2.5"
-    >
+    <div data-testid={`mix-head-${id}`} className="flex h-10 shrink-0 min-w-0 items-center gap-2.5">
       {/* The letter's badge pokes 4 px out of the cover: the cover steps in by as much so
-          B's, on the outer edge, does not spill past the deck. */}
-      <span className={`relative shrink-0 ${mirrored ? 'mr-1' : 'ml-1'}`}>
+          A's, on the outer edge, does not spill past the deck. */}
+      <span className="relative ml-1 shrink-0">
         <TrackCover path={track?.path ?? null} size={40} radius={8} testid={`mix-cover-${id}`} />
-        <span
-          className={`absolute -bottom-1 rounded-[5px] ring-2 ring-[var(--color-panel)] ${mirrored ? '-right-1' : '-left-1'}`}
-        >
+        <span className="absolute -bottom-1 -left-1 rounded-[5px] ring-2 ring-[var(--color-panel)]">
           <Badge letter={letter} dim={!track} small />
         </span>
       </span>
-      {/* The pencil edits the title, so it stands right after it, mirrored on B. */}
-      <div
-        data-testid={`mix-title-${id}`}
-        style={{
-          flexDirection: mirrored ? 'row-reverse' : 'row',
-        }}
-        className="flex min-w-0 flex-1 items-center gap-1.5"
-      >
+      {/* The pencil edits the title, so it stands right after it. */}
+      <div data-testid={`mix-title-${id}`} className="flex min-w-0 flex-1 items-center gap-1.5">
         {track && (
           <div className="flex min-w-0 flex-col">
             <span className="truncate text-base leading-5 font-semibold text-fg">
@@ -948,11 +931,8 @@ function DeckPanel({
       </div>
       <div
         data-testid={`mix-head-time-${id}`}
-        style={{
-          minWidth: '7ch',
-          alignItems: mirrored ? 'flex-start' : 'flex-end',
-        }}
-        className="flex shrink-0 flex-col tabular-nums"
+        style={{ minWidth: '7ch' }}
+        className="flex shrink-0 flex-col items-end tabular-nums"
       >
         <span className="h-5 text-base leading-5 font-semibold text-fg">
           {loaded && (
@@ -1141,7 +1121,6 @@ function DeckPanel({
     // djay's transport: each group its own size, spread over the deck with room between them.
     <div
       data-testid={`mix-transport-${id}`}
-      style={flow}
       className="flex shrink-0 items-start justify-between gap-1.5"
     >
       <Named>
@@ -1239,11 +1218,10 @@ function DeckPanel({
   )
   const stack = (
     <div
-      key="stack"
       data-testid={`mix-stack-${id}`}
       // The deck's own wave takes what the rest leaves of it.
       style={{ height }}
-      className={`row-start-1 flex min-w-0 flex-col gap-1 ${mirrored ? 'col-start-2' : 'col-start-1'}`}
+      className="col-start-1 row-start-1 flex min-w-0 flex-col gap-1"
     >
       {heading}
       <span
@@ -1259,12 +1237,9 @@ function DeckPanel({
   )
   const column = (
     <div
-      key="column"
       data-testid={`mix-tempo-column-${id}`}
       // A thin line parts it from the deck, as djay's.
-      className={`row-start-1 flex w-24 min-w-0 flex-col gap-1 border-[var(--color-line)] ${
-        mirrored ? 'col-start-1 border-r pr-3' : 'col-start-2 border-l pl-3'
-      }`}
+      className="col-start-2 row-start-1 flex w-24 min-w-0 flex-col gap-1 border-l border-[var(--color-line)] pl-3"
     >
       <button
         type="button"
@@ -1342,8 +1317,8 @@ function DeckPanel({
       </div>
     </div>
   )
-  // Outside in: the deck, then its tempo column beside the mixer, where djay keeps what the
-  // DJ rides while mixing. B is A seen in a mirror.
+  // The deck, then its tempo column on its right, the same on A and B as djay's: Vicent finds
+  // every control of B where he found it on A.
   return (
     <section
       data-testid={`mix-deck-${id}`}
@@ -1373,25 +1348,21 @@ function DeckPanel({
         onRow.load(row)
       }}
       className={`col-span-2 row-start-1 grid min-w-0 grid-cols-subgrid ${
-        mirrored ? 'col-start-4' : 'col-start-1'
+        letter === 'B' ? 'col-start-4' : 'col-start-1'
       }`}
     >
-      {mirrored ? [column, stack] : [stack, column]}
+      {stack}
+      {column}
       {/* Where the row lands: the deck's own column washed in its colour over its dimmed
           controls, never the mixer beside it. Its own grid cell, empty but for an absolute
           layer, so showing it moves nothing; the panel takes the drop. */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none relative z-20 row-start-1 ${mirrored ? 'col-start-2' : 'col-start-1'}`}
-      >
+      <div aria-hidden="true" className="pointer-events-none relative z-20 col-start-1 row-start-1">
         <div
           data-testid="mix-deck-veil"
           style={{ '--veil-tone': TONE[letter], opacity: rowOver ? 1 : 0 } as React.CSSProperties}
-          // Only towards the mixer does it reach past the deck: on the outer edge it would spill
-          // past the deck's own width.
-          className={`deck-veil absolute -inset-y-1.5 flex items-center justify-center rounded-xl ${
-            mirrored ? 'right-0 -left-1.5' : 'left-0 -right-1.5'
-          }`}
+          // It reaches past the deck only into the gap before its tempo column: on the left it
+          // would spill past A's outer edge, or over the mixer on B.
+          className="deck-veil absolute -inset-y-1.5 -right-1.5 left-0 flex items-center justify-center rounded-xl"
         >
           <span className="flex items-center gap-1.5 rounded-full bg-[var(--color-panel)] py-1 pr-3 pl-1.5 text-xs font-semibold text-fg shadow-[var(--shadow-float)]">
             <Badge letter={letter} small />
@@ -1738,8 +1709,8 @@ function useMixKeys(mix: Decks, a: DeckActions, b: DeckActions): void {
 }
 
 // The player's mix: both zoomed waves stacked edge to edge on top so the beats stand one above
-// the other, and the two decks below them mirrored, A on the left and B on the right. Only
-// loading a track changes them.
+// the other, and the two decks below them laid out alike, A on the left and B on the right, with
+// the mixer between them. Only loading a track changes them.
 export function MixDecks({
   mix,
   onSave,
@@ -1797,7 +1768,7 @@ export function MixDecks({
           </span>
         </div>
       )}
-      <div className="mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_170px_auto_minmax(0,1fr)] gap-3">
+      <div className="mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_170px_minmax(0,1fr)_auto] gap-3">
         <DeckPanel
           view={a}
           actions={actionsA}

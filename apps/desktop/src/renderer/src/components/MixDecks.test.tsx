@@ -915,12 +915,14 @@ describe('the two decks', () => {
   })
 
   // B is the track being tried against A, so the verdict is B's alone; on A it would only
-  // repeat it. B mirrors A, its cover at the outer edge, so each deck reads from its side.
-  it("mirrors deck B's header and says whether its key fits A", () => {
+  // repeat it. B's header reads as A's, as djay's: Vicent finds each part where he found it on A.
+  it('heads deck B as A and says whether its key fits A', () => {
     renderDecks(mixOf({ b: deckOf({ ...ALIKE[0], key: '9A' }) }))
     const head = deck('b').getByTestId('mix-head-b')
-    expect(head).toHaveStyle({ flexDirection: 'row-reverse', textAlign: 'right' })
-    expect(deck('a').getByTestId('mix-head-a')).toHaveStyle({ flexDirection: 'row' })
+    for (const part of ['head', 'title', 'head-time'])
+      expect(deck('b').getByTestId(`mix-${part}-b`).getAttribute('style')).toBe(
+        deck('a').getByTestId(`mix-${part}-a`).getAttribute('style'),
+      )
     expect(within(head).getByTestId('mix-key')).toHaveTextContent('9A')
     expect(within(head).getByTestId('mix-key-hint')).toHaveTextContent(
       i18n.t('editor.matchingMixFits'),
@@ -1044,6 +1046,19 @@ describe('the two decks', () => {
     expect(precedes('mix-mixer', 'mix-tempo-column-b')).toBeTruthy()
     expect(precedes('mix-transport-b', 'mix-fader')).toBeTruthy()
     expect(within(screen.getByTestId('mix-mixer')).queryByTestId('mix-fader')).toBeNull()
+  })
+
+  // djay's transport reads Play, CUE, loop and jump from the left on both decks: on B, mirrored,
+  // Vicent reached for Play where A keeps its jump.
+  it("lays out B's transport and cover as A's", () => {
+    renderDecks(mixOf({ b: deckOf(undefined) }))
+    expect(deck('b').getByTestId('mix-transport-b').getAttribute('style')).toBe(
+      deck('a').getByTestId('mix-transport-a').getAttribute('style'),
+    )
+    for (const box of ['parentElement', 'nextElementSibling'] as const)
+      expect(deck('b').getByTestId('mix-cover-b')[box]?.className).toBe(
+        deck('a').getByTestId('mix-cover-a')[box]?.className,
+      )
   })
 
   // Moving the controls into the djay layout must not change what any of them does on
@@ -1172,17 +1187,21 @@ describe('the decks laid out as djay', () => {
     }
   })
 
-  // The tempo is what the DJ rides while the mixer is in reach, so each deck's tempo column
-  // stands between the deck and the mixer, B's mirrored on the other side of it.
-  it('puts each tempo column between its deck and the mixer', () => {
+  // As djay's, both decks are laid out the same: each tempo column on its deck's right, so A's
+  // stands by the mixer and B's at the far right edge. Only the mixer is mirrored.
+  it("puts each tempo column on its deck's right", () => {
     renderDecks(mixOf())
     const center = screen.getByTestId('mix-center')
     const columnA = screen.getByTestId('mix-tempo-column-a')
     const columnB = screen.getByTestId('mix-tempo-column-b')
     expect(follows(screen.getByTestId('mix-stack-a'), columnA)).toBe(true)
     expect(follows(columnA, center)).toBe(true)
-    expect(follows(center, columnB)).toBe(true)
-    expect(follows(columnB, screen.getByTestId('mix-stack-b'))).toBe(true)
+    expect(follows(center, screen.getByTestId('mix-stack-b'))).toBe(true)
+    expect(follows(screen.getByTestId('mix-stack-b'), columnB)).toBe(true)
+    expect(columnB.className).toBe(columnA.className)
+    expect(screen.getByTestId('mix-stack-b').className).toBe(
+      screen.getByTestId('mix-stack-a').className,
+    )
     for (const letter of ['a', 'b'] as const) {
       const column = within(screen.getByTestId(`mix-tempo-column-${letter}`))
       for (const id of [
