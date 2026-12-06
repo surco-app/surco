@@ -322,16 +322,17 @@ export function RailSource({
 }
 
 // What goes with the track on a deck: its saved pairs, its history and its sound-alikes. Off
-// only with A empty, never because of the sound engine, as the pairs need none.
+// only with A empty, never because of the sound engine, as the pairs need none, and never while
+// open: Match for B outlives A being emptied, and this is the icon that closes it.
 export function RailMatch({
   on,
   onPick,
-  off,
+  loaded,
   deck,
 }: {
   on: boolean
   onPick: () => void
-  off?: string
+  loaded: boolean
   deck: 'a' | 'b'
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -343,7 +344,7 @@ export function RailMatch({
       on={on}
       onPick={onPick}
       testid="rail-match"
-      off={off}
+      off={on || loaded ? undefined : tr('player.needsA')}
     />
   )
 }

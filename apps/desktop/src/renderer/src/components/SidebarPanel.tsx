@@ -169,7 +169,7 @@ export function SidebarPanel({
               <RailMatch
                 on={player.matching}
                 onPick={player.onMatch}
-                off={player.loaded ? undefined : tr('player.needsA')}
+                loaded={player.loaded}
                 deck={player.deck}
               />
             </>

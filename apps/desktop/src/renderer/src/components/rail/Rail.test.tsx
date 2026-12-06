@@ -80,7 +80,7 @@ function ListRail({
           <RailMatch
             on={player.matching}
             onPick={player.onMatch}
-            off={player.loaded ? undefined : i18n.t('player.needsA')}
+            loaded={player.loaded}
             deck={player.deck}
           />
         </>
@@ -625,6 +625,15 @@ describe('Rail', () => {
       expect(hoverTooltip(button)).toContain(i18n.t('player.needsA'))
       fireEvent.click(button)
       expect(props.onMatch).not.toHaveBeenCalled()
+    })
+
+    // Match open for B outlives A being emptied: the icon that shows it open must still close it.
+    it('lets an open Match close with A empty', () => {
+      const props = renderTools({ loaded: false, matching: true, deck: 'b' })
+      const button = screen.getByTestId('rail-match')
+      expect(button).not.toHaveAttribute('aria-disabled')
+      fireEvent.click(button)
+      expect(props.onMatch).toHaveBeenCalledTimes(1)
     })
 
     // The saved pairs and the history need no sound engine, so with a track on A the icon
