@@ -29,7 +29,7 @@ import { HOT_KINDS } from '../../../shared/cueRules'
 import { hotCueColor, PAD_LETTER_COLOR } from '../../../shared/rekordboxCueColors'
 import type { CollectionTrack, CueWaveColumn } from '../../../shared/types'
 import type { Beats, MixDecks as Decks, MixDeckControls, TempoRange } from '../hooks/useMixDecks'
-import { useGrabbedRange } from '../hooks/useGrabbedRange'
+import { THUMB_PX, useGrabbedRange } from '../hooks/useGrabbedRange'
 import { useCueWaveDetail, useCueWaveFine, useTrackCues } from '../hooks/useTrackCues'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import {
@@ -627,7 +627,7 @@ function TempoSlider({
     min: -deck.range,
     max: deck.range,
     step: TEMPO_STEP,
-    thumbPx: 10,
+    thumbPx: THUMB_PX.tempo,
     axis: 'y',
     onValue: (pct) => deck.setTempo(Math.abs(pct) < deck.range * DETENT ? 0 : pct),
   })
@@ -1487,7 +1487,7 @@ function Channel({
   const grabbed = useGrabbedRange({
     min: 0,
     max: 100,
-    thumbPx: 12,
+    thumbPx: THUMB_PX.channel,
     axis: 'y',
     flip: true,
     onValue: (v) => deck.setFader(v / 100),
@@ -1582,7 +1582,7 @@ function Crossfader({ mix }: { mix: Decks }): React.JSX.Element {
   const grabbed = useGrabbedRange({
     min: 0,
     max: 100,
-    thumbPx: 10,
+    thumbPx: THUMB_PX.cross,
     axis: 'x',
     onValue: (v) => mix.setFade(v / 100),
   })

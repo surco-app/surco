@@ -198,7 +198,10 @@ const sized = (el: HTMLElement, width: number, height: number) => {
   el.getBoundingClientRect = () => new DOMRect(0, 0, width, height)
 }
 const press = (type: string, el: HTMLElement, at: { clientX?: number; clientY?: number } = {}) =>
-  fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...at }))
+  fireEvent(
+    el,
+    new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, ...at }),
+  )
 const grab = (el: HTMLElement, at: { clientX?: number; clientY?: number }) =>
   press('pointerdown', el, at)
 

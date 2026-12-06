@@ -1,5 +1,12 @@
 import { useRef } from 'react'
 
+// The handle's length along its track for each fader, as index.css draws it (the thumb rules of
+// .mix-range); a test holds the two together.
+export const THUMB_PX = { tempo: 10, channel: 12, cross: 10 }
+
+// A finger or a worn mouse lands a little off the handle and still means to take it.
+const GRAB_SLOP_PX = 6
+
 // A native range jumps to wherever its track is pressed, and a drag recentres the handle under
 // the pointer: on a mixer that is a volume or tempo jump mid-mix. Here the handle is taken only
 // where it is, and then follows how far the pointer travels from where it was taken. Keys,
@@ -22,7 +29,7 @@ export function useGrabbedRange({
   flip?: boolean
   onValue: (value: number) => void
 }) {
-  const held = useRef<{ id: number; offset: number } | null>(null)
+  const held = useRef<{ id: number; offset: number; sent: number | null } | null>(null)
   const coord = (e: React.PointerEvent<HTMLInputElement>) => (axis === 'x' ? e.clientX : e.clientY)
   const span = (el: HTMLInputElement) => {
     const rect = el.getBoundingClientRect()
@@ -42,13 +49,18 @@ export function useGrabbedRange({
       const el = e.currentTarget
       el.focus({ preventScroll: true })
       const offset = coord(e) - centreOf(el)
-      if (Math.abs(offset) > thumbPx / 2) return
+      if (Math.abs(offset) > thumbPx / 2 + GRAB_SLOP_PX) return
       el.setPointerCapture(e.pointerId)
-      held.current = { id: e.pointerId, offset }
+      held.current = { id: e.pointerId, offset, sent: null }
     },
     onPointerMove: (e: React.PointerEvent<HTMLInputElement>) => {
       const grab = held.current
       if (!grab || grab.id !== e.pointerId) return
+      // The button went up where this input could not hear it: the handle is let go.
+      if (e.buttons === 0) {
+        held.current = null
+        return
+      }
       const { start, length } = span(e.currentTarget)
       const travel = Math.max(length - thumbPx, 1)
       const share = Math.min(
@@ -56,7 +68,10 @@ export function useGrabbedRange({
         1,
       )
       const raw = min + (flip ? 1 - share : share) * (max - min)
-      onValue(Math.min(Math.max(min + Math.round((raw - min) / step) * step, min), max))
+      const value = Math.min(Math.max(min + Math.round((raw - min) / step) * step, min), max)
+      if (value === grab.sent) return
+      grab.sent = value
+      onValue(value)
     },
     onPointerUp: (e: React.PointerEvent<HTMLInputElement>) => {
       if (held.current?.id !== e.pointerId) return
@@ -64,6 +79,9 @@ export function useGrabbedRange({
       e.currentTarget.releasePointerCapture(e.pointerId)
     },
     onPointerCancel: (e: React.PointerEvent<HTMLInputElement>) => {
+      if (held.current?.id === e.pointerId) held.current = null
+    },
+    onLostPointerCapture: (e: React.PointerEvent<HTMLInputElement>) => {
       if (held.current?.id === e.pointerId) held.current = null
     },
   }

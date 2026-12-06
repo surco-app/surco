@@ -646,6 +646,7 @@ textarea {
   -webkit-appearance: none;
   appearance: none;
   background: transparent;
+  touch-action: none;
 }
 .mix-range::-webkit-slider-runnable-track {
   height: 100%;
