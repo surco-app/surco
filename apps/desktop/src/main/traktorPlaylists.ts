@@ -275,7 +275,7 @@ function newestFirst(tracks: Track[]): Track[] {
 
 function recentTracks(nml: string, now: Date): Track[] {
   const since = recentSince(now)
-  return newestFirst(collection(nml).filter((t) => t.imported >= since))
+  return newestFirst(collection(nml).filter((t) => t.imported >= since && !isSeparator(t)))
 }
 
 export function readTraktorRecentCount(nml: string, now: Date = new Date()): number {

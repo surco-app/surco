@@ -332,6 +332,19 @@ describe('recently added', () => {
       '/Users/dj/Music/b.flac',
     ])
   })
+
+  // Surco adds its separator to the collection dated the day it is first used, so it would
+  // top Recently added as a nameless second of silence.
+  it('leaves a separator imported lately out, as All tracks does', () => {
+    const doc = nml(
+      [...tracks, { file: 'sep.mp3', title: '', playtime: '1', imported: '2026/10/25' }],
+      [],
+    )
+    expect(readTraktorRecentCount(doc, now)).toBe(3)
+    expect(
+      readTraktorPlaylist(doc, RECENTLY_ADDED_ID, 'Macintosh HD', now).map((e) => e.path),
+    ).not.toContain('/Users/dj/Music/sep.mp3')
+  })
 })
 
 describe('all tracks', () => {
