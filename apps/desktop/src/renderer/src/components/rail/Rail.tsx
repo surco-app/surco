@@ -209,7 +209,6 @@ export function RailItem({
   onPick,
   hideable,
   off,
-  dimmed = false,
   dot,
   dropOver = false,
   testid = `source-rail-${id}`,
@@ -223,7 +222,6 @@ export function RailItem({
   hideable?: PlaylistSource
   // Why it cannot be used now, while it cannot.
   off?: string
-  dimmed?: boolean
   dot?: React.ReactNode
   dropOver?: boolean
   testid?: string
@@ -239,7 +237,6 @@ export function RailItem({
       aria-label={label}
       aria-disabled={off !== undefined || undefined}
       aria-description={off}
-      data-dimmed={dimmed || undefined}
       data-drop-over={dropOver || undefined}
       onClick={off === undefined ? onPick : undefined}
       onContextMenu={(e) => {
@@ -257,7 +254,7 @@ export function RailItem({
         showNames ? 'w-[64px] pt-1.5 pb-1 compact:pt-1 compact:pb-0.5' : 'h-10 w-10'
       } ${
         on ? 'bg-[var(--color-accent-soft)] text-fg' : 'text-fg-faint hover:bg-[var(--color-hover)]'
-      } ${off !== undefined || dimmed ? 'opacity-40' : ''} drop-rail`}
+      } ${off !== undefined ? 'opacity-40' : ''} drop-rail`}
     >
       {icon}
       {dot}

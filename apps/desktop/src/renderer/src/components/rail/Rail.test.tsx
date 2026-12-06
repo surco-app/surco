@@ -628,10 +628,9 @@ describe('Rail', () => {
     })
 
     // The saved pairs and the history need no sound engine, so with a track on A the icon
-    // never looks off.
-    it('never dims Match while A holds a track', () => {
+    // is always usable.
+    it('keeps Match usable while A holds a track', () => {
       renderTools({})
-      expect(screen.getByTestId('rail-match')).not.toHaveAttribute('data-dimmed')
       expect(screen.getByTestId('rail-match')).not.toHaveAttribute('aria-disabled')
     })
   })

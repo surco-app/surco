@@ -22761,6 +22761,17 @@ describe('App Similar to list', () => {
       await waitFor(() => expect(window.api.similar.enable).toHaveBeenCalledTimes(1))
     })
 
+    // A ranking that fails is no reason to hide what is known for sure: the saved pairs and the
+    // history still list, rather than a skeleton that never ends.
+    it('Match still shows the pairs when ranking the sound-alikes fails', async () => {
+      const rank = matchApi()
+      rank.mockRejectedValue(new Error('engine'))
+      await toPlayerWithAlpha()
+      fireEvent.click(screen.getByTestId('rail-match'))
+      await waitFor(() => expect(titles()).toEqual(['Charlie', 'Delta']))
+      expect(reasons()).toEqual(['saved', 'played'])
+    })
+
     // An empty list with no word reads as a broken view.
     it('a track with nothing to suggest says so', async () => {
       similarApi({ ranked: [] })
@@ -22789,7 +22800,6 @@ describe('App Similar to list', () => {
       })
       await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
       expect(screen.getByTestId('rail-match')).not.toHaveAttribute('aria-disabled')
-      expect(screen.getByTestId('rail-match')).not.toHaveAttribute('data-dimmed')
     })
 
     // The first suggestion holds the focus as Match opens, so one Esc leaves it, with the

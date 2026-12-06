@@ -713,6 +713,7 @@ export default function App(): React.JSX.Element {
   const closeSimilar = useCallback(() => {
     focusSeedId.current = null
     setSimilarTo(null)
+    setMatchFrozen(null)
     const before = sortBeforeSimilar.current
     sortBeforeSimilar.current = null
     if (before) store.setState(before)
@@ -4798,7 +4799,16 @@ export default function App(): React.JSX.Element {
     matchingSuggestions,
     suggestionTracks,
   ])
-  useEffect(() => setMatchPairs(matchPairsRead), [matchPairsRead])
+  // A read under way (savedPairsOf briefly undefined after a save) keeps the seed's last pairs,
+  // or a row just marked saved would flick back to its old mark.
+  useEffect(
+    () =>
+      setMatchPairs(
+        (last) =>
+          matchPairsRead ?? (matchSeedId && last?.seedId === matchSeedId ? last : undefined),
+      ),
+    [matchPairsRead, matchSeedId],
+  )
   // Why each row of Match is there, as frozen at its opening, except that a pair saved since
   // reads as saved: the one change that moves no row.
   const matchReason = useMemo(() => {

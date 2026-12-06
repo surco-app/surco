@@ -61,6 +61,16 @@ describe('useSimilarTracks', () => {
     )
   })
 
+  // A list waiting on a ranking that never comes stays in its skeleton for good: a failed one
+  // answers with no tracks, and the rest of the view shows.
+  it('answers with no tracks when the ranking fails', async () => {
+    withRank(vi.fn<Rank>(async () => Promise.reject(new Error('engine'))))
+    const { result } = renderHook(() => useSimilarTracks('/m/seed.wav', COLLECTION, 6), {
+      wrapper: wrapper(),
+    })
+    await waitFor(() => expect(result.current).toEqual([]), { timeout: 5000 })
+  })
+
   it('stays idle without a seed or a collection, so a closed or off feature costs no ranking', () => {
     const rank = vi.fn<Rank>(async () => [])
     withRank(rank)
