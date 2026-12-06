@@ -1796,6 +1796,48 @@ describe('CueWaveDetail bar numbers', () => {
     expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(29)]))
   })
 
+  const numbers = () => screen.getAllByTestId('mix-bar-number').map((n) => Number(n.dataset.ms))
+
+  // A CALL on a bar line stood over the number as «▼29» did: its triangle keeps the room too.
+  it('hides the bar number a CALL triangle covers', () => {
+    setup({
+      barNumbers: true,
+      bars: 12,
+      cues: [{ key: 'm', ms: bar(28), kind: 0, color: null, pending: false }],
+    })
+    expect(numbers()).not.toContain(bar(28))
+    expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(29)]))
+  })
+
+  // A square at the edge of the wave is held 6 px in, so it reaches over the number just inside
+  // it, which a square centred on the edge itself would miss.
+  it('hides the number beside a square held 6 px in from the edge', () => {
+    setup({
+      barNumbers: true,
+      bars: 14,
+      cues: [{ key: 'a', ms: bar(39), kind: 1, color: 42, pending: false }],
+    })
+    expect(numbers()).not.toContain(bar(38))
+  })
+
+  // The square stays where it is drawn while it is dragged, a line shows where it will land,
+  // so the number under the square stays hidden and the one under the line is not touched.
+  it('keeps hiding the number under a square while it is dragged', () => {
+    setup({
+      barNumbers: true,
+      bars: 12,
+      cues: [{ key: 'a', ms: bar(28), kind: 1, color: 42, pending: false }],
+      movable: ['a'],
+      onMoveMark: vi.fn(),
+    })
+    fireEvent.mouseDown(screen.getByTestId('cue-detail-hot-A'), { button: 0, clientX: 67 })
+    fireEvent.mouseMove(window, { clientX: 267 })
+    expect(screen.getByTestId('cue-detail-drag-ghost')).toBeInTheDocument()
+    expect(numbers()).not.toContain(bar(28))
+    expect(numbers()).toEqual(expect.arrayContaining([bar(27), bar(34)]))
+    fireEvent.mouseUp(window, { clientX: 267 })
+  })
+
   // On a narrow deck the numbers of neighbouring bars ran into each other («125126127»): they
   // thin out to every other bar, or fewer, so each one reads on its own.
   const numberGaps = () => {

@@ -59,6 +59,7 @@ const MIN_BAR_GAP_PX = 10
 const PHRASE_BARS = 4
 const BAR_NUMBER_INSET_PX = 4
 const BAR_NUMBER_DIGIT_PX = 6
+const CALL_MARK_HALF_PX = 5
 const ZOOM_BUTTON =
   'press flex h-6 w-6 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg disabled:pointer-events-none disabled:opacity-40'
 
@@ -633,18 +634,23 @@ export function CueWaveDetail({
     span,
   )
   const pendingOf = new Map(cues.map((c) => [c.key, c.pending]))
-  // A bar number under a cue's square read as part of it («F 29» for bar 129): the square keeps
-  // the room. The square sits where markStyle clamps it, so one at an edge covers what is there.
-  const underSquare = (ms: number): boolean => {
+  // A bar number under a cue's mark read as part of it («F 29» for bar 129, «▼29» for a CALL):
+  // the mark keeps the room. Each sits where markStyle clamps it, so one at an edge covers what
+  // is there.
+  const underMark = (ms: number): boolean => {
     if (!(stageWidth > 0)) return false
     const x = ((ms - fromMs) / span) * stageWidth + BAR_NUMBER_INSET_PX
     const end = x + String(barNumberOf.get(ms)).length * BAR_NUMBER_DIGIT_PX
-    return hot.some((h) => {
+    const marks = [
+      ...hot.map((h) => ({ at: h.at, half: HOT_MARK_PX.wave / 2 })),
+      ...calls.map((c) => ({ at: c.at, half: CALL_MARK_HALF_PX })),
+    ]
+    return marks.some((m) => {
       const centre = Math.min(
-        Math.max((h.at / 100) * stageWidth, MARK_HALF_PX),
+        Math.max((m.at / 100) * stageWidth, MARK_HALF_PX),
         stageWidth - MARK_HALF_PX,
       )
-      return x < centre + HOT_MARK_PX.wave / 2 && end > centre - HOT_MARK_PX.wave / 2
+      return x < centre + m.half && end > centre - m.half
     })
   }
   const ghost = visibleGhost(rawGhost, cues)
@@ -818,7 +824,7 @@ export function CueWaveDetail({
                   ms <= toMs &&
                   i % numberEvery === 0 &&
                   barNumberOf.has(ms) &&
-                  !underSquare(ms),
+                  !underMark(ms),
               )
               .map((ms) => (
                 <span
