@@ -126,24 +126,17 @@ export const FLAG_LABEL_INSET_PX = FLAG_HIT_PX.width / 2 + FLAG_GAP_PX
 const FLAG_LABEL_MIN_PX = 12
 
 // How wide each flag's name may run, from beside its triangle up to the next flag's, so two
-// names never overlap; null hides a name with no room. A CALL triangle further on stops a name
-// like a flag does; one paired under the flag is at its own x and stops nothing. Unmeasured,
-// every name stays whole.
+// names never overlap; null hides a name with no room. Unmeasured, every name stays whole.
 export function flagLabelRoom(
   flags: { key: string; at: number }[],
   widthPx: number,
-  calls: { at: number }[] = [],
 ): Map<string, number | null> {
   if (!(widthPx > 0)) return new Map(flags.map((f) => [f.key, Number.POSITIVE_INFINITY]))
   const xs = flags.map((f) => ({ key: f.key, x: (f.at / 100) * widthPx })).sort((a, b) => a.x - b.x)
-  const callXs = calls.map((c) => (c.at / 100) * widthPx)
   return new Map(
     xs.map((f, i) => {
-      const next = Math.min(
-        xs[i + 1]?.x ?? Number.POSITIVE_INFINITY,
-        ...callXs.filter((x) => x > f.x),
-      )
-      const end = Number.isFinite(next) ? next - FLAG_LABEL_INSET_PX : widthPx
+      const next = xs[i + 1]
+      const end = next ? next.x - FLAG_LABEL_INSET_PX : widthPx
       const room = end - (f.x + FLAG_LABEL_INSET_PX)
       return [f.key, room < FLAG_LABEL_MIN_PX ? null : room]
     }),

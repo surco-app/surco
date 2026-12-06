@@ -640,7 +640,7 @@ export function CueWaveDetail({
   )
   const pendingOf = new Map(cues.map((c) => [c.key, c.pending]))
   const nameOf = new Map(cues.map((c) => [c.key, c.name]))
-  const labelRoom = flags ? flagLabelRoom(hot, stageWidth, calls) : null
+  const labelRoom = flags ? flagLabelRoom(hot, stageWidth) : null
   const labelOf = (h: { key: string; letter: string }) => nameOf.get(h.key) || h.letter
   const flagged = labelRoom
     ? flagSpans(

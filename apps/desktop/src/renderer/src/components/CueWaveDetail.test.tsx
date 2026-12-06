@@ -1824,19 +1824,6 @@ describe('CueWaveDetail flags', () => {
     expect(screen.getByTestId('cue-detail-flag-C')).toHaveTextContent('Drop')
   })
 
-  // A CALL triangle between two flags stands over a long name just as a flag would.
-  it('cuts a name at a CALL mark before the next flag', () => {
-    setup({
-      flags: true,
-      cues: [
-        { key: 'a', ms: bar(26), kind: 1, color: 42, pending: false, name: 'A long name' },
-        { key: 'm', ms: bar(30), kind: 0, color: null, pending: false },
-        { key: 'c', ms: bar(38), kind: 3, color: 22, pending: false, name: 'Drop' },
-      ],
-    })
-    expect(screen.getByTestId('cue-detail-flag-A').style.maxWidth).toBe('84px')
-  })
-
   // A flag is the same mark as the box was: selected, warned off the grid, dragged and
   // never placing a cue where it is pressed.
   it('keeps what the box did', () => {
