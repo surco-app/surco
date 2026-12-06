@@ -41,6 +41,7 @@ import { isRekordboxRunning } from './rekordboxProcess'
 import { createRekordboxQueue } from './rekordboxQueue'
 import type { CommentOp, QueueOp } from './rekordboxQueueOps'
 import { createSessionBackup, restoreCollection } from './rekordboxSessionBackup'
+import { readExportSelection } from './usbExportSource'
 
 const NOW = new Date('2026-10-15T18:00:00.000Z')
 const MOVE: RekordboxPlaylistEdit = {
@@ -1336,6 +1337,37 @@ describe('separators between Matching blocks in a new playlist', () => {
     const sep = String(rows[0].ID)
     expect(contents(path, first.createdId as string)).toEqual(['101', sep, '102', sep, '103'])
     expect(contents(path, second.createdId as string)).toEqual(['101', sep, '102', sep, '103'])
+  })
+
+  // On a CDJ the break must still sit between the blocks, be copied once however often it
+  // is used, and never be counted as music; every USB count leaves out what reads as one.
+  it('takes the breaks to a USB as one blank separator, in place and out of the counts', async () => {
+    const path = await collection(OWN_SEPARATOR_GONE)
+    const surco = await surcoFacts()
+    const refs = [
+      { contentId: '101', paths: [] },
+      SEP,
+      { contentId: '102', paths: [] },
+      SEP,
+      { contentId: '103', paths: [] },
+    ]
+    const first = await create(path, refs, surco, 'Uno')
+    const second = await create(path, refs, surco, 'Dos')
+    const sep = String(rowsOf(path, surco.path)[0].ID)
+    const db = openRekordboxDb(path, { readonly: true })
+    if (!db) throw new Error('did not open')
+    try {
+      const sel = readExportSelection(db, [first.createdId as string, second.createdId as string])
+      expect(sel.playlists.map((p) => p.trackIds)).toEqual([
+        ['101', sep, '102', sep, '103'],
+        ['101', sep, '102', sep, '103'],
+      ])
+      const separators = sel.tracks.filter((t) => t.separator)
+      expect(separators.map((t) => [t.id, t.title])).toEqual([[sep, '']])
+      expect(sel.tracks.filter((t) => !t.separator).map((t) => t.id)).toEqual(['101', '102', '103'])
+    } finally {
+      db.close()
+    }
   })
 
   // A block left empty by a duplicate or a track the collection lacks would show as a
