@@ -555,8 +555,8 @@
     "list": "Liste",
     "mode": "Player",
     "needsLibrary": "Der Player braucht die Wellenform und das Beatgrid einer DJ-Bibliothek",
-    "loadA": "Auf Deck A laden",
-    "loadB": "Auf Deck B laden",
+    "loadA": "Auf A laden",
+    "loadB": "Auf B laden",
     "onB": "Auf B",
     "otherPrograms": "Sie sind in verschiedenen Programmen",
     "filterKeyFits": "Tonart, die zu A passt",
@@ -570,7 +570,11 @@
     "back": "Zurück zu den Decks",
     "stopDecks": "Beide Decks stoppen",
     "edit": "Bearbeiten",
-    "editOff": "Nicht in der offenen Liste"
+    "editOff": "Nicht in der offenen Liste",
+    "offMissing": "Die Datei fehlt",
+    "offLibrary": "Nicht in der Bibliothek des Programms",
+    "dropHint": "Zieh einen Track hierher oder drück {{key}}",
+    "dropHintNoKey": "Zieh einen Track hierher"
   },
   "commands": {
     "add": "Dateien hinzufügen",
@@ -1076,7 +1080,6 @@
     "matchingMixSync": "Synchronisieren",
     "matchingMixCue": "Zurück zum Cue-Punkt",
     "matchingMixPitch": "{{pitch}} %",
-    "matchingMixEmpty": "Wähl unten einen Track, um ihn hier zu laden",
     "mixDropIn": "Drop in {{bars}} Takten",
     "matchingMixTogether_one": "Beide Drops in {{count}} Takt",
     "matchingMixTogether_other": "Beide Drops in {{count}} Takten",

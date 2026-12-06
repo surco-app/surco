@@ -555,8 +555,8 @@
     "list": "リスト",
     "mode": "プレイヤー",
     "needsLibrary": "プレイヤーにはDJライブラリの波形とグリッドが必要です",
-    "loadA": "デッキAに読み込む",
-    "loadB": "デッキBに読み込む",
+    "loadA": "Aに読み込む",
+    "loadB": "Bに読み込む",
     "onB": "デッキB",
     "otherPrograms": "別々のプログラムの曲です",
     "filterKeyFits": "Aに合うキー",
@@ -570,7 +570,11 @@
     "back": "デッキに戻る",
     "stopDecks": "両方のデッキを停止",
     "edit": "編集",
-    "editOff": "開いているリストにありません"
+    "editOff": "開いているリストにありません",
+    "offMissing": "ファイルが見つかりません",
+    "offLibrary": "このソフトのライブラリにありません",
+    "dropHint": "トラックをドラッグするか{{key}}を押す",
+    "dropHintNoKey": "ここにトラックをドラッグ"
   },
   "commands": {
     "add": "ファイル追加",
@@ -1076,7 +1080,6 @@
     "matchingMixSync": "シンク",
     "matchingMixCue": "キューポイントに戻る",
     "matchingMixPitch": "{{pitch}}%",
-    "matchingMixEmpty": "下のトラックを選ぶとここに読み込まれます",
     "mixDropIn": "{{bars}} 小節後にドロップ",
     "matchingMixTogether_one": "{{count}} 小節後に両方のドロップ",
     "matchingMixTogether_other": "{{count}} 小節後に両方のドロップ",

@@ -555,8 +555,8 @@
     "list": "Lista",
     "mode": "Reproductor",
     "needsLibrary": "El reproductor necesita la onda y la rejilla de una biblioteca DJ",
-    "loadA": "Cargar en el deck A",
-    "loadB": "Cargar en el deck B",
+    "loadA": "Cargar en A",
+    "loadB": "Cargar en B",
     "onB": "En B",
     "otherPrograms": "Están en programas distintos",
     "filterKeyFits": "Tono que encaja con A",
@@ -570,7 +570,11 @@
     "back": "Volver a los decks",
     "stopDecks": "Parar los dos decks",
     "edit": "Editar",
-    "editOff": "No está en la lista abierta"
+    "editOff": "No está en la lista abierta",
+    "offMissing": "Falta el archivo",
+    "offLibrary": "No está en la biblioteca del programa",
+    "dropHint": "Arrastra una pista o pulsa {{key}}",
+    "dropHintNoKey": "Arrastra una pista aquí"
   },
   "commands": {
     "add": "Añadir archivos",
@@ -1076,7 +1080,6 @@
     "matchingMixSync": "Sincronizar",
     "matchingMixCue": "Volver al punto de cue",
     "matchingMixPitch": "{{pitch}} %",
-    "matchingMixEmpty": "Elige una pista abajo para cargarla aquí",
     "mixDropIn": "drop en {{bars}} compases",
     "matchingMixTogether_one": "Los dos drops en {{count}} compás",
     "matchingMixTogether_other": "Los dos drops en {{count}} compases",

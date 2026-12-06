@@ -182,7 +182,7 @@ describe('the two decks', () => {
     const mix = mixOf({ b: deckOf(undefined) })
     const { onSave } = renderDecks(mix)
     expect(deck('b').getByTestId('mix-deck-empty')).toHaveTextContent(
-      i18n.t('editor.matchingMixEmpty'),
+      i18n.t('player.dropHintNoKey'),
     )
     expect(deck('b').getByTestId('mix-cue')).toHaveAttribute('aria-disabled', 'true')
     expect(lane('b').getByTestId('mix-detail-slot')).toBeInTheDocument()
@@ -195,6 +195,28 @@ describe('the two decks', () => {
     expect(save).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(save)
     expect(onSave).not.toHaveBeenCalled()
+  })
+
+  // The rows lost their →A and →B: an empty deck says how a track gets there, by dragging it
+  // or with its own key.
+  it('the empty deck says how to load it', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PlayerDecks
+          mix={mixOf({ a: deckOf(undefined), b: deckOf(undefined) })}
+          onList={vi.fn()}
+          onSave={vi.fn()}
+          edit={{}}
+          loadKeys={{ a: '⇧←', b: '⇧→' }}
+        />
+      </QueryClientProvider>,
+    )
+    expect(deck('a').getByTestId('mix-deck-empty')).toHaveTextContent(
+      i18n.t('player.dropHint', { key: '⇧←' }),
+    )
+    expect(deck('b').getByTestId('mix-deck-empty')).toHaveTextContent(
+      i18n.t('player.dropHint', { key: '⇧→' }),
+    )
   })
 
   // The DJ finds a deck by its cover, at the head of the deck, with its PLAY and CUE below in

@@ -816,6 +816,7 @@ function DeckPanel({
   saveOff,
   onEdit,
   onRow,
+  loadKey,
   compact,
   short,
 }: {
@@ -831,6 +832,8 @@ function DeckPanel({
   // row in the open list to pick.
   onEdit?: () => void
   onRow?: { takes: (id: string) => boolean; load: (id: string) => void }
+  // The key that loads the picked row here, empty when the DJ unbound it.
+  loadKey?: string
   compact: boolean
   // The bar sits between the heads and overviews, which step aside for it; the strips below
   // keep their width, or the pads' times were cut to «0:5».
@@ -1038,7 +1041,7 @@ function DeckPanel({
               // Two lines fit the head's 40 px, so a narrow deck still reads the whole hint.
               className="line-clamp-2 min-w-0 flex-1 text-xs leading-4 text-fg-faint"
             >
-              {tr('editor.matchingMixEmpty')}
+              {loadKey ? tr('player.dropHint', { key: loadKey }) : tr('player.dropHintNoKey')}
             </span>
           )}
           <button
@@ -1567,6 +1570,7 @@ export function MixDecks({
   onList,
   edit = {},
   rows,
+  loadKeys,
   compact,
   short = false,
 }: {
@@ -1575,6 +1579,7 @@ export function MixDecks({
   onList: () => void
   edit?: { a?: () => void; b?: () => void }
   rows?: RowDrop
+  loadKeys?: { a: string; b: string }
   compact: boolean
   short?: boolean
 }): React.JSX.Element {
@@ -1636,6 +1641,7 @@ export function MixDecks({
           onMaster={() => mix.setMaster('a')}
           onEdit={edit.a}
           onRow={rows && { takes: rows.takes, load: rows.a }}
+          loadKey={loadKeys?.a}
           compact={compact}
           short={short}
         />
@@ -1675,6 +1681,7 @@ export function MixDecks({
           }
           onEdit={edit.b}
           onRow={rows && { takes: rows.takes, load: rows.b }}
+          loadKey={loadKeys?.b}
           compact={compact}
           short={short}
         />
@@ -1690,12 +1697,14 @@ export function PlayerDecks({
   onSave,
   edit,
   rows,
+  loadKeys,
 }: {
   mix: Decks
   onList: () => void
   onSave: (track: CollectionTrack) => void
   edit: { a?: () => void; b?: () => void }
   rows?: RowDrop
+  loadKeys?: { a: string; b: string }
 }): React.JSX.Element {
   const compact = useCompactDecks()
   const short = useShortDecks()
@@ -1712,6 +1721,7 @@ export function PlayerDecks({
         onSave={onSave}
         edit={edit}
         rows={rows}
+        loadKeys={loadKeys}
       />
     </div>
   )

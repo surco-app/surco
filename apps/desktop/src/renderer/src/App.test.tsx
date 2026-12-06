@@ -13286,6 +13286,10 @@ describe('App player mode', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
   }
   const toPlayer = () => fireEvent.click(screen.getByTestId('player-switch-player'))
+  const rowMenuItem = (index: number, item: string): HTMLElement => {
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[index])
+    return screen.getByTestId(`track-menu-${item}`)
+  }
 
   // The player is another way of seeing the same tab, not another place: the playlist, the
   // list and the picked row are the ones the DJ left, both ways.
@@ -13459,7 +13463,7 @@ describe('App player mode', () => {
     await openPlaylist()
     toPlayer()
     expect(screen.getByTestId('filter-key-fits')).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(screen.getAllByTestId('row-load-a')[0])
+    fireEvent.click(rowMenuItem(0, 'load-a'))
     await waitFor(() =>
       expect(screen.getByTestId('filter-key-fits')).not.toHaveAttribute('aria-disabled'),
     )
@@ -13477,7 +13481,7 @@ describe('App player mode', () => {
     }
 
     // Vicent asked for it testing the player: grabbing the row he sees and letting go on a deck
-    // is the direct way to put it there, the same load →A does. The OS drag may
+    // is the direct way to put it there, the same load ⇧← does. The OS drag may
     // bring the row's file back down on the deck: that is the load, not files to import.
     it("loads the dragged row on A when it's dropped on deck A", async () => {
       openTraktor()
@@ -13616,6 +13620,57 @@ describe('App player mode', () => {
     expect(processTrack).not.toHaveBeenCalled()
     fireEvent.keyDown(screen.getAllByTestId('track-row')[1], { key: 'Enter', ctrlKey: true })
     await waitFor(() => expect(processTrack).toHaveBeenCalled())
+  })
+
+  // The rows keep no buttons in the player: the menu loads the row on either deck and takes it
+  // to the editor in Lista, each item with its key.
+  it('the row menu loads the row on A or B and opens it in the editor', async () => {
+    openTraktor()
+    await openPlaylist()
+    toPlayer()
+    expect(screen.queryByTestId('row-load-a')).toBeNull()
+    const loadB = rowMenuItem(0, 'load-b')
+    expect(screen.getByTestId('track-menu-load-b-key')).toHaveTextContent('Shift+→')
+    fireEvent.click(loadB)
+    await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('a.wav'))
+    fireEvent.click(rowMenuItem(1, 'load-a'))
+    await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
+    fireEvent.click(rowMenuItem(1, 'edit'))
+    expect(screen.queryByTestId('mix-decks')).toBeNull()
+    expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
+  })
+
+  // A row whose file is gone has nothing for a deck to play: its menu says so on the dimmed
+  // loads instead of loading silence.
+  it("the row menu dims loading for a row the decks can't take", async () => {
+    openTraktor()
+    const readMeta = window.api.readMeta
+    Object.assign(window.api, {
+      readMeta: vi.fn(async (path: string) =>
+        path.endsWith('b.wav')
+          ? {
+              tags: emptyMetadata(),
+              duration: null,
+              cover: null,
+              foreignTags: [],
+              failed: true,
+              missing: true,
+            }
+          : readMeta(path),
+      ),
+    })
+    await openPlaylist()
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('data-file-missing', 'true'),
+    )
+    toPlayer()
+    const off = rowMenuItem(1, 'load-a')
+    expect(off).toHaveAttribute('aria-disabled', 'true')
+    expect(off).toHaveTextContent(i18n.t('player.offMissing'))
+    fireEvent.click(off)
+    await act(async () => {})
+    expect(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-deck-empty')).toBeVisible()
   })
 
   // The player is for finding pairs: the editor would take the room the list needs.
@@ -13796,7 +13851,7 @@ describe('App player mode', () => {
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     fireEvent.click(screen.getAllByTestId('track-row')[1])
     toPlayer()
-    fireEvent.click(screen.getAllByTestId('row-load-b')[0])
+    fireEvent.doubleClick(screen.getAllByTestId('track-row')[0])
     for (const letter of ['a', 'b'])
       await waitFor(() =>
         expect(
@@ -13815,7 +13870,7 @@ describe('App player mode', () => {
     fireEvent.click(screen.getAllByTestId('track-row')[1])
     toPlayer()
     await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
-    fireEvent.click(screen.getAllByTestId('row-load-b')[0])
+    fireEvent.doubleClick(screen.getAllByTestId('track-row')[0])
     await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('a.wav'))
     expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-on-deck', 'b')
     expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('data-on-deck', 'a')
@@ -14044,7 +14099,7 @@ describe('App player mode', () => {
     it('edits a row without the open small player stopping the decks', async () => {
       const deckA = await playA({ heard: true })
       const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
-      fireEvent.click(screen.getAllByTestId('row-edit')[0])
+      fireEvent.click(rowMenuItem(0, 'edit'))
       expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
       expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
       expect(small.src).not.toContain('a.wav')
@@ -14091,7 +14146,7 @@ describe('App player mode', () => {
       expect(screen.getByTestId('player-pill')).toBeInTheDocument()
     })
 
-    // Over a playing A the dropped row comes in on B on the beat, as →B brings it, so the DJ
+    // Over a playing A the dropped row comes in on B on the beat, as ⇧→ brings it, so the DJ
     // hears the pair at once instead of starting B by hand.
     it('loads the dragged row on B, on the bar when A plays', async () => {
       await playA()
@@ -14113,7 +14168,7 @@ describe('App player mode', () => {
     // A row's own Editar does the same for a row not on any deck.
     it('edits a row in the list from the player without stopping the decks', async () => {
       const deckA = await playA()
-      fireEvent.click(screen.getAllByTestId('row-edit')[0])
+      fireEvent.click(rowMenuItem(0, 'edit'))
       expect(screen.queryByTestId('mix-decks')).toBeNull()
       expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'true')
       expect(await screen.findByTestId('editor-scroll')).toBeInTheDocument()
@@ -14151,8 +14206,10 @@ describe('App player mode', () => {
     fireEvent.click(screen.getAllByTestId('track-row')[1])
     toPlayer()
     await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav'))
-    for (const load of screen.getAllByTestId('row-load-b'))
-      expect(load).not.toHaveAttribute('aria-disabled')
+    for (const index of [0, 1]) {
+      expect(rowMenuItem(index, 'load-b')).not.toHaveAttribute('aria-disabled')
+      fireEvent.click(screen.getByTestId('track-menu-backdrop'))
+    }
     expect(read).toHaveBeenCalledWith('traktor:HD/:m/:b.wav')
     expect(read).not.toHaveBeenCalledWith('/m/b.wav')
   })
@@ -14182,8 +14239,12 @@ describe('App player mode', () => {
     fireEvent.click(screen.getAllByTestId('track-row')[1])
     toPlayer()
     await act(async () => {})
-    expect(screen.getAllByTestId('row-load-b')[1]).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getAllByTestId('row-load-b')[0]).not.toHaveAttribute('aria-disabled')
+    const off = rowMenuItem(1, 'load-b')
+    expect(off).toHaveAttribute('aria-disabled', 'true')
+    expect(off).toHaveTextContent(i18n.t('player.offLibrary'))
+    fireEvent.click(screen.getByTestId('track-menu-backdrop'))
+    expect(rowMenuItem(0, 'load-b')).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(screen.getByTestId('track-menu-backdrop'))
     expect(within(screen.getByTestId('mix-deck-a')).getByTestId('mix-deck-empty')).toBeVisible()
     expect(read).not.toHaveBeenCalledWith('/m/b.wav')
   })
@@ -22320,7 +22381,7 @@ describe('App Similar to list', () => {
       expect(rank).toHaveBeenLastCalledWith('/m/a.wav', expect.any(Array), expect.any(Number))
       expect(screen.getByTestId('similar-seed-a')).toHaveAttribute('aria-pressed', 'true')
       expect(screen.getByTestId('rail-similar')).toHaveAttribute('aria-pressed', 'true')
-      fireEvent.click(screen.getAllByTestId('row-load-b')[2])
+      fireEvent.doubleClick(screen.getAllByTestId('track-row')[2])
       await waitFor(() => expect(screen.getByTestId('mix-deck-b')).toHaveTextContent('b.wav'))
       fireEvent.click(screen.getByTestId('similar-seed-b'))
       await waitFor(() =>

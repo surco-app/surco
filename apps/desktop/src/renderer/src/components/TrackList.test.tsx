@@ -201,7 +201,6 @@ function renderList(
   const onPasteMeta = vi.fn()
   const onLoadA = vi.fn()
   const onLoadB = vi.fn()
-  const onEdit = vi.fn()
   render(
     <TrackList
       tracks={tracks}
@@ -232,7 +231,6 @@ function renderList(
       fitsKey={fitsKey}
       onLoadA={player ? onLoadA : undefined}
       onLoadB={player ? onLoadB : undefined}
-      onEdit={player ? onEdit : undefined}
       onDeckA={onDeckA}
       onDeckB={onDeckB}
       offDeck={offDeck}
@@ -275,7 +273,6 @@ function renderList(
     onPlayKey,
     onLoadA,
     onLoadB,
-    onEdit,
     onRemove,
     onSwipeRemove,
     onAcceptReview,
@@ -1324,9 +1321,9 @@ describe('TrackList', () => {
   })
 
   // Walking a playlist the DJ has to see which rows are already up, so the one on B is not
-  // tried again; the buttons keep their room on every row so nothing moves when they show.
+  // tried again.
   it('marks the rows on each deck', () => {
-    const { onLoadA, onLoadB } = renderList(
+    renderList(
       [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c', metaFileMissing: true })],
       null,
       [],
@@ -1338,58 +1335,30 @@ describe('TrackList', () => {
     expect(rows[2]).not.toHaveAttribute('data-on-deck')
     expect(within(rows[1]).getByTestId('row-on-b')).toHaveTextContent(i18n.t('player.onB'))
     expect(within(rows[0]).queryByTestId('row-on-b')).toBeNull()
-    expect(screen.getAllByTestId('row-deck-slot')).toHaveLength(3)
-    fireEvent.click(screen.getAllByTestId('row-load-b')[0])
-    expect(onLoadB).toHaveBeenCalledWith('a')
-    fireEvent.click(screen.getAllByTestId('row-load-a')[1])
-    expect(onLoadA).toHaveBeenCalledWith('b')
-    const missing = screen.getAllByTestId('row-load-b')[2]
-    expect(missing).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(missing)
-    expect(onLoadB).not.toHaveBeenCalledWith('c')
+  })
+
+  // Vicent found the three buttons ate the title on a narrow list: a row loads by dragging, by
+  // its keys or from its menu, so it keeps no buttons and no room for them.
+  it('a player row has no load or edit buttons, so the title has the width', () => {
+    renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', ['a'], {
+      player: true,
+      onDeckB: 'b',
+    })
+    for (const id of ['row-load-a', 'row-load-b', 'row-edit', 'row-deck-slot'])
+      expect(screen.queryByTestId(id)).toBeNull()
   })
 
   // A row the decks cannot take (no file to play, or not a track of the program's library)
-  // keeps its buttons in place, dimmed, and no gesture pretends to load it.
-  it('dims the deck buttons of a row the decks cannot take', () => {
+  // loads with no gesture.
+  it('loads no row the decks cannot take, by key or double click', () => {
     const { onLoadA, onLoadB } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'b', ['b'], {
       player: true,
       offDeck: new Set(['b']),
     })
     const row = screen.getAllByTestId('track-row')[1]
-    expect(screen.getAllByTestId('row-load-a')[1]).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getAllByTestId('row-load-b')[1]).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getAllByTestId('row-load-b')[0]).not.toHaveAttribute('aria-disabled')
     fireEvent.keyDown(row, { key: 'Enter' })
     fireEvent.keyDown(row, { key: 'Enter', shiftKey: true })
     fireEvent.doubleClick(row)
-    fireEvent.click(screen.getAllByTestId('row-load-b')[1])
-    expect(onLoadA).not.toHaveBeenCalled()
-    expect(onLoadB).not.toHaveBeenCalled()
-  })
-
-  // The player has no editor, so a row says where to edit it, beside its deck buttons and in
-  // the room the row keeps for them, so the row neither jumps nor grows when they show. A
-  // row the decks cannot take is still a track to edit.
-  it('edits a row from the player, in the third deck slot', () => {
-    const { onEdit, onLoadA, onLoadB } = renderList(
-      [track({ id: 'a' }), track({ id: 'b' })],
-      null,
-      [],
-      { player: true, offDeck: new Set(['b']) },
-    )
-    const edits = screen.getAllByTestId('row-edit')
-    expect(edits).toHaveLength(2)
-    expect(edits[1]).toHaveAccessibleName(i18n.t('player.edit'))
-    expect(edits[1]).not.toHaveAttribute('aria-disabled')
-    const buttons = edits[0].parentElement?.querySelectorAll('button') ?? []
-    expect([...buttons].map((b) => b.dataset.testid)).toEqual([
-      'row-load-a',
-      'row-load-b',
-      'row-edit',
-    ])
-    fireEvent.click(edits[1])
-    expect(onEdit).toHaveBeenCalledWith('b')
     expect(onLoadA).not.toHaveBeenCalled()
     expect(onLoadB).not.toHaveBeenCalled()
   })
@@ -1457,7 +1426,7 @@ describe('TrackList', () => {
   })
 
   // Outside the player the decks are not on screen, so Return keeps sounding the row in the
-  // mini player and the rows carry no deck buttons or room for them.
+  // mini player.
   it('keeps Return playing in the mini player outside the player', () => {
     const { onPlayKey, onActivate } = renderList([track({ id: 'a' }), track({ id: 'b' })], 'a', [
       'a',
@@ -1467,8 +1436,6 @@ describe('TrackList', () => {
     expect(onPlayKey).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
     fireEvent.doubleClick(row)
     expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
-    expect(screen.queryByTestId('row-load-b')).toBeNull()
-    expect(screen.queryByTestId('row-deck-slot')).toBeNull()
   })
 
   // The global ⌘Enter (process) skips events already prevented, so the row must not

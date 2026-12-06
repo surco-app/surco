@@ -555,8 +555,8 @@
     "list": "Lista",
     "mode": "Player",
     "needsLibrary": "Il player ha bisogno della forma d’onda e della griglia di una libreria DJ",
-    "loadA": "Carica sul deck A",
-    "loadB": "Carica sul deck B",
+    "loadA": "Carica su A",
+    "loadB": "Carica su B",
     "onB": "Sul B",
     "otherPrograms": "Sono in programmi diversi",
     "filterKeyFits": "Tonalità che si sposa con A",
@@ -570,7 +570,11 @@
     "back": "Torna ai deck",
     "stopDecks": "Ferma i due deck",
     "edit": "Modifica",
-    "editOff": "Non è nella lista aperta"
+    "editOff": "Non è nella lista aperta",
+    "offMissing": "Manca il file",
+    "offLibrary": "Non è nella libreria del programma",
+    "dropHint": "Trascina un brano qui o premi {{key}}",
+    "dropHintNoKey": "Trascina un brano qui"
   },
   "commands": {
     "add": "Aggiungi file",
@@ -1076,7 +1080,6 @@
     "matchingMixSync": "Sincronizza",
     "matchingMixCue": "Torna al punto di cue",
     "matchingMixPitch": "{{pitch}}%",
-    "matchingMixEmpty": "Scegli un brano qui sotto per caricarlo qui",
     "mixDropIn": "drop tra {{bars}} battute",
     "matchingMixTogether_one": "Entrambi i drop tra {{count}} battuta",
     "matchingMixTogether_other": "Entrambi i drop tra {{count}} battute",

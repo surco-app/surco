@@ -4639,7 +4639,8 @@ export default function App(): React.JSX.Element {
     const row = visibleRows.find((t) => t.id === id)
     return row && deckTrackOf(row)
   }
-  // The same rows →A and →B take: one whose file is missing or that has no deck id stays off.
+  // The rows the decks take, dropped, by key or from the menu: one whose file is missing or that
+  // has no deck id stays off.
   const rowTakesDeck = useStableCallback((id: string): boolean => {
     const row = visibleRows.find((t) => t.id === id)
     return !!row && !row.metaFileMissing && !!deckTrackOf(row)?.path
@@ -5286,6 +5287,24 @@ export default function App(): React.JSX.Element {
           hasBackup={backupAtByPath.has(menu.track.inputPath)}
           onOpenBackup={onOpenBackup}
           playlist={trackMenuPlaylist(menu.track)}
+          decks={
+            inPlayer
+              ? {
+                  onLoad: (deck) => (deck === 'a' ? loadRowA : loadRowB)(menu.track.id),
+                  onEdit: () => editTrack(menu.track.id),
+                  off: menu.track.metaFileMissing
+                    ? tr('player.offMissing')
+                    : rowTakesDeck(menu.track.id)
+                      ? undefined
+                      : tr('player.offLibrary'),
+                  keys: {
+                    a: hintFor('player-load-a'),
+                    b: hintFor('player-load-b'),
+                    edit: hintFor('player-edit'),
+                  },
+                }
+              : undefined
+          }
         />
       )
     },
@@ -6044,6 +6063,7 @@ export default function App(): React.JSX.Element {
                       b: onDeckB ? () => editTrack(onDeckB) : undefined,
                     }}
                     rows={{ takes: rowTakesDeck, a: loadRowA, b: loadRowB }}
+                    loadKeys={{ a: hintFor('player-load-a'), b: hintFor('player-load-b') }}
                   />
                 </Suspense>
               )}
@@ -6446,7 +6466,6 @@ export default function App(): React.JSX.Element {
                               duplicateRankById={duplicateRankById}
                               onLoadA={inPlayer ? loadRowA : undefined}
                               onLoadB={inPlayer ? loadRowB : undefined}
-                              onEdit={inPlayer ? editTrack : undefined}
                               onDeckA={onDeckA}
                               onDeckB={onDeckB}
                               offDeck={offDeck}

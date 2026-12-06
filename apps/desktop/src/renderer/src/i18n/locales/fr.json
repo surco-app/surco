@@ -555,8 +555,8 @@
     "list": "Liste",
     "mode": "Lecteur",
     "needsLibrary": "Le lecteur a besoin de la forme d’onde et de la grille d’une bibliothèque DJ",
-    "loadA": "Charger sur la platine A",
-    "loadB": "Charger sur la platine B",
+    "loadA": "Charger sur A",
+    "loadB": "Charger sur B",
     "onB": "Sur B",
     "otherPrograms": "Ils sont dans des logiciels différents",
     "filterKeyFits": "Tonalité qui s’accorde avec A",
@@ -570,7 +570,11 @@
     "back": "Revenir aux platines",
     "stopDecks": "Arrêter les deux platines",
     "edit": "Modifier",
-    "editOff": "Pas dans la liste ouverte"
+    "editOff": "Pas dans la liste ouverte",
+    "offMissing": "Le fichier est introuvable",
+    "offLibrary": "Pas dans la bibliothèque du logiciel",
+    "dropHint": "Glisse un morceau ici ou appuie sur {{key}}",
+    "dropHintNoKey": "Glisse un morceau ici"
   },
   "commands": {
     "add": "Ajouter des fichiers",
@@ -1076,7 +1080,6 @@
     "matchingMixSync": "Synchroniser",
     "matchingMixCue": "Revenir au point de cue",
     "matchingMixPitch": "{{pitch}} %",
-    "matchingMixEmpty": "Choisis un morceau en bas pour le charger ici",
     "mixDropIn": "drop dans {{bars}} mesures",
     "matchingMixTogether_one": "Les deux drops dans {{count}} mesure",
     "matchingMixTogether_other": "Les deux drops dans {{count}} mesures",

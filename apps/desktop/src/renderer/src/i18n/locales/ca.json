@@ -555,8 +555,8 @@
     "list": "Llista",
     "mode": "Reproductor",
     "needsLibrary": "El reproductor necessita la forma d’ona i la graella d’una biblioteca DJ",
-    "loadA": "Carrega al deck A",
-    "loadB": "Carrega al deck B",
+    "loadA": "Carrega a A",
+    "loadB": "Carrega a B",
     "onB": "Al B",
     "otherPrograms": "Són en programes diferents",
     "filterKeyFits": "To que encaixa amb A",
@@ -570,7 +570,11 @@
     "back": "Tornar als decks",
     "stopDecks": "Aturar els dos decks",
     "edit": "Editar",
-    "editOff": "No és a la llista oberta"
+    "editOff": "No és a la llista oberta",
+    "offMissing": "Falta el fitxer",
+    "offLibrary": "No és a la biblioteca del programa",
+    "dropHint": "Arrossega una pista o prem {{key}}",
+    "dropHintNoKey": "Arrossega una pista aquí"
   },
   "commands": {
     "add": "Afegir fitxers",
@@ -1076,7 +1080,6 @@
     "matchingMixSync": "Sincronitza",
     "matchingMixCue": "Torna al punt de cue",
     "matchingMixPitch": "{{pitch}} %",
-    "matchingMixEmpty": "Tria una pista a sota per carregar-la aquí",
     "mixDropIn": "drop en {{bars}} compassos",
     "matchingMixTogether_one": "Els dos drops d’aquí a {{count}} compàs",
     "matchingMixTogether_other": "Els dos drops d’aquí a {{count}} compassos",

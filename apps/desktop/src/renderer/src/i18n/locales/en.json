@@ -555,8 +555,8 @@
     "list": "List",
     "mode": "Player",
     "needsLibrary": "The player needs the wave and grid of a DJ library",
-    "loadA": "Load on deck A",
-    "loadB": "Load on deck B",
+    "loadA": "Load on A",
+    "loadB": "Load on B",
     "onB": "On B",
     "otherPrograms": "They are in different programs",
     "filterKeyFits": "Key that fits A",
@@ -570,7 +570,11 @@
     "back": "Back to the decks",
     "stopDecks": "Stop both decks",
     "edit": "Edit",
-    "editOff": "Not in the open list"
+    "editOff": "Not in the open list",
+    "offMissing": "The file is missing",
+    "offLibrary": "Not in the program's library",
+    "dropHint": "Drag a track here or press {{key}}",
+    "dropHintNoKey": "Drag a track here"
   },
   "commands": {
     "add": "Add files",
@@ -1076,7 +1080,6 @@
     "matchingMixSync": "Sync",
     "matchingMixCue": "Back to the cue point",
     "matchingMixPitch": "{{pitch}}%",
-    "matchingMixEmpty": "Pick a track below to load it here",
     "mixDropIn": "drop in {{bars}} bars",
     "matchingMixTogether_one": "Both drops in {{count}} bar",
     "matchingMixTogether_other": "Both drops in {{count}} bars",

@@ -8,7 +8,6 @@ import {
   CopyMinus,
   Headphones,
   Library,
-  Pencil,
   Play,
   TriangleAlert,
   Undo2,
@@ -66,7 +65,6 @@ import { rowTextCut } from '../lib/rowTextCut'
 import type { ClickMods } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
 import { useAppSettings } from '../lib/settingsContext'
-import { formatShortcut } from '../lib/shortcuts'
 import { bpmOf, sourceFormat, type TrackQuality, trackQuality, unanalysedIn } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { CleanSpark } from './CleanSpark'
@@ -172,12 +170,10 @@ interface Props {
   }
   // Rows let go on the list while reordering is off, so the reason is told when it is wanted.
   onReorderBlocked?: () => void
-  // Only in the player: each row loads onto either mix deck, and the rows already on one say
-  // so, by track id.
+  // Only in the player: ⇧Return and Return load the row onto A and B, the double click onto
+  // B, and the rows already on a deck say so, by track id.
   onLoadA?: (id: string) => void
   onLoadB?: (id: string) => void
-  // Only in the player, where there is no editor: back to Lista with the row picked.
-  onEdit?: (id: string) => void
   onDeckA?: string
   onDeckB?: string
   // Rows the decks cannot take: not a track of the open program's library.
@@ -432,7 +428,6 @@ interface RowProps {
   insertion?: 'top' | 'bottom'
   onLoadA?: (id: string) => void
   onLoadB?: (id: string) => void
-  onEdit?: (id: string) => void
   onDeck?: 'a' | 'b'
   offDeck: boolean
   // Against the track on A, only while A holds one: the pitch this row would need and
@@ -443,9 +438,6 @@ interface RowProps {
   pairedWithA: boolean
 }
 
-// The room each row keeps for its deck buttons in the player: three 40 px buttons (→A, →B
-// and Edit) with their gaps, held whether they show or not so no row moves when they do.
-const DECK_SLOT_PX = 3 * 40 + 2 * 4
 // The widest tempo shift the BPM slot shows in full: 99.95 would round to 100.0.
 const MAX_SHOWN_SHIFT = 99.95
 
@@ -513,7 +505,6 @@ const TrackRow = memo(function TrackRow({
   insertion,
   onLoadA,
   onLoadB,
-  onEdit,
   onDeck,
   offDeck,
   vsA,
@@ -1461,76 +1452,15 @@ const TrackRow = memo(function TrackRow({
               )
             )}
           </span>
-          {onLoadB && (
+          {onDeck === 'b' && (
             <span
-              data-testid="row-deck-slot"
-              style={{ width: DECK_SLOT_PX }}
-              className="flex shrink-0 justify-end"
+              data-testid="row-on-b"
+              className="shrink-0 text-xs font-semibold text-[var(--color-warn-label)]"
             >
-              {onDeck === 'b' && (
-                <span
-                  data-testid="row-on-b"
-                  className={`text-xs font-semibold text-[var(--color-warn-label)] group-hover:invisible ${selected ? 'invisible' : ''}`}
-                >
-                  {tr('player.onB')}
-                </span>
-              )}
+              {tr('player.onB')}
             </span>
           )}
         </button>
-        {/* In the player the row loads onto either deck or goes to the editor in Lista. Siblings
-            of the row button, like play, since a button inside the option button is invalid;
-            laid over the room the row keeps for the three, and shown on hover or on the picked
-            rows. */}
-        {onLoadA && onLoadB && swipe === 0 && (
-          <span
-            className={`absolute top-1/2 right-2.5 flex -translate-y-1/2 gap-1 ${
-              selected
-                ? ''
-                : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100'
-            }`}
-          >
-            {(
-              [
-                ['a', onLoadA, 'player.loadA', ['shift', 'enter']],
-                ['b', onLoadB, 'player.loadB', ['enter']],
-              ] as const
-            ).map(([deck, load, label, keys]) => (
-              <button
-                key={deck}
-                type="button"
-                data-testid={`row-load-${deck}`}
-                aria-label={tr(label)}
-                aria-disabled={!loadable || undefined}
-                tabIndex={-1}
-                onClick={() => {
-                  if (loadable) load(t.id)
-                }}
-                // A solid tile, not a tint of the deck's colour: on the picked row's accent
-                // fill a tint of A would vanish.
-                className={`press flex h-6 w-10 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-xs font-semibold whitespace-nowrap hover:bg-[var(--color-hover)] aria-disabled:opacity-40 ${
-                  deck === 'a' ? 'text-[var(--color-accent)]' : 'text-[var(--color-warn-label)]'
-                }`}
-              >
-                → {deck.toUpperCase()}
-                <Tooltip label={tr(label)} hint={formatShortcut([...keys], isMac)} align="end" />
-              </button>
-            ))}
-            {onEdit && (
-              <button
-                type="button"
-                data-testid="row-edit"
-                aria-label={tr('player.edit')}
-                tabIndex={-1}
-                onClick={() => onEdit(t.id)}
-                className="press flex h-6 w-10 items-center justify-center rounded-md bg-[var(--color-panel-2)] text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-              >
-                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                <Tooltip label={tr('player.edit')} align="end" />
-              </button>
-            )}
-          </span>
-        )}
         {/* A review-tier suggestion the user hasn't acted on yet: amber, distinct from the
             applied accent sparkle, and gone the moment the track is actually matched. A
             sibling of the row button, not a child, since a button inside the option button
@@ -1549,7 +1479,6 @@ const TrackRow = memo(function TrackRow({
             aria-label={tr('commands.acceptReview')}
             tabIndex={-1}
             onClick={() => onAcceptReview(t.id)}
-            style={onLoadB ? { right: 58 + DECK_SLOT_PX } : undefined}
             className={`group/dot press absolute right-[58px] top-[23px] flex h-6 w-6 ${showWaves ? 'compact:top-[19px]' : 'compact:top-[17px]'} items-center justify-center text-warn`}
           >
             <Spark />
@@ -1657,7 +1586,6 @@ export const TrackList = memo(function TrackList({
   onReorderBlocked,
   onLoadA,
   onLoadB,
-  onEdit,
   onDeckA,
   onDeckB,
   offDeck,
@@ -2031,7 +1959,6 @@ export const TrackList = memo(function TrackList({
         insertion={insertionAt(keys[i])}
         onLoadA={onLoadA}
         onLoadB={onLoadB}
-        onEdit={onEdit}
         onDeck={t.id === onDeckB ? 'b' : t.id === onDeckA ? 'a' : undefined}
         offDeck={offDeck?.has(t.id) ?? false}
         vsA={deckA !== undefined}
