@@ -57,11 +57,18 @@ const TRIM_TOP_DB = 9
 // to cue it and starting it again never waits for the context to wake, and decks left stopped
 // soon cost no CPU.
 const REST_MS = 3000
-// The master's limiter, just under full scale: where two kicks land together the sum still
-// passes 0 dBFS through an equal-power crossfader, and Chromium clips it hard. A brickwall
-// (no knee, the steepest ratio, no attack over the compressor's own lookahead) touches only
-// those peaks; a deck alone in the middle sits 3 dB under it.
-const LIMIT_DB = -1
+// The master's limiter: where two kicks land together the sum still passes 0 dBFS through an
+// equal-power crossfader, and Chromium clips it hard. No knee, the steepest ratio and no
+// attack over the compressor's own lookahead, yet it still lets 1/20 of the excess through and
+// a kick's attack about 2 dB past its curve (measured: -0.04 dBFS out of a -3 dB threshold
+// with both decks' trim and EQ at full, about +18 dBFS summed). At -5 dB that case peaked at
+// -1.8 dBFS. It works on the whole mix, not only the peaks: a full-scale deck alone in the
+// middle peaks 3 dB down and loses about 1 dB at its loudest. Chromium adds makeup gain of its
+// own, 0.6 of what the curve takes off at 0 dBFS (+2.9 dB here; at -1 dB a lone deck came out
+// 0.57 dB louder), which LIMIT_MAKEUP_DB takes back after it.
+const LIMIT_DB = -5
+const LIMIT_RATIO = 20
+const LIMIT_MAKEUP_DB = 0.6 * -(LIMIT_DB - LIMIT_DB / LIMIT_RATIO)
 
 type Beat = { ms: number; beat: number; bpm?: number }
 
@@ -404,15 +411,18 @@ export function useMixDecks(onStart: () => void): MixDecks {
         const limiter = ctx.createDynamicsCompressor()
         limiter.threshold.value = LIMIT_DB
         limiter.knee.value = 0
-        limiter.ratio.value = 20
+        limiter.ratio.value = LIMIT_RATIO
         limiter.attack.value = 0
         limiter.release.value = 0.1
-        limiter.connect(ctx.destination)
+        const makeup = ctx.createGain()
+        makeup.gain.value = gainOf(-LIMIT_MAKEUP_DB)
+        limiter.connect(makeup).connect(ctx.destination)
         master.current = limiter
         context.current = ctx
       }
       const ctx = context.current
-      if (deck.strip) return ctx
+      const limiter = master.current
+      if (deck.strip || !limiter) return ctx
       let source = sources.current.get(el)
       if (!source) {
         source = ctx.createMediaElementSource(el)
@@ -452,7 +462,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
         .connect(strip.hi)
         .connect(strip.fader)
         .connect(strip.xfade)
-        .connect(master.current ?? ctx.destination)
+        .connect(limiter)
       // A DJM's channel meter reads after the fader and before the crossfader, so it shows
       // the channel the DJ rides and not where the crossfader sits.
       strip.fader.connect(strip.spread).connect(strip.split)

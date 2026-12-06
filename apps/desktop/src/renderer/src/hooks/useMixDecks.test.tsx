@@ -961,7 +961,7 @@ describe('useMixDecks: the mixer', () => {
     expect(contexts).toHaveLength(1)
     for (const el of [audioOf('ga'), audioOf('gb')]) {
       const chain = chainOf(el)
-      expect(chain).toHaveLength(8)
+      expect(chain).toHaveLength(9)
       expect(chain.at(-1)).toBe(contexts[0].destination)
       const { low, mid, hi } = strip(el)
       expect([low.type, mid.type, hi.type]).toEqual(['lowshelf', 'peaking', 'highshelf'])
@@ -972,21 +972,33 @@ describe('useMixDecks: the mixer', () => {
   })
 
   // Where two kicks land together the sum still passes full scale, and Chromium clips it
-  // hard: the master goes through one limiter just under 0 dBFS, as a DJM's master does, that
-  // a deck alone never reaches.
-  it('sums both decks into one limiter on the master', async () => {
+  // hard: the master goes through one limiter, as a DJM's master does. Chromium's compressor
+  // adds its own makeup gain (0.6 of what its curve takes off at 0 dBFS), which put the real
+  // ceiling over the threshold: a gain after it takes that back, so a quiet deck passes
+  // untouched. A kick's attack gets about 2 dB past the curve in Chromium (measured), so the
+  // curve keeps both decks with trim (+9 dB) and EQ (+6 dB) at full 2 dB under -1 dBFS.
+  it('sums both decks into one limiter on the master that never reaches full scale', async () => {
     const hook = await loaded()
     act(() => hook.result.current.a.play())
     act(() => hook.result.current.b.play())
     const [a, b] = [chainOf(audioOf('ga')), chainOf(audioOf('gb'))]
-    const limiter = a.at(-2) as FakeCompressor
+    const limiter = a.at(-3) as FakeCompressor
+    const makeup = a.at(-2) as FakeGain
     expect(limiter).toBeInstanceOf(FakeCompressor)
-    expect(b.at(-2)).toBe(limiter)
-    expect(limiter.threshold.value).toBeLessThan(0)
-    expect(limiter.threshold.value).toBeGreaterThanOrEqual(-2)
-    expect(limiter.knee.value).toBe(0)
-    expect(limiter.ratio.value).toBe(20)
-    expect(limiter.attack.value).toBe(0)
+    expect(makeup).toBeInstanceOf(FakeGain)
+    expect(b.at(-3)).toBe(limiter)
+    const { threshold, knee, ratio, attack, release } = limiter
+    expect([knee.value, ratio.value, attack.value]).toEqual([0, 20, 0])
+    expect(release.value).toBeGreaterThan(0)
+    expect(release.value).toBeLessThanOrEqual(0.25)
+    const chromeMakeupDb = 0.6 * -(threshold.value + -threshold.value / ratio.value)
+    const outDb = (inDb: number) =>
+      (inDb > threshold.value ? threshold.value + (inDb - threshold.value) / ratio.value : inDb) +
+      chromeMakeupDb +
+      dbOf(makeup.gain.value)
+    expect(outDb(-12)).toBeCloseTo(-12, 6)
+    const loudest = dbOf(2 * Math.SQRT1_2) + 9 + 6
+    expect(outDb(loudest)).toBeLessThan(-3)
   })
 
   describe('the audio context at rest', () => {
@@ -1252,7 +1264,7 @@ describe('useMixDecks: the mixer', () => {
     expect(contexts[0].sources[0].out).toHaveLength(0)
     act(() => hook.result.current.b.play())
     act(() => b.onloadedmetadata?.())
-    expect(chainOf(b)).toHaveLength(8)
+    expect(chainOf(b)).toHaveLength(9)
     expect(chainOf(b).at(-1)).toBe(contexts[0].destination)
   })
 
