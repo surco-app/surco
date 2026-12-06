@@ -6401,9 +6401,9 @@ describe('App source playlists', () => {
       expect(within(rowTitled('Bravo')).queryByTestId('row-pair')).toBeNull()
       expect(within(rowTitled('Alpha')).queryByTestId('row-pair')).toBeNull()
       fireEvent.click(screen.getByTestId('rail-pairs'))
-      // Until the pairs are read the playlist stays: an empty list for a moment reads as A
-      // having no pairs at all.
-      expect(screen.queryAllByTestId('track-row').length).toBeGreaterThan(0)
+      // Until the pairs are read the list waits in its skeleton: an empty list for a moment
+      // reads as A having no pairs at all, and the playlist as its pairs.
+      expect(screen.getByTestId('source-playlist-loading')).toBeInTheDocument()
       await waitFor(() =>
         expect(screen.getAllByTestId('track-title').map((t) => t.textContent)).toEqual([
           'Charlie',
@@ -22122,6 +22122,51 @@ describe('App Similar to list', () => {
       fireEvent.keyDown(window, { key: 'Escape' })
       await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
       expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
+    })
+
+    // The collection read again (or never read) leaves the pairs unknown: the playlist under
+    // the «Pairs of» chip read as A's pairs. The list waits in its skeleton, and a failed read
+    // leaves it empty rather than on the wrong rows.
+    const pairsWhileCollection = async (read: () => Promise<never>) => {
+      similarApi({
+        over: {
+          matchingPairs: vi
+            .fn<Api['matchingPairs']>()
+            .mockResolvedValue([['/m/a.wav', '/m/c.wav']]),
+        },
+      })
+      const client = await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.click(await screen.findByTestId('source-node-u1'))
+      await waitFor(() => expect(titles()).toEqual(['Alpha', 'Bravo']))
+      fireEvent.click(screen.getAllByTestId('track-row')[0])
+      fireEvent.click(screen.getByTestId('player-switch-player'))
+      await waitFor(() => expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('a.wav'))
+      const playlist = vi.mocked(window.api.dj.playlist)
+      const own = playlist.getMockImplementation()
+      playlist.mockImplementation((program, id) =>
+        id === ALL_TRACKS_ID ? read() : (own as NonNullable<typeof own>)(program, id),
+      )
+      await act(async () => {
+        void client.resetQueries({ queryKey: ['source-playlist', 'traktor', ALL_TRACKS_ID] })
+      })
+      fireEvent.click(screen.getByTestId('rail-pairs'))
+      await act(async () => {})
+    }
+
+    it("waits in the skeleton while A's pairs are still unknown", async () => {
+      await pairsWhileCollection(() => new Promise<never>(() => {}))
+      expect(screen.getByTestId('source-playlist-loading')).toBeInTheDocument()
+      expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
+    })
+
+    it("lists nothing when the collection A's pairs come from cannot be read", async () => {
+      await pairsWhileCollection(() => Promise.reject(new Error('unreadable')))
+      await waitFor(() => expect(screen.queryByTestId('source-playlist-loading')).toBeNull())
+      expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
+      expect(screen.getByTestId('active-filter-similar')).toHaveTextContent(
+        i18n.t('player.pairsOf', { title: 'a.wav' }),
+      )
     })
 
     // Lista is one Esc away from the player whatever was open: the view goes with the first,

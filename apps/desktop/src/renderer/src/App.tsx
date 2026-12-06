@@ -2668,7 +2668,7 @@ export default function App(): React.JSX.Element {
   useLibraryCheckToast(store, libraryFailed, librarySource)
   // Similar to lists the starting track and, under it, the tab's collection by sound, in
   // place of the open playlist's entries: the same rows, sort, search and filters apply.
-  const { data: similarAll } = useQuery({
+  const { data: similarAll, isError: similarAllFailed } = useQuery({
     queryKey: ['source-playlist', browser.source, ALL_TRACKS_ID],
     queryFn: () => readPlaylist(browser.source as PlaylistSource, ALL_TRACKS_ID),
     enabled: similarTo !== null && browser.source !== null,
@@ -2697,12 +2697,15 @@ export default function App(): React.JSX.Element {
         e.path && !e.separator ? [[e.path.normalize('NFC'), e] as const] : [],
       ),
     )
-    // Until the pairs and the collection are read the playlist stays: an empty list for a
-    // moment would read as A having no pairs.
-    if (similarTo.pairs)
+    // Until the pairs and the collection are read the list waits in its skeleton: an empty
+    // list for a moment would read as A having no pairs, and the playlist as its pairs. A
+    // collection that cannot be read lists none, rather than the wrong rows.
+    if (similarTo.pairs) {
+      if (similarAllFailed) return []
       return similarAll && pairPaths
         ? pairPaths.flatMap((path) => byPath.get(path) ?? [])
         : undefined
+    }
     const seed = byPath.get(similarTo.seedPath.normalize('NFC')) ?? {
       path: similarTo.seedPath,
       separator: false,
@@ -2712,7 +2715,8 @@ export default function App(): React.JSX.Element {
       seed,
       ...(similarRanked ?? []).flatMap((t) => byPath.get((t.path ?? '').normalize('NFC')) ?? []),
     ]
-  }, [similarTo, similarAll, similarRanked, pairPaths])
+  }, [similarTo, similarAll, similarAllFailed, similarRanked, pairPaths])
+  const pairsReading = !!similarTo?.pairs && similarEntries === undefined
   useEffect(() => {
     if (similarEntries && browser.source)
       void openSourcePlaylistStable(similarEntries, browser.source)
@@ -4381,7 +4385,9 @@ export default function App(): React.JSX.Element {
   // In Matching the suggestions sit above the rows, so the rows wait for them in their
   // skeleton: arriving later, the block pushed every row down under the DJ's pointer.
   const listLoading =
-    browser.entriesLoading || (suggestionsAboveRows && suggestionsOpen && suggestionsWaiting)
+    browser.entriesLoading ||
+    pairsReading ||
+    (suggestionsAboveRows && suggestionsOpen && suggestionsWaiting)
   const listHandoff = useSkeletonHandoff(
     listLoading,
     review === null &&
