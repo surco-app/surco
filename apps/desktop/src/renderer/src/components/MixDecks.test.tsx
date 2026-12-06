@@ -1133,7 +1133,8 @@ describe('the two decks', () => {
       Node.DOCUMENT_POSITION_FOLLOWING
     expect(precedes('mix-deck-a', 'mix-mixer')).toBeTruthy()
     expect(precedes('mix-mixer', 'mix-deck-b')).toBeTruthy()
-    expect(precedes('mix-transport-b', 'mix-fader')).toBeTruthy()
+    expect(precedes('mix-transport-a', 'mix-fader')).toBeTruthy()
+    expect(precedes('mix-fader', 'mix-transport-b')).toBeTruthy()
     expect(within(screen.getByTestId('mix-mixer')).queryByTestId('mix-fader')).toBeNull()
   })
 
@@ -1269,14 +1270,17 @@ describe('the decks laid out as djay', () => {
 
   // Vicent mixes reading each deck as djay draws it, top to bottom: what plays, where it is
   // in the whole track, its hot cues, the wave under the playhead and the transport.
-  it('stacks each deck as head, overview, cue row, wave and transport', () => {
+  it('stacks each deck as head, overview, cue row and wave, its transport under them', () => {
     renderDecks(mixOf())
     for (const letter of ['a', 'b'] as const) {
       const stack = deck(letter).getByTestId(`mix-stack-${letter}`)
-      const order = ['head', 'overview', 'cues', 'deck-lane', 'transport'].map((part) =>
+      const order = ['head', 'overview', 'cues', 'deck-lane'].map((part) =>
         within(stack).getByTestId(`mix-${part}-${letter}`),
       )
       for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i])).toBe(true)
+      const transport = deck(letter).getByTestId(`mix-transport-${letter}`)
+      expect(stack).not.toContainElement(transport)
+      expect(follows(stack, transport)).toBe(true)
     }
   })
 
@@ -1352,13 +1356,30 @@ describe('the decks laid out as djay', () => {
     expect(screen.queryAllByTestId(/^mix-platter/)).toHaveLength(0)
   })
 
-  // The crossfader blends both decks, so it runs under them on a row of its own, as djay's.
-  it('runs the crossfader on its own row under the decks', () => {
+  // The crossfader blends both decks, so as djay 6's it runs between their transports, centred
+  // under the mixer: A's transport, the crossfader, B's, one row under the decks and the mixer.
+  it('runs the crossfader between the two transports, under the mixer', () => {
     renderDecks(mixOf())
     const row = screen.getByTestId('mix-crossfader')
+    const decks = screen.getByTestId('mix-deck-row')
     expect(row).toContainElement(screen.getByTestId('mix-fader'))
+    expect(row).toContainElement(screen.getByTestId('mix-fader-ticks'))
+    expect(decks).toContainElement(row)
     expect(screen.getByTestId('mix-center')).not.toContainElement(row)
-    expect(follows(screen.getByTestId('mix-deck-b'), row)).toBe(true)
+    expect(follows(screen.getByTestId('mix-center'), row)).toBe(true)
+    expect(follows(screen.getByTestId('mix-transport-a'), row)).toBe(true)
+    expect(follows(row, screen.getByTestId('mix-transport-b'))).toBe(true)
+    expect(within(row).queryByText('A')).toBeNull()
+    expect(within(row).queryByText('B')).toBeNull()
+  })
+
+  // The decks' waves run down to the transport row with nothing between them, and the row has
+  // the room of its own buttons and their names: both are fixed, so loading moves nothing.
+  it('gives the transport row its own track under the decks', () => {
+    renderDecks(mixOf())
+    const decks = screen.getByTestId('mix-deck-row')
+    expect(decks).toHaveStyle({ gridTemplateRows: '296px 50px' })
+    expect(decks.className).not.toMatch(/(^|\s)gap-(?!x)/)
   })
 
   // Call ‹ › moves between the memory cues, as Cue's second job: it opens from Cue's chevron
@@ -1443,7 +1464,7 @@ describe('the decks laid out as djay', () => {
   it('fixes each deck height and leaves its own wave without a height of its own', () => {
     renderDecks(mixOf())
     for (const letter of ['a', 'b'] as const) {
-      expect(deck(letter).getByTestId(`mix-stack-${letter}`)).toHaveStyle({ height: '320px' })
+      expect(deck(letter).getByTestId(`mix-stack-${letter}`)).toHaveStyle({ height: '296px' })
       const wave = deck(letter).getByTestId(`mix-deck-lane-${letter}`)
       expect(wave).not.toHaveAttribute('style')
       expect(within(wave).getByTestId('cue-detail')).toBeInTheDocument()
@@ -1755,8 +1776,8 @@ describe('the decks in a short window', () => {
   // mixer's knobs shrink to 22 px so its channel fader and meter keep their length.
   it('lowers each deck by its own wave in a short window', () => {
     for (const [height, deckHeight] of [
-      [850, '300px'],
-      [620, '272px'],
+      [850, '276px'],
+      [620, '248px'],
     ] as const) {
       windowHeight(height)
       renderDecks(mixOf())
@@ -1832,8 +1853,8 @@ describe('the decks in a short window', () => {
         lanes: screen.queryByTestId('mix-lanes')?.className ?? null,
         rows: screen.queryByTestId('mix-lanes')?.style.gridTemplateRows ?? null,
         row: screen.getByTestId('mix-deck-row').className,
+        deckRows: screen.getByTestId('mix-deck-row').style.gridTemplateRows,
         deck: screen.getByTestId('mix-stack-a').style.height,
-        fader: screen.getByTestId('mix-crossfader').className,
       }
       cleanup()
       render(<PlayerDecksPlaceholder />)
@@ -1846,9 +1867,11 @@ describe('the decks in a short window', () => {
       const lanes = screen.queryByTestId('player-decks-placeholder-lanes')
       expect(lanes?.className ?? null).toBe(real.lanes)
       expect(lanes?.style.gridTemplateRows ?? null).toBe(real.rows)
-      expect(screen.getByTestId('player-decks-placeholder-deck').style.height).toBe(real.deck)
-      expect(screen.getByTestId('player-decks-placeholder-deck').className).toBe(real.row)
-      expect(screen.getByTestId('player-decks-placeholder-fader').className).toBe(real.fader)
+      const placeholder = screen.getByTestId('player-decks-placeholder-deck')
+      expect(placeholder.style.gridTemplateRows).toBe(real.deckRows)
+      expect(Number.parseFloat(real.deckRows)).toBe(Number.parseFloat(real.deck))
+      expect(placeholder.className).toBe(real.row)
+      expect(screen.queryByTestId('player-decks-placeholder-fader')).toBeNull()
       cleanup()
     }
   })

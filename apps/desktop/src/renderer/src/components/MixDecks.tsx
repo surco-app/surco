@@ -68,9 +68,9 @@ import { CueWaveDetail } from './CueWaveDetail'
 import { Knob } from './Knob'
 import { Select } from './Select'
 import {
-  CROSSFADER_ROW_CLASS,
   DECK_ROW_CLASS,
   deckHeightOf,
+  deckRowsOf,
   LANES_CLASS,
   laneRowsOf,
   PlayerDecksFrame,
@@ -526,19 +526,24 @@ function SizeSelect({
   )
 }
 
-// A fader's scale, as djay draws it: thin marks across its track, top to bottom.
-function Ticks({ testid }: { testid: string }): React.JSX.Element {
+// A fader's scale, as djay draws it: thin marks across its track, from one end to the other.
+function Ticks({ testid, axis = 'y' }: { testid: string; axis?: 'x' | 'y' }): React.JSX.Element {
+  const across = axis === 'y'
   return (
     <span
       data-testid={testid}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-y-1 inset-x-0 flex flex-col justify-between"
+      className={`pointer-events-none absolute flex justify-between ${
+        across ? 'inset-x-0 inset-y-1 flex-col' : 'inset-x-1 inset-y-0 flex-row'
+      }`}
     >
       {Array.from({ length: 11 }, (_, i) => (
         <span
           // biome-ignore lint/suspicious/noArrayIndexKey: the marks are a fixed scale, each its own place.
           key={i}
-          className={`h-px self-center bg-[var(--color-line-strong)] ${i === 5 ? 'w-full' : 'w-3/4'}`}
+          className={`self-center bg-[var(--color-line-strong)] ${
+            across ? `h-px ${i === 5 ? 'w-full' : 'w-3/4'}` : `w-px ${i === 5 ? 'h-full' : 'h-3/4'}`
+          }`}
         />
       ))}
     </span>
@@ -1220,10 +1225,11 @@ function DeckPanel({
     </div>
   )
   const transport = (
-    // djay's transport: each group its own size, spread over the deck with room between them.
+    // djay's transport: each group its own size, spread over the deck with room between them,
+    // in the row under the deck and the mixer.
     <div
       data-testid={`mix-transport-${id}`}
-      className="flex shrink-0 items-start justify-between gap-1.5"
+      className="col-start-1 row-start-2 flex items-start justify-between gap-1.5 pt-2"
     >
       <Named>
         <DeckPlay letter={letter} playing={deck.playing} onClick={actions.play} />
@@ -1334,7 +1340,6 @@ function DeckPanel({
       {overview}
       {cues}
       {lane}
-      {transport}
     </div>
   )
   // A and B are laid out alike, as djay's: Vicent finds every control of B where he found it on A.
@@ -1366,15 +1371,19 @@ function DeckPanel({
         clearDraggedRows()
         onRow.load(row)
       }}
-      className={`row-start-1 grid min-w-0 grid-cols-1 ${
+      className={`row-span-2 row-start-1 grid min-w-0 grid-cols-1 grid-rows-[auto_auto] ${
         letter === 'B' ? 'col-start-3' : 'col-start-1'
       }`}
     >
       {stack}
+      {transport}
       {/* Where the row lands: the deck's own column washed in its colour over its dimmed
           controls, never the mixer beside it. Its own grid cell, empty but for an absolute
           layer, so showing it moves nothing; the panel takes the drop. */}
-      <div aria-hidden="true" className="pointer-events-none relative z-20 col-start-1 row-start-1">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none relative z-20 col-start-1 row-span-2 row-start-1"
+      >
         <div
           data-testid="mix-deck-veil"
           data-over={rowOver}
@@ -1590,29 +1599,21 @@ function Crossfader({ mix }: { mix: Decks }): React.JSX.Element {
     onValue: (v) => mix.setFade(v / 100),
   })
   return (
-    <label className="flex h-[18px] w-52 shrink-0 items-center gap-2">
-      <span aria-hidden="true" className="text-label font-semibold text-[var(--color-accent)]">
-        A
-      </span>
-      <span className="relative flex h-[18px] min-w-0 flex-1 items-center">
-        <span className="absolute inset-x-0 h-1 rounded-full bg-[var(--color-line-strong)]" />
-        <span className="absolute top-0 left-1/2 h-full w-px bg-[var(--color-fg-faint)]" />
-        <input
-          type="range"
-          data-testid="mix-fader"
-          min={0}
-          max={100}
-          value={Math.round(mix.fade * 100)}
-          aria-label={tr('editor.matchingMixFader')}
-          {...grabbed}
-          onChange={(e) => mix.setFade(Number(e.target.value) / 100)}
-          onDoubleClick={() => mix.setFade(0.5)}
-          className="mix-range relative h-[18px] w-full cursor-pointer"
-        />
-      </span>
-      <span aria-hidden="true" className="text-label font-semibold text-[var(--color-warn-label)]">
-        B
-      </span>
+    <label className="relative flex h-[18px] w-full items-center">
+      <Ticks testid="mix-fader-ticks" axis="x" />
+      <span className="absolute inset-x-1 h-1 rounded-full bg-[var(--color-line-strong)]" />
+      <input
+        type="range"
+        data-testid="mix-fader"
+        min={0}
+        max={100}
+        value={Math.round(mix.fade * 100)}
+        aria-label={tr('editor.matchingMixFader')}
+        {...grabbed}
+        onChange={(e) => mix.setFade(Number(e.target.value) / 100)}
+        onDoubleClick={() => mix.setFade(0.5)}
+        className="mix-range relative h-[18px] w-full cursor-pointer"
+      />
     </label>
   )
 }
@@ -1801,7 +1802,11 @@ export function MixDecks({
           </span>
         </div>
       )}
-      <div data-testid="mix-deck-row" className={DECK_ROW_CLASS}>
+      <div
+        data-testid="mix-deck-row"
+        style={{ gridTemplateRows: deckRowsOf(compact, short) }}
+        className={DECK_ROW_CLASS}
+      >
         <DeckPanel
           view={a}
           actions={actionsA}
@@ -1857,6 +1862,14 @@ export function MixDecks({
             className="absolute inset-y-0 right-0 w-px bg-[var(--color-line)]"
           />
         </div>
+        {/* The crossfader blends both decks, so it runs between their transports, as wide as the
+            mixer above it. */}
+        <div
+          data-testid="mix-crossfader"
+          className="col-start-2 row-start-2 flex items-center justify-center pt-2"
+        >
+          <Crossfader mix={mix} />
+        </div>
         <DeckPanel
           view={b}
           actions={actionsB}
@@ -1870,10 +1883,6 @@ export function MixDecks({
           loadKey={loadKeys?.b}
           height={deckHeight}
         />
-      </div>
-      {/* The crossfader blends both decks, so it runs under them on a row of its own. */}
-      <div data-testid="mix-crossfader" className={CROSSFADER_ROW_CLASS}>
-        <Crossfader mix={mix} />
       </div>
     </div>
   )

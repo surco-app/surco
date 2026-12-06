@@ -23,21 +23,27 @@ export function useShortDecks(): boolean {
   return useSyncExternalStore(onResize, () => window.matchMedia?.(SHORT_QUERY).matches ?? false)
 }
 
-// Tall enough for djay's channel, Hi, Mid and Low over a fader as long again; under 980 and
-// 800 px the list keeps its five rows and the waves and faders give way.
+// The decks and the mixer over the lanes' height; under 980 and 800 px the list keeps its five
+// rows and the waves and faders give way. The transport row under them is TRANSPORT_ROW_PX more.
 export const deckHeightOf = (compact: boolean, short: boolean): number =>
-  short ? 272 : compact ? 300 : 320
+  short ? 248 : compact ? 276 : 296
+
+// 8 px of air over the 42 px of a transport button and the name under it.
+export const TRANSPORT_ROW_PX = 50
+
+export const deckRowsOf = (compact: boolean, short: boolean): string =>
+  `${deckHeightOf(compact, short)}px ${TRANSPORT_ROW_PX}px`
 
 export const laneRowsOf = (compact: boolean): string => (compact ? '64px 64px' : '88px 88px')
 
 export const LANES_CLASS =
   'relative -mx-8 grid shrink-0 grid-cols-1 gap-y-px border-b border-[var(--color-line)] bg-[var(--color-line)]'
 
-// The decks and the mixer between them.
+// The decks and the mixer between them, over the transports and the crossfader under them. The
+// mixer's column is as wide as the crossfader, and the two sides are equal, so it sits at the
+// exact centre.
 export const DECK_ROW_CLASS =
-  'mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_220px_minmax(0,1fr)] gap-3'
-
-export const CROSSFADER_ROW_CLASS = 'mt-2 flex h-[18px] shrink-0 justify-center'
+  'mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_220px_minmax(0,1fr)] gap-x-3'
 
 export function PlayerDecksFrame({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
@@ -51,7 +57,7 @@ export function PlayerDecksFrame({ children }: { children: React.ReactNode }): R
 }
 
 // Stands in for the decks while their chunk loads on the player's first open: the same frame,
-// lanes, deck row and crossfader row, empty, so nothing below moves when the decks land.
+// lanes and deck row, empty, so nothing below moves when the decks land.
 export function PlayerDecksPlaceholder(): React.JSX.Element {
   const compact = useCompactDecks()
   const short = useShortDecks()
@@ -70,10 +76,9 @@ export function PlayerDecksPlaceholder(): React.JSX.Element {
         )}
         <div
           data-testid="player-decks-placeholder-deck"
-          style={{ height: deckHeightOf(compact, short) }}
+          style={{ gridTemplateRows: deckRowsOf(compact, short) }}
           className={DECK_ROW_CLASS}
         />
-        <div data-testid="player-decks-placeholder-fader" className={CROSSFADER_ROW_CLASS} />
       </div>
     </PlayerDecksFrame>
   )
