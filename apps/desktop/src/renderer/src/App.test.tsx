@@ -14072,29 +14072,20 @@ describe('App player mode', () => {
     expect(screen.getByTestId('filter-key-fits')).toHaveAttribute('aria-pressed', 'true')
   })
 
-  // One Esc is one step: back to the list with the row still picked, not also deselected.
+  // One Esc is one step: back to the list with the row still picked, not also deselected. The
+  // bar lost its «Lista esc» button, which repeated the tab's switch, so Esc is the player's own
+  // way back and must land on Lista.
   it('goes back to the list with Escape from the player, keeping the picked row', async () => {
     openTraktor()
     await openPlaylist()
     fireEvent.click(screen.getAllByTestId('track-row')[1])
     toPlayer()
     expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
-    fireEvent.keyDown(document.body, { key: 'Escape' })
-    expect(screen.queryByTestId('mix-decks')).toBeNull()
-    expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
-  })
-
-  // The bar lost its «Lista esc» button, which repeated the tab's switch: Esc is now the
-  // player's own way back, and it must still land on Lista.
-  it('Esc still takes the player back to Lista', async () => {
-    openTraktor()
-    await openPlaylist()
-    toPlayer()
-    expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
     expect(screen.queryByTestId('mix-exit')).toBeNull()
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(screen.queryByTestId('mix-decks')).toBeNull()
     expect(screen.getByTestId('player-switch-list')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getAllByTestId('track-row')[1]).toHaveAttribute('aria-selected', 'true')
   })
 
   // Copias takes the window even in player mode; when it closes the player returns, and with

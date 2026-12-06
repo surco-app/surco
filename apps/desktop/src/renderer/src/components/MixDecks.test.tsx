@@ -704,12 +704,15 @@ describe('the two decks', () => {
   // Controller capitals shout over the rest of Surco; the EQ reads as words, like Sync and Cue.
   it('names the EQ knobs in sentence case', () => {
     renderDecks(mixOf())
-    const mixer = screen.getByTestId('mix-mixer')
-    expect(mixer).toHaveTextContent(/Trim/)
-    expect(mixer).toHaveTextContent(/Hi/)
-    expect(mixer).toHaveTextContent(/Mid/)
-    expect(mixer).toHaveTextContent(/Low/)
-    expect(mixer.textContent).not.toMatch(/TRIM|HI|MID|LOW/)
+    for (const [knob, label] of [
+      ['trim', 'Trim'],
+      ['hi', 'Hi'],
+      ['mid', 'Mid'],
+      ['low', 'Low'],
+    ] as const) {
+      expect(screen.getByTestId(`mix-knob-a-${knob}`).textContent).toBe(label)
+      expect(screen.getByTestId(`mix-knob-b-${knob}`).textContent).toBe(label)
+    }
   })
 
   // Quantize belongs to both decks, so it sits in the header over them.
