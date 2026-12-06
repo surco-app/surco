@@ -13331,6 +13331,20 @@ describe('App player mode', () => {
     return screen.getByTestId(`track-menu-${item}`)
   }
 
+  // The player's tree gives its search row to the decks; Lista keeps the field.
+  it('folds the playlist search into a magnifier in the player only', async () => {
+    openTraktor()
+    await openPlaylist()
+    expect(screen.getByTestId('source-tree-search')).toBeInTheDocument()
+    expect(screen.queryByTestId('tree-search-toggle')).toBeNull()
+    toPlayer()
+    expect(screen.getByTestId('tree-search-toggle')).toBeInTheDocument()
+    expect(screen.queryByTestId('source-tree-search')).toBeNull()
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    expect(screen.getByTestId('source-tree-search')).toBeInTheDocument()
+    expect(screen.queryByTestId('tree-search-toggle')).toBeNull()
+  })
+
   // The player is another way of seeing the same tab, not another place: the playlist, the
   // list and the picked row are the ones the DJ left, both ways.
   it('switches the tab to the player and back, keeping the list where it was', async () => {

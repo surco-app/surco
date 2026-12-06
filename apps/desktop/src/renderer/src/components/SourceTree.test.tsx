@@ -389,6 +389,31 @@ describe('SourceTree', () => {
     expect(screen.queryByTestId('source-tree-search')).not.toBeInTheDocument()
   })
 
+  it('closes the folded search when the magnifier is pressed on an empty field and returns focus to it', () => {
+    setup(null, false, NODES, true)
+    const toggle = screen.getByTestId('tree-search-toggle')
+    fireEvent.click(toggle)
+    fireEvent.click(toggle)
+    expect(screen.queryByTestId('source-tree-search')).not.toBeInTheDocument()
+    expect(toggle).toHaveFocus()
+  })
+
+  it('returns focus to the magnifier when Escape closes the folded search, so the keyboard keeps its place', () => {
+    setup(null, false, NODES, true)
+    fireEvent.click(screen.getByTestId('tree-search-toggle'))
+    fireEvent.keyDown(screen.getByTestId('source-tree-search'), { key: 'Escape' })
+    expect(screen.getByTestId('tree-search-toggle')).toHaveFocus()
+  })
+
+  it('focuses a folded search that holds text instead of doing nothing when the magnifier is pressed', () => {
+    setup(null, false, NODES, true)
+    fireEvent.click(screen.getByTestId('tree-search-toggle'))
+    fireEvent.change(screen.getByTestId('source-tree-search'), { target: { value: 'todas' } })
+    screen.getByTestId('tree-search-toggle').focus()
+    fireEvent.click(screen.getByTestId('tree-search-toggle'))
+    expect(screen.getByTestId('source-tree-search')).toHaveFocus()
+  })
+
   it('says where to set the Engine DJ library when there is none, instead of looking like a library with no playlists', () => {
     render(
       <SourceTree

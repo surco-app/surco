@@ -124,6 +124,7 @@ export const SourceTree = memo(function SourceTree({
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  const searchToggleRef = useRef<HTMLButtonElement>(null)
   const searchShown = !compactSearch || searchOpen || query !== ''
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   // The folders holding the selected playlist are opened once per selection, during render
@@ -776,10 +777,17 @@ export const SourceTree = memo(function SourceTree({
             {compactSearch && (
               <button
                 type="button"
+                ref={searchToggleRef}
                 data-testid="tree-search-toggle"
                 aria-label={tr('sources.search')}
                 aria-pressed={searchShown}
-                onClick={() => setSearchOpen(!searchOpen)}
+                onClick={() => {
+                  if (query !== '') searchRef.current?.focus()
+                  else {
+                    setSearchOpen(!searchOpen)
+                    if (searchOpen) searchToggleRef.current?.focus()
+                  }
+                }}
                 className="press rounded p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
               >
                 <Search size={14} aria-hidden="true" />
@@ -850,6 +858,7 @@ export const SourceTree = memo(function SourceTree({
               if (e.key !== 'Escape' || !compactSearch || query !== '') return
               e.stopPropagation()
               setSearchOpen(false)
+              searchToggleRef.current?.focus()
             }}
             className="min-w-0 flex-1 bg-transparent outline-none focus-visible:shadow-none placeholder:text-fg-faint"
           />
