@@ -16,10 +16,10 @@ class FakeAudio {
   onloadedmetadata: (() => void) | null = null
   onerror: (() => void) | null = null
   // The state of the mixer's context each time the element started: one started while it
-  // was suspended plays with no sound.
+  // was suspended, or about to be, plays with no sound.
   startedWith: (string | undefined)[] = []
   play = vi.fn(async () => {
-    this.startedWith.push(contexts[0]?.state)
+    this.startedWith.push(contexts[0]?.suspending ? 'suspending' : contexts[0]?.state)
     this.paused = false
   })
   pause = vi.fn(() => {
@@ -101,6 +101,7 @@ class FakeContext {
   destination = new FakeNode()
   sources: FakeSource[] = []
   #queue: Promise<void> = Promise.resolve()
+  suspending = false
   finishSuspend = () => {}
   resume = vi.fn(() => {
     this.#queue = this.#queue.then(() => {
@@ -109,11 +110,13 @@ class FakeContext {
     return this.#queue
   })
   suspend = vi.fn(() => {
+    this.suspending = true
     this.#queue = this.#queue.then(
       () =>
         new Promise<void>((done) => {
           this.finishSuspend = () => {
             this.state = 'suspended'
+            this.suspending = false
             done()
           }
         }),
@@ -495,6 +498,41 @@ describe('useMixDecks: two decks', () => {
     expect(audioOf('ga').paused).toBe(false)
   })
 
+  // A play the browser turns down after the DJ has pressed again must not stop the newer one.
+  it('keeps a newer start playing when an older play is turned down', async () => {
+    const hook = await loaded()
+    const b = audioOf('gb')
+    let refuse = () => {}
+    b.play.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          refuse = () => reject(new Error('AbortError'))
+        }),
+    )
+    act(() => hook.result.current.b.play())
+    act(() => hook.result.current.b.pause())
+    act(() => hook.result.current.b.play())
+    await act(async () => refuse())
+    expect(b.paused).toBe(false)
+    expect(hook.result.current.b.playing).toBe(true)
+  })
+
+  // A start cancelled before its file opened again silences nothing and holds nothing.
+  it('leaves the player alone when a start is cancelled before the file opens', async () => {
+    const onStart = vi.fn()
+    const hook = await loaded(ga, gb, onStart)
+    const b = audioOf('gb')
+    act(() => {
+      stopAuditionsOf(gb.path as string)
+    })
+    act(() => hook.result.current.b.play())
+    act(() => hook.result.current.b.pause())
+    act(() => b.onloadedmetadata?.())
+    await act(async () => {})
+    expect(onStart).not.toHaveBeenCalled()
+    expect(b.play).not.toHaveBeenCalled()
+  })
+
   // A conversion about to rewrite a file has to be able to let go of it; the deck picks the
   // file up again where it was when the DJ next plays it.
   // Web Audio, which the decks play through, outputs silence for media it may not read; the
@@ -568,6 +606,26 @@ describe('useMixDecks: loading a deck', () => {
     expect(b.playbackRate).toBeCloseTo(rate, 9)
     expect(hook.result.current.b.liveBpm).toBeCloseTo(120, 9)
     expect(hook.result.current.b.playing).toBe(true)
+  })
+
+  // The lead goes to the deck the room hears, as on a CDJ, and only when the track changes.
+  it('hands the master to the deck playing when the master gets a new track', async () => {
+    const hook = await loaded()
+    act(() => hook.result.current.b.play())
+    act(() => hook.result.current.loadA(ga))
+    expect(hook.result.current.master).toBe('a')
+    act(() => hook.result.current.loadA(cand))
+    expect(hook.result.current.master).toBe('b')
+  })
+
+  it('hands the master on to a deck still starting', async () => {
+    const hook = await loaded()
+    act(() => {
+      stopAuditionsOf(gb.path as string)
+    })
+    act(() => hook.result.current.b.play())
+    act(() => hook.result.current.loadA(cand))
+    expect(hook.result.current.master).toBe('b')
   })
 
   it('plays nothing when tracks are loaded on an empty pair', async () => {
@@ -841,6 +899,64 @@ describe('useMixDecks: the mixer', () => {
       act(() => hook.result.current.b.play())
       await stoppedFor(10_000)
       expect(contexts[0].suspend).not.toHaveBeenCalled()
+    })
+
+    const midSuspend = async () => {
+      const hook = await restAfterPlaying()
+      await stopB(hook)
+      await stoppedFor(3_000)
+      expect(contexts[0].suspending).toBe(true)
+      return hook
+    }
+    const wakeUp = async () => {
+      await act(async () => contexts[0].finishSuspend())
+      await act(async () => {})
+    }
+
+    // Space starts both decks in one press: the second must wait for the same wake-up as the
+    // first, not take the context for running while it is still on its way to sleep.
+    it('starts both decks with sound when Space lands mid-suspend', async () => {
+      const hook = await midSuspend()
+      act(() => {
+        hook.result.current.a.play()
+        hook.result.current.b.play()
+      })
+      await wakeUp()
+      expect(audioOf('ga').startedWith).toEqual(['running'])
+      expect(audioOf('gb').startedWith).toEqual(['running', 'running'])
+      expect(contexts[0].state).toBe('running')
+    })
+
+    it('starts the mix of «Probar la mezcla» with sound mid-suspend', async () => {
+      const hook = await midSuspend()
+      act(() => hook.result.current.tryMix(ga, gb))
+      await wakeUp()
+      expect(audioOf('ga').startedWith).toEqual(['running'])
+      expect(audioOf('gb').startedWith).toEqual(['running', 'running'])
+      expect(hook.result.current.a.playing).toBe(true)
+      expect(hook.result.current.b.playing).toBe(true)
+    })
+
+    // A second press of the deck's ▶ while it wakes is the DJ changing their mind: it stops.
+    it('takes a second press while a deck wakes as its pause', async () => {
+      const hook = await midSuspend()
+      act(() => hook.result.current.b.toggle())
+      expect(hook.result.current.b.playing).toBe(true)
+      act(() => hook.result.current.b.toggle())
+      await wakeUp()
+      expect(audioOf('gb').play).toHaveBeenCalledTimes(1)
+      expect(hook.result.current.b.playing).toBe(false)
+    })
+
+    // A context that cannot wake leaves the deck stopped, not showing play with no sound.
+    it('stops a deck whose context fails to wake', async () => {
+      const hook = await midSuspend()
+      await act(async () => contexts[0].finishSuspend())
+      contexts[0].resume.mockImplementationOnce(() => Promise.reject(new Error('closed')))
+      act(() => hook.result.current.b.play())
+      await act(async () => {})
+      expect(audioOf('gb').play).toHaveBeenCalledTimes(1)
+      expect(hook.result.current.b.playing).toBe(false)
     })
 
     // A new track loaded over the only deck playing stops it without a Pause: the decks rest.

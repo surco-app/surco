@@ -159,6 +159,8 @@ interface Deck {
   // Counts the DJ's starts and stops, so a start left waiting for the context to wake knows a
   // later press overruled it.
   ticket: number
+  // Pressed to play and not yet playing: its file reopening or the context waking.
+  starting: boolean
 }
 
 // A DJM channel, in the order the signal meets it.
@@ -245,6 +247,11 @@ const live = (deck: Deck): boolean => !deck.closed
 
 const rolling = (deck: Deck | null): boolean => !!deck?.el && !deck.el.paused
 
+const heard = (deck: Deck | null): boolean => !!deck?.starting || rolling(deck)
+
+const holds = (deck: Deck | null, track: DeckTrack): boolean =>
+  deck?.contentId === track.contentId && deck.program === track.program
+
 // A held nudge is the DJ moving the beat on purpose: sync waits for its release.
 const pinning = (
   decks: Record<Which, Deck | null>,
@@ -316,6 +323,9 @@ export function useMixDecks(onStart: () => void): MixDecks {
   // Set the moment a suspend is asked for: until it settles the context still reads running,
   // and a deck started then would play into a context about to go quiet.
   const asleep = useRef(false)
+  // The resume on its way: every deck started before it settles waits for the same one, or
+  // the second of two started together would find the context reading running too soon.
+  const waking = useRef<Promise<void> | null>(null)
 
   const mark = useCallback((which: Which, on: boolean) => {
     setPlaying((p) => (p[which] === on ? p : { ...p, [which]: on }))
@@ -430,9 +440,10 @@ export function useMixDecks(onStart: () => void): MixDecks {
     rest.current = setTimeout(() => {
       rest.current = null
       const ctx = context.current
-      if (!ctx || rolling(decks.current.a) || rolling(decks.current.b)) return
+      if (!ctx || heard(decks.current.a) || heard(decks.current.b)) return
       asleep.current = true
-      void ctx.suspend()
+      waking.current = null
+      ctx.suspend().catch(() => {})
     }, REST_MS)
   }, [wake])
 
@@ -507,6 +518,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const halt = useCallback(
     (deck: Deck) => {
       deck.ticket++
+      deck.starting = false
       deck.el?.pause()
       if (live(deck)) mark(deck.which, false)
       sleepSoon()
@@ -574,6 +586,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
         strip: null,
         loop: null,
         ticket: 0,
+        starting: false,
       }
       decks.current[which] = deck
       void Promise.all([
@@ -636,16 +649,21 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const start = useCallback(
     (deck: Deck) => {
       const ticket = ++deck.ticket
+      deck.starting = true
+      mark(deck.which, true)
       wake()
       whenReady(deck, (el) => {
+        if (deck.ticket !== ticket) return
         // Its own hold would stop it: the hold is taken again once the others are stopped.
         deck.unhold()
         stopAuditionsOf(deck.path)
         deck.unhold = holdForAudition(deck.path, () => letGo(deck))
         const ctx = wire(deck, el)
         onStartRef.current()
+        const mine = (): boolean => live(deck) && deck.ticket === ticket
         const go = (): void => {
-          if (!live(deck) || deck.ticket !== ticket) return
+          if (!mine()) return
+          deck.starting = false
           void el
             .play()
             .then(() => {
@@ -653,21 +671,32 @@ export function useMixDecks(onStart: () => void): MixDecks {
               mark(deck.which, true)
               kick()
             })
-            .catch(() => halt(deck))
+            .catch(() => {
+              if (deck.ticket === ticket) halt(deck)
+            })
           setAnchor()
           kick()
         }
         // An element started into a context that is not running moves with no sound, its first
         // kick lost: the deck waits for the resume, which settles after any suspend asked for
         // before it. A context known to run starts the deck at once.
-        if (ctx.state === 'running' && !asleep.current) go()
-        else {
-          asleep.current = false
-          void ctx.resume().then(go)
+        if (!waking.current && ctx.state === 'running' && !asleep.current) {
+          go()
+          return
         }
+        if (!waking.current) {
+          asleep.current = false
+          const resumed: Promise<void> = ctx.resume().finally(() => {
+            if (waking.current === resumed) waking.current = null
+          })
+          waking.current = resumed
+        }
+        waking.current.then(go, () => {
+          if (mine()) halt(deck)
+        })
       })
     },
-    [wake, whenReady, letGo, wire, mark, kick, halt, setAnchor],
+    [mark, wake, whenReady, letGo, wire, kick, halt, setAnchor],
   )
 
   const place = useCallback((deck: Deck, ms: number) => {
@@ -731,7 +760,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const toggle = useCallback(
     (which: Which) => {
       const deck = decks.current[which]
-      if (deck?.el && !deck.el.paused) halt(deck)
+      if (deck && heard(deck)) halt(deck)
       else play(which)
     },
     [halt, play],
@@ -868,8 +897,7 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const put = useCallback(
     (which: Which, track: DeckTrack): Deck | null => {
       const current = decks.current[which]
-      if (current?.contentId === track.contentId && current.program === track.program)
-        return current
+      if (holds(current, track) && current) return current
       close(which)
       return open(which, track)
     },
@@ -1027,7 +1055,12 @@ export function useMixDecks(onStart: () => void): MixDecks {
   const loadOn = useCallback(
     (which: Which, track: DeckTrack) => {
       const other = otherOf(which)
-      if (settings.current.pair.master === which && rolling(decks.current[other])) setMaster(other)
+      if (
+        settings.current.pair.master === which &&
+        !holds(decks.current[which], track) &&
+        heard(decks.current[other])
+      )
+        setMaster(other)
       put(which, track)
     },
     [put, setMaster],
