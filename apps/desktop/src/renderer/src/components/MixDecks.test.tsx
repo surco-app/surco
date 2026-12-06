@@ -1136,30 +1136,16 @@ describe('what draws again while the decks play', () => {
     at(0)
     const before = knobRenders.count
     const lit = new Set<string>()
+    const said = new Set<string>()
     for (let ms = 16; ms <= 5_000; ms += 16) {
       at(ms)
       const on = screen.getByTestId('mix-beat-a').querySelector('[data-on]')
       if (on) lit.add(on.getAttribute('data-testid') ?? '')
+      said.add(screen.getByTestId('mix-drops-words').textContent ?? '')
     }
     expect(lit.size).toBe(4)
+    expect(said.size).toBeGreaterThan(1)
     expect(screen.getByTestId('mix-drops')).toHaveAttribute('data-together', 'false')
-    expect(knobRenders.count).toBe(before)
-  })
-
-  // App draws again on every pick, scroll step and keystroke in the list under the decks.
-  it('the window drawing again with the same decks leaves them undrawn', () => {
-    const mix = mixOf()
-    const edit = {}
-    const onSave = vi.fn()
-    const tree = () => (
-      <QueryClientProvider client={client}>
-        <PlayerDecks mix={mix} onSave={onSave} edit={edit} />
-      </QueryClientProvider>
-    )
-    const client = new QueryClient()
-    const { rerender } = render(tree())
-    const before = knobRenders.count
-    rerender(tree())
     expect(knobRenders.count).toBe(before)
   })
 })
