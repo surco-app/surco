@@ -298,3 +298,42 @@ describe('useListNavigation scrolling', () => {
     expect(container.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }))
   })
 })
+
+describe('useListNavigation reveal on entering the player', () => {
+  function farRowSetup() {
+    const row = document.createElement('button')
+    row.getBoundingClientRect = () => new DOMRect(0, 900, 300, 34)
+    const container = document.createElement('div')
+    container.getBoundingClientRect = () => new DOMRect(0, 0, 300, 400)
+    Object.defineProperty(container, 'clientHeight', { value: 400 })
+    const scrollTo = vi.fn()
+    container.scrollTo = scrollTo as unknown as typeof container.scrollTo
+    const { result } = renderHook(() =>
+      useListNavigation({
+        visibleTracks: tracks,
+        selectedId: 't1',
+        selectedIds: new Set(['t1']),
+        setSelection: vi.fn(),
+        continuousPlayback: false,
+        playerVisible: false,
+        playerTrack: null,
+        closePlayer: vi.fn(),
+        rowEls: { current: new Map([['t1', row]]) },
+        listScrollRef: { current: container },
+        qualityFilterRef: { current: null },
+        revealRowRef: { current: vi.fn() },
+      }),
+    )
+    return { result, scrollTo }
+  }
+
+  // The rows change height as the player opens or closes, so a smooth scroll would run over a
+  // layout that is still moving; the button keeps its smooth scroll.
+  it('reveals the selected row at once, while the button still scrolls smoothly', () => {
+    const { result, scrollTo } = farRowSetup()
+    act(() => result.current.scrollToSelected())
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'smooth' }))
+    act(() => result.current.revealSelectedNow())
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'auto' }))
+  })
+})

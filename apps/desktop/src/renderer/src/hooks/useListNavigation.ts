@@ -48,6 +48,8 @@ interface ListNavigation {
   // needing a travel direction — the "scroll to selected" button, usable when the row
   // has been scrolled far off-screen.
   scrollToSelected: () => void
+  // The same reveal with no smooth scroll, for when the rows themselves are changing height.
+  revealSelectedNow: () => void
   onTrackEnded: () => void
 }
 
@@ -144,7 +146,7 @@ export function useListNavigation({
   // Reveal the selected row unconditionally. Unlike revealSelection (which pages with a
   // travel direction), centre the row in the visible band between the sticky header and
   // the floating player, and only scroll if it isn't already in view.
-  function scrollToSelected(): void {
+  function revealSelected(behavior: ScrollBehavior): void {
     if (!selectedId) return
     const row = rowEls.current.get(selectedId)
     if (!row) {
@@ -164,7 +166,15 @@ export function useListNavigation({
     if (rowTop >= headerH && rowBottom <= visibleBottom) return
     const band = visibleBottom - headerH
     const top = container.scrollTop + rowTop - headerH - Math.max(0, (band - rRect.height) / 2)
-    container.scrollTo({ top, behavior: scrollBehavior() })
+    container.scrollTo({ top, behavior })
+  }
+
+  function scrollToSelected(): void {
+    revealSelected(scrollBehavior())
+  }
+
+  function revealSelectedNow(): void {
+    revealSelected('auto')
   }
 
   // When a track finishes: in continuous mode advance to the next visible track —
@@ -185,6 +195,7 @@ export function useListNavigation({
     pageSelection: useStableCallback(pageSelection),
     revealSelection: useStableCallback(revealSelection),
     scrollToSelected: useStableCallback(scrollToSelected),
+    revealSelectedNow: useStableCallback(revealSelectedNow),
     onTrackEnded: useStableCallback(onTrackEnded),
   }
 }

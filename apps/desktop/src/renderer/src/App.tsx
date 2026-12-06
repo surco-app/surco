@@ -3203,6 +3203,7 @@ export default function App(): React.JSX.Element {
     pageSelection,
     revealSelection,
     scrollToSelected,
+    revealSelectedNow,
     onTrackEnded,
   } = useListNavigation({
     visibleTracks,
@@ -3236,9 +3237,9 @@ export default function App(): React.JSX.Element {
     const focus = focusSeedId.current === id
     focusSeedId.current = null
     pendingRestoredReveal.current = null
-    scrollToSelected()
+    revealSelectedNow()
     if (focus) focusWhenMounted(rowEls.current, id)
-  }, [visibleTracks, selectedId, scrollToSelected])
+  }, [visibleTracks, selectedId, revealSelectedNow])
   // 1-based position of the selected row within the current view, for the "54/200" pill —
   // so a DJ auditioning a crate one by one sees how far along they are. Null when nothing
   // is selected (or the selection was filtered out of view).
@@ -4689,7 +4690,7 @@ export default function App(): React.JSX.Element {
   // biome-ignore lint/correctness/useExhaustiveDependencies: only arriving in the player arms the load; the row is read as it is then.
   useEffect(() => {
     arrivedOn.current = inPlayer ? selectedId : null
-    scrollToSelected()
+    revealSelectedNow()
   }, [inPlayer])
   // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's track resolves.
   useEffect(() => {
