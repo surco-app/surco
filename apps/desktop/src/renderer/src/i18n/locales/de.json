@@ -580,6 +580,10 @@
     "dropHint": "Zieh einen Track hierher oder drück {{key}}",
     "dropHintNoKey": "Zieh einen Track hierher",
     "call": "Call",
+    "jump": "Sprung",
+    "keyLock": "Tonart",
+    "loopHalve": "Loop halbieren",
+    "loopDouble": "Loop verdoppeln",
     "dropHere": "Zum Laden loslassen"
   },
   "commands": {

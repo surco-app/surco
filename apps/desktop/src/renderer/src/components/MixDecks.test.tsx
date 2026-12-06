@@ -254,8 +254,10 @@ describe('the two decks', () => {
     expect(within(screen.getByTestId('mix-mixer')).queryByTestId('cues-play')).toBeNull()
     fireEvent.click(deck('b').getByTestId('mix-cue'))
     expect(mix.b.cue).toHaveBeenCalled()
+    fireEvent.click(deck('b').getByTestId('mix-call-menu'))
     fireEvent.click(deck('b').getByTestId('mix-call-prev'))
     expect(mix.b.jumpCall).toHaveBeenCalledWith(-1)
+    fireEvent.click(deck('a').getByTestId('mix-call-menu'))
     fireEvent.click(deck('a').getByTestId('mix-call-next'))
     expect(mix.a.jumpCall).toHaveBeenCalledWith(1)
     fireEvent.click(deck('b').getByTestId('mix-pad-B'))
@@ -471,8 +473,8 @@ describe('the two decks', () => {
     expect(deck('b').getByTestId('mix-loop')).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(deck('b').getByTestId('mix-loop'))
     expect(mix.b.loop).toHaveBeenCalled()
-    pick(deck('b').getByTestId('mix-loop-size'), 'mix-loop-size-option-2')
-    expect(mix.b.setLoopBeats).toHaveBeenCalledWith(2)
+    fireEvent.click(deck('b').getByTestId('mix-loop-halve'))
+    expect(mix.b.setLoopBeats).toHaveBeenCalledWith(4)
     expect(mix.a.loop).not.toHaveBeenCalled()
   })
 
@@ -712,27 +714,6 @@ describe('the two decks', () => {
     ).toBeTruthy()
     fireEvent.click(save)
     expect(onSave).toHaveBeenCalledWith(onDeck(ALIKE[0]))
-  })
-
-  // A DJ reads each deck's head as rekordbox's: time left, and under it the BPM and key the
-  // track was analysed at, next to its title.
-  it('reads the time left over the BPM and key in each head', () => {
-    renderDecks(mixOf({ b: deckOf({ ...ALIKE[0], key: '9A' }) }))
-    for (const [letter, bpm, key] of [
-      ['a', '140', '8A'],
-      ['b', '137', '9A'],
-    ] as const) {
-      const time = deck(letter).getByTestId(`mix-head-time-${letter}`)
-      expect(within(time).getByTestId('mix-remaining')).toHaveTextContent('5:00.0')
-      expect(within(time).getByTestId('mix-head-bpm')).toHaveTextContent(bpm)
-      expect(within(time).getByTestId('mix-key')).toHaveTextContent(key)
-      expect(
-        within(time)
-          .getByTestId('mix-remaining')
-          .compareDocumentPosition(within(time).getByTestId('mix-head-bpm')) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy()
-    }
   })
 
   // Controller capitals shout over the rest of Surco; the EQ reads as words, like Sync and Cue.
@@ -991,169 +972,79 @@ describe('the two decks', () => {
     }
   })
 
-  // The ring is the deck's place in the track at a glance, as on a CDJ's jog display.
-  it("turns the platter's ring with the track", async () => {
-    let at = 0
-    const mix = mixOf()
-    mix.a = { ...mix.a, playing: true, position: () => at }
-    renderDecks(mix)
-    const platter = screen.getByTestId('mix-platter-a')
-    expect(platter).toHaveAttribute('data-progress', '0.00')
-    at = 60_000
-    await waitFor(() => expect(platter).toHaveAttribute('data-progress', '0.20'))
-    expect(screen.getByTestId('mix-platter-b')).toHaveAttribute('data-progress', '0.00')
-  })
-
-  // The cover already sits in the deck's header, so the platter must not repeat it.
-  it('draws the platter without a cover', () => {
-    renderDecks(mixOf())
-    for (const letter of ['a', 'b']) {
-      const platter = screen.getByTestId(`mix-platter-${letter}`)
-      expect(within(platter).queryByTestId(`mix-platter-cover-${letter}`)).toBeNull()
-    }
-  })
-
-  // The thick mark on the ring is where the track is, readable from across the booth.
-  it("turns the platter's mark with the track", async () => {
-    let at = 0
-    const mix = mixOf()
-    mix.a = { ...mix.a, playing: true, position: () => at }
-    renderDecks(mix)
-    const mark = within(screen.getByTestId('mix-platter-a')).getByTestId('mix-platter-mark')
-    expect(mark.style.transform).toBe('rotate(0deg)')
-    at = 60_000
-    await waitFor(() => expect(mark.style.transform).toBe('rotate(72deg)'))
-    expect(
-      within(screen.getByTestId('mix-platter-b')).getByTestId('mix-platter-mark').style.transform,
-    ).toBe('rotate(0deg)')
-  })
-
-  // The glow says which deck is sounding without reading anything.
-  it('lights the platter only while its deck plays', () => {
-    const mix = mixOf()
-    mix.a = { ...mix.a, playing: true }
-    renderDecks(mix)
-    expect(screen.getByTestId('mix-platter-a')).toHaveAttribute('data-playing', 'true')
-    expect(screen.getByTestId('mix-platter-b')).not.toHaveAttribute('data-playing')
-  })
-
   // A named cue says what is there ("Drop", "Vocal in") so the DJ picks the pad without
-  // remembering the letter; an empty pad keeps its letter so the free slot reads as one.
+  // remembering the letter; the cell is too narrow for it, so the name comes up on hover. An
+  // empty pad keeps its letter so the free slot reads as one.
   it("names a pad after its cue and keeps an empty pad's letter", () => {
     const mix = mixOf()
     mix.a = { ...mix.a, cues: [{ ...cue(26_000, 1), name: 'Vocal in' }] }
     renderDecks(mix)
-    const pads = within(deck('a').getByTestId('mix-pads-a'))
+    const pads = within(deck('a').getByTestId('mix-cues-a'))
     const named = pads.getByTestId('mix-pad-A')
-    expect(named).toHaveTextContent('Vocal in')
     expect(named).toHaveTextContent('0:26')
-    expect(hoverTooltip(named)).toBe('0:26')
+    expect(hoverTooltip(named)).toBe('Vocal in · 0:26')
     const empty = pads.getByTestId('mix-pad-B')
     expect(empty).toHaveAttribute('data-set', 'false')
     expect(empty).toHaveTextContent(/^B$/)
   })
 
-  // The platter's centre is where the DJ looks while mixing: tempo, BPM and key; the key's
-  // verdict is B's alone, since B is the track tried against A.
-  it("shows tempo, BPM and key in the platter, the key's verdict only on B", () => {
-    renderDecks(
-      mixOf({
-        b: { ...deckOf({ ...ALIKE[0], key: '9A' }), liveBpm: 140, pitch: (140 / 137 - 1) * 100 },
-      }),
-    )
-    const a = within(screen.getByTestId('mix-platter-a'))
-    expect(a.getByTestId('mix-pitch')).toHaveTextContent('0.00%')
-    expect(a.getByTestId('mix-bpm')).toHaveTextContent('140.00')
-    expect(a.getByTestId('mix-platter-key')).toHaveTextContent('8A')
-    expect(a.getByTestId('mix-platter-key')).not.toHaveAttribute('data-fits')
-    const b = within(screen.getByTestId('mix-platter-b'))
-    expect(b.getByTestId('mix-pitch')).toHaveTextContent('+2.19%')
-    expect(b.getByTestId('mix-platter-key')).toHaveTextContent('9A')
-    expect(b.getByTestId('mix-platter-key')).toHaveAttribute('data-fits', 'true')
-    cleanup()
-    renderDecks(mixOf({ b: deckOf({ ...ALIKE[0], key: '2B' }) }))
-    expect(
-      within(screen.getByTestId('mix-platter-b')).getByTestId('mix-platter-key'),
-    ).toHaveAttribute('data-fits', 'false')
-  })
-
-  // The flat row moves every control and drops none: each deck keeps its pads, its loop
-  // column, its Cue and Play, its platter and its tempo side, the mixer between the platters
-  // and the crossfader between the decks.
+  // The djay layout moves every control and drops none: each deck keeps its key lock in the
+  // head, its pads in the cue row, its transport and its tempo column, the mixer between the
+  // tempo columns and the crossfader under both decks.
   it('keeps every deck control', () => {
     renderDecks(mixOf())
     const places = {
-      side: ['mix-sync', 'mix-master', 'mix-tempo', 'mix-range', 'mix-key-lock'],
-      pads: ['mix-pad-A', 'mix-pad-H'],
-      loops: [
-        'mix-jump-back',
-        'mix-jump-size',
-        'mix-jump-ahead',
-        'mix-loop',
-        'mix-loop-size',
-        'mix-call-prev',
-        'mix-call-next',
+      'tempo-column': [
+        'mix-sync',
+        'mix-master',
+        'mix-tempo',
+        'mix-range',
         'mix-nudge-back',
         'mix-nudge-ahead',
       ],
-      transport: ['cues-play', 'mix-cue'],
+      head: ['mix-key-lock', 'mix-edit'],
+      cues: ['mix-pad-A', 'mix-pad-H'],
+      transport: [
+        'cues-play',
+        'mix-cue',
+        'mix-call-menu',
+        'mix-loop-halve',
+        'mix-loop',
+        'mix-loop-double',
+        'mix-jump-back',
+        'mix-jump-size',
+        'mix-jump-ahead',
+      ],
     }
     for (const letter of ['a', 'b'] as const) {
       for (const [place, ids] of Object.entries(places)) {
         const box = deck(letter).getByTestId(`mix-${place}-${letter}`)
-        for (const id of ids) expect(box).toContainElement(within(box).getByTestId(id))
+        for (const id of ids)
+          expect(box).toContainElement(
+            within(box).getByTestId(id === 'mix-edit' ? `mix-edit-${letter}` : id),
+          )
       }
       expect(deck(letter).getAllByTestId(/^mix-pad-[A-H]$/)).toHaveLength(8)
-      expect(deck(letter).getByTestId(`mix-platter-${letter}`)).toBeInTheDocument()
     }
     const precedes = (first: string, second: string) =>
       screen.getByTestId(first).compareDocumentPosition(screen.getByTestId(second)) &
       Node.DOCUMENT_POSITION_FOLLOWING
-    expect(precedes('mix-platter-a', 'mix-mixer')).toBeTruthy()
-    expect(precedes('mix-mixer', 'mix-platter-b')).toBeTruthy()
-    expect(precedes('mix-transport-a', 'mix-fader')).toBeTruthy()
-    expect(precedes('mix-fader', 'mix-transport-b')).toBeTruthy()
+    expect(precedes('mix-tempo-column-a', 'mix-mixer')).toBeTruthy()
+    expect(precedes('mix-mixer', 'mix-tempo-column-b')).toBeTruthy()
+    expect(precedes('mix-transport-b', 'mix-fader')).toBeTruthy()
     expect(within(screen.getByTestId('mix-mixer')).queryByTestId('mix-fader')).toBeNull()
   })
 
-  const groupsOf = (letter: 'a' | 'b') =>
-    [...screen.getByTestId(`mix-controls-${letter}`).children].map((g) =>
-      g.getAttribute('data-group'),
-    )
-
-  // rekordbox keeps the controls pressed most beside the mixer: Sync and Master at
-  // the inner edge, the pads, used least while mixing, at the outer one.
-  it('deck A runs pads, loop, cue and play, platter, then sync next to the mixer', () => {
-    renderDecks(mixOf())
-    expect(groupsOf('a')).toEqual(['pads', 'loop', 'cueplay', 'platter', 'side'])
-  })
-
-  // B stands on the other side of the mixer, so the same rule reads backwards on it.
-  it('deck B mirrors A so its most used controls also sit next to the mixer', () => {
-    renderDecks(mixOf())
-    expect(groupsOf('b')).toEqual(['side', 'platter', 'cueplay', 'loop', 'pads'])
-  })
-
-  // Beside the mixer's channel faders the tempo fader read as a third channel: it stands on
-  // the platter's side of Sync and Master, so the deck's buttons part it from the mixer.
-  it("keeps each tempo fader on the platter's side of the deck's buttons", () => {
-    renderDecks(mixOf())
-    for (const letter of ['a', 'b'] as const) {
-      const side = deck(letter).getByTestId(`mix-side-${letter}`)
-      expect(side.firstElementChild).toContainElement(within(side).getByTestId('mix-tempo'))
-      expect(side.lastElementChild).toBe(within(side).getByTestId(`mix-side-main-${letter}`))
-    }
-  })
-
-  // Moving the controls into one row must not change what any of them does on either deck.
+  // Moving the controls into the djay layout must not change what any of them does on
+  // either deck.
   it('every deck control keeps its action', () => {
     const mix = mixOf()
     mix.b = { ...mix.b, cues: [cue(6_000, 0), cue(9_000, 1)] }
     renderDecks(mix)
-    const controls = (letter: 'a' | 'b') => within(screen.getByTestId(`mix-controls-${letter}`))
     for (const letter of ['a', 'b'] as const) {
-      for (const id of ['mix-cue', 'mix-sync', 'mix-pad-A', 'mix-loop', 'mix-call-next'])
-        fireEvent.click(controls(letter).getByTestId(id))
+      for (const id of ['mix-cue', 'mix-sync', 'mix-pad-A', 'mix-loop', 'mix-call-menu'])
+        fireEvent.click(deck(letter).getByTestId(id))
+      fireEvent.click(deck(letter).getByTestId('mix-call-next'))
     }
     expect(mix.a.cue).toHaveBeenCalledTimes(1)
     expect(mix.b.cue).toHaveBeenCalledTimes(1)
@@ -1175,22 +1066,6 @@ describe('the two decks', () => {
     expect(deck('a').getByTestId('mix-cue')).toHaveTextContent(/^Cue$/)
     expect(deck('a').getByTestId('mix-call')).toHaveTextContent(i18n.t('player.call'))
     expect(i18n.t('player.call')).toBe('Call')
-  })
-
-  // Vicent reads the pads like text, A B on the first row and G H on the last, on both decks:
-  // a column of A to D made him look for B under A.
-  it('reads the pads A B, C D, E F, G H on both decks', () => {
-    renderDecks(mixOf())
-    for (const letter of ['a', 'b'] as const)
-      for (const [pad, column, row] of [
-        ['A', '1', '1'],
-        ['B', '2', '1'],
-        ['C', '1', '2'],
-        ['H', '2', '4'],
-      ] as const) {
-        const style = deck(letter).getByTestId(`mix-pad-${pad}`).style
-        expect([style.gridColumn, style.gridRow]).toEqual([column, row])
-      }
   })
 
   it('names its controls', () => {
@@ -1218,6 +1093,176 @@ describe('the two decks', () => {
   })
 })
 
+describe('the decks laid out as djay', () => {
+  const follows = (first: HTMLElement, second: HTMLElement) =>
+    !first.contains(second) &&
+    !second.contains(first) &&
+    (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+
+  // Vicent mixes reading each deck as djay draws it, top to bottom: what plays, where it is
+  // in the whole track, its hot cues, the wave under the playhead and the transport.
+  it('stacks each deck as head, overview, cue row, wave and transport', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      const stack = deck(letter).getByTestId(`mix-stack-${letter}`)
+      const order = ['head', 'overview', 'cues', 'deck-lane', 'transport'].map((part) =>
+        within(stack).getByTestId(`mix-${part}-${letter}`),
+      )
+      for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i])).toBe(true)
+    }
+  })
+
+  // The tempo is what the DJ rides while the mixer is in reach, so each deck's tempo column
+  // stands between the deck and the mixer, B's mirrored on the other side of it.
+  it('puts each tempo column between its deck and the mixer', () => {
+    renderDecks(mixOf())
+    const center = screen.getByTestId('mix-center')
+    const columnA = screen.getByTestId('mix-tempo-column-a')
+    const columnB = screen.getByTestId('mix-tempo-column-b')
+    expect(follows(screen.getByTestId('mix-stack-a'), columnA)).toBe(true)
+    expect(follows(columnA, center)).toBe(true)
+    expect(follows(center, columnB)).toBe(true)
+    expect(follows(columnB, screen.getByTestId('mix-stack-b'))).toBe(true)
+    for (const letter of ['a', 'b'] as const) {
+      const column = within(screen.getByTestId(`mix-tempo-column-${letter}`))
+      for (const id of [
+        'mix-sync',
+        'mix-bpm',
+        'mix-pitch',
+        'mix-range',
+        'mix-master',
+        'mix-tempo',
+        'mix-nudge-back',
+        'mix-nudge-ahead',
+      ])
+        expect(column.getByTestId(id)).toBeInTheDocument()
+      expect(deck(letter).getByTestId(`mix-tempo-column-${letter}`)).toBeInTheDocument()
+    }
+  })
+
+  // The lock belongs to the key it keeps, so it sits under the key in the head, as djay's.
+  it('keeps the key lock under the key in the head', () => {
+    renderDecks(mixOf({ b: deckOf({ ...ALIKE[0], key: '9A' }) }))
+    for (const letter of ['a', 'b'] as const) {
+      const head = within(deck(letter).getByTestId(`mix-head-${letter}`))
+      expect(follows(head.getByTestId('mix-key'), head.getByTestId('mix-key-lock'))).toBe(true)
+    }
+  })
+
+  // BPM, pitch and key already stand in the tempo column and the head: a platter repeated them.
+  it('draws no platter', () => {
+    renderDecks(mixOf())
+    expect(screen.queryAllByTestId(/^mix-platter/)).toHaveLength(0)
+  })
+
+  // The crossfader blends both decks, so it runs under them on a row of its own, as djay's.
+  it('runs the crossfader on its own row under the decks', () => {
+    renderDecks(mixOf())
+    const row = screen.getByTestId('mix-crossfader')
+    expect(row).toContainElement(screen.getByTestId('mix-fader'))
+    expect(screen.getByTestId('mix-center')).not.toContainElement(row)
+    expect(follows(screen.getByTestId('mix-deck-b'), row)).toBe(true)
+  })
+
+  // Call ‹ › moves between the memory cues, as Cue's second job: it opens from Cue's chevron
+  // and stays open so the DJ steps through several.
+  it("calls the previous and next cue from Cue's menu", () => {
+    const mix = mixOf()
+    renderDecks(mix)
+    expect(deck('b').queryByTestId('mix-call-prev')).toBeNull()
+    fireEvent.click(deck('b').getByTestId('mix-call-menu'))
+    fireEvent.click(deck('b').getByTestId('mix-call-prev'))
+    expect(mix.b.jumpCall).toHaveBeenCalledWith(-1)
+    fireEvent.click(deck('b').getByTestId('mix-call-next'))
+    expect(mix.b.jumpCall).toHaveBeenLastCalledWith(1)
+    expect(mix.a.jumpCall).not.toHaveBeenCalled()
+    expect(deck('b').getByTestId('mix-call-next')).toBeInTheDocument()
+    fireEvent.keyDown(deck('b').getByTestId('mix-call-next'), { key: 'Escape' })
+    expect(deck('b').queryByTestId('mix-call-next')).toBeNull()
+  })
+
+  // An empty deck has no cue to call.
+  it("keeps an empty deck's Call off", () => {
+    const mix = mixOf({ b: deckOf(undefined) })
+    renderDecks(mix)
+    expect(deck('b').getByTestId('mix-call-menu')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(deck('b').getByTestId('mix-call-menu'))
+    expect(deck('b').queryByTestId('mix-call-prev')).toBeNull()
+  })
+
+  // djay's loop: the length between ‹ ›, halved or doubled a step at a time, and pressing
+  // it starts or ends the loop.
+  it('halves and doubles the loop from its arrows and toggles it from its length', () => {
+    const mix = mixOf()
+    renderDecks(mix)
+    const loop = deck('a').getByTestId('mix-loop')
+    expect(loop).toHaveTextContent(/^8$/)
+    fireEvent.click(deck('a').getByTestId('mix-loop-halve'))
+    expect(mix.a.setLoopBeats).toHaveBeenLastCalledWith(4)
+    fireEvent.click(deck('a').getByTestId('mix-loop-double'))
+    expect(mix.a.setLoopBeats).toHaveBeenLastCalledWith(16)
+    fireEvent.click(loop)
+    expect(mix.a.loop).toHaveBeenCalledOnce()
+    cleanup()
+    const ends = mixOf()
+    ends.a = { ...ends.a, loopState: { on: false, beats: 1 } }
+    ends.b = { ...ends.b, loopState: { on: false, beats: 32 } }
+    renderDecks(ends)
+    expect(deck('a').getByTestId('mix-loop-halve')).toHaveAttribute('aria-disabled', 'true')
+    expect(deck('b').getByTestId('mix-loop-double')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(deck('a').getByTestId('mix-loop-halve'))
+    expect(ends.a.setLoopBeats).not.toHaveBeenCalled()
+  })
+
+  // Small words under the transport say what each group is, as djay's.
+  it('names the transport groups under them', () => {
+    renderDecks(mixOf())
+    const transport = within(deck('a').getByTestId('mix-transport-a'))
+    expect(transport.getByTestId('mix-call')).toHaveTextContent(i18n.t('player.call'))
+    expect(transport.getByTestId('mix-loop-label')).toHaveTextContent(
+      i18n.t('editor.matchingMixLoop'),
+    )
+    expect(transport.getByTestId('mix-jump-label')).toHaveTextContent(i18n.t('player.jump'))
+  })
+
+  // The head reads as djay's: time left, the track's length under it, and the key, in the
+  // fit's colour on B.
+  it('reads the time left over the length, and the key in its verdict colour', () => {
+    renderDecks(mixOf({ b: deckOf({ ...ALIKE[0], key: '9A' }) }))
+    for (const letter of ['a', 'b'] as const) {
+      const time = within(deck(letter).getByTestId(`mix-head-time-${letter}`))
+      expect(follows(time.getByTestId('mix-remaining'), time.getByTestId('mix-duration'))).toBe(
+        true,
+      )
+      expect(time.getByTestId('mix-duration')).toHaveTextContent(/^5:00$/)
+    }
+    expect(deck('b').getByTestId('mix-key')).toHaveAttribute('data-fits', 'true')
+    expect(deck('a').getByTestId('mix-key')).not.toHaveAttribute('data-fits')
+    expect(screen.queryByTestId('mix-head-bpm')).toBeNull()
+  })
+
+  // Each deck's own wave keeps its beats readable under the playhead, lower on a short window.
+  it("draws each deck's own wave 84 px tall", () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      const wave = deck(letter).getByTestId(`mix-deck-lane-${letter}`)
+      expect(wave).toHaveStyle({ height: '84px' })
+      expect(within(wave).getByTestId('cue-detail')).toBeInTheDocument()
+    }
+  })
+
+  // The cue row is one line of eight equal cells, A to H, read like text on both decks.
+  it('lays the eight hot cues out A to H in one row on both decks', () => {
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const) {
+      const row = deck(letter).getByTestId(`mix-cues-${letter}`)
+      expect([...row.children].map((cell) => cell.getAttribute('data-testid'))).toEqual(
+        ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((pad) => `mix-pad-${pad}`),
+      )
+    }
+  })
+})
+
 describe('the decks in a short window', () => {
   const windowHeight = (height: number) => {
     window.innerHeight = height
@@ -1238,22 +1283,29 @@ describe('the decks in a short window', () => {
   })
 
   // The list below the decks needs at least 5 rows: the lanes give height back, never a
-  // control, and the decks keep their one row of controls.
+  // control, and each deck keeps its tempo column and its transport.
   it('compacts the decks in a short window and keeps every control', () => {
     windowHeight(850)
     renderDecks(mixOf())
     expect(screen.getByTestId('mix-decks')).toHaveAttribute('data-compact', 'true')
     expect(screen.getByTestId('mix-lanes')).toHaveStyle({ gridTemplateRows: '64px 64px' })
     for (const letter of ['a', 'b'] as const) {
-      const side = deck(letter).getByTestId(`mix-side-${letter}`)
-      const main = within(side).getByTestId(`mix-side-main-${letter}`)
-      for (const id of ['mix-sync', 'mix-master', 'mix-range', 'mix-key-lock'])
-        expect(main).toContainElement(within(main).getByTestId(id))
-      expect(side).toContainElement(within(side).getByTestId('mix-tempo'))
-      const loops = deck(letter).getByTestId(`mix-loops-${letter}`)
-      for (const id of ['mix-nudge-back', 'mix-nudge-ahead', 'mix-loop', 'mix-call-next'])
-        expect(loops).toContainElement(within(loops).getByTestId(id))
+      const column = within(deck(letter).getByTestId(`mix-tempo-column-${letter}`))
+      for (const id of ['mix-sync', 'mix-master', 'mix-range', 'mix-tempo', 'mix-nudge-back'])
+        expect(column.getByTestId(id)).toBeInTheDocument()
+      const transport = within(deck(letter).getByTestId(`mix-transport-${letter}`))
+      for (const id of ['mix-loop', 'mix-call-menu', 'mix-jump-size'])
+        expect(transport.getByTestId(id)).toBeInTheDocument()
+      expect(deck(letter).getByTestId('mix-key-lock')).toBeInTheDocument()
     }
+  })
+
+  // Under 980 px each deck's own wave gives height back to the list, never a control.
+  it("lowers each deck's own wave to 64 px in a short window", () => {
+    windowHeight(850)
+    renderDecks(mixOf())
+    for (const letter of ['a', 'b'] as const)
+      expect(deck(letter).getByTestId(`mix-deck-lane-${letter}`)).toHaveStyle({ height: '64px' })
   })
 
   // A 1440 × 900 laptop holds full decks or five rows of the list under them, not both:

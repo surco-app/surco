@@ -580,6 +580,10 @@
     "dropHint": "Arrossega una pista o prem {{key}}",
     "dropHintNoKey": "Arrossega una pista aquí",
     "call": "Call",
+    "jump": "Salt",
+    "keyLock": "To",
+    "loopHalve": "Loop a la meitat",
+    "loopDouble": "Loop al doble",
     "dropHere": "Deixa anar per carregar"
   },
   "commands": {
