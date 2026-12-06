@@ -417,16 +417,20 @@ const PILL =
 
 // The drops' pill: green while they land together; apart, or with a deck stopped, it is the
 // button that lines them up, so the DJ fixes what it says from where they read it. With a
-// deck empty there is nothing to line up: the button stays in its place, dimmed.
+// deck empty there is nothing to line up: the button stays in its place, dimmed. It reads the
+// playheads itself, so what it says changing draws the pill alone and not the decks.
 function DropsPill({
-  drops,
+  a,
+  b,
   off,
   onAlign,
 }: {
-  drops: string
+  a: DeckView
+  b: DeckView
   off: boolean
   onAlign: () => void
 }): React.JSX.Element {
+  const drops = useMeeting(a, b)
   const { t: tr, i18n } = useTranslation()
   const kind = off ? 'l' : drops.slice(0, 1)
   const value = Number(drops.slice(1))
@@ -493,8 +497,10 @@ function useBarBeats(a: DeckView, b: DeckView): { a: BarBeat; b: BarBeat } {
   return { a: beat(key[0]), b: beat(key[1]) }
 }
 
-// Spans the room it is given in the middle, beside Quantize.
-function BeatMeter({ a, b }: { a: BarBeat; b: BarBeat }): React.JSX.Element {
+// Spans the room it is given in the middle, beside Quantize. It reads the playheads itself, so
+// a new beat draws the meter alone and not the decks and the mixer around it.
+function BeatMeter({ a: viewA, b: viewB }: { a: DeckView; b: DeckView }): React.JSX.Element {
+  const { a, b } = useBarBeats(viewA, viewB)
   const { t: tr } = useTranslation()
   const row = (letter: Letter, beat: BarBeat): React.JSX.Element => {
     const id = letter.toLowerCase()
@@ -1765,8 +1771,6 @@ export function MixDecks({
   const onZoom = (dir: 'in' | 'out') => setZoom((z) => zoomStep(z, dir))
   const a = useDeckView('A', mix.a, mix.a.track ?? undefined)
   const b = useDeckView('B', mix.b, mix.b.track ?? undefined)
-  const drops = useMeeting(a, b)
-  const beats = useBarBeats(a, b)
   const { t: tr } = useTranslation()
   // A pair is kept in one library: tracks from two programs make none.
   const otherPrograms =
@@ -1842,11 +1846,11 @@ export function MixDecks({
                 held so nothing moves when it speaks. */}
             <div data-testid="mix-bar" className="flex flex-col gap-1">
               <div data-testid="mix-bar-row" className="flex h-6 items-center gap-2">
-                <BeatMeter a={beats.a} b={beats.b} />
+                <BeatMeter a={a} b={b} />
                 <MixQuantize mix={mix} />
               </div>
               <div className="flex h-6 min-w-0 justify-center">
-                <DropsPill drops={drops} off={!a.loaded || !b.loaded} onAlign={mix.alignDrops} />
+                <DropsPill a={a} b={b} off={!a.loaded || !b.loaded} onAlign={mix.alignDrops} />
               </div>
             </div>
           </div>

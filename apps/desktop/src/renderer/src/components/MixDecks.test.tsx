@@ -13,6 +13,18 @@ import { runKeyClaim } from '../lib/spaceClaim'
 import { hoverTooltip } from '../test/tooltip'
 import { MixDecks as MixDecksView, PlayerDecks } from './MixDecks'
 
+const knobRenders = vi.hoisted(() => ({ count: 0 }))
+vi.mock('./Knob', async (load) => {
+  const real = await load<typeof import('./Knob')>()
+  return {
+    ...real,
+    Knob: (props: Parameters<typeof real.Knob>[0]) => {
+      knobRenders.count++
+      return real.Knob(props)
+    },
+  }
+})
+
 const SEED: CollectionTrack = {
   contentId: '1',
   path: '/m/seed.wav',
@@ -1088,6 +1100,50 @@ describe('the two decks', () => {
     expect(screen.getByTestId('mix-deck-b')).toHaveAccessibleName(
       i18n.t('editor.matchingMixDeck', { letter: 'B' }),
     )
+  })
+})
+
+// Both decks playing pass a beat four times a second each: the mixer, the decks and their
+// faders drawn again on every one cost the renderer for nothing, since only the beat meter and
+// the drops' pill read it.
+describe('what draws again while the decks play', () => {
+  let frames: FrameRequestCallback[] = []
+  let clock = 0
+  const at = (ms: number) =>
+    act(() => {
+      clock = ms
+      const due = frames
+      frames = []
+      for (const frame of due) frame(ms)
+    })
+  beforeEach(() => {
+    frames = []
+    clock = 0
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.mocked(performance.now).mockRestore()
+  })
+
+  it('a new beat redraws the beat meter and the drops, not the mixer', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, playing: true, drops: [60_000], position: () => clock }
+    mix.b = { ...mix.b, playing: true, drops: [40_000], position: () => clock * 1.01 }
+    renderDecks(mix)
+    at(0)
+    const before = knobRenders.count
+    const lit = new Set<string>()
+    for (let ms = 16; ms <= 5_000; ms += 16) {
+      at(ms)
+      const on = screen.getByTestId('mix-beat-a').querySelector('[data-on]')
+      if (on) lit.add(on.getAttribute('data-testid') ?? '')
+    }
+    expect(lit.size).toBe(4)
+    expect(screen.getByTestId('mix-drops')).toHaveAttribute('data-together', 'false')
+    expect(knobRenders.count).toBe(before)
   })
 })
 
