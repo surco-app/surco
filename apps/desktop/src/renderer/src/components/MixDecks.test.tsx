@@ -1410,6 +1410,23 @@ describe('the decks laid out as djay', () => {
     expect(openPitch('b').getByTestId('mix-tempo')).toBeInTheDocument()
   })
 
+  // The letter was a filled square on the cover's corner, easy to take for hot cue A right under
+  // it. As djay's it is a plain letter in the deck's colour to the left of the cover, the same on
+  // both decks and held in its place on an empty one.
+  it('puts the deck letter as plain text to the left of the cover, on both decks', () => {
+    renderDecks(mixOf({ b: deckOf(undefined) }))
+    for (const letter of ['a', 'b'] as const) {
+      const mark = deck(letter).getByTestId(`mix-letter-${letter}`)
+      const cover = deck(letter).getByTestId(`mix-cover-${letter}`)
+      expect(mark).toHaveTextContent(letter.toUpperCase())
+      expect(mark).toHaveAttribute('aria-hidden', 'true')
+      expect(deck(letter).getByTestId(`mix-head-${letter}`)).toContainElement(mark)
+      expect(follows(mark, cover)).toBe(true)
+      expect(cover.parentElement).not.toContainElement(mark)
+      expect(cover.parentElement?.querySelector('[class*="ring-"]')).toBeNull()
+    }
+  })
+
   // The lock belongs to the key it keeps, so it sits under the key in the head, as djay's.
   it('keeps the key lock under the key in the head', () => {
     renderDecks(mixOf({ b: deckOf({ ...ALIKE[0], key: '9A' }) }))
