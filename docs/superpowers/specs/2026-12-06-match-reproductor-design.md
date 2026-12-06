@@ -91,6 +91,25 @@ se guarda la que gusta.
   de otro programa que la pestaña abierta, Match se abre en el de la semilla, igual que hoy
   `showDeckView`, porque ahí viven sus parejas y su historial.
 
+## El raíl por composición (Vicent, 06/12)
+
+Hoy hay un solo `SourceRail` con una prop `player?` añadida. En el Reproductor eso deja ver
+Pistas y Music atenuados, y también el escudo de copias de seguridad, que ahí no pintan nada.
+Vicent prefiere el patrón de componentes compuestos: una barra que no sabe qué lleva, en la que
+cada sitio importa sus iconos uno a uno.
+
+- `Rail`: el contenedor, con su ancho, el separador y el hueco de abajo para el menú (nombres y
+  barra lateral). No conoce fuentes, copias ni decks.
+- Iconos sueltos, cada uno con sus propias props: `RailTracks`, `RailMusic`, `RailProgram`
+  (uno por programa DJ), `RailMatch` y `RailBackups`.
+- **Lista** compone Pistas, Music, los programas activos, el separador y Copias.
+- **Reproductor** compone solo los programas DJ activos en Ajustes, el separador y Match.
+  Sin Pistas, sin Music y sin Copias.
+- Desaparece la prop `player?` de `SourceRail`, y con ella `needsLibrary`, que explicaba por qué
+  Pistas y Music salían atenuados.
+- Es una refactorización que no cambia la Lista: sus tests deben seguir pasando sin cambiar
+  ninguna aserción. El Reproductor sí cambia, en la misma tarea que Match.
+
 ## Objetivos
 
 - Un icono Match en el raíl del Reproductor que junte parejas, historial y parecidas para la
