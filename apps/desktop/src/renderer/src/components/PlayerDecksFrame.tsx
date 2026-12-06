@@ -35,7 +35,7 @@ export const LANES_CLASS =
 
 // The decks and the mixer between them.
 export const DECK_ROW_CLASS =
-  'mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_170px_minmax(0,1fr)] gap-3'
+  'mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)_220px_minmax(0,1fr)] gap-3'
 
 export const CROSSFADER_ROW_CLASS = 'mt-2 flex h-[18px] shrink-0 justify-center'
 

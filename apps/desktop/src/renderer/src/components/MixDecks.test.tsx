@@ -1493,33 +1493,56 @@ describe('the decks laid out as djay', () => {
     expect(deck('a').getByTestId('mix-jump-size')).toHaveTextContent(/^$/)
   })
 
-  // djay's channel: Trim over the meter on the outside, Hi, Mid and Low over the ticked fader
-  // on the inside, by the line between A and B; B is A in a mirror.
-  it('lays each channel out as djay does', () => {
+  // djay 6's channel: the four knobs in a column on the outside, the meter and the ticked
+  // fader side by side on the inside, by the line between A and B; B is A in a mirror.
+  it("lays each channel out as djay 6's does", () => {
     renderDecks(mixOf())
-    const mixer = screen.getByTestId('mix-mixer')
-    const rule = within(mixer).getByTestId('mix-mixer-rule')
+    const center = screen.getByTestId('mix-center')
+    const mixer = within(screen.getByTestId('mix-mixer'))
     for (const letter of ['a', 'b'] as const) {
-      const outer = within(mixer).getByTestId(`mix-channel-outer-${letter}`)
-      const inner = within(mixer).getByTestId(`mix-channel-inner-${letter}`)
-      expect(within(outer).getByTestId(`mix-knob-${letter}-trim`)).toBeInTheDocument()
-      expect(within(outer).getByTestId(`mix-meter-${letter}`)).toBeInTheDocument()
-      for (const knob of ['hi', 'mid', 'low'])
-        expect(within(inner).getByTestId(`mix-knob-${letter}-${knob}`)).toBeInTheDocument()
-      expect(within(inner).getByTestId(`mix-channel-${letter}`)).toBeInTheDocument()
-      expect(within(inner).getByTestId(`mix-channel-ticks-${letter}`)).toBeInTheDocument()
+      const knobs = mixer.getByTestId(`mix-channel-knobs-${letter}`)
+      const level = mixer.getByTestId(`mix-channel-level-${letter}`)
       expect(
-        within(mixer).getByTestId(`mix-knob-${letter}-hi`).querySelector('svg'),
-      ).toHaveAttribute('width', '28')
+        readsInOrder(
+          knobs,
+          ['trim', 'hi', 'mid', 'low'].map((knob) => `mix-knob-${letter}-${knob}`),
+        ),
+      ).toBe(true)
+      expect(within(knobs).queryByTestId(`mix-meter-${letter}`)).toBeNull()
+      const meter = within(level).getByTestId(`mix-meter-${letter}`)
+      const fader = within(level).getByTestId(`mix-channel-${letter}`)
+      expect(within(level).getByTestId(`mix-channel-ticks-${letter}`)).toBeInTheDocument()
+      expect(letter === 'a' ? follows(meter, fader) : follows(fader, meter)).toBe(true)
+      expect(letter === 'a' ? follows(knobs, level) : follows(level, knobs)).toBe(true)
+      expect(mixer.getByTestId(`mix-knob-${letter}-hi`).querySelector('svg')).toHaveAttribute(
+        'width',
+        '24',
+      )
     }
+    const edge = (id: string) => within(center).getByTestId(id)
     const order = [
-      'mix-channel-outer-a',
-      'mix-channel-inner-a',
-      'mix-mixer-rule',
-      'mix-channel-inner-b',
-      'mix-channel-outer-b',
-    ].map((id) => (id === 'mix-mixer-rule' ? rule : within(mixer).getByTestId(id)))
+      edge('mix-mixer-edge-a'),
+      mixer.getByTestId('mix-channel-knobs-a'),
+      mixer.getByTestId('mix-channel-level-a'),
+      mixer.getByTestId('mix-mixer-rule'),
+      mixer.getByTestId('mix-channel-level-b'),
+      mixer.getByTestId('mix-channel-knobs-b'),
+      edge('mix-mixer-edge-b'),
+    ]
     for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i])).toBe(true)
+  })
+
+  // The mixer is a panel of its own, with a line on each outer edge and one down the middle,
+  // so it reads as a different thing from the decks beside it.
+  it('draws the mixer as a panel with a line on each edge and one down the middle', () => {
+    renderDecks(mixOf())
+    const center = screen.getByTestId('mix-center')
+    for (const id of ['mix-mixer-edge-a', 'mix-mixer-edge-b', 'mix-mixer-rule']) {
+      const line = within(center).getByTestId(id)
+      expect(line).toHaveAttribute('aria-hidden', 'true')
+      expect(line).toBeEmptyDOMElement()
+    }
+    expect(within(center).getByTestId('mix-mixer')).toBeInTheDocument()
   })
 
   // Opened with a key the menu is the keystroke's answer on the next frame; opened with the
@@ -1729,7 +1752,7 @@ describe('the decks in a short window', () => {
 
   // Under 980 px, and again under 800, the deck gives height back to the list from its own
   // wave and its faders, never a control, so five rows of the list stay in view; the
-  // mixer's knobs shrink to 24 px so its channel fader and meter keep their length.
+  // mixer's knobs shrink to 22 px so its channel fader and meter keep their length.
   it('lowers each deck by its own wave in a short window', () => {
     for (const [height, deckHeight] of [
       [850, '300px'],
@@ -1743,7 +1766,7 @@ describe('the decks in a short window', () => {
         })
       expect(
         within(screen.getByTestId('mix-mixer')).getByTestId('mix-knob-a-hi').querySelector('svg'),
-      ).toHaveAttribute('width', '24')
+      ).toHaveAttribute('width', '22')
       cleanup()
     }
   })

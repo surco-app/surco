@@ -10,7 +10,7 @@ const TRAVEL_PX = 160
 const STEP = 0.05
 // The knob turns 135° either side of the top, as a DJM's does.
 const SWEEP = 135
-const R = 11
+const R = 13
 const C = 15
 
 const clamp = (v: number): number => Math.min(1, Math.max(0, v))
@@ -93,15 +93,15 @@ export function Knob({
       }}
       className="flex shrink-0 cursor-ns-resize touch-none select-none flex-col items-center gap-px rounded-md"
     >
-      {/* djay's size: the mixer's knobs stack over its fader and meter, so they can be large
-          enough to grab. */}
+      {/* The ring fills most of the box, so the 22 to 24 px the mixer asks for is the knob's own
+          size and not its box's. */}
       <svg width={size} height={size} viewBox="0 0 30 30" aria-hidden="true">
         <circle
           cx={C}
           cy={C}
           r={R}
           strokeWidth="2"
-          className={`fill-[var(--color-panel)] ${
+          className={`fill-[var(--color-ink)] ${
             cut ? 'stroke-[var(--color-danger)]' : 'stroke-[var(--color-line-strong)]'
           }`}
         />
@@ -124,8 +124,8 @@ export function Knob({
       </svg>
       <span
         aria-hidden="true"
-        className={`text-label leading-none ${
-          cut ? 'text-[var(--color-danger)]' : 'text-fg-faint'
+        className={`text-[9px] leading-none font-semibold tracking-[0.06em] uppercase ${
+          cut ? 'text-[var(--color-danger)]' : 'text-fg-muted'
         }`}
       >
         {label}

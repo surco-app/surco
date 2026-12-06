@@ -1445,7 +1445,12 @@ function Meter({ letter, deck }: { letter: Letter; deck: MixDeckControls }): Rea
     [],
   )
   return (
-    <div ref={ref} data-testid={`mix-meter-${id}`} aria-hidden="true" className="flex w-2 gap-px">
+    <div
+      ref={ref}
+      data-testid={`mix-meter-${id}`}
+      aria-hidden="true"
+      className="flex w-[7px] shrink-0 gap-px"
+    >
       {(['l', 'r'] as const).map((side) => (
         <div
           key={side}
@@ -1469,9 +1474,9 @@ function Meter({ letter, deck }: { letter: Letter; deck: MixDeckControls }): Rea
   )
 }
 
-// djay's channel: Trim over the meter on the outside, Hi, Mid and Low over the fader on the
-// inside, by the line between A and B. The meter and the fader share the lower row, so they
-// stand level.
+// djay 6's channel: the four knobs in a column on the outside, and by the line between A and B
+// the meter and the fader side by side. Both columns span the same height, so the top of the
+// meter and of the fader's travel stand level with Trim, and their bottoms with Low's name.
 function Channel({
   letter,
   deck,
@@ -1505,66 +1510,65 @@ function Channel({
       name={tr('editor.matchingMixOnDeck', { control: label, letter })}
       value={value}
       topDb={top}
-      // Under 980 px the knobs give 4 px each to the channel fader and meter below them.
-      size={compact ? 24 : 28}
+      // Under 980 px the knobs give 2 px each to the channel fader and meter beside them.
+      size={compact ? 22 : 24}
       onChange={set}
     />
   )
-  const outer = (
+  const knobs = (
     <div
-      key="outer"
-      data-testid={`mix-channel-outer-${id}`}
-      className="row-span-2 grid grid-rows-subgrid justify-items-center"
+      key="knobs"
+      data-testid={`mix-channel-knobs-${id}`}
+      className="flex shrink-0 flex-col items-center justify-between"
     >
-      <div className="self-start">{knob('trim', 'Trim', deck.trim, deck.setTrim, TRIM_TOP_DB)}</div>
-      <div className="flex min-h-0 justify-center">
-        <Meter letter={letter} deck={deck} />
-      </div>
+      {knob('trim', 'Trim', deck.trim, deck.setTrim, TRIM_TOP_DB)}
+      {knob('hi', 'Hi', deck.hi, deck.setHi, EQ_TOP_DB)}
+      {knob('mid', 'Mid', deck.mid, deck.setMid, EQ_TOP_DB)}
+      {knob('low', 'Low', deck.low, deck.setLow, EQ_TOP_DB)}
     </div>
   )
-  const inner = (
+  const meter = <Meter key="meter" letter={letter} deck={deck} />
+  const fader = (
+    <div key="fader" className="relative flex w-7 min-h-0 shrink-0 justify-center">
+      <Ticks testid={`mix-channel-ticks-${id}`} />
+      <span className="absolute inset-y-1 w-1 rounded-full bg-[var(--color-line-strong)]" />
+      <input
+        type="range"
+        data-testid={`mix-channel-${id}`}
+        min={0}
+        max={100}
+        value={Math.round(deck.fader * 100)}
+        aria-label={tr('editor.matchingMixOnDeck', {
+          control: tr('editor.matchingMixChannel'),
+          letter,
+        })}
+        {...grabbed}
+        onChange={(e) => deck.setFader(Number(e.target.value) / 100)}
+        onDoubleClick={() => deck.setFader(1)}
+        style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
+        className="mix-range mix-range-vertical mix-range-wide absolute inset-0 h-full w-full cursor-pointer"
+      />
+    </div>
+  )
+  const level = (
     <div
-      key="inner"
-      data-testid={`mix-channel-inner-${id}`}
-      className="row-span-2 grid grid-rows-subgrid justify-items-center"
+      key="level"
+      data-testid={`mix-channel-level-${id}`}
+      className="flex min-h-0 shrink-0 gap-1"
     >
-      <div className="flex flex-col items-center">
-        {knob('hi', 'Hi', deck.hi, deck.setHi, EQ_TOP_DB)}
-        {knob('mid', 'Mid', deck.mid, deck.setMid, EQ_TOP_DB)}
-        {knob('low', 'Low', deck.low, deck.setLow, EQ_TOP_DB)}
-      </div>
-      <div className="relative flex w-8 min-h-0 justify-center">
-        <Ticks testid={`mix-channel-ticks-${id}`} />
-        <span className="absolute inset-y-1 w-1 rounded-full bg-[var(--color-line-strong)]" />
-        <input
-          type="range"
-          data-testid={`mix-channel-${id}`}
-          min={0}
-          max={100}
-          value={Math.round(deck.fader * 100)}
-          aria-label={tr('editor.matchingMixOnDeck', {
-            control: tr('editor.matchingMixChannel'),
-            letter,
-          })}
-          {...grabbed}
-          onChange={(e) => deck.setFader(Number(e.target.value) / 100)}
-          onDoubleClick={() => deck.setFader(1)}
-          style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
-          className="mix-range mix-range-vertical mix-range-wide absolute inset-0 h-full w-full cursor-pointer"
-        />
-      </div>
+      {letter === 'B' ? [fader, meter] : [meter, fader]}
     </div>
   )
   return (
-    <div className="grid grid-cols-[32px_32px] grid-rows-[auto_minmax(0,1fr)] gap-x-2 gap-y-1.5">
-      {letter === 'B' ? [inner, outer] : [outer, inner]}
+    <div className="flex min-h-0 min-w-0 flex-1 items-stretch justify-center gap-2.5 px-2 py-2.5">
+      {letter === 'B' ? [level, knobs] : [knobs, level]}
     </div>
   )
 }
 
 function Mixer({ mix, compact }: { mix: Decks; compact: boolean }): React.JSX.Element {
   return (
-    <div data-testid="mix-mixer" className="flex min-h-0 w-[170px] flex-1 justify-center gap-3">
+    <div data-testid="mix-mixer" className="flex min-h-0 flex-1">
       <Channel letter="A" deck={mix.a} compact={compact} />
       <span
         data-testid="mix-mixer-rule"
@@ -1813,11 +1817,21 @@ export function MixDecks({
         />
         <div
           data-testid="mix-center"
-          className="relative z-10 col-start-2 row-start-1 flex min-h-0 flex-col gap-1.5"
+          // One step darker than the decks, with a line on each outer edge, so it reads as a
+          // panel of its own.
+          className="relative z-10 col-start-2 row-start-1 flex min-h-0 flex-col bg-[var(--color-ink)]"
         >
+          <span
+            data-testid="mix-mixer-edge-a"
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 w-px bg-[var(--color-line)]"
+          />
           {/* What acts on both decks is one centred row over the mixer, as djay 6's. */}
-          <div data-testid="mix-bar" className="flex flex-col contain-inline-size">
-            <div data-testid="mix-bar-row" className="flex h-8 items-center justify-center gap-2">
+          <div
+            data-testid="mix-bar"
+            className="flex shrink-0 flex-col border-b border-[var(--color-line)] px-2 py-1.5 contain-inline-size"
+          >
+            <div data-testid="mix-bar-row" className="flex h-7 items-center justify-center gap-2">
               {onSave && (
                 <SavePair
                   track={b.track}
@@ -1837,6 +1851,11 @@ export function MixDecks({
             </div>
           </div>
           <Mixer mix={mix} compact={compact} />
+          <span
+            data-testid="mix-mixer-edge-b"
+            aria-hidden="true"
+            className="absolute inset-y-0 right-0 w-px bg-[var(--color-line)]"
+          />
         </div>
         <DeckPanel
           view={b}
