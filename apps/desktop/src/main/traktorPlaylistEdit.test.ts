@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import log from 'electron-log/main'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
 import { RECENTLY_ADDED_ID } from '../shared/recentlyAdded'
 import type { RekordboxPlaylistEdit } from '../shared/types'
@@ -787,51 +786,83 @@ describe("the separator between Matching's blocks in a new playlist", () => {
     })
   })
 
+  // An edit that no longer applies writes nothing, so Surco's file must not land in the
+  // collection on its own, nor cost the DJ a closed Traktor for an entry no list holds.
+  it("leaves Surco's separator out of the collection for an edit that no longer applies", () => {
+    const gone: EditOp[] = [
+      {
+        id: `g${++n}`,
+        kind: 'edit',
+        edit: { kind: 'insertSeparator', playlistId: 'fri', beforeLinkId: 'fri:9:HD/:m/:z.mp3' },
+        stamps: {},
+        separator: surcoFacts,
+      },
+      {
+        id: `g${++n}`,
+        kind: 'edit',
+        edit: { ...blocks, parentId: 'folder:Gone' },
+        stamps: {},
+        separator: surcoFacts,
+      },
+    ]
+    const { nml, outcomes, added } = applyTraktorEdits(WITHOUT_OWN, gone, 'HD')
+    expect([...outcomes.values()].map((o) => o.applied)).toEqual([false, false])
+    expect(nml).toBe(WITHOUT_OWN)
+    expect(added).toEqual([])
+  })
+
+  // A blank second the DJ made is their separator whether or not a list holds it yet; adding
+  // Surco's beside it would leave them two.
+  it("uses the DJ's own separator even when no playlist holds it yet", () => {
+    const unused = WITHOUT_OWN.replace(
+      '<COLLECTION ENTRIES="4">',
+      '<COLLECTION ENTRIES="5">',
+    ).replace('</COLLECTION>', `${track('pause.mp3', '', '1')}\n</COLLECTION>`)
+    const { nml, outcomes, added } = create(unused, surcoFacts)
+    expect(files(nml, created(outcomes))).toEqual([
+      'a.mp3',
+      '|pause.mp3',
+      'b.mp3',
+      '|pause.mp3',
+      'c.mp3',
+    ])
+    expect(surcoEntries(nml)).toBe(0)
+    expect(added).toEqual([])
+  })
+
   // Traktor names a file by its disk; on a Mac whose start-up disk the collection has never
   // seen, Surco's folder has no name Traktor would understand.
   it('creates the playlist without separators and says why when Surco’s cannot be added', () => {
-    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
-    try {
-      const onExternal: RekordboxPlaylistEdit = {
-        ...blocks,
-        tracks: [
-          { paths: ['/Volumes/HD/m/a.mp3'] },
-          { separator: true, paths: [] },
-          { paths: ['/Volumes/HD/m/b.mp3'] },
-        ],
-      }
-      const { nml, outcomes } = applyTraktorEdits(
-        WITHOUT_OWN,
-        [{ id: `x${++n}`, kind: 'edit', edit: onExternal, stamps: {}, separator: surcoFacts }],
-        'Macintosh HD',
-      )
-      const outcome = [...outcomes.values()][0]
-      expect(outcome).toMatchObject({ applied: true, report: { added: 2 } })
-      expect(readTraktorPlaylist(nml, outcome.createdId as string, 'Macintosh HD')).toHaveLength(2)
-      expect(surcoEntries(nml)).toBe(0)
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringMatching(/without separators: Surco's could not be added/),
-      )
-    } finally {
-      warn.mockRestore()
+    const onExternal: RekordboxPlaylistEdit = {
+      ...blocks,
+      tracks: [
+        { paths: ['/Volumes/HD/m/a.mp3'] },
+        { separator: true, paths: [] },
+        { paths: ['/Volumes/HD/m/b.mp3'] },
+      ],
     }
+    const { nml, outcomes, warnings } = applyTraktorEdits(
+      WITHOUT_OWN,
+      [{ id: `x${++n}`, kind: 'edit', edit: onExternal, stamps: {}, separator: surcoFacts }],
+      'Macintosh HD',
+    )
+    const outcome = [...outcomes.values()][0]
+    expect(outcome).toMatchObject({ applied: true, report: { added: 2 } })
+    expect(readTraktorPlaylist(nml, outcome.createdId as string, 'Macintosh HD')).toHaveLength(2)
+    expect(surcoEntries(nml)).toBe(0)
+    expect(warnings).toEqual([
+      expect.stringMatching(/without separators: Surco's could not be added/),
+    ])
   })
 
-  // The IPC sends no file when it saw a separator of the DJ's own, or could not read the
-  // collection; if there is none by the time the edit applies, the DJ still learns why.
+  // The IPC sends no file when it saw a separator of the DJ's own; if there is none by the
+  // time the edit applies, the DJ still learns why.
   it('creates the playlist without separators and says why when no separator came with it', () => {
-    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
-    try {
-      const { nml, outcomes } = create(WITHOUT_OWN)
-      expect(files(nml, created(outcomes))).toEqual(['a.mp3', 'b.mp3', 'c.mp3'])
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringMatching(/without separators: the collection has no separator/),
-      )
-      warn.mockClear()
-      create(DOC)
-      expect(warn).not.toHaveBeenCalled()
-    } finally {
-      warn.mockRestore()
-    }
+    const { nml, outcomes, warnings } = create(WITHOUT_OWN)
+    expect(files(nml, created(outcomes))).toEqual(['a.mp3', 'b.mp3', 'c.mp3'])
+    expect(warnings).toEqual([
+      expect.stringMatching(/without separators: the collection has no separator/),
+    ])
+    expect(create(DOC).warnings).toEqual([])
   })
 })

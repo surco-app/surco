@@ -152,7 +152,7 @@ function planBatch(
   ops: QueueOp[],
   bootVolume: string,
   now: Date,
-): { nml: string; outcomes: OpOutcome[]; added: string[] } {
+): { nml: string; outcomes: OpOutcome[]; added: string[]; warnings: string[] } {
   const edits = applyTraktorEdits(
     text,
     ops.filter(
@@ -208,7 +208,8 @@ function planBatch(
     }
     return { id: op.id, applied: true, notices }
   })
-  if (rewritten.size === 0) return { nml: edits.nml, outcomes, added: edits.added }
+  const { added, warnings } = edits
+  if (rewritten.size === 0) return { nml: edits.nml, outcomes, added, warnings }
   const parts: string[] = []
   let from = 0
   for (const entry of [...rewritten]
@@ -219,7 +220,7 @@ function planBatch(
     from = entry.end
   }
   parts.push(edits.nml.slice(from))
-  return { nml: parts.join(''), outcomes, added: edits.added }
+  return { nml: parts.join(''), outcomes, added, warnings }
 }
 
 // Playlist edits and cue saves queued while Traktor was open go out together, in one
@@ -248,10 +249,11 @@ export async function applyTraktorBatch(
   if (!(await deps.ensureClosed())) return { ok: false, reason: 'cancelled' }
   const fresh = await read()
   if (fresh === null) return { ok: false, reason: 'unreadable' }
-  const { nml, outcomes, added } = planBatch(fresh, ops, bootVolume, now)
+  const { nml, outcomes, added, warnings } = planBatch(fresh, ops, bootVolume, now)
   if (nml === fresh) return { ok: true, wrote: false, outcomes }
   const failure = await (deps.write ?? writeCollection)(nmlPath, nml, deps.session)
   if (failure) return { ok: false, reason: refusalOf(failure) }
+  for (const warning of warnings) log.warn(warning)
   await markNewerThanCollection(nmlPath, added)
   return { ok: true, wrote: true, outcomes }
 }

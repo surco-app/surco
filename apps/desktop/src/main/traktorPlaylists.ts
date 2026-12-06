@@ -18,7 +18,13 @@ import type {
 } from '../shared/types'
 import { attr, findEntries } from './traktorNml'
 import { rekordboxColorOf } from './traktorNmlCues'
-import { type ModelNode, nodeById, parsePlaylists, rowLinkId } from './traktorPlaylistModel'
+import {
+  type ModelNode,
+  nodeById,
+  type PlaylistModel,
+  parsePlaylists,
+  rowLinkId,
+} from './traktorPlaylistModel'
 
 const GRID_TYPE = 4
 const RECENT_DAYS = 30
@@ -228,8 +234,6 @@ function isSeparator(track: Track): boolean {
   return isTraktorSeparator(track.block)
 }
 
-// The DJ's own separator, to copy when one is inserted: among the separator files, the one
-// the playlists use most.
 function separatorKeys(nml: string): Set<string> {
   return new Set(
     collection(nml)
@@ -238,15 +242,20 @@ function separatorKeys(nml: string): Set<string> {
   )
 }
 
-export function traktorSeparatorKey(nml: string): string | null {
-  const separators = separatorKeys(nml)
-  const uses = new Map<string, number>()
+// The DJ's own separator, to copy when one is inserted: among the separator files, the one
+// the playlists use most, or one no playlist holds yet, as rekordbox's separatorContent.
+export function traktorSeparatorKey(
+  nml: string,
+  model: PlaylistModel | null = parsePlaylists(nml),
+): string | null {
+  const uses = new Map([...separatorKeys(nml)].map((key) => [key, 0]))
   const walk = (node: ModelNode): void => {
-    for (const row of node.rows)
-      if (separators.has(row.key)) uses.set(row.key, (uses.get(row.key) ?? 0) + 1)
+    for (const row of node.rows) {
+      const n = uses.get(row.key)
+      if (n !== undefined) uses.set(row.key, n + 1)
+    }
     node.children.forEach(walk)
   }
-  const model = parsePlaylists(nml)
   if (model) walk(model.root)
   return [...uses].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
 }
