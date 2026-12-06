@@ -2,13 +2,14 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { type ComponentProps, StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { CollectionTrack, TrackCueRow } from '../../../shared/types'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import type { DeckTrack, MixDeckControls, MixDecks } from '../hooks/useMixDecks'
 import i18n from '../i18n'
+import { clearDraggedRows, setDraggedRows } from '../lib/reorderDrag'
 import { runKeyClaim } from '../lib/spaceClaim'
 import { hoverTooltip } from '../test/tooltip'
 import { MixDecks as MixDecksView, PlayerDecks } from './MixDecks'
@@ -144,10 +145,12 @@ function renderDecks(
     onSave = vi.fn(),
     strict = false,
     edit = {},
+    rows,
   }: {
     onSave?: (track: CollectionTrack) => void
     strict?: boolean
     edit?: { a?: () => void; b?: () => void }
+    rows?: ComponentProps<typeof PlayerDecks>['rows']
   } = {},
 ): { onSave: typeof onSave; unmount: () => void; rerender: (next: MixDecks) => void } {
   const Wrap = strict ? StrictMode : 'div'
@@ -155,7 +158,7 @@ function renderDecks(
   const tree = (decks: MixDecks) => (
     <Wrap>
       <QueryClientProvider client={client}>
-        <PlayerDecks mix={decks} onSave={onSave} edit={edit} />
+        <PlayerDecks mix={decks} onSave={onSave} edit={edit} rows={rows} />
       </QueryClientProvider>
     </Wrap>
   )
@@ -163,13 +166,17 @@ function renderDecks(
   return { onSave, unmount, rerender: (next) => rerender(tree(next)) }
 }
 
-// Read left to right as drawn: in document order, with no reversed row between the items and
-// the box, which is how B used to be A's buttons drawn backwards.
+// Read left to right as drawn: in document order, with no row reversed, by style, class or
+// order, between the items and the box, which is how B used to be A's buttons drawn backwards.
 function readsInOrder(box: HTMLElement, ids: string[]): boolean {
   const items = ids.map((id) => within(box).getByTestId(id))
   const reversed = items.some((item) => {
     for (let at = item.parentElement; at && at !== box.parentElement; at = at.parentElement)
-      if (at.style.flexDirection.endsWith('reverse')) return true
+      if (
+        at.style.flexDirection.endsWith('reverse') ||
+        at.className.split(/\s+/).some((c) => /(^|:)(flex-(row|col)-reverse|order-)/.test(c))
+      )
+        return true
     return false
   })
   return (
@@ -1455,6 +1462,49 @@ describe('the decks laid out as djay', () => {
       'mix-channel-outer-b',
     ].map((id) => (id === 'mix-mixer-rule' ? rule : within(mixer).getByTestId(id)))
     for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i])).toBe(true)
+  })
+
+  // The order checks are only worth having if a reversal done by class fails them as one done
+  // by inline style does.
+  it('fails the order check for a row reversed by class or by order', () => {
+    for (const cls of ['flex-row-reverse', 'flex-col-reverse', 'md:order-1']) {
+      const { unmount } = render(
+        <div data-testid="box">
+          <div className={cls}>
+            <span data-testid="one" />
+            <span data-testid="two" />
+          </div>
+        </div>,
+      )
+      expect(readsInOrder(screen.getByTestId('box'), ['one', 'two'])).toBe(false)
+      unmount()
+    }
+    render(
+      <div data-testid="box">
+        <div className="flex gap-2">
+          <span data-testid="one" />
+          <span data-testid="two" />
+        </div>
+      </div>,
+    )
+    expect(readsInOrder(screen.getByTestId('box'), ['one', 'two'])).toBe(true)
+  })
+
+  // The playhead stays away from an empty deck while a track is dragged over it too: the drop
+  // wash covers the deck, and a line through it points at nothing.
+  it('draws no playhead on an empty deck while a track is dragged over it', () => {
+    setDraggedRows(['row-1'], [])
+    renderDecks(mixOf({ b: deckOf(undefined) }), {
+      rows: { takes: () => true, a: vi.fn(), b: vi.fn() },
+    })
+    const over = screen.getByTestId('mix-deck-b')
+    fireEvent.dragEnter(over, { dataTransfer: { types: ['Files'] } })
+    fireEvent.dragOver(over, { dataTransfer: { types: ['Files'] } })
+    expect(over).toHaveAttribute('data-drop-target', 'true')
+    expect(
+      within(deck('b').getByTestId('mix-deck-lane-b')).queryByTestId('mix-deck-now'),
+    ).toBeNull()
+    clearDraggedRows()
   })
 
   // A playhead over an empty deck points at nothing and was split around the drop hint: it
