@@ -902,18 +902,16 @@ describe('the two decks', () => {
     expect(screen.getByTestId('mix-platter-b')).toHaveAttribute('data-progress', '0.00')
   })
 
-  // Vicent asked for djay 6's proportions: a platter a tenth of the window wide, whose cover
-  // already sits in the deck's header, so it must not repeat it.
-  it('draws a djay-sized platter without a cover', () => {
+  // The platter spans the row's four 32 px rows, 146 px, and gives way only on a deck too
+  // narrow for the row; its cover already sits in the deck's header, so it must not repeat it.
+  it('draws the platter as tall as the control row, without a cover', () => {
     renderDecks(mixOf())
     for (const letter of ['a', 'b']) {
       const platter = screen.getByTestId(`mix-platter-${letter}`)
-      expect(platter.style.width).toBe('clamp(112px, 10vw, 144px)')
-      expect(platter.style.height).toBe('clamp(112px, 10vw, 144px)')
+      expect(platter).toHaveClass('size-[clamp(112px,calc(100cqw_-_300px),146px)]')
       expect(within(platter).queryByTestId(`mix-platter-cover-${letter}`)).toBeNull()
     }
-    expect(screen.getByTestId('mix-mixer').style.height).toBe('clamp(112px, 10vw, 144px)')
-    expect(screen.getByTestId('mix-pads-a').style.height).toBe('clamp(112px, 10vw, 144px)')
+    expect(screen.getByTestId('mix-mixer')).toHaveClass('h-[146px]')
   })
 
   // The thick mark on the ring is where the track is, readable from across the booth.
@@ -980,25 +978,15 @@ describe('the two decks', () => {
     ).toHaveAttribute('data-fits', 'false')
   })
 
-  // The redesign moves every control and drops none: each deck keeps its outer column, its
-  // pads, its platter and its transport, B in the mirror of A, the mixer between the
-  // platters and the crossfader between the transport rows.
-  it('keeps every deck control, mirrored on B', () => {
+  // The flat row moves every control and drops none: each deck keeps its pads, its loop
+  // column, its Cue and Play, its platter and its tempo side, the mixer between the platters
+  // and the crossfader between the decks.
+  it('keeps every deck control', () => {
     renderDecks(mixOf())
     const places = {
-      side: [
-        'mix-sync',
-        'mix-master',
-        'mix-tempo',
-        'mix-nudge-back',
-        'mix-nudge-ahead',
-        'mix-range',
-        'mix-key-lock',
-      ],
+      side: ['mix-sync', 'mix-master', 'mix-tempo', 'mix-range', 'mix-key-lock'],
       pads: ['mix-pad-A', 'mix-pad-H'],
-      transport: [
-        'cues-play',
-        'mix-cue',
+      loops: [
         'mix-jump-back',
         'mix-jump-size',
         'mix-jump-ahead',
@@ -1006,7 +994,10 @@ describe('the two decks', () => {
         'mix-loop-size',
         'mix-call-prev',
         'mix-call-next',
+        'mix-nudge-back',
+        'mix-nudge-ahead',
       ],
+      transport: ['cues-play', 'mix-cue'],
     }
     for (const letter of ['a', 'b'] as const) {
       for (const [place, ids] of Object.entries(places)) {
@@ -1016,10 +1007,6 @@ describe('the two decks', () => {
       expect(deck(letter).getAllByTestId(/^mix-pad-[A-H]$/)).toHaveLength(8)
       expect(deck(letter).getByTestId(`mix-platter-${letter}`)).toBeInTheDocument()
     }
-    expect(screen.getByTestId('mix-strip-a')).toHaveStyle({ flexDirection: 'row' })
-    expect(screen.getByTestId('mix-strip-b')).toHaveStyle({ flexDirection: 'row-reverse' })
-    expect(screen.getByTestId('mix-transport-a')).toHaveStyle({ flexDirection: 'row' })
-    expect(screen.getByTestId('mix-transport-b')).toHaveStyle({ flexDirection: 'row-reverse' })
     const precedes = (first: string, second: string) =>
       screen.getByTestId(first).compareDocumentPosition(screen.getByTestId(second)) &
       Node.DOCUMENT_POSITION_FOLLOWING
@@ -1028,6 +1015,55 @@ describe('the two decks', () => {
     expect(precedes('mix-transport-a', 'mix-fader')).toBeTruthy()
     expect(precedes('mix-fader', 'mix-transport-b')).toBeTruthy()
     expect(within(screen.getByTestId('mix-mixer')).queryByTestId('mix-fader')).toBeNull()
+  })
+
+  const groupsOf = (letter: 'a' | 'b') =>
+    [...screen.getByTestId(`mix-controls-${letter}`).children].map((g) =>
+      g.getAttribute('data-group'),
+    )
+
+  // rekordbox keeps the controls pressed most beside the mixer: Sync and the tempo fader at
+  // the inner edge, the pads, used least while mixing, at the outer one.
+  it('deck A runs pads, loop, cue and play, platter, then sync next to the mixer', () => {
+    renderDecks(mixOf())
+    expect(groupsOf('a')).toEqual(['pads', 'loop', 'cueplay', 'platter', 'side'])
+  })
+
+  // B stands on the other side of the mixer, so the same rule reads backwards on it.
+  it('deck B mirrors A so its most used controls also sit next to the mixer', () => {
+    renderDecks(mixOf())
+    expect(groupsOf('b')).toEqual(['side', 'platter', 'cueplay', 'loop', 'pads'])
+  })
+
+  // Moving the controls into one row must not change what any of them does on either deck.
+  it('every deck control keeps its action', () => {
+    const mix = mixOf()
+    mix.b = { ...mix.b, cues: [cue(6_000, 0), cue(9_000, 1)] }
+    renderDecks(mix)
+    const controls = (letter: 'a' | 'b') => within(screen.getByTestId(`mix-controls-${letter}`))
+    for (const letter of ['a', 'b'] as const) {
+      for (const id of ['mix-cue', 'mix-sync', 'mix-pad-A', 'mix-loop', 'mix-call-next'])
+        fireEvent.click(controls(letter).getByTestId(id))
+    }
+    expect(mix.a.cue).toHaveBeenCalledTimes(1)
+    expect(mix.b.cue).toHaveBeenCalledTimes(1)
+    expect(mix.a.setSync).not.toHaveBeenCalled()
+    expect(mix.b.setSync).toHaveBeenCalledWith(false)
+    expect(mix.a.jumpHot).toHaveBeenCalledWith(0)
+    expect(mix.b.jumpHot).toHaveBeenCalledWith(0)
+    expect(mix.a.loop).toHaveBeenCalledTimes(1)
+    expect(mix.b.loop).toHaveBeenCalledTimes(1)
+    expect(mix.a.jumpCall).toHaveBeenCalledWith(1)
+    expect(mix.b.jumpCall).toHaveBeenCalledWith(1)
+  })
+
+  // Surco writes words as words: controller capitals shouted next to the rest of the app.
+  it('writes Sync, Master, Cue and Call as words, not in capitals', () => {
+    renderDecks(mixOf())
+    expect(deck('a').getByTestId('mix-sync')).toHaveTextContent(/^Sync$/)
+    expect(deck('a').getByTestId('mix-master')).toHaveTextContent(/^Master$/)
+    expect(deck('a').getByTestId('mix-cue')).toHaveTextContent(/^Cue$/)
+    expect(deck('a').getByTestId('mix-call')).toHaveTextContent(/^Call$/)
   })
 
   it('names its controls', () => {
@@ -1074,29 +1110,23 @@ describe('the decks in a short window', () => {
     delete window.matchMedia
   })
 
-  // The list below the decks needs at least 5 rows: the decks give height back, never a control.
+  // The list below the decks needs at least 5 rows: the lanes give height back, never a
+  // control, and the decks keep their one row of controls.
   it('compacts the decks in a short window and keeps every control', () => {
     windowHeight(850)
     renderDecks(mixOf())
     expect(screen.getByTestId('mix-decks')).toHaveAttribute('data-compact', 'true')
     expect(screen.getByTestId('mix-lanes')).toHaveStyle({ gridTemplateRows: '64px 64px' })
-    expect(screen.getByTestId('mix-platter-a')).toHaveStyle({ width: '112px', height: '112px' })
-    expect(screen.getByTestId('mix-pads-a')).toHaveStyle({ height: '112px' })
-    expect(screen.getByTestId('mix-mixer')).toHaveStyle({ height: '112px' })
     for (const letter of ['a', 'b'] as const) {
+      expect(screen.getByTestId(`mix-controls-${letter}`)).toHaveClass('h-[146px]')
       const side = deck(letter).getByTestId(`mix-side-${letter}`)
       const main = within(side).getByTestId(`mix-side-main-${letter}`)
-      const tempo = within(side).getByTestId(`mix-side-tempo-${letter}`)
-      for (const id of ['mix-sync', 'mix-master', 'mix-side-bpm'])
+      for (const id of ['mix-sync', 'mix-master', 'mix-range', 'mix-key-lock'])
         expect(main).toContainElement(within(main).getByTestId(id))
-      for (const id of [
-        'mix-tempo',
-        'mix-nudge-back',
-        'mix-nudge-ahead',
-        'mix-range',
-        'mix-key-lock',
-      ])
-        expect(tempo).toContainElement(within(tempo).getByTestId(id))
+      expect(side).toContainElement(within(side).getByTestId('mix-tempo'))
+      const loops = deck(letter).getByTestId(`mix-loops-${letter}`)
+      for (const id of ['mix-nudge-back', 'mix-nudge-ahead', 'mix-loop', 'mix-call-next'])
+        expect(loops).toContainElement(within(loops).getByTestId(id))
     }
   })
 
@@ -1131,12 +1161,6 @@ describe('the decks in a short window', () => {
     resizeTo(1000)
     expect(screen.getByTestId('mix-decks')).not.toHaveAttribute('data-compact')
     expect(screen.getByTestId('mix-lanes')).toHaveStyle({ gridTemplateRows: '88px 88px' })
-    expect(screen.getByTestId('mix-platter-a').style.height).toBe('clamp(112px, 10vw, 144px)')
-    expect(screen.queryByTestId('mix-side-main-a')).toBeNull()
-    // An inline row direction would beat flex-col and lay the full column's controls side by side.
-    for (const letter of ['a', 'b']) {
-      expect(screen.getByTestId(`mix-side-${letter}`).style.flexDirection).toBe('')
-    }
   })
 })
 
