@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import log from 'electron-log/main'
 import { settleSeparators } from '../shared/separatorRefs'
 import { buildSeratoCrate } from '../shared/serato'
 import type {
@@ -200,7 +199,7 @@ function addTracks(
   draft: SeratoDraft,
   edit: Extract<TrackEdit, { kind: 'add' }>,
   roots: SeratoLibraryRoot[],
-): { report?: PlaylistAddReport } | Refused {
+): { report?: PlaylistAddReport; breaksLeftOut?: true } | Refused {
   const report: PlaylistAddReport = { added: 0, already: 0, notInCollection: 0, ambiguous: 0 }
   const lists = new Map<string, { crate: Working; rows: CrateTrack[]; there: Set<string> }>()
   const placed: boolean[] = []
@@ -246,9 +245,7 @@ function addTracks(
   }
   // A break is one separator file repeated, and a Serato crate holds a file once.
   if (settleSeparators(placed, (isBreak) => isBreak).includes(true))
-    log.warn(
-      "Serato: crate written without separators: a crate can't hold the same track twice, so the breaks between blocks were left out",
-    )
+    return { report, breaksLeftOut: true }
   return { report }
 }
 
@@ -283,7 +280,7 @@ function editTracks(
   draft: SeratoDraft,
   edit: TrackEdit,
   roots: SeratoLibraryRoot[],
-): { report?: PlaylistAddReport } | Refused {
+): { report?: PlaylistAddReport; breaksLeftOut?: true } | Refused {
   if (edit.kind === 'add') return addTracks(draft, edit, roots)
   const own = new Set(roots.map((r) => crateFileOf(r, edit.playlistId)))
   const beforeId = edit.kind === 'move' ? edit.beforeLinkId : null
@@ -329,18 +326,25 @@ function staleOrUnreadable(draft: SeratoDraft, op: EditOp): RekordboxEditRefusal
   return null
 }
 
+export const SERATO_BREAKS_LEFT_OUT =
+  "Serato: crate written without separators: a crate can't hold the same track twice, so the breaks between blocks were left out"
+
+// breaksLeftOut is told apart from the outcome so the caller says it only once the crate is
+// really written: the batch may still fail to commit.
 export function applySeratoEdit(
   draft: SeratoDraft,
   op: EditOp,
   roots: SeratoLibraryRoot[],
-): OpOutcome {
+): OpOutcome & { breaksLeftOut?: true } {
   const refused = (reason: RekordboxEditRefusal): OpOutcome => ({
     id: op.id,
     applied: false,
     reason,
     notices: reason === 'stale' ? [{ code: 'edit-changed', playlist: op.label ?? '' }] : [],
   })
-  const done = (extra: Partial<OpOutcome> = {}): OpOutcome => ({
+  const done = (
+    extra: Partial<OpOutcome> & { breaksLeftOut?: true } = {},
+  ): OpOutcome & { breaksLeftOut?: true } => ({
     id: op.id,
     applied: true,
     notices: [],
@@ -360,8 +364,11 @@ export function applySeratoEdit(
       draft.write(crateFileOf(r, id), buildSeratoCrate([], crateFileOf(r, id)))
     if (!edit.tracks) return done({ createdId: id })
     const filled = addTracks(draft, { kind: 'add', playlistId: id, tracks: edit.tracks }, roots)
-    if ('refused' in filled && filled.refused !== 'nothing-to-add') return refused(filled.refused)
-    return done({ createdId: id, ...(filled.report && { report: filled.report }) })
+    if ('refused' in filled) {
+      if (filled.refused !== 'nothing-to-add') return refused(filled.refused)
+      return done({ createdId: id, ...(filled.report && { report: filled.report }) })
+    }
+    return done({ createdId: id, ...filled })
   }
   if (edit.kind === 'add' || edit.kind === 'move' || edit.kind === 'remove') {
     const result = editTracks(draft, edit, roots)

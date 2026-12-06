@@ -716,23 +716,65 @@ describe('Matching blocks in a new VirtualDJ list', () => {
     })
   })
 
-  // Losing the breaks is better than losing the list, but never silently.
-  it("creates the list without breaks and says why when Surco's separator is gone by the time it is written", async () => {
+  // Losing the breaks is better than losing the list, but never silently, and said once: a
+  // write that finds VirtualDJ's lists changed works the batch out again.
+  it("creates the list without breaks and says why, once, when Surco's separator is gone by the time it is written", async () => {
+    const lib = library()
+    const a = lib.track('a.mp3')
+    const b = lib.track('b.mp3')
+    let backups = 0
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const result = await applyVirtualdjListOps(
+        [
+          {
+            ...lib.op(matching([{ paths: [a] }, BREAK, { paths: [b] }])),
+            separator: { path: join(lib.dir, 'nowhere', 'Surco separator.mp3') } as ContentFacts,
+          },
+        ],
+        {
+          ...lib.deps,
+          sessionBackup: async () => {
+            if (backups++ === 0) writeFileSync(lib.at('Carpeta.vdjfolder'), 'changed by VirtualDJ')
+          },
+        },
+      )
+      expect(backups).toBe(2)
+      expect(result).toMatchObject({ outcomes: [{ applied: true, report: { added: 2 } }] })
+      expect(rows(lib)).toEqual([a, b])
+      expect(warn.mock.calls.filter(([m]) => /without separators/.test(String(m)))).toEqual([
+        ["VirtualDJ: new list created without separators: Surco's separator file is gone"],
+      ])
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  // The list is only there if the write goes through; a warning for one that never happened
+  // would send the DJ looking for a list VirtualDJ does not have.
+  it('says nothing about breaks when the list is never written', async () => {
     const lib = library()
     const a = lib.track('a.mp3')
     const b = lib.track('b.mp3')
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
     try {
-      const result = await withSeparator(
-        lib,
-        matching([{ paths: [a] }, BREAK, { paths: [b] }]),
-        join(lib.dir, 'nowhere', 'Surco separator.mp3'),
+      const result = await applyVirtualdjListOps(
+        [
+          {
+            ...lib.op(matching([{ paths: [a] }, BREAK, { paths: [b] }])),
+            separator: { path: join(lib.dir, 'nowhere', 'Surco separator.mp3') } as ContentFacts,
+          },
+        ],
+        {
+          ...lib.deps,
+          sessionBackup: async () => {
+            throw new Error('disk full')
+          },
+        },
       )
-      expect(result).toMatchObject({ outcomes: [{ applied: true, report: { added: 2 } }] })
-      expect(rows(lib)).toEqual([a, b])
-      expect(warn).toHaveBeenCalledWith(
-        "VirtualDJ: new list created without separators: Surco's separator file is gone",
-      )
+      expect(result).toEqual({ ok: false, reason: 'backup-failed' })
+      expect(existsSync(lib.at('Matching.vdjfolder'))).toBe(false)
+      expect(warn.mock.calls.filter(([m]) => /without separators/.test(String(m)))).toEqual([])
     } finally {
       warn.mockRestore()
     }

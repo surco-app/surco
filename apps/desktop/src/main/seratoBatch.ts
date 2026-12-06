@@ -1,5 +1,11 @@
+import log from 'electron-log/main'
 import { type BatchResult, type OpOutcome, opRank, type QueueOp } from './rekordboxQueueOps'
-import { applySeratoEdit, applySeratoTags, applySeratoTrack } from './seratoCrateEdits'
+import {
+  applySeratoEdit,
+  applySeratoTags,
+  applySeratoTrack,
+  SERATO_BREAKS_LEFT_OUT,
+} from './seratoCrateEdits'
 import { applySeratoCuesBatch } from './seratoCuesWrite'
 import { commitSeratoDraft, createSeratoDraft, type SeratoCommitDeps } from './seratoLibraryWrite'
 
@@ -16,16 +22,21 @@ export async function applySeratoLibraryOps(
   const outcomes = new Map<string, OpOutcome>()
   const now = new Date()
   const rank = (op: QueueOp): number => (op.kind === 'edit' ? -1 : opRank(op))
+  let breaksLeftOut = 0
   for (const op of [...ops].sort((a, b) => rank(a) - rank(b))) {
     if (deps.stillQueued && !deps.stillQueued(op.id))
       outcomes.set(op.id, { id: op.id, applied: false, reason: 'cancelled', notices: [] })
-    else if (op.kind === 'edit') outcomes.set(op.id, applySeratoEdit(draft, op, roots))
-    else if (op.kind === 'track') outcomes.set(op.id, applySeratoTrack(draft, op, roots, now))
+    else if (op.kind === 'edit') {
+      const { breaksLeftOut: leftOut, ...outcome } = applySeratoEdit(draft, op, roots)
+      if (leftOut) breaksLeftOut++
+      outcomes.set(op.id, outcome)
+    } else if (op.kind === 'track') outcomes.set(op.id, applySeratoTrack(draft, op, roots, now))
     else if (op.kind === 'tags') outcomes.set(op.id, applySeratoTags(draft, op, roots))
     else outcomes.set(op.id, { id: op.id, applied: false, reason: 'write-failed', notices: [] })
   }
   const written = await commitSeratoDraft(draft, deps)
   if (written !== 'written' && written !== 'nothing') return { ok: false, reason: written }
+  for (let i = 0; i < breaksLeftOut; i++) log.warn(SERATO_BREAKS_LEFT_OUT)
   return {
     ok: true,
     wrote: written === 'written',

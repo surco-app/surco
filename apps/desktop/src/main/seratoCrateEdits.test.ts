@@ -1203,6 +1203,38 @@ describe('Matching blocks in a crate', () => {
     }
   })
 
+  // The crate is only written if the whole batch commits; a warning for a write that never
+  // happened would send the DJ looking for a crate Serato does not have.
+  it('says nothing about breaks when the crate is never written', async () => {
+    const { base, roots, deps } = twoRoots({ internal: [] })
+    const a = join(base, 'home', 'dj', 'a.mp3')
+    const b = join(base, 'home', 'dj', 'b.mp3')
+    onDisk(a, b)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    try {
+      const result = await applySeratoLibraryOps(
+        [
+          editOp({
+            ...create('root', 'Matching'),
+            tracks: [{ paths: [a] }, BREAK, { paths: [b] }],
+          } as RekordboxPlaylistEdit),
+        ],
+        {
+          ...deps,
+          ensureClosed: async () => true,
+          sessionBackup: async () => {
+            throw new Error('disk full')
+          },
+        },
+      )
+      expect(result).toEqual({ ok: false, reason: 'backup-failed' })
+      expect(existsSync(crateFileOf(roots[0], 'Matching'))).toBe(false)
+      expect(warn).not.toHaveBeenCalledWith(LEFT_OUT)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('says nothing about breaks when a single block, or a break that would only have stood at an edge, comes in', async () => {
     const { base, roots, deps } = twoRoots({ internal: [] })
     const a = join(base, 'home', 'dj', 'a.mp3')

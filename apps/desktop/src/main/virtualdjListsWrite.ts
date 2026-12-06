@@ -70,6 +70,8 @@ interface ListsDraft {
   disk: Snapshot
   files: Map<string, Buffer>
   dirs: Set<string>
+  // Logged only once this draft is written: a write that finds the lists changed starts over.
+  warnings: string[]
 }
 
 function snapshotOf(root: string): Snapshot {
@@ -98,7 +100,7 @@ function snapshotOf(root: string): Snapshot {
 
 function createListsDraft(root: string): ListsDraft {
   const disk = snapshotOf(root)
-  return { root, disk, files: new Map(disk.files), dirs: new Set(disk.dirs) }
+  return { root, disk, files: new Map(disk.files), dirs: new Set(disk.dirs), warnings: [] }
 }
 
 const textOf = (d: ListsDraft, file: string): string | null =>
@@ -370,7 +372,9 @@ function addTracks(
   const blank =
     separator !== null && size !== null ? { path: virtualdjSpelling(separator, xml), size } : null
   if (separator !== null && blank === null && settled.includes(null))
-    log.warn("VirtualDJ: new list created without separators: Surco's separator file is gone")
+    d.warnings.push(
+      "VirtualDJ: new list created without separators: Surco's separator file is gone",
+    )
   const rows: Row[] = [...spans, ...settled.flatMap((row) => row ?? blank ?? [])]
   const next = rewrittenList(xml, rows)
   if (next === null) return { refused: 'unreadable' }
@@ -805,6 +809,7 @@ export async function applyVirtualdjListOps(
     const written = await commitLists(d, deps)
     if (written === 'changed') continue
     if (written !== 'written' && written !== 'nothing') return { ok: false, reason: written }
+    for (const warning of d.warnings) log.warn(warning)
     return { ok: true, wrote: written === 'written', outcomes }
   }
   log.info('VirtualDJ lists kept changing while Surco wrote, nothing written')
